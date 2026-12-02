@@ -1,0 +1,5 @@
+{
+  "name": "copilot",
+  "installScope": "user",
+  "renderRoot": "~/.cairn/rendered/copilot"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "cairn",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "cairn": "cli/bin/cairn.mjs",
+    "brain": "cli/bin/brain.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint": "node --test --test-name-pattern=^lint test/cli.test.mjs"
+  }
+}

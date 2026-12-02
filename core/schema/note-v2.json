@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cairn.local/schemas/note-v2.json",
+  "type": "object",
+  "required": ["id", "type", "summary", "owner", "origin", "visibility", "classification", "privacy"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$" },
+    "type": { "type": "string", "enum": ["decision", "gotcha", "concept", "reference", "procedure", "system", "team", "person", "topic", "work-item", "workstream", "source", "daily"] },
+    "summary": { "type": "string", "minLength": 40, "maxLength": 200 },
+    "owner": { "type": "string", "minLength": 1 },
+    "origin": { "type": "string", "minLength": 1 },
+    "visibility": { "type": "string", "enum": ["personal", "team", "department"] },
+    "classification": { "type": "string", "enum": ["public", "internal", "confidential", "restricted"] },
+    "privacy": { "type": "string", "enum": ["green", "orange", "red"] }
+  }
+}

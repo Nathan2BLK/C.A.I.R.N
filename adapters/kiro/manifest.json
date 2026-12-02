@@ -1,0 +1,5 @@
+{
+  "name": "kiro",
+  "installScope": "user",
+  "renderRoot": "~/.cairn/rendered/kiro"
+}
