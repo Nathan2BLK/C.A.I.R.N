@@ -1,0 +1,4 @@
+not-json
+null
+{"type":"session.usage_record","timestamp":"2026-12-01T10:00:00Z","data":{"usage":{"model":"claude-test","inputTokens":100,"outputTokens":25,"cacheReadTokens":60,"cacheWriteTokens":5,"copilotUsage":{"totalNanoAiu":42}}}}
+{"type":"session.usage_record","timestamp":"2026-12-01T11:00:00Z","data":{"usage":{"model":"gpt-test","inputTokens":20,"outputTokens":10,"copilotUsage":{"totalNanoAiu":7}}}}

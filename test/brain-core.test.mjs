@@ -94,7 +94,8 @@ test('validator reports required, enum, summary, and v1 type failures', () => {
   const missing = validateNote({ ...validProps, id: undefined });
   assert.ok(missing.some((finding) => finding.code === 'MISSING_REQUIRED' && finding.field === 'id'));
   assert.ok(validateNote({ ...validProps, visibility: 'public' }).some((finding) => finding.code === 'INVALID_ENUM'));
-  assert.ok(validateNote({ ...validProps, summary: 'short' }).some((finding) => finding.code === 'INVALID_SUMMARY_LENGTH'));
+  assert.ok(validateNote({ ...validProps, summary: 'short' }).some((finding) =>
+    finding.code === 'INVALID_SUMMARY_LENGTH'));
   assert.ok(validateNote({ ...validProps, type: 'ticket' }).some((finding) =>
     finding.code === 'INVALID_ENUM' && finding.field === 'type'));
 });
@@ -113,9 +114,52 @@ test('brain lint --json accepts v2 and returns stable v1 codes without editing f
     assert.equal(report.schemaVersion, 1);
     assert.deepEqual(
       [...new Set(report.findings.map(({ code }) => code))],
-      ['VAULT_NOT_V2', 'MISSING_REQUIRED', 'INVALID_ENUM', 'INVALID_SUMMARY_LENGTH'],
+      ['VAULT_NOT_V2', 'MISSING_REQUIRED', 'INVALID_ENUM'],
     );
   } finally {
     assert.equal(fixtureHash(fixtureRoot), before);
+  }
+});
+
+test('brain lint --json reports invalid summary length in a v1 vault', () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'cairn-short-summary-'));
+  try {
+    mkdirSync(join(sandbox, 'Knowledge'), { recursive: true });
+    writeFileSync(join(sandbox, 'Knowledge', 'Short.md'), `---
+type: concept
+summary: Too short
+---
+
+# Short
+`);
+    const result = runBrain(sandbox, 'lint', '--json');
+    assert.equal(result.status, 2, result.stderr);
+    const findings = JSON.parse(result.stdout).findings;
+    assert.ok(findings.some(({ code, path, field }) =>
+      code === 'INVALID_SUMMARY_LENGTH' && path === 'Knowledge/Short.md' && field === 'summary'));
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('brain lint exempts raw-layer files by default but can include them', () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'cairn-raw-lint-'));
+  try {
+    mkdirSync(join(sandbox, 'Tickets', 'ABC-1 - ticket'), { recursive: true });
+    mkdirSync(join(sandbox, 'Workstreams', 'study'), { recursive: true });
+    writeFileSync(join(sandbox, 'Tickets', 'ABC-1 - ticket', 'ABC-1.md'),
+      '---\ntype: ticket\nsummary: A hub that lint should continue to validate.\n---\n');
+    writeFileSync(join(sandbox, 'Workstreams', 'study', 'Capture.md'),
+      '---\nsummary: Raw workstream capture has deliberately invalid front matter.\n---\n');
+    const defaultLint = runBrain(sandbox, 'lint', '--json');
+    const findings = JSON.parse(defaultLint.stdout).findings;
+    assert.ok(!findings.some(({ path }) => path === 'Workstreams/study/Capture.md'));
+    assert.ok(findings.some(({ path }) => path === 'Tickets/ABC-1 - ticket/ABC-1.md'));
+
+    const includeRaw = runBrain(sandbox, 'lint', '--include-raw', '--json');
+    assert.ok(JSON.parse(includeRaw.stdout).findings.some(({ path }) =>
+      path === 'Workstreams/study/Capture.md'));
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
   }
 });

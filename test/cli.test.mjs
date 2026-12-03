@@ -46,7 +46,7 @@ test('unknown commands exit non-zero', () => {
 });
 
 test('lint: JavaScript modules parse', () => {
-  const patterns = ['cli/**/*.mjs', 'core/**/*.mjs', 'test/**/*.mjs'];
+  const patterns = ['brain-adapters/**/*.mjs', 'cli/**/*.mjs', 'core/**/*.mjs', 'test/**/*.mjs'];
   for (const file of patterns.flatMap((pattern) =>
     globSync(pattern, { cwd: fileURLToPath(new URL('..', import.meta.url)) })
   ).sort()) {

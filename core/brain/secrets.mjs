@@ -1,0 +1,24 @@
+const SECRET_RULES = [
+  ['private key', /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/],
+  ['GitHub token', /\bgh[pousr]_[A-Za-z0-9]{30,}\b/],
+  ['AWS access key', /\bAKIA[0-9A-Z]{16}\b/],
+  ['Slack token', /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/],
+  ['JWT', /\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\b/],
+  ['connection string', /\b(?:AccountKey|Password|SharedAccessKey)=\S{8,}/i],
+  ['URL credentials', /\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^@\s/]+@/i],
+  ['credential assignment', /\b(?:password|passwd|pwd|secret|api[_-]?key|token)\s*[:=]\s*["']?(?=[^\s"'`<>{}$]*\d)(?=[^\s"'`<>{}$]*[A-Za-z])[^\s"'`<>{}$]{12,}/i],
+  ['authorization token', /\bBearer\s+(?=[A-Za-z0-9._~+/-]*\d)[A-Za-z0-9._~+/-]{30,}\b/],
+  ['GitHub fine-grained token', /\bgithub_pat_[A-Za-z0-9_]{22,}\b/],
+  ['package token', /\bnpm_[A-Za-z0-9]{30,}\b/],
+  ['OpenAI key', /\bsk-(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}\b/],
+  ['Google API key', /\bAIza[0-9A-Za-z_-]{35}\b/],
+];
+
+export function findSecretCategory(text) {
+  return SECRET_RULES.find(([, pattern]) => pattern.test(String(text)))?.[0] ?? null;
+}
+
+export function assertNoSecrets(text) {
+  const category = findSecretCategory(text);
+  if (category) throw new Error(`Refused: content looks like a ${category}. Remove it or reference where it is stored.`);
+}

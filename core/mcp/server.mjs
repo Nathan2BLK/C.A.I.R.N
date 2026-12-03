@@ -1,0 +1,155 @@
+import { createRequire } from 'node:module';
+
+import { brainTools, callBrainTool } from './tools.mjs';
+
+const SUPPORTED_PROTOCOLS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
+const WRITE_TOOLS = new Set(['brain_new', 'brain_append', 'brain_link', 'brain_log']);
+const require = createRequire(import.meta.url);
+const serverPackage = require('../../package.json');
+
+function response(id, result) {
+  return { jsonrpc: '2.0', id, result };
+}
+
+function error(id, code, message, data) {
+  const value = { jsonrpc: '2.0', id: id ?? null, error: { code, message } };
+  if (data !== undefined) value.error.data = data;
+  return value;
+}
+
+function writeMessage(stream, message) {
+  stream.write(`${JSON.stringify(message)}\n`);
+}
+
+function toolResult(value) {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(value) }],
+    structuredContent: value,
+    isError: false,
+  };
+}
+
+function toolError(name, cause) {
+  const secretRefusal = /^Refused:/.test(cause?.message ?? '');
+  if (WRITE_TOOLS.has(name)) {
+    return {
+      content: [{
+        type: 'text',
+        text: secretRefusal ? 'Write refused by the secret guard.' : 'Write failed safely; no input was echoed.',
+      }],
+      isError: true,
+    };
+  }
+  return {
+    content: [{
+      type: 'text',
+      text: secretRefusal ? 'Write refused by the secret guard.' : `Tool failed: ${safeMessage(cause)}`,
+    }],
+    isError: true,
+  };
+}
+
+function safeMessage(cause) {
+  const message = String(cause?.message ?? 'Unknown error');
+  return message.replace(/gh[po]_[A-Za-z0-9_]+/g, '[redacted]').slice(0, 300);
+}
+
+async function handleRequest(request, vault) {
+  if (!request || typeof request !== 'object' || Array.isArray(request)
+    || request.jsonrpc !== '2.0' || typeof request.method !== 'string') {
+    return error(request?.id, -32600, 'Invalid Request');
+  }
+  const { id, method, params = {} } = request;
+  if (method === 'notifications/initialized' || method.startsWith('notifications/')) return null;
+  if (method === 'initialize') {
+    const requested = params?.protocolVersion;
+    return response(id, {
+      protocolVersion: SUPPORTED_PROTOCOLS.has(requested) ? requested : '2024-11-05',
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: { name: 'cairn-brain', version: serverPackage.version },
+    });
+  }
+  if (method === 'ping') return response(id, {});
+  if (method === 'tools/list') return response(id, { tools: brainTools });
+  if (method === 'tools/call') {
+    const name = params?.name;
+    if (typeof name !== 'string' || !brainTools.some((candidate) => candidate.name === name)) {
+      return response(id, {
+        content: [{ type: 'text', text: 'Unknown tool.' }], isError: true,
+      });
+    }
+    try {
+      return response(id, toolResult(await callBrainTool(vault, name, params?.arguments)));
+    } catch (cause) {
+      return response(id, toolError(name, cause));
+    }
+  }
+  return error(id, -32601, 'Method not found');
+}
+
+export async function serveMcp({ vault, input = process.stdin, output = process.stdout } = {}) {
+  if (!vault) throw new Error('A vault is required.');
+  let buffer = Buffer.alloc(0);
+  let processing = Promise.resolve();
+
+  const submit = async (text) => {
+    let request;
+    try {
+      request = JSON.parse(text);
+    } catch {
+      writeMessage(output, error(null, -32700, 'Parse error'));
+      return;
+    }
+    const result = await handleRequest(request, vault);
+    if (result) writeMessage(output, result);
+  };
+
+  const queue = (text) => {
+    if (!text.trim()) return;
+    processing = processing.then(() => submit(text));
+  };
+
+  const drain = (flush = false) => {
+    while (true) {
+      const headerEnd = buffer.indexOf('\r\n\r\n');
+      const alternateHeaderEnd = headerEnd < 0 ? buffer.indexOf('\n\n') : -1;
+      const separator = headerEnd >= 0 ? headerEnd : alternateHeaderEnd;
+      const separatorLength = headerEnd >= 0 ? 4 : 2;
+      if (buffer.length > 0 && buffer.toString('ascii', 0, 20).match(/^content-length:/i)) {
+        if (separator < 0) break;
+        const headers = buffer.subarray(0, separator).toString('utf8');
+        const match = headers.match(/^content-length:\s*(\d+)\s*$/im);
+        if (!match) {
+          buffer = buffer.subarray(separator + separatorLength);
+          writeMessage(output, error(null, -32700, 'Parse error'));
+          continue;
+        }
+        const length = Number(match[1]);
+        const bodyStart = separator + separatorLength;
+        if (buffer.length < bodyStart + length) break;
+        const body = buffer.subarray(bodyStart, bodyStart + length).toString('utf8');
+        buffer = buffer.subarray(bodyStart + length);
+        queue(body);
+        continue;
+      }
+      const newline = buffer.indexOf('\n');
+      if (newline < 0) break;
+      let line = buffer.subarray(0, newline).toString('utf8');
+      buffer = buffer.subarray(newline + 1);
+      if (line.endsWith('\r')) line = line.slice(0, -1);
+      queue(line);
+    }
+    if (flush && buffer.length) {
+      queue(buffer.toString('utf8'));
+      buffer = Buffer.alloc(0);
+    }
+  };
+
+  input.on('data', (chunk) => {
+    buffer = Buffer.concat([buffer, Buffer.from(chunk)]);
+    drain();
+  });
+  await new Promise((resolve) => input.on('end', resolve));
+  drain(true);
+  await processing;
+}

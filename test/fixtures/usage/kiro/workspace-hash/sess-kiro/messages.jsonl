@@ -1,0 +1,4 @@
+{"id":"bad","timestamp":"2026-12-01T11:30:00Z","payload":{"type":"not_usage"}}
+{"id":"usage","timestamp":"2026-12-01T12:00:00Z","payload":{"type":"usage_summary","value":{"promptTurnSummaries":[{"usage":1.25,"unit":"credit","inputTokens":12,"outputTokens":3}]}}}
+malformed
+null

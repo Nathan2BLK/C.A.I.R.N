@@ -2,4 +2,4 @@
 
 import { main } from './cairn.mjs';
 
-process.exitCode = main(['brain', ...process.argv.slice(2)]);
+process.exitCode = await main(['brain', ...process.argv.slice(2)]);

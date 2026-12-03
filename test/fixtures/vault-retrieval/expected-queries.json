@@ -1,0 +1,5 @@
+[
+  { "query": "kubernetes readiness probe", "top1": "Knowledge/Kubernetes probes.md", "top3": ["Knowledge/Kubernetes probes.md"] },
+  { "query": "SQL regional failover DNS", "top1": "Knowledge/SQL failover.md", "top3": ["Knowledge/SQL failover.md"] },
+  { "query": "Vitest hidden module state", "top1": "Knowledge/Vitest isolation.md", "top3": ["Knowledge/Vitest isolation.md"] }
+]

@@ -2,11 +2,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import { parseNote } from '../../core/brain/frontmatter.mjs';
+import { migrateBrain, rollbackMigration } from '../../core/brain/migrate.mjs';
+import {
+  brainContext, buildBrainIndex, getBrainNote, searchBrain,
+} from '../../core/brain/retrieval.mjs';
 import { validateNote } from '../../core/brain/validate.mjs';
-import { listNotes } from '../../core/brain/vault.mjs';
+import { isRawLayerFile, listNotes } from '../../core/brain/vault.mjs';
+import { runBrainExchange } from './brain-exchange.mjs';
+import { runBrainWrite } from './brain-write.mjs';
 
-function resolveVault() {
-  const vault = findVault();
+function resolveVault(explicitVault) {
+  const vault = explicitVault ?? findVault();
   if (!vault) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
   return vault;
 }
@@ -21,10 +27,22 @@ function printJson(value) {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
-export function runBrain(args = []) {
+export async function runBrain(args = []) {
   const [subcommand, ...options] = args;
+  if (['new', 'set', 'append', 'link', 'log', 'curated'].includes(subcommand)) {
+    return runBrainWrite(subcommand, options);
+  }
+  if (subcommand === 'export' || subcommand === 'import' || subcommand === 'catalog') {
+    return runBrainExchange(subcommand, options);
+  }
+  if (subcommand === 'migrate') return runMigration(options);
+  if (['index', 'search', 'get', 'context'].includes(subcommand)) {
+    return runRetrieval(subcommand, options);
+  }
   const json = options.includes('--json');
-  const unknown = options.filter((option) => option !== '--json');
+  const includeRaw = options.includes('--include-raw');
+  const unknown = options.filter((option) => option !== '--json'
+    && !(subcommand === 'lint' && option === '--include-raw'));
   if (subcommand !== 'info' && subcommand !== 'lint') {
     process.stderr.write(`Unknown brain command: ${subcommand ?? ''}\n`);
     return 1;
@@ -72,6 +90,7 @@ export function runBrain(args = []) {
     for (const notePath of listNotes(vault)) {
       const path = relative(vault, notePath).replaceAll('\\', '/');
       const parsed = parseNote(readFileSync(notePath, 'utf8'));
+      if (!includeRaw && isRawLayerFile(path, parsed.props)) continue;
       for (const error of parsed.errors ?? []) {
         findings.push({ code: error, severity: 'error', field: 'frontmatter', path });
       }
@@ -90,4 +109,144 @@ export function runBrain(args = []) {
     }
   }
   return findings.length === 0 ? 0 : 2;
+}
+
+async function runRetrieval(subcommand, options) {
+  let vault;
+  try {
+    vault = resolveVault();
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    return 1;
+  }
+  const json = options.includes('--json');
+  try {
+    if (subcommand === 'index') {
+      const unknown = options.filter((option) => option !== '--json');
+      if (unknown.length) throw new Error(`Unknown brain index option: ${unknown[0]}`);
+      const result = await buildBrainIndex(vault);
+      if (json) printJson(result);
+      else process.stdout.write(`Indexed ${result.notes} note(s): ${result.added} added, ${result.updated} updated, ${result.removed} removed, ${result.unchanged} unchanged (${result.backend}).\n`);
+      return 0;
+    }
+    if (subcommand === 'search') {
+      let type = null;
+      let limit = 10;
+      const positional = [];
+      for (let index = 0; index < options.length; index += 1) {
+        const option = options[index];
+        if (option === '--json') continue;
+        if (option === '--type') type = options[++index];
+        else if (option === '--limit') limit = Number(options[++index]);
+        else if (option.startsWith('--')) throw new Error(`Unknown brain search option: ${option}`);
+        else positional.push(option);
+      }
+      const query = positional.join(' ').trim();
+      if (!query) throw new Error('Usage: cairn brain search <query> [--type T] [--limit N] [--json]');
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('brain search --limit must be an integer from 1 to 100');
+      const results = await searchBrain(vault, query, { type, limit });
+      if (json) printJson(results);
+      else for (const result of results) {
+        process.stdout.write(`${result.title} [${result.type}] — ${result.summary}\n`);
+        process.stdout.write(`  ${result.path} (classification: ${result.classification ?? 'unset'}, score: ${result.score.toFixed(3)})\n`);
+      }
+      return 0;
+    }
+    if (subcommand === 'get') {
+      let mode = 'summary';
+      let section = '';
+      const positional = [];
+      for (let index = 0; index < options.length; index += 1) {
+        const option = options[index];
+        if (option === '--json') continue;
+        if (option === '--summary' || option === '--outline') mode = option.slice(2);
+        else if (option === '--section') {
+          mode = 'section';
+          section = options[++index];
+        } else if (option.startsWith('--')) throw new Error(`Unknown brain get option: ${option}`);
+        else positional.push(option);
+      }
+      if (positional.length !== 1 || (mode === 'section' && !section)) {
+        throw new Error('Usage: cairn brain get <note> [--summary|--outline|--section "H"]');
+      }
+      const result = getBrainNote(vault, positional[0], mode, section);
+      if (json) printJson(result);
+      else if (mode === 'outline') {
+        process.stdout.write(`${result.title} [${result.type}] — ${result.summary}\n`);
+        for (const heading of result.outline) {
+          process.stdout.write(`${'  '.repeat(heading.depth - 1)}${heading.title} (line ${heading.line})\n`);
+        }
+      } else if (mode === 'section') process.stdout.write(result.text);
+      else process.stdout.write(`${result.title} [${result.type}] — ${result.summary}\n${result.path}\n`);
+      return 0;
+    }
+    const unknown = options.filter((option) => option !== '--json');
+    if (unknown.length) throw new Error(`Unknown brain context option: ${unknown[0]}`);
+    const result = brainContext(vault);
+    if (json) printJson(result);
+    else {
+      process.stdout.write(`Types: ${Object.entries(result.counts).map(([type, count]) => `${type} ${count}`).join(', ')}\n`);
+      process.stdout.write(`Top topics: ${result.topTopics.map(({ topic, count }) => `${topic} (${count})`).join(', ')}\n`);
+      process.stdout.write(`Recent: ${result.recent.map(({ title, updated }) => `${title} (${updated})`).join(', ')}\n`);
+    }
+    return 0;
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    return 1;
+  }
+}
+
+function runMigration(options) {
+  let to = null;
+  let vault = null;
+  let apply = false;
+  let dryRun = false;
+  let rollback = false;
+  let force = false;
+  for (let index = 0; index < options.length; index += 1) {
+    const option = options[index];
+    if (option === '--apply') apply = true;
+    else if (option === '--dry-run') dryRun = true;
+    else if (option === '--rollback') rollback = true;
+    else if (option === '--force') force = true;
+    else if (option === '--to') to = options[++index];
+    else if (option === '--vault') vault = options[++index];
+    else {
+      process.stderr.write(`Unknown brain migrate option: ${option}\n`);
+      return 1;
+    }
+  }
+  if (apply && dryRun) {
+    process.stderr.write('brain migrate cannot use --apply and --dry-run together\n');
+    return 1;
+  }
+  if (options.includes('--to') && to !== '2') {
+    process.stderr.write(`Unsupported migration target: ${to ?? ''}\n`);
+    return 1;
+  }
+  if (rollback && (apply || dryRun || to !== null)) {
+    process.stderr.write('brain migrate --rollback does not accept apply or version options\n');
+    return 1;
+  }
+  if (force && !rollback) {
+    process.stderr.write('brain migrate --force is only valid with --rollback\n');
+    return 1;
+  }
+  if (!rollback && to !== '2') {
+    process.stderr.write('Usage: cairn brain migrate --to 2 [--dry-run|--apply] [--vault <dir>]\n');
+    return 1;
+  }
+  if (vault === undefined || vault === '') {
+    process.stderr.write('The --vault option requires a directory\n');
+    return 1;
+  }
+
+  try {
+    const root = resolveVault(vault);
+    if (!root || !existsSync(root)) throw new Error(`No vault found at ${vault ?? 'CAIRN_BRAIN/current directory'}`);
+    return rollback ? rollbackMigration(root, { force }) : migrateBrain(root, { apply });
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    return 1;
+  }
 }

@@ -1,0 +1,440 @@
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
+} from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+
+import { loadVaultConfig } from './config.mjs';
+import { parseNote, serializeNote } from './frontmatter.mjs';
+import { displayId, uuidv7 } from './id.mjs';
+import { assertNoSecrets } from './secrets.mjs';
+import { validateNote } from './validate.mjs';
+
+const TYPE_ROLES = {
+  decision: 'knowledge',
+  gotcha: 'knowledge',
+  concept: 'knowledge',
+  reference: 'knowledge',
+  procedure: 'procedures',
+  system: 'systems',
+  team: 'teams',
+  person: 'people',
+  topic: 'maps',
+  'work-item': 'work',
+  workstream: 'work',
+  source: 'sources',
+  daily: 'journal',
+};
+const SOURCE_REQUIRED = new Set(['decision', 'gotcha', 'concept', 'reference', 'procedure', 'system']);
+const LIST_PROPERTIES = new Set([
+  'tags', 'aliases', 'systems', 'topics', 'related', 'sources', 'supersedes',
+  'members', 'owns',
+]);
+const PROP_ORDER = [
+  'id', 'type', 'summary', 'owner', 'origin', 'visibility', 'classification', 'privacy',
+  'status', 'confidence', 'created', 'updated', 'verified', 'topics', 'sources',
+];
+const SKIPPED = new Set(['.git', '.obsidian', '_brain', 'node_modules', 'Attachments', 'Templates']);
+
+function localDate(now = new Date()) {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function safeName(title) {
+  const name = String(title)
+    .replace(/[\\/:*?"<>|#^[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!name || name === '.' || name === '..') throw new Error('Title does not produce a valid file name.');
+  return name.slice(0, 120);
+}
+
+function fileFormat(buffer) {
+  const bytes = Buffer.from(buffer);
+  const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+  const text = bytes.toString('utf8', bom ? 3 : 0);
+  return { bom, eol: text.match(/\r\n|\n|\r/)?.[0] ?? '\n', text };
+}
+
+function encoded(format, text) {
+  const normalized = String(text).replace(/\r\n|\r|\n/g, format.eol);
+  return Buffer.concat([Buffer.from(format.bom ? '\uFEFF' : ''), Buffer.from(normalized)]);
+}
+
+function relativePath(vault, path) {
+  return relative(vault, path).replaceAll('\\', '/');
+}
+
+function insideVault(vault, path) {
+  const rel = relative(vault, path);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+function resolvedVaultFile(vault, reference) {
+  const root = realpathSync(vault);
+  const explicit = resolve(vault, reference);
+  if (!insideVault(vault, explicit) || !existsSync(explicit)
+    || !explicit.toLowerCase().endsWith('.md')) return null;
+  const real = realpathSync(explicit);
+  if (!insideVault(root, real) || !statSync(real).isFile()) return null;
+  const rel = relativePath(root, real);
+  if (rel.split('/')[0].toLowerCase() === '_brain') throw new Error(`Note not found: ${reference}`);
+  if (relativePath(vault, explicit).split('/')[0].toLowerCase() === '_brain') {
+    throw new Error(`Note not found: ${reference}`);
+  }
+  return { path: real, rel, raw: false };
+}
+
+function noteFiles(vault, roles) {
+  const rawNames = new Set([
+    roles.work?.toLowerCase(), roles.inbox?.toLowerCase(), 'tickets', 'workstreams', 'inbox',
+  ]);
+  const notes = [];
+  function walk(directory) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (SKIPPED.has(entry.name)) continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+        const rel = relativePath(vault, path);
+        notes.push({ path, rel, raw: rawNames.has(rel.split('/')[0].toLowerCase()) });
+      }
+    }
+  }
+  walk(vault);
+  return notes;
+}
+
+function noteInfo(note) {
+  const parsed = parseNote(readFileSync(note.path, 'utf8'));
+  return {
+    ...note,
+    title: parsed.body.match(/^#\s+(.+)$/m)?.[1]?.trim() || basename(note.path, '.md'),
+    ...parsed,
+  };
+}
+
+function tokens(value) {
+  return new Set(String(value).toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+/gu) ?? []);
+}
+
+function similarity(left, right) {
+  const a = tokens(left);
+  const b = tokens(right);
+  const intersection = [...a].filter((token) => b.has(token)).length;
+  return intersection / Math.max(1, Math.min(a.size, b.size));
+}
+
+function resolveNote(vault, reference, { includeRaw = true } = {}) {
+  const config = loadVaultConfig(vault);
+  const explicit = resolvedVaultFile(vault, reference);
+  if (explicit) return noteInfo(explicit);
+  const needle = String(reference).trim().toLowerCase();
+  const matches = noteFiles(vault, config.roles)
+    .filter((note) => includeRaw || !note.raw)
+    .map(noteInfo)
+    .filter((note) => [
+      note.rel.toLowerCase(),
+      basename(note.path, '.md').toLowerCase(),
+      note.title.toLowerCase(),
+      String(note.props.id ?? '').toLowerCase(),
+      String(note.props.id ?? '').slice(-8).toLowerCase(),
+    ].includes(needle));
+  if (matches.length === 0) throw new Error(`Note not found: ${reference}`);
+  if (matches.length > 1) {
+    throw new Error(`Ambiguous note: ${reference} (${matches.map(({ rel }) => rel).join(', ')})`);
+  }
+  return matches[0];
+}
+
+function assertValid(props) {
+  const findings = validateNote(props);
+  if (SOURCE_REQUIRED.has(props.type) && props.status !== 'superseded') {
+    const sources = Array.isArray(props.sources) ? props.sources : props.sources ? [props.sources] : [];
+    if (sources.length === 0) findings.push({ code: 'MISSING_SOURCES', field: 'sources' });
+  }
+  if (findings.length) {
+    const detail = findings.map(({ code, field }) => `${code}:${field}`).join(', ');
+    throw new Error(`Note schema validation failed: ${detail}`);
+  }
+}
+
+function privacyFor(classification) {
+  return classification === 'public' ? 'green' : classification === 'internal' ? 'orange' : 'red';
+}
+
+function wikiLink(value) {
+  const text = String(value).trim();
+  return text.startsWith('[[') && text.endsWith(']]') ? text : `[[${text}]]`;
+}
+
+function normalizeList(value, property) {
+  const values = Array.isArray(value) ? value : value ? String(value).split(';').map((item) => item.trim()) : [];
+  if (['topics', 'related', 'systems', 'supersedes'].includes(property)) return values.map(wikiLink);
+  return values;
+}
+
+function applyAssignments(props, assignments) {
+  for (const assignment of assignments) {
+    const match = String(assignment).match(/^([A-Za-z_][\w-]*)(\+=|-=|=)([\s\S]*)$/);
+    if (!match) throw new Error('Bad assignment, expected key=value, key+=item or key-=item.');
+    const [, key, operator, value] = match;
+    const list = LIST_PROPERTIES.has(key) || Array.isArray(props[key]);
+    if (operator === '=') {
+      props[key] = list ? normalizeList(value, key) : value;
+    } else {
+      if (!list) throw new Error(`Property '${key}' is not a list and cannot use ${operator}.`);
+      const current = normalizeList(props[key], key);
+      const additions = normalizeList(value, key);
+      props[key] = operator === '+='
+        ? [...new Set([...current, ...additions])]
+        : current.filter((item) => !additions.includes(item));
+    }
+  }
+}
+
+function defaultBody(type, title) {
+  const sections = {
+    decision: ['Context', 'Decision', 'Consequences', 'Sources'],
+    gotcha: ['Symptom', 'Cause', 'Fix', 'Sources'],
+    concept: ['Details', 'Sources'],
+    reference: ['Content', 'Sources'],
+    procedure: ['When to use', 'Steps', 'Validation', 'Rollback', 'Sources'],
+    system: ['What it is', 'Where', 'Gotchas'],
+    team: ['Scope', 'Members', 'Owns', 'Contacts', 'Sources'],
+    person: ['Role', 'Knows about'],
+    topic: ['Overview'],
+    'work-item': ['Objective', 'Outcome', 'Next', 'Log'],
+    workstream: ['Purpose', 'Status', 'Next', 'Log'],
+    source: ['Source'],
+    daily: ['Log'],
+  }[type] ?? [];
+  return `# ${title}\n\n${sections.map((section) => `## ${section}\n`).join('\n')}`;
+}
+
+function commitPlans(plans) {
+  const staged = [];
+  const committed = [];
+  try {
+    for (const plan of plans) {
+      mkdirSync(dirname(plan.path), { recursive: true });
+      const temporary = join(dirname(plan.path), `.${basename(plan.path)}.${process.pid}.${randomUUID()}.tmp`);
+      writeFileSync(temporary, plan.after);
+      staged.push({ ...plan, temporary });
+    }
+    for (const plan of staged) {
+      renameSync(plan.temporary, plan.path);
+      committed.push(plan);
+    }
+  } catch (error) {
+    for (const plan of committed.reverse()) {
+      try {
+        if (plan.before === null) rmSync(plan.path, { force: true });
+        else {
+          const restore = `${plan.path}.${randomUUID()}.restore`;
+          writeFileSync(restore, plan.before);
+          renameSync(restore, plan.path);
+        }
+      } catch {
+        // Preserve the original error; the staged files are still cleaned up below.
+      }
+    }
+    for (const plan of staged) rmSync(plan.temporary, { force: true });
+    throw error;
+  }
+  for (const plan of staged) rmSync(plan.temporary, { force: true });
+}
+
+function timestamp(now = new Date()) {
+  return now.toTimeString().slice(0, 5);
+}
+
+function appendLogPlan(vault, plans, message, now = new Date()) {
+  const day = localDate(now);
+  const config = loadVaultConfig(vault);
+  const logPath = join(vault, 'log.md');
+  const logBefore = existsSync(logPath) ? readFileSync(logPath) : null;
+  const logFormat = logBefore === null ? { bom: false, eol: '\n', text: '' } : fileFormat(logBefore);
+  const logText = `${logFormat.text.replace(/\s*$/, '')}${logFormat.text.trim() ? '\n' : ''}- [${timestamp(now)}] ${message}`;
+  plans.push({ path: logPath, before: logBefore, after: encoded(logFormat, `${logText}\n`) });
+
+  const journalPath = join(vault, config.roles.journal, `${day}.md`);
+  const journalBefore = existsSync(journalPath) ? readFileSync(journalPath) : null;
+  if (journalBefore) {
+    const format = fileFormat(journalBefore);
+    plans.push({
+      path: journalPath,
+      before: journalBefore,
+      after: encoded(format, `${format.text.replace(/\s*$/, '')}\n- ${timestamp(now)} ${message}\n`),
+    });
+  } else {
+    const props = {
+      id: uuidv7(),
+      type: 'daily',
+      summary: `Daily activity log for ${day}, recording completed work and curation.`,
+      owner: config.owner,
+      origin: config.vault_id,
+      visibility: 'personal',
+      classification: 'restricted',
+      privacy: 'red',
+      created: day,
+      updated: day,
+    };
+    const body = `# ${day}\n\n## Log\n\n- ${timestamp(now)} ${message}\n`;
+    plans.push({
+      path: journalPath,
+      before: null,
+      after: Buffer.from(serializeNote(props, body, PROP_ORDER)),
+    });
+  }
+}
+
+export function createBrainNote(vault, options, now = new Date()) {
+  const config = loadVaultConfig(vault);
+  const role = TYPE_ROLES[options.type];
+  if (!role) throw new Error(`Unknown type '${options.type}'.`);
+  if (!options.title) throw new Error('The --title option is required.');
+  if (!options.summary) throw new Error('The --summary option is required.');
+  assertNoSecrets(JSON.stringify(options));
+  const title = String(options.title).trim();
+  const summary = String(options.summary).trim();
+  const classification = options.classification ?? 'restricted';
+  const privacy = options.privacy ?? privacyFor(classification);
+  const day = localDate(now);
+  const props = {
+    id: uuidv7(now.getTime()),
+    type: options.type,
+    summary,
+    owner: config.owner,
+    origin: config.vault_id,
+    visibility: options.visibility ?? 'personal',
+    classification,
+    privacy,
+    created: day,
+    updated: day,
+  };
+  if (SOURCE_REQUIRED.has(options.type)) {
+    props.status = 'active';
+    props.confidence = 'medium';
+  }
+  if (options.source?.length) props.sources = normalizeList(options.source, 'sources');
+  if (options.topic?.length) props.topics = normalizeList(options.topic, 'topics');
+  applyAssignments(props, options.set ?? []);
+  if (SOURCE_REQUIRED.has(props.type) && (!Array.isArray(props.sources) || props.sources.length === 0)) {
+    throw new Error(`Type '${props.type}' requires at least one --source.`);
+  }
+  assertValid(props);
+
+  const candidates = noteFiles(vault, config.roles).map(noteInfo);
+  const normalizedTitle = safeName(title).toLowerCase();
+  const duplicate = candidates.find((note) =>
+    note.title.toLowerCase() === normalizedTitle
+      || basename(note.path, '.md').toLowerCase() === normalizedTitle
+      || (note.props.type === props.type && similarity(note.title, title) >= 0.75)
+      || (note.props.type === props.type && similarity(note.props.summary ?? '', summary) >= 0.8)
+  );
+  if (duplicate && !options.force) {
+    throw new Error(`Possible duplicate: ${duplicate.rel}. Use --force if the note is distinct.`);
+  }
+
+  const folder = options.type === 'daily' ? config.roles.journal : config.roles[role];
+  const file = join(vault, folder, `${safeName(title)}.md`);
+  if (existsSync(file) && !options.force) throw new Error(`Note already exists: ${relativePath(vault, file)}`);
+  const body = options.body ?? defaultBody(options.type, title);
+  const text = serializeNote(props, body.startsWith('#') ? body : `# ${title}\n\n${body}`, PROP_ORDER);
+  assertNoSecrets(text);
+  const plans = [{ path: file, before: existsSync(file) ? readFileSync(file) : null, after: Buffer.from(text) }];
+  appendLogPlan(vault, plans, `new | [[${safeName(title)}]] (${options.type})`, now);
+  commitPlans(plans);
+  return { rel: relativePath(vault, file), id: props.id, displayId: displayId(props.id) };
+}
+
+function updateNote(vault, reference, mutate) {
+  assertNoSecrets(reference);
+  const note = resolveNote(vault, reference);
+  const path = note.path;
+  const buffer = readFileSync(path);
+  const format = fileFormat(buffer);
+  const parsed = parseNote(format.text);
+  const result = mutate(parsed.props, parsed.body) ?? {};
+  if (parsed.hasFm) {
+    parsed.props.updated = localDate();
+    assertValid(parsed.props);
+  }
+  const text = parsed.hasFm
+    ? serializeNote(parsed.props, result.body ?? parsed.body, PROP_ORDER)
+    : result.body ?? parsed.body;
+  assertNoSecrets(text);
+  commitPlans([{ path, before: buffer, after: encoded(format, text) }]);
+  return { rel: note.rel, id: parsed.props.id };
+}
+
+export function setBrainNote(vault, reference, assignments) {
+  if (!assignments.length) throw new Error('At least one key=value assignment is required.');
+  return updateNote(vault, reference, (props) => {
+    if (Object.keys(props).length === 0) throw new Error('Cannot set properties on a note without front matter.');
+    assertNoSecrets(assignments.join('\n'));
+    applyAssignments(props, assignments);
+  });
+}
+
+export function appendBrainNote(vault, reference, { section = 'Log', text }) {
+  if (!text) throw new Error('The --text option is required.');
+  assertNoSecrets(text);
+  return updateNote(vault, reference, (_props, body) => {
+    const lines = body.replace(/\r\n|\r/g, '\n').split('\n');
+    const heading = lines.findIndex((line) => new RegExp(
+      `^#{2,6}\\s+${section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i',
+    ).test(line));
+    const entry = String(text).trim();
+    if (heading < 0) {
+      return { body: `${body.replace(/\s*$/, '')}\n\n## ${section}\n\n${entry}\n` };
+    }
+    const level = lines[heading].match(/^#+/)[0].length;
+    let end = heading + 1;
+    while (end < lines.length && !(lines[end].match(/^(#+)\s/) && lines[end].match(/^(#+)\s/)[1].length <= level)) end += 1;
+    while (end > heading + 1 && !lines[end - 1].trim()) end -= 1;
+    lines.splice(end, 0, entry);
+    return { body: lines.join('\n') };
+  });
+}
+
+export function linkBrainNotes(vault, sourceReference, targetReference) {
+  assertNoSecrets([sourceReference, targetReference].join('\n'));
+  const target = resolveNote(vault, targetReference);
+  const property = target.props.type === 'topic' ? 'topics' : 'related';
+  return updateNote(vault, sourceReference, (props) => {
+    if (Object.keys(props).length === 0) throw new Error('Cannot link a note without front matter.');
+    const current = normalizeList(props[property], property);
+    const link = wikiLink(target.title);
+    props[property] = [...new Set([...current, link])];
+  });
+}
+
+export function logBrainMessage(vault, message, now = new Date()) {
+  if (!String(message).trim()) throw new Error('A log message is required.');
+  assertNoSecrets(message);
+  const plans = [];
+  appendLogPlan(vault, plans, `note | ${String(message).trim()}`, now);
+  commitPlans(plans);
+}
+
+export function markBrainCurated(vault, now = new Date()) {
+  let commit;
+  try {
+    commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: vault, encoding: 'utf8' }).trim();
+  } catch {
+    throw new Error('Vault is not a git repository.');
+  }
+  const path = join(vault, '_brain', 'state.json');
+  const before = existsSync(path) ? readFileSync(path) : null;
+  const format = before ? fileFormat(before) : { bom: false, eol: '\n', text: '' };
+  const previous = before ? JSON.parse(format.text || '{}') : {};
+  const state = { ...previous, curated_commit: commit, curated_at: now.toISOString() };
+  commitPlans([{ path, before, after: encoded(format, `${JSON.stringify(state, null, 2)}\n`) }]);
+  return { commit, displayId: commit.slice(0, 8) };
+}

@@ -1,5 +1,12 @@
 {
   "name": "kiro",
   "installScope": "user",
-  "renderRoot": "~/.cairn/rendered/kiro"
+  "renderRoot": "~/.cairn/rendered/kiro",
+  "source": "packs/team",
+  "artifacts": {
+    "steering": "~/.kiro/steering/cairn*.md",
+    "mcp": "~/.kiro/settings/mcp.json",
+    "hooks": "~/.kiro/hooks/cairn.json",
+    "skills": "~/.kiro/skills/cairn/SKILL.md"
+  }
 }

@@ -1,5 +1,12 @@
 {
   "name": "copilot",
   "installScope": "user",
-  "renderRoot": "~/.cairn/rendered/copilot"
+  "renderRoot": "~/.cairn/rendered/copilot",
+  "source": "packs/team",
+  "artifacts": {
+    "agents": "~/.copilot/agents/*.agent.md",
+    "instructions": "~/.copilot/copilot-instructions.md",
+    "mcp": "~/.copilot/mcp-config.json",
+    "skills": "~/.copilot/skills/cairn/SKILL.md"
+  }
 }

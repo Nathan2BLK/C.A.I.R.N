@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const fixture = fileURLToPath(new URL('./fixtures/vault-retrieval', import.meta.url));
+const cli = join(root, 'cli', 'bin', 'cairn.mjs');
+
+function sandboxVault() {
+  const sandbox = mkdtempSync(join(tmpdir(), 'cairn-retrieval-'));
+  cpSync(fixture, sandbox, { recursive: true });
+  return sandbox;
+}
+
+function cairn(vault, ...args) {
+  return spawnSync(process.execPath, [cli, 'brain', ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, CAIRN_BRAIN: vault, CAIRN_BRAIN_FORCE_JSON: '0' },
+  });
+}
+
+test('brain index builds incrementally and search meets the retrieval fixture set', () => {
+  const vault = sandboxVault();
+  try {
+    const first = cairn(vault, 'index', '--json');
+    assert.equal(first.status, 0, first.stderr);
+    const initial = JSON.parse(first.stdout);
+    assert.equal(initial.notes, 3);
+    assert.equal(initial.added, 3);
+    const sqlitePath = join(vault, '_brain', 'cache', 'index.sqlite');
+    if (initial.backend === 'sqlite') assert.equal(existsSync(sqlitePath), true);
+
+    const second = cairn(vault, 'index', '--json');
+    assert.equal(JSON.parse(second.stdout).unchanged, 3);
+
+    const note = join(vault, 'Knowledge', 'SQL failover.md');
+    writeFileSync(note, readFileSync(note, 'utf8').replace('Confirm the read-write', 'Confirm the searchable read-write'));
+    const update = cairn(vault, 'index', '--json');
+    assert.equal(JSON.parse(update.stdout).updated, 1);
+
+    const expected = JSON.parse(readFileSync(join(fixture, 'expected-queries.json'), 'utf8'));
+    for (const entry of expected) {
+      const result = cairn(vault, 'search', entry.query, '--limit', '3', '--json');
+      assert.equal(result.status, 0, result.stderr);
+      const hits = JSON.parse(result.stdout);
+      assert.equal(hits[0]?.path, entry.top1, entry.query);
+      assert.ok(entry.top3.every((path) => hits.slice(0, 3).some((hit) => hit.path === path)), entry.query);
+      assert.ok(hits.every((hit) => !('body' in hit)));
+    }
+    const restricted = cairn(vault, 'search', 'SQL regional failover DNS', '--json');
+    assert.ok(JSON.parse(restricted.stdout).some((hit) => hit.classification === 'restricted'));
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
+test('JSON fallback indexes, ranks, and exposes labels without filtering them', () => {
+  const vault = sandboxVault();
+  try {
+    const result = spawnSync(process.execPath, [cli, 'brain', 'index', '--json'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, CAIRN_BRAIN: vault, CAIRN_BRAIN_FORCE_JSON: '1' },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).backend, 'json');
+    assert.equal(existsSync(join(vault, '_brain', 'cache', 'index.json')), true);
+    const second = spawnSync(process.execPath, [cli, 'brain', 'index', '--json'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, CAIRN_BRAIN: vault, CAIRN_BRAIN_FORCE_JSON: '1' },
+    });
+    assert.equal(JSON.parse(second.stdout).unchanged, 3);
+    const search = spawnSync(process.execPath,
+      [cli, 'brain', 'search', 'Azure SQL failover DNS', '--json'], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, CAIRN_BRAIN: vault, CAIRN_BRAIN_FORCE_JSON: '1' },
+      });
+    const hits = JSON.parse(search.stdout);
+    assert.equal(hits[0].path, 'Knowledge/SQL failover.md');
+    assert.equal(hits[0].classification, 'restricted');
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
+test('brain get supports summary, outline, and section progressive disclosure', () => {
+  const vault = sandboxVault();
+  try {
+    const summary = cairn(vault, 'get', 'Kubernetes probes', '--json');
+    assert.deepEqual(JSON.parse(summary.stdout), {
+      title: 'Kubernetes probes',
+      type: 'procedure',
+      summary: 'Diagnose Kubernetes readiness and liveness probe failures without restarting healthy pods.',
+      path: 'Knowledge/Kubernetes probes.md',
+      classification: 'internal',
+    });
+    const outline = cairn(vault, 'get', 'Knowledge/Kubernetes probes.md', '--outline', '--json');
+    assert.deepEqual(JSON.parse(outline.stdout).outline.map(({ title }) => title),
+      ['Kubernetes probes', 'Readiness checks', 'Rollout']);
+    const section = cairn(vault, 'get', 'Kubernetes probes', '--section', 'Readiness checks', '--json');
+    assert.match(JSON.parse(section.stdout).text, /endpoint slices/);
+    assert.doesNotMatch(JSON.parse(section.stdout).text, /## Rollout/);
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
+test('brain get rejects raw-layer and untyped log notes as not found', () => {
+  const vault = sandboxVault();
+  try {
+    mkdirSync(join(vault, 'Inbox'));
+    writeFileSync(join(vault, 'Inbox', 'Private draft.md'), '# Private draft\n');
+    writeFileSync(join(vault, 'log.md'), '# Activity log\n');
+    for (const note of ['Private draft', 'log.md']) {
+      const result = cairn(vault, 'get', note, '--json');
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /Note not found/);
+    }
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
+test('brain context reports compact type, topic, and recency views', () => {
+  const vault = sandboxVault();
+  try {
+    const result = cairn(vault, 'context', '--json');
+    assert.equal(result.status, 0, result.stderr);
+    const context = JSON.parse(result.stdout);
+    assert.deepEqual(context.counts, { gotcha: 1, procedure: 1, reference: 1 });
+    assert.equal(context.topTopics[0].topic, 'azure');
+    assert.equal(context.recent[0].title, 'Kubernetes probes');
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
