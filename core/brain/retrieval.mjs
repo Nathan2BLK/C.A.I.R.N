@@ -252,7 +252,7 @@ async function searchSqlite(vault, query, { type, limit, mcp = false }) {
       FROM note_search
       JOIN note_index n ON n.fts_rowid = note_search.rowid
       WHERE note_search MATCH ? ${type ? 'AND n.type = ?' : ''}
-        ${mcp ? "AND n.privacy IS NOT 'red' AND n.visibility IS NOT 'personal'" : ''}
+        ${mcp ? "AND n.privacy IS NOT 'red'" : ''}
       ORDER BY rank ASC
       LIMIT ?
     `).all(...(type ? [match, type, limit] : [match, limit]));
@@ -272,7 +272,7 @@ function searchJson(vault, query, { type, limit, mcp = false }) {
     for (const [documentIndex, field] of index.postings[term] ?? []) {
       const document = index.documents[documentIndex];
       if (type && document.type !== type) continue;
-      if (mcp && (document.privacy === 'red' || document.visibility === 'personal')) continue;
+      if (mcp && (document.privacy === 'red')) continue;
       const tf = document.fields[field][term] ?? 0;
       scores.set(documentIndex, (scores.get(documentIndex) ?? 0)
         + (FIELD_WEIGHTS[field] * (tf / (1 + tf))));
@@ -284,6 +284,30 @@ function searchJson(vault, query, { type, limit, mcp = false }) {
 }
 
 export async function searchBrain(vault, query, options = {}) {
+  if (options.readOnly) return searchRecords(collectRecords(vault), query, options);
+  try {
+    return await searchBrainOnce(vault, query, options);
+  } catch {
+    // A cache left by another tool or version is unusable: rebuild once.
+    await buildBrainIndex(vault);
+    return await searchBrainOnce(vault, query, options);
+  }
+}
+
+function searchRecords(records, query, { type, limit = 10 } = {}) {
+  const terms = [...new Set(tokenize(query))];
+  return records.filter((record) => !type || record.type === type).map((record) => {
+    const fields = searchableFields(record);
+    const score = terms.reduce((total, term) =>
+      total + Object.entries(fields).reduce((fieldTotal, [field, counts]) =>
+        fieldTotal + FIELD_WEIGHTS[field] * ((counts[term] ?? 0) / (1 + (counts[term] ?? 0))), 0), 0);
+    return { ...publicRecord(record), score };
+  }).filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
+    .slice(0, limit);
+}
+
+async function searchBrainOnce(vault, query, options) {
   if (!existsSync(join(vault, CACHE_DIRECTORY, SQLITE_INDEX))
     && !existsSync(join(vault, CACHE_DIRECTORY, JSON_INDEX))) {
     await buildBrainIndex(vault);
@@ -320,7 +344,7 @@ function headings(body) {
 export function getBrainNote(vault, requested, mode = 'summary', section = '', { mcp = false } = {}) {
   const note = matchingNote(vault, requested);
   if (!note) throw new Error(`Note not found: ${requested}`);
-  if (mcp && (note.parsed.props.privacy === 'red' || note.parsed.props.visibility === 'personal')) {
+  if (mcp && (note.parsed.props.privacy === 'red')) {
     throw new Error(`Note not found: ${requested}`);
   }
   const metadata = {
@@ -348,7 +372,7 @@ export function brainContext(vault, { mcp = false } = {}) {
     const path = relative(vault, file).replaceAll('\\', '/');
     const parsed = parseNote(readFileSync(file, 'utf8'));
     if (!isEligibleNote(path, parsed.props)) continue;
-    if (mcp && (parsed.props.privacy === 'red' || parsed.props.visibility === 'personal')) continue;
+    if (mcp && (parsed.props.privacy === 'red')) continue;
     const type = String(parsed.props.type);
     counts[type] = (counts[type] ?? 0) + 1;
     for (const topic of listValue(parsed.props.topics)) {

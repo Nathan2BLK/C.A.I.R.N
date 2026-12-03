@@ -2,14 +2,15 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Containerised self-hosted runner (ci/runner) while GitHub-hosted runners are disabled; switch to ubuntu-latest after the repo moves.
+    runs-on: [self-hosted, linux, cairn]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
+      - run: node --version
+      - run: npm run lint
       - run: npm test

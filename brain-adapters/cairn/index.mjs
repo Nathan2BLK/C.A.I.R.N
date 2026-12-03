@@ -1,5 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, join, relative } from 'node:path';
+import {
+  existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync,
+} from 'node:fs';
+import {
+  basename, dirname, extname, isAbsolute, join, relative, resolve, sep,
+} from 'node:path';
 import { defineBrainAdapter } from '../../core/brain-adapter.mjs';
 import { parseNote, serializeNote } from '../../core/brain/frontmatter.mjs';
 import { listNotes } from '../../core/brain/vault.mjs';
@@ -17,6 +21,29 @@ function importPath(root, note) {
     throw new Error(`Unsafe import path: ${requested}`);
   }
   return join(root, ...requested.split('/'));
+}
+
+function inside(root, destination) {
+  const fromRoot = relative(root, destination);
+  return fromRoot !== '' && fromRoot !== '..'
+    && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot);
+}
+
+export function prepareSafeDirectory(root, relativeDirectory = '') {
+  mkdirSync(root, { recursive: true });
+  const realRoot = realpathSync.native(root);
+  let current = resolve(root);
+  const parts = String(relativeDirectory).replaceAll('\\', '/').split('/').filter(Boolean);
+  for (const part of parts) {
+    if (part === '.' || part === '..') throw new Error(`Unsafe write directory: ${relativeDirectory}`);
+    current = join(current, part);
+    mkdirSync(current, { recursive: true });
+    const realCurrent = realpathSync.native(current);
+    if (!inside(realRoot, realCurrent)) {
+      throw new Error(`Refusing to write outside target root: ${current}`);
+    }
+  }
+  return parts.length ? realpathSync.native(current) : realRoot;
 }
 
 export const cairnAdapter = defineBrainAdapter({
@@ -41,7 +68,7 @@ export const cairnAdapter = defineBrainAdapter({
         skipped.push({ path: relative(dir, file).replaceAll('\\', '/'), reason: 'exists' });
         continue;
       }
-      mkdirSync(dirname(file), { recursive: true });
+      prepareSafeDirectory(dir, relative(dir, dirname(file)).replaceAll('\\', '/'));
       writeFileSync(file, serializeNote(note.props, note.body), { flag: 'wx' });
       written.push(relative(dir, file).replaceAll('\\', '/'));
     }

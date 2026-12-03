@@ -39,13 +39,12 @@ function stricterClassification(source, fallback) {
   return CLASSIFICATIONS[Math.max(sourceRank, fallbackRank)];
 }
 
-function classificationGate(note, audience) {
+export function classificationGate(note, audience) {
   const pathParts = note.path.replaceAll('\\', '/').split('/');
   if (pathParts.some((part) => RAW_DIRECTORIES.has(part.toLowerCase())) || /^log\.md$/i.test(note.path)) {
     return 'raw-layer';
   }
   if (note.props?.privacy === 'red') return 'privacy';
-  if (note.props?.visibility === 'personal') return 'visibility';
   const classification = note.props?.classification;
   if (classification === undefined || classification === null || classification === '') return 'unlabeled';
   if (!CLASSIFICATIONS.includes(classification)) return 'invalid-classification';
@@ -56,7 +55,7 @@ function classificationGate(note, audience) {
   return 'included';
 }
 
-function selectShareable(notes, audience) {
+export function selectShareable(notes, audience) {
   const included = [];
   const excluded = new Map();
   for (const note of notes) {
@@ -93,7 +92,7 @@ function printReport(value) {
   if (value.dryRun) process.stdout.write('Dry run: no files were changed.\n');
 }
 
-function resolveVault(explicit, from = process.env.CAIRN_BRAIN) {
+export function resolveVault(explicit, from = process.env.CAIRN_BRAIN) {
   const root = explicit ?? from;
   if (!root) throw new Error('No vault found. Set CAIRN_BRAIN or pass --vault <dir>.');
   if (!existsSync(root)) throw new Error(`No vault found at ${root}`);
@@ -137,7 +136,7 @@ function slug(text) {
   return String(text).normalize('NFKD').replace(/[^\w\s-]/g, '').trim().toLowerCase().replace(/[\s_]+/g, '-') || 'note';
 }
 
-function safeNamespace(value) {
+export function safeNamespace(value) {
   const namespace = String(value ?? 'OKF');
   if (!namespace || namespace === '.' || namespace === '..' || /[:/\\]/.test(namespace)) {
     throw new Error('Invalid --namespace');

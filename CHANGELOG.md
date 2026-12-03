@@ -4,11 +4,23 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-03
+
+### Added
+- Pod bridge v0: `cairn brain share propose|apply`, `cairn brain brains list|add|remove`, `cairn brain search --brain <id>`. Nothing is shared without explicit approval, every write is logged in `_brain/share-log.jsonl`.
+- VS Code adapter (agent mode): user-level agents, instructions and MCP server.
+- `cairn hook` accepts agent session hooks.
+- `docs/GETTING-STARTED.md`.
+
+### Security
+- Sharing writes need a registered brain with write access; symlink/junction escapes are refused; a failing git check blocks apply.
+- `visibility: personal` is the migration default on every note, so it is not a gate; classification and privacy are.
+
 ## [0.2.0] - 2026-12-03
 
 ### Security
 - MCP hides `privacy: red` and `visibility: personal` notes. Restricted notes stay readable over MCP (local owner's agent; accepted decision).
-- Export gate also checks privacy and visibility and shares the secret detector.
+- Export gate also checks privacy and shares the secret detector.
 - Install never overwrites unowned files without `--force`.
 
 ### Added

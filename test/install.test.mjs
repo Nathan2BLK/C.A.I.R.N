@@ -103,4 +103,5 @@ test('doctor json reports install health and honors path overrides', (t) => {
   assert.equal(typeof report.sqlite.fts5, 'boolean');
   assert.equal(typeof report.git.available, 'boolean');
   assert.equal(typeof report.installedBlocks.intact, 'boolean');
+  assert.equal(report.tools.find(({ id }) => id === 'vscode').path, join(home, 'AppData', 'Roaming', 'Code'));
 });

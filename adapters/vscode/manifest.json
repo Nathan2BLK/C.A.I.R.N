@@ -1,0 +1,12 @@
+{
+  "name": "vscode",
+  "installScope": "user",
+  "renderRoot": "~/.cairn/rendered/vscode",
+  "source": "packs/team + packs/brain-skill (shared skill)",
+  "artifacts": {
+    "agents": "%APPDATA%/Code/User/prompts/cairn-*.agent.md",
+    "instructions": "%APPDATA%/Code/User/prompts/cairn.instructions.md",
+    "mcp": "%APPDATA%/Code/User/mcp.json",
+    "skills": "~/.copilot/skills/cairn/SKILL.md (shared with Copilot)"
+  }
+}

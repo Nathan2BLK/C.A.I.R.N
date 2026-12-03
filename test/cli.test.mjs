@@ -24,6 +24,8 @@ test('doctor --json returns a stable report shape', () => {
     assert.equal(typeof tool.name, 'string');
     assert.equal(typeof tool.path, 'string');
     assert.equal(typeof tool.detected, 'boolean');
+    assert.equal(typeof tool.configured, 'boolean');
+    assert.equal(typeof tool.status, 'string');
   }
 });
 

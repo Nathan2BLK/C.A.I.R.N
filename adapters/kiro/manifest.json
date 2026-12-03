@@ -2,7 +2,7 @@
   "name": "kiro",
   "installScope": "user",
   "renderRoot": "~/.cairn/rendered/kiro",
-  "source": "packs/team",
+  "source": "packs/team + packs/brain-skill",
   "artifacts": {
     "steering": "~/.kiro/steering/cairn*.md",
     "mcp": "~/.kiro/settings/mcp.json",

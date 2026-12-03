@@ -4,9 +4,9 @@ type: concept
 summary: A public fixture note with enough detail to test portable brain exchange behavior.
 owner: fixture-owner
 origin: fixture
-visibility: personal
+visibility: team
 classification: public
-privacy: green
+privacy: red
 sources:
   - https://example.test/public
 status: active

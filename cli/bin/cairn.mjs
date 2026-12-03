@@ -9,10 +9,11 @@ import { checkUpdate } from '../../core/install/update.mjs';
 import { runUsage } from '../commands/usage.mjs';
 import { copilotAdapter } from '../../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../../adapters/kiro/index.mjs';
+import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const version = '0.2.0';
+const version = '0.3.0';
 
 function printHelp() {
   console.log(`Cairn ${version}
@@ -25,7 +26,7 @@ Usage:
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
   cairn rollback [--to <timestamp>] [--home <dir>]
   cairn usage <collect|report> [options]
-  cairn brain <info|lint|migrate|index|search|get|context|new|set|append|link|log|curated|export|import|catalog> [options]
+  cairn brain <info|lint|migrate|index|search|get|context|new|set|append|link|log|curated|export|import|catalog|share|brains> [options]
   cairn help
 
 Commands:
@@ -72,6 +73,7 @@ export async function main(args) {
   if (command === 'brain') return await runBrain(rest);
   if (command === 'usage') return await runUsage(rest);
   if (command === 'mcp') return await runMcp(rest);
+  if (command === 'hook') return 0; // agent session hooks are accepted and intentionally silent
   if (command === 'install' || command === 'rollback' || command === 'backup' || command === 'update') {
     return await runInstallCommand(command, rest);
   }
@@ -115,7 +117,7 @@ export async function main(args) {
       let result;
       if (command === 'install') {
         if (apply && dryRun) throw new Error('install cannot use --apply and --dry-run together');
-        result = runInstall({ home, apply, force, adapters: [copilotAdapter, kiroAdapter] });
+        result = runInstall({ home, apply, force, adapters: [copilotAdapter, vscodeAdapter, kiroAdapter] });
       } else if (command === 'rollback') {
         result = rollback({ home, to });
       } else if (command === 'update') {

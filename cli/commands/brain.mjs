@@ -8,6 +8,7 @@ import {
 } from '../../core/brain/retrieval.mjs';
 import { validateNote } from '../../core/brain/validate.mjs';
 import { isRawLayerFile, listNotes } from '../../core/brain/vault.mjs';
+import { reachableBrain, runBrainBridge } from './brain-bridge.mjs';
 import { runBrainExchange } from './brain-exchange.mjs';
 import { runBrainWrite } from './brain-write.mjs';
 
@@ -34,6 +35,9 @@ export async function runBrain(args = []) {
   }
   if (subcommand === 'export' || subcommand === 'import' || subcommand === 'catalog') {
     return runBrainExchange(subcommand, options);
+  }
+  if (subcommand === 'share' || subcommand === 'brains') {
+    return runBrainBridge(subcommand, options);
   }
   if (subcommand === 'migrate') return runMigration(options);
   if (['index', 'search', 'get', 'context'].includes(subcommand)) {
@@ -90,7 +94,7 @@ export async function runBrain(args = []) {
     for (const notePath of listNotes(vault)) {
       const path = relative(vault, notePath).replaceAll('\\', '/');
       const parsed = parseNote(readFileSync(notePath, 'utf8'));
-      if (!includeRaw && isRawLayerFile(path, parsed.props)) continue;
+      if (!includeRaw && (isRawLayerFile(path, parsed.props) || /^(templates\/|journal\/|log\.md$)/i.test(path.replaceAll('\\', '/')))) continue;
       for (const error of parsed.errors ?? []) {
         findings.push({ code: error, severity: 'error', field: 'frontmatter', path });
       }
@@ -132,22 +136,29 @@ async function runRetrieval(subcommand, options) {
     if (subcommand === 'search') {
       let type = null;
       let limit = 10;
+      let brain = null;
       const positional = [];
       for (let index = 0; index < options.length; index += 1) {
         const option = options[index];
         if (option === '--json') continue;
         if (option === '--type') type = options[++index];
         else if (option === '--limit') limit = Number(options[++index]);
+        else if (option === '--brain') brain = options[++index];
         else if (option.startsWith('--')) throw new Error(`Unknown brain search option: ${option}`);
         else positional.push(option);
       }
       const query = positional.join(' ').trim();
-      if (!query) throw new Error('Usage: cairn brain search <query> [--type T] [--limit N] [--json]');
+      if (!query) throw new Error('Usage: cairn brain search <query> [--brain ID] [--type T] [--limit N] [--json]');
+      if (options.includes('--brain') && !brain) throw new Error('brain search --brain requires an id');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('brain search --limit must be an integer from 1 to 100');
-      const results = await searchBrain(vault, query, { type, limit });
+      const reachable = brain ? reachableBrain(vault, brain) : null;
+      const results = await searchBrain(reachable?.path ?? vault, query, {
+        type, limit, readOnly: Boolean(reachable),
+      });
+      if (brain) for (const result of results) result.brain = brain;
       if (json) printJson(results);
       else for (const result of results) {
-        process.stdout.write(`${result.title} [${result.type}] — ${result.summary}\n`);
+        process.stdout.write(`${brain ? `[${brain}] ` : ''}${result.title} [${result.type}] — ${result.summary}\n`);
         process.stdout.write(`  ${result.path} (classification: ${result.classification ?? 'unset'}, score: ${result.score.toFixed(3)})\n`);
       }
       return 0;

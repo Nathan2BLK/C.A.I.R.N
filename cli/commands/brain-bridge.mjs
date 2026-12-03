@@ -1,0 +1,397 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { constants } from 'node:fs';
+import {
+  appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { cairnAdapter, prepareSafeDirectory } from '../../brain-adapters/cairn/index.mjs';
+import { okfAdapter } from '../../brain-adapters/okf/index.mjs';
+import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
+import {
+  findBrain, loadBrains, removeBrain, saveBrains, upsertBrain,
+} from '../../core/brain/brains.mjs';
+import {
+  classificationGate, resolveVault, safeNamespace, selectShareable,
+} from './brain-exchange.mjs';
+
+function fail(message) {
+  process.stderr.write(`${message}\n`);
+  return 1;
+}
+
+function parseOptions(options, allowed) {
+  const values = new Map();
+  const flags = new Set();
+  for (let index = 0; index < options.length; index += 1) {
+    const option = options[index];
+    if (!allowed.has(option)) throw new Error(`Unknown brain option: ${option}`);
+    if (option === '--approve') {
+      const next = options[++index];
+      if (!next || next.startsWith('--')) throw new Error('--approve requires note ids or all');
+      values.set(option, next);
+    } else {
+      const next = options[++index];
+      if (!next || next.startsWith('--')) throw new Error(`${option} requires a value`);
+      values.set(option, next);
+    }
+  }
+  return { values, flags };
+}
+
+function option(vault, reference, { write = false } = {}) {
+  if (existsSync(reference) || /[/\\]/.test(reference) || reference.startsWith('.')) {
+    if (write) {
+      const path = resolve(reference);
+      const matching = loadBrains(vault).brains.filter((brain) => {
+        if (!brain.path) return false;
+        return samePath(path, brain.path);
+      });
+      if (matching.length === 0) throw new Error(`Brain path is not registered for write access: ${reference}`);
+      if (matching.some((brain) => brain.access !== 'write')) {
+        throw new Error(`Brain path ${reference} does not grant write access.`);
+      }
+      const brain = matching[0];
+      return { reference, ...brain, path: resolve(brain.path) };
+    }
+    return { reference, id: reference, path: resolve(reference), kind: null, access: write ? 'write' : 'read' };
+  }
+  let brain;
+  try {
+    brain = findBrain(reference, vault);
+  } catch (error) {
+    if (!String(error.message).startsWith('Brain not registered:')) throw error;
+    if (write) throw new Error(`Brain is not registered for write access: ${reference}`);
+    return { reference, id: reference, path: resolve(reference), kind: null, access: write ? 'write' : 'read' };
+  }
+  if (brain.url) throw new Error(`Brain ${brain.id} is URL-backed and is not reachable in file-only bridge v0.`);
+  if (write && brain.access !== 'write') throw new Error(`Brain ${brain.id} does not grant write access.`);
+  if (brain.access !== 'read' && brain.access !== 'write') throw new Error(`Brain ${brain.id} does not grant read access.`);
+  return { reference: brain.id, ...brain, path: resolve(brain.path) };
+}
+
+function samePath(left, right) {
+  const canonical = (path) => {
+    try {
+      return realpathSync.native(resolve(path));
+    } catch {
+      return resolve(path);
+    }
+  };
+  return canonical(left) === canonical(right);
+}
+
+function formatFor(target) {
+  return existsSync(join(target, '_brain', 'config.json')) ? 'cairn' : 'okf';
+}
+
+function targetNotes(target) {
+  if (!existsSync(target)) return [];
+  const format = formatFor(target);
+  return format === 'cairn' ? cairnAdapter.read(target) : okfAdapter.read(target);
+}
+
+function contentHash(note) {
+  const value = {
+    id: note.props.id,
+    title: note.title,
+    summary: note.props.summary,
+    body: String(note.body).trim(),
+    sources: (note.props.sources ?? []).map((source) =>
+      typeof source === 'object' ? source.resource : source).filter(Boolean),
+  };
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+function noteHash(note) {
+  return createHash('sha256').update(JSON.stringify({ path: note.path, props: note.props, body: note.body }))
+    .digest('hex');
+}
+
+function proposalDiff(note, existing) {
+  const target = existing.find((candidate) => candidate.props.id === note.props.id);
+  if (!target) return { status: 'new', targetPath: null };
+  return {
+    status: contentHash(target) === contentHash(note) ? 'unchanged' : 'changed',
+    targetPath: target.path,
+  };
+}
+
+function reasonFor(note) {
+  return `classification ${note.props.classification}; privacy ${note.props.privacy}; passes the share gate`;
+}
+
+function timestampName(now = new Date()) {
+  return now.toISOString().replaceAll(':', '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function proposalFile(vault, value) {
+  const directory = join(vault, '_brain', 'proposals');
+  mkdirSync(directory, { recursive: true });
+  const file = join(directory, `${timestampName()}.json`);
+  writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, { flag: 'wx' });
+  return file;
+}
+
+function runSharePropose(options) {
+  let parsed;
+  try {
+    parsed = parseOptions(options, new Set(['--to', '--vault', '--namespace', '--min-classification']));
+  } catch (error) { return fail(error.message); }
+  const to = parsed.values.get('--to');
+  if (!to) return fail('brain share propose requires --to <dir-or-brain-id>');
+  const audience = parsed.values.get('--min-classification') ?? 'internal';
+  if (!['public', 'internal'].includes(audience)) return fail('--min-classification must be public or internal');
+  try {
+    const source = resolveVault(parsed.values.get('--vault'));
+    const target = option(source, to);
+    const notes = cairnAdapter.read(source);
+    const selection = selectShareable(notes, audience);
+    if (selection.excluded.secret) return fail('Share proposal refused: secret-like content was found in a shareable note.');
+    const existing = targetNotes(target.path);
+    const config = loadVaultConfig(source);
+    const namespace = safeNamespace(parsed.values.get('--namespace') ?? `cairn-${config.vault_id}`).at(0);
+    const value = {
+      schemaVersion: 1,
+      command: 'share-proposal',
+      createdAt: new Date().toISOString(),
+      source: { path: resolve(source), vaultId: config.vault_id },
+      target: {
+        reference: target.reference,
+        path: target.path,
+        kind: target.kind,
+        format: formatFor(target.path),
+      },
+      audience,
+      namespace,
+      notes: selection.included.map((note) => ({
+        id: String(note.props.id ?? note.path),
+        sourcePath: note.path,
+        hash: noteHash(note),
+        contentHash: contentHash(note),
+        reason: reasonFor(note),
+        diff: proposalDiff(note, existing),
+      })),
+    };
+    const file = proposalFile(source, value);
+    process.stdout.write(`Proposal: ${file}\n`);
+    process.stdout.write(`Shareable notes: ${value.notes.length}\n`);
+    for (const note of value.notes) process.stdout.write(`  ${note.id}: ${note.diff.status}\n`);
+    return 0;
+  } catch (error) { return fail(`Cannot propose brain share: ${error.message}`); }
+}
+
+function proposalFrom(value) {
+  const file = resolve(value);
+  if (!existsSync(file)) throw new Error(`Proposal not found: ${file}`);
+  let proposal;
+  try {
+    proposal = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new Error(`Cannot read proposal ${file}: ${error.message}`);
+  }
+  if (proposal?.schemaVersion !== 1 || proposal.command !== 'share-proposal'
+      || !Array.isArray(proposal.notes) || !proposal.target?.path || !proposal.source?.path) {
+    throw new Error('Invalid or unsupported share proposal.');
+  }
+  return proposal;
+}
+
+function selectedIds(raw, proposal) {
+  if (!raw) throw new Error('brain share apply requires --approve <ids|all>');
+  const available = new Set(proposal.notes.map((note) => note.id));
+  if (raw === 'all') {
+    if (available.size === 0) throw new Error('Proposal contains no shareable notes to approve.');
+    return available;
+  }
+  const ids = new Set(raw.split(',').map((id) => id.trim()).filter(Boolean));
+  for (const id of ids) if (!available.has(id)) throw new Error(`Note is not in proposal: ${id}`);
+  if (ids.size === 0) throw new Error('--approve must name at least one proposal note');
+  return ids;
+}
+
+function assertSourceCurrent(source, proposal) {
+  if (resolve(source) !== resolve(proposal.source.path)) throw new Error('Proposal belongs to a different source brain.');
+  const notes = new Map(cairnAdapter.read(source).map((note) => [String(note.props.id ?? note.path), note]));
+  return (entry) => {
+    const note = notes.get(entry.id);
+    if (!note) throw new Error(`Approved note is no longer present: ${entry.id}`);
+    if (noteHash(note) !== entry.hash) throw new Error(`Approved note changed after proposal: ${entry.id}`);
+    if (classificationGate(note, proposal.audience) !== 'included') {
+      throw new Error(`Approved note no longer passes the share gate: ${entry.id}`);
+    }
+    return note;
+  };
+}
+
+function assertTargetClean(target) {
+  if (!existsSync(target)) return;
+  const gitOptions = { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', LANG: 'C' } };
+  const inside = spawnSync(
+    'git',
+    ['-C', target, 'rev-parse', '--is-inside-work-tree'],
+    gitOptions,
+  );
+  if (inside.error) throw new Error(`Cannot determine whether target git tree is clean: ${inside.error.message}`);
+  if (inside.status !== 0) {
+    if (/not a git repository/i.test(inside.stderr ?? '')) return;
+    throw new Error('Cannot determine whether target is a git repository.');
+  }
+  if (inside.stdout.trim() !== 'true') throw new Error('Cannot determine whether target git tree is clean.');
+  const status = spawnSync('git', ['-C', target, 'status', '--porcelain'], gitOptions);
+  if (status.error) throw new Error(`Cannot determine whether target git tree is clean: ${status.error.message}`);
+  if (status.status !== 0) throw new Error('Cannot determine whether target git tree is clean.');
+  if (status.stdout.trim()) throw new Error('Target git tree is dirty; apply was refused.');
+}
+
+function cairnOutput(note, namespace) {
+  const stem = String(note.props.id ?? note.title).replace(/[^A-Za-z0-9._-]/g, '-');
+  return {
+    ...note,
+    path: ['Knowledge', namespace, `${stem}.md`].join('/'),
+    props: { ...note.props, visibility: 'team' },
+  };
+}
+
+function applyOkf(notes, target, namespace, beforeCopy, afterCopy) {
+  const destination = join(target, namespace);
+  const temporary = mkdtempSync(join(tmpdir(), 'cairn-pod-bridge-'));
+  try {
+    const output = okfAdapter.write(notes, temporary);
+    for (const [index, relativePath] of output.written.entries()) {
+      prepareSafeDirectory(target, join(namespace, dirname(relativePath)));
+      beforeCopy(notes[index]);
+      copyFileSync(join(temporary, relativePath), join(destination, relativePath), constants.COPYFILE_EXCL);
+      afterCopy(notes[index]);
+    }
+    const oldIndex = join(destination, 'index.md');
+    if (!existsSync(oldIndex)) copyFileSync(join(temporary, 'index.md'), oldIndex, constants.COPYFILE_EXCL);
+    return output.written.map((path) => join(namespace, path).replaceAll('\\', '/'));
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
+function runShareApply(options) {
+  const proposalReference = options.shift();
+  if (!proposalReference) return fail('brain share apply requires <proposal>');
+  let parsed;
+  try {
+    parsed = parseOptions(options, new Set(['--approve', '--vault']));
+  } catch (error) { return fail(error.message); }
+  try {
+    const source = resolveVault(parsed.values.get('--vault'));
+    const proposal = proposalFrom(proposalReference);
+    const approved = selectedIds(parsed.values.get('--approve'), proposal);
+    const target = option(source, proposal.target.reference, { write: true });
+    if (!samePath(target.path, proposal.target.path)) {
+      throw new Error('The proposal target has changed in the brains registry.');
+    }
+    assertTargetClean(target.path);
+    const current = assertSourceCurrent(source, proposal);
+    const notes = proposal.notes.filter((entry) => approved.has(entry.id)).map(current);
+    const namespace = safeNamespace(proposal.namespace).at(0);
+    const existing = targetNotes(target.path);
+    for (const entry of proposal.notes.filter((candidate) => approved.has(candidate.id))) {
+      const note = notes.find((candidate) => String(candidate.props.id ?? candidate.path) === entry.id);
+      const diff = proposalDiff(note, existing);
+      if (diff.status !== 'new' && diff.status !== 'unchanged') {
+        throw new Error(`Target note differs and will not be overwritten: ${entry.id}`);
+      }
+    }
+    const newNotes = notes.filter((note) => !existing.some((candidate) =>
+      candidate.props.id === note.props.id));
+    const config = loadVaultConfig(source);
+    mkdirSync(join(source, '_brain'), { recursive: true });
+    const log = (note, status) => {
+      appendFileSync(join(source, '_brain', 'share-log.jsonl'), `${JSON.stringify({
+        who: config.owner ?? process.env.USERNAME ?? process.env.USER ?? 'unknown',
+        when: new Date().toISOString(),
+        noteId: String(note.props.id ?? note.path),
+        hash: noteHash(note),
+        target: target.path,
+        status,
+      })}\n`, 'utf8');
+    };
+    let written = [];
+    if (formatFor(target.path) === 'cairn') {
+      prepareSafeDirectory(target.path, `Knowledge/${namespace}`);
+      for (const note of newNotes) {
+        log(note, 'pending');
+        const result = cairnAdapter.write([cairnOutput(note, namespace)], target.path);
+        written.push(...result.written);
+        log(note, 'done');
+      }
+    } else {
+      prepareSafeDirectory(target.path, namespace);
+      written = applyOkf(
+        newNotes,
+        target.path,
+        namespace,
+        (note) => log(note, 'pending'),
+        (note) => log(note, 'done'),
+      );
+    }
+    process.stdout.write(`Approved: ${approved.size}\n`);
+    process.stdout.write(`Written: ${written.length}\n`);
+    process.stdout.write(`Unchanged: ${notes.length - newNotes.length}\n`);
+    return 0;
+  } catch (error) { return fail(`Cannot apply brain share: ${error.message}`); }
+}
+
+function runBrains(options) {
+  const [command, ...rest] = options;
+  try {
+    const vault = findVault();
+    if (command === 'list') {
+      if (rest.length) throw new Error('brain brains list does not accept options.');
+      for (const brain of loadBrains(vault).brains) {
+        const location = brain.path ?? brain.url;
+        const reachable = brain.url
+          ? 'offline unsupported'
+          : existsSync(brain.path) ? 'local' : 'missing';
+        process.stdout.write(`${brain.id} [${brain.kind}, ${brain.access}] ${location} (${reachable})\n`);
+      }
+      return 0;
+    }
+    if (command === 'add') {
+      const id = rest.shift();
+      if (!id) throw new Error('Usage: cairn brain brains add <id> --kind <kind> --path <dir> --access <access>');
+      const parsed = parseOptions(rest, new Set(['--kind', '--path', '--url', '--access']));
+      const result = upsertBrain({
+        id,
+        kind: parsed.values.get('--kind'),
+        access: parsed.values.get('--access'),
+        ...(parsed.values.has('--path') ? { path: parsed.values.get('--path') } : {}),
+        ...(parsed.values.has('--url') ? { url: parsed.values.get('--url') } : {}),
+      }, vault);
+      process.stdout.write(`Registered ${result.brain.id} in ${result.file}\n`);
+      return 0;
+    }
+    if (command === 'remove') {
+      if (rest.length !== 1) throw new Error('Usage: cairn brain brains remove <id>');
+      process.stdout.write(`Removed ${rest[0]} from ${removeBrain(rest[0], vault)}\n`);
+      return 0;
+    }
+    throw new Error(`Unknown brain brains command: ${command ?? ''}`);
+  } catch (error) { return fail(error.message); }
+}
+
+export function reachableBrain(vault, id) {
+  return option(vault, id);
+}
+
+export function runBrainBridge(command, options = []) {
+  if (command === 'brains') return runBrains(options);
+  if (command === 'share') {
+    const [action, ...rest] = options;
+    if (action === 'propose') return runSharePropose(rest);
+    if (action === 'apply') return runShareApply(rest);
+    return fail(`Unknown brain share command: ${action ?? ''}`);
+  }
+  return fail(`Unknown brain bridge command: ${command}`);
+}
+
+export { loadBrains, saveBrains };

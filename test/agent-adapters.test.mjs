@@ -7,9 +7,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { copilotAdapter } from '../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../adapters/kiro/index.mjs';
+import { vscodeAdapter } from '../adapters/vscode/index.mjs';
 import { rollback, runInstall } from '../core/install/install.mjs';
 
-const adapters = [copilotAdapter, kiroAdapter];
+const adapters = [copilotAdapter, vscodeAdapter, kiroAdapter];
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
 
 function temporary(testName) {
@@ -40,12 +41,16 @@ test('adapter rendering is deterministic and has per-tool manifests', async (t) 
   for (const adapter of adapters) {
     const manifest = JSON.parse(readFileSync(join(home, 'rendered', adapter.id, 'manifest.json'), 'utf8'));
     assert.equal(manifest.adapter, adapter.id);
-    assert.ok(manifest.files.length >= 10 || adapter.id === 'copilot');
+    assert.ok(manifest.files.length >= 10 || adapter.id === 'copilot' || adapter.id === 'vscode');
   }
   const renderedCopilotMcp = JSON.parse(readFileSync(join(home, 'rendered', 'copilot', 'mcp-config.json'), 'utf8'));
   assert.equal(renderedCopilotMcp.mcpServers.cairn.command, 'cairn');
   const renderedKiroMcp = JSON.parse(readFileSync(join(home, 'rendered', 'kiro', 'settings', 'mcp.json'), 'utf8'));
   assert.deepEqual(renderedKiroMcp.mcpServers.cairn.args, ['mcp', 'serve']);
+  const renderedVscodeMcp = JSON.parse(readFileSync(join(home, 'rendered', 'vscode', 'mcp.json'), 'utf8'));
+  assert.equal(renderedVscodeMcp.servers.cairn.type, 'stdio');
+  assert.equal(renderedVscodeMcp.servers.cairn.command, 'node');
+  assert.deepEqual(renderedVscodeMcp.servers.cairn.args.slice(1), ['mcp', 'serve']);
 });
 
 test('install preserves user content outside marked instructions', async (t) => {
@@ -68,12 +73,17 @@ test('install preserves a pre-existing unowned agent file', async (t) => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, '.cairn');
   const developer = join(root, '.copilot', 'agents', 'developer.agent.md');
+  const vscodeDeveloper = join(root, 'AppData', 'Roaming', 'Code', 'User', 'prompts', 'cairn-developer.agent.md');
   mkdirSync(join(root, '.copilot', 'agents'), { recursive: true });
+  mkdirSync(join(root, 'AppData', 'Roaming', 'Code', 'User', 'prompts'), { recursive: true });
   writeFileSync(developer, '# My developer\n\nUser-managed content.\n');
+  writeFileSync(vscodeDeveloper, '# User-owned VS Code developer\n');
 
   const result = await runInstall({ home, adapters, apply: true });
   assert.equal(readFileSync(developer, 'utf8'), '# My developer\n\nUser-managed content.\n');
   assert.ok(result.skipped.some((entry) => entry.path === developer && entry.action === 'conflict'));
+  assert.equal(readFileSync(vscodeDeveloper, 'utf8'), '# User-owned VS Code developer\n');
+  assert.ok(result.skipped.some((entry) => entry.path === vscodeDeveloper && entry.action === 'conflict'));
 });
 
 test('install is idempotent and rollback restores byte-exact user files', async (t) => {
@@ -81,13 +91,20 @@ test('install is idempotent and rollback restores byte-exact user files', async 
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, '.cairn');
   const copilotMcp = join(root, '.copilot', 'mcp-config.json');
+  const vscodeUser = join(root, 'AppData', 'Roaming', 'Code', 'User');
   mkdirSync(join(root, '.copilot'), { recursive: true });
+  mkdirSync(vscodeUser, { recursive: true });
   writeFileSync(copilotMcp, '{"mcpServers":{"other":{"command":"other"}}}\r\n');
-  const before = snapshot(join(root, '.copilot'));
+  writeFileSync(join(vscodeUser, 'mcp.json'), '{"servers":{"other":{"type":"stdio","command":"other"}}}\r\n');
+  const beforeCopilot = snapshot(join(root, '.copilot'));
+  const beforeVscode = snapshot(join(vscodeUser));
+  const beforeKiro = snapshot(join(root, '.kiro'));
   const applied = await runInstall({ home, adapters, apply: true });
   assert.equal((await runInstall({ home, adapters, apply: true })).changed.length, 0);
   rollback({ home, to: applied.backup });
-  assert.deepEqual(snapshot(join(root, '.copilot')), before);
+  assert.deepEqual(snapshot(join(root, '.copilot')), beforeCopilot);
+  assert.deepEqual(snapshot(vscodeUser), beforeVscode);
+  assert.deepEqual(snapshot(join(root, '.kiro')), beforeKiro);
 });
 
 test('install writes only under the selected user home and merges valid MCP JSON', async (t) => {
@@ -99,8 +116,10 @@ test('install writes only under the selected user home and merges valid MCP JSON
   writeFileSync(join(repository, 'tracked.txt'), 'unchanged\n');
   mkdirSync(join(selectedHome, '.copilot'), { recursive: true });
   mkdirSync(join(selectedHome, '.kiro', 'settings'), { recursive: true });
+  mkdirSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User'), { recursive: true });
   writeFileSync(join(selectedHome, '.copilot', 'mcp-config.json'), '{"mcpServers":{"existing":{"command":"keep"}}}\n');
   writeFileSync(join(selectedHome, '.kiro', 'settings', 'mcp.json'), '{"mcpServers":{}}\n');
+  writeFileSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User', 'mcp.json'), '{"servers":{"existing":{"type":"stdio","command":"keep"}}}\n');
   const workBefore = snapshot(repository);
 
   await runInstall({ home: selectedHome, adapters, apply: true });
@@ -111,8 +130,14 @@ test('install writes only under the selected user home and merges valid MCP JSON
   assert.deepEqual(copilot.mcpServers.existing, { command: 'keep' });
   const kiro = JSON.parse(readFileSync(join(selectedHome, '.kiro', 'settings', 'mcp.json'), 'utf8'));
   assert.deepEqual(kiro.mcpServers.cairn, { command: 'cairn', args: ['mcp', 'serve'] });
+  const vscode = JSON.parse(readFileSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User', 'mcp.json'), 'utf8'));
+  assert.deepEqual(vscode.servers.existing, { type: 'stdio', command: 'keep' });
+  assert.deepEqual(vscode.servers.cairn.args.slice(1), ['mcp', 'serve']);
+  assert.equal(vscode.servers.cairn.command, 'node');
+  assert.match(readFileSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User', 'prompts', 'cairn.instructions.md'), 'utf8'), /applyTo: "\*\*"/);
   assert.equal(existsSync(join(selectedHome, 'rendered', 'copilot', 'manifest.json')), true);
   assert.equal(existsSync(join(selectedHome, 'rendered', 'kiro', 'manifest.json')), true);
+  assert.equal(existsSync(join(selectedHome, 'rendered', 'vscode', 'manifest.json')), true);
 });
 
 test('CLI install previews and applies both adapters only under --home', (t) => {
@@ -125,5 +150,11 @@ test('CLI install previews and applies both adapters only under --home', (t) => 
   const apply = spawnSync(process.execPath, [cli, 'install', '--apply', '--home', home], { encoding: 'utf8' });
   assert.equal(apply.status, 0, apply.stderr);
   assert.equal(existsSync(join(home, '.copilot', 'agents', 'coordinator.agent.md')), true);
+  assert.equal(existsSync(join(home, 'AppData', 'Roaming', 'Code', 'User', 'prompts', 'cairn-coordinator.agent.md')), true);
   assert.equal(existsSync(join(home, '.kiro', 'steering', 'cairn.md')), true);
+  const doctor = spawnSync(process.execPath, [cli, 'doctor', '--json', '--home', home], { encoding: 'utf8' });
+  assert.equal(doctor.status, 0, doctor.stderr);
+  const vscode = JSON.parse(doctor.stdout).tools.find(({ id }) => id === 'vscode');
+  assert.equal(vscode.configured, true);
+  assert.equal(vscode.status, 'installed');
 });

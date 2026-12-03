@@ -1,23 +1,44 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import { markedBlocksIntact } from '../../core/install/blocks.mjs';
+import { userHome, vscodeUserDirectory } from '../../core/install/paths.mjs';
 import { cairnHome, readJson, sha256 } from '../../core/install/state.mjs';
 
 const minimumNodeMajor = 22;
 
-function toolChecks() {
-  const home = homedir();
-  const appData = process.env.APPDATA ?? join(home, 'AppData', 'Roaming');
-
+function toolChecks(root) {
+  const home = userHome(root);
+  const vscodeUser = vscodeUserDirectory(root);
   return [
-    { id: 'copilot', name: 'Copilot CLI', path: join(home, '.copilot') },
-    { id: 'vscode', name: 'VS Code', path: join(appData, 'Code') },
-    { id: 'kiro', name: 'Kiro', path: join(home, '.kiro') },
-  ].map((tool) => ({ ...tool, detected: existsSync(tool.path) }));
+    {
+      id: 'copilot',
+      name: 'Copilot CLI',
+      path: join(home, '.copilot'),
+      artifacts: [join(home, '.copilot', 'agents', 'coordinator.agent.md'), join(home, '.copilot', 'mcp-config.json')],
+    },
+    {
+      id: 'vscode',
+      name: 'VS Code',
+      path: dirname(vscodeUser),
+      artifacts: [
+        join(vscodeUser, 'prompts', 'cairn-coordinator.agent.md'),
+        join(vscodeUser, 'prompts', 'cairn.instructions.md'),
+        join(vscodeUser, 'mcp.json'),
+      ],
+    },
+    {
+      id: 'kiro',
+      name: 'Kiro',
+      path: join(home, '.kiro'),
+      artifacts: [join(home, '.kiro', 'steering', 'cairn.md'), join(home, '.kiro', 'settings', 'mcp.json')],
+    },
+  ].map(({ artifacts, ...tool }) => {
+    const configured = artifacts.every((path) => existsSync(path));
+    return { ...tool, detected: existsSync(tool.path), configured, status: configured ? 'installed' : 'not installed' };
+  });
 }
 
 function sqliteCheck() {
@@ -81,16 +102,17 @@ export function runDoctor({ json = false, home, vault: explicitVault } = {}) {
     vault: { path: vault, found: Boolean(vault), schemaVersion: schema, v2: schema === 2 },
     backup: { configured: Boolean(config.backup?.remote) },
     installedBlocks: { manifest: Boolean(manifest.files), intact: blocks.every(({ intact }) => intact), files: blocks },
-    tools: toolChecks(),
+    tools: toolChecks(root),
   };
 
   if (json) {
     console.log(JSON.stringify(report, null, 2));
   } else {
     console.log(`Node ${report.node.version} (${report.node.supported ? 'supported' : `requires >= ${minimumNodeMajor}`})`);
-    console.table(report.tools.map(({ name, detected, path }) => ({
+    console.table(report.tools.map(({ name, detected, status, path }) => ({
       Tool: name,
       Detected: detected ? 'yes' : 'no',
+      Adapter: status,
       Path: path,
     })));
     console.table({

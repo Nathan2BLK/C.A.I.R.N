@@ -4,9 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { sha256 } from '../../core/install/state.mjs';
 
 const packRoot = fileURLToPath(new URL('../../packs/team/', import.meta.url));
+const brainSkillRoot = fileURLToPath(new URL('../../packs/brain-skill/', import.meta.url));
 const definitions = JSON.parse(readFileSync(join(packRoot, 'agents.json'), 'utf8')).agents;
 const instructions = readFileSync(join(packRoot, 'instructions.md'), 'utf8').trimEnd();
-const skill = readFileSync(join(packRoot, 'skills/cairn/SKILL.md'), 'utf8');
+const skill = readFileSync(join(brainSkillRoot, 'SKILL.md'), 'utf8');
 
 function userHome(cairnRoot) {
   return basename(cairnRoot) === '.cairn' ? dirname(cairnRoot) : cairnRoot;

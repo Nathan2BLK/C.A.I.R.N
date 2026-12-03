@@ -1,0 +1,21 @@
+FROM docker.io/library/node:24-bookworm-slim
+
+ARG RUNNER_VERSION=2.338.2
+ARG RUNNER_SHA256=baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl git libicu72 libssl3 \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd -m runner
+
+USER runner
+WORKDIR /home/runner/actions-runner
+
+RUN curl -fsSL -o runner.tgz "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz" \
+ && echo "${RUNNER_SHA256}  runner.tgz" | sha256sum -c - \
+ && tar xzf runner.tgz \
+ && rm runner.tgz
+
+COPY --chown=runner:runner entrypoint.sh /home/runner/entrypoint.sh
+RUN sed -i 's/\r$//' /home/runner/entrypoint.sh
+ENTRYPOINT ["bash", "/home/runner/entrypoint.sh"]

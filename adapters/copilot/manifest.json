@@ -2,7 +2,7 @@
   "name": "copilot",
   "installScope": "user",
   "renderRoot": "~/.cairn/rendered/copilot",
-  "source": "packs/team",
+  "source": "packs/team + packs/brain-skill",
   "artifacts": {
     "agents": "~/.copilot/agents/*.agent.md",
     "instructions": "~/.copilot/copilot-instructions.md",

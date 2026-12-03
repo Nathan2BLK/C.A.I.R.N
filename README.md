@@ -19,3 +19,6 @@ node --test
 
 The detailed [design lives in the author's vault](../brain/Workstreams/Portable%20harness%20and%20team%20brain/).
 License: undecided; no license file is included yet.
+
+## Start here
+See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for install, per-tool checks (Copilot, VS Code, Kiro, Obsidian) and sharing. Sharing is gated: `cairn brain share propose` then `apply --approve`; `visibility: personal` is a migration default, not a gate.

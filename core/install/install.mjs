@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync,
 import { dirname, join, relative, resolve, sep, isAbsolute } from 'node:path';
 import { adaptersFrom } from './adapters.mjs';
 import { blockHash, replaceMarkedBlock } from './blocks.mjs';
+import { userHome, vscodeUserDirectory } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
 
 function timestamp() {
@@ -23,8 +24,13 @@ function within(root, path) {
 
 function allowedInstallRoots(home) {
   const root = cairnHome(home);
-  const user = root.endsWith(`${sep}.cairn`) ? dirname(root) : root;
-  return [root, join(user, '.copilot'), join(user, '.kiro')].map((path) => resolve(path));
+  const user = userHome(root);
+  return [
+    root,
+    join(user, '.copilot'),
+    join(user, '.kiro'),
+    vscodeUserDirectory(root),
+  ].map((path) => resolve(path));
 }
 
 function realExistingPath(path) {
@@ -37,20 +43,20 @@ function realExistingPath(path) {
   return realpathSync(candidate);
 }
 
-function mergeMcpServer(original, name, content) {
+function mergeMcpServer(original, name, content, collection = 'mcpServers') {
   const text = original.toString('utf8');
   const config = text.trim() ? JSON.parse(text) : {};
-  config.mcpServers ??= {};
-  if (Array.isArray(config.mcpServers) || typeof config.mcpServers !== 'object') {
-    throw new Error('MCP configuration has an invalid mcpServers value');
+  config[collection] ??= {};
+  if (Array.isArray(config[collection]) || typeof config[collection] !== 'object') {
+    throw new Error(`MCP configuration has an invalid ${collection} value`);
   }
-  config.mcpServers[name] = JSON.parse(content);
+  config[collection][name] = JSON.parse(content);
   return Buffer.from(`${JSON.stringify(config, null, 2)}\n`);
 }
 
 function nextBytes(original, entry) {
   if (entry.operation === 'file') return Buffer.from(entry.content);
-  if (entry.operation === 'mcp') return mergeMcpServer(original, entry.name, entry.content);
+  if (entry.operation === 'mcp') return mergeMcpServer(original, entry.name, entry.content, entry.collection);
   return Buffer.from(replaceMarkedBlock(original.toString('utf8'), entry.name, entry.content, entry.style));
 }
 

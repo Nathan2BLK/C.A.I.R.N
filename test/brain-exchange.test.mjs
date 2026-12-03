@@ -71,7 +71,7 @@ test('export excludes internal notes marked privacy red', (t) => {
 
   const result = run(vault, 'export', '--format', 'okf', '--to', destination);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /privacy: 1/);
+  assert.match(result.stdout, /privacy: 2/);
   assert.equal(okfAdapter.read(destination).length, 0);
 });
 

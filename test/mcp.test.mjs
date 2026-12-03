@@ -94,8 +94,8 @@ Private body.
 type: concept
 summary: Personal MCP sentinel content about a guarded blueberry protocol.
 classification: internal
-privacy: green
-visibility: personal
+privacy: red
+visibility: team
 updated: 2026-12-03
 ---
 # Personal MCP note
