@@ -10,7 +10,9 @@ import { validateNote } from '../../core/brain/validate.mjs';
 import { isRawLayerFile, listNotes } from '../../core/brain/vault.mjs';
 import { reachableBrain, runBrainBridge } from './brain-bridge.mjs';
 import { runBrainExchange } from './brain-exchange.mjs';
+import { runBrainIngest } from './brain-ingest.mjs';
 import { runBrainWrite } from './brain-write.mjs';
+import { evaluateBrain } from '../../core/brain/eval.mjs';
 
 function resolveVault(explicitVault) {
   const vault = explicitVault ?? findVault();
@@ -39,8 +41,16 @@ export async function runBrain(args = []) {
   if (subcommand === 'share' || subcommand === 'brains') {
     return runBrainBridge(subcommand, options);
   }
+  if (subcommand === 'ingest') {
+    try {
+      return await runBrainIngest(resolveVault(), options);
+    } catch (error) {
+      process.stderr.write(`${error.message}\n`);
+      return 1;
+    }
+  }
   if (subcommand === 'migrate') return runMigration(options);
-  if (['index', 'search', 'get', 'context'].includes(subcommand)) {
+  if (['index', 'search', 'get', 'context', 'eval'].includes(subcommand)) {
     return runRetrieval(subcommand, options);
   }
   const json = options.includes('--json');
@@ -125,6 +135,35 @@ async function runRetrieval(subcommand, options) {
   }
   const json = options.includes('--json');
   try {
+    if (subcommand === 'eval') {
+      let set = 'eval/queries.json';
+      let k = 5;
+      let min = null;
+      for (let index = 0; index < options.length; index += 1) {
+        const option = options[index];
+        if (option === '--json') continue;
+        if (option === '--set') set = options[++index];
+        else if (option === '--k') k = Number(options[++index]);
+        else if (option === '--min') min = Number(options[++index]);
+        else throw new Error(`Unknown brain eval option: ${option}`);
+      }
+      if (!set) throw new Error('brain eval --set requires a file');
+      if (min !== null && (!Number.isFinite(min) || min < 0 || min > 1)) {
+        throw new Error('brain eval --min must be a number from 0 to 1');
+      }
+      const result = await evaluateBrain(vault, { set, k });
+      if (json) printJson(result);
+      else {
+        process.stdout.write(`Recall@${k}: ${(result.recallAtK * 100).toFixed(1)}%\n`);
+        process.stdout.write(`MRR: ${result.mrr.toFixed(4)}\n`);
+        process.stdout.write(`Latency: p50 ${result.latencyMs.p50}ms, p95 ${result.latencyMs.p95}ms\n`);
+        process.stdout.write(`Misses: ${result.misses.length}\n`);
+        for (const miss of result.misses) {
+          process.stdout.write(`- ${miss.query}: ${miss.missed.join(', ')}\n`);
+        }
+      }
+      return min !== null && result.recallAtK < min ? 1 : 0;
+    }
     if (subcommand === 'index') {
       const unknown = options.filter((option) => option !== '--json');
       if (unknown.length) throw new Error(`Unknown brain index option: ${unknown[0]}`);

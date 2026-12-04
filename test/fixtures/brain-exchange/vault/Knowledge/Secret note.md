@@ -6,4 +6,4 @@ classification: internal
 
 # Secret note
 
-Use `github_pat_abcdefghijklmnopqrstuvwxyz1234567890` only in this test.
+This note receives an artificial secret in the export test sandbox.

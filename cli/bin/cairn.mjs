@@ -5,39 +5,52 @@ import { runBrain } from '../commands/brain.mjs';
 import { runMcp } from '../commands/mcp.mjs';
 import { initBackup, runBackup } from '../../core/install/backup.mjs';
 import { rollback, runInstall } from '../../core/install/install.mjs';
-import { checkUpdate } from '../../core/install/update.mjs';
+import { applyUpdate, checkUpdate } from '../../core/install/update.mjs';
+import { currentVersion } from '../../core/version.mjs';
 import { runUsage } from '../commands/usage.mjs';
+import { runConfig } from '../commands/config.mjs';
+import { runInit } from '../commands/init.mjs';
+import { runHook } from '../commands/hook.mjs';
+import { runPack } from '../commands/pack.mjs';
+import { runSecurity } from '../commands/security.mjs';
 import { copilotAdapter } from '../../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../../adapters/kiro/index.mjs';
 import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const version = '0.3.0';
-
 function printHelp() {
-  console.log(`Cairn ${version}
+  console.log(`Cairn ${currentVersion()}
 
 Usage:
   cairn --version
+  cairn init [--vault <dir>] [--owner <name>] [--git]
+  cairn config <get|set|list|path> [key] [value] [--home <dir>]
   cairn doctor [--json] [--home <dir>] [--vault <dir>]
+  cairn security scan [--path <dir>] [--json]
   cairn install [--dry-run|--apply] [--home <dir>]
-  cairn update --check [--manifest <file>]
+  cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
+  cairn pack <list|enable|disable|info> [name] [--home <dir>]
   cairn rollback [--to <timestamp>] [--home <dir>]
   cairn usage <collect|report> [options]
-  cairn brain <info|lint|migrate|index|search|get|context|new|set|append|link|log|curated|export|import|catalog|share|brains> [options]
+  cairn brain <info|lint|migrate|index|search|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains> [options]
   cairn help
 
 Commands:
   doctor   Check Node and detected agent tools
+  security Scan a directory for secret patterns
+  init     Create a new user-owned brain vault
+  config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
-  update   Check a local update manifest
+  update   Check or apply updates from the git clone
   backup   Configure or run a private brain backup
   rollback Restore an install backup
   brain    Inspect, migrate, lint, retrieve from and exchange a brain vault
   usage    Collect and report local tool usage
   mcp      Serve the brain over MCP (cairn mcp serve)
+  pack     List and enable or disable install packs
+  hook     Process agent session lifecycle hooks
   help     Show this help`);
 }
 
@@ -45,7 +58,7 @@ export async function main(args) {
   const [command, ...rest] = args;
 
   if (command === '--version' || command === '-v' || command === 'version') {
-    console.log(version);
+    console.log(currentVersion());
     return 0;
   }
 
@@ -71,9 +84,20 @@ export async function main(args) {
   }
 
   if (command === 'brain') return await runBrain(rest);
+  if (command === 'init') return await runInit(rest);
+  if (command === 'config') return await runConfig(rest);
   if (command === 'usage') return await runUsage(rest);
   if (command === 'mcp') return await runMcp(rest);
-  if (command === 'hook') return 0; // agent session hooks are accepted and intentionally silent
+  if (command === 'pack') return await runPack(rest);
+  if (command === 'hook') return await runHook(rest);
+  if (command === 'security') {
+    try {
+      return await runSecurity(rest);
+    } catch (error) {
+      console.error(error.message);
+      return 1;
+    }
+  }
   if (command === 'install' || command === 'rollback' || command === 'backup' || command === 'update') {
     return await runInstallCommand(command, rest);
   }
@@ -93,6 +117,7 @@ export async function main(args) {
       let apply = false;
       let dryRun = false;
       let force = false;
+      let check = false;
       const subcommand = command === 'backup' ? args[0] : null;
       const start = subcommand ? 1 : 0;
       for (let index = start; index < args.length; index += 1) {
@@ -111,7 +136,9 @@ export async function main(args) {
         else if (command === 'install' && argument === '--dry-run') dryRun = true;
         else if (command === 'install' && argument === '--force') force = true;
         else if (command === 'update' && argument === '--check') {
-          // Checked after option parsing.
+          check = true;
+        } else if (command === 'update' && argument === '--apply') {
+          apply = true;
         } else throw new Error(`Unknown ${command} option: ${argument}`);
       }
       let result;
@@ -121,8 +148,16 @@ export async function main(args) {
       } else if (command === 'rollback') {
         result = rollback({ home, to });
       } else if (command === 'update') {
-        if (!args.includes('--check')) throw new Error('update currently requires --check');
-        result = checkUpdate({ manifest });
+        if (check && apply) throw new Error('update cannot use --check and --apply together');
+        if (manifest && !check) throw new Error('update --manifest requires --check');
+        result = apply
+          ? applyUpdate({
+            manifest,
+            install: () => runInstall({
+              home, apply: true, adapters: [copilotAdapter, vscodeAdapter, kiroAdapter],
+            }),
+          })
+          : checkUpdate({ manifest });
       } else if (subcommand === 'init') result = initBackup({ home, remote });
       else if (subcommand === 'run') result = runBackup({ home, vault });
       else throw new Error('backup requires init or run');

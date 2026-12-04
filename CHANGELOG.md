@@ -4,6 +4,24 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
+### Added
+- `cairn brain ingest` list, plan, show, done and status workflows for configuration-driven Confluence and Jira connectors, with v1-compatible caches and v2 source pointers.
+- `cairn brain eval` for repeatable retrieval query sets with recall@k, MRR, misses, latency percentiles, and an optional minimum recall gate.
+- Git-clone `cairn update` checks and fast-forward apply flow, including ahead/behind status and changelog entries between releases.
+- `scripts/release.mjs` and `npm run release -- <patch|minor>` for gated local versioning, changelog movement, commit, and tag creation.
+- User guide, architecture, troubleshooting, and Kiro pilot onboarding documentation.
+
+- `cairn security scan`, Node patched-version floor, `SECURITY.md`, `docs/THREAT-MODEL.md`, and `docs/PACK-EXAMPLE-ORG.md`.
+- Opt-in Example Org pack (14 agents, 15 skills).
+
+### Fixed
+- Skill files with CRLF line endings (Windows checkouts) lost their managed marker, so disabling a pack left them behind.
+
+### Changed
+- `cairn --version` now reads its version directly from `package.json`.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

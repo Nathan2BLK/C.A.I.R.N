@@ -1,0 +1,19 @@
+{
+  "vault_id": "{{vault_id}}",
+  "owner": "{{owner}}",
+  "schema_version": 2,
+  "roles": {
+    "work": "Work",
+    "inbox": "Inbox",
+    "knowledge": "Knowledge",
+    "procedures": "Procedures",
+    "systems": "Systems",
+    "teams": "Teams",
+    "people": "People",
+    "maps": "Maps",
+    "sources": "Sources",
+    "journal": "Journal",
+    "templates": "Templates",
+    "attachments": "Attachments"
+  }
+}

@@ -38,8 +38,15 @@ test('export share gate blocks restricted, unlabeled, raw-layer, and secret note
   const sandbox = mkdtempSync(join(tmpdir(), 'cairn-export-'));
   t.after(() => rmSync(sandbox, { recursive: true, force: true }));
   const destination = join(sandbox, 'bundle');
+  const fixtureVault = join(sandbox, 'fixture-vault');
+  cpSync(join(fixtures, 'vault'), fixtureVault, { recursive: true });
+  const secretNote = join(fixtureVault, 'Knowledge', 'Secret note.md');
+  writeFileSync(secretNote, readFileSync(secretNote, 'utf8').replace(
+    'receives an artificial secret',
+    `receives ${`github_pat_${'a'.repeat(22)}9`}`,
+  ));
 
-  const refused = run(join(fixtures, 'vault'), 'export', '--format', 'okf', '--to', destination);
+  const refused = run(fixtureVault, 'export', '--format', 'okf', '--to', destination);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /secret-like content/i);
   assert.match(refused.stdout, /restricted: 1/);

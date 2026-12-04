@@ -173,6 +173,58 @@ function searchableFields(record) {
   };
 }
 
+function stem(token) {
+  if (token.length <= 3) return token;
+  if (token.endsWith('ies') && token.length > 4) return `${token.slice(0, -3)}y`;
+  if (token.endsWith('ing') && token.length > 5) return token.slice(0, -3);
+  if (token.endsWith('ed') && token.length > 4) return token.slice(0, -2);
+  if (token.endsWith('es') && token.length > 4) return token.slice(0, -2);
+  if (token.endsWith('s') && token.length > 4) return token.slice(0, -1);
+  return token;
+}
+
+function editDistanceAtMostOne(left, right) {
+  if (Math.abs(left.length - right.length) > 1) return false;
+  if (left.length === right.length) {
+    return [...left].filter((character, index) => character !== right[index]).length <= 1;
+  }
+  const [longer, shorter] = left.length > right.length ? [left, right] : [right, left];
+  let edits = 0;
+  for (let longIndex = 0, shortIndex = 0; longIndex < longer.length; longIndex += 1) {
+    if (longer[longIndex] === shorter[shortIndex]) shortIndex += 1;
+    else {
+      edits += 1;
+      if (edits > 1) return false;
+    }
+  }
+  return edits <= 1;
+}
+
+function termScore(term, counts) {
+  const exact = counts[term] ?? 0;
+  if (exact) return (exact / (1 + exact));
+  const root = stem(term);
+  let best = 0;
+  for (const candidate of Object.keys(counts)) {
+    let similarity = 0;
+    if (term.length >= 3 && candidate.startsWith(term)) similarity = 0.72;
+    else if (root.length >= 3 && stem(candidate) === root) similarity = 0.82;
+    else if (term.length >= 5 && editDistanceAtMostOne(term, candidate)) similarity = 0.6;
+    if (similarity > best) best = similarity;
+  }
+  return best;
+}
+
+function scoreRecord(record, query, fields = searchableFields(record)) {
+  const terms = [...new Set(tokenize(query))];
+  const score = terms.reduce((total, term) =>
+    total + Object.entries(fields).reduce((fieldTotal, [field, counts]) =>
+      fieldTotal + FIELD_WEIGHTS[field] * termScore(term, counts), 0), 0);
+  const title = tokenize(record.title).join(' ');
+  const phrase = tokenize(query).join(' ');
+  return score + (phrase && (title === phrase ? 20 : title.includes(phrase) ? 8 : 0));
+}
+
 function buildJson(vault, records) {
   const cache = join(vault, CACHE_DIRECTORY);
   const indexPath = join(cache, JSON_INDEX);
@@ -230,57 +282,47 @@ export async function buildBrainIndex(vault, { forceJson = process.env.CAIRN_BRA
   return sqlite ? buildSqlite(vault, records) : buildJson(vault, records);
 }
 
-function matchExpression(query) {
-  const terms = [...new Set(tokenize(query))];
-  if (terms.length === 0) return null;
-  return terms.map((term) => `"${term.replaceAll('"', '""')}"`).join(' OR ');
-}
-
 async function searchSqlite(vault, query, { type, limit, mcp = false }) {
   const module = await sqliteModule();
   if (!module) return null;
   const database = new module.DatabaseSync(join(vault, CACHE_DIRECTORY, SQLITE_INDEX));
-  const match = matchExpression(query);
-  if (!match) {
-    database.close();
-    return [];
-  }
   try {
     const rows = database.prepare(`
       SELECT n.path,n.title,n.type,n.summary,n.classification,n.privacy,n.visibility,
-             bm25(note_search, 8.0, 6.0, 4.0, 1.0) AS rank
-      FROM note_search
-      JOIN note_index n ON n.fts_rowid = note_search.rowid
-      WHERE note_search MATCH ? ${type ? 'AND n.type = ?' : ''}
+             n.tags,n.body
+      FROM note_index n
+      WHERE 1=1 ${type ? 'AND n.type = ?' : ''}
         ${mcp ? "AND n.privacy IS NOT 'red'" : ''}
-      ORDER BY rank ASC
-      LIMIT ?
-    `).all(...(type ? [match, type, limit] : [match, limit]));
-    return rows.map((row) => ({ ...publicRecord(row), score: -Number(row.rank) }));
+    `).all(...(type ? [type] : []));
+    return rankRows(rows, query, limit);
   } finally {
     database.close();
   }
+}
+
+function rankRows(rows, query, limit) {
+  return rows.map((row) => ({ ...publicRecord(row), score: scoreRecord(row, query) }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
+    .slice(0, limit);
 }
 
 function searchJson(vault, query, { type, limit, mcp = false }) {
   const indexPath = join(vault, CACHE_DIRECTORY, JSON_INDEX);
   if (!existsSync(indexPath)) return null;
   const index = JSON.parse(readFileSync(indexPath, 'utf8'));
-  const terms = [...new Set(tokenize(query))];
-  const scores = new Map();
-  for (const term of terms) {
-    for (const [documentIndex, field] of index.postings[term] ?? []) {
-      const document = index.documents[documentIndex];
-      if (type && document.type !== type) continue;
-      if (mcp && (document.privacy === 'red')) continue;
-      const tf = document.fields[field][term] ?? 0;
-      scores.set(documentIndex, (scores.get(documentIndex) ?? 0)
-        + (FIELD_WEIGHTS[field] * (tf / (1 + tf))));
-    }
-  }
-  return [...scores].map(([documentIndex, score]) => ({
-    ...publicRecord(index.documents[documentIndex]), score,
-  })).sort((a, b) => b.score - a.score || a.path.localeCompare(b.path)).slice(0, limit);
+  const candidates = mcp
+    ? index.documents.filter((document) => document.privacy !== 'red')
+    : index.documents;
+  const scored = candidates
+    .map((document) => ({
+      ...publicRecord(document),
+      score: (!type || document.type === type) ? scoreRecord(document, query, document.fields) : 0,
+    }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
+    .slice(0, limit);
+  return scored;
 }
 
 export async function searchBrain(vault, query, options = {}) {
@@ -295,13 +337,8 @@ export async function searchBrain(vault, query, options = {}) {
 }
 
 function searchRecords(records, query, { type, limit = 10 } = {}) {
-  const terms = [...new Set(tokenize(query))];
   return records.filter((record) => !type || record.type === type).map((record) => {
-    const fields = searchableFields(record);
-    const score = terms.reduce((total, term) =>
-      total + Object.entries(fields).reduce((fieldTotal, [field, counts]) =>
-        fieldTotal + FIELD_WEIGHTS[field] * ((counts[term] ?? 0) / (1 + (counts[term] ?? 0))), 0), 0);
-    return { ...publicRecord(record), score };
+    return { ...publicRecord(record), score: scoreRecord(record, query) };
   }).filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
     .slice(0, limit);

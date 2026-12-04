@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+import { findVault } from '../core/brain/config.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const cli = join(root, 'cli', 'bin', 'cairn.mjs');
+
+function run(args, options = {}) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    cwd: options.cwd ?? root,
+    encoding: 'utf8',
+    env: { ...process.env, CAIRN_BRAIN: '', CAIRN_HOME: options.home ?? '', ...options.env },
+  });
+}
+
+test('init creates a v2 vault from the template and refuses a non-empty target', () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'cairn-init-'));
+  try {
+    const vault = join(sandbox, 'brain');
+    const initialized = run(['init', '--vault', vault, '--owner', 'Ada']);
+    assert.equal(initialized.status, 0, initialized.stderr);
+    assert.match(initialized.stdout, /cairn install --dry-run/);
+    assert.equal(JSON.parse(readFileSync(join(vault, '_brain', 'config.json'), 'utf8')).schema_version, 2);
+    for (const folder of ['Inbox', 'Knowledge', 'Procedures', 'Systems', 'Teams', 'People',
+      'Maps', 'Sources', 'Journal', 'Templates', 'Attachments']) {
+      assert.equal(existsSync(join(vault, folder)), true, folder);
+    }
+    const lint = run(['brain', 'lint', '--json'], { env: { CAIRN_BRAIN: vault } });
+    assert.equal(lint.status, 0, lint.stderr);
+    assert.deepEqual(JSON.parse(lint.stdout).findings, []);
+    const refused = run(['init', '--vault', vault]);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /non-empty/);
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('config path get set list validate keys and use --home', () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'cairn-user-config-'));
+  try {
+    const home = join(sandbox, '.cairn');
+    mkdirSync(home);
+    writeFileSync(join(home, 'config.json'), JSON.stringify({
+      vault: null,
+      enabledPacks: [],
+      preferences: {},
+      backup: { remote: 'https://example.invalid/brain.git' },
+    }));
+    assert.equal(run(['config', 'path', '--home', home]).stdout.trim(), join(home, 'config.json'));
+    assert.equal(run(['config', 'set', 'vault', 'C:\\vault', '--home', home]).status, 0);
+    assert.equal(run(['config', 'set', 'enabledPacks', 'team,private', '--home', home]).status, 0);
+    assert.equal(run(['config', 'set', 'preferences.editor', 'obsidian', '--home', home]).status, 0);
+    assert.equal(run(['config', 'get', 'vault', '--home', home]).stdout.trim(), 'C:\\vault');
+    assert.deepEqual(JSON.parse(run(['config', 'list', '--home', home]).stdout), {
+      vault: 'C:\\vault', enabledPacks: ['team', 'private'], preferences: { editor: 'obsidian' },
+      backup: { remote: 'https://example.invalid/brain.git' },
+    });
+    const invalid = run(['config', 'set', 'unknown', 'value', '--home', home]);
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /Unknown config key/);
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('findVault precedence is CAIRN_BRAIN then cwd then configured vault', () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'cairn-find-vault-'));
+  try {
+    const [environment, local, configured] = ['environment', 'local', 'configured']
+      .map((name) => join(sandbox, name));
+    for (const vault of [environment, local, configured]) {
+      mkdirSync(join(vault, '_brain'), { recursive: true });
+      writeFileSync(join(vault, '_brain', 'config.json'), '{}');
+    }
+    const home = join(sandbox, '.cairn');
+    mkdirSync(home);
+    writeFileSync(join(home, 'config.json'), JSON.stringify({
+      vault: configured, enabledPacks: [], preferences: {},
+    }));
+    const nested = join(local, 'nested');
+    mkdirSync(nested);
+    const env = { CAIRN_BRAIN: environment, CAIRN_HOME: home };
+    assert.equal(findVault(nested, env), resolve(environment));
+    assert.equal(findVault(nested, { ...env, CAIRN_BRAIN: '' }), resolve(local));
+    assert.equal(findVault(join(sandbox, 'elsewhere'), { ...env, CAIRN_BRAIN: '' }), resolve(configured));
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+});

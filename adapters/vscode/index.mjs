@@ -5,8 +5,10 @@ import { vscodeUserDirectory } from '../../core/install/paths.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 
 const packRoot = fileURLToPath(new URL('../../packs/team/', import.meta.url));
+const example-orgRoot = fileURLToPath(new URL('../../packs/example-org/', import.meta.url));
 const cliPath = fileURLToPath(new URL('../../cli/bin/cairn.mjs', import.meta.url));
 const definitions = JSON.parse(readFileSync(join(packRoot, 'agents.json'), 'utf8')).agents;
+const example-orgDefinitions = JSON.parse(readFileSync(join(example-orgRoot, 'agents.json'), 'utf8')).agents;
 const instructions = readFileSync(join(packRoot, 'instructions.md'), 'utf8').trimEnd();
 
 function toolMap(agent) {
@@ -19,15 +21,18 @@ function toolMap(agent) {
     dispatch: 'task',
     'edit-brain': 'edit',
     'edit-docs': 'edit',
+    web: 'web',
+    todo: 'todo',
   };
   return [...new Set(agent.tools.map((tool) => map[tool]).filter(Boolean))];
 }
 
 function agentFile(agent) {
+  const tools = toolMap(agent);
   return `---
 name: ${agent.name}
 description: ${JSON.stringify(agent.description)}
-tools: [${toolMap(agent).join(', ')}]
+${tools.length ? `tools: [${tools.join(', ')}]\n` : ''}\
 ---
 
 <!-- cairn:managed-file -->
@@ -51,24 +56,27 @@ ${instructions}
 
 export const vscodeAdapter = Object.freeze({
   id: 'vscode',
-  async render({ home }) {
+  async render({ home, packs = new Set(['team', 'brain-skill']) }) {
     const root = resolve(home);
     const userDirectory = vscodeUserDirectory(root);
     const rendered = join(root, 'rendered', 'vscode');
-    const generated = definitions.map((agent) => ({
+    const selectedAgents = [
+      ...(packs.has('team') ? definitions : []),
+      ...(packs.has('example-org') ? example-orgDefinitions : []),
+    ];
+    const generated = selectedAgents.map((agent) => ({
       relative: join('prompts', `cairn-${agent.name}.agent.md`),
       target: join(userDirectory, 'prompts', `cairn-${agent.name}.agent.md`),
       content: agentFile(agent),
       operation: 'file',
     }));
-    generated.push(
-      {
+    if (packs.has('team')) generated.push({
         relative: join('prompts', 'cairn.instructions.md'),
         target: join(userDirectory, 'prompts', 'cairn.instructions.md'),
         content: instructionFile(),
         operation: 'file',
-      },
-      {
+      });
+    generated.push({
         relative: 'mcp.json',
         target: join(userDirectory, 'mcp.json'),
         content: JSON.stringify({ type: 'stdio', command: 'node', args: [cliPath, 'mcp', 'serve'] }),
@@ -80,8 +88,7 @@ export const vscodeAdapter = Object.freeze({
         operation: 'mcp',
         collection: 'servers',
         name: 'cairn',
-      },
-    );
+      });
     const manifest = {
       schemaVersion: 1,
       adapter: 'vscode',

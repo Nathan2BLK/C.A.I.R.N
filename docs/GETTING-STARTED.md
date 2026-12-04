@@ -1,79 +1,76 @@
 # Getting started with Cairn
 
-Cairn gives your AI tools (GitHub Copilot, VS Code agent mode, Kiro) one shared set of agents and one searchable brain (a folder of Markdown notes you can also open in Obsidian). Everything is local, user-level, and reversible.
+Cairn gives Copilot, VS Code agent mode, and Kiro a shared local knowledge brain. Everything is installed at user level and can be rolled back.
 
 ## 1. Prerequisites
 
-- Node 24 or later (`node --version`)
+- Node 22 or later (`node --version`)
 - Git
-- At least one of: GitHub Copilot CLI or desktop app, VS Code with Copilot Chat, Kiro
+- At least one supported agent host
 
-## 2. Install Cairn
+## 2. Clone and initialize
 
 ```powershell
 git clone https://github.com/Nathan2BLK/cairn.git
 cd Cairn
-cairn doctor          # or: node cli/bin/cairn.mjs doctor
+node cli/bin/cairn.mjs doctor
+node cli/bin/cairn.mjs init --vault C:\path\brain --owner "Your Name" --git
 ```
 
-To get a `cairn` command, put a small launcher on your PATH (for example `cairn.cmd` in your npm folder that runs `node <clone>\cli\bin\cairn.mjs %*`).
-
-`cairn doctor` shows which tools it found and whether your brain is detected.
-
-## 3. Point Cairn at your brain
-
-Set the folder of your notes once, for your user:
+`init` copies the v2 brain template and refuses a non-empty destination. Point Cairn to the brain in user config or an environment variable:
 
 ```powershell
-[Environment]::SetEnvironmentVariable('CAIRN_BRAIN', 'C:\path\to\Brain', 'User')
+cairn config set vault C:\path\brain
+# alternatively, set CAIRN_BRAIN and restart the terminal/editor
 ```
 
-Restart your terminals and editors afterwards. New brain? Create a folder, add `_brain/config.json`, or ask `cairn brain info`.
+For convenience, add a `cairn` launcher to `PATH`; otherwise use `node <clone>\cli\bin\cairn.mjs`.
 
-Existing v1 brain? Preview with `cairn brain migrate --to 2` (changes nothing), then `--apply` on a clean git tree. `--rollback` undoes it.
-
-## 4. Install into your tools
+## 3. Choose packs and install
 
 ```powershell
-cairn install --dry-run   # shows every file it would write
-cairn install --apply     # writes them, after a backup
+cairn pack list
+cairn pack info team
+cairn pack enable team
+cairn install --dry-run
+cairn install --apply
 ```
 
-What it writes, and only there: `~/.cairn`, `~/.copilot`, `~/.kiro`, and the VS Code user folder. Files it does not own are never overwritten unless you pass `--force`. `cairn rollback` restores the backup.
+Cairn writes only beneath `~/.cairn`, `~/.copilot`, `~/.kiro`, and the VS Code user directory. Apply creates a backup before changing files. `cairn rollback` restores the latest one; unowned file conflicts require review and, only if intended, `--force`.
 
-## 5. Check it works in each tool
+## 4. Verify an agent
 
-| Tool | How to check |
+| Host | Check |
 |---|---|
-| Copilot CLI / desktop app | Start a new session. Ask: "search my brain for sheriff". The agent should call `brain_search`. MCP servers are listed by `/mcp`. |
-| VS Code | Open Copilot Chat, switch to **Agent** mode, pick the **cairn-coordinator** agent, click the tools icon: `cairn` tools must be listed. Reload the window after installing. |
-| Kiro | Open the MCP panel: the `cairn` server must be connected. Ask Kiro to search the brain. |
+| Copilot | Start a new session and ask it to search the brain. `/mcp` should list Cairn. |
+| VS Code | Reload the window, open Copilot Chat in Agent mode, select a Cairn agent, and confirm the `cairn` tools are available. |
+| Kiro | Open the MCP view and confirm `cairn` is connected, then ask Kiro to show the brain context. |
 
-## 6. Open the brain in Obsidian
+Kiro's installed session hooks call `cairn hook`; they provide a compact, secret-redacted vault digest at session start. Test `cairn doctor --json` if any host remains unconfigured.
 
-Obsidian > **Open folder as vault** > choose your brain folder. The `_brain/cache` folder is generated and git-ignored. Do not edit it.
-
-## 7. Everyday commands
+## 5. Use the brain
 
 ```powershell
-cairn brain search "sql failover"      # ranked results with summaries
-cairn brain get <note> --summary       # read cheaply; --outline, --section
-cairn brain new / set / append / link  # guarded writes (refuse secrets)
-cairn brain lint                       # check notes follow the schema
-cairn usage report                     # local tool usage totals
+cairn brain index
+cairn brain search "rollback"
+cairn brain get <note> --summary
+cairn brain lint
 ```
 
-## 8. Sharing safely
+See the [user guide](USER-GUIDE.md) for writes, packs, usage, ingest, sharing, updates, rollback, and agent tool details.
 
-Nothing leaves your brain by itself. `cairn brain export` only includes notes labelled `public` or `internal` and not marked `privacy: red`, and it scans for secrets. Missing labels count as restricted.
+## Update
 
-## Troubleshooting
+```powershell
+cairn update --check
+cairn update --apply
+```
 
-| Symptom | Fix |
-|---|---|
-| `cairn` not found | Add the launcher to PATH, or use the full `node ...\cli\bin\cairn.mjs` path. |
-| Tool shows no cairn MCP server | Re-run `cairn install --apply`, then restart the tool. |
-| `Vault: not found` in doctor | Set `CAIRN_BRAIN` and restart the terminal. |
-| Search returns nothing | Run `cairn brain index`. |
-| Install refuses a file | It exists and is not Cairn's. Review it, then use `--force` if you accept the overwrite. |
-| Want it all gone | `cairn rollback`. |
+Git-clone updates require a clean tree. Check fetches and reports ahead/behind status and release notes without changing the clone; apply fast-forwards with `git pull --ff-only`, then reruns the backed-up install.
+
+## Next
+
+- Open the brain folder in Obsidian if desired.
+- Run `cairn usage collect --since 30d` for local usage reporting.
+- Keep personal and sensitive notes gated by classification, privacy, and visibility.
+- Use [Troubleshooting](TROUBLESHOOTING.md) before sharing diagnostic output.

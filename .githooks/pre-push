@@ -1,4 +1,4 @@
 #!/bin/sh
 # Local quality gate while GitHub-hosted runners are unavailable (see CONTRIBUTING.md).
-echo "pre-push: npm run lint && npm test"
-npm run lint --silent && npm test --silent
+echo "pre-push: security scan && npm run lint && npm test"
+node cli/bin/cairn.mjs security scan --path . && npm run lint --silent && npm test --silent

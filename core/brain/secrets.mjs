@@ -1,6 +1,11 @@
 const SECRET_RULES = [
   ['private key', /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/],
   ['GitHub token', /\bgh[pousr]_[A-Za-z0-9]{30,}\b/],
+  ['Azure storage connection string', new RegExp('DefaultEndpointsProtocol=https;AccountName=[^;\\s]+;AccountKey=' + '[A-Za-z0-9+/=]{20,}', 'i')],
+  ['Azure connection string', new RegExp('Endpoint=(?:https|sb):\\/\\/[^;\\s]+;SharedAccessKeyName=[^;\\s]+;SharedAccessKey=' + '[A-Za-z0-9+/=]{16,}', 'i')],
+  ['Bitbucket token', /\bATBB[A-Za-z0-9_-]{20,}\b/],
+  ['Bitbucket token', /\bbbp_[A-Za-z0-9_-]{20,}\b/],
+  ['Atlassian token', /\bATATT3[A-Za-z0-9_-]{20,}\b/],
   ['AWS access key', /\bAKIA[0-9A-Z]{16}\b/],
   ['Slack token', /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/],
   ['JWT', /\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\b/],

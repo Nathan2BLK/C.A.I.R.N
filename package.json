@@ -1,6 +1,6 @@
 {
   "name": "cairn",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -12,6 +12,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "lint": "node --test --test-name-pattern=^lint test/cli.test.mjs"
+    "e2e": "node --test test/e2e-clean-profile.test.mjs",
+    "lint": "node --test --test-name-pattern=^lint test/cli.test.mjs",
+    "release": "node scripts/release.mjs"
   }
 }

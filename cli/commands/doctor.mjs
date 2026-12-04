@@ -6,8 +6,7 @@ import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import { markedBlocksIntact } from '../../core/install/blocks.mjs';
 import { userHome, vscodeUserDirectory } from '../../core/install/paths.mjs';
 import { cairnHome, readJson, sha256 } from '../../core/install/state.mjs';
-
-const minimumNodeMajor = 22;
+import { assessNodeVersion } from '../../core/security/node-policy.mjs';
 
 function toolChecks(root) {
   const home = userHome(root);
@@ -63,7 +62,7 @@ function gitCheck() {
 }
 
 export function runDoctor({ json = false, home, vault: explicitVault } = {}) {
-  const nodeMajor = Number.parseInt(process.versions.node.split('.')[0], 10);
+  const node = assessNodeVersion();
   const root = cairnHome(home);
   const vault = explicitVault ? (existsSync(explicitVault) ? explicitVault : null) : findVault();
   const config = readJson(join(root, 'config.json'), {});
@@ -92,11 +91,7 @@ export function runDoctor({ json = false, home, vault: explicitVault } = {}) {
     }
   }
   const report = {
-    node: {
-      version: process.versions.node,
-      minimum: minimumNodeMajor,
-      supported: nodeMajor >= minimumNodeMajor,
-    },
+    node,
     sqlite: sqliteCheck(),
     git: gitCheck(),
     vault: { path: vault, found: Boolean(vault), schemaVersion: schema, v2: schema === 2 },
@@ -108,7 +103,7 @@ export function runDoctor({ json = false, home, vault: explicitVault } = {}) {
   if (json) {
     console.log(JSON.stringify(report, null, 2));
   } else {
-    console.log(`Node ${report.node.version} (${report.node.supported ? 'supported' : `requires >= ${minimumNodeMajor}`})`);
+    console.log(`Node ${report.node.version} (${report.node.status}${report.node.minimum ? `; requires >= ${report.node.minimum}` : ''})`);
     console.table(report.tools.map(({ name, detected, status, path }) => ({
       Tool: name,
       Detected: detected ? 'yes' : 'no',
@@ -125,5 +120,5 @@ export function runDoctor({ json = false, home, vault: explicitVault } = {}) {
     });
   }
 
-  return report.node.supported ? 0 : 1;
+  return 0;
 }

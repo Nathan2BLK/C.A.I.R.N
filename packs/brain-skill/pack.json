@@ -1,0 +1,9 @@
+{
+  "name": "brain-skill",
+  "version": "0.1.0",
+  "cairn": ">=0.1 <1",
+  "layer": "skill",
+  "contributes": {
+    "skills": "SKILL.md"
+  }
+}

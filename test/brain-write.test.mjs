@@ -97,7 +97,7 @@ test('brain new refuses exact and near duplicates unless forced', () => {
 test('secret refusal never writes and never includes the supplied value', () => {
   const vault = makeVault();
   try {
-    const secret = 'ghp_abcdefghijklmnopqrstuvwxyz1234567890';
+    const secret = `ghp_${'a'.repeat(30)}9`;
     const before = snapshot(vault);
     const result = run(vault, 'new', '--type', 'reference', '--title', 'Credentials',
       '--summary', 'A reference explaining where automation credentials are managed safely.',

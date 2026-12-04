@@ -1,9 +1,11 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep, isAbsolute } from 'node:path';
 import { adaptersFrom } from './adapters.mjs';
 import { blockHash, replaceMarkedBlock } from './blocks.mjs';
 import { userHome, vscodeUserDirectory } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
+import { enabledPackNames } from '../packs.mjs';
+import { assessNodeVersion } from '../security/node-policy.mjs';
 
 function timestamp() {
   return new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
@@ -62,6 +64,7 @@ function nextBytes(original, entry) {
 
 export async function planInstall({ home, adapters, force = false } = {}) {
   const root = cairnHome(home);
+  const packs = new Set(enabledPackNames({ home: root }));
   const changes = [];
   const installed = [];
   const skipped = [];
@@ -73,7 +76,7 @@ export async function planInstall({ home, adapters, force = false } = {}) {
     if (!adapter || typeof adapter.id !== 'string' || typeof adapter.render !== 'function') {
       throw new Error('Each adapter requires id and render()');
     }
-    const rendered = await adapter.render({ home: root });
+    const rendered = await adapter.render({ home: root, packs });
     for (const entry of rendered ?? []) {
       if (!entry.path || !entry.name || typeof entry.content !== 'string') {
         throw new Error(`Adapter ${adapter.id} returned an invalid render entry`);
@@ -112,6 +115,24 @@ export async function planInstall({ home, adapters, force = false } = {}) {
       });
     }
   }
+  const desiredPaths = new Set(installed.map(({ path }) => resolve(path)));
+  for (const entry of Array.isArray(priorManifest?.files) ? priorManifest.files : []) {
+    if (!entry.path || entry.operation !== 'file') continue;
+    const path = resolve(entry.path);
+    if (desiredPaths.has(path) || !existsSync(path)) continue;
+    if (!allowedInstallRoots(home).some((allowed) => within(allowed, path))) continue;
+    const previous = readFileSync(path);
+    if (!within(root, path) && !hasCairnMarker(previous)) continue;
+    changes.push({
+      path,
+      previousExists: true,
+      previous,
+      next: Buffer.alloc(0),
+      adapter: entry.adapter,
+      name: entry.name,
+      operation: 'delete',
+    });
+  }
 
   const manifest = {
     schemaVersion: 1,
@@ -131,18 +152,31 @@ export async function planInstall({ home, adapters, force = false } = {}) {
 }
 
 export async function runInstall(options = {}) {
+  const node = assessNodeVersion(options.nodeVersion);
+  if (options.apply && !node.supported) throw new Error(node.message);
   const plan = await planInstall(options);
   if (!options.apply) {
     return {
       dryRun: true,
+      node,
       home: plan.home,
       changed: plan.changes.map(({ path, previousExists }) => ({ path, action: previousExists ? 'update' : 'create' })),
       skipped: plan.skipped,
     };
   }
-  if (plan.changes.length === 0) return { applied: true, changed: [], skipped: plan.skipped, backup: null };
+  if (plan.changes.length === 0) return { applied: true, node, changed: [], skipped: plan.skipped, backup: null };
   let backup = join(plan.home, 'backups', timestamp());
   if (existsSync(backup)) backup = `${backup}-${process.pid}`;
+  const createdDirectories = new Set();
+  for (const change of plan.changes) {
+    let directory = dirname(change.path);
+    while (!existsSync(directory)) {
+      createdDirectories.add(resolve(directory));
+      const parent = dirname(directory);
+      if (parent === directory) break;
+      directory = parent;
+    }
+  }
   mkdirSync(join(backup, 'files'), { recursive: true });
   const records = [];
   for (const change of plan.changes) {
@@ -154,15 +188,25 @@ export async function runInstall(options = {}) {
     if (change.previousExists) writeFileSync(join(backup, 'files', record.file), change.previous);
     records.push(record);
   }
-  writeFileSync(join(backup, 'manifest.json'), `${JSON.stringify({ schemaVersion: 1, createdAt: new Date().toISOString(), files: records }, null, 2)}\n`);
+  writeFileSync(join(backup, 'manifest.json'), `${JSON.stringify({
+    schemaVersion: 1,
+    createdAt: new Date().toISOString(),
+    files: records,
+    createdDirectories: [...createdDirectories],
+  }, null, 2)}\n`);
   for (const change of plan.changes) {
     mkdirSync(dirname(change.path), { recursive: true });
+    if (change.operation === 'delete') {
+      rmSync(change.path, { force: true });
+      continue;
+    }
     const temporary = `${change.path}.cairn-${process.pid}`;
     writeFileSync(temporary, change.next);
     renameSync(temporary, change.path);
   }
   return {
     applied: true,
+    node,
     home: plan.home,
     changed: plan.changes.map(({ path }) => path),
     skipped: plan.skipped,
@@ -176,7 +220,7 @@ export function rollback({ home, to } = {}) {
   let target = to;
   if (!target) {
     const entries = existsSync(backups) ? readdirSync(backups).filter((entry) => existsSync(join(backups, entry, 'manifest.json'))).sort() : [];
-    if (entries.length === 0) throw new Error('No install backup found');
+    if (entries.length === 0) return { restored: [], backup: null };
     target = entries.at(-1);
   }
   if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(target ?? '')) throw new Error('Invalid backup timestamp');
@@ -184,22 +228,37 @@ export function rollback({ home, to } = {}) {
   const manifest = readJson(join(directory, 'manifest.json'));
   if (!manifest || !Array.isArray(manifest.files)) throw new Error(`Invalid or missing backup: ${target}`);
   const roots = allowedInstallRoots(home);
-  for (const record of manifest.files) {
-    const path = resolve(record.path);
+  const validatePath = (value) => {
+    const path = resolve(value);
     if (!roots.some((allowed) => within(allowed, path))) {
-      throw new Error(`Refusing rollback path outside allowed install roots: ${record.path}`);
+      throw new Error(`Refusing rollback path outside allowed install roots: ${value}`);
     }
     const existing = realExistingPath(path);
     if (!roots.some((allowed) => within(allowed, existing))) {
-      throw new Error(`Refusing rollback path outside allowed install roots: ${record.path}`);
+      throw new Error(`Refusing rollback path outside allowed install roots: ${value}`);
     }
-  }
+  };
+  for (const record of manifest.files) validatePath(record.path);
+  for (const path of manifest.createdDirectories ?? []) validatePath(path);
   for (const record of manifest.files) {
     if (record.existed) {
       mkdirSync(dirname(record.path), { recursive: true });
       cpSync(join(directory, 'files', record.file), record.path);
     } else {
       rmSync(record.path, { force: true });
+    }
+  }
+  rmSync(directory, { recursive: true, force: true });
+  try {
+    rmdirSync(backups);
+  } catch (error) {
+    if (!['ENOENT', 'ENOTEMPTY'].includes(error.code)) throw error;
+  }
+  for (const path of [...(manifest.createdDirectories ?? [])].sort((left, right) => right.length - left.length)) {
+    try {
+      rmdirSync(path);
+    } catch (error) {
+      if (!['ENOENT', 'ENOTEMPTY'].includes(error.code)) throw error;
     }
   }
   return { restored: manifest.files.map(({ path }) => path), backup: target };

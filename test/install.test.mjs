@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { replaceMarkedBlock } from '../core/install/blocks.mjs';
 import { rollback, runInstall } from '../core/install/install.mjs';
+import { applyUpdate, checkUpdate } from '../core/install/update.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
 
@@ -17,6 +18,82 @@ function temporary(testName) {
 function run(args, options = {}) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', ...options });
 }
+
+test('git update checks a fetched upstream and shows release changelog entries', (t) => {
+  const root = temporary('update');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const remote = join(root, 'origin.git');
+  const source = join(root, 'source');
+  const clone = join(root, 'clone');
+  execFileSync('git', ['init', '--bare', remote]);
+  execFileSync('git', ['clone', remote, source]);
+  execFileSync('git', ['config', 'user.name', 'Cairn Test'], { cwd: source });
+  execFileSync('git', ['config', 'user.email', 'cairn@example.invalid'], { cwd: source });
+  const changelog = (version, note) => `# Changelog\n\n## [Unreleased]\n\n## [${version}] - 2026-12-04\n\n### Added\n- ${note}\n`;
+  writeFileSync(join(source, 'package.json'), '{"version":"0.0.1"}\n');
+  writeFileSync(join(source, 'CHANGELOG.md'), changelog('0.0.1', 'Current release'));
+  execFileSync('git', ['add', '.'], { cwd: source });
+  execFileSync('git', ['commit', '-m', 'initial'], { cwd: source });
+  execFileSync('git', ['tag', 'v0.0.1'], { cwd: source });
+  execFileSync('git', ['push', 'origin', 'HEAD:main', '--tags'], { cwd: source });
+  execFileSync('git', ['--git-dir', remote, 'symbolic-ref', 'HEAD', 'refs/heads/main']);
+  execFileSync('git', ['clone', remote, clone]);
+  writeFileSync(join(source, 'package.json'), '{"version":"99.0.0"}\n');
+  writeFileSync(join(source, 'CHANGELOG.md'), changelog('99.0.0', 'New git update'));
+  execFileSync('git', ['add', '.'], { cwd: source });
+  execFileSync('git', ['commit', '-m', 'release'], { cwd: source });
+  execFileSync('git', ['tag', 'v99.0.0'], { cwd: source });
+  execFileSync('git', ['push', 'origin', 'HEAD:main', '--tags'], { cwd: source });
+
+  const checked = checkUpdate({ repository: clone });
+  assert.equal(checked.behind, 1);
+  assert.equal(checked.ahead, 0);
+  assert.equal(checked.available, '99.0.0');
+  assert.match(checked.changelog[0].changes, /New git update/);
+  assert.equal(JSON.parse(readFileSync(join(clone, 'package.json'), 'utf8')).version, '0.0.1');
+});
+
+test('git update apply fast-forwards and then installs with backup machinery', async (t) => {
+  const root = temporary('update-apply');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const remote = join(root, 'origin.git');
+  const source = join(root, 'source');
+  const clone = join(root, 'clone');
+  execFileSync('git', ['init', '--bare', remote]);
+  execFileSync('git', ['clone', remote, source]);
+  execFileSync('git', ['config', 'user.name', 'Cairn Test'], { cwd: source });
+  execFileSync('git', ['config', 'user.email', 'cairn@example.invalid'], { cwd: source });
+  writeFileSync(join(source, 'file.txt'), 'old\n');
+  execFileSync('git', ['add', '.'], { cwd: source });
+  execFileSync('git', ['commit', '-m', 'initial'], { cwd: source });
+  execFileSync('git', ['push', 'origin', 'HEAD:main'], { cwd: source });
+  execFileSync('git', ['--git-dir', remote, 'symbolic-ref', 'HEAD', 'refs/heads/main']);
+  execFileSync('git', ['clone', remote, clone]);
+  writeFileSync(join(source, 'file.txt'), 'new\n');
+  execFileSync('git', ['commit', '-am', 'update'], { cwd: source });
+  execFileSync('git', ['push', 'origin', 'HEAD:main'], { cwd: source });
+
+  let installed = false;
+  const result = await applyUpdate({
+    repository: clone,
+    install: async () => {
+      installed = true;
+      return { applied: true, backup: 'backup-id' };
+    },
+  });
+  assert.equal(result.applied, true);
+  assert.equal(installed, true);
+  assert.match(readFileSync(join(clone, 'file.txt'), 'utf8'), /^new\r?\n$/);
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: clone, encoding: 'utf8' }), '');
+});
+
+test('git update refuses a dirty clone before fetching', (t) => {
+  const root = temporary('update-dirty');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  execFileSync('git', ['init', root]);
+  writeFileSync(join(root, 'dirty.txt'), 'dirty\n');
+  assert.throws(() => checkUpdate({ repository: root }), /uncommitted changes/);
+});
 
 test('install apply is idempotent and rollback restores exact bytes', async (t) => {
   const root = temporary('install');

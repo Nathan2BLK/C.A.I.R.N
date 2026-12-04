@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { globSync } from 'node:fs';
+import { cpSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
@@ -16,8 +18,9 @@ test('doctor --json returns a stable report shape', () => {
   assert.equal(result.status, 0, result.stderr);
   const report = JSON.parse(result.stdout);
   assert.equal(typeof report.node.version, 'string');
-  assert.equal(report.node.minimum, 22);
+  assert.equal(typeof report.node.minimum, 'string');
   assert.equal(typeof report.node.supported, 'boolean');
+  assert.match(report.node.status, /^(ok|warn)$/);
   assert.equal(Array.isArray(report.tools), true);
   assert.deepEqual(report.tools.map(({ id }) => id), ['copilot', 'vscode', 'kiro']);
   for (const tool of report.tools) {
@@ -47,8 +50,52 @@ test('unknown commands exit non-zero', () => {
   assert.match(result.stderr, /Unknown command: not-a-command/);
 });
 
+test('version comes from package.json', () => {
+  const packageJson = JSON.parse(execFileSync(process.execPath, [
+    '-e',
+    'process.stdout.write(JSON.stringify(require("./package.json").version))',
+  ], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    encoding: 'utf8',
+  }));
+  const result = run('--version');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), packageJson);
+});
+
+test('release bumps, moves Unreleased, commits and tags without pushing', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cairn-release-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'scripts'));
+  cpSync(fileURLToPath(new URL('../scripts/release.mjs', import.meta.url)), join(root, 'scripts', 'release.mjs'));
+  writeFileSync(join(root, 'package.json'), `${JSON.stringify({
+    name: 'cairn-release-test',
+    version: '1.2.3',
+    scripts: { test: 'node -e ""', lint: 'node -e ""' },
+  }, null, 2)}\n`);
+  writeFileSync(join(root, 'CHANGELOG.md'),
+    '# Changelog\n\n## [Unreleased]\n\n### Added\n- Release workflow\n\n## [1.2.3] - 2026-12-01\n\n- Previous\n');
+  execFileSync('git', ['init', '-b', 'main'], { cwd: root });
+  execFileSync('git', ['config', 'user.name', 'Cairn Test'], { cwd: root });
+  execFileSync('git', ['config', 'user.email', 'cairn@example.invalid'], { cwd: root });
+  execFileSync('git', ['add', '.'], { cwd: root });
+  execFileSync('git', ['commit', '-m', 'initial'], { cwd: root });
+
+  execFileSync(process.execPath, [join(root, 'scripts', 'release.mjs'), 'patch'], {
+    cwd: root,
+    stdio: 'pipe',
+  });
+  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '1.2.4');
+  assert.match(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'),
+    /## \[Unreleased\]\n\n## \[1\.2\.4\] - \d{4}-\d{2}-\d{2}\n\n### Added\n- Release workflow/);
+  assert.equal(execFileSync('git', ['log', '-1', '--pretty=%s'], { cwd: root, encoding: 'utf8' }).trim(),
+    'chore: release v1.2.4');
+  assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+    'v1.2.4');
+});
+
 test('lint: JavaScript modules parse', () => {
-  const patterns = ['brain-adapters/**/*.mjs', 'cli/**/*.mjs', 'core/**/*.mjs', 'test/**/*.mjs'];
+  const patterns = ['brain-adapters/**/*.mjs', 'cli/**/*.mjs', 'core/**/*.mjs', 'scripts/**/*.mjs', 'test/**/*.mjs'];
   for (const file of patterns.flatMap((pattern) =>
     globSync(pattern, { cwd: fileURLToPath(new URL('..', import.meta.url)) })
   ).sort()) {

@@ -141,3 +141,21 @@ test('brain context reports compact type, topic, and recency views', () => {
     rmSync(vault, { recursive: true, force: true });
   }
 });
+
+test('brain eval meets the synthetic recall target and never returns decoys', () => {
+  const vault = fileURLToPath(new URL('./fixtures/eval-vault', import.meta.url));
+  const set = join(root, 'eval', 'queries.json');
+  const result = cairn(vault, 'eval', '--set', set, '--k', '5', '--min', '0.85', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.ok(report.recallAtK >= 0.85, JSON.stringify(report.misses, null, 2));
+  assert.ok(report.latencyMs.p50 >= 0);
+  assert.ok(report.latencyMs.p95 >= report.latencyMs.p50);
+  for (const query of report.results) {
+    assert.ok(!query.hits.includes('Knowledge/Production Passwords.md'), query.query);
+    assert.ok(!query.hits.includes('Tickets/RAW-123.md'), query.query);
+  }
+  const belowThreshold = cairn(vault, 'eval', '--set', set, '--k', '5',
+    '--min', String(report.recallAtK + 0.01), '--json');
+  assert.equal(belowThreshold.status, 1, belowThreshold.stderr);
+});

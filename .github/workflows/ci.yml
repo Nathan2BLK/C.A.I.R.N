@@ -12,5 +12,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node --version
+      - run: node cli/bin/cairn.mjs security scan --path .
       - run: npm run lint
       - run: npm test

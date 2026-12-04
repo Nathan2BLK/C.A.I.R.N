@@ -157,7 +157,7 @@ Personal body.
     assert.equal(created.result.isError, false);
     assert.equal(existsSync(join(vault, 'Knowledge', 'MCP-created note.md')), true);
 
-    const secret = 'ghp_abcdefghijklmnopqrstuvwxyz1234567890';
+    const secret = `ghp_${'a'.repeat(30)}9`;
     server.send({
       jsonrpc: '2.0', id: 6, method: 'tools/call',
       params: {

@@ -2,23 +2,26 @@
 
 **C.A.I.R.N**: Cross-provider AI Infrastructure, Rules and Notes.
 
-Cairn is a portable, provider- and IDE-neutral agent harness.
-It keeps work-repository footprints at zero.
-It pairs the harness with a local Markdown knowledge brain.
-Thin adapters project the neutral core into Copilot, Kiro, and future tools.
-One dependency-free Node CLI installs and operates the system at user level.
+Cairn is a dependency-free Node CLI that installs a provider-neutral agent harness at user level and connects Copilot, VS Code agent mode, and Kiro to a local Markdown knowledge brain. It keeps work repositories free of Cairn files and makes installs reversible.
 
-## Run
+## Quick start
 
 ```powershell
-node cli/bin/cairn.mjs help
 node cli/bin/cairn.mjs doctor
-node cli/bin/cairn.mjs doctor --json
-node --test
+node cli/bin/cairn.mjs install --dry-run
+node cli/bin/cairn.mjs install --apply
 ```
 
-The detailed [design lives in the author's vault](../brain/Workstreams/Portable%20harness%20and%20team%20brain/).
-License: undecided; no license file is included yet.
+Use `npm test` and `npm run lint` for the project checks.
 
-## Start here
-See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for install, per-tool checks (Copilot, VS Code, Kiro, Obsidian) and sharing. Sharing is gated: `cairn brain share propose` then `apply --approve`; `visibility: personal` is a migration default, not a gate.
+## Documentation
+
+- [Getting started](docs/GETTING-STARTED.md)
+- [User guide](docs/USER-GUIDE.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Kiro pilot onboarding](docs/ONBOARDING-PILOT.md)
+- [Contributing](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
+
+The detailed design lives in the author's vault. Licensed under the Apache License 2.0 (see LICENSE and NOTICE). See `SECURITY.md` and `docs/THREAT-MODEL.md`; the optional Example Org agents are in `docs/PACK-EXAMPLE-ORG.md`.
