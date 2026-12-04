@@ -117,10 +117,31 @@ export async function planInstall({ home, adapters, force = false } = {}) {
   }
   const desiredPaths = new Set(installed.map(({ path }) => resolve(path)));
   for (const entry of Array.isArray(priorManifest?.files) ? priorManifest.files : []) {
-    if (!entry.path || entry.operation !== 'file') continue;
+    if (!entry.path || !['file', 'mcp'].includes(entry.operation)) continue;
     const path = resolve(entry.path);
-    if (desiredPaths.has(path) || !existsSync(path)) continue;
+    if (!existsSync(path)) continue;
     if (!allowedInstallRoots(home).some((allowed) => within(allowed, path))) continue;
+    if (entry.operation === 'mcp') {
+      // A server entry Cairn wrote earlier that no adapter renders any more.
+      if (installed.some((item) => resolve(item.path) === path && item.name === entry.name)) continue;
+      const previous = readFileSync(path);
+      let config;
+      try { config = JSON.parse(previous.toString('utf8')); } catch { continue; }
+      const collection = ['servers', 'mcpServers'].find((key) => config?.[key]?.[entry.name]);
+      if (!collection) continue;
+      delete config[collection][entry.name];
+      changes.push({
+        path,
+        previousExists: true,
+        previous,
+        next: Buffer.from(`${JSON.stringify(config, null, 2)}\n`),
+        adapter: entry.adapter,
+        name: entry.name,
+        operation: 'mcp',
+      });
+      continue;
+    }
+    if (desiredPaths.has(path)) continue;
     const previous = readFileSync(path);
     if (!within(root, path) && !hasCairnMarker(previous)) continue;
     changes.push({

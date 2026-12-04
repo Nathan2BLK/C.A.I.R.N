@@ -17,7 +17,10 @@ function userHome(cairnRoot) {
 
 function toolMap(agent) {
   const map = { read: 'read', search: 'search', edit: 'edit', run: 'execute', cairn: 'execute', dispatch: 'task', 'edit-brain': 'edit', 'edit-docs': 'edit', web: 'web', todo: 'todo' };
-  return [...new Set(agent.tools.map((tool) => map[tool]).filter(Boolean))];
+  const tools = agent.tools.map((tool) => map[tool]).filter(Boolean);
+  // VS Code treats `tools` as an allowlist, so MCP tools need an explicit server entry.
+  if (agent.tools.includes('cairn')) tools.push('cairn/*');
+  return [...new Set(tools)];
 }
 
 function agentFile(agent) {

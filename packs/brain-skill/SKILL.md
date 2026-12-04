@@ -1,5 +1,5 @@
 ---
-name: brain
+name: cairn
 description: Read and update the user's personal knowledge brain with compact, guarded tools.
 ---
 

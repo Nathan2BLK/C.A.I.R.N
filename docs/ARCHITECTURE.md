@@ -37,7 +37,7 @@ Agent hosts start `cairn mcp serve` (the VS Code adapter points directly at the 
 | Brain vault | Markdown notes plus `_brain/config.json`, indexes/cache, ingest state, proposals, and `share-log.jsonl` as commands require. |
 | Cairn user home | `~/.cairn/config.json`, rendered adapter files, install manifest, backups, and optional local usage ledger. |
 | Copilot | `~/.copilot/agents`, skills, instructions, and MCP configuration. |
-| VS Code | User `prompts` and `mcp.json` under the VS Code user directory. |
+| VS Code | Nothing of its own. Classic chat and the Agents window both read `~/.copilot` (agents, skills, `mcp-config.json`). Older versions also wrote `Code/User/mcp.json`; install now removes that entry. |
 | Kiro | `~/.kiro/steering`, skills, MCP settings, and session-hook configuration. |
 | Install rollback | Timestamped backup directories under `~/.cairn/backups`; rollback restores exact prior bytes and removes newly created files. |
 

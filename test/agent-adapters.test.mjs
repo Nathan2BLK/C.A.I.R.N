@@ -47,10 +47,6 @@ test('adapter rendering is deterministic and has per-tool manifests', async (t) 
   assert.equal(renderedCopilotMcp.mcpServers.cairn.command, 'cairn');
   const renderedKiroMcp = JSON.parse(readFileSync(join(home, 'rendered', 'kiro', 'settings', 'mcp.json'), 'utf8'));
   assert.deepEqual(renderedKiroMcp.mcpServers.cairn.args, ['mcp', 'serve']);
-  const renderedVscodeMcp = JSON.parse(readFileSync(join(home, 'rendered', 'vscode', 'mcp.json'), 'utf8'));
-  assert.equal(renderedVscodeMcp.servers.cairn.type, 'stdio');
-  assert.equal(renderedVscodeMcp.servers.cairn.command, 'node');
-  assert.deepEqual(renderedVscodeMcp.servers.cairn.args.slice(1), ['mcp', 'serve']);
 });
 
 test('install preserves user content outside marked instructions', async (t) => {
@@ -73,17 +69,12 @@ test('install preserves a pre-existing unowned agent file', async (t) => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, '.cairn');
   const developer = join(root, '.copilot', 'agents', 'developer.agent.md');
-  const vscodeDeveloper = join(root, 'AppData', 'Roaming', 'Code', 'User', 'prompts', 'cairn-developer.agent.md');
   mkdirSync(join(root, '.copilot', 'agents'), { recursive: true });
-  mkdirSync(join(root, 'AppData', 'Roaming', 'Code', 'User', 'prompts'), { recursive: true });
   writeFileSync(developer, '# My developer\n\nUser-managed content.\n');
-  writeFileSync(vscodeDeveloper, '# User-owned VS Code developer\n');
 
   const result = await runInstall({ home, adapters, apply: true });
   assert.equal(readFileSync(developer, 'utf8'), '# My developer\n\nUser-managed content.\n');
   assert.ok(result.skipped.some((entry) => entry.path === developer && entry.action === 'conflict'));
-  assert.equal(readFileSync(vscodeDeveloper, 'utf8'), '# User-owned VS Code developer\n');
-  assert.ok(result.skipped.some((entry) => entry.path === vscodeDeveloper && entry.action === 'conflict'));
 });
 
 test('install is idempotent and rollback restores byte-exact user files', async (t) => {
@@ -131,13 +122,37 @@ test('install writes only under the selected user home and merges valid MCP JSON
   const kiro = JSON.parse(readFileSync(join(selectedHome, '.kiro', 'settings', 'mcp.json'), 'utf8'));
   assert.deepEqual(kiro.mcpServers.cairn, { command: 'cairn', args: ['mcp', 'serve'] });
   const vscode = JSON.parse(readFileSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User', 'mcp.json'), 'utf8'));
-  assert.deepEqual(vscode.servers.existing, { type: 'stdio', command: 'keep' });
-  assert.deepEqual(vscode.servers.cairn.args.slice(1), ['mcp', 'serve']);
-  assert.equal(vscode.servers.cairn.command, 'node');
-  assert.match(readFileSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User', 'prompts', 'cairn.instructions.md'), 'utf8'), /applyTo: "\*\*"/);
+  assert.deepEqual(vscode.servers, { existing: { type: 'stdio', command: 'keep' } });
+  assert.equal(existsSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User', 'prompts')), false);
   assert.equal(existsSync(join(selectedHome, 'rendered', 'copilot', 'manifest.json')), true);
   assert.equal(existsSync(join(selectedHome, 'rendered', 'kiro', 'manifest.json')), true);
   assert.equal(existsSync(join(selectedHome, 'rendered', 'vscode', 'manifest.json')), true);
+});
+
+test('agents that use the brain allow the cairn MCP tools', async (t) => {
+  const root = temporary('adapter-mcp-tools');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  await runInstall({ home: join(root, '.cairn'), adapters, apply: true });
+  const agents = join(root, '.copilot', 'agents');
+  assert.match(readFileSync(join(agents, 'coordinator.agent.md'), 'utf8'), /^tools: \[.*cairn\/\*.*\]$/m);
+  assert.match(readFileSync(join(agents, 'brain-keeper.agent.md'), 'utf8'), /^tools: \[.*cairn\/\*.*\]$/m);
+  assert.doesNotMatch(readFileSync(join(agents, 'developer.agent.md'), 'utf8'), /cairn\/\*/);
+});
+
+test('install removes the VS Code mcp entry older versions wrote and keeps other servers', async (t) => {
+  const root = temporary('adapter-stale-mcp');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, '.cairn');
+  const vscodeMcp = join(root, 'AppData', 'Roaming', 'Code', 'User', 'mcp.json');
+  mkdirSync(join(root, 'AppData', 'Roaming', 'Code', 'User'), { recursive: true });
+  mkdirSync(join(home, 'rendered', 'install'), { recursive: true });
+  writeFileSync(vscodeMcp, JSON.stringify({ servers: { other: { command: 'keep' }, cairn: { command: 'node' } } }));
+  writeFileSync(join(home, 'rendered', 'install', 'manifest.json'), JSON.stringify({
+    schemaVersion: 1,
+    files: [{ path: vscodeMcp, adapter: 'vscode', name: 'cairn', operation: 'mcp' }],
+  }));
+  await runInstall({ home, adapters, apply: true });
+  assert.deepEqual(JSON.parse(readFileSync(vscodeMcp, 'utf8')).servers, { other: { command: 'keep' } });
 });
 
 test('CLI install previews and applies both adapters only under --home', (t) => {
@@ -150,7 +165,7 @@ test('CLI install previews and applies both adapters only under --home', (t) => 
   const apply = spawnSync(process.execPath, [cli, 'install', '--apply', '--home', home], { encoding: 'utf8' });
   assert.equal(apply.status, 0, apply.stderr);
   assert.equal(existsSync(join(home, '.copilot', 'agents', 'coordinator.agent.md')), true);
-  assert.equal(existsSync(join(home, 'AppData', 'Roaming', 'Code', 'User', 'prompts', 'cairn-coordinator.agent.md')), true);
+  assert.equal(existsSync(join(home, 'AppData', 'Roaming', 'Code', 'User', 'prompts', 'cairn-coordinator.agent.md')), false);
   assert.equal(existsSync(join(home, '.kiro', 'steering', 'cairn.md')), true);
   const doctor = spawnSync(process.execPath, [cli, 'doctor', '--json', '--home', home], { encoding: 'utf8' });
   assert.equal(doctor.status, 0, doctor.stderr);

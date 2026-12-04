@@ -72,7 +72,7 @@ test('migration dry-run writes nothing and is the default', () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /Mode: dry-run/);
     assert.match(result.stdout, /Legacy\.md:.*map type ticket -> work-item.*add id/s);
-    assert.match(result.stdout, /classification=restricted.*privacy=red/s);
+    assert.match(result.stdout, /classification=restricted.*privacy=orange/s);
     assert.match(result.stdout, /_brain\/config\.json: create v2 config/);
     assertSnapshot(snapshot(vault), before);
     assert.equal(existsSync(join(vault, '_brain')), false);
@@ -109,13 +109,13 @@ test('migration applies, lints, is idempotent, and rolls back byte-identically',
     assert.equal(readFileSync(note, 'utf8').replace(/\r\n/g, '').includes('\n'), false);
     assert.match(readFileSync(note, 'utf8'), /type: work-item\r\nsummary:/);
     assert.match(readFileSync(note, 'utf8'), /tracker: jira\r\nid: [0-9a-f-]{36}\r\n/);
-    assert.match(readFileSync(note, 'utf8'), /classification: restricted\r\nprivacy: red/);
+    assert.match(readFileSync(note, 'utf8'), /classification: restricted\r\nprivacy: orange/);
     assert.match(readFileSync(note, 'utf8'), /# Legacy\r\n$/);
     const privateText = readFileSync(privateNote, 'utf8');
     assert.match(privateText, /owner: test-owner/);
     assert.match(privateText, new RegExp(`origin: ${basename(vault)}`));
     assert.match(privateText, /classification: restricted/);
-    assert.match(privateText, /privacy: red/);
+    assert.match(privateText, /privacy: orange/);
     const manifest = JSON.parse(readFileSync(join(vault, '_brain', 'migration-2.json'), 'utf8'));
     assert.equal(manifest.status, 'complete');
     assert.equal(manifest.files.length, 3);
@@ -291,7 +291,7 @@ test('migration findings fail closed for no type and Jira text in tags', () => {
     assert.match(result.stdout, /No Type\.md: SKIP MISSING_TYPE/);
     const tagged = readFileSync(join(vault, 'Knowledge', 'Tag.md'), 'utf8');
     assert.match(tagged, /classification: restricted/);
-    assert.match(tagged, /privacy: red/);
+    assert.match(tagged, /privacy: orange/);
   } finally {
     rmSync(vault, { recursive: true, force: true });
   }

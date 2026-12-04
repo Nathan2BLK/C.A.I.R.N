@@ -22,11 +22,7 @@ function toolChecks(root) {
       id: 'vscode',
       name: 'VS Code',
       path: dirname(vscodeUser),
-      artifacts: [
-        join(vscodeUser, 'prompts', 'cairn-coordinator.agent.md'),
-        join(vscodeUser, 'prompts', 'cairn.instructions.md'),
-        join(vscodeUser, 'mcp.json'),
-      ],
+      artifacts: [join(home, '.copilot', 'agents', 'coordinator.agent.md'), join(home, '.copilot', 'mcp-config.json')],
     },
     {
       id: 'kiro',

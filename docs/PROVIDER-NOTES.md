@@ -1,0 +1,62 @@
+# Provider notes: what each tool does with Cairn
+
+Observed behaviour per tool, from real sessions (screen recordings, 2026-12-03/04). This is the source for the per-tool how-to pages. Items marked **unverified** have not been confirmed in a live session.
+
+## What Cairn installs where
+
+| Tool | Reads | Cairn writes |
+|---|---|---|
+| Copilot desktop app | `~/.copilot` | `agents/*.agent.md`, `skills/cairn/SKILL.md`, `mcp-config.json` entry `cairn`, instructions |
+| VS Code, Agents window | `~/.copilot` (same as the desktop app) | nothing of its own |
+| VS Code, classic chat | `~/.copilot` (same as the desktop app) | nothing of its own |
+| Kiro | `~/.kiro` | `steering/cairn.md`, `skills/cairn/SKILL.md`, `settings/mcp.json` entry `cairn` |
+
+Run `cairn doctor` after `cairn install --apply` to see which tools are configured.
+
+## Copilot desktop app
+
+Where to look: **Customization** page.
+
+- **MCP Servers**: `cairn` (command `cairn`, args `mcp serve`) shows a green check and a toggle. Confirmed working: `brain_search` returns real vault notes in a session.
+- **Skills**: the Cairn skill is in `~/.copilot/skills`. The name shown is the `name:` in the `SKILL.md` header, which must equal the folder name (`cairn`). A mismatch showed as "Couldn't load skill. The skill no longer exists" (fixed in 0.4.1).
+- **Agent picker (`+` > Agent)**: only `coordinator` is listed for Cairn. This is intended: the other roles are sub-agents (`user-invocable: false`) that the coordinator dispatches. Other entries (for example "Meta Agentic Project Scaffold") come from other plugins.
+- Plugins such as `agent-dev-team` ship agents with the same names (coordinator, developer, qa, planner, committer, docs-keeper, brain-keeper). Disable that plugin to avoid duplicates.
+
+## VS Code, Agents window
+
+Where to look: **Customizations** (Plugins, MCP Servers, Skills, Instructions, Agents, Hooks, Tools, Extensions, Migrations).
+
+- This window uses the same home as the Copilot desktop app (`~/.copilot`): the MCP list shows `~/.copilot/mcp-config.json` servers, agents are listed from `~/.copilot/agents`.
+- **MCP Servers**: `cairn` can appear as **Disabled (Globally)**. It must be switched on once with its toggle.
+- **Migrations page ("Keep your customizations working")**: the window flags files in the old VS Code format and offers "Migrate with Agent" or "Migrate...". Cairn used to write `Code/User/prompts/cairn-*.agent.md` and `cairn.instructions.md`; those were listed as 8 items to migrate while the same agents already existed in `~/.copilot`. Since 0.4.1 Cairn no longer writes them, and `cairn install --apply` removes the old copies.
+- After 0.4.1 the Migrations page drops from 10 items to 2. One of them was Cairn's: the `cairn` server in `Code/User/mcp.json` was offered for migration to `~/.copilot/mcp-config.json` (where it already exists). Since 0.4.2 Cairn no longer writes that entry and install removes it.
+- Other migration items are not Cairn's: `~/.agents/hooks/hooks.json` (shown as "Won't run" with a warning) and the `genai.mcpserver.aproach` server (needs manual review).
+- The `coordinator` agent is visible and selectable in the agent picker (confirmed).
+- Disabled plugins still list their agents, greyed out, under Agents.
+- Extensions are disabled by default in this window until they declare support for it.
+
+## VS Code, classic chat (agent mode)
+
+Checked in a recording and a live chat (2026-12-04). The Customizations page opened from the classic chat shows the same data as the Agents window:
+
+- **Tools**: `cairn` is listed with source `~/.copilot/mcp-config.json` and is enabled.
+- **Agents**: 45 (Cairn's from `~/.copilot/agents` plus the disabled plugin's).
+- **Instructions**: only the user's `copilot-instructions.md` is listed.
+- **Migrations**: the same 2 items as the Agents window (see above); the stale `Code/User/mcp.json` entry is what caused one of them.
+
+Live chat result: with `coordinator` selected, the skill `cairn` was read, but the model reported `brain_context` and `brain_search` unavailable. VS Code logs showed the `cairn` server running; the cause was the agent `tools:` allowlist without `cairn/*`. Fixed by adding `cairn/*` to agents that use the brain. To confirm after reinstalling: start a **new** chat and ask "search my brain for portable harness".
+
+## Kiro
+
+**Unverified in a live session.** Cairn installs steering, a skill and the MCP entry. Usage tokens are not reported by Kiro (the usage ledger shows zero).
+
+## Troubleshooting quick list
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Skill opens with "no longer exists" | `SKILL.md` `name:` differs from the folder name | Update to 0.4.1 or later and run `cairn install --apply` |
+| "N customizations need an update" banner in VS Code | Old-format files in `Code/User/prompts` | Update to 0.4.1 or later and run `cairn install --apply` |
+| `cairn` MCP server greyed out | Disabled globally in the tool | Switch its toggle on |
+| Only `coordinator` is selectable | Intended; other roles are sub-agents | Select `coordinator` |
+| VS Code chat says the `cairn` tools (`brain_search`...) are not available, though the server is running | The agent's `tools:` list is an allowlist and had no MCP entry | Update to 0.4.2 or later (agents get `cairn/*`) and run `cairn install --apply`, then start a new chat |
+| Two agents with the same name | `agent-dev-team` plugin enabled | Disable the plugin |

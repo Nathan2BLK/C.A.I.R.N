@@ -59,7 +59,8 @@ function classifySource(props, notePath) {
 }
 
 function privacyForClassification(classification) {
-  return ({ public: 'green', internal: 'orange', confidential: 'red', restricted: 'red' })[classification] ?? 'red';
+  // restricted notes stay readable by the owner's own agent; only confidential ones are hidden from MCP.
+  return ({ public: 'green', internal: 'orange', restricted: 'orange', confidential: 'red' })[classification] ?? 'orange';
 }
 
 function originForNote(props, vaultOrigin) {

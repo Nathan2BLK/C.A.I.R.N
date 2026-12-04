@@ -61,7 +61,7 @@ test('brain new places and validates a note, then writes both time-layer logs', 
     assert.equal(parsed.props.origin, 'fixture-vault');
     assert.equal(parsed.props.visibility, 'personal');
     assert.equal(parsed.props.classification, 'restricted');
-    assert.equal(parsed.props.privacy, 'red');
+    assert.equal(parsed.props.privacy, 'orange');
     assert.deepEqual(parsed.props.topics, ['[[Operations]]']);
     assert.deepEqual(parsed.props.sources, ['[[Release procedure source]]']);
     assert.match(readFileSync(join(vault, 'log.md'), 'utf8'), /new \| \[\[Safe deploy process\]\]/);
@@ -139,7 +139,7 @@ test('classification labels default closed and explicit valid labels are retaine
     const openProps = parseNote(readFileSync(join(vault, 'Knowledge', 'Public labels.md'), 'utf8')).props;
     assert.deepEqual(
       [closedProps.classification, closedProps.privacy, closedProps.visibility],
-      ['restricted', 'red', 'personal'],
+      ['restricted', 'orange', 'personal'],
     );
     assert.deepEqual(
       [openProps.classification, openProps.privacy, openProps.visibility],

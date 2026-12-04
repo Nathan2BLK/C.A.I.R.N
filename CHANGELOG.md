@@ -4,6 +4,20 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-04
+
+### Changed
+- The `coordinator` contract now carries the essential rules of the former team lead: team roster, mode routing, dispatch rules, guardrails and report format.
+
+### Fixed
+- `restricted` notes now get `privacy: orange` (was `red`) on migrate and write, so the owner's agent can read them through MCP. Only `confidential` maps to `red`. Before, every migrated note was hidden from MCP and `brain_search` returned almost nothing.
+- Agents that use the brain (`coordinator`, `brain-keeper`) now list `cairn/*` in `tools:`; VS Code treats the list as an allowlist, so the MCP tools were unavailable in chat.
+- The brain skill is named `cairn`, matching its folder (it failed to open as `brain`).
+- The VS Code adapter no longer writes agents, instructions or `mcp.json` (VS Code reads `~/.copilot`); install removes the entries older versions wrote.
+
+### Documentation
+- `docs/PROVIDER-NOTES.md`: observed behaviour per tool.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added

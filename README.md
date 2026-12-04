@@ -20,6 +20,7 @@ Use `npm test` and `npm run lint` for the project checks.
 - [User guide](docs/USER-GUIDE.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Provider notes](docs/PROVIDER-NOTES.md)
 - [Kiro pilot onboarding](docs/ONBOARDING-PILOT.md)
 - [Contributing](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)

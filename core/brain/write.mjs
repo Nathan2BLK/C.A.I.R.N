@@ -164,7 +164,7 @@ function assertValid(props) {
 }
 
 function privacyFor(classification) {
-  return classification === 'public' ? 'green' : classification === 'internal' ? 'orange' : 'red';
+  return classification === 'public' ? 'green' : classification === 'confidential' ? 'red' : 'orange';
 }
 
 function wikiLink(value) {
