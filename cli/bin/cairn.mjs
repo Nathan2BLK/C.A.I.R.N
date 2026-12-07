@@ -13,6 +13,7 @@ import { runInit } from '../commands/init.mjs';
 import { runHook } from '../commands/hook.mjs';
 import { runPack } from '../commands/pack.mjs';
 import { runSecurity } from '../commands/security.mjs';
+import { runLint } from '../commands/lint.mjs';
 import { copilotAdapter } from '../../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../../adapters/kiro/index.mjs';
 import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
@@ -28,6 +29,7 @@ Usage:
   cairn config <get|set|list|path> [key] [value] [--home <dir>]
   cairn doctor [--json] [--home <dir>] [--vault <dir>]
   cairn security scan [--path <dir>] [--json]
+  cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>]
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
@@ -40,6 +42,7 @@ Usage:
 Commands:
   doctor   Check Node and detected agent tools
   security Scan a directory for secret patterns
+  lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
   init     Create a new user-owned brain vault
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
@@ -90,6 +93,7 @@ export async function main(args) {
   if (command === 'mcp') return await runMcp(rest);
   if (command === 'pack') return await runPack(rest);
   if (command === 'hook') return await runHook(rest);
+  if (command === 'lint') return runLint(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);

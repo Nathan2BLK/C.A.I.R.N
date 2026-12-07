@@ -4,6 +4,23 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+### Removed
+- The duplicate `cairn` skill in the team pack (it described the old CLI); the `brain-skill` pack provides the `cairn` skill.
+
+### Added
+- Drift detection: `cairn doctor` (and `doctor --json`) reports installed files that were modified or removed since install as a warning; `install --dry-run` notes files modified since install.
+- `cairn lint definitions` (also `cairn lint`): deterministic checks of shipped agents, skills, instructions and pack manifests, with `--strict`, `--json` and `--rendered`. See `docs/DEFINITION-LINT.md`.
+- `cairn lint --strict` now runs in the pre-push hook and CI, so definitions that warn block the push.
+- `coach` agent in the team pack: proposes evidence-based improvements to agent, skill and instruction definitions and waits for confirmation before editing.
+- Team pack workflow skills `session-start`, `session-close`, `feature` and `review`, rendered for Copilot and Kiro like the `cairn` skill.
+
+### Changed
+- Team contracts for planner, developer, qa, committer, docs-keeper and brain-keeper are rewritten as compact, provider-neutral contracts (When to use, Workflow, Rules, Output format). Merged roles became modes: developer gains isolated worktree, cleanup and diagram modes; planner gains discovery mode; qa gains evaluation mode. brain-keeper now uses the Cairn brain tools instead of a CLI.
+- Skills with the same name from several enabled packs install once: precedence is `brain-skill`, then `team`, then `example-org`. With `example-org` enabled, its `session-start`, `session-close`, `feature` and `review` copies are skipped in favor of the team versions.
+- Skill files are rendered with LF line endings, so the managed marker is also inserted on Windows checkouts.
+
 ## [0.4.2] - 2026-12-07
 
 ### Added

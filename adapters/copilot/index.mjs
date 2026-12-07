@@ -1,15 +1,14 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '../../core/install/state.mjs';
+import { selectedSkills, skillFile } from '../skills.mjs';
 
 const packRoot = fileURLToPath(new URL('../../packs/team/', import.meta.url));
 const example-orgRoot = fileURLToPath(new URL('../../packs/example-org/', import.meta.url));
-const brainSkillRoot = fileURLToPath(new URL('../../packs/brain-skill/', import.meta.url));
 const definitions = JSON.parse(readFileSync(join(packRoot, 'agents.json'), 'utf8')).agents;
 const example-orgDefinitions = JSON.parse(readFileSync(join(example-orgRoot, 'agents.json'), 'utf8')).agents;
 const instructions = readFileSync(join(packRoot, 'instructions.md'), 'utf8').trimEnd();
-const skill = readFileSync(join(brainSkillRoot, 'SKILL.md'), 'utf8');
 
 function userHome(cairnRoot) {
   return basename(cairnRoot) === '.cairn' ? dirname(cairnRoot) : cairnRoot;
@@ -40,20 +39,6 @@ ${agent.contract}
 `;
 }
 
-function packSkills() {
-  return readdirSync(join(example-orgRoot, 'skills'), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .sort((left, right) => left.name.localeCompare(right.name))
-    .map(({ name }) => ({
-      name,
-      content: readFileSync(join(example-orgRoot, 'skills', name, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n'),
-    }));
-}
-
-function skillFile(content) {
-  return content.replace('\n---\n', '\n---\n\n<!-- cairn:managed-file -->\n', 1);
-}
-
 export const copilotAdapter = Object.freeze({
   id: 'copilot',
   async render({ home, packs = new Set(['team', 'brain-skill']) }) {
@@ -77,20 +62,12 @@ export const copilotAdapter = Object.freeze({
         operation: 'block',
         name: 'cairn-instructions',
       });
-    if (packs.has('brain-skill')) generated.push({
-        relative: join('skills', 'cairn', 'SKILL.md'),
-        target: join(user, '.copilot', 'skills', 'cairn', 'SKILL.md'),
-        content: skillFile(skill),
-        operation: 'file',
-      });
-    if (packs.has('example-org')) {
-      for (const entry of packSkills()) generated.push({
+    for (const entry of selectedSkills(packs)) generated.push({
         relative: join('skills', entry.name, 'SKILL.md'),
         target: join(user, '.copilot', 'skills', entry.name, 'SKILL.md'),
         content: skillFile(entry.content),
         operation: 'file',
       });
-    }
     generated.push({
         relative: 'mcp-config.json',
         target: join(user, '.copilot', 'mcp-config.json'),

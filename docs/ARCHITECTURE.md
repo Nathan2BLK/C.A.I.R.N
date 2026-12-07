@@ -7,6 +7,8 @@ Cairn keeps the vault and its rules provider-neutral, then projects a thin integ
 - **`core/`** implements brain parsing, validation, retrieval, writes, packs, config, installation, updates, usage, and security gates. It does not generate provider configuration.
 - **`adapters/`** renders the neutral packs into Copilot, VS Code, and Kiro user-level files.
 - **`packs/`** contains the team agent definitions, shared instructions, and brain skill.
+  - The team pack ships seven core roles plus `coach`. Merged roles live in modes: developer (isolated worktree, report-first cleanup, diagrams), planner (discovery) and qa (evaluation). It also ships the workflow skills `session-start`, `session-close`, `feature` and `review`.
+  - Skill names are unique per install. When enabled packs ship the same skill name, the first pack in the order `brain-skill`, `team`, `example-org` wins and later copies are skipped (`adapters/skills.mjs`).
 - **`brain-adapters/`** translates Cairn notes to or from supported brain formats such as Cairn and OKF.
 - **`cli/`** owns argument parsing and human or JSON output. `brain` and `cairn` are the two entry points.
 - **MCP (`core/mcp/`)** exposes a deliberately small set of read and guarded-write brain tools over stdio JSON-RPC.

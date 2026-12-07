@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync,
 import { dirname, join, relative, resolve, sep, isAbsolute } from 'node:path';
 import { adaptersFrom } from './adapters.mjs';
 import { blockHash, replaceMarkedBlock } from './blocks.mjs';
+import { checkDrift } from './drift.mjs';
 import { userHome, vscodeUserDirectory } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
 import { enabledPackNames } from '../packs.mjs';
@@ -155,6 +156,12 @@ export async function planInstall({ home, adapters, force = false } = {}) {
     });
   }
 
+  const modified = new Set(checkDrift({ home: root }).drifted
+    .filter(({ status }) => status === 'modified').map(({ path }) => resolve(path)));
+  for (const change of changes) {
+    if (modified.has(resolve(change.path))) change.modifiedSinceInstall = true;
+  }
+
   const manifest = {
     schemaVersion: 1,
     files: installed.map((entry) => ({ ...entry, path: entry.path })),
@@ -181,7 +188,11 @@ export async function runInstall(options = {}) {
       dryRun: true,
       node,
       home: plan.home,
-      changed: plan.changes.map(({ path, previousExists }) => ({ path, action: previousExists ? 'update' : 'create' })),
+      changed: plan.changes.map(({ path, previousExists, modifiedSinceInstall }) => ({
+        path,
+        action: previousExists ? 'update' : 'create',
+        ...(modifiedSinceInstall ? { note: 'file was modified since install; apply will overwrite it (backup is kept)' } : {}),
+      })),
       skipped: plan.skipped,
     };
   }
@@ -231,6 +242,7 @@ export async function runInstall(options = {}) {
     home: plan.home,
     changed: plan.changes.map(({ path }) => path),
     skipped: plan.skipped,
+    modifiedSinceInstall: plan.changes.filter((change) => change.modifiedSinceInstall).map(({ path }) => path),
     backup: backup.split(sep).at(-1),
   };
 }

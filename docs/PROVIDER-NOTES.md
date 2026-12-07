@@ -6,10 +6,10 @@ Observed behaviour per tool, from real sessions (screen recordings, 2026-12-03/0
 
 | Tool | Reads | Cairn writes |
 |---|---|---|
-| Copilot desktop app | `~/.copilot` | `agents/*.agent.md`, `skills/cairn/SKILL.md`, `mcp-config.json` entry `cairn`, instructions |
+| Copilot desktop app | `~/.copilot` | `agents/*.agent.md`, `skills/` (cairn, session-start, session-close, feature, review), `mcp-config.json` entry `cairn`, instructions |
 | VS Code, Agents window | `~/.copilot` (same as the desktop app) | nothing of its own |
 | VS Code, classic chat | `~/.copilot` (same as the desktop app) | nothing of its own |
-| Kiro | `~/.kiro` | `steering/cairn*.md`, `agents/cairn-coordinator.json`, `skills/cairn/SKILL.md`, `settings/mcp.json` entry `cairn`, hooks |
+| Kiro | `~/.kiro` | `steering/cairn*.md`, `agents/cairn-coordinator.json`, `skills/` (same set as Copilot), `settings/mcp.json` entry `cairn`, hooks |
 
 Run `cairn doctor` after `cairn install --apply` to see which tools are configured.
 

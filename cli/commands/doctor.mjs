@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
+import { checkDrift } from '../../core/install/drift.mjs';
 import { markedBlocksIntact } from '../../core/install/blocks.mjs';
 import { userHome, vscodeUserDirectory } from '../../core/install/paths.mjs';
 import { cairnHome, readJson, sha256 } from '../../core/install/state.mjs';
@@ -86,8 +87,16 @@ export function runDoctor({ json = false, home, vault: explicitVault } = {}) {
       schema = null;
     }
   }
+  let drift;
+  try {
+    const { files, drifted } = checkDrift({ home: root });
+    drift = { count: drifted.length, files: drifted.map(({ path, status }) => ({ path, status })), checked: files.length };
+  } catch {
+    drift = { count: 0, files: [], checked: 0 };
+  }
   const report = {
     node,
+    drift,
     sqlite: sqliteCheck(),
     git: gitCheck(),
     vault: { path: vault, found: Boolean(vault), schemaVersion: schema, v2: schema === 2 },
@@ -113,6 +122,8 @@ export function runDoctor({ json = false, home, vault: explicitVault } = {}) {
       'Vault v2': report.vault.v2 ? 'yes' : 'no',
       Backup: report.backup.configured ? 'configured' : 'not configured',
       'Installed blocks': report.installedBlocks.intact ? 'intact' : 'changed',
+      Drift: drift.count === 0 ? 'none'
+        : `${drift.count} (${drift.files.slice(0, 3).map(({ path, status }) => `${path} [${status}]`).join(', ')}${drift.count > 3 ? ', ...' : ''})`,
     });
   }
 
