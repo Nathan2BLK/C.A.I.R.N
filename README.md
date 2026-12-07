@@ -24,6 +24,8 @@ Use `npm test` and `npm run lint` for the project checks.
 - How-to per tool: [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md)
 - [Kiro pilot onboarding](docs/ONBOARDING-PILOT.md)
 - [Definition lint](docs/DEFINITION-LINT.md)
+- [Checks and budgets](docs/CHECKS.md)
+- [Transcript replay evaluation](docs/REPLAY.md)
 - [Contributing](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)
 

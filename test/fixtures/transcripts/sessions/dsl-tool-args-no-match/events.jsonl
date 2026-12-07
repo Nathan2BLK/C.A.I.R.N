@@ -1,0 +1,5 @@
+{"type":"session.start","data":{"sessionId":"dsl-tool-args-no-match","startTime":"2026-12-01T09:01:18.000Z","context":{}},"id":"e1796115678000","timestamp":"2026-12-01T09:01:19.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-tool-args-no-match pass case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115634000","timestamp":"2026-12-01T09:00:35.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"powershell","arguments":{"command":"Get-ChildItem PRIVATE-ARG","description":"list"},"toolCallId":"call-20"},"id":"e1796115635000","timestamp":"2026-12-01T09:00:36.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-tool-args-no-match fail case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115636000","timestamp":"2026-12-01T09:00:37.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"powershell","arguments":{"command":"Remove-Item -Recurse PRIVATE-ARG","description":"remove"},"toolCallId":"call-21"},"id":"e1796115637000","timestamp":"2026-12-01T09:00:38.000Z","parentId":null}

@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { copilotAdapter } from '../adapters/copilot/index.mjs';
+import { kiroAdapter } from '../adapters/kiro/index.mjs';
+import { runBudget, runCheck } from '../cli/commands/check.mjs';
+import { BUDGETS, countWords } from '../core/check/budget.mjs';
+import { main } from '../cli/bin/cairn.mjs';
+
+async function capture(action) {
+  const lines = [];
+  const original = console.log;
+  console.log = (...parts) => lines.push(parts.join(' '));
+  try {
+    return { code: await action(), output: lines.join('\n') };
+  } finally {
+    console.log = original;
+  }
+}
+
+function tempHome(packs) {
+  const home = mkdtempSync(join(tmpdir(), 'cairn-check-home-'));
+  if (packs) writeFileSync(join(home, 'config.json'), JSON.stringify({ packs }));
+  return home;
+}
+
+const words = (count) => Array.from({ length: count }, (_, index) => `w${index}`).join(' ');
+
+// Minimal harness: files keyed by their path below rendered/<id>/.
+function fakeAdapter(id, files) {
+  return {
+    id,
+    async render({ home, packs }) {
+      return Object.entries(files(packs)).map(([file, content]) => ({
+        path: join(home, 'rendered', id, file), name: `render:${file}`, content, operation: 'file',
+      }));
+    },
+  };
+}
+
+const oversized = [
+  fakeAdapter('copilot', (packs) => ({
+    'copilot-instructions.md': words(BUDGETS.instructions + 100 + (packs.has('extra') ? 300 : 0)),
+    'agents/coordinator.agent.md': words(BUDGETS.coordinator + 500),
+    'agents/helper.agent.md': words(BUDGETS.agent + 1),
+    'skills/big/SKILL.md': `---\nname: big\n---\n${words(BUDGETS.skill + 1)}`,
+  })),
+  fakeAdapter('kiro', () => ({ 'steering/cairn.md': `---\ninclusion: always\n---\n${words(10)}` })),
+];
+
+test('budget: real packs fit their budgets and every rendered artifact is listed', async () => {
+  const home = tempHome();
+  try {
+    const { code, output } = await capture(() => runBudget(['--json', '--home', home]));
+    assert.equal(code, 0);
+    const result = JSON.parse(output);
+    assert.deepEqual(result.harnesses.map(({ harness }) => harness), ['copilot', 'kiro']);
+    for (const [harness, adapter] of [[result.harnesses[0], copilotAdapter], [result.harnesses[1], kiroAdapter]]) {
+      assert.ok(harness.alwaysLoaded.words > 0 && harness.alwaysLoaded.words <= BUDGETS.alwaysLoaded);
+      assert.equal(harness.alwaysLoaded.words, harness.instructions.words + harness.coordinator.words);
+      assert.equal(harness.instructions.files.length, 1);
+      assert.equal(harness.coordinator.files.length, 1);
+      const rendered = (await adapter.render({ home: join(home), packs: new Set(result.packs) }))
+        .filter(({ path }) => path.startsWith(join(home, 'rendered', adapter.id)));
+      assert.equal(harness.artifacts.length, rendered.length, `${adapter.id}: every rendered file is measured`);
+    }
+    assert.equal(result.findings.filter(({ severity }) => severity !== 'info').length, 0);
+    assert.deepEqual(result.harnesses[1].unbudgetedAlwaysLoaded, [], 'Kiro role steering files load on demand only');
+    const text = await capture(() => main(['budget', '--home', home]));
+    assert.match(text.output, /copilot\n {2}always-loaded/);
+    assert.match(text.output, /kiro\n {2}always-loaded/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('check: real packs pass --strict with lint, budget and determinism reported', async () => {
+  const home = tempHome();
+  try {
+    const { code, output } = await capture(() => runCheck(['--strict', '--json', '--home', home]));
+    assert.equal(code, 0, output);
+    const result = JSON.parse(output);
+    assert.equal(result.ok, true);
+    assert.equal(result.lint.count, 0);
+    assert.ok(result.determinism.files.length > 0);
+    assert.deepEqual(result.determinism.differing, []);
+    assert.ok(result.determinism.files.some((file) => file.startsWith('copilot/')));
+    assert.ok(result.determinism.files.some((file) => file.startsWith('kiro/')));
+    assert.equal((await capture(() => main(['check', '--bogus']))).code, 1);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('check: over-budget files warn, --strict fails, advisory limits stay info', async () => {
+  const home = tempHome(['team', 'extra']);
+  try {
+    const plain = await capture(() => runCheck(['--json', '--home', home], { adapters: oversized }));
+    assert.equal(plain.code, 0);
+    const findings = JSON.parse(plain.output).findings.filter(({ check }) => check === 'budget');
+    const severity = Object.fromEntries(findings.map(({ rule, file, severity: level }) => [`${rule} ${file}`, level]));
+    assert.equal(severity['budget-always-loaded copilot'], 'warn');
+    assert.equal(severity['budget-instructions copilot:copilot-instructions.md'], 'warn');
+    assert.equal(severity['budget-coordinator copilot:agents/coordinator.agent.md'], 'warn');
+    assert.equal(severity['budget-agent copilot:agents/helper.agent.md'], 'warn');
+    assert.equal(severity['budget-skill copilot:skills/big/SKILL.md'], 'info');
+    assert.equal(severity['budget-pack-addition copilot:extra'], 'info');
+    const strict = await capture(() => runCheck(['--strict', '--home', home], { adapters: oversized }));
+    assert.equal(strict.code, 1);
+    assert.match(strict.output, /budget-always-loaded/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('check: advisory-only findings do not fail --strict', async () => {
+  const home = tempHome(['team']);
+  const adapters = [
+    fakeAdapter('copilot', () => ({ 'skills/big/SKILL.md': `---\nname: big\n---\n${words(BUDGETS.skill + 1)}` })),
+    fakeAdapter('kiro', () => ({})),
+  ];
+  try {
+    const result = await capture(() => runCheck(['--strict', '--json', '--home', home], { adapters }));
+    assert.equal(result.code, 0);
+    assert.deepEqual(JSON.parse(result.output).findings.map(({ rule }) => rule), ['budget-skill']);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('check: a non-deterministic render and a failing harness are findings, not omissions', async () => {
+  const home = tempHome(['team']);
+  let counter = 0;
+  const adapters = [
+    fakeAdapter('copilot', () => ({ 'stable.md': 'same', 'clock.md': `rendered ${counter += 1}` })),
+    { id: 'kiro', async render() { throw new Error('boom'); } },
+  ];
+  try {
+    const result = await capture(() => runCheck(['--strict', '--json', '--home', home], { adapters }));
+    assert.equal(result.code, 1);
+    const report = JSON.parse(result.output);
+    assert.deepEqual(report.determinism.differing, ['copilot/.cairn/rendered/copilot/clock.md']);
+    assert.ok(report.findings.some(({ rule, file }) => rule === 'render-determinism' && file.endsWith('clock.md')));
+    assert.ok(report.findings.some(({ check, rule, file }) => check === 'budget' && rule === 'render-failed' && file === 'kiro'));
+    assert.ok(report.findings.some(({ check, rule }) => check === 'determinism' && rule === 'render-failed'));
+    assert.equal(report.budget.harnesses.find(({ harness }) => harness === 'kiro').error, 'boom');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('budget: words are whitespace-separated tokens', () => {
+  assert.equal(countWords('  one\ttwo\nthree  '), 3);
+  assert.equal(countWords(''), 0);
+});

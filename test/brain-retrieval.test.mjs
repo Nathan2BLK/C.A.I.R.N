@@ -37,6 +37,9 @@ test('brain index builds incrementally and search meets the retrieval fixture se
 
     const second = cairn(vault, 'index', '--json');
     assert.equal(JSON.parse(second.stdout).unchanged, 3);
+    assert.deepEqual(JSON.parse(second.stdout).skipped, [{ path: 'Workstreams/notes/Draft.md', type: 'concept' }]);
+    const report = cairn(vault, 'index');
+    assert.match(report.stdout, /Not indexed: 1 typed note\(s\)[\s\S]*Workstreams\/notes\/Draft\.md \(concept\)/);
 
     const note = join(vault, 'Knowledge', 'SQL failover.md');
     writeFileSync(note, readFileSync(note, 'utf8').replace('Confirm the read-write', 'Confirm the searchable read-write'));
@@ -144,7 +147,7 @@ test('brain context reports compact type, topic, and recency views', () => {
 
 test('brain eval meets the synthetic recall target and never returns decoys', () => {
   const vault = fileURLToPath(new URL('./fixtures/eval-vault', import.meta.url));
-  const set = join(root, 'eval', 'queries.json');
+  const set = join(root, 'evals', 'brain', 'queries.json');
   const result = cairn(vault, 'eval', '--set', set, '--k', '5', '--min', '0.85', '--json');
   assert.equal(result.status, 0, result.stderr);
   const report = JSON.parse(result.stdout);

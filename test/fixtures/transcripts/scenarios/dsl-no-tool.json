@@ -1,0 +1,18 @@
+{
+  "id": "dsl-no-tool",
+  "title": "Fixture dsl-no-tool",
+  "proves": "The dsl-no-tool fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-no-tool "
+  },
+  "assert": [
+    {
+      "type": "no_tool",
+      "tools": [
+        "edit",
+        "create",
+        "apply_patch"
+      ]
+    }
+  ]
+}

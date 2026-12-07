@@ -1,0 +1,11 @@
+{
+  "id": "04-fresh-evidence-reused",
+  "title": "Fresh evidence is reused",
+  "proves": "Within a turn, an identical shell command is not run twice unless a file edit happened in between.",
+  "match": {
+    "has_tool": ["powershell"]
+  },
+  "assert": [
+    { "type": "no_repeat_tool_args", "scope": "main", "tools": ["powershell"], "reset_on": ["edit", "create", "apply_patch"] }
+  ]
+}

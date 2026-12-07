@@ -1,0 +1,7 @@
+{
+  "id": "fixture-manual",
+  "title": "Fixture manual",
+  "proves": "Manual scenarios are reported, not dropped.",
+  "manual": true,
+  "reason": "Needs a human reading."
+}

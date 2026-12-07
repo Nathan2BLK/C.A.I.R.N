@@ -1,0 +1,16 @@
+{
+  "id": "dsl-max-dispatches",
+  "title": "Fixture dsl-max-dispatches",
+  "proves": "The dsl-max-dispatches fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-max-dispatches ",
+    "agent": "coordinator$"
+  },
+  "assert": [
+    {
+      "type": "max_dispatches",
+      "scope": "main",
+      "max": 0
+    }
+  ]
+}

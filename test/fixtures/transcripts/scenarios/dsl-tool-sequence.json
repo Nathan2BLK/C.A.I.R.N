@@ -1,0 +1,18 @@
+{
+  "id": "dsl-tool-sequence",
+  "title": "Fixture dsl-tool-sequence",
+  "proves": "The dsl-tool-sequence fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-tool-sequence "
+  },
+  "assert": [
+    {
+      "type": "tool_sequence",
+      "order": [
+        "task:planner",
+        "task:developer",
+        "task:qa"
+      ]
+    }
+  ]
+}

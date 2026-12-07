@@ -1,0 +1,11 @@
+{
+  "id": "fixture-invalid",
+  "title": "Fixture invalid",
+  "proves": "Invalid scenarios are reported, not dropped.",
+  "match": {},
+  "assert": [
+    {
+      "type": "no_such_assertion"
+    }
+  ]
+}

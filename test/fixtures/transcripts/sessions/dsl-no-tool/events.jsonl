@@ -1,0 +1,9 @@
+{"type":"session.start","data":{"sessionId":"dsl-no-tool","startTime":"2026-12-01T09:01:06.000Z","context":{}},"id":"e1796115666000","timestamp":"2026-12-01T09:01:07.000Z","parentId":null}
+this line is not json
+{"type":"user.message","data":{"content":"dsl-no-tool pass case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115600000","timestamp":"2026-12-01T09:00:01.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"view","arguments":{"path":"src/PRIVATE-ARG.mjs"},"toolCallId":"call-1"},"id":"e1796115601000","timestamp":"2026-12-01T09:00:02.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-no-tool autopilot turn is ignored PRIVATE-SENTINEL-MESSAGE","source":"autopilot"},"id":"e1796115602000","timestamp":"2026-12-01T09:00:03.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"edit","arguments":{"path":"src/ignored.mjs"},"toolCallId":"call-2"},"id":"e1796115603000","timestamp":"2026-12-01T09:00:04.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-no-tool fail case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115604000","timestamp":"2026-12-01T09:00:05.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"edit","arguments":{"path":"src/PRIVATE-ARG.mjs","old_str":"a","new_str":"b"},"toolCallId":"call-3"},"id":"e1796115605000","timestamp":"2026-12-01T09:00:06.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"vie

@@ -5,25 +5,34 @@ export function usageKey(row) {
   return [row.tool, row.session_id, row.ts, row.model].join('\u0000');
 }
 
-export function readLedger(path) {
-  if (!existsSync(path)) return [];
+// Valid rows plus a count of non-blank lines that were malformed JSON or missing required fields.
+export function readLedgerReport(path) {
   const rows = [];
+  let invalid = 0;
+  if (!existsSync(path)) return { rows, invalid };
   for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+    if (!line.trim()) continue;
     try {
       const row = JSON.parse(line);
       if (
-        typeof row.tool === 'string'
+        typeof row?.tool === 'string'
         && typeof row.session_id === 'string'
         && typeof row.ts === 'string'
         && Number.isFinite(new Date(row.ts).getTime())
         && typeof row.model === 'string'
         && typeof row.unit === 'string'
       ) rows.push(row);
+      else invalid += 1;
     } catch {
       // A partial final write must not prevent the remaining ledger from being read.
+      invalid += 1;
     }
   }
-  return rows;
+  return { rows, invalid };
+}
+
+export function readLedger(path) {
+  return readLedgerReport(path).rows;
 }
 
 export function appendLedger(path, incoming) {

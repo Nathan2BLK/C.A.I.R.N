@@ -19,6 +19,15 @@ Small commits, each one passing tests. Never commit secrets, generated files or 
 - Behavior changes need a test. Update `CHANGELOG.md` under `Unreleased`.
 - Changes to the protected core need a CODEOWNERS review (see `.github/CODEOWNERS`).
 
+## Every feature ships its guardrail
+
+Cairn must never drift from what we expect without someone noticing. So every feature comes with a deterministic check that fails, or reports, when the feature misbehaves:
+
+- A test that pins the contract, not only the happy path (for example: every documented note type stays indexable at its documented place).
+- No silent exclusion, fallback or skip: whatever the code leaves out (notes not indexed, files not rendered, checks not run) is listed in its output and in `--json`.
+- Where a rule can be checked by a script, it is a script (`cairn lint`, `cairn check`, `cairn doctor`), not only a sentence in a prompt.
+- A review (qa) asks "what tells us when this breaks?" and treats a missing answer as a finding.
+
 ## Local gate (until CI runners are available)
 
 GitHub-hosted runners are disabled for this repository, so CI cannot run yet. Enable the local pre-push gate once per clone:
@@ -32,5 +41,9 @@ It runs `npm run lint` and `npm test` before every push. The workflow in `.githu
 ## Versioning and releases
 
 [Semantic Versioning](https://semver.org). While below 1.0, a minor bump may include breaking changes.
-Release: move `Unreleased` to a dated version in `CHANGELOG.md`, bump `package.json`, merge, then tag `vX.Y.Z` on `main`.
+Release (direct commits on `main` are not allowed, so the release commit goes through a PR):
+
+1. On a clean, up-to-date `main`: `npm run release -- patch|minor`. It runs tests and lint, moves `Unreleased` to a dated version, bumps `package.json`, commits `chore: release vX.Y.Z` and creates a local tag.
+2. Delete the local tag (`git tag -d vX.Y.Z`), move the commit to a `release/X.Y.Z` branch, reset `main` to `origin/main`, push the branch and open a PR.
+3. After the squash-merge, tag the merged commit on `main` with `vX.Y.Z` and push the tag.
 Schema and manifest formats carry their own version fields; changing them is a minor bump at least and needs a migration note.

@@ -1,0 +1,16 @@
+{
+  "id": "fixture-no-evidence",
+  "title": "Fixture fixture-no-evidence",
+  "proves": "A scenario without matching turns is reported as no-evidence.",
+  "match": {
+    "user_message": "^nothing-in-the-fixtures-says-this "
+  },
+  "assert": [
+    {
+      "type": "no_tool",
+      "tools": [
+        "edit"
+      ]
+    }
+  ]
+}

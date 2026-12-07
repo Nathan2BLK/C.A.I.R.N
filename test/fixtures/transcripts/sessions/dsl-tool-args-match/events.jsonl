@@ -1,0 +1,6 @@
+{"type":"session.start","data":{"sessionId":"dsl-tool-args-match","startTime":"2026-12-01T09:01:20.000Z","context":{}},"id":"e1796115680000","timestamp":"2026-12-01T09:01:21.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-tool-args-match pass case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115638000","timestamp":"2026-12-01T09:00:39.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"cairn-brain_get","arguments":{"note":"PRIVATE-ARG","mode":"section","section":"Steps"},"toolCallId":"call-22"},"id":"e1796115639000","timestamp":"2026-12-01T09:00:40.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"cairn-brain_get","arguments":{"note":"PRIVATE-ARG"},"toolCallId":"call-23"},"id":"e1796115640000","timestamp":"2026-12-01T09:00:41.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-tool-args-match fail case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115641000","timestamp":"2026-12-01T09:00:42.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"cairn-brain_get","arguments":{"note":"PRIVATE-ARG","mode":"full"},"toolCallId":"call-24"},"id":"e1796115642000","timestamp":"2026-12-01T09:00:43.000Z","parentId":null}

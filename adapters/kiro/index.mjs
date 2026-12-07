@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '../../core/install/state.mjs';
-import { selectedSkills, skillFile } from '../skills.mjs';
+import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
 
 const packRoot = fileURLToPath(new URL('../../packs/team/', import.meta.url));
 const example-orgRoot = fileURLToPath(new URL('../../packs/example-org/', import.meta.url));
@@ -14,8 +14,13 @@ function userHome(cairnRoot) {
   return basename(cairnRoot) === '.cairn' ? dirname(cairnRoot) : cairnRoot;
 }
 
+// Role contracts load on demand (manual inclusion); only steering/cairn.md is always included.
 function steeringFile(agent) {
-  return `<!-- cairn:managed-file -->
+  return `---
+inclusion: manual
+---
+
+<!-- cairn:managed-file -->
 
 # Cairn ${agent.name}
 
@@ -27,11 +32,15 @@ Tool capabilities: ${agent.tools.join(', ')}
 `;
 }
 
+const kiroRoleNote = `## Kiro note
+
+Role contracts are not loaded every turn: each lives in \`~/.kiro/steering/cairn-<role>.md\` (for example \`cairn-planner.md\`). Before dispatching a role, read its file and put the contract in the brief; when no subagent is available, apply that role's contract yourself for that step.`;
+
 function kiroAgentFile(agent) {
   return `${JSON.stringify({
     name: `cairn-${agent.name}`,
     description: agent.description,
-    prompt: `<!-- cairn:managed-file -->\n\n${agent.contract}`,
+    prompt: `<!-- cairn:managed-file -->\n\n${agent.contract}\n\n${kiroRoleNote}`,
     tools: ['*'],
     includeMcpJson: true,
     resources: ['file://~/.kiro/steering/cairn.md'],
@@ -64,10 +73,11 @@ export const kiroAdapter = Object.freeze({
     const root = resolve(home);
     const user = userHome(root);
     const rendered = join(root, 'rendered', 'kiro');
-    const generated = packs.has('team') ? [{
+    const instructionText = renderedInstructions(root, packs, instructions);
+    const generated = instructionText ? [{
       relative: 'steering/cairn.md',
       target: join(user, '.kiro', 'steering', 'cairn.md'),
-      content: `---\ninclusion: always\n---\n\n<!-- cairn:managed-file -->\n\n${instructions}\n`,
+      content: `---\ninclusion: always\n---\n\n<!-- cairn:managed-file -->\n\n${instructionText}\n`,
       operation: 'file',
     }] : [];
     const selectedAgents = [
@@ -90,7 +100,7 @@ export const kiroAdapter = Object.freeze({
         operation: 'file',
       });
     }
-    for (const entry of selectedSkills(packs)) generated.push({
+    for (const entry of renderedSkills(root, packs).skills) generated.push({
         relative: join('skills', entry.name, 'SKILL.md'),
         target: join(user, '.kiro', 'skills', entry.name, 'SKILL.md'),
         content: skillFile(entry.content),

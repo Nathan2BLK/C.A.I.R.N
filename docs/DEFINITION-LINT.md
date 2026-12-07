@@ -7,7 +7,7 @@ cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs d
 ```
 
 - Findings are warnings: `{ rule, severity: "warn", file, message }`. The exit code is 0.
-- `--strict` exits 1 when there is any warning. Publishing a release, the pre-push hook (`.githooks/pre-push`) and CI (`.github/workflows/ci.yml`) all run `cairn lint --strict`, so a new or changed definition that warns blocks the push.
+- `--strict` exits 1 when there is any warning. The pre-push hook (`.githooks/pre-push`) and CI (`.github/workflows/ci.yml`) run `cairn check --strict`, which includes this lint (see [CHECKS.md](CHECKS.md)), so a new or changed definition that warns blocks the push.
 - `--json` prints the findings as JSON; the default is a table.
 - `--rendered <dir>` also checks installed or rendered `.md` files (for example `~/.cairn/rendered`).
 

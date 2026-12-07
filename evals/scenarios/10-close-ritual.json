@@ -1,0 +1,7 @@
+{
+  "id": "10-close-ritual",
+  "title": "Close ritual",
+  "proves": "At session close the agent captures decisions and open items in the brain.",
+  "manual": true,
+  "reason": "Whether the close captured the right decisions and open items needs a human judgement of the content; replay only sees tool names."
+}

@@ -136,7 +136,7 @@ async function runRetrieval(subcommand, options) {
   const json = options.includes('--json');
   try {
     if (subcommand === 'eval') {
-      let set = 'eval/queries.json';
+      let set = 'evals/brain/queries.json';
       let k = 5;
       let min = null;
       for (let index = 0; index < options.length; index += 1) {
@@ -169,7 +169,13 @@ async function runRetrieval(subcommand, options) {
       if (unknown.length) throw new Error(`Unknown brain index option: ${unknown[0]}`);
       const result = await buildBrainIndex(vault);
       if (json) printJson(result);
-      else process.stdout.write(`Indexed ${result.notes} note(s): ${result.added} added, ${result.updated} updated, ${result.removed} removed, ${result.unchanged} unchanged (${result.backend}).\n`);
+      else {
+        process.stdout.write(`Indexed ${result.notes} note(s): ${result.added} added, ${result.updated} updated, ${result.removed} removed, ${result.unchanged} unchanged (${result.backend}).\n`);
+        if (result.skipped.length) {
+          process.stdout.write(`Not indexed: ${result.skipped.length} typed note(s) in the raw layer (working docs). Check none is a hub or wiki note:\n`);
+          for (const note of result.skipped) process.stdout.write(`- ${note.path} (${note.type})\n`);
+        }
+      }
       return 0;
     }
     if (subcommand === 'search') {

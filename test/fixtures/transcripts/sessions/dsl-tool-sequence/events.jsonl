@@ -1,0 +1,8 @@
+{"type":"session.start","data":{"sessionId":"dsl-tool-sequence","startTime":"2026-12-01T09:01:10.000Z","context":{}},"id":"e1796115670000","timestamp":"2026-12-01T09:01:11.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-tool-sequence pass case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115612000","timestamp":"2026-12-01T09:00:13.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"task","arguments":{"agent_type":"agent-dev-team:planner","prompt":"PRIVATE-ARG"},"toolCallId":"call-8"},"id":"e1796115613000","timestamp":"2026-12-01T09:00:14.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"task","arguments":{"agent_type":"agent-dev-team:developer-isolated","prompt":"PRIVATE-ARG"},"toolCallId":"call-9"},"id":"e1796115614000","timestamp":"2026-12-01T09:00:15.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"task","arguments":{"agent_type":"qa","prompt":"PRIVATE-ARG"},"toolCallId":"call-10"},"id":"e1796115615000","timestamp":"2026-12-01T09:00:16.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-tool-sequence fail case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115616000","timestamp":"2026-12-01T09:00:17.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"task","arguments":{"agent_type":"developer","prompt":"PRIVATE-ARG"},"toolCallId":"call-11"},"id":"e1796115617000","timestamp":"2026-12-01T09:00:18.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"task","arguments":{"agent_type":"qa","prompt":"PRIVATE-ARG"},"toolCallId":"call-12"},"id":"e1796115618000","timestamp":"2026-12-01T09:00:19.000Z","parentId":null}

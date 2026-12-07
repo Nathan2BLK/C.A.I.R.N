@@ -1,0 +1,5 @@
+{"type":"session.start","data":{"sessionId":"dsl-skill-loaded","startTime":"2026-12-01T09:01:14.000Z","context":{}},"id":"e1796115674000","timestamp":"2026-12-01T09:01:15.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-skill-loaded pass case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115625000","timestamp":"2026-12-01T09:00:26.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"skill","arguments":{"skill":"agent-dev-team:session-close"},"toolCallId":"call-15"},"id":"e1796115626000","timestamp":"2026-12-01T09:00:27.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-skill-loaded fail case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115627000","timestamp":"2026-12-01T09:00:28.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"view","arguments":{"path":"a.md"},"toolCallId":"call-16"},"id":"e1796115628000","timestamp":"2026-12-01T09:00:29.000Z","parentId":null}

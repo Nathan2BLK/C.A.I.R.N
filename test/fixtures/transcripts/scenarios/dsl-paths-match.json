@@ -1,0 +1,14 @@
+{
+  "id": "dsl-paths-match",
+  "title": "Fixture dsl-paths-match",
+  "proves": "The dsl-paths-match fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-paths-match "
+  },
+  "assert": [
+    {
+      "type": "paths_match",
+      "pattern": "^docs/.*\\.md$"
+    }
+  ]
+}

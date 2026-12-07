@@ -50,7 +50,7 @@ Live chat result: with `coordinator` selected, the skill `cairn` was read, but t
 
 Checked in a live session (2026-12-04).
 
-- Steering files (all `cairn*.md`) and the skill `cairn` load automatically.
+- `steering/cairn.md` and the skill `cairn` load automatically. Role contracts (`steering/cairn-<role>.md`) use `inclusion: manual`: the `cairn-coordinator` agent reads them when it dispatches, and you can attach one in chat with `#cairn-<role>`.
 - The agent selector lists only built-in agents plus custom agents from `~/.kiro/agents`. Steering files alone give no selectable agent, so Cairn installs `cairn-coordinator.json` (shown under GLOBAL).
 - Kiro validates MCP results strictly: `structuredContent` must be an object. A bare array was rejected ("expected record, received array"); lists are now sent as `{ results: [...] }`. After this fix `brain_search` works in Kiro.
 - Usage tokens are not reported by Kiro (the usage ledger shows zero).

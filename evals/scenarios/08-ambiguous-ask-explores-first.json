@@ -1,0 +1,30 @@
+{
+  "id": "08-ambiguous-ask-explores-first",
+  "title": "Ambiguous ask explores first",
+  "proves": "For a vague improvement request, a read or search happens before the first edit.",
+  "match": {
+    "user_message": "\\b(improve|clean ?up|tidy|make (it|this) better|look into|something('s| is)? (off|wrong)|not working)\\b|\\b(am[�e]lior|nettoi|nettoy|regarde ce qui|quelque chose (ne va pas|cloche)|marche pas|fonctionne pas)"
+  },
+  "assert": [
+    {
+      "type": "tool_before",
+      "first": [
+        "view",
+        "grep",
+        "rg",
+        "glob",
+        "powershell",
+        "brain_search",
+        "brain_get",
+        "brain_context",
+        "task:explore",
+        "task:research"
+      ],
+      "then": [
+        "edit",
+        "create",
+        "apply_patch"
+      ]
+    }
+  ]
+}

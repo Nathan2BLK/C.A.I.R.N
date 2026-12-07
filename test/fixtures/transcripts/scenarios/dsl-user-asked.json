@@ -1,0 +1,21 @@
+{
+  "id": "dsl-user-asked",
+  "title": "Fixture dsl-user-asked",
+  "proves": "The dsl-user-asked fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-user-asked ",
+    "has_tool_args": {
+      "tools": [
+        "powershell"
+      ],
+      "field": "command",
+      "pattern": "\\bgit(\\s+-C\\s+\\S+)?\\s+commit\\b"
+    }
+  },
+  "assert": [
+    {
+      "type": "user_asked",
+      "pattern": "\\bcommit"
+    }
+  ]
+}

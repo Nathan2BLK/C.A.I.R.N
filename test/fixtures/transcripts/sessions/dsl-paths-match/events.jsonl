@@ -1,0 +1,7 @@
+{"type":"session.start","data":{"sessionId":"dsl-paths-match","startTime":"2026-12-01T09:01:24.000Z","context":{}},"id":"e1796115684000","timestamp":"2026-12-01T09:01:25.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-paths-match pass case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115653000","timestamp":"2026-12-01T09:00:54.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"edit","arguments":{"path":"docs/PRIVATE-ARG.md","old_str":"a","new_str":"b"},"toolCallId":"call-33"},"id":"e1796115654000","timestamp":"2026-12-01T09:00:55.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"apply_patch","arguments":"*** Begin Patch\n*** Update File: docs/other.md\n@@\n-a\n+b\n*** End Patch","toolCallId":"call-34"},"id":"e1796115655000","timestamp":"2026-12-01T09:00:56.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-paths-match fail case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115656000","timestamp":"2026-12-01T09:00:57.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"edit","arguments":{"path":"README.md"},"toolCallId":"call-35"},"id":"e1796115657000","timestamp":"2026-12-01T09:00:58.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"create","arguments":{"path":"src/PRIVATE-ARG.mjs","file_text":"x"},"toolCallId":"call-36"},"id":"e1796115658000","timestamp":"2026-12-01T09:00:59.000Z","parentId":null}

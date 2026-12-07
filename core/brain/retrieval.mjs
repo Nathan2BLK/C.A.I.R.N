@@ -67,13 +67,19 @@ function noteRecord(vault, file, stat, hash, text) {
   return record;
 }
 
-function collectRecords(vault) {
+function collectRecords(vault, skipped = []) {
   const records = [];
   for (const file of listNotes(vault)) {
     const stat = statSync(file);
     const contents = readFileSync(file);
-    const record = noteRecord(vault, file, stat, digest(contents), contents.toString('utf8'));
+    const text = contents.toString('utf8');
+    const record = noteRecord(vault, file, stat, digest(contents), text);
     if (record) records.push(record);
+    else {
+      const path = relative(vault, file).replaceAll('\\', '/');
+      const { type } = parseNote(text).props;
+      if (type && !/^(journal\/|templates\/|log\.md$)/i.test(path)) skipped.push({ path, type: String(type) });
+    }
   }
   return records;
 }
@@ -277,9 +283,12 @@ function buildJson(vault, records) {
 
 export async function buildBrainIndex(vault, { forceJson = process.env.CAIRN_BRAIN_FORCE_JSON === '1' } = {}) {
   mkdirSync(join(vault, CACHE_DIRECTORY), { recursive: true });
-  const records = collectRecords(vault);
+  // Typed notes left out of the index are reported, so an exclusion rule cannot hide knowledge silently.
+  const skipped = [];
+  const records = collectRecords(vault, skipped);
   const sqlite = forceJson ? null : await sqliteModule();
-  return sqlite ? buildSqlite(vault, records) : buildJson(vault, records);
+  const stats = sqlite ? await buildSqlite(vault, records) : buildJson(vault, records);
+  return { ...stats, skipped };
 }
 
 async function searchSqlite(vault, query, { type, limit, mcp = false }) {

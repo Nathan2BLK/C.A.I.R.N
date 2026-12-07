@@ -1,0 +1,104 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { renderedSkills } from '../../adapters/skills.mjs';
+import { lintDefinitions } from '../lint/definitions.mjs';
+import { measureBudget } from './budget.mjs';
+
+function listFiles(root) {
+  const files = [];
+  const visit = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else files.push(relative(root, path).split(sep).join('/'));
+    }
+  };
+  if (existsSync(root)) visit(root);
+  return files.sort();
+}
+
+// Renders every adapter into <out>/<adapter>/<path below the user home>.
+async function renderInto(out, home, adapters, packs, findings) {
+  const root = join(home, '.cairn');
+  for (const adapter of adapters) {
+    let entries;
+    try {
+      entries = await adapter.render({ home: root, packs: new Set(packs) });
+    } catch (error) {
+      findings.push({ check: 'determinism', rule: 'render-failed', severity: 'warn', file: String(adapter?.id), message: `Render failed: ${error.message}` });
+      continue;
+    }
+    const written = new Set();
+    for (const entry of entries ?? []) {
+      const below = relative(home, resolve(entry.path));
+      if (below.startsWith('..') || isAbsolute(below)) {
+        findings.push({ check: 'determinism', rule: 'render-outside-home', severity: 'warn', file: `${adapter.id}:${entry.path}`, message: 'Rendered path is outside the install home; not compared.' });
+        continue;
+      }
+      let file = join(out, adapter.id, below);
+      if (written.has(file)) file = `${file}.${written.size}`;
+      written.add(file);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, entry.content);
+    }
+  }
+}
+
+export async function checkDeterminism({ adapters, packs }) {
+  const scratch = mkdtempSync(join(tmpdir(), 'cairn-check-'));
+  const findings = [];
+  try {
+    const home = join(scratch, 'home');
+    const first = join(scratch, 'first');
+    const second = join(scratch, 'second');
+    await renderInto(first, home, adapters, packs, findings);
+    await renderInto(second, home, adapters, packs, []);
+    const left = listFiles(first);
+    const right = listFiles(second);
+    const differing = [...new Set([...left, ...right])].sort().filter((file) => {
+      const a = join(first, file);
+      const b = join(second, file);
+      return !existsSync(a) || !existsSync(b) || !readFileSync(a).equals(readFileSync(b));
+    });
+    for (const file of differing) {
+      findings.push({ check: 'determinism', rule: 'render-determinism', severity: 'warn', file, message: 'Two renders of the same install differ.' });
+    }
+    return { files: left, differing, findings };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+// A personal skill that shares a name with a rendered core skill (in any letter case) is not rendered
+// (core wins), and neither is one whose folder name is not kebab-case; say so.
+export function personalFindings({ home, packs }) {
+  const { collisions, invalid } = renderedSkills(resolve(home), new Set(packs));
+  return [
+    ...collisions.map(({ name, corePack }) => ({
+      check: 'personal',
+      rule: 'personal-skill-collision',
+      severity: 'warn',
+      file: `packs/personal/skills/${name}/SKILL.md`,
+      message: `Personal skill "${name}" is not rendered: pack ${corePack} ships a skill with that name (core wins). Rename it.`,
+    })),
+    ...invalid.map(({ name }) => ({
+      check: 'personal',
+      rule: 'personal-skill-invalid-name',
+      severity: 'warn',
+      file: `packs/personal/skills/${name}/SKILL.md`,
+      message: `Personal skill folder "${name}" is not rendered: skill names must be lowercase kebab-case. Rename the folder.`,
+    })),
+  ];
+}
+
+export async function runChecks({ home, packs, adapters, root }) {
+  const lint = lintDefinitions({ root }).map((finding) => ({ check: 'lint', ...finding }));
+  const budget = await measureBudget({ home, packs, adapters });
+  const determinism = await checkDeterminism({ adapters, packs });
+  const personal = personalFindings({ home, packs });
+  const findings = [...lint, ...budget.findings, ...determinism.findings, ...personal];
+  return { packs: budget.packs, findings, lint: { count: lint.length }, budget, determinism };
+}
+
+export const blocking = (findings) => findings.filter(({ severity }) => severity !== 'info');

@@ -1,0 +1,14 @@
+{
+  "id": "dsl-skill-loaded",
+  "title": "Fixture dsl-skill-loaded",
+  "proves": "The dsl-skill-loaded fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-skill-loaded "
+  },
+  "assert": [
+    {
+      "type": "skill_loaded",
+      "skill": "session-close"
+    }
+  ]
+}

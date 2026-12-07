@@ -1,0 +1,7 @@
+{
+  "id": "05-context-digest-no-rediscovery",
+  "title": "Context digest avoids rediscovery",
+  "proves": "The agent reads the brain context or search before broad folder listing.",
+  "manual": true,
+  "reason": "A broad folder listing cannot be told apart from a targeted one from tool names and argument shapes alone (glob, rg, view on a directory and shell listings all qualify); review sampled sessions by hand."
+}

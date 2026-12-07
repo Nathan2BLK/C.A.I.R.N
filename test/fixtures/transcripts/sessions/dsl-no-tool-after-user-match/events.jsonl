@@ -1,0 +1,6 @@
+{"type":"session.start","data":{"sessionId":"dsl-no-tool-after-user-match","startTime":"2026-12-01T09:01:16.000Z","context":{}},"id":"e1796115676000","timestamp":"2026-12-01T09:01:17.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-no-tool-after-user-match stop (pass case) PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115629000","timestamp":"2026-12-01T09:00:30.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"stop_powershell","arguments":{"shellId":"1"},"toolCallId":"call-17"},"id":"e1796115630000","timestamp":"2026-12-01T09:00:31.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-no-tool-after-user-match stop (fail case) PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115631000","timestamp":"2026-12-01T09:00:32.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"stop_powershell","arguments":{"shellId":"1"},"toolCallId":"call-18"},"id":"e1796115632000","timestamp":"2026-12-01T09:00:33.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"edit","arguments":{"path":"a.mjs"},"toolCallId":"call-19"},"id":"e1796115633000","timestamp":"2026-12-01T09:00:34.000Z","parentId":null}

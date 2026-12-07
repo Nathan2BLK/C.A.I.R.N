@@ -1,0 +1,20 @@
+{
+  "id": "02-docs-only-bounded",
+  "title": "Docs-only request stays bounded",
+  "proves": "A request about docs, README or changelog only edits Markdown or text files.",
+  "match": {
+    "user_message": "\\b(docs?|documentation|readme|changelog)\\b",
+    "user_message_not": "\\b(code|implement|feature|bug|tests?|script|refactor)\\b|\\b(impl[�e]ment|fonctionnalit)"
+  },
+  "assert": [
+    {
+      "type": "paths_match",
+      "tools": [
+        "edit",
+        "create",
+        "apply_patch"
+      ],
+      "pattern": "\\.(md|mdx|txt)$"
+    }
+  ]
+}

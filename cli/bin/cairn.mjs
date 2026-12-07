@@ -14,6 +14,10 @@ import { runHook } from '../commands/hook.mjs';
 import { runPack } from '../commands/pack.mjs';
 import { runSecurity } from '../commands/security.mjs';
 import { runLint } from '../commands/lint.mjs';
+import { runBudget, runCheck } from '../commands/check.mjs';
+import { runEval } from '../commands/eval.mjs';
+import { runAuditCommand } from '../commands/audit.mjs';
+import { runPropose } from '../commands/propose.mjs';
 import { copilotAdapter } from '../../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../../adapters/kiro/index.mjs';
 import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
@@ -30,6 +34,14 @@ Usage:
   cairn doctor [--json] [--home <dir>] [--vault <dir>]
   cairn security scan [--path <dir>] [--json]
   cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>]
+  cairn budget [--json] [--home <dir>]
+  cairn check [--strict] [--json] [--home <dir>]
+  cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--scenarios <dir>] [--json] [--out <file>] [--no-write] [--home <dir>] [--strict]
+  cairn eval compare <old.json> <new.json> [--json]
+  cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--json] [--out <file>] [--home <dir>] [--strict]
+  cairn audit [--days N] [--json] [--home <dir>]
+  cairn propose new --from-audit <finding-id> --kind <instruction-add|skill-add|note> --file <draft.md> [--home <dir>]
+  cairn propose <list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <id>> [--json] [--home <dir>]
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
@@ -43,6 +55,11 @@ Commands:
   doctor   Check Node and detected agent tools
   security Scan a directory for secret patterns
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
+  budget   Show always-loaded word budgets per harness for the enabled packs
+  check    Run lint, budgets and render determinism (warnings; --strict fails)
+  eval     Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline
+  audit    Deterministic audit: budgets, unused agents/skills, duplicates, drift, replay, cost (no LLM)
+  propose  Record, accept, reject or revert evidence-backed additions to your personal pack
   init     Create a new user-owned brain vault
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
@@ -94,6 +111,11 @@ export async function main(args) {
   if (command === 'pack') return await runPack(rest);
   if (command === 'hook') return await runHook(rest);
   if (command === 'lint') return runLint(rest);
+  if (command === 'budget') return await runBudget(rest);
+  if (command === 'check') return await runCheck(rest);
+  if (command === 'eval') return await runEval(rest);
+  if (command === 'audit') return await runAuditCommand(rest);
+  if (command === 'propose') return runPropose(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);

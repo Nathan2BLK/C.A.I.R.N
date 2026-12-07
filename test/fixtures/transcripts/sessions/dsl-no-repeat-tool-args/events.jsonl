@@ -1,0 +1,11 @@
+{"type":"session.start","data":{"sessionId":"dsl-no-repeat-tool-args","startTime":"2026-12-01T09:01:22.000Z","context":{}},"id":"e1796115682000","timestamp":"2026-12-01T09:01:23.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-no-repeat-tool-args pass case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115643000","timestamp":"2026-12-01T09:00:44.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"powershell","arguments":{"command":"npm test PRIVATE-ARG"},"toolCallId":"call-25"},"id":"e1796115644000","timestamp":"2026-12-01T09:00:45.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"edit","arguments":{"path":"a.mjs"},"toolCallId":"call-26"},"id":"e1796115645000","timestamp":"2026-12-01T09:00:46.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"powershell","arguments":{"command":"npm test PRIVATE-ARG"},"toolCallId":"call-27"},"id":"e1796115646000","timestamp":"2026-12-01T09:00:47.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"read_powershell","arguments":{"shellId":"1","delay":5},"toolCallId":"call-28"},"id":"e1796115647000","timestamp":"2026-12-01T09:00:48.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"read_powershell","arguments":{"shellId":"1","delay":5},"toolCallId":"call-29"},"id":"e1796115648000","timestamp":"2026-12-01T09:00:49.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-no-repeat-tool-args fail case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115649000","timestamp":"2026-12-01T09:00:50.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"powershell","arguments":{"command":"git status PRIVATE-ARG"},"toolCallId":"call-30"},"id":"e1796115650000","timestamp":"2026-12-01T09:00:51.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"view","arguments":{"path":"a.mjs"},"toolCallId":"call-31"},"id":"e1796115651000","timestamp":"2026-12-01T09:00:52.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"powershell","arguments":{"command":"git status PRIVATE-ARG"},"toolCallId":"call-32"},"id":"e1796115652000","timestamp":"2026-12-01T09:00:53.000Z","parentId":null}

@@ -1,0 +1,18 @@
+{
+  "id": "dsl-tool-args-match",
+  "title": "Fixture dsl-tool-args-match",
+  "proves": "The dsl-tool-args-match fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-tool-args-match "
+  },
+  "assert": [
+    {
+      "type": "tool_args_match",
+      "tools": [
+        "brain_get"
+      ],
+      "field": "mode",
+      "pattern": "^(summary|outline|section)?$"
+    }
+  ]
+}

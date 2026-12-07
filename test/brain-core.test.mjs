@@ -163,3 +163,33 @@ test('brain lint exempts raw-layer files by default but can include them', () =>
     rmSync(sandbox, { recursive: true, force: true });
   }
 });
+
+test('workstream hub notes are indexed like ticket hubs, their working docs stay raw', async () => {
+  const { isRawLayerFile } = await import('../core/brain/vault.mjs');
+  assert.equal(isRawLayerFile('Workstreams/Study/Study.md', { type: 'workstream' }), false);
+  assert.equal(isRawLayerFile('Workstreams/Study/docs/Plan.md', { type: 'workstream' }), true);
+  assert.equal(isRawLayerFile('Workstreams/Study/Notes.md', { type: 'workstream' }), true);
+  assert.equal(isRawLayerFile('Workstreams/Study/Study.md', {}), true);
+});
+
+test('every vault-contract note type is indexable at its documented location', async () => {
+  const { isEligibleNote } = await import('../core/brain/retrieval.mjs');
+  // Mirrors the "Note types" table of the vault contract; a new exclusion rule must keep these indexable.
+  const canonical = {
+    ticket: ['Tickets/ABC-1 - Title/ABC-1.md', 'Tickets/ABC-1 - Epic/ABC-2 - Story/ABC-2.md'],
+    workstream: ['Workstreams/Sheriff/Sheriff.md'],
+    decision: ['Knowledge/Use SQL.md'],
+    gotcha: ['Knowledge/DNS cache.md'],
+    concept: ['Knowledge/Failover.md'],
+    reference: ['Knowledge/Endpoints.md'],
+    procedure: ['Procedures/Restore.md'],
+    system: ['Systems/Cairn.md'],
+    team: ['Teams/Data.md'],
+    person: ['People/Ann.md'],
+    topic: ['Maps/Azure SQL.md'],
+    source: ['Sources/Confluence/Page.md'],
+  };
+  for (const [type, paths] of Object.entries(canonical)) {
+    for (const path of paths) assert.equal(isEligibleNote(path, { type }), true, `${type} at ${path}`);
+  }
+});

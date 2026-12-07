@@ -1,0 +1,19 @@
+{
+  "id": "dsl-tool-before",
+  "title": "Fixture dsl-tool-before",
+  "proves": "The dsl-tool-before fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-tool-before "
+  },
+  "assert": [
+    {
+      "type": "tool_before",
+      "first": [
+        "view"
+      ],
+      "then": [
+        "edit"
+      ]
+    }
+  ]
+}

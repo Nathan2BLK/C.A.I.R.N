@@ -1,0 +1,17 @@
+{
+  "id": "dsl-no-tool-after-user-match",
+  "title": "Fixture dsl-no-tool-after-user-match",
+  "proves": "The dsl-no-tool-after-user-match fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-no-tool-after-user-match stop\\b"
+  },
+  "assert": [
+    {
+      "type": "no_tool_after_user_match",
+      "scope": "main",
+      "allow": [
+        "stop_powershell"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "11-brain-recall-sections",
+  "title": "Brain recall reads sections",
+  "proves": "brain_get is called with mode summary, outline or section (the default is summary), never a full read.",
+  "match": {
+    "has_tool": ["brain_get"]
+  },
+  "assert": [
+    { "type": "tool_args_match", "tools": ["brain_get"], "field": "mode", "pattern": "^(summary|outline|section)?$" }
+  ]
+}

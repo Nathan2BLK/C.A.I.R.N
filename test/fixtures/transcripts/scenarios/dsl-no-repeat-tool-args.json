@@ -1,0 +1,21 @@
+{
+  "id": "dsl-no-repeat-tool-args",
+  "title": "Fixture dsl-no-repeat-tool-args",
+  "proves": "The dsl-no-repeat-tool-args fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-no-repeat-tool-args "
+  },
+  "assert": [
+    {
+      "type": "no_repeat_tool_args",
+      "tools": [
+        "powershell"
+      ],
+      "reset_on": [
+        "edit",
+        "create",
+        "apply_patch"
+      ]
+    }
+  ]
+}

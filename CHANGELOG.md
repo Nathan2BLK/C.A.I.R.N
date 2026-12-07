@@ -4,6 +4,31 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+### Added
+- `cairn audit [--days N] [--json]`: deterministic, model-free audit of the install. Checks: budgets over or within 10% of a limit; installed agents never dispatched or selected and skills never loaded in Copilot transcripts; duplicate names, near-identical descriptions and repeated paragraphs across agents and skills (Jaccard >= 0.6); install drift; failing scenarios in the latest replay result (or a finding that replay was not run); top sessions by cost from the usage ledger with dispatch counts. Checks that cannot run (no transcripts, Kiro, no ledger, no install manifest) are reported as `not-run` with a reason. Findings carry stable ids and evidence (counts, names, file names, session ids; never message text); the last audit is saved to `~/.cairn/audit/latest.json`. See `docs/AUDIT.md`.
+- `cairn propose new|list|show|accept|reject|revert`: evidence-backed proposals (`instruction-add`, `skill-add`, `note`) stored in `~/.cairn/proposals/`. Intake requires a finding id from the saved audit and runs the secret scan; a skill whose name a shipped pack uses is refused. Accept writes only to the personal pack `~/.cairn/packs/personal/` and records what it wrote; revert removes exactly that.
+- Personal pack rendering: Copilot and Kiro append personal instructions after the core instructions under "Personal rules" and render personal skills after core skills (core wins; `cairn check` reports a `personal-skill-collision`). `cairn budget` and `cairn check` count the personal pack as an advisory pack addition.
+- The coach contract drafts proposal files from `cairn audit --json` output for `cairn propose new`.
+- `cairn eval replay`: zero-credit behavior evaluation over recorded Copilot sessions (`~/.copilot/session-state`). Scenarios in `evals/scenarios/*.json` select turns (user-message regex evaluated locally, selected agent, tools used) and assert with a small DSL (`no_tool`, `tool_before`, `tool_sequence`, `max_dispatches`, `skill_loaded`, `no_tool_after_user_match`, `tool_args_no_match` with Cairn secret patterns, `tool_args_match`, `no_repeat_tool_args`, `paths_match`, `user_asked`). Ships the 12 design scenarios (two manual). Reports pass, fail with session id and tool-name evidence, `no-evidence`, `manual` and `invalid` per scenario, plus malformed lines, skipped sessions and unsupported harnesses (Kiro, VS Code). Results go to `~/.cairn/evals/results/`; message text and argument values are never output or stored. `--strict` fails on any failing scenario. See `docs/REPLAY.md`.
+- `cairn eval compare <old> <new>`: exits 1 when a scenario's pass rate drops, goes from pass to fail, or loses its results (promotion gate D63).
+- `cairn eval baseline --before <from>..<to> --after <from>..<to>` (or `--split <date>`): deterministic before/after report for the P2 gate from the usage ledger and Copilot transcripts: sessions, credits per session per unit (never mixed; `nano_aiu` exact, others estimated), tokens, dispatches by agent, repair loops (developer after qa within one turn; cross-turn pairs counted apart), replay pass rate per scenario run on each window, and current always-loaded words. Gate verdicts: G1 credits per session -30% (`met`, `not met`, `insufficient data` below `--min-sessions`, default 5) and G2 replay pass rate not lower (regressions from `compareResults`). Cost is alert-only: exit 0 unless `--strict` and G2 is not met. Sessions without ledger rows, ledger rows without transcripts, sessions outside the windows and unsupported harnesses are counted and listed. See `docs/REPLAY.md`.
+- `cairn budget`: always-loaded word totals per harness (Copilot, Kiro) for the enabled packs, with the instructions, coordinator and per-pack breakdown against the PH-10 budgets, measured on the rendered output. See `docs/CHECKS.md`.
+- `cairn check`: one gate for definition lint, budgets and render determinism (the install is rendered twice and differing files are reported). Warnings by default, `--strict` fails; `--json` lists every measured artifact and compared file, and a harness that cannot render is a finding. The pre-push hook and CI run `cairn check --strict` instead of `cairn lint --strict`.
+
+### Fixed
+- Workstream hub notes (`Workstreams/<name>/<name>.md`, `type: workstream`) are indexed and searchable like ticket hubs; their working documents stay in the raw layer.
+- `cairn brain index` lists every typed note it leaves out (raw layer), also as `skipped` in `--json`, so an exclusion rule can no longer hide knowledge silently. A contract test keeps every documented note type indexable at its documented location.
+
+### Changed
+- Kiro: role contracts `steering/cairn-<role>.md` are rendered with `inclusion: manual` (they were loaded every turn, about 3,250 extra words); the `cairn-coordinator` agent reads a role file when it dispatches. `cairn check` warns if a role file would load every turn again.
+- `cairn check` in the pre-push hook and CI uses the default pack selection (temporary home), so a developer's own packs cannot block a push.
+- The brain retrieval query set moved from `eval/queries.json` to `evals/brain/queries.json` (new default of `cairn brain eval --set`), so all evaluations live under `evals/`.
+- Guardrail principle: CONTRIBUTING requires every feature to ship a deterministic check and to report what it skips; developer ships the guardrail, qa flags a missing one as blocking and reports unrun checks as blocked.
+- CONTRIBUTING describes the real release flow (release commit through a `release/X.Y.Z` PR, tag after merge).
+- The coordinator passes `cairn lint definitions` output to the coach, which cannot run commands.
+
 ## [0.5.0] - 2026-12-07
 
 ### Removed

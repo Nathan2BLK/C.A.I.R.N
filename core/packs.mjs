@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readUserConfig } from './config/user-config.mjs';
+import { cairnHome } from './install/state.mjs';
+import { PERSONAL_PACK, hasPersonalPack } from './personal/pack.mjs';
 
 const packsRoot = fileURLToPath(new URL('../packs/', import.meta.url));
 
@@ -35,4 +37,10 @@ export function packStatus({ home } = {}) {
   const definitions = listPackDefinitions();
   const enabled = new Set(enabledPackNames({ home, definitions }));
   return definitions.map((pack) => ({ ...pack, enabled: enabled.has(pack.name) }));
+}
+
+// What adapters render: the enabled packs plus the personal pack when ~/.cairn/packs/personal has content.
+export function installPackNames({ home } = {}) {
+  const names = enabledPackNames({ home });
+  return hasPersonalPack(cairnHome(home)) ? [...names, PERSONAL_PACK] : names;
 }

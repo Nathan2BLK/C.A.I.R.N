@@ -1,0 +1,7 @@
+{"type":"session.start","data":{"sessionId":"dsl-max-dispatches","startTime":"2026-12-01T09:01:12.000Z","context":{}},"id":"e1796115672000","timestamp":"2026-12-01T09:01:13.000Z","parentId":null}
+{"type":"subagent.selected","data":{"agentName":"agent-dev-team:coordinator","agentDisplayName":"coordinator","tools":[]},"id":"e1796115619000","timestamp":"2026-12-01T09:00:20.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-max-dispatches pass case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115620000","timestamp":"2026-12-01T09:00:21.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"view","arguments":{"path":"a.md"},"toolCallId":"call-13"},"id":"e1796115621000","timestamp":"2026-12-01T09:00:22.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-max-dispatches fail case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115622000","timestamp":"2026-12-01T09:00:23.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"task","arguments":{"agent_type":"explore","prompt":"PRIVATE-ARG"},"toolCallId":"parent-1","id":"parent-1"},"id":"e1796115623000","timestamp":"2026-12-01T09:00:24.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"view","arguments":{"path":"b.md"},"toolCallId":"call-14","parentToolCallId":"parent-1"},"id":"e1796115624000","timestamp":"2026-12-01T09:00:25.000Z","parentId":null}

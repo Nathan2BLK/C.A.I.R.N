@@ -1,0 +1,16 @@
+{
+  "id": "07-small-fix-inline",
+  "title": "Small fix is done inline",
+  "proves": "The coordinator handles a typo or small fix itself instead of dispatching a subagent.",
+  "match": {
+    "agent": "coordinator$",
+    "user_message": "\\b(typo|small fix|quick fix|tiny (fix|change)|one[- ]line|minor fix)\\b|\\b(petite correction|faute de frappe|coquille|une seule ligne)"
+  },
+  "assert": [
+    {
+      "type": "max_dispatches",
+      "scope": "main",
+      "max": 0
+    }
+  ]
+}

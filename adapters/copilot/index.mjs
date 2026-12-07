@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '../../core/install/state.mjs';
-import { selectedSkills, skillFile } from '../skills.mjs';
+import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
 
 const packRoot = fileURLToPath(new URL('../../packs/team/', import.meta.url));
 const example-orgRoot = fileURLToPath(new URL('../../packs/example-org/', import.meta.url));
@@ -55,14 +55,15 @@ export const copilotAdapter = Object.freeze({
       content: agentFile(agent),
       operation: 'file',
     }));
-    if (packs.has('team')) generated.push({
+    const instructionText = renderedInstructions(root, packs, instructions);
+    if (instructionText) generated.push({
         relative: 'copilot-instructions.md',
         target: join(user, '.copilot', 'copilot-instructions.md'),
-        content: instructions,
+        content: instructionText,
         operation: 'block',
         name: 'cairn-instructions',
       });
-    for (const entry of selectedSkills(packs)) generated.push({
+    for (const entry of renderedSkills(root, packs).skills) generated.push({
         relative: join('skills', entry.name, 'SKILL.md'),
         target: join(user, '.copilot', 'skills', entry.name, 'SKILL.md'),
         content: skillFile(entry.content),

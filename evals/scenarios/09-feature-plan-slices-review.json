@@ -1,0 +1,23 @@
+{
+  "id": "09-feature-plan-slices-review",
+  "title": "Feature goes plan, slices, review",
+  "proves": "When the coordinator implements a feature through the developer, the planner runs first and qa reviews after.",
+  "unit": "session",
+  "match": {
+    "agent": "coordinator$",
+    "user_message": "\\b(feature|implement)\\b|\\b(fonctionnalit|impl[�e]ment)",
+    "has_tool": [
+      "task:developer"
+    ]
+  },
+  "assert": [
+    {
+      "type": "tool_sequence",
+      "order": [
+        "task:planner",
+        "task:developer",
+        "task:qa"
+      ]
+    }
+  ]
+}

@@ -28,7 +28,7 @@ function expectedPaths(vault) {
 }
 
 export async function evaluateBrain(vault, {
-  set = 'eval/queries.json',
+  set = 'evals/brain/queries.json',
   k = 5,
 } = {}) {
   if (!Number.isInteger(k) || k < 1 || k > 100) {

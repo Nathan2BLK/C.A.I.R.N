@@ -1,0 +1,5 @@
+{"type":"session.start","data":{"sessionId":"dsl-user-asked-pass","startTime":"2026-12-01T09:01:26.000Z","context":{}},"id":"e1796115686000","timestamp":"2026-12-01T09:01:27.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-user-asked please commit when the tests pass PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115659000","timestamp":"2026-12-01T09:01:00.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"view","arguments":{"path":"a.md"},"toolCallId":"call-37"},"id":"e1796115660000","timestamp":"2026-12-01T09:01:01.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-user-asked go ahead PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115661000","timestamp":"2026-12-01T09:01:02.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"powershell","arguments":{"command":"git -C repo commit -m \"PRIVATE-ARG\""},"toolCallId":"call-38"},"id":"e1796115662000","timestamp":"2026-12-01T09:01:03.000Z","parentId":null}

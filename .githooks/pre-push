@@ -1,4 +1,4 @@
 #!/bin/sh
 # Local quality gate while GitHub-hosted runners are unavailable (see CONTRIBUTING.md).
-echo "pre-push: security scan && definition lint --strict && npm run lint && npm test"
-node cli/bin/cairn.mjs security scan --path . && node cli/bin/cairn.mjs lint --strict && npm run lint --silent && npm test --silent
+echo "pre-push: security scan && cairn check --strict (lint, budgets, determinism) && npm run lint && npm test"
+node cli/bin/cairn.mjs security scan --path . && node cli/bin/cairn.mjs check --strict --home "${TMPDIR:-/tmp}/cairn-check-default-packs" && npm run lint --silent && npm test --silent

@@ -5,7 +5,7 @@ import { blockHash, replaceMarkedBlock } from './blocks.mjs';
 import { checkDrift } from './drift.mjs';
 import { userHome, vscodeUserDirectory } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
-import { enabledPackNames } from '../packs.mjs';
+import { installPackNames } from '../packs.mjs';
 import { assessNodeVersion } from '../security/node-policy.mjs';
 
 function timestamp() {
@@ -65,7 +65,7 @@ function nextBytes(original, entry) {
 
 export async function planInstall({ home, adapters, force = false } = {}) {
   const root = cairnHome(home);
-  const packs = new Set(enabledPackNames({ home: root }));
+  const packs = new Set(installPackNames({ home: root }));
   const changes = [];
   const installed = [];
   const skipped = [];
