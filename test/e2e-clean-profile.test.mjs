@@ -184,7 +184,7 @@ test('clean profile end-to-end install stays isolated and rolls back exactly', a
     });
     const result = (await server.response(3)).result;
     assert.equal(result.isError, false);
-    assert.equal(result.structuredContent[0].path, 'Knowledge/Kubernetes probes.md');
+    assert.equal(result.structuredContent.results[0].path, 'Knowledge/Kubernetes probes.md');
   } finally {
     await server.close();
     assert.equal(server.stderr(), '');

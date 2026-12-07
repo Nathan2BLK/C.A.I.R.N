@@ -24,7 +24,7 @@ function writeMessage(stream, message) {
 function toolResult(value) {
   return {
     content: [{ type: 'text', text: JSON.stringify(value) }],
-    structuredContent: value,
+    structuredContent: Array.isArray(value) ? { results: value } : value,
     isError: false,
   };
 }

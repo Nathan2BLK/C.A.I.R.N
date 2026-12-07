@@ -28,6 +28,17 @@ Tool capabilities: ${agent.tools.join(', ')}
 `;
 }
 
+function kiroAgentFile(agent) {
+  return `${JSON.stringify({
+    name: `cairn-${agent.name}`,
+    description: agent.description,
+    prompt: `<!-- cairn:managed-file -->\n\n${agent.contract}`,
+    tools: ['*'],
+    includeMcpJson: true,
+    resources: ['file://~/.kiro/steering/cairn.md'],
+  }, null, 2)}\n`;
+}
+
 function hooksFile() {
   return `${JSON.stringify({
     version: 1,
@@ -78,6 +89,14 @@ export const kiroAdapter = Object.freeze({
       ...(packs.has('team') ? definitions : []),
       ...(packs.has('example-org') ? example-orgDefinitions : []),
     ];
+    for (const agent of selectedAgents.filter(({ name }) => name === 'coordinator')) {
+      generated.push({
+        relative: `agents/cairn-${agent.name}.json`,
+        target: join(user, '.kiro', 'agents', `cairn-${agent.name}.json`),
+        content: kiroAgentFile(agent),
+        operation: 'file',
+      });
+    }
     for (const agent of selectedAgents) {
       generated.push({
         relative: `steering/cairn-${agent.name}.md`,

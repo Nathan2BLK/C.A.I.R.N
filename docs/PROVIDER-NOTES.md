@@ -9,7 +9,7 @@ Observed behaviour per tool, from real sessions (screen recordings, 2026-12-03/0
 | Copilot desktop app | `~/.copilot` | `agents/*.agent.md`, `skills/cairn/SKILL.md`, `mcp-config.json` entry `cairn`, instructions |
 | VS Code, Agents window | `~/.copilot` (same as the desktop app) | nothing of its own |
 | VS Code, classic chat | `~/.copilot` (same as the desktop app) | nothing of its own |
-| Kiro | `~/.kiro` | `steering/cairn.md`, `skills/cairn/SKILL.md`, `settings/mcp.json` entry `cairn` |
+| Kiro | `~/.kiro` | `steering/cairn*.md`, `agents/cairn-coordinator.json`, `skills/cairn/SKILL.md`, `settings/mcp.json` entry `cairn`, hooks |
 
 Run `cairn doctor` after `cairn install --apply` to see which tools are configured.
 
@@ -48,7 +48,12 @@ Live chat result: with `coordinator` selected, the skill `cairn` was read, but t
 
 ## Kiro
 
-**Unverified in a live session.** Cairn installs steering, a skill and the MCP entry. Usage tokens are not reported by Kiro (the usage ledger shows zero).
+Checked in a live session (2026-12-04).
+
+- Steering files (all `cairn*.md`) and the skill `cairn` load automatically.
+- The agent selector lists only built-in agents plus custom agents from `~/.kiro/agents`. Steering files alone give no selectable agent, so Cairn installs `cairn-coordinator.json` (shown under GLOBAL).
+- Kiro validates MCP results strictly: `structuredContent` must be an object. A bare array was rejected ("expected record, received array"); lists are now sent as `{ results: [...] }`. After this fix `brain_search` works in Kiro.
+- Usage tokens are not reported by Kiro (the usage ledger shows zero).
 
 ## Troubleshooting quick list
 

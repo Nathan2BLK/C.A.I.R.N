@@ -4,6 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-07
+
+### Added
+- How-to pages per tool in `docs/howto` (Copilot desktop, VS Code, Kiro).
+
+### Fixed
+- MCP tools that return a list (`brain_search`) now send `structuredContent` as `{ results: [...] }`; strict clients such as Kiro rejected a bare array ("expected record, received array").
+
+### Added
+- Kiro: an installed `cairn-coordinator` custom agent (`~/.kiro/agents`) so the team lead can be picked in the Kiro chat; before, only steering files were written and the picker showed built-in agents only.
+
 ## [0.4.1] - 2026-12-04
 
 ### Changed

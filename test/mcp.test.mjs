@@ -128,7 +128,7 @@ Personal body.
     });
     const search = await server.response(3);
     assert.equal(search.result.isError, false);
-    const hits = search.result.structuredContent;
+    const hits = search.result.structuredContent.results;
     assert.equal(hits[0].path, 'Knowledge/SQL failover.md');
     assert.ok(hits.every((hit) => !('body' in hit)));
     assert.ok(hits.some((hit) => hit.classification === 'restricted'));
@@ -188,7 +188,7 @@ Personal body.
       jsonrpc: '2.0', id: 9, method: 'tools/call',
       params: { name: 'brain_search', arguments: { query: 'blueberry' } },
     });
-    assert.deepEqual((await server.response(9)).result.structuredContent, []);
+    assert.deepEqual((await server.response(9)).result.structuredContent, { results: [] });
     server.send({
       jsonrpc: '2.0', id: 10, method: 'tools/call',
       params: { name: 'brain_get', arguments: { note: 'Private MCP note' } },
