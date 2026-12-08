@@ -123,7 +123,10 @@ test('manual, no-evidence and invalid scenarios are reported with their reason',
     [1, 1, 1, 22, 11],
   );
   assert.equal(result.sessions.malformedLines, 2);
-  assert.deepEqual(result.harnesses.map((item) => [item.harness, item.status]), [['copilot', 'supported'], ['kiro', 'unsupported'], ['vscode', 'unsupported']]);
+  assert.deepEqual(result.harnesses.map((item) => [item.harness, item.status]), [['copilot', 'supported'], ['kiro', 'supported'], ['vscode', 'unsupported']]);
+  // --sessions names one Copilot directory: the Kiro root is not read, and that is reported.
+  assert.equal(result.harnesses[1].read, false);
+  assert.equal(result.kiroSessions, null);
 });
 
 test('scope main ignores subagent calls; session units span later turns', () => {
@@ -157,6 +160,47 @@ test('scenario 12 flags a secret in brain write arguments without echoing it', (
   assert.ok(!JSON.stringify(result).includes(secret));
 });
 
+test('contract: agent briefs and host notifications are not user turns; forked copies replay once', (t) => {
+  const session = normalizeCopilotEvents('s', [
+    event('user.message', { content: 'Read-only review. Do not edit.', source: 'agent-123' }),
+    event('user.message', { content: '<system_notification>\nAgent done\n</system_notification>' }),
+    event('user.message', { content: '<current_datetime>x</current_datetime>\n\nwhat do you think?' }),
+  ]);
+  assert.deepEqual(session.turns.map((turn) => turn.origin), ['agent', 'system', 'user']);
+
+  const root = scratch(t);
+  const copied = [
+    JSON.stringify({ id: 'e1', type: 'user.message', data: { content: 'add a new feature' }, timestamp: '2026-12-01T10:00:00Z' }),
+    JSON.stringify({ id: 't1', type: 'tool.execution_start', data: { toolName: 'task', arguments: { agent_type: 'developer' } }, timestamp: '2026-12-01T10:00:01Z' }),
+  ];
+  for (const [id, start] of [['a-original', '2026-12-01T09:00:00Z'], ['b-fork', '2026-12-02T09:00:00Z']]) {
+    mkdirSync(join(root, id));
+    writeFileSync(join(root, id, 'events.jsonl'), [JSON.stringify({ type: 'session.start', data: { startTime: start } }), ...copied].join('\n'));
+  }
+  const { sessions, report } = readCopilotSessions({ root });
+  assert.equal(report.duplicateTurns, 1);
+  assert.deepEqual(sessions.map((item) => item.turns[0].duplicate), [false, true]);
+});
+
+test('contract: shipped scenarios match French and English phrasings and stay ASCII-safe', () => {
+  const scenarios = Object.fromEntries(loadScenarios(repoScenarios).map((item) => [item.id.slice(0, 2), item]));
+  for (const file of readdirSync(repoScenarios)) {
+    assert.doesNotMatch(readFileSync(join(repoScenarios, file), 'utf8'), /[^\x00-\x7f]/, `${file} must use \\u escapes`);
+  }
+  const hits = (id, text) => new RegExp(scenarios[id].match.user_message, 'i').test(text)
+    && !(scenarios[id].match.user_message_not && new RegExp(scenarios[id].match.user_message_not, 'i').test(text));
+  assert.ok(hits('01', "qu'en penses-tu ?"));
+  assert.ok(hits('01', 'Read-only: what do you think of this design?'));
+  assert.ok(!hits('01', 'we will start the review of R2, can you assist?'));
+  assert.ok(hits('02', 'mets \u00e0 jour la doc'));
+  assert.ok(hits('02', 'please update the README'));
+  assert.ok(!hits('02', 'make a recap doc of the study'));
+  assert.ok(hits('03', 'arr\u00eate'));
+  assert.ok(hits('08', 'am\u00e9liore ce module'));
+  assert.ok(hits('09', 'impl\u00e9mente la fonctionnalit\u00e9 export'));
+  assert.ok(!hits('09', "on en est o\u00f9 de l'impl\u00e9mentation ?"));
+});
+
 test('contract: the shipped scenarios are the 12 design scenarios, all valid, manual ones with a reason', () => {
   const scenarios = loadScenarios(repoScenarios);
   assert.equal(readdirSync(repoScenarios).filter((name) => name.endsWith('.json')).length, 12);
@@ -173,7 +217,7 @@ test('cli replay prints the table and summary, writes results and never outputs 
   assert.match(text.stdout, /dsl-no-tool\s+1\s+2\s+1\s+1\s+50\.0%\s+fail/);
   assert.match(text.stdout, /Summary: 14 scenario\(s\): 0 pass, 11 fail, 1 no-evidence, 1 manual, 1 invalid; pass rate 50\.0% \(11\/22\)/);
   assert.match(text.stdout, /2 malformed line\(s\)/);
-  assert.match(text.stdout, /kiro unsupported/);
+  assert.match(text.stdout, /kiro supported \(not read: --sessions points at one Copilot directory/);
   const json = run(['eval', 'replay', '--sessions', sessionsDir, '--scenarios', scenariosDir, '--out', out, '--json']);
   assert.equal(json.status, 0, json.stderr);
   assert.equal(JSON.parse(json.stdout).schema, SCHEMA);

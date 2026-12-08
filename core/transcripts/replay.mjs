@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { findSecretCategory } from '../brain/secrets.mjs';
 import { RAW_ARGS, TOOL_PATHS, USER_TEXT, extensionOf, readCopilotSessions } from './copilot.mjs';
+import { readKiroSessions } from './kiro.mjs';
 
 export const SCHEMA = 'cairn.eval-replay/1';
 const EDIT_TOOLS = ['edit', 'create', 'apply_patch'];
@@ -230,7 +231,7 @@ function* unitsFor(scenario, session, since) {
   const match = scenario.match ?? {};
   for (const [index, turn] of session.turns.entries()) {
     if (since && turn.ts && new Date(turn.ts) < since) continue;
-    if (!matchesTurn(match, turn)) continue;
+    if (turn.duplicate || !matchesTurn(match, turn)) continue;
     const turns = scenario.unit === 'session' ? session.turns.slice(index) : [turn];
     const unit = {
       session: session.id,
@@ -267,7 +268,7 @@ export function evaluateScenario(scenario, sessions, { since } = {}) {
       if (failed.length === 0) result.pass += 1;
       else {
         result.fail += 1;
-        for (const failure of failed) result.failures.push({ session: session.id, userIndex: unit.userIndex, ...failure });
+        for (const failure of failed) result.failures.push({ session: session.id, harness: session.harness, userIndex: unit.userIndex, ...failure });
       }
     }
     if (matchedSession) result.matchedSessions += 1;
@@ -304,30 +305,55 @@ export function defaultRoots(env = process.env) {
   };
 }
 
-// Harnesses without a transcript reader are reported, never left out.
-export function harnessReport(roots) {
+// Harnesses without a transcript reader are reported, never left out. `notRead`
+// gives the reason a supported harness was not read in this run.
+export function harnessReport(roots, { notRead = {} } = {}) {
+  const supported = (harness) => ({
+    harness,
+    status: 'supported',
+    detected: Boolean(roots[harness]) && existsSync(roots[harness]),
+    ...(notRead[harness] ? { read: false, reason: notRead[harness] } : {}),
+  });
   return [
-    { harness: 'copilot', status: 'supported', detected: existsSync(roots.copilot) },
-    { harness: 'kiro', status: 'unsupported', detected: existsSync(roots.kiro), reason: 'no Kiro transcript reader yet; Kiro sessions are not replayed' },
+    supported('copilot'),
+    supported('kiro'),
     { harness: 'vscode', status: 'unsupported', detected: existsSync(roots.vscode), reason: 'no VS Code chat transcript reader yet; VS Code sessions are not replayed' },
   ];
 }
 
-export function runReplay({ sessionsDir, scenariosDir, only, since, roots = defaultRoots() }) {
+export const KIRO_NOT_READ = '--sessions points at one Copilot directory; add --kiro-sessions <dir> to read Kiro too';
+
+// Reads Copilot and Kiro transcripts. An explicit Copilot directory (`sessionsDir`)
+// means only that directory, unless a Kiro directory is given too; the skipped
+// Kiro root is reported in `harnesses`, never dropped silently.
+export function readTranscripts({ sessionsDir, kiroSessionsDir, since, roots = defaultRoots() }) {
+  const copilotRoot = sessionsDir ?? roots.copilot;
+  const kiroRoot = kiroSessionsDir ?? (sessionsDir ? null : roots.kiro);
+  const copilot = readCopilotSessions({ root: copilotRoot, since });
+  const kiro = kiroRoot ? readKiroSessions({ root: kiroRoot, since }) : null;
+  return {
+    sessions: [...copilot.sessions, ...(kiro?.sessions ?? [])],
+    copilot: copilot.report,
+    kiro: kiro?.report ?? null,
+    harnesses: harnessReport({ ...roots, copilot: copilotRoot, kiro: kiroRoot ?? roots.kiro }, { notRead: kiro ? {} : { kiro: KIRO_NOT_READ } }),
+  };
+}
+
+export function runReplay({ sessionsDir, kiroSessionsDir, scenariosDir, only, since, roots = defaultRoots() }) {
   let scenarios = loadScenarios(scenariosDir);
   if (only) {
     scenarios = scenarios.filter((scenario) => scenario.id === only);
     if (scenarios.length === 0) throw new Error(`Unknown scenario: ${only}`);
   }
-  const copilotRoot = sessionsDir ?? roots.copilot;
-  const { sessions, report } = readCopilotSessions({ root: copilotRoot, since });
-  const results = scenarios.map((scenario) => evaluateScenario(scenario, sessions, { since }));
+  const transcripts = readTranscripts({ sessionsDir, kiroSessionsDir, since, roots });
+  const results = scenarios.map((scenario) => evaluateScenario(scenario, transcripts.sessions, { since }));
   return {
     schema: SCHEMA,
     generated: new Date().toISOString(),
     since: since ? since.toISOString().slice(0, 10) : null,
-    sessions: report,
-    harnesses: harnessReport({ ...roots, copilot: copilotRoot }),
+    sessions: transcripts.copilot,
+    kiroSessions: transcripts.kiro,
+    harnesses: transcripts.harnesses,
     summary: summarize(results),
     scenarios: results,
   };

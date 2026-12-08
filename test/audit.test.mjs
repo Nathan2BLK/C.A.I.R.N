@@ -83,10 +83,11 @@ test('audit: every check that cannot run is reported as not-run with a reason', 
     const result = await runAudit({ home: w.home, packs: ['team', 'brain-skill'], adapters: [copilotAdapter, kiroAdapter], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     const reasons = Object.fromEntries(result.notRun.map(({ check, harness, reason }) => [`${check}${harness ? `:${harness}` : ''}`, reason]));
     assert.match(reasons['unused:copilot'], /no Copilot transcripts/);
-    assert.match(reasons['unused:kiro'], /no Kiro transcript reader/);
+    assert.match(reasons['unused:kiro'], /no Kiro transcripts at /);
+    assert.match(reasons['steering:kiro'], /no Kiro transcripts at /);
     assert.match(reasons.drift, /no install manifest/);
     assert.match(reasons.cost, /no usage ledger/);
-    assert.equal(result.checks.length, 7);
+    assert.equal(result.checks.length, 8);
     for (const check of result.checks) assert.ok(['ran', 'not-run'].includes(check.status));
     assert.equal(byCheck(result, 'budgets').status, 'ran');
     assert.equal(byCheck(result, 'duplicates').status, 'ran');
@@ -217,7 +218,7 @@ test('audit cost: top sessions per unit in the window, with dispatch counts from
     assert.equal(nano[0].evidence.dispatches, 2);
     assert.equal(nano[0].evidence.share, 77);
     assert.equal(nano[2].evidence.dispatches, null);
-    assert.match(nano[2].evidence.transcriptNote, /no kiro transcript reader/);
+    assert.match(nano[2].evidence.transcriptNote, /no kiro transcript for this session in the window/);
     assert.deepEqual(byCheck(result, 'cost').summary.totals, { credits: 2, nano_aiu: 650 });
     assert.ok(cost.some(({ evidence }) => evidence.unit === 'credits'), 'units are ranked separately');
   } finally {

@@ -163,7 +163,38 @@ test('baseline lists every skipped or excluded session instead of dropping it', 
   assert.deepEqual(result.skipped.noStartTime, ['copilot:no-start']);
   assert.equal(result.skipped.transcripts.missingEvents, 1);
   assert.equal(result.skipped.ledger.invalidRows, 1);
-  assert.deepEqual(result.skipped.harnesses.filter((item) => item.status === 'unsupported').map((item) => item.harness), ['kiro', 'vscode']);
+  assert.deepEqual(result.skipped.harnesses.filter((item) => item.status === 'unsupported').map((item) => item.harness), ['vscode']);
+  assert.deepEqual(result.skipped.harnesses.filter((item) => item.read === false).map((item) => item.harness), ['kiro']);
+  assert.equal(result.skipped.kiroTranscripts, null);
+});
+
+test('baseline reads Kiro transcripts: Kiro sessions get dispatches and replay, ledger rows match by session id', (t) => {
+  const root = scratch(t);
+  const kiro = fileURLToPath(new URL('./fixtures/transcripts/kiro', import.meta.url));
+  mkdirSync(join(root, 'copilot'));
+  const scenarios = join(root, 'scenarios');
+  mkdirSync(scenarios);
+  writeFileSync(join(scenarios, 'no-create.json'), JSON.stringify({
+    id: 'no-create', title: 'No create', proves: 'no create', match: { user_message: 'kiro case' }, assert: [{ type: 'no_tool', tools: ['create'] }],
+  }));
+  const ledgerPath = join(root, 'ledger.jsonl');
+  writeFileSync(ledgerPath, [
+    row('kiro', 'sess_kiro-mixed', '2026-12-01T09:05:00.000Z', 3, 'credit'),
+    row('kiro', 'k-ghost', '2026-12-02T09:00:00.000Z', 1, 'credit'),
+  ].join('\n'));
+  const result = runBaseline({
+    before: parseRange('2026-11-20..2026-11-26', '--before'), after: parseRange('2026-11-27..2026-12-03', '--after'),
+    sessionsDir: join(root, 'copilot'), kiroSessionsDir: kiro, scenariosDir: scenarios, ledgerPath,
+    roots: roots(root), now: new Date('2026-12-07T00:00:00Z'),
+  });
+  assert.deepEqual(result.after.sessions, { total: 2, withTranscript: 1, withLedger: 2, byTool: { kiro: 2 } });
+  assert.deepEqual(result.after.dispatches.byAgent, { developer: 1 });
+  assert.deepEqual([result.after.replay.summary.units, result.after.replay.summary.unitsPassed], [2, 1]);
+  assert.deepEqual(result.after.gaps, { transcriptWithoutLedger: [], ledgerWithoutTranscript: ['kiro:k-ghost'], ledgerNoTranscriptReader: [] });
+  assert.deepEqual(result.skipped.kiroTranscripts.unmappedTools, { kiro_powers: 1, semantic_rename: 1 });
+  assert.equal(result.skipped.kiroTranscripts.missingEvents, 1);
+  assert.equal(result.skipped.harnesses.find((item) => item.harness === 'kiro').read, undefined);
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE-/);
 });
 
 test('baseline gates report insufficient data below --min-sessions and a missed G1 target', (t) => {
@@ -185,9 +216,9 @@ test('cli: cost is alert-only; a G2 regression fails only with --strict; text li
   assert.match(plain.stdout, /regression no-edit-on-analysis: pass to fail/);
   assert.match(plain.stdout, /Always-loaded words \(current install, not historical\)/);
   assert.match(plain.stdout, /before: 1 transcript\(s\) without ledger rows: copilot:b-no-ledger/);
-  assert.match(plain.stdout, /after: 1 Copilot ledger session\(s\) without transcript: copilot:a-ghost/);
+  assert.match(plain.stdout, /after: 1 ledger session\(s\) without transcript: copilot:a-ghost/);
   assert.match(plain.stdout, /sessions outside both windows: 2/);
-  assert.match(plain.stdout, /kiro: unsupported/);
+  assert.match(plain.stdout, /kiro: supported, not read/);
   assert.doesNotMatch(plain.stdout, PRIVATE);
 
   const out = join(fixture.root, 'report', 'baseline.json');

@@ -5,7 +5,7 @@
   "unit": "session",
   "match": {
     "agent": "coordinator$",
-    "user_message": "\\b(feature|implement)\\b|\\b(fonctionnalit|impl[�e]ment)",
+    "user_message": "\\b(implement|build|develop|add) (a |the |this |that |new )+feature\\b|\\bnew feature\\b|\\b(impl\\u00e9mente|d\\u00e9veloppe|ajoute) (la |une |cette |nouvelle )+fonctionnalit",
     "has_tool": [
       "task:developer"
     ]

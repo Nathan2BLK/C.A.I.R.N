@@ -4,6 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-08
+
+### Added
+- Kiro transcript reader (`core/transcripts/kiro.mjs`): `cairn eval replay`, `cairn eval baseline` and `cairn audit` now read Kiro IDE sessions (`~/.kiro/sessions/<workspace>/<session>/messages.jsonl`, `CAIRN_KIRO_SESSIONS` or `--kiro-sessions` override) alongside Copilot. Kiro tool names map to the scenario names through one table (`fs_write` -> `create`, `str_replace` -> `edit`, `execute_pwsh` -> `powershell`, `invoke_sub_agent` -> `task:<agent>`, `load_resource skill::<name>` -> skill load, `tool_call` -> `<server>-<tool>`, ...); unmapped names are kept and counted by name. The report lists sessions without `messages.jsonl`, Kiro CLI sessions not read, malformed lines, repeated tool call ids and copied turns. Replay failures carry their `harness`; `--sessions` alone reads only that Copilot directory and reports Kiro as not read. Baseline matches Kiro ledger rows to Kiro transcripts; the cost check shows Kiro dispatch counts. Message text and argument values are never output. See `docs/REPLAY.md`.
+- Audit: `unused` runs for Kiro (subjects end in `@kiro`), and a new `steering` (kiro) check warns `kiro-role-steering-always-loaded` when a `cairn-<role>.md` role file is included in a Kiro turn that started after the installed copy was written with `inclusion: manual`. See `docs/AUDIT.md`.
+
+### Fixed
+- `cairn brain migrate --apply` can run again when notes in the v1 format appear later: a completed rollback manifest is archived as `_brain/migration-2-<date>.json` (and reported) instead of blocking; an incomplete one still blocks.
+- Replay no longer treats agent briefs (source `agent-<id>`) or host notifications as user turns, strips host-injected blocks before matching, and replays turns copied by forked or resumed sessions once (`duplicateTurns` reported). Baseline dispatches and repair loops skip copied turns too.
+- Scenarios 01, 02, 06 and 09 match explicit intents only (French and English); patterns are ASCII with `\u` escapes (accented letters had been corrupted). A contract test pins both.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

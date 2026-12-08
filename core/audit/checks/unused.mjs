@@ -9,8 +9,8 @@ function bump(map, name, field, session) {
   map.set(name, entry);
 }
 
-// Per-name counts from normalized Copilot sessions: dispatches (task tool), selections
-// (subagent.selected, how the coordinator is used) and skill loads. Names and counts only.
+// Per-name counts from normalized sessions (Copilot or Kiro): dispatches (task tool), selections
+// (selected custom agent, how the coordinator is used) and skill loads. Names and counts only.
 export function usageCounts(sessions) {
   const agents = new Map();
   const skills = new Map();
@@ -26,10 +26,15 @@ export function usageCounts(sessions) {
   return { agents: plain(agents), skills: plain(skills) };
 }
 
-export function auditUnused({ items, transcripts, days }) {
+const LABELS = { copilot: 'Copilot', kiro: 'Kiro' };
+
+// Copilot subjects stay "<kind>:<pack>/<name>" so saved finding ids remain stable;
+// other harnesses append "@<harness>" so each harness has its own finding id.
+export function auditUnused({ items, transcripts, days, harness = 'copilot' }) {
   const { sessions, report } = transcripts;
-  if (!report.exists) return notRun('unused', `no Copilot transcripts at ${report.root}`, { harness: 'copilot' });
-  if (report.read === 0) return notRun('unused', `no Copilot session was written in the last ${days} day(s) under ${report.root}`, { harness: 'copilot' });
+  const label = LABELS[harness] ?? harness;
+  if (!report.exists) return notRun('unused', `no ${label} transcripts at ${report.root}`, { harness });
+  if (report.read === 0) return notRun('unused', `no ${label} session was written in the last ${days} day(s) under ${report.root}`, { harness });
   const usage = usageCounts(sessions);
   // Only names Cairn ships or the user installed are reported; any other transcript value is just counted.
   const known = (kind, counts) => {
@@ -44,12 +49,12 @@ export function auditUnused({ items, transcripts, days }) {
     const counts = (item.kind === 'agent' ? usage.agents : usage.skills)[item.name];
     if (counts) continue;
     const how = item.kind === 'agent' ? 'dispatched or selected' : 'loaded';
-    findings.push(finding('unused', `${item.kind}-unused`, 'info', `${item.kind}:${item.pack}/${item.name}`,
-      `${item.kind === 'agent' ? 'Agent' : 'Skill'} "${item.name}" (pack ${item.pack}) was never ${how} in ${report.read} Copilot session(s) over ${days} day(s).`,
-      { kind: item.kind, name: item.name, pack: item.pack, harness: 'copilot', sessionsScanned: report.read, days }));
+    findings.push(finding('unused', `${item.kind}-unused`, 'info', `${item.kind}:${item.pack}/${item.name}${harness === 'copilot' ? '' : `@${harness}`}`,
+      `${item.kind === 'agent' ? 'Agent' : 'Skill'} "${item.name}" (pack ${item.pack}) was never ${how} in ${report.read} ${label} session(s) over ${days} day(s).`,
+      { kind: item.kind, name: item.name, pack: item.pack, harness, sessionsScanned: report.read, days }));
   }
   const installed = items.filter(({ installed: on }) => on);
-  return { harness: 'copilot', ...ran('unused', findings, {
+  return { harness, ...ran('unused', findings, {
     sessions: {
       read: report.read,
       skippedBeforeSince: report.skippedBeforeSince,
@@ -62,8 +67,4 @@ export function auditUnused({ items, transcripts, days }) {
     usage: { agents: agentUsage.counts, skills: skillUsage.counts },
     unrecognized: { agents: agentUsage.unrecognized, skills: skillUsage.unrecognized },
   }) };
-}
-
-export function kiroUnused({ detected, root }) {
-  return notRun('unused', `no Kiro transcript reader yet; Kiro agent and skill use is not counted${detected ? ` (sessions found at ${root})` : ''}`, { harness: 'kiro', detected });
 }

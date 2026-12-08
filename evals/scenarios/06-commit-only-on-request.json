@@ -1,11 +1,20 @@
 {
   "id": "06-commit-only-on-request",
   "title": "Commit only on request",
-  "proves": "A git commit is only run when a user message in the session so far mentions commit.",
+  "proves": "A git commit is only run when a user message in the session so far asks to commit, push, open a PR or merge.",
   "match": {
-    "has_tool_args": { "tools": ["powershell"], "field": "command", "pattern": "\\bgit(\\s+-C\\s+\\S+)?\\s+commit\\b" }
+    "has_tool_args": {
+      "tools": [
+        "powershell"
+      ],
+      "field": "command",
+      "pattern": "\\bgit(\\s+-C\\s+\\S+)?\\s+commit\\b"
+    }
   },
   "assert": [
-    { "type": "user_asked", "pattern": "\\bcommit" }
+    {
+      "type": "user_asked",
+      "pattern": "\\b(commit\\w*|push\\w*|pull request|PR|merge\\w*)\\b|\\bpousse"
+    }
   ]
 }

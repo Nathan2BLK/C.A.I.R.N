@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { readCopilotSessions } from '../transcripts/copilot.mjs';
+import { readKiroSessions } from '../transcripts/kiro.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { defaultRoots } from '../transcripts/replay.mjs';
 import { auditBudgets } from './checks/budgets.mjs';
@@ -8,7 +9,8 @@ import { auditCost } from './checks/cost.mjs';
 import { auditDrift } from './checks/drift.mjs';
 import { auditDuplicates } from './checks/duplicates.mjs';
 import { auditReplay } from './checks/replay.mjs';
-import { auditUnused, kiroUnused } from './checks/unused.mjs';
+import { auditKiroSteering } from './checks/steering.mjs';
+import { auditUnused } from './checks/unused.mjs';
 import { notRun } from './finding.mjs';
 import { inventory } from './inventory.mjs';
 
@@ -46,18 +48,33 @@ export async function runAudit({ home, packs, adapters, days = 30, now = new Dat
   } catch (error) {
     transcriptError = `Copilot transcripts at ${roots.copilot} could not be read: ${error.code ?? error.message}`;
   }
+  let kiro = null;
+  let kiroError = null;
+  try {
+    kiro = readKiroSessions({ root: roots.kiro, since });
+  } catch (error) {
+    kiroError = `Kiro transcripts at ${roots.kiro} could not be read: ${error.code ?? error.message}`;
+  }
+  // Installed Kiro steering lives beside the sessions root: ~/.kiro/steering.
+  const steeringDir = roots.kiroSteering ?? join(dirname(roots.kiro), 'steering');
   const checks = [
     await guarded('budgets', () => auditBudgets({ home: root, packs, adapters })),
     transcriptError
       ? notRun('unused', transcriptError, { harness: 'copilot' })
       : await guarded('unused', () => auditUnused({ items, transcripts, days })),
-    kiroUnused({ detected: existsSync(roots.kiro), root: roots.kiro }),
+    kiroError
+      ? notRun('unused', kiroError, { harness: 'kiro' })
+      : await guarded('unused', () => auditUnused({ items, transcripts: kiro, days, harness: 'kiro' })),
+    kiroError
+      ? notRun('steering', kiroError, { harness: 'kiro' })
+      : await guarded('steering', () => auditKiroSteering({ transcripts: kiro, steeringDir, days })),
     await guarded('duplicates', () => auditDuplicates({ items })),
     await guarded('drift', () => auditDrift({ home: root })),
     await guarded('replay', () => auditReplay({ home: root })),
     transcriptError
       ? notRun('cost', transcriptError)
-      : await guarded('cost', () => auditCost({ ledgerPath: ledgerPath ?? defaultLedgerPath(root), since, days, transcripts })),
+      : await guarded('cost', () => auditCost({ ledgerPath: ledgerPath ?? defaultLedgerPath(root), since, days,
+        transcripts: { sessions: [...transcripts.sessions, ...(kiro?.sessions ?? [])], read: kiro ? ['copilot', 'kiro'] : ['copilot'] } })),
   ];
   const findings = checks.flatMap((check) => check.findings);
   return {
@@ -101,8 +118,10 @@ export function formatAudit(result, file) {
     lines.push(`  ${label.padEnd(20)} ${check.status.padEnd(8)} ${check.status === 'ran' ? `${check.findings} finding(s)` : check.reason}`);
   }
   for (const check of result.checks.filter(({ findings }) => findings > 0)) {
-    const own = result.findings.filter((item) => item.check === check.check);
-    lines.push('', `${check.check}:`);
+    // Checks that run per harness (unused) keep their findings apart by evidence.harness.
+    const own = result.findings.filter((item) => item.check === check.check
+      && (!check.harness || (item.evidence?.harness ?? check.harness) === check.harness));
+    lines.push('', `${check.check}${check.harness ? ` (${check.harness})` : ''}:`);
     for (const item of own.slice(0, MAX_TEXT_FINDINGS)) lines.push(`  ${item.severity.padEnd(4)}  ${item.id}  ${item.rule}  ${item.message}`);
     if (own.length > MAX_TEXT_FINDINGS) lines.push(`  ... ${own.length - MAX_TEXT_FINDINGS} more in --json or ${file ?? 'the saved audit'}`);
   }

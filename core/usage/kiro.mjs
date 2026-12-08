@@ -5,7 +5,8 @@ function number(value) {
   return Number.isFinite(Number(value)) ? Number(value) : 0;
 }
 
-function sessionFiles(root) {
+// IDE sessions: <root>/<workspace>/<session>/messages.jsonl; Kiro CLI sessions: <root>/cli/*.json.
+export function sessionFiles(root) {
   if (!existsSync(root)) return [];
   const files = [];
   function visit(directory, depth) {

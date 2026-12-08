@@ -3,7 +3,7 @@
 `cairn eval replay` checks recorded agent sessions against behavior scenarios. It reads local transcripts only, makes no model calls and costs no credits. `cairn eval compare` diffs two runs and is the promotion gate for agent and prompt changes (D63). `cairn eval baseline` compares two date windows (see [Baseline](#baseline)).
 
 ```
-cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--scenarios <dir>]
+cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>]
                   [--json] [--out <file>] [--no-write] [--home <dir>] [--strict]
 cairn eval compare <old.json> <new.json> [--json]
 ```
@@ -13,12 +13,37 @@ cairn eval compare <old.json> <new.json> [--json]
 | Harness | Status | Location |
 |---|---|---|
 | Copilot CLI / desktop | supported | `~/.copilot/session-state/<id>/events.jsonl` (`--sessions` or `CAIRN_COPILOT_SESSIONS` override) |
-| Kiro | unsupported | reported in `harnesses` with `detected`; no reader yet |
+| Kiro IDE | supported | `~/.kiro/sessions/<workspace>/<session>/messages.jsonl` and `session.json` (`--kiro-sessions` or `CAIRN_KIRO_SESSIONS` override). Kiro CLI sessions (`~/.kiro/sessions/cli/*.json`) are counted, not read |
 | VS Code chat | unsupported | reported in `harnesses` with `detected`; no reader yet |
 
-`core/transcripts/copilot.mjs` turns a session into `{id, harness, started, agent, turns, dispatches, skills}`. Every `user.message` starts a turn and keeps its `origin` (`user`, `autopilot`, `system`, `automation`). Tool calls made by a subagent (`parentToolCallId`) are attached to the turn that dispatched it and marked `sub: true`. A tool's `args` holds only argument names, a hash, edited file extensions, the dispatched agent, the loaded skill and a `mode` value.
+Without `--sessions`, replay reads both default roots and evaluates their sessions together; each failure names its `harness`. `--sessions <dir>` points replay at that one Copilot directory: the Kiro root is then not read (listed in `harnesses` with `read: false` and the reason) unless `--kiro-sessions` is given too.
+
+`core/transcripts/copilot.mjs` turns a session into `{id, harness, started, agent, turns, dispatches, skills}`. Every `user.message` starts a turn and keeps its `origin`: `user` (typed by the person), `autopilot`, `agent` (a brief from another agent: source `agent-<id>`, such as a subagent prompt or a cross-session message), `system` (only host-injected blocks such as `<system_notification>`), `automation` or `other`. Host-injected blocks (`<system_notification>`, `<current_datetime>`, `*_source_json`) are removed before matching. A forked or resumed session copies earlier events with the same ids: only the oldest session replays those turns, and the copies are counted as `duplicateTurns`. Tool calls made by a subagent (`parentToolCallId`) are attached to the turn that dispatched it and marked `sub: true`. A tool's `args` holds only argument names, a hash, edited file extensions, the dispatched agent, the loaded skill and a `mode` value.
 
 Nothing is dropped silently. The run reports malformed lines, sessions without `events.jsonl`, unreadable sessions, sessions skipped by `--since` (file time), tool calls before the first user message and unsupported harnesses, in the text output and in `--json`.
+
+### Kiro
+
+`core/transcripts/kiro.mjs` gives Kiro sessions the same shape, with `harness: "kiro"`; the session id is the session folder name (`sess_<uuid>`), as in the usage ledger. Each `user` entry starts a turn (`origin: user`); a `turn_start` without a matching user message starts an `automation` turn. Tool calls attach to their turn by `turnId`. The turn's `agent` is Kiro's agent mode (`cairn-<role>` is reported as `<role>`; built-in modes such as `vibe` stay as they are). Each turn also records `steering`: the file names Kiro included that turn (`steering_inclusion`; Kiro usually emits it on the first turn only).
+
+Kiro tool names map to the names scenarios use through one table (`KIRO_TOOLS`):
+
+| Kiro | Scenario name |
+|---|---|
+| `fs_write` | `create` |
+| `fs_append`, `str_replace`, `edit_code` | `edit` (paths from `path` or `operations[].path`) |
+| `read_file`, `read_code`, `list_directory` | `view` |
+| `grep_search` | `grep` |
+| `file_search`, `find_files` | `glob` |
+| `execute_pwsh`, `execute_bash`, `execute_shell` | `powershell`, `bash`, `shell` |
+| `get_user_input`, `web_fetch` | `ask_user`, `web_fetch` |
+| `invoke_sub_agent` | `task`, agent from `name` (`task:<agent>`) |
+| `load_resource` | `skill` for `skill::<name>`; `tool_load` for `tool::<server>::<tool>` (tool disclosure) |
+| `disclose_context` | `skill` (`name`), unless Kiro marks the disclosed context as something else |
+| `tool_load` | `tool_load` |
+| `tool_call` | `<server>-<tool>` from `tool_id` (so `brain_search` matches); its arguments are the MCP tool's arguments |
+
+Any other name is kept as-is and counted by name under `unmappedTools`. The Kiro report adds sessions without `messages.jsonl`, Kiro CLI sessions not read, repeated tool call ids (counted once), unreadable `session.json` files and copied turns. A subagent runs in its own Kiro session, so its tool calls are not attached to the dispatching turn (`sub` is always false for Kiro).
 
 ## Privacy
 
@@ -77,7 +102,7 @@ The shipped scenarios: 01 analysis does not implement, 02 docs-only stays bounde
 
 ## Results
 
-Per scenario: sessions matched, units matched, pass, fail, pass rate and status: `pass`, `fail` (with session id, turn index, assertion and short evidence), `no-evidence` (nothing matched), `manual` or `invalid`. The summary gives the pass rate over all evaluated units. Exit code 0, unless `--strict` is set and any scenario fails.
+Per scenario: sessions matched, units matched, pass, fail, pass rate and status: `pass`, `fail` (with harness, session id, turn index, assertion and short evidence), `no-evidence` (nothing matched), `manual` or `invalid`. The summary gives the pass rate over all evaluated units. Exit code 0, unless `--strict` is set and any scenario fails.
 
 Matching is heuristic: a regex on the user message picks the turns, so read failures as leads to review, not verdicts.
 
@@ -87,12 +112,12 @@ Matching is heuristic: a regex on the user message picks the turns, so read fail
 
 ## Baseline
 
-`cairn eval baseline` is the before/after report for the P2 gate: it compares two date windows from the usage ledger and the Copilot transcripts. It makes no model calls.
+`cairn eval baseline` is the before/after report for the P2 gate: it compares two date windows from the usage ledger and the Copilot and Kiro transcripts. It makes no model calls.
 
 ```
 cairn eval baseline --before <from>..<to> --after <from>..<to> [--min-sessions N] [--json] [--out <file>] [--strict]
 cairn eval baseline --split <date> ...       # before = the 30 days before <date>, after = <date> through today
-                    [--sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--home <dir>]
+                    [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--home <dir>]
 ```
 
 Dates are `YYYY-MM-DD`, both ends included, in whole UTC days. The windows must not overlap. A session belongs to the window its start falls in: the transcript start time, or the first ledger row when there is no transcript. Ledger rows are matched to sessions by `tool` and `session_id`, so all rows of a session count in its window. The ledger is `~/.cairn/usage/ledger.jsonl` (`CAIRN_USAGE_LEDGER` or `--ledger` override); run `cairn usage collect` first.
@@ -118,6 +143,6 @@ Gates:
 
 Cost is alert-only (D53): the command exits 0, unless `--strict` is set and G2 is `not met`.
 
-Nothing is dropped silently. The report lists, in the text and in `--json`: transcripts without ledger rows, Copilot ledger sessions without a transcript, ledger sessions from a harness without a transcript reader (Kiro: credits counted, no dispatch or replay data), sessions outside both windows, sessions without a start time, transcripts last written before the before window, missing or unreadable transcripts, malformed lines, invalid ledger rows and the unsupported harnesses (Kiro, VS Code). Text output shows the first five ids of each list; `--json` has all of them. Output holds session ids, agent and scenario names and counts only, never message text or argument values. `--out` writes the JSON report to a file; nothing is written otherwise.
+Nothing is dropped silently. The report lists, in the text and in `--json`: transcripts without ledger rows, ledger sessions without a transcript (Copilot or Kiro), ledger sessions from a harness without a transcript reader or whose transcripts were not read in this run (for example Kiro with `--sessions` alone: credits counted, no dispatch or replay data), sessions outside both windows, sessions without a start time, transcripts last written before the before window, missing or unreadable transcripts, malformed lines, Kiro CLI sessions and unmapped Kiro tool names (`skipped.kiroTranscripts`), invalid ledger rows, the unsupported harnesses (VS Code) and supported harnesses not read. Text output shows the first five ids of each list; `--json` has all of them. Output holds session ids, agent and scenario names and counts only, never message text or argument values. `--out` writes the JSON report to a file; nothing is written otherwise.
 
-Limits: a transcript copied into a resumed or forked session is counted in each session that holds it, and sessions with few ledger rows (before `cairn usage collect` ran) make G1 depend on a small subset; check the `with ledger` count.
+Limits: sessions with few ledger rows (before `cairn usage collect` ran) make G1 depend on a small subset; check the `with ledger` count.

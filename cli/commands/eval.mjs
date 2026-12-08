@@ -43,11 +43,22 @@ function formatReplay(result, file) {
   const lines = [
     `Replay: ${sessions.read} session(s) read from ${sessions.root}${result.since ? ` since ${result.since}` : ''}; `
       + `${sessions.skippedBeforeSince} older skipped, ${sessions.missingEvents} without events.jsonl, `
-      + `${sessions.unreadable.length} unreadable, ${sessions.malformedLines} malformed line(s), ${sessions.unattributedTools} tool call(s) before any user message.`,
-    `Harnesses: ${result.harnesses.map((item) => `${item.harness} ${item.status}${item.detected ? '' : ' (not found)'}`).join('; ')}`,
+      + `${sessions.unreadable.length} unreadable, ${sessions.malformedLines} malformed line(s), ${sessions.unattributedTools} tool call(s) before any user message, `
+      + `${sessions.duplicateTurns ?? 0} turn(s) copied by forked or resumed sessions (replayed once).`,
+    `Harnesses: ${result.harnesses.map((item) => `${item.harness} ${item.status}${item.detected ? '' : ' (not found)'}${item.read === false ? ` (not read: ${item.reason})` : ''}`).join('; ')}`,
+  ];
+  if (result.kiroSessions) {
+    const kiro = result.kiroSessions;
+    const unmapped = Object.entries(kiro.unmappedTools ?? {}).map(([name, count]) => `${name} ${count}`);
+    lines.push(`Kiro: ${kiro.read} session(s) read from ${kiro.root}; ${kiro.skippedBeforeSince} older skipped, ${kiro.missingEvents} without messages.jsonl, `
+      + `${kiro.unreadable.length} unreadable, ${kiro.malformedLines} malformed line(s), ${kiro.unattributedTools} tool call(s) before any user message, `
+      + `${kiro.duplicateTurns ?? 0} copied turn(s), ${kiro.cliSessionsSkipped ?? 0} Kiro CLI session(s) not read, `
+      + `${unmapped.length} unmapped tool name(s)${unmapped.length ? `: ${unmapped.join(', ')}` : ''}.`);
+  }
+  lines.push(
     '',
     `${'scenario'.padEnd(32)}${'sessions'.padStart(9)}${'matched'.padStart(9)}${'pass'.padStart(6)}${'fail'.padStart(6)}${'rate'.padStart(8)}  status`,
-  ];
+  );
   for (const item of result.scenarios) {
     lines.push(`${item.id.padEnd(32)}${String(item.matchedSessions ?? '-').padStart(9)}${String(item.matched ?? '-').padStart(9)}`
       + `${String(item.pass ?? '-').padStart(6)}${String(item.fail ?? '-').padStart(6)}${percent(item.passRate).padStart(8)}  ${item.status}`);
@@ -59,7 +70,7 @@ function formatReplay(result, file) {
     if (item.status === 'manual') lines.push(`  manual   ${item.id}: ${item.reason}`);
     if (item.status === 'invalid') lines.push(`  invalid  ${item.id}: ${item.errors.join('; ')}`);
     for (const failure of (item.failures ?? []).slice(0, 3)) {
-      lines.push(`  fail     ${item.id}: ${failure.session} turn ${failure.userIndex} ${failure.assert}: ${failure.detail}${failure.tools.length ? ` [${failure.tools.join(', ')}]` : ''}`);
+      lines.push(`  fail     ${item.id}: ${failure.harness ? `${failure.harness} ` : ''}${failure.session} turn ${failure.userIndex} ${failure.assert}: ${failure.detail}${failure.tools.length ? ` [${failure.tools.join(', ')}]` : ''}`);
     }
     if ((item.failures?.length ?? 0) > 3) lines.push(`  fail     ${item.id}: ${item.failures.length - 3} more failure(s) in the results file`);
   }
@@ -68,10 +79,11 @@ function formatReplay(result, file) {
 }
 
 function replay(args) {
-  const options = parse(args, ['--scenario', '--since', '--sessions', '--scenarios', '--out', '--home'], ['--json', '--strict', '--no-write']);
+  const options = parse(args, ['--scenario', '--since', '--sessions', '--kiro-sessions', '--scenarios', '--out', '--home'], ['--json', '--strict', '--no-write']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
   const result = runReplay({
     sessionsDir: options.sessions ? resolve(options.sessions) : undefined,
+    kiroSessionsDir: options['kiro-sessions'] ? resolve(options['kiro-sessions']) : undefined,
     scenariosDir: options.scenarios ? resolve(options.scenarios) : SCENARIOS,
     only: options.scenario,
     since: parseSince(options.since),
@@ -118,7 +130,7 @@ async function measureCurrentWords(home, adapters) {
 
 // `adapters`, `roots` and `now` are test seams.
 async function baseline(args, { adapters = BUDGET_ADAPTERS, roots = defaultRoots(), now = new Date() } = {}) {
-  const options = parse(args, ['--before', '--after', '--split', '--min-sessions', '--sessions', '--scenarios', '--ledger', '--out', '--home'], ['--json', '--strict']);
+  const options = parse(args, ['--before', '--after', '--split', '--min-sessions', '--sessions', '--kiro-sessions', '--scenarios', '--ledger', '--out', '--home'], ['--json', '--strict']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
   let windows;
   if (options.split !== undefined) {
@@ -136,6 +148,7 @@ async function baseline(args, { adapters = BUDGET_ADAPTERS, roots = defaultRoots
   const result = runBaseline({
     ...windows,
     sessionsDir: options.sessions ? resolve(options.sessions) : undefined,
+    kiroSessionsDir: options['kiro-sessions'] ? resolve(options['kiro-sessions']) : undefined,
     scenariosDir: options.scenarios ? resolve(options.scenarios) : SCENARIOS,
     ledgerPath: options.ledger ? resolve(options.ledger) : defaultLedgerPath(home),
     roots,

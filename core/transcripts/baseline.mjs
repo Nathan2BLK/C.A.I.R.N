@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readLedgerReport } from '../usage/ledger.mjs';
-import { readCopilotSessions } from './copilot.mjs';
-import { SCHEMA, compareResults, evaluateScenario, harnessReport, loadScenarios, matchesToken, summarize } from './replay.mjs';
+import { SCHEMA, compareResults, evaluateScenario, loadScenarios, matchesToken, readTranscripts, summarize } from './replay.mjs';
 
 export const BASELINE_SCHEMA = 'cairn.eval-baseline/1';
 export const G1_TARGET = -0.3;
@@ -64,6 +63,7 @@ export function countRepairLoops(session) {
   let crossTurn = 0;
   let reviewedTurn = null;
   for (const turn of session.turns) {
+    if (turn.duplicate) continue;
     for (const tool of turn.tools) {
       if (tool.name !== 'task') continue;
       if (isAgent(tool.args.agent, 'qa')) reviewedTurn = turn.userIndex;
@@ -110,6 +110,7 @@ function metrics(entries, scenarios) {
   let dispatches = 0;
   for (const session of transcripts) {
     for (const dispatch of session.dispatches) {
+      if (session.turns[dispatch.userIndex]?.duplicate) continue;
       dispatches += 1;
       const agent = dispatch.agent || '(unknown)';
       byAgent[agent] = (byAgent[agent] ?? 0) + 1;
@@ -201,12 +202,14 @@ function gateG2(before, after, minSessions) {
  * by start time (transcript start, else the first ledger row). Output holds session ids,
  * agent and scenario names and counts only; message text never leaves the transcript reader.
  */
-export function runBaseline({ before, after, sessionsDir, scenariosDir, ledgerPath, roots, minSessions = MIN_SESSIONS, budget = null, now = new Date() }) {
+export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, scenariosDir, ledgerPath, roots, minSessions = MIN_SESSIONS, budget = null, now = new Date() }) {
   if (before.end > after.start) throw new Error(`The before window (${before.from}..${before.to}) must end before the after window starts (${after.from})`);
   const scenarios = loadScenarios(scenariosDir);
-  const copilotRoot = sessionsDir ?? roots.copilot;
   // A transcript last written before the before window cannot have started in a window.
-  const { sessions, report } = readCopilotSessions({ root: copilotRoot, since: before.start });
+  const transcripts = readTranscripts({ sessionsDir, kiroSessionsDir, since: before.start, roots });
+  const { sessions } = transcripts;
+  // Harnesses whose transcripts were read in this run.
+  const read = new Set(['copilot', ...(transcripts.kiro ? ['kiro'] : [])]);
   const ledger = readLedgerReport(ledgerPath);
 
   const entries = new Map();
@@ -216,7 +219,7 @@ export function runBaseline({ before, after, sessionsDir, scenariosDir, ledgerPa
     return entries.get(key);
   };
   for (const session of sessions) {
-    const item = entry('copilot', session.id);
+    const item = entry(session.harness, session.id);
     item.transcript = session;
     const start = session.started ? new Date(session.started) : null;
     if (start && Number.isFinite(start.getTime())) item.start = start;
@@ -240,8 +243,9 @@ export function runBaseline({ before, after, sessionsDir, scenariosDir, ledgerPa
 
   const gaps = (list) => ({
     transcriptWithoutLedger: list.filter((item) => item.transcript && item.rows.length === 0).map((item) => item.key),
-    ledgerWithoutTranscript: list.filter((item) => !item.transcript && item.tool === 'copilot').map((item) => item.key),
-    ledgerNoTranscriptReader: list.filter((item) => !item.transcript && item.tool !== 'copilot').map((item) => item.key),
+    ledgerWithoutTranscript: list.filter((item) => !item.transcript && read.has(item.tool)).map((item) => item.key),
+    // No transcript reader for the harness, or its transcripts were not read in this run.
+    ledgerNoTranscriptReader: list.filter((item) => !item.transcript && !read.has(item.tool)).map((item) => item.key),
   });
   const result = {
     before: { window: describe(before), ...metrics(windows.before, scenarios), gaps: gaps(windows.before) },
@@ -261,20 +265,26 @@ export function runBaseline({ before, after, sessionsDir, scenariosDir, ledgerPa
     },
     currentWords: budget,
     skipped: {
-      transcripts: {
-        root: report.root,
-        exists: report.exists,
-        skippedBeforeWindow: report.skippedBeforeSince,
-        missingEvents: report.missingEvents,
-        unreadable: report.unreadable,
-        malformedLines: report.malformedLines,
-        unattributedTools: report.unattributedTools,
-      },
+      transcripts: transcriptGaps(transcripts.copilot),
+      kiroTranscripts: transcripts.kiro ? { ...transcriptGaps(transcripts.kiro), cliSessionsSkipped: transcripts.kiro.cliSessionsSkipped, unmappedTools: transcripts.kiro.unmappedTools } : null,
       ledger: { path: ledgerPath, exists: existsSync(ledgerPath), rows: ledger.rows.length, invalidRows: ledger.invalid },
       excludedByWindow: { count: excluded.length, sessions: excluded },
       noStartTime: noStart,
-      harnesses: harnessReport({ ...roots, copilot: copilotRoot }),
+      harnesses: transcripts.harnesses,
     },
+  };
+}
+
+function transcriptGaps(report) {
+  return {
+    root: report.root,
+    exists: report.exists,
+    skippedBeforeWindow: report.skippedBeforeSince,
+    missingEvents: report.missingEvents,
+    unreadable: report.unreadable,
+    malformedLines: report.malformedLines,
+    unattributedTools: report.unattributedTools,
+    duplicateTurns: report.duplicateTurns ?? 0,
   };
 }
 
@@ -341,20 +351,26 @@ export function formatBaseline(result, file) {
   }
 
   const { skipped } = result;
+  const transcriptLine = (label, item, file) => `  ${label}: ${item.skippedBeforeWindow} last written before the before window, ${item.missingEvents} without ${file}, `
+    + `${item.unreadable.length} unreadable, ${item.malformedLines} malformed line(s), ${item.unattributedTools} tool call(s) before any user message, ${item.duplicateTurns} turn(s) copied by forked sessions${item.exists ? '' : ` (root not found: ${item.root})`}`;
   lines.push('', 'Skipped and excluded:');
-  lines.push(`  transcripts: ${skipped.transcripts.skippedBeforeWindow} last written before the before window, ${skipped.transcripts.missingEvents} without events.jsonl, `
-    + `${skipped.transcripts.unreadable.length} unreadable, ${skipped.transcripts.malformedLines} malformed line(s), ${skipped.transcripts.unattributedTools} tool call(s) before any user message${skipped.transcripts.exists ? '' : ` (root not found: ${skipped.transcripts.root})`}`);
+  lines.push(transcriptLine('transcripts', skipped.transcripts, 'events.jsonl'));
+  if (skipped.kiroTranscripts) {
+    const unmapped = Object.entries(skipped.kiroTranscripts.unmappedTools).map(([name, count]) => `${name} ${count}`);
+    lines.push(`${transcriptLine('kiro transcripts', skipped.kiroTranscripts, 'messages.jsonl')}, ${skipped.kiroTranscripts.cliSessionsSkipped} Kiro CLI session(s) not read, `
+      + `${unmapped.length} unmapped tool name(s)${unmapped.length ? `: ${unmapped.join(', ')}` : ''}`);
+  }
   lines.push(`  ledger: ${skipped.ledger.exists ? `${skipped.ledger.rows} row(s), ${skipped.ledger.invalidRows} invalid` : `not found at ${skipped.ledger.path}`}`);
   lines.push(`  sessions outside both windows: ${skipped.excludedByWindow.count}`);
   if (skipped.noStartTime.length > 0) lines.push(`  sessions without a start time: ${skipped.noStartTime.length}${listed(skipped.noStartTime)}`);
   for (const name of ['before', 'after']) {
     const gap = result[name].gaps;
     lines.push(`  ${name}: ${gap.transcriptWithoutLedger.length} transcript(s) without ledger rows${listed(gap.transcriptWithoutLedger)}`);
-    lines.push(`  ${name}: ${gap.ledgerWithoutTranscript.length} Copilot ledger session(s) without transcript${listed(gap.ledgerWithoutTranscript)}`);
-    lines.push(`  ${name}: ${gap.ledgerNoTranscriptReader.length} ledger session(s) from a harness without transcript reader (credits counted, no dispatch or replay data)${listed(gap.ledgerNoTranscriptReader)}`);
+    lines.push(`  ${name}: ${gap.ledgerWithoutTranscript.length} ledger session(s) without transcript${listed(gap.ledgerWithoutTranscript)}`);
+    lines.push(`  ${name}: ${gap.ledgerNoTranscriptReader.length} ledger session(s) from a harness without transcript reader or not read (credits counted, no dispatch or replay data)${listed(gap.ledgerNoTranscriptReader)}`);
   }
-  for (const harness of skipped.harnesses.filter((item) => item.status !== 'supported')) {
-    lines.push(`  ${harness.harness}: ${harness.status}${harness.detected ? ' (detected)' : ' (not found)'}: ${harness.reason}`);
+  for (const harness of skipped.harnesses.filter((item) => item.status !== 'supported' || item.read === false)) {
+    lines.push(`  ${harness.harness}: ${harness.status}${harness.read === false ? ', not read' : ''}${harness.detected ? ' (detected)' : ' (not found)'}: ${harness.reason}`);
   }
   if (file) lines.push('', `Report: ${file}`);
   return lines.join('\n');

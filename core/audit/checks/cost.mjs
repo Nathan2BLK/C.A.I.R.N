@@ -21,7 +21,9 @@ export function auditCost({ ledgerPath, since, days, transcripts, top = TOP_SESS
     group.outputTokens += Number(row.output_tokens) || 0;
     groups.set(key, group);
   }
-  const byId = new Map((transcripts?.sessions ?? []).map((session) => [session.id, session]));
+  // Transcript sessions keyed by harness and id; `read` lists the harnesses whose transcripts were read.
+  const byId = new Map((transcripts?.sessions ?? []).map((session) => [`${session.harness ?? 'copilot'}:${session.id}`, session]));
+  const read = new Set(transcripts?.read ?? ['copilot']);
   const totals = {};
   for (const group of groups.values()) totals[group.unit] = (totals[group.unit] ?? 0) + group.cost;
   const findings = [];
@@ -30,11 +32,11 @@ export function auditCost({ ledgerPath, since, days, transcripts, top = TOP_SESS
       .sort((left, right) => right.cost - left.cost || left.session.localeCompare(right.session))
       .slice(0, top);
     ranked.forEach((group, index) => {
-      const session = group.tool === 'copilot' ? byId.get(group.session) : undefined;
+      const session = byId.get(`${group.tool}:${group.session}`);
       const share = totals[unit] > 0 ? Math.round((group.cost / totals[unit]) * 100) : 0;
       const transcript = session
         ? { dispatches: session.dispatches.length, skillLoads: session.skills.length, turns: session.turns.length }
-        : { dispatches: null, transcriptNote: group.tool === 'copilot' ? 'no Copilot transcript for this session in the window' : `no ${group.tool} transcript reader` };
+        : { dispatches: null, transcriptNote: read.has(group.tool) ? `no ${group.tool} transcript for this session in the window` : `no ${group.tool} transcript reader` };
       findings.push(finding('cost', 'cost-hot-spot', 'info', `${group.tool}:${group.session}:${unit}`,
         `${group.tool} session ${group.session}: #${index + 1} by ${unit}, ${group.cost} (${share}% of ${days}-day total), ${transcript.dispatches ?? '?'} dispatch(es).`,
         { rank: index + 1, tool: group.tool, session: group.session, unit, cost: group.cost, share, rows: group.rows,

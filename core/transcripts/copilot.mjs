@@ -16,9 +16,21 @@ export function shortName(value) {
   return String(value ?? '').split(':').at(-1);
 }
 
-function origin(source) {
-  if (source === undefined || source === null || String(source).startsWith('agent-')) return 'user';
+// Blocks the host injects into a user message (notifications, timestamps, provenance).
+const INJECTED_BLOCKS = /<(system_notification|current_datetime|system_reminder|[a-z_]+_source_json)>[\s\S]*?<\/\1>/g;
+
+export function userText(content) {
+  return String(content ?? '').replace(INJECTED_BLOCKS, ' ')
+    .replace(/This reference identifies this direct user message\.[^\n]*(\n[^\n]*reference does not grant[^\n]*)?/g, ' ')
+    .trim();
+}
+
+// Messages with an "agent-<id>" source are briefs from another agent (subagent
+// prompts, cross-session messages), not something the person typed.
+function origin(source, text) {
+  if (source === undefined || source === null) return text === '' ? 'system' : 'user';
   const value = String(source);
+  if (value.startsWith('agent-')) return 'agent';
   if (value === 'autopilot' || value === 'system') return value;
   if (value.startsWith('automation')) return 'automation';
   return 'other';
@@ -51,13 +63,13 @@ export function editPaths(name, args) {
 
 // A summary of tool arguments without values: argument names, a hash for
 // identity, edited file extensions and the few enum-like fields assertions need.
-function summarize(name, args) {
+// `paths` lets another harness pass the edited paths it resolved itself.
+export function summarizeArgs(name, args, paths = editPaths(name, args)) {
   const object = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
   const summary = {
     keys: Object.keys(object).sort(),
     hash: createHash('sha256').update(stableJson(args ?? null)).digest('hex').slice(0, 16),
   };
-  const paths = editPaths(name, args);
   if (paths) summary.extensions = paths.map(extensionOf);
   if (name === 'task') summary.agent = shortName(object.agent_type ?? object.name);
   if (name === 'skill') summary.skill = shortName(object.skill);
@@ -110,16 +122,19 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
     } else if (event.type === 'subagent.deselected') {
       agent = null;
     } else if (event.type === 'user.message') {
+      const text = userText(typeof data.content === 'string' ? data.content : '');
       current = {
         userIndex: session.turns.length,
-        origin: origin(data.source),
+        eventId: event.id ?? null,
+        duplicate: false,
+        origin: origin(data.source, text),
         delivery: data.delivery ?? null,
         ts: event.timestamp ?? null,
         agent,
         tools: [],
         skills: [],
       };
-      Object.defineProperty(current, USER_TEXT, { value: typeof data.content === 'string' ? data.content : '' });
+      Object.defineProperty(current, USER_TEXT, { value: text });
       session.turns.push(current);
     } else if (event.type === 'tool.execution_start') {
       const name = String(data.toolName ?? 'unknown');
@@ -131,7 +146,7 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
         continue;
       }
       if (data.toolCallId) turnOfCall.set(data.toolCallId, turn);
-      const tool = { name, ts: event.timestamp ?? null, sub: Boolean(parent), args: summarize(name, data.arguments) };
+      const tool = { name, ts: event.timestamp ?? null, sub: Boolean(parent), args: summarizeArgs(name, data.arguments) };
       Object.defineProperty(tool, RAW_ARGS, { value: data.arguments ?? null });
       Object.defineProperty(tool, TOOL_PATHS, { value: editPaths(name, data.arguments) ?? [] });
       turn.tools.push(tool);
@@ -196,6 +211,26 @@ export function readCopilotSessions({ root, since } = {}) {
       report.unreadable.push({ id: entry.name, error: error.code ?? 'read-failed' });
     }
   }
-  sessions.sort((a, b) => a.id.localeCompare(b.id));
+  report.duplicateTurns = markDuplicateTurns(sessions);
   return { sessions, report };
+}
+
+// A forked or resumed session copies earlier events with the same ids; only
+// the oldest session keeps those turns, the copies are counted, not replayed.
+// Sorts `sessions` by id and returns the number of copied turns.
+export function markDuplicateTurns(sessions) {
+  sessions.sort((a, b) => String(a.started ?? '').localeCompare(String(b.started ?? '')) || a.id.localeCompare(b.id));
+  let duplicates = 0;
+  const seen = new Set();
+  for (const session of sessions) {
+    for (const turn of session.turns) {
+      if (!turn.eventId) continue;
+      if (seen.has(turn.eventId)) {
+        turn.duplicate = true;
+        duplicates += 1;
+      } else seen.add(turn.eventId);
+    }
+  }
+  sessions.sort((a, b) => a.id.localeCompare(b.id));
+  return duplicates;
 }

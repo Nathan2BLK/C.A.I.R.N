@@ -271,7 +271,19 @@ export function migrateBrain(vault, { apply = false, writer = writeFileAtomic } 
   if (gitStatus(root)) throw new Error('Refusing to apply migration: git worktree is dirty');
 
   const manifestFile = safeTarget(root, MANIFEST);
-  if (existsSync(manifestFile)) throw new Error(`Refusing to replace existing rollback manifest ${MANIFEST}`);
+  // A later migration (notes added in v1 format after the first run) keeps the
+  // previous rollback manifest under a dated name; an interrupted one blocks.
+  let archived = null;
+  if (existsSync(manifestFile)) {
+    const previous = JSON.parse(decoder.decode(readFileSync(manifestFile)).replace(/^\uFEFF/, ''));
+    if (previous.status !== 'complete') {
+      throw new Error(`Refusing to replace incomplete rollback manifest ${MANIFEST}; run brain migrate --rollback first`);
+    }
+    const stamp = String(previous.created_at ?? 'unknown').replace(/[^0-9A-Za-z]/g, '');
+    archived = join('_brain', `migration-2-${stamp}.json`);
+    if (existsSync(safeTarget(root, archived))) throw new Error(`Refusing to replace archived rollback manifest ${archived}`);
+    renameSync(manifestFile, safeTarget(root, archived));
+  }
   const files = [
     ...plan.noteChanges.map(({ path, before, after }) => ({ path, before, after })),
     ...(plan.config.changed ? [plan.config] : []),
@@ -299,12 +311,14 @@ export function migrateBrain(vault, { apply = false, writer = writeFileAtomic } 
     try {
       restoreFiles(root, written, writer);
       rmSync(manifestFile, { force: true });
+      if (archived) renameSync(safeTarget(root, archived), manifestFile);
     } catch (rollbackError) {
       throw new Error(`Migration failed (${error.message}); recovery failed: ${rollbackError.message}`);
     }
     throw new Error(`Migration failed and was rolled back: ${error.message}`);
   }
   printPlan(plan, 'apply');
+  if (archived) process.stdout.write(`Previous rollback manifest archived as ${archived.replaceAll('\\', '/')}; rollback now undoes this run only.\n`);
   return 0;
 }
 

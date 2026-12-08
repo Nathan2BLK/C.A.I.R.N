@@ -81,6 +81,33 @@ test('migration dry-run writes nothing and is the default', () => {
   }
 });
 
+test('a second migration archives the completed rollback manifest and migrates only new v1 notes', () => {
+  const vault = prepareVault();
+  const commit = (message) => {
+    git(vault, 'add', '-A');
+    git(vault, '-c', 'user.name=Cairn Test', '-c', 'user.email=cairn@example.test', 'commit', '-qm', message);
+  };
+  try {
+    assert.equal(cairn(vault, 'migrate', '--to', '2', '--apply').status, 0);
+    commit('first migration');
+    const first = readFileSync(join(vault, '_brain', 'migration-2.json'), 'utf8');
+    writeFileSync(join(vault, 'Knowledge', 'Late.md'), '---\ntype: concept\nsummary: A concept added later in the v1 format, before the second run.\n---\n\n# Late\n');
+    commit('late v1 note');
+
+    const second = cairn(vault, 'migrate', '--to', '2', '--apply');
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(second.stdout, /Previous rollback manifest archived as _brain\/migration-2-\d+T?\d*Z?\.json/);
+    const archived = readdirSync(join(vault, '_brain')).filter((name) => /^migration-2-.+\.json$/.test(name));
+    assert.equal(archived.length, 1);
+    assert.equal(readFileSync(join(vault, '_brain', archived[0]), 'utf8'), first);
+    const current = JSON.parse(readFileSync(join(vault, '_brain', 'migration-2.json'), 'utf8'));
+    assert.deepEqual(current.files.map(({ path }) => path), ['Knowledge/Late.md']);
+    assert.match(readFileSync(join(vault, 'Knowledge', 'Late.md'), 'utf8'), /classification: /);
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
 test('migration applies, lints, is idempotent, and rolls back byte-identically', () => {
   const vault = prepareVault();
   const note = join(vault, 'Knowledge', 'Legacy.md');

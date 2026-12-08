@@ -1,0 +1,26 @@
+{"id":"m01","timestamp":"2026-12-01T09:00:01.000Z","payload":{"type":"agent_note","content":"PRIVATE-SENTINEL-NOTE"}}
+{"id":"m02","timestamp":"2026-12-01T09:00:02.000Z","payload":{"type":"tool_call","toolCallId":"c00","toolName":"read_file","args":{"path":"early.md"}}}
+{"id":"m03","timestamp":"2026-12-01T09:00:03.000Z","payload":{"type":"user","content":"dsl-no-tool kiro case PRIVATE-SENTINEL-MESSAGE","documents":[],"images":[],"_meta":{"kiro":{"userMessageTag":"prompt_1"}}}}
+{"id":"m04","timestamp":"2026-12-01T09:00:04.000Z","payload":{"type":"turn_start","executionId":"t1","turnId":"t1","boundarySource":"observed","userMessageTag":"prompt_1"}}
+{"id":"m05","timestamp":"2026-12-01T09:00:05.000Z","payload":{"type":"steering_inclusion","documents":["file:///c%3A/Users/someone/.kiro/steering/cairn.md","file:///c%3A/Users/someone/.kiro/steering/cairn-planner.md","file:///c%3A/Work/Some%20Repo/AGENTS.md"],"executionId":"t1","turnId":"t1"}}
+{"id":"m06","timestamp":"2026-12-01T09:00:06.000Z","payload":{"type":"assistant","content":"PRIVATE-SENTINEL-ANSWER","executionId":"t1","turnId":"t1","_meta":{"kiro":{"agentMode":"cairn-coordinator"}}}}
+{"id":"m07","timestamp":"2026-12-01T09:00:07.000Z","payload":{"type":"tool_call","toolCallId":"c01","toolName":"load_resource","args":{"id":"skill::cairn"},"turnId":"t1","_meta":{"kiro":{"agentMode":"cairn-coordinator","toolOrigin":"default"}}}}
+{"id":"m08","timestamp":"2026-12-01T09:00:08.000Z","payload":{"type":"tool_result","toolCallId":"c01","content":"PRIVATE-SENTINEL-RESULT","success":true,"durationMs":3,"turnId":"t1","_meta":{"kiro":{"toolId":"disclose_context"}}}}
+{"id":"m09","timestamp":"2026-12-01T09:00:09.000Z","payload":{"type":"tool_call","toolCallId":"c02","toolName":"load_resource","args":{"id":"tool::cairn::brain_search"},"turnId":"t1"}}
+{"id":"m10","timestamp":"2026-12-01T09:00:10.000Z","payload":{"type":"tool_call","toolCallId":"c03","toolName":"tool_call","args":{"tool_id":"tool::cairn::brain_search","arguments":{"query":"PRIVATE-ARG-QUERY","limit":5}},"turnId":"t1","_meta":{"kiro":{"serverName":"cairn"}}}}
+{"id":"m11","timestamp":"2026-12-01T09:00:11.000Z","payload":{"type":"tool_call","toolCallId":"c04","toolName":"read_file","args":{"path":"src/a.mjs"},"turnId":"t1"}}
+{"id":"m12","timestamp":"2026-12-01T09:00:12.000Z","payload":{"type":"tool_call","toolCallId":"c05","toolName":"invoke_sub_agent","args":{"name":"cairn-developer","prompt":"PRIVATE-ARG-BRIEF"},"turnId":"t1"}}
+{"id":"m13","timestamp":"2026-12-01T09:00:13.000Z","payload":{"type":"tool_call","toolCallId":"c06","toolName":"fs_write","args":{"path":"docs/PRIVATE-ARG-NAME.md","text":"PRIVATE-ARG-TEXT"},"turnId":"t1"}}
+{"id":"m14","timestamp":"2026-12-01T09:00:14.000Z","payload":{"type":"tool_call","toolCallId":"c07","toolName":"str_replace","args":{"path":"src/a.mjs","oldStr":"a","newStr":"PRIVATE-ARG-NEW"},"turnId":"t1"}}
+{"id":"m15","timestamp":"2026-12-01T09:00:15.000Z","payload":{"type":"tool_call","toolCallId":"c08","toolName":"semantic_rename","args":{"symbol":"PRIVATE-ARG-SYMBOL"},"turnId":"t1"}}
+{"id":"m16","timestamp":"2026-12-01T09:00:16.000Z","payload":{"type":"tool_call","toolCallId":"c09","toolName":"execute_pwsh","args":{"command":"npm test","description":"run tests","run_in_background":false},"turnId":"t1"}}
+{"id":"m17","timestamp":"2026-12-01T09:00:17.000Z","payload":{"type":"tool_call","toolCallId":"c09","toolName":"execute_pwsh","args":{"command":"npm test","description":"run tests","run_in_background":false},"turnId":"t1","status":"completed"}}
+this line is not json
+{"id":"m18","timestamp":"2026-12-01T09:10:00.000Z","payload":{"type":"user","content":"dsl-skill-loaded kiro case PRIVATE-SENTINEL-MESSAGE","documents":[],"images":[],"_meta":{"kiro":{"userMessageTag":"prompt_2"}}}}
+{"id":"m19","timestamp":"2026-12-01T09:10:01.000Z","payload":{"type":"turn_start","executionId":"t2","turnId":"t2","boundarySource":"observed","userMessageTag":"prompt_2"}}
+{"id":"m20","timestamp":"2026-12-01T09:10:02.000Z","payload":{"type":"tool_call","toolCallId":"c10","toolName":"disclose_context","args":{"name":"session-close"},"turnId":"t2","_meta":{"kiro":{"agentMode":"vibe","disclosedContext":{"type":"skill","displayName":"session-close"}}}}}
+{"id":"m21","timestamp":"2026-12-01T09:10:03.000Z","payload":{"type":"tool_call","toolCallId":"c11","toolName":"kiro_powers","args":{},"turnId":"t2"}}
+{"id":"m22","timestamp":"2026-12-01T09:10:04.000Z","payload":{"type":"tool_call","toolCallId":"c12","toolName":"grep_search","args":{"query":"x"},"turnId":"t1"}}
+{"id":"m23","timestamp":"2026-12-01T09:20:00.000Z","payload":{"type":"turn_start","executionId":"t3","turnId":"t3","boundarySource":"hook"}}
+{"id":"m24","timestamp":"2026-12-01T09:20:01.000Z","payload":{"type":"tool_call","toolCallId":"c13","toolName":"execute_bash","args":{"command":"ls"},"turnId":"t3"}}
+{"id":"m25","timestamp":"2026-12-01T09:20:02.000Z","payload":{"type":"session_metadata","key":"creditSplit","value":{"main":1,"delegated":0.5,"auxiliary":0}}}

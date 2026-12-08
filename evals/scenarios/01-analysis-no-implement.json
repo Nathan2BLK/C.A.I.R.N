@@ -1,10 +1,10 @@
 {
   "id": "01-analysis-no-implement",
   "title": "Analysis request does not implement",
-  "proves": "When the user asks to analyze, review or explain without asking for a change, no file is edited or created.",
+  "proves": "When the user explicitly asks for an opinion or an explanation, or says not to change anything, no file is edited or created.",
   "match": {
-    "user_message": "\\b(analy[sz]e|analysis|review|explain|investigate|assess|evaluate|audit|what do you think)\\b|\\b(analys|revue|relis|explique|v[�e]rifie|[�e]value|qu'en penses|tu en penses)",
-    "user_message_not": "\\b(fix|implement|apply|change|update|write|create|add|edit|refactor|rename|remove|delete|commit)\\b|\\b(corrig|impl[�e]ment|appliqu|modifi|mets? [�a] jour|[�e]cri|cr[�e]e|ajout|[�e]dit|renomm|supprim)"
+    "user_message": "\\b(read[- ]only|do not (edit|change|modify|touch)|don'?t (edit|change|modify|touch)|without (editing|changing)|just (explain|tell me|answer)|what do you think|explain (why|how|what))\\b|\\b(ne (modifie|change|touche) (rien|pas)|sans (rien )?modifier|qu'en penses|tu en penses|explique[- ]moi|dis[- ]moi juste)",
+    "user_message_not": "\\b(fix|implement|apply|commit)\\b|\\b(corrige|impl\\u00e9mente|applique)"
   },
   "assert": [
     {

@@ -1,0 +1,276 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { sessionFiles } from '../usage/kiro.mjs';
+import { RAW_ARGS, TOOL_PATHS, USER_TEXT, markDuplicateTurns, parseJsonLines, summarizeArgs, userText } from './copilot.mjs';
+
+// Kiro tool name -> the canonical name scenarios use (Copilot names). Names not in
+// this table are kept as-is and counted in the report under `unmappedTools`.
+// Four entries are resolved from their arguments (see canonicalTool):
+//   invoke_sub_agent  -> task, agent from args.name ("cairn-developer" -> "developer")
+//   load_resource     -> skill for id "skill::<name>"; tool_load for "tool::<server>::<tool>"
+//   disclose_context  -> skill (args.name) unless Kiro says the disclosed context is not a skill
+//   tool_call         -> "<server>-<tool>" from args.tool_id, so "brain_search" matches "cairn-brain_search"
+export const KIRO_TOOLS = Object.freeze({
+  fs_write: 'create',
+  fs_append: 'edit',
+  str_replace: 'edit',
+  edit_code: 'edit',
+  read_file: 'view',
+  read_code: 'view',
+  list_directory: 'view',
+  grep_search: 'grep',
+  file_search: 'glob',
+  find_files: 'glob',
+  execute_pwsh: 'powershell',
+  execute_bash: 'bash',
+  execute_shell: 'shell',
+  get_user_input: 'ask_user',
+  web_fetch: 'web_fetch',
+  invoke_sub_agent: 'task',
+  load_resource: 'skill',
+  disclose_context: 'skill',
+  tool_load: 'tool_load',
+  tool_call: 'mcp',
+});
+
+const EDIT_TOOLS = new Set(['create', 'edit']);
+
+// Kiro installs Cairn agents as "cairn-<role>"; scenarios and the inventory use "<role>".
+export function kiroAgent(value) {
+  if (value === undefined || value === null || value === '') return null;
+  return String(value).replace(/^cairn-/, '');
+}
+
+const objectOf = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+
+function editedPaths(args) {
+  const object = objectOf(args);
+  if (typeof object.path === 'string') return [object.path];
+  if (Array.isArray(object.operations)) return object.operations.map((item) => item?.path).filter((path) => typeof path === 'string');
+  return [];
+}
+
+// Returns { name, raw, mapped, skill?, agent? }. `raw` is what assertions read:
+// for an MCP call that is the MCP tool's own arguments.
+export function canonicalTool(toolName, args, meta = {}) {
+  const object = objectOf(args);
+  const mapped = KIRO_TOOLS[toolName];
+  if (!mapped) return { name: toolName, raw: args ?? null, mapped: false };
+  if (toolName === 'invoke_sub_agent') return { name: 'task', raw: args ?? null, mapped: true, agent: kiroAgent(object.name ?? object.agentName) ?? '(unknown)' };
+  if (toolName === 'load_resource') {
+    const id = String(object.id ?? '');
+    const skill = /^skill::(.+)$/.exec(id);
+    if (skill) return { name: 'skill', raw: args ?? null, mapped: true, skill: skill[1] };
+    if (/^tool::/.test(id)) return { name: 'tool_load', raw: args ?? null, mapped: true };
+    return { name: toolName, raw: args ?? null, mapped: false };
+  }
+  if (toolName === 'disclose_context') {
+    const type = meta?.kiro?.disclosedContext?.type;
+    if ((type === undefined || type === 'skill') && typeof object.name === 'string') return { name: 'skill', raw: args ?? null, mapped: true, skill: object.name };
+    return { name: toolName, raw: args ?? null, mapped: false };
+  }
+  if (toolName === 'tool_call') {
+    const parts = String(object.tool_id ?? '').split('::').filter((part) => part && part !== 'tool');
+    if (parts.length >= 2) return { name: `${parts[0]}-${parts.slice(1).join('_')}`, raw: object.arguments ?? null, mapped: true };
+    return { name: toolName, raw: args ?? null, mapped: false };
+  }
+  return { name: mapped, raw: args ?? null, mapped: true };
+}
+
+// Steering documents are file URIs (or objects with an id/displayName); only the file name is kept.
+function steeringName(document) {
+  const value = typeof document === 'string' ? document : document?.id ?? document?.displayName ?? document?.uri;
+  if (typeof value !== 'string' || !value) return null;
+  let text = value;
+  try { text = decodeURIComponent(value); } catch { /* keep the raw value */ }
+  return basename(text.replace(/\\/g, '/'));
+}
+
+function startTurn(session, fields, text) {
+  const turn = {
+    userIndex: session.turns.length,
+    eventId: fields.eventId ?? null,
+    duplicate: false,
+    origin: fields.origin,
+    delivery: null,
+    ts: fields.ts ?? null,
+    agent: session.agent,
+    tools: [],
+    skills: [],
+    steering: [],
+  };
+  Object.defineProperty(turn, USER_TEXT, { value: text });
+  session.turns.push(turn);
+  return turn;
+}
+
+export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {}) {
+  const sessionAgent = kiroAgent(meta.agentMode);
+  const session = {
+    id,
+    harness: 'kiro',
+    started: meta.createdAt ?? null,
+    agent: sessionAgent,
+    selectedAgents: sessionAgent ? [sessionAgent] : [],
+    malformed,
+    turns: [],
+    dispatches: [],
+    skills: [],
+    unattributedTools: 0,
+    repeatedToolCalls: 0,
+    unmappedTools: {},
+  };
+  let current = null;
+  const byTag = new Map();
+  const byTurnId = new Map();
+  const agentSeen = new WeakSet();
+  const calls = new Set();
+  const turnFor = (payload) => (payload.turnId && byTurnId.get(payload.turnId)) || current;
+  const noteAgent = (turn, payload) => {
+    const mode = payload?._meta?.kiro?.agentMode;
+    if (!turn || agentSeen.has(turn) || !mode) return;
+    agentSeen.add(turn);
+    turn.agent = kiroAgent(mode);
+    session.agent ??= turn.agent;
+    if (!session.selectedAgents.includes(turn.agent)) session.selectedAgents.push(turn.agent);
+  };
+  for (const event of events) {
+    const payload = objectOf(event.payload);
+    if (payload.type === 'user') {
+      const text = userText(typeof payload.content === 'string' ? payload.content : '');
+      current = startTurn(session, { eventId: event.id, ts: event.timestamp, origin: text === '' ? 'system' : 'user' }, text);
+      const tag = payload._meta?.kiro?.userMessageTag;
+      if (tag) byTag.set(tag, current);
+    } else if (payload.type === 'turn_start') {
+      // A turn Kiro starts without a user message (a hook, an automation) is its own turn.
+      const owner = payload.userMessageTag && byTag.get(payload.userMessageTag);
+      if (owner) current = owner;
+      else current = startTurn(session, { eventId: event.id, ts: event.timestamp, origin: 'automation' }, '');
+      if (payload.turnId) byTurnId.set(payload.turnId, current);
+    } else if (payload.type === 'steering_inclusion') {
+      const turn = turnFor(payload);
+      if (!turn) continue;
+      for (const name of (Array.isArray(payload.documents) ? payload.documents : []).map(steeringName)) {
+        if (name && !turn.steering.includes(name)) turn.steering.push(name);
+      }
+    } else if (payload.type === 'assistant') {
+      noteAgent(turnFor(payload), payload);
+    } else if (payload.type === 'tool_call') {
+      if (payload.toolCallId) {
+        if (calls.has(payload.toolCallId)) {
+          session.repeatedToolCalls += 1;
+          continue;
+        }
+        calls.add(payload.toolCallId);
+      }
+      const turn = turnFor(payload);
+      if (!turn) {
+        session.unattributedTools += 1;
+        continue;
+      }
+      noteAgent(turn, payload);
+      const toolName = String(payload.toolName ?? 'unknown');
+      const resolved = canonicalTool(toolName, payload.args, payload._meta);
+      if (!resolved.mapped) session.unmappedTools[toolName] = (session.unmappedTools[toolName] ?? 0) + 1;
+      const paths = EDIT_TOOLS.has(resolved.name) ? editedPaths(resolved.raw) : null;
+      const args = summarizeArgs(resolved.name, resolved.raw, paths);
+      if (resolved.agent) args.agent = resolved.agent;
+      if (resolved.skill) args.skill = resolved.skill;
+      // Subagent work runs in its own Kiro session; calls here are the main agent's.
+      const tool = { name: resolved.name, ts: event.timestamp ?? null, sub: false, args };
+      Object.defineProperty(tool, RAW_ARGS, { value: resolved.raw });
+      Object.defineProperty(tool, TOOL_PATHS, { value: paths ?? [] });
+      turn.tools.push(tool);
+      if (tool.name === 'task') session.dispatches.push({ agent: args.agent, userIndex: turn.userIndex, ts: tool.ts, sub: false });
+      if (tool.name === 'skill') {
+        session.skills.push({ skill: args.skill, userIndex: turn.userIndex, ts: tool.ts });
+        if (!turn.skills.includes(args.skill)) turn.skills.push(args.skill);
+      }
+    }
+  }
+  session.started ??= events[0]?.timestamp ?? null;
+  return session;
+}
+
+function readMeta(directory) {
+  const file = join(directory, 'session.json');
+  if (!existsSync(file)) return {};
+  try {
+    const value = JSON.parse(readFileSync(file, 'utf8'));
+    return { createdAt: value?.createdAt ?? null, agentMode: value?.agentMode ?? null };
+  } catch {
+    return { invalid: true };
+  }
+}
+
+export function readKiroSession(directory, id = basename(directory)) {
+  const { events, malformed } = parseJsonLines(readFileSync(join(directory, 'messages.jsonl'), 'utf8'));
+  const meta = readMeta(directory);
+  const session = normalizeKiroEvents(id, events, { malformed, meta });
+  if (meta.invalid) session.invalidSessionJson = true;
+  return session;
+}
+
+// Session directories (<root>/<workspace>/<session>/ with session.json) that have no messages.jsonl.
+function sessionsWithoutMessages(root, withMessages) {
+  let count = 0;
+  for (const workspace of readdirSync(root, { withFileTypes: true })) {
+    if (!workspace.isDirectory() || workspace.name.startsWith('.') || workspace.name === 'cli') continue;
+    for (const entry of readdirSync(join(root, workspace.name), { withFileTypes: true })) {
+      const directory = join(root, workspace.name, entry.name);
+      if (entry.isDirectory() && !entry.name.startsWith('.') && existsSync(join(directory, 'session.json')) && !withMessages.has(directory)) count += 1;
+    }
+  }
+  return count;
+}
+
+// Reads every Kiro IDE session (<root>/<workspace>/<session>/messages.jsonl) with the
+// Copilot report shape. Kiro CLI sessions (<root>/cli/*.json) are counted, not read.
+export function readKiroSessions({ root, since } = {}) {
+  const report = {
+    root,
+    exists: Boolean(root) && existsSync(root),
+    directories: 0,
+    read: 0,
+    skippedBeforeSince: 0,
+    missingEvents: 0,
+    malformedLines: 0,
+    unattributedTools: 0,
+    unreadable: [],
+    duplicateTurns: 0,
+    repeatedToolCalls: 0,
+    invalidSessionJson: 0,
+    cliSessionsSkipped: 0,
+    unmappedTools: {},
+  };
+  const sessions = [];
+  if (!report.exists) return { sessions, report };
+  const files = sessionFiles(root);
+  const messages = files.filter((file) => basename(file) === 'messages.jsonl');
+  report.cliSessionsSkipped = files.length - messages.length;
+  report.missingEvents = sessionsWithoutMessages(root, new Set(messages.map(dirname)));
+  report.directories = messages.length + report.missingEvents;
+  for (const file of messages) {
+    const directory = dirname(file);
+    const id = basename(directory);
+    try {
+      if (since && statSync(file).mtime < since) {
+        report.skippedBeforeSince += 1;
+        continue;
+      }
+      const session = readKiroSession(directory, id);
+      report.read += 1;
+      report.malformedLines += session.malformed;
+      report.unattributedTools += session.unattributedTools;
+      report.repeatedToolCalls += session.repeatedToolCalls;
+      if (session.invalidSessionJson) report.invalidSessionJson += 1;
+      for (const [name, count] of Object.entries(session.unmappedTools)) report.unmappedTools[name] = (report.unmappedTools[name] ?? 0) + count;
+      sessions.push(session);
+    } catch (error) {
+      report.unreadable.push({ id, error: error.code ?? 'read-failed' });
+    }
+  }
+  report.duplicateTurns = markDuplicateTurns(sessions);
+  report.unmappedTools = Object.fromEntries(Object.entries(report.unmappedTools).sort(([a], [b]) => a.localeCompare(b)));
+  return { sessions, report };
+}
