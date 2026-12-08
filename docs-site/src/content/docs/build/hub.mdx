@@ -1,0 +1,39 @@
+---
+title: The hub
+description: How the Cairn Hub is built. A local Node server bound to 127.0.0.1, a versioned JSON API, a no-build UI, preview-first actions, and this documentation served at /docs.
+---
+
+`cairn hub` starts a `node:http` server on `127.0.0.1` (port 4777, or the next free one). It serves three things: the UI, the JSON API and this documentation.
+
+```mermaid
+%% alt: The browser loads the hub UI and the docs from the local hub server; the UI calls the JSON API, which reads core data and runs actions in a worker after a token check.
+flowchart TB
+  Browser[Browser] --> Server[core/hub/server.mjs]
+  Server --> UI[Static UI: hub/ui]
+  Server --> API[JSON API: cairn.hub/1]
+  Server --> Docs[Docs at /docs]
+  API --> Data[HubData: core reads]
+  API --> Jobs[Actions: worker jobs]
+  click API "/docs/reference/hub-api/"
+  click UI "/docs/reference/hub-ui-guide/"
+  click Docs "/docs/build/contributing/"
+```
+
+## Server
+
+- Binds `127.0.0.1` only; any other host is refused. The `Host` header must be the hub address (DNS-rebinding guard).
+- Every response carries a strict Content Security Policy (`default-src 'self'`, no inline script or style for the app), `nosniff`, `no-referrer`, `same-origin` resources and `DENY` framing.
+- Static paths refuse dot segments, backslashes, NUL bytes and links that lead outside their folder.
+- No outbound network call.
+
+## API
+
+Every response is an envelope `{ schema: "cairn.hub/1", resource, generatedAt, data, notes }`. Reads are `GET`; actions are `POST /api/actions/<name>` and need the per-run token from `index.html` in `X-Cairn-Token`, a same-origin request and a JSON body of at most 64 KB. Long actions run in a worker thread. The full contract: [hub API](/docs/reference/hub-api/).
+
+## UI
+
+Static ES modules with Preact and htm vendored, hand-written SVG charts, no build step. Tokens in `hub/ui/styles/tokens.css` follow `DESIGN.md`. Developer guide: [hub UI guide](/docs/reference/hub-ui-guide/).
+
+## Documentation at /docs
+
+The hub serves the prebuilt site from `docs-site/dist` at `/docs/`, offline, with the same security headers and path protections as the UI. Starlight needs a few small inline scripts (theme, sidebar state) and inline style attributes (icon sizes, code colours), so `/docs` pages get a policy computed from their own content: each inline script and style attribute is allowed by its `sha256` hash, nothing else. Search runs on WebAssembly, so `/docs` adds `'wasm-unsafe-eval'`. The app keeps its unchanged policy. The site is rebuilt at each release; when it was built for another Cairn version than the one running, the hub adds a short notice at the top of each page. Code: `core/hub/docs.mjs`; contract: [hub API, security](/docs/reference/hub-api/#security).

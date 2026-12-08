@@ -74,5 +74,7 @@ export function loadVaultConfig(vaultRoot) {
     owner: raw.owner ?? 'unknown',
     schema_version: raw.schema_version ?? 1,
     roles,
+    // Optional name to greet the owner with (the hub); `owner` stays the login id.
+    ...(typeof raw.display_name === 'string' && raw.display_name.trim() ? { display_name: raw.display_name.trim() } : {}),
   };
 }

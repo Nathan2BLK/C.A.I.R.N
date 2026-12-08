@@ -1,0 +1,20 @@
+---
+title: Which tool do I use?
+description: Answer two questions to get the right setup path for the GitHub Copilot app, VS Code or Kiro.
+---
+
+import ToolChooser from '../../../components/ToolChooser.astro';
+
+Cairn works with three AI tools. You can use one or all of them: they share the same team and the same brain. Answer two questions to see your path.
+
+<ToolChooser />
+
+## The short version
+
+| If you use… | Pick this agent | Cairn writes into | Guide |
+|---|---|---|---|
+| GitHub Copilot app or Copilot CLI | `coordinator` | `~/.copilot` | [Copilot app](/docs/use/tools/copilot-app/) |
+| VS Code (chat, agent mode, Agents window) | `coordinator` | nothing of its own: VS Code reads `~/.copilot` | [VS Code](/docs/use/tools/vscode/) |
+| Kiro | `cairn-coordinator` | `~/.kiro` | [Kiro](/docs/use/tools/kiro/) |
+
+In every tool, start a **new** session after installing: tools load new agents and skills only when a session starts. What each tool shows, in detail: [provider notes](/docs/reference/provider-notes/).

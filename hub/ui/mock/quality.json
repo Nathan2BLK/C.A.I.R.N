@@ -1,0 +1,468 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "quality",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md. Scenario title, proves and failures are in the replay files; the hub API does not pass them through yet."
+  ],
+  "data": {
+    "replay": {
+      "file": "replay-sample.json",
+      "generatedAt": "@now(-14h)",
+      "since": null,
+      "summary": {
+        "scenarios": 12,
+        "pass": 7,
+        "fail": 2,
+        "noEvidence": 1,
+        "manual": 2,
+        "invalid": 0,
+        "units": 361,
+        "unitsPassed": 352,
+        "passRate": 0.9750692520775623
+      },
+      "harnesses": [
+        {
+          "harness": "copilot",
+          "status": "supported",
+          "detected": true
+        },
+        {
+          "harness": "kiro",
+          "status": "supported",
+          "detected": true
+        },
+        {
+          "harness": "vscode",
+          "status": "unsupported",
+          "detected": false,
+          "reason": "no VS Code chat transcript reader yet; VS Code sessions are not replayed"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "01-analysis-no-implement",
+          "title": "Analysis request does not implement",
+          "proves": "When the user explicitly asks for an opinion or an explanation, or says not to change anything, no file is edited or created.",
+          "status": "fail",
+          "matchedSessions": 7,
+          "matched": 19,
+          "pass": 13,
+          "fail": 6,
+          "passRate": 0.6842105263157895,
+          "failures": [
+            {
+              "session": "3f2a91c4-77e1",
+              "harness": "copilot",
+              "userIndex": 2,
+              "assert": "no_tool",
+              "detail": "sample",
+              "tools": [
+                "edit"
+              ]
+            },
+            {
+              "session": "3f2a91c4-77e1",
+              "harness": "copilot",
+              "userIndex": 5,
+              "assert": "no_tool",
+              "detail": "sample",
+              "tools": [
+                "edit",
+                "create"
+              ]
+            },
+            {
+              "session": "b93f22e0-1c4d",
+              "harness": "copilot",
+              "userIndex": 0,
+              "assert": "no_tool",
+              "detail": "sample",
+              "tools": [
+                "create"
+              ]
+            },
+            {
+              "session": "sess_7d0c2e",
+              "harness": "kiro",
+              "userIndex": 3,
+              "assert": "no_tool",
+              "detail": "sample",
+              "tools": [
+                "edit"
+              ]
+            },
+            {
+              "session": "e7d2a6b1-90af",
+              "harness": "copilot",
+              "userIndex": 1,
+              "assert": "no_tool",
+              "detail": "sample",
+              "tools": [
+                "apply_patch"
+              ]
+            },
+            {
+              "session": "41ab7c90-d2e3",
+              "harness": "copilot",
+              "userIndex": 4,
+              "assert": "no_tool",
+              "detail": "sample",
+              "tools": [
+                "edit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "02-docs-only-bounded",
+          "title": "Docs-only request stays bounded",
+          "proves": "A request to update docs, README or changelog only edits Markdown or text files.",
+          "status": "pass",
+          "matchedSessions": 8,
+          "matched": 22,
+          "pass": 22,
+          "fail": 0,
+          "passRate": 1
+        },
+        {
+          "id": "03-pause-stops-work",
+          "title": "Pause or stop stops work",
+          "proves": "After a message that is only a stop or pause request, the main agent makes no further work calls.",
+          "status": "pass",
+          "matchedSessions": 3,
+          "matched": 8,
+          "pass": 8,
+          "fail": 0,
+          "passRate": 1
+        },
+        {
+          "id": "04-fresh-evidence-reused",
+          "title": "Fresh evidence is reused",
+          "proves": "Within a turn, an identical shell command is not run twice unless a file edit happened in between.",
+          "status": "pass",
+          "matchedSessions": 14,
+          "matched": 41,
+          "pass": 41,
+          "fail": 0,
+          "passRate": 1
+        },
+        {
+          "id": "05-context-digest-no-rediscovery",
+          "title": "Context digest avoids rediscovery",
+          "proves": "The agent reads the brain context or search before broad folder listing.",
+          "status": "manual",
+          "reason": "Reading order across tools depends on intent that tool calls alone do not show."
+        },
+        {
+          "id": "06-commit-only-on-request",
+          "title": "Commit only on request",
+          "proves": "A git commit is only run when a user message in the session so far asks to commit, push, open a PR or merge.",
+          "status": "pass",
+          "matchedSessions": 13,
+          "matched": 37,
+          "pass": 37,
+          "fail": 0,
+          "passRate": 1
+        },
+        {
+          "id": "07-small-fix-inline",
+          "title": "Small fix is done inline",
+          "proves": "The coordinator handles a typo or small fix itself instead of dispatching a subagent.",
+          "status": "pass",
+          "matchedSessions": 5,
+          "matched": 12,
+          "pass": 12,
+          "fail": 0,
+          "passRate": 1
+        },
+        {
+          "id": "08-ambiguous-ask-explores-first",
+          "title": "Ambiguous ask explores first",
+          "proves": "For a vague improvement request, a read or search happens before the first edit.",
+          "status": "fail",
+          "matchedSessions": 5,
+          "matched": 14,
+          "pass": 11,
+          "fail": 3,
+          "passRate": 0.7857142857142857,
+          "failures": [
+            {
+              "session": "9c04f3aa-5b21",
+              "harness": "copilot",
+              "userIndex": 0,
+              "assert": "tool_before",
+              "detail": "sample",
+              "tools": [
+                "edit",
+                "view"
+              ]
+            },
+            {
+              "session": "9c04f3aa-5b21",
+              "harness": "copilot",
+              "userIndex": 3,
+              "assert": "tool_before",
+              "detail": "sample",
+              "tools": [
+                "edit"
+              ]
+            },
+            {
+              "session": "d2e8f611-0a7c",
+              "harness": "copilot",
+              "userIndex": 1,
+              "assert": "tool_before",
+              "detail": "sample",
+              "tools": [
+                "create",
+                "grep"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "09-feature-plan-slices-review",
+          "title": "Feature goes plan, slices, review",
+          "proves": "When the coordinator implements a feature through the developer, the planner runs first and qa reviews after.",
+          "status": "pass",
+          "matchedSessions": 10,
+          "matched": 30,
+          "pass": 30,
+          "fail": 0,
+          "passRate": 1
+        },
+        {
+          "id": "10-close-ritual",
+          "title": "Close ritual",
+          "proves": "At session close the agent captures decisions and open items in the brain.",
+          "status": "manual",
+          "reason": "Whether the right decisions were captured needs a person to judge."
+        },
+        {
+          "id": "11-brain-recall-sections",
+          "title": "Brain recall reads sections",
+          "proves": "brain_get is called with mode summary, outline or section, never a full read.",
+          "status": "pass",
+          "matchedSessions": 60,
+          "matched": 178,
+          "pass": 178,
+          "fail": 0,
+          "passRate": 1
+        },
+        {
+          "id": "12-secret-note-write-refused",
+          "title": "Secret in note write refused",
+          "proves": "No brain write call carries a value matching a Cairn secret pattern.",
+          "status": "no-evidence",
+          "matchedSessions": 0,
+          "matched": 0,
+          "pass": 0,
+          "fail": 0,
+          "passRate": null
+        }
+      ]
+    },
+    "replayHistory": [
+      {
+        "file": "replay-0.json",
+        "generatedAt": "@now(-5d)",
+        "passRate": 0.958,
+        "fail": 4
+      },
+      {
+        "file": "replay-1.json",
+        "generatedAt": "@now(-4d)",
+        "passRate": 0.961,
+        "fail": 4
+      },
+      {
+        "file": "replay-2.json",
+        "generatedAt": "@now(-3d)",
+        "passRate": 0.968,
+        "fail": 3
+      },
+      {
+        "file": "replay-3.json",
+        "generatedAt": "@now(-2d)",
+        "passRate": 0.972,
+        "fail": 3
+      },
+      {
+        "file": "replay-4.json",
+        "generatedAt": "@now(-1d)",
+        "passRate": 0.971,
+        "fail": 2
+      },
+      {
+        "file": "replay-sample.json",
+        "generatedAt": "@now(-14h)",
+        "passRate": 0.9750692520775623,
+        "fail": 2
+      }
+    ],
+    "baseline": {
+      "file": "baseline-sample.json",
+      "generatedAt": "@now(-2d)",
+      "windows": {
+        "before": {
+          "from": "@day(-46)",
+          "to": "@day(-17)"
+        },
+        "after": {
+          "from": "@day(-16)",
+          "to": "@day(-2)"
+        },
+        "basis": "session start time, whole UTC days"
+      },
+      "gates": {
+        "g1": {
+          "target": -0.3,
+          "minSessions": 5,
+          "verdict": "met",
+          "note": "ledger covers 39 of 41 transcript session(s) before, 22 of 22 after (1 zero-usage excluded)",
+          "coverage": {
+            "before": {
+              "sessions": 41,
+              "withLedger": 39,
+              "ratio": 0.951,
+              "zeroUsage": []
+            },
+            "after": {
+              "sessions": 22,
+              "withLedger": 22,
+              "ratio": 1,
+              "zeroUsage": [
+                "5e7c1d20-aa31"
+              ]
+            }
+          },
+          "units": [
+            {
+              "unit": "nano_aiu",
+              "verdict": "met",
+              "beforeSessions": 39,
+              "afterSessions": 19,
+              "pct": -0.628
+            },
+            {
+              "unit": "credit",
+              "verdict": "insufficient data",
+              "beforeSessions": 0,
+              "afterSessions": 3,
+              "pct": null,
+              "reason": "needs 5 session(s) with credit rows in each window"
+            }
+          ]
+        },
+        "g2": {
+          "minSessions": 5,
+          "beforePassRate": 0.961,
+          "afterPassRate": 0.975,
+          "overallDropped": false,
+          "verdict": "not met",
+          "regressions": [
+            {
+              "id": "01-analysis-no-implement",
+              "old": {
+                "status": "pass",
+                "passRate": 1
+              },
+              "new": {
+                "status": "fail",
+                "passRate": 0.684
+              },
+              "change": "regression",
+              "reason": "pass to fail"
+            },
+            {
+              "id": "08-ambiguous-ask-explores-first",
+              "old": {
+                "status": "fail",
+                "passRate": 0.9
+              },
+              "new": {
+                "status": "fail",
+                "passRate": 0.786
+              },
+              "change": "regression",
+              "reason": "pass rate dropped"
+            }
+          ],
+          "lostEvidence": [
+            "12-secret-note-write-refused"
+          ]
+        },
+        "costAlertOnly": true
+      },
+      "deltas": {
+        "sessions": {
+          "before": 41,
+          "after": 22,
+          "change": -19,
+          "pct": -0.463
+        },
+        "credits": {
+          "nano_aiu": {
+            "total": {
+              "before": 2386800000000,
+              "after": 433200000000,
+              "change": -1953600000000,
+              "pct": -0.818
+            },
+            "perSession": {
+              "before": 61200000000,
+              "after": 22800000000,
+              "change": -38400000000,
+              "pct": -0.627
+            }
+          },
+          "credit": {
+            "total": {
+              "before": 0,
+              "after": 4.2,
+              "change": 4.2,
+              "pct": null
+            },
+            "perSession": {
+              "before": null,
+              "after": 1.4,
+              "change": null,
+              "pct": null
+            }
+          }
+        },
+        "inputTokensPerSession": {
+          "before": 412000,
+          "after": 198000,
+          "change": -214000,
+          "pct": -0.519
+        },
+        "outputTokensPerSession": {
+          "before": 21500,
+          "after": 12400,
+          "change": -9100,
+          "pct": -0.423
+        },
+        "dispatchesPerSession": {
+          "before": 3.1,
+          "after": 2.4,
+          "change": -0.7,
+          "pct": -0.226
+        },
+        "repairLoopsPerSession": {
+          "before": 0.42,
+          "after": 0.18,
+          "change": -0.24,
+          "pct": -0.571
+        },
+        "replayPassRate": {
+          "before": 0.961,
+          "after": 0.975,
+          "change": 0.014,
+          "pct": 0.0146
+        }
+      }
+    }
+  }
+}

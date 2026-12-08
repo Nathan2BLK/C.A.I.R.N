@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import {
+  setupModel, previewSetup, resultSetup, doctorSummary, updateModel, groupChanges, toolOfPath,
+  mockAfterInstall, mockAfterPack, healthChecks,
+} from '../hub/ui/lib/model-setup.mjs';
+import { ONBOARDING_STEPS, onboarding, onboardingFacts, overviewModel } from '../hub/ui/lib/model.mjs';
+
+const mock = (path) => JSON.parse(readFileSync(new URL(`../hub/ui/mock/${path}`, import.meta.url), 'utf8'));
+
+// A doctor report in the real server shape (Windows paths shown with ~ and backslashes).
+function realDoctor(overrides = {}) {
+  return {
+    node: { version: '24.22.1', major: 24, minimum: '24.22.1', supported: true, status: 'ok', message: null },
+    drift: { count: 0, files: [], checked: 67 },
+    sqlite: { available: true, fts5: true },
+    git: { available: true, version: 'git version 2.56.1.windows.1' },
+    vault: { path: '~\\OneDrive\\Brain', found: true, schemaVersion: 2, v2: true },
+    backup: { configured: false },
+    installedBlocks: { manifest: true, intact: true, files: [] },
+    tools: [
+      { id: 'copilot', name: 'Copilot CLI', path: '~\\.copilot', detected: true, configured: true, status: 'installed' },
+      { id: 'vscode', name: 'VS Code', path: '~\\AppData\\Roaming\\Code', detected: true, configured: true, status: 'installed' },
+      { id: 'kiro', name: 'Kiro', path: '~\\.kiro', detected: true, configured: true, status: 'installed' },
+    ],
+    ...overrides,
+  };
+}
+
+test('setup model: sample data reads as installed, Kiro waiting, nothing dropped', () => {
+  const env = mock('install.json');
+  const m = setupModel(env.data, { notes: env.notes, version: '0.7.0' });
+  assert.deepEqual(m.tools.map((t) => [t.id, t.state]), [['copilot', 'ready'], ['vscode', 'ready'], ['kiro', 'not-installed']]);
+  assert.equal(m.tools[1].shares, 'copilot', 'VS Code reads the Copilot files');
+  assert.equal(m.installed, true);
+  assert.equal(m.firstRun, false);
+  assert.equal(m.headline.tone, 'warn');
+  assert.deepEqual(m.packs.map((p) => p.name), ['team', 'brain-skill', 'example-org', 'personal']);
+  assert.equal(m.packs.find((p) => p.name === 'personal').toggleable, false, 'the personal pack has no switch');
+  assert.equal(m.packs.find((p) => p.name === 'personal').words, 48);
+  assert.deepEqual(m.budget.rows.map((r) => [r.harness, r.words, r.limit]), [['copilot', 838, 1850], ['kiro', 873, 1850]]);
+  const tools = m.checks.find((c) => c.id === 'tools');
+  assert.equal(tools.status, 'warn');
+  assert.equal(tools.action, 'install');
+  assert.equal(m.checks.find((c) => c.id === 'backup').status, 'info', 'backup is optional, never a warning');
+  assert.deepEqual(m.notes, [], 'known notes are absorbed into the rows; nothing else was reported');
+  const other = setupModel(env.data, { notes: [...env.notes, 'install would skip ~/.copilot/x.md: unowned existing file'] });
+  assert.deepEqual(other.notes, ['install would skip ~/.copilot/x.md: unowned existing file'], 'unknown notes are listed, not dropped');
+});
+
+test('setup model: first run has a guided journey that starts with the install', () => {
+  const m = setupModel(mock('firstrun/install.json').data);
+  assert.equal(m.installed, false);
+  assert.equal(m.vaultFound, false);
+  assert.equal(m.firstRun, true);
+  assert.equal(m.headline.tone, 'info');
+  const vault = m.checks.find((c) => c.id === 'vault');
+  assert.equal(vault.status, 'warn');
+  assert.equal(vault.action, 'vault', 'the brain is connected on the Setup screen, not in a terminal');
+  assert.match(vault.command, /^cairn config set vault /);
+  const facts = onboardingFacts({ install: m });
+  const j = onboarding(facts, {});
+  assert.deepEqual(j.steps.map((s) => [s.id, s.status]), [['check', 'done'], ['install', 'todo'], ['brain', 'todo'], ['open', 'todo'], ['collect', 'todo'], ['replay', 'todo']]);
+  assert.equal(j.next, 1, 'the next step is the install preview');
+  const skipped = onboarding(facts, { brainSkip: true, open: true });
+  assert.equal(skipped.steps[2].status, 'skipped');
+  assert.equal(skipped.doneCount, 3);
+  const after = setupModel(mockAfterInstall(mock('firstrun/install.json')).data);
+  assert.equal(after.installed, true, 'sample apply marks the tools installed');
+  assert.equal(onboarding(onboardingFacts({ install: after }), {}).steps[1].status, 'done');
+});
+
+test('onboarding: one step list for Home (short form) and Setup (full form): same count, titles and order', () => {
+  const overview = mock('firstrun/overview.json').data;
+  const home = overviewModel(overview, { ticks: {} });
+  const setup = onboarding(onboardingFacts({ overview, install: setupModel(mock('firstrun/install.json').data) }), {});
+  assert.equal(home.firstRun, true, 'the first-run overview says Cairn is not installed: Home shows the steps at once');
+  assert.deepEqual(home.journey.steps.map((s) => s.title), ONBOARDING_STEPS.map((s) => s.title));
+  assert.deepEqual(setup.steps.map((s) => s.title), ONBOARDING_STEPS.map((s) => s.title));
+  assert.deepEqual(home.journey.steps.map((s) => s.status), setup.steps.map((s) => s.status), 'Home and Setup agree on what is done');
+  for (const s of ONBOARDING_STEPS) assert.ok(s.short && s.body, `${s.id} has a short and a full form`);
+  assert.equal(overviewModel(mock('overview.json').data).firstRun, false, 'the sample is past onboarding');
+});
+
+test('setup model: drift in the real shape marks the tool changed and offers a repair preview', () => {
+  const doctor = realDoctor({ drift: { count: 2, checked: 67, files: [{ path: '~\\.kiro\\steering\\cairn.md', status: 'changed' }, { path: '~\\.kiro\\settings\\mcp.json', status: 'missing' }] } });
+  const m = setupModel({ packs: { enabled: [], personal: false, available: [] }, harnesses: [], budget: null, drift: { checked: 67, drifted: [] }, pending: { changed: [], skipped: [] }, doctor, doctorStatus: 'warn' });
+  assert.equal(m.tools.find((t) => t.id === 'kiro').state, 'changed');
+  assert.equal(m.tools.find((t) => t.id === 'copilot').state, 'ready');
+  assert.deepEqual(m.drift.files.map((f) => f.path), ['~/.kiro/steering/cairn.md', '~/.kiro/settings/mcp.json'], 'paths are shown with forward slashes');
+  const files = m.checks.find((c) => c.id === 'files');
+  assert.equal(files.status, 'warn');
+  assert.equal(files.actionLabel, 'Repair…');
+  assert.equal(m.budget.available, false, 'a missing budget is reported as not measured');
+  assert.equal(healthChecks(realDoctor({ node: { version: '18.0.0', supported: false, message: 'Node 18 is too old' } }))[0].status, 'error');
+});
+
+test('setup previews: files grouped per tool, internal copies last, skips and backups listed', () => {
+  assert.equal(toolOfPath('~\\.cairn\\rendered\\kiro\\x.md'), 'cairn');
+  assert.equal(toolOfPath('~/.copilot/agents/coordinator.agent.md'), 'copilot');
+  assert.equal(toolOfPath('C:/Users/a/AppData/Roaming/Code/User/mcp.json'), 'vscode');
+  const groups = groupChanges([{ path: '~\\.cairn\\rendered\\install\\manifest.json', action: 'update' }, { path: '~\\.kiro\\steering\\cairn.md', action: 'create' }, { path: '~\\.copilot\\mcp-config.json', action: 'update', note: 'file was modified since install' }]);
+  assert.deepEqual(groups.map((g) => g.id), ['copilot', 'kiro', 'cairn']);
+  assert.equal(groups[2].internal, true);
+  assert.equal(groups[0].items[0].edited, true);
+
+  const install = mock('actions/install.json');
+  const p = previewSetup('install', { action: 'install', preview: true, ...install.data.preview }, { notes: install.notes });
+  assert.equal(p.groups[0].id, 'kiro');
+  assert.equal(p.toolFiles + p.internalFiles, install.data.preview.result.changed.length);
+  assert.ok(p.facts.some((f) => /cairn rollback/.test(f.text)), 'the preview says how to undo');
+  assert.equal(p.command, 'cairn install --apply');
+  assert.deepEqual(p.notes, [], 'the sample marker is not shown as a note');
+
+  const empty = previewSetup('install', { result: { dryRun: true, changed: [], skipped: [{ path: '~\\.copilot\\agents\\x.agent.md', reason: 'unowned existing file' }] } });
+  assert.equal(empty.empty, true);
+  assert.match(empty.summary, /Nothing would change/);
+  assert.deepEqual(empty.skipped, [{ path: '~/.copilot/agents/x.agent.md', reason: 'unowned existing file' }], 'skipped files are listed');
+
+  const team = setupModel(mock('install.json').data).packs.find((p2) => p2.name === 'team');
+  const off = previewSetup('pack-disable', { plan: { pack: 'team', enabled: false, packs: ['brain-skill'], install: { changed: [], skipped: [] } } }, { pack: team });
+  assert.match(off.warning, /coordinator/);
+  assert.equal(off.command, 'cairn pack disable team');
+  assert.equal(off.empty, false, 'a pack toggle without file changes can still be applied');
+  const sample = previewSetup('pack-disable', mock('actions/pack-disable.json').data.preview, { pack: team, mock: true, packsAfter: ['brain-skill'] });
+  assert.deepEqual(sample.packsAfter, ['brain-skill'], 'sample mode uses the expected pack list');
+  assert.match(sample.notes[0], /^Sample preview/);
+});
+
+test('setup results: toasts, doctor summary and the offline update check', () => {
+  assert.equal(resultSetup('install', { result: { applied: true, changed: [], skipped: [], backup: null } }).title, 'Nothing to install');
+  const done = resultSetup('install', mock('actions/install.json').data);
+  assert.match(done.title, /^Installed: \d+ files written$/);
+  assert.match(done.body, /cairn rollback/);
+  assert.match(resultSetup('pack-enable', mock('actions/pack-enable.json').data).title, /^Example Org team turned on$/);
+  assert.equal(doctorSummary(realDoctor()).tone, 'ok');
+  const warn = doctorSummary(mock('actions/doctor.json').data.result);
+  assert.equal(warn.tone, 'warn');
+  assert.match(warn.body, /Your AI tools/);
+  const available = updateModel({ status: 'done', result: mock('actions/update-check.json').data.result }, '0.7.0');
+  assert.equal(available.title, 'Version 0.8.0 is available');
+  assert.equal(available.how, 'cairn update --apply');
+  assert.equal(available.changelog[0].lines.length, 3);
+  assert.equal(updateModel({ status: 'done', result: { current: '0.7.0', available: '0.7.0', update: false, offline: false } }).title, 'You have the latest version');
+  const failed = updateModel({ status: 'error', error: new Error('Cairn clone has uncommitted changes.') }, '0.7.0');
+  assert.equal(failed.tone, 'neutral', 'an offline or refused check is not an error wall');
+  assert.equal(failed.current, '0.7.0');
+  assert.equal(updateModel(undefined, '0.7.0').title, 'Not checked in this session');
+});
+
+test('setup sample mode: pack toggles update the mock install', () => {
+  const env = mockAfterPack(mock('install.json'), 'example-org', true);
+  assert.deepEqual(env.data.packs.enabled.sort(), ['example-org', 'brain-skill', 'team']);
+  assert.equal(setupModel(env.data).packs.find((p) => p.name === 'example-org').enabled, true);
+});

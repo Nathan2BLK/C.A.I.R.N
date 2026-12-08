@@ -1,7 +1,8 @@
 import {
   brainContext,
   getBrainNote,
-  searchBrain,
+  indexFreshnessNote,
+  searchBrainDetailed,
 } from '../brain/retrieval.mjs';
 import {
   appendBrainNote,
@@ -125,6 +126,13 @@ function compactSearch(results) {
   }));
 }
 
+// Writes say whether the search index followed; a failure is reported, never hidden.
+function indexStatus(index) {
+  if (!index || index.status === 'none') return {};
+  if (index.status === 'failed') return { index: `not updated: ${string(index.reason, 200)}; the next search refreshes it` };
+  return { index: index.status };
+}
+
 function compactGet(result, mode) {
   const metadata = {
     title: string(result.title, 120),
@@ -160,11 +168,14 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
       throw new Error('Invalid argument: limit must be from 1 to 20');
     }
-    return compactSearch(await searchBrain(vault, query, {
+    const { results, index } = await searchBrainDetailed(vault, query, {
       type: typeof args.type === 'string' ? args.type : null,
       limit,
       mcp: true,
-    }));
+    });
+    // The note appears only when the index changed, is stale or fell back, to keep answers small.
+    const note = indexFreshnessNote(index);
+    return { results: compactSearch(results), ...(note ? { index: note } : {}) };
   }
   if (name === 'brain_get') {
     const note = requireString(args, 'note');
@@ -189,22 +200,22 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       force: args.force === true,
       set: args.set ?? [],
     });
-    return { created: result.rel, id: result.displayId };
+    return { created: result.rel, id: result.displayId, ...indexStatus(result.index) };
   }
   if (name === 'brain_append') {
     const result = appendBrainNote(vault, requireString(args, 'note'), {
       section: typeof args.section === 'string' ? args.section : 'Log',
       text: requireString(args, 'text').slice(0, 4_000),
     });
-    return { appended: result.rel };
+    return { appended: result.rel, ...indexStatus(result.index) };
   }
   if (name === 'brain_link') {
     const result = linkBrainNotes(vault, requireString(args, 'note'), requireString(args, 'target'));
-    return { linked: result.rel };
+    return { linked: result.rel, ...indexStatus(result.index) };
   }
   if (name === 'brain_log') {
-    logBrainMessage(vault, requireString(args, 'message').slice(0, 4_000));
-    return { logged: true };
+    const result = logBrainMessage(vault, requireString(args, 'message').slice(0, 4_000));
+    return { logged: true, ...indexStatus(result.index) };
   }
   throw new Error(`Unknown tool: ${name}`);
 }

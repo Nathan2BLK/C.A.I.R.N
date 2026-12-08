@@ -1,7 +1,11 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ALL_TOOLS, CAPABILITIES, isMcpCapability } from '../../adapters/capabilities.mjs';
+import { allowList, builtinProblems } from '../agents/builtins.mjs';
+import { rosterTextProblems } from '../agents/roster-text.mjs';
 import { findSecretCategory } from '../brain/secrets.mjs';
+import { CORE_MCP_PACKS, readPackDeclarations, requestedServers } from '../mcp/declarations.mjs';
 
 export const DEFAULT_PACKS_ROOT = fileURLToPath(new URL('../../packs/', import.meta.url));
 
@@ -9,22 +13,25 @@ export const DEFAULT_PACKS_ROOT = fileURLToPath(new URL('../../packs/', import.m
 export const MAX_DESCRIPTION_CHARS = 250;
 export const MAX_CONTRACT_BYTES = 16 * 1024;
 export const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-export const KNOWN_TOOLS = new Set([
-  'read', 'search', 'edit', 'run', 'execute', 'dispatch', 'cairn',
-  'edit-brain', 'edit-docs', 'web', 'browser', 'vscode', 'todo',
-]);
+// The neutral vocabulary is owned by the adapters (adapters/capabilities.mjs); `mcp:<server>` and a lone `all` are also valid.
+export const KNOWN_TOOLS = new Set(CAPABILITIES);
 const RUN_TOOLS = ['run', 'execute'];
 const WRITE_TOOLS = ['edit', 'edit-brain', 'edit-docs'];
-const READ_ONLY_ROLE = /(^|-)(planner|plan|qa|review|reviewer|committer)(-|$)/;
+const READ_ONLY_ROLE = /(^|-)(planner|plan|qa|review|reviewer|committer|researcher)(-|$)/;
 const WHEN_CUE = /\b(when|use|after|before|once|if|whenever|during)\b/i;
 const RUN_NOTE = /^\s*(#+\s*)?(why (run|execute|shell)|run(\/dispatch)? note|execution note)/im;
 const ABSOLUTE_USER_PATH = /[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"']+|\/Users\/[^/\s"']+|\/home\/[^/\s"']+/;
 export const MANAGED_MARKER = '<!-- cairn:managed-file -->';
+export { MAX_ROSTER_CHARS } from '../agents/roster-text.mjs';
+const TEAM_ANCHOR = /^## Team[ \t]*$/gm;
 
 export const RULES = [
   'pack-manifest', 'agent-name', 'agent-name-unique', 'agent-description',
   'agent-description-length', 'agent-description-when', 'agent-tools-unknown',
-  'agent-run-dispatch', 'agent-readonly-edit', 'contract-secret', 'contract-size',
+  'agent-tools-empty', 'agent-tools-all', 'agent-mcp-undeclared',
+  'agent-run-dispatch', 'agent-readonly-edit', 'agent-roster', 'agent-roster-length', 'roster-suspicious',
+  'coordinator-roster-anchor', 'builtin-allowlist', 'mcp-manifest', 'mcp-unused',
+  'contract-secret', 'contract-size',
   'skill-name', 'skill-description', 'absolute-user-path', 'managed-marker',
 ];
 
@@ -52,7 +59,24 @@ export function lintDefinitions({ root = DEFAULT_PACKS_ROOT, rendered } = {}) {
   const findings = [];
   const display = (path) => relative(root, path).split(sep).join('/');
   const warn = (rule, file, message) => findings.push({ rule, severity: 'warn', file, message });
+  const info = (rule, file, message) => findings.push({ rule, severity: 'info', file, message });
   const seenAgents = new Map();
+  const packDirs = existsSync(root)
+    ? readdirSync(root, { withFileTypes: true }).filter((item) => item.isDirectory())
+      .sort((a, b) => a.name.localeCompare(b.name)).map((entry) => join(root, entry.name))
+    : [];
+  // First pass: every pack's MCP declarations, so agents can be checked against them.
+  const declared = new Map(); // server name -> pack
+  const seenServers = new Map(); // server name -> first declaring file (duplicates warn)
+  const requested = new Set();
+  const declarations = packDirs.flatMap((dir) => readPackDeclarations(dir).map((item) => ({ ...item, pack: basename(dir) })));
+  for (const { value, problems, pack } of declarations) {
+    if (problems.length === 0 && !declared.has(value.name)) declared.set(value.name, pack);
+  }
+  const agentNames = new Set(packDirs.flatMap((dir) => {
+    const { value } = readJson(join(dir, 'agents.json'));
+    return Array.isArray(value?.agents) ? value.agents.map((agent) => agent?.name).filter((name) => typeof name === 'string') : [];
+  }));
 
   const scanText = (file, text) => {
     const path = ABSOLUTE_USER_PATH.exec(text);
@@ -93,7 +117,32 @@ export function lintDefinitions({ root = DEFAULT_PACKS_ROOT, rendered } = {}) {
       }
       const tools = Array.isArray(agent?.tools) ? agent.tools : [];
       for (const tool of tools) {
-        if (!KNOWN_TOOLS.has(tool)) warn('agent-tools-unknown', label, `Unknown tool "${tool}".`);
+        if (!KNOWN_TOOLS.has(tool) && !isMcpCapability(tool) && tool !== ALL_TOOLS) warn('agent-tools-unknown', label, `Unknown tool "${tool}".`);
+      }
+      if (tools.length === 0) warn('agent-tools-empty', label, `No tools listed; Copilot then grants every tool. List the capabilities or use ["${ALL_TOOLS}"] on purpose.`);
+      else if (tools.includes(ALL_TOOLS)) {
+        if (tools.length > 1) warn('agent-tools-unknown', label, `"${ALL_TOOLS}" must be the only tool.`);
+        else info('agent-tools-all', label, 'Unrestricted on purpose: every tool and MCP server.');
+      }
+      for (const server of requestedServers(tools)) {
+        requested.add(server);
+        const owner = declared.get(server);
+        if (!owner || (owner !== pack && !CORE_MCP_PACKS.includes(owner))) {
+          warn('agent-mcp-undeclared', label, `Requests MCP server "${server}" that neither pack ${pack} nor ${CORE_MCP_PACKS.join('/')} declares${owner ? ` (pack ${owner} does)` : ''}.`);
+        }
+      }
+      if (name === 'coordinator') {
+        const anchors = (typeof agent?.contract === 'string' ? agent.contract : '').match(TEAM_ANCHOR)?.length ?? 0;
+        if (anchors !== 1) warn('coordinator-roster-anchor', label, `Contract needs exactly one "## Team" heading for the generated roster; found ${anchors}.`);
+        if (agent?.roster !== undefined) warn('agent-roster', label, 'The coordinator is never listed in the roster; remove its roster field.');
+      } else if (agent?.roster === undefined) {
+        warn('agent-roster', label, 'No roster line; add "roster" (one line the coordinator sees) or "roster": false to hide it.');
+      } else if (agent.roster !== false && (typeof agent.roster !== 'string' || !agent.roster.trim())) {
+        warn('agent-roster', label, 'roster must be one line of text or false.');
+      } else if (typeof agent.roster === 'string') {
+        const { shape, suspicious } = rosterTextProblems(agent.roster);
+        if (shape.length > 0) warn('agent-roster-length', label, `Roster line ${shape.join('; ')}.`);
+        if (suspicious.length > 0) warn('roster-suspicious', label, `Roster line ${suspicious.join('; ')}.`);
       }
       const contract = typeof agent?.contract === 'string' ? agent.contract : '';
       if (tools.some((tool) => RUN_TOOLS.includes(tool)) && tools.includes('dispatch') && !RUN_NOTE.test(contract)) {
@@ -124,6 +173,32 @@ export function lintDefinitions({ root = DEFAULT_PACKS_ROOT, rendered } = {}) {
       scanText(manifestFile, readFileSync(manifestPath, 'utf8'));
     }
     if (existsSync(join(dir, 'agents.json'))) lintAgents(join(dir, 'agents.json'), pack);
+    for (const item of declarations.filter((entry) => entry.pack === pack)) {
+      const file = display(item.file);
+      for (const problem of item.problems) warn('mcp-manifest', file, `MCP declaration: ${problem}.`);
+      if (item.problems.length === 0) {
+        if (seenServers.has(item.value.name)) warn('mcp-manifest', file, `MCP server "${item.value.name}" is already declared in ${seenServers.get(item.value.name)}.`);
+        else seenServers.set(item.value.name, file);
+      }
+      const secret = secretIn(item.text);
+      if (secret) warn('contract-secret', file, `MCP declaration looks like it contains a ${secret}.`);
+      scanText(file, item.text);
+    }
+    const builtins = manifest?.contributes?.builtins;
+    if (typeof builtins === 'string' && existsSync(join(dir, builtins))) {
+      const file = display(join(dir, builtins));
+      const { value: data, error: invalid } = readJson(join(dir, builtins));
+      let entries = [];
+      try {
+        if (invalid) throw invalid;
+        entries = allowList(data);
+      } catch (problem) {
+        warn('builtin-allowlist', file, `Built-in agent allowlist is unreadable: ${problem.message}.`);
+      }
+      for (const entry of entries) {
+        for (const problem of builtinProblems(entry, { agentNames })) warn('builtin-allowlist', `${file}#${entry?.name ?? '?'}`, `${problem}.`);
+      }
+    }
     const instructions = join(dir, 'instructions.md');
     if (existsSync(instructions)) {
       const text = readFileSync(instructions, 'utf8');
@@ -141,9 +216,9 @@ export function lintDefinitions({ root = DEFAULT_PACKS_ROOT, rendered } = {}) {
     }
   };
 
-  if (existsSync(root)) {
-    const packs = readdirSync(root, { withFileTypes: true }).filter((item) => item.isDirectory());
-    for (const entry of packs.sort((a, b) => a.name.localeCompare(b.name))) lintPack(join(root, entry.name));
+  for (const dir of packDirs) lintPack(dir);
+  for (const [server, pack] of declared) {
+    if (!requested.has(server)) info('mcp-unused', `${pack}/mcp`, `MCP server "${server}" is declared but no agent requests mcp:${server}.`);
   }
   if (rendered) lintRendered(rendered, warn);
   return findings;
@@ -172,5 +247,9 @@ export function formatTable(findings) {
   const rows = findings.map((item) => [item.severity, item.rule, item.file, item.message]);
   const widths = [0, 1, 2].map((column) => Math.max(...rows.map((row) => row[column].length)));
   const lines = rows.map((row) => `${row[0].padEnd(widths[0])}  ${row[1].padEnd(widths[1])}  ${row[2].padEnd(widths[2])}  ${row[3]}`);
-  return `${lines.join('\n')}\n${findings.length} warning(s).`;
+  const warnings = findings.filter(({ severity }) => severity !== 'info').length;
+  return `${lines.join('\n')}\n${warnings} warning(s), ${findings.length - warnings} info.`;
 }
+
+// `info` findings report a deliberate choice (for example an unrestricted agent) and never fail --strict.
+export const lintBlocking = (findings) => findings.filter(({ severity }) => severity !== 'info');

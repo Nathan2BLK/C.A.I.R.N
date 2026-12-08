@@ -1,0 +1,67 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "overview",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: a first run.",
+    "no usage ledger yet; run the collect action",
+    "no replay results yet; run the replay action",
+    "no baseline report yet; run the baseline action",
+    "no audit yet; run the audit action",
+    "no brain vault found; brain is null",
+    "cairn check is still running in the background; health.check is null until it finishes",
+    "automations are not recorded yet (no `cairn runs`); automations is empty"
+  ],
+  "data": {
+    "version": "0.7.0",
+    "owner": "sam",
+    "health": {
+      "doctor": "warn",
+      "drift": 0,
+      "check": null,
+      "installed": false,
+      "issues": [
+        "vault"
+      ]
+    },
+    "usage": {
+      "week": {
+        "units": {},
+        "sessions": 0,
+        "trendUnit": "nano_aiu",
+        "trend": []
+      },
+      "topSessions": []
+    },
+    "quality": {
+      "replay": null,
+      "gates": null
+    },
+    "proposals": {
+      "pending": 0
+    },
+    "brain": null,
+    "alerts": [
+      {
+        "level": "info",
+        "message": "No audit yet",
+        "action": "audit"
+      },
+      {
+        "level": "info",
+        "message": "No replay results yet",
+        "action": "replay"
+      },
+      {
+        "level": "info",
+        "message": "No usage collected yet",
+        "action": "collect"
+      }
+    ],
+    "automations": [],
+    "sources": {
+      "doctor": "@now(-1m)"
+    },
+    "displayName": null
+  }
+}

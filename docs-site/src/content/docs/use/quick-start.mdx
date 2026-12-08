@@ -1,0 +1,112 @@
+---
+title: Quick start
+description: From nothing to your first answer from your own notes, in about ten minutes. Each step says how you know it worked.
+tableOfContents: false
+---
+
+import QuickStart from '../../../components/QuickStart.astro';
+import QsStep from '../../../components/QsStep.astro';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Seven short steps. You need about ten minutes and one of these tools: the GitHub Copilot app, VS Code or Kiro. Commands are for Windows PowerShell; on macOS or Linux, write `/` instead of `\`. Mark each step as done to follow your progress (it is saved in this browser only).
+
+<QuickStart id="quick-start">
+
+<QsStep id="node" title="Check that Node and Git are installed" check="the first line shows <code>v22</code> or a higher number, the second a Git version.">
+
+Open **PowerShell** (press the Windows key, type *PowerShell*, press Enter) and type:
+
+```powershell
+node --version
+git --version
+```
+
+If a command is not found, install [Node.js](https://nodejs.org) (version 22 or later) or [Git](https://git-scm.com), then open a new PowerShell window.
+
+</QsStep>
+
+<QsStep id="clone" title="Get Cairn" check="a new <code>Cairn</code> folder exists and PowerShell is inside it.">
+
+Download Cairn into a folder of your choice, then step into it:
+
+```powershell
+git clone https://github.com/Nathan2BLK/cairn.git
+cd Cairn
+```
+
+Cairn has no other dependencies: there is nothing to install with npm.
+
+</QsStep>
+
+<QsStep id="doctor" title="Let Cairn check your laptop" check="Node shows as OK and your AI tools are listed as detected.">
+
+```powershell
+node cli\bin\cairn.mjs doctor
+```
+
+This only reads. It tells you which tools it found (Copilot, VS Code, Kiro) and whether Cairn is installed in them yet. It is not, so far.
+
+</QsStep>
+
+<QsStep id="hub" title="Open the Cairn Hub" check="your browser shows the hub with a short &ldquo;get started&rdquo; checklist on Home.">
+
+```powershell
+node cli\bin\cairn.mjs hub
+```
+
+Your browser opens `http://127.0.0.1:4777/`. Leave the PowerShell window open while you use the hub; press **Ctrl+C** in it to stop. The hub runs on your laptop only and makes no internet call.
+
+</QsStep>
+
+<QsStep id="brain" title="Connect your brain" check="the Brain screen shows your number of notes instead of &ldquo;Connect your brain&rdquo;.">
+
+Your brain is a folder of notes. In the hub, open **Brain** (or **Setup**), paste the path of your Obsidian vault, or of an empty folder, and press **Preview…**. You see the one line of Cairn's settings that changes; press **Connect**.
+
+Prefer to start from Cairn's ready-made folder structure? Create a new brain from the template instead:
+
+```powershell
+node cli\bin\cairn.mjs init --vault C:\Users\you\brain --owner "Your Name" --git
+```
+
+</QsStep>
+
+<QsStep id="apply" title="Apply Cairn to your tools" check="Setup shows your tools as Ready.">
+
+In the hub, open **Setup** and press **Apply to my tools…**. A preview lists every file Cairn will write, in your user folders only. Confirm to write them. A backup of anything replaced is kept, and `cairn rollback` restores it.
+
+Same thing in the terminal: `node cli\bin\cairn.mjs install --dry-run` to preview, then `install --apply`.
+
+</QsStep>
+
+<QsStep id="try" title="Ask your tool to search your brain" check="the answer quotes your own notes and you see a <code>brain_search</code> call.">
+
+Tools load new files only in a **new** session.
+
+<Tabs syncKey="tool">
+<TabItem label="Copilot app">
+
+Start a new session, pick the agent **coordinator** and ask: *search my brain for* a topic you know. Details: [Copilot app guide](/docs/use/tools/copilot-app/).
+
+</TabItem>
+<TabItem label="VS Code">
+
+Restart VS Code, start a new chat, pick **coordinator** and ask it to search your brain. If the `cairn` tools show as disabled, switch them on once. Details: [VS Code guide](/docs/use/tools/vscode/).
+
+</TabItem>
+<TabItem label="Kiro">
+
+Restart Kiro, open a new chat, pick **cairn-coordinator** under GLOBAL and ask it to search your brain. Details: [Kiro guide](/docs/use/tools/kiro/).
+
+</TabItem>
+</Tabs>
+
+</QsStep>
+
+</QuickStart>
+
+## If a step does not work
+
+- **`node` is not recognised:** Node is not installed or PowerShell was open before the install. Install it, then open a new window.
+- **The hub says "Sample data":** the PowerShell window running the hub was closed. Run the hub command again and reload the page.
+- **The tool does not list Cairn:** you are in an old session. Start a new one; restart the tool if needed.
+- Anything else: [Troubleshooting](/docs/reference/troubleshooting/) and the [FAQ](/docs/use/faq/).

@@ -1,0 +1,58 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/note",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md.",
+    "Sample data only: `sections` holds the text of each section, because the sample server returns this one file for every mode. The live API returns `section` and `text` for mode=section."
+  ],
+  "data": {
+    "title": "Retry budget for flaky pipeline steps",
+    "type": "gotcha",
+    "summary": "Unbounded retries hid a real timeout; cap retries at two and log the step that consumed the budget.",
+    "path": "Knowledge/Retry budget for flaky pipeline steps.md",
+    "classification": "internal",
+    "outline": [
+      {
+        "depth": 1,
+        "title": "Retry budget for flaky pipeline steps",
+        "line": 1
+      },
+      {
+        "depth": 2,
+        "title": "Symptom",
+        "line": 3
+      },
+      {
+        "depth": 2,
+        "title": "Cause",
+        "line": 9
+      },
+      {
+        "depth": 2,
+        "title": "Fix",
+        "line": 15
+      },
+      {
+        "depth": 3,
+        "title": "Check it worked",
+        "line": 24
+      },
+      {
+        "depth": 2,
+        "title": "Sources",
+        "line": 29
+      }
+    ],
+    "sections": {
+      "Symptom": "## Symptom\nThe nightly build turned green after **40 minutes** instead of 12, and nobody noticed for a week. The test stage reported success because each failing step was retried until it passed.\n\n- Build time crept up by a few minutes a day.\n- The logs showed `retry 7/∞` on the artifact upload step.",
+      "Cause": "## Cause\nThe pipeline template set `retries: -1` (retry forever) on every step. A slow network share made the upload time out, and the retry hid it.\n\n> Retries are a budget, not a fix. Spending it silently moves the failure somewhere harder to see.\n\nSee [[Artifact cache]] for how the upload target is configured.",
+      "Fix": "## Fix\n1. Cap retries at **two** per step in the shared template.\n2. Log the step name and the attempt number on every retry.\n3. Fail the build when one run spends more than three retries in total.\n\n```yaml\nretry:\n  max: 2\n  when: [network, timeout]\n```\n\n### Check it worked\n- [x] The template change is merged.\n- [ ] The dashboard shows retries per step.",
+      "Check it worked": "### Check it worked\n- [x] The template change is merged.\n- [ ] The dashboard shows retries per step.",
+      "Sources": "## Sources\n| Where | What |\n|---|---|\n| Incident review, week 47 | Timeline and the 40-minute build |\n| Pipeline template change | The retry cap |",
+      "Retry budget for flaky pipeline steps": "# Retry budget for flaky pipeline steps\nCap retries at two and log the step that consumed the budget."
+    },
+    "updated": "@day(0)",
+    "obsidianUri": "obsidian://open?vault=Brain&file=Knowledge%2FRetry%20budget%20for%20flaky%20pipeline%20steps"
+  }
+}

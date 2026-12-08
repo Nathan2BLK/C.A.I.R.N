@@ -2,11 +2,12 @@
   "name": "kiro",
   "installScope": "user",
   "renderRoot": "~/.cairn/rendered/kiro",
-  "source": "packs/team + packs/brain-skill",
+  "source": "enabled packs (packs/*)",
   "artifacts": {
     "steering": "~/.kiro/steering/cairn*.md",
     "mcp": "~/.kiro/settings/mcp.json",
     "hooks": "~/.kiro/hooks/cairn.json",
     "skills": "~/.kiro/skills/cairn/SKILL.md"
-  }
+  },
+  "builtinAgents": []
 }

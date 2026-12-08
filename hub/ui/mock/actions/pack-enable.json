@@ -1,0 +1,141 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/pack-enable",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "plan": {
+        "pack": "example-org",
+        "enabled": true,
+        "packs": [
+          "example-org",
+          "brain-skill",
+          "team"
+        ],
+        "install": {
+          "changed": [
+            {
+              "path": "~/.cairn/rendered/copilot/agents/agent-coach.agent.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.copilot/agents/agent-coach.agent.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.cairn/rendered/copilot/agents/azure-ops.agent.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.copilot/agents/azure-ops.agent.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.cairn/rendered/copilot/agents/confluence-expert.agent.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.copilot/agents/confluence-expert.agent.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.cairn/rendered/copilot/agents/jira-expert.agent.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.copilot/agents/jira-expert.agent.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.cairn/rendered/copilot/agents/drawio-diagrammer.agent.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.copilot/agents/drawio-diagrammer.agent.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.copilot/skills/jira-triage/SKILL.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.kiro/skills/jira-triage/SKILL.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.copilot/skills/confluence-page/SKILL.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.kiro/skills/confluence-page/SKILL.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-agent-coach.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-azure-ops.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-confluence-expert.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-jira-expert.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-drawio-diagrammer.md",
+              "action": "create"
+            },
+            {
+              "path": "~/.cairn/rendered/install/manifest.json",
+              "action": "update"
+            }
+          ],
+          "skipped": []
+        }
+      }
+    },
+    "result": {
+      "pack": "example-org",
+      "enabled": true,
+      "packs": [
+        "example-org",
+        "brain-skill",
+        "team"
+      ],
+      "install": {
+        "changed": [
+          "~/.cairn/rendered/copilot/agents/agent-coach.agent.md",
+          "~/.copilot/agents/agent-coach.agent.md",
+          "~/.cairn/rendered/copilot/agents/azure-ops.agent.md",
+          "~/.copilot/agents/azure-ops.agent.md",
+          "~/.cairn/rendered/copilot/agents/confluence-expert.agent.md",
+          "~/.copilot/agents/confluence-expert.agent.md",
+          "~/.cairn/rendered/copilot/agents/jira-expert.agent.md",
+          "~/.copilot/agents/jira-expert.agent.md",
+          "~/.cairn/rendered/copilot/agents/drawio-diagrammer.agent.md",
+          "~/.copilot/agents/drawio-diagrammer.agent.md",
+          "~/.copilot/skills/jira-triage/SKILL.md",
+          "~/.kiro/skills/jira-triage/SKILL.md",
+          "~/.copilot/skills/confluence-page/SKILL.md",
+          "~/.kiro/skills/confluence-page/SKILL.md",
+          "~/.kiro/steering/cairn-agent-coach.md",
+          "~/.kiro/steering/cairn-azure-ops.md",
+          "~/.kiro/steering/cairn-confluence-expert.md",
+          "~/.kiro/steering/cairn-jira-expert.md",
+          "~/.kiro/steering/cairn-drawio-diagrammer.md",
+          "~/.cairn/rendered/install/manifest.json"
+        ],
+        "skipped": [],
+        "backup": "2026-12-08T10-16-02-000Z"
+      }
+    }
+  }
+}

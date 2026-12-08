@@ -1,109 +1,8 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
-import { checkDrift } from '../../core/install/drift.mjs';
-import { markedBlocksIntact } from '../../core/install/blocks.mjs';
-import { userHome, vscodeUserDirectory } from '../../core/install/paths.mjs';
-import { cairnHome, readJson, sha256 } from '../../core/install/state.mjs';
-import { assessNodeVersion } from '../../core/security/node-policy.mjs';
+import { doctorReport } from '../../core/doctor.mjs';
 
-function toolChecks(root) {
-  const home = userHome(root);
-  const vscodeUser = vscodeUserDirectory(root);
-  return [
-    {
-      id: 'copilot',
-      name: 'Copilot CLI',
-      path: join(home, '.copilot'),
-      artifacts: [join(home, '.copilot', 'agents', 'coordinator.agent.md'), join(home, '.copilot', 'mcp-config.json')],
-    },
-    {
-      id: 'vscode',
-      name: 'VS Code',
-      path: dirname(vscodeUser),
-      artifacts: [join(home, '.copilot', 'agents', 'coordinator.agent.md'), join(home, '.copilot', 'mcp-config.json')],
-    },
-    {
-      id: 'kiro',
-      name: 'Kiro',
-      path: join(home, '.kiro'),
-      artifacts: [join(home, '.kiro', 'steering', 'cairn.md'), join(home, '.kiro', 'settings', 'mcp.json')],
-    },
-  ].map(({ artifacts, ...tool }) => {
-    const configured = artifacts.every((path) => existsSync(path));
-    return { ...tool, detected: existsSync(tool.path), configured, status: configured ? 'installed' : 'not installed' };
-  });
-}
-
-function sqliteCheck() {
-  try {
-    const require = createRequire(import.meta.url);
-    const { DatabaseSync } = require('node:sqlite');
-    const database = new DatabaseSync(':memory:');
-    database.exec('CREATE VIRTUAL TABLE probe USING fts5(body)');
-    database.close();
-    return { available: true, fts5: true };
-  } catch (error) {
-    return { available: false, fts5: false, error: error.message };
-  }
-}
-
-function gitCheck() {
-  try {
-    return { available: true, version: execFileSync('git', ['--version'], { encoding: 'utf8' }).trim() };
-  } catch {
-    return { available: false };
-  }
-}
-
-export function runDoctor({ json = false, home, vault: explicitVault } = {}) {
-  const node = assessNodeVersion();
-  const root = cairnHome(home);
-  const vault = explicitVault ? (existsSync(explicitVault) ? explicitVault : null) : findVault();
-  const config = readJson(join(root, 'config.json'), {});
-  const manifest = readJson(join(root, 'rendered', 'install', 'manifest.json'), { files: [] });
-  let blocks = [];
-  for (const entry of manifest.files ?? []) {
-    try {
-      const bytes = readFileSync(entry.path);
-      blocks.push({
-        path: entry.path,
-        name: entry.name,
-        intact: entry.operation && entry.operation !== 'block'
-          ? sha256(bytes) === entry.hash
-          : markedBlocksIntact(bytes.toString('utf8'), [entry]),
-      });
-    } catch {
-      blocks.push({ path: entry.path, name: entry.name, intact: false });
-    }
-  }
-  let schema = null;
-  if (vault) {
-    try {
-      schema = loadVaultConfig(vault).schema_version;
-    } catch {
-      schema = null;
-    }
-  }
-  let drift;
-  try {
-    const { files, drifted } = checkDrift({ home: root });
-    drift = { count: drifted.length, files: drifted.map(({ path, status }) => ({ path, status })), checked: files.length };
-  } catch {
-    drift = { count: 0, files: [], checked: 0 };
-  }
-  const report = {
-    node,
-    drift,
-    sqlite: sqliteCheck(),
-    git: gitCheck(),
-    vault: { path: vault, found: Boolean(vault), schemaVersion: schema, v2: schema === 2 },
-    backup: { configured: Boolean(config.backup?.remote) },
-    installedBlocks: { manifest: Boolean(manifest.files), intact: blocks.every(({ intact }) => intact), files: blocks },
-    tools: toolChecks(root),
-  };
+export function runDoctor({ json = false, home, vault } = {}) {
+  const report = doctorReport({ home, vault });
+  const { drift } = report;
 
   if (json) {
     console.log(JSON.stringify(report, null, 2));
@@ -124,7 +23,18 @@ export function runDoctor({ json = false, home, vault: explicitVault } = {}) {
       'Installed blocks': report.installedBlocks.intact ? 'intact' : 'changed',
       Drift: drift.count === 0 ? 'none'
         : `${drift.count} (${drift.files.slice(0, 3).map(({ path, status }) => `${path} [${status}]`).join(', ')}${drift.count > 3 ? ', ...' : ''})`,
+      'brain on PATH': report.brainOnPath.path ? `${report.brainOnPath.status} (${report.brainOnPath.path})` : report.brainOnPath.status,
     });
+    if (report.mcp.servers.length > 0) {
+      console.log('MCP servers requested by the enabled agents:');
+      console.table(report.mcp.servers.map(({ server, agents, status }) => ({ Server: server, Agents: agents.join(', '), ...status })));
+    }
+    if (report.findings.length === 0) console.log('No findings.');
+    for (const finding of report.findings) {
+      console.log(`${finding.severity.padEnd(4)}  ${finding.rule}  ${finding.message}`);
+      if (finding.fix) console.log(`      fix: ${finding.fix}`);
+      if (finding.snippet) console.log(`      add: ${finding.snippet}`);
+    }
   }
 
   return 0;

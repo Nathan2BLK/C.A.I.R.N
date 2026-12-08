@@ -1,0 +1,61 @@
+/* Quota cards (components/usage-quota.mjs). Semantic and component tokens only; `uqq-` prefix. Orange = attention (needs you), red = error, always with a word. */
+
+.uqq { display: flex; flex-direction: column; gap: var(--p-space-3); }
+.uqq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--grid-gap); align-items: start; }
+@media (max-width: 1100px) { .uqq-grid { grid-template-columns: minmax(0, 1fr); } }
+/* A tool without data is a short card, not a tall empty one. */
+.uqq-grid > .uqq-unavailable { height: auto; align-self: start; }
+.uqq-reason { margin: 0; max-width: 62ch; }
+.uqq-notice { margin-top: var(--p-space-3); max-width: 70ch; }
+
+/* Used / limit meter */
+.uqq-meter { display: flex; flex-direction: column; gap: var(--p-space-2); }
+.uqq-headline { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--p-space-2); margin: 0; }
+.uqq-used { font-family: var(--font-data); font-size: 2.25rem; font-weight: 500; line-height: 1; letter-spacing: -0.02em; color: var(--text); }
+.uqq-of { color: var(--text-2); font-size: var(--p-text-sm); }
+.uqq-bar { display: block; width: 100%; height: 14px; overflow: visible; }
+.uqq-bar-bg { fill: var(--surface-3); }
+.uqq-bar-used.tone-ok { fill: var(--ok); }
+.uqq-bar-used.tone-attention { fill: var(--attention); }
+.uqq-bar-used.tone-error { fill: var(--error); }
+.uqq-bar-used.tone-neutral { fill: var(--text-3); }
+/* "Not yet": the projected part is a lighter, dashed run after the used part. */
+.uqq-bar-projection { fill: var(--neutral-soft); stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.uqq-bar-projection.tone-ok { stroke: var(--ok); }
+.uqq-bar-projection.tone-attention { stroke: var(--attention); }
+.uqq-bar-projection.tone-error { stroke: var(--error); }
+.uqq-bar-mark { stroke: var(--line-strong); stroke-width: 1; }
+.uqq-bar-limit { stroke: var(--text-2); stroke-width: 1.5; }
+.uqq-legend { display: flex; flex-wrap: wrap; gap: var(--p-space-4); margin: 0; }
+.uqq-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.uqq-key { display: inline-block; width: 12px; height: 6px; border-radius: 3px; }
+.uqq-key.is-used { background: var(--text-2); }
+.uqq-key.is-used.tone-ok { background: var(--ok); }
+.uqq-key.is-used.tone-attention { background: var(--attention); }
+.uqq-key.is-used.tone-error { background: var(--error); }
+.uqq-key.is-projection { background: var(--neutral-soft); border: 1px dashed var(--text-2); }
+
+.uqq-facts { margin: var(--p-space-4) 0 0; }
+.uqq-overage { margin: var(--p-space-3) 0 0; color: var(--text-2); max-width: 70ch; }
+
+/* The two ways to know the Copilot quota, side by side; the one in use has the accent edge. */
+.uqq-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--p-space-3); margin-top: var(--p-space-4); }
+@media (max-width: 1400px) { .uqq-choice { grid-template-columns: minmax(0, 1fr); } }
+.uqq-option { display: flex; flex-direction: column; gap: var(--p-space-2); padding: var(--p-space-3) var(--p-space-4); border-radius: var(--p-radius-md); background: var(--surface-2); border-left: 3px solid transparent; min-width: 0; }
+.uqq-option.is-on { border-left-color: var(--accent); }
+.uqq-option p { margin: 0; max-width: 62ch; }
+.uqq-option-title { display: flex; align-items: center; gap: var(--p-space-2); margin: 0; font-size: var(--p-text-sm); font-weight: 600; color: var(--text); }
+.uqq-status { display: flex; align-items: center; gap: var(--p-space-2); flex-wrap: wrap; }
+/* One field per row: the options sit side by side, so two fields per row would clip the date. */
+.uqq-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--p-space-3); }
+.uqq-currency { text-transform: uppercase; }
+.uqq-actions { display: flex; gap: var(--p-space-2); flex-wrap: wrap; }
+.uqq-rate { margin-top: var(--p-space-2); }
+.uqq-rate > summary { cursor: pointer; color: var(--text-2); }
+.uqq-rate[open] > summary { margin-bottom: var(--p-space-2); }
+.uqq-rate form { display: flex; flex-direction: column; gap: var(--p-space-2); }
+
+.uqq-consent { display: flex; flex-direction: column; gap: var(--p-space-2); padding: var(--p-space-3); border-radius: var(--p-radius-sm); background: var(--surface-sunk); border: 1px solid var(--line-strong); }
+.uqq-consent-title { margin: 0; font-size: var(--p-text-sm); font-weight: 600; color: var(--text); }
+.uqq-consent-list { margin: 0; padding-left: 1.2em; list-style: disc; display: flex; flex-direction: column; gap: 4px; font-size: var(--p-text-sm); color: var(--text-2); max-width: 70ch; overflow-wrap: anywhere; }
+.uqq-consent .faint { overflow-wrap: anywhere; }

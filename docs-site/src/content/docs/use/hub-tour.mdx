@@ -1,0 +1,69 @@
+---
+title: Tour of the hub
+description: The Cairn Hub screen by screen, with sample data. What each screen answers and what you can do there.
+---
+
+import Shot from '../../../components/Shot.astro';
+import home from '../../../assets/hub/home.webp';
+import homeLight from '../../../assets/hub/home-light.webp';
+import improvements from '../../../assets/hub/improvements.webp';
+import brain from '../../../assets/hub/brain.webp';
+import team from '../../../assets/hub/team.webp';
+import usage from '../../../assets/hub/usage.webp';
+import quality from '../../../assets/hub/quality.webp';
+import setup from '../../../assets/hub/setup.webp';
+
+The Cairn Hub is a small website that runs on your laptop. It answers four questions in under a minute: **is my setup healthy, what did my AI work cost this week, did the team behave, and what needs me?** Then it lets you act, with buttons, and with a preview before every change.
+
+Start it with `cairn hub` (or `node cli\bin\cairn.mjs hub` in your Cairn folder). The screenshots below use the hub's built-in **sample data**: invented numbers in the real shapes. To see them yourself, add `?mock` to the hub address.
+
+:::note[This documentation lives in the hub too]
+While the hub runs, these pages are served at `http://127.0.0.1:4777/docs/`, offline.
+:::
+
+## Home: am I fine?
+
+<Shot src={home} eager alt="Hub Home screen: a greeting saying three things need you, the week drawn as a route with credits per day, five key numbers (credits, sessions, cost goal, quality goal, improvements waiting), a Needs you list and a departures board of routines." caption="Home. The week is a route from Monday to Sunday; each stop is a day sized by its credits. Below: the five numbers that matter and what needs you." />
+
+The greeting says how many things need you and whether the rest is on time. The **numbers strip** shows credits and sessions for the last seven days, the two goals (cost and quality) and the improvements waiting. **Needs you** lists what to do next, each with its button. The **departures board** shows routines (health check, usage collection, behaviour checks) with their status.
+
+## Improvements: decide
+
+<Shot src={improvements} alt="Improvements screen: a list of three waiting proposals on the left; on the right the selected proposal with Accept and Reject buttons, why the coach suggests it with 13 of 19 sessions following the rule, and the exact lines it would add." caption="Improvements. Each suggestion shows its evidence and the exact text it would add. Accept and Reject both show a preview first." />
+
+The coach reads the audit and drafts small changes to your personal pack: a rule, a skill or a note. Each one says **why** (the finding and its numbers) and **what would change** (the lines, file by file). Accept writes it; Revert removes exactly what was written.
+
+## Brain: find what you know
+
+<Shot src={brain} alt="Brain screen: five numbers about the notes (642 notes, 4 warnings, 6 working notes left out, 2 private notes hidden, last indexed 9 hours ago), a large search box, filters by note type, recently updated notes and topics with the most notes." caption="Brain. Search your notes, filter by type and read a note in steps: summary, outline, then one section." />
+
+Search works on titles, summaries and tags. Open a note to read its summary first, then its outline, then just the section you need. **Open in Obsidian** opens the note for editing; the hub never edits notes itself. The health strip says how many notes have problems and can rebuild the search index.
+
+## Team: who is in it
+
+<Shot src={team} alt="Team screen: counts of roles, skills, hand-offs and parts not used lately; the coordinator with how to pick it in each tool and the work it handed out in 30 days; the list of specialists with their tier and use." caption="Team. The agents and skills installed in your tools, what each one does and how often it was used." />
+
+## Usage: what it costs
+
+<Shot src={usage} alt="Usage screen: two notices about sessions missing usage records, five numbers (Copilot credits exact, Kiro credits estimated, sessions, credits per session, hand-offs), credits per day as a bar chart and the state of the usage records." caption="Usage. Copilot numbers are exact (AI credits); Kiro numbers are estimates. They are never added together." />
+
+## Quality: does the team behave
+
+<Shot src={quality} alt="Quality screen: the cost goal met at minus 62.8 percent credits per session and the quality goal not met at 97.5 percent with two checks that slipped, as arc gauges; below, the twelve behaviour checks with 7 passing and 2 failing." caption="Quality. The two goals, the twelve behaviour checks replayed on your recorded sessions, and the audit findings. Running the checks costs no credits." />
+
+## Setup: install and stay healthy
+
+<Shot src={setup} alt="Setup screen: Copilot app and VS Code ready, Kiro not set up yet with an Apply to my tools button, a health list (Node, AI tools, installed files, brain folder) and the always-loaded words per tool." caption="Setup. Install Cairn into each tool, turn packs on or off, check this laptop and look for updates." />
+
+## Light or dark
+
+<Shot src={homeLight} alt="The hub Home screen in the light theme." caption="The light theme, for daylight and screen sharing. Switch with the sun and moon button in the top bar, or follow your system." />
+
+## Keyboard
+
+Press **Ctrl+K** anywhere to jump to a screen, run an action or search your notes, and **?** to see every shortcut.
+
+## Next
+
+- Start the hub on your laptop: [How to use the Cairn Hub](/docs/use/tools/hub/).
+- For developers: [how the hub is built](/docs/build/hub/) and its [API](/docs/reference/hub-api/).

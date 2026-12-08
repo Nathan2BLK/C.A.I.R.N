@@ -3,7 +3,7 @@
 `cairn audit` looks at how your install is used and where it is heavy, without calling a model. `cairn propose` turns an audit finding into a reviewed change to your personal pack. The coach drafts; the CLI applies; you decide.
 
 ```
-cairn audit [--days N] [--json] [--home <dir>]
+cairn audit [--days N] [--json] [--home <dir>] [--no-collect]
 cairn propose new --from-audit <finding-id> --kind <instruction-add|skill-add|note> --file <draft.md> [--home <dir>]
 cairn propose list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <id> [--json] [--home <dir>]
 ```
@@ -11,6 +11,8 @@ cairn propose list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <i
 ## Audit checks
 
 `--days` sets the window (default 30). Packs are the enabled packs plus the personal pack when it has content. Every check either runs or is listed as `not-run` with a reason, in the text output and in `notRun` of `--json`; nothing is skipped silently.
+
+Before the checks, the audit collects usage into the ledger the cost check reads, like `cairn usage collect --since <days>d`, from the transcript roots it reads (`CAIRN_COPILOT_SESSIONS`, `CAIRN_KIRO_SESSIONS`, `CAIRN_USAGE_LEDGER`). It prints `Usage collected: <added> new row(s) (<scanned> scanned).`; `--json` and the saved audit have `usageCollect`. `--no-collect` skips it and the output says so. A collection error is a warning (on stderr too with `--json`) and the audit goes on.
 
 | Check | Finds | Severity | Not run when |
 |---|---|---|---|
@@ -21,7 +23,7 @@ cairn propose list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <i
 | `duplicates` | Same agent or skill name in two packs (only one copy installs), near-identical descriptions, and repeated paragraphs (12+ tokens) between agents and skills, within and across packs. Token-overlap Jaccard >= 0.6 | info | never |
 | `drift` | Installed files that are modified or missing since the last install (`core/install/drift.mjs`) | warn | no install manifest (`cairn install --apply` not run) |
 | `replay` | Failing and invalid scenarios in the latest `~/.cairn/evals/results/replay-*.json`; without results, a `replay-not-run` finding with the command `cairn eval replay` | warn; info for not run | never |
-| `cost` | Top 5 sessions by cost per native unit (never converted) from `~/.cairn/usage/ledger.jsonl` (or `CAIRN_USAGE_LEDGER`), with share of the window total, tokens and dispatch, skill and turn counts from the Copilot or Kiro transcript | info | no ledger, no valid ledger row in the window (malformed or invalid rows are counted in the reason), or the Copilot transcript root cannot be read |
+| `cost` | Top 5 sessions by cost per native unit (never converted) from `~/.cairn/usage/ledger.jsonl` (or `CAIRN_USAGE_LEDGER`), with share of the window total, tokens and dispatch, skill and turn counts from the Copilot or Kiro transcript. `ledger-stale`: sessions with a transcript in the window but no ledger row at all; evidence `sessions`, `withLedger`, `withoutLedger`, `byHarness`, `days` and `zeroUsage`. Copilot sessions whose `session.shutdown` totals are all 0 (no model call) are left out of these counts and listed by id as `zeroUsage` (evidence, cost summary and a text line); sessions without a shutdown event stay in. It is reported even when the ledger is missing or empty | info; warn for `ledger-stale` | no ledger or no valid ledger row in the window and no transcript session to flag (malformed or invalid rows are counted in the reason), or the Copilot transcript root cannot be read |
 
 Each finding has a stable `id` (`<check>-<hash of check, rule and subject>`), `check`, `rule`, `severity`, `subject`, `message` and `evidence`. Evidence holds counts, names, file names and session ids only; the unused usage summary lists only names in the installed inventory and counts any other agent or skill name under unrecognized. Message text and tool argument values stay inside the transcript reader and are never output or stored.
 

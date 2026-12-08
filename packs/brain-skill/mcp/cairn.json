@@ -1,0 +1,17 @@
+{
+  "name": "cairn",
+  "purpose": "The brain tools (brain_context, brain_search, brain_get and the guarded writes) served by this Cairn install.",
+  "managed": true,
+  "transport": "stdio",
+  "command": "cairn",
+  "args": [
+    "mcp",
+    "serve"
+  ],
+  "configure": "Run `cairn install --apply`; it writes this entry. If the tool shows the server as disabled, switch it on once.",
+  "harnesses": [
+    "copilot",
+    "vscode",
+    "kiro"
+  ]
+}

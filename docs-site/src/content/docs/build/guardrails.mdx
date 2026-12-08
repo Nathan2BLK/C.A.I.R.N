@@ -1,0 +1,62 @@
+---
+title: Guardrails
+description: The deterministic checks that keep Cairn honest. Lint, budgets, render determinism, replay, baseline, audit and reviewed proposals, and what runs before every push.
+---
+
+Cairn's rule is that **every feature ships its guardrail**: a test that pins the contract, and output that lists whatever the code skips, excludes or falls back on. Where a rule can be a script, it is a script. None of these checks calls a model.
+
+```mermaid
+%% alt: Before a push, security scan, cairn check strict (definition lint, budgets, render determinism), npm run lint, npm test and the docs check run; at runtime, replay, baseline and audit measure behaviour and cost, and proposals wait for a person.
+flowchart TB
+  subgraph Push[Before every push]
+    Sec[Security scan] --> Check[cairn check --strict]
+    Check --> Lint[npm run lint]
+    Lint --> Test[npm test]
+    Test --> Docs[docs check]
+  end
+  subgraph Run[On your sessions]
+    Replay[eval replay] --> Baseline[eval baseline]
+    Baseline --> Audit[audit]
+    Audit --> Propose[proposals]
+  end
+  click Check "/docs/reference/checks/"
+  click Docs "/docs/build/contributing/"
+  click Replay "/docs/reference/replay/"
+  click Audit "/docs/reference/audit/"
+  click Propose "/docs/reference/audit/#proposal-lifecycle"
+```
+
+## Definitions: lint, budgets, determinism
+
+| Check | Command | Catches | Detail |
+|---|---|---|---|
+| Definition lint | `cairn lint --strict` | Bad names, missing "when to use", unknown tools, read-only roles asking to edit, secrets, absolute user paths, oversized contracts | [Rules](/docs/reference/definition-lint/) |
+| Budgets | `cairn budget` | Always-loaded words over their limit (1,850 total; instructions 600; coordinator 1,000; other agents 700) | [Budgets](/docs/reference/checks/#budgets) |
+| Render determinism | part of `cairn check` | Two renders of the install that differ byte for byte | [Checks](/docs/reference/checks/) |
+| Umbrella | `cairn check --strict` | All of the above; warnings fail with `--strict` | [Checks](/docs/reference/checks/) |
+| Secrets | `cairn security scan --path .` | Secret-looking strings in the repository | [Threat model](/docs/reference/threat-model/) |
+
+Budgets warn first and block only with `--strict` (decision D14). The pre-push hook and CI run `cairn check --strict`.
+
+## Behaviour: replay and baseline
+
+`cairn eval replay` reads recorded Copilot and Kiro sessions on the laptop and checks them against twelve behaviour scenarios in `evals/scenarios/` (for example *analysis does not implement*, *pause stops work*, *commit only on request*, *no secret in brain writes*). Message text is used in memory only; results hold ids, names and counts.
+
+`cairn eval compare old.json new.json` exits 1 on any regression: it is the promotion gate for agent and prompt changes (D63).
+
+`cairn eval baseline` compares two date windows and gives the two goals:
+
+- **G1, save credits:** credits per session down 30% or more, per unit, never converted. Alert-only (D53).
+- **G2, better delivery:** replay pass rate not lower than before.
+
+Each verdict is `met`, `not met` or `insufficient data`, with its reason. [Replay and baseline in detail](/docs/reference/replay/).
+
+## Improvement: audit and proposals
+
+`cairn audit` looks for budgets near or over their limit, unused agents and skills, duplicates, drift, failing replay scenarios and the most expensive sessions. Every check either runs or is listed as `not-run` with a reason.
+
+The coach drafts one file per finding; `cairn propose new --from-audit <id>` records it, and nothing changes until `cairn propose accept`. Accept writes only inside `~/.cairn/packs/personal/`; `revert` removes exactly what accept wrote and refuses if the file was edited since. [Audit and proposals](/docs/reference/audit/).
+
+## Nothing silent
+
+Commands list what they leave out: notes not indexed, files not rendered, checks not run, sessions without usage, unmapped tool names. In text output and in `--json`. A review asks "what tells us when this breaks?" and treats a missing answer as a finding.

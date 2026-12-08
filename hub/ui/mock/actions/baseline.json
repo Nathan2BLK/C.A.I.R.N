@@ -1,0 +1,30 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/baseline",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "job": true,
+      "args": {
+        "split": "YYYY-MM-DD"
+      },
+      "command": "cairn eval baseline --split <date> --json",
+      "writes": [
+        "~/.cairn/evals/results/baseline-<date>.json"
+      ]
+    },
+    "job": {
+      "status": "done",
+      "log": [
+        "Collecting usage for the before window first.",
+        "Baseline: cost goal met (credits per session -62.8%, AIU exact); quality goal not met (2 checks slipped)."
+      ],
+      "result": {},
+      "error": null,
+      "logOmitted": 0
+    }
+  }
+}

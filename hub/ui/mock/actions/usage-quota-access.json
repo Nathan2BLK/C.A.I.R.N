@@ -1,0 +1,29 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/usage-quota-access",
+  "generatedAt": "@now(0m)",
+  "notes": ["Sample data."],
+  "data": {
+    "preview": {
+      "command": "GET https://api.github.com/copilot_internal/user",
+      "writes": ["~/.cairn/hub/settings.json (usage.copilot.github)", "~/.cairn/usage/github-quota.json"],
+      "plan": {
+        "grant": true,
+        "calls": "GET https://api.github.com/copilot_internal/user",
+        "undocumented": "The endpoint copilot_internal/user is an internal GitHub API: it is not documented and may change or stop working.",
+        "token": "The token of the GitHub CLI you are signed in with is read with `gh auth token` at each call; it is never stored, never logged, and sent only to api.github.com over HTTPS.",
+        "frequency": "It runs when you press Refresh, or at most every 15 minutes while the hub runs and the Usage screen is read.",
+        "proxy": "HTTPS_PROXY and NO_PROXY are honoured.",
+        "stores": "Only the quota numbers and dates are kept, in ~/.cairn/usage/github-quota.json.",
+        "fallback": "On any failure the hub uses the quota you entered by hand and says why.",
+        "revoke": "Revoke turns it off and deletes the cached numbers; nothing else is called.",
+        "writes": ["~/.cairn/hub/settings.json (usage.copilot.github)", "~/.cairn/usage/github-quota.json"]
+      }
+    },
+    "result": {
+      "github": { "enabled": true, "grantedAt": "@now(0m)" },
+      "lastAttempt": { "at": "@now(0m)", "ok": true, "error": null },
+      "lastSuccessAt": "@now(0m)"
+    }
+  }
+}

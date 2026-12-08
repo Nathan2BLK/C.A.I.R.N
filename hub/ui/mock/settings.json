@@ -1,0 +1,17 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "settings",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "hub-settings/1",
+    "theme": "dark",
+    "density": "comfortable",
+    "accent": null,
+    "layoutPreset": "overview",
+    "layout": [],
+    "showRestricted": false
+  }
+}

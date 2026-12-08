@@ -1,0 +1,152 @@
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { safeHomePath } from '../security/home-path.mjs';
+import { shortName } from '../transcripts/copilot.mjs';
+import { EXACT_UNITS } from '../transcripts/baseline.mjs';
+import { aggregateUsage } from '../usage/ledger.mjs';
+
+const DAY = 86400000;
+export const SESSIONS_SCHEMA = 'cairn.hub-sessions/1';
+export const MAX_SESSIONS = 50;
+
+export const sessionsSummaryPath = (home) => join(resolve(home), 'hub', 'sessions.json');
+const key = (tool, id) => `${tool}:${id}`;
+const precision = (units) => (units.every((unit) => EXACT_UNITS.has(unit)) ? 'exact' : units.some((unit) => EXACT_UNITS.has(unit)) ? 'mixed' : 'estimated');
+
+/**
+ * Agent, dispatch, turn and skill-load counts per transcript session (names and counts only, no
+ * message text), saved by the collect job so GET /api/usage never reads transcripts.
+ */
+export function summarizeSessions(sessions, now = new Date(), days = 90) {
+  const summary = {};
+  for (const session of sessions) {
+    const agents = [session.agent, ...(session.selectedAgents ?? []), ...session.turns.map(({ agent }) => agent)].filter(Boolean).map(shortName);
+    summary[key(session.harness ?? 'copilot', session.id)] = {
+      harness: session.harness ?? 'copilot',
+      id: session.id,
+      started: session.started ?? null,
+      agent: agents[0] ?? null,
+      dispatches: session.dispatches.length,
+      turns: session.turns.length,
+      skillLoads: session.skills.length,
+    };
+  }
+  return { schema: SESSIONS_SCHEMA, generated: now.toISOString(), days, sessions: summary };
+}
+
+export function writeSessionsSummary(home, summary) {
+  const path = safeHomePath(home, sessionsSummaryPath(home));
+  mkdirSync(dirname(path), { recursive: true });
+  const temporary = safeHomePath(home, `${path}.tmp-${process.pid}`);
+  writeFileSync(temporary, `${JSON.stringify(summary)}\n`);
+  renameSync(temporary, path);
+  return path;
+}
+
+function unitTotals(rows) {
+  const units = {};
+  for (const row of rows) {
+    const entry = units[row.unit] ?? { total: 0, exact: EXACT_UNITS.has(row.unit), rows: 0 };
+    entry.total += Number(row.cost_native) || 0;
+    entry.rows += 1;
+    units[row.unit] = entry;
+  }
+  return units;
+}
+
+// The unit a trend is drawn in: Copilot's nano_aiu when present, else an exact unit, else the unit with most rows.
+function primaryUnit(units) {
+  const names = Object.keys(units);
+  if (names.length === 0) return null;
+  if (names.includes('nano_aiu')) return 'nano_aiu';
+  return names.find((unit) => EXACT_UNITS.has(unit)) ?? names.sort((a, b) => units[b].rows - units[a].rows || a.localeCompare(b))[0];
+}
+
+function sessionRows(rows, summary) {
+  const sessions = new Map();
+  for (const row of rows) {
+    const id = key(row.tool, row.session_id);
+    const entry = sessions.get(id) ?? { harness: row.tool, session: row.session_id, start: row.ts, last: row.ts, models: new Set(), cost: {}, rows: 0 };
+    if (row.ts < entry.start) entry.start = row.ts;
+    if (row.ts > entry.last) entry.last = row.ts;
+    entry.models.add(row.model);
+    entry.cost[row.unit] = (entry.cost[row.unit] ?? 0) + (Number(row.cost_native) || 0);
+    entry.rows += 1;
+    sessions.set(id, entry);
+  }
+  return [...sessions.entries()].map(([id, entry]) => {
+    const transcript = summary?.sessions?.[id] ?? null;
+    return {
+      harness: entry.harness,
+      session: entry.session,
+      start: transcript?.started ?? entry.start,
+      lastActivity: entry.last,
+      models: [...entry.models].sort(),
+      agent: transcript?.agent ?? null,
+      dispatches: transcript?.dispatches ?? null,
+      turns: transcript?.turns ?? null,
+      cost: entry.cost,
+      precision: precision(Object.keys(entry.cost)),
+      rows: entry.rows,
+      transcript: Boolean(transcript),
+    };
+  });
+}
+
+const dayKey = (date) => date.toISOString().slice(0, 10);
+
+/** GET /api/usage: ledger rows of the last `days` days by day, model and tool, plus recent sessions. */
+export function usageView({ ledger, days, now = new Date(), summary }) {
+  const since = new Date(now.getTime() - days * DAY);
+  const rows = ledger.rows.filter((row) => new Date(row.ts) >= since);
+  const notes = [];
+  if (!ledger.exists) notes.push('no usage ledger yet; run the collect action (or `cairn usage collect`)');
+  if (ledger.invalid > 0) notes.push(`${ledger.invalid} malformed or invalid ledger row(s) skipped`);
+  const sessions = sessionRows(rows, summary).sort((a, b) => b.start.localeCompare(a.start) || a.session.localeCompare(b.session));
+  const withoutTranscript = sessions.filter(({ transcript }) => !transcript).length;
+  if (!summary) notes.push('agent and dispatch counts need a session summary: run the collect action');
+  else if (withoutTranscript > 0) notes.push(`${withoutTranscript} session(s) have no transcript summary (agent and dispatches unknown); run the collect action to refresh it`);
+  if (sessions.length > MAX_SESSIONS) notes.push(`sessions lists the ${MAX_SESSIONS} most recent of ${sessions.length}`);
+  notes.push('native units are kept separate; no currency conversion is inferred');
+  return {
+    notes,
+    data: {
+      days,
+      since: since.toISOString(),
+      ledger: { path: ledger.path, exists: ledger.exists, rows: rows.length, invalidRows: ledger.invalid, updated: ledger.mtime ?? null },
+      units: Object.fromEntries(Object.entries(unitTotals(rows)).map(([unit, { total, exact }]) => [unit, { total, exact }])),
+      byDay: aggregateUsage(rows, 'day'),
+      byModel: aggregateUsage(rows, 'model'),
+      byTool: aggregateUsage(rows, 'tool'),
+      sessions: sessions.slice(0, MAX_SESSIONS).map(({ transcript, ...session }) => session),
+      sessionCount: sessions.length,
+      summaryGenerated: summary?.generated ?? null,
+    },
+  };
+}
+
+/** The overview usage block: 7-day totals per unit, sessions, a daily trend and the top sessions. */
+export function weekView({ ledger, now = new Date(), summary, top = 5 }) {
+  const since = new Date(now.getTime() - 7 * DAY);
+  const rows = ledger.rows.filter((row) => new Date(row.ts) >= since);
+  const units = unitTotals(rows);
+  const unit = primaryUnit(units);
+  const trend = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const day = dayKey(new Date(now.getTime() - offset * DAY));
+    trend.push({ day, value: rows.filter((row) => row.unit === unit && row.ts.slice(0, 10) === day).reduce((sum, row) => sum + (Number(row.cost_native) || 0), 0) });
+  }
+  const sessions = sessionRows(rows, summary);
+  const topSessions = unit ? sessions.filter((item) => (item.cost[unit] ?? 0) > 0)
+    .sort((a, b) => b.cost[unit] - a.cost[unit] || a.session.localeCompare(b.session)).slice(0, top)
+    .map((item) => ({ harness: item.harness, session: item.session, start: item.start, agent: item.agent, dispatches: item.dispatches, unit, cost: item.cost[unit], exact: EXACT_UNITS.has(unit), precision: item.precision })) : [];
+  return {
+    week: {
+      units: Object.fromEntries(Object.entries(units).map(([name, { total, exact }]) => [name, { total, exact }])),
+      sessions: sessions.length,
+      trendUnit: unit,
+      trend,
+    },
+    topSessions,
+  };
+}

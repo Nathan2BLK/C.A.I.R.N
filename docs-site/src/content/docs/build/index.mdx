@@ -1,0 +1,55 @@
+---
+title: Build with Cairn
+description: The developer map of Cairn. Architecture, brain, packs and adapters, agent team, guardrails, usage, hub, CLI and contributing, each a click away.
+---
+
+Cairn is a dependency-free Node program (Node 22 or later, built-in modules only). It keeps one neutral definition of an agent team and a knowledge brain, then **projects** a thin integration into each AI tool. Everything it does is checked by deterministic scripts, never by asking a model.
+
+Start with the picture, then drill down. Every box below opens its page.
+
+```mermaid
+%% alt: Packs are rendered by adapters into the tools; the CLI drives core; core serves the brain through MCP and the hub; guardrails check packs, installs and recorded sessions.
+flowchart TB
+  Packs[Packs] --> Adapters[Adapters]
+  Adapters --> Tools[Copilot, VS Code, Kiro]
+  CLI[CLI] --> Core[Core]
+  Core --> Adapters
+  Tools --> MCP[MCP server]
+  MCP --> Brain[(Brain)]
+  Core --> Brain
+  Core --> Hub[Hub]
+  Guardrails[Guardrails] --> Packs
+  Guardrails --> Core
+  click Packs "/docs/build/packs-and-adapters/"
+  click Adapters "/docs/build/packs-and-adapters/"
+  click Tools "/docs/use/choose-your-tool/"
+  click CLI "/docs/reference/cli/"
+  click Core "/docs/build/architecture/"
+  click MCP "/docs/build/brain/"
+  click Brain "/docs/build/brain/"
+  click Hub "/docs/build/hub/"
+  click Guardrails "/docs/build/guardrails/"
+```
+
+## Where to go
+
+| If you want to… | Read |
+|---|---|
+| See every part, where it lives and what it talks to | [Architecture](/docs/build/architecture/) (with an interactive explorer) |
+| Understand notes, retrieval, privacy and the MCP tools | [The brain](/docs/build/brain/) |
+| Add or change an agent, a skill or a pack; support a tool | [Packs and adapters](/docs/build/packs-and-adapters/) and the [pack catalog](/docs/reference/packs/) |
+| Know how the coordinator works with its specialists | [Agent team and workflows](/docs/build/agent-team/) |
+| Know what fails a push and why | [Guardrails](/docs/build/guardrails/) |
+| Read usage and cost from the tools' files | [Usage and cost](/docs/build/usage-and-cost/) |
+| Work on the hub server, API or UI | [The hub](/docs/build/hub/) and the [hub API](/docs/reference/hub-api/) |
+| Look up a command | [CLI reference](/docs/reference/cli/) |
+| Send a change | [Contributing](/docs/build/contributing/) |
+| Know why it is built this way | [Decisions](/docs/build/decisions/) |
+
+## Principles you will see everywhere
+
+- **No runtime dependencies.** `package.json` has none; tests use `node --test`.
+- **User level, reversible.** Installs write only in user folders, back up first and can be rolled back. Work repositories get nothing.
+- **Provider-neutral core.** `core/` never writes tool-specific files; `adapters/` do.
+- **Every feature ships its guardrail.** A test pins the contract, and anything skipped is listed in the output and in `--json`, never dropped silently.
+- **Local and private.** No telemetry; transcripts are read for counts and names, never for message text.

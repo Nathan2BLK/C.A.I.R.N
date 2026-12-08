@@ -18,6 +18,7 @@ import { runBudget, runCheck } from '../commands/check.mjs';
 import { runEval } from '../commands/eval.mjs';
 import { runAuditCommand } from '../commands/audit.mjs';
 import { runPropose } from '../commands/propose.mjs';
+import { runHub } from '../commands/hub.mjs';
 import { copilotAdapter } from '../../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../../adapters/kiro/index.mjs';
 import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
@@ -38,16 +39,18 @@ Usage:
   cairn check [--strict] [--json] [--home <dir>]
   cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>] [--json] [--out <file>] [--no-write] [--home <dir>] [--strict]
   cairn eval compare <old.json> <new.json> [--json]
-  cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--json] [--out <file>] [--home <dir>] [--strict]
-  cairn audit [--days N] [--json] [--home <dir>]
+  cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>] [--ledger <file>]   [--json] [--out <file>] [--home <dir>] [--strict] [--no-collect]
+    cairn audit [--days N] [--json] [--home <dir>] [--no-collect]
   cairn propose new --from-audit <finding-id> --kind <instruction-add|skill-add|note> --file <draft.md> [--home <dir>]
   cairn propose <list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <id>> [--json] [--home <dir>]
+  cairn hub [--port 4777] [--no-open] [--home <dir>] [--vault <dir>]
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
   cairn pack <list|enable|disable|info> [name] [--home <dir>]
   cairn rollback [--to <timestamp>] [--home <dir>]
   cairn usage <collect|report> [options]
+  cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
   cairn brain <info|lint|migrate|index|search|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains> [options]
   cairn help
 
@@ -60,6 +63,7 @@ Commands:
   eval     Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline
   audit    Deterministic audit: budgets, unused agents/skills, duplicates, drift, replay, cost (no LLM)
   propose  Record, accept, reject or revert evidence-backed additions to your personal pack
+  hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it
   init     Create a new user-owned brain vault
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
@@ -116,6 +120,7 @@ export async function main(args) {
   if (command === 'eval') return await runEval(rest);
   if (command === 'audit') return await runAuditCommand(rest);
   if (command === 'propose') return runPropose(rest);
+  if (command === 'hub') return await runHub(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);

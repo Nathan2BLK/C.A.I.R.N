@@ -1,0 +1,87 @@
+---
+// Guided quick start: numbered steps on a route, each with "how you know it worked" and a Done toggle.
+// Progress is kept in this browser only (localStorage). Without JavaScript it is a plain numbered list.
+interface Props { id: string }
+const { id } = Astro.props;
+---
+
+<div class="c-qs" data-qs={id}>
+  <div class="c-qs-progress" data-qs-progress hidden>
+    <svg data-qs-route aria-hidden="true" preserveAspectRatio="none"></svg>
+    <span class="c-qs-count" data-qs-count role="status">0 of 0 done</span>
+    <button type="button" class="c-qs-reset" data-qs-reset hidden>Start over</button>
+  </div>
+  <ol class="c-qs-steps">
+    <slot />
+  </ol>
+  <p class="c-qs-finish" data-qs-finish hidden>All done. Cairn is set up: open a <strong>new</strong> session in your tool and ask it to search your brain. Next, take the <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/use/hub-tour/`}>tour of the hub</a>.</p>
+</div>
+
+<script>
+  const SVG = 'http://www.w3.org/2000/svg';
+  for (const root of document.querySelectorAll<HTMLElement>('[data-qs]')) {
+    const key = `cairn-docs-${root.dataset.qs}`;
+    const steps = [...root.querySelectorAll<HTMLElement>('[data-qs-step]')];
+    const progress = root.querySelector<HTMLElement>('[data-qs-progress]')!;
+    const route = root.querySelector<SVGSVGElement>('[data-qs-route]')!;
+    const count = root.querySelector<HTMLElement>('[data-qs-count]')!;
+    const reset = root.querySelector<HTMLButtonElement>('[data-qs-reset]')!;
+    const finish = root.querySelector<HTMLElement>('[data-qs-finish]')!;
+    let done: string[] = [];
+    try { done = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { done = []; }
+
+    const width = 400;
+    route.setAttribute('viewBox', `0 0 ${width} 24`);
+    const track = document.createElementNS(SVG, 'line');
+    track.setAttribute('class', 'c-qs-track');
+    const bar = document.createElementNS(SVG, 'line');
+    bar.setAttribute('class', 'c-qs-done');
+    for (const line of [track, bar]) { line.setAttribute('y1', '12'); line.setAttribute('y2', '12'); line.setAttribute('x1', '8'); }
+    track.setAttribute('x2', String(width - 8));
+    route.append(track, bar);
+    const xs = steps.map((_, index) => 8 + (index * (width - 16)) / Math.max(1, steps.length - 1));
+    const stops = xs.map((x) => {
+      const stop = document.createElementNS(SVG, 'circle');
+      stop.setAttribute('cx', String(x)); stop.setAttribute('cy', '12'); stop.setAttribute('r', '6');
+      route.append(stop);
+      return stop;
+    });
+
+    const render = () => {
+      let reached = -1;
+      steps.forEach((step, index) => {
+        const isDone = done.includes(step.dataset.qsStep!);
+        step.classList.toggle('is-done', isDone);
+        const toggle = step.querySelector<HTMLButtonElement>('[data-qs-toggle]')!;
+        toggle.setAttribute('aria-pressed', String(isDone));
+        toggle.querySelector('[data-qs-label]')!.textContent = isDone ? 'Done' : 'Mark as done';
+        stops[index].setAttribute('class', `c-qs-stop${isDone ? ' is-done' : ''}`);
+        if (isDone && reached === index - 1) reached = index;
+      });
+      bar.setAttribute('x2', String(reached >= 0 ? xs[reached] : 8));
+      const total = steps.filter((step) => done.includes(step.dataset.qsStep!)).length;
+      count.textContent = `${total} of ${steps.length} done`;
+      reset.hidden = total === 0;
+      finish.hidden = total !== steps.length;
+    };
+
+    for (const step of steps) {
+      const toggle = step.querySelector<HTMLButtonElement>('[data-qs-toggle]')!;
+      toggle.hidden = false;
+      toggle.addEventListener('click', () => {
+        const id = step.dataset.qsStep!;
+        done = done.includes(id) ? done.filter((value) => value !== id) : [...done, id];
+        try { localStorage.setItem(key, JSON.stringify(done)); } catch { /* private mode: progress is not kept */ }
+        render();
+      });
+    }
+    reset.addEventListener('click', () => {
+      done = [];
+      try { localStorage.removeItem(key); } catch { /* ignore */ }
+      render();
+      steps[0]?.querySelector<HTMLButtonElement>('[data-qs-toggle]')?.focus();
+    });
+    progress.hidden = false;
+    render();
+  }
+</script>

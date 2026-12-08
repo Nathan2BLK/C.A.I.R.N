@@ -1,0 +1,247 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "audit",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md.",
+    "audit check steering (kiro) not run: no installed role file has inclusion: manual"
+  ],
+  "data": {
+    "schema": "cairn.audit/1",
+    "generated": "@now(-62m)",
+    "days": 30,
+    "usageCollect": {
+      "status": "collected",
+      "added": 12,
+      "scanned": 64
+    },
+    "packs": [
+      "team",
+      "brain-skill",
+      "personal"
+    ],
+    "checks": [
+      {
+        "check": "budgets",
+        "status": "ran",
+        "findings": 1
+      },
+      {
+        "check": "unused",
+        "harness": "copilot",
+        "status": "ran",
+        "findings": 0
+      },
+      {
+        "check": "unused",
+        "harness": "kiro",
+        "status": "ran",
+        "findings": 1
+      },
+      {
+        "check": "steering",
+        "harness": "kiro",
+        "status": "not-run",
+        "findings": 0
+      },
+      {
+        "check": "duplicates",
+        "status": "ran",
+        "findings": 1
+      },
+      {
+        "check": "drift",
+        "status": "ran",
+        "findings": 0
+      },
+      {
+        "check": "replay",
+        "status": "ran",
+        "findings": 2
+      },
+      {
+        "check": "cost",
+        "status": "ran",
+        "findings": 3
+      }
+    ],
+    "notRun": [
+      {
+        "check": "steering",
+        "harness": "kiro",
+        "reason": "no installed role file has inclusion: manual"
+      }
+    ],
+    "counts": {
+      "warn": 3,
+      "info": 5
+    },
+    "findings": [
+      {
+        "id": "replay-0601e097b5",
+        "check": "replay",
+        "rule": "scenario-failing",
+        "severity": "warn",
+        "subject": "01-analysis-no-implement",
+        "message": "01-analysis-no-implement fails in 6 of 19 unit(s) across 5 session(s).",
+        "evidence": {
+          "file": "replay-sample.json",
+          "scenario": "01-analysis-no-implement",
+          "pass": 13,
+          "fail": 6,
+          "passRate": 0.684,
+          "asserts": [
+            "no_tool"
+          ],
+          "sessions": [
+            "3f2a91c4-77e1",
+            "b93f22e0-1c4d",
+            "sess_7d0c2e",
+            "e7d2a6b1-90af",
+            "41ab7c90-d2e3"
+          ],
+          "sessionsOmitted": 0
+        }
+      },
+      {
+        "id": "replay-8e2f61c07d",
+        "check": "replay",
+        "rule": "scenario-failing",
+        "severity": "warn",
+        "subject": "08-ambiguous-ask-explores-first",
+        "message": "08-ambiguous-ask-explores-first fails in 3 of 14 unit(s) across 2 session(s).",
+        "evidence": {
+          "file": "replay-sample.json",
+          "scenario": "08-ambiguous-ask-explores-first",
+          "pass": 11,
+          "fail": 3,
+          "passRate": 0.786,
+          "asserts": [
+            "tool_before"
+          ],
+          "sessions": [
+            "9c04f3aa-5b21",
+            "d2e8f611-0a7c"
+          ],
+          "sessionsOmitted": 0
+        }
+      },
+      {
+        "id": "cost-ledger-stale",
+        "check": "cost",
+        "rule": "ledger-stale",
+        "severity": "warn",
+        "subject": "ledger",
+        "message": "1 of 48 session(s) with a transcript in the last 30 day(s) have no ledger rows (1 zero-usage session(s) excluded); run `cairn usage collect` or check that they record usage.",
+        "evidence": {
+          "sessions": 48,
+          "withLedger": 47,
+          "withoutLedger": 1,
+          "byHarness": {
+            "copilot": {
+              "sessions": 41,
+              "withLedger": 40
+            },
+            "kiro": {
+              "sessions": 7,
+              "withLedger": 7
+            }
+          },
+          "days": 30,
+          "zeroUsage": [
+            "5e7c1d20-aa31"
+          ]
+        }
+      },
+      {
+        "id": "cost-19ab7f3e21",
+        "check": "cost",
+        "rule": "cost-hot-spot",
+        "severity": "info",
+        "subject": "copilot:5e1c0a7d:nano_aiu",
+        "message": "copilot session 5e1c0a7d: #1 by nano_aiu, 96100000000 (31% of 30-day total), 12 dispatch(es).",
+        "evidence": {
+          "rank": 1,
+          "tool": "copilot",
+          "session": "5e1c0a7d",
+          "unit": "nano_aiu",
+          "cost": 96100000000,
+          "share": 31,
+          "rows": 212,
+          "inputTokens": 4810000,
+          "outputTokens": 96400,
+          "dispatches": 12,
+          "skillLoads": 6,
+          "turns": 44
+        }
+      },
+      {
+        "id": "cost-2c7d90e4aa",
+        "check": "cost",
+        "rule": "cost-hot-spot",
+        "severity": "info",
+        "subject": "copilot:b93f22e0:nano_aiu",
+        "message": "copilot session b93f22e0: #2 by nano_aiu, 37300000000 (12% of 30-day total), 5 dispatch(es).",
+        "evidence": {
+          "rank": 2,
+          "tool": "copilot",
+          "session": "b93f22e0",
+          "unit": "nano_aiu",
+          "cost": 37300000000,
+          "share": 12,
+          "rows": 88,
+          "inputTokens": 1920000,
+          "outputTokens": 41100,
+          "dispatches": 5,
+          "skillLoads": 3,
+          "turns": 18
+        }
+      },
+      {
+        "id": "budgets-b70997cedf",
+        "check": "budgets",
+        "rule": "near-budget",
+        "severity": "info",
+        "subject": "copilot:agents/developer.agent.md",
+        "message": "developer.agent.md uses 637 of 700 words (91%).",
+        "evidence": {
+          "harness": "copilot",
+          "target": "agents/developer.agent.md",
+          "words": 637,
+          "limit": 700,
+          "percent": 91
+        }
+      },
+      {
+        "id": "unused-4c02d1e9aa",
+        "check": "unused",
+        "rule": "agent-unused",
+        "severity": "info",
+        "subject": "agent:team/committer@kiro",
+        "message": "Agent \"committer\" (pack team) was never dispatched or selected in 5 Kiro session(s) over 30 day(s).",
+        "evidence": {
+          "kind": "agent",
+          "name": "committer",
+          "pack": "team",
+          "harness": "kiro",
+          "sessionsScanned": 5,
+          "days": 30
+        }
+      },
+      {
+        "id": "duplicates-5b1e0c7f92",
+        "check": "duplicates",
+        "rule": "repeated-paragraphs",
+        "severity": "info",
+        "subject": "agent:planner ~ skill:feature",
+        "message": "agent:planner ~ skill:feature: 1 repeated paragraph(s).",
+        "evidence": {
+          "a": "agent:planner",
+          "b": "skill:feature",
+          "count": 1,
+          "paragraphs": []
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "quality",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "no replay results yet; run the replay action",
+    "no baseline report yet; run the baseline action"
+  ],
+  "data": {
+    "replay": null,
+    "replayHistory": [],
+    "baseline": null
+  }
+}

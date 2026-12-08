@@ -1,0 +1,122 @@
+// Cairn documentation site. Dev-only build tool: the built site (dist/) is committed and served by `cairn hub` at /docs.
+// Rebuild after changing docs-site/src or the generated pages: npm run docs:build (from the repository root).
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+import { satteri } from '@astrojs/markdown-satteri';
+import { mermaidPlugin } from './src/plugins/mermaid.mjs';
+
+export default defineConfig({
+  // Served by the hub under /docs (offline). For another host (for example GitHub Pages) change base and site.
+  base: '/docs',
+  trailingSlash: 'always',
+  build: { format: 'directory', inlineStylesheets: 'never' },
+  // No inlined assets: scripts stay external files and images stay files (strict CSP, see core/hub/docs.mjs).
+  vite: { build: { assetsInlineLimit: 0 } },
+  markdown: { processor: satteri({ mdastPlugins: [mermaidPlugin] }) },
+  integrations: [
+    starlight({
+      title: 'Cairn',
+      description: 'Cairn: one AI team and one local brain for GitHub Copilot, VS Code and Kiro, with checks that keep it honest.',
+      logo: { src: './src/assets/cairn-mark.svg', alt: '' },
+      favicon: '/favicon.svg',
+      // Ready for a French locale later: add `fr: { label: 'Français', lang: 'fr' }` and src/content/docs/fr/.
+      defaultLocale: 'root',
+      locales: { root: { label: 'English', lang: 'en' } },
+      customCss: ['./src/styles/theme.css'],
+      components: { Hero: './src/components/Hero.astro', Footer: './src/components/Footer.astro' },
+      lastUpdated: false,
+      pagination: true,
+      tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
+      expressiveCode: {
+        themes: ['night-owl', 'github-light'],
+        styleOverrides: { borderRadius: '12px', codeFontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace' },
+      },
+      sidebar: [
+        {
+          label: 'Use Cairn',
+          items: [
+            { label: 'What Cairn is', slug: 'use' },
+            { label: 'What it enables', slug: 'use/what-it-enables' },
+            { label: 'Quick start', slug: 'use/quick-start' },
+            { label: 'Tour of the hub', slug: 'use/hub-tour' },
+            { label: 'Which tool do I use?', slug: 'use/choose-your-tool' },
+            {
+              label: 'In your tool',
+              items: [
+                { label: 'GitHub Copilot app', slug: 'use/tools/copilot-app' },
+                { label: 'VS Code', slug: 'use/tools/vscode' },
+                { label: 'Kiro', slug: 'use/tools/kiro' },
+                { label: 'The Cairn Hub', slug: 'use/tools/hub' },
+              ],
+            },
+            { label: 'FAQ', slug: 'use/faq' },
+            { label: 'Glossary', slug: 'use/glossary' },
+          ],
+        },
+        {
+          label: 'Build with Cairn',
+          items: [
+            { label: 'Overview', slug: 'build' },
+            { label: 'Architecture', slug: 'build/architecture' },
+            { label: 'The brain', slug: 'build/brain' },
+            { label: 'Packs and adapters', slug: 'build/packs-and-adapters' },
+            { label: 'Agent team and workflows', slug: 'build/agent-team' },
+            { label: 'Guardrails', slug: 'build/guardrails' },
+            { label: 'Usage and cost', slug: 'build/usage-and-cost' },
+            { label: 'The hub', slug: 'build/hub' },
+            { label: 'Contributing', slug: 'build/contributing' },
+            { label: 'Decisions', slug: 'build/decisions' },
+          ],
+        },
+        {
+          label: 'Reference',
+          collapsed: true,
+          items: [
+            { label: 'CLI', slug: 'reference/cli' },
+            { label: 'Pack and agent catalog', slug: 'reference/packs' },
+            { label: 'Hub API', slug: 'reference/hub-api' },
+            {
+              label: 'Guides',
+              items: [
+                { label: 'Getting started (terminal)', slug: 'reference/getting-started' },
+                { label: 'User guide', slug: 'reference/user-guide' },
+                { label: 'Troubleshooting', slug: 'reference/troubleshooting' },
+                { label: 'Provider notes', slug: 'reference/provider-notes' },
+                { label: 'Kiro pilot checklist', slug: 'reference/kiro-pilot' },
+                { label: 'Example Org pack', slug: 'reference/pack-example-org' },
+              ],
+            },
+            {
+              label: 'Quality',
+              items: [
+                { label: 'Definition lint', slug: 'reference/definition-lint' },
+                { label: 'Checks and budgets', slug: 'reference/checks' },
+                { label: 'Transcript replay', slug: 'reference/replay' },
+                { label: 'Retrieval evaluation', slug: 'reference/retrieval-eval' },
+                { label: 'Audit and proposals', slug: 'reference/audit' },
+              ],
+            },
+            {
+              label: 'Usage',
+              items: [
+                { label: 'Usage sources', slug: 'reference/usage-sources' },
+                { label: 'Usage test protocol', slug: 'reference/usage-test-protocol' },
+              ],
+            },
+            {
+              label: 'Project',
+              items: [
+                { label: 'Architecture notes', slug: 'reference/architecture' },
+                { label: 'Threat model', slug: 'reference/threat-model' },
+                { label: 'Security policy', slug: 'reference/security' },
+                { label: 'Hub UI guide', slug: 'reference/hub-ui-guide' },
+                { label: 'Contributing guide', slug: 'reference/contributing' },
+                { label: 'Changelog', slug: 'reference/changelog' },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  ],
+});

@@ -63,16 +63,23 @@ test('version comes from package.json', () => {
   assert.equal(result.stdout.trim(), packageJson);
 });
 
-test('release bumps, moves Unreleased, commits and tags without pushing', (t) => {
+// A release repository with a fake documentation build: docs:build writes dist/built.txt with the version.
+function releaseFixture(t, { buildTool = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'cairn-release-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'scripts'));
   cpSync(fileURLToPath(new URL('../scripts/release.mjs', import.meta.url)), join(root, 'scripts', 'release.mjs'));
+  writeFileSync(join(root, 'scripts', 'fake-docs-build.mjs'), "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';\nmkdirSync('docs-site/dist', { recursive: true });\nwriteFileSync('docs-site/dist/built.txt', JSON.parse(readFileSync('package.json', 'utf8')).version);\n");
   writeFileSync(join(root, 'package.json'), `${JSON.stringify({
     name: 'cairn-release-test',
     version: '1.2.3',
-    scripts: { test: 'node -e ""', lint: 'node -e ""' },
+    scripts: { test: 'node -e ""', lint: 'node -e ""', 'docs:build': 'node scripts/fake-docs-build.mjs', 'docs:check:release': 'node -e ""' },
   }, null, 2)}\n`);
+  writeFileSync(join(root, '.gitignore'), 'node_modules/\n');
+  if (buildTool) {
+    mkdirSync(join(root, 'docs-site', 'node_modules', 'astro', 'bin'), { recursive: true });
+    writeFileSync(join(root, 'docs-site', 'node_modules', 'astro', 'bin', 'astro.mjs'), '');
+  }
   writeFileSync(join(root, 'CHANGELOG.md'),
     '# Changelog\n\n## [Unreleased]\n\n### Added\n- Release workflow\n\n## [1.2.3] - 2026-12-01\n\n- Previous\n');
   execFileSync('git', ['init', '-b', 'main'], { cwd: root });
@@ -80,7 +87,11 @@ test('release bumps, moves Unreleased, commits and tags without pushing', (t) =>
   execFileSync('git', ['config', 'user.email', 'cairn@example.invalid'], { cwd: root });
   execFileSync('git', ['add', '.'], { cwd: root });
   execFileSync('git', ['commit', '-m', 'initial'], { cwd: root });
+  return root;
+}
 
+test('release bumps, moves Unreleased, rebuilds the docs site, commits and tags without pushing', (t) => {
+  const root = releaseFixture(t);
   execFileSync(process.execPath, [join(root, 'scripts', 'release.mjs'), 'patch'], {
     cwd: root,
     stdio: 'pipe',
@@ -92,6 +103,17 @@ test('release bumps, moves Unreleased, commits and tags without pushing', (t) =>
     'chore: release v1.2.4');
   assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
     'v1.2.4');
+  assert.equal(execFileSync('git', ['show', 'HEAD:docs-site/dist/built.txt'], { cwd: root, encoding: 'utf8' }), '1.2.4', 'the release commit ships the site built for the new version');
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '');
+});
+
+test('release stops before any change when the documentation build tool is missing', (t) => {
+  const root = releaseFixture(t, { buildTool: false });
+  const result = spawnSync(process.execPath, [join(root, 'scripts', 'release.mjs'), 'patch'], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /npm ci --prefix docs-site/);
+  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '1.2.3');
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '');
 });
 
 test('lint: JavaScript modules parse', () => {

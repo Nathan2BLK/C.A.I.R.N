@@ -1,0 +1,92 @@
+---
+// "Which tool do I use?" chooser: two questions, one answer. Without JavaScript every answer is listed.
+// Facts come from docs/howto/*.md and docs/PROVIDER-NOTES.md.
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const tools = [
+  { id: 'copilot', label: 'GitHub Copilot app or CLI', title: 'GitHub Copilot app', agent: 'coordinator',
+    where: 'In the app, open Customization: the <strong>cairn</strong> MCP server shows a green check and the <strong>cairn</strong> skill is listed.',
+    test: 'Start a <strong>new</strong> session, choose the agent <strong>coordinator</strong> and ask: “search my brain for &lt;a topic you know&gt;”.',
+    note: 'The other roles (planner, developer, qa…) are helpers the coordinator calls; they are hidden from the picker on purpose.',
+    link: 'use/tools/copilot-app/' },
+  { id: 'vscode', label: 'VS Code', title: 'VS Code (chat, agent mode, Agents window)', agent: 'coordinator',
+    where: 'VS Code reads the same files as the Copilot app. In Customizations, check that <strong>cairn</strong> is listed under MCP servers; if it says “Disabled (Globally)”, switch it on once.',
+    test: 'Restart VS Code, start a <strong>new</strong> chat, choose <strong>coordinator</strong> and ask it to search your brain.',
+    note: 'Cairn writes nothing VS Code-specific, so a Copilot install covers VS Code too.',
+    link: 'use/tools/vscode/' },
+  { id: 'kiro', label: 'Kiro', title: 'Kiro', agent: 'cairn-coordinator',
+    where: 'Restart Kiro. In the agent selector (next to “Autopilot”), <strong>cairn-coordinator</strong> appears under GLOBAL.',
+    test: 'Open a <strong>new</strong> chat, pick <strong>cairn-coordinator</strong> and ask it to search your brain. You should see a <code>@cairn/brain_search</code> call.',
+    note: 'Kiro does not report token usage, so cost figures for Kiro are estimates.',
+    link: 'use/tools/kiro/' },
+  { id: 'unsure', label: 'Not sure yet', title: 'Start with the hub', agent: 'coordinator',
+    where: 'Open the Cairn Hub and go to <strong>Setup</strong>: it lists Copilot, VS Code and Kiro and says which ones are on this laptop.',
+    test: 'Apply Cairn to the tools it finds, then follow the “How to start” link next to the one you open first.',
+    note: 'Cairn can serve several tools at once. They share the same brain.',
+    link: 'use/hub-tour/' },
+];
+---
+
+<div class="c-chooser" data-chooser>
+  <fieldset>
+    <legend>Where do you work with AI?</legend>
+    <div class="c-choices">
+      {tools.map((tool) => (
+        <label class="c-choice"><input type="radio" name="chooser-tool" value={tool.id} /><span>{tool.label}</span></label>
+      ))}
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>How do you like to set things up?</legend>
+    <div class="c-choices">
+      <label class="c-choice"><input type="radio" name="chooser-setup" value="hub" /><span>With buttons, in the Cairn Hub</span></label>
+      <label class="c-choice"><input type="radio" name="chooser-setup" value="terminal" /><span>In a terminal</span></label>
+    </div>
+  </fieldset>
+  <div class="c-results" aria-live="polite">
+    <p class="c-result-prompt" data-prompt hidden>Pick one answer in each question to see your path.</p>
+    {tools.map((tool) => (
+      <section class="c-result" data-result-tool={tool.id} aria-labelledby={`chooser-${tool.id}`}>
+        <h3 class="c-result-title" id={`chooser-${tool.id}`}>{tool.title}</h3>
+        <p set:html={tool.where} />
+        <p set:html={tool.test} />
+        <p class="c-result-prompt" set:html={tool.note} />
+        <p><a href={`${base}/${tool.link}`}>Step-by-step guide <span aria-hidden="true">→</span></a></p>
+      </section>
+    ))}
+    <section class="c-result" data-result-setup="hub" aria-labelledby="chooser-setup-hub">
+      <h3 class="c-result-title" id="chooser-setup-hub">Set up with the hub</h3>
+      <ol>
+        <li>In a terminal, run <code>node cli\bin\cairn.mjs hub</code> from your Cairn folder (or <code>cairn hub</code> with the launcher). Your browser opens.</li>
+        <li>On <strong>Setup</strong>, press <strong>Apply to my tools…</strong>. You see every file first; nothing changes until you confirm.</li>
+        <li>On <strong>Brain</strong>, connect your notes folder if the hub asks for it.</li>
+      </ol>
+      <p><a href={`${base}/use/quick-start/`}>Guided quick start <span aria-hidden="true">→</span></a></p>
+    </section>
+    <section class="c-result" data-result-setup="terminal" aria-labelledby="chooser-setup-terminal">
+      <h3 class="c-result-title" id="chooser-setup-terminal">Set up in a terminal</h3>
+      <ol>
+        <li><code>cairn doctor</code> checks Node and finds your tools.</li>
+        <li><code>cairn install --dry-run</code> shows every file it would write.</li>
+        <li><code>cairn install --apply</code> writes them, with a backup. <code>cairn rollback</code> undoes it.</li>
+      </ol>
+      <p><a href={`${base}/reference/getting-started/`}>Getting started in the terminal <span aria-hidden="true">→</span></a></p>
+    </section>
+  </div>
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-chooser]')) {
+    const prompt = root.querySelector<HTMLElement>('[data-prompt]')!;
+    const tools = [...root.querySelectorAll<HTMLElement>('[data-result-tool]')];
+    const setups = [...root.querySelectorAll<HTMLElement>('[data-result-setup]')];
+    const update = () => {
+      const tool = root.querySelector<HTMLInputElement>('input[name="chooser-tool"]:checked')?.value;
+      const setup = root.querySelector<HTMLInputElement>('input[name="chooser-setup"]:checked')?.value;
+      for (const result of tools) result.hidden = result.dataset.resultTool !== tool;
+      for (const result of setups) result.hidden = result.dataset.resultSetup !== setup;
+      prompt.hidden = Boolean(tool && setup);
+    };
+    root.addEventListener('change', update);
+    update();
+  }
+</script>

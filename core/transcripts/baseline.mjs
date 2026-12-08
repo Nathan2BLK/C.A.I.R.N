@@ -1,13 +1,18 @@
 import { existsSync } from 'node:fs';
+import { formatCollect } from '../usage/collect.mjs';
 import { readLedgerReport } from '../usage/ledger.mjs';
+import { isZeroUsage } from './copilot.mjs';
 import { SCHEMA, compareResults, evaluateScenario, loadScenarios, matchesToken, readTranscripts, summarize } from './replay.mjs';
 
 export const BASELINE_SCHEMA = 'cairn.eval-baseline/1';
 export const G1_TARGET = -0.3;
 export const MIN_SESSIONS = 5;
+export const LEDGER_COVERAGE = 0.8;
 export const SPLIT_DAYS = 30;
 // Units whose ledger value is the harness's own billed figure; every other unit is an estimate.
-export const EXACT_UNITS = new Set(['nano_aiu']);
+// Units read from the tool's own totals. Copilot nano_aiu; Kiro credit (per-turn usage_summary and its
+// quota matched the Kiro UI by test, docs/usage/SOURCES.md).
+export const EXACT_UNITS = new Set(['nano_aiu', 'credit']);
 const DAY = 86400000;
 const EPSILON = 1e-9;
 
@@ -47,6 +52,10 @@ export function splitWindows(split, now = new Date()) {
 }
 
 const inWindow = (date, window) => date >= window.start && date < window.end;
+
+export function checkWindows(before, after) {
+  if (before.end > after.start) throw new Error(`The before window (${before.from}..${before.to}) must end before the after window starts (${after.from})`);
+}
 const describe = ({ from, to }) => ({ from, to });
 const ratio = (value, count) => (count > 0 ? value / count : null);
 const keyOf = (tool, id) => `${tool}:${id}`;
@@ -164,7 +173,9 @@ function deltas(before, after) {
 }
 
 // G1: credits per session drop by at least 30%, judged per unit (units are never mixed).
-function gateG1(before, after, minSessions) {
+// A ledger that covers less than LEDGER_COVERAGE of the transcript sessions in either
+// window makes G1 insufficient data: the ledger is stale or the sessions carry no usage.
+function gateG1(before, after, minSessions, coverage) {
   const units = [...new Set([...Object.keys(before.credits), ...Object.keys(after.credits)])].sort();
   const perUnit = units.map((unit) => {
     const old = before.credits[unit];
@@ -179,7 +190,22 @@ function gateG1(before, after, minSessions) {
   });
   const verdicts = perUnit.map((item) => item.verdict);
   const verdict = verdicts.includes('not met') ? 'not met' : verdicts.includes('met') ? 'met' : 'insufficient data';
-  return { target: G1_TARGET, minSessions, verdict, units: perUnit };
+  const side = (name) => `${coverage[name].withLedger} of ${coverage[name].sessions}${coverage[name].zeroUsage.length ? ` (${coverage[name].zeroUsage.length} zero-usage excluded)` : ''}`;
+  const note = `ledger covers ${side('before')} transcript session(s) before, ${side('after')} after`;
+  const low = ['before', 'after'].filter((name) => coverage[name].ratio !== null && coverage[name].ratio < LEDGER_COVERAGE);
+  if (low.length > 0) {
+    return { target: G1_TARGET, minSessions, verdict: 'insufficient data', reason: `${note}: below ${LEDGER_COVERAGE * 100}% in ${low.join(' and ')}`, note, coverage, units: perUnit };
+  }
+  return { target: G1_TARGET, minSessions, verdict, note, coverage, units: perUnit };
+}
+
+// Share of the transcript sessions in a window that have ledger rows (null without transcripts).
+// Zero-usage sessions are left out of both counts and listed apart.
+function ledgerCoverage(window) {
+  const zeroUsage = window.gaps.zeroUsage;
+  const sessions = window.sessions.withTranscript - zeroUsage.length;
+  const withLedger = sessions - window.gaps.transcriptWithoutLedger.length;
+  return { sessions, withLedger, ratio: sessions > 0 ? withLedger / sessions : null, zeroUsage };
 }
 
 // G2: no scenario regresses (compareResults) and the overall replay pass rate is not lower.
@@ -202,8 +228,8 @@ function gateG2(before, after, minSessions) {
  * by start time (transcript start, else the first ledger row). Output holds session ids,
  * agent and scenario names and counts only; message text never leaves the transcript reader.
  */
-export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, scenariosDir, ledgerPath, roots, minSessions = MIN_SESSIONS, budget = null, now = new Date() }) {
-  if (before.end > after.start) throw new Error(`The before window (${before.from}..${before.to}) must end before the after window starts (${after.from})`);
+export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, scenariosDir, ledgerPath, roots, minSessions = MIN_SESSIONS, budget = null, usageCollect = null, now = new Date() }) {
+  checkWindows(before, after);
   const scenarios = loadScenarios(scenariosDir);
   // A transcript last written before the before window cannot have started in a window.
   const transcripts = readTranscripts({ sessionsDir, kiroSessionsDir, since: before.start, roots });
@@ -242,7 +268,9 @@ export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, scena
   }
 
   const gaps = (list) => ({
-    transcriptWithoutLedger: list.filter((item) => item.transcript && item.rows.length === 0).map((item) => item.key),
+    transcriptWithoutLedger: list.filter((item) => item.transcript && item.rows.length === 0 && !isZeroUsage(item.transcript)).map((item) => item.key),
+    // Shutdown totals all 0: no model call, so no ledger row is expected; out of the ledger coverage.
+    zeroUsage: list.filter((item) => item.transcript && item.rows.length === 0 && isZeroUsage(item.transcript)).map((item) => item.key),
     ledgerWithoutTranscript: list.filter((item) => !item.transcript && read.has(item.tool)).map((item) => item.key),
     // No transcript reader for the harness, or its transcripts were not read in this run.
     ledgerNoTranscriptReader: list.filter((item) => !item.transcript && !read.has(item.tool)).map((item) => item.key),
@@ -255,11 +283,12 @@ export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, scena
     schema: BASELINE_SCHEMA,
     generated: now.toISOString(),
     windows: { before: describe(before), after: describe(after), basis: 'session start time, whole UTC days' },
+    usageCollect,
     before: result.before,
     after: result.after,
     deltas: deltas(result.before, result.after),
     gates: {
-      g1: gateG1(result.before, result.after, minSessions),
+      g1: gateG1(result.before, result.after, minSessions, { before: ledgerCoverage(result.before), after: ledgerCoverage(result.after) }),
       g2: gateG2(result.before, result.after, minSessions),
       costAlertOnly: true,
     },
@@ -284,6 +313,7 @@ function transcriptGaps(report) {
     unreadable: report.unreadable,
     malformedLines: report.malformedLines,
     unattributedTools: report.unattributedTools,
+    toolsWithoutResult: report.toolsWithoutResult ?? 0,
     duplicateTurns: report.duplicateTurns ?? 0,
   };
 }
@@ -308,6 +338,7 @@ export function formatBaseline(result, file) {
   const { before, after, deltas: change, gates } = result;
   const lines = [
     `Baseline: before ${before.window.from}..${before.window.to} vs after ${after.window.from}..${after.window.to} (${result.windows.basis})`,
+    ...(result.usageCollect ? [formatCollect(result.usageCollect)] : []),
     '',
     `${'metric'.padEnd(36)}${'before'.padStart(16)}${'after'.padStart(16)}${'delta'.padStart(10)}`,
   ];
@@ -338,7 +369,8 @@ export function formatBaseline(result, file) {
     row(`  ${item.id}`.slice(0, 35), cell(item), cell(other));
   }
 
-  lines.push('', `G1 credits/session ${percent(gates.g1.target)} (min ${gates.g1.minSessions} sessions per window): ${gates.g1.verdict}`);
+  lines.push('', `G1 credits/session ${percent(gates.g1.target)} (min ${gates.g1.minSessions} sessions per window): ${gates.g1.verdict}${gates.g1.reason ? `; ${gates.g1.reason}` : ''}`);
+  if (gates.g1.note) lines.push(`  coverage: ${gates.g1.note}`);
   for (const unit of gates.g1.units) lines.push(`  ${unit.unit}: ${unit.verdict}${unit.pct !== null ? ` (${percent(unit.pct)})` : ''}, sessions ${unit.beforeSessions} -> ${unit.afterSessions}${unit.reason ? `; ${unit.reason}` : ''}`);
   lines.push(`G2 replay pass rate not lower: ${gates.g2.verdict} (${rate(gates.g2.beforePassRate)} -> ${rate(gates.g2.afterPassRate)})${gates.g2.reason ? `; ${gates.g2.reason}` : ''}`);
   for (const item of gates.g2.regressions) lines.push(`  regression ${item.id}: ${item.reason}`);
@@ -352,7 +384,7 @@ export function formatBaseline(result, file) {
 
   const { skipped } = result;
   const transcriptLine = (label, item, file) => `  ${label}: ${item.skippedBeforeWindow} last written before the before window, ${item.missingEvents} without ${file}, `
-    + `${item.unreadable.length} unreadable, ${item.malformedLines} malformed line(s), ${item.unattributedTools} tool call(s) before any user message, ${item.duplicateTurns} turn(s) copied by forked sessions${item.exists ? '' : ` (root not found: ${item.root})`}`;
+    + `${item.unreadable.length} unreadable, ${item.malformedLines} malformed line(s), ${item.unattributedTools} tool call(s) before any user message, ${item.toolsWithoutResult ?? 0} without a recorded result, ${item.duplicateTurns} turn(s) copied by forked sessions${item.exists ? '' : ` (root not found: ${item.root})`}`;
   lines.push('', 'Skipped and excluded:');
   lines.push(transcriptLine('transcripts', skipped.transcripts, 'events.jsonl'));
   if (skipped.kiroTranscripts) {
@@ -366,6 +398,7 @@ export function formatBaseline(result, file) {
   for (const name of ['before', 'after']) {
     const gap = result[name].gaps;
     lines.push(`  ${name}: ${gap.transcriptWithoutLedger.length} transcript(s) without ledger rows${listed(gap.transcriptWithoutLedger)}`);
+    lines.push(`  ${name}: ${gap.zeroUsage.length} zero-usage transcript(s) without ledger rows (shutdown totals all 0, out of the ledger coverage)${listed(gap.zeroUsage)}`);
     lines.push(`  ${name}: ${gap.ledgerWithoutTranscript.length} ledger session(s) without transcript${listed(gap.ledgerWithoutTranscript)}`);
     lines.push(`  ${name}: ${gap.ledgerNoTranscriptReader.length} ledger session(s) from a harness without transcript reader or not read (credits counted, no dispatch or replay data)${listed(gap.ledgerNoTranscriptReader)}`);
   }

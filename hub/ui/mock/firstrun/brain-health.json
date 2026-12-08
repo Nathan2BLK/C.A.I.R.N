@@ -1,0 +1,31 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/health",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md.",
+    "no search index yet; the first search builds it (or run `cairn brain index`)"
+  ],
+  "data": {
+    "vault": null,
+    "files": 0,
+    "notes": {
+      "visible": 0,
+      "eligible": 0,
+      "skippedRawLayer": 0,
+      "skipped": []
+    },
+    "lint": {
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    },
+    "index": {
+      "backend": null,
+      "indexedNotes": 0,
+      "lastIndexed": null
+    },
+    "scannedAt": "@now(-1m)",
+    "scanMs": 3
+  }
+}

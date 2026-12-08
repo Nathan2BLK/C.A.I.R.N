@@ -1,0 +1,3 @@
+# Astro caches and the build tool itself; dist/ is committed on purpose (users never build).
+.astro/
+node_modules/

@@ -1,0 +1,112 @@
+// Personal settings: theme, density, accent, Home layout. Applied to <html> as data attributes;
+// stored by the server as hub-settings/1 (GET/PUT /api/settings, docs/hub/API.md).
+import { createStore } from './hooks.mjs';
+import { get, putSettings } from './api.mjs';
+
+export const SETTINGS_SCHEMA = 'hub-settings/1';
+
+// The approved accent set. Stored as null (brand default) or the hex value.
+export const ACCENTS = [
+  { value: 'sky', label: 'Sky', hex: null, title: 'Vivid Sky (brand default)' },
+  { value: 'lagoon', label: 'Lagoon', hex: '#1fb8b4' },
+  { value: 'twilight', label: 'Twilight', hex: '#8b78ff' },
+  { value: 'sunrise', label: 'Sunrise', hex: '#ff8a3d' },
+];
+
+// Home cards. size: s = 4 of 12 columns, m = 6, l = 8 (under 1280 px: s = 6, l = 12).
+export const HOME_CARDS = {
+  attention: { title: 'Needs you', defaultSize: 'm' },
+  routines: { title: 'Routines', defaultSize: 'm' },
+  proposals: { title: 'Improvements waiting', defaultSize: 's' },
+  brain: { title: 'From your brain', defaultSize: 'l' },
+  gates: { title: 'Goals: cost and quality', defaultSize: 'm' },
+  sessions: { title: 'Heaviest sessions', defaultSize: 'm' },
+  setup: { title: 'Setup health', defaultSize: 's' },
+};
+
+export const PRESETS = {
+  focus: { label: 'Focus', hint: 'What needs you and what runs today', cards: [['attention', 'l'], ['proposals', 's'], ['routines', 'l'], ['setup', 's']] },
+  overview: { label: 'Overview', hint: 'The calm default: a bit of everything', cards: [['attention', 'm'], ['routines', 'm'], ['brain', 'l'], ['proposals', 's']] },
+  ops: { label: 'Ops', hint: 'Cost, quality and the machinery', cards: [['gates', 'm'], ['sessions', 'm'], ['routines', 'l'], ['setup', 's'], ['attention', 'm'], ['proposals', 'm']] },
+};
+
+export const presetLayout = (name) => (PRESETS[name] || PRESETS.overview).cards.map(([id, size]) => ({ id, size }));
+
+const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false };
+export const settings = createStore({ ...DEFAULTS, loaded: false });
+
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+export function resolvedTheme(s = settings.get()) {
+  if (s.theme === 'system') return systemDark.matches ? 'dark' : 'light';
+  return s.theme === 'light' ? 'light' : 'dark';
+}
+
+function apply(s) {
+  const root = document.documentElement;
+  root.dataset.theme = resolvedTheme(s);
+  root.dataset.density = s.density === 'compact' ? 'compact' : 'comfortable';
+  root.dataset.accent = ACCENTS.some((a) => a.value === s.accent) ? s.accent : 'sky';
+}
+settings.subscribe(apply);
+systemDark.addEventListener('change', () => apply(settings.get()));
+
+// A hex chosen outside the hub snaps to the nearest approved accent by hue.
+function accentFromHex(hex) {
+  if (!hex) return 'sky';
+  const exact = ACCENTS.find((a) => a.hex === hex.toLowerCase());
+  if (exact) return exact.value;
+  const hue = (h) => { const n = parseInt(h.slice(1), 16); const r = (n >> 16) / 255; const g = ((n >> 8) & 255) / 255; const b = (n & 255) / 255; const mx = Math.max(r, g, b); const mn = Math.min(r, g, b); const d = mx - mn || 1; const x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (x * 60 + 360) % 360; };
+  const target = hue(hex);
+  const ref = { sky: hue('#3a8bff'), lagoon: hue('#1fb8b4'), twilight: hue('#8b78ff'), sunrise: hue('#ff8a3d') };
+  return Object.entries(ref).sort((a, b) => Math.min(Math.abs(a[1] - target), 360 - Math.abs(a[1] - target)) - Math.min(Math.abs(b[1] - target), 360 - Math.abs(b[1] - target)))[0][0];
+}
+
+/** hub-settings/1 -> hub state */
+export function fromApi(raw = {}) {
+  const preset = ['focus', 'overview', 'ops', 'custom'].includes(raw.layoutPreset) ? raw.layoutPreset : 'overview';
+  const layout = Array.isArray(raw.layout) ? raw.layout.filter((c) => c && HOME_CARDS[c.card]).map((c) => ({ id: c.card, size: String(c.size || 'M').toLowerCase(), hidden: !!c.hidden })) : [];
+  return {
+    theme: ['dark', 'light', 'system'].includes(raw.theme) ? raw.theme : DEFAULTS.theme,
+    density: raw.density === 'compact' ? 'compact' : 'comfortable',
+    accent: accentFromHex(raw.accent),
+    preset,
+    home: layout.length ? layout : presetLayout(preset === 'custom' ? 'overview' : preset),
+    showRestricted: !!raw.showRestricted,
+  };
+}
+
+/** hub state -> hub-settings/1 */
+export function toApi(s) {
+  return {
+    schema: SETTINGS_SCHEMA,
+    theme: s.theme,
+    density: s.density,
+    accent: (ACCENTS.find((a) => a.value === s.accent) || ACCENTS[0]).hex,
+    layoutPreset: s.preset,
+    layout: s.home.map((c) => ({ card: c.id, size: c.size.toUpperCase(), ...(c.hidden ? { hidden: true } : {}) })),
+    showRestricted: !!s.showRestricted,
+  };
+}
+
+export async function loadSettings() {
+  apply(settings.get());
+  try {
+    const env = await get('/api/settings');
+    settings.set({ ...fromApi(env.data), loaded: true });
+  } catch {
+    settings.set({ loaded: true });
+  }
+}
+
+let saveTimer = null;
+let onSaved = null;
+export function onSettingsSaved(fn) { onSaved = fn; }
+
+/** updateSettings({theme:'light'}) applies at once and saves after 600 ms of quiet. */
+export function updateSettings(patch) {
+  settings.set(patch);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try { await putSettings(toApi(settings.get())); onSaved && onSaved(null); } catch (err) { onSaved && onSaved(err); }
+  }, 600);
+}

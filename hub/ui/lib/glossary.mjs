@@ -1,0 +1,22 @@
+// Small glossary: the Cairn words a pilot user meets in the hub, each with a one-line definition.
+// The Term component (components/term.mjs) shows the definition on hover and on keyboard focus.
+
+export const GLOSSARY = {
+  aiu: { term: 'AIU', text: 'AI units: the credits GitHub Copilot counts for each request. Cairn reads the exact number from your session files.' },
+  credits: { term: 'Credits', text: 'What your AI work costs, in each tool’s own unit: AIU for Copilot and Kiro credits, both read exactly from the tools’ own records. They are never added together.' },
+  checks: { term: 'Behaviour checks', text: 'Twelve rules of good teamwork (for example “stop means stop”). Cairn replays your recorded sessions against them on this laptop; no model is called and it costs nothing.' },
+  replay: { term: 'Replay', text: 'Reading your recorded sessions again to test the behaviour checks. Local, free, nothing is sent anywhere.' },
+  g1: { term: 'Cost goal (G1)', text: 'Credits per session should drop by at least 30% compared with the weeks before Cairn. Alert only: missing it never blocks anything.' },
+  g2: { term: 'Quality goal (G2)', text: 'The behaviour checks must pass at least as often as before Cairn.' },
+  ledger: { term: 'Usage records', text: 'The ledger: one line per model call (tool, model, tokens, credits), collected from your session files. Never message text.' },
+  lint: { term: 'Note checks', text: 'Lint: Cairn checks each brain note for a type, a summary and valid fields. Errors stop a note from being found; warnings are tidy-ups.' },
+  drift: { term: 'Changed files', text: 'Drift: installed files that were edited or removed by hand since Cairn wrote them. Repair puts Cairn’s copy back and keeps yours in a backup.' },
+  raw: { term: 'Working notes', text: 'The raw layer: drafts and scratch files inside tickets and workstreams. They stay in the vault but are left out of search on purpose.' },
+  apply: { term: 'Apply to your tools', text: 'Render and install: Cairn writes its agents, skills and rules into the folders Copilot, VS Code and Kiro read. You see every file first and a backup is kept.' },
+  dispatch: { term: 'Hand-off', text: 'A dispatch: one task the coordinator hands to a specialist (planner, developer, qa…).' },
+  tier: { term: 'Tier', text: 'How much reasoning a role asks for: light, standard or deep. Your tool picks the actual model.' },
+  quota: { term: 'Quota', text: 'The credits your plan allows in one monthly cycle, and when it resets. Kiro reports its own; for Copilot you enter it, or let Cairn read it from GitHub with your permission.' },
+  audit: { term: 'Audit', text: 'A local scan for heavy, unused or duplicated parts of your install and for sessions missing from the usage records. Reads names and counts only.' },
+};
+
+export const glossary = (id) => GLOSSARY[id] || null;

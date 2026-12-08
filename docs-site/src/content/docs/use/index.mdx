@@ -1,0 +1,45 @@
+---
+title: What Cairn is
+description: Cairn in plain words. What it puts on your laptop, what it does for you, and what it never does.
+---
+
+Cairn is a small program that makes your AI assistants work **as one team, with one memory**, whichever tool you open: the GitHub Copilot app, VS Code or Kiro.
+
+Without Cairn, every tool has its own habits, its own prompts and no memory of what you decided last week. With Cairn, the same team answers you everywhere, and it can look things up in your own notes.
+
+## The three parts, in plain words
+
+**A team of AI roles.** You talk to one assistant, the *coordinator*. When a task needs it, the coordinator hands parts of the work to specialists: a planner, a developer, a reviewer (qa), someone who writes the commit, someone who keeps the docs and someone who keeps your notes. You do not have to pick them; the coordinator does.
+
+**Your brain.** A folder of notes on your laptop, written in plain text (Markdown). It holds what is worth remembering: decisions, procedures, how a system works, mistakes not to repeat. You can open and edit it in [Obsidian](https://obsidian.md) or any text editor. The team can search it and add to it, with rules that keep private notes private.
+
+**Checks and the hub.** Cairn watches the team without spending credits: what each session costs, whether the team followed its own rules, which parts are never used. It writes small improvement suggestions that **you** accept or reject. The [Cairn Hub](/docs/use/hub-tour/) shows all of this on one page in your browser.
+
+```mermaid
+%% alt: You talk to your AI tool; Cairn gives that tool one team and connects it to your notes; Cairn's checks report cost and quality to you.
+flowchart TB
+  You([You]) --> Tool[Copilot, VS Code or Kiro]
+  Tool --> Team[Cairn team]
+  Team --> Brain[(Your notes)]
+  Team --> Checks[Cost and quality checks]
+  Checks --> Hub[Cairn Hub]
+  Hub --> You
+  click Team "/docs/build/agent-team/"
+  click Brain "/docs/build/brain/"
+  click Checks "/docs/build/guardrails/"
+  click Hub "/docs/use/hub-tour/"
+```
+
+## What Cairn never does
+
+- **It sends nothing anywhere.** Cairn and the hub run on your laptop only. No account, no cloud, no tracking.
+- **It does not touch your projects.** Cairn writes only in your user folders (where Copilot, VS Code and Kiro look for their settings), never in your code repositories.
+- **It changes nothing without asking.** Every install shows the files first and keeps a backup. Every suggested improvement waits for your yes, and can be undone exactly.
+- **It does not read your conversations.** The checks count sessions, tools and credits. The text you typed stays where it was.
+
+## Where to go next
+
+- [What it enables](/docs/use/what-it-enables/): what changes in your day.
+- [Quick start](/docs/use/quick-start/): set it up in about ten minutes.
+- [Which tool do I use?](/docs/use/choose-your-tool/): the right path for Copilot, VS Code or Kiro.
+- New words? The [glossary](/docs/use/glossary/) explains each one in a sentence.

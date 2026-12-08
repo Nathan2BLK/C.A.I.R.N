@@ -1,0 +1,42 @@
+# Hub screens: Brain and Team
+
+Built on the night-departures system (`DESIGN.md`) with the shared components (`hub/ui/CONTRIBUTING-UI.md`). Each screen reads the API through its own view model, so a contract change touches one file.
+
+| Screen | Module | View model | Components | Styles |
+|---|---|---|---|---|
+| Brain | `hub/ui/screens/brain.mjs` | `hub/ui/lib/model-brain.mjs` | `components/brain-reader.mjs`, `brain-health.mjs`, `brain-markdown.mjs` | `styles/screens/brain.css` |
+| Team | `hub/ui/screens/team.mjs` | `hub/ui/lib/model-team.mjs` | `components/team-tier.mjs`, `team-agent.mjs`, `team-skills.mjs` (and `brain-markdown.mjs` for contracts) | `styles/screens/team.css` |
+
+Tests: `test/hub-ui-brain-team.test.mjs` pins the view models, the Markdown parser (every pack contract must parse) and the sample data.
+
+## Brain
+
+Find and read what the team knows. Search comes first; Obsidian stays the editor.
+
+- **Health strip** (`GET /api/brain/health`): the shared StatStrip: notes (the same count as Home and the list) and how many are not in the search index yet, note checks (lint) in words, working notes left out of search (raw layer, on purpose), private notes hidden (with a link to Settings), last index time and the re-index command `cairn brain index`. Every cell opens the health drawer with the lists behind it and a plain explanation. The drawer's **Rebuild the index…** button runs the `brain-index` action (preview, then a background job) and refreshes the brain data.
+- **Search** (`GET /api/brain/search?q=&limit=50`, plus `&type=` when a type is picked): as you type from two letters, debounced 200 ms, the last answer wins. Type chips show counts over the results (over the vault in browse mode). Matches are highlighted. The first 20 results show, then "Show all". Types the API does not accept as a filter are filtered in the hub.
+- **Reader** (`GET /api/brain/note`): opens a note in steps: summary, then "In this note" (the outline), then one section at a time (`mode=section`). Notes without sections offer "Read the whole note" (the title heading as a section). Wiki links inside a section open the linked note. The path is shown with a copy button; "Open in Obsidian" appears only when the API returns an `obsidianUri`. A `403 restricted` note says it is private and links to Settings.
+- **Browse mode** (empty search, `GET /api/brain/context`): recently updated notes, counts by type as chips, topics with the most notes (a topic starts a search).
+- **Width**: two panes from 1100 px; under it the reader opens in the drawer.
+- **URL**: `#/brain?q=…&type=…&note=…` is rewritten in place, so a reload keeps the search and the open note. A note picked in the command palette opens here (`#/brain?note=<path>`).
+
+States: loading skeletons; no vault (Setup link and the CLI commands); empty vault; no results (broaden hint, recent notes); search error with Retry; stale data kept with a refresh notice; private notes counted; envelope `notes` listed under the results.
+
+Keyboard: `/` focuses the search; `↓` moves into the results, `↑` `↓` `Home` `End` move, `Enter` opens, `Esc` goes back to the search and then clears it.
+
+## Team
+
+What the team is, in one sentence, then who does what.
+
+- **Coordinator first** (`GET /api/agents`): the entry point, with how to start it (`coordinator` in the Copilot and VS Code agent picker, `cairn-coordinator` in Kiro), its tier, and the work it handed out in the audit window as bars (dispatches per role).
+- **Roster**: the core roles in team order, then the agents each pack adds, grouped by pack. Columns: role and what it does, tier (light, standard, deep: one to three filled bars plus the word), what it may use (tools in plain words), who starts it (you or the coordinator), sessions and dispatches in the audit window. Roles with no use are marked "Not used in 30 days".
+- **Detail drawer**: description, tier meaning, who starts it (with the Kiro `#cairn-<role>` hint), tools, contract size in words, use per tool, and the contract rendered as headings, lists and code.
+- **Skills deck**: each skill with its command, description, pack, how many sessions loaded it, and a Copy button (the hub cannot start a chat).
+- **Tool filter**: All tools, Copilot, Kiro, when the audit measured more than one tool. Counts are added across tools (they are counts, not credits).
+
+States: loading skeletons; error with Retry; not installed (Setup link); no audit yet ("Use is not counted yet" with Run an audit; numbers show as not measured); stale audit (card freshness turns amber after 7 days); shadowed skills and other envelope notes listed under "Also worth knowing".
+
+## Known gaps (server side)
+
+- Search needs a query: browse mode cannot list every note of one type.
+- `/api/agents` gives no last-used date and no audit window; the window comes from `/api/audit` (`days`).

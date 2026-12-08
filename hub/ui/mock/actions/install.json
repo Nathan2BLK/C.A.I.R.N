@@ -1,0 +1,219 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/install",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "result": {
+        "dryRun": true,
+        "node": {
+          "version": "24.22.1",
+          "major": 24,
+          "minimum": "24.22.1",
+          "supported": true,
+          "status": "ok",
+          "message": null
+        },
+        "home": "~/.cairn",
+        "changed": [
+          {
+            "path": "~/.cairn/rendered/kiro/agents/cairn-coordinator.json",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/agents/cairn-coordinator.json",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/skills/cairn/SKILL.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/skills/cairn/SKILL.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/skills/session-start/SKILL.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/skills/session-start/SKILL.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/skills/session-close/SKILL.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/skills/session-close/SKILL.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/skills/feature/SKILL.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/skills/feature/SKILL.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/skills/review/SKILL.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/skills/review/SKILL.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/steering/cairn.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/steering/cairn.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/steering/cairn-coordinator.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/steering/cairn-coordinator.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/steering/cairn-planner.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/steering/cairn-planner.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/steering/cairn-developer.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/steering/cairn-developer.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/steering/cairn-qa.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/steering/cairn-qa.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/steering/cairn-committer.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/steering/cairn-committer.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/steering/cairn-docs-keeper.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/steering/cairn-docs-keeper.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/steering/cairn-brain-keeper.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/steering/cairn-brain-keeper.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/steering/cairn-coach.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/steering/cairn-coach.md",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/settings/mcp.json",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/settings/mcp.json",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/kiro/hooks/cairn-session-start.kiro.hook",
+            "action": "create"
+          },
+          {
+            "path": "~/.kiro/hooks/cairn-session-start.kiro.hook",
+            "action": "create"
+          },
+          {
+            "path": "~/.cairn/rendered/install/manifest.json",
+            "action": "update"
+          }
+        ],
+        "skipped": []
+      }
+    },
+    "result": {
+      "applied": true,
+      "node": {
+        "version": "24.22.1",
+        "major": 24,
+        "minimum": "24.22.1",
+        "supported": true,
+        "status": "ok",
+        "message": null
+      },
+      "home": "~/.cairn",
+      "changed": [
+        "~/.cairn/rendered/kiro/agents/cairn-coordinator.json",
+        "~/.kiro/agents/cairn-coordinator.json",
+        "~/.cairn/rendered/kiro/skills/cairn/SKILL.md",
+        "~/.kiro/skills/cairn/SKILL.md",
+        "~/.cairn/rendered/kiro/skills/session-start/SKILL.md",
+        "~/.kiro/skills/session-start/SKILL.md",
+        "~/.cairn/rendered/kiro/skills/session-close/SKILL.md",
+        "~/.kiro/skills/session-close/SKILL.md",
+        "~/.cairn/rendered/kiro/skills/feature/SKILL.md",
+        "~/.kiro/skills/feature/SKILL.md",
+        "~/.cairn/rendered/kiro/skills/review/SKILL.md",
+        "~/.kiro/skills/review/SKILL.md",
+        "~/.cairn/rendered/kiro/steering/cairn.md",
+        "~/.kiro/steering/cairn.md",
+        "~/.cairn/rendered/kiro/steering/cairn-coordinator.md",
+        "~/.kiro/steering/cairn-coordinator.md",
+        "~/.cairn/rendered/kiro/steering/cairn-planner.md",
+        "~/.kiro/steering/cairn-planner.md",
+        "~/.cairn/rendered/kiro/steering/cairn-developer.md",
+        "~/.kiro/steering/cairn-developer.md",
+        "~/.cairn/rendered/kiro/steering/cairn-qa.md",
+        "~/.kiro/steering/cairn-qa.md",
+        "~/.cairn/rendered/kiro/steering/cairn-committer.md",
+        "~/.kiro/steering/cairn-committer.md",
+        "~/.cairn/rendered/kiro/steering/cairn-docs-keeper.md",
+        "~/.kiro/steering/cairn-docs-keeper.md",
+        "~/.cairn/rendered/kiro/steering/cairn-brain-keeper.md",
+        "~/.kiro/steering/cairn-brain-keeper.md",
+        "~/.cairn/rendered/kiro/steering/cairn-coach.md",
+        "~/.kiro/steering/cairn-coach.md",
+        "~/.cairn/rendered/kiro/settings/mcp.json",
+        "~/.kiro/settings/mcp.json",
+        "~/.cairn/rendered/kiro/hooks/cairn-session-start.kiro.hook",
+        "~/.kiro/hooks/cairn-session-start.kiro.hook",
+        "~/.cairn/rendered/install/manifest.json"
+      ],
+      "skipped": [],
+      "modifiedSinceInstall": [],
+      "backup": "2026-12-08T10-15-30-000Z"
+    }
+  }
+}

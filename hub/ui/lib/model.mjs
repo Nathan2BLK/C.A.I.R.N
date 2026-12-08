@@ -1,0 +1,361 @@
+// View models: turn cairn.hub/1 API data (docs/hub/API.md) into what the screens draw.
+// Screens never read raw API fields directly; when the contract moves, only this file changes.
+import { explainFinding, scenarioTitle, plainNote, plural, KIND_LABEL } from './format.mjs';
+import { doctorSummary, updateModel, setupModel } from './model-setup.mjs';
+
+export const G1_TARGET = -30; // product goal: credits per session down 30% or more (PRODUCT.md)
+
+export const ACTION_LABEL = {
+  audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
+  install: 'Apply to my tools', 'update-check': 'Check for updates', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index',
+  'config-vault': 'Connect the brain',
+};
+
+/* ---------- Onboarding: one step list for Home (short form) and Setup (full form) ---------- */
+
+/**
+ * The first-run path, in order. Home shows `title` and `short`; Setup shows `title` and `body` with richer actions.
+ * Both read the same list through onboarding(), so the count, the titles and the order never differ.
+ */
+export const ONBOARDING_STEPS = [
+  { id: 'check', title: 'Check this laptop', short: 'Node.js, git, your AI tools and a brain folder. Reads only.',
+    body: 'Looks for Node.js, git, your AI tools and a brain folder. Reads only; nothing changes.' },
+  { id: 'install', title: 'Install the team in your tools', short: 'You see every file first, and a backup is kept.',
+    body: 'Adds the coordinator and its specialists to Copilot, VS Code or Kiro. You see every file before anything is written, and a backup is kept.' },
+  { id: 'brain', title: 'Connect your brain', optional: true, short: 'Your Obsidian vault, or an empty folder. Optional.',
+    body: 'Paste the path of your Obsidian vault, or of an empty folder, so the team can search and keep notes. Skip it if you only want the agents.' },
+  { id: 'open', title: 'Start a session with the coordinator', manual: true, short: 'In your tool, pick the coordinator and ask it something.',
+    body: 'In Copilot or VS Code pick “coordinator”; in Kiro pick “cairn-coordinator”. Always in a new session. Ask it to “search my brain for” a topic you know.' },
+  { id: 'collect', title: 'Collect your usage', short: 'Counts credits from your session files. Free.',
+    body: 'Reads the session files your tools already write, to count credits per session. Message text is never read or stored, and it costs nothing.' },
+  { id: 'replay', title: 'Run the behaviour checks', short: 'Replays your sessions against 12 rules. Free.',
+    body: 'Replays your recorded sessions against 12 rules of good teamwork, on this laptop. No model is called and it costs no credits.' },
+];
+
+/**
+ * onboardingFacts({ overview, install }) -> { laptopOk, installed, upToDate, vaultFound, ledger, replay, tools[] }
+ * From GET /api/overview alone (Home) or with GET /api/install (Setup, more precise). Unknown facts are null.
+ */
+export function onboardingFacts({ overview = null, install = null } = {}) {
+  const h = (overview && overview.health) || {};
+  const doctor = typeof h.doctor === 'object' && h.doctor !== null ? h.doctor.status : h.doctor;
+  const issues = Array.isArray(h.issues) ? h.issues : null;
+  const facts = {
+    laptopOk: doctor === undefined || doctor === null ? null : doctor !== 'error',
+    installed: typeof h.installed === 'boolean' ? h.installed : null,
+    upToDate: true,
+    vaultFound: issues ? !issues.includes('vault') : overview ? !!overview.brain : null,
+    ledger: overview ? !!(overview.sources && overview.sources.ledger) : null,
+    replay: overview ? !!(overview.quality && overview.quality.replay) : null,
+    tools: [],
+  };
+  if (install) {
+    const m = install.tools ? install : setupModel(install);
+    facts.laptopOk = m.status !== 'error' && m.status !== 'unknown';
+    facts.installed = m.installed;
+    facts.upToDate = !m.pending.length;
+    facts.vaultFound = m.vaultFound;
+    facts.tools = m.tools.filter((t) => t.detected).map((t) => ({ name: t.name, agent: t.agent }));
+  }
+  return facts;
+}
+
+/**
+ * onboarding(facts, ticks) -> { steps[], next, doneCount, total, complete }
+ * steps: ONBOARDING_STEPS with status done|todo|skipped. `ticks` holds what only the person can confirm
+ * ({ open, brainSkip }), saved in this browser. A skipped optional step counts as done.
+ */
+export function onboarding(facts = {}, ticks = {}) {
+  const status = {
+    check: facts.laptopOk ? 'done' : 'todo',
+    install: facts.installed && facts.upToDate !== false ? 'done' : 'todo',
+    brain: facts.vaultFound ? 'done' : ticks.brainSkip ? 'skipped' : 'todo',
+    open: ticks.open ? 'done' : 'todo',
+    collect: facts.ledger ? 'done' : 'todo',
+    replay: facts.replay ? 'done' : 'todo',
+  };
+  const tools = facts.tools || [];
+  const steps = ONBOARDING_STEPS.map((s) => ({
+    ...s,
+    status: status[s.id],
+    body: s.id === 'check' && tools.length ? `Found ${tools.map((t) => t.name).join(', ')}. Reads only; nothing changes.`
+      : s.id === 'open' && tools.length ? `${tools.map((t) => `${t.name}: new session, agent “${t.agent}”.`).join(' ')} Then ask it to “search my brain for” a topic you know.`
+        : s.body,
+  }));
+  const next = steps.findIndex((s) => s.status === 'todo');
+  const doneCount = steps.filter((s) => s.status !== 'todo').length;
+  return { steps, next, doneCount, total: steps.length, complete: doneCount === steps.length };
+}
+
+/* ---------- Top bar status chips ---------- */
+
+/**
+ * healthChips(health) -> { chips[], summary } for the top bar. Every chip says something true and actionable:
+ * "Not installed" when no tool has the team, "Not run" when a check has no result yet, never an endless "Running".
+ * summary is the one chip shown on narrow windows ("2 to check", "All good").
+ */
+export function healthChips(h = {}) {
+  const issues = Array.isArray(h.issues) ? h.issues : null;
+  const chips = [];
+  if (h.installed === false) {
+    chips.push({ id: 'setup', tone: 'attention', icon: 'pack', label: 'Setup', value: 'Not installed', href: '#/setup', title: 'Cairn is not installed in Copilot, VS Code or Kiro yet. Open Setup to install it.' });
+  } else {
+    const setup = h.doctor === null || h.doctor === undefined
+      ? { tone: 'neutral', icon: 'clock', value: 'Not run', title: 'The setup check has not run yet. Open Setup to run it.' }
+      : h.doctor === 'error' ? { tone: 'error', icon: 'cross', value: 'Blocked', title: 'Something blocks Cairn. Open Setup to see what.' }
+        : issues && issues.length === 1 && issues[0] === 'vault' ? { tone: 'warn', icon: 'alert', value: 'Connect brain', title: 'No brain folder is connected. Open Setup to connect one.' }
+          : issues && issues.length ? { tone: 'warn', icon: 'alert', value: `${fmtCount(issues.length)} to fix`, title: 'cairn doctor found something to look at. Open Setup for the one-line fixes.' }
+            : h.doctor === 'ok' || (issues && !issues.length) ? { tone: 'ok', icon: 'check', value: 'Healthy', title: 'cairn doctor finds nothing to fix' }
+              : { tone: 'warn', icon: 'alert', value: 'To check', title: 'cairn doctor found something to look at. Open Setup for the one-line fixes.' };
+    chips.push({ id: 'setup', label: 'Setup', href: '#/setup', ...setup });
+    chips.push(h.drift === null || h.drift === undefined
+      ? { id: 'install', tone: 'neutral', icon: 'clock', label: 'Files', value: 'Not run', href: '#/setup', title: 'Installed files have not been compared yet.' }
+      : h.drift > 0 ? { id: 'install', tone: 'warn', icon: 'alert', label: 'Files', value: `${fmtCount(h.drift)} changed`, href: '#/setup', title: 'Installed files changed by hand since the install. Open Setup to repair them.' }
+        : { id: 'install', tone: 'ok', icon: 'check', label: 'Files', value: 'Unchanged', href: '#/setup', title: 'Installed files match what Cairn wrote.' });
+  }
+  chips.push(h.check === null || h.check === undefined
+    ? { id: 'checks', tone: 'neutral', icon: 'clock', label: 'Agent files', value: 'Not run', href: '#/setup', title: 'cairn check (agent definitions and size budgets) has no result yet.' }
+    : h.check === 'ok' ? { id: 'checks', tone: 'ok', icon: 'check', label: 'Agent files', value: 'Clean', href: '#/setup', title: 'cairn check: agent definitions and size budgets are clean.' }
+      : { id: 'checks', tone: h.check === 'error' ? 'error' : 'warn', icon: 'alert', label: 'Agent files', value: h.check === 'error' ? 'Check failed' : 'Warnings', href: '#/setup', title: 'cairn check reports warnings about agent definitions or size budgets.' });
+  const open = chips.filter((c) => c.tone !== 'ok' && c.tone !== 'neutral');
+  const summary = h.installed === false ? { ...chips[0], id: 'summary' }
+    : open.length ? { id: 'summary', tone: open.some((c) => c.tone === 'error') ? 'error' : 'warn', icon: 'alert', label: 'Status', value: `${fmtCount(open.length)} to check`, href: open[0].href, title: open.map((c) => `${c.label}: ${c.value}`).join(' · ') }
+      : { id: 'summary', tone: 'ok', icon: 'check', label: 'Status', value: 'All good', href: '#/setup', title: chips.map((c) => `${c.label}: ${c.value}`).join(' · ') };
+  return { chips, summary };
+}
+const fmtCount = (n) => String(n);
+
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// The API gives the last 7 UTC days; the hub draws the current week Monday to Sunday and keeps only its days.
+export function weekDays(trend = [], now = new Date()) {
+  const byDay = new Map(trend.map((t) => [t.day, t.value]));
+  const monday = new Date(now); monday.setHours(12, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const today = ymd(now);
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    const day = ymd(d);
+    return { day, value: day <= today ? (byDay.has(day) ? byDay.get(day) : null) : null };
+  });
+}
+
+const UNIT_LABEL = { nano_aiu: 'AIU', credit: 'credits' };
+export const unitLabel = (u) => UNIT_LABEL[u] || u;
+
+// Server alert messages in the hub's words (the server keeps its CLI wording; the hub never shows "(s)" or jargon).
+const ALERT_WORDS = [
+  [/^(\d+) replay scenario\(s\) failing$/, (_, n) => `${plural(Number(n), 'behaviour check')} failing`],
+  [/^No replay results yet$/, () => 'The behaviour checks have not run yet'],
+  [/^The usage ledger is (.+)$/, (_, age) => plainNote(`The usage records are ${age}`)],
+  [/^cairn check reports (\d+) warning\(s\)$/, (_, n) => `Agent files: ${plural(Number(n), 'warning')} from cairn check`],
+  [/^(\d+) brain lint error\(s\)$/, (_, n) => `${plural(Number(n), 'note check error')} in the brain`],
+  [/^The audit has (\d+) warning\(s\)$/, (_, n) => `The audit found ${plural(Number(n), 'warning')}`],
+];
+export function alertText(message) {
+  const text = String(message ?? '');
+  for (const [re, fn] of ALERT_WORDS) { const m = re.exec(text); if (m) return fn(...m); }
+  return plainNote(text);
+}
+
+/** Normalize one alert: API {level, message, action:string|null} or richer mock fields. */
+function alertModel(a, i) {
+  const action = typeof a.action === 'string' ? { action: a.action, label: ACTION_LABEL[a.action] || a.action }
+    : a.action && typeof a.action === 'object' ? a.action : null;
+  return { id: a.id || `alert-${i}`, level: a.level || 'info', title: alertText(a.title || a.message), message: a.title ? plainNote(a.message) : null, action, source: a.source || null };
+}
+
+const LEVEL_ORDER = { attention: 0, error: 1, warn: 2, info: 3 };
+
+/** Name for the greeting: the display name when the vault config has one, else the login id, else "there". */
+export function greetingName(d = {}) {
+  const pick = (v) => (typeof v === 'string' && v.trim() && v.trim() !== 'unknown' ? v.trim() : null);
+  return pick(d.displayName) || pick(d.owner) || 'there';
+}
+
+/**
+ * overviewModel(data, { install, now, ticks }) -> {
+ *   owner, health, week{days, weekTotal, windowTotal, unit, exact, others[]}, sessions, g1, g2, replay,
+ *   pending, alerts[], automations[], brain, topSessions[], sources, firstRun, steps[], journey }
+ */
+export function overviewModel(d, { install = null, now = new Date(), ticks = {} } = {}) {
+  const week = (d.usage && d.usage.week) || { units: {}, trend: [], sessions: 0 };
+  const unit = week.trendUnit || Object.keys(week.units || {})[0] || 'nano_aiu';
+  const main = (week.units || {})[unit] || { total: null, exact: true };
+  const days = weekDays(week.trend || [], now);
+  const weekTotal = days.reduce((s, x) => s + (x.value || 0), 0);
+  const others = Object.entries(week.units || {}).filter(([u]) => u !== unit).map(([u, v]) => ({ unit: u, label: unitLabel(u), total: v.total, exact: !!v.exact }));
+  const gates = (d.quality && d.quality.gates) || {};
+  // The API sends the cost goal change as a ratio (-0.628 = 62.8% fewer credits per session); the hub shows percent.
+  const g1 = { status: (gates.g1 && (gates.g1.status || gates.g1.verdict)) || 'insufficient data', pct: gates.g1 && typeof gates.g1.pct === 'number' && Number.isFinite(gates.g1.pct) ? gates.g1.pct * 100 : null, target: G1_TARGET, coverage: gates.g1 && gates.g1.coverage };
+  const g2 = { status: (gates.g2 && (gates.g2.status || gates.g2.verdict)) || 'insufficient data', before: gates.g2 && gates.g2.before, regressions: ((gates.g2 && gates.g2.regressions) || []).map((r) => (typeof r === 'string' ? { id: r, title: scenarioTitle(r) } : { id: r.id, title: scenarioTitle(r.id, r.title) })) };
+  const replay = (d.quality && d.quality.replay) || null;
+  // The quality tile says why, not only "Not met": "97.5% · 2 checks got worse".
+  g2.reason = g2.status === 'not met'
+    ? (g2.regressions.length ? `${plural(g2.regressions.length, 'check')} got worse` : replay && replay.fail ? `${plural(replay.fail, 'check')} failing` : 'Worse than before Cairn')
+    : g2.status === 'met' ? 'As good as before, or better' : replay ? 'Compare before and after to judge' : 'Not run yet';
+  const pending = (d.proposals && d.proposals.pending) || 0;
+
+  let alerts = (d.alerts || []).map(alertModel);
+  // Waiting proposals are the one thing that needs a person: raise them as "needs you" with a route.
+  alerts = alerts.filter((a) => !/proposal/i.test(a.title || ''));
+  if (pending) alerts.unshift({ id: 'proposals-waiting', level: 'attention', title: `${pending === 1 ? '1 improvement waits' : `${pending} improvements wait`} for your decision`, message: 'Each one shows its evidence and exactly what it would change.', action: { route: 'improvements', label: 'Review' } });
+  alerts.sort((a, b) => (LEVEL_ORDER[a.level] ?? 9) - (LEVEL_ORDER[b.level] ?? 9));
+
+  const health = typeof d.health?.doctor === 'object'
+    ? { doctor: d.health.doctor.status, drift: d.health.drift?.count ?? 0, check: d.health.check?.status ?? null, summary: d.health.doctor.summary, installed: d.health.installed ?? null, issues: d.health.issues ?? null }
+    : { doctor: d.health?.doctor ?? null, drift: d.health?.drift ?? 0, check: d.health?.check ?? null, summary: null, installed: d.health?.installed ?? null, issues: d.health?.issues ?? null };
+
+  const harnesses = install ? install.harnesses || [] : [];
+  const sources = d.sources || {};
+  const facts = onboardingFacts({ overview: d, install });
+  const journey = onboarding(facts, ticks);
+  const installed = facts.installed;
+  // First run: the team is not installed yet, or nothing was measured yet. Unknown (older server) waits for /api/install.
+  const firstRun = d.onboarding ? d.onboarding.complete === false
+    : installed === null ? false : (!installed || (!sources.ledger && !replay)) && !journey.complete;
+
+  return {
+    owner: greetingName(d),
+    version: d.version,
+    health,
+    week: { days, weekTotal, windowTotal: main.total, unit, unitLabel: unitLabel(unit), exact: !!main.exact, others },
+    sessions: week.sessions ?? 0,
+    g1, g2, replay, pending, alerts,
+    automations: d.automations || [],
+    brain: d.brain || { notes: 0, recent: [], lint: { errors: 0, warnings: 0 } },
+    topSessions: ((d.usage && d.usage.topSessions) || []).map((s) => ({
+      id: s.session || s.id, harness: s.harness, start: s.start || s.started, agent: s.agent, dispatches: s.dispatches,
+      unit: s.unit || 'nano_aiu', cost: s.cost ?? s.nano_aiu, exact: s.exact ?? s.precision === 'exact',
+    })),
+    sources,
+    harnesses,
+    firstRun,
+    journey,
+    steps: journey.steps,
+  };
+}
+
+// Scenario id -> its one display name (catalog, then the API title, else the id itself; never words made from the id).
+export const scenarioName = (id, titles = {}) => scenarioTitle(id, titles[id]);
+
+/**
+ * Title for a proposal: the coach title if any, else from its finding. A behaviour-check proposal uses the
+ * scenario title the server sends (p.scenario.title), the same name the Quality screen shows.
+ */
+export function proposalTitle(p, titles = {}) {
+  if (p.title) return p.title;
+  const f = p.evidence || {};
+  if (f.check === 'replay') {
+    const id = (p.scenario && p.scenario.id) || (f.evidence && f.evidence.scenario) || f.subject;
+    return `${KIND_LABEL[p.kind] || p.kind} for “${scenarioTitle(id, (p.scenario && p.scenario.title) || titles[id])}”`;
+  }
+  return `${KIND_LABEL[p.kind] || p.kind}: ${explainFinding(f).title}`;
+}
+
+// How each kind of change is undone (the preview dialog shows it under the diff).
+export const UNDO = {
+  proposal: 'You can revert this later from Improvements. Revert removes exactly what was written.',
+  backup: 'Cairn backs up every file it changes. To undo, run cairn rollback in a terminal: it restores the last backup.',
+};
+
+const OP = { 'append-block': 'append', append: 'append', create: 'create', write: 'create', 'remove-block': 'remove-block', remove: 'delete', delete: 'delete', modify: 'modify', update: 'modify', restore: 'restore' };
+
+/**
+ * previewModel(actionName, data, context) -> { summary, changes[], command, reversible, undo, followUp, blocked, job }
+ * undo: how this change is reversed, in words that depend on the action (null when it is not reversible):
+ * an accepted proposal is reverted from Improvements; an install or a pack change restores the backup.
+ * Accepts the API shapes: proposal plan, job preview {command, writes}, install dry run {result.changed}, pack plan {install.changed}.
+ * context.content: proposal text to show as the lines of the change.
+ */
+export function previewModel(name, data = {}, context = {}) {
+  const contentLines = (context.content ? String(context.content).split('\n') : []);
+  if (name === 'config-vault' && data.plan) {
+    const p = data.plan;
+    const kind = { cairn: 'a Cairn brain', obsidian: 'an Obsidian vault', empty: 'an empty folder' }[p.kind] || 'a folder';
+    const lines = [
+      ...(p.before ? [{ type: 'del', text: `"vault": ${JSON.stringify(p.before)}` }] : []),
+      { type: 'add', text: `"vault": ${JSON.stringify(p.after)}` },
+    ];
+    return {
+      summary: p.unchanged ? `This brain is already connected (${kind}). Nothing would change.` : `Connects ${kind} as your brain. Only the vault line of your Cairn config changes; the folder itself is not touched.`,
+      changes: [{ path: String(p.configFile).replace(/\\/g, '/'), op: p.before ? 'modify' : 'append', lines }],
+      command: data.command || null, reversible: true,
+      undo: p.before ? `To go back, connect ${p.before} again the same way.` : 'To disconnect, run cairn config set vault null in a terminal.',
+      followUp: { note: 'The hub reads the new brain at once; no restart needed. Agents pick it up in their next session.' },
+      notes: (p.notes || []).map(plainNote), blocked: null, job: false,
+    };
+  }
+  if (data.plan && name.startsWith('proposal-')) {
+    const p = data.plan;
+    const root = String(p.root || '~/.cairn/packs/personal').replace(/\\/g, '/');
+    const verb = name.replace('proposal-', '');
+    const changes = (p.files || []).map((f) => ({
+      path: `${root}/${String(f.file).replace(/\\/g, '/')}`,
+      op: OP[f.operation] || (verb === 'revert' ? 'delete' : 'modify'),
+      lines: contentLines.map((text) => ({ type: verb === 'revert' ? 'del' : 'add', text })),
+    }));
+    return {
+      summary: { accept: `Writes ${changes.length === 1 ? '1 file' : `${changes.length} files`} in your personal pack.`, reject: 'Marks the proposal as rejected. Nothing is written.', revert: 'Removes exactly what accepting wrote. Other content stays byte for byte.' }[verb] || 'Changes this proposal.',
+      changes, command: `cairn propose ${verb} ${p.id}`, reversible: verb === 'accept', undo: verb === 'accept' ? UNDO.proposal : null,
+      // Accepting writes the personal pack; the tools see it after an apply (its own preview).
+      followUp: p.followUp && verb !== 'reject' ? { note: 'Next: apply it to your tools afterwards; you’ll see a preview first.', action: 'install', label: verb === 'accept' ? 'Accept, then apply…' : 'Revert, then apply…' } : null,
+      blocked: p.blocked || null, job: false,
+    };
+  }
+  if (data.plan && data.plan.pack) {
+    const p = data.plan;
+    const changed = (p.install && p.install.changed) || [];
+    return {
+      summary: `${p.enabled ? 'Turns on' : 'Turns off'} the ${p.pack} pack (packs: ${(p.packs || []).join(', ')}) and applies the install: ${plural(changed.length, 'file')} change. A backup is kept.`,
+      changes: changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
+      more: Math.max(0, changed.length - 40), command: `cairn pack ${p.enabled ? 'enable' : 'disable'} ${p.pack}`, reversible: true,
+      undo: `${UNDO.backup} Or turn the pack ${p.enabled ? 'off' : 'on'} again the same way.`, followUp: null, blocked: null, job: false,
+    };
+  }
+  if (data.result && data.result.dryRun) {
+    const changed = data.result.changed || [];
+    return {
+      summary: changed.length ? `Writes ${plural(changed.length, 'file')} for your tools. Changed files are backed up first.` : 'Everything is already installed and up to date. Nothing would change.',
+      changes: changed.slice(0, 40).map((c) => ({ path: String(c.path || c).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
+      more: Math.max(0, changed.length - 40), command: 'cairn install --apply', reversible: changed.length > 0, undo: changed.length > 0 ? UNDO.backup : null, followUp: null, blocked: null, job: false,
+    };
+  }
+  const writes = data.writes || [];
+  return {
+    summary: writes.length ? `Runs ${data.command || name}. It writes only the ${writes.length === 1 ? 'file' : 'files'} listed below.` : `Runs ${data.command || name}. Nothing is written.`,
+    changes: writes.map((w) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify', lines: [] })),
+    command: data.command || null, reversible: false, undo: null, followUp: data.job ? { note: 'Runs in the background; you can keep using the hub.' } : null, blocked: null, job: !!data.job,
+  };
+}
+
+/**
+ * resultToast(name, data) -> { tone, title, body? } for an applied action or a finished job.
+ * Doctor and update-check say what they found ("Setup checked: 2 things to look at", "You have the latest version").
+ */
+export function resultToast(name, data = {}) {
+  const r = data.result || data;
+  if (name.startsWith('proposal-')) return { tone: 'ok', title: { accepted: 'Accepted. Written to your personal pack.', rejected: 'Rejected. Nothing was written.', reverted: 'Reverted. The change was removed.' }[r.status] || 'Done' };
+  if (name === 'doctor' && r && r.node) { const s = doctorSummary(r); return { tone: s.tone, title: s.title, body: s.body }; }
+  if (name === 'update-check' && r && (r.current || r.message)) {
+    const u = updateModel({ status: 'done', result: r }); return { tone: u.tone === 'info' ? 'info' : u.tone, title: u.title, body: u.body };
+  }
+  if (name === 'brain-index' && r && typeof r.notes === 'number') {
+    return { tone: 'ok', title: `Search index rebuilt: ${r.notes} note${r.notes === 1 ? '' : 's'} (${r.added || 0} added, ${r.updated || 0} updated, ${r.removed || 0} removed)` };
+  }
+  if (name === 'config-vault' && r && r.after) {
+    return { tone: 'ok', title: 'Brain connected', body: `${String(r.after).replace(/\\/g, '/')}. The hub reads it now; start a new session in your tool so the agents use it too.` };
+  }
+  if (data.log && data.log.length) return { tone: 'ok', title: plainNote(data.log[data.log.length - 1]) };
+  return { tone: r.tone || 'ok', title: plainNote(r.message || `${ACTION_LABEL[name] || name}: done`) };
+}
+
+/** Message (one line) for an applied action or a finished job; see resultToast for the tone and the details. */
+export function resultMessage(name, data = {}) {
+  return resultToast(name, data).title;
+}
+
+/** Note detail: outline objects -> section names (depth 2+). */
+export function noteModel(n = {}) {
+  const outline = Array.isArray(n.outline) ? n.outline.map((o) => (typeof o === 'string' ? o : o.depth > 1 ? o.title : null)).filter(Boolean) : [];
+  return { ...n, outline };
+}

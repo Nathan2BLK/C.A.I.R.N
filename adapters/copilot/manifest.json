@@ -2,11 +2,20 @@
   "name": "copilot",
   "installScope": "user",
   "renderRoot": "~/.cairn/rendered/copilot",
-  "source": "packs/team + packs/brain-skill",
+  "source": "enabled packs (packs/*)",
   "artifacts": {
     "agents": "~/.copilot/agents/*.agent.md",
     "instructions": "~/.copilot/copilot-instructions.md",
     "mcp": "~/.copilot/mcp-config.json",
     "skills": "~/.copilot/skills/cairn/SKILL.md"
-  }
+  },
+  "builtinAgents": [
+    "code-review",
+    "explore",
+    "general-purpose",
+    "research",
+    "rubber-duck",
+    "security-review",
+    "task"
+  ]
 }

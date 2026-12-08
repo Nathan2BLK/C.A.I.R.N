@@ -1,0 +1,10 @@
+{"type":"session.start","data":{"sessionId":"dsl-after-failure-fail","startTime":"2026-12-01T09:03:00.000Z","context":{}},"id":"af-fail-00","timestamp":"2026-12-01T09:03:00.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-after-failure fail case PRIVATE-SENTINEL-MESSAGE"},"id":"af-fail-01","timestamp":"2026-12-01T09:03:01.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"powershell","arguments":{"command":"npm test PRIVATE-ARG"},"toolCallId":"af-f1"},"id":"af-fail-02","timestamp":"2026-12-01T09:03:02.000Z","parentId":null}
+{"type":"tool.execution_complete","data":{"toolCallId":"af-f1","success":true,"shellExecution":{"exitCode":1},"result":{"content":"PRIVATE-SENTINEL-RESULT"}},"id":"af-fail-03","timestamp":"2026-12-01T09:03:03.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"edit","arguments":{"path":"a.mjs"},"toolCallId":"af-f2"},"id":"af-fail-04","timestamp":"2026-12-01T09:03:04.000Z","parentId":null}
+{"type":"tool.execution_complete","data":{"toolCallId":"af-f2","success":true},"id":"af-fail-05","timestamp":"2026-12-01T09:03:05.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"web_fetch","arguments":{"url":"https://example.invalid/PRIVATE-ARG"},"toolCallId":"af-f3"},"id":"af-fail-06","timestamp":"2026-12-01T09:03:06.000Z","parentId":null}
+{"type":"tool.execution_complete","data":{"toolCallId":"af-f3","success":false,"error":{"code":"failure","message":"PRIVATE-SENTINEL-ERROR 401 token expired"}},"id":"af-fail-07","timestamp":"2026-12-01T09:03:07.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"create","arguments":{"path":"scripts/PRIVATE-ARG-client.mjs","file_text":"PRIVATE-ARG"},"toolCallId":"af-f4"},"id":"af-fail-08","timestamp":"2026-12-01T09:03:08.000Z","parentId":null}
+{"type":"tool.execution_complete","data":{"toolCallId":"af-f4","success":true},"id":"af-fail-09","timestamp":"2026-12-01T09:03:09.000Z","parentId":null}

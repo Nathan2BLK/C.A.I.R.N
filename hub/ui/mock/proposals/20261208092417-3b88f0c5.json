@@ -1,0 +1,44 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "proposal",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "cairn.proposal/1",
+    "id": "20261208092417-3b88f0c5",
+    "kind": "note",
+    "status": "proposed",
+    "created": "@now(-44m)",
+    "decided": null,
+    "reverted": null,
+    "reason": null,
+    "target": {},
+    "evidence": {
+      "findingId": "unused-4c02d1e9aa",
+      "check": "unused",
+      "rule": "agent-unused",
+      "severity": "info",
+      "subject": "agent:team/committer@kiro",
+      "message": "Agent \"committer\" (pack team) was never dispatched or selected in 5 Kiro session(s) over 30 day(s).",
+      "evidence": {
+        "kind": "agent",
+        "name": "committer",
+        "pack": "team",
+        "harness": "kiro",
+        "sessionsScanned": 5,
+        "days": 30
+      },
+      "audit": {
+        "generated": "@now(-62m)",
+        "days": 30
+      }
+    },
+    "files": [],
+    "content": "# Committer unused in Kiro\n\nThe committer agent was not dispatched in 5 Kiro sessions over 30 days.\nKiro users commit by hand today. Keep the agent for now and look again\nafter the pilot week; remove it from the Kiro render only if it stays unused.",
+    "written": [],
+    "contentLength": 248,
+    "contentTruncated": false
+  }
+}

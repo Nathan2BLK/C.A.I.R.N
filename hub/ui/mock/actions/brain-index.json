@@ -1,0 +1,37 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/brain-index",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "job": true,
+      "args": {},
+      "command": "cairn brain index",
+      "writes": [
+        "~/OneDrive/Brain/_brain/cache/index.sqlite (or index.json without SQLite)"
+      ]
+    },
+    "job": {
+      "status": "done",
+      "log": [
+        "Rebuilding the brain search index (notes are read, only _brain/cache is written).",
+        "Indexed 644 note(s): 3 added, 5 updated, 0 removed, 636 unchanged (sqlite).",
+        "Not indexed: 6 typed note(s) in the raw layer (working files); Brain health lists them."
+      ],
+      "result": {
+        "notes": 644,
+        "added": 3,
+        "updated": 5,
+        "removed": 0,
+        "unchanged": 636,
+        "backend": "sqlite",
+        "skipped": 6
+      },
+      "error": null,
+      "logOmitted": 0
+    }
+  }
+}

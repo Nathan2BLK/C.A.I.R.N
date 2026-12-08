@@ -93,6 +93,44 @@ export function parseJsonLines(text) {
   return { events, malformed };
 }
 
+export const SHUTDOWN_TOTALS = ['totalNanoAiu', 'totalPremiumRequests', 'totalApiDurationMs'];
+
+// A session whose shutdown totals are all 0 made no model call: no ledger row is expected.
+// A session without a shutdown event (running, crashed, or Kiro) is not zero-usage.
+export const isZeroUsage = (session) => Boolean(session?.shutdown) && SHUTDOWN_TOTALS.every((key) => session.shutdown[key] === 0);
+
+// Tool outcome: `ok` is true or false from the harness result, null when no result
+// was recorded. `failure` is a short code kept only when it looks like an enum
+// (error messages and result text are never kept).
+const FAILURE_CODE = /^[a-z_]{1,32}$/;
+// Set by Cairn, not the harness: a shell command the harness ran to completion
+// ("success") whose exit code was not 0. Only this flag is kept, never the code.
+export const EXIT_NONZERO = 'exit_nonzero';
+
+export function failureCode(value) {
+  return typeof value === 'string' && FAILURE_CODE.test(value) ? value : null;
+}
+
+export function setOutcome(tool, success, code) {
+  if (typeof success !== 'boolean') return;
+  tool.ok = success;
+  const failure = success ? null : failureCode(code);
+  if (failure) tool.failure = failure;
+  else delete tool.failure;
+}
+
+// Copilot marks a shell call as successful when the command ran, whatever its
+// exit code; shellExecution.exitCode (a number) says whether the command failed.
+function copilotOutcome(tool, data) {
+  const exitCode = data.shellExecution && typeof data.shellExecution === 'object' ? data.shellExecution.exitCode : undefined;
+  if (data.success === true && typeof exitCode === 'number' && exitCode !== 0) setOutcome(tool, false, EXIT_NONZERO);
+  else setOutcome(tool, data.success, data.error && typeof data.error === 'object' ? data.error.code : undefined);
+}
+
+export function countToolsWithoutResult(session) {
+  return session.turns.reduce((sum, turn) => sum + turn.tools.filter((tool) => tool.ok === null).length, 0);
+}
+
 export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
   const session = {
     id,
@@ -105,14 +143,28 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
     dispatches: [],
     skills: [],
     unattributedTools: 0,
+    // Tool calls with no completion event carrying a success flag (ok: null).
+    toolsWithoutResult: 0,
+    // Totals from session.shutdown events (numbers only); null when the session has none.
+    shutdown: null,
   };
   let current = null;
   let agent = null;
   const turnOfCall = new Map();
+  const toolOfCall = new Map();
   for (const event of events) {
     const data = event.data && typeof event.data === 'object' ? event.data : {};
     if (event.type === 'session.start') {
       session.started ??= data.startTime ?? event.timestamp ?? null;
+    } else if (event.type === 'session.shutdown') {
+      // A resumed session can shut down more than once: totals add up, a non-number makes the total unknown (null).
+      const totals = session.shutdown ?? { events: 0, totalNanoAiu: 0, totalPremiumRequests: 0, totalApiDurationMs: 0 };
+      totals.events += 1;
+      for (const key of SHUTDOWN_TOTALS) {
+        const value = data[key];
+        totals[key] = typeof value === 'number' && Number.isFinite(value) && totals[key] !== null ? totals[key] + value : null;
+      }
+      session.shutdown = totals;
     } else if (event.type === 'subagent.selected') {
       agent = data.agentName ?? null;
       session.agent ??= agent;
@@ -146,7 +198,8 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
         continue;
       }
       if (data.toolCallId) turnOfCall.set(data.toolCallId, turn);
-      const tool = { name, ts: event.timestamp ?? null, sub: Boolean(parent), args: summarizeArgs(name, data.arguments) };
+      const tool = { name, ts: event.timestamp ?? null, sub: Boolean(parent), args: summarizeArgs(name, data.arguments), ok: null };
+      if (data.toolCallId) toolOfCall.set(data.toolCallId, tool);
       Object.defineProperty(tool, RAW_ARGS, { value: data.arguments ?? null });
       Object.defineProperty(tool, TOOL_PATHS, { value: editPaths(name, data.arguments) ?? [] });
       turn.tools.push(tool);
@@ -155,6 +208,9 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
         session.skills.push({ skill: tool.args.skill, userIndex: turn.userIndex, ts: tool.ts });
         if (!turn.skills.includes(tool.args.skill)) turn.skills.push(tool.args.skill);
       }
+    } else if (event.type === 'tool.execution_complete') {
+      const tool = data.toolCallId ? toolOfCall.get(data.toolCallId) : undefined;
+      if (tool) copilotOutcome(tool, data);
     } else if (event.type === 'skill.invoked' && current) {
       const skill = shortName(data.name);
       if (!current.skills.includes(skill)) {
@@ -164,6 +220,7 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
     }
   }
   session.started ??= events[0]?.timestamp ?? null;
+  session.toolsWithoutResult = countToolsWithoutResult(session);
   return session;
 }
 
@@ -184,6 +241,7 @@ export function readCopilotSessions({ root, since } = {}) {
     missingEvents: 0,
     malformedLines: 0,
     unattributedTools: 0,
+    toolsWithoutResult: 0,
     unreadable: [],
   };
   const sessions = [];
@@ -206,6 +264,7 @@ export function readCopilotSessions({ root, since } = {}) {
       report.read += 1;
       report.malformedLines += session.malformed;
       report.unattributedTools += session.unattributedTools;
+      report.toolsWithoutResult += session.toolsWithoutResult;
       sessions.push(session);
     } catch (error) {
       report.unreadable.push({ id: entry.name, error: error.code ?? 'read-failed' });

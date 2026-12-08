@@ -1,0 +1,81 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/health",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md.",
+    "2 restricted note(s) (privacy: red) hidden; set showRestricted in the hub settings to show them"
+  ],
+  "data": {
+    "vault": {
+      "id": "brain",
+      "owner": "alex",
+      "displayName": "Alex",
+      "schemaVersion": 2,
+      "configError": null
+    },
+    "files": 702,
+    "notes": {
+      "visible": 642,
+      "eligible": 644,
+      "skippedRawLayer": 6,
+      "skipped": [
+        {
+          "path": "Tickets/BUILD-412 - Flaky upload step/analysis/2026-11-30 retry timings.md",
+          "type": "reference"
+        },
+        {
+          "path": "Tickets/BUILD-412 - Flaky upload step/analysis/2026-12-01 network share trace.md",
+          "type": "reference"
+        },
+        {
+          "path": "Tickets/REL-88 - Release train freeze/drafts/Cut-off checklist draft.md",
+          "type": "procedure"
+        },
+        {
+          "path": "Workstreams/Data platform migration/notes/Warehouse sizing scratch.md",
+          "type": "concept"
+        },
+        {
+          "path": "Workstreams/Data platform migration/notes/Open questions.md",
+          "type": "reference"
+        },
+        {
+          "path": "Inbox/Capture from the retro.md",
+          "type": "gotcha"
+        }
+      ]
+    },
+    "lint": {
+      "errors": 0,
+      "warnings": 4,
+      "findings": [
+        {
+          "code": "STALE",
+          "severity": "warning",
+          "field": "verified",
+          "path": "Procedures/Release train cut-off.md"
+        },
+        {
+          "code": "STALE",
+          "severity": "warning",
+          "field": "verified",
+          "path": "Systems/Artifact cache.md"
+        },
+        {
+          "code": "MISSING_REQUIRED",
+          "severity": "warning",
+          "field": "owner",
+          "path": "Knowledge/Why the coordinator never edits code.md"
+        }
+      ]
+    },
+    "index": {
+      "backend": "sqlite",
+      "indexedNotes": 644,
+      "lastIndexed": "@now(-9h)"
+    },
+    "scannedAt": "@now(-2m)",
+    "scanMs": 540
+  }
+}

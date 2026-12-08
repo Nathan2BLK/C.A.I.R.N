@@ -1,0 +1,82 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "usage",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "no usage ledger yet; run the collect action"
+  ],
+  "data": {
+    "days": 30,
+    "since": "@now(-30d)",
+    "ledger": {
+      "path": "~/.cairn/usage/ledger.jsonl",
+      "exists": false,
+      "rows": 0,
+      "invalidRows": 0,
+      "updated": null
+    },
+    "units": {},
+    "byDay": [],
+    "byModel": [],
+    "byTool": [],
+    "sessions": [],
+    "sessionCount": 0,
+    "summaryGenerated": null,
+    "quota": {
+      "copilot": {
+        "tool": "copilot",
+        "label": "GitHub Copilot",
+        "available": true,
+        "unit": "credit",
+        "used": 0,
+        "usedReported": null,
+        "recent": null,
+        "limit": null,
+        "needsQuota": true,
+        "cycleStart": "@now(-8d)",
+        "reset": "@now(+23d)",
+        "pacePerDay": 0,
+        "projection": 0,
+        "pct": null,
+        "projectionPct": null,
+        "level": "unknown",
+        "daysLeft": 23,
+        "source": {
+          "used": "ledger",
+          "limit": null,
+          "reset": "default"
+        },
+        "freshness": {
+          "asOf": null,
+          "fetchedAt": null,
+          "ledgerUpdated": null
+        },
+        "plan": null,
+        "rate": null,
+        "money": null,
+        "github": {
+          "enabled": false,
+          "grantedAt": null,
+          "undocumented": true,
+          "autoRefreshMinutes": 15,
+          "lastAttempt": null,
+          "lastSuccessAt": null
+        },
+        "notes": [
+          "reset day not entered: the calendar month is assumed (GitHub resets Copilot on the 1st, 00:00 UTC)"
+        ]
+      },
+      "kiro": {
+        "tool": "kiro",
+        "label": "Kiro",
+        "available": false,
+        "reason": "no Kiro usage state (state.vscdb) and no Kiro session credits on this laptop"
+      },
+      "thresholds": {
+        "orange": 0.8,
+        "red": 1
+      },
+      "note": "Copilot and Kiro credits are different units and are never added together"
+    }
+  }
+}

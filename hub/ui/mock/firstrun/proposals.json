@@ -1,0 +1,12 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "proposals",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "pending": 0,
+    "proposals": []
+  }
+}

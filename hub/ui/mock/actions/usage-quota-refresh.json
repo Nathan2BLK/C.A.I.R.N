@@ -1,0 +1,16 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/usage-quota-refresh",
+  "generatedAt": "@now(0m)",
+  "notes": ["Sample data."],
+  "data": {
+    "preview": {
+      "command": "GET https://api.github.com/copilot_internal/user",
+      "writes": ["~/.cairn/usage/github-quota.json"]
+    },
+    "result": {
+      "lastAttempt": { "at": "@now(0m)", "ok": true, "error": null },
+      "lastSuccessAt": "@now(0m)"
+    }
+  }
+}

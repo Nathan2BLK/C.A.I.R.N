@@ -1,0 +1,1025 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "usage",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md. It holds one 30-day range, whatever range is asked.",
+    "1 session(s) have no transcript summary (agent and dispatches unknown); run the collect action to refresh it",
+    "native units are kept separate; no currency conversion is inferred"
+  ],
+  "data": {
+    "days": 30,
+    "since": "@now(-30d)",
+    "ledger": {
+      "path": "~/.cairn/usage/ledger.jsonl",
+      "exists": true,
+      "rows": 679,
+      "invalidRows": 0,
+      "updated": "@now(-2h)"
+    },
+    "units": {
+      "nano_aiu": {
+        "total": 777600000000,
+        "exact": true
+      },
+      "credit": {
+        "total": 8.4,
+        "exact": true
+      }
+    },
+    "byDay": [
+      {
+        "key": "@day(-25)",
+        "rows": 25,
+        "input_tokens": 1030000,
+        "output_tokens": 65250,
+        "cached": 752500,
+        "cost": {
+          "nano_aiu": 21000000000
+        }
+      },
+      {
+        "key": "@day(-24)",
+        "rows": 34,
+        "input_tokens": 1400800,
+        "output_tokens": 88740,
+        "cached": 1023400,
+        "cost": {
+          "nano_aiu": 10500000000,
+          "credit": 1.1
+        }
+      },
+      {
+        "key": "@day(-23)",
+        "rows": 10,
+        "input_tokens": 412000,
+        "output_tokens": 26100,
+        "cached": 301000,
+        "cost": {
+          "nano_aiu": 24800000000
+        }
+      },
+      {
+        "key": "@day(-22)",
+        "rows": 26,
+        "input_tokens": 1071200,
+        "output_tokens": 67860,
+        "cached": 782600,
+        "cost": {
+          "nano_aiu": 40200000000
+        }
+      },
+      {
+        "key": "@day(-20)",
+        "rows": 6,
+        "input_tokens": 247200,
+        "output_tokens": 15660,
+        "cached": 180600,
+        "cost": {
+          "nano_aiu": 28700000000
+        }
+      },
+      {
+        "key": "@day(-19)",
+        "rows": 49,
+        "input_tokens": 2018800,
+        "output_tokens": 127890,
+        "cached": 1474900,
+        "cost": {
+          "nano_aiu": 41400000000
+        }
+      },
+      {
+        "key": "@day(-18)",
+        "rows": 20,
+        "input_tokens": 824000,
+        "output_tokens": 52200,
+        "cached": 602000,
+        "cost": {
+          "credit": 1.7
+        }
+      },
+      {
+        "key": "@day(-17)",
+        "rows": 23,
+        "input_tokens": 947600,
+        "output_tokens": 60030,
+        "cached": 692300,
+        "cost": {
+          "nano_aiu": 23300000000
+        }
+      },
+      {
+        "key": "@day(-16)",
+        "rows": 25,
+        "input_tokens": 1030000,
+        "output_tokens": 65250,
+        "cached": 752500,
+        "cost": {
+          "nano_aiu": 37000000000
+        }
+      },
+      {
+        "key": "@day(-15)",
+        "rows": 28,
+        "input_tokens": 1153600,
+        "output_tokens": 73080,
+        "cached": 842800,
+        "cost": {
+          "nano_aiu": 58000000000
+        }
+      },
+      {
+        "key": "@day(-14)",
+        "rows": 43,
+        "input_tokens": 1771600,
+        "output_tokens": 112230,
+        "cached": 1294300,
+        "cost": {
+          "nano_aiu": 64800000000
+        }
+      },
+      {
+        "key": "@day(-13)",
+        "rows": 13,
+        "input_tokens": 535600,
+        "output_tokens": 33930,
+        "cached": 391300,
+        "cost": {
+          "credit": 2
+        }
+      },
+      {
+        "key": "@day(-12)",
+        "rows": 14,
+        "input_tokens": 576800,
+        "output_tokens": 36540,
+        "cached": 421400,
+        "cost": {
+          "nano_aiu": 22500000000
+        }
+      },
+      {
+        "key": "@day(-11)",
+        "rows": 30,
+        "input_tokens": 1236000,
+        "output_tokens": 78300,
+        "cached": 903000,
+        "cost": {
+          "nano_aiu": 41300000000
+        }
+      },
+      {
+        "key": "@day(-10)",
+        "rows": 27,
+        "input_tokens": 1112400,
+        "output_tokens": 70470,
+        "cached": 812700,
+        "cost": {
+          "nano_aiu": 60700000000
+        }
+      },
+      {
+        "key": "@day(-9)",
+        "rows": 36,
+        "input_tokens": 1483200,
+        "output_tokens": 93960,
+        "cached": 1083600,
+        "cost": {
+          "nano_aiu": 19500000000
+        }
+      },
+      {
+        "key": "@day(-8)",
+        "rows": 56,
+        "input_tokens": 2307200,
+        "output_tokens": 146160,
+        "cached": 1685600,
+        "cost": {
+          "credit": 2,
+          "nano_aiu": 4700000000
+        }
+      },
+      {
+        "key": "@day(-7)",
+        "rows": 30,
+        "input_tokens": 1236000,
+        "output_tokens": 78300,
+        "cached": 903000,
+        "cost": {
+          "nano_aiu": 76300000000
+        }
+      },
+      {
+        "key": "@day(-6)",
+        "rows": 2,
+        "input_tokens": 82400,
+        "output_tokens": 5220,
+        "cached": 60200,
+        "cost": {
+          "nano_aiu": 0
+        }
+      },
+      {
+        "key": "@day(-5)",
+        "rows": 24,
+        "input_tokens": 988800,
+        "output_tokens": 62640,
+        "cached": 722400,
+        "cost": {
+          "nano_aiu": 13400000000
+        }
+      },
+      {
+        "key": "@day(-4)",
+        "rows": 25,
+        "input_tokens": 1030000,
+        "output_tokens": 65250,
+        "cached": 752500,
+        "cost": {
+          "nano_aiu": 85900000000
+        }
+      },
+      {
+        "key": "@day(-3)",
+        "rows": 31,
+        "input_tokens": 1277200,
+        "output_tokens": 80910,
+        "cached": 933100,
+        "cost": {
+          "credit": 1.6
+        }
+      },
+      {
+        "key": "@day(-2)",
+        "rows": 38,
+        "input_tokens": 1565600,
+        "output_tokens": 99180,
+        "cached": 1143800,
+        "cost": {
+          "nano_aiu": 22700000000
+        }
+      },
+      {
+        "key": "@day(-1)",
+        "rows": 44,
+        "input_tokens": 1812800,
+        "output_tokens": 114840,
+        "cached": 1324400,
+        "cost": {
+          "nano_aiu": 63200000000
+        }
+      },
+      {
+        "key": "@day(-0)",
+        "rows": 20,
+        "input_tokens": 824000,
+        "output_tokens": 52200,
+        "cached": 602000,
+        "cost": {
+          "nano_aiu": 17700000000
+        }
+      }
+    ],
+    "byModel": [
+      {
+        "key": "model-a",
+        "rows": 260,
+        "input_tokens": 10712000,
+        "output_tokens": 678600,
+        "cached": 7826000,
+        "cost": {
+          "nano_aiu": 276100000000
+        }
+      },
+      {
+        "key": "model-c",
+        "rows": 212,
+        "input_tokens": 8734400,
+        "output_tokens": 553320,
+        "cached": 6381200,
+        "cost": {
+          "nano_aiu": 301200000000
+        }
+      },
+      {
+        "key": "model-k",
+        "rows": 114,
+        "input_tokens": 4696800,
+        "output_tokens": 297540,
+        "cached": 3431400,
+        "cost": {
+          "credit": 8.4
+        }
+      },
+      {
+        "key": "model-b",
+        "rows": 93,
+        "input_tokens": 3831600,
+        "output_tokens": 242730,
+        "cached": 2799300,
+        "cost": {
+          "nano_aiu": 200300000000
+        }
+      }
+    ],
+    "byTool": [
+      {
+        "key": "copilot",
+        "rows": 565,
+        "input_tokens": 23278000,
+        "output_tokens": 1474650,
+        "cached": 17006500,
+        "cost": {
+          "nano_aiu": 777600000000
+        }
+      },
+      {
+        "key": "kiro",
+        "rows": 114,
+        "input_tokens": 4696800,
+        "output_tokens": 297540,
+        "cached": 3431400,
+        "cost": {
+          "credit": 8.4
+        }
+      }
+    ],
+    "sessions": [
+      {
+        "harness": "copilot",
+        "session": "d687743b-269d",
+        "start": "@now(-7h)",
+        "lastActivity": "@now(-6h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "coordinator",
+        "dispatches": 5,
+        "turns": 20,
+        "cost": {
+          "nano_aiu": 17700000000
+        },
+        "precision": "exact",
+        "rows": 20
+      },
+      {
+        "harness": "copilot",
+        "session": "039b06e8-19f5",
+        "start": "@now(-24h)",
+        "lastActivity": "@now(-23h)",
+        "models": [
+          "model-c"
+        ],
+        "agent": "coordinator",
+        "dispatches": 8,
+        "turns": 12,
+        "cost": {
+          "nano_aiu": 17500000000
+        },
+        "precision": "exact",
+        "rows": 12
+      },
+      {
+        "harness": "copilot",
+        "session": "fc6490fd-5d0a",
+        "start": "@now(-33h)",
+        "lastActivity": "@now(-32h)",
+        "models": [
+          "model-b"
+        ],
+        "agent": "coordinator",
+        "dispatches": 7,
+        "turns": 17,
+        "cost": {
+          "nano_aiu": 45700000000
+        },
+        "precision": "exact",
+        "rows": 32
+      },
+      {
+        "harness": "copilot",
+        "session": "8300d158-6716",
+        "start": "@now(-62h)",
+        "lastActivity": "@now(-61h)",
+        "models": [
+          "model-c"
+        ],
+        "agent": "developer",
+        "dispatches": 1,
+        "turns": 33,
+        "cost": {
+          "nano_aiu": 22700000000
+        },
+        "precision": "exact",
+        "rows": 38
+      },
+      {
+        "harness": "kiro",
+        "session": "sess_5da848",
+        "start": "@now(-92h)",
+        "lastActivity": "@now(-91h)",
+        "models": [
+          "model-k"
+        ],
+        "agent": "coordinator",
+        "dispatches": 5,
+        "turns": 31,
+        "cost": {
+          "credit": 1.6
+        },
+        "precision": "exact",
+        "rows": 31
+      },
+      {
+        "harness": "copilot",
+        "session": "4d5e7831-cd4c",
+        "start": "@now(-100h)",
+        "lastActivity": "@now(-99h)",
+        "models": [
+          "model-b"
+        ],
+        "agent": "coordinator",
+        "dispatches": 1,
+        "turns": 4,
+        "cost": {
+          "nano_aiu": 46300000000
+        },
+        "precision": "exact",
+        "rows": 10
+      },
+      {
+        "harness": "copilot",
+        "session": "af7c2a73-4797",
+        "start": "@now(-119h)",
+        "lastActivity": "@now(-118h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "qa",
+        "dispatches": 6,
+        "turns": 28,
+        "cost": {
+          "nano_aiu": 39600000000
+        },
+        "precision": "exact",
+        "rows": 15
+      },
+      {
+        "harness": "copilot",
+        "session": "519638e6-2ddb",
+        "start": "@now(-136h)",
+        "lastActivity": "@now(-135h)",
+        "models": [
+          "model-c"
+        ],
+        "agent": "coordinator",
+        "dispatches": 8,
+        "turns": 24,
+        "cost": {
+          "nano_aiu": 13400000000
+        },
+        "precision": "exact",
+        "rows": 24
+      },
+      {
+        "harness": "copilot",
+        "session": "87b0cc0c-790d",
+        "start": "@now(-155h)",
+        "lastActivity": "@now(-154h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "docs-keeper",
+        "dispatches": 0,
+        "turns": 1,
+        "cost": {
+          "nano_aiu": 0
+        },
+        "precision": "exact",
+        "rows": 2
+      },
+      {
+        "harness": "copilot",
+        "session": "7299f517-fd19",
+        "start": "@now(-169h)",
+        "lastActivity": "@now(-168h)",
+        "models": [
+          "model-c"
+        ],
+        "agent": "coordinator",
+        "dispatches": 2,
+        "turns": 31,
+        "cost": {
+          "nano_aiu": 47900000000
+        },
+        "precision": "exact",
+        "rows": 21
+      },
+      {
+        "harness": "copilot",
+        "session": "ad08dcc2-3bc1",
+        "start": "@now(-191h)",
+        "lastActivity": "@now(-190h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "brain-keeper",
+        "dispatches": 5,
+        "turns": 9,
+        "cost": {
+          "nano_aiu": 28400000000
+        },
+        "precision": "exact",
+        "rows": 9
+      },
+      {
+        "harness": "kiro",
+        "session": "sess_f8fe5e",
+        "start": "@now(-198h)",
+        "lastActivity": "@now(-197h)",
+        "models": [
+          "model-k"
+        ],
+        "agent": "planner",
+        "dispatches": 6,
+        "turns": 29,
+        "cost": {
+          "credit": 2
+        },
+        "precision": "exact",
+        "rows": 22
+      },
+      {
+        "harness": "copilot",
+        "session": "fbec0080-8987",
+        "start": "@now(-206h)",
+        "lastActivity": "@now(-205h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "developer",
+        "dispatches": 1,
+        "turns": 30,
+        "cost": {
+          "nano_aiu": 4700000000
+        },
+        "precision": "exact",
+        "rows": 34
+      },
+      {
+        "harness": "copilot",
+        "session": "e4764f91-89a1",
+        "start": "@now(-221h)",
+        "lastActivity": "@now(-220h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": null,
+        "dispatches": null,
+        "turns": null,
+        "cost": {
+          "nano_aiu": 19500000000
+        },
+        "precision": "exact",
+        "rows": 36
+      },
+      {
+        "harness": "copilot",
+        "session": "9f1bdd91-6fab",
+        "start": "@now(-243h)",
+        "lastActivity": "@now(-242h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "coordinator",
+        "dispatches": 5,
+        "turns": 21,
+        "cost": {
+          "nano_aiu": 26000000000
+        },
+        "precision": "exact",
+        "rows": 5
+      },
+      {
+        "harness": "copilot",
+        "session": "6c17ab9c-57f2",
+        "start": "@now(-260h)",
+        "lastActivity": "@now(-259h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "coordinator",
+        "dispatches": 4,
+        "turns": 18,
+        "cost": {
+          "nano_aiu": 34700000000
+        },
+        "precision": "exact",
+        "rows": 22
+      },
+      {
+        "harness": "copilot",
+        "session": "5e341d1c-67a0",
+        "start": "@now(-283h)",
+        "lastActivity": "@now(-282h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "developer",
+        "dispatches": 5,
+        "turns": 5,
+        "cost": {
+          "nano_aiu": 41300000000
+        },
+        "precision": "exact",
+        "rows": 30
+      },
+      {
+        "harness": "copilot",
+        "session": "da5cfc12-0101",
+        "start": "@now(-305h)",
+        "lastActivity": "@now(-304h)",
+        "models": [
+          "model-b"
+        ],
+        "agent": "planner",
+        "dispatches": 6,
+        "turns": 4,
+        "cost": {
+          "nano_aiu": 22500000000
+        },
+        "precision": "exact",
+        "rows": 14
+      },
+      {
+        "harness": "kiro",
+        "session": "sess_ccc64e",
+        "start": "@now(-335h)",
+        "lastActivity": "@now(-334h)",
+        "models": [
+          "model-k"
+        ],
+        "agent": "developer",
+        "dispatches": 3,
+        "turns": 30,
+        "cost": {
+          "credit": 2
+        },
+        "precision": "exact",
+        "rows": 13
+      },
+      {
+        "harness": "copilot",
+        "session": "e93c16bb-f453",
+        "start": "@now(-341h)",
+        "lastActivity": "@now(-340h)",
+        "models": [
+          "model-c"
+        ],
+        "agent": "qa",
+        "dispatches": 1,
+        "turns": 33,
+        "cost": {
+          "nano_aiu": 42700000000
+        },
+        "precision": "exact",
+        "rows": 20
+      },
+      {
+        "harness": "copilot",
+        "session": "2b869ccf-4840",
+        "start": "@now(-348h)",
+        "lastActivity": "@now(-347h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "coordinator",
+        "dispatches": 2,
+        "turns": 23,
+        "cost": {
+          "nano_aiu": 22100000000
+        },
+        "precision": "exact",
+        "rows": 23
+      },
+      {
+        "harness": "copilot",
+        "session": "df065265-27e6",
+        "start": "@now(-362h)",
+        "lastActivity": "@now(-361h)",
+        "models": [
+          "model-b"
+        ],
+        "agent": "docs-keeper",
+        "dispatches": 7,
+        "turns": 24,
+        "cost": {
+          "nano_aiu": 32299999999.999996
+        },
+        "precision": "exact",
+        "rows": 21
+      },
+      {
+        "harness": "copilot",
+        "session": "3bdcafeb-5afe",
+        "start": "@now(-377h)",
+        "lastActivity": "@now(-376h)",
+        "models": [
+          "model-c"
+        ],
+        "agent": "coordinator",
+        "dispatches": 1,
+        "turns": 6,
+        "cost": {
+          "nano_aiu": 25700000000
+        },
+        "precision": "exact",
+        "rows": 7
+      },
+      {
+        "harness": "copilot",
+        "session": "8235b5e6-74cf",
+        "start": "@now(-406h)",
+        "lastActivity": "@now(-405h)",
+        "models": [
+          "model-c"
+        ],
+        "agent": "brain-keeper",
+        "dispatches": 4,
+        "turns": 13,
+        "cost": {
+          "nano_aiu": 37000000000
+        },
+        "precision": "exact",
+        "rows": 25
+      },
+      {
+        "harness": "copilot",
+        "session": "2c1792d2-c845",
+        "start": "@now(-421h)",
+        "lastActivity": "@now(-420h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "coordinator",
+        "dispatches": 2,
+        "turns": 19,
+        "cost": {
+          "nano_aiu": 23300000000
+        },
+        "precision": "exact",
+        "rows": 23
+      },
+      {
+        "harness": "kiro",
+        "session": "sess_db7bdb",
+        "start": "@now(-450h)",
+        "lastActivity": "@now(-449h)",
+        "models": [
+          "model-k"
+        ],
+        "agent": "coordinator",
+        "dispatches": 8,
+        "turns": 9,
+        "cost": {
+          "credit": 1.7
+        },
+        "precision": "exact",
+        "rows": 20
+      },
+      {
+        "harness": "copilot",
+        "session": "9cc5ccb2-40a9",
+        "start": "@now(-461h)",
+        "lastActivity": "@now(-460h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "coordinator",
+        "dispatches": 2,
+        "turns": 24,
+        "cost": {
+          "nano_aiu": 8300000000.000001
+        },
+        "precision": "exact",
+        "rows": 35
+      },
+      {
+        "harness": "copilot",
+        "session": "e06aea32-26dc",
+        "start": "@now(-473h)",
+        "lastActivity": "@now(-472h)",
+        "models": [
+          "model-c"
+        ],
+        "agent": "coordinator",
+        "dispatches": 8,
+        "turns": 10,
+        "cost": {
+          "nano_aiu": 33100000000
+        },
+        "precision": "exact",
+        "rows": 14
+      },
+      {
+        "harness": "copilot",
+        "session": "60e4a097-c6ea",
+        "start": "@now(-501h)",
+        "lastActivity": "@now(-500h)",
+        "models": [
+          "model-b"
+        ],
+        "agent": "coordinator",
+        "dispatches": 1,
+        "turns": 9,
+        "cost": {
+          "nano_aiu": 28700000000
+        },
+        "precision": "exact",
+        "rows": 6
+      },
+      {
+        "harness": "copilot",
+        "session": "77a7ab36-4fbc",
+        "start": "@now(-531h)",
+        "lastActivity": "@now(-530h)",
+        "models": [
+          "model-c"
+        ],
+        "agent": "developer",
+        "dispatches": 2,
+        "turns": 20,
+        "cost": {
+          "nano_aiu": 40200000000
+        },
+        "precision": "exact",
+        "rows": 26
+      },
+      {
+        "harness": "copilot",
+        "session": "e6c5480a-8eb7",
+        "start": "@now(-556h)",
+        "lastActivity": "@now(-555h)",
+        "models": [
+          "model-b"
+        ],
+        "agent": "planner",
+        "dispatches": 4,
+        "turns": 22,
+        "cost": {
+          "nano_aiu": 24800000000
+        },
+        "precision": "exact",
+        "rows": 10
+      },
+      {
+        "harness": "copilot",
+        "session": "9ff4c60b-7c30",
+        "start": "@now(-586h)",
+        "lastActivity": "@now(-585h)",
+        "models": [
+          "model-a"
+        ],
+        "agent": "coordinator",
+        "dispatches": 6,
+        "turns": 16,
+        "cost": {
+          "nano_aiu": 10500000000
+        },
+        "precision": "exact",
+        "rows": 6
+      },
+      {
+        "harness": "kiro",
+        "session": "sess_16cb82",
+        "start": "@now(-593h)",
+        "lastActivity": "@now(-592h)",
+        "models": [
+          "model-k"
+        ],
+        "agent": "planner",
+        "dispatches": 4,
+        "turns": 29,
+        "cost": {
+          "credit": 1.1
+        },
+        "precision": "exact",
+        "rows": 28
+      },
+      {
+        "harness": "copilot",
+        "session": "d723b921-9fb6",
+        "start": "@now(-605h)",
+        "lastActivity": "@now(-604h)",
+        "models": [
+          "model-c"
+        ],
+        "agent": "coordinator",
+        "dispatches": 7,
+        "turns": 24,
+        "cost": {
+          "nano_aiu": 21000000000
+        },
+        "precision": "exact",
+        "rows": 25
+      }
+    ],
+    "sessionCount": 34,
+    "summaryGenerated": "@now(-2h)",
+    "quota": {
+      "copilot": {
+        "tool": "copilot",
+        "label": "GitHub Copilot",
+        "available": true,
+        "unit": "credit",
+        "used": 9812.4,
+        "usedReported": null,
+        "recent": null,
+        "limit": 50000,
+        "needsQuota": false,
+        "cycleStart": "@now(-8d)",
+        "reset": "@now(+23d)",
+        "pacePerDay": 1226.55,
+        "projection": 40023.4,
+        "pct": 0.1962,
+        "projectionPct": 0.8005,
+        "level": "orange",
+        "daysLeft": 23,
+        "source": {
+          "used": "ledger",
+          "limit": "user-entered",
+          "reset": "user-entered"
+        },
+        "freshness": {
+          "asOf": "@now(-40m)",
+          "fetchedAt": null,
+          "ledgerUpdated": "@now(-38m)"
+        },
+        "plan": null,
+        "rate": null,
+        "money": null,
+        "github": {
+          "enabled": false,
+          "grantedAt": null,
+          "undocumented": true,
+          "autoRefreshMinutes": 15,
+          "lastAttempt": null,
+          "lastSuccessAt": null
+        },
+        "notes": [
+          "used counts the Copilot calls recorded on this laptop (session-store.db); GitHub shows the same within minutes, plus any other machine"
+        ]
+      },
+      "kiro": {
+        "tool": "kiro",
+        "label": "Kiro",
+        "available": true,
+        "unit": "credit",
+        "used": 0.9315,
+        "usedReported": 0.91,
+        "recent": {
+          "credits": 0.0215,
+          "since": "@now(-2h)"
+        },
+        "limit": 50,
+        "needsQuota": false,
+        "cycleStart": "@now(-8d)",
+        "reset": "@now(+23d)",
+        "pacePerDay": 0.1164,
+        "projection": 3.61,
+        "pct": 0.0186,
+        "projectionPct": 0.0722,
+        "level": "ok",
+        "daysLeft": 23,
+        "source": {
+          "used": "kiro+ledger",
+          "limit": "kiro",
+          "reset": "kiro"
+        },
+        "freshness": {
+          "asOf": "@now(-1h)",
+          "fetchedAt": "@now(-2h)",
+          "ledgerUpdated": "@now(-38m)"
+        },
+        "rate": null,
+        "money": null,
+        "overage": {
+          "perCredit": 0.04,
+          "currency": "USD",
+          "cap": 10000,
+          "current": 0,
+          "projectedCharge": 0
+        },
+        "notes": [
+          "Kiro updates its own count when it refreshes its limits (usage panel opened, reload); session credits recorded since then are added, so the total is a lower bound until Kiro refreshes"
+        ]
+      },
+      "thresholds": {
+        "orange": 0.8,
+        "red": 1
+      },
+      "note": "Copilot and Kiro credits are different units and are never added together"
+    }
+  }
+}

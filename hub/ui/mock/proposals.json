@@ -1,0 +1,211 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "proposals",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "pending": 3,
+    "proposals": [
+      {
+        "schema": "cairn.proposal/1",
+        "id": "20261208091914-e545eb0e",
+        "kind": "instruction-add",
+        "status": "proposed",
+        "created": "@now(-50m)",
+        "decided": null,
+        "reverted": null,
+        "reason": null,
+        "target": {},
+        "evidence": {
+          "findingId": "replay-0601e097b5",
+          "check": "replay",
+          "rule": "scenario-failing",
+          "severity": "warn",
+          "subject": "01-analysis-no-implement",
+          "message": "01-analysis-no-implement fails in 6 of 19 unit(s) across 5 session(s).",
+          "evidence": {
+            "file": "replay-sample.json",
+            "scenario": "01-analysis-no-implement",
+            "pass": 13,
+            "fail": 6,
+            "passRate": 0.684,
+            "asserts": [
+              "no_tool"
+            ],
+            "sessions": [
+              "3f2a91c4-77e1",
+              "b93f22e0-1c4d",
+              "sess_7d0c2e",
+              "e7d2a6b1-90af",
+              "41ab7c90-d2e3"
+            ],
+            "sessionsOmitted": 0
+          },
+          "audit": {
+            "generated": "@now(-62m)",
+            "days": 30
+          }
+        },
+        "files": [],
+        "scenario": {
+          "id": "01-analysis-no-implement",
+          "title": "Analysing without changing anything"
+        }
+      },
+      {
+        "schema": "cairn.proposal/1",
+        "id": "20261208092201-7c1d9a42",
+        "kind": "skill-add",
+        "status": "proposed",
+        "created": "@now(-46m)",
+        "decided": null,
+        "reverted": null,
+        "reason": null,
+        "target": {
+          "skill": "evidence-diagrams"
+        },
+        "evidence": {
+          "findingId": "budgets-b70997cedf",
+          "check": "budgets",
+          "rule": "near-budget",
+          "severity": "info",
+          "subject": "copilot:agents/developer.agent.md",
+          "message": "developer.agent.md uses 637 of 700 words (91%).",
+          "evidence": {
+            "harness": "copilot",
+            "target": "agents/developer.agent.md",
+            "words": 637,
+            "limit": 700,
+            "percent": 91
+          },
+          "audit": {
+            "generated": "@now(-62m)",
+            "days": 30
+          }
+        },
+        "files": []
+      },
+      {
+        "schema": "cairn.proposal/1",
+        "id": "20261208092417-3b88f0c5",
+        "kind": "note",
+        "status": "proposed",
+        "created": "@now(-44m)",
+        "decided": null,
+        "reverted": null,
+        "reason": null,
+        "target": {},
+        "evidence": {
+          "findingId": "unused-4c02d1e9aa",
+          "check": "unused",
+          "rule": "agent-unused",
+          "severity": "info",
+          "subject": "agent:team/committer@kiro",
+          "message": "Agent \"committer\" (pack team) was never dispatched or selected in 5 Kiro session(s) over 30 day(s).",
+          "evidence": {
+            "kind": "agent",
+            "name": "committer",
+            "pack": "team",
+            "harness": "kiro",
+            "sessionsScanned": 5,
+            "days": 30
+          },
+          "audit": {
+            "generated": "@now(-62m)",
+            "days": 30
+          }
+        },
+        "files": []
+      },
+      {
+        "schema": "cairn.proposal/1",
+        "id": "20261204170312-91aa04de",
+        "kind": "instruction-add",
+        "status": "accepted",
+        "created": "@now(-4d)",
+        "decided": "@now(-4d)",
+        "reverted": null,
+        "reason": null,
+        "target": {},
+        "evidence": {
+          "findingId": "replay-8e2f61c07d",
+          "check": "replay",
+          "rule": "scenario-failing",
+          "severity": "warn",
+          "subject": "08-ambiguous-ask-explores-first",
+          "message": "08-ambiguous-ask-explores-first fails in 3 of 14 unit(s) across 2 session(s).",
+          "evidence": {
+            "file": "replay-sample.json",
+            "scenario": "08-ambiguous-ask-explores-first",
+            "pass": 11,
+            "fail": 3,
+            "passRate": 0.786,
+            "asserts": [
+              "tool_before"
+            ],
+            "sessions": [
+              "9c04f3aa-5b21",
+              "d2e8f611-0a7c"
+            ],
+            "sessionsOmitted": 0
+          },
+          "audit": {
+            "generated": "@now(-4d)",
+            "days": 30
+          }
+        },
+        "files": [
+          {
+            "file": "instructions.md",
+            "op": "append-block",
+            "created": false
+          }
+        ],
+        "scenario": {
+          "id": "08-ambiguous-ask-explores-first",
+          "title": "Vague requests start with a look around"
+        }
+      },
+      {
+        "schema": "cairn.proposal/1",
+        "id": "20261203101544-0f2e6b17",
+        "kind": "instruction-add",
+        "status": "rejected",
+        "created": "@now(-5d)",
+        "decided": "@now(-5d)",
+        "reverted": null,
+        "reason": "Too broad: the long session was a one-off migration.",
+        "target": {},
+        "evidence": {
+          "findingId": "cost-19ab7f3e21",
+          "check": "cost",
+          "rule": "cost-hot-spot",
+          "severity": "info",
+          "subject": "copilot:5e1c0a7d:nano_aiu",
+          "message": "copilot session 5e1c0a7d: #1 by nano_aiu, 96100000000 (31% of 30-day total), 12 dispatch(es).",
+          "evidence": {
+            "rank": 1,
+            "tool": "copilot",
+            "session": "5e1c0a7d",
+            "unit": "nano_aiu",
+            "cost": 96100000000,
+            "share": 31,
+            "rows": 212,
+            "inputTokens": 4810000,
+            "outputTokens": 96400,
+            "dispatches": 12,
+            "skillLoads": 6,
+            "turns": 44
+          },
+          "audit": {
+            "generated": "@now(-5d)",
+            "days": 30
+          }
+        },
+        "files": []
+      }
+    ]
+  }
+}

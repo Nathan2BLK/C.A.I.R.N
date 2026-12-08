@@ -83,7 +83,10 @@ test('check: real packs pass --strict with lint, budget and determinism reported
     assert.equal(code, 0, output);
     const result = JSON.parse(output);
     assert.equal(result.ok, true);
-    assert.equal(result.lint.count, 0);
+    // Lint reports deliberate choices as info (unrestricted example-org agents); nothing may warn.
+    const lintFindings = result.findings.filter(({ check }) => check === 'lint');
+    assert.equal(result.lint.count, lintFindings.length);
+    assert.deepEqual(lintFindings.filter(({ severity }) => severity !== 'info'), []);
     assert.ok(result.determinism.files.length > 0);
     assert.deepEqual(result.determinism.differing, []);
     assert.ok(result.determinism.files.some((file) => file.startsWith('copilot/')));
@@ -124,7 +127,7 @@ test('check: advisory-only findings do not fail --strict', async () => {
   try {
     const result = await capture(() => runCheck(['--strict', '--json', '--home', home], { adapters }));
     assert.equal(result.code, 0);
-    assert.deepEqual(JSON.parse(result.output).findings.map(({ rule }) => rule), ['budget-skill']);
+    assert.deepEqual(JSON.parse(result.output).findings.filter(({ check }) => check !== 'lint').map(({ rule }) => rule), ['budget-skill']);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -146,6 +149,25 @@ test('check: a non-deterministic render and a failing harness are findings, not 
     assert.ok(report.findings.some(({ check, rule, file }) => check === 'budget' && rule === 'render-failed' && file === 'kiro'));
     assert.ok(report.findings.some(({ check, rule }) => check === 'determinism' && rule === 'render-failed'));
     assert.equal(report.budget.harnesses.find(({ harness }) => harness === 'kiro').error, 'boom');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('budget: with example-org enabled the generated roster stays within the coordinator and always-loaded budgets', async () => {
+  const home = tempHome(['example-org', 'brain-skill', 'team']);
+  try {
+    const { code, output } = await capture(() => runBudget(['--json', '--home', home]));
+    assert.equal(code, 0);
+    const result = JSON.parse(output);
+    for (const harness of result.harnesses) {
+      assert.ok(harness.coordinator.words <= BUDGETS.coordinator, `${harness.harness} coordinator ${harness.coordinator.words}`);
+      assert.ok(harness.alwaysLoaded.words <= BUDGETS.alwaysLoaded, `${harness.harness} always-loaded ${harness.alwaysLoaded.words}`);
+      const example-org = harness.packAdditions.find(({ pack }) => pack === 'example-org');
+      assert.ok(example-org.words > 0, 'the example-org roster group is counted as a pack addition');
+      assert.ok(example-org.words <= BUDGETS.packAddition, `${harness.harness} example-org adds ${example-org.words}`);
+    }
+    assert.deepEqual(result.findings.filter(({ rule }) => ['budget-coordinator', 'budget-always-loaded', 'budget-instructions', 'budget-pack-addition'].includes(rule)), []);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

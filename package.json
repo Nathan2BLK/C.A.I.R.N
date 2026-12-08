@@ -1,6 +1,6 @@
 {
   "name": "cairn",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -8,12 +8,16 @@
     "brain": "cli/bin/brain.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "test": "node --test",
     "e2e": "node --test test/e2e-clean-profile.test.mjs",
     "lint": "node --test --test-name-pattern=^lint test/cli.test.mjs",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "docs:gen": "node scripts/gen-docs.mjs",
+    "docs:build": "node scripts/gen-docs.mjs && npm run build --prefix docs-site",
+    "docs:check": "node scripts/docs-check.mjs",
+    "docs:check:release": "node scripts/docs-check.mjs --release"
   }
 }

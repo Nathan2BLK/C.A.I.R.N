@@ -1,0 +1,216 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, join, relative, resolve } from 'node:path';
+import { loadVaultConfig } from '../brain/config.mjs';
+import { parseNote } from '../brain/frontmatter.mjs';
+import { getBrainNote, isEligibleNote, searchBrain } from '../brain/retrieval.mjs';
+import { validateNote } from '../brain/validate.mjs';
+import { isRawLayerFile, listNotes } from '../brain/vault.mjs';
+import { HubError } from './util.mjs';
+
+const MAX_LISTED = 100;
+const listValue = (value) => (Array.isArray(value) ? value.map(String) : value ? [String(value)] : []);
+const isRed = (props) => props?.privacy === 'red';
+
+// Same exclusions as `cairn brain lint` and the index (journal, templates, log are not knowledge notes).
+const notLinted = (path, props) => isRawLayerFile(path, props) || /^(templates\/|journal\/|log\.md$)/i.test(path);
+
+/**
+ * One pass over the vault: eligible notes (title, type, summary, updated, privacy, topics),
+ * typed notes the index leaves out (raw layer), and lint findings. No body text is kept.
+ */
+export function scanBrain(vault) {
+  const started = Date.now();
+  let config;
+  let configError = null;
+  try {
+    config = loadVaultConfig(vault);
+  } catch (error) {
+    configError = error.message;
+    config = { vault_id: null, owner: 'unknown', schema_version: null };
+  }
+  const notes = [];
+  const skipped = [];
+  const findings = [];
+  if (configError) findings.push({ code: 'VAULT_CONFIG_UNREADABLE', severity: 'error', field: 'config', path: '_brain/config.json' });
+  else if (config.schema_version !== 2 || !existsSync(join(vault, '_brain', 'config.json'))) {
+    findings.push({ code: 'VAULT_NOT_V2', severity: 'warning', field: 'schema_version' });
+  }
+  let files = 0;
+  for (const file of listNotes(vault)) {
+    files += 1;
+    const path = relative(vault, file).replaceAll('\\', '/');
+    const parsed = parseNote(readFileSync(file, 'utf8'));
+    const { props } = parsed;
+    if (!notLinted(path, props)) {
+      for (const error of parsed.errors ?? []) findings.push({ code: error, severity: 'error', field: 'frontmatter', path });
+      for (const finding of validateNote(props)) findings.push({ ...finding, path });
+    }
+    if (isEligibleNote(path, props)) {
+      notes.push({
+        path,
+        title: String(props.title ?? parsed.body.match(/^#\s+(.+)$/m)?.[1] ?? path.split('/').at(-1).replace(/\.md$/i, '')),
+        type: String(props.type),
+        summary: String(props.summary ?? ''),
+        updated: String(props.updated ?? statSync(file).mtime.toISOString().slice(0, 10)),
+        privacy: props.privacy ?? null,
+        topics: listValue(props.topics).map((topic) => topic.replace(/^\[\[|\]\]$/g, '')),
+      });
+    } else if (props.type && !/^(journal\/|templates\/|log\.md$)/i.test(path)) {
+      skipped.push({ path, type: String(props.type) });
+    }
+  }
+  return {
+    vault: { id: config.vault_id, owner: config.owner, displayName: config.display_name ?? null, schemaVersion: config.schema_version, configError },
+    files,
+    notes,
+    skipped,
+    lint: {
+      errors: findings.filter(({ severity }) => severity === 'error').length,
+      warnings: findings.filter(({ severity }) => severity !== 'error').length,
+      findings,
+    },
+    scannedAt: new Date().toISOString(),
+    scanMs: Date.now() - started,
+  };
+}
+
+/** Notes the screen may show: privacy red is hidden unless `showRestricted`; the hidden count is returned. */
+export function visibleNotes(scan, showRestricted) {
+  if (showRestricted) return { notes: scan.notes, hidden: 0 };
+  const notes = scan.notes.filter((note) => !isRed(note));
+  return { notes, hidden: scan.notes.length - notes.length };
+}
+
+export const hiddenNote = (count) => `${count} restricted note(s) (privacy: red) hidden; set showRestricted in the hub settings to show them`;
+
+export function brainContextView(scan, showRestricted) {
+  const { notes, hidden } = visibleNotes(scan, showRestricted);
+  const counts = {};
+  const topics = new Map();
+  for (const note of notes) {
+    counts[note.type] = (counts[note.type] ?? 0) + 1;
+    for (const topic of note.topics) topics.set(topic, (topics.get(topic) ?? 0) + 1);
+  }
+  return {
+    hidden,
+    data: {
+      vault: scan.vault,
+      notes: notes.length,
+      counts: Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))),
+      topTopics: [...topics].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10).map(([topic, count]) => ({ topic, count })),
+      recent: recentNotes(notes, 10),
+      scannedAt: scan.scannedAt,
+    },
+  };
+}
+
+export function recentNotes(notes, limit) {
+  return [...notes].sort((a, b) => b.updated.localeCompare(a.updated) || a.path.localeCompare(b.path)).slice(0, limit)
+    .map(({ title, type, summary, path, updated }) => ({ title, type, summary, path, updated }));
+}
+
+function sqliteCount(file) {
+  try {
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+    const database = new DatabaseSync(file, { readOnly: true });
+    try {
+      return database.prepare('SELECT COUNT(*) AS count FROM note_index').get().count;
+    } finally {
+      database.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Index cache stats read from disk (no rebuild). */
+export function indexStats(vault) {
+  const cache = join(vault, '_brain', 'cache');
+  const sqlite = join(cache, 'index.sqlite');
+  const json = join(cache, 'index.json');
+  if (existsSync(sqlite)) {
+    const times = [sqlite, `${sqlite}-wal`].filter(existsSync).map((file) => statSync(file).mtime.getTime());
+    return { backend: 'sqlite', indexedNotes: sqliteCount(sqlite), lastIndexed: new Date(Math.max(...times)).toISOString() };
+  }
+  if (existsSync(json)) {
+    let count = null;
+    try {
+      count = JSON.parse(readFileSync(json, 'utf8')).documents?.length ?? null;
+    } catch {
+      count = null;
+    }
+    return { backend: 'json', indexedNotes: count, lastIndexed: statSync(json).mtime.toISOString() };
+  }
+  return { backend: null, indexedNotes: 0, lastIndexed: null };
+}
+
+export function brainHealthView(scan, vault, showRestricted) {
+  const { notes, hidden } = visibleNotes(scan, showRestricted);
+  const messages = [];
+  if (hidden) messages.push(hiddenNote(hidden));
+  const red = new Set(scan.notes.filter(isRed).map(({ path }) => path));
+  const findings = showRestricted ? scan.lint.findings : scan.lint.findings.filter((item) => !red.has(item.path));
+  if (findings.length > MAX_LISTED) messages.push(`lint lists the first ${MAX_LISTED} of ${findings.length} finding(s); run \`cairn brain lint --json\` for all`);
+  if (scan.skipped.length > MAX_LISTED) messages.push(`skipped lists the first ${MAX_LISTED} of ${scan.skipped.length} raw-layer note(s); run \`cairn brain index\` for all`);
+  const index = indexStats(vault);
+  if (index.indexedNotes === null) messages.push('the index cache exists but its note count could not be read');
+  if (!index.backend) messages.push('no search index yet; the first search builds it (or run `cairn brain index`)');
+  return {
+    notes: messages,
+    data: {
+      vault: scan.vault,
+      files: scan.files,
+      notes: { visible: notes.length, eligible: scan.notes.length, skippedRawLayer: scan.skipped.length, skipped: scan.skipped.slice(0, MAX_LISTED) },
+      lint: { errors: scan.lint.errors, warnings: scan.lint.warnings, findings: findings.slice(0, MAX_LISTED) },
+      index,
+      scannedAt: scan.scannedAt,
+      scanMs: scan.scanMs,
+    },
+  };
+}
+
+function frontmatterPrivacy(vault, path) {
+  try {
+    return parseNote(readFileSync(join(vault, path), 'utf8')).props.privacy ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const SEARCH_POOL = 100;
+
+/** Search through the core index; red notes are dropped (privacy read from the note itself) and counted. */
+export async function brainSearchView(vault, { q, type, limit }, showRestricted) {
+  const results = await searchBrain(vault, q, { type: type || null, limit: showRestricted ? limit : SEARCH_POOL });
+  if (showRestricted) return { hidden: 0, results };
+  const visible = results.filter((result) => frontmatterPrivacy(vault, result.path) !== 'red');
+  return { hidden: results.length - visible.length, results: visible.slice(0, limit) };
+}
+
+/**
+ * "Open in Obsidian" link for a note: obsidian://open?vault=<vault folder name>&file=<path without .md>,
+ * both URL-encoded. Obsidian names a vault after its folder, so the folder name is the vault name.
+ */
+export function obsidianUri(vault, path) {
+  if (!vault || !path) return null;
+  const name = basename(resolve(vault));
+  const file = String(path).replaceAll('\\', '/').replace(/\.md$/i, '');
+  return `obsidian://open?vault=${encodeURIComponent(name)}&file=${encodeURIComponent(file)}`;
+}
+
+export function brainNoteView(vault, { path, mode, section }, showRestricted) {
+  try {
+    return getBrainNote(vault, path, mode, section, { mcp: !showRestricted });
+  } catch (error) {
+    if (!showRestricted && /^Note not found/.test(error.message)) {
+      try {
+        getBrainNote(vault, path, 'summary', '', { mcp: false });
+      } catch {
+        throw error;
+      }
+      throw new HubError(403, 'restricted', 'This note is restricted (privacy: red); set showRestricted in the hub settings to open it.');
+    }
+    throw error;
+  }
+}

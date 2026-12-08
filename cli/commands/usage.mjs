@@ -1,8 +1,11 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { collectCopilot } from '../../core/usage/copilot.mjs';
-import { collectKiro } from '../../core/usage/kiro.mjs';
-import { aggregateUsage, appendLedger, readLedger } from '../../core/usage/ledger.mjs';
+import { collectUsage } from '../../core/usage/collect.mjs';
+import { aggregateUsage, readLedger } from '../../core/usage/ledger.mjs';
+import {
+  diffSnapshots, formatDiff, formatSnapshot, listSnapshots, normalizeSurfaces, readSnapshot, resolveSnapshot,
+  takeSnapshot, writeSnapshot,
+} from '../../core/usage/probe.mjs';
 
 function sinceDate(value) {
   if (value === undefined) return new Date(0);
@@ -44,21 +47,21 @@ function collect(options) {
   const parsed = parseOptions(options, { '--since': 'since' });
   const sourcePaths = paths();
   const since = sinceDate(parsed.since);
-  const incoming = [
-    ...collectCopilot({ root: sourcePaths.copilot, since }),
-    ...collectKiro({ root: sourcePaths.kiro, since }),
-  ];
-  const result = appendLedger(sourcePaths.ledger, incoming);
+  const result = collectUsage({ copilotRoot: sourcePaths.copilot, kiroRoot: sourcePaths.kiro, ledgerPath: sourcePaths.ledger, since });
   const report = {
-    scanned: incoming.length,
-    added: result.added.length,
+    scanned: result.scanned,
+    added: result.added,
     total: result.total,
     ledger: sourcePaths.ledger,
+    sources: result.sources,
+    migration: result.migration,
+    notes: result.notes,
   };
   if (parsed.json) printJson(report);
   else {
     process.stdout.write(`Collected ${report.scanned} usage row(s); added ${report.added}.\n`);
     process.stdout.write(`Ledger: ${report.ledger}\n`);
+    for (const note of report.notes) process.stdout.write(`Note: ${note}\n`);
   }
   return 0;
 }
@@ -83,11 +86,79 @@ function report(options) {
   return 0;
 }
 
+const PROBE_HELP = 'cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface copilot-app|vscode-chat|vscode-agent|copilot-cli|kiro|all] [--days N] [--json]';
+
+function probeRoots(env = process.env) {
+  const home = homedir();
+  const fallback = process.platform === 'darwin' ? join(home, 'Library', 'Application Support') : join(home, '.config');
+  return {
+    home,
+    appData: env.APPDATA ?? fallback,
+    localAppData: env.LOCALAPPDATA ?? fallback,
+  };
+}
+
+function probeDir(env = process.env) {
+  return join(env.CAIRN_USAGE_DIR ?? join(homedir(), '.cairn', 'usage'), 'probe');
+}
+
+function parseProbe(options) {
+  const parsed = { json: false, positional: [] };
+  for (let index = 0; index < options.length; index += 1) {
+    const option = options[index];
+    if (option === '--json') parsed.json = true;
+    else if (option === '--surface' || option === '--days') {
+      const value = options[++index];
+      if (value === undefined || value.startsWith('--')) throw new Error(`${option} requires a value`);
+      parsed[option.slice(2)] = value;
+    } else if (option.startsWith('--')) throw new Error(`Unknown usage probe option: ${option}`);
+    else parsed.positional.push(option);
+  }
+  const [mode, ...refs] = parsed.positional;
+  if (mode !== 'snapshot' && mode !== 'diff') throw new Error(`Usage: ${PROBE_HELP}`);
+  if (mode === 'snapshot' && refs.length > 0) throw new Error(`Unexpected argument: ${refs[0]}`);
+  if (refs.length > 2) throw new Error(`Usage: ${PROBE_HELP}`);
+  const days = parsed.days === undefined ? 7 : Number(parsed.days);
+  if (!Number.isFinite(days) || days <= 0) throw new Error(`Invalid --days value: ${parsed.days}`);
+  return { mode, refs, json: parsed.json, surfaces: normalizeSurfaces(parsed.surface), days };
+}
+
+function probe(options) {
+  const parsed = parseProbe(options);
+  const dir = probeDir();
+  const snap = () => takeSnapshot({ ...probeRoots(), surfaces: parsed.surfaces, recentDays: parsed.days });
+  if (parsed.mode === 'snapshot') {
+    const snapshot = snap();
+    const path = writeSnapshot(dir, snapshot);
+    if (parsed.json) printJson({ path, ...snapshot });
+    else process.stdout.write(formatSnapshot(snapshot, path));
+    return 0;
+  }
+  const [beforeRef, afterRef = 'now'] = parsed.refs;
+  const beforePath = beforeRef ? resolveSnapshot(dir, beforeRef) : listSnapshots(dir).at(-1);
+  if (!beforePath) throw new Error(`No probe snapshot in ${dir}; run: cairn usage probe snapshot`);
+  const before = readSnapshot(beforePath);
+  let afterPath;
+  let after;
+  if (afterRef === 'now') {
+    after = snap();
+    afterPath = writeSnapshot(dir, after);
+  } else {
+    afterPath = resolveSnapshot(dir, afterRef);
+    after = readSnapshot(afterPath);
+  }
+  const diff = diffSnapshots(before, after, { surfaces: parsed.surfaces });
+  if (parsed.json) printJson({ beforePath, afterPath, ...diff });
+  else process.stdout.write(`Before: ${beforePath}\nAfter: ${afterPath}\n${formatDiff(diff)}`);
+  return 0;
+}
+
 export function runUsage(args = []) {
   const [subcommand, ...options] = args;
   try {
     if (subcommand === 'collect') return collect(options);
     if (subcommand === 'report') return report(options);
+    if (subcommand === 'probe') return probe(options);
     throw new Error(`Unknown usage command: ${subcommand ?? ''}`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

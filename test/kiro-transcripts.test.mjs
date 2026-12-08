@@ -83,13 +83,14 @@ test('contract: one explicit mapping table; unmapped Kiro names are kept and cou
 
 test('kiro reader reports missing messages, CLI sessions, malformed lines, unmapped names and old sessions', (t) => {
   const { sessions, report } = readKiroSessions({ root: kiroRoot });
-  assert.deepEqual(sessions.map((item) => item.id), ['sess_kiro-mixed']);
+  assert.deepEqual(sessions.map((item) => item.id), ['sess_kiro-failure', 'sess_kiro-mixed']);
   assert.deepEqual(
     [report.exists, report.directories, report.read, report.missingEvents, report.cliSessionsSkipped, report.malformedLines, report.unattributedTools, report.repeatedToolCalls],
-    [true, 2, 1, 1, 1, 1, 1, 1],
+    [true, 3, 2, 1, 1, 1, 1, 1],
   );
   assert.deepEqual(report.unmappedTools, { kiro_powers: 1, semantic_rename: 1 });
-  assert.equal(readKiroSessions({ root: kiroRoot, since: new Date('2999-01-01') }).report.skippedBeforeSince, 1);
+  assert.equal(report.toolsWithoutResult, sessions[0].toolsWithoutResult + sessions[1].toolsWithoutResult);
+  assert.equal(readKiroSessions({ root: kiroRoot, since: new Date('2999-01-01') }).report.skippedBeforeSince, 2);
   assert.equal(readKiroSessions({ root: join(kiroRoot, 'absent') }).report.exists, false);
 
   // A broken session.json does not drop the session; it is counted.
@@ -106,7 +107,7 @@ test('kiro reader reports missing messages, CLI sessions, malformed lines, unmap
 test('replay over mixed harnesses: Copilot and Kiro sessions together, failures keep their harness', () => {
   const copilotOnly = runReplay({ sessionsDir, scenariosDir });
   const result = runReplay({ sessionsDir, kiroSessionsDir: kiroRoot, scenariosDir });
-  assert.equal(result.kiroSessions.read, 1);
+  assert.equal(result.kiroSessions.read, 2);
   assert.deepEqual(result.kiroSessions.unmappedTools, { kiro_powers: 1, semantic_rename: 1 });
   assert.deepEqual(result.harnesses.map((item) => [item.harness, item.status, item.read ?? true]), [['copilot', 'supported', true], ['kiro', 'supported', true], ['vscode', 'unsupported', true]]);
   const byId = Object.fromEntries(result.scenarios.map((item) => [item.id, item]));
@@ -115,7 +116,7 @@ test('replay over mixed harnesses: Copilot and Kiro sessions together, failures 
   assert.deepEqual([kiroFailure.session, kiroFailure.userIndex, kiroFailure.tools], ['sess_kiro-mixed', 0, ['create', 'edit']]);
   assert.ok(byId['dsl-no-tool'].failures.some((item) => item.harness === 'copilot'));
   assert.deepEqual([byId['dsl-skill-loaded'].matched, byId['dsl-skill-loaded'].pass], [3, 2], 'the disclosed Kiro skill counts as loaded');
-  assert.equal(result.summary.units, copilotOnly.summary.units + 2);
+  assert.equal(result.summary.units, copilotOnly.summary.units + 3);
   assert.doesNotMatch(JSON.stringify(result), PRIVATE);
 
   // --sessions alone never reads the default Kiro root; the skip is reported.
@@ -144,9 +145,39 @@ test('kiro scenario tokens: task:<agent>, skill:<name> and MCP names match as fo
 test('cli replay prints the Kiro line with unmapped tool names and no private text', () => {
   const text = spawnSync(process.execPath, [cli, 'eval', 'replay', '--sessions', sessionsDir, '--kiro-sessions', kiroRoot, '--scenarios', scenariosDir, '--no-write'], { encoding: 'utf8' });
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /Kiro: 1 session\(s\) read from .*1 without messages\.jsonl.*1 Kiro CLI session\(s\) not read, 2 unmapped tool name\(s\): kiro_powers 1, semantic_rename 1\./);
+  assert.match(text.stdout, /Kiro: 2 session\(s\) read from .*1 without messages\.jsonl.*1 Kiro CLI session\(s\) not read, 2 unmapped tool name\(s\): kiro_powers 1, semantic_rename 1\./);
+  assert.match(text.stdout, /Kiro: .* \d+ tool call\(s\) without a recorded result \(outcome unknown\)/);
   assert.match(text.stdout, /fail {5}dsl-no-tool: kiro sess_kiro-mixed turn 0 no_tool/);
+  assert.match(text.stdout, /fail {5}dsl-after-failure: kiro sess_kiro-failure turn 0 after_failure/);
   assert.doesNotMatch(text.stdout + text.stderr, PRIVATE);
+});
+
+test('kiro tool_result gives each call its outcome by toolCallId; result text is never kept; scenario 13 sees Kiro failures', () => {
+  const session = readKiroSession(join(kiroRoot, 'ws-fixture', 'sess_kiro-failure'));
+  assert.deepEqual(session.turns[0].tools.map((tool) => [tool.name, tool.ok, tool.failure ?? null]), [
+    ['jira-gateway-jira_get_issue', false, null], // Kiro has no error code
+    ['powershell', false, null],
+    ['create', null, null], // no tool_result
+  ]);
+  assert.equal(session.toolsWithoutResult, 1);
+  assert.doesNotMatch(JSON.stringify(session), PRIVATE);
+  // The first call of a repeated toolCallId keeps the outcome; a result for an unknown call is ignored.
+  const repeated = normalizeKiroEvents('s', [
+    { id: 'u', payload: { type: 'user', content: 'x' } },
+    { payload: { type: 'tool_call', toolName: 'web_fetch', toolCallId: 'a' } },
+    { payload: { type: 'tool_call', toolName: 'web_fetch', toolCallId: 'a', status: 'completed' } },
+    { payload: { type: 'tool_result', toolCallId: 'a', success: true } },
+    { payload: { type: 'tool_result', toolCallId: 'zz', success: false } },
+  ]);
+  assert.deepEqual(repeated.turns[0].tools.map((tool) => tool.ok), [true]);
+
+  const repoScenarios = fileURLToPath(new URL('../evals/scenarios', import.meta.url));
+  const result = runReplay({ sessionsDir: join(kiroRoot, 'absent'), kiroSessionsDir: kiroRoot, scenariosDir: repoScenarios, only: '13-tool-failure-recalls-brain' });
+  const [scenario] = result.scenarios;
+  assert.deepEqual([scenario.matched, scenario.fail], [1, 1]);
+  assert.deepEqual([scenario.failures[0].harness, scenario.failures[0].session, scenario.failures[0].detail],
+    ['kiro', 'sess_kiro-failure', '2 failure(s) not followed by a recover call; first: jira-gateway-jira_get_issue failed, then powershell']);
+  assert.doesNotMatch(JSON.stringify(result), PRIVATE);
 });
 
 // --- audit: Kiro unused and role steering -------------------------------------------------

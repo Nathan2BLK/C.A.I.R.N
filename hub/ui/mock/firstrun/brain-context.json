@@ -1,0 +1,16 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/context",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "vault": null,
+    "notes": 0,
+    "counts": {},
+    "topTopics": [],
+    "recent": [],
+    "scannedAt": "@now(-1m)"
+  }
+}

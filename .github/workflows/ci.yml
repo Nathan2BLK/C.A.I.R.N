@@ -16,3 +16,5 @@ jobs:
       - run: node cli/bin/cairn.mjs check --strict --home "${RUNNER_TEMP:-/tmp}/cairn-check-default-packs"
       - run: npm run lint
       - run: npm test
+      # Documentation site: generated pages fresh, source links and anchors resolve (offline, no npm install, no rebuild; dist is rebuilt at release).
+      - run: npm run docs:check

@@ -17,7 +17,7 @@ Do not include credentials, tokens, private note bodies, or full private config 
 | `cairn` is not found | Run `node <clone>\cli\bin\cairn.mjs ...`, or add a local launcher to `PATH`. |
 | `Vault: ...` missing or wrong | Set `CAIRN_BRAIN` to the vault root and restart the terminal/editor, or run inside that vault. Verify with `cairn brain info`. |
 | Vault is not v2 | Preview `cairn brain migrate --to 2`, then apply on a clean git tree. Use `migrate --rollback` if needed. |
-| Search returns nothing | Run `cairn brain index`, then retry `cairn brain search`. Check note eligibility and privacy filters. |
+| Search returns nothing | Check note eligibility and privacy filters (`cairn brain index` lists typed notes left out). Read the stderr of `cairn brain search`: `Index may be stale: <reason>` means the index could not be refreshed (often another process holding `_brain/cache/index.sqlite`); retry, or run `cairn brain index`. |
 | `cairn` MCP is not listed | Run `cairn install --apply`, restart or reload the agent tool, and check its MCP panel. |
 | Copilot or Kiro says the command is missing | Ensure the same `cairn` launcher visible in the terminal is also visible to the desktop process; restart it after changing `PATH`. |
 | Install reports an unowned conflict | Inspect the existing file. Only use `--force` if overwriting it is intentional. |

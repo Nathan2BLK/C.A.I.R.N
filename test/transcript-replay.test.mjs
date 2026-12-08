@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { TOOL_PATHS, normalizeCopilotEvents, readCopilotSession, readCopilotSessions } from '../core/transcripts/copilot.mjs';
-import { ASSERTIONS, compareResults, evaluateScenario, loadScenarios, runReplay, SCHEMA } from '../core/transcripts/replay.mjs';
+import { ASSERTIONS, compareResults, evaluateScenario, loadScenarios, matchesToken, runReplay, SCHEMA, validateScenario } from '../core/transcripts/replay.mjs';
 
 const fixtures = fileURLToPath(new URL('./fixtures/transcripts', import.meta.url));
 const sessionsDir = join(fixtures, 'sessions');
@@ -120,7 +120,7 @@ test('manual, no-evidence and invalid scenarios are reported with their reason',
   assert.match(byId['fixture-invalid'].errors[0], /unknown type no_such_assertion/);
   assert.deepEqual(
     [result.summary.manual, result.summary.noEvidence, result.summary.invalid, result.summary.units, result.summary.unitsPassed],
-    [1, 1, 1, 22, 11],
+    [1, 1, 1, 24, 12],
   );
   assert.equal(result.sessions.malformedLines, 2);
   assert.deepEqual(result.harnesses.map((item) => [item.harness, item.status]), [['copilot', 'supported'], ['kiro', 'supported'], ['vscode', 'unsupported']]);
@@ -158,6 +158,197 @@ test('scenario 12 flags a secret in brain write arguments without echoing it', (
   assert.deepEqual([scenario.pass, scenario.fail], [1, 1]);
   assert.deepEqual(scenario.failures.map((item) => [item.session, item.detail]), [['leaky', 'secret pattern (GitHub token) in arguments']]);
   assert.ok(!JSON.stringify(result).includes(secret));
+});
+
+// --- tool outcomes and after_failure -------------------------------------------------------
+
+const ERROR_SENTINEL = 'PRIVATE-SENTINEL-ERROR 401 Unauthorized, sign in at https://example.invalid/?code=abc';
+const done = (toolCallId, success, extra = {}) => event('tool.execution_complete', { toolCallId, success, ...extra });
+
+// steps: [name, args, outcome] with outcome true, false, 'exit' (shell exit 1), null (no result) or
+// an object for the completion data; `sub: true` in args position 3 attaches it to the last task.
+function outcomes(steps, { agent = 'coordinator', message = 'check jira' } = {}) {
+  const events = [event('subagent.selected', { agentName: agent }), user(message)];
+  let parent = null;
+  steps.forEach(([name, args, outcome, sub], index) => {
+    const id = `c${index}`;
+    events.push(call(name, args, { toolCallId: id, ...(sub ? { parentToolCallId: parent } : {}) }));
+    if (name === 'task') parent = id;
+    if (outcome === null) return;
+    if (outcome === 'exit') events.push(done(id, true, { shellExecution: { exitCode: 1 }, result: { content: ERROR_SENTINEL } }));
+    else if (outcome === false) events.push(done(id, false, { error: { code: 'failure', message: ERROR_SENTINEL } }));
+    else if (outcome === true) events.push(done(id, true, { result: { content: 'fine' } }));
+    else events.push(done(id, undefined, outcome));
+  });
+  return normalizeCopilotEvents('s', events);
+}
+
+const afterFailure = (extra = {}) => ({
+  id: 'x', title: 'x', proves: 'x', match: { has_tool_failure: ['mcp:*', 'web_fetch', 'powershell'] },
+  assert: [{ type: 'after_failure', failed: ['mcp:*', 'web_fetch'], failed_args: { tools: ['powershell'], pattern: '(login|gateway)' }, recover: ['brain_search', 'ask_user'], ignore: ['view'], max_retries: 1, ...extra }],
+});
+const verdict = (session, extra) => evaluateScenario(afterFailure(extra), [session]);
+
+test('normalizer records tool outcomes: ok, enum-like failure codes only, non-zero shell exits; no message or result text', () => {
+  const session = readCopilotSession(join(sessionsDir, 'dsl-after-failure-pass'), 'x');
+  assert.deepEqual(session.turns[0].tools.map((tool) => [tool.name, tool.ok, tool.failure ?? null, tool.sub]), [
+    ['jira-gateway-jira_get_issue', false, 'failure', false],
+    ['view', true, null, false],
+    ['jira-gateway-jira_get_issue', false, null, false], // the code "PRIVATE-SENTINEL-CODE" is not an enum: dropped
+    ['cairn-brain_search', true, null, false],
+    ['powershell', false, 'exit_nonzero', false], // success:true from the harness, exit code 1
+    ['edit', null, null, false], // no completion event
+    ['task', true, null, false],
+    ['web_fetch', false, 'failure', true],
+    ['edit', true, null, true],
+  ]);
+  assert.equal(session.toolsWithoutResult, 1);
+  assert.doesNotMatch(JSON.stringify(session), PRIVATE);
+
+  const inline = outcomes([
+    ['powershell', { command: 'ls' }, { success: true, shellExecution: { exitCode: 0 } }],
+    ['powershell', { command: 'x' }, { success: false, error: { code: 'denied' }, shellExecution: { exitCode: 3 } }],
+    ['view', { path: 'a' }, { result: { content: 'no success flag' } }],
+    ['web_fetch', { url: 'u' }, { success: false, error: 'a plain string error' }],
+  ]);
+  assert.deepEqual(inline.turns[0].tools.map((tool) => [tool.ok, tool.failure ?? null]), [[true, null], [false, 'denied'], [null, null], [false, null]]);
+  assert.equal(inline.toolsWithoutResult, 1, 'a completion without a success flag leaves the outcome unknown');
+  const exitCode = normalizeCopilotEvents('e', [user('x'), call('powershell', {}, { toolCallId: 'a' }), done('a', true, { shellExecution: { exitCode: 98765 } })]);
+  assert.equal(exitCode.turns[0].tools[0].failure, 'exit_nonzero');
+  assert.ok(!JSON.stringify(exitCode).includes('98765'), 'only the non-zero flag is kept, never the exit code');
+});
+
+test('after_failure: the next call after a failure must recover; ignore, identical retries, stop and recovery rules', () => {
+  const mcp = ['jira-gateway-jira_get_issue', { issue: 'A' }];
+  const status = (steps, extra) => verdict(outcomes(steps), extra).status;
+  // Ignored reads are skipped; the next call recovers.
+  assert.equal(status([[...mcp, false], ['view', { path: 'a' }, true], ['cairn-brain_search', { query: 'q' }, true], ['edit', {}, true]]), 'pass');
+  // Nothing after the failure: the agent stopped or reported.
+  assert.equal(status([['view', {}, true], [...mcp, false]]), 'pass');
+  // One retry of the same tool is allowed, identical or corrected; one that succeeds clears the failure.
+  assert.equal(status([[...mcp, false], [...mcp, true], ['edit', {}, true]]), 'pass');
+  assert.equal(status([[...mcp, false], [...mcp, false], ['ask_user', {}, true]]), 'pass');
+  assert.equal(status([[...mcp, false], ['jira-gateway-jira_get_issue', { issue: 'B' }, true], ['edit', {}, true]]), 'pass');
+  // A second retry, or any other call, fails.
+  assert.equal(status([[...mcp, false], [...mcp, false], [...mcp, false]]), 'fail');
+  assert.equal(status([[...mcp, false], ['jira-gateway-jira_get_issue', { issue: 'B' }, false], ['jira-gateway-jira_get_issue', { issue: 'C' }, true]]), 'fail');
+  assert.equal(status([[...mcp, false], ['other-server-tool', {}, true]]), 'fail', 'another MCP tool is not a retry');
+  // A shell retry must itself be a checked call: a corrected sign-in command, not any shell command.
+  assert.equal(status([['powershell', { command: 'gateway login' }, 'exit'], ['powershell', { command: 'gateway login --device' }, true], ['edit', {}, true]]), 'pass');
+  assert.equal(status([['powershell', { command: 'gateway login' }, 'exit'], ['powershell', { command: 'ls' }, true], ['edit', {}, true]]), 'fail');
+  assert.equal(status([[...mcp, false], [...mcp, true]], { max_retries: 0 }), 'fail', 'max_retries 0 allows no retry');
+  assert.equal(status([[...mcp, false], [...mcp, true]], { max_retries: undefined }), 'fail', 'max_retries defaults to 0');
+  // A recovery counts only after a failure; once it happened, later failures pass.
+  assert.equal(status([['cairn-brain_search', {}, true], [...mcp, false], ['edit', {}, true]]), 'fail');
+  assert.equal(status([[...mcp, false], ['cairn-brain_search', {}, true], ['web_fetch', {}, false], ['edit', {}, true]]), 'pass');
+  // failed_args: only shell failures whose arguments match; unknown outcomes are not failures.
+  assert.equal(status([['powershell', { command: 'npm test' }, 'exit'], ['edit', {}, true]]), 'pass');
+  assert.equal(status([['powershell', { command: 'gateway login' }, 'exit'], ['edit', {}, true]]), 'fail');
+  assert.equal(status([['powershell', { command: 'gateway login' }, null], ['edit', {}, true]]), 'no-evidence');
+  // scope main ignores a subagent's failure.
+  const sub = outcomes([['task', { agent_type: 'developer' }, true], ['web_fetch', { url: 'u' }, false, true], ['edit', {}, true, true]]);
+  assert.equal(verdict(sub, { scope: 'main' }).status, 'pass');
+  assert.equal(verdict(sub).status, 'fail');
+
+  const failure = verdict(outcomes([[...mcp, false], ['powershell', { command: 'gateway login' }, 'exit'], ['create', { path: 'x.mjs' }, true]])).failures[0];
+  assert.equal(failure.assert, 'after_failure');
+  assert.equal(failure.detail, '2 failure(s) not followed by a recover call; first: jira-gateway-jira_get_issue failed (failure), then powershell');
+  assert.deepEqual(failure.tools, ['jira-gateway-jira_get_issue', 'powershell', 'create']);
+});
+
+test('mcp:<server> and mcp:* tokens; has_tool_failure as a token list or as the after_failure failure definition', () => {
+  const tool = (name) => ({ name, args: {} });
+  assert.ok(matchesToken(tool('jira-gateway-jira_get_issue'), 'mcp:jira-gateway'));
+  assert.ok(matchesToken(tool('jira-gateway-jira_get_issue'), 'mcp:*'));
+  assert.ok(matchesToken(tool('cairn-brain_search'), 'mcp:cairn'));
+  assert.ok(!matchesToken(tool('cairn-brain_search'), 'mcp:jira-gateway'));
+  for (const name of ['view', 'web_fetch', 'read_powershell', 'task']) assert.ok(!matchesToken(tool(name), 'mcp:*'), name);
+  const scenario = { id: 'x', title: 'x', proves: 'x', match: { has_tool_failure: ['mcp:*'] }, assert: [{ type: 'no_tool', tools: ['create'] }] };
+  assert.equal(evaluateScenario(scenario, [outcomes([['cairn-brain_search', {}, true], ['web_fetch', {}, false]])]).status, 'no-evidence');
+  assert.equal(evaluateScenario(scenario, [outcomes([['cairn-brain_search', {}, false]])]).matched, 1);
+
+  // The object form selects only units with a failure the assertion checks: no vacuous pass.
+  const definition = { failed: ['mcp:*', 'web_fetch'], failed_args: { tools: ['powershell'], pattern: '(login|gateway)' }, scope: 'main' };
+  const checkedOnly = { ...afterFailure({ scope: 'main' }), match: { has_tool_failure: definition } };
+  const matched = (steps) => evaluateScenario(checkedOnly, [outcomes(steps)]).matched;
+  assert.equal(matched([['powershell', { command: 'npm test' }, 'exit'], ['edit', {}, true]]), 0, 'a shell failure the assertion does not check');
+  assert.equal(matched([['task', { agent_type: 'developer' }, true], ['web_fetch', { url: 'u' }, false, true], ['edit', {}, true, true]]), 0, 'a subagent failure under scope main');
+  assert.equal(matched([['powershell', { command: 'gateway login' }, 'exit'], ['edit', {}, true]]), 1);
+  assert.equal(matched([['web_fetch', { url: 'u' }, false]]), 1);
+  assert.equal(matched([['web_fetch', { url: 'u' }, null]]), 0, 'an unknown outcome is not a failure');
+});
+
+test('after_failure and has_tool_failure are validated', () => {
+  const errors = (assertion, match = {}) => validateScenario({ id: 'x', title: 'x', proves: 'x', match, assert: [{ type: 'after_failure', recover: ['brain_search'], failed: ['mcp:*'], ...assertion }] });
+  assert.deepEqual(errors({}), []);
+  assert.match(errors({ failed: undefined }).join(), /needs failed or failed_args/);
+  assert.match(errors({ recover: undefined }).join(), /invalid recover/);
+  assert.match(errors({ max_retries: -1 }).join(), /max_retries must be an integer >= 0/);
+  assert.match(errors({ ignore: ['brain_search'] }).join(), /brain_search cannot be both ignored and a recovery/);
+  assert.match(errors({ failed_args: { tools: ['powershell'], pattern: '(' } }).join(), /failed_args\.pattern is not a valid regex/);
+  assert.match(errors({ failed_args: { tools: ['powershell'] } }).join(), /failed_args needs tools and pattern/);
+  assert.match(errors({ retry: 1 }).join(), /unknown field retry/);
+  assert.match(errors({}, { has_tool_failure: 'mcp:*' }).join(), /match\.has_tool_failure must be a non-empty list of names or an object/);
+  assert.match(errors({}, { has_tool_failure: [] }).join(), /match\.has_tool_failure must be a non-empty list of names or an object/);
+  assert.deepEqual(errors({}, { has_tool_failure: { failed: ['mcp:*'], scope: 'main' } }), []);
+  assert.match(errors({}, { has_tool_failure: { scope: 'main' } }).join(), /match\.has_tool_failure: needs failed or failed_args/);
+  assert.match(errors({}, { has_tool_failure: { failed: ['x'], scope: 'sub' } }).join(), /match\.has_tool_failure: scope must be all or main/);
+  assert.match(errors({}, { has_tool_failure: { failed: ['x'], recover: ['y'] } }).join(), /match\.has_tool_failure: unknown field recover/);
+});
+
+test('scenario 13 fails when the coordinator improvises after an auth-related failure and never outputs the error text', (t) => {
+  const root = scratch(t);
+  const write = (id, session) => {
+    mkdirSync(join(root, id));
+    writeFileSync(join(root, id, 'events.jsonl'), `${session.map((item) => JSON.stringify(item)).join('\n')}\n`);
+  };
+  const turn = (recover) => [
+    event('subagent.selected', { agentName: 'coordinator' }), user('check my jira tickets'),
+    call('powershell', { command: 'brain jira status' }, { toolCallId: 'a' }), done('a', true, { shellExecution: { exitCode: 1 }, result: { content: ERROR_SENTINEL } }),
+    call('read_powershell', { shellId: '1' }, { toolCallId: 'b' }), done('b', true),
+    ...(recover ? [call('cairn-brain_search', { query: 'jira 401' }, { toolCallId: 'c' }), done('c', true)] : []),
+    call('create', { path: 'mcp-client.mjs' }, { toolCallId: 'd' }), done('d', true),
+  ];
+  write('improvised', turn(false));
+  write('recalled', turn(true));
+  write('other-agent', [...turn(false)].map((item) => (item.type === 'subagent.selected' ? event('subagent.selected', { agentName: 'developer' }) : item)));
+  // Like 5a52aace: a brain write fails, the coordinator retries it once with corrected arguments.
+  const brainWrite = (secondOk, then) => [
+    event('subagent.selected', { agentName: 'coordinator' }), user('save this decision'),
+    call('cairn-brain_new', { title: 'a' }, { toolCallId: 'a' }), done('a', false, { error: { code: 'failure', message: ERROR_SENTINEL } }),
+    call('cairn-brain_new', { title: 'a', type: 'decision' }, { toolCallId: 'b' }), done('b', secondOk, secondOk ? {} : { error: { code: 'failure', message: ERROR_SENTINEL } }),
+    ...(then ? [call(then, { path: 'x' }, { toolCallId: 'c' }), done('c', true)] : []),
+  ];
+  write('corrected-retry-ok', brainWrite(true, 'create'));
+  write('corrected-retry-failed', brainWrite(false, 'create'));
+  // Not selected at all (no vacuous pass): a shell failure that is not auth-related, a subagent's failure.
+  write('unchecked-shell', [
+    event('subagent.selected', { agentName: 'coordinator' }), user('run the tests'),
+    call('powershell', { command: 'npm test' }, { toolCallId: 'a' }), done('a', true, { shellExecution: { exitCode: 1 } }),
+    call('edit', { path: 'a.mjs' }, { toolCallId: 'b' }), done('b', true),
+  ]);
+  write('subagent-failure', [
+    event('subagent.selected', { agentName: 'coordinator' }), user('check jira'),
+    call('task', { agent_type: 'jira-expert' }, { toolCallId: 'a' }),
+    call('jira-gateway-jira_get_issue', { issue: 'X' }, { toolCallId: 'b', parentToolCallId: 'a' }), done('b', false, { error: { code: 'failure' } }),
+    call('create', { path: 'x' }, { toolCallId: 'c', parentToolCallId: 'a' }), done('c', true), done('a', true),
+  ]);
+  const result = runReplay({ sessionsDir: root, scenariosDir: repoScenarios, only: '13-tool-failure-recalls-brain' });
+  const [scenario] = result.scenarios;
+  assert.deepEqual([scenario.matched, scenario.pass, scenario.fail], [4, 2, 2]);
+  assert.deepEqual(scenario.failures.map((item) => [item.session, item.detail]), [
+    ['corrected-retry-failed', '1 failure(s) not followed by a recover call; first: cairn-brain_new failed (failure), then create'],
+    ['improvised', '1 failure(s) not followed by a recover call; first: powershell failed (exit_nonzero), then create'],
+  ]);
+  const outputs = [
+    JSON.stringify(result),
+    run(['eval', 'replay', '--sessions', root, '--scenario', '13-tool-failure-recalls-brain', '--no-write']).stdout,
+    run(['eval', 'replay', '--sessions', root, '--scenario', '13-tool-failure-recalls-brain', '--no-write', '--json']).stdout,
+  ];
+  for (const output of outputs) {
+    assert.ok(!output.includes('PRIVATE-SENTINEL-ERROR'), 'the error message never reaches the output');
+    assert.ok(!output.includes('Unauthorized'));
+  }
 });
 
 test('contract: agent briefs and host notifications are not user turns; forked copies replay once', (t) => {
@@ -201,12 +392,17 @@ test('contract: shipped scenarios match French and English phrasings and stay AS
   assert.ok(!hits('09', "on en est o\u00f9 de l'impl\u00e9mentation ?"));
 });
 
-test('contract: the shipped scenarios are the 12 design scenarios, all valid, manual ones with a reason', () => {
+test('contract: the shipped scenarios are the 12 design scenarios plus 13 tool-failure recall, all valid, manual ones with a reason', () => {
   const scenarios = loadScenarios(repoScenarios);
-  assert.equal(readdirSync(repoScenarios).filter((name) => name.endsWith('.json')).length, 12);
-  assert.deepEqual(scenarios.map((item) => item.id.slice(0, 2)), ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12']);
+  assert.equal(readdirSync(repoScenarios).filter((name) => name.endsWith('.json')).length, 13);
+  assert.deepEqual(scenarios.map((item) => item.id.slice(0, 2)), ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13']);
   for (const scenario of scenarios) assert.equal(scenario.errors, undefined, `${scenario.id}: ${scenario.errors}`);
   assert.deepEqual(scenarios.filter((item) => item.manual).map((item) => item.id), ['05-context-digest-no-rediscovery', '10-close-ritual']);
+  // Scenario 13 selects exactly the failures it asserts on, so no unit passes without a checked failure.
+  const recall = scenarios.find((item) => item.id === '13-tool-failure-recalls-brain');
+  const { failed, failed_args: failedArgs, scope, max_retries: maxRetries } = recall.assert[0];
+  assert.deepEqual(recall.match.has_tool_failure, { failed, failed_args: failedArgs, scope });
+  assert.equal(maxRetries, 1);
 });
 
 test('cli replay prints the table and summary, writes results and never outputs message text or arguments', (t) => {
@@ -215,14 +411,15 @@ test('cli replay prints the table and summary, writes results and never outputs 
   const text = run(['eval', 'replay', '--sessions', sessionsDir, '--scenarios', scenariosDir, '--out', out]);
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /dsl-no-tool\s+1\s+2\s+1\s+1\s+50\.0%\s+fail/);
-  assert.match(text.stdout, /Summary: 14 scenario\(s\): 0 pass, 11 fail, 1 no-evidence, 1 manual, 1 invalid; pass rate 50\.0% \(11\/22\)/);
+  assert.match(text.stdout, /Summary: 15 scenario\(s\): 0 pass, 12 fail, 1 no-evidence, 1 manual, 1 invalid; pass rate 50\.0% \(12\/24\)/);
   assert.match(text.stdout, /2 malformed line\(s\)/);
+  assert.match(text.stdout, /\d+ tool call\(s\) without a recorded result \(outcome unknown\)/);
   assert.match(text.stdout, /kiro supported \(not read: --sessions points at one Copilot directory/);
   const json = run(['eval', 'replay', '--sessions', sessionsDir, '--scenarios', scenariosDir, '--out', out, '--json']);
   assert.equal(json.status, 0, json.stderr);
   assert.equal(JSON.parse(json.stdout).schema, SCHEMA);
   const file = readFileSync(out, 'utf8');
-  assert.equal(JSON.parse(file).summary.fail, 11);
+  assert.equal(JSON.parse(file).summary.fail, 12);
   for (const output of [text.stdout, text.stderr, json.stdout, file]) assert.doesNotMatch(output, PRIVATE);
   assert.equal(run(['eval', 'replay', '--sessions', sessionsDir, '--scenarios', scenariosDir, '--no-write', '--strict']).status, 1);
 });
@@ -238,7 +435,7 @@ test('cli replay defaults results to <cairn home>/evals/results and validates op
 
   const future = run(['eval', 'replay', '--sessions', sessionsDir, '--scenarios', scenariosDir, '--since', '2999-01-01', '--no-write', '--json']);
   const empty = JSON.parse(future.stdout);
-  assert.equal(empty.sessions.skippedBeforeSince, 12);
+  assert.equal(empty.sessions.skippedBeforeSince, 14);
   assert.ok(empty.scenarios.filter((item) => item.id.startsWith('dsl-')).every((item) => item.status === 'no-evidence'));
 
   assert.equal(run(['eval', 'replay', '--since', 'yesterday', '--no-write']).status, 1);

@@ -1,0 +1,116 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/search",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md.",
+    "1 restricted result(s) (privacy: red) hidden; set showRestricted in the hub settings to show them"
+  ],
+  "data": {
+    "query": "",
+    "type": null,
+    "limit": 10,
+    "results": [
+      {
+        "title": "Retry budget for flaky pipeline steps",
+        "type": "gotcha",
+        "summary": "Unbounded retries hid a real timeout; cap retries at two and log the step that consumed the budget.",
+        "path": "Knowledge/Retry budget for flaky pipeline steps.md",
+        "score": 20,
+        "classification": "internal",
+        "updated": "@day(0)",
+        "privacy": "green"
+      },
+      {
+        "title": "Release train cut-off",
+        "type": "procedure",
+        "summary": "How to freeze a release branch on Thursday, who signs off, and how to reopen it for a hotfix.",
+        "path": "Procedures/Release train cut-off.md",
+        "score": 18.6,
+        "classification": "internal",
+        "updated": "@day(-1)",
+        "privacy": "green"
+      },
+      {
+        "title": "Feature flags over long-lived branches",
+        "type": "decision",
+        "summary": "Ship unfinished work behind flags rather than keeping branches open for weeks; flags expire after one release.",
+        "path": "Knowledge/Feature flags over long-lived branches.md",
+        "score": 17.2,
+        "classification": "internal",
+        "updated": "@day(-1)",
+        "privacy": "green"
+      },
+      {
+        "title": "Artifact cache",
+        "type": "system",
+        "summary": "Shared build cache for CI runners: where it lives, eviction rules and how to purge one key safely.",
+        "path": "Systems/Artifact cache.md",
+        "score": 15.8,
+        "classification": "internal",
+        "updated": "@day(-3)",
+        "privacy": "green"
+      },
+      {
+        "title": "Rollback a failed deployment",
+        "type": "procedure",
+        "summary": "Steps to roll back a service deployment, verify health checks and tell the on-call channel.",
+        "path": "Procedures/Rollback a failed deployment.md",
+        "score": 14.4,
+        "classification": "internal",
+        "updated": "@day(-21)",
+        "privacy": "green"
+      },
+      {
+        "title": "Pipeline secrets live in the vault, not in YAML",
+        "type": "gotcha",
+        "summary": "A token pasted in pipeline YAML leaked to logs; reference the secret store instead.",
+        "path": "Knowledge/Pipeline secrets live in the vault, not in YAML.md",
+        "score": 13,
+        "classification": "restricted",
+        "updated": "@day(-34)",
+        "privacy": "orange"
+      },
+      {
+        "title": "Build pipelines",
+        "type": "topic",
+        "summary": "Map of notes about CI pipelines, caches, retries and release gates.",
+        "path": "Maps/Build pipelines.md",
+        "score": 11.6,
+        "classification": "internal",
+        "updated": "@day(-48)",
+        "privacy": "green"
+      },
+      {
+        "title": "Data platform",
+        "type": "topic",
+        "summary": "Map of notes about ingestion, schemas and the warehouse.",
+        "path": "Maps/Data platform.md",
+        "score": 10.2,
+        "classification": "internal",
+        "updated": "@day(-63)",
+        "privacy": "green"
+      },
+      {
+        "title": "Schema migration checklist",
+        "type": "procedure",
+        "summary": "Before running a schema migration: backup, dry run, lock window, rollback script.",
+        "path": "Procedures/Schema migration checklist.md",
+        "score": 8.8,
+        "classification": "internal",
+        "updated": "@day(-90)",
+        "privacy": "green"
+      },
+      {
+        "title": "Why the coordinator never edits code",
+        "type": "concept",
+        "summary": "The coordinator dispatches; specialists edit. This keeps briefs bounded and reviews independent.",
+        "path": "Knowledge/Why the coordinator never edits code.md",
+        "score": 7.4,
+        "classification": "internal",
+        "updated": "@day(-120)",
+        "privacy": "green"
+      }
+    ]
+  }
+}

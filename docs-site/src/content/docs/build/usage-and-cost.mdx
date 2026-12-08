@@ -1,0 +1,52 @@
+---
+title: Usage and cost
+description: Where Cairn reads usage and quota for each tool, which numbers are exact or estimated, and how the ledger feeds the hub and the goals.
+---
+
+Cairn reads what the tools already write on the laptop. It never calls a billing API and never converts one tool's unit into another's.
+
+```mermaid
+%% alt: Copilot and Kiro session files are collected into the local usage ledger, which feeds usage reports, the audit cost check, the baseline cost goal and the hub Usage screen.
+flowchart TB
+  CopilotFiles[Copilot session files] --> Collect[cairn usage collect]
+  KiroFiles[Kiro session files] --> Collect
+  Collect --> Ledger[(~/.cairn/usage/ledger.jsonl)]
+  Ledger --> Report[cairn usage report]
+  Ledger --> Audit[audit: cost]
+  Ledger --> Baseline[baseline: G1]
+  Ledger --> Hub[hub: Usage]
+  click Collect "/docs/reference/cli/#cairn-usage"
+  click Audit "/docs/reference/audit/"
+  click Baseline "/docs/reference/replay/#baseline"
+  click Hub "/docs/use/hub-tour/"
+```
+
+## Units
+
+| Tool | Unit | Precision |
+|---|---|---|
+| GitHub Copilot (app, CLI, VS Code agent host) | `nano_aiu`, shown as AIU credits (1 AIU = `nano_aiu / 1e9`) | exact |
+| Kiro | Kiro credits | estimated |
+
+Totals of different units are never added. Every number in the hub says its unit and whether it is exact or estimated.
+
+## Commands
+
+```powershell
+cairn usage collect --since 30d   # read session files into the ledger
+cairn usage report --by day       # or --by model, --by tool
+cairn usage probe snapshot        # record what each surface exposes, for the source map
+```
+
+The ledger holds one line per model call: tool, model, tokens, credits, session id. Never message text.
+
+## Sources per surface
+
+Which file each surface writes, whether a quota is available locally and how fresh it is, is mapped in a draft that is being confirmed by test:
+
+- [Usage sources: capability map](/docs/reference/usage-sources/) (`docs/usage/SOURCES.md`)
+- [Usage test protocol](/docs/reference/usage-test-protocol/)
+
+:::caution[Draft]
+The source map comes from read-only discovery on one machine. Every row is to be confirmed by the test protocol before the hub relies on it.
+:::

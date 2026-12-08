@@ -1,0 +1,36 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/update-check",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data.",
+    "offline check: compared with the upstream as last fetched (the hub makes no network call); run `cairn update --check` in a terminal to fetch"
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn update --check (without fetch)",
+      "writes": []
+    },
+    "result": {
+      "current": "0.7.0",
+      "available": "0.8.0",
+      "update": true,
+      "branch": "main",
+      "upstream": "origin/main",
+      "ahead": 0,
+      "behind": 6,
+      "latestTag": "v0.8.0",
+      "changelog": [
+        {
+          "version": "0.8.0",
+          "date": "2026-12-07",
+          "changes": "- Cairn Hub: Setup, Brain, Team, Usage and Quality screens.\n- Doctor names the one-line fix for each check.\n- Pack previews list the files per tool."
+        }
+      ],
+      "clean": true,
+      "checked": true,
+      "offline": false,
+      "fetched": false
+    }
+  }
+}

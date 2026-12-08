@@ -1,0 +1,49 @@
+---
+// Landing hero: replaces Starlight's Hero (same contract: one h1 with the page-title id).
+// The art is the route arc from the hub: travelled stations solid, the one ahead dashed ("not yet").
+const { data } = Astro.locals.starlightRoute.entry;
+const { title = data.title, tagline, actions = [] } = data.hero || {};
+const base = import.meta.env.BASE_URL;
+const href = (link: string) => (link.startsWith('/') ? `${base.replace(/\/$/, '')}${link}` : link);
+---
+
+<div class="c-hero">
+  <div class="c-hero-copy">
+    <h1 id="_top" data-page-title set:html={title} />
+    {tagline && <p class="c-hero-lede" set:html={tagline} />}
+    {actions.length > 0 && (
+      <div class="c-hero-actions">
+        {actions.map((action, index) => (
+          <a class:list={['c-btn', index === 0 ? 'c-btn-primary' : 'c-btn-secondary']} href={href(action.link)}>
+            {action.text}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </a>
+        ))}
+      </div>
+    )}
+  </div>
+  <div class="c-hero-art">
+    <svg class="c-route" viewBox="0 72 520 240" role="img" aria-labelledby="hero-route-title">
+      <title id="hero-route-title">Cairn connects your AI tools to one agent team and one local brain, and keeps improving them: your tools, the Cairn team, your brain, then better next week.</title>
+      <path class="c-route-ahead" d="M30 250 Q260 -10 490 250" />
+      <path class="c-route-done" d="M30 250 Q183.3 76.7 336.7 134.4" />
+      <g class="c-stones" aria-hidden="true">
+        <ellipse cx="260" cy="111" rx="15" ry="5.6" />
+        <ellipse cx="258.4" cy="100" rx="10.6" ry="4.6" opacity="0.82" />
+        <ellipse cx="261" cy="91" rx="6.8" ry="3.7" opacity="0.64" />
+      </g>
+      <circle class="c-station c-station-now" cx="30" cy="250" r="7" />
+      <circle class="c-station" cx="183.3" cy="134.4" r="7" />
+      <circle class="c-station" cx="336.7" cy="134.4" r="7" />
+      <circle class="c-station-ahead" cx="490" cy="250" r="7" />
+      <text class="c-station-label" x="30" y="284">Your tools</text>
+      <text class="c-station-meta" x="30" y="303">COPILOT · VS CODE · KIRO</text>
+      <text class="c-station-label" x="168" y="174" text-anchor="middle">Cairn team</text>
+      <text class="c-station-meta" x="168" y="192" text-anchor="middle">AGENTS · SKILLS</text>
+      <text class="c-station-label" x="352" y="174" text-anchor="middle">Your brain</text>
+      <text class="c-station-meta" x="352" y="192" text-anchor="middle">MARKDOWN · LOCAL</text>
+      <text class="c-station-label" x="490" y="284" text-anchor="end">Better next week</text>
+      <text class="c-station-meta" x="490" y="303" text-anchor="end">CHECKS · PROPOSALS</text>
+    </svg>
+  </div>
+</div>

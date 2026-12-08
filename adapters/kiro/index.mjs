@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderableAgent } from '../../core/agents/roster.mjs';
 import { sha256 } from '../../core/install/state.mjs';
+import { selectedPackAgents } from '../../core/packs.mjs';
+import { assertCapabilities } from '../capabilities.mjs';
+import { availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
 
 const packRoot = fileURLToPath(new URL('../../packs/team/', import.meta.url));
-const example-orgRoot = fileURLToPath(new URL('../../packs/example-org/', import.meta.url));
-const definitions = JSON.parse(readFileSync(join(packRoot, 'agents.json'), 'utf8')).agents;
-const example-orgDefinitions = JSON.parse(readFileSync(join(example-orgRoot, 'agents.json'), 'utf8')).agents;
 const instructions = readFileSync(join(packRoot, 'instructions.md'), 'utf8').trimEnd();
 
 function userHome(cairnRoot) {
@@ -15,7 +16,9 @@ function userHome(cairnRoot) {
 }
 
 // Role contracts load on demand (manual inclusion); only steering/cairn.md is always included.
-function steeringFile(agent) {
+// Specialists are steering files the coordinator applies, so their MCP servers come from the
+// coordinator (`tools: ['*']`, `includeMcpJson`); the capability line documents what they need.
+function steeringFile(agent, servers) {
   return `---
 inclusion: manual
 ---
@@ -28,7 +31,7 @@ ${agent.contract}
 
 Tier: ${agent.tier}
 
-Tool capabilities: ${agent.tools.join(', ')}
+Tool capabilities: ${assertCapabilities(agent, { servers }).join(', ')}
 `;
 }
 
@@ -80,10 +83,8 @@ export const kiroAdapter = Object.freeze({
       content: `---\ninclusion: always\n---\n\n<!-- cairn:managed-file -->\n\n${instructionText}\n`,
       operation: 'file',
     }] : [];
-    const selectedAgents = [
-      ...(packs.has('team') ? definitions : []),
-      ...(packs.has('example-org') ? example-orgDefinitions : []),
-    ];
+    const servers = availableServers(packs);
+    const selectedAgents = selectedPackAgents(packs).map((agent) => renderableAgent(agent, { packs, harness: 'kiro' }));
     for (const agent of selectedAgents.filter(({ name }) => name === 'coordinator')) {
       generated.push({
         relative: `agents/cairn-${agent.name}.json`,
@@ -96,7 +97,7 @@ export const kiroAdapter = Object.freeze({
       generated.push({
         relative: `steering/cairn-${agent.name}.md`,
         target: join(user, '.kiro', 'steering', `cairn-${agent.name}.md`),
-        content: steeringFile(agent),
+        content: steeringFile(agent, servers),
         operation: 'file',
       });
     }
@@ -107,18 +108,9 @@ export const kiroAdapter = Object.freeze({
         operation: 'file',
       });
     generated.push(
-      {
-        relative: 'settings/mcp.json',
-        target: join(user, '.kiro', 'settings', 'mcp.json'),
-        content: JSON.stringify({ command: 'cairn', args: ['mcp', 'serve'] }),
-        renderContent: `${JSON.stringify({
-          mcpServers: {
-            cairn: { command: 'cairn', args: ['mcp', 'serve'] },
-          },
-        }, null, 2)}\n`,
-        operation: 'mcp',
-        name: 'cairn',
-      },
+      ...managedMcpEntries({
+        packs, harness: 'kiro', relative: 'settings/mcp.json', target: join(user, '.kiro', 'settings', 'mcp.json'),
+      }),
       {
         relative: 'hooks/cairn.json',
         target: join(user, '.kiro', 'hooks', 'cairn.json'),
@@ -137,20 +129,7 @@ export const kiroAdapter = Object.freeze({
         ...(name ? { name } : {}),
       })),
     };
-    const entries = generated.flatMap((entry) => [
-      {
-        path: join(rendered, entry.relative),
-        name: `render:${entry.relative}`,
-        content: entry.renderContent ?? entry.content,
-        operation: 'file',
-      },
-      {
-        path: entry.target,
-        name: entry.name ?? `file:${entry.relative}`,
-        content: entry.content,
-        operation: entry.operation,
-      },
-    ]);
+    const entries = renderAndInstallEntries(generated, rendered);
     entries.push({
       path: join(rendered, 'manifest.json'),
       name: 'manifest',

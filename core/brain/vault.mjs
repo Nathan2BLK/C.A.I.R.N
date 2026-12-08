@@ -1,7 +1,14 @@
 import { readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-const SKIPPED_DIRECTORIES = new Set(['_brain', '.obsidian', '.git', 'en-us']);
+export const SKIPPED_DIRECTORIES = new Set(['_brain', '.obsidian', '.git', 'en-us']);
+
+/** True when a vault-relative path is one listNotes() would yield (a .md file outside skipped folders). */
+export function isListedNotePath(relativePath) {
+  const parts = String(relativePath).replaceAll('\\', '/').split('/');
+  if (!parts.at(-1).endsWith('.md') || parts.some((part) => part === '' || part === '.' || part === '..')) return false;
+  return !parts.slice(0, -1).some((part) => SKIPPED_DIRECTORIES.has(part));
+}
 
 export function* listNotes(vaultRoot) {
   function* walk(directory) {

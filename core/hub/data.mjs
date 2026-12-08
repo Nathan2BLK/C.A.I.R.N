@@ -1,0 +1,587 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { userInfo } from 'node:os';
+import { basename, join } from 'node:path';
+import { renderedSkills } from '../../adapters/skills.mjs';
+import { isUserInvocable } from '../../adapters/copilot/index.mjs';
+import { defaultLedgerPath, latestAuditPath } from '../audit/audit.mjs';
+import { inventory } from '../audit/inventory.mjs';
+import { measureBudget } from '../check/budget.mjs';
+import { blocking, runChecks } from '../check/check.mjs';
+import { doctorReport } from '../doctor.mjs';
+import { checkDrift } from '../install/drift.mjs';
+import { runInstall } from '../install/install.mjs';
+import { installPackNames, packAgents, packStatus } from '../packs.mjs';
+import { PERSONAL_PACK, hasPersonalPack } from '../personal/pack.mjs';
+import { listProposals, readProposal } from '../proposals/store.mjs';
+import { NOTE_TYPES } from '../brain/validate.mjs';
+import { readLedgerReport } from '../usage/ledger.mjs';
+import { GithubQuotaService } from '../usage/github-quota.mjs';
+import { quotaView, readKiroState } from '../usage/quota.mjs';
+import { latestResultFile, resultsDir } from '../transcripts/run.mjs';
+import { currentVersion } from '../version.mjs';
+import {
+  brainContextView, brainHealthView, brainNoteView, brainSearchView, hiddenNote, obsidianUri, recentNotes, scanBrain, visibleNotes,
+} from './brain.mjs';
+import { readSettings, writeSettings } from './settings.mjs';
+import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
+import { HubError, Snapshot, ageMs, ageText, fileCache } from './util.mjs';
+import { workerRunner } from './jobs.mjs';
+import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
+
+const DAY = 86400000;
+// A cached result older than this is called out in `notes` with its age.
+const STALE = { audit: 7 * DAY, replay: 7 * DAY, baseline: 30 * DAY, ledger: DAY };
+const MAX_PREVIEW = 8000;
+const HISTORY = 30;
+const MAX_FAILURES = 50; // per scenario in GET /api/quality; the rest is counted in failuresOmitted
+
+// The login id of this laptop, for the greeting when no vault names its owner.
+function loginId() {
+  try {
+    return userInfo().username || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One replay failure as the hub may show it: who, where and which rule, never what was said.
+ * Only session, harness, userIndex, assert and tool names leave the server; `detail` (which can quote
+ * arguments or paths) and any other field stay in the result file.
+ */
+export function failureView({ session, harness, userIndex, assert, tools }) {
+  return {
+    session: session ?? null,
+    harness: harness ?? null,
+    userIndex: Number.isInteger(userIndex) ? userIndex : null,
+    assert: assert ?? null,
+    tools: Array.isArray(tools) ? tools.map(String) : [],
+  };
+}
+
+function doctorStatus(report) {
+  if (!report) return null;
+  if (!report.node.supported) return 'error';
+  if (report.drift.count > 0 || !report.installedBlocks.intact || !report.vault.found || !report.sqlite.fts5) return 'warn';
+  return 'ok';
+}
+
+function classify(entry) {
+  const parts = entry.path.replaceAll('\\', '/').split('/');
+  if (entry.operation === 'mcp') return 'mcp';
+  if (parts.includes('agents')) return 'agents';
+  if (parts.includes('skills')) return 'skills';
+  if (parts.includes('hooks')) return 'hooks';
+  return 'instructions';
+}
+
+/**
+ * Every GET resource of the hub. Long computations live in snapshots and caches warmed at
+ * start; overview reads only those and saved results (never recomputes audit or replay).
+ */
+export class HubData {
+  constructor({ home, vault, roots, ledgerPath, adapters, budgetAdapters, now = () => new Date(), workers = false, githubQuota = {} }) {
+    this.home = home;
+    this.vault = vault;
+    this.workers = workers;
+    this.roots = roots;
+    this.ledgerPath = ledgerPath ?? defaultLedgerPath(home);
+    this.adapters = adapters;
+    this.budgetAdapters = budgetAdapters;
+    this.now = now;
+    // Opt-in only: no call is made unless the user granted GitHub access (usage-quota-access).
+    this.githubQuota = new GithubQuotaService({ home, now, ...githubQuota });
+    this.files = fileCache();
+    this.brain = new Snapshot(() => (this.vault ? this.offThread('brain-scan', { vault: this.vault }, () => scanBrain(this.vault)) : null), { ttl: 60000 });
+    // Doctor and cairn check are seconds of synchronous work: they run in a worker thread so the server keeps
+    // answering (the first page used to wait ~1.2 s behind them). If the worker cannot start, they run inline.
+    this.doctor = new Snapshot(() => this.offThread('doctor', { vault: this.vault ?? null }, () => doctorReport({ home: this.home, vault: this.vault ?? undefined })), { ttl: 60000 });
+    this.checks = new Snapshot(() => this.offThread('checks', {}, async () => {
+      const result = await runChecks({ home: this.home, packs: installPackNames({ home: this.home }), adapters: this.adapters });
+      return { warnings: blocking(result.findings).length, findings: result.findings.length };
+    }), { ttl: 10 * 60000, background: true });
+    this.installSnapshot = new Snapshot(() => this.computeInstall(), { ttl: 30000 });
+  }
+
+  async offThread(kind, args, inline) {
+    if (!this.workers) return inline();
+    try {
+      return await workerRunner({ kind, args, context: { home: this.home }, log: () => {} });
+    } catch {
+      return inline();
+    }
+  }
+
+  // Warm the caches the first page reads, in parallel, so the first GETs answer from memory instead of
+  // waiting behind one another (the install state renders every adapter and previews the install).
+  async warm() {
+    await Promise.all([this.brain.refresh(), this.doctor.refresh(), this.installSnapshot.refresh()]);
+    this.ledger();
+    this.checks.schedule();
+  }
+
+  // A new brain folder (config-vault action): the next reads use it, without a restart.
+  setVault(vault) {
+    this.vault = vault;
+    this.invalidate('brain', 'doctor', 'installSnapshot');
+  }
+
+  // Plain title of a behaviour check: the shared catalog, then the latest replay result, then null.
+  scenarioTitle(id) {
+    if (!id) return null;
+    if (SCENARIO_CATALOG[id]) return SCENARIO_CATALOG[id].title;
+    const replay = this.latestResult('replay');
+    const found = replay && !replay.error ? (replay.data.scenarios ?? []).find((item) => item.id === id) : null;
+    return found?.title ?? null;
+  }
+
+  withScenarioTitle(proposal) {
+    const evidence = proposal.evidence ?? {};
+    if (evidence.check !== 'replay') return proposal;
+    const id = evidence.evidence?.scenario ?? evidence.subject;
+    return { ...proposal, scenario: { id: id ?? null, title: this.scenarioTitle(id) } };
+  }
+
+  // Data changed by an action: drop the snapshots it affects.
+  invalidate(...names) {
+    for (const name of names) this[name]?.invalidate?.();
+  }
+
+  settings() {
+    return readSettings(this.home);
+  }
+
+  ledger() {
+    const read = this.files(this.ledgerPath, (file) => readLedgerReport(file));
+    if (!read) return { path: this.ledgerPath, exists: false, rows: [], invalid: 0, mtime: null };
+    return { path: this.ledgerPath, exists: true, rows: read.data.rows, invalid: read.data.invalid, mtime: read.mtime };
+  }
+
+  sessionsSummary() {
+    try {
+      return this.files(sessionsSummaryPath(this.home))?.data ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  latestAudit() {
+    try {
+      return this.files(latestAuditPath(this.home));
+    } catch (error) {
+      return { error: error.message };
+    }
+  }
+
+  latestResult(prefix) {
+    const file = latestResultFile(this.home, prefix);
+    if (!file) return null;
+    try {
+      return { file, ...this.files(file) };
+    } catch (error) {
+      return { file, error: error.message };
+    }
+  }
+
+  stale(notes, label, generated, limit) {
+    if (generated && ageMs(generated, this.now()) > limit) notes.push(`${label} is ${ageText(generated, this.now())} (generated ${generated})`);
+  }
+
+  requireVault() {
+    if (!this.vault) throw new HubError(404, 'no_vault', 'No brain vault found: set CAIRN_BRAIN, run `cairn init`, or start the hub with --vault <dir>.');
+  }
+
+  async brainScan() {
+    this.requireVault();
+    const { value, error } = await this.brain.get();
+    if (!value) throw new HubError(500, 'brain_scan_failed', `The brain could not be read: ${error?.message ?? 'unknown error'}`);
+    return value;
+  }
+
+  // GET /api/overview
+  async overview() {
+    const notes = [];
+    const now = this.now();
+    const { settings, notes: settingsNotes } = this.settings();
+    notes.push(...settingsNotes);
+    const sources = {};
+
+    const doctor = await this.doctor.get();
+    if (doctor.error) notes.push(`doctor failed: ${doctor.error.message}`);
+    sources.doctor = doctor.at;
+    const check = await this.checks.get();
+    sources.check = check.at;
+    if (check.pending) notes.push('cairn check is still running in the background; health.check is null until it finishes');
+    if (check.error) notes.push(`cairn check failed: ${check.error.message}`);
+
+    const ledger = this.ledger();
+    sources.ledger = ledger.mtime;
+    if (!ledger.exists) notes.push('no usage ledger yet; run the collect action');
+    this.stale(notes, 'the usage ledger', ledger.mtime, STALE.ledger);
+    const summary = this.sessionsSummary();
+    if (!summary) notes.push('no session summary yet (agent and dispatch counts); run the collect action');
+    const usage = weekView({ ledger, now, summary });
+
+    const replay = this.latestResult('replay');
+    const baseline = this.latestResult('baseline');
+    let replayView = null;
+    if (!replay) notes.push('no replay results yet; run the replay action');
+    else if (replay.error) notes.push(`replay results ${basename(replay.file)} are unreadable: ${replay.error}`);
+    else {
+      const { summary: s = {}, generated } = replay.data;
+      replayView = { passRate: s.passRate ?? null, pass: s.pass ?? 0, fail: s.fail ?? 0, noEvidence: s.noEvidence ?? 0, generatedAt: generated ?? replay.mtime };
+      sources.replay = replayView.generatedAt;
+      this.stale(notes, 'the replay result', replayView.generatedAt, STALE.replay);
+    }
+    let gates = null;
+    if (baseline && !baseline.error) {
+      const { g1, g2 } = baseline.data.gates ?? {};
+      const pct = g1?.units?.find((unit) => unit.unit === 'nano_aiu' && unit.pct !== null)?.pct ?? g1?.units?.find((unit) => unit.pct !== null)?.pct ?? null;
+      gates = { g1: { status: g1?.verdict ?? null, pct }, g2: { status: g2?.verdict ?? null, regressions: (g2?.regressions ?? []).map((item) => ({ id: item.id, title: this.scenarioTitle(item.id) })) } };
+      sources.baseline = baseline.data.generated ?? baseline.mtime;
+      this.stale(notes, 'the baseline report', sources.baseline, STALE.baseline);
+    } else if (baseline?.error) notes.push(`baseline report ${basename(baseline.file)} is unreadable: ${baseline.error}`);
+    else notes.push('no baseline report yet; run the baseline action');
+
+    const audit = this.latestAudit();
+    if (!audit) notes.push('no audit yet; run the audit action');
+    else if (audit.error) notes.push(`the latest audit is unreadable: ${audit.error}`);
+    else {
+      sources.audit = audit.data.generated;
+      this.stale(notes, 'the audit', audit.data.generated, STALE.audit);
+    }
+
+    let pending = 0;
+    try {
+      const { proposals, unreadable } = listProposals(this.home);
+      pending = proposals.filter(({ status }) => status === 'proposed').length;
+      if (unreadable.length) notes.push(`${unreadable.length} proposal file(s) unreadable`);
+    } catch (error) {
+      notes.push(`proposals could not be listed: ${error.message}`);
+    }
+
+    let brain = null;
+    let vaultOwner = null;
+    let displayName = null;
+    if (!this.vault) notes.push('no brain vault found; brain is null');
+    else {
+      const scan = await this.brain.get();
+      if (!scan.value) notes.push(`the brain could not be read: ${scan.error?.message ?? 'unknown error'}`);
+      else {
+        const { notes: visible, hidden } = visibleNotes(scan.value, settings.showRestricted);
+        if (hidden) notes.push(hiddenNote(hidden));
+        brain = { notes: visible.length, recent: recentNotes(visible, 5), lint: { errors: scan.value.lint.errors, warnings: scan.value.lint.warnings } };
+        vaultOwner = scan.value.vault.owner && scan.value.vault.owner !== 'unknown' ? scan.value.vault.owner : null;
+        displayName = scan.value.vault.displayName ?? null;
+        sources.brain = scan.value.scannedAt;
+      }
+    }
+
+    const report = doctor.value;
+    const health = {
+      doctor: doctorStatus(report),
+      drift: report?.drift.count ?? null,
+      check: check.error ? 'error' : check.value ? (check.value.warnings > 0 ? 'warn' : 'ok') : null,
+      // Whether Cairn is installed in any tool (null when doctor did not run), and what doctor wants looked at.
+      installed: report ? report.tools.some((tool) => tool.configured) || report.drift.checked > 0 : null,
+      issues: report ? [
+        !report.node.supported && 'node',
+        report.drift.count > 0 && 'drift',
+        !report.installedBlocks.intact && 'blocks',
+        !report.vault.found && 'vault',
+        !report.sqlite.fts5 && 'search',
+        report.tools.some((tool) => tool.detected && !tool.configured) && report.tools.some((tool) => tool.configured) && 'tools',
+      ].filter(Boolean) : null,
+    };
+    const alerts = [];
+    if (doctor.value && !doctor.value.node.supported) alerts.push({ level: 'error', message: doctor.value.node.message ?? `Node ${doctor.value.node.version} is not supported`, action: 'doctor' });
+    if (health.drift > 0) alerts.push({ level: 'warn', message: `${health.drift} installed file(s) changed or missing since the last install`, action: 'install' });
+    if (health.check === 'warn') alerts.push({ level: 'warn', message: `cairn check reports ${check.value.warnings} warning(s)`, action: null });
+    if (audit && !audit.error) {
+      if (audit.data.counts?.warn > 0) alerts.push({ level: 'warn', message: `The audit has ${audit.data.counts.warn} warning(s)`, action: 'audit' });
+      if (ageMs(audit.data.generated, now) > STALE.audit) alerts.push({ level: 'info', message: `The audit is ${ageText(audit.data.generated, now)}`, action: 'audit' });
+    } else alerts.push({ level: 'info', message: 'No audit yet', action: 'audit' });
+    if (replayView?.fail > 0) alerts.push({ level: 'warn', message: `${replayView.fail} replay scenario(s) failing`, action: 'replay' });
+    if (!replayView) alerts.push({ level: 'info', message: 'No replay results yet', action: 'replay' });
+    if (!ledger.exists || ageMs(ledger.mtime, now) > STALE.ledger) alerts.push({ level: 'info', message: ledger.exists ? `The usage ledger is ${ageText(ledger.mtime, now)}` : 'No usage collected yet', action: 'collect' });
+    if (pending > 0) alerts.push({ level: 'info', message: `${pending} proposal(s) waiting for review`, action: null });
+    if (brain?.lint.errors > 0) alerts.push({ level: 'warn', message: `${brain.lint.errors} brain lint error(s)`, action: null });
+    notes.push('automations are not recorded yet (no `cairn runs`); automations is empty');
+
+    return {
+      notes,
+      data: {
+        version: currentVersion(),
+        owner: vaultOwner ?? loginId(),
+        displayName,
+        health,
+        usage,
+        quality: { replay: replayView, gates },
+        proposals: { pending },
+        brain,
+        alerts,
+        automations: [],
+        sources,
+      },
+    };
+  }
+
+  // GET /api/usage?days= (the quota block always covers the current cycle, whatever `days` is)
+  usage(days) {
+    const ledger = this.ledger();
+    const now = this.now();
+    const view = usageView({ ledger, days, now, summary: this.sessionsSummary() });
+    const { settings } = this.settings();
+    let kiro = null;
+    try {
+      // Read on every request (one row): Kiro writes through the WAL, so the file mtime is not a reliable cache key.
+      kiro = readKiroState(this.roots?.kiroState);
+    } catch (error) {
+      view.notes.push(`Kiro usage state could not be read (${error.message}); Kiro quota from session credits only`);
+    }
+    if (this.githubQuota.schedule(settings.usage.copilot.github.enabled)) view.notes.push('refreshing the Copilot quota from GitHub in the background (opted in; at most every 15 minutes)');
+    view.data.quota = quotaView({ rows: ledger.rows, now, usage: settings.usage, kiro, github: this.githubQuota.read(), ledgerUpdated: ledger.mtime ?? null });
+    return view;
+  }
+
+  // GET /api/quality: saved results only, never recomputed.
+  quality() {
+    const notes = [];
+    const replay = this.latestResult('replay');
+    const baseline = this.latestResult('baseline');
+    let replayData = null;
+    if (!replay) notes.push('no replay results yet; run the replay action');
+    else if (replay.error) notes.push(`replay results ${basename(replay.file)} are unreadable: ${replay.error}`);
+    else {
+      const result = replay.data;
+      replayData = {
+        file: basename(replay.file),
+        generatedAt: result.generated ?? replay.mtime,
+        since: result.since ?? null,
+        summary: result.summary ?? null,
+        harnesses: result.harnesses ?? [],
+        scenarios: (result.scenarios ?? []).map((item) => {
+          const failures = Array.isArray(item.failures) ? item.failures : [];
+          if (failures.length > MAX_FAILURES) notes.push(`replay scenario ${item.id} lists the first ${MAX_FAILURES} of ${failures.length} failures (failuresOmitted)`);
+          return {
+            id: item.id, title: item.title ?? null, proves: item.proves ?? null, status: item.status,
+            matchedSessions: item.matchedSessions ?? null, matched: item.matched ?? null,
+            pass: item.pass ?? null, fail: item.fail ?? null, passRate: item.passRate ?? null,
+            failures: failures.slice(0, MAX_FAILURES).map(failureView),
+            failuresOmitted: Math.max(0, failures.length - MAX_FAILURES),
+            ...(item.reason ? { reason: item.reason } : {}), ...(item.errors ? { errors: item.errors } : {}),
+          };
+        }),
+      };
+      this.stale(notes, 'the replay result', replayData.generatedAt, STALE.replay);
+    }
+    const history = [];
+    const directory = resultsDir(this.home);
+    const files = existsSync(directory) ? readdirSync(directory).filter((name) => /^replay-.*\.json$/.test(name)).sort() : [];
+    if (files.length > HISTORY) notes.push(`replay history lists the last ${HISTORY} of ${files.length} result files`);
+    for (const name of files.slice(-HISTORY)) {
+      try {
+        const { data } = this.files(join(directory, name));
+        history.push({ file: name, generatedAt: data.generated ?? null, passRate: data.summary?.passRate ?? null, fail: data.summary?.fail ?? null });
+      } catch {
+        notes.push(`replay result ${name} is unreadable; left out of the history`);
+      }
+    }
+    let baselineData = null;
+    if (!baseline) notes.push('no baseline report yet; run the baseline action');
+    else if (baseline.error) notes.push(`baseline report ${basename(baseline.file)} is unreadable: ${baseline.error}`);
+    else {
+      const result = baseline.data;
+      baselineData = { file: basename(baseline.file), generatedAt: result.generated ?? baseline.mtime, windows: result.windows ?? null, gates: result.gates ?? null, deltas: result.deltas ?? null };
+      this.stale(notes, 'the baseline report', baselineData.generatedAt, STALE.baseline);
+    }
+    return { notes, data: { replay: replayData, replayHistory: history, baseline: baselineData } };
+  }
+
+  // GET /api/audit
+  audit() {
+    const audit = this.latestAudit();
+    if (!audit) return { notes: ['no audit yet; run the audit action'], data: null };
+    if (audit.error) throw new HubError(500, 'audit_unreadable', `The latest audit is unreadable: ${audit.error}`);
+    const notes = (audit.data.notRun ?? []).map(({ check, harness, reason }) => `audit check ${check}${harness ? ` (${harness})` : ''} not run: ${reason}`);
+    this.stale(notes, 'the audit', audit.data.generated, STALE.audit);
+    return { notes, data: audit.data };
+  }
+
+  // GET /api/proposals
+  proposals() {
+    const { proposals, unreadable } = listProposals(this.home);
+    return {
+      notes: unreadable.map((name) => `proposal file ${name} is unreadable; left out`),
+      data: {
+        pending: proposals.filter(({ status }) => status === 'proposed').length,
+        proposals: proposals.map(({ content, written, restored, ...item }) => this.withScenarioTitle({ ...item, files: (written ?? []).map(({ file }) => file) })),
+      },
+    };
+  }
+
+  // GET /api/proposals/:id
+  proposal(id) {
+    const proposal = readProposal(this.home, id);
+    const content = String(proposal.content ?? '');
+    const notes = content.length > MAX_PREVIEW ? [`content preview shows the first ${MAX_PREVIEW} of ${content.length} characters`] : [];
+    return { notes, data: this.withScenarioTitle({ ...proposal, content: content.slice(0, MAX_PREVIEW), contentLength: content.length, contentTruncated: content.length > MAX_PREVIEW }) };
+  }
+
+  async computeInstall() {
+    const notes = [];
+    const packs = installPackNames({ home: this.home });
+    const status = packStatus({ home: this.home });
+    const harnesses = [];
+    for (const adapter of this.adapters) {
+      let entries;
+      try {
+        entries = await adapter.render({ home: this.home, packs: new Set(packs) });
+      } catch (error) {
+        harnesses.push({ harness: adapter.id, error: error.message, artifacts: {} });
+        notes.push(`${adapter.id} could not be rendered: ${error.message}`);
+        continue;
+      }
+      // Internal copies under ~/.cairn/rendered are not what the harness loads; list the targets.
+      const targets = (entries ?? []).filter((entry) => !entry.name.startsWith('render:') && entry.name !== 'manifest');
+      const artifacts = { agents: [], skills: [], instructions: [], mcp: [], hooks: [] };
+      for (const entry of targets) artifacts[classify(entry)].push({ path: entry.path, operation: entry.operation ?? 'block', name: entry.name });
+      harnesses.push({ harness: adapter.id, artifacts, counts: Object.fromEntries(Object.entries(artifacts).map(([kind, list]) => [kind, list.length])) });
+      if (targets.length === 0) notes.push(`${adapter.id} renders no files of its own for this selection (it reads what another harness installs)`);
+    }
+    const skillPlan = renderedSkills(this.home, new Set(packs));
+    for (const { name } of skillPlan.collisions ?? []) notes.push(`personal skill ${name} is not rendered: a core skill has that name`);
+    for (const { name } of skillPlan.invalid ?? []) notes.push(`personal skill folder ${name} is not rendered: not kebab-case`);
+    let budget = null;
+    try {
+      const measured = await measureBudget({ home: this.home, packs, adapters: this.budgetAdapters });
+      budget = { packs: measured.packs, budgets: measured.budgets, findings: measured.findings,
+        harnesses: measured.harnesses.map(({ artifacts, ...item }) => item) };
+    } catch (error) {
+      notes.push(`budget not measured: ${error.message}`);
+    }
+    const drift = checkDrift({ home: this.home });
+    let pendingChanges = null;
+    try {
+      const preview = await runInstall({ home: this.home, adapters: this.adapters });
+      pendingChanges = { changed: preview.changed, skipped: preview.skipped };
+      for (const item of preview.skipped) notes.push(`install would skip ${item.path}: ${item.reason}`);
+    } catch (error) {
+      notes.push(`install preview failed: ${error.message}`);
+    }
+    return {
+      notes,
+      data: {
+        packs: {
+          enabled: packs,
+          personal: hasPersonalPack(this.home),
+          available: status.map((pack) => {
+            const agents = packAgents(pack.name).length;
+            return {
+              name: pack.name, version: pack.version, layer: pack.layer, enabled: pack.enabled, defaultEnabled: pack.defaultEnabled !== false,
+              contributes: Object.keys(pack.contributes ?? {}),
+              description: pack.description ?? `${pack.layer} layer: ${[agents ? `${agents} agent(s)` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,
+              descriptionSource: pack.description ? 'pack.json' : 'derived',
+            };
+          }),
+        },
+        harnesses,
+        budget,
+        drift: { checked: drift.files.length, drifted: drift.drifted },
+        pending: pendingChanges,
+      },
+    };
+  }
+
+  // GET /api/install
+  async install() {
+    const snapshot = await this.installSnapshot.get();
+    if (!snapshot.value) throw new HubError(500, 'install_failed', `Install state could not be computed: ${snapshot.error?.message ?? 'unknown error'}`);
+    const doctor = await this.doctor.get();
+    return { notes: [...snapshot.value.notes], data: { ...snapshot.value.data, doctor: doctor.value, doctorStatus: doctorStatus(doctor.value) } };
+  }
+
+  // GET /api/agents: team roster from the enabled packs, usage from the latest audit.
+  agents() {
+    const notes = [];
+    const packs = installPackNames({ home: this.home });
+    const audit = this.latestAudit();
+    const unusedChecks = audit?.data ? (audit.data.checks ?? []).filter(({ check }) => check === 'unused') : [];
+    if (!audit) notes.push('usage counts unavailable: no audit yet (run the audit action)');
+    else if (audit.error) notes.push(`usage counts unavailable: the latest audit is unreadable (${audit.error})`);
+    else {
+      for (const check of unusedChecks.filter(({ status }) => status !== 'ran')) notes.push(`no ${check.harness ?? 'copilot'} usage counts: ${check.reason}`);
+      this.stale(notes, 'the audit (usage counts)', audit.data.generated, STALE.audit);
+    }
+    const usageFor = (kind, name) => {
+      const usage = {};
+      for (const check of unusedChecks.filter(({ status }) => status === 'ran')) {
+        usage[check.harness ?? 'copilot'] = check.summary?.usage?.[kind]?.[name] ?? (kind === 'agents' ? { dispatches: 0, selected: 0, sessions: 0 } : { loads: 0, sessions: 0 });
+      }
+      return usage;
+    };
+    const agents = packs.filter((pack) => pack !== PERSONAL_PACK).flatMap((pack) => packAgents(pack).map((agent) => ({
+      name: agent.name,
+      pack,
+      description: agent.description ?? '',
+      tier: agent.tier ?? null,
+      tools: agent.tools ?? [],
+      userInvocable: isUserInvocable(agent),
+      contract: agent.contract ?? '',
+      usage: usageFor('agents', agent.name),
+    })));
+    const skills = inventory({ home: this.home, packs }).filter(({ kind }) => kind === 'skill')
+      .map(({ name, pack, installed, description }) => ({ name, pack, installed, description, usage: usageFor('skills', name) }));
+    const shadowed = skills.filter(({ installed }) => !installed);
+    if (shadowed.length) notes.push(`${shadowed.length} skill(s) not rendered because an earlier pack or core has the same name: ${shadowed.map(({ pack, name }) => `${pack}/${name}`).join(', ')}`);
+    return { notes, data: { packs, agents, skills, auditGenerated: audit?.data?.generated ?? null } };
+  }
+
+  // GET /api/brain/context
+  async brainContext() {
+    const scan = await this.brainScan();
+    const { hidden, data } = brainContextView(scan, this.settings().settings.showRestricted);
+    return { notes: hidden ? [hiddenNote(hidden)] : [], data };
+  }
+
+  // GET /api/brain/search?q=&type=&limit=
+  async brainSearch({ q, type, limit }) {
+    this.requireVault();
+    if (!q || !q.trim()) throw new HubError(400, 'invalid_query', 'q is required');
+    if (q.length > 200) throw new HubError(400, 'invalid_query', 'q is limited to 200 characters');
+    if (type && !NOTE_TYPES.includes(type)) throw new HubError(400, 'invalid_query', `type must be one of ${NOTE_TYPES.join(', ')}`);
+    const { hidden, results } = await brainSearchView(this.vault, { q: q.trim(), type, limit }, this.settings().settings.showRestricted);
+    // Freshness and privacy come from the brain snapshot (the index does not carry them).
+    const scan = await this.brain.get();
+    const byPath = new Map((scan.value?.notes ?? []).map((note) => [note.path, note]));
+    const notes = hidden ? [`${hidden} restricted result(s) (privacy: red) hidden; set showRestricted in the hub settings to show them`] : [];
+    const missing = results.filter(({ path }) => !byPath.has(path)).length;
+    if (missing) notes.push(`${missing} result(s) are not in the last brain scan yet; their updated and privacy are null until the next scan`);
+    const enriched = results.map((result) => {
+      const known = byPath.get(result.path);
+      return { ...result, updated: known?.updated ?? null, privacy: known?.privacy ?? result.privacy ?? null };
+    });
+    return { notes, data: { query: q.trim(), type: type || null, limit, results: enriched } };
+  }
+
+  // GET /api/brain/note?path=&mode=&section=
+  brainNote({ path, mode, section }) {
+    this.requireVault();
+    if (!path) throw new HubError(400, 'invalid_query', 'path is required');
+    if (!['summary', 'outline', 'section'].includes(mode)) throw new HubError(400, 'invalid_query', 'mode must be summary, outline or section');
+    if (mode === 'section' && !section) throw new HubError(400, 'invalid_query', 'section is required with mode=section');
+    const note = brainNoteView(this.vault, { path, mode, section }, this.settings().settings.showRestricted);
+    return { notes: [], data: { ...note, obsidianUri: obsidianUri(this.vault, note.path) } };
+  }
+
+  // GET /api/brain/health
+  async brainHealth() {
+    const scan = await this.brainScan();
+    return brainHealthView(scan, this.vault, this.settings().settings.showRestricted);
+  }
+
+  // PUT /api/settings
+  saveSettings(body) {
+    return { notes: [], data: writeSettings(this.home, body) };
+  }
+}

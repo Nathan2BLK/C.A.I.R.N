@@ -4,7 +4,7 @@ Cairn gives Copilot, VS Code agent mode, and Kiro a shared local knowledge brain
 
 ## 1. Prerequisites
 
-- Node 22 or later (`node --version`)
+- Node 22.13 or later (`node --version`); `cairn doctor` names the patched minimum for your Node line
 - Git
 - At least one supported agent host
 

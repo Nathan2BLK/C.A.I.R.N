@@ -1,0 +1,96 @@
+// Worker thread entry for long hub actions (audit, replay, baseline, collect, brain-index) and for the
+// synchronous reads the server keeps off its main thread (doctor, checks).
+// Calls the same core functions as the CLI; posts { type: 'log' | 'result' | 'error' }.
+import { join } from 'node:path';
+import { parentPort, workerData } from 'node:worker_threads';
+import { copilotAdapter } from '../../adapters/copilot/index.mjs';
+import { kiroAdapter } from '../../adapters/kiro/index.mjs';
+import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
+import { auditAndSave, formatAudit } from '../audit/audit.mjs';
+import { buildBrainIndex } from '../brain/retrieval.mjs';
+import { blocking, runChecks } from '../check/check.mjs';
+import { doctorReport } from '../doctor.mjs';
+import { installPackNames } from '../packs.mjs';
+import { safeHomePath } from '../security/home-path.mjs';
+import { splitWindows } from '../transcripts/baseline.mjs';
+import { readTranscripts } from '../transcripts/replay.mjs';
+import { baselineWithCollect, replayAndSave, resultsDir, writeResult } from '../transcripts/run.mjs';
+import { collectUsage } from '../usage/collect.mjs';
+import { summarizeSessions, writeSessionsSummary } from './usage.mjs';
+import { scanBrain } from './brain.mjs';
+
+const DAY = 86400000;
+const SUMMARY_DAYS = 90;
+const BUDGET_ADAPTERS = [copilotAdapter, kiroAdapter];
+const log = (line) => parentPort.postMessage({ type: 'log', line });
+
+async function run({ kind, args, context }) {
+  const now = context.now ? new Date(context.now) : new Date();
+  const { home, roots, ledgerPath, scenariosDir } = context;
+  if (kind === 'collect') {
+    log('Collecting usage rows from the Copilot and Kiro session roots.');
+    const collected = collectUsage({ copilotRoot: roots.copilot, kiroRoot: roots.kiro, ledgerPath, since: new Date(0) });
+    log(`Usage collected: ${collected.added} new row(s) (${collected.scanned} scanned); the ledger has ${collected.total} row(s).`);
+    for (const note of collected.notes) log(note);
+    log(`Summarizing transcript sessions of the last ${SUMMARY_DAYS} day(s) (agent names and counts only).`);
+    const transcripts = readTranscripts({ since: new Date(now.getTime() - SUMMARY_DAYS * DAY), roots });
+    const summary = summarizeSessions(transcripts.sessions, now, SUMMARY_DAYS);
+    const file = writeSessionsSummary(home, summary);
+    const skipped = {
+      copilot: { unreadable: transcripts.copilot.unreadable.length, missingEvents: transcripts.copilot.missingEvents, malformedLines: transcripts.copilot.malformedLines },
+      kiro: transcripts.kiro ? { unreadable: transcripts.kiro.unreadable.length, missingEvents: transcripts.kiro.missingEvents, malformedLines: transcripts.kiro.malformedLines } : null,
+    };
+    log(`Session summary: ${Object.keys(summary.sessions).length} session(s) written to ${file}.`);
+    return { ...collected, ledger: ledgerPath, sessionsSummarized: Object.keys(summary.sessions).length, summaryFile: file, skipped };
+  }
+  if (kind === 'audit') {
+    log(`Running the audit over the last ${args.days} day(s) (usage is collected first).`);
+    const { result, file } = await auditAndSave({ home, adapters: BUDGET_ADAPTERS, days: args.days, now, roots, ledgerPath });
+    for (const line of formatAudit(result, file).split('\n')) log(line);
+    return {
+      file,
+      generated: result.generated,
+      days: result.days,
+      counts: result.counts,
+      notRun: result.notRun,
+      checks: result.checks.map(({ check, harness, status, findings }) => ({ check, ...(harness ? { harness } : {}), status, findings })),
+    };
+  }
+  if (kind === 'replay') {
+    log(`Replaying recorded sessions against the scenarios${args.since ? ` since ${args.since}` : ''}.`);
+    const { result, file } = replayAndSave({ home, scenariosDir, since: args.since ? new Date(`${args.since}T00:00:00Z`) : undefined, roots });
+    const { summary } = result;
+    log(`Summary: ${summary.scenarios} scenario(s): ${summary.pass} pass, ${summary.fail} fail, ${summary.noEvidence} no-evidence, ${summary.manual} manual, ${summary.invalid} invalid.`);
+    log(`Results: ${file}`);
+    return { file, generated: result.generated, since: result.since, summary, harnesses: result.harnesses };
+  }
+  if (kind === 'baseline') {
+    log(`Computing the before/after baseline split at ${args.split} (usage is collected first).`);
+    const result = await baselineWithCollect({ home, windows: splitWindows(args.split, now), scenariosDir, ledgerPath, roots, adapters: BUDGET_ADAPTERS, now });
+    const file = writeResult(safeHomePath(home, join(resultsDir(home), `baseline-${result.generated.slice(0, 10)}.json`)), result);
+    log(`G1 (credits): ${result.gates.g1.verdict}; G2 (replay): ${result.gates.g2.verdict}.`);
+    log(`Report: ${file}`);
+    return { file, generated: result.generated, windows: result.windows, gates: { g1: result.gates.g1.verdict, g2: result.gates.g2.verdict } };
+  }
+  if (kind === 'brain-index') {
+    if (!context.vault) throw new Error('No brain vault: start the hub with --vault <dir> or set CAIRN_BRAIN.');
+    log('Rebuilding the brain search index (notes are read, only _brain/cache is written).');
+    const result = await buildBrainIndex(context.vault);
+    log(`Indexed ${result.notes} note(s): ${result.added} added, ${result.updated} updated, ${result.removed} removed, ${result.unchanged} unchanged (${result.backend}).`);
+    if (result.skipped.length) log(`Not indexed: ${result.skipped.length} typed note(s) in the raw layer (working files); Brain health lists them.`);
+    return { notes: result.notes, added: result.added, updated: result.updated, removed: result.removed, unchanged: result.unchanged, backend: result.backend, skipped: result.skipped.length };
+  }
+  if (kind === 'doctor') return doctorReport({ home, vault: args.vault ?? undefined });
+  if (kind === 'brain-scan') return scanBrain(args.vault);
+  if (kind === 'checks') {
+    const result = await runChecks({ home, packs: installPackNames({ home }), adapters: [copilotAdapter, vscodeAdapter, kiroAdapter] });
+    return { warnings: blocking(result.findings).length, findings: result.findings.length };
+  }
+  throw new Error(`Unknown job kind: ${kind}`);
+}
+
+try {
+  parentPort.postMessage({ type: 'result', result: await run(workerData) });
+} catch (error) {
+  parentPort.postMessage({ type: 'error', message: error.message });
+}

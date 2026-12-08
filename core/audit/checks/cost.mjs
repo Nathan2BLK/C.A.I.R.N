@@ -1,16 +1,42 @@
 import { existsSync } from 'node:fs';
+import { isZeroUsage } from '../../transcripts/copilot.mjs';
 import { readLedgerReport } from '../../usage/ledger.mjs';
 import { finding, notRun, ran } from '../finding.mjs';
 
 export const TOP_SESSIONS = 5;
 
+// Transcript sessions read for the window that have no ledger row at all: the ledger is
+// stale (not collected) or those sessions carry no usage events. Sessions whose shutdown
+// totals are all 0 made no model call: they are left out and listed as zeroUsage.
+function staleLedger({ transcripts, ledgerRows, days }) {
+  const ledgered = new Set(ledgerRows.map((row) => `${row.tool}:${row.session_id}`));
+  const key = (session) => `${session.harness ?? 'copilot'}:${session.id}`;
+  const all = transcripts?.sessions ?? [];
+  const zeroUsage = all.filter((session) => !ledgered.has(key(session)) && isZeroUsage(session)).map(key).sort();
+  const sessions = all.filter((session) => !zeroUsage.includes(key(session)));
+  const missing = sessions.filter((session) => !ledgered.has(key(session)));
+  if (missing.length === 0) return { zeroUsage, finding: null };
+  const byHarness = {};
+  for (const session of missing) byHarness[session.harness ?? 'copilot'] = (byHarness[session.harness ?? 'copilot'] ?? 0) + 1;
+  return { zeroUsage, finding: finding('cost', 'ledger-stale', 'warn', 'ledger',
+    `${missing.length} of ${sessions.length} session(s) with a transcript in the last ${days} day(s) have no ledger rows`
+      + `${zeroUsage.length ? ` (${zeroUsage.length} zero-usage session(s) excluded)` : ''}; run \`cairn usage collect\` or check that they record usage.`,
+    { sessions: sessions.length, withLedger: sessions.length - missing.length, withoutLedger: missing.length, byHarness, days, zeroUsage }) };
+}
+
 // Top sessions by native cost per unit (units are never converted), with transcript counts.
 export function auditCost({ ledgerPath, since, days, transcripts, top = TOP_SESSIONS }) {
-  if (!existsSync(ledgerPath)) return notRun('cost', `no usage ledger at ${ledgerPath}; run \`cairn usage collect\``);
-  const ledger = readLedgerReport(ledgerPath);
+  const exists = existsSync(ledgerPath);
+  const ledger = exists ? readLedgerReport(ledgerPath) : { rows: [], invalid: 0 };
+  const { finding: stale, zeroUsage } = staleLedger({ transcripts, ledgerRows: ledger.rows, days });
   const rows = ledger.rows.filter((row) => new Date(row.ts) >= since);
   const skipped = ledger.invalid > 0 ? ` (${ledger.invalid} malformed or invalid row(s) skipped)` : '';
-  if (rows.length === 0) return notRun('cost', `the usage ledger has no valid rows in the last ${days} day(s)${skipped}; run \`cairn usage collect\``);
+  const empty = !exists ? `no usage ledger at ${ledgerPath}` : rows.length === 0 ? `the usage ledger has no valid rows in the last ${days} day(s)${skipped}` : null;
+  if (empty) {
+    // Transcripts without any ledger row are the stale-ledger case itself: report it, do not hide it in not-run.
+    if (stale) return ran('cost', [stale], { ledger: ledgerPath, rows: 0, invalidRows: ledger.invalid, sessions: 0, totals: {}, zeroUsage, note: empty });
+    return notRun('cost', `${empty}${zeroUsage.length ? ` (${zeroUsage.length} zero-usage session(s) in the window)` : ''}; run \`cairn usage collect\``, { summary: { zeroUsage } });
+  }
   const groups = new Map();
   for (const row of rows) {
     const key = `${row.tool}\u0000${row.session_id}\u0000${row.unit}`;
@@ -26,7 +52,7 @@ export function auditCost({ ledgerPath, since, days, transcripts, top = TOP_SESS
   const read = new Set(transcripts?.read ?? ['copilot']);
   const totals = {};
   for (const group of groups.values()) totals[group.unit] = (totals[group.unit] ?? 0) + group.cost;
-  const findings = [];
+  const findings = stale ? [stale] : [];
   for (const unit of Object.keys(totals).sort()) {
     const ranked = [...groups.values()].filter((group) => group.unit === unit && group.cost > 0)
       .sort((left, right) => right.cost - left.cost || left.session.localeCompare(right.session))
@@ -43,5 +69,5 @@ export function auditCost({ ledgerPath, since, days, transcripts, top = TOP_SESS
           inputTokens: group.inputTokens, outputTokens: group.outputTokens, ...transcript }));
     });
   }
-  return ran('cost', findings, { ledger: ledgerPath, rows: rows.length, invalidRows: ledger.invalid, sessions: new Set([...groups.values()].map(({ session }) => session)).size, totals });
+  return ran('cost', findings, { ledger: ledgerPath, rows: rows.length, invalidRows: ledger.invalid, sessions: new Set([...groups.values()].map(({ session }) => session)).size, totals, zeroUsage });
 }

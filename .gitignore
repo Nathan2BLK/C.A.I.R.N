@@ -3,3 +3,5 @@ coverage/
 .DS_Store
 .env
 .env.*
+# Search index caches are derived; tests copy fixture vaults before indexing them.
+test/fixtures/**/_brain/cache/

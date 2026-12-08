@@ -1,16 +1,14 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { copilotAdapter } from '../../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../../adapters/kiro/index.mjs';
 import { defaultLedgerPath } from '../../core/audit/audit.mjs';
-import { measureBudget } from '../../core/check/budget.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
-import { installPackNames } from '../../core/packs.mjs';
-import { MIN_SESSIONS, currentWords, formatBaseline, parseRange, runBaseline, splitWindows } from '../../core/transcripts/baseline.mjs';
-import { compareResults, defaultRoots, runReplay } from '../../core/transcripts/replay.mjs';
+import { formatCollect } from '../../core/usage/collect.mjs';
+import { MIN_SESSIONS, formatBaseline, parseRange, splitWindows } from '../../core/transcripts/baseline.mjs';
+import { compareResults, defaultRoots } from '../../core/transcripts/replay.mjs';
+import { SCENARIOS_DIR, baselineWithCollect, replayAndSave, writeResult } from '../../core/transcripts/run.mjs';
 
-const SCENARIOS = fileURLToPath(new URL('../../evals/scenarios', import.meta.url));
 const BUDGET_ADAPTERS = [copilotAdapter, kiroAdapter];
 
 function parse(args, values, flags) {
@@ -44,6 +42,7 @@ function formatReplay(result, file) {
     `Replay: ${sessions.read} session(s) read from ${sessions.root}${result.since ? ` since ${result.since}` : ''}; `
       + `${sessions.skippedBeforeSince} older skipped, ${sessions.missingEvents} without events.jsonl, `
       + `${sessions.unreadable.length} unreadable, ${sessions.malformedLines} malformed line(s), ${sessions.unattributedTools} tool call(s) before any user message, `
+      + `${sessions.toolsWithoutResult ?? 0} tool call(s) without a recorded result (outcome unknown), `
       + `${sessions.duplicateTurns ?? 0} turn(s) copied by forked or resumed sessions (replayed once).`,
     `Harnesses: ${result.harnesses.map((item) => `${item.harness} ${item.status}${item.detected ? '' : ' (not found)'}${item.read === false ? ` (not read: ${item.reason})` : ''}`).join('; ')}`,
   ];
@@ -52,6 +51,7 @@ function formatReplay(result, file) {
     const unmapped = Object.entries(kiro.unmappedTools ?? {}).map(([name, count]) => `${name} ${count}`);
     lines.push(`Kiro: ${kiro.read} session(s) read from ${kiro.root}; ${kiro.skippedBeforeSince} older skipped, ${kiro.missingEvents} without messages.jsonl, `
       + `${kiro.unreadable.length} unreadable, ${kiro.malformedLines} malformed line(s), ${kiro.unattributedTools} tool call(s) before any user message, `
+      + `${kiro.toolsWithoutResult ?? 0} tool call(s) without a recorded result (outcome unknown), `
       + `${kiro.duplicateTurns ?? 0} copied turn(s), ${kiro.cliSessionsSkipped ?? 0} Kiro CLI session(s) not read, `
       + `${unmapped.length} unmapped tool name(s)${unmapped.length ? `: ${unmapped.join(', ')}` : ''}.`);
   }
@@ -81,21 +81,15 @@ function formatReplay(result, file) {
 function replay(args) {
   const options = parse(args, ['--scenario', '--since', '--sessions', '--kiro-sessions', '--scenarios', '--out', '--home'], ['--json', '--strict', '--no-write']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
-  const result = runReplay({
+  const { result, file } = replayAndSave({
+    home: cairnHome(options.home),
     sessionsDir: options.sessions ? resolve(options.sessions) : undefined,
     kiroSessionsDir: options['kiro-sessions'] ? resolve(options['kiro-sessions']) : undefined,
-    scenariosDir: options.scenarios ? resolve(options.scenarios) : SCENARIOS,
+    scenariosDir: options.scenarios ? resolve(options.scenarios) : SCENARIOS_DIR,
     only: options.scenario,
     since: parseSince(options.since),
+    out: options['no-write'] ? false : options.out,
   });
-  let file = null;
-  if (!options['no-write']) {
-    file = options.out
-      ? resolve(options.out)
-      : join(cairnHome(options.home), 'evals', 'results', `replay-${result.generated.slice(0, 10)}.json`);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
-  }
   if (options.json) console.log(JSON.stringify({ ...result, resultsFile: file }, null, 2));
   else console.log(formatReplay(result, file));
   return options.strict && result.summary.fail > 0 ? 1 : 0;
@@ -120,17 +114,9 @@ function formatChange(item) {
   return `${item.change.padEnd(13)} ${item.id}: ${from} -> ${to}${item.reason ? ` (${item.reason})` : ''}`;
 }
 
-async function measureCurrentWords(home, adapters) {
-  try {
-    return currentWords(await measureBudget({ home, packs: installPackNames({ home }), adapters }));
-  } catch (error) {
-    return { note: 'current install, not historical', harnesses: [], error: error.message };
-  }
-}
-
 // `adapters`, `roots` and `now` are test seams.
 async function baseline(args, { adapters = BUDGET_ADAPTERS, roots = defaultRoots(), now = new Date() } = {}) {
-  const options = parse(args, ['--before', '--after', '--split', '--min-sessions', '--sessions', '--kiro-sessions', '--scenarios', '--ledger', '--out', '--home'], ['--json', '--strict']);
+  const options = parse(args, ['--before', '--after', '--split', '--min-sessions', '--sessions', '--kiro-sessions', '--scenarios', '--ledger', '--out', '--home'], ['--json', '--strict', '--no-collect']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
   let windows;
   if (options.split !== undefined) {
@@ -138,30 +124,28 @@ async function baseline(args, { adapters = BUDGET_ADAPTERS, roots = defaultRoots
     windows = splitWindows(options.split, now);
   } else if (options.before !== undefined && options.after !== undefined) {
     windows = { before: parseRange(options.before, '--before'), after: parseRange(options.after, '--after') };
-  } else throw new Error('Usage: cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--json] [--out <file>] [--strict]');
+  } else throw new Error('Usage: cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--json] [--out <file>] [--strict] [--no-collect]');
   let minSessions = MIN_SESSIONS;
   if (options['min-sessions'] !== undefined) {
     if (!/^\d+$/.test(options['min-sessions']) || Number(options['min-sessions']) < 1) throw new Error(`--min-sessions must be a positive integer: ${options['min-sessions']}`);
     minSessions = Number(options['min-sessions']);
   }
   const home = cairnHome(options.home);
-  const result = runBaseline({
-    ...windows,
+  const result = await baselineWithCollect({
+    home,
+    windows,
     sessionsDir: options.sessions ? resolve(options.sessions) : undefined,
     kiroSessionsDir: options['kiro-sessions'] ? resolve(options['kiro-sessions']) : undefined,
-    scenariosDir: options.scenarios ? resolve(options.scenarios) : SCENARIOS,
+    scenariosDir: options.scenarios ? resolve(options.scenarios) : SCENARIOS_DIR,
     ledgerPath: options.ledger ? resolve(options.ledger) : defaultLedgerPath(home),
     roots,
     minSessions,
-    budget: await measureCurrentWords(home, adapters),
+    adapters,
+    collect: !options['no-collect'],
     now,
   });
-  let file = null;
-  if (options.out) {
-    file = resolve(options.out);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
-  }
+  if (result.usageCollect?.status === 'failed' && options.json) console.error(formatCollect(result.usageCollect));
+  const file = options.out ? writeResult(resolve(options.out), result) : null;
   if (options.json) console.log(JSON.stringify({ ...result, reportFile: file }, null, 2));
   else console.log(formatBaseline(result, file));
   // Cost is alert-only (D53): only a replay regression can fail, and only with --strict.

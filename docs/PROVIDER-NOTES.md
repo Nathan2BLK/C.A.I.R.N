@@ -11,7 +11,14 @@ Observed behaviour per tool, from real sessions (screen recordings, 2026-12-03/0
 | VS Code, classic chat | `~/.copilot` (same as the desktop app) | nothing of its own |
 | Kiro | `~/.kiro` | `steering/cairn*.md`, `agents/cairn-coordinator.json`, `skills/` (same set as Copilot), `settings/mcp.json` entry `cairn`, hooks |
 
-Run `cairn doctor` after `cairn install --apply` to see which tools are configured.
+Run `cairn doctor` after `cairn install --apply` to see which tools are configured, which MCP servers the enabled agents need per tool (`configured`, `missing`, `provided`), and which `brain` command is on PATH.
+
+## MCP access and tool allowlists
+
+- Packs declare the MCP servers their agents need (`packs/<pack>/mcp/<server>.json`, see [DEFINITION-LINT.md](DEFINITION-LINT.md)); agents request them with `mcp:<server>`. Only `managed` declarations are written into tool configs: today just `cairn` (from `brain-skill`, rendered byte for byte as before). Organization servers such as `jira-gateway` and `com.microsoft/azure` (example-org) stay the user's to configure; `cairn doctor` and `cairn install` say where they are missing and give a snippet built from the declaration. Core declarations (`team`, `brain-skill`) are always available; a managed server is written when an enabled agent requests it or its own pack is enabled, so a team-only selection keeps `cairn` (the coordinator and brain-keeper request it) and so does brain-skill alone (its skill uses the brain tools). Organization declarations count only while their pack is enabled.
+- **Copilot and VS Code**: an agent's `tools:` line is an allowlist. `mcp:<server>` renders as `<server>/*` (for example `jira-gateway/*`, `com.microsoft/azure/*`); `cairn` renders as `execute` plus `cairn/*`. An agent with `["all"]` gets no `tools:` line (every tool) on purpose; an empty list is a lint warning because Copilot reads it the same way. A capability without a mapping throws (`render-failed`), so nothing is dropped silently.
+- **Kiro**: specialists are steering files the coordinator applies; the coordinator agent has `tools: ['*']` and `includeMcpJson: true`, so it reaches every server in `~/.kiro/settings/mcp.json`. The steering file's "Tool capabilities" line lists the `mcp:` servers the role needs. Kiro agent JSON syntax for per-agent MCP servers is **unverified** and not used.
+- **Roster**: the coordinator's `## Team` list is generated from the enabled packs (core roles, then `### <pack>` groups). Harness built-in agents (Copilot: `code-review`, `explore`, `general-purpose`, `research`, `rubber-duck`, `security-review`, `task`, observed in session logs; Kiro: none recorded, **unverified**) are listed only if a pack allows them in `builtins.json`; the shipped allowlist is empty, so the coordinator is told to dispatch only Cairn roles.
 
 ## Copilot desktop app
 
@@ -65,3 +72,5 @@ Checked in a live session (2026-12-04).
 | Only `coordinator` is selectable | Intended; other roles are sub-agents | Select `coordinator` |
 | VS Code chat says the `cairn` tools (`brain_search`...) are not available, though the server is running | The agent's `tools:` list is an allowlist and had no MCP entry | Update to 0.4.2 or later (agents get `cairn/*`) and run `cairn install --apply`, then start a new chat |
 | Two agents with the same name | `agent-dev-team` plugin enabled | Disable the plugin |
+| A Jira or Confluence request is improvised (scripts, legacy `brain` commands) instead of dispatched | The coordinator could not see `jira-expert`/`confluence-expert` (example-org disabled) or the gateway was missing from its allowlist | `cairn pack enable example-org`, `cairn install --apply`, then `cairn doctor` and add `jira-gateway` where it reports `mcp-missing` |
+| `cairn doctor` warns `brain-on-path` | The `brain` command on PATH is the legacy `brain-cli` | Agents use the brain MCP tools or `cairn brain <command>`; keep the legacy CLI only for what Cairn does not have yet |

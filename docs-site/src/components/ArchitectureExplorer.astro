@@ -1,0 +1,145 @@
+---
+// Architecture explorer: select a part to see what it does, where it lives and what it talks to.
+// Without JavaScript every part is listed with its details (progressive enhancement).
+// Facts come from docs/ARCHITECTURE.md, docs/USER-GUIDE.md, docs/CHECKS.md, docs/AUDIT.md and the repository layout.
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const page = (slug: string) => `${base}/${slug}`;
+
+type Part = { id: string; name: string; path: string; what: string; lives: string; reads?: string; writes?: string; commands?: string; links: string[]; more: [string, string] };
+const columns: { id: string; title: string; note: string; parts: Part[] }[] = [
+  {
+    id: 'ships', title: 'Ships in the clone', note: 'Definitions, written once, neutral to any tool.',
+    parts: [
+      { id: 'packs', name: 'Packs', path: 'packs/', what: 'The agent team, shared instructions and skills, written once in a neutral format. A pack is a bundle you turn on or off.', lives: '<code>packs/team</code> (the base team), <code>packs/brain-skill</code>, <code>packs/example-org</code> (opt-in)', commands: '<code>cairn pack list</code>, <code>cairn pack enable &lt;name&gt;</code>', links: ['adapters', 'guardrails', 'cli'], more: ['Packs and adapters', 'build/packs-and-adapters/'] },
+      { id: 'adapters', name: 'Adapters', path: 'adapters/', what: 'Translate the neutral packs into the files each tool reads: agent files and skills for Copilot, steering files, an agent and hooks for Kiro.', lives: '<code>adapters/copilot</code>, <code>adapters/vscode</code>, <code>adapters/kiro</code>, <code>adapters/skills.mjs</code>', writes: 'Rendered files, through the installer in core', links: ['packs', 'core', 'copilot', 'kiro', 'vscode'], more: ['Packs and adapters', 'build/packs-and-adapters/'] },
+      { id: 'template', name: 'Brain template', path: 'vault-template/', what: 'The starting folders and rules of a new brain: Knowledge, Procedures, Systems, Journal and more, plus its agent contract.', lives: '<code>vault-template/</code>, copied by <code>cairn init</code>', links: ['vault', 'cli'], more: ['The brain', 'build/brain/'] },
+    ],
+  },
+  {
+    id: 'runs', title: 'Runs on your laptop', note: 'One Node program, no dependencies, no network by default.',
+    parts: [
+      { id: 'cli', name: 'CLI', path: 'cli/', what: 'The <code>cairn</code> and <code>brain</code> commands. Parses options and prints human or JSON output; the work happens in core.', lives: '<code>cli/bin/cairn.mjs</code>, <code>cli/commands/*</code>', commands: 'Every command: see the CLI reference', links: ['core', 'hub', 'mcp', 'guardrails'], more: ['CLI reference', 'reference/cli/'] },
+      { id: 'core', name: 'Core', path: 'core/', what: 'The engine: brain parsing and writes, install with backup and rollback, config, usage, transcripts, security gates. It never generates tool files itself; adapters do.', lives: '<code>core/brain</code>, <code>core/install</code>, <code>core/config</code>, <code>core/usage</code>, <code>core/transcripts</code>, <code>core/security</code>', writes: 'Your tool folders (via adapters), the Cairn home, the brain', links: ['adapters', 'vault', 'home', 'cli', 'mcp', 'hub'], more: ['Architecture reference', 'reference/architecture/'] },
+      { id: 'mcp', name: 'MCP server', path: 'core/mcp/', what: 'Gives your AI tools a small, safe set of brain tools (search, read, write a note) over the Model Context Protocol. Private notes stay hidden.', lives: '<code>core/mcp/server.mjs</code>, <code>core/mcp/tools.mjs</code>', reads: 'The brain, through the same core as the CLI', commands: '<code>cairn mcp serve</code> (started by your tool)', links: ['vault', 'copilot', 'kiro', 'vscode', 'core'], more: ['Brain tools for agents', 'reference/user-guide/#agent-and-mcp-tools'] },
+      { id: 'hub', name: 'Cairn Hub', path: 'core/hub/ + hub/ui/', what: 'A local website on 127.0.0.1: health, cost, quality, improvements, brain search and setup, with a preview before every change. It also serves this documentation at /docs.', lives: '<code>core/hub/server.mjs</code> (server and API), <code>hub/ui/</code> (no-build UI)', reads: 'The CLI JSON outputs, the brain, the Cairn home', commands: '<code>cairn hub</code>', links: ['core', 'home', 'vault', 'guardrails'], more: ['The hub for developers', 'build/hub/'] },
+      { id: 'guardrails', name: 'Checks and guardrails', path: 'core/lint, check, audit, proposals', what: 'Deterministic checks that never call a model: definition lint, word budgets, render determinism, replay of recorded sessions, audit and reviewed proposals.', lives: '<code>core/lint</code>, <code>core/check</code>, <code>core/audit</code>, <code>core/proposals</code>, <code>core/transcripts</code>, <code>evals/scenarios</code>', commands: '<code>cairn check --strict</code>, <code>cairn eval replay</code>, <code>cairn audit</code>, <code>cairn propose</code>', links: ['packs', 'home', 'cli', 'hub'], more: ['Guardrails', 'build/guardrails/'] },
+    ],
+  },
+  {
+    id: 'lands', title: 'Lands in your files', note: 'User-level only. Your work repositories stay untouched.',
+    parts: [
+      { id: 'copilot', name: 'GitHub Copilot app and CLI', path: '~/.copilot', what: 'Receives the agents, skills, instructions and the cairn MCP entry. You pick the coordinator in a new session.', lives: '<code>~/.copilot/agents</code>, <code>skills</code>, <code>copilot-instructions.md</code>, <code>mcp-config.json</code>', links: ['adapters', 'mcp', 'vscode'], more: ['Copilot app how-to', 'use/tools/copilot-app/'] },
+      { id: 'vscode', name: 'VS Code', path: 'reads ~/.copilot', what: 'Chat, agent mode and the Agents window read the same files as the Copilot app, so Cairn writes nothing VS Code-specific.', lives: 'Shares <code>~/.copilot</code>; older installs had a <code>Code/User/mcp.json</code> entry that install now removes', links: ['copilot', 'mcp', 'adapters'], more: ['VS Code how-to', 'use/tools/vscode/'] },
+      { id: 'kiro', name: 'Kiro', path: '~/.kiro', what: 'Receives always-on steering, role steering files read on demand, the cairn-coordinator agent, skills, the MCP entry and session hooks.', lives: '<code>~/.kiro/steering</code>, <code>skills</code>, <code>agents</code>, <code>settings/mcp.json</code>, hooks', links: ['adapters', 'mcp'], more: ['Kiro how-to', 'use/tools/kiro/'] },
+      { id: 'vault', name: 'Your brain (vault)', path: 'any folder', what: 'Your knowledge as plain Markdown notes with a little frontmatter: decisions, procedures, systems, gotchas. Open it in Obsidian to edit.', lives: 'A folder you choose (<code>cairn init --vault</code>); settings in <code>_brain/config.json</code>', links: ['core', 'mcp', 'hub', 'template'], more: ['The brain', 'build/brain/'] },
+      { id: 'home', name: 'Cairn home', path: '~/.cairn', what: 'Cairn\u2019s own state: config, the install manifest and backups, the usage ledger, audit results, proposals and your personal pack.', lives: '<code>~/.cairn/config.json</code>, <code>backups/</code>, <code>usage/ledger.jsonl</code>, <code>audit/</code>, <code>proposals/</code>, <code>packs/personal/</code>', links: ['core', 'hub', 'guardrails'], more: ['Files and state', 'reference/architecture/#files-and-state'] },
+    ],
+  },
+];
+const parts = columns.flatMap((column) => column.parts);
+const names = Object.fromEntries(parts.map((part) => [part.id, part.name]));
+---
+
+<div class="c-explorer" data-explorer>
+  <div class="c-explorer-map" data-map>
+    <svg class="c-explorer-arcs" data-arcs aria-hidden="true"></svg>
+    {columns.map((column) => (
+      <div class="c-explorer-col" role="group" aria-labelledby={`col-${column.id}`}>
+        <p class="c-explorer-colhead" id={`col-${column.id}`}>{column.title}</p>
+        <p class="c-explorer-colnote">{column.note}</p>
+        {column.parts.map((part) => (
+          <button type="button" class="c-node" data-node={part.id} data-links={part.links.join(' ')} aria-pressed="false" aria-controls={`part-${part.id}`}>
+            <span class="c-node-name">{part.name}</span>
+            <span class="c-node-dot" aria-hidden="true"></span>
+            <span class="c-node-path">{part.path}</span>
+          </button>
+        ))}
+      </div>
+    ))}
+  </div>
+  <p class="c-explorer-empty" data-empty>Select a part to see what it does, where it lives and what it connects to. <kbd>Esc</kbd> clears the selection.</p>
+  {parts.map((part) => (
+    <section class="c-explorer-detail" id={`part-${part.id}`} data-detail={part.id} aria-labelledby={`part-${part.id}-title`}>
+      <h3 class="c-explorer-detail-title" id={`part-${part.id}-title`}>{part.name}</h3>
+      <p class="c-explorer-detail-lede" set:html={part.what} />
+      <dl>
+        <dt>Lives in</dt><dd set:html={part.lives} />
+        {part.reads && <><dt>Reads</dt><dd set:html={part.reads} /></>}
+        {part.writes && <><dt>Writes</dt><dd set:html={part.writes} /></>}
+        {part.commands && <><dt>Commands</dt><dd set:html={part.commands} /></>}
+        <dt>Talks to</dt><dd>{part.links.map((id) => names[id]).join(', ')}</dd>
+      </dl>
+      <a class="c-explorer-more" href={page(part.more[1])}>{part.more[0]} <span aria-hidden="true">→</span></a>
+    </section>
+  ))}
+</div>
+
+<script>
+  const SVG = 'http://www.w3.org/2000/svg';
+  for (const root of document.querySelectorAll<HTMLElement>('[data-explorer]')) {
+    const map = root.querySelector<HTMLElement>('[data-map]')!;
+    const arcs = root.querySelector<SVGSVGElement>('[data-arcs]')!;
+    const empty = root.querySelector<HTMLElement>('[data-empty]')!;
+    const nodes = [...root.querySelectorAll<HTMLButtonElement>('[data-node]')];
+    const details = [...root.querySelectorAll<HTMLElement>('[data-detail]')];
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let current: string | null = null;
+    for (const detail of details) detail.hidden = true;
+
+    const drawArcs = (animate: boolean) => {
+      arcs.replaceChildren();
+      if (!current) return;
+      const from = nodes.find((node) => node.dataset.node === current)!;
+      const box = map.getBoundingClientRect();
+      const a = from.getBoundingClientRect();
+      for (const id of (from.dataset.links ?? '').split(' ').filter(Boolean)) {
+        const to = nodes.find((node) => node.dataset.node === id);
+        if (!to) continue;
+        const b = to.getBoundingClientRect();
+        const ay = a.top + a.height / 2 - box.top;
+        const by = b.top + b.height / 2 - box.top;
+        let d: string;
+        if (Math.abs(a.left - b.left) < 4) {
+          const x = a.left - box.left;
+          const bend = Math.min(60, 18 + Math.abs(by - ay) / 6);
+          d = `M${x} ${ay} C${x - bend} ${ay} ${x - bend} ${by} ${x} ${by}`;
+        } else {
+          const right = b.left > a.left;
+          const x1 = (right ? a.right : a.left) - box.left;
+          const x2 = (right ? b.left : b.right) - box.left;
+          const mid = (x1 + x2) / 2;
+          d = `M${x1} ${ay} C${mid} ${ay} ${mid} ${by} ${x2} ${by}`;
+        }
+        const path = document.createElementNS(SVG, 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('pathLength', '1');
+        path.setAttribute('stroke-dasharray', '1');
+        if (animate && !reduced.matches) path.setAttribute('class', 'is-drawing');
+        arcs.append(path);
+      }
+    };
+
+    const select = (id: string | null, { focus = false, animate = true } = {}) => {
+      current = id === current ? null : id;
+      const linked = new Set(current ? (nodes.find((node) => node.dataset.node === current)?.dataset.links ?? '').split(' ') : []);
+      for (const node of nodes) {
+        node.setAttribute('aria-pressed', String(node.dataset.node === current));
+        node.classList.toggle('is-linked', linked.has(node.dataset.node!));
+      }
+      for (const detail of details) detail.hidden = detail.dataset.detail !== current;
+      root.classList.toggle('has-selection', Boolean(current));
+      empty.hidden = Boolean(current);
+      history.replaceState(null, '', current ? `#part-${current}` : location.pathname + location.search);
+      drawArcs(animate);
+      if (focus && current) nodes.find((node) => node.dataset.node === current)?.focus();
+    };
+
+    for (const node of nodes) node.addEventListener('click', () => select(node.dataset.node!));
+    root.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && current) { const was = current; select(null); nodes.find((node) => node.dataset.node === was)?.focus(); }
+    });
+    new ResizeObserver(() => drawArcs(false)).observe(map);
+    const fromHash = /^#part-(.+)$/.exec(location.hash)?.[1];
+    if (fromHash && nodes.some((node) => node.dataset.node === fromHash)) select(fromHash, { animate: false });
+  }
+</script>

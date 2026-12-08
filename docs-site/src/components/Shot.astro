@@ -1,0 +1,12 @@
+---
+// A hub screenshot (sample data) with a caption. Astro optimises the image at build time.
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+interface Props { src: ImageMetadata; alt: string; caption?: string; eager?: boolean }
+const { src, alt, caption, eager = false } = Astro.props;
+---
+
+<figure class="c-shot">
+  <Image src={src} alt={alt} quality={78} format="webp" loading={eager ? 'eager' : 'lazy'} />
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>

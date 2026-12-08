@@ -1,0 +1,24 @@
+{
+  "id": "13-tool-failure-recalls-brain",
+  "title": "Tool failure recalls the brain",
+  "proves": "After an MCP call, a web fetch or an auth-related shell command fails, the coordinator's next call (after ignored reads and at most one retry of the same tool, corrected or not) searches the brain, dispatches brain-keeper or asks the user, instead of improvising.",
+  "match": {
+    "agent": "coordinator$",
+    "has_tool_failure": {
+      "failed": ["mcp:*", "web_fetch"],
+      "failed_args": { "tools": ["powershell", "bash", "shell"], "pattern": "(login|auth|token|gateway|jira|confluence|mcp)" },
+      "scope": "main"
+    }
+  },
+  "assert": [
+    {
+      "type": "after_failure",
+      "failed": ["mcp:*", "web_fetch"],
+      "failed_args": { "tools": ["powershell", "bash", "shell"], "pattern": "(login|auth|token|gateway|jira|confluence|mcp)" },
+      "recover": ["brain_search", "brain_context", "brain_get", "task:brain-keeper", "ask_user"],
+      "ignore": ["view", "grep", "glob", "report_intent", "read_powershell"],
+      "max_retries": 1,
+      "scope": "main"
+    }
+  ]
+}

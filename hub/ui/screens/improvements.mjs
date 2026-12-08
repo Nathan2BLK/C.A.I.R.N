@@ -1,0 +1,266 @@
+// Improvements: the proposals inbox. Evidence first, then exactly what would change, then a decision with preview.
+import { html, useEffect, useMemo } from '../vendor/preact-htm.mjs';
+import { useResource } from '../lib/hooks.mjs';
+import { confirmAction, runAction } from '../lib/ui.mjs';
+import { href } from '../lib/router.mjs';
+import { explainFinding, fmtInt, fmtPct, fmtDayTime, relTime, KIND_LABEL, STATUS_LABEL } from '../lib/format.mjs';
+import { proposalTitle, resultMessage, scenarioName } from '../lib/model.mjs';
+import { StatusBadge, Badge } from '../components/badge.mjs';
+import { Button, Segmented, CommandHint } from '../components/controls.mjs';
+import { DiffView } from '../components/diff.mjs';
+import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
+import { Icon } from '../components/icons.mjs';
+import { toast } from '../components/toast.mjs';
+import { PageHeader } from '../components/page.mjs';
+import { Term } from '../components/term.mjs';
+
+const CHECK_LABEL = { replay: 'Behaviour check', budgets: 'Size budget', unused: 'Unused part', cost: 'Cost', duplicates: 'Duplicate text', drift: 'Changed install', steering: 'Kiro loading' };
+const TARGET = {
+  'instruction-add': (p) => ({ path: '~/.cairn/packs/personal/instructions.md', effect: 'Loaded by every agent in Copilot and Kiro, under “Personal rules”.', alwaysLoaded: true }),
+  'skill-add': (p) => ({ path: `~/.cairn/packs/personal/skills/${p.target?.skill || 'new-skill'}/SKILL.md`, effect: 'A skill: loaded only when a task needs it, so it costs nothing on other turns.', alwaysLoaded: false }),
+  note: (p) => ({ path: `~/.cairn/packs/personal/notes/${p.id}.md`, effect: 'Kept for reference. Agents do not load notes.', alwaysLoaded: false }),
+};
+
+const FILTERS = [
+  { value: 'waiting', label: 'Waiting' },
+  { value: 'decided', label: 'Decided' },
+  { value: 'all', label: 'All' },
+];
+
+const wordCount = (s) => String(s || '').split(/\s+/).filter(Boolean).length;
+
+/* ---------- Evidence visuals ---------- */
+function PassPips({ pass, fail }) {
+  const total = pass + fail;
+  if (!total || total > 48) return null;
+  return html`<div class="pips" role="img" aria-label=${`${pass} passed, ${fail} failed`}>
+    ${Array.from({ length: total }, (_, i) => html`<span class=${`pip ${i < pass ? 'is-pass' : 'is-fail'}`}></span>`)}
+  </div>`;
+}
+
+function Meter({ value, limit, label }) {
+  const pct = Math.min(100, (value / limit) * 100);
+  return html`<div class="meter" role="img" aria-label=${label}>
+    <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+      <rect class="meter-bg" x="0" y="0" width="100" height="10" rx="5" />
+      <rect class=${`meter-fill ${pct >= 100 ? 'tone-error' : pct >= 90 ? 'tone-warn' : 'tone-accent'}`} x="0" y="0" width=${pct} height="10" rx="5" />
+    </svg>
+    <span class="meter-scale num"><span>0</span><span>${fmtInt(limit)} words</span></span>
+  </div>`;
+}
+
+function Evidence({ p }) {
+  const f = p.evidence || {};
+  const e = f.evidence || {};
+  const ex = explainFinding(f.check === 'replay' ? { ...f, evidence: { ...e, title: (p.scenario && p.scenario.title) || scenarioName(f.subject) } } : f);
+  return html`<section class="detail-section" aria-labelledby="ev-title">
+    <h3 id="ev-title" class="detail-head"><${Icon} name="search" size=${16} />Why the coach suggests this</h3>
+    <div class="evidence">
+      <p class="evidence-lead">${ex.text}</p>
+      ${f.check === 'replay' ? html`<${PassPips} pass=${e.pass || 0} fail=${e.fail || 0} />` : null}
+      ${f.check === 'budgets' ? html`<${Meter} value=${e.words} limit=${e.limit} label=${`${e.words} of ${e.limit} words`} />` : null}
+      <dl class="facts facts-grid">
+        <div><dt>Found by</dt><dd>${CHECK_LABEL[f.check] || f.check} <${Badge} tone=${f.severity === 'warn' ? 'warn' : 'info'}>${f.severity === 'warn' ? 'Warning' : 'Note'}</${Badge}></dd></div>
+        <div><dt>About</dt><dd><code>${f.subject}</code></dd></div>
+        ${e.sessions !== undefined ? html`<div><dt>Sessions</dt><dd class="num">${fmtInt(Array.isArray(e.sessions) ? e.sessions.length + (e.sessionsOmitted || 0) : e.sessions)}</dd></div>` : null}
+        ${e.passRate !== undefined ? html`<div><dt>Followed</dt><dd class="num">${e.pass} of ${(e.pass || 0) + (e.fail || 0)} · ${fmtPct(e.passRate)}</dd></div>` : null}
+        ${f.audit ? html`<div><dt>Audit</dt><dd>${relTime(f.audit.generated)}, last ${f.audit.days} days</dd></div>` : null}
+      </dl>
+      <p class="faint small">Finding <code>${f.findingId}</code>. The audit reads counts and names only, never message text.</p>
+    </div>
+  </section>`;
+}
+
+function Changes({ p }) {
+  const t = (TARGET[p.kind] || TARGET.note)(p);
+  const install = useResource('/api/install');
+  const budgets = install.data && install.data.budget ? install.data.budget.harnesses.map((h) => h.alwaysLoaded) : [];
+  const loaded = budgets.length ? budgets.reduce((a, b) => (b.words > a.words ? b : a)) : null;
+  const words = wordCount(p.content);
+  const lines = String(p.content || '').split('\n').map((text) => ({ type: p.status === 'reverted' || p.status === 'rejected' ? 'ctx' : 'add', text }));
+  const verb = p.status === 'accepted' ? 'What was written' : p.status === 'proposed' ? 'What would change' : 'What was proposed';
+  return html`<section class="detail-section" aria-labelledby="ch-title">
+    <h3 id="ch-title" class="detail-head"><${Icon} name="edit" size=${16} />${verb}</h3>
+    <${DiffView} changes=${[{ path: t.path, op: p.kind === 'instruction-add' ? 'append' : 'create', lines }]} />
+    ${p.contentTruncated ? html`<p class="faint small">Showing the first ${fmtInt(String(p.content || '').length)} of ${fmtInt(p.contentLength)} characters. The full text is in the proposal file.</p>` : null}
+    <ul class="impact">
+      <li><${Icon} name="info" size=${14} /><span>${t.effect}</span></li>
+      ${t.alwaysLoaded ? html`<li><${Icon} name="usage" size=${14} /><span><span class="num">+${words}</span> words on every turn.${loaded ? html` Always-loaded text is <span class="num">${fmtInt(loaded.words)}</span> of <span class="num">${fmtInt(loaded.limit)}</span> words today.` : null}</span></li>` : null}
+      <li><${Icon} name="shield" size=${14} /><span>Only your personal pack changes. Shared packs and your repositories are never touched.</span></li>
+    </ul>
+  </section>`;
+}
+
+function History({ p }) {
+  const items = [
+    { at: p.created, label: 'Drafted by the coach', icon: 'spark' },
+    p.decided ? { at: p.decided, label: p.status === 'rejected' ? 'Rejected' : 'Accepted', icon: p.status === 'rejected' ? 'cross' : 'check' } : null,
+    p.reverted ? { at: p.reverted, label: 'Reverted', icon: 'undo' } : null,
+  ].filter(Boolean);
+  return html`<section class="detail-section" aria-labelledby="hi-title">
+    <h3 id="hi-title" class="detail-head"><${Icon} name="clock" size=${16} />History</h3>
+    <ol class="timeline">
+      ${items.map((it) => html`<li><span class="timeline-node"><${Icon} name=${it.icon} size=${12} /></span><span>${it.label}</span><time class="faint num" datetime=${it.at}>${fmtDayTime(it.at)}</time></li>`)}
+    </ol>
+    ${p.reason ? html`<p class="reason"><span class="faint">Reason:</span> ${p.reason}</p>` : null}
+  </section>`;
+}
+
+function decide(p, verb, after) {
+  const name = `proposal-${verb}`;
+  confirmAction({
+    action: name,
+    params: { id: p.id },
+    context: { content: p.content },
+    title: { accept: 'Accept this improvement', reject: 'Reject this improvement', revert: 'Revert this improvement' }[verb],
+    verb: { accept: 'Accept and write', reject: 'Reject', revert: 'Revert' }[verb],
+    tone: verb === 'accept' ? 'primary' : 'danger',
+    reason: verb === 'reject' ? { label: 'Why not? This helps the coach.', placeholder: 'For example: too broad, or already covered.' } : null,
+    invalidates: ['/api/proposals', '/api/overview'],
+    done: (data, meta = {}) => {
+      const applying = meta.then === 'install';
+      toast({
+        tone: 'ok', title: resultMessage(`proposal-${verb}`, data),
+        body: verb === 'reject' ? null : applying ? 'Opening the preview of the apply to your tools.' : 'Apply it to your tools when you are ready; you’ll see a preview.',
+        action: verb !== 'reject' && !applying ? { label: 'Apply now…', onClick: () => runAction('install') } : null,
+        timeout: 8000,
+      });
+      after && after({ applying });
+    },
+  });
+}
+
+function Detail({ id, onNext }) {
+  const res = useResource(id ? `/api/proposals/${encodeURIComponent(id)}` : null, { skip: !id });
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.target.closest('input, textarea, dialog[open]') || e.ctrlKey || e.metaKey || e.altKey || !res.data) return;
+      const p = res.data;
+      if (e.key === 'a' && p.status === 'proposed') { e.preventDefault(); decide(p, 'accept', onNext); }
+      if (e.key === 'x' && p.status === 'proposed') { e.preventDefault(); decide(p, 'reject', onNext); }
+      if (e.key === 'v' && p.status === 'accepted') { e.preventDefault(); decide(p, 'revert'); }
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [res.data]);
+
+  if (!id) return html`<div class="detail detail-empty"><${EmptyState} icon="improve" title="Pick a proposal" body="Its evidence, the exact change and your options appear here." /></div>`;
+  if (res.status === 'loading' || res.status === 'idle') return html`<div class="detail" aria-busy="true"><${Skeleton} lines=${2} /><${Skeleton} block /><${Skeleton} lines=${4} /></div>`;
+  if (res.status === 'error') return html`<div class="detail"><${ErrorState} error=${res.error} onRetry=${res.reload} what="this proposal" /></div>`;
+  const p = res.data;
+  return html`<article class="detail" aria-labelledby="detail-title">
+    <header class="detail-top">
+      <div class="detail-meta">
+        <${StatusBadge} status=${p.status} />
+        <span class="kind-tag">${KIND_LABEL[p.kind] || p.kind}</span>
+        <span class="faint small">Drafted ${relTime(p.created)}</span>
+      </div>
+      <h2 id="detail-title" class="detail-title">${proposalTitle(p)}</h2>
+      <div class="decision-bar">
+        ${p.status === 'proposed' ? html`
+          <${Button} variant="primary" icon="check" onClick=${() => decide(p, 'accept', onNext)}>Accept…</${Button}>
+          <${Button} variant="ghost" icon="cross" onClick=${() => decide(p, 'reject', onNext)}>Reject…</${Button}>
+          <span class="faint small">You will see a preview first. Keys: <kbd class="kbd">a</kbd> accept, <kbd class="kbd">x</kbd> reject.</span>` : null}
+        ${p.status === 'accepted' ? html`
+          <${Button} variant="secondary" icon="undo" onClick=${() => decide(p, 'revert')}>Revert…</${Button}>
+          <span class="faint small">Removes exactly what accepting wrote; refuses if you edited it since.</span>` : null}
+        ${p.status === 'rejected' || p.status === 'reverted' ? html`<span class="faint small">${p.status === 'rejected' ? 'Rejected: nothing was written.' : 'Reverted: the change was removed.'}</span>` : null}
+      </div>
+    </header>
+    <${Evidence} p=${p} />
+    <${Changes} p=${p} />
+    <${History} p=${p} />
+    <footer class="detail-foot"><${CommandHint} cmd=${`cairn propose show ${p.id}`} /></footer>
+  </article>`;
+}
+
+export function ImprovementsScreen({ route }) {
+  const res = useResource('/api/proposals');
+  // The tab lives in the address (#/improvements?show=decided), so a link or a reload keeps it.
+  const filter = FILTERS.some((f) => f.value === route.query.show) ? route.query.show : 'waiting';
+  const setFilter = (v) => {
+    const id = route.params.id;
+    const next = `#/improvements${id ? `/${encodeURIComponent(id)}` : ''}${v === 'waiting' ? '' : `?show=${v}`}`;
+    if (location.hash !== next) location.hash = next;
+  };
+  useEffect(() => { document.title = 'Improvements · Cairn Hub'; }, []);
+
+  const all = res.data ? res.data.proposals : [];
+  const list = useMemo(() => {
+    const f = filter === 'waiting' ? all.filter((p) => p.status === 'proposed') : filter === 'decided' ? all.filter((p) => p.status !== 'proposed') : all;
+    const sev = (p) => (p.evidence && p.evidence.severity === 'warn' ? 1 : 0);
+    return [...f].sort((a, b) => (b.status === 'proposed') - (a.status === 'proposed') || sev(b) - sev(a) || new Date(b.created) - new Date(a.created));
+  }, [all, filter]);
+  const waiting = all.filter((p) => p.status === 'proposed').length;
+  const selected = route.params.id || (list[0] && list[0].id) || null;
+  const query = filter === 'waiting' ? '' : `?show=${filter}`;
+  const itemHref = (id) => `${href('improvements', id)}${query}`;
+
+  // keep the selection visible when the filter hides it
+  useEffect(() => {
+    if (res.status === 'ready' && route.params.id && !list.some((p) => p.id === route.params.id) && all.some((p) => p.id === route.params.id)) setFilter('all');
+  }, [res.status, route.params.id]);
+
+  const go = (delta) => {
+    if (!list.length) return;
+    const i = Math.max(0, list.findIndex((p) => p.id === selected));
+    const next = list[Math.min(list.length - 1, Math.max(0, i + delta))];
+    if (next) location.hash = itemHref(next.id).slice(1);
+  };
+  // After a decision, the next waiting proposal opens and takes the focus (unless an apply preview opens next).
+  const nextWaiting = ({ applying } = {}) => {
+    const rest = list.filter((p) => p.status === 'proposed' && p.id !== selected);
+    if (rest[0]) location.hash = itemHref(rest[0].id).slice(1);
+    if (applying) return;
+    let tries = 0;
+    const focusNext = () => {
+      const el = document.querySelector(rest[0] ? '.inbox-item.is-selected' : '.inbox-filter [role="radio"][aria-checked="true"]');
+      if (el && (!rest[0] || el.getAttribute('href') === itemHref(rest[0].id))) { el.focus(); return; }
+      if ((tries += 1) < 20) setTimeout(focusNext, 50);
+    };
+    setTimeout(focusNext, 50);
+  };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.target.closest('input, textarea, dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'j') { e.preventDefault(); go(1); }
+      if (e.key === 'k') { e.preventDefault(); go(-1); }
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [list, selected]);
+
+  const runAudit = () => runAction('audit', { label: 'Audit', invalidates: ['/api/proposals', '/api/overview'] });
+  return html`<div class="page page-improvements">
+    <${PageHeader} title="Improvements"
+      lede=${html`The coach reads your <${Term} id="audit">audit</${Term}> and drafts small changes to your personal pack. Nothing changes until you accept, and every accepted change can be reverted.`}
+      actions=${all.length ? html`<${Button} icon="refresh" onClick=${runAudit}>Run audit</${Button}>` : null} />
+
+    ${res.status === 'error' ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} what="proposals" />` : null}
+    ${res.status === 'loading' ? html`<div class="inbox" aria-busy="true"><div class="inbox-list"><${Skeleton} lines=${6} /></div><div class="detail"><${Skeleton} block /></div></div>` : null}
+    ${res.status === 'ready' && all.length === 0 ? html`<${EmptyState} icon="improve" title="No improvements yet"
+      body="After an audit, the coach turns findings into small, reviewable changes. They will wait here for you. An audit reads your sessions locally and costs no credits."
+      action=${{ label: 'Run audit', icon: 'play', onClick: runAudit }} />` : null}
+
+    ${res.status === 'ready' && all.length > 0 ? html`<div class="inbox">
+      <nav class="inbox-list" aria-label="Proposals">
+        <div class="inbox-filter">
+          <${Segmented} size="sm" label="Show" value=${filter} onChange=${setFilter} options=${FILTERS.map((f) => ({ ...f, label: f.value === 'waiting' ? `Waiting · ${waiting}` : f.label }))} />
+        </div>
+        ${list.length === 0 ? html`<${EmptyState} compact icon="check" title="You are all caught up" body="Nothing waits for a decision. Decided proposals are under Decided." />` : html`<ul class="inbox-items">
+          ${list.map((p) => html`<li><a class=${`inbox-item status-${p.status} ${p.id === selected ? 'is-selected' : ''}`} href=${itemHref(p.id)} aria-current=${p.id === selected ? 'true' : undefined}>
+            <span class="inbox-item-top">
+              <span class="kind-tag">${KIND_LABEL[p.kind] || p.kind}</span>
+              ${p.status !== 'proposed' ? html`<span class="inbox-status">${STATUS_LABEL[p.status]}</span>` : html`<span class="inbox-dot" aria-hidden="true"></span><span class="sr-only">Waiting for you</span>`}
+            </span>
+            <span class="inbox-title">${proposalTitle(p)}</span>
+            <span class="inbox-meta faint">${CHECK_LABEL[p.evidence?.check] || 'Audit'} · ${relTime(p.created)}</span>
+          </a></li>`)}
+        </ul>`}
+        <p class="inbox-hint faint small"><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> to move</p>
+      </nav>
+      <${Detail} id=${selected} onNext=${nextWaiting} />
+    </div>` : null}
+  </div>`;
+}

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { sessionFiles } from '../usage/kiro.mjs';
-import { RAW_ARGS, TOOL_PATHS, USER_TEXT, markDuplicateTurns, parseJsonLines, summarizeArgs, userText } from './copilot.mjs';
+import { RAW_ARGS, TOOL_PATHS, USER_TEXT, countToolsWithoutResult, markDuplicateTurns, parseJsonLines, setOutcome, summarizeArgs, userText } from './copilot.mjs';
 
 // Kiro tool name -> the canonical name scenarios use (Copilot names). Names not in
 // this table are kept as-is and counted in the report under `unmappedTools`.
@@ -118,6 +118,7 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
     skills: [],
     unattributedTools: 0,
     repeatedToolCalls: 0,
+    toolsWithoutResult: 0,
     unmappedTools: {},
   };
   let current = null;
@@ -125,6 +126,7 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
   const byTurnId = new Map();
   const agentSeen = new WeakSet();
   const calls = new Set();
+  const toolOfCall = new Map();
   const turnFor = (payload) => (payload.turnId && byTurnId.get(payload.turnId)) || current;
   const noteAgent = (turn, payload) => {
     const mode = payload?._meta?.kiro?.agentMode;
@@ -177,7 +179,8 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
       if (resolved.agent) args.agent = resolved.agent;
       if (resolved.skill) args.skill = resolved.skill;
       // Subagent work runs in its own Kiro session; calls here are the main agent's.
-      const tool = { name: resolved.name, ts: event.timestamp ?? null, sub: false, args };
+      const tool = { name: resolved.name, ts: event.timestamp ?? null, sub: false, args, ok: null };
+      if (payload.toolCallId) toolOfCall.set(payload.toolCallId, tool);
       Object.defineProperty(tool, RAW_ARGS, { value: resolved.raw });
       Object.defineProperty(tool, TOOL_PATHS, { value: paths ?? [] });
       turn.tools.push(tool);
@@ -186,9 +189,14 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
         session.skills.push({ skill: args.skill, userIndex: turn.userIndex, ts: tool.ts });
         if (!turn.skills.includes(args.skill)) turn.skills.push(args.skill);
       }
+    } else if (payload.type === 'tool_result') {
+      // Kiro's result has a success flag and no error code; its content is never read.
+      const tool = payload.toolCallId ? toolOfCall.get(payload.toolCallId) : undefined;
+      if (tool) setOutcome(tool, payload.success);
     }
   }
   session.started ??= events[0]?.timestamp ?? null;
+  session.toolsWithoutResult = countToolsWithoutResult(session);
   return session;
 }
 
@@ -236,6 +244,7 @@ export function readKiroSessions({ root, since } = {}) {
     missingEvents: 0,
     malformedLines: 0,
     unattributedTools: 0,
+    toolsWithoutResult: 0,
     unreadable: [],
     duplicateTurns: 0,
     repeatedToolCalls: 0,
@@ -262,6 +271,7 @@ export function readKiroSessions({ root, since } = {}) {
       report.read += 1;
       report.malformedLines += session.malformed;
       report.unattributedTools += session.unattributedTools;
+      report.toolsWithoutResult += session.toolsWithoutResult;
       report.repeatedToolCalls += session.repeatedToolCalls;
       if (session.invalidSessionJson) report.invalidSessionJson += 1;
       for (const [name, count] of Object.entries(session.unmappedTools)) report.unmappedTools[name] = (report.unmappedTools[name] ?? 0) + count;

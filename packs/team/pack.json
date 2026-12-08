@@ -6,6 +6,7 @@
   "contributes": {
     "agents": "agents.json",
     "instructions": "instructions.md",
-    "skills": "skills/"
+    "skills": "skills/",
+    "builtins": "builtins.json"
   }
 }

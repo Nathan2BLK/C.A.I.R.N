@@ -1,0 +1,9 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "audit",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "no audit yet; run the audit action"
+  ],
+  "data": null
+}

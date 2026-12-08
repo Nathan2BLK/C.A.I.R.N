@@ -1,0 +1,77 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/doctor",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn doctor --json",
+      "writes": []
+    },
+    "result": {
+      "node": {
+        "version": "24.22.1",
+        "major": 24,
+        "minimum": "24.22.1",
+        "supported": true,
+        "status": "ok",
+        "message": null
+      },
+      "drift": {
+        "count": 0,
+        "files": [],
+        "checked": 24
+      },
+      "sqlite": {
+        "available": true,
+        "fts5": true
+      },
+      "git": {
+        "available": true,
+        "version": "git version 2.56.1.windows.1"
+      },
+      "vault": {
+        "path": "~/OneDrive/Brain",
+        "found": true,
+        "schemaVersion": 2,
+        "v2": true
+      },
+      "backup": {
+        "configured": false
+      },
+      "installedBlocks": {
+        "manifest": true,
+        "intact": true,
+        "files": []
+      },
+      "tools": [
+        {
+          "id": "copilot",
+          "name": "Copilot CLI",
+          "path": "~/.copilot",
+          "detected": true,
+          "configured": true,
+          "status": "installed"
+        },
+        {
+          "id": "vscode",
+          "name": "VS Code",
+          "path": "~/AppData/Roaming/Code",
+          "detected": true,
+          "configured": true,
+          "status": "installed"
+        },
+        {
+          "id": "kiro",
+          "name": "Kiro",
+          "path": "~/.kiro",
+          "detected": true,
+          "configured": false,
+          "status": "not installed"
+        }
+      ]
+    }
+  }
+}

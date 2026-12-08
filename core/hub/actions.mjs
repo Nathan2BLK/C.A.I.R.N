@@ -1,0 +1,236 @@
+import { personalRoot } from '../personal/pack.mjs';
+import { acceptProposal, rejectProposal, revertProposal } from '../proposals/apply.mjs';
+import { validateContent } from '../proposals/intake.mjs';
+import { readProposal } from '../proposals/store.mjs';
+import { runInstall } from '../install/install.mjs';
+import { listPackDefinitions, packToggle, setPackEnabled } from '../packs.mjs';
+import { HubError } from './util.mjs';
+import { vaultPlan, writeVaultConfig } from './vault.mjs';
+import { writeSettings } from './settings.mjs';
+import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const bad = (message) => { throw new HubError(400, 'invalid_arguments', message); };
+
+function validDate(value, name, required = false) {
+  if (value === undefined || value === null || value === '') {
+    if (required) bad(`${name} is required (YYYY-MM-DD)`);
+    return undefined;
+  }
+  if (typeof value !== 'string' || !DATE.test(value) || !Number.isFinite(new Date(`${value}T00:00:00Z`).getTime())) bad(`${name} must be a date YYYY-MM-DD`);
+  return value;
+}
+
+function requireString(body, name, pattern) {
+  const value = body[name];
+  if (typeof value !== 'string' || !value.trim() || (pattern && !pattern.test(value))) bad(`${name} is required`);
+  return value;
+}
+
+// Long actions: run as jobs in a worker thread; preview says what would run.
+const JOBS = {
+  audit: {
+    args: ['days'],
+    parse: (body) => {
+      const days = body.days ?? 30;
+      if (!Number.isInteger(days) || days < 1 || days > 365) bad('days must be an integer from 1 to 365');
+      return { days };
+    },
+    describe: ({ days }) => ({ command: `cairn audit --days ${days}`, writes: ['~/.cairn/usage/ledger.jsonl (new rows)', '~/.cairn/audit/latest.json'] }),
+  },
+  replay: {
+    args: ['since'],
+    parse: (body) => ({ since: validDate(body.since, 'since') ?? null }),
+    describe: ({ since }) => ({ command: `cairn eval replay${since ? ` --since ${since}` : ''}`, writes: ['~/.cairn/evals/results/replay-<date>.json'] }),
+  },
+  baseline: {
+    args: ['split'],
+    parse: (body) => ({ split: validDate(body.split, 'split', true) }),
+    describe: ({ split }) => ({ command: `cairn eval baseline --split ${split}`, writes: ['~/.cairn/usage/ledger.jsonl (new rows)', '~/.cairn/evals/results/baseline-<date>.json'] }),
+  },
+  collect: {
+    args: [],
+    parse: () => ({}),
+    describe: () => ({ command: 'cairn usage collect', writes: ['~/.cairn/usage/ledger.jsonl (new rows)', '~/.cairn/hub/sessions.json (agent names and counts per session)'] }),
+  },
+  // Rebuilds the brain search index in <vault>/_brain/cache; notes themselves are only read.
+  'brain-index': {
+    args: [],
+    needsVault: true,
+    parse: () => ({}),
+    describe: (args, { vault }) => {
+      const cache = `${String(vault).replaceAll('\\', '/')}/_brain/cache`;
+      return { command: 'cairn brain index', writes: [`${cache}/index.sqlite (or index.json without SQLite)`] };
+    },
+  },
+};
+
+const PROPOSAL_ID = /^\d{14}-[0-9a-f]{8}$/;
+
+function proposalPlan(home, action, id) {
+  const proposal = readProposal(home, id);
+  const expected = action === 'revert' ? 'accepted' : 'proposed';
+  if (proposal.status !== expected) throw new HubError(409, 'refused', `Refused: proposal ${id} is ${proposal.status}; only a ${expected} proposal can be ${action === 'accept' ? 'accepted' : `${action}ed`}`);
+  const base = { id, kind: proposal.kind, from: proposal.status, to: { accept: 'accepted', reject: 'rejected', revert: 'reverted' }[action] };
+  if (action === 'reject') return { ...base, files: [] };
+  if (action === 'revert') return { ...base, root: personalRoot(home), files: (proposal.written ?? []).map(({ file, operation }) => ({ file, operation: operation === 'create-file' ? 'remove-file' : 'remove-block' })) };
+  let blocked = null;
+  try {
+    validateContent({ home, kind: proposal.kind, content: proposal.content });
+  } catch (error) {
+    blocked = error.message;
+  }
+  const file = proposal.kind === 'instruction-add' ? 'instructions.md'
+    : proposal.kind === 'skill-add' ? `skills/${proposal.target?.skill}/SKILL.md` : `notes/${id}.md`;
+  return {
+    ...base,
+    root: personalRoot(home),
+    files: [{ file, operation: proposal.kind === 'instruction-add' ? 'append-block' : 'create-file' }],
+    blocked,
+    followUp: 'run the install action to render the personal pack',
+  };
+}
+
+function checkKeys(name, body, allowed) {
+  for (const key of Object.keys(body)) if (key !== 'preview' && !allowed.includes(key)) bad(`unknown argument for ${name}: ${key}`);
+  if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
+}
+
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'install', 'update-check', 'config-vault', 'usage-quota-access', 'usage-quota-refresh'];
+
+// What granting GitHub access means, shown in the preview before the user confirms.
+const GITHUB_ACCESS_PLAN = Object.freeze({
+  calls: `GET https://${GITHUB_API_HOST}${GITHUB_QUOTA_PATH}`,
+  undocumented: 'The endpoint copilot_internal/user is an internal GitHub API: it is not documented and may change or stop working.',
+  token: 'The token of the GitHub CLI you are signed in with is read with `gh auth token` at each call; it is never stored, never logged, and sent only to api.github.com over HTTPS.',
+  frequency: 'It runs when you press Refresh, or at most every 15 minutes while the hub runs and the Usage screen is read.',
+  proxy: 'HTTPS_PROXY and NO_PROXY are honoured.',
+  stores: 'Only the quota numbers and dates are kept, in ~/.cairn/usage/github-quota.json.',
+  fallback: 'On any failure the hub uses the quota you entered by hand and says why.',
+  revoke: 'Revoke turns it off and deletes the cached numbers; nothing else is called.',
+});
+
+function githubAccessAction(body, hub, preview) {
+  checkKeys('usage-quota-access', body, ['grant']);
+  if (typeof body.grant !== 'boolean') bad('grant must be true (allow) or false (revoke)');
+  const { home, data } = hub;
+  const writes = ['~/.cairn/hub/settings.json (usage.copilot.github)', ...(body.grant ? ['~/.cairn/usage/github-quota.json'] : ['removes ~/.cairn/usage/github-quota.json'])];
+  if (preview) {
+    return { status: 200, notes: [], data: { action: 'usage-quota-access', preview: true, command: body.grant ? GITHUB_ACCESS_PLAN.calls : null, writes, plan: { grant: body.grant, ...(body.grant ? GITHUB_ACCESS_PLAN : { revoke: GITHUB_ACCESS_PLAN.revoke }), writes } } };
+  }
+  return { grant: body.grant, apply: async () => {
+    const grantedAt = body.grant ? data.now().toISOString() : null;
+    const settings = writeSettings(home, { usage: { copilot: { github: { enabled: body.grant, grantedAt } } } }, { allowGithub: true });
+    if (!body.grant) {
+      await data.githubQuota.revoke();
+      return { status: 200, notes: ['GitHub access revoked; the Copilot quota now comes from the values you entered'], data: { action: 'usage-quota-access', preview: false, result: { github: settings.usage.copilot.github } } };
+    }
+    const fetched = await data.githubQuota.refresh();
+    const notes = fetched.lastAttempt.ok ? [] : [`the first fetch failed (${fetched.lastAttempt.error}); the quota you entered is used until a refresh works`];
+    return { status: 200, notes, data: { action: 'usage-quota-access', preview: false, result: { github: settings.usage.copilot.github, lastAttempt: fetched.lastAttempt, lastSuccessAt: fetched.lastSuccess?.at ?? null } } };
+  } };
+}
+
+/**
+ * POST /api/actions/<name>. `hub` carries home, data (HubData), jobs (JobManager), adapters and
+ * checkUpdate. Returns { status, notes, data }. Arguments are validated; none reaches a shell.
+ */
+export async function runAction(name, body, hub) {
+  const preview = body.preview === true;
+  const { home, data } = hub;
+  if (JOBS[name]) {
+    const job = JOBS[name];
+    checkKeys(name, body, job.args);
+    if (job.needsVault) data.requireVault();
+    const args = job.parse(body);
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, job: true, args, ...job.describe(args, { vault: data.vault }) } };
+    const started = hub.jobs.start(name, args);
+    return { status: 202, notes: [], data: { action: name, preview: false, jobId: started.id, kind: name, status: started.status, poll: `/api/jobs/${started.id}` } };
+  }
+  if (name === 'doctor') {
+    checkKeys(name, body, []);
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn doctor --json', writes: [] } };
+    data.doctor.invalidate();
+    const { value, error } = await data.doctor.get();
+    if (error) throw error;
+    return { status: 200, notes: [], data: { action: name, preview: false, result: value } };
+  }
+  if (name.startsWith('proposal-')) {
+    const action = name.slice('proposal-'.length);
+    if (!['accept', 'reject', 'revert'].includes(action)) throw new HubError(404, 'unknown_action', `Unknown action: ${name}`);
+    checkKeys(name, body, action === 'reject' ? ['id', 'reason'] : ['id']);
+    const id = requireString(body, 'id', PROPOSAL_ID);
+    if (body.reason !== undefined && (typeof body.reason !== 'string' || body.reason.length > 500)) bad('reason must be a string of at most 500 characters');
+    const plan = proposalPlan(home, action, id);
+    if (preview) return { status: 200, notes: plan.blocked ? [`accept would be refused: ${plan.blocked}`] : [], data: { action: name, preview: true, plan } };
+    const result = action === 'accept' ? acceptProposal({ home, id })
+      : action === 'reject' ? rejectProposal({ home, id, reason: body.reason ?? null }) : revertProposal({ home, id });
+    data.invalidate('installSnapshot', 'checks');
+    const { content, ...proposal } = result.proposal;
+    return { status: 200, notes: action === 'reject' ? [] : ['run the install action to update the rendered files'], data: { action: name, preview: false, result: proposal } };
+  }
+  if (name === 'pack-enable' || name === 'pack-disable') {
+    checkKeys(name, body, ['name']);
+    const pack = requireString(body, 'name');
+    if (!listPackDefinitions().some((entry) => entry.name === pack)) throw new HubError(404, 'not_found', `Unknown pack: ${pack}`);
+    const enabled = name === 'pack-enable';
+    const toggle = packToggle({ home, name: pack, enabled });
+    if (preview) {
+      const install = await runInstall({ home, adapters: hub.adapters, packs: toggle.install });
+      return { status: 200, notes: install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`),
+        data: { action: name, preview: true, plan: { pack, enabled, packs: toggle.config.packs, install: { changed: install.changed, skipped: install.skipped } } } };
+    }
+    setPackEnabled({ home, name: pack, enabled });
+    const install = await runInstall({ home, adapters: hub.adapters, apply: true });
+    data.invalidate('installSnapshot', 'doctor', 'checks');
+    return { status: 200, notes: install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`),
+      data: { action: name, preview: false, result: { pack, enabled, packs: toggle.config.packs, install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } } };
+  }
+  if (name === 'install') {
+    checkKeys(name, body, []);
+    const result = await runInstall({ home, adapters: hub.adapters, apply: !preview });
+    if (!preview) data.invalidate('installSnapshot', 'doctor', 'checks');
+    return { status: 200, notes: result.skipped.map((item) => `install ${preview ? 'would skip' : 'skipped'} ${item.path}: ${item.reason}`), data: { action: name, preview, result } };
+  }
+  if (name === 'update-check') {
+    checkKeys(name, body, []);
+    const notes = ['offline check: compared with the upstream as last fetched (the hub makes no network call); run `cairn update --check` in a terminal to fetch'];
+    if (preview) return { status: 200, notes, data: { action: name, preview: true, command: 'cairn update --check (without fetch)', writes: [] } };
+    try {
+      return { status: 200, notes, data: { action: name, preview: false, result: hub.checkUpdate({ fetch: false }) } };
+    } catch (error) {
+      throw new HubError(409, 'update_check_failed', error.message);
+    }
+  }
+  if (name === 'config-vault') {
+    checkKeys(name, body, ['path']);
+    // Validates the folder (exists, is a vault or empty) before anything else; refusals are 400 with a plain message.
+    const plan = vaultPlan(body.path, { home });
+    if (preview) {
+      return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: `cairn config set vault "${plan.path}"`, writes: [plan.configFile] } };
+    }
+    const written = writeVaultConfig(plan.path, { home });
+    // The running hub reads the new brain at once (no restart): drop what was computed for the old one.
+    data.setVault(plan.path);
+    hub.jobs.context.vault = plan.path;
+    return { status: 200, notes: plan.notes, data: { action: name, preview: false, result: { ...written, kind: plan.kind, live: true } } };
+  }
+  if (name === 'usage-quota-access') {
+    const plan = githubAccessAction(body, hub, preview);
+    return plan.apply ? plan.apply() : plan;
+  }
+  if (name === 'usage-quota-refresh') {
+    checkKeys(name, body, []);
+    if (!data.settings().settings.usage.copilot.github.enabled) {
+      throw new HubError(409, 'refused', 'Refused: GitHub access for the Copilot quota is off; grant it first (usage-quota-access) or enter the quota by hand');
+    }
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command: GITHUB_ACCESS_PLAN.calls, writes: ['~/.cairn/usage/github-quota.json'] } };
+    const fetched = await data.githubQuota.refresh();
+    return {
+      status: 200,
+      notes: fetched.lastAttempt.ok ? [] : [`GitHub quota not refreshed (${fetched.lastAttempt.error}); ${fetched.lastSuccess ? `the quota fetched ${fetched.lastSuccess.at} is kept` : 'the quota you entered is used'}`],
+      data: { action: name, preview: false, result: { lastAttempt: fetched.lastAttempt, lastSuccessAt: fetched.lastSuccess?.at ?? null } },
+    };
+  }
+  throw new HubError(404, 'unknown_action', `Unknown action: ${name}`);
+}

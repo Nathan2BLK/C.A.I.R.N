@@ -42,6 +42,17 @@ function checkOptions(options, allowed) {
 function printResult(action, result) {
   if (result?.displayId) process.stdout.write(`${action} ${result.rel ?? ''} [${result.displayId}]\n`.replace('  ', ' '));
   else process.stdout.write(`${action}${result?.rel ? ` ${result.rel}` : ''}\n`);
+  reportIndex(result?.index);
+}
+
+// The note is written either way; an index that could not follow is said out loud, never skipped silently.
+function reportIndex(index) {
+  if (index?.status === 'failed') {
+    process.stderr.write(`Warning: search index not updated (${index.reason}); the next search refreshes it.\n`);
+  }
+  for (const { path, reason } of index?.unreadable ?? []) {
+    process.stderr.write(`Warning: not indexed, file not readable: ${path} (${reason}).\n`);
+  }
 }
 
 export function runBrainWrite(subcommand, args = []) {
@@ -76,7 +87,7 @@ export function runBrainWrite(subcommand, args = []) {
     }
     if (subcommand === 'log') {
       if (!args.length) throw new Error('Usage: cairn brain log "<message>"');
-      logBrainMessage(vault, args.join(' '));
+      reportIndex(logBrainMessage(vault, args.join(' ')).index);
       process.stdout.write('Logged.\n');
       return 0;
     }

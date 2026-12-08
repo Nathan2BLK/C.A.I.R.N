@@ -1,0 +1,257 @@
+// View model for the Usage screen: GET /api/usage?days= (docs/hub/API.md), plus the ledger coverage
+// evidence of the latest audit (GET /api/audit, cost check, rule ledger-stale). Pure functions, no DOM:
+// test/hub-usage-quality.test.mjs pins them.
+//
+// Rules kept here so the screen cannot break them:
+// - units are never added or converted; every value carries its unit and exact/estimated;
+// - nano_aiu is shown as AIU (divided by 1e9, see lib/format.mjs); Kiro "credit" is exact too (read from Kiro's own usage records);
+// - every server note is either turned into an alert or listed as-is in `notes` (nothing dropped silently).
+// Unit and tool names live in format.mjs (shared with the audit findings); re-exported for this screen's callers.
+import { harnessLabel, unitMeta, plural } from './format.mjs';
+import { roleLabel } from './model-team.mjs';
+
+export { harnessLabel, unitMeta };
+
+export const RANGES = [7, 30, 90];
+export const LEDGER_STALE_MIN = 24 * 60; // API.md Freshness: the ledger is stale after one day
+
+const DAY = 86400000;
+
+const utcDay = (d) => new Date(d).toISOString().slice(0, 10);
+const isWeekend = (ymd) => { const g = new Date(`${ymd}T12:00:00Z`).getUTCDay(); return g === 0 || g === 6; };
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+// Unit order: exact units first (AIU), then by total rows, then by name. Stable across screens.
+function orderUnits(units, rowsByUnit = {}) {
+  return [...units].sort((a, b) => (unitMeta(b).exact - unitMeta(a).exact) || ((rowsByUnit[b] || 0) - (rowsByUnit[a] || 0)) || a.localeCompare(b));
+}
+
+/**
+ * Fill the window day by day (the API omits days without rows), oldest first. The window is the
+ * `days` UTC days ending today; any API day outside it is kept so nothing is dropped.
+ */
+export function dailySeries(byDay = [], days = 7, now = new Date()) {
+  const map = new Map(byDay.map((d) => [d.key, d]));
+  const keys = [];
+  for (let i = days - 1; i >= 0; i -= 1) keys.push(utcDay(now.getTime() - i * DAY));
+  for (const k of map.keys()) if (!keys.includes(k)) keys.push(k);
+  keys.sort();
+  return keys.map((day) => {
+    const d = map.get(day);
+    return { day, weekend: isWeekend(day), rows: d ? d.rows || 0 : 0, cost: d ? { ...(d.cost || {}) } : {}, recorded: !!d };
+  });
+}
+
+function sessionModel(s, unitOrder) {
+  const units = Object.keys(s.cost || {});
+  const unit = unitOrder.find((u) => units.includes(u)) || units[0] || null;
+  const value = unit ? num(s.cost[unit]) : null;
+  const total = units.reduce((sum, u) => sum + (num(s.cost[u]) || 0), 0);
+  const precision = s.precision || (units.every((u) => unitMeta(u).exact) ? 'exact' : 'estimated');
+  return {
+    id: s.session || s.id,
+    harness: s.harness,
+    harnessLabel: harnessLabel(s.harness),
+    start: s.start || s.started || null,
+    last: s.lastActivity || null,
+    agent: s.agent || null,
+    // One display name per agent everywhere (Team's): "docs-keeper" -> "Docs keeper".
+    agentLabel: s.agent ? roleLabel(s.agent) : null,
+    dispatches: num(s.dispatches),
+    turns: num(s.turns),
+    models: s.models || [],
+    rows: s.rows ?? null,
+    cost: s.cost || {},
+    unit,
+    value,
+    others: units.filter((u) => u !== unit).map((u) => ({ unit: u, value: s.cost[u] })),
+    precision,
+    exact: precision === 'exact',
+    // No model call recorded: every unit totals 0 (Copilot shutdown totals of 0 also land here when the ledger has rows).
+    zero: units.length === 0 || total === 0,
+    summarized: s.agent !== null && s.agent !== undefined || s.dispatches !== null && s.dispatches !== undefined,
+  };
+}
+
+/** Sort sessions. key: start | harness | agent | dispatches | turns | credits. Credits sort within a unit (exact first), never across units. */
+export function sortSessions(list, key = 'credits', dir = 'desc', unitOrder = ['nano_aiu', 'credit']) {
+  const mul = dir === 'asc' ? 1 : -1;
+  const rank = (s) => { const i = unitOrder.indexOf(s.unit); return i < 0 ? unitOrder.length : i; };
+  const nullLast = (a, b) => (a === null || a === undefined) - (b === null || b === undefined);
+  const cmp = {
+    start: (a, b) => String(a.start || '').localeCompare(String(b.start || '')) * mul,
+    harness: (a, b) => a.harnessLabel.localeCompare(b.harnessLabel) * mul,
+    agent: (a, b) => nullLast(a.agent, b.agent) || String(a.agent || '').localeCompare(String(b.agent || '')) * mul,
+    dispatches: (a, b) => nullLast(a.dispatches, b.dispatches) || ((a.dispatches ?? 0) - (b.dispatches ?? 0)) * mul,
+    turns: (a, b) => nullLast(a.turns, b.turns) || ((a.turns ?? 0) - (b.turns ?? 0)) * mul,
+    credits: (a, b) => rank(a) - rank(b) || ((a.value ?? -1) - (b.value ?? -1)) * mul,
+  }[key] || (() => 0);
+  return [...list].sort((a, b) => cmp(a, b) || String(b.start || '').localeCompare(String(a.start || '')) || String(a.id).localeCompare(String(b.id)));
+}
+
+// Breakdown rows keep their native units: [{key, label, rows, values:[{unit, value}]}].
+function breakdown(rows = [], labelOf = (k) => k) {
+  return rows.map((r) => ({
+    key: r.key,
+    label: labelOf(r.key),
+    rows: r.rows || 0,
+    values: Object.entries(r.cost || {}).map(([unit, value]) => ({ unit, value })),
+  }));
+}
+
+/** Per unit, the bars of a breakdown: [{unit, meta, items:[{key,label,value,share}]}], largest first. */
+export function byUnit(rows, unitOrder) {
+  return unitOrder.map((unit) => {
+    const items = rows.flatMap((r) => r.values.filter((v) => v.unit === unit).map((v) => ({ key: r.key, label: r.label, value: v.value || 0, rows: r.rows, sessions: r.sessions })));
+    const total = items.reduce((s, i) => s + i.value, 0);
+    return { unit, meta: unitMeta(unit), total, items: items.sort((a, b) => b.value - a.value).map((i) => ({ ...i, share: total > 0 ? i.value / total : 0 })) };
+  }).filter((g) => g.items.length > 0);
+}
+
+// Agent breakdown from the listed sessions (the API has no by-agent rows). Unknown agent = no session summary.
+function agentRows(sessions) {
+  const map = new Map();
+  for (const s of sessions) {
+    const key = s.agent || '(unknown)';
+    const e = map.get(key) || { key, label: s.agent ? roleLabel(s.agent) : 'Unknown (no summary)', rows: 0, sessions: 0, dispatches: 0, cost: {} };
+    e.sessions += 1; e.rows += s.rows || 0; e.dispatches += s.dispatches || 0;
+    for (const [u, v] of Object.entries(s.cost)) e.cost[u] = (e.cost[u] || 0) + (num(v) || 0);
+    map.set(key, e);
+  }
+  return [...map.values()].map((e) => ({ key: e.key, label: e.label, rows: e.rows, sessions: e.sessions, dispatches: e.dispatches, values: Object.entries(e.cost).map(([unit, value]) => ({ unit, value })) }));
+}
+
+// Known server notes (core/hub/usage.mjs) become alerts or facts; every other note is kept verbatim.
+const NOTE_RULES = [
+  { re: /^no usage ledger yet/i, kind: 'no-ledger' },
+  { re: /^(\d+) malformed or invalid ledger row/i, kind: 'invalid' },
+  { re: /need a session summary/i, kind: 'no-summary' },
+  { re: /^(\d+) session\(s\) have no transcript summary/i, kind: 'partial-summary' },
+  { re: /sessions lists the (\d+) most recent of (\d+)/i, kind: 'truncated' },
+  { re: /native units are kept separate/i, kind: 'units' },
+  { re: /^sample data/i, kind: 'sample' },
+];
+export function classifyNotes(notes = []) {
+  const known = {}; const other = [];
+  for (const n of notes) {
+    const rule = NOTE_RULES.find((r) => r.re.test(n));
+    if (rule) known[rule.kind] = { text: n, match: n.match(rule.re) };
+    else other.push(n);
+  }
+  return { known, other };
+}
+
+/** Ledger coverage from the audit's ledger-stale finding (sessions with a transcript but no ledger row). */
+export function coverageFromAudit(audit) {
+  if (!audit || !Array.isArray(audit.findings)) return null;
+  const f = audit.findings.find((x) => x.check === 'cost' && x.rule === 'ledger-stale');
+  const ran = (audit.checks || []).some((c) => c.check === 'cost' && c.status === 'ran');
+  if (!f) return ran ? { complete: true, at: audit.generated, days: audit.days, sessions: null, withLedger: null, withoutLedger: 0, zeroUsage: [] } : null;
+  const e = f.evidence || {};
+  const zeroUsage = Array.isArray(e.zeroUsage) ? e.zeroUsage : [];
+  const withoutLedger = num(e.withoutLedger);
+  const sessions = num(e.sessions);
+  // Older mock or audit without evidence: read "N session(s) ... no ledger row" from the message.
+  const fromMsg = !e.withoutLedger && f.message ? Number((f.message.match(/^(\d+)/) || [])[1]) : null;
+  return {
+    complete: false, at: audit.generated, days: e.days ?? audit.days,
+    sessions, withLedger: num(e.withLedger), withoutLedger: withoutLedger ?? (Number.isFinite(fromMsg) ? fromMsg : null),
+    zeroUsage, byHarness: e.byHarness || null,
+  };
+}
+
+/**
+ * usageModel(data, { requestedDays, now, audit, notes, mock }) -> everything the Usage screen draws.
+ * `audit` is the data of GET /api/audit (or null); `notes` the envelope notes of /api/usage.
+ */
+export function usageModel(d, { requestedDays = 7, now = new Date(), audit = null, notes = [], mock = false } = {}) {
+  const data = d || {};
+  const days = num(data.days) || requestedDays;
+  const ledgerIn = data.ledger || {};
+  const ledger = {
+    exists: ledgerIn.exists !== false,
+    path: ledgerIn.path || '~/.cairn/usage/ledger.jsonl',
+    rows: ledgerIn.rows ?? 0,
+    invalidRows: ledgerIn.invalidRows ?? 0,
+    updated: ledgerIn.updated || null,
+    summaryGenerated: data.summaryGenerated || null,
+  };
+  ledger.ageMin = ledger.updated ? (now.getTime() - new Date(ledger.updated).getTime()) / 60000 : null;
+  ledger.stale = ledger.ageMin !== null && ledger.ageMin > LEDGER_STALE_MIN;
+
+  const rowsByUnit = {};
+  for (const r of data.byTool || []) for (const u of Object.keys(r.cost || {})) rowsByUnit[u] = (rowsByUnit[u] || 0) + (r.rows || 0);
+  const unitNames = orderUnits(Object.keys(data.units || {}), rowsByUnit);
+  const rawSessions = data.sessions || [];
+  const sessions = rawSessions.map((s) => sessionModel(s, unitNames));
+  const sessionCount = num(data.sessionCount) ?? sessions.length;
+  const truncated = sessionCount > sessions.length;
+
+  const units = unitNames.map((u) => {
+    const meta = unitMeta(u, data.units[u].exact);
+    const exact = data.units[u].exact === true || (data.units[u].exact === undefined && meta.exact);
+    const withUnit = sessions.filter((s) => Object.prototype.hasOwnProperty.call(s.cost, u));
+    const total = num(data.units[u].total);
+    return {
+      ...meta, exact, total,
+      sessions: withUnit.length,
+      // Average over the listed sessions that used this unit; when the list is cut at 50, the basis says so.
+      perSession: withUnit.length && total !== null ? (truncated ? withUnit.reduce((s, x) => s + (num(x.cost[u]) || 0), 0) : total) / withUnit.length : null,
+      perSessionBasis: truncated ? 'recent' : 'all',
+    };
+  });
+
+  const known = sessions.filter((s) => s.dispatches !== null);
+  const dispatches = { total: known.reduce((s, x) => s + x.dispatches, 0), known: known.length, unknown: sessions.length - known.length };
+  const series = dailySeries(data.byDay || [], days, now);
+
+  const modelRows = breakdown(data.byModel || []);
+  const toolRows = (data.byTool || []).map((r) => ({
+    key: r.key, label: harnessLabel(r.key), rows: r.rows || 0,
+    sessions: sessions.filter((s) => s.harness === r.key).length,
+    values: orderUnits(Object.keys(r.cost || {})).map((unit) => ({ unit, value: r.cost[unit], meta: unitMeta(unit) })),
+  }));
+  const agents = agentRows(sessions);
+
+  const { known: k, other } = classifyNotes(notes);
+  const coverage = coverageFromAudit(audit);
+  const zeroSessions = sessions.filter((s) => s.zero).length;
+  const withSummary = sessions.filter((s) => s.summarized).length;
+
+  const alerts = [];
+  if (ledger.exists && ledger.stale) alerts.push({ id: 'stale', level: 'warn', title: 'Usage was last collected more than a day ago', body: 'Sessions since then are not counted yet. Collecting reads your session files on this laptop and costs no credits.', action: 'collect' });
+  if (coverage && !coverage.complete && coverage.withoutLedger) {
+    const zero = coverage.zeroUsage.length ? ` ${plural(coverage.zeroUsage.length, 'session')} made no model call and ${coverage.zeroUsage.length === 1 ? 'is' : 'are'} left out.` : '';
+    alerts.push({ id: 'coverage', level: 'warn', title: `${coverage.withoutLedger === 1 ? '1 session has' : `${coverage.withoutLedger} sessions have`} a transcript but no usage records`, body: `From the audit of the last ${coverage.days || 30} days. Collect usage to add them; if they stay missing, those sessions did not record usage.${zero}`, action: 'collect' });
+  }
+  if (k.invalid) alerts.push({ id: 'invalid', level: 'warn', title: `${plural(Number(k.invalid.match[1]), 'usage record')} could not be read`, body: 'They are skipped, not counted. The usage records file may have been edited by hand.', action: null });
+  if (k['no-summary']) alerts.push({ id: 'summary', level: 'info', title: 'Agent and hand-off counts are missing', body: 'They come from a short session summary that collecting writes (agent names and counts only, never message text).', action: 'collect' });
+  else if (k['partial-summary']) alerts.push({ id: 'summary', level: 'info', title: `${plural(Number(k['partial-summary'].match[1]), 'session')} ${Number(k['partial-summary'].match[1]) === 1 ? 'has' : 'have'} no agent or hand-off count`, body: 'Collect usage to refresh the session summary.', action: 'collect' });
+
+  const empty = !ledger.exists || k['no-ledger'] ? 'no-ledger' : sessions.length === 0 && units.length === 0 ? 'no-rows' : null;
+
+  return {
+    days, requestedDays, since: data.since || null,
+    // Sample data has one range only; the screen says so instead of pretending the range changed.
+    rangeMismatch: days !== requestedDays,
+    mock,
+    ledger,
+    units,
+    mainUnit: units[0] ? units[0].unit : null,
+    unitOrder: unitNames,
+    sessions,
+    sessionCount,
+    truncated,
+    dispatches,
+    series,
+    byModel: byUnit(modelRows, unitNames),
+    byTool: toolRows,
+    byAgent: byUnit(agents, unitNames),
+    agentCount: agents.length,
+    coverage: { coverage, withSummary, withoutSummary: sessions.length - withSummary, zeroSessions },
+    alerts,
+    notes: other.filter((n) => !/^sample data/i.test(n)),
+    unitsNote: k.units ? 'Native units are kept separate; no currency conversion is made.' : null,
+    empty,
+  };
+}

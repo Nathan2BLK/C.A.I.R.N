@@ -1,0 +1,518 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "install",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md.",
+    "vscode renders no files of its own for this selection (it reads what another harness installs)"
+  ],
+  "data": {
+    "packs": {
+      "enabled": [
+        "brain-skill",
+        "team"
+      ],
+      "personal": true,
+      "available": [
+        {
+          "name": "example-org",
+          "version": "0.1.0",
+          "layer": "organization",
+          "enabled": false,
+          "defaultEnabled": false,
+          "contributes": [
+            "agents",
+            "skills"
+          ],
+          "description": "organization layer: 14 agent(s), skills",
+          "descriptionSource": "derived"
+        },
+        {
+          "name": "brain-skill",
+          "version": "0.1.0",
+          "layer": "skill",
+          "enabled": true,
+          "defaultEnabled": true,
+          "contributes": [
+            "skills"
+          ],
+          "description": "skill layer: skills",
+          "descriptionSource": "derived"
+        },
+        {
+          "name": "team",
+          "version": "0.1.0",
+          "layer": "team",
+          "enabled": true,
+          "defaultEnabled": true,
+          "contributes": [
+            "agents",
+            "instructions",
+            "skills"
+          ],
+          "description": "team layer: 8 agent(s), instructions, skills",
+          "descriptionSource": "derived"
+        }
+      ]
+    },
+    "harnesses": [
+      {
+        "harness": "copilot",
+        "artifacts": {
+          "agents": [
+            {
+              "path": "~/.copilot/agents/coordinator.agent.md",
+              "operation": "file",
+              "name": "file:agents/coordinator.agent.md"
+            },
+            {
+              "path": "~/.copilot/agents/planner.agent.md",
+              "operation": "file",
+              "name": "file:agents/planner.agent.md"
+            },
+            {
+              "path": "~/.copilot/agents/developer.agent.md",
+              "operation": "file",
+              "name": "file:agents/developer.agent.md"
+            },
+            {
+              "path": "~/.copilot/agents/qa.agent.md",
+              "operation": "file",
+              "name": "file:agents/qa.agent.md"
+            },
+            {
+              "path": "~/.copilot/agents/committer.agent.md",
+              "operation": "file",
+              "name": "file:agents/committer.agent.md"
+            },
+            {
+              "path": "~/.copilot/agents/docs-keeper.agent.md",
+              "operation": "file",
+              "name": "file:agents/docs-keeper.agent.md"
+            },
+            {
+              "path": "~/.copilot/agents/brain-keeper.agent.md",
+              "operation": "file",
+              "name": "file:agents/brain-keeper.agent.md"
+            },
+            {
+              "path": "~/.copilot/agents/coach.agent.md",
+              "operation": "file",
+              "name": "file:agents/coach.agent.md"
+            }
+          ],
+          "skills": [
+            {
+              "path": "~/.copilot/skills/cairn/SKILL.md",
+              "operation": "file",
+              "name": "file:skills/cairn/SKILL.md"
+            },
+            {
+              "path": "~/.copilot/skills/session-start/SKILL.md",
+              "operation": "file",
+              "name": "file:skills/session-start/SKILL.md"
+            },
+            {
+              "path": "~/.copilot/skills/session-close/SKILL.md",
+              "operation": "file",
+              "name": "file:skills/session-close/SKILL.md"
+            },
+            {
+              "path": "~/.copilot/skills/feature/SKILL.md",
+              "operation": "file",
+              "name": "file:skills/feature/SKILL.md"
+            },
+            {
+              "path": "~/.copilot/skills/review/SKILL.md",
+              "operation": "file",
+              "name": "file:skills/review/SKILL.md"
+            }
+          ],
+          "instructions": [
+            {
+              "path": "~/.copilot/copilot-instructions.md",
+              "operation": "block",
+              "name": "cairn-instructions"
+            }
+          ],
+          "mcp": [
+            {
+              "path": "~/.copilot/mcp-config.json",
+              "operation": "mcp",
+              "name": "cairn"
+            }
+          ],
+          "hooks": []
+        },
+        "counts": {
+          "agents": 8,
+          "skills": 5,
+          "instructions": 1,
+          "mcp": 1,
+          "hooks": 0
+        }
+      },
+      {
+        "harness": "vscode",
+        "artifacts": {
+          "agents": [],
+          "skills": [],
+          "instructions": [],
+          "mcp": [],
+          "hooks": []
+        },
+        "counts": {
+          "agents": 0,
+          "skills": 0,
+          "instructions": 0,
+          "mcp": 0,
+          "hooks": 0
+        }
+      },
+      {
+        "harness": "kiro",
+        "artifacts": {
+          "agents": [
+            {
+              "path": "~/.kiro/agents/cairn-coordinator.json",
+              "operation": "file",
+              "name": "file:agents/cairn-coordinator.json"
+            }
+          ],
+          "skills": [
+            {
+              "path": "~/.kiro/skills/cairn/SKILL.md",
+              "operation": "file",
+              "name": "file:skills/cairn/SKILL.md"
+            },
+            {
+              "path": "~/.kiro/skills/session-start/SKILL.md",
+              "operation": "file",
+              "name": "file:skills/session-start/SKILL.md"
+            },
+            {
+              "path": "~/.kiro/skills/session-close/SKILL.md",
+              "operation": "file",
+              "name": "file:skills/session-close/SKILL.md"
+            },
+            {
+              "path": "~/.kiro/skills/feature/SKILL.md",
+              "operation": "file",
+              "name": "file:skills/feature/SKILL.md"
+            },
+            {
+              "path": "~/.kiro/skills/review/SKILL.md",
+              "operation": "file",
+              "name": "file:skills/review/SKILL.md"
+            }
+          ],
+          "instructions": [
+            {
+              "path": "~/.kiro/steering/cairn.md",
+              "operation": "file",
+              "name": "file:steering/cairn.md"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-coordinator.md",
+              "operation": "file",
+              "name": "file:steering/cairn-coordinator.md"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-planner.md",
+              "operation": "file",
+              "name": "file:steering/cairn-planner.md"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-developer.md",
+              "operation": "file",
+              "name": "file:steering/cairn-developer.md"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-qa.md",
+              "operation": "file",
+              "name": "file:steering/cairn-qa.md"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-committer.md",
+              "operation": "file",
+              "name": "file:steering/cairn-committer.md"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-docs-keeper.md",
+              "operation": "file",
+              "name": "file:steering/cairn-docs-keeper.md"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-brain-keeper.md",
+              "operation": "file",
+              "name": "file:steering/cairn-brain-keeper.md"
+            },
+            {
+              "path": "~/.kiro/steering/cairn-coach.md",
+              "operation": "file",
+              "name": "file:steering/cairn-coach.md"
+            }
+          ],
+          "mcp": [
+            {
+              "path": "~/.kiro/settings/mcp.json",
+              "operation": "mcp",
+              "name": "cairn"
+            }
+          ],
+          "hooks": [
+            {
+              "path": "~/.kiro/hooks/cairn-session-start.kiro.hook",
+              "operation": "file",
+              "name": "file:hooks/cairn-session-start.kiro.hook"
+            }
+          ]
+        },
+        "counts": {
+          "agents": 1,
+          "skills": 5,
+          "instructions": 9,
+          "mcp": 1,
+          "hooks": 1
+        }
+      }
+    ],
+    "budget": {
+      "packs": [
+        "brain-skill",
+        "team",
+        "personal"
+      ],
+      "budgets": {
+        "alwaysLoaded": 1850,
+        "instructions": 600,
+        "coordinator": 1000,
+        "agent": 700,
+        "skill": 1500,
+        "packAddition": 200
+      },
+      "findings": [],
+      "harnesses": [
+        {
+          "harness": "copilot",
+          "alwaysLoaded": {
+            "words": 838,
+            "limit": 1850,
+            "status": "ok"
+          },
+          "instructions": {
+            "words": 161,
+            "limit": 600,
+            "status": "ok",
+            "files": [
+              "copilot-instructions.md"
+            ]
+          },
+          "coordinator": {
+            "words": 677,
+            "limit": 1000,
+            "status": "ok",
+            "files": [
+              "agents/coordinator.agent.md"
+            ]
+          },
+          "packAdditions": [
+            {
+              "pack": "brain-skill",
+              "words": 0,
+              "limit": 200,
+              "status": "ok"
+            },
+            {
+              "pack": "personal",
+              "words": 48,
+              "limit": 200,
+              "status": "ok"
+            }
+          ],
+          "unbudgetedAlwaysLoaded": []
+        },
+        {
+          "harness": "kiro",
+          "alwaysLoaded": {
+            "words": 873,
+            "limit": 1850,
+            "status": "ok"
+          },
+          "instructions": {
+            "words": 168,
+            "limit": 600,
+            "status": "ok",
+            "files": [
+              "steering/cairn.md"
+            ]
+          },
+          "coordinator": {
+            "words": 705,
+            "limit": 1000,
+            "status": "ok",
+            "files": [
+              "agents/cairn-coordinator.json"
+            ]
+          },
+          "packAdditions": [
+            {
+              "pack": "brain-skill",
+              "words": 0,
+              "limit": 200,
+              "status": "ok"
+            },
+            {
+              "pack": "personal",
+              "words": 48,
+              "limit": 200,
+              "status": "ok"
+            }
+          ],
+          "unbudgetedAlwaysLoaded": []
+        }
+      ]
+    },
+    "drift": {
+      "checked": 24,
+      "drifted": []
+    },
+    "pending": {
+      "changed": [
+        {
+          "path": "~/.kiro/agents/cairn-coordinator.json",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/skills/cairn/SKILL.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/skills/session-start/SKILL.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/skills/session-close/SKILL.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/skills/feature/SKILL.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/skills/review/SKILL.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/steering/cairn.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/steering/cairn-coordinator.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/steering/cairn-planner.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/steering/cairn-developer.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/steering/cairn-qa.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/steering/cairn-committer.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/steering/cairn-docs-keeper.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/steering/cairn-brain-keeper.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/steering/cairn-coach.md",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/settings/mcp.json",
+          "action": "create"
+        },
+        {
+          "path": "~/.kiro/hooks/cairn-session-start.kiro.hook",
+          "action": "create"
+        }
+      ],
+      "skipped": []
+    },
+    "doctor": {
+      "node": {
+        "version": "24.22.1",
+        "major": 24,
+        "minimum": "24.22.1",
+        "supported": true,
+        "status": "ok",
+        "message": null
+      },
+      "drift": {
+        "count": 0,
+        "files": [],
+        "checked": 24
+      },
+      "sqlite": {
+        "available": true,
+        "fts5": true
+      },
+      "git": {
+        "available": true,
+        "version": "git version 2.56.1.windows.1"
+      },
+      "vault": {
+        "path": "~/OneDrive/Brain",
+        "found": true,
+        "schemaVersion": 2,
+        "v2": true
+      },
+      "backup": {
+        "configured": false
+      },
+      "installedBlocks": {
+        "manifest": true,
+        "intact": true,
+        "files": []
+      },
+      "tools": [
+        {
+          "id": "copilot",
+          "name": "Copilot CLI",
+          "path": "~/.copilot",
+          "detected": true,
+          "configured": true,
+          "status": "installed"
+        },
+        {
+          "id": "vscode",
+          "name": "VS Code",
+          "path": "~/AppData/Roaming/Code",
+          "detected": true,
+          "configured": true,
+          "status": "installed"
+        },
+        {
+          "id": "kiro",
+          "name": "Kiro",
+          "path": "~/.kiro",
+          "detected": true,
+          "configured": false,
+          "status": "not installed"
+        }
+      ]
+    },
+    "doctorStatus": "warn"
+  }
+}

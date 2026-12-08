@@ -1,0 +1,45 @@
+<!doctype html>
+<!--
+  THESIS: The hub is a night departures hall for one person's AI work: the week is a route, routines are departures,
+  and a calm board says "on time" until something needs you. It refuses the generic grid of same-size metric cards.
+  OWN-WORLD: Dark Sky navy enamel (#000835) with porcelain text, Light Sky secondary, one Vivid Sky accent for the
+  live line, an orange gate-change marker only for "needs you"; arcs, split-flap tiles, mono figures, hairline routes.
+  STORY: A pilot user sees in one glance whether everything is on time, what this week cost (exact or estimated),
+  whether the two goals hold, and what needs them; they act from there with a preview before every change.
+  FIRST VIEWPORT: greeting and one status sentence left; the week drawn as a great-circle route right (stations =
+  days sized by credits, an aircraft at "now"); a five-cell instrument strip below; then Needs you and Departures.
+  FORM: brief-pinned Example Org travel world (R21) fused with the transit-diagram challenger's line discipline; seed 782760bd.
+-->
+<html lang="en" data-theme="dark" data-density="comfortable" data-accent="sky">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#000528" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#edf2fd" media="(prefers-color-scheme: light)">
+  <meta name="referrer" content="no-referrer">
+  <title>Cairn Hub</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/base.css">
+  <link rel="stylesheet" href="styles/components.css">
+  <link rel="stylesheet" href="styles/screens/brain.css">
+  <link rel="stylesheet" href="styles/screens/team.css">
+  <link rel="stylesheet" href="styles/screens/usage.css">
+  <link rel="stylesheet" href="styles/screens/usage-quota.css">
+  <link rel="stylesheet" href="styles/screens/quality.css">
+  <link rel="stylesheet" href="styles/screens/setup.css">
+  <link rel="modulepreload" href="vendor/preact-htm.mjs">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <div id="app">
+    <div class="boot" role="status">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="20.6" rx="8.2" ry="3.4" fill="currentColor"/><ellipse cx="15.2" cy="14.4" rx="5.9" ry="2.8" fill="currentColor" opacity="0.82"/><ellipse cx="16.4" cy="9.2" rx="3.7" ry="2.2" fill="currentColor" opacity="0.64"/></svg>
+      <span>Opening Cairn Hub…</span>
+    </div>
+  </div>
+  <noscript>Cairn Hub needs JavaScript. Everything it shows is also available in the terminal: run <code>cairn doctor</code>.</noscript>
+</body>
+</html>

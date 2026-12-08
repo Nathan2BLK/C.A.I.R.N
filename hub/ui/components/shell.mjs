@@ -1,0 +1,83 @@
+// App shell: rail navigation, top bar (palette trigger, status chips, clock), shortcuts sheet.
+import { html } from '../vendor/preact-htm.mjs';
+import { Icon, CairnMark } from './icons.mjs';
+import { Kbd } from './controls.mjs';
+import { Dialog } from './overlay.mjs';
+import { ROUTES, href } from '../lib/router.mjs';
+import { useNow } from '../lib/hooks.mjs';
+import { clock, weekdayDate } from '../lib/format.mjs';
+
+/** <Rail current="home" badges={{improvements: 3}} /> short labels stay visible at every width (12 px). */
+export function Rail({ current, badges = {} }) {
+  const groups = [null, 'observe', 'system'];
+  return html`<nav class="rail" aria-label="Main">
+    <a class="rail-mark" href="#/" aria-label="Cairn Hub, home"><${CairnMark} size=${30} /></a>
+    ${groups.map((g) => html`<ul class=${`rail-group ${g === 'system' ? 'is-bottom' : ''}`} aria-label=${g ? g[0].toUpperCase() + g.slice(1) : 'Work'}>
+      ${ROUTES.filter((r) => r.group === g).map((r) => {
+        const on = current === r.name;
+        const n = badges[r.name];
+        // The accessible name carries the full label and the waiting count ("Improvements, 3 waiting").
+        return html`<li><a class=${`rail-item ${on ? 'is-current' : ''}`} href=${href(r.name)} aria-current=${on ? 'page' : undefined}
+          aria-label=${`${r.label}${n ? `, ${n} waiting` : ''}`} title=${`${r.label}  (g then ${r.key})`}>
+          <span class="rail-icon" aria-hidden="true"><${Icon} name=${r.icon} size=${20} />${n ? html`<span class="rail-badge num">${n}</span>` : null}</span>
+          <span class="rail-label" aria-hidden="true">${r.short || r.label}</span>
+        </a></li>`;
+      })}
+    </ul>`)}
+  </nav>`;
+}
+
+/** <StatusChip tone="ok|warn|error|neutral|info|attention" icon label value href|onClick title className /> */
+export function StatusChip({ tone = 'neutral', icon, label, value, href: to, onClick, title, className = '' }) {
+  const Tag = to ? 'a' : 'button';
+  return html`<${Tag} class=${`chip tone-${tone} ${className}`} href=${to} type=${to ? undefined : 'button'} onClick=${onClick} title=${title}>
+    <span class="chip-glyph" aria-hidden="true">${icon ? html`<${Icon} name=${icon} size=${13} />` : html`<span class="chip-dot"></span>`}</span>
+    <span class="chip-label">${label}</span>${value ? html`<span class="chip-value">${value}</span>` : null}
+  </${Tag}>`;
+}
+
+/** <Clock zones={[{label:'BLR', tz:'Asia/Kolkata'}]} /> local time first; extra zones optional (P2). */
+export function Clock({ zones = [] }) {
+  const now = useNow(15000);
+  return html`<div class="clock" aria-label=${`Local time ${clock(now)}`}>
+    <span class="clock-time num">${clock(now)}</span>
+    <span class="clock-date">${weekdayDate(now)}</span>
+    ${zones.map((z) => html`<span class="clock-zone"><span class="faint">${z.label}</span> <span class="num">${clock(now, z.tz)}</span></span>`)}
+  </div>`;
+}
+
+/** <TopBar chips={vnode[]} onPalette onHelp onTheme theme dataMode /> */
+export function TopBar({ chips, onPalette, onHelp, onTheme, theme, dataMode }) {
+  return html`<header class="topbar">
+    <button type="button" class="palette-trigger" onClick=${onPalette} aria-label="Open command palette">
+      <${Icon} name="search" size=${16} /><span class="palette-trigger-text">Search or jump to…</span><span class="palette-trigger-keys"><${Kbd}>Ctrl</${Kbd}><${Kbd}>K</${Kbd}></span>
+    </button>
+    <div class="topbar-chips" role="group" aria-label="System status">${chips}</div>
+    <div class="topbar-end">
+      ${dataMode && dataMode.mode === 'mock' ? html`<span class="sample-flag" title=${dataMode.reason === 'unreachable' ? 'The hub server did not answer, so the hub shows sample data.' : 'Sample data mode (?mock in the address).'}>
+        <${Icon} name="info" size=${13} />Sample data</span>` : null}
+      <${Clock} />
+      <button type="button" class="icon-btn" onClick=${onTheme} aria-label=${theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} title="Theme"><${Icon} name=${theme === 'light' ? 'moon' : 'sun'} size=${18} /></button>
+      <a class="icon-btn" href="/docs/" target="_blank" rel="noopener" aria-label="Documentation (opens in a new tab)" title="Documentation"><${Icon} name="book" size=${18} /></a>
+      <button type="button" class="icon-btn" onClick=${onHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><${Icon} name="keyboard" size=${18} /></button>
+    </div>
+  </header>`;
+}
+
+const SHORTCUTS = [
+  ['Anywhere', [['Ctrl K', 'Open the command palette'], ['?', 'Show this list'], ['g h', 'Go to Home'], ['g i', 'Go to Improvements'], ['g b', 'Go to Brain'], ['g t', 'Go to Team'], ['g u', 'Go to Usage'], ['g q', 'Go to Quality'], ['g s', 'Go to Setup'], ['g ,', 'Go to Settings'], ['Esc', 'Close a panel or dialog']]],
+  ['Home', [['e', 'Customize the layout'], ['r', 'Refresh all cards']]],
+  ['Improvements', [['j k', 'Next or previous proposal'], ['a', 'Accept (shows a preview first)'], ['x', 'Reject (shows a preview first)'], ['v', 'Revert an accepted proposal']]],
+  ['Brain', [['/', 'Search the brain'], ['↓ ↑', 'Move through the results'], ['Enter', 'Open the first result'], ['Esc', 'Back to the search, then clear it']]],
+  ['Command palette', [['↓ ↑', 'Move through the list'], ['Enter', 'Run or open'], ['Esc', 'Close']]],
+];
+
+export function ShortcutsSheet({ open, onClose }) {
+  return html`<${Dialog} open=${open} onClose=${onClose} title="Keyboard shortcuts" description="Everything also works with the mouse.">
+    <div class="shortcuts">
+      ${SHORTCUTS.map(([group, rows]) => html`<section><h3>${group}</h3><dl>
+        ${rows.map(([k, what]) => html`<div class="shortcut-row"><dt>${k.split(' ').map((x) => html`<${Kbd}>${x}</${Kbd}>`)}</dt><dd>${what}</dd></div>`)}
+      </dl></section>`)}
+    </div>
+  </${Dialog}>`;
+}

@@ -1,0 +1,411 @@
+// Setup view models: GET /api/install (+ the overview version) and the replies of the doctor, install,
+// pack-enable, pack-disable and update-check actions -> what the Setup screen draws (docs/hub/API.md).
+// Pure functions, no DOM: the Setup screen and test/hub-setup-model.test.mjs both import this file.
+import { fmtInt, plural } from './format.mjs';
+
+export const ALWAYS_LOADED_LIMIT = 1850;
+
+/** "~\.copilot\agents\x.md" -> "~/.copilot/agents/x.md" */
+export const normPath = (p) => String(p ?? '').replace(/\\/g, '/');
+
+/** Which tool reads a path: copilot (also VS Code), kiro, vscode, cairn (internal copies) or other. */
+export function toolOfPath(path) {
+  const p = normPath(path).toLowerCase();
+  if (/(^|\/)\.cairn(\/|$)/.test(p)) return 'cairn';
+  if (/(^|\/)\.copilot(\/|$)/.test(p)) return 'copilot';
+  if (/(^|\/)\.kiro(\/|$)/.test(p)) return 'kiro';
+  if (/(^|\/)code\/user(\/|$)/.test(p) || /(^|\/)\.vscode(\/|$)/.test(p)) return 'vscode';
+  return 'other';
+}
+
+// What each tool reads and how a person starts with it (docs/howto/*.md, docs/PROVIDER-NOTES.md).
+export const TOOLS = [
+  {
+    id: 'copilot', name: 'GitHub Copilot app', also: 'Desktop app and Copilot CLI', home: '~/.copilot', files: 'copilot', agent: 'coordinator',
+    start: [
+      'Start a new session. A session that is already open does not load new tools.',
+      'Open Customization: the MCP server cairn shows a green check and the skill cairn is listed.',
+      'In the agent picker, choose coordinator. The other roles are its helpers, so they are not listed.',
+      'Ask “search my brain for <a topic you know>”. You should see brain_search results from your notes.',
+    ],
+    tip: 'If the agent-dev-team plugin is on, it ships agents with the same names. Turn it off to avoid duplicates.',
+  },
+  {
+    id: 'vscode', name: 'VS Code', also: 'Chat, agent mode and the Agents window', home: '~/.copilot (shared)', files: 'copilot', agent: 'coordinator', shares: 'copilot',
+    start: [
+      'Restart VS Code, then open Customizations from the chat.',
+      'Under MCP Servers, switch cairn on once if it shows “Disabled (Globally)”.',
+      'Start a new chat and choose the agent coordinator.',
+      'Ask “search my brain for <a topic you know>”. The model should call brain_search.',
+    ],
+    tip: 'VS Code reads the same ~/.copilot files as the Copilot app, so Cairn writes nothing of its own for it.',
+  },
+  {
+    id: 'kiro', name: 'Kiro', also: 'Steering, agent and hooks', home: '~/.kiro', files: 'kiro', agent: 'cairn-coordinator',
+    start: [
+      'Restart Kiro and open a new chat session.',
+      'In the agent selector (bottom right, next to Autopilot), pick cairn-coordinator under GLOBAL.',
+      'Ask “search my brain for <a topic you know>”. You should see the skill cairn and a @cairn/brain_search call.',
+    ],
+    tip: 'Kiro does not report token usage, so Usage shows zero credits for it.',
+  },
+];
+
+const KIND_LABEL = {
+  agents: ['agent', 'agents'], skills: ['skill', 'skills'], instructions: ['instruction file', 'instruction files'],
+  steering: ['steering file', 'steering files'], mcp: ['MCP server', 'MCP servers'], hooks: ['hook', 'hooks'],
+};
+const kindLabel = (kind, n) => { const [one, many] = KIND_LABEL[kind] || [kind, kind]; return n === 1 ? one : many; };
+
+const STATE = {
+  ready: { tone: 'ok', word: 'Ready' },
+  changed: { tone: 'warn', word: 'Files changed' },
+  outdated: { tone: 'warn', word: 'Update ready' },
+  'not-installed': { tone: 'warn', word: 'Not set up' },
+  absent: { tone: 'neutral', word: 'Not on this laptop' },
+  unknown: { tone: 'neutral', word: 'Not checked' },
+};
+
+function toolModel(def, { doctor, harnesses, pending, drifted }) {
+  const doc = ((doctor && doctor.tools) || []).find((t) => t.id === def.id) || null;
+  const harness = harnesses.find((h) => h.harness === def.files) || null;
+  const counts = (harness && harness.counts) || {};
+  const items = ['agents', 'skills', 'instructions', 'mcp', 'hooks']
+    .map((kind) => ({ kind, count: counts[kind] || 0 }))
+    .filter((x) => x.count > 0)
+    .map((x) => {
+      const kind = def.id === 'kiro' && x.kind === 'instructions' ? 'steering' : x.kind;
+      return { ...x, label: kindLabel(kind, x.count), text: `${fmtInt(x.count)} ${kindLabel(kind, x.count)}` };
+    });
+  const artifacts = (harness && harness.artifacts) || {};
+  const files = Object.entries(artifacts).flatMap(([kind, list]) => (list || []).map((a) => ({ kind, path: normPath(a.path), name: a.name })));
+  const toolPending = pending.filter((c) => toolOfPath(c.path) === def.files);
+  const toolDrift = drifted.filter((f) => toolOfPath(f.path) === def.files);
+  const detected = doc ? !!doc.detected : null;
+  const configured = doc ? !!doc.configured : null;
+  let state = 'unknown';
+  if (configured) state = toolDrift.length ? 'changed' : toolPending.length ? 'outdated' : 'ready';
+  else if (detected) state = 'not-installed';
+  else if (detected === false) state = 'absent';
+  return {
+    ...def, detected, configured, path: doc ? normPath(doc.path) : null, state, ...STATE[state],
+    items, files, renderError: harness && harness.error ? harness.error : null,
+    pending: toolPending.map((c) => normPath(c.path)), drifted: toolDrift,
+  };
+}
+
+// Plain words for each shipped pack; the API description is the fallback for packs the hub does not know.
+export const PACK_INFO = {
+  team: {
+    title: 'Cairn team', base: true,
+    blurb: 'The agent team: a coordinator that plans the work and hands it to a planner, developer, qa, committer, docs-keeper, brain-keeper and coach.',
+    offWarning: 'Turning this off removes the coordinator and its helpers from your tools. Cairn would have no agents left.',
+  },
+  'brain-skill': {
+    title: 'Brain skill',
+    blurb: 'Teaches the agents to search and read your brain (the Obsidian vault) through compact tools, so they reuse what the team already knows.',
+    offWarning: 'Agents would stop using the brain tools, even when a vault is connected.',
+  },
+  example-org: {
+    title: 'Example Org team',
+    blurb: 'Optional Example Org agents and skills, such as Jira, Confluence and Azure helpers. Agents that call Jira or Confluence need those MCP servers in your tool.',
+  },
+  personal: {
+    title: 'Your improvements',
+    blurb: 'Rules and skills you accepted from the coach, kept in ~/.cairn/packs/personal. Installed whenever it has content; revert single changes in Improvements.',
+  },
+};
+const LAYER = { team: 'Team', skill: 'Skill', core: 'Core', organization: 'Organization', personal: 'Personal' };
+
+function packAdds(p) {
+  const agents = /(\d+)\s+agent/.exec(p.description || '');
+  return (p.contributes || []).map((kind) => (kind === 'agents' && agents ? plural(Number(agents[1]), 'agent') : kind === 'mcp' ? 'MCP server' : kind));
+}
+
+/** Always-loaded words a pack adds (largest over the tools), or null when not measured. */
+function packWords(name, budget) {
+  const values = ((budget && budget.harnesses) || []).flatMap((h) => (h.packAdditions || []).filter((a) => a.pack === name).map((a) => a.words));
+  return values.length ? Math.max(...values) : null;
+}
+
+function packsModel(packs = {}, budget) {
+  const list = (packs.available || []).map((p) => {
+    const info = PACK_INFO[p.name] || {};
+    return {
+      name: p.name, title: info.title || p.name, layer: LAYER[p.layer] || p.layer || '', version: p.version || null,
+      enabled: !!p.enabled, defaultEnabled: p.defaultEnabled !== false, toggleable: true, base: !!info.base,
+      blurb: info.blurb || p.description || '', adds: packAdds(p), words: info.base ? null : packWords(p.name, budget),
+      offWarning: info.offWarning || null, kind: 'shipped',
+    };
+  });
+  const order = ['team', 'brain-skill'];
+  list.sort((a, b) => ((order.indexOf(a.name) + 1 || 9) - (order.indexOf(b.name) + 1 || 9)) || a.name.localeCompare(b.name));
+  list.push({
+    name: 'personal', title: PACK_INFO.personal.title, layer: LAYER.personal, version: null, enabled: !!packs.personal, toggleable: false,
+    base: false, blurb: PACK_INFO.personal.blurb, adds: packs.personal ? ['your accepted rules and skills'] : [], words: packWords('personal', budget),
+    offWarning: null, kind: 'personal',
+  });
+  return list;
+}
+
+/** Doctor report -> checks with a status, a one-line detail and the one-line fix. */
+export function healthChecks(doctor, { pending = [], tools = [] } = {}) {
+  if (!doctor) return [];
+  const checks = [];
+  const node = doctor.node || {};
+  checks.push(node.supported === false
+    ? { id: 'node', title: 'Node.js', status: 'error', detail: `Version ${node.version || 'unknown'} is not supported.`, fix: node.message || `Install Node.js ${node.minimum || 'LTS'} or later, then check again.` }
+    : { id: 'node', title: 'Node.js', status: 'ok', detail: `Version ${node.version || 'unknown'}${node.minimum ? ` (needs ${node.minimum} or later)` : ''}.` });
+
+  const waiting = tools.filter((t) => t.state === 'not-installed');
+  const ready = tools.filter((t) => t.configured);
+  checks.push(waiting.length
+    ? { id: 'tools', title: 'Your AI tools', status: 'warn', detail: `${waiting.map((t) => t.name).join(' and ')} ${waiting.length === 1 ? 'is' : 'are'} on this laptop without Cairn.`, fix: 'Apply Cairn to your tools. You see every file first.', action: 'install' }
+    : ready.length
+      ? { id: 'tools', title: 'Your AI tools', status: 'ok', detail: `${ready.map((t) => t.name).join(', ')} set up.` }
+      : { id: 'tools', title: 'Your AI tools', status: 'info', word: 'To do', detail: 'No AI tool found on this laptop yet.', fix: 'Install the GitHub Copilot app, VS Code or Kiro, then check again.' });
+
+  const drift = doctor.drift || { count: 0, files: [], checked: 0 };
+  const blocks = doctor.installedBlocks || {};
+  if (!drift.checked && blocks.manifest === false) {
+    checks.push({ id: 'files', title: 'Installed files', status: 'info', word: 'To do', detail: 'Nothing installed yet.', fix: 'Preview the install, then apply it.', action: 'install' });
+  } else if (drift.count > 0) {
+    checks.push({ id: 'files', title: 'Installed files', status: 'warn', detail: `${plural(drift.count, 'file')} changed or missing since the last install.`, fix: 'Repair: reinstall them. Your edited copies are backed up first.', action: 'install', actionLabel: 'Repair…' });
+  } else {
+    checks.push({ id: 'files', title: 'Installed files', status: 'ok', detail: `All ${fmtInt(drift.checked)} files match what Cairn wrote.` });
+  }
+  if (blocks.manifest && blocks.intact === false) {
+    checks.push({ id: 'blocks', title: 'Shared files', status: 'warn', detail: 'A Cairn block inside a shared file (for example copilot-instructions.md) was edited.', fix: 'Repair: reinstall writes the block again and keeps your other lines.', action: 'install', actionLabel: 'Repair…' });
+  }
+  if (pending.length && drift.count === 0 && !waiting.length && (drift.checked || blocks.manifest)) {
+    checks.push({ id: 'pending', title: 'Install up to date', status: 'warn', detail: `${plural(pending.length, 'file')} would change on the next install (new version or pack change).`, fix: 'Apply to your tools to bring them up to date.', action: 'install' });
+  }
+
+  const vault = doctor.vault || {};
+  if (!vault.found) {
+    checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: 'No brain (Obsidian vault) found. The agents work, but cannot search your notes.', fix: 'Paste the folder path under “Connect your brain” on this screen. No restart needed.', command: 'cairn config set vault C:\\path\\brain', action: 'vault' });
+  } else if (vault.schemaVersion !== 2) {
+    checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: `${normPath(vault.path)} uses schema ${vault.schemaVersion ?? 'unknown'}; Cairn expects 2.`, fix: 'Preview the migration, then apply it on a clean git tree.', command: 'cairn brain migrate --to 2' });
+  } else {
+    checks.push({ id: 'vault', title: 'Brain folder', status: 'ok', detail: `${normPath(vault.path)} (schema 2).` });
+  }
+  const sqlite = doctor.sqlite || {};
+  checks.push(sqlite.fts5
+    ? { id: 'search', title: 'Brain search index', status: 'ok', detail: 'SQLite full-text search is available.' }
+    : { id: 'search', title: 'Brain search index', status: 'warn', detail: 'This Node.js has no SQLite full-text search, so brain search is slower.', fix: 'Update Node.js to the version cairn doctor asks for.' });
+  const git = doctor.git || {};
+  checks.push(git.available
+    ? { id: 'git', title: 'Git', status: 'ok', detail: `${String(git.version || 'Installed').replace(/^git version\s*/i, 'Version ')}.` }
+    : { id: 'git', title: 'Git', status: 'warn', detail: 'Git is not installed.', fix: 'Install Git for Windows. Updates and brain backup need it.' });
+  const backup = doctor.backup || {};
+  checks.push(backup.configured
+    ? { id: 'backup', title: 'Brain backup', status: 'ok', detail: 'A backup remote is set.' }
+    : { id: 'backup', title: 'Brain backup', status: 'info', detail: 'No backup remote for the brain. Optional.', fix: 'Set a private git remote to back up your notes.', command: 'cairn backup init --remote <url>' });
+  return checks;
+}
+
+const RANK = { error: 0, warn: 1, info: 2, ok: 3 };
+export const worst = (checks) => checks.reduce((w, c) => (RANK[c.status] < RANK[w] ? c.status : w), 'ok');
+
+function budgetModel(budget) {
+  if (!budget || !Array.isArray(budget.harnesses)) return { available: false, rows: [], limit: ALWAYS_LOADED_LIMIT };
+  const limit = (budget.budgets && budget.budgets.alwaysLoaded) || ALWAYS_LOADED_LIMIT;
+  const rows = budget.harnesses.filter((h) => h.alwaysLoaded).map((h) => {
+    const a = h.alwaysLoaded;
+    const lim = a.limit || limit;
+    return {
+      harness: h.harness, tool: h.harness === 'copilot' ? 'Copilot app and VS Code' : h.harness === 'kiro' ? 'Kiro' : h.harness,
+      words: a.words, limit: lim, ratio: lim ? a.words / lim : 0, status: a.status === 'ok' && a.words <= lim ? 'ok' : 'warn',
+      parts: [h.instructions && { label: 'instructions', words: h.instructions.words, limit: h.instructions.limit }, h.coordinator && { label: 'coordinator', words: h.coordinator.words, limit: h.coordinator.limit }].filter(Boolean),
+    };
+  });
+  return { available: true, rows, limit, findings: (budget.findings || []).length };
+}
+
+const KNOWN_NOTE = /^(Sample data|vscode renders no files of its own)/i;
+
+/**
+ * setupModel(installData, { notes, version }) -> {
+ *   tools[], packs[], checks[], status, counts, drift{count, checked, files[]}, pending[], skipped[], budget,
+ *   installed, vaultFound, firstRun, headline{tone, text}, notes[], version }
+ */
+export function setupModel(d = {}, { notes = [], version = null } = {}) {
+  const doctor = d.doctor || null;
+  const harnesses = d.harnesses || [];
+  const pending = ((d.pending && d.pending.changed) || []).map((c) => (typeof c === 'string' ? { path: c, action: 'update' } : c));
+  const skipped = ((d.pending && d.pending.skipped) || []).map((s) => ({ path: normPath(s.path), reason: s.reason || s.action || 'skipped' }));
+  const driftFiles = ((doctor && doctor.drift && doctor.drift.files) || (d.drift && d.drift.drifted) || []).map((f) => ({ path: normPath(f.path || f), status: f.status || 'changed' }));
+  const tools = TOOLS.map((def) => toolModel(def, { doctor, harnesses, pending, drifted: driftFiles }));
+  const checks = healthChecks(doctor, { pending, tools });
+  const checked = (d.drift && d.drift.checked) || (doctor && doctor.drift && doctor.drift.checked) || 0;
+  const installed = checked > 0 || tools.some((t) => t.configured);
+  const vaultFound = !!(doctor && doctor.vault && doctor.vault.found);
+  const status = doctor ? worst(checks) : 'unknown';
+  const counts = { ok: 0, warn: 0, error: 0, info: 0 };
+  checks.forEach((c) => { counts[c.status] += 1; });
+  const toFix = counts.error + counts.warn;
+  const ready = tools.filter((t) => t.state === 'ready').length;
+  const headline = !installed
+    ? { tone: 'info', text: 'Cairn is not installed in your tools yet. The checklist below takes about five minutes.' }
+    : counts.error
+      ? { tone: 'error', text: `Something blocks Cairn: ${checks.find((c) => c.status === 'error').title}. See Health below.` }
+      : toFix
+        ? { tone: 'warn', text: `Cairn is installed. ${toFix === 1 ? 'One thing' : `${toFix} things`} to look at; each has a one-line fix.` }
+        : { tone: 'ok', text: `Everything is set up and healthy. ${ready === 1 ? '1 tool' : `${ready} tools`} ready.` };
+  return {
+    version, tools, packs: packsModel(d.packs, d.budget), checks, status, counts,
+    drift: { count: driftFiles.length, checked, files: driftFiles },
+    pending: pending.map((c) => ({ path: normPath(c.path), action: c.action || 'update' })), skipped,
+    budget: budgetModel(d.budget), installed, vaultFound, firstRun: !installed || !vaultFound, headline,
+    notes: notes.filter((n) => !KNOWN_NOTE.test(n)),
+  };
+}
+
+/* ---------- Previews and results of Setup actions ---------- */
+
+const VERB = { create: 'Creates', update: 'Updates', delete: 'Removes', remove: 'Removes' };
+const GROUP = {
+  copilot: { title: 'Copilot app and VS Code', home: '~/.copilot', order: 0 },
+  kiro: { title: 'Kiro', home: '~/.kiro', order: 1 },
+  vscode: { title: 'VS Code settings', home: 'Code/User', order: 2 },
+  other: { title: 'Other files', home: '', order: 3 },
+  cairn: { title: 'Cairn’s own copies', home: '~/.cairn', order: 4, internal: true },
+};
+
+/** Changed paths -> groups per tool; Cairn's internal copies come last and are marked internal. */
+export function groupChanges(changed = []) {
+  const groups = new Map();
+  for (const c of changed) {
+    const path = normPath(typeof c === 'string' ? c : c.path);
+    const action = (typeof c === 'string' ? 'update' : c.action) || 'update';
+    const tool = toolOfPath(path);
+    if (!groups.has(tool)) groups.set(tool, { id: tool, ...GROUP[tool], items: [] });
+    groups.get(tool).items.push({ path, action, verb: VERB[action] || 'Changes', edited: !!(c && c.note) });
+  }
+  return [...groups.values()].sort((a, b) => a.order - b.order);
+}
+
+/**
+ * previewSetup(action, data, { notes, pack, mock }) -> { summary, groups[], toolFiles, internalFiles, edited,
+ *   skipped[], facts[], warning, command, empty, packsAfter }
+ */
+export function previewSetup(action, data = {}, { notes = [], pack = null, mock = false, packsAfter: expected = null } = {}) {
+  const isPack = action === 'pack-enable' || action === 'pack-disable';
+  const plan = isPack ? (data.plan || {}) : null;
+  const res = isPack ? ((plan && plan.install) || {}) : (data.result || {});
+  const changed = res.changed || [];
+  const groups = groupChanges(changed);
+  const internalFiles = groups.filter((g) => g.internal).reduce((n, g) => n + g.items.length, 0);
+  const toolFiles = changed.length - internalFiles;
+  const edited = groups.flatMap((g) => g.items).filter((i) => i.edited).length;
+  const skipped = (res.skipped || []).map((s) => ({ path: normPath(s.path), reason: s.reason || s.action || 'skipped' }));
+  const otherNotes = notes.filter((n) => !/^install (would )?skip/.test(n) && !/^Sample data/i.test(n));
+  const facts = [];
+  if (changed.length) facts.push({ icon: 'undo', text: 'Every file that changes is backed up first in ~/.cairn/backups. To undo, run cairn rollback in a terminal.' });
+  if (edited) facts.push({ icon: 'alert', text: `${plural(edited, 'file')} you edited by hand will be replaced. Your version stays in the backup.` });
+  facts.push({ icon: 'arrowRight', text: 'Then start a new session in your tool: open sessions do not load the change.' });
+  let summary;
+  let warning = null;
+  let command = 'cairn install --apply';
+  let packsAfter = null;
+  if (isPack) {
+    const on = action === 'pack-enable';
+    const name = (pack && pack.name) || plan.pack;
+    const title = (pack && pack.title) || (PACK_INFO[name] && PACK_INFO[name].title) || name;
+    packsAfter = expected || plan.packs || null;
+    summary = `${on ? 'Turns on' : 'Turns off'} ${title} and applies the install: ${changed.length ? `${plural(toolFiles, 'file')} your tools read${internalFiles ? `, plus ${fmtInt(internalFiles)} of Cairn’s own copies` : ''}.` : 'no file changes, only the pack list.'}`;
+    command = `cairn pack ${on ? 'enable' : 'disable'} ${name}`;
+    facts.unshift({ icon: 'pack', text: `Cairn saves the pack list in ~/.cairn/config.json, then runs the install for you.${packsAfter ? ` Packs after: ${packsAfter.join(', ') || 'none'}.` : ''}` });
+    if (!on && pack && pack.words) facts.push({ icon: 'info', text: `About ${fmtInt(pack.words)} fewer always-loaded words on every message.` });
+    if (on) facts.push({ icon: 'info', text: 'The always-loaded budget is measured again after the install.' });
+    if (!on && pack && pack.offWarning) warning = pack.offWarning;
+  } else {
+    summary = changed.length
+      ? `Writes ${plural(toolFiles, 'file')} your tools read${internalFiles ? `, plus ${fmtInt(internalFiles)} of Cairn’s own copies` : ''}.`
+      : 'Everything is already installed and up to date. Nothing would change.';
+  }
+  if (mock) otherNotes.unshift('Sample preview: the file list is an example.');
+  return { summary, groups, toolFiles, internalFiles, edited, skipped, facts, warning, command, empty: !isPack && changed.length === 0, packsAfter, notes: otherNotes };
+}
+
+/** Summary of a doctor report for a toast: { tone, title, body }. */
+export function doctorSummary(report) {
+  if (!report || !report.node) return { tone: (report && report.tone) || 'ok', title: (report && report.message) || 'Setup checked' };
+  const tools = TOOLS.map((def) => toolModel(def, { doctor: report, harnesses: [], pending: [], drifted: [] }));
+  const checks = healthChecks(report, { tools });
+  const bad = checks.filter((c) => c.status === 'error' || c.status === 'warn');
+  if (!bad.length) return { tone: 'ok', title: 'Setup checked: everything is fine', body: `${checks.length} checks passed or optional.` };
+  return { tone: checks.some((c) => c.status === 'error') ? 'error' : 'warn', title: `Setup checked: ${bad.length === 1 ? '1 thing' : `${bad.length} things`} to look at`, body: bad.map((c) => c.title).join(', ') };
+}
+
+/** Toast for an applied install or pack toggle: { tone, title, body }. */
+export function resultSetup(action, data = {}) {
+  const r = data.result || {};
+  if (r.message) return { tone: r.tone || 'ok', title: r.message };
+  if (action === 'pack-enable' || action === 'pack-disable') {
+    const title = (PACK_INFO[r.pack] && PACK_INFO[r.pack].title) || r.pack || 'Pack';
+    const inst = r.install || {};
+    const n = (inst.changed || []).length;
+    return { tone: 'ok', title: `${title} turned ${r.enabled ? 'on' : 'off'}`, body: `${n ? `${plural(n, 'file')} written${inst.backup ? `; backup ${inst.backup}` : ''}.` : 'No file changed.'} Start a new session in your tool to load it.` };
+  }
+  if (action === 'install') {
+    const n = (r.changed || []).length;
+    const skipped = (r.skipped || []).length;
+    if (!n) return { tone: 'ok', title: 'Nothing to install', body: 'Your tools already had the latest files.' };
+    return { tone: skipped ? 'warn' : 'ok', title: `Installed: ${plural(n, 'file')} written`, body: `${r.backup ? `Backup ${r.backup} kept; undo with cairn rollback. ` : ''}${skipped ? `${plural(skipped, 'file')} skipped (see Setup). ` : ''}Start a new session in your tool.` };
+  }
+  return { tone: 'ok', title: 'Done' };
+}
+
+/**
+ * updateModel({ status: 'idle'|'running'|'done'|'error', result?, error? }, version) ->
+ * { tone, title, body, current, available, changelog[], how }
+ */
+export function updateModel(state = { status: 'idle' }, version = null) {
+  const r = state.result || null;
+  const current = (r && r.current) || version;
+  if (state.status === 'error') {
+    return { tone: 'neutral', title: 'Could not compare versions', body: (state.error && state.error.message) || 'The check did not finish.', current, available: null, changelog: [], how: 'cairn update --check' };
+  }
+  if (!r) return { tone: 'neutral', title: state.status === 'running' ? 'Checking…' : 'Not checked in this session', body: 'Compares your version with the copy of Cairn fetched last. No network call.', current, available: null, changelog: [], how: null };
+  if (r.message) return { tone: r.tone || 'ok', title: r.message, body: '', current, available: null, changelog: [], how: null };
+  const changelog = (r.changelog || []).map((c) => ({ version: c.version, date: c.date || null, lines: String(c.changes || '').split('\n').map((l) => l.replace(/^[-*]\s*/, '').trim()).filter(Boolean).slice(0, 6) }));
+  if (r.update) {
+    const behind = r.behind ? ` ${plural(r.behind, 'change')} behind ${r.upstream || 'upstream'}.` : '';
+    return {
+      tone: 'info', title: r.available && r.available !== r.current ? `Version ${r.available} is available` : 'Newer changes are available',
+      body: `You run ${r.current}.${behind} Updating fast-forwards your Cairn copy, then reinstalls with a backup.`,
+      current: r.current, available: r.available, changelog, how: 'cairn update --apply',
+    };
+  }
+  return {
+    tone: 'ok', title: 'You have the latest version', body: `${r.current} matches the copy fetched last${r.offline ? ' (from the update manifest)' : ''}. To fetch first, run cairn update --check in a terminal.`,
+    current: r.current, available: r.available, changelog: [], how: null,
+  };
+}
+
+/* The first-run journey lives in lib/model.mjs (onboarding): one step list for Home and Setup. */
+
+/* ---------- Sample-data mode: make applied actions visible in the mock install ---------- */
+
+/** Mock /api/install after an install apply: every detected tool configured, nothing pending. */
+export function mockAfterInstall(env) {
+  const d = structuredClone(env.data);
+  const total = (d.harnesses || []).reduce((n, h) => n + Object.values(h.counts || {}).reduce((a, b) => a + b, 0), 0) || 1;
+  if (d.doctor) {
+    d.doctor.tools = (d.doctor.tools || []).map((t) => ({ ...t, configured: true, status: 'installed' }));
+    d.doctor.drift = { count: 0, files: [], checked: total };
+    d.doctor.installedBlocks = { ...(d.doctor.installedBlocks || {}), manifest: true, intact: true };
+  }
+  d.drift = { checked: total, drifted: [] };
+  d.pending = { changed: [], skipped: [] };
+  return { ...env, data: d };
+}
+
+/** Mock /api/install after a pack toggle. */
+export function mockAfterPack(env, name, enabled) {
+  const d = structuredClone(env.data);
+  d.packs.available = d.packs.available.map((p) => (p.name === name ? { ...p, enabled } : p));
+  d.packs.enabled = d.packs.available.filter((p) => p.enabled).map((p) => p.name);
+  return { ...env, data: d };
+}

@@ -146,7 +146,17 @@ test('brain context reports compact type, topic, and recency views', () => {
 });
 
 test('brain eval meets the synthetic recall target and never returns decoys', () => {
-  const vault = fileURLToPath(new URL('./fixtures/eval-vault', import.meta.url));
+  // Copied, because searching refreshes the index under _brain/cache and a fixture must stay untouched.
+  const vault = mkdtempSync(join(tmpdir(), 'cairn-eval-'));
+  cpSync(fileURLToPath(new URL('./fixtures/eval-vault', import.meta.url)), vault, { recursive: true });
+  try {
+    evalChecks(vault);
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
+function evalChecks(vault) {
   const set = join(root, 'evals', 'brain', 'queries.json');
   const result = cairn(vault, 'eval', '--set', set, '--k', '5', '--min', '0.85', '--json');
   assert.equal(result.status, 0, result.stderr);
@@ -161,4 +171,4 @@ test('brain eval meets the synthetic recall target and never returns decoys', ()
   const belowThreshold = cairn(vault, 'eval', '--set', set, '--k', '5',
     '--min', String(report.recallAtK + 0.01), '--json');
   assert.equal(belowThreshold.status, 1, belowThreshold.stderr);
-});
+}

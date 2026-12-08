@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 
+import { watchBrainVault } from '../brain/retrieval.mjs';
 import { brainTools, callBrainTool } from './tools.mjs';
 
 const SUPPORTED_PROTOCOLS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
@@ -145,11 +146,17 @@ export async function serveMcp({ vault, input = process.stdin, output = process.
     }
   };
 
-  input.on('data', (chunk) => {
-    buffer = Buffer.concat([buffer, Buffer.from(chunk)]);
-    drain();
-  });
-  await new Promise((resolve) => input.on('end', resolve));
-  drain(true);
-  await processing;
+  // A long-lived server watches the vault, so each search refreshes only the notes that changed.
+  const watcher = watchBrainVault(vault);
+  try {
+    input.on('data', (chunk) => {
+      buffer = Buffer.concat([buffer, Buffer.from(chunk)]);
+      drain();
+    });
+    await new Promise((resolve) => input.on('end', resolve));
+    drain(true);
+    await processing;
+  } finally {
+    watcher.close();
+  }
 }

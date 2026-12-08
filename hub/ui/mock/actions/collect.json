@@ -1,0 +1,33 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/collect",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "job": true,
+      "args": {},
+      "command": "cairn usage collect",
+      "writes": [
+        "~/.cairn/usage/ledger.jsonl (new rows)",
+        "~/.cairn/hub/sessions.json (agent names and counts per session)"
+      ]
+    },
+    "job": {
+      "status": "done",
+      "log": [
+        "Collecting usage rows from the Copilot and Kiro session roots.",
+        "Usage collected: 12 new row(s) (64 scanned); the ledger has 1308 row(s)."
+      ],
+      "result": {
+        "scanned": 64,
+        "added": 12,
+        "total": 1308
+      },
+      "error": null,
+      "logOmitted": 0
+    }
+  }
+}

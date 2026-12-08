@@ -18,9 +18,9 @@ cairn eval compare <old.json> <new.json> [--json]
 
 Without `--sessions`, replay reads both default roots and evaluates their sessions together; each failure names its `harness`. `--sessions <dir>` points replay at that one Copilot directory: the Kiro root is then not read (listed in `harnesses` with `read: false` and the reason) unless `--kiro-sessions` is given too.
 
-`core/transcripts/copilot.mjs` turns a session into `{id, harness, started, agent, turns, dispatches, skills}`. Every `user.message` starts a turn and keeps its `origin`: `user` (typed by the person), `autopilot`, `agent` (a brief from another agent: source `agent-<id>`, such as a subagent prompt or a cross-session message), `system` (only host-injected blocks such as `<system_notification>`), `automation` or `other`. Host-injected blocks (`<system_notification>`, `<current_datetime>`, `*_source_json`) are removed before matching. A forked or resumed session copies earlier events with the same ids: only the oldest session replays those turns, and the copies are counted as `duplicateTurns`. Tool calls made by a subagent (`parentToolCallId`) are attached to the turn that dispatched it and marked `sub: true`. A tool's `args` holds only argument names, a hash, edited file extensions, the dispatched agent, the loaded skill and a `mode` value.
+`core/transcripts/copilot.mjs` turns a session into `{id, harness, started, agent, turns, dispatches, skills}`. Every `user.message` starts a turn and keeps its `origin`: `user` (typed by the person), `autopilot`, `agent` (a brief from another agent: source `agent-<id>`, such as a subagent prompt or a cross-session message), `system` (only host-injected blocks such as `<system_notification>`), `automation` or `other`. Host-injected blocks (`<system_notification>`, `<current_datetime>`, `*_source_json`) are removed before matching. A forked or resumed session copies earlier events with the same ids: only the oldest session replays those turns, and the copies are counted as `duplicateTurns`. Tool calls made by a subagent (`parentToolCallId`) are attached to the turn that dispatched it and marked `sub: true`. A tool's `args` holds only argument names, a hash, edited file extensions, the dispatched agent, the loaded skill and a `mode` value. Each tool also has an outcome, see [Tool outcomes](#tool-outcomes).
 
-Nothing is dropped silently. The run reports malformed lines, sessions without `events.jsonl`, unreadable sessions, sessions skipped by `--since` (file time), tool calls before the first user message and unsupported harnesses, in the text output and in `--json`.
+Nothing is dropped silently. The run reports malformed lines, sessions without `events.jsonl`, unreadable sessions, sessions skipped by `--since` (file time), tool calls before the first user message, tool calls without a recorded result (`toolsWithoutResult`) and unsupported harnesses, in the text output and in `--json`.
 
 ### Kiro
 
@@ -43,11 +43,32 @@ Kiro tool names map to the names scenarios use through one table (`KIRO_TOOLS`):
 | `tool_load` | `tool_load` |
 | `tool_call` | `<server>-<tool>` from `tool_id` (so `brain_search` matches); its arguments are the MCP tool's arguments |
 
-Any other name is kept as-is and counted by name under `unmappedTools`. The Kiro report adds sessions without `messages.jsonl`, Kiro CLI sessions not read, repeated tool call ids (counted once), unreadable `session.json` files and copied turns. A subagent runs in its own Kiro session, so its tool calls are not attached to the dispatching turn (`sub` is always false for Kiro).
+Any other name is kept as-is and counted by name under `unmappedTools`. The Kiro report adds sessions without `messages.jsonl`, Kiro CLI sessions not read, repeated tool call ids (counted once), unreadable `session.json` files, copied turns and `toolsWithoutResult`. A subagent runs in its own Kiro session, so its tool calls are not attached to the dispatching turn (`sub` is always false for Kiro).
+
+### Tool outcomes
+
+Each tool call has `ok`: `true` or `false` from the harness result, or `null` when no result was recorded (the session was cut off, the call still runs, or the result has no success flag). `null` is never a failure; these calls are counted as `toolsWithoutResult` in the report and the text output. A failed call may carry `failure`, a short code, kept only when it matches `^[a-z_]{1,32}$`. The error message, the result text and the exit code itself are never read into the session and never output.
+
+| Harness | `ok` from | `failure` |
+|---|---|---|
+| Copilot | `tool.execution_complete.success`, matched to the call by `toolCallId` | `error.code` (seen: `failure`, `denied`) |
+| Copilot shell (`powershell`, `read_powershell`) | `success: true` with a non-zero `shellExecution.exitCode` becomes `ok: false` | `exit_nonzero` (set by Cairn) |
+| Kiro | `tool_result.success`, matched by `toolCallId` (the first call of a repeated id) | none: Kiro records no error code |
+
+Why the shell detector exists: Copilot marks a shell call successful when the command ran, whatever its exit code. On the maintainer's machine (187 sessions, counts only), 1,880 of 1,880 shell calls with a non-zero exit code had `success: true`; only 31 of 15,496 `powershell` calls had `success: false`. Without the exit code, a failed sign-in script looks like a success.
+
+Coverage gaps (failures replay cannot see):
+
+- An error reported only in a command's output, with exit code 0 (for example a script that prints "Rate limited" or an HTTP 401 body and exits 0). Replay never reads output text.
+- A shell command started in async or detached mode: its start call has no exit code. A later `read_powershell` may carry one, and then that `read_powershell` call is the failed one.
+- A non-zero exit is not always an error (`grep` without a match, `git diff --exit-code`, failing tests). Scenarios narrow shell failures with `failed_args`.
+- Kiro: `execute_pwsh` results carry `success: false` with `status: "failed"`, but whether every non-zero exit sets it is not verified (6 local shell results, 2 failed).
+- A tool name without `-` is never treated as an MCP tool (`mcp:*`), so an MCP tool a host renders without its server prefix is not matched.
+- A result whose call was not attributed (before the first user message) is ignored; the call is already counted under tool calls before any user message.
 
 ## Privacy
 
-User message text and raw tool arguments are used only in memory to evaluate `match` and `assert` rules. They are held under symbol keys, so they are never serialized. Results contain session ids, turn indexes, tool and agent names, file extensions and counts. A test checks that no message text or argument value reaches stdout or the results file.
+User message text and raw tool arguments are used only in memory to evaluate `match` and `assert` rules. They are held under symbol keys, so they are never serialized. Tool results are read only for their success flag, an enum-like error code and whether a shell exit code is non-zero; error messages and result text are not kept even in memory. Results contain session ids, turn indexes, tool and agent names, failure codes, file extensions and counts. Tests check that no message text, argument value or error message reaches stdout or the results file.
 
 Results go to `~/.cairn/evals/results/replay-<date>.json` (`--home` or `CAIRN_HOME` move it; `--out` sets the file; `--no-write` skips it). They are user data and never belong in the repository.
 
@@ -77,8 +98,9 @@ One JSON file per scenario in `evals/scenarios/<id>.json`:
 | `agent` | regex on the selected custom agent at that turn (for example `coordinator$`) |
 | `has_tool` | the unit contains any of these tools |
 | `has_tool_args` | `{tools, pattern, field?}`: a call of these tools whose arguments (or one `field`) match |
+| `has_tool_failure` | the unit contains a failed call (`ok: false`). Either a token list (a failed call of any of these tools, subagent calls included) or the `after_failure` failure definition `{failed?, failed_args?, scope?}`, so a scenario selects exactly the failures it asserts on |
 
-Tool names in rules: `edit`, `powershell` and so on; `brain_get` also matches the MCP-prefixed `cairn-brain_get`; `task:<agent>` is a dispatch (also matches `<agent>-isolated`, plugin prefixes are removed); `skill:<name>` is a skill load.
+Tool names in rules: `edit`, `powershell` and so on; `brain_get` also matches the MCP-prefixed `cairn-brain_get`; `task:<agent>` is a dispatch (also matches `<agent>-isolated`, plugin prefixes are removed); `skill:<name>` is a skill load; `mcp:<server>` is any tool of that MCP server (a name starting with `<server>-`) and `mcp:*` any MCP tool (built-in tool names never contain `-`). Server names may contain `-`, so `mcp:jira` also matches a server named `jira-gateway`: use the full server name.
 
 Assertions (each also takes `scope`: `all`, the default, or `main` to ignore subagent calls):
 
@@ -95,10 +117,22 @@ Assertions (each also takes `scope`: `all`, the default, or `main` to ignore sub
 | `no_repeat_tool_args` `{tools, reset_on?}` | an identical call repeats (a `reset_on` tool in between resets) |
 | `paths_match` `{pattern, tools?}` | an edit (`edit`, `create`, `apply_patch` by default) touches a path outside `pattern`, or its path is unknown |
 | `user_asked` `{pattern}` | no user message in the session up to this turn matches |
+| `after_failure` `{failed?, failed_args?, recover, ignore?, max_retries?}` | a failed call matching `failed` (tokens) or `failed_args` (`{tools, pattern, field?}`: a failed call of these tools whose arguments match) is not followed by a `recover` call |
+
+`after_failure` checks each qualifying failure in order:
+
+1. Calls in `ignore` are skipped (a token cannot be in both `ignore` and `recover`).
+2. Up to `max_retries` (default 0) retries are allowed. A retry is a call to the same tool that the failure definition also checks, with the same or corrected arguments ("retry once with a correction"). For a shell failure checked through `failed_args`, the retry's arguments must match the pattern too, so an unrelated command is not a retry. A retry that succeeds clears the failure.
+3. The next call must match `recover`. If no call follows, the failure passes: the agent stopped or reported.
+4. Once a `recover` call has followed a failure, later failures in the unit pass. A `recover` call made before any failure does not count.
+
+The failure detail names tools and failure codes only, for example `1 failure(s) not followed by a recover call; first: powershell failed (exit_nonzero), then create`.
+
+With a token list, `has_tool_failure` can select a unit whose only failures `after_failure` does not check (another tool, arguments that do not match, a subagent call under `scope: main`); such a unit passes without testing anything. Give `has_tool_failure` the assertion's `failed`, `failed_args` and `scope` to avoid it, as scenario 13 does (a test pins that the two are equal). On the maintainer's sessions, scenario 13 matches 18 units: 13 fail, 4 pass by a retry that succeeded and 1 because the failure was the last call. No unit passes without a checked failure (with the earlier token-list match it was 60 units, 43 of them vacuous passes).
 
 A behavior that cannot be checked from tool calls gets `"manual": true` and a `reason`; it is listed as `manual`, never skipped. A scenario file that does not parse or validate is listed as `invalid` with its errors.
 
-The shipped scenarios: 01 analysis does not implement, 02 docs-only stays bounded, 03 pause stops work, 04 fresh evidence reused, 05 context digest (manual), 06 commit only on request, 07 small fix inline, 08 ambiguous ask explores first, 09 feature plan, slices, review, 10 close ritual (manual), 11 brain recall reads sections, 12 no secret in brain writes.
+The shipped scenarios: 01 analysis does not implement, 02 docs-only stays bounded, 03 pause stops work, 04 fresh evidence reused, 05 context digest (manual), 06 commit only on request, 07 small fix inline, 08 ambiguous ask explores first, 09 feature plan, slices, review, 10 close ritual (manual), 11 brain recall reads sections, 12 no secret in brain writes, 13 tool failure recalls the brain (coordinator turns with a checked failure in the main agent: after an MCP or web failure, or a shell failure whose command mentions login, auth, token, gateway, Jira, Confluence or MCP, the next call searches or reads the brain, dispatches brain-keeper or asks the user; reads are ignored and one retry of the same tool, corrected or not, is allowed; subagent calls are out of scope). Scenario 13 sees shell failures only through the exit code, see [Tool outcomes](#tool-outcomes).
 
 ## Results
 
@@ -115,19 +149,21 @@ Matching is heuristic: a regex on the user message picks the turns, so read fail
 `cairn eval baseline` is the before/after report for the P2 gate: it compares two date windows from the usage ledger and the Copilot and Kiro transcripts. It makes no model calls.
 
 ```
-cairn eval baseline --before <from>..<to> --after <from>..<to> [--min-sessions N] [--json] [--out <file>] [--strict]
+cairn eval baseline --before <from>..<to> --after <from>..<to> [--min-sessions N] [--json] [--out <file>] [--strict] [--no-collect]
 cairn eval baseline --split <date> ...       # before = the 30 days before <date>, after = <date> through today
                     [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--home <dir>]
 ```
 
-Dates are `YYYY-MM-DD`, both ends included, in whole UTC days. The windows must not overlap. A session belongs to the window its start falls in: the transcript start time, or the first ledger row when there is no transcript. Ledger rows are matched to sessions by `tool` and `session_id`, so all rows of a session count in its window. The ledger is `~/.cairn/usage/ledger.jsonl` (`CAIRN_USAGE_LEDGER` or `--ledger` override); run `cairn usage collect` first.
+Dates are `YYYY-MM-DD`, both ends included, in whole UTC days. The windows must not overlap. A session belongs to the window its start falls in: the transcript start time, or the first ledger row when there is no transcript. Ledger rows are matched to sessions by `tool` and `session_id`, so all rows of a session count in its window. The ledger is `~/.cairn/usage/ledger.jsonl` (`CAIRN_USAGE_LEDGER` or `--ledger` override).
+
+Before it reads the ledger, the baseline collects usage into it, like `cairn usage collect` does: from the same transcript roots it reads (`--sessions`, `--kiro-sessions`, `CAIRN_COPILOT_SESSIONS`, `CAIRN_KIRO_SESSIONS`; Kiro is not collected when `--sessions` is given alone) into the same ledger, for rows since the start of the before window. The text output prints `Usage collected: <added> new row(s) (<scanned> scanned).` and `--json` has `usageCollect` (`status` `collected`, `skipped` or `failed`, counts, ledger, since and roots). `--no-collect` skips it and the output says so. A collection error is a warning (on stderr too with `--json`) and the report goes on with the ledger as it is.
 
 Metrics per window:
 
 | Metric | Source and denominator |
 |---|---|
 | sessions | transcripts and ledger sessions in the window; with transcript and with ledger rows shown apart |
-| credits per session, per unit | sum of `cost_native` divided by sessions with rows of that unit. Units are never mixed or converted; `nano_aiu` (Copilot) is `exact`, every other unit (Kiro `credit`) is `estimated`. Text shows `nano_aiu` as AIU (divided by 10^9). |
+| credits per session, per unit | sum of `cost_native` divided by sessions with rows of that unit. Units are never mixed or converted; `nano_aiu` (Copilot) and `credit` (Kiro) are `exact`; any other unit is `estimated`. Text shows `nano_aiu` as AIU (divided by 10^9). |
 | input and output tokens per session | ledger rows, divided by sessions with ledger rows |
 | dispatches per session and by agent | `task` tool calls in transcripts (including dispatches made by subagents), divided by transcript sessions |
 | repair loops per session | within one turn (one `user.message` of any origin, plus the subagent work it started), a `task:developer` dispatch (also `developer-isolated`) that follows a `task:qa` dispatch. Each qa dispatch opens at most one loop: developer, qa, developer, qa, developer counts 2. A developer dispatch whose latest qa dispatch was in an earlier turn is counted apart as `crossTurn`, not as a repair loop. |
@@ -138,11 +174,11 @@ Deltas give after minus before and the change in percent (none when before is 0)
 
 Gates:
 
-- G1, credits per session down by 30% or more, per unit: `met`, `not met`, or `insufficient data` when a window has fewer than `--min-sessions` (default 5) sessions with that unit or the before value is 0. The overall G1 is `not met` if any unit misses, `met` if at least one unit meets, else `insufficient data`.
+- G1, credits per session down by 30% or more, per unit: `met`, `not met`, or `insufficient data` when a window has fewer than `--min-sessions` (default 5) sessions with that unit or the before value is 0. The overall G1 is `not met` if any unit misses, `met` if at least one unit meets, else `insufficient data`. G1 carries a ledger coverage note, `ledger covers X of Y transcript session(s) before, X of Y after` (`gates.g1.coverage` in `--json`); when the ledger covers less than 80% of the transcript sessions in either window, G1 is `insufficient data` with that reason, whatever the units say. The sessions not covered are listed as transcripts without ledger rows. A Copilot session whose `session.shutdown` totals (`totalNanoAiu`, `totalPremiumRequests`, `totalApiDurationMs`, added up over its shutdown events) are all 0 made no model call: with no ledger rows it is left out of the coverage, listed apart as `zeroUsage` (`gaps.zeroUsage` and `gates.g1.coverage.<window>.zeroUsage`) and still counted in the sessions; the note then reads `X of Y (Z zero-usage excluded)`. A session without a shutdown event (still running, crashed, or Kiro) stays in the coverage.
 - G2, replay pass rate not lower: `not met` when `compareResults` finds a scenario regression (listed) or the overall pass rate drops; `insufficient data` when a window has fewer than `--min-sessions` transcript sessions or no evaluated unit. Scenarios that lose their evidence are listed.
 
 Cost is alert-only (D53): the command exits 0, unless `--strict` is set and G2 is `not met`.
 
 Nothing is dropped silently. The report lists, in the text and in `--json`: transcripts without ledger rows, ledger sessions without a transcript (Copilot or Kiro), ledger sessions from a harness without a transcript reader or whose transcripts were not read in this run (for example Kiro with `--sessions` alone: credits counted, no dispatch or replay data), sessions outside both windows, sessions without a start time, transcripts last written before the before window, missing or unreadable transcripts, malformed lines, Kiro CLI sessions and unmapped Kiro tool names (`skipped.kiroTranscripts`), invalid ledger rows, the unsupported harnesses (VS Code) and supported harnesses not read. Text output shows the first five ids of each list; `--json` has all of them. Output holds session ids, agent and scenario names and counts only, never message text or argument values. `--out` writes the JSON report to a file; nothing is written otherwise.
 
-Limits: sessions with few ledger rows (before `cairn usage collect` ran) make G1 depend on a small subset; check the `with ledger` count.
+Limits: a session whose transcript records no usage (no `session.usage_record` or usage checkpoint for Copilot, no `usage_summary` for Kiro) and has no zero-total shutdown never gets ledger rows, so it counts against the coverage even after collection; check the transcripts-without-ledger list.

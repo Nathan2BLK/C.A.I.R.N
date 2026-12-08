@@ -3,6 +3,8 @@ import { dirname, join, resolve } from 'node:path';
 import { readCopilotSessions } from '../transcripts/copilot.mjs';
 import { readKiroSessions } from '../transcripts/kiro.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
+import { installPackNames } from '../packs.mjs';
+import { collectBeforeReport, formatCollect } from '../usage/collect.mjs';
 import { defaultRoots } from '../transcripts/replay.mjs';
 import { auditBudgets } from './checks/budgets.mjs';
 import { auditCost } from './checks/cost.mjs';
@@ -36,7 +38,7 @@ async function guarded(check, action) {
  * Deterministic audit, no model calls. Output holds names, counts, file names and
  * session ids only; message text never leaves the transcript reader.
  */
-export async function runAudit({ home, packs, adapters, days = 30, now = new Date(), roots = defaultRoots(), ledgerPath }) {
+export async function runAudit({ home, packs, adapters, days = 30, now = new Date(), roots = defaultRoots(), ledgerPath, usageCollect = null }) {
   const root = resolve(home);
   const since = new Date(now.getTime() - days * DAY);
   const items = inventory({ home: root, packs });
@@ -82,6 +84,7 @@ export async function runAudit({ home, packs, adapters, days = 30, now = new Dat
     generated: now.toISOString(),
     days,
     since: since.toISOString(),
+    ...(usageCollect ? { usageCollect } : {}),
     packs: [...packs].sort(),
     checks: checks.map(({ findings: list, ...check }) => ({ ...check, findings: list.length })),
     notRun: checks.filter(({ status }) => status === 'not-run')
@@ -109,13 +112,30 @@ export function readLatestAudit(home) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
+/**
+ * What `cairn audit` does: collect usage into the ledger the cost check reads (unless
+ * `collect` is false), run the audit for the enabled packs and save it as latest.json.
+ */
+export async function auditAndSave({ home, adapters, days = 30, now = new Date(), roots = defaultRoots(), ledgerPath, collect = true }) {
+  const root = resolve(home);
+  const ledger = ledgerPath ?? defaultLedgerPath(root);
+  const usageCollect = collectBeforeReport({ skip: !collect, copilotRoot: roots.copilot, kiroRoot: roots.kiro, ledgerPath: ledger,
+    since: new Date(now.getTime() - days * DAY) });
+  const result = await runAudit({ home: root, packs: installPackNames({ home: root }), adapters, days, now, ledgerPath: ledger, roots, usageCollect });
+  return { result, file: writeLatestAudit(root, result) };
+}
+
 const MAX_TEXT_FINDINGS = 15;
 
 export function formatAudit(result, file) {
-  const lines = [`Audit: last ${result.days} day(s) since ${result.since.slice(0, 10)}; packs: ${result.packs.join(', ') || '(none)'}`, ''];
+  const lines = [`Audit: last ${result.days} day(s) since ${result.since.slice(0, 10)}; packs: ${result.packs.join(', ') || '(none)'}`];
+  if (result.usageCollect) lines.push(formatCollect(result.usageCollect));
+  lines.push('');
   for (const check of result.checks) {
     const label = `${check.check}${check.harness ? ` (${check.harness})` : ''}`;
     lines.push(`  ${label.padEnd(20)} ${check.status.padEnd(8)} ${check.status === 'ran' ? `${check.findings} finding(s)` : check.reason}`);
+    const zero = check.summary?.zeroUsage ?? [];
+    if (zero.length > 0) lines.push(`  ${''.padEnd(29)} zeroUsage: ${zero.length} session(s) with shutdown totals all 0, out of the ledger coverage: ${zero.slice(0, 5).join(', ')}${zero.length > 5 ? `, ${zero.length - 5} more in --json` : ''}`);
   }
   for (const check of result.checks.filter(({ findings }) => findings > 0)) {
     // Checks that run per harness (unused) keep their findings apart by evidence.harness.

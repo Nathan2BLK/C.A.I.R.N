@@ -73,7 +73,8 @@ function upstream(repository) {
   };
 }
 
-export function checkUpdate({ manifest, repository = sourceRepository, env = process.env } = {}) {
+// `fetch: false` compares with the upstream ref as last fetched and makes no network call (the hub uses it).
+export function checkUpdate({ manifest, repository = sourceRepository, env = process.env, fetch = true } = {}) {
   const source = manifest ?? env.CAIRN_UPDATE_MANIFEST;
   const current = currentVersion();
   if (source) {
@@ -94,7 +95,7 @@ export function checkUpdate({ manifest, repository = sourceRepository, env = pro
 
   requireClean(repository);
   const tracking = upstream(repository);
-  git(repository, ['fetch', '--tags', '--prune', tracking.remote]);
+  if (fetch) git(repository, ['fetch', '--tags', '--prune', tracking.remote]);
   const counts = git(repository, ['rev-list', '--left-right', '--count', `HEAD...${tracking.full}`])
     .split(/\s+/).map(Number);
   const latestTag = git(repository, [
@@ -114,6 +115,7 @@ export function checkUpdate({ manifest, repository = sourceRepository, env = pro
     clean: true,
     checked: true,
     offline: false,
+    fetched: fetch,
   };
 }
 

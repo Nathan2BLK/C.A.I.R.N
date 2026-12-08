@@ -1,0 +1,345 @@
+/*
+  Cairn Hub design tokens. Three layers:
+  1. Primitive: raw values (palette ramps, type, space, radius, motion). Never used by components directly.
+  2. Semantic: roles (surface, text, line, accent, status). Switch with data-theme and data-accent.
+  3. Component: per-component knobs (card, rail, board, chip). Switch with data-density.
+  Rules: components read layer 3 or 2 only; screens read layer 2 only. See hub/ui/CONTRIBUTING-UI.md.
+*/
+
+/* ---------- 1. Primitive ---------- */
+:root {
+  /* Night sky ramp built around Dark Sky #000835 */
+  --p-night-1000: #00031a;
+  --p-night-950: #000528;
+  --p-night-900: #000835;
+  --p-night-850: #050f43;
+  --p-night-800: #0a1752;
+  --p-night-750: #102063;
+  --p-night-700: #182b75;
+  --p-night-600: #2a3d8a;
+  --p-night-500: #4a5a9e;
+  --p-night-400: #7482b8;
+  --p-night-300: #a3aed4;
+
+  /* Light Sky and porcelain */
+  --p-mist-400: #8fa6e4;
+  --p-mist-300: #c5d5f9;
+  --p-mist-200: #dbe5fb;
+  --p-mist-100: #edf2fd;
+  --p-porcelain: #f6f8fe;
+  --p-white: #ffffff;
+
+  /* Accent hues (approved set) */
+  --p-sky-300: #8ab8ff;
+  --p-sky-400: #5c9dff;
+  --p-sky-500: #3a8bff;
+  --p-sky-600: #1f6fe5;
+  --p-sky-700: #1557c0;
+
+  --p-lagoon-300: #7fe3e0;
+  --p-lagoon-400: #3fd0cc;
+  --p-lagoon-500: #1fb8b4;
+  --p-lagoon-600: #0f8b8a;
+  --p-lagoon-700: #0b6d6c;
+
+  --p-twilight-300: #c4b8ff;
+  --p-twilight-400: #a594ff;
+  --p-twilight-500: #8b78ff;
+  --p-twilight-600: #6a55e6;
+  --p-twilight-700: #5440c4;
+
+  --p-sunrise-300: #ffc59b;
+  --p-sunrise-400: #ffa064;
+  --p-sunrise-500: #ff8a3d;
+  --p-sunrise-600: #d9661b;
+  --p-sunrise-700: #b25012;
+
+  /* Status (fixed by the product, never user-chosen) */
+  --p-green-300: #8ff0c4;
+  --p-green-400: #4fdc9e;
+  --p-green-600: #108a58;
+  --p-green-700: #0b6e46;
+  --p-amber-300: #ffe08f;
+  --p-amber-400: #f5c451;
+  --p-amber-600: #996600;
+  --p-amber-700: #7a5200;
+  --p-coral-300: #ffb0b7;
+  --p-coral-400: #ff7882;
+  --p-coral-600: #c9303f;
+  --p-coral-700: #a52331;
+  --p-gate-400: #ff9152; /* "needs you" orange, stands in for the brand orange (exact value to take from brand.example.com) */
+  --p-gate-700: #b4460c;
+
+  /* Type */
+  --p-font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --p-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --p-font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, Menlo, monospace;
+
+  /* Type scale (fixed rem, ratio ~1.2) */
+  --p-text-2xs: 0.6875rem; /* 11 */
+  --p-text-xs: 0.75rem;    /* 12 */
+  --p-text-sm: 0.8125rem;  /* 13 */
+  --p-text-md: 0.9375rem;  /* 15 */
+  --p-text-lg: 1.125rem;   /* 18 */
+  --p-text-xl: 1.375rem;   /* 22 */
+  --p-text-2xl: 1.75rem;   /* 28 */
+  --p-text-3xl: 2.25rem;   /* 36 */
+
+  /* Space (4px base) */
+  --p-space-0: 0;
+  --p-space-1: 0.25rem;
+  --p-space-2: 0.5rem;
+  --p-space-3: 0.75rem;
+  --p-space-4: 1rem;
+  --p-space-5: 1.25rem;
+  --p-space-6: 1.5rem;
+  --p-space-8: 2rem;
+  --p-space-10: 2.5rem;
+  --p-space-12: 3rem;
+  --p-space-16: 4rem;
+
+  /* Radius: generous, from the arc language */
+  --p-radius-xs: 4px;
+  --p-radius-sm: 8px;
+  --p-radius-md: 12px;
+  --p-radius-lg: 18px;
+  --p-radius-pill: 999px;
+
+  /* Motion */
+  --p-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --p-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --p-dur-1: 120ms;
+  --p-dur-2: 200ms;
+  --p-dur-3: 320ms;
+  --p-dur-flap: 260ms;
+}
+
+/* ---------- 2. Semantic: dark (default) ---------- */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--p-night-950);
+  --bg-rail: var(--p-night-1000);
+  --surface-1: var(--p-night-900);
+  --surface-2: var(--p-night-850);
+  --surface-3: var(--p-night-800);
+  --surface-raised: var(--p-night-750);
+  --surface-sunk: #000425;
+  --surface-flap: #020a3b;
+  --surface-flap-edge: #000420;
+
+  --line: rgba(197, 213, 249, 0.12);
+  --line-strong: rgba(197, 213, 249, 0.22);
+  --line-route: rgba(197, 213, 249, 0.28);
+
+  --text: #eef2fd;
+  --text-2: #c5d5f9;   /* Light Sky: secondary text, 11.9:1 on --surface-1 */
+  --text-3: #8f9fcf;   /* tertiary, 6.6:1 on --surface-1 */
+  --text-on-accent: #00092e;
+
+  --ok: var(--p-green-400);
+  --ok-soft: rgba(79, 220, 158, 0.14);
+  --warn: var(--p-amber-400);
+  --warn-soft: rgba(245, 196, 81, 0.14);
+  --warn-fill: var(--p-amber-400);
+  --error: var(--p-coral-400);
+  --error-soft: rgba(255, 120, 130, 0.15);
+  --attention: var(--p-gate-400);
+  --attention-soft: rgba(255, 145, 82, 0.16);
+  --neutral-soft: rgba(197, 213, 249, 0.08);
+
+  --diff-add: rgba(79, 220, 158, 0.12);
+  --diff-add-ink: var(--p-green-300);
+  --diff-del: rgba(255, 120, 130, 0.12);
+  --diff-del-ink: var(--p-coral-300);
+
+  --shadow-1: 0 1px 2px rgba(0, 2, 20, 0.5), 0 2px 8px rgba(0, 2, 20, 0.25);
+  --shadow-2: 0 8px 24px rgba(0, 2, 20, 0.55), 0 2px 6px rgba(0, 2, 20, 0.4);
+  --shadow-3: 0 24px 64px rgba(0, 2, 20, 0.7), 0 4px 12px rgba(0, 2, 20, 0.5);
+  --scrim: rgba(0, 3, 26, 0.72);
+
+  /* accent defaults (sky) */
+  --accent: var(--p-sky-500);
+  --accent-strong: var(--p-sky-400);
+  --accent-ink: var(--p-sky-300);
+  --accent-soft: rgba(58, 139, 255, 0.16);
+  --accent-line: rgba(58, 139, 255, 0.45);
+}
+
+[data-theme="dark"][data-accent="lagoon"], :root[data-accent="lagoon"]:not([data-theme="light"]) {
+  --accent: var(--p-lagoon-500);
+  --accent-strong: var(--p-lagoon-400);
+  --accent-ink: var(--p-lagoon-300);
+  --accent-soft: rgba(31, 184, 180, 0.16);
+  --accent-line: rgba(31, 184, 180, 0.45);
+}
+[data-theme="dark"][data-accent="twilight"], :root[data-accent="twilight"]:not([data-theme="light"]) {
+  --accent: var(--p-twilight-500);
+  --accent-strong: var(--p-twilight-400);
+  --accent-ink: var(--p-twilight-300);
+  --accent-soft: rgba(139, 120, 255, 0.18);
+  --accent-line: rgba(139, 120, 255, 0.5);
+}
+[data-theme="dark"][data-accent="sunrise"], :root[data-accent="sunrise"]:not([data-theme="light"]) {
+  --accent: var(--p-sunrise-500);
+  --accent-strong: var(--p-sunrise-400);
+  --accent-ink: var(--p-sunrise-300);
+  --accent-soft: rgba(255, 138, 61, 0.16);
+  --accent-line: rgba(255, 138, 61, 0.45);
+  /* keep "needs you" distinct from an orange accent */
+  --attention: var(--p-coral-300);
+  --attention-soft: rgba(255, 176, 183, 0.16);
+}
+
+/* ---------- 2. Semantic: light ---------- */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: var(--p-mist-100);
+  --bg-rail: var(--p-night-900);
+  --surface-1: var(--p-white);
+  --surface-2: var(--p-porcelain);
+  --surface-3: var(--p-mist-200);
+  --surface-raised: var(--p-white);
+  --surface-sunk: var(--p-mist-200);
+  --surface-flap: var(--p-night-900);
+  --surface-flap-edge: #000420;
+
+  --line: rgba(0, 8, 53, 0.1);
+  --line-strong: rgba(0, 8, 53, 0.2);
+  --line-route: rgba(0, 8, 53, 0.3);
+
+  --text: var(--p-night-900);
+  --text-2: #2b386b;   /* 10.6:1 on white */
+  --text-3: #5463a0;   /* 5.9:1 on white */
+  --text-on-accent: #ffffff;
+
+  --ok: var(--p-green-700);
+  --ok-soft: rgba(16, 138, 88, 0.12);
+  --warn: var(--p-amber-700);
+  --warn-soft: rgba(245, 196, 81, 0.28);
+  --warn-fill: #c98a00;
+  --error: var(--p-coral-700);
+  --error-soft: rgba(201, 48, 63, 0.1);
+  --attention: var(--p-gate-700);
+  --attention-soft: rgba(255, 145, 82, 0.18);
+  --neutral-soft: rgba(0, 8, 53, 0.05);
+
+  --diff-add: rgba(16, 138, 88, 0.1);
+  --diff-add-ink: var(--p-green-700);
+  --diff-del: rgba(201, 48, 63, 0.08);
+  --diff-del-ink: var(--p-coral-700);
+
+  --shadow-1: 0 1px 2px rgba(0, 8, 53, 0.08), 0 2px 8px rgba(0, 8, 53, 0.05);
+  --shadow-2: 0 8px 24px rgba(0, 8, 53, 0.12), 0 2px 6px rgba(0, 8, 53, 0.06);
+  --shadow-3: 0 24px 64px rgba(0, 8, 53, 0.22), 0 4px 12px rgba(0, 8, 53, 0.1);
+  --scrim: rgba(0, 8, 53, 0.4);
+
+  --accent: var(--p-sky-600);
+  --accent-strong: var(--p-sky-700);
+  --accent-ink: var(--p-sky-700);
+  --accent-soft: rgba(31, 111, 229, 0.1);
+  --accent-line: rgba(31, 111, 229, 0.4);
+}
+[data-theme="light"][data-accent="lagoon"] {
+  --accent: var(--p-lagoon-600);
+  --accent-strong: var(--p-lagoon-700);
+  --accent-ink: var(--p-lagoon-700);
+  --accent-soft: rgba(15, 139, 138, 0.1);
+  --accent-line: rgba(15, 139, 138, 0.4);
+}
+[data-theme="light"][data-accent="twilight"] {
+  --accent: var(--p-twilight-600);
+  --accent-strong: var(--p-twilight-700);
+  --accent-ink: var(--p-twilight-700);
+  --accent-soft: rgba(106, 85, 230, 0.1);
+  --accent-line: rgba(106, 85, 230, 0.4);
+}
+[data-theme="light"][data-accent="sunrise"] {
+  --accent: var(--p-sunrise-700);
+  --accent-strong: var(--p-sunrise-700);
+  --accent-ink: var(--p-sunrise-700);
+  --accent-soft: rgba(217, 102, 27, 0.1);
+  --accent-line: rgba(217, 102, 27, 0.4);
+  --attention: var(--p-coral-700);
+  --attention-soft: rgba(201, 48, 63, 0.1);
+}
+
+/* ---------- 3. Component ---------- */
+:root[data-accent="lagoon"] { --flap-accent: var(--p-lagoon-300); }
+:root[data-accent="twilight"] { --flap-accent: var(--p-twilight-300); }
+:root[data-accent="sunrise"] { --flap-accent: var(--p-sunrise-300); }
+
+:root {
+  --rail-w: 76px;
+  --topbar-h: 60px;
+  --page-pad-x: var(--p-space-8);
+  --page-pad-y: var(--p-space-6);
+  --page-max: 1680px;
+  --grid-gap: var(--p-space-5);
+
+  --card-pad: var(--p-space-5);
+  --card-radius: var(--p-radius-lg);
+  --card-gap: var(--p-space-4);
+  --card-head-gap: var(--p-space-3);
+
+  --row-h: 44px;
+  --board-row-h: 46px;
+  --chip-h: 30px;
+  --control-h: 36px;
+  --control-h-sm: 28px;
+
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-strong);
+
+  /* Rail: night in both themes */
+  --rail-ink: #eef2fd;
+  --rail-ink-2: #8f9fcf;
+  --rail-line: rgba(197, 213, 249, 0.1);
+  --rail-hover: rgba(197, 213, 249, 0.06);
+
+  /* Departures board: a dark object in both themes, like the real thing */
+  --board-bg: var(--p-night-1000);
+  --board-row-line: rgba(197, 213, 249, 0.09);
+  --board-ink: #eef2fd;
+  --board-ink-2: #a3b3e0;
+  --flap-bg-top: #0b1650;
+  --flap-bg-bottom: #061042;
+  --flap-hinge: rgba(0, 2, 20, 0.85);
+  --flap-ok: var(--p-green-400);
+  --flap-warn: var(--p-amber-400);
+  --flap-error: var(--p-coral-400);
+  --flap-accent: var(--p-sky-300);
+  --text-on-gate: var(--p-night-900);
+
+  --font-body: var(--p-font-sans);
+  --font-display: var(--p-font-display);
+  --font-data: var(--p-font-mono);
+  --text-body: var(--p-text-md);
+  --leading-body: 1.5;
+}
+
+[data-density="compact"] {
+  --page-pad-x: var(--p-space-6);
+  --page-pad-y: var(--p-space-4);
+  --grid-gap: var(--p-space-3);
+  --card-pad: var(--p-space-4);
+  --card-gap: var(--p-space-3);
+  --card-head-gap: var(--p-space-2);
+  --row-h: 36px;
+  --board-row-h: 38px;
+  --chip-h: 26px;
+  --control-h: 32px;
+  --text-body: var(--p-text-sm);
+}
+
+@media (max-width: 1100px) {
+  :root { --page-pad-x: var(--p-space-5); --rail-w: 64px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --p-dur-1: 0ms;
+    --p-dur-2: 0ms;
+    --p-dur-3: 0ms;
+    --p-dur-flap: 0ms;
+  }
+}

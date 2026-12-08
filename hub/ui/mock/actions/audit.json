@@ -1,0 +1,36 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/audit",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "job": true,
+      "args": {
+        "days": 30
+      },
+      "command": "cairn audit --days 30",
+      "writes": [
+        "~/.cairn/usage/ledger.jsonl (new rows)",
+        "~/.cairn/audit/latest.json"
+      ]
+    },
+    "job": {
+      "status": "done",
+      "log": [
+        "Collecting usage first.",
+        "Audit finished: 3 warning(s), 5 note(s). Saved to ~/.cairn/audit/latest.json."
+      ],
+      "result": {
+        "counts": {
+          "warn": 3,
+          "info": 5
+        }
+      },
+      "error": null,
+      "logOmitted": 0
+    }
+  }
+}

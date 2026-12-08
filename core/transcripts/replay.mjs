@@ -7,7 +7,7 @@ import { readKiroSessions } from './kiro.mjs';
 
 export const SCHEMA = 'cairn.eval-replay/1';
 const EDIT_TOOLS = ['edit', 'create', 'apply_patch'];
-const MATCH_KEYS = new Set(['origin', 'user_message', 'user_message_not', 'flags', 'agent', 'has_tool', 'has_tool_args']);
+const MATCH_KEYS = new Set(['origin', 'user_message', 'user_message_not', 'flags', 'agent', 'has_tool', 'has_tool_args', 'has_tool_failure']);
 const SCENARIO_KEYS = new Set(['id', 'title', 'proves', 'manual', 'reason', 'unit', 'match', 'assert']);
 
 const isList = (value) => Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'string');
@@ -27,7 +27,39 @@ export const ASSERTIONS = {
   no_repeat_tool_args: { tools: isList },
   paths_match: { pattern: isText },
   user_asked: { pattern: isText },
+  after_failure: { recover: isList },
 };
+
+const AFTER_FAILURE_KEYS = new Set(['type', 'scope', 'failed', 'failed_args', 'recover', 'ignore', 'max_retries']);
+const FAILURE_MATCH_KEYS = new Set(['failed', 'failed_args', 'scope']);
+
+// The failure definition shared by match.has_tool_failure and the after_failure
+// assertion: `failed` (tool tokens) and/or `failed_args` ({tools, pattern, field?}).
+function validateFailureSpec(spec, prefix) {
+  const errors = [];
+  if (spec.failed === undefined && spec.failed_args === undefined) errors.push(`${prefix}: needs failed or failed_args`);
+  if (spec.failed !== undefined && !isList(spec.failed)) errors.push(`${prefix}: failed must be a non-empty list of names`);
+  if (spec.failed_args !== undefined) {
+    const rule = spec.failed_args;
+    if (!isList(rule?.tools) || !isText(rule?.pattern)) errors.push(`${prefix}: failed_args needs tools and pattern`);
+    else try { regex(rule.pattern); } catch { errors.push(`${prefix}: failed_args.pattern is not a valid regex`); }
+    if (rule?.field !== undefined && !isText(rule.field)) errors.push(`${prefix}: failed_args.field must be a name`);
+  }
+  return errors;
+}
+
+function validateAfterFailure(assertion, prefix) {
+  const errors = [];
+  for (const key of Object.keys(assertion)) if (!AFTER_FAILURE_KEYS.has(key)) errors.push(`${prefix}: unknown field ${key}`);
+  errors.push(...validateFailureSpec(assertion, prefix));
+  if (assertion.ignore !== undefined && !isList(assertion.ignore)) errors.push(`${prefix}: ignore must be a non-empty list of names`);
+  if (assertion.max_retries !== undefined && !(Number.isInteger(assertion.max_retries) && assertion.max_retries >= 0)) {
+    errors.push(`${prefix}: max_retries must be an integer >= 0`);
+  }
+  const both = isList(assertion.ignore) && isList(assertion.recover) ? assertion.ignore.filter((token) => assertion.recover.includes(token)) : [];
+  if (both.length > 0) errors.push(`${prefix}: ${both.join(', ')} cannot be both ignored and a recovery`);
+  return errors;
+}
 
 function regex(pattern, flags = 'i') {
   return new RegExp(pattern, flags);
@@ -56,6 +88,16 @@ export function validateScenario(scenario, file) {
     }
     if (match.origin !== undefined && !isList(match.origin)) errors.push('match.origin must be a list');
     if (match.has_tool !== undefined && !isList(match.has_tool)) errors.push('match.has_tool must be a list');
+    if (match.has_tool_failure !== undefined) {
+      const rule = match.has_tool_failure;
+      if (Array.isArray(rule)) {
+        if (!isList(rule)) errors.push('match.has_tool_failure must be a non-empty list of names or an object');
+      } else if (rule && typeof rule === 'object') {
+        for (const key of Object.keys(rule)) if (!FAILURE_MATCH_KEYS.has(key)) errors.push(`match.has_tool_failure: unknown field ${key}`);
+        errors.push(...validateFailureSpec(rule, 'match.has_tool_failure'));
+        if (rule.scope !== undefined && !['all', 'main'].includes(rule.scope)) errors.push('match.has_tool_failure: scope must be all or main');
+      } else errors.push('match.has_tool_failure must be a non-empty list of names or an object');
+    }
     if (match.has_tool_args !== undefined) {
       const rule = match.has_tool_args;
       if (!isList(rule?.tools) || !isText(rule?.pattern)) errors.push('match.has_tool_args needs tools and pattern');
@@ -81,6 +123,7 @@ export function validateScenario(scenario, file) {
     if (isText(assertion.pattern)) {
       try { regex(assertion.pattern); } catch { errors.push(`assert[${index}]: pattern is not a valid regex`); }
     }
+    if (assertion.type === 'after_failure') errors.push(...validateAfterFailure(assertion, `assert[${index}] after_failure`));
   }
   return errors;
 }
@@ -104,7 +147,9 @@ export function loadScenarios(directory) {
 
 // Tool tokens: a tool name ("edit"; "brain_get" also matches the MCP-prefixed
 // "cairn-brain_get"), "task:<agent>" for a dispatch (also matches variants such
-// as "<agent>-isolated") or "skill:<name>" for a skill load.
+// as "<agent>-isolated"), "skill:<name>" for a skill load, or "mcp:<server>" for
+// any tool of that MCP server ("<server>-<tool>"; "mcp:*" for any MCP tool).
+// Built-in tool names never contain "-", MCP tool names always do.
 export function matchesToken(tool, token) {
   const colon = token.indexOf(':');
   if (colon > 0) {
@@ -112,11 +157,27 @@ export function matchesToken(tool, token) {
     const value = token.slice(colon + 1);
     if (kind === 'task') return tool.name === 'task' && (tool.args.agent === value || String(tool.args.agent).startsWith(`${value}-`));
     if (kind === 'skill') return tool.name === 'skill' && tool.args.skill === value;
+    if (kind === 'mcp') return value === '*' ? /^[^-]+-./.test(tool.name) : tool.name.startsWith(`${value}-`);
   }
   return tool.name === token || tool.name.endsWith(`-${token}`);
 }
 
 const matchesAny = (tool, tokens) => tokens.some((token) => matchesToken(tool, token));
+
+// A call the failure definition checks, whatever its outcome: a `failed` token,
+// or a `failed_args` tool whose arguments match.
+function checkedCall(spec) {
+  const rule = spec.failed_args;
+  const pattern = rule ? regex(rule.pattern) : null;
+  return (tool) => (spec.failed !== undefined && matchesAny(tool, spec.failed))
+    || (rule !== undefined && matchesAny(tool, rule.tools) && pattern.test(argsText(tool, rule.field)));
+}
+
+// match.has_tool_failure: a token list (any failed call of these tools) or the
+// after_failure failure definition {failed?, failed_args?, scope?}.
+function failureSpec(rule) {
+  return Array.isArray(rule) ? { failed: rule } : rule;
+}
 
 function argsText(tool, field) {
   const raw = tool[RAW_ARGS];
@@ -205,6 +266,54 @@ const CHECKS = {
     const asked = unit.history.some((turn) => turn.origin === 'user' && pattern.test(turn[USER_TEXT] ?? ''));
     return asked ? null : { detail: 'no user message in the session so far asked for it', tools: [] };
   },
+  // After a failed call that matches `failed` (or `failed_args`), the next call must
+  // match `recover`. Calls in `ignore` are skipped; up to `max_retries` retries are
+  // allowed: a call to the same tool that the failure definition also checks, with
+  // the same or corrected arguments. A retry that succeeds clears the failure.
+  // No call after it passes (the agent stopped or reported). Once a recover call
+  // follows a failure, later failures in the unit pass.
+  after_failure(assertion, unit) {
+    const { tools } = unit;
+    const ignore = assertion.ignore ?? [];
+    const maxRetries = assertion.max_retries ?? 0;
+    const checked = checkedCall(assertion);
+    const qualifies = (tool) => tool.ok === false && checked(tool);
+    const retryOf = (candidate, failed) => candidate.name === failed.name && checked(candidate);
+    const misses = [];
+    let failedBefore = false;
+    let recovered = false;
+    for (let index = 0; index < tools.length; index += 1) {
+      const tool = tools[index];
+      if (failedBefore && matchesAny(tool, assertion.recover)) recovered = true;
+      if (recovered || !qualifies(tool)) continue;
+      failedBefore = true;
+      let next = index + 1;
+      let retries = 0;
+      let cleared = false;
+      while (next < tools.length) {
+        const candidate = tools[next];
+        if (matchesAny(candidate, assertion.recover)) break;
+        if (matchesAny(candidate, ignore)) next += 1;
+        else if (retries < maxRetries && retryOf(candidate, tool)) {
+          retries += 1;
+          if (candidate.ok === true) {
+            cleared = true;
+            break;
+          }
+          next += 1;
+        } else break;
+      }
+      if (!cleared && next < tools.length && !matchesAny(tools[next], assertion.recover)) misses.push([tool, tools[next]]);
+      // Retries and ignored calls were consumed by this failure; resume at the call that decided it.
+      index = Math.max(index, next - 1);
+    }
+    if (misses.length === 0) return null;
+    const [failed, then] = misses[0];
+    return {
+      detail: `${misses.length} failure(s) not followed by a recover call; first: ${names([failed])[0]} failed${failed.failure ? ` (${failed.failure})` : ''}, then ${names([then])[0]}`,
+      tools: names(misses.flat()).slice(0, 8),
+    };
+  },
 };
 
 function matchesTurn(match, turn) {
@@ -219,6 +328,12 @@ function matchesTurn(match, turn) {
 
 function matchesUnit(match, unit) {
   if (match.has_tool && !unit.tools.some((tool) => matchesAny(tool, match.has_tool))) return false;
+  if (match.has_tool_failure) {
+    const spec = failureSpec(match.has_tool_failure);
+    const checked = checkedCall(spec);
+    const tools = spec.scope === 'main' ? unit.tools.filter((tool) => !tool.sub) : unit.tools;
+    if (!tools.some((tool) => tool.ok === false && checked(tool))) return false;
+  }
   if (match.has_tool_args) {
     const rule = match.has_tool_args;
     const pattern = regex(rule.pattern);
@@ -302,6 +417,8 @@ export function defaultRoots(env = process.env) {
     copilot: env.CAIRN_COPILOT_SESSIONS ?? join(homedir(), '.copilot', 'session-state'),
     kiro: env.CAIRN_KIRO_SESSIONS ?? join(homedir(), '.kiro', 'sessions'),
     vscode: join(env.APPDATA ?? join(homedir(), '.config'), 'Code', 'User', 'workspaceStorage'),
+    // Kiro's own usage and quota state (read for the hub's quota block only).
+    kiroState: join(env.APPDATA ?? join(homedir(), '.config'), 'Kiro', 'User', 'globalStorage', 'state.vscdb'),
   };
 }
 
@@ -326,9 +443,13 @@ export const KIRO_NOT_READ = '--sessions points at one Copilot directory; add --
 // Reads Copilot and Kiro transcripts. An explicit Copilot directory (`sessionsDir`)
 // means only that directory, unless a Kiro directory is given too; the skipped
 // Kiro root is reported in `harnesses`, never dropped silently.
+// The transcript roots a run reads; `kiro` is null when Kiro is not read.
+export function transcriptRoots({ sessionsDir, kiroSessionsDir, roots = defaultRoots() }) {
+  return { copilot: sessionsDir ?? roots.copilot, kiro: kiroSessionsDir ?? (sessionsDir ? null : roots.kiro) };
+}
+
 export function readTranscripts({ sessionsDir, kiroSessionsDir, since, roots = defaultRoots() }) {
-  const copilotRoot = sessionsDir ?? roots.copilot;
-  const kiroRoot = kiroSessionsDir ?? (sessionsDir ? null : roots.kiro);
+  const { copilot: copilotRoot, kiro: kiroRoot } = transcriptRoots({ sessionsDir, kiroSessionsDir, roots });
   const copilot = readCopilotSessions({ root: copilotRoot, since });
   const kiro = kiroRoot ? readKiroSessions({ root: kiroRoot, since }) : null;
   return {

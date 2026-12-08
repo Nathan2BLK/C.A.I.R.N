@@ -36,14 +36,15 @@ GitHub-hosted runners are disabled for this repository, so CI cannot run yet. En
 git config core.hooksPath .githooks
 ```
 
-It runs `npm run lint` and `npm test` before every push. The workflow in `.github/workflows/ci.yml` stays in place and will run once runners are allowed (for example after moving the repo to the company space). Until then, state the local test result in each PR description.
+It runs, before every push: the secret scan (`cairn security scan`), `cairn check --strict` (definition lint, budgets, render determinism), `npm run lint`, `npm test` and `npm run docs:check`. `docs:check` is offline and needs no install: it fails when a generated documentation page is stale (fix: `npm run docs:gen`), when a Markdown file under `docs/` is neither published nor excluded in `scripts/gen-docs.mjs`, or when an internal link or anchor of the site sources is broken. It does not check the built site: `docs-site/dist` is rebuilt at release. The workflow in `.github/workflows/ci.yml` stays in place and will run once runners are allowed (for example after moving the repo to the company space). Until then, state the local test result in each PR description.
 
 ## Versioning and releases
 
 [Semantic Versioning](https://semver.org). While below 1.0, a minor bump may include breaking changes.
 Release (direct commits on `main` are not allowed, so the release commit goes through a PR):
 
-1. On a clean, up-to-date `main`: `npm run release -- patch|minor`. It runs tests and lint, moves `Unreleased` to a dated version, bumps `package.json`, commits `chore: release vX.Y.Z` and creates a local tag.
-2. Delete the local tag (`git tag -d vX.Y.Z`), move the commit to a `release/X.Y.Z` branch, reset `main` to `origin/main`, push the branch and open a PR.
-3. After the squash-merge, tag the merged commit on `main` with `vX.Y.Z` and push the tag.
+1. Once per clone, install the documentation build tool: `npm ci --prefix docs-site` (needs the npm registry; it stays in `docs-site/node_modules` and is never a Cairn runtime dependency). Without it the release stops before changing anything.
+2. On a clean, up-to-date `main`: `npm run release -- patch|minor`. It runs tests and lint, moves `Unreleased` to a dated version, bumps `package.json`, rebuilds the documentation site for that version (`npm run docs:build`, then `npm run docs:check:release`: dist built from the current sources and version, every built link and anchor resolves), commits `chore: release vX.Y.Z` with `docs-site/` and creates a local tag.
+3. Delete the local tag (`git tag -d vX.Y.Z`), move the commit to a `release/X.Y.Z` branch, reset `main` to `origin/main`, push the branch and open a PR.
+4. After the squash-merge, tag the merged commit on `main` with `vX.Y.Z` and push the tag.
 Schema and manifest formats carry their own version fields; changing them is a minor bump at least and needs a migration note.

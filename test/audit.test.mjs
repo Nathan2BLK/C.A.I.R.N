@@ -7,7 +7,7 @@ import { copilotAdapter } from '../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../adapters/kiro/index.mjs';
 import { runAuditCommand } from '../cli/commands/audit.mjs';
 import { main } from '../cli/bin/cairn.mjs';
-import { latestAuditPath, runAudit } from '../core/audit/audit.mjs';
+import { formatAudit, latestAuditPath, runAudit } from '../core/audit/audit.mjs';
 import { auditDuplicates } from '../core/audit/checks/duplicates.mjs';
 import { findingId } from '../core/audit/finding.mjs';
 import { jaccard, tokens } from '../core/audit/similarity.mjs';
@@ -288,6 +288,114 @@ test('audit: finding ids are stable, the CLI saves the latest audit under the Ca
     assert.ok(!text.output.includes(MESSAGE));
     assert.equal((await capture(() => main(['audit', '--days', '0']))).code, 1);
     assert.equal((await capture(() => main(['audit', '--bogus']))).code, 1);
+  } finally {
+    w.cleanup();
+  }
+});
+
+const usageRow = (tool, session, ts = '2026-12-06T10:00:00Z') => JSON.stringify({ tool, session_id: session, ts, model: 'm', unit: 'nano_aiu', cost_native: 10, input_tokens: 1, output_tokens: 1 });
+
+test('audit cost: transcript sessions without ledger rows are a ledger-stale warning with counts', async () => {
+  const w = world();
+  try {
+    writeTranscripts(w.roots);
+    // No ledger at all while sessions exist: the stale case itself, reported instead of a bare not-run.
+    const missing = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const none = missing.findings.find(({ rule }) => rule === 'ledger-stale');
+    assert.equal(byCheck(missing, 'cost').status, 'ran');
+    assert.deepEqual(none.evidence, { sessions: 2, withLedger: 0, withoutLedger: 2, byHarness: { copilot: 2 }, days: 30, zeroUsage: [] });
+
+    writeFileSync(w.ledger, usageRow('copilot', 'sess-a'));
+    const result = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const stale = result.findings.find(({ rule }) => rule === 'ledger-stale');
+    assert.equal(stale.severity, 'warn');
+    assert.equal(stale.check, 'cost');
+    assert.deepEqual(stale.evidence, { sessions: 2, withLedger: 1, withoutLedger: 1, byHarness: { copilot: 1 }, days: 30, zeroUsage: [] });
+    assert.ok(!JSON.stringify(stale).includes(MESSAGE));
+
+    writeFileSync(w.ledger, [usageRow('copilot', 'sess-a'), usageRow('copilot', 'sess-b')].join('\n'));
+    const covered = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    assert.equal(covered.findings.find(({ rule }) => rule === 'ledger-stale'), undefined);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test('audit cost: zero-usage sessions are out of ledger-stale but listed; sessions without shutdown stay in', async () => {
+  const w = world();
+  try {
+    writeTranscripts(w.roots);
+    const zero = { totalNanoAiu: 0, totalPremiumRequests: 0, totalApiDurationMs: 0 };
+    writeSession(w.roots.copilot, 'sess-zero', [event('user.message', { content: MESSAGE }), event('session.shutdown', { shutdownType: 'routine', ...zero }, 1)]);
+    writeSession(w.roots.copilot, 'sess-used', [event('user.message', { content: MESSAGE }), event('session.shutdown', { shutdownType: 'routine', ...zero, totalPremiumRequests: 1 }, 1)]);
+    writeFileSync(w.ledger, usageRow('copilot', 'sess-a'));
+    const result = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const stale = result.findings.find(({ rule }) => rule === 'ledger-stale');
+    // sess-b has no shutdown event and sess-used reports usage: both stay in; sess-zero is excluded.
+    assert.deepEqual(stale.evidence, { sessions: 3, withLedger: 1, withoutLedger: 2, byHarness: { copilot: 2 }, days: 30, zeroUsage: ['copilot:sess-zero'] });
+    assert.match(stale.message, /2 of 3 session\(s\) .*\(1 zero-usage session\(s\) excluded\)/);
+    assert.deepEqual(byCheck(result, 'cost').summary.zeroUsage, ['copilot:sess-zero']);
+    assert.match(formatAudit(result), /zeroUsage: 1 session\(s\) with shutdown totals all 0, out of the ledger coverage: copilot:sess-zero/);
+
+    // Only zero-usage sessions uncovered: no ledger-stale finding, still listed.
+    writeFileSync(w.ledger, ['sess-a', 'sess-b', 'sess-used'].map((id) => usageRow('copilot', id)).join('\n'));
+    const clean = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    assert.equal(clean.findings.find(({ rule }) => rule === 'ledger-stale'), undefined);
+    assert.deepEqual(byCheck(clean, 'cost').summary.zeroUsage, ['copilot:sess-zero']);
+    assert.ok(!JSON.stringify(clean).includes(MESSAGE));
+  } finally {
+    w.cleanup();
+  }
+});
+
+async function captureAll(action) {
+  const [log, error] = [console.log, console.error];
+  const out = [];
+  const err = [];
+  console.log = (...parts) => out.push(parts.join(' '));
+  console.error = (...parts) => err.push(parts.join(' '));
+  try {
+    return { code: await action(), output: out.join('\n'), errors: err.join('\n') };
+  } finally {
+    [console.log, console.error] = [log, error];
+  }
+}
+
+test('audit CLI collects usage for the window into the ledger it reads; --no-collect skips; a failure is a warning', async () => {
+  const w = world();
+  try {
+    writeTranscripts(w.roots);
+    const usage = (cost, minute) => event('session.usage_record', { usage: { model: 'm', inputTokens: 1, outputTokens: 1, copilotUsage: { totalNanoAiu: cost } } }, minute);
+    const file = join(w.roots.copilot, 'sess-a', 'events.jsonl');
+    writeFileSync(file, `${readFileSync(file, 'utf8')}${usage(300, 7)}\n`);
+    utimesSync(file, NOW, NOW);
+    const seams = { adapters: [], roots: w.roots, ledgerPath: w.ledger, now: NOW };
+
+    const skipped = await captureAll(() => runAuditCommand(['--home', w.home, '--no-collect'], seams));
+    assert.equal(skipped.code, 0);
+    assert.match(skipped.output, /^Usage collection skipped \(--no-collect\): the ledger may be stale\.$/m);
+    assert.match(skipped.output, /ledger-stale/);
+
+    const collected = await captureAll(() => runAuditCommand(['--json', '--home', w.home], seams));
+    assert.equal(collected.code, 0);
+    const json = JSON.parse(collected.output);
+    assert.deepEqual([json.usageCollect.status, json.usageCollect.added, json.usageCollect.scanned], ['collected', 1, 1]);
+    assert.equal(json.usageCollect.since, new Date(NOW.getTime() - 30 * 86400000).toISOString());
+    assert.equal(json.findings.find(({ rule }) => rule === 'cost-hot-spot').evidence.session, 'sess-a');
+    // sess-b records no usage: still a stale-ledger warning, with 1 of 2 covered.
+    assert.equal(json.findings.find(({ rule }) => rule === 'ledger-stale').evidence.withLedger, 1);
+    const again = await captureAll(() => runAuditCommand(['--home', w.home], seams));
+    assert.match(again.output, /^Usage collected: 0 new row\(s\) \(1 scanned\)\.$/m);
+
+    const blocker = join(w.root, 'a-file');
+    writeFileSync(blocker, 'not a directory');
+    const failed = await captureAll(() => runAuditCommand(['--json', '--home', w.home], { ...seams, ledgerPath: join(blocker, 'ledger.jsonl') }));
+    assert.equal(failed.code, 0);
+    assert.equal(JSON.parse(failed.output).usageCollect.status, 'failed');
+    assert.match(failed.errors, /Warning: usage collection failed/);
+    const failedText = await captureAll(() => runAuditCommand(['--home', w.home], { ...seams, ledgerPath: join(blocker, 'ledger.jsonl') }));
+    assert.match(failedText.output, /^Warning: usage collection failed, reporting from the ledger as it is: /m);
+    assert.match(failedText.output, /cost\s+(ran|not-run)/);
   } finally {
     w.cleanup();
   }

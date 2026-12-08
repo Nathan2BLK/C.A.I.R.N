@@ -4,7 +4,7 @@ import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import { parseNote } from '../../core/brain/frontmatter.mjs';
 import { migrateBrain, rollbackMigration } from '../../core/brain/migrate.mjs';
 import {
-  brainContext, buildBrainIndex, getBrainNote, searchBrain,
+  brainContext, buildBrainIndex, describeFreshness, getBrainNote, indexFreshnessNote, searchBrainDetailed,
 } from '../../core/brain/retrieval.mjs';
 import { validateNote } from '../../core/brain/validate.mjs';
 import { isRawLayerFile, listNotes } from '../../core/brain/vault.mjs';
@@ -175,6 +175,10 @@ async function runRetrieval(subcommand, options) {
           process.stdout.write(`Not indexed: ${result.skipped.length} typed note(s) in the raw layer (working docs). Check none is a hub or wiki note:\n`);
           for (const note of result.skipped) process.stdout.write(`- ${note.path} (${note.type})\n`);
         }
+        if (result.unreadable.length) {
+          process.stdout.write(`Not readable: ${result.unreadable.length} file(s); their previous index entries are kept and retried on the next search:\n`);
+          for (const file of result.unreadable) process.stdout.write(`- ${file.path} (${file.reason})\n`);
+        }
       }
       return 0;
     }
@@ -197,9 +201,12 @@ async function runRetrieval(subcommand, options) {
       if (options.includes('--brain') && !brain) throw new Error('brain search --brain requires an id');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('brain search --limit must be an integer from 1 to 100');
       const reachable = brain ? reachableBrain(vault, brain) : null;
-      const results = await searchBrain(reachable?.path ?? vault, query, {
+      const { results, index } = await searchBrainDetailed(reachable?.path ?? vault, query, {
         type, limit, readOnly: Boolean(reachable),
       });
+      // stdout stays the result list (stable for scripts); how fresh the index was goes to stderr.
+      const freshness = describeFreshness(indexFreshnessNote(index));
+      if (freshness) process.stderr.write(`${freshness}\n`);
       if (brain) for (const result of results) result.brain = brain;
       if (json) printJson(results);
       else for (const result of results) {

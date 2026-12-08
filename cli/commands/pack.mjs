@@ -1,5 +1,4 @@
-import { readUserConfig, writeUserConfig } from '../../core/config/user-config.mjs';
-import { listPackDefinitions, packStatus } from '../../core/packs.mjs';
+import { listPackDefinitions, packStatus, setPackEnabled } from '../../core/packs.mjs';
 
 function options(args) {
   let home;
@@ -40,14 +39,7 @@ export async function runPack(args) {
       return 0;
     }
 
-    const config = readUserConfig({ home });
-    const enabled = new Set(config.packs ?? definitions
-      .filter((entry) => entry.defaultEnabled !== false)
-      .map((entry) => entry.name));
-    if (command === 'enable') enabled.add(name);
-    else enabled.delete(name);
-    writeUserConfig({ ...config, packs: definitions.map((entry) => entry.name).filter((entry) => enabled.has(entry)) }, { home });
-    console.log(JSON.stringify({ name, enabled: command === 'enable' }, null, 2));
+    console.log(JSON.stringify(setPackEnabled({ home, name, enabled: command === 'enable' }), null, 2));
     return 0;
   } catch (error) {
     console.error(error.message);

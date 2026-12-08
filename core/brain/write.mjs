@@ -8,6 +8,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { loadVaultConfig } from './config.mjs';
 import { parseNote, serializeNote } from './frontmatter.mjs';
 import { displayId, uuidv7 } from './id.mjs';
+import { indexWrittenNotes } from './retrieval.mjs';
 import { assertNoSecrets } from './secrets.mjs';
 import { validateNote } from './validate.mjs';
 
@@ -249,6 +250,12 @@ function commitPlans(plans) {
   for (const plan of staged) rmSync(plan.temporary, { force: true });
 }
 
+// Every note write goes through here, so the search index never lags behind what Cairn wrote.
+function commitAndIndex(vault, plans) {
+  commitPlans(plans);
+  return indexWrittenNotes(vault, plans.map((plan) => plan.rel ?? relativePath(vault, plan.path)));
+}
+
 function timestamp(now = new Date()) {
   return now.toTimeString().slice(0, 5);
 }
@@ -349,8 +356,8 @@ export function createBrainNote(vault, options, now = new Date()) {
   assertNoSecrets(text);
   const plans = [{ path: file, before: existsSync(file) ? readFileSync(file) : null, after: Buffer.from(text) }];
   appendLogPlan(vault, plans, `new | [[${safeName(title)}]] (${options.type})`, now);
-  commitPlans(plans);
-  return { rel: relativePath(vault, file), id: props.id, displayId: displayId(props.id) };
+  const index = commitAndIndex(vault, plans);
+  return { rel: relativePath(vault, file), id: props.id, displayId: displayId(props.id), index };
 }
 
 function updateNote(vault, reference, mutate) {
@@ -369,8 +376,8 @@ function updateNote(vault, reference, mutate) {
     ? serializeNote(parsed.props, result.body ?? parsed.body, PROP_ORDER)
     : result.body ?? parsed.body;
   assertNoSecrets(text);
-  commitPlans([{ path, before: buffer, after: encoded(format, text) }]);
-  return { rel: note.rel, id: parsed.props.id };
+  const index = commitAndIndex(vault, [{ path, rel: note.rel, before: buffer, after: encoded(format, text) }]);
+  return { rel: note.rel, id: parsed.props.id, index };
 }
 
 export function setBrainNote(vault, reference, assignments) {
@@ -420,7 +427,7 @@ export function logBrainMessage(vault, message, now = new Date()) {
   assertNoSecrets(message);
   const plans = [];
   appendLogPlan(vault, plans, `note | ${String(message).trim()}`, now);
-  commitPlans(plans);
+  return { index: commitAndIndex(vault, plans) };
 }
 
 export function markBrainCurated(vault, now = new Date()) {

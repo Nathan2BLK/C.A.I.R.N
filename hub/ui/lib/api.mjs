@@ -1,0 +1,275 @@
+// API client for the Cairn Hub.
+// Live mode: GET /api/<resource>, POST /api/actions/<name> with X-Cairn-Token.
+// Mock mode: when the page URL has ?mock (optionally ?mock=<scenario>), or when /api is unreachable,
+// responses come from hub/ui/mock/<resource>.json (scenario files in mock/<scenario>/ win when present).
+
+export const SCHEMA = 'cairn.hub/1';
+
+const params = new URLSearchParams(location.search);
+const forcedMock = params.has('mock');
+const scenario = (params.get('mock') || '').replace(/[^a-z0-9-]/gi, '');
+
+const listeners = new Set();
+const state = { mode: forcedMock ? 'mock' : 'unknown', scenario: scenario || null, reason: forcedMock ? 'requested' : null };
+
+export function apiMode() { return { ...state }; }
+export function onModeChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+function setMode(mode, reason) {
+  if (state.mode === mode) return;
+  state.mode = mode; state.reason = reason;
+  listeners.forEach((fn) => fn(apiMode()));
+}
+
+function token() {
+  const meta = document.querySelector('meta[name="cairn-token"]');
+  return meta ? meta.getAttribute('content') || '' : '';
+}
+
+export class ApiError extends Error {
+  constructor(message, { status = 0, resource = '', detail = null } = {}) {
+    super(message);
+    this.status = status; this.resource = resource; this.detail = detail;
+  }
+}
+
+// "/api/brain/context" -> "brain-context"; "/api/proposals/abc" -> "proposals/abc"
+function mockName(path) {
+  const clean = path.replace(/^\/?api\//, '').split('?')[0];
+  if (/^(proposals|jobs)\/[^/]+$/.test(clean)) return clean;
+  return clean.replace(/\//g, '-');
+}
+
+const mockCache = new Map();
+const mockOverrides = new Map(); // in-memory mutations so mock actions feel real during a session
+
+// Mock files use relative date tokens so sample data always looks current:
+// "@now(-5m)" / "@now(-3h)" / "@now(-2d)" -> ISO time; "@day(-1)" -> YYYY-MM-DD; "@monday(+2)" -> date in this week;
+// "@at(07:30)" -> today at that local time (ISO).
+function hydrate(text) {
+  const now = new Date();
+  const iso = (d) => d.toISOString();
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const unit = { m: 60000, h: 3600000, d: 86400000 };
+  return text
+    .replace(/@now\(([+-]?\d+)([mhd])\)/g, (_, n, u) => iso(new Date(now.getTime() + Number(n) * unit[u])))
+    .replace(/@day\(([+-]?\d+)\)/g, (_, n) => ymd(new Date(now.getTime() + Number(n) * unit.d)))
+    .replace(/@monday\(([+-]?\d+)\)/g, (_, n) => {
+      const d = new Date(now); const dow = (d.getDay() + 6) % 7;
+      d.setDate(d.getDate() - dow + Number(n));
+      return ymd(d);
+    })
+    .replace(/@at\((\d{2}):(\d{2})\)/g, (_, h, m) => { const d = new Date(now); d.setHours(Number(h), Number(m), 0, 0); return iso(d); });
+}
+
+async function loadMockFile(name) {
+  const candidates = scenario ? [`mock/${scenario}/${name}.json`, `mock/${name}.json`] : [`mock/${name}.json`];
+  for (const url of candidates) {
+    if (mockCache.has(url)) return structuredClone(mockCache.get(url));
+    const res = await fetch(url, { cache: 'no-store' }).catch(() => null);
+    if (res && res.ok) {
+      const json = JSON.parse(hydrate(await res.text()));
+      mockCache.set(url, json);
+      return structuredClone(json);
+    }
+  }
+  throw new ApiError(`No sample data for ${name}`, { status: 404, resource: name });
+}
+
+function envelope(resource, data, notes = []) {
+  return { schema: SCHEMA, resource, generatedAt: new Date().toISOString(), data, notes };
+}
+
+async function mockGet(path) {
+  const name = mockName(path);
+  const query = new URLSearchParams(path.split('?')[1] || '');
+  if (name === 'settings') {
+    const saved = localStorage.getItem('cairn.hub.settings/1');
+    if (saved) return envelope('settings', JSON.parse(saved), ['Saved in this browser (sample data mode).']);
+  }
+  if (/^jobs\//.test(name)) return mockJob(name.slice(5));
+  let env = await loadMockFile(name);
+  if (mockOverrides.has(name)) env = mockOverrides.get(name)(env);
+  env = withMockVault(name, env);
+  if (name === 'usage') env = mockUsageRange(env, Number(query.get('days')) || 7);
+  if (name === 'proposals') { env = applyProposalOverrides(env); env.data.pending = env.data.proposals.filter((p) => p.status === 'proposed').length; }
+  if (name === 'overview' && env.data.proposals && proposalStatus.size) {
+    const decided = [...proposalStatus.values()].filter((p) => p.status !== 'proposed').length;
+    env = { ...env, data: { ...env.data, proposals: { ...env.data.proposals, pending: Math.max(0, env.data.proposals.pending - decided) } } };
+  }
+  if (/^proposals\//.test(name)) env = applyProposalDetailOverride(env);
+  if (name === 'brain-search') {
+    const q = (query.get('q') || '').trim().toLowerCase();
+    const results = (env.data.results || []).filter((r) => !q || `${r.title} ${r.summary} ${r.type}`.toLowerCase().includes(q));
+    env = { ...env, data: { ...env.data, query: q, results } };
+  }
+  return { ...env, generatedAt: env.generatedAt || new Date().toISOString() };
+}
+
+const proposalStatus = new Map(); // id -> {status, decided, reverted, reason}
+function applyProposalOverrides(env) {
+  const list = env.data.proposals.map((p) => (proposalStatus.has(p.id) ? { ...p, ...proposalStatus.get(p.id) } : p));
+  return { ...env, data: { ...env.data, proposals: list } };
+}
+function applyProposalDetailOverride(env) {
+  const p = env.data;
+  return proposalStatus.has(p.id) ? { ...env, data: { ...p, ...proposalStatus.get(p.id) } } : env;
+}
+
+// Sample-data brain connection: the same refusals as the server for what a browser can check (a full path),
+// then the plan and the result; afterwards the sample install and overview show the brain as connected.
+let mockVault = null;
+function mockVaultAction(body) {
+  const path = String(body.path || '').trim().replace(/^"(.*)"$/, '$1');
+  if (!path) throw new ApiError('path is required: the full path of your Obsidian vault or of an empty folder', { status: 400, resource: 'actions/config-vault' });
+  if (!/^([a-zA-Z]:[\\/]|\\\\|\/)/.test(path)) throw new ApiError(`Use the full path, for example C:\\Users\\you\\Documents\\brain (got "${path}")`, { status: 400, resource: 'actions/config-vault' });
+  const plan = { path, kind: /obsidian|vault|brain/i.test(path) ? 'obsidian' : 'empty', configFile: '~/.cairn/config.json', before: mockVault, after: path, unchanged: mockVault === path,
+    notes: ['Sample data: the folder is not checked on disk; the hub server checks it exists and looks like a vault.'] };
+  if (body.preview) return envelope('actions/config-vault', { action: 'config-vault', preview: true, plan, command: `cairn config set vault "${path}"`, writes: [plan.configFile] }, plan.notes);
+  mockVault = path;
+  return envelope('actions/config-vault', { action: 'config-vault', preview: false, result: { configFile: plan.configFile, before: plan.before, after: path, kind: plan.kind, live: true } });
+}
+function withMockVault(name, env) {
+  if (!mockVault) return env;
+  const d = structuredClone(env.data);
+  if (name === 'install' && d.doctor) d.doctor.vault = { path: mockVault, found: true, schemaVersion: 2, v2: true };
+  if (name === 'overview' && d.health && Array.isArray(d.health.issues)) d.health.issues = d.health.issues.filter((i) => i !== 'vault');
+  return { ...env, data: d };
+}
+
+// Sample usage holds 30 days; each range shows its own days so the range picked matches the numbers shown.
+function mockUsageRange(env, days) {
+  const d = structuredClone(env.data);
+  const have = Number(d.days) || 30;
+  if (!days || days >= have) return { ...env, data: { ...d, days: days || have }, notes: (env.notes || []).filter((n) => !/^Sample data/i.test(n)).concat(days > have ? [`Sample data: invented values; the sample holds ${have} days, so ${days} days shows the same sessions.`] : ['Sample data: invented values in the shape of docs/hub/API.md.']) };
+  const from = new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
+  const byDay = (d.byDay || []).filter((x) => x.key >= from);
+  const sum = (rows, unit) => rows.reduce((s, r) => s + ((r.cost && r.cost[unit]) || 0), 0);
+  const ratio = {};
+  for (const unit of Object.keys(d.units || {})) {
+    const all = sum(d.byDay || [], unit);
+    const part = sum(byDay, unit);
+    ratio[unit] = all ? part / all : 0;
+    d.units[unit] = { ...d.units[unit], total: part };
+  }
+  const scaleRows = (rows) => rows.map((r) => ({ ...r, rows: Math.round(r.rows * (ratio.nano_aiu ?? 1)), cost: Object.fromEntries(Object.entries(r.cost || {}).map(([u, v]) => [u, Math.round(v * (ratio[u] ?? 1) * 10) / 10])) }))
+    .filter((r) => Object.values(r.cost).some((v) => v > 0));
+  const cutoff = Date.now() - days * 86400000;
+  const sessions = (d.sessions || []).filter((s) => new Date(s.start).getTime() >= cutoff);
+  return {
+    ...env,
+    data: { ...d, days, since: new Date(cutoff).toISOString(), byDay, byModel: scaleRows(d.byModel || []), byTool: scaleRows(d.byTool || []), sessions, sessionCount: sessions.length,
+      ledger: { ...d.ledger, rows: byDay.reduce((s, r) => s + (r.rows || 0), 0) } },
+    notes: (env.notes || []).filter((n) => !/^Sample data/i.test(n)).concat(['Sample data: invented values in the shape of docs/hub/API.md.']),
+  };
+}
+
+async function mockAction(name, body) {
+  await new Promise((r) => setTimeout(r, body.preview ? 300 : 500));
+  if (name.startsWith('proposal-')) return mockProposalAction(name, body);
+  if (name === 'config-vault') return mockVaultAction(body);
+  const env = await loadMockFile(`actions/${name}`);
+  if (body.preview) return envelope(`actions/${name}`, { action: name, preview: true, ...env.data.preview }, env.notes || []);
+  if (env.data.job) {
+    const id = `mock-${name}-${Date.now()}`;
+    mockJobs.set(id, { at: Date.now(), job: { id, kind: name, args: {}, ...env.data.job } });
+    return envelope(`actions/${name}`, { action: name, preview: false, jobId: id, kind: name, status: 'running', poll: `/api/jobs/${id}` });
+  }
+  return envelope(`actions/${name}`, { action: name, preview: false, result: env.data.result });
+}
+
+// Mock jobs finish 1.5 s after they start, with the result recorded in mock/actions/<name>.json "job".
+const mockJobs = new Map();
+function mockJob(id) {
+  const j = mockJobs.get(id);
+  if (!j) throw new ApiError('No such job', { status: 404, resource: `jobs/${id}` });
+  const done = Date.now() - j.at > 1500;
+  return envelope('job', { ...j.job, status: done ? j.job.status || 'done' : 'running', startedAt: new Date(j.at).toISOString(), finishedAt: done ? new Date().toISOString() : null, log: done ? j.job.log : (j.job.log || []).slice(0, 1), result: done ? j.job.result : null });
+}
+
+async function mockProposalAction(name, body) {
+  const detail = (await mockGet(`/api/proposals/${body.id}`)).data;
+  const verb = name.replace('proposal-', '');
+  const to = { accept: 'accepted', reject: 'rejected', revert: 'reverted' }[verb];
+  const from = detail.status;
+  const allowed = { accept: 'proposed', reject: 'proposed', revert: 'accepted' }[verb];
+  const file = detail.kind === 'skill-add' ? `skills/${detail.target?.skill || 'new-skill'}/SKILL.md` : detail.kind === 'note' ? `notes/${detail.id}.md` : 'instructions.md';
+  if (body.preview) {
+    return envelope(`actions/${name}`, { action: name, preview: true, plan: {
+      id: detail.id, kind: detail.kind, from, to, root: '~/.cairn/packs/personal',
+      files: verb === 'reject' ? [] : [{ file, operation: verb === 'revert' ? (detail.kind === 'instruction-add' ? 'remove-block' : 'delete') : (detail.kind === 'instruction-add' ? 'append-block' : 'create') }],
+      blocked: from === allowed ? null : `the proposal is ${from}`,
+      followUp: verb === 'reject' ? null : 'run the install action to render the personal pack',
+    } });
+  }
+  const now = new Date().toISOString();
+  const patch = { status: to, ...(verb === 'revert' ? { reverted: now } : { decided: now }), ...(body.reason ? { reason: body.reason } : {}) };
+  proposalStatus.set(detail.id, { ...(proposalStatus.get(detail.id) || {}), ...patch });
+  return envelope(`actions/${name}`, { action: name, preview: false, result: { id: detail.id, ...patch } }, verb === 'reject' ? [] : ['run the install action to update the rendered files']);
+}
+
+async function liveFetch(path, init) {
+  let res;
+  try {
+    res = await fetch(path, { cache: 'no-store', ...init });
+  } catch (err) {
+    throw new ApiError('The hub server is not reachable.', { status: 0, resource: path, detail: String(err) });
+  }
+  const type = res.headers.get('content-type') || '';
+  if (!type.includes('json')) throw new ApiError(`Unexpected response (${res.status}).`, { status: res.status || 0, resource: path });
+  const json = await res.json();
+  if (!res.ok) { const e = new ApiError(json?.error?.message || json?.message || `Request failed (${res.status}).`, { status: res.status, resource: path, detail: json }); e.code = json?.error?.code; e.jobId = json?.error?.jobId ?? json?.jobId; throw e; }
+  if (json.schema !== SCHEMA) throw new ApiError(`Unknown schema ${json.schema}.`, { status: res.status, resource: path });
+  return json;
+}
+
+// GET a resource. Returns the envelope {schema, resource, generatedAt, data, notes}.
+export async function get(path) {
+  if (state.mode === 'mock') return mockGet(path);
+  try {
+    const env = await liveFetch(path);
+    setMode('live', null);
+    return env;
+  } catch (err) {
+    if (err.status === 0 && state.mode !== 'live') {
+      setMode('mock', 'unreachable');
+      return mockGet(path);
+    }
+    throw err;
+  }
+}
+
+// POST an action. Always call with {preview:true} first for mutating actions.
+export async function action(name, body = {}) {
+  if (state.mode === 'mock') return mockAction(name, body);
+  return liveFetch(`/api/actions/${encodeURIComponent(name)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function putSettings(settings) {
+  if (state.mode === 'mock') {
+    localStorage.setItem('cairn.hub.settings/1', JSON.stringify(settings));
+    return envelope('settings', settings, ['Saved in this browser (sample data mode).']);
+  }
+  return liveFetch('/api/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() },
+    body: JSON.stringify(settings),
+  });
+}
+
+export function setMockOverride(name, fn) { mockOverrides.set(name, fn); }
+
+/** waitJob(id, {onTick}) polls GET /api/jobs/:id every second until the job is done or failed (10 min cap). */
+export async function waitJob(id, { onTick, intervalMs = 1000, timeoutMs = 600000 } = {}) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const env = await get(`/api/jobs/${encodeURIComponent(id)}`);
+    if (onTick) onTick(env.data);
+    if (env.data.status !== 'running') return env.data;
+    if (Date.now() > until) throw new ApiError('The job is still running after 10 minutes.', { status: 0, resource: `jobs/${id}` });
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+}

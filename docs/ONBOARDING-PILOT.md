@@ -2,7 +2,7 @@
 
 ## Before you start
 
-- Node 22 or later and Git.
+- Node 22.13 or later (`cairn doctor` names the patched minimum) and Git.
 - A current Kiro installation.
 - A local or pilot-provided brain folder.
 - Never put passwords, tokens, customer data, or company secrets in test notes, screenshots, or issue reports.

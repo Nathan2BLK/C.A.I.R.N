@@ -1,0 +1,276 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "overview",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md.",
+    "automations: sample rows in a proposed shape; the server returns [] until `cairn runs` exists"
+  ],
+  "data": {
+    "version": "0.7.0",
+    "owner": "alex",
+    "health": {
+      "doctor": "warn",
+      "drift": 0,
+      "check": "ok",
+      "installed": true,
+      "issues": [
+        "tools"
+      ]
+    },
+    "usage": {
+      "week": {
+        "units": {
+          "nano_aiu": {
+            "total": 490100000000,
+            "exact": true
+          },
+          "credit": {
+            "total": 4.2,
+            "exact": true
+          }
+        },
+        "sessions": 14,
+        "trendUnit": "nano_aiu",
+        "trend": [
+          {
+            "day": "@day(-6)",
+            "value": 88300000000
+          },
+          {
+            "day": "@day(-5)",
+            "value": 104700000000
+          },
+          {
+            "day": "@day(-4)",
+            "value": 93200000000
+          },
+          {
+            "day": "@day(-3)",
+            "value": 0
+          },
+          {
+            "day": "@day(-2)",
+            "value": 0
+          },
+          {
+            "day": "@day(-1)",
+            "value": 142600000000
+          },
+          {
+            "day": "@day(0)",
+            "value": 61300000000
+          }
+        ]
+      },
+      "topSessions": [
+        {
+          "harness": "copilot",
+          "session": "5e1c0a7d",
+          "start": "@now(-26h)",
+          "agent": "coordinator",
+          "dispatches": 9,
+          "unit": "nano_aiu",
+          "cost": 48200000000,
+          "exact": true,
+          "precision": "exact"
+        },
+        {
+          "harness": "copilot",
+          "session": "b93f22e0",
+          "start": "@now(-3h)",
+          "agent": "coordinator",
+          "dispatches": 5,
+          "unit": "nano_aiu",
+          "cost": 31700000000,
+          "exact": true,
+          "precision": "exact"
+        },
+        {
+          "harness": "kiro",
+          "session": "sess_7d0c",
+          "start": "@now(-28h)",
+          "agent": "developer",
+          "dispatches": 2,
+          "unit": "credit",
+          "cost": 2.1,
+          "exact": true,
+          "precision": "exact"
+        },
+        {
+          "harness": "copilot",
+          "session": "0a6e91c4",
+          "start": "@now(-5h)",
+          "agent": "planner",
+          "dispatches": 1,
+          "unit": "nano_aiu",
+          "cost": 17400000000,
+          "exact": true,
+          "precision": "exact"
+        }
+      ]
+    },
+    "quality": {
+      "replay": {
+        "passRate": 0.9750692520775623,
+        "pass": 7,
+        "fail": 2,
+        "noEvidence": 1,
+        "generatedAt": "@now(-14h)"
+      },
+      "gates": {
+        "g1": {
+          "status": "met",
+          "pct": -0.628
+        },
+        "g2": {
+          "status": "not met",
+          "regressions": [
+            {
+              "id": "01-analysis-no-implement",
+              "title": "Analysing without changing anything"
+            },
+            {
+              "id": "08-ambiguous-ask-explores-first",
+              "title": "Vague requests start with a look around"
+            }
+          ]
+        }
+      }
+    },
+    "proposals": {
+      "pending": 3
+    },
+    "brain": {
+      "notes": 642,
+      "recent": [
+        {
+          "title": "Retry budget for flaky pipeline steps",
+          "type": "gotcha",
+          "summary": "Unbounded retries hid a real timeout; cap retries at two and log the step that consumed the budget.",
+          "path": "Knowledge/Retry budget for flaky pipeline steps.md",
+          "updated": "@day(0)"
+        },
+        {
+          "title": "Release train cut-off",
+          "type": "procedure",
+          "summary": "How to freeze a release branch on Thursday, who signs off, and how to reopen it for a hotfix.",
+          "path": "Procedures/Release train cut-off.md",
+          "updated": "@day(-1)"
+        },
+        {
+          "title": "Feature flags over long-lived branches",
+          "type": "decision",
+          "summary": "Ship unfinished work behind flags rather than keeping branches open for weeks; flags expire after one release.",
+          "path": "Knowledge/Feature flags over long-lived branches.md",
+          "updated": "@day(-1)"
+        },
+        {
+          "title": "Artifact cache",
+          "type": "system",
+          "summary": "Shared build cache for CI runners: where it lives, eviction rules and how to purge one key safely.",
+          "path": "Systems/Artifact cache.md",
+          "updated": "@day(-3)"
+        }
+      ],
+      "lint": {
+        "errors": 0,
+        "warnings": 4
+      }
+    },
+    "alerts": [
+      {
+        "level": "warn",
+        "message": "2 replay scenario(s) failing",
+        "action": "replay"
+      },
+      {
+        "level": "warn",
+        "message": "1 session has a transcript but no usage record",
+        "action": "collect"
+      },
+      {
+        "level": "info",
+        "message": "Kiro is on this laptop but Cairn is not installed for it yet",
+        "action": "install"
+      },
+      {
+        "level": "info",
+        "message": "3 proposal(s) waiting for review",
+        "action": null
+      }
+    ],
+    "automations": [
+      {
+        "id": "morning",
+        "time": "@at(07:30)",
+        "name": "Morning check",
+        "runner": "laptop",
+        "status": "done",
+        "remark": "Doctor and audit · 3 warnings",
+        "command": "cairn doctor && cairn audit",
+        "streak": 6
+      },
+      {
+        "id": "collect",
+        "time": "@at(08:00)",
+        "name": "Collect usage",
+        "runner": "laptop",
+        "status": "done",
+        "remark": "+12 rows",
+        "command": "cairn usage collect --since 2d",
+        "streak": 11
+      },
+      {
+        "id": "replay",
+        "time": "@at(08:05)",
+        "name": "Behaviour checks",
+        "runner": "laptop",
+        "status": "late",
+        "remark": "Waiting for the laptop to wake",
+        "command": "cairn eval replay",
+        "streak": 0
+      },
+      {
+        "id": "ci-check",
+        "time": "@at(12:00)",
+        "name": "Strict check",
+        "runner": "CI",
+        "status": "next",
+        "remark": "On every push",
+        "command": "cairn check --strict",
+        "streak": 23
+      },
+      {
+        "id": "brain-index",
+        "time": "@at(18:00)",
+        "name": "Brain index and lint",
+        "runner": "laptop",
+        "status": "scheduled",
+        "remark": "",
+        "command": "cairn brain index && cairn brain lint",
+        "streak": 14
+      },
+      {
+        "id": "connectors",
+        "time": "@at(18:30)",
+        "name": "Confluence sync",
+        "runner": "laptop",
+        "status": "paused",
+        "remark": "Sign-in expired",
+        "command": "cairn brain ingest list",
+        "streak": 0
+      }
+    ],
+    "sources": {
+      "doctor": "@now(-2m)",
+      "check": "@now(-3h)",
+      "ledger": "@now(-2h)",
+      "replay": "@now(-14h)",
+      "audit": "@now(-62m)",
+      "brain": "@now(-2m)",
+      "baseline": "@now(-2d)"
+    },
+    "displayName": "Alex"
+  }
+}

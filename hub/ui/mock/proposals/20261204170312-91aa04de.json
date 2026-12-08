@@ -1,0 +1,67 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "proposal",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "cairn.proposal/1",
+    "id": "20261204170312-91aa04de",
+    "kind": "instruction-add",
+    "status": "accepted",
+    "created": "@now(-4d)",
+    "decided": "@now(-4d)",
+    "reverted": null,
+    "reason": null,
+    "target": {},
+    "evidence": {
+      "findingId": "replay-8e2f61c07d",
+      "check": "replay",
+      "rule": "scenario-failing",
+      "severity": "warn",
+      "subject": "08-ambiguous-ask-explores-first",
+      "message": "08-ambiguous-ask-explores-first fails in 3 of 14 unit(s) across 2 session(s).",
+      "evidence": {
+        "file": "replay-sample.json",
+        "scenario": "08-ambiguous-ask-explores-first",
+        "pass": 11,
+        "fail": 3,
+        "passRate": 0.786,
+        "asserts": [
+          "tool_before"
+        ],
+        "sessions": [
+          "9c04f3aa-5b21",
+          "d2e8f611-0a7c"
+        ],
+        "sessionsOmitted": 0
+      },
+      "audit": {
+        "generated": "@now(-4d)",
+        "days": 30
+      }
+    },
+    "files": [
+      {
+        "file": "instructions.md",
+        "op": "append-block",
+        "created": false
+      }
+    ],
+    "content": "- When a request is ambiguous, ask one focused question before exploring the repository.\n  Explore first only when the answer is in the code.",
+    "written": [
+      {
+        "file": "instructions.md",
+        "op": "append-block",
+        "created": false
+      }
+    ],
+    "contentLength": 141,
+    "contentTruncated": false,
+    "scenario": {
+      "id": "08-ambiguous-ask-explores-first",
+      "title": "Vague requests start with a look around"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +26,11 @@ if (!['patch', 'minor'].includes(kind)) {
 }
 if (git('branch', '--show-current') !== 'main') throw new Error('Releases must run on the main branch');
 if (git('status', '--porcelain')) throw new Error('Working tree must be clean before release');
+// Each release ships a documentation site built for it (docs-site/dist, served by the hub at /docs).
+if (!existsSync(resolve(root, 'docs-site', 'node_modules', 'astro', 'bin', 'astro.mjs'))) {
+  console.error('Release stopped before any change: the documentation build tool is not installed. Run once: npm ci --prefix docs-site (needs the npm registry), then release again.');
+  process.exit(1);
+}
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 run(npm, ['test']);
@@ -59,7 +64,16 @@ const released = changelog.replace(
 writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`);
 writeFileSync(changelogPath, released);
 
-git('add', 'package.json', 'CHANGELOG.md');
+// Rebuild the site for this version (regenerates the reference pages, including the changelog) and check it.
+try {
+  run(npm, ['run', 'docs:build']);
+  run(npm, ['run', 'docs:check:release']);
+} catch (error) {
+  console.error('Release stopped: the documentation build or its check failed. Nothing is committed; restore with: git checkout -- . && git clean -fd docs-site');
+  throw error;
+}
+
+git('add', 'package.json', 'CHANGELOG.md', 'docs-site');
 git('commit', '-m', `chore: release v${version}`);
 git('tag', `v${version}`);
 console.log(`Released v${version}`);

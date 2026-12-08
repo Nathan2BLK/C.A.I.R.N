@@ -2,7 +2,7 @@
   "name": "vscode",
   "installScope": "user",
   "renderRoot": "~/.cairn/rendered/vscode",
-  "source": "packs/team + packs/brain-skill (shared skill)",
+  "source": "enabled packs (packs/*), through the Copilot rendering",
   "artifacts": {
     "agents": "~/.copilot/agents (shared with Copilot, read by VS Code)",
     "instructions": "~/.copilot (shared with Copilot)",

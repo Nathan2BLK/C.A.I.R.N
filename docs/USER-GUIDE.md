@@ -38,6 +38,8 @@ cairn brain log "..."
 
 Writes validate notes and refuse secret-like content. Use `--json` on supported read commands when a script needs structured output.
 
+Search is always current: every write through Cairn updates the index, and each search first picks up notes added, edited, renamed or deleted elsewhere (Obsidian, git, sync). When that happened, `cairn brain search` says so on stderr; if the index cannot be refreshed it answers from the last index and prints `Index may be stale: <reason>`. `cairn brain index` is only needed to re-hash every note on purpose.
+
 ## Packs and usage
 
 ```powershell

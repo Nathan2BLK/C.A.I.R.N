@@ -1,0 +1,16 @@
+---
+// Starlight's footer plus the Cairn version the site was built from (read from the repository package.json at build time).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import Default from '@astrojs/starlight/components/Footer.astro';
+
+let version = 'unknown';
+try {
+  version = JSON.parse(readFileSync(join(process.cwd(), '..', 'package.json'), 'utf8')).version ?? 'unknown';
+} catch {
+  version = 'unknown';
+}
+---
+
+<Default {...Astro.props}><slot /></Default>
+<p class="c-built-for">Built for Cairn <span class="c-built-version">v{version}</span>. The Markdown in <code>docs/</code> is the source of these pages.</p>

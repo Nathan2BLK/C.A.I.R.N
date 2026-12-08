@@ -1,0 +1,67 @@
+---
+// Landing body under the hero: the two doors, a departures board of the most useful pages, and Cairn in one minute.
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const link = (slug: string) => `${base}/${slug}`;
+const arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>';
+const departures = [
+  { time: '10 min', page: 'Quick start', slug: 'use/quick-start/', door: 'USE', remark: 'From nothing to a first answer from your brain' },
+  { time: '3 min', page: 'Tour of the hub', slug: 'use/hub-tour/', door: 'USE', remark: 'Every screen, with sample data' },
+  { time: '1 min', page: 'Which tool do I use?', slug: 'use/choose-your-tool/', door: 'USE', remark: 'Copilot app, VS Code or Kiro' },
+  { time: '8 min', page: 'Architecture', slug: 'build/architecture/', door: 'BUILD', remark: 'Explore the parts and how they connect' },
+  { time: 'ref', page: 'CLI reference', slug: 'reference/cli/', door: 'BUILD', remark: 'Generated from cairn help' },
+  { time: '5 min', page: 'Guardrails', slug: 'build/guardrails/', door: 'BUILD', remark: 'Lint, checks, budgets, replay, audit' },
+];
+---
+
+<nav class="c-doors" aria-label="Choose your path">
+  <a class="c-door" href={link('use/')}>
+    <span class="c-door-title">Use Cairn <Fragment set:html={arrow} /></span>
+    <p>What Cairn is, what it does for you and how to start in ten minutes. Plain words, no jargon.</p>
+    <p class="c-door-for">For anyone who works with Copilot, VS Code or Kiro.</p>
+    <ul aria-label="In this part">
+      <li>What it is</li><li>Quick start</li><li>Hub tour</li><li>Your tool</li><li>FAQ</li><li>Glossary</li>
+    </ul>
+    <span class="c-door-arc" aria-hidden="true"></span>
+  </a>
+  <a class="c-door c-door-build" href={link('build/')}>
+    <span class="c-door-title">Build with Cairn <Fragment set:html={arrow} /></span>
+    <p>How it is made: the architecture, packs and adapters, the agent team, the CLI, the hub API and the guardrails that keep it honest.</p>
+    <p class="c-door-for">For developers and contributors.</p>
+    <ul aria-label="In this part">
+      <li>architecture</li><li>packs</li><li>adapters</li><li>cli</li><li>hub api</li><li>guardrails</li>
+    </ul>
+    <span class="c-door-arc" aria-hidden="true"></span>
+  </a>
+</nav>
+
+<section class="c-board" aria-labelledby="board-title">
+  <div class="c-board-head">
+    <h2 class="c-board-title" id="board-title">Departures</h2>
+    <p>The pages most people open first</p>
+  </div>
+  <table>
+    <thead><tr><th scope="col">Read</th><th scope="col">Page</th><th scope="col">Door</th><th scope="col" class="c-remark">Remark</th></tr></thead>
+    <tbody>
+      {departures.map((row) => (
+        <tr>
+          <td class="c-time">{row.time}</td>
+          <td><a href={link(row.slug)}>{row.page}</a></td>
+          <td><span class:list={['c-flap', row.door === 'USE' ? 'c-flap-use' : 'c-flap-build']}>{row.door}</span></td>
+          <td class="c-remark">{row.remark}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</section>
+
+<section class="c-minute" aria-labelledby="minute-title">
+  <div>
+    <h2 class="c-minute-title" id="minute-title">Cairn in one minute</h2>
+    <p class="c-minute-lede">Cairn stands for Cross-provider AI Infrastructure, Rules and Notes. It runs on your laptop and sends nothing anywhere.</p>
+  </div>
+  <ol>
+    <li><div><strong>One team in every tool.</strong> Cairn installs the same AI team (a coordinator and its specialists) into GitHub Copilot, VS Code and Kiro. You stop rewriting prompts per tool.</div></li>
+    <li><div><strong>One memory you own.</strong> The team reads and writes your notes: plain Markdown files in a folder on your laptop, which you can open in Obsidian.</div></li>
+    <li><div><strong>Checks before trust.</strong> Cairn measures what the team costs and how well it behaves, without calling a model, and suggests improvements you accept or reject. Every change can be undone.</div></li>
+  </ol>
+</section>

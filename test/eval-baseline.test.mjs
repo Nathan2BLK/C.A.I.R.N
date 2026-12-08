@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { normalizeCopilotEvents } from '../core/transcripts/copilot.mjs';
-import { BASELINE_SCHEMA, countRepairLoops, currentWords, parseRange, runBaseline, splitWindows } from '../core/transcripts/baseline.mjs';
+import { isZeroUsage, normalizeCopilotEvents } from '../core/transcripts/copilot.mjs';
+import { BASELINE_SCHEMA, countRepairLoops, currentWords, formatBaseline, parseRange, runBaseline, splitWindows } from '../core/transcripts/baseline.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
 const PRIVATE = /PRIVATE-SENTINEL|PRIVATE-ARG/;
@@ -21,8 +21,9 @@ function scratch(t) {
 
 const line = (type, data, timestamp) => JSON.stringify(timestamp === undefined ? { type, data } : { type, data, timestamp });
 
-// turns: [{ text, tools: ['view', 'task:qa', ...] }]
-function writeSession(root, id, start, turns, { timestamps = true } = {}) {
+// turns: [{ text, tools: ['view', 'task:qa', ...] }]; `usage` adds a Copilot usage record of that cost;
+// `shutdown` adds a session.shutdown event with those totals.
+function writeSession(root, id, start, turns, { timestamps = true, usage, shutdown } = {}) {
   const ts = timestamps ? start : undefined;
   const lines = [line('session.start', timestamps ? { startTime: start } : {}, ts)];
   let call = 0;
@@ -34,6 +35,8 @@ function writeSession(root, id, start, turns, { timestamps = true } = {}) {
       lines.push(line('tool.execution_start', { toolName: name, toolCallId: `c${call += 1}`, arguments: args }, ts));
     }
   }
+  if (usage !== undefined) lines.push(line('session.usage_record', { usage: { model: 'm', inputTokens: 10, outputTokens: 2, copilotUsage: { totalNanoAiu: usage } } }, start));
+  if (shutdown !== undefined) lines.push(line('session.shutdown', { shutdownType: 'routine', ...shutdown }, start));
   mkdirSync(join(root, id), { recursive: true });
   writeFileSync(join(root, id, 'events.jsonl'), `${lines.join('\n')}\n`);
 }
@@ -133,7 +136,7 @@ test('baseline metrics per window: sessions, credits per unit, tokens, dispatche
   assert.deepEqual(after.sessions, { total: 6, withTranscript: 5, withLedger: 6, byTool: { copilot: 6 } });
   // Units are never mixed: Kiro credits stay apart from Copilot nano_aiu.
   assert.deepEqual(before.credits, {
-    credit: { exactness: 'estimated', sessions: 1, total: 2, perSession: 2 },
+    credit: { exactness: 'exact', sessions: 1, total: 2, perSession: 2 },
     nano_aiu: { exactness: 'exact', sessions: 5, total: 500, perSession: 100 },
   });
   assert.deepEqual(after.credits, { nano_aiu: { exactness: 'exact', sessions: 6, total: 350, perSession: 350 / 6 } });
@@ -157,8 +160,8 @@ test('baseline metrics per window: sessions, credits per unit, tokens, dispatche
 
 test('baseline lists every skipped or excluded session instead of dropping it', (t) => {
   const result = baseline(build(t));
-  assert.deepEqual(result.before.gaps, { transcriptWithoutLedger: ['copilot:b-no-ledger'], ledgerWithoutTranscript: [], ledgerNoTranscriptReader: ['kiro:k1'] });
-  assert.deepEqual(result.after.gaps, { transcriptWithoutLedger: [], ledgerWithoutTranscript: ['copilot:a-ghost'], ledgerNoTranscriptReader: [] });
+  assert.deepEqual(result.before.gaps, { transcriptWithoutLedger: ['copilot:b-no-ledger'], zeroUsage: [], ledgerWithoutTranscript: [], ledgerNoTranscriptReader: ['kiro:k1'] });
+  assert.deepEqual(result.after.gaps, { transcriptWithoutLedger: [], zeroUsage: [], ledgerWithoutTranscript: ['copilot:a-ghost'], ledgerNoTranscriptReader: [] });
   assert.deepEqual(result.skipped.excludedByWindow, { count: 2, sessions: ['copilot:later', 'copilot:old'] });
   assert.deepEqual(result.skipped.noStartTime, ['copilot:no-start']);
   assert.equal(result.skipped.transcripts.missingEvents, 1);
@@ -190,7 +193,7 @@ test('baseline reads Kiro transcripts: Kiro sessions get dispatches and replay, 
   assert.deepEqual(result.after.sessions, { total: 2, withTranscript: 1, withLedger: 2, byTool: { kiro: 2 } });
   assert.deepEqual(result.after.dispatches.byAgent, { developer: 1 });
   assert.deepEqual([result.after.replay.summary.units, result.after.replay.summary.unitsPassed], [2, 1]);
-  assert.deepEqual(result.after.gaps, { transcriptWithoutLedger: [], ledgerWithoutTranscript: ['kiro:k-ghost'], ledgerNoTranscriptReader: [] });
+  assert.deepEqual(result.after.gaps, { transcriptWithoutLedger: [], zeroUsage: [], ledgerWithoutTranscript: ['kiro:k-ghost'], ledgerNoTranscriptReader: [] });
   assert.deepEqual(result.skipped.kiroTranscripts.unmappedTools, { kiro_powers: 1, semantic_rename: 1 });
   assert.equal(result.skipped.kiroTranscripts.missingEvents, 1);
   assert.equal(result.skipped.harnesses.find((item) => item.harness === 'kiro').read, undefined);
@@ -259,4 +262,118 @@ test('cli: window options are validated and --split covers 30 days before and th
   const missing = spawnSync(process.execPath, [cli, 'eval', 'baseline'], { encoding: 'utf8' });
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /Usage: cairn eval baseline/);
+});
+
+// Five sessions per window that carry their own Copilot usage records, and no ledger yet.
+function buildUnledgered(t) {
+  const root = scratch(t);
+  const sessions = join(root, 'sessions');
+  const scenarios = join(root, 'scenarios');
+  mkdirSync(scenarios, { recursive: true });
+  for (let index = 1; index <= 5; index += 1) {
+    writeSession(sessions, `b${index}`, `2026-11-0${index}T10:00:00.000Z`, [{ text: 'please analyze', tools: ['view'] }], { usage: 100 });
+    writeSession(sessions, `a${index}`, `2026-11-${String(index + 7).padStart(2, '0')}T10:00:00.000Z`, [{ text: 'please analyze', tools: ['view'] }], { usage: 50 });
+  }
+  return { root, sessions, scenarios, ledgerPath: join(root, 'usage', 'ledger.jsonl') };
+}
+
+test('baseline G1 notes ledger coverage and is insufficient data below 80% in a window', (t) => {
+  const fixture = build(t);
+  const covered = baseline(fixture);
+  assert.equal(covered.gates.g1.note, 'ledger covers 5 of 6 transcript session(s) before, 5 of 5 after');
+  assert.deepEqual(covered.gates.g1.coverage.after, { sessions: 5, withLedger: 5, ratio: 1, zeroUsage: [] });
+  assert.equal(covered.gates.g1.verdict, 'met');
+  // Two more transcripts without ledger rows: 5 of 8 before is 62.5%.
+  writeSession(fixture.sessions, 'b-stale-1', '2026-11-04T12:00:00.000Z', [{ text: 'hello', tools: [] }]);
+  writeSession(fixture.sessions, 'b-stale-2', '2026-11-05T12:00:00.000Z', [{ text: 'hello', tools: [] }]);
+  const stale = baseline(fixture);
+  assert.equal(stale.gates.g1.verdict, 'insufficient data');
+  assert.equal(stale.gates.g1.reason, 'ledger covers 5 of 8 transcript session(s) before, 5 of 5 after: below 80% in before');
+  assert.deepEqual(stale.before.gaps.transcriptWithoutLedger, ['copilot:b-no-ledger', 'copilot:b-stale-1', 'copilot:b-stale-2']);
+  assert.match(formatBaseline(stale), /G1 credits\/session -30\.0% \(min 5 sessions per window\): insufficient data; ledger covers 5 of 8 .*below 80% in before/);
+});
+
+test('cli: baseline collects usage into the ledger it reads before computing, from the roots it reads', (t) => {
+  const fixture = buildUnledgered(t);
+  const kiro = fileURLToPath(new URL('./fixtures/usage/kiro', import.meta.url));
+  const first = cliRun(fixture, ['--json', '--kiro-sessions', kiro]);
+  assert.equal(first.status, 0, first.stderr);
+  const json = JSON.parse(first.stdout);
+  // 10 Copilot rows from the sessions plus 1 Kiro row since the before window start.
+  assert.deepEqual([json.usageCollect.status, json.usageCollect.added, json.usageCollect.scanned], ['collected', 11, 11]);
+  assert.equal(json.usageCollect.ledger, fixture.ledgerPath);
+  assert.equal(json.usageCollect.since, '2026-11-01T00:00:00.000Z');
+  assert.deepEqual([json.before.sessions.withLedger, json.after.sessions.withLedger], [5, 5]);
+  assert.equal(json.gates.g1.verdict, 'met');
+  assert.equal(json.gates.g1.note, 'ledger covers 5 of 5 transcript session(s) before, 5 of 5 after');
+  assert.equal(readFileSync(fixture.ledgerPath, 'utf8').trim().split(/\r?\n/).length, 11);
+  const second = cliRun(fixture, ['--kiro-sessions', kiro]);
+  assert.equal(second.status, 0, second.stderr);
+  assert.match(second.stdout, /^Usage collected: 0 new row\(s\) \(11 scanned\)\.$/m);
+  assert.match(second.stdout, / {2}coverage: ledger covers 5 of 5 transcript session\(s\) before, 5 of 5 after/);
+  assert.doesNotMatch(second.stdout, PRIVATE);
+});
+
+test('cli: --no-collect leaves the ledger as it is and says so; G1 is then insufficient data', (t) => {
+  const fixture = buildUnledgered(t);
+  const result = cliRun(fixture, ['--no-collect']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Usage collection skipped \(--no-collect\): the ledger may be stale\./);
+  assert.match(result.stdout, /G1 .*: insufficient data; ledger covers 0 of 5 transcript session\(s\) before, 0 of 5 after: below 80% in before and after/);
+  assert.equal(existsSync(fixture.ledgerPath), false);
+  const json = JSON.parse(cliRun(fixture, ['--no-collect', '--json']).stdout);
+  assert.deepEqual([json.usageCollect.status, json.usageCollect.reason], ['skipped', '--no-collect']);
+});
+
+test('cli: a usage collection failure is a warning and the baseline still reports', (t) => {
+  const fixture = buildUnledgered(t);
+  const blocker = join(fixture.root, 'a-file');
+  writeFileSync(blocker, 'not a directory');
+  const broken = { ...fixture, ledgerPath: join(blocker, 'ledger.jsonl') };
+  const text = cliRun(broken);
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /^Warning: usage collection failed, reporting from the ledger as it is: /m);
+  assert.match(text.stdout, /G2 replay pass rate not lower/);
+  const json = cliRun(broken, ['--json']);
+  assert.equal(json.status, 0, json.stderr);
+  assert.equal(JSON.parse(json.stdout).usageCollect.status, 'failed');
+  assert.match(json.stderr, /Warning: usage collection failed/);
+});
+
+const ZERO = { totalNanoAiu: 0, totalPremiumRequests: 0, totalApiDurationMs: 0 };
+
+test('copilot reader exposes session.shutdown totals (numbers only); zero usage needs a shutdown with all totals 0', () => {
+  const event = (type, data) => ({ type, data, timestamp: '2026-11-01T00:00:00Z' });
+  const zero = normalizeCopilotEvents('z', [event('session.start', {}), event('session.shutdown', { ...ZERO, shutdownType: 'routine', codeChanges: { filesModified: ['PRIVATE-ARG'] } })]);
+  assert.deepEqual(zero.shutdown, { events: 1, ...ZERO });
+  assert.equal(isZeroUsage(zero), true);
+  const used = normalizeCopilotEvents('u', [event('session.shutdown', ZERO), event('session.shutdown', { ...ZERO, totalNanoAiu: 5 })]);
+  assert.deepEqual(used.shutdown, { events: 2, ...ZERO, totalNanoAiu: 5 });
+  assert.equal(isZeroUsage(used), false);
+  const none = normalizeCopilotEvents('n', [event('session.start', {})]);
+  assert.equal(none.shutdown, null);
+  assert.equal(isZeroUsage(none), false, 'no shutdown event: not zero-usage');
+  const unknown = normalizeCopilotEvents('x', [event('session.shutdown', { totalNanoAiu: 0, totalPremiumRequests: 0 })]);
+  assert.equal(unknown.shutdown.totalApiDurationMs, null);
+  assert.equal(isZeroUsage(unknown), false, 'a missing total is unknown, not 0');
+  assert.doesNotMatch(JSON.stringify([zero, used]), PRIVATE);
+});
+
+test('baseline: zero-usage sessions are out of the G1 ledger coverage but listed; sessions without shutdown or with usage stay in', (t) => {
+  const fixture = build(t);
+  for (const id of ['b-zero-1', 'b-zero-2', 'b-zero-3']) writeSession(fixture.sessions, id, '2026-11-04T12:00:00.000Z', [{ text: 'hello', tools: [] }], { shutdown: ZERO });
+  const excluded = baseline(fixture);
+  assert.deepEqual(excluded.before.gaps.zeroUsage, ['copilot:b-zero-1', 'copilot:b-zero-2', 'copilot:b-zero-3']);
+  assert.deepEqual(excluded.before.gaps.transcriptWithoutLedger, ['copilot:b-no-ledger'], 'b-no-ledger has no shutdown event: still counted');
+  assert.equal(excluded.before.sessions.withTranscript, 9, 'zero-usage sessions are still counted as sessions');
+  assert.deepEqual(excluded.gates.g1.coverage.before, { sessions: 6, withLedger: 5, ratio: 5 / 6, zeroUsage: ['copilot:b-zero-1', 'copilot:b-zero-2', 'copilot:b-zero-3'] });
+  assert.equal(excluded.gates.g1.note, 'ledger covers 5 of 6 (3 zero-usage excluded) transcript session(s) before, 5 of 5 after');
+  assert.equal(excluded.gates.g1.verdict, 'met');
+  assert.match(formatBaseline(excluded), /before: 3 zero-usage transcript\(s\) without ledger rows \(shutdown totals all 0, out of the ledger coverage\): copilot:b-zero-1, copilot:b-zero-2, copilot:b-zero-3/);
+  // A shutdown that reports usage, with no ledger rows, is a stale ledger: 5 of 7 is below 80%.
+  writeSession(fixture.sessions, 'b-used', '2026-11-04T13:00:00.000Z', [{ text: 'hello', tools: [] }], { shutdown: { ...ZERO, totalNanoAiu: 7 } });
+  const stale = baseline(fixture);
+  assert.deepEqual(stale.before.gaps.transcriptWithoutLedger, ['copilot:b-no-ledger', 'copilot:b-used']);
+  assert.equal(stale.gates.g1.verdict, 'insufficient data');
+  assert.match(stale.gates.g1.reason, /ledger covers 5 of 7 \(3 zero-usage excluded\) .*below 80% in before/);
 });

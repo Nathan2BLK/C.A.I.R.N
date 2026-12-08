@@ -1,0 +1,87 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/context",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md.",
+    "2 restricted note(s) (privacy: red) hidden; set showRestricted in the hub settings to show them"
+  ],
+  "data": {
+    "vault": {
+      "id": "brain",
+      "owner": "alex",
+      "displayName": "Alex",
+      "schemaVersion": 2,
+      "configError": null
+    },
+    "notes": 642,
+    "counts": {
+      "reference": 141,
+      "concept": 108,
+      "gotcha": 97,
+      "source": 92,
+      "procedure": 41,
+      "system": 38,
+      "decision": 27,
+      "daily": 31,
+      "topic": 18,
+      "ticket": 34,
+      "workstream": 6,
+      "team": 5,
+      "person": 4
+    },
+    "topTopics": [
+      {
+        "topic": "Build pipelines",
+        "count": 84
+      },
+      {
+        "topic": "Data platform",
+        "count": 61
+      },
+      {
+        "topic": "Agent harness",
+        "count": 47
+      },
+      {
+        "topic": "Release process",
+        "count": 29
+      },
+      {
+        "topic": "Observability",
+        "count": 22
+      }
+    ],
+    "recent": [
+      {
+        "title": "Retry budget for flaky pipeline steps",
+        "type": "gotcha",
+        "summary": "Unbounded retries hid a real timeout; cap retries at two and log the step that consumed the budget.",
+        "path": "Knowledge/Retry budget for flaky pipeline steps.md",
+        "updated": "@day(0)"
+      },
+      {
+        "title": "Release train cut-off",
+        "type": "procedure",
+        "summary": "How to freeze a release branch on Thursday, who signs off, and how to reopen it for a hotfix.",
+        "path": "Procedures/Release train cut-off.md",
+        "updated": "@day(-1)"
+      },
+      {
+        "title": "Feature flags over long-lived branches",
+        "type": "decision",
+        "summary": "Ship unfinished work behind flags rather than keeping branches open for weeks; flags expire after one release.",
+        "path": "Knowledge/Feature flags over long-lived branches.md",
+        "updated": "@day(-1)"
+      },
+      {
+        "title": "Artifact cache",
+        "type": "system",
+        "summary": "Shared build cache for CI runners: where it lives, eviction rules and how to purge one key safely.",
+        "path": "Systems/Artifact cache.md",
+        "updated": "@day(-3)"
+      }
+    ],
+    "scannedAt": "@now(-2m)"
+  }
+}

@@ -1,0 +1,102 @@
+---
+title: Architecture
+description: Cairn's parts, where each one lives and how they connect. Explore interactively, then follow the flows for install, agent requests and improvement.
+---
+
+import ArchitectureExplorer from '../../../components/ArchitectureExplorer.astro';
+
+Cairn keeps the brain and its rules provider-neutral, then projects a thin integration into each AI tool. Three columns tell the story: what **ships in the clone**, what **runs on your laptop**, and what **lands in your files**.
+
+## Explore the parts
+
+Select a part to see what it does, where it lives in the repository, what it reads and writes, and what it talks to. The arcs show its connections. Each part links to its detailed page.
+
+<ArchitectureExplorer />
+
+## Layers
+
+| Layer | Folder | Responsibility | Never does |
+|---|---|---|---|
+| Packs | `packs/` | Neutral definitions: agents, instructions, skills | Know about a specific tool |
+| Adapters | `adapters/` | Render packs into Copilot, VS Code and Kiro files | Write outside the install plan |
+| Core | `core/` | Brain, install, config, usage, transcripts, checks, security, MCP, hub server | Generate tool configuration itself |
+| Brain adapters | `brain-adapters/` | Translate notes to or from other brain formats (Cairn, OKF) | Change the source vault |
+| CLI | `cli/` | Parse arguments, print human or JSON output (`cairn`, `brain`) | Hold business logic |
+| Hub UI | `hub/ui/` | Static, no-build UI reading the hub API | Read files directly |
+
+## Flow 1: install
+
+`cairn install` turns the enabled packs into files in your tools, safely.
+
+```mermaid
+%% alt: Install reads the enabled packs, adapters render them, the installer plans the changes, backs up every file it will replace, then writes the files and a manifest; rollback restores the backup.
+flowchart TB
+  Packs[Enabled packs] --> Render[Adapters render]
+  Render --> Plan[Plan: dry-run]
+  Plan --> Backup[Back up replaced files]
+  Backup --> Write[Write files and manifest]
+  Write --> Tools[Copilot, VS Code, Kiro folders]
+  Backup -.-> Rollback[cairn rollback]
+  click Packs "/docs/reference/packs/"
+  click Render "/docs/build/packs-and-adapters/"
+  click Rollback "/docs/reference/user-guide/#update-and-recover"
+```
+
+`--dry-run` stops after the plan. `--apply` backs up every change under `~/.cairn/backups` and only then replaces files. Marked blocks and MCP entries keep unrelated user content; Cairn edits only files that carry its `cairn:managed-file` marker, and an unowned conflict needs `--force`. Details: [files and state](/docs/reference/architecture/#files-and-state).
+
+## Flow 2: an agent uses the brain
+
+Your tool starts `cairn mcp serve`. The MCP server resolves the vault, applies the eligibility and privacy filters, and calls the same brain core as the CLI.
+
+```mermaid
+%% alt: The AI tool calls a brain tool on the Cairn MCP server; the server filters private notes and calls the brain core, which reads the Markdown vault and returns only eligible results.
+sequenceDiagram
+  participant T as AI tool
+  participant M as cairn mcp serve
+  participant C as Brain core
+  participant V as Vault (Markdown)
+  T->>M: brain_search "release cut-off"
+  M->>C: search with privacy filter
+  C->>V: read index and notes
+  V-->>C: matching notes
+  C-->>M: eligible results only
+  M-->>T: titles and summaries
+```
+
+The MCP surface is deliberately small: `brain_context`, `brain_search`, `brain_get`, `brain_new`, `brain_append`, `brain_link` and `brain_log`. Ingest, sharing, update and install stay CLI-only. More in [The brain](/docs/build/brain/).
+
+## Flow 3: measure and improve
+
+Nothing here calls a model.
+
+```mermaid
+%% alt: Session transcripts feed usage collection and replay; the audit combines budgets, usage, replay results and drift into findings; the coach drafts proposals; the person accepts or rejects; accepted proposals go to the personal pack and the next install.
+flowchart TB
+  Sessions[Recorded sessions] --> Usage[Usage ledger]
+  Sessions --> Replay[Replay checks]
+  Usage --> Audit[Audit]
+  Replay --> Audit
+  Audit --> Coach[Coach drafts]
+  Coach --> Proposal[Proposal]
+  Proposal --> You{You decide}
+  You --> Personal[Personal pack]
+  Personal --> Install[Next install]
+  click Usage "/docs/build/usage-and-cost/"
+  click Replay "/docs/reference/replay/"
+  click Audit "/docs/reference/audit/"
+  click Proposal "/docs/reference/audit/#proposal-lifecycle"
+```
+
+Details in [Guardrails](/docs/build/guardrails/).
+
+## Files Cairn writes
+
+| Area | What |
+|---|---|
+| Brain vault | Notes, `_brain/config.json`, index and cache, ingest state, proposals and `share-log.jsonl`, as commands require |
+| Cairn home `~/.cairn` | `config.json`, rendered files, install manifest, backups, usage ledger, audit, proposals, personal pack |
+| Copilot `~/.copilot` | Agents, skills, instructions, `mcp-config.json` entry |
+| VS Code | Nothing of its own: reads `~/.copilot` |
+| Kiro `~/.kiro` | Steering, `cairn-coordinator` agent, skills, MCP settings, session hooks |
+
+The full table and install rules are in the [architecture notes](/docs/reference/architecture/).

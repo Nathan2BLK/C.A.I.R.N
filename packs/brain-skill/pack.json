@@ -4,6 +4,7 @@
   "cairn": ">=0.1 <1",
   "layer": "skill",
   "contributes": {
-    "skills": "SKILL.md"
+    "skills": "SKILL.md",
+    "mcp": "mcp/"
   }
 }

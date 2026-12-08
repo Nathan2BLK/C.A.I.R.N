@@ -1,4 +1,4 @@
-import { formatTable, lintDefinitions } from '../../core/lint/definitions.mjs';
+import { formatTable, lintBlocking, lintDefinitions } from '../../core/lint/definitions.mjs';
 
 export function runLint(args) {
   const rest = [...args];
@@ -27,5 +27,5 @@ export function runLint(args) {
   const findings = lintDefinitions({ root, rendered });
   if (json) console.log(JSON.stringify({ strict, count: findings.length, findings }, null, 2));
   else console.log(formatTable(findings));
-  return strict && findings.length > 0 ? 1 : 0;
+  return strict && lintBlocking(findings).length > 0 ? 1 : 0;
 }

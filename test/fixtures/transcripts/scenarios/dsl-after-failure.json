@@ -1,0 +1,37 @@
+{
+  "id": "dsl-after-failure",
+  "title": "Fixture dsl-after-failure",
+  "proves": "The dsl-after-failure fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-after-failure ",
+    "has_tool_failure": [
+      "mcp:*",
+      "web_fetch",
+      "powershell"
+    ]
+  },
+  "assert": [
+    {
+      "type": "after_failure",
+      "failed": [
+        "mcp:*",
+        "web_fetch"
+      ],
+      "failed_args": {
+        "tools": [
+          "powershell"
+        ],
+        "pattern": "(login|auth|gateway)"
+      },
+      "recover": [
+        "brain_search",
+        "ask_user"
+      ],
+      "ignore": [
+        "view"
+      ],
+      "max_retries": 1,
+      "scope": "main"
+    }
+  ]
+}

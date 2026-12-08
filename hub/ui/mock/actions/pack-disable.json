@@ -1,0 +1,62 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/pack-disable",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "plan": {
+        "pack": "brain-skill",
+        "enabled": false,
+        "packs": [
+          "team"
+        ],
+        "install": {
+          "changed": [
+            {
+              "path": "~/.cairn/rendered/copilot/skills/cairn/SKILL.md",
+              "action": "update"
+            },
+            {
+              "path": "~/.copilot/skills/cairn/SKILL.md",
+              "action": "update"
+            },
+            {
+              "path": "~/.cairn/rendered/kiro/skills/cairn/SKILL.md",
+              "action": "update"
+            },
+            {
+              "path": "~/.kiro/skills/cairn/SKILL.md",
+              "action": "update"
+            },
+            {
+              "path": "~/.cairn/rendered/install/manifest.json",
+              "action": "update"
+            }
+          ],
+          "skipped": []
+        }
+      }
+    },
+    "result": {
+      "pack": "brain-skill",
+      "enabled": false,
+      "packs": [
+        "team"
+      ],
+      "install": {
+        "changed": [
+          "~/.cairn/rendered/copilot/skills/cairn/SKILL.md",
+          "~/.copilot/skills/cairn/SKILL.md",
+          "~/.cairn/rendered/kiro/skills/cairn/SKILL.md",
+          "~/.kiro/skills/cairn/SKILL.md",
+          "~/.cairn/rendered/install/manifest.json"
+        ],
+        "skipped": [],
+        "backup": "2026-12-08T10-16-40-000Z"
+      }
+    }
+  }
+}

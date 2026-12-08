@@ -1,8 +1,54 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 
+export const KEEP_BACKUPS = 3;
+
+// Rows with a call id (one row per model call, from session-store.db) are keyed by it; older rows
+// keep the tool, session, time and model key, so existing ledgers deduplicate as before.
 export function usageKey(row) {
-  return [row.tool, row.session_id, row.ts, row.model].join('\u0000');
+  const base = [row.tool, row.session_id, row.ts, row.model];
+  return (row.call_id ? [...base, row.call_id] : base).join('\u0000');
+}
+
+/**
+ * Removes the valid rows for which `drop(row)` is true, keeping every other line (malformed ones
+ * included) in order. The ledger is copied to `<path>.bak-<time>` first and rewritten atomically;
+ * the oldest backup (before the first migration) and the last KEEP_BACKUPS are kept. Returns { removed, backup, pruned }. Nothing is written
+ * when no row matches. One writer at a time: a collect running at the same moment could append rows
+ * between the read and the rename, and those rows would be lost (run collects one after the other).
+ */
+export function removeLedgerRows(path, drop, now = new Date()) {
+  if (!existsSync(path)) return { removed: 0, backup: null, pruned: [] };
+  const kept = [];
+  let removed = 0;
+  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let row = null;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      // malformed lines are kept as they are
+    }
+    if (row && typeof row === 'object' && drop(row)) removed += 1;
+    else kept.push(line);
+  }
+  if (removed === 0) return { removed: 0, backup: null, pruned: [] };
+  const backup = `${path}.bak-${now.toISOString().replace(/[:.]/g, '-')}`;
+  copyFileSync(path, backup);
+  const temporary = `${path}.tmp-${process.pid}`;
+  try {
+    writeFileSync(temporary, kept.length ? `${kept.join('\n')}\n` : '');
+    renameSync(temporary, path);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+  const prefix = `${basename(path)}.bak-`;
+  const backups = readdirSync(dirname(path)).filter((name) => name.startsWith(prefix)).sort();
+  // The oldest backup is the ledger as it was before the first migration: always kept, plus the last KEEP_BACKUPS.
+  const pruned = backups.slice(1, Math.max(1, backups.length - KEEP_BACKUPS)).map((name) => join(dirname(path), name));
+  for (const old of pruned) rmSync(old, { force: true });
+  return { removed, backup, pruned };
 }
 
 // Valid rows plus a count of non-blank lines that were malformed JSON or missing required fields.

@@ -1,0 +1,14 @@
+---
+// One step of <QuickStart>. `check` says how the reader knows the step worked.
+interface Props { id: string; title: string; check?: string }
+const { id, title, check } = Astro.props;
+---
+
+<li class="c-qs-step" data-qs-step={id} id={`step-${id}`}>
+  <h3 class="c-qs-step-title">{title}</h3>
+  <slot />
+  {check && <p class="c-qs-check"><strong>How you know it worked:</strong> <Fragment set:html={check} /></p>}
+  <button type="button" class="c-qs-toggle" data-qs-toggle aria-pressed="false" hidden>
+    <span class="c-qs-box" aria-hidden="true">✓</span><span data-qs-label>Mark as done</span>
+  </button>
+</li>

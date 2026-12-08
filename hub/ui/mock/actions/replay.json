@@ -1,0 +1,33 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/replay",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "job": true,
+      "args": {},
+      "command": "cairn eval replay",
+      "writes": [
+        "~/.cairn/evals/results/replay-<date>.json"
+      ]
+    },
+    "job": {
+      "status": "done",
+      "log": [
+        "Reading recorded Copilot and Kiro sessions.",
+        "Behaviour checks: 7 passed, 2 failed, 1 without evidence, 2 manual. No credits used."
+      ],
+      "result": {
+        "summary": {
+          "pass": 7,
+          "fail": 2
+        }
+      },
+      "error": null,
+      "logOmitted": 0
+    }
+  }
+}
