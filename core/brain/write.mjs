@@ -380,6 +380,22 @@ function updateNote(vault, reference, mutate) {
   return { rel: note.rel, id: parsed.props.id, index };
 }
 
+/**
+ * Writes already-computed text to existing notes in one all-or-nothing commit, keeps each file's BOM
+ * and line endings, appends one log entry and refreshes the search index. Used by `brain link-raw`.
+ * @param {string} vault
+ * @param {Array<{path: string, rel: string, text: string}>} edits absolute path, vault-relative path, new text
+ */
+export function commitBrainEdits(vault, edits, message, now = new Date()) {
+  assertNoSecrets(edits.map((edit) => edit.text).join('\n'));
+  const plans = edits.map(({ path, rel, text }) => {
+    const before = readFileSync(path);
+    return { path, rel, before, after: encoded(fileFormat(before), text) };
+  });
+  appendLogPlan(vault, plans, message, now);
+  return { index: commitAndIndex(vault, plans) };
+}
+
 export function setBrainNote(vault, reference, assignments) {
   if (!assignments.length) throw new Error('At least one key=value assignment is required.');
   return updateNote(vault, reference, (props) => {

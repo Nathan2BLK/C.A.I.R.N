@@ -75,6 +75,7 @@
       "indexedNotes": 644,
       "lastIndexed": "@now(-9h)"
     },
+    "activeBrain": { "id": null, "kind": "own", "access": "write" },
     "scannedAt": "@now(-2m)",
     "scanMs": 540
   }

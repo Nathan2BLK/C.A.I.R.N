@@ -5,7 +5,8 @@ import { blockHash, replaceMarkedBlock } from './blocks.mjs';
 import { checkDrift } from './drift.mjs';
 import { userHome, vscodeUserDirectory } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
-import { installPackNames } from '../packs.mjs';
+import { installPackNames, packFindings } from '../packs.mjs';
+import { planPackLock } from './lock.mjs';
 import { MCP_HARNESSES } from '../mcp/declarations.mjs';
 import { mcpStatus, toolPresent } from '../mcp/status.mjs';
 import { assessNodeVersion } from '../security/node-policy.mjs';
@@ -66,7 +67,9 @@ function nextBytes(original, entry) {
 }
 
 // `packs` overrides the configured selection (a pack toggle preview); default is what the config enables.
-export async function planInstall({ home, adapters, force = false, packs: selection } = {}) {
+// `models` overrides the configured tier/model config (a model-tier preview); default is what each
+// adapter reads itself from ~/.cairn/config.json (core/config/models.mjs).
+export async function planInstall({ home, adapters, force = false, packs: selection, models } = {}) {
   const root = cairnHome(home);
   const packs = new Set(selection ?? installPackNames({ home: root }));
   const changes = [];
@@ -80,7 +83,7 @@ export async function planInstall({ home, adapters, force = false, packs: select
     if (!adapter || typeof adapter.id !== 'string' || typeof adapter.render !== 'function') {
       throw new Error('Each adapter requires id and render()');
     }
-    const rendered = await adapter.render({ home: root, packs });
+    const rendered = await adapter.render({ home: root, packs, ...(models ? { models } : {}) });
     for (const entry of rendered ?? []) {
       if (!entry.path || !entry.name || typeof entry.content !== 'string') {
         throw new Error(`Adapter ${adapter.id} returned an invalid render entry`);
@@ -184,7 +187,14 @@ export async function planInstall({ home, adapters, force = false, packs: select
     .filter((id) => MCP_HARNESSES.includes(id) && toolPresent(root, id));
   const warnings = mcpStatus({ root, packs, harnesses, plannedManaged: true }).findings
     .map(({ severity, ...finding }) => finding);
-  return { home: root, changes, manifest, skipped, warnings };
+  // Packs that did not load, requirements, collisions: the install renders what loads and says what it left out.
+  warnings.push(...packFindings({ home: root, packs: [...packs] }).findings.filter(({ severity }) => severity !== 'info')
+    .map(({ rule, pack, message }) => ({ rule, ...(pack ? { pack } : {}), message })));
+  // The pack lock and the personal pack's pack.json are part of the plan: backed up, listed in a dry run, undone by rollback.
+  const lock = planPackLock({ home: root, packs });
+  changes.push(...lock.changes);
+  warnings.push(...lock.warnings);
+  return { home: root, changes, manifest, skipped, warnings, lock: lock.lock };
 }
 
 export async function runInstall(options = {}) {
@@ -203,9 +213,10 @@ export async function runInstall(options = {}) {
       })),
       skipped: plan.skipped,
       warnings: plan.warnings,
+      lock: plan.lock,
     };
   }
-  if (plan.changes.length === 0) return { applied: true, node, changed: [], skipped: plan.skipped, warnings: plan.warnings, backup: null };
+  if (plan.changes.length === 0) return { applied: true, node, changed: [], skipped: plan.skipped, warnings: plan.warnings, lock: plan.lock, backup: null };
   let backup = join(plan.home, 'backups', timestamp());
   if (existsSync(backup)) backup = `${backup}-${process.pid}`;
   const createdDirectories = new Set();
@@ -252,6 +263,7 @@ export async function runInstall(options = {}) {
     changed: plan.changes.map(({ path }) => path),
     skipped: plan.skipped,
     warnings: plan.warnings,
+    lock: plan.lock,
     modifiedSinceInstall: plan.changes.filter((change) => change.modifiedSinceInstall).map(({ path }) => path),
     backup: backup.split(sep).at(-1),
   };

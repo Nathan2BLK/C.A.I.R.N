@@ -115,7 +115,7 @@ export const PACK_INFO = {
     blurb: 'Rules and skills you accepted from the coach, kept in ~/.cairn/packs/personal. Installed whenever it has content; revert single changes in Improvements.',
   },
 };
-const LAYER = { team: 'Team', skill: 'Skill', core: 'Core', organization: 'Organization', personal: 'Personal' };
+const LAYER = { team: 'Team', skill: 'Skill', core: 'Core', organization: 'Organization', org: 'Organization', contribution: 'Community', personal: 'Personal' };
 
 function packAdds(p) {
   const agents = /(\d+)\s+agent/.exec(p.description || '');
@@ -146,6 +146,32 @@ function packsModel(packs = {}, budget) {
     offWarning: null, kind: 'personal',
   });
   return list;
+}
+
+/**
+ * "Brain backup" health check. Cairn's own `backup.remote` config is one way to back up the
+ * vault, but the vault may already be its own git repo with a remote (common for an Obsidian
+ * vault the user manages themselves) — in that case the real state is "backed up", and the
+ * fix (if any) is to add a remote to that existing repo, not to run `cairn backup init`, which
+ * would create a separate, parallel copy.
+ */
+function backupCheck(backup) {
+  if (backup.configured) return { id: 'backup', title: 'Brain backup', status: 'ok', detail: 'A backup remote is set.' };
+  const git = backup.vaultGit || {};
+  if (git.isRepo && git.hasRemote) {
+    const bits = [];
+    if (git.dirty) bits.push('You have uncommitted changes.');
+    if (typeof git.ahead === 'number' && git.ahead > 0) bits.push(`${plural(git.ahead, 'commit')} not pushed to ${git.remoteName || 'the remote'}.`);
+    if (typeof git.behind === 'number' && git.behind > 0) bits.push(`${plural(git.behind, 'commit')} behind ${git.remoteName || 'the remote'}.`);
+    const detail = `Your brain folder is already a git repo with a remote (${git.remote || git.remoteName}).${bits.length ? ` ${bits.join(' ')}` : ''}`;
+    return bits.length
+      ? { id: 'backup', title: 'Brain backup', status: 'info', detail, fix: 'Commit and push from your brain folder to bring the backup up to date.', command: `git -C <brain> push ${git.remoteName || 'origin'}` }
+      : { id: 'backup', title: 'Brain backup', status: 'ok', detail };
+  }
+  if (git.isRepo) {
+    return { id: 'backup', title: 'Brain backup', status: 'info', detail: 'Your brain folder is a git repo but has no remote. Optional.', fix: 'Add a remote to that repo to back up your notes.', command: 'git -C <brain> remote add origin <url>' };
+  }
+  return { id: 'backup', title: 'Brain backup', status: 'info', detail: 'No backup remote for the brain. Optional.', fix: 'Set a private git remote to back up your notes.', command: 'cairn backup init --remote <url>' };
 }
 
 /** Doctor report -> checks with a status, a one-line detail and the one-line fix. */
@@ -198,9 +224,7 @@ export function healthChecks(doctor, { pending = [], tools = [] } = {}) {
     ? { id: 'git', title: 'Git', status: 'ok', detail: `${String(git.version || 'Installed').replace(/^git version\s*/i, 'Version ')}.` }
     : { id: 'git', title: 'Git', status: 'warn', detail: 'Git is not installed.', fix: 'Install Git for Windows. Updates and brain backup need it.' });
   const backup = doctor.backup || {};
-  checks.push(backup.configured
-    ? { id: 'backup', title: 'Brain backup', status: 'ok', detail: 'A backup remote is set.' }
-    : { id: 'backup', title: 'Brain backup', status: 'info', detail: 'No backup remote for the brain. Optional.', fix: 'Set a private git remote to back up your notes.', command: 'cairn backup init --remote <url>' });
+  checks.push(backupCheck(backup));
   return checks;
 }
 

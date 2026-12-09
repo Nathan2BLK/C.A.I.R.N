@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderableAgent } from '../../core/agents/roster.mjs';
+import { effectiveModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 import { selectedPackAgents } from '../../core/packs.mjs';
 import { copilotTools } from '../capabilities.mjs';
@@ -18,7 +19,7 @@ function userHome(cairnRoot) {
 // Only the coordinator is offered in the agent picker; specialists are dispatched by it.
 export const isUserInvocable = (agent) => agent.name === 'coordinator';
 
-function agentFile(agent, servers) {
+function agentFile(agent, servers, model) {
   // Copilot and VS Code treat `tools` as an allowlist: MCP servers need explicit `<server>/*` entries.
   const tools = copilotTools(agent, { servers });
   return `---
@@ -26,6 +27,7 @@ name: ${agent.name}
 description: ${JSON.stringify(agent.description)}
 ${tools ? `tools: [${tools.join(', ')}]\n` : ''}\
 user-invocable: ${isUserInvocable(agent)}
+${model ? `model: ${JSON.stringify(model)}\n` : ''}\
 ---
 
 <!-- cairn:managed-file -->
@@ -38,15 +40,17 @@ ${agent.contract}
 
 export const copilotAdapter = Object.freeze({
   id: 'copilot',
-  async render({ home, packs = new Set(['team', 'brain-skill']) }) {
+  async render({ home, packs = new Set(['team', 'brain-skill']), models }) {
     const root = resolve(home);
     const user = userHome(root);
     const rendered = join(root, 'rendered', 'copilot');
     const servers = availableServers(packs);
+    const modelConfig = models ?? readModelsConfig({ home: root });
     const generated = selectedPackAgents(packs).map((agent) => ({
       relative: join('agents', `${agent.name}.agent.md`),
       target: join(user, '.copilot', 'agents', `${agent.name}.agent.md`),
-      content: agentFile(renderableAgent(agent, { packs, harness: 'copilot' }), servers),
+      content: agentFile(renderableAgent(agent, { packs, harness: 'copilot' }), servers,
+        effectiveModel('copilot', effectiveTier(agent.name, agent.tier, modelConfig), modelConfig)),
       operation: 'file',
     }));
     const instructionText = renderedInstructions(root, packs, instructions);

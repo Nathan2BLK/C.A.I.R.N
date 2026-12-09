@@ -1,8 +1,9 @@
 {
+  "schema": "cairn.pack/2",
   "name": "team",
   "version": "0.1.0",
   "cairn": ">=0.1 <1",
-  "layer": "team",
+  "layer": "core",
   "contributes": {
     "agents": "agents.json",
     "instructions": "instructions.md",

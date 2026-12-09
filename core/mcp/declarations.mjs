@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { findSecretCategory } from '../brain/secrets.mjs';
 
 // Neutral MCP server declarations (design PH-05 §2): a pack lists the servers its agents need in
 // `contributes.mcp` (a folder with one JSON file per server). `managed: true` means Cairn writes the
@@ -17,8 +18,32 @@ const KEYS = new Set([
 ]);
 // Declarations never hold credentials: no `env`, `headers` or similar keys, and no argument or key
 // name that looks like one. A match is a lint warning and the declaration is refused at load.
-export const CREDENTIAL_NAME = /TOKEN|SECRET|PASSWORD|KEY|AUTH|BEARER|COOKIE/i;
+// A name is NFKC-normalised and stripped of format, control and combining characters (zero-width
+// and soft-hyphen splits), then lower-cased. Long, unambiguous stems match anywhere in the name with
+// separators removed (`--apitoken`, `accessToken`, `--Pass-word`, `--clientsecret`); short, ambiguous
+// stems (`key`, `auth`, `pat`, `pass`) match only as whole words, so `monkey` and `author` pass.
+export const CREDENTIAL_STEMS = Object.freeze([
+  'token', 'secret', 'passw', 'pwd', 'apikey', 'accesskey', 'privatekey', 'secretkey', 'bearer', 'cookie',
+  'credential', 'connectionstring', 'jwt', 'sas', 'sessionid',
+]);
+export const CREDENTIAL_WORDS = Object.freeze(new Set(['key', 'keys', 'auth', 'authorization', 'authentication', 'pat', 'pass']));
 
+const clean = (name) => String(name).normalize('NFKC').replace(/[\p{Cf}\p{Cc}\p{M}]/gu, '');
+
+export function nameWords(name) {
+  return clean(name)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((word) => word.toLowerCase());
+}
+
+export function looksLikeCredentialName(name) {
+  const compact = clean(name).toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (CREDENTIAL_STEMS.some((stem) => compact.includes(stem))) return true;
+  return nameWords(name).some((word) => CREDENTIAL_WORDS.has(word));
+}
 // An agent requests a server with the capability `mcp:<server>`; the `cairn` capability implies `mcp:cairn`.
 export const MCP_CAPABILITY = /^mcp:([A-Za-z0-9._/-]+)$/;
 export function requestedServers(tools) {
@@ -50,12 +75,21 @@ export function declarationProblems(value) {
   const problems = [];
   for (const key of Object.keys(value)) if (!KEYS.has(key)) problems.push(`unknown key "${key}"`);
   for (const key of keyNames(value)) {
-    if (CREDENTIAL_NAME.test(key)) problems.push(`key "${key}" looks like a credential; declarations never hold credentials`);
+    if (looksLikeCredentialName(key)) problems.push(`key "${key}" looks like a credential; declarations never hold credentials`);
   }
   if (Array.isArray(value.args)) {
     for (const arg of value.args) {
-      if (typeof arg === 'string' && CREDENTIAL_NAME.test(arg)) problems.push('an argument looks like a credential; declarations never hold credentials');
+      if (typeof arg !== 'string') continue;
+      if (looksLikeCredentialName(arg)) problems.push('an argument looks like a credential; declarations never hold credentials');
+      else {
+        const secret = findSecretCategory(arg);
+        if (secret) problems.push(`an argument looks like a ${secret}; declarations never hold credentials`);
+      }
     }
+  }
+  for (const key of ['command', 'url']) {
+    const secret = typeof value[key] === 'string' ? findSecretCategory(value[key]) : null;
+    if (secret) problems.push(`${key} looks like a ${secret}; declarations never hold credentials`);
   }
   if (typeof value.name !== 'string' || !MCP_NAME.test(value.name)) problems.push('name must match [A-Za-z0-9._/-]+');
   for (const key of ['purpose', 'configure']) {

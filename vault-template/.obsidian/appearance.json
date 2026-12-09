@@ -1,0 +1,12 @@
+{
+  "cssTheme": "",
+  "theme": "system",
+  "enabledCssSnippets": [
+    "cairn-callouts",
+    "cairn-properties",
+    "cairn-bases",
+    "cairn-explorer",
+    "cairn-home"
+  ],
+  "showRibbon": true
+}

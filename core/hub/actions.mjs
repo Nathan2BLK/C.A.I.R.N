@@ -1,9 +1,14 @@
 import { personalRoot } from '../personal/pack.mjs';
+import {
+  TIERS, allPresets, mergeModelsPatch, readModelsConfig, writeModelsConfig,
+} from '../config/models.mjs';
 import { acceptProposal, rejectProposal, revertProposal } from '../proposals/apply.mjs';
-import { validateContent } from '../proposals/intake.mjs';
+import { previewProposal } from '../proposals/preview.mjs';
 import { readProposal } from '../proposals/store.mjs';
 import { runInstall } from '../install/install.mjs';
 import { listPackDefinitions, packToggle, setPackEnabled } from '../packs.mjs';
+import { readUserConfig, writeUserConfig } from '../config/user-config.mjs';
+import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
 import { HubError } from './util.mjs';
 import { vaultPlan, writeVaultConfig } from './vault.mjs';
 import { writeSettings } from './settings.mjs';
@@ -73,21 +78,17 @@ function proposalPlan(home, action, id) {
   if (proposal.status !== expected) throw new HubError(409, 'refused', `Refused: proposal ${id} is ${proposal.status}; only a ${expected} proposal can be ${action === 'accept' ? 'accepted' : `${action}ed`}`);
   const base = { id, kind: proposal.kind, from: proposal.status, to: { accept: 'accepted', reject: 'rejected', revert: 'reverted' }[action] };
   if (action === 'reject') return { ...base, files: [] };
-  if (action === 'revert') return { ...base, root: personalRoot(home), files: (proposal.written ?? []).map(({ file, operation }) => ({ file, operation: operation === 'create-file' ? 'remove-file' : 'remove-block' })) };
-  let blocked = null;
-  try {
-    validateContent({ home, kind: proposal.kind, content: proposal.content });
-  } catch (error) {
-    blocked = error.message;
-  }
-  const file = proposal.kind === 'instruction-add' ? 'instructions.md'
-    : proposal.kind === 'skill-add' ? `skills/${proposal.target?.skill}/SKILL.md` : `notes/${id}.md`;
+  const undoOperation = { 'create-file': 'remove-file', 'append-block': 'remove-block', 'remove-file': 'restore-file', 'set-key': 'restore-key', 'unset-key': 'restore-key' };
+  if (action === 'revert') return { ...base, root: personalRoot(home), files: (proposal.written ?? []).map(({ file, operation, key }) => ({ file: key ? `${file}:${key}` : file, operation: undoOperation[operation] ?? operation })) };
+  // The kind module describes the change (frozen descriptor); `files` keeps the shape older clients read.
+  const preview = previewProposal({ home, proposal });
   return {
     ...base,
     root: personalRoot(home),
-    files: [{ file, operation: proposal.kind === 'instruction-add' ? 'append-block' : 'create-file' }],
-    blocked,
+    files: preview.changes.map(({ root, target, operation }) => ({ file: root === 'config' ? `config.json:${target}` : target, operation })),
+    blocked: preview.blocked,
     followUp: 'run the install action to render the personal pack',
+    preview,
   };
 }
 
@@ -96,7 +97,38 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'install', 'update-check', 'config-vault', 'usage-quota-access', 'usage-quota-refresh'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'install', 'update-check', 'config-vault', 'brain-use', 'usage-quota-access', 'usage-quota-refresh', 'team-model'];
+
+function teamModelPlan(body) {
+  checkKeys('team-model', body, ['tierOverrides', 'modelMappings', 'preset', 'savePreset', 'deletePreset']);
+  const patch = {};
+  if (body.tierOverrides !== undefined) {
+    if (typeof body.tierOverrides !== 'object' || body.tierOverrides === null || Array.isArray(body.tierOverrides)) bad('tierOverrides must be an object of agent -> tier (or null to clear)');
+    for (const [agent, tier] of Object.entries(body.tierOverrides)) if (tier !== null && !TIERS.includes(tier)) bad(`tierOverrides.${agent} must be one of ${TIERS.join(', ')}, or null to clear`);
+    patch.tierOverrides = body.tierOverrides;
+  }
+  if (body.modelMappings !== undefined) {
+    if (typeof body.modelMappings !== 'object' || body.modelMappings === null || Array.isArray(body.modelMappings)) bad('modelMappings must be an object of tool -> { tier: model | null }');
+    patch.modelMappings = body.modelMappings;
+  }
+  if (body.preset !== undefined) {
+    if (typeof body.preset !== 'string' || !body.preset) bad('preset must be a non-empty string');
+    patch.preset = body.preset;
+  }
+  if (body.savePreset !== undefined) {
+    const { name, overrides, ...rest } = body.savePreset ?? {};
+    if (typeof body.savePreset !== 'object' || body.savePreset === null || Array.isArray(body.savePreset) || Object.keys(rest).length > 0) bad('savePreset must be an object of { name, overrides? }');
+    if (typeof name !== 'string' || !name) bad('savePreset.name must be a non-empty string');
+    if (overrides !== undefined && (typeof overrides !== 'object' || overrides === null || Array.isArray(overrides))) bad('savePreset.overrides must be an object of agent -> tier');
+    patch.savePreset = { name, ...(overrides !== undefined ? { overrides } : {}) };
+  }
+  if (body.deletePreset !== undefined) {
+    if (typeof body.deletePreset !== 'string' || !body.deletePreset) bad('deletePreset must be a non-empty string');
+    patch.deletePreset = body.deletePreset;
+  }
+  if (Object.keys(patch).length === 0) bad('team-model needs at least one of tierOverrides, modelMappings, preset, savePreset, deletePreset');
+  return patch;
+}
 
 // What granting GitHub access means, shown in the preview before the user confirms.
 const GITHUB_ACCESS_PLAN = Object.freeze({
@@ -177,20 +209,48 @@ export async function runAction(name, body, hub) {
     const toggle = packToggle({ home, name: pack, enabled });
     if (preview) {
       const install = await runInstall({ home, adapters: hub.adapters, packs: toggle.install });
-      return { status: 200, notes: install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`),
-        data: { action: name, preview: true, plan: { pack, enabled, packs: toggle.config.packs, install: { changed: install.changed, skipped: install.skipped } } } };
+      return { status: 200, notes: [...toggle.warnings.map(({ message }) => message), ...install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`)],
+        data: { action: name, preview: true, plan: { pack, enabled, added: toggle.added, packs: toggle.config.packs, install: { changed: install.changed, skipped: install.skipped } } } };
     }
     setPackEnabled({ home, name: pack, enabled });
     const install = await runInstall({ home, adapters: hub.adapters, apply: true });
     data.invalidate('installSnapshot', 'doctor', 'checks');
     return { status: 200, notes: install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`),
-      data: { action: name, preview: false, result: { pack, enabled, packs: toggle.config.packs, install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } } };
+      data: { action: name, preview: false, result: { pack, enabled, added: toggle.added, packs: toggle.config.packs, install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } } };
   }
   if (name === 'install') {
     checkKeys(name, body, []);
     const result = await runInstall({ home, adapters: hub.adapters, apply: !preview });
     if (!preview) data.invalidate('installSnapshot', 'doctor', 'checks');
     return { status: 200, notes: result.skipped.map((item) => `install ${preview ? 'would skip' : 'skipped'} ${item.path}: ${item.reason}`), data: { action: name, preview, result } };
+  }
+  if (name === 'team-model') {
+    const patch = teamModelPlan(body);
+    const current = readModelsConfig({ home });
+    let next;
+    try {
+      next = mergeModelsPatch(current, patch);
+    } catch (error) {
+      throw new HubError(400, 'invalid_arguments', error.message);
+    }
+    const tierChanges = Object.keys({ ...current.tierOverrides, ...next.tierOverrides })
+      .filter((agent) => (current.tierOverrides[agent] ?? null) !== (next.tierOverrides[agent] ?? null)).length;
+    const tools = new Set([...Object.keys(current.modelMappings), ...Object.keys(next.modelMappings)]);
+    let mappingChanges = 0;
+    for (const tool of tools) {
+      const tiers = new Set([...Object.keys(current.modelMappings[tool] ?? {}), ...Object.keys(next.modelMappings[tool] ?? {})]);
+      for (const tier of tiers) if ((current.modelMappings[tool]?.[tier] ?? null) !== (next.modelMappings[tool]?.[tier] ?? null)) mappingChanges += 1;
+    }
+    if (preview) {
+      const install = await runInstall({ home, adapters: hub.adapters, models: next });
+      return { status: 200, notes: install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`),
+        data: { action: name, preview: true, plan: { tierChanges, mappingChanges, presets: Object.keys(allPresets(next)), models: next, install: { changed: install.changed, skipped: install.skipped } } } };
+    }
+    writeModelsConfig(next, { home });
+    const install = await runInstall({ home, adapters: hub.adapters, apply: true });
+    data.invalidate('installSnapshot', 'doctor', 'checks');
+    return { status: 200, notes: install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`),
+      data: { action: name, preview: false, result: { tierChanges, mappingChanges, models: next, install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } } };
   }
   if (name === 'update-check') {
     checkKeys(name, body, []);
@@ -214,6 +274,33 @@ export async function runAction(name, body, hub) {
     data.setVault(plan.path);
     hub.jobs.context.vault = plan.path;
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, result: { ...written, kind: plan.kind, live: true } } };
+  }
+  if (name === 'brain-use') {
+    checkKeys(name, body, ['id']);
+    const id = requireString(body, 'id', BRAIN_ID_PATTERN);
+    data.requireVault();
+    if (id !== 'own') {
+      let brain;
+      try {
+        brain = findBrain(id, data.vault);
+      } catch (error) {
+        throw new HubError(404, 'not_found', error.message);
+      }
+      if (brain.url) throw new HubError(400, 'url_unsupported', `Brain ${id} is URL-backed and is not supported (file-only, local brains only).`);
+    }
+    const activeBrain = id === 'own' ? null : id;
+    // Equivalent to core/config.mjs's own field check (that module's full-object schema would reject
+    // any legacy or hub-only key already in this file, such as `packs`, so it is not used here): the
+    // value written is either null or a string matching the same id pattern every registered brain id does.
+    if (activeBrain !== null && (typeof activeBrain !== 'string' || !BRAIN_ID_PATTERN.test(activeBrain))) {
+      throw new HubError(500, 'internal', 'Refused: computed an invalid activeBrain value.');
+    }
+    if (preview) {
+      return { status: 200, notes: [], data: { action: name, preview: true, plan: { activeBrain }, command: `cairn brain use ${id}`, writes: ['~/.cairn/config.json (activeBrain, 0600)'] } };
+    }
+    writeUserConfig({ ...readUserConfig({ home }), activeBrain }, { home });
+    data.invalidate('brain');
+    return { status: 200, notes: [], data: { action: name, preview: false, result: { activeBrain: data.activeBrainInfo() } } };
   }
   if (name === 'usage-quota-access') {
     const plan = githubAccessAction(body, hub, preview);

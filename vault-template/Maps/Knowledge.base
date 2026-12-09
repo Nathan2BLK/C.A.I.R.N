@@ -1,0 +1,81 @@
+filters:
+  or:
+    - file.inFolder("Knowledge")
+    - file.inFolder("Procedures")
+properties:
+  confidence:
+    displayName: Confidence
+views:
+  - type: table
+    name: Recent
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+    limit: 12
+  - type: table
+    name: To verify
+    filters:
+      and:
+        - confidence == "medium"
+    order:
+      - file.name
+      - type
+      - summary
+      - confidence
+      - verified
+    sort:
+      - property: updated
+        direction: ASC
+    limit: 10
+  - type: table
+    name: Decisions
+    filters:
+      and:
+        - type == "decision"
+    groupBy:
+      property: status
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - topics
+      - updated
+  - type: table
+    name: Gotchas
+    filters:
+      and:
+        - type == "gotcha"
+    order:
+      - file.name
+      - summary
+      - topics
+      - confidence
+    sort:
+      - property: updated
+        direction: DESC
+  - type: table
+    name: Concepts and references
+    filters:
+      or:
+        - type == "concept"
+        - type == "reference"
+    groupBy:
+      property: type
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - topics
+  - type: cards
+    name: All by type
+    groupBy:
+      property: type
+      direction: ASC
+    order:
+      - file.name
+      - summary

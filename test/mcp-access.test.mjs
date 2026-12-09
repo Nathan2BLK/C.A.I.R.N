@@ -204,7 +204,7 @@ function syntheticPacks() {
   const root = temporary('mcp-lint');
   const pack = join(root, 'org');
   mkdirSync(join(pack, 'mcp'), { recursive: true });
-  writeFileSync(join(pack, 'pack.json'), JSON.stringify({ name: 'org', contributes: { agents: 'agents.json', mcp: 'mcp/' } }));
+  writeFileSync(join(pack, 'pack.json'), JSON.stringify({ schema: 'cairn.pack/2', name: 'org', version: '1.0.0', contributes: { agents: 'agents.json', mcp: 'mcp/' } }));
   writeFileSync(join(pack, 'agents.json'), JSON.stringify({ agents: [
     { name: 'uses-gateway', description: 'Use when asked.', tools: ['read', 'mcp:jira-gateway', 'mcp:nowhere'], roster: 'x', contract: 'x' },
     { name: 'no-tools', description: 'Use when asked.', tools: [], roster: false, contract: 'x' },
@@ -245,9 +245,9 @@ test('definition lint: MCP declarations, undeclared and unused servers, empty an
   }
   const infoOnly = temporary('mcp-lint-info');
   try {
-    mkdirSync(join(infoOnly, 'p'));
-    writeFileSync(join(infoOnly, 'p', 'pack.json'), JSON.stringify({ name: 'p', contributes: { agents: 'agents.json' } }));
-    writeFileSync(join(infoOnly, 'p', 'agents.json'), JSON.stringify({ agents: [{ name: 'free', description: 'Use when asked.', tools: ['all'], roster: 'x', contract: 'x' }] }));
+    mkdirSync(join(infoOnly, 'pone'));
+    writeFileSync(join(infoOnly, 'pone', 'pack.json'), JSON.stringify({ schema: 'cairn.pack/2', name: 'pone', version: '1.0.0', contributes: { agents: 'agents.json' } }));
+    writeFileSync(join(infoOnly, 'pone', 'agents.json'), JSON.stringify({ agents: [{ name: 'free', description: 'Use when asked.', tools: ['all'], roster: 'x', contract: 'x' }] }));
     const result = await quiet(() => main(['lint', '--root', infoOnly, '--strict']));
     assert.equal(result.code, 0, result.output);
     assert.match(result.output, /0 warning\(s\), 1 info\./);

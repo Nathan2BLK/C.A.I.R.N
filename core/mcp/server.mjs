@@ -52,7 +52,12 @@ function toolError(name, cause) {
 
 function safeMessage(cause) {
   const message = String(cause?.message ?? 'Unknown error');
-  return message.replace(/gh[po]_[A-Za-z0-9_]+/g, '[redacted]').slice(0, 300);
+  return message
+    .replace(/gh[po]_[A-Za-z0-9_]+/g, '[redacted]')
+    // Absolute paths (Windows drive, UNC, or POSIX) never leave the server: a brain id or note name
+    // is useful to the model, a filesystem layout on the user's machine is not.
+    .replace(/(?:[A-Za-z]:\\|\\\\|\/)[^\s'"]+/g, '[path]')
+    .slice(0, 300);
 }
 
 async function handleRequest(request, vault) {

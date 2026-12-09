@@ -8,6 +8,10 @@ import { aggregateUsage } from '../usage/ledger.mjs';
 const DAY = 86400000;
 export const SESSIONS_SCHEMA = 'cairn.hub-sessions/1';
 export const MAX_SESSIONS = 50;
+// How many hand-offs the summary keeps per session, in order. A session with more than this
+// still reports its full count (dispatches), only the detail list is capped so one very long
+// session cannot bloat sessions.json; the Hub says so when it cuts a list short.
+export const MAX_DISPATCH_DETAIL = 200;
 
 export const sessionsSummaryPath = (home) => join(resolve(home), 'hub', 'sessions.json');
 const key = (tool, id) => `${tool}:${id}`;
@@ -21,12 +25,33 @@ export function summarizeSessions(sessions, now = new Date(), days = 90) {
   const summary = {};
   for (const session of sessions) {
     const agents = [session.agent, ...(session.selectedAgents ?? []), ...session.turns.map(({ agent }) => agent)].filter(Boolean).map(shortName);
+    // Order, agent, outcome and (when the session log carries it) model, tokens, tool-call count,
+    // duration and exact nano_aiu per hand-off (core/transcripts/copilot.mjs: subagent.started/
+    // completed and session.usage_record joined by agentId). `aiu` is exact when present (the same
+    // figure the usage ledger sums for that call) and null when Copilot never recorded it for this
+    // dispatch (an older session, a harness without these events, or a call still in flight) rather
+    // than a share of the session's total. No message text or tool arguments.
+    const calls = session.dispatches.slice(0, MAX_DISPATCH_DETAIL).map((dispatch, index) => ({
+      order: index + 1,
+      agent: dispatch.agent ? shortName(dispatch.agent) : null,
+      ts: dispatch.ts ?? null,
+      sub: Boolean(dispatch.sub),
+      ok: dispatch.ok ?? null,
+      model: dispatch.model ?? null,
+      tokens: dispatch.tokens ?? null,
+      toolCalls: dispatch.toolCalls ?? null,
+      durationMs: dispatch.durationMs ?? null,
+      durationExact: Boolean(dispatch.durationExact),
+      aiuNano: dispatch.nanoAiu ?? null,
+    }));
     summary[key(session.harness ?? 'copilot', session.id)] = {
       harness: session.harness ?? 'copilot',
       id: session.id,
       started: session.started ?? null,
       agent: agents[0] ?? null,
       dispatches: session.dispatches.length,
+      calls,
+      callsOmitted: Math.max(0, session.dispatches.length - calls.length),
       turns: session.turns.length,
       skillLoads: session.skills.length,
     };
@@ -84,6 +109,8 @@ function sessionRows(rows, summary) {
       models: [...entry.models].sort(),
       agent: transcript?.agent ?? null,
       dispatches: transcript?.dispatches ?? null,
+      calls: transcript?.calls ?? [],
+      callsOmitted: transcript?.callsOmitted ?? 0,
       turns: transcript?.turns ?? null,
       cost: entry.cost,
       precision: precision(Object.keys(entry.cost)),

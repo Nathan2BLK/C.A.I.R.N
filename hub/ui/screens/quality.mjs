@@ -2,7 +2,7 @@
 // Reads GET /api/quality, /api/audit and /api/proposals through lib/model-quality.mjs. Replay and audit run as
 // jobs at once (they only read sessions and write result files); the baseline needs a split date and a preview.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
-import { useResource } from '../lib/hooks.mjs';
+import { useResource, useConfiguredTools } from '../lib/hooks.mjs';
 import { navigate, href } from '../lib/router.mjs';
 import { goalsModel, scenariosModel, baselineModel, auditModel, defaultSplit, STALE } from '../lib/model-quality.mjs';
 import { freshness, fmtPct, plural, relTime, plainNote } from '../lib/format.mjs';
@@ -59,6 +59,7 @@ export function QualityScreen({ route }) {
   const q = useResource('/api/quality');
   const audit = useResource('/api/audit');
   const proposals = useResource('/api/proposals');
+  const configured = useConfiguredTools();
   const replayJob = useJob('replay');
   const baselineJob = useJob('baseline');
   const [splitOpen, setSplitOpen] = useState(false);
@@ -118,7 +119,7 @@ export function QualityScreen({ route }) {
       <div class="span-12">
         <${Card} id="goals" title="Goals" generatedAt=${base ? base.generatedAt : undefined} staleAfter=${STALE.baseline} source="cairn eval baseline --split <date> --json"
           footer=${goals.hasBaseline ? html`<span class="faint small">Cost is alert-only: missing the cost goal never blocks anything.</span>` : null}>
-          <${Goals} goals=${goals} onCompare=${compare} onUsage=${() => navigate('usage')} onJump=${jump} />
+          <${Goals} goals=${goals} onCompare=${compare} onUsage=${() => navigate('usage')} onJump=${jump} configured=${configured} />
         </${Card}>
       </div>
 
@@ -139,7 +140,7 @@ export function QualityScreen({ route }) {
         <${Card} id="before-after" title="Before and after Cairn" generatedAt=${base ? base.generatedAt : undefined} staleAfter=${STALE.baseline} source="cairn eval baseline --split <date> --json">
           ${base ? html`
             ${baseFresh && baseFresh.stale ? html`<${StaleNotice} text=${`This comparison is from ${relTime(base.generatedAt)}. Compare again to include recent weeks.`} />` : null}
-            <${BeforeAfter} model=${base} />` : null}
+            <${BeforeAfter} model=${base} configured=${configured} />` : null}
           ${!base && !splitOpen ? html`<${EmptyState} compact icon="route" title="No comparison yet"
             body="Pick the day you started using Cairn with “Compare before and after…” at the top. The hub compares the 30 days before with the days since, from your usage records and recorded sessions, and fills in both goals." />` : null}
           ${splitOpen ? html`<${SplitForm} initial=${defaultSplit(q.data)} onSubmit=${submitSplit} busy=${!!baselineJob} onCancel=${() => setSplitOpen(false)} />` : null}

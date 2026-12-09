@@ -16,6 +16,7 @@ import { Bars } from '../components/charts.mjs';
 import { EmptyState, ErrorState, Skeleton, StaleNotice } from '../components/states.mjs';
 import { Icon } from '../components/icons.mjs';
 import { TierBadge, StartedBy } from '../components/team-tier.mjs';
+import { TeamModelCard } from '../components/team-model.mjs';
 import { AgentDetail } from '../components/team-agent.mjs';
 import { SkillsDeck } from '../components/team-skills.mjs';
 
@@ -165,6 +166,7 @@ export function TeamScreen({ route }) {
       <${StatStrip} label="Team at a glance" items=${teamStats(m, days)} />
       ${m.lead ? html`<${Lead} a=${m.lead} m=${m} days=${days} harness=${harness} />` : null}
       <${Roster} m=${m} days=${days} harness=${harness} env=${res.env} />
+      <${TeamModelCard} m=${m} />
 
       <${Card} id="tm-skills" title="Skills" count=${m.skills.filter((s) => s.installed).length} source="cairn pack list"
         footer=${html`<span class="faint small">A skill loads only when a task needs it, so an unused skill costs nothing on other turns.</span>`}>

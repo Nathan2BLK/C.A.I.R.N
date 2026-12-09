@@ -2,14 +2,14 @@
 // Reads /api/overview (plus /api/proposals and /api/brain/context for card details) through lib/model.mjs.
 // On a first run it shows the onboarding steps (the same list as Setup, in short form).
 import { html, useState, useEffect } from '../vendor/preact-htm.mjs';
-import { useResource, useStore, useNow, invalidate } from '../lib/hooks.mjs';
+import { useResource, useStore, useNow, invalidate, useConfiguredTools } from '../lib/hooks.mjs';
 import { settings, updateSettings, HOME_CARDS, PRESETS, presetLayout } from '../lib/settings.mjs';
 import { ui, openDrawer, runAction } from '../lib/ui.mjs';
 import { navigate, href } from '../lib/router.mjs';
-import { overviewModel, proposalTitle, unitLabel, healthChips } from '../lib/model.mjs';
+import { overviewModel, proposalTitle, healthChips } from '../lib/model.mjs';
 import { roleLabel } from '../lib/model-team.mjs';
 import { typeLabel, brainNoteHash } from '../lib/model-brain.mjs';
-import { fmtUnit, fmtInt, fmtPct, fmtSignedPct, fmtTime, greeting, longDate, relTime, relDay, plural, VERDICT, KIND_LABEL } from '../lib/format.mjs';
+import { fmtUnit, fmtInt, fmtPct, fmtSignedPct, fmtTime, greeting, longDate, relTime, relDay, plural, toolUnitLabel, VERDICT, KIND_LABEL } from '../lib/format.mjs';
 import { Card } from '../components/card.mjs';
 import { PageHeader, StatStrip } from '../components/page.mjs';
 import { Badge, StatusBadge, Precision } from '../components/badge.mjs';
@@ -20,6 +20,7 @@ import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
 import { Icon } from '../components/icons.mjs';
 import { Term } from '../components/term.mjs';
 import { BrainReader } from '../components/brain-reader.mjs';
+import { DataRefresh } from '../components/data-refresh.mjs';
 import { journey } from '../components/setup-journey.mjs';
 
 const LEVEL = {
@@ -36,7 +37,7 @@ export function doAction(a) {
 }
 
 /* ---------- Hero: greeting and the week route ---------- */
-function Hero({ m, now, onCustomize, editing }) {
+function Hero({ m, now, onCustomize, editing, configured }) {
   const needs = m.alerts.filter((a) => a.level !== 'info').length;
   const status = needs === 0
     ? html`<strong>Everything is on time.</strong> Nothing needs you right now.`
@@ -50,21 +51,21 @@ function Hero({ m, now, onCustomize, editing }) {
     <div class="hero-route">
       <div class="route-legend">
         <span class="route-legend-title">This week</span>
-        <span class="num route-legend-total">${fmtUnit(w.unit, w.weekTotal)}</span><span class="route-legend-unit">${w.unit === 'nano_aiu' ? html`<${Term} id="aiu">AIU</${Term}>` : w.unitLabel} so far</span>
+        <span class="num route-legend-total">${fmtUnit(w.unit, w.weekTotal)}</span><span class="route-legend-unit">${w.unit === 'nano_aiu' ? html`<${Term} id="aiu">AIU</${Term}>` : toolUnitLabel(w.unit, configured)} so far</span>
         <${Precision} exact=${w.exact} />
-        ${w.others.map((o) => html`<span class="route-legend-sub">+ <span class="num">${fmtUnit(o.unit, o.total)}</span> ${o.label} (7 days) <${Precision} exact=${o.exact} compact /></span>`)}
+        ${w.others.map((o) => html`<span class="route-legend-sub">+ <span class="num">${fmtUnit(o.unit, o.total)}</span> ${toolUnitLabel(o.unit, configured)} (7 days) <${Precision} exact=${o.exact} compact /></span>`)}
       </div>
       <${WeekRoute} days=${w.days} now=${now} exact=${w.exact} unitLabel=${w.unitLabel} format=${(v) => fmtUnit(w.unit, v)} />
     </div>
   </section>`;
 }
 
-function kpis(m) {
+function kpis(m, configured) {
   const w = m.week;
   const g2Tone = VERDICT[m.g2.status] ? VERDICT[m.g2.status].tone : 'neutral';
   return [
-    { id: 'credits', label: 'Credits, last 7 days', value: fmtUnit(w.unit, w.windowTotal), unit: w.unitLabel, precision: w.exact, href: href('usage'),
-      hint: w.others.length ? w.others.map((o) => `+ ${fmtUnit(o.unit, o.total)} ${o.label} (${o.exact ? 'exact' : 'est.'})`).join(' · ') : 'AIU are Copilot credits' },
+    { id: 'credits', label: 'Credits, last 7 days', value: fmtUnit(w.unit, w.windowTotal), unit: toolUnitLabel(w.unit, configured, w.exact), precision: w.exact, href: href('usage'),
+      hint: w.others.length ? w.others.map((o) => `+ ${fmtUnit(o.unit, o.total)} ${toolUnitLabel(o.unit, configured)} (${o.exact ? 'exact' : 'est.'})`).join(' · ') : 'AIU are Copilot credits' },
     { id: 'sessions', label: 'Sessions, last 7 days', value: fmtInt(m.sessions), href: href('usage'), hint: 'Copilot and Kiro' },
     { id: 'g1', label: 'Cost goal', value: m.g1.pct !== null ? fmtSignedPct(m.g1.pct, 1) : '–', unit: m.g1.pct !== null ? 'per session' : null, href: href('quality'),
       status: html`<${StatusBadge} status=${m.g1.status} />`, hint: `Goal ${fmtSignedPct(m.g1.target)} vs before` },
@@ -205,12 +206,12 @@ function GatesCard({ m, env }) {
   </${Card}>`;
 }
 
-function SessionsCard({ m, env }) {
+function SessionsCard({ m, env, configured }) {
   const s = m.topSessions;
   return html`<${Card} id="sessions" title="Heaviest sessions" generatedAt=${m.sources.ledger || env.generatedAt} staleAfter=${1440} source="cairn usage report --json"
     footer=${html`<a class="card-link" href=${href('usage')}>All usage<${Icon} name="arrowRight" size=${14} /></a>`}>
     ${s.length === 0 ? html`<${EmptyState} compact icon="usage" title="No sessions yet" body="Collect usage on the Usage screen to see which sessions cost the most." action=${{ label: 'Open Usage', href: href('usage') }} />`
-      : html`<${Bars} label="Credits per session" items=${s.map((x) => ({ label: `${x.agent ? roleLabel(x.agent) : 'Session'} · ${x.harness} · ${relTime(x.start)}`, value: x.unit === 'nano_aiu' ? x.cost : 0, display: `${fmtUnit(x.unit, x.cost)} ${unitLabel(x.unit)}${x.exact ? '' : ' est.'}`, title: x.dispatches === null || x.dispatches === undefined ? 'Hand-offs unknown' : plural(x.dispatches, 'hand-off') }))} />
+      : html`<${Bars} label="Credits per session" items=${s.map((x) => ({ label: `${x.agent ? roleLabel(x.agent) : 'Session'} · ${x.harness} · ${relTime(x.start)}`, value: x.unit === 'nano_aiu' ? x.cost : 0, display: `${fmtUnit(x.unit, x.cost)} ${toolUnitLabel(x.unit, configured)}${x.exact ? '' : ' est.'}`, title: x.dispatches === null || x.dispatches === undefined ? 'Hand-offs unknown' : plural(x.dispatches, 'hand-off') }))} />
         <p class="faint small">Copilot in <${Term} id="aiu">AIU</${Term}>, Kiro in Kiro credits, both exact. Units are never added together.</p>`}
   </${Card}>`;
 }
@@ -336,13 +337,14 @@ export function HomeScreen() {
   const editing = useStore(ui, (u) => u.editHome);
   const now = useNow(30000);
   const [dragging, setDragging] = useState(null);
+  const configured = useConfiguredTools();
 
   useEffect(() => { document.title = 'Home · Cairn Hub'; }, []);
 
   if (res.status === 'loading' || res.status === 'idle') return html`<${HomeSkeleton} />`;
   if (res.status === 'error') return html`<div class="page"><${PageHeader} title="Home" /><${ErrorState} error=${res.error} onRetry=${res.reload} what="the overview" /></div>`;
 
-  const m = overviewModel(res.data, { now, ticks });
+  const m = overviewModel(res.data, { now, ticks, displayNameOverride: s.displayName });
   if (m.firstRun && !ticks.homeSkip) return html`<div class="page page-home"><${FirstRun} m=${m} now=${now} /></div>`;
 
   const layout = s.home;
@@ -365,13 +367,14 @@ export function HomeScreen() {
   const toggleEdit = () => ui.set({ editHome: !editing });
 
   return html`<div class="page page-home">
-    <${Hero} m=${m} now=${now} editing=${editing} onCustomize=${toggleEdit} />
-    <${StatStrip} items=${kpis(m)} />
+    <${Hero} m=${m} now=${now} editing=${editing} onCustomize=${toggleEdit} configured=${configured} />
+    <${StatStrip} items=${kpis(m, configured)} />
+    <${DataRefresh} lastUpdated=${res.lastUpdated} onRefresh=${res.reload} refreshing=${res.refreshing} />
     ${editing ? html`<${LayoutBar} preset=${s.preset} layout=${layout} onPreset=${(p) => updateSettings({ preset: p, home: presetLayout(p) })} onAdd=${add} onReset=${() => updateSettings({ preset: 'overview', home: presetLayout('overview') })} />` : null}
     <div class=${`home-grid ${editing ? 'is-editing' : ''}`}>
       ${visible.map((item, i) => {
         const C = CARD_RENDER[item.id];
-        const body = html`<${C} m=${m} env=${res.env} />`;
+        const body = html`<${C} m=${m} env=${res.env} configured=${configured} />`;
         return editing
           ? html`<${EditFrame} key=${item.id} item=${item} index=${i} count=${visible.length} onMove=${move} onSize=${size} onHide=${hide} onDragStart=${setDragging} onDrop=${drop} dragging=${dragging}>${body}</${EditFrame}>`
           : html`<div class=${`slot size-${item.size}`} key=${item.id}>${body}</div>`;

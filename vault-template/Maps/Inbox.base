@@ -1,0 +1,23 @@
+filters:
+  and:
+    - file.inFolder("Inbox")
+views:
+  - type: table
+    name: Newest
+    order:
+      - file.name
+      - type
+      - summary
+      - file.ctime
+    sort:
+      - property: file.ctime
+        direction: DESC
+  - type: table
+    name: By type
+    groupBy:
+      property: type
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - file.ctime

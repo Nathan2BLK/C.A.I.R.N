@@ -1,0 +1,28 @@
+filters:
+  and:
+    - file.inFolder("Procedures")
+    - type == "procedure"
+properties:
+  confidence:
+    displayName: Confidence
+views:
+  - type: table
+    name: Procedures
+    order:
+      - file.name
+      - summary
+      - topics
+      - confidence
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Recently updated
+    order:
+      - file.name
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+    limit: 12

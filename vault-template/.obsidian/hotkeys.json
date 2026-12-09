@@ -1,0 +1,7 @@
+{
+  "templates:insert-template": [{ "modifiers": ["Alt"], "key": "T" }],
+  "file-explorer:new-file": [{ "modifiers": ["Mod"], "key": "N" }],
+  "bookmarks:open": [{ "modifiers": ["Alt"], "key": "H" }],
+  "graph:open": [{ "modifiers": ["Alt"], "key": "G" }],
+  "random-note": [{ "modifiers": ["Alt"], "key": "R" }]
+}

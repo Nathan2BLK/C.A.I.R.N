@@ -5,7 +5,7 @@ Built on the night-departures system (`DESIGN.md`) with the shared components (`
 | Screen | Module | View model | Components | Styles |
 |---|---|---|---|---|
 | Brain | `hub/ui/screens/brain.mjs` | `hub/ui/lib/model-brain.mjs` | `components/brain-reader.mjs`, `brain-health.mjs`, `brain-markdown.mjs` | `styles/screens/brain.css` |
-| Team | `hub/ui/screens/team.mjs` | `hub/ui/lib/model-team.mjs` | `components/team-tier.mjs`, `team-agent.mjs`, `team-skills.mjs` (and `brain-markdown.mjs` for contracts) | `styles/screens/team.css` |
+| Team | `hub/ui/screens/team.mjs` | `hub/ui/lib/model-team.mjs` | `components/team-tier.mjs`, `team-agent.mjs`, `team-skills.mjs`, `team-model.mjs` (and `brain-markdown.mjs` for contracts) | `styles/screens/team.css` |
 
 Tests: `test/hub-ui-brain-team.test.mjs` pins the view models, the Markdown parser (every pack contract must parse) and the sample data.
 
@@ -33,6 +33,7 @@ What the team is, in one sentence, then who does what.
 - **Detail drawer**: description, tier meaning, who starts it (with the Kiro `#cairn-<role>` hint), tools, contract size in words, use per tool, and the contract rendered as headings, lists and code.
 - **Skills deck**: each skill with its command, description, pack, how many sessions loaded it, and a Copy button (the hub cannot start a chat).
 - **Tool filter**: All tools, Copilot, Kiro, when the audit measured more than one tool. Counts are added across tools (they are counts, not credits).
+- **Model tiers** (`components/team-model.mjs`, `core/config/models.mjs`): per-agent tier overrides on top of each pack's default tier, and per-tool (Copilot, Kiro) tier->model-id mappings, edited in a table (tier select + one model text input per tool) and applied through the shared preview/confirm dialog (action `team-model`). Economic presets (built-in `balanced`/`economy`/`max-quality`, plus any the user saved) set several agents' tiers at once; **Save as preset** and the per-preset delete button cover custom ones (built-ins cannot be deleted). Kiro renders a separate agent file only for the coordinator, so its model cells are disabled for every other role (`toolAppliesTo` in `model-team.mjs`). A model id is free text Cairn never invents; `GET /api/agents` may add a `quotaSuggestion` note (never an automatic switch) when a tool's quota is running high.
 
 States: loading skeletons; error with Retry; not installed (Setup link); no audit yet ("Use is not counted yet" with Run an audit; numbers show as not measured); stale audit (card freshness turns amber after 7 days); shadowed skills and other envelope notes listed under "Also worth knowing".
 

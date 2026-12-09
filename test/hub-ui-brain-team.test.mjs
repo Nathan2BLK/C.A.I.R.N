@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
   NOTE_TYPES, hiddenCount, otherNotes, typeChips, contextModel, searchModel, healthModel, readerModel, sectionText,
-  parseMarkdown, parseInline, lintText, classificationInfo,
+  parseMarkdown, parseInline, lintText, lintGroups, classificationInfo,
 } from '../hub/ui/lib/model-brain.mjs';
-import { ROLE_ORDER, teamModel, usageModel, firstSentence } from '../hub/ui/lib/model-team.mjs';
+import { ROLE_ORDER, teamModel, usageModel, firstSentence, effectiveTier, effectiveModel, toolAppliesTo } from '../hub/ui/lib/model-team.mjs';
 import { NOTE_TYPES as CORE_NOTE_TYPES } from '../core/brain/validate.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -78,6 +78,26 @@ test('brain model: health reports index gaps, lint in words, raw-layer notes and
   assert.equal(none.tone, 'error');
   assert.match(lintText({ code: 'MISSING_REQUIRED', field: 'owner' }), /owner/);
   assert.match(lintText({ code: 'SOMETHING_NEW', field: 'x' }), /^Something new \(x\)\.$/);
+  assert.match(lintText({ code: 'INVALID_ENUM', field: 'type' }), /expected one of:.*work-item/, 'an invalid enum names the values the brain accepts');
+});
+
+test('brain model: lint findings on one note (for example a ticket note missing six fields plus a bad type) group into one row with one fix', () => {
+  const findings = [
+    { code: 'MISSING_REQUIRED', severity: 'error', field: 'id', path: 'Tickets/X/X.md', text: lintText({ code: 'MISSING_REQUIRED', field: 'id' }) },
+    { code: 'MISSING_REQUIRED', severity: 'error', field: 'owner', path: 'Tickets/X/X.md', text: lintText({ code: 'MISSING_REQUIRED', field: 'owner' }) },
+    { code: 'INVALID_ENUM', severity: 'error', field: 'type', path: 'Tickets/X/X.md', text: lintText({ code: 'INVALID_ENUM', field: 'type' }) },
+    { code: 'STALE', severity: 'warn', field: null, path: 'Knowledge/Other.md', text: lintText({ code: 'STALE' }) },
+  ];
+  const groups = lintGroups(findings);
+  assert.equal(groups.length, 2, 'two notes, not four rows');
+  const ticket = groups.find((g) => g.path === 'Tickets/X/X.md');
+  assert.equal(ticket.severity, 'error');
+  assert.equal(ticket.items.length, 3);
+  assert.match(ticket.fix, /add id, owner/);
+  assert.match(ticket.fix, /set “type” to one of/);
+  const other = groups.find((g) => g.path === 'Knowledge/Other.md');
+  assert.equal(other.severity, 'warn');
+  assert.equal(other.fix, null, 'nothing to add for a stale note; the fix is to re-verify it, which the text already says');
 });
 
 test('brain model: the reader opens a note progressively (summary, outline below the title, one section)', () => {
@@ -143,8 +163,63 @@ test('team model: coordinator first, then the core roles in order, then pack age
   assert.deepEqual(m.harnesses, ['copilot', 'kiro']);
   assert.ok(m.unused.agents.includes('coach'));
   assert.ok(m.dispatchBars.every((b, i, a) => i === 0 || a[i - 1].value >= b.value));
+});
+
+test('team model: a shadowed skill (two packs ship the same name) is reported and sorts last', () => {
+  // Synthetic fixture, not the shared sample data: today's shipped packs have no real name
+  // collision, but the model must still handle one correctly when a pack introduces it.
+  const env = {
+    notes: ['1 skill(s) not rendered because an earlier pack or core has the same name: example-org/review'],
+    data: {
+      packs: ['team', 'example-org'],
+      agents: [],
+      skills: [
+        { name: 'review', pack: 'team', installed: true, description: 'Team review.' },
+        { name: 'review', pack: 'example-org', installed: false, description: 'Example Org review.' },
+      ],
+    },
+  };
+  const m = teamModel(env);
   assert.ok(m.notes.some((n) => /not rendered/.test(n)), 'shadowed skills are reported, not dropped');
   assert.equal(m.skills.at(-1).installed, false, 'not-installed skills sort last');
+});
+
+test('team model: Kiro only renders a separate agent file for the coordinator, so a Kiro model mapping applies to it alone', () => {
+  const m = teamModel(mock('agents.json'));
+  const coordinator = m.agents.find((a) => a.name === 'coordinator');
+  const developer = m.agents.find((a) => a.name === 'developer');
+  assert.deepEqual(toolAppliesTo('kiro', 'coordinator'), true);
+  assert.deepEqual(toolAppliesTo('kiro', 'developer'), false);
+  assert.deepEqual(toolAppliesTo('copilot', 'developer'), true, 'Copilot renders every agent, not only the coordinator');
+  assert.equal(coordinator.toolModels.find((t) => t.tool === 'kiro').applies, true);
+  assert.equal(developer.toolModels.find((t) => t.tool === 'kiro').applies, false);
+  assert.equal(developer.toolModels.find((t) => t.tool === 'copilot').applies, true);
+});
+
+test('team model: effective tier and model come from the models block; defaults when absent', () => {
+  const m = teamModel(mock('agents.json'));
+  assert.deepEqual(m.models.tierOverrides, {});
+  assert.ok(m.models.presets.economy);
+  const developer = m.agents.find((a) => a.name === 'developer');
+  assert.equal(developer.effectiveTier, developer.defaultTier, 'no override: effective equals the pack default');
+  assert.equal(developer.overridden, false);
+  assert.deepEqual(developer.toolModels.map((t) => t.model), [null, null], 'no mapping: inherit the tool default');
+
+  const overridden = teamModel({ data: { ...mock('agents.json').data, models: { tierOverrides: { developer: 'deep' }, modelMappings: { copilot: { deep: 'gpt-5-example' } }, presets: {}, activePreset: null, tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null } } });
+  const dev2 = overridden.agents.find((a) => a.name === 'developer');
+  assert.equal(dev2.effectiveTier, 'deep');
+  assert.equal(dev2.overridden, true);
+  assert.equal(dev2.toolModels.find((t) => t.tool === 'copilot').model, 'gpt-5-example');
+  assert.equal(dev2.toolModels.find((t) => t.tool === 'kiro').model, null);
+});
+
+test('team model: effectiveTier/effectiveModel helpers fall back the same way as core/config/models.mjs', () => {
+  const models = { tierOverrides: { developer: 'deep' }, modelMappings: { copilot: { deep: 'gpt-5' } } };
+  assert.equal(effectiveTier('developer', 'standard', models), 'deep');
+  assert.equal(effectiveTier('qa', 'standard', models), 'standard');
+  assert.equal(effectiveModel('copilot', 'deep', models), 'gpt-5');
+  assert.equal(effectiveModel('copilot', 'light', models), null);
+  assert.equal(effectiveModel('copilot', null, models), null);
 });
 
 test('team model: use is summed across tools or read for one tool; no audit means not measured', () => {

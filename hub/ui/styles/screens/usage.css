@@ -141,6 +141,12 @@
 .coverage .facts > div { grid-template-columns: 112px minmax(0, 1fr); }
 .coverage .facts code { display: block; max-width: 100%; }
 
+/* ---------- Session drawer: hand-off detail ---------- */
+.dispatch-detail { display: flex; flex-direction: column; gap: var(--p-space-2); }
+.dispatch-detail > * + * { margin-top: var(--p-space-2); }
+.dispatch-detail .data-table { font-size: var(--p-text-sm); }
+.dispatch-detail .table-scroll { max-height: 280px; overflow: auto; }
+
 /* ---------- Breakdowns ---------- */
 .tool-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--p-space-3); }
 .tool-tile { display: flex; flex-direction: column; gap: 4px; padding: var(--p-space-4); border-radius: var(--p-radius-md); background: var(--surface-2); }

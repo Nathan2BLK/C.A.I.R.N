@@ -1,0 +1,81 @@
+/* Cairn Bases: tables and cards on Home and Maps.
+   Theme-agnostic: only Obsidian base variables. Class names follow Obsidian's Bases view.
+   The tests do not run Obsidian: if a selector stops matching after an Obsidian update,
+   the table falls back to the default look. */
+
+.bases-embed,
+.bases-view {
+  border-radius: var(--radius-m);
+}
+
+.bases-table-container {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  overflow: hidden;
+}
+
+/* Accent header. */
+.bases-table-header {
+  background-color: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-secondary));
+}
+
+.bases-table-header-name {
+  font-weight: var(--font-semibold);
+  color: var(--text-accent);
+  letter-spacing: 0.01em;
+}
+
+.bases-tr:hover .bases-td,
+.bases-td:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+/* Status, state and confidence columns read as small pills. */
+.bases-td[data-property$="status"] .bases-rendered-value,
+.bases-td[data-property$="state"] .bases-rendered-value,
+.bases-td[data-property$="confidence"] .bases-rendered-value {
+  display: inline-block;
+  padding: 0 var(--size-4-2);
+  border-radius: var(--radius-xl, 999px);
+  font-size: var(--font-smaller);
+  font-weight: var(--font-semibold);
+  text-transform: capitalize;
+  background-color: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+  color: var(--text-accent);
+}
+
+/* Type reads as a quieter pill. */
+.bases-td[data-property$="type"] .bases-rendered-value {
+  display: inline-block;
+  padding: 0 var(--size-4-2);
+  border-radius: var(--radius-xl, 999px);
+  font-size: var(--font-smaller);
+  background-color: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+/* Cards lift on hover. */
+.bases-cards-item {
+  border-radius: var(--radius-l);
+  border: 1px solid var(--background-modifier-border);
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+
+.bases-cards-item:hover {
+  border-color: var(--interactive-accent);
+  transform: translateY(-1px);
+}
+
+.bases-cards-group-heading,
+.bases-group-heading {
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+}
+
+.bases-toolbar {
+  opacity: 0.75;
+}
+
+.bases-toolbar:hover {
+  opacity: 1;
+}

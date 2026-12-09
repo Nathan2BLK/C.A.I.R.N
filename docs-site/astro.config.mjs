@@ -39,6 +39,7 @@ export default defineConfig({
             { label: 'What it enables', slug: 'use/what-it-enables' },
             { label: 'Quick start', slug: 'use/quick-start' },
             { label: 'Tour of the hub', slug: 'use/hub-tour' },
+            { label: 'Model tiers and mappings', slug: 'use/model-tiers' },
             { label: 'Which tool do I use?', slug: 'use/choose-your-tool' },
             {
               label: 'In your tool',
@@ -90,6 +91,7 @@ export default defineConfig({
               label: 'Quality',
               items: [
                 { label: 'Definition lint', slug: 'reference/definition-lint' },
+                { label: 'Extension spec', slug: 'reference/extension-spec' },
                 { label: 'Checks and budgets', slug: 'reference/checks' },
                 { label: 'Transcript replay', slug: 'reference/replay' },
                 { label: 'Retrieval evaluation', slug: 'reference/retrieval-eval' },

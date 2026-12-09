@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { renderedSkills } from '../../adapters/skills.mjs';
 import { lintDefinitions } from '../lint/definitions.mjs';
+import { packFindings } from '../packs.mjs';
+import { personalRoot, personalProblems } from '../personal/pack.mjs';
 import { measureBudget } from './budget.mjs';
 
 function listFiles(root) {
@@ -73,8 +75,18 @@ export async function checkDeterminism({ adapters, packs }) {
 // A personal skill that shares a name with a rendered core skill (in any letter case) is not rendered
 // (core wins), and neither is one whose folder name is not kebab-case; say so.
 export function personalFindings({ home, packs }) {
-  const { collisions, invalid } = renderedSkills(resolve(home), new Set(packs));
+  const { collisions, invalid, reserved = [] } = renderedSkills(resolve(home), new Set(packs));
   return [
+    ...personalProblems(resolve(home)).map(({ kind, path, message }) => ({
+      check: 'personal', rule: 'personal-pack-unreadable', severity: 'warn', file: path, message: `${message} (${kind})`,
+    })),
+    ...reserved.map(({ name }) => ({
+      check: 'personal',
+      rule: 'coach-protected',
+      severity: 'error',
+      file: `packs/personal/skills/${name}/SKILL.md`,
+      message: `Personal skill "${name}" is not rendered: only the team pack may define that name (the coach's skills are protected).`,
+    })),
     ...collisions.map(({ name, corePack }) => ({
       check: 'personal',
       rule: 'personal-skill-collision',
@@ -92,13 +104,26 @@ export function personalFindings({ home, packs }) {
   ];
 }
 
+// What the enabled packs did not load or had to resolve: skipped packs, requires, collisions, unknown names.
+export function packCheckFindings({ home, packs }) {
+  return packFindings({ home, packs: [...packs], manifest: false }).findings.map((finding) => ({
+    check: 'packs',
+    rule: finding.rule,
+    severity: finding.severity,
+    file: finding.pack ? `packs/${finding.pack}` : 'config.json',
+    message: finding.message,
+  }));
+}
+
 export async function runChecks({ home, packs, adapters, root }) {
-  const lint = lintDefinitions({ root }).map((finding) => ({ check: 'lint', ...finding }));
+  const lint = lintDefinitions({ root, personalRoot: personalRoot(resolve(home)) }).map((finding) => ({ check: 'lint', ...finding }));
   const budget = await measureBudget({ home, packs, adapters });
   const determinism = await checkDeterminism({ adapters, packs });
   const personal = personalFindings({ home, packs });
-  const findings = [...lint, ...budget.findings, ...determinism.findings, ...personal];
+  const packChecks = packCheckFindings({ home, packs });
+  const findings = [...lint, ...packChecks, ...budget.findings, ...determinism.findings, ...personal];
   return { packs: budget.packs, findings, lint: { count: lint.length }, budget, determinism };
 }
 
 export const blocking = (findings) => findings.filter(({ severity }) => severity !== 'info');
+export const errors = (findings) => findings.filter(({ severity }) => severity === 'error');

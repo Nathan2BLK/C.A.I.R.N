@@ -13,6 +13,9 @@ const ENUMS = {
   privacy: ['green', 'orange', 'red'],
 };
 
+// Exported so the Obsidian baseline generator derives its property list from the same schema.
+export const REQUIRED_PROPERTIES = Object.freeze([...REQUIRED]);
+
 export function validateNote(props) {
   const findings = [];
   const add = (code, field, severity = 'error') => findings.push({ code, severity, field });

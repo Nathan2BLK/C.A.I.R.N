@@ -3,13 +3,15 @@
 `cairn lint definitions` (or just `cairn lint`) checks the shipped definitions in `packs/`: `agents.json`, `instructions.md`, `pack.json`, MCP server declarations (`mcp/*.json`), the built-in agent allowlist (`builtins.json`) and every `SKILL.md`. It is deterministic and has no dependencies.
 
 ```
-cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>]
+cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
 ```
 
-- Findings are `{ rule, severity, file, message }`. `severity` is `warn`, or `info` for a deliberate choice that is reported, not blocked (an unrestricted agent, an unused server). The exit code is 0.
-- `--strict` exits 1 when there is any `warn` finding; `info` never fails. The pre-push hook (`.githooks/pre-push`) and CI (`.github/workflows/ci.yml`) run `cairn check --strict`, which includes this lint (see [CHECKS.md](CHECKS.md)), so a new or changed definition that warns blocks the push.
+- Findings are `{ rule, severity, file, message }`. `severity` is `error`, `warn`, or `info` for a deliberate choice that is reported, not blocked (an unrestricted agent, an unused server).
+- An `error` (pack identity, coach protection, organisation terms, a refused kind) exits 1 even without `--strict`. A `warn` exits 0 unless `--strict`; `info` never fails. The pre-push hook (`.githooks/pre-push`) and CI (`.github/workflows/ci.yml`) run `cairn check --strict`, which includes this lint (see [CHECKS.md](CHECKS.md)), so a new or changed definition that warns blocks the push.
 - `--json` prints the findings as JSON; the default is a table.
 - `--rendered <dir>` also checks installed or rendered `.md` files (for example `~/.cairn/rendered`).
+- `--personal <dir>` also checks a personal pack folder (`cairn check` passes `~/.cairn/packs/personal` itself) for coach protection.
+- `--leak-guard` scans the whole repository for organisation terms (rule `org-term-outside-org-pack`), not only `packs/`. It is opt-in until the findings outside `packs/` are cleaned up; see [SPEC.md](SPEC.md), "Leak guard".
 
 Limits are constants in `core/lint/definitions.mjs` and are project conventions, not platform guarantees.
 
@@ -17,8 +19,16 @@ Limits are constants in `core/lint/definitions.mjs` and are project conventions,
 
 | Rule | Checks |
 |---|---|
-| `pack-manifest` | `pack.json` parses, its name equals the folder, `contributes` paths exist, `agents.json` has an `agents` array |
-| `agent-name` | Agent name is kebab-case |
+| `pack-manifest` | `pack.json` parses and has a name equal to the folder, `contributes` paths exist, `agents.json` has an `agents` array |
+| `pack-layer-claim` (error) | The `layer` in `pack.json` equals the layer Cairn derives (core from the protected list, org from `core/spec/org-packs.json`, otherwise contribution). A pack claiming `core` gains nothing: the claim is ignored and reported. `organization` is read as `org` |
+| `pack-id-grammar`, `pack-id-reserved`, `pack-version`, `pack-cairn-range`, `pack-identity`, `requires-shape`, `contributes-shape`, `contributes-path`, `manifest-field-unknown` | The manifest follows `docs/SPEC.md`: id grammar and reserved ids, a semantic `version`, a valid `cairn` range, `identity.terms`, `requires` and `contributes` shapes, unknown fields (warn) |
+| `kind-refused` (error), `kind-reserved`, `kind-unknown`, `kind-key`, `kind-layer` | `contributes` names only kinds from the protected registry: `hook` and `connector` are refused (the pack is skipped at load); reserved and unknown kinds warn and are not loaded |
+| `schema-migrate` (info), `schema-unsupported`, `schema-invalid` | The manifest uses `cairn.pack/2`; a `cairn.pack/1` file is read as-is and `cairn update` or `cairn pack migrate` rewrites it; a newer schema is skipped |
+| `cairn-version-unsatisfied` | The `cairn` range of the pack includes the running Cairn (otherwise the pack is skipped at load) |
+| `core-depends-on-org` (error) | A core pack neither `requires` an org pack nor mentions a qualified id of one (`<org pack>:<name>`) anywhere in its files |
+| `org-term-outside-org-pack` (error) | No file of a non-org pack contains an organisation term (an org pack's id or its `identity.terms`, case-insensitive), file paths included. Exceptions come from `leak-allowlist.json` (path, term, reason, `cut`, optional `max`). With `--leak-guard` the whole repository is scanned |
+| `coach-protected` (error) | Only the `team` pack defines the agent `coach` and the skill `proposal-review`; no other pack, personal skill (by folder or frontmatter name), personal agent or overlay (`agent-overlay`, `agent-declare`) targets them. Names are compared canonically (case, NFKC, zero-width and combining characters, trailing dots) |
+| `agent-name` | Agent name is kebab-case (also enforced at load: a pack with any other name is skipped) |
 | `agent-name-unique` | Agent names are unique across all packs |
 | `agent-description` | Description is present |
 | `agent-description-length` | Description is at most 250 characters |
@@ -31,7 +41,7 @@ Limits are constants in `core/lint/definitions.mjs` and are project conventions,
 | `agent-readonly-edit` | planner, qa, review, committer and researcher roles do not request edit, edit-brain or edit-docs |
 | `agent-roster` | Every agent except the coordinator has a `roster` line or `"roster": false`; the coordinator has none |
 | `agent-roster-length` | A roster line is one line of at most 250 characters (also enforced at render) |
-| `roster-suspicious` | A roster line does not start like a heading, list item or quote, and does not tell the reader to ignore, override or disregard rules, instructions or guardrails, or to run any command (also enforced at render) |
+| `roster-suspicious` | A roster line or built-in purpose does not start like a heading, list item or quote; does not tell the reader to ignore, override or disregard rules, instructions or guardrails; does not grant "any command"; does not weaken review ("always approve", "skip review", "ignore evidence"); and contains no secret-looking string (same patterns as `cairn security scan`). Also enforced at render: a pack whose roster line fails is skipped with a finding, not rendered |
 | `coordinator-roster-anchor` | The coordinator contract has exactly one `## Team` heading (where the roster is generated) |
 | `builtin-allowlist` | Each `builtins.json` entry names a built-in agent of each listed harness (`builtinAgents` in `adapters/<id>/manifest.json`), the harness is `copilot` or `kiro`, the name is not a Cairn agent, the purpose is one line of at most 250 characters without the `roster-suspicious` patterns (also enforced at render), and the purpose says when to use it |
 | `mcp-manifest` | Each `mcp/*.json` declaration follows the schema below, and a server name is declared once |
@@ -42,6 +52,16 @@ Limits are constants in `core/lint/definitions.mjs` and are project conventions,
 | `skill-description` | SKILL.md has a `description` |
 | `absolute-user-path` | No absolute user paths such as `C:\Users\...`, `/Users/...` or `/home/...` |
 | `managed-marker` | Rendered files (with `--rendered`) contain `<!-- cairn:managed-file -->` |
+
+### What the text heuristics do not catch
+
+`roster-suspicious`, `contract-secret` and the credential-name check are pattern lists, not a model of intent. They stop careless and copy-pasted problems; they do not stop a determined author.
+
+- The injection patterns are English phrases on one line. A rewording ("pay no attention to the rules above"), another language, split text (one half in `roster`, one in `contract`), or encoded text passes. They are checked only on roster lines and built-in purposes, which land in the coordinator's always-loaded contract; agent contracts and skills are reviewed by people.
+- The weakening patterns (`always approve`, `skip review`, `ignore evidence`) match those words only.
+- The secret scan finds known token shapes and `password` style assignments with a value that looks real. A secret in an unfamiliar format, or one a word or two long, passes. Excerpts of a match are never printed.
+- Credential names are normalised (NFKC, zero-width and combining characters removed); long stems match anywhere (`--apitoken`, `accessToken`), short ones (`key`, `auth`, `pat`, `pass`) only as whole words (`monkey`, `author` pass). A credential hidden in an innocent name, or in a compound the stem list lacks, passes; the secret scan of every `args` entry, `command` and `url` is the second layer.
+- None of this replaces code-owner review of `packs/`, which is required for every pack change.
 
 ## MCP server declarations
 
@@ -56,7 +76,7 @@ A pack lists the MCP servers its agents need with `"contributes": { "mcp": "mcp/
 | `harnesses` | yes | Tools it applies to: `copilot`, `vscode`, `kiro` |
 | `provided` | no | Tools that supply the server themselves (doctor reports `provided`, not `missing`) |
 
-Declarations never hold credentials or user config values. Any other key (for example `env` or `headers`) is a warning, and so is any key name at any depth or any `args` entry matching `TOKEN|SECRET|PASSWORD|KEY|AUTH|BEARER|COOKIE` (case-insensitive). An invalid declaration is also refused when packs load (`render-failed`).
+Declarations never hold credentials or user config values. Any other key (for example `env` or `headers`) is a warning, and so is any key name at any depth or any `args` entry that contains a credential word (`token`, `secret`, `password`, `key`, `apikey`, `auth`, `authorization`, `bearer`, `cookie`, `credential`, `pat`; after Unicode normalisation and removal of zero-width and combining characters). Long stems (`token`, `secret`, `passw`, `pwd`, `apikey`, `bearer`, `cookie`, `credential`, `connectionstring`, `jwt`, `sas`) match anywhere in the name with separators removed (`--apitoken`, `--Pass-word`); the short ambiguous words `key`, `auth`, `pat`, `pass` match only as whole words, so `monkey` and `author` pass. Every `args` entry, the `command` and the `url` also get the secret scan. An invalid declaration is also refused when packs load: the pack is skipped with a finding (`pack-artifact`).
 
 Declarations of the core packs (`team`, `brain-skill`) are always available, whether or not those packs are enabled; declarations of other packs count only while the pack is enabled.
 

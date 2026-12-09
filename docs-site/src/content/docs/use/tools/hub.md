@@ -32,7 +32,7 @@ Useful options: `--no-open` (do not open the browser), `--vault C:\path\brain` (
 | **Home** | See the week at a glance: credits used, the cost and quality goals, what needs you, recent notes. On a new laptop it shows a short "get started" checklist. |
 | **Improvements** | Read what the coach suggests, with the evidence, and accept, reject or later revert each change. Nothing changes until you accept. |
 | **Brain** | Search your notes and read them in steps (summary, outline, one section). "Open in Obsidian" opens the note to edit it. The health strip shows problems and can rebuild the search index. |
-| **Team** | The agents and skills installed in your tools, what each one does and how often it was used. |
+| **Team** | The agents and skills installed in your tools, what each one does and how often it was used. Also: each role's model tier (how much reasoning it asks for) and, per tool, which model that tier calls, plus economic presets that switch several roles at once. |
 | **Usage** | What your sessions cost, per day, model, tool and session, and how much of each tool's monthly quota you use, with a projection to the reset date. Copilot and Kiro numbers are exact, each in its own unit. |
 | **Quality** | The cost goal (30% fewer credits per session than before Cairn) and the quality goal (the team behaves at least as well), the 12 behaviour checks and the audit findings. Running the checks costs no credits. |
 | **Setup** | Install Cairn into Copilot, VS Code and Kiro, turn packs on or off, check this laptop and see if an update exists. |

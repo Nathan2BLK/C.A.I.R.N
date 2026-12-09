@@ -23,7 +23,7 @@ node cli/bin/cairn.mjs doctor
 node cli/bin/cairn.mjs init --vault C:\path\brain --owner "Your Name" --git
 ```
 
-`init` copies the v2 brain template and refuses a non-empty destination. Point Cairn to the brain in user config or an environment variable:
+`init` copies the v2 brain template and refuses a non-empty destination. The template includes an Obsidian baseline (typed properties, graph colours, callouts, table views); see [Obsidian with Cairn](/docs/reference/obsidian/) to open the vault in Obsidian. Point Cairn to the brain in user config or an environment variable:
 
 ```powershell
 cairn config set vault C:\path\brain

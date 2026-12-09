@@ -1,16 +1,20 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { loadConfig } from '../../core/config.mjs';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import { parseNote } from '../../core/brain/frontmatter.mjs';
 import { migrateBrain, rollbackMigration } from '../../core/brain/migrate.mjs';
 import {
-  brainContext, buildBrainIndex, describeFreshness, getBrainNote, indexFreshnessNote, searchBrainDetailed,
+  brainContext, buildBrainIndex, CROSS_BRAIN_AUDIENCE, describeFreshness, getBrainNote, indexFreshnessNote,
+  searchBrainDetailed,
 } from '../../core/brain/retrieval.mjs';
+import { resolveActiveBrain } from '../../core/brain/brains.mjs';
 import { validateNote } from '../../core/brain/validate.mjs';
 import { isRawLayerFile, listNotes } from '../../core/brain/vault.mjs';
 import { reachableBrain, runBrainBridge } from './brain-bridge.mjs';
 import { runBrainExchange } from './brain-exchange.mjs';
 import { runBrainIngest } from './brain-ingest.mjs';
+import { runBrainLinkRaw } from './brain-link-raw.mjs';
 import { runBrainWrite } from './brain-write.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
 
@@ -18,6 +22,32 @@ function resolveVault(explicitVault) {
   const vault = explicitVault ?? findVault();
   if (!vault) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
   return vault;
+}
+
+// `--brain` falls back to the active brain (`cairn brain use <id>`) when the option is omitted;
+// null means the user's own vault, same as before `brain use` existed.
+function defaultBrain() {
+  try {
+    return loadConfig().activeBrain ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves `--brain` (or, when it was not given, the stored active brain) to a path to read, plus
+ * the classification ceiling to apply: own vault (no `--brain`, no active brain) reads everything;
+ * any other brain -- explicit or the stored default -- reads only public/internal notes, the same
+ * ceiling MCP and the hub apply. An explicit `--brain <path>` keeps the ad hoc filesystem fallback
+ * (useful for a folder not registered yet); a stored default never does: it is registry-or-fail,
+ * so a brain removed from the registry (or no longer reachable) is a clear error, not a silent
+ * fall-back to the own vault.
+ */
+function resolveBrainOption(vault, explicit) {
+  if (explicit) return { id: explicit, reachable: reachableBrain(vault, explicit), audience: CROSS_BRAIN_AUDIENCE };
+  const active = defaultBrain();
+  if (!active) return { id: null, reachable: null, audience: null };
+  return { id: active, reachable: resolveActiveBrain(vault, active), audience: CROSS_BRAIN_AUDIENCE };
 }
 
 function configState(vault) {
@@ -38,8 +68,13 @@ export async function runBrain(args = []) {
   if (subcommand === 'export' || subcommand === 'import' || subcommand === 'catalog') {
     return runBrainExchange(subcommand, options);
   }
-  if (subcommand === 'share' || subcommand === 'brains') {
+  if (subcommand === 'share' || subcommand === 'brains' || subcommand === 'use') {
     return runBrainBridge(subcommand, options);
+  }
+  // `add`/`list` are aliases of `brains add`/`brains list`, so registering and listing brains
+  // reads naturally next to `brain use`.
+  if (subcommand === 'add' || subcommand === 'list') {
+    return runBrainBridge('brains', [subcommand, ...options]);
   }
   if (subcommand === 'ingest') {
     try {
@@ -50,6 +85,7 @@ export async function runBrain(args = []) {
     }
   }
   if (subcommand === 'migrate') return runMigration(options);
+  if (subcommand === 'link-raw') return runBrainLinkRaw(options);
   if (['index', 'search', 'get', 'context', 'eval'].includes(subcommand)) {
     return runRetrieval(subcommand, options);
   }
@@ -185,24 +221,24 @@ async function runRetrieval(subcommand, options) {
     if (subcommand === 'search') {
       let type = null;
       let limit = 10;
-      let brain = null;
+      let explicitBrain = null;
       const positional = [];
       for (let index = 0; index < options.length; index += 1) {
         const option = options[index];
         if (option === '--json') continue;
         if (option === '--type') type = options[++index];
         else if (option === '--limit') limit = Number(options[++index]);
-        else if (option === '--brain') brain = options[++index];
+        else if (option === '--brain') explicitBrain = options[++index];
         else if (option.startsWith('--')) throw new Error(`Unknown brain search option: ${option}`);
         else positional.push(option);
       }
       const query = positional.join(' ').trim();
       if (!query) throw new Error('Usage: cairn brain search <query> [--brain ID] [--type T] [--limit N] [--json]');
-      if (options.includes('--brain') && !brain) throw new Error('brain search --brain requires an id');
+      if (options.includes('--brain') && !explicitBrain) throw new Error('brain search --brain requires an id');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('brain search --limit must be an integer from 1 to 100');
-      const reachable = brain ? reachableBrain(vault, brain) : null;
+      const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
       const { results, index } = await searchBrainDetailed(reachable?.path ?? vault, query, {
-        type, limit, readOnly: Boolean(reachable),
+        type, limit, readOnly: Boolean(reachable), audience, mcp: Boolean(brain),
       });
       // stdout stays the result list (stable for scripts); how fresh the index was goes to stderr.
       const freshness = describeFreshness(indexFreshnessNote(index));
@@ -218,6 +254,7 @@ async function runRetrieval(subcommand, options) {
     if (subcommand === 'get') {
       let mode = 'summary';
       let section = '';
+      let explicitBrain = null;
       const positional = [];
       for (let index = 0; index < options.length; index += 1) {
         const option = options[index];
@@ -226,13 +263,19 @@ async function runRetrieval(subcommand, options) {
         else if (option === '--section') {
           mode = 'section';
           section = options[++index];
-        } else if (option.startsWith('--')) throw new Error(`Unknown brain get option: ${option}`);
+        } else if (option === '--brain') explicitBrain = options[++index];
+        else if (option.startsWith('--')) throw new Error(`Unknown brain get option: ${option}`);
         else positional.push(option);
       }
       if (positional.length !== 1 || (mode === 'section' && !section)) {
-        throw new Error('Usage: cairn brain get <note> [--summary|--outline|--section "H"]');
+        throw new Error('Usage: cairn brain get <note> [--brain ID] [--summary|--outline|--section "H"]');
       }
-      const result = getBrainNote(vault, positional[0], mode, section);
+      if (options.includes('--brain') && !explicitBrain) throw new Error('brain get --brain requires an id');
+      const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
+      const result = getBrainNote(reachable?.path ?? vault, positional[0], mode, section, {
+        mcp: Boolean(brain), audience,
+      });
+      if (brain) result.brain = brain;
       if (json) printJson(result);
       else if (mode === 'outline') {
         process.stdout.write(`${result.title} [${result.type}] — ${result.summary}\n`);
@@ -243,9 +286,19 @@ async function runRetrieval(subcommand, options) {
       else process.stdout.write(`${result.title} [${result.type}] — ${result.summary}\n${result.path}\n`);
       return 0;
     }
-    const unknown = options.filter((option) => option !== '--json');
-    if (unknown.length) throw new Error(`Unknown brain context option: ${unknown[0]}`);
-    const result = brainContext(vault);
+    const positional = [];
+    let explicitBrain = null;
+    for (let index = 0; index < options.length; index += 1) {
+      const option = options[index];
+      if (option === '--json') continue;
+      if (option === '--brain') explicitBrain = options[++index];
+      else if (option.startsWith('--')) throw new Error(`Unknown brain context option: ${option}`);
+      else positional.push(option);
+    }
+    if (positional.length) throw new Error(`Unknown brain context option: ${positional[0]}`);
+    if (options.includes('--brain') && !explicitBrain) throw new Error('brain context --brain requires an id');
+    const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
+    const result = brainContext(reachable?.path ?? vault, { mcp: Boolean(brain), audience });
     if (json) printJson(result);
     else {
       process.stdout.write(`Types: ${Object.entries(result.counts).map(([type, count]) => `${type} ${count}`).join(', ')}\n`);

@@ -1,7 +1,7 @@
 // Cairn Hub entry: settings, router, shell, global keyboard, overlays.
 import { html, render, useState, useEffect, useMemo, useRef } from './vendor/preact-htm.mjs';
 import { useRoute, navigate, ROUTES } from './lib/router.mjs';
-import { useResource, useStore, invalidate } from './lib/hooks.mjs';
+import { useResource, useStore, invalidate, initVisibilityRefresh } from './lib/hooks.mjs';
 import { apiMode, onModeChange } from './lib/api.mjs';
 import { overviewModel, proposalTitle, healthChips } from './lib/model.mjs';
 import { brainNoteHash } from './lib/model-brain.mjs';
@@ -142,6 +142,7 @@ function App() {
 }
 
 loadSettings().finally(() => {
+  initVisibilityRefresh(); // Set up window focus/visibility refresh handlers
   const root = document.getElementById('app');
   root.textContent = '';
   render(html`<${App} />`, root);

@@ -1,0 +1,14 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/brains",
+  "generatedAt": "@now(-1m)",
+  "notes": [],
+  "data": {
+    "active": { "id": null, "kind": "own", "access": "write" },
+    "brains": [
+      { "id": "own", "kind": "own", "access": "write", "active": true },
+      { "id": "team-docs", "kind": "team", "access": "read", "reachable": true, "urlBacked": false, "active": false },
+      { "id": "data-pod", "kind": "pod", "access": "read", "reachable": true, "urlBacked": false, "active": false }
+    ]
+  }
+}

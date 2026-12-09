@@ -1,0 +1,77 @@
+/* Cairn Home: the dashboard note (Home.md carries `cssclasses: [brain-home]`).
+   Theme-agnostic: only Obsidian base variables. */
+
+.brain-home h1 {
+  margin-top: 0;
+  letter-spacing: -0.01em;
+}
+
+/* Section headings get a hairline and some air. */
+.brain-home h2 {
+  margin-top: var(--size-4-8);
+  padding-bottom: var(--size-4-1);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.brain-home h3 {
+  color: var(--text-muted);
+  font-size: var(--font-ui-medium);
+}
+
+/* The Properties block would push the dashboard below the first screen: collapse it to a thin
+   strip in reading view. It opens on hover or focus, and is always open while editing. The block
+   is collapsed, not removed (the lint refuses hiding properties), so it stays reachable. */
+.brain-home .metadata-container {
+  max-height: 8px;
+  min-height: 8px;
+  overflow: hidden;
+  opacity: 0.35;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-bottom: var(--size-4-2);
+  transition: opacity 150ms ease;
+}
+
+.brain-home .metadata-container:hover,
+.brain-home .metadata-container:focus-within {
+  max-height: 60em;
+  opacity: 1;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.markdown-source-view.brain-home .metadata-container {
+  max-height: none;
+  opacity: 1;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* The Start-here callout: links as pills. */
+.brain-home .callout[data-callout="brain"] a.internal-link,
+.brain-home .callout[data-callout="tip"] a.internal-link {
+  display: inline-block;
+  margin: 2px 4px 2px 0;
+  padding: 1px var(--size-4-3);
+  border-radius: var(--radius-xl, 999px);
+  text-decoration: none;
+  font-weight: var(--font-semibold);
+  background-color: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 35%, transparent);
+}
+
+.brain-home .callout[data-callout="brain"] a.internal-link:hover,
+.brain-home .callout[data-callout="tip"] a.internal-link:hover {
+  background-color: color-mix(in srgb, var(--interactive-accent) 28%, transparent);
+}
+
+/* Embedded Bases sit flush under their heading. */
+.brain-home .bases-embed,
+.brain-home .internal-embed.bases-embed {
+  margin-top: var(--size-4-2);
+}
+
+/* The folder table reads as a compact legend. */
+.brain-home table {
+  width: 100%;
+}

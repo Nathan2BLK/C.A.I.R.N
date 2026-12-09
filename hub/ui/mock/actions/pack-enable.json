@@ -18,11 +18,11 @@
         "install": {
           "changed": [
             {
-              "path": "~/.cairn/rendered/copilot/agents/agent-coach.agent.md",
+              "path": "~/.cairn/rendered/copilot/agents/change-readiness.agent.md",
               "action": "create"
             },
             {
-              "path": "~/.copilot/agents/agent-coach.agent.md",
+              "path": "~/.copilot/agents/change-readiness.agent.md",
               "action": "create"
             },
             {
@@ -58,23 +58,23 @@
               "action": "create"
             },
             {
-              "path": "~/.copilot/skills/jira-triage/SKILL.md",
+              "path": "~/.copilot/skills/board-init/SKILL.md",
               "action": "create"
             },
             {
-              "path": "~/.kiro/skills/jira-triage/SKILL.md",
+              "path": "~/.kiro/skills/board-init/SKILL.md",
               "action": "create"
             },
             {
-              "path": "~/.copilot/skills/confluence-page/SKILL.md",
+              "path": "~/.copilot/skills/project-health/SKILL.md",
               "action": "create"
             },
             {
-              "path": "~/.kiro/skills/confluence-page/SKILL.md",
+              "path": "~/.kiro/skills/project-health/SKILL.md",
               "action": "create"
             },
             {
-              "path": "~/.kiro/steering/cairn-agent-coach.md",
+              "path": "~/.kiro/steering/cairn-change-readiness.md",
               "action": "create"
             },
             {
@@ -112,8 +112,8 @@
       ],
       "install": {
         "changed": [
-          "~/.cairn/rendered/copilot/agents/agent-coach.agent.md",
-          "~/.copilot/agents/agent-coach.agent.md",
+          "~/.cairn/rendered/copilot/agents/change-readiness.agent.md",
+          "~/.copilot/agents/change-readiness.agent.md",
           "~/.cairn/rendered/copilot/agents/azure-ops.agent.md",
           "~/.copilot/agents/azure-ops.agent.md",
           "~/.cairn/rendered/copilot/agents/confluence-expert.agent.md",
@@ -122,11 +122,11 @@
           "~/.copilot/agents/jira-expert.agent.md",
           "~/.cairn/rendered/copilot/agents/drawio-diagrammer.agent.md",
           "~/.copilot/agents/drawio-diagrammer.agent.md",
-          "~/.copilot/skills/jira-triage/SKILL.md",
-          "~/.kiro/skills/jira-triage/SKILL.md",
-          "~/.copilot/skills/confluence-page/SKILL.md",
-          "~/.kiro/skills/confluence-page/SKILL.md",
-          "~/.kiro/steering/cairn-agent-coach.md",
+          "~/.copilot/skills/board-init/SKILL.md",
+          "~/.kiro/skills/board-init/SKILL.md",
+          "~/.copilot/skills/project-health/SKILL.md",
+          "~/.kiro/skills/project-health/SKILL.md",
+          "~/.kiro/steering/cairn-change-readiness.md",
           "~/.kiro/steering/cairn-azure-ops.md",
           "~/.kiro/steering/cairn-confluence-expert.md",
           "~/.kiro/steering/cairn-jira-expert.md",

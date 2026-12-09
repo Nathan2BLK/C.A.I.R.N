@@ -1,0 +1,58 @@
+/* Cairn properties: the properties panel tuned for typed notes.
+   Theme-agnostic: only Obsidian base variables (--background-*, --text-*, --interactive-accent). */
+
+.metadata-container {
+  --metadata-property-padding: 2px 4px;
+  border-radius: var(--radius-m);
+  padding: 6px 10px;
+  background-color: var(--background-secondary);
+}
+
+/* The summary reads as a subtitle. */
+.metadata-property[data-property-key="summary"] .metadata-property-value {
+  font-style: italic;
+  color: var(--text-normal);
+}
+
+/* The classification properties stand out. */
+.metadata-property[data-property-key="type"] .metadata-property-value,
+.metadata-property[data-property-key="status"] .metadata-property-value,
+.metadata-property[data-property-key="state"] .metadata-property-value,
+.metadata-property[data-property-key="confidence"] .metadata-property-value {
+  font-weight: var(--font-semibold);
+  color: var(--text-accent);
+}
+
+/* Bookkeeping stays quiet but readable. */
+.metadata-property[data-property-key="id"],
+.metadata-property[data-property-key="origin"],
+.metadata-property[data-property-key="created"],
+.metadata-property[data-property-key="updated"],
+.metadata-property[data-property-key="verified"] {
+  opacity: 0.75;
+}
+
+.metadata-property-key {
+  color: var(--text-muted);
+}
+
+/* List values (topics, tags, related) read as pills in the accent colour. */
+.metadata-container .multi-select-pill {
+  border-radius: var(--radius-xl, 999px);
+  background-color: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+}
+
+.metadata-container .multi-select-pill:hover {
+  background-color: color-mix(in srgb, var(--interactive-accent) 24%, transparent);
+}
+
+/* A hairline between the properties and the note body. */
+.metadata-container {
+  border: 1px solid var(--background-modifier-border);
+}
+
+.metadata-properties-heading {
+  color: var(--text-muted);
+  font-weight: var(--font-semibold);
+}

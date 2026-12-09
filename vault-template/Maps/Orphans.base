@@ -1,0 +1,24 @@
+filters:
+  and:
+    - file.ext == "md"
+    - file.backlinks.length == 0
+    - file.links.length == 0
+    - '!file.inFolder("Templates")'
+    - '!file.inFolder("Maps")'
+    - '!file.inFolder("Journal")'
+    - '!file.inFolder("Attachments")'
+    - file.name != "Home"
+    - file.name != "AGENTS"
+    - file.name != "log"
+views:
+  - type: table
+    name: Orphans
+    order:
+      - file.name
+      - type
+      - summary
+      - file.folder
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC

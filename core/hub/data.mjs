@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename, join } from 'node:path';
@@ -10,15 +11,20 @@ import { blocking, runChecks } from '../check/check.mjs';
 import { doctorReport } from '../doctor.mjs';
 import { checkDrift } from '../install/drift.mjs';
 import { runInstall } from '../install/install.mjs';
-import { installPackNames, packAgents, packStatus } from '../packs.mjs';
+import { MODEL_TOOLS, TIERS, allPresets, effectiveModel, effectiveTier, readModelsConfig } from '../config/models.mjs';
+import { installPackNames, packAgents, packFindings, packStatus } from '../packs.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from '../personal/pack.mjs';
 import { listProposals, readProposal } from '../proposals/store.mjs';
+import { previewProposal, viewProposal } from '../proposals/preview.mjs';
 import { NOTE_TYPES } from '../brain/validate.mjs';
 import { readLedgerReport } from '../usage/ledger.mjs';
 import { GithubQuotaService } from '../usage/github-quota.mjs';
 import { quotaView, readKiroState } from '../usage/quota.mjs';
 import { latestResultFile, resultsDir } from '../transcripts/run.mjs';
 import { currentVersion } from '../version.mjs';
+import { readUserConfig } from '../config/user-config.mjs';
+import { CROSS_BRAIN_AUDIENCE } from '../brain/retrieval.mjs';
+import { loadBrains, resolveActiveBrain } from '../brain/brains.mjs';
 import {
   brainContextView, brainHealthView, brainNoteView, brainSearchView, hiddenNote, obsidianUri, recentNotes, scanBrain, visibleNotes,
 } from './brain.mjs';
@@ -42,6 +48,65 @@ function loginId() {
   } catch {
     return null;
   }
+}
+
+// Placeholder-ish strings a user never typed on purpose; never shown as a greeting name.
+const NOT_A_NAME = new Set(['unknown', 'user', 'users', 'admin', 'administrator', 'root', 'default', 'defaultuser', 'guest']);
+
+/** A non-empty, non-placeholder string: good enough to show as someone's first name. */
+function isRealName(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && !NOT_A_NAME.has(trimmed.toLowerCase());
+}
+
+const firstWord = (value) => value.trim().split(/\s+/)[0];
+
+/**
+ * `git config user.name`, read with a short timeout and a safe failure (no git, no config, timeout,
+ * non-zero exit): all resolve to null, never throw and never hang the overview request.
+ */
+export function gitUserName(execFileImpl = execFile) {
+  return new Promise((resolveName) => {
+    let settled = false;
+    const finish = (value) => { if (!settled) { settled = true; resolveName(value); } };
+    const guard = setTimeout(() => finish(null), 800);
+    try {
+      execFileImpl('git', ['config', 'user.name'], { timeout: 700, windowsHide: true }, (error, stdout) => {
+        clearTimeout(guard);
+        finish(!error && stdout ? stdout.trim() || null : null);
+      });
+    } catch {
+      clearTimeout(guard);
+      finish(null);
+    }
+  });
+}
+
+/**
+ * Cleans an OS login id for display: strips a `DOMAIN\` prefix (Windows), splits on `. _ -`
+ * (e.g. `jane.doe`, `jane_doe`), title-cases, and keeps only the first token.
+ */
+export function cleanOsUsername(raw) {
+  if (typeof raw !== 'string') return null;
+  const noDomain = raw.includes('\\') ? raw.slice(raw.lastIndexOf('\\') + 1) : raw;
+  const token = noDomain.trim().split(/[._-]+/).find(Boolean);
+  if (!token) return null;
+  const lower = token.toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
+/**
+ * The first name to greet someone with, when no settings override applies: the vault's display name
+ * if it reads like a real name, else `git config user.name`, else the OS login id cleaned up. Every
+ * step fails safe to the next (never throws); the last resort is null (the UI then says "there").
+ */
+export async function resolveGreetingName(vaultDisplayName, { gitLookup = gitUserName, osUsername = loginId() } = {}) {
+  if (isRealName(vaultDisplayName)) return firstWord(vaultDisplayName);
+  let git = null;
+  try { git = await gitLookup(); } catch { git = null; }
+  if (isRealName(git)) return firstWord(git);
+  return cleanOsUsername(osUsername);
 }
 
 /**
@@ -92,7 +157,14 @@ export class HubData {
     // Opt-in only: no call is made unless the user granted GitHub access (usage-quota-access).
     this.githubQuota = new GithubQuotaService({ home, now, ...githubQuota });
     this.files = fileCache();
-    this.brain = new Snapshot(() => (this.vault ? this.offThread('brain-scan', { vault: this.vault }, () => scanBrain(this.vault)) : null), { ttl: 60000 });
+    // Scans the active brain's root (own vault when activeBrain is null); a cross-brain scan applies the
+    // same classification ceiling as MCP and never writes a cache in the other brain's folder.
+    this.brain = new Snapshot(() => {
+      if (!this.vault) return null;
+      const target = this.activeBrainTarget();
+      return this.offThread('brain-scan', { vault: target.root, audience: target.audience },
+        () => scanBrain(target.root, { audience: target.audience }));
+    }, { ttl: 60000 });
     // Doctor and cairn check are seconds of synchronous work: they run in a worker thread so the server keeps
     // answering (the first page used to wait ~1.2 s behind them). If the worker cannot start, they run inline.
     this.doctor = new Snapshot(() => this.offThread('doctor', { vault: this.vault ?? null }, () => doctorReport({ home: this.home, vault: this.vault ?? undefined })), { ttl: 60000 });
@@ -191,10 +263,77 @@ export class HubData {
     if (!this.vault) throw new HubError(404, 'no_vault', 'No brain vault found: set CAIRN_BRAIN, run `cairn init`, or start the hub with --vault <dir>.');
   }
 
+  // The active brain (set by `cairn brain use` or the hub switcher): null means the own vault.
+  // Best-effort: a user config that cannot be read is treated as "own vault", never a crash.
+  activeBrainInfo() {
+    let active = null;
+    try {
+      active = readUserConfig({ home: this.home }).activeBrain ?? null;
+    } catch {
+      active = null;
+    }
+    if (!active) return { id: null, kind: 'own', access: 'write' };
+    if (!this.vault) return { id: active, kind: null, access: null };
+    try {
+      const brain = loadBrains(this.vault).brains.find((entry) => entry.id === active);
+      if (!brain) return { id: active, kind: null, access: null };
+      return {
+        id: brain.id, kind: brain.kind, access: brain.access, reachable: !brain.url && existsSync(brain.path),
+      };
+    } catch {
+      return { id: active, kind: null, access: null };
+    }
+  }
+
+  /**
+   * Where brain content reads happen: the own vault when no brain is active, or a registered,
+   * reachable, non-URL brain read-only with the same classification ceiling MCP applies
+   * (`CROSS_BRAIN_AUDIENCE`: public and internal only). Strict: a stale default (removed from the
+   * registry, moved, or turned URL-backed) is refused with a clear message, never silently
+   * downgraded to the own vault and never silently shown as empty.
+   */
+  activeBrainTarget() {
+    const info = this.activeBrainInfo();
+    if (!info.id) return {
+      root: this.vault, audience: null, id: null, kind: 'own', access: 'write',
+    };
+    let brain;
+    try {
+      brain = resolveActiveBrain(this.vault, info.id);
+    } catch (error) {
+      const code = /no longer registered/.test(error.message) ? 'active_brain_missing' : 'active_brain_unreachable';
+      throw new HubError(409, code, error.message);
+    }
+    return {
+      root: brain.path, audience: CROSS_BRAIN_AUDIENCE, id: brain.id, kind: brain.kind, access: brain.access,
+    };
+  }
+
+  // GET /api/brain/brains
+  brains() {
+    this.requireVault();
+    const active = this.activeBrainInfo();
+    const brains = [
+      { id: 'own', kind: 'own', access: 'write', active: active.id === null },
+      ...loadBrains(this.vault).brains.map((brain) => ({
+        id: brain.id,
+        kind: brain.kind,
+        access: brain.access,
+        reachable: brain.url ? false : existsSync(brain.path),
+        urlBacked: Boolean(brain.url),
+        active: brain.id === active.id,
+      })),
+    ];
+    return { notes: [], data: { active, brains } };
+  }
+
   async brainScan() {
     this.requireVault();
     const { value, error } = await this.brain.get();
-    if (!value) throw new HubError(500, 'brain_scan_failed', `The brain could not be read: ${error?.message ?? 'unknown error'}`);
+    if (!value) {
+      if (error instanceof HubError) throw error;
+      throw new HubError(500, 'brain_scan_failed', `The brain could not be read: ${error?.message ?? 'unknown error'}`);
+    }
     return value;
   }
 
@@ -276,6 +415,10 @@ export class HubData {
         sources.brain = scan.value.scannedAt;
       }
     }
+    // The settings override (hub-settings/1 displayName) wins outright; otherwise the vault's display
+    // name, then `git config user.name`, then the cleaned OS login id (see resolveGreetingName above).
+    const settingsName = typeof settings.displayName === 'string' && settings.displayName.trim() ? settings.displayName.trim() : null;
+    displayName = settingsName ? settingsName.split(/\s+/)[0] : await resolveGreetingName(displayName);
 
     const report = doctor.value;
     const health = {
@@ -415,17 +558,30 @@ export class HubData {
       notes: unreadable.map((name) => `proposal file ${name} is unreadable; left out`),
       data: {
         pending: proposals.filter(({ status }) => status === 'proposed').length,
-        proposals: proposals.map(({ content, written, restored, ...item }) => this.withScenarioTitle({ ...item, files: (written ?? []).map(({ file }) => file) })),
+        proposals: proposals.map((stored) => {
+          const { content, written, restored, files: _files, ...item } = viewProposal({ home: this.home, proposal: stored });
+          return this.withScenarioTitle({ ...item, files: (written ?? []).map(({ file }) => file) });
+        }),
       },
     };
   }
 
   // GET /api/proposals/:id
   proposal(id) {
-    const proposal = readProposal(this.home, id);
+    const stored = readProposal(this.home, id);
+    // Recomputed protected/checks and no secret in any text or value (see viewProposal).
+    const proposal = viewProposal({ home: this.home, proposal: stored });
     const content = String(proposal.content ?? '');
     const notes = content.length > MAX_PREVIEW ? [`content preview shows the first ${MAX_PREVIEW} of ${content.length} characters`] : [];
-    return { notes, data: this.withScenarioTitle({ ...proposal, content: content.slice(0, MAX_PREVIEW), contentLength: content.length, contentTruncated: content.length > MAX_PREVIEW }) };
+    // `files` keeps meaning "files written" as before; the proposal's own files are in `proposedFiles` (paths only; the text is `content`).
+    const { files: proposed, ...rest } = proposal;
+    let preview = null;
+    try {
+      preview = previewProposal({ home: this.home, proposal: stored });
+    } catch (error) {
+      notes.push(`no preview: ${error.message}`);
+    }
+    return { notes, data: this.withScenarioTitle({ ...rest, proposedFiles: proposed.map(({ path }) => path), preview, content: content.slice(0, MAX_PREVIEW), contentLength: content.length, contentTruncated: content.length > MAX_PREVIEW }) };
   }
 
   async computeInstall() {
@@ -452,6 +608,8 @@ export class HubData {
     const skillPlan = renderedSkills(this.home, new Set(packs));
     for (const { name } of skillPlan.collisions ?? []) notes.push(`personal skill ${name} is not rendered: a core skill has that name`);
     for (const { name } of skillPlan.invalid ?? []) notes.push(`personal skill folder ${name} is not rendered: not kebab-case`);
+    for (const { name } of skillPlan.reserved ?? []) notes.push(`personal skill ${name} is not rendered: only the team pack may define that name`);
+    for (const { message } of packFindings({ home: this.home, packs }).findings.filter(({ severity }) => severity !== 'info')) notes.push(message);
     let budget = null;
     try {
       const measured = await measureBudget({ home: this.home, packs, adapters: this.budgetAdapters });
@@ -534,14 +692,39 @@ export class HubData {
       .map(({ name, pack, installed, description }) => ({ name, pack, installed, description, usage: usageFor('skills', name) }));
     const shadowed = skills.filter(({ installed }) => !installed);
     if (shadowed.length) notes.push(`${shadowed.length} skill(s) not rendered because an earlier pack or core has the same name: ${shadowed.map(({ pack, name }) => `${pack}/${name}`).join(', ')}`);
-    return { notes, data: { packs, agents, skills, auditGenerated: audit?.data?.generated ?? null } };
+    const models = readModelsConfig({ home: this.home });
+    for (const agent of agents) {
+      agent.effectiveTier = effectiveTier(agent.name, agent.tier, models);
+      agent.models = Object.fromEntries(MODEL_TOOLS.map((tool) => [tool, effectiveModel(tool, agent.effectiveTier, models)]));
+    }
+    // Never auto-switches a preset: only a plain, honest note when a tool's quota is already running hot.
+    let quotaSuggestion = null;
+    try {
+      const quota = this.usage(30).data.quota;
+      const hot = ['copilot', 'kiro'].filter((tool) => ['orange', 'red'].includes(quota?.[tool]?.level));
+      if (hot.length > 0 && models.activePreset !== 'economy') {
+        quotaSuggestion = `${hot.join(' and ')} quota is running high this cycle; the Economy preset lowers several roles to a lighter tier (you choose whether to apply it)`;
+      }
+    } catch {
+      // Quota is best-effort here; the Team screen already shows it is unavailable on the Usage screen.
+    }
+    return {
+      notes,
+      data: {
+        packs, agents, skills, auditGenerated: audit?.data?.generated ?? null,
+        models: { ...models, presets: allPresets(models), tools: [...MODEL_TOOLS], tiers: [...TIERS], quotaSuggestion },
+      },
+    };
   }
 
   // GET /api/brain/context
   async brainContext() {
+    // Validated fresh on every call (never only from the cached scan): a brain removed from the
+    // registry, or made unreachable, while it was active is refused at once, not after the next TTL.
+    this.activeBrainTarget();
     const scan = await this.brainScan();
     const { hidden, data } = brainContextView(scan, this.settings().settings.showRestricted);
-    return { notes: hidden ? [hiddenNote(hidden)] : [], data };
+    return { notes: hidden ? [hiddenNote(hidden)] : [], data: { ...data, activeBrain: this.activeBrainInfo() } };
   }
 
   // GET /api/brain/search?q=&type=&limit=
@@ -550,8 +733,12 @@ export class HubData {
     if (!q || !q.trim()) throw new HubError(400, 'invalid_query', 'q is required');
     if (q.length > 200) throw new HubError(400, 'invalid_query', 'q is limited to 200 characters');
     if (type && !NOTE_TYPES.includes(type)) throw new HubError(400, 'invalid_query', `type must be one of ${NOTE_TYPES.join(', ')}`);
-    const { hidden, results } = await brainSearchView(this.vault, { q: q.trim(), type, limit }, this.settings().settings.showRestricted);
-    // Freshness and privacy come from the brain snapshot (the index does not carry them).
+    const target = this.activeBrainTarget();
+    const { hidden, results } = await brainSearchView(target.root, {
+      q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.audience),
+    }, this.settings().settings.showRestricted);
+    // Freshness and privacy come from the brain snapshot (the index does not carry them); the snapshot
+    // scans the same root this search just read, so they always describe the active brain's notes.
     const scan = await this.brain.get();
     const byPath = new Map((scan.value?.notes ?? []).map((note) => [note.path, note]));
     const notes = hidden ? [`${hidden} restricted result(s) (privacy: red) hidden; set showRestricted in the hub settings to show them`] : [];
@@ -559,7 +746,9 @@ export class HubData {
     if (missing) notes.push(`${missing} result(s) are not in the last brain scan yet; their updated and privacy are null until the next scan`);
     const enriched = results.map((result) => {
       const known = byPath.get(result.path);
-      return { ...result, updated: known?.updated ?? null, privacy: known?.privacy ?? result.privacy ?? null };
+      return {
+        ...result, updated: known?.updated ?? null, privacy: known?.privacy ?? result.privacy ?? null, brain: target.id,
+      };
     });
     return { notes, data: { query: q.trim(), type: type || null, limit, results: enriched } };
   }
@@ -570,14 +759,17 @@ export class HubData {
     if (!path) throw new HubError(400, 'invalid_query', 'path is required');
     if (!['summary', 'outline', 'section'].includes(mode)) throw new HubError(400, 'invalid_query', 'mode must be summary, outline or section');
     if (mode === 'section' && !section) throw new HubError(400, 'invalid_query', 'section is required with mode=section');
-    const note = brainNoteView(this.vault, { path, mode, section }, this.settings().settings.showRestricted);
-    return { notes: [], data: { ...note, obsidianUri: obsidianUri(this.vault, note.path) } };
+    const target = this.activeBrainTarget();
+    const note = brainNoteView(target.root, { path, mode, section }, this.settings().settings.showRestricted, target.audience);
+    return { notes: [], data: { ...note, obsidianUri: obsidianUri(target.root, note.path), brain: target.id } };
   }
 
   // GET /api/brain/health
   async brainHealth() {
     const scan = await this.brainScan();
-    return brainHealthView(scan, this.vault, this.settings().settings.showRestricted);
+    const target = this.activeBrainTarget();
+    const { notes, data } = brainHealthView(scan, target.root, this.settings().settings.showRestricted);
+    return { notes, data: { ...data, activeBrain: this.activeBrainInfo() } };
   }
 
   // PUT /api/settings

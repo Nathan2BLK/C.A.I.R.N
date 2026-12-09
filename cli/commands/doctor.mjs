@@ -1,8 +1,16 @@
-import { doctorReport } from '../../core/doctor.mjs';
+import { copilotAdapter } from '../../adapters/copilot/index.mjs';
+import { kiroAdapter } from '../../adapters/kiro/index.mjs';
+import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
+import { doctorReport, previewWithoutUserLayer } from '../../core/doctor.mjs';
 
-export function runDoctor({ json = false, home, vault } = {}) {
-  const report = doctorReport({ home, vault });
+const ADAPTERS = [copilotAdapter, vscodeAdapter, kiroAdapter];
+
+// `adapters` is a test seam; the CLI re-renders with the install adapters.
+export async function runDoctor({ json = false, home, vault, disableUserLayer = false, adapters = ADAPTERS } = {}) {
+  const report = doctorReport({ home, vault, disableUserLayer });
   const { drift } = report;
+  // M4: the same render without the personal pack. Nothing is written; the pack's files stay as they are.
+  if (disableUserLayer) report.packs.userLayer.preview = await previewWithoutUserLayer({ home, adapters });
 
   if (json) {
     console.log(JSON.stringify(report, null, 2));
@@ -25,6 +33,17 @@ export function runDoctor({ json = false, home, vault } = {}) {
         : `${drift.count} (${drift.files.slice(0, 3).map(({ path, status }) => `${path} [${status}]`).join(', ')}${drift.count > 3 ? ', ...' : ''})`,
       'brain on PATH': report.brainOnPath.path ? `${report.brainOnPath.status} (${report.brainOnPath.path})` : report.brainOnPath.status,
     });
+    const { packs } = report;
+    console.log(`Packs loaded: ${packs.loaded.join(', ') || '(none)'}${packs.skipped.length > 0 ? `; skipped: ${packs.skipped.map(({ pack, rules }) => `${pack} (${rules.join(', ')})`).join(', ')}` : ''}`);
+    console.log(`User layer: ${packs.userLayer.enabled ? 'on' : `off (${packs.userLayer.disabledBy})`}${packs.userLayer.present.length > 0 ? `; personal pack has ${packs.userLayer.present.join(', ')}` : ''}`);
+    if (packs.userLayer.preview) {
+      const { preview } = packs.userLayer;
+      console.log(`Without the user layer ${preview.total} rendered file(s) would change; no file was touched.`);
+      for (const item of preview.adapters) {
+        for (const path of item.changed) console.log(`  ${item.id}  changes  ${path}`);
+        for (const path of item.removed) console.log(`  ${item.id}  removes  ${path}`);
+      }
+    }
     if (report.mcp.servers.length > 0) {
       console.log('MCP servers requested by the enabled agents:');
       console.table(report.mcp.servers.map(({ server, agents, status }) => ({ Server: server, Agents: agents.join(', '), ...status })));

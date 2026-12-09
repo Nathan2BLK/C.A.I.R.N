@@ -199,6 +199,22 @@ a.chip:hover, button.chip:hover { border-color: var(--line-strong); background: 
 .freshness-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
 .freshness.is-stale { color: var(--warn); }
 
+/* Whole-page refresh: distinct from a card's own `.freshness` badge (data.generatedAt per resource).
+   This says only when the page last re-asked the server, not whether any one card's data is current. */
+.data-refresh {
+  display: inline-flex; align-items: center; gap: var(--p-space-2);
+  color: var(--text-3); font-size: var(--p-text-2xs); font-family: var(--font-data); white-space: nowrap;
+}
+.refresh-time { white-space: nowrap; }
+.refresh-btn {
+  display: inline-grid; place-items: center; width: var(--control-h-sm); height: var(--control-h-sm);
+  border: 1px solid var(--line-strong); border-radius: var(--p-radius-sm); background: transparent; color: var(--text-2);
+  transition: background-color var(--p-dur-1), color var(--p-dur-1), transform var(--p-dur-1);
+}
+.refresh-btn:hover:not(:disabled) { background: var(--neutral-soft); color: var(--text); }
+.refresh-btn:disabled { opacity: 0.6; cursor: progress; }
+.refresh-btn.is-refreshing svg { animation: spin 700ms linear infinite; }
+
 /* =========================================================
    States
    ========================================================= */

@@ -8,7 +8,8 @@ export const G1_TARGET = -30; // product goal: credits per session down 30% or m
 export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
   install: 'Apply to my tools', 'update-check': 'Check for updates', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index',
-  'config-vault': 'Connect the brain',
+  'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
+  'brain-use': 'Switch the active brain',
 };
 
 /* ---------- Onboarding: one step list for Home (short form) and Setup (full form) ---------- */
@@ -139,7 +140,7 @@ export function weekDays(trend = [], now = new Date()) {
   });
 }
 
-const UNIT_LABEL = { nano_aiu: 'AIU', credit: 'credits' };
+const UNIT_LABEL = { nano_aiu: 'AIU', credit: 'Kiro credits' };
 export const unitLabel = (u) => UNIT_LABEL[u] || u;
 
 // Server alert messages in the hub's words (the server keeps its CLI wording; the hub never shows "(s)" or jargon).
@@ -166,18 +167,27 @@ function alertModel(a, i) {
 
 const LEVEL_ORDER = { attention: 0, error: 1, warn: 2, info: 3 };
 
-/** Name for the greeting: the display name when the vault config has one, else the login id, else "there". */
+/**
+ * Name for the greeting: the settings override wins first (raw text from the input, not yet resolved
+ * by the server, so it still gets its own trim and first-word split here; a whitespace-only override
+ * falls through instead of reading "Good morning, null"). Otherwise the server-resolved `displayName`
+ * is used as-is: core/hub/data.mjs resolveGreetingName already picks one first name (the vault display
+ * name, else `git config user.name`, else the cleaned OS login id), so the client does not re-derive
+ * it. `owner` (a raw login id) and "there" remain the fallback for an older server or missing data.
+ */
 export function greetingName(d = {}) {
-  const pick = (v) => (typeof v === 'string' && v.trim() && v.trim() !== 'unknown' ? v.trim() : null);
-  return pick(d.displayName) || pick(d.owner) || 'there';
+  const real = (v) => (typeof v === 'string' && v.trim() && v.trim().toLowerCase() !== 'unknown' ? v.trim() : null);
+  const override = real(d.overriddenName);
+  if (override) return override.split(/\s+/)[0];
+  return real(d.displayName) || real(d.owner) || 'there';
 }
 
 /**
- * overviewModel(data, { install, now, ticks }) -> {
+ * overviewModel(data, { install, now, ticks, displayNameOverride }) -> {
  *   owner, health, week{days, weekTotal, windowTotal, unit, exact, others[]}, sessions, g1, g2, replay,
  *   pending, alerts[], automations[], brain, topSessions[], sources, firstRun, steps[], journey }
  */
-export function overviewModel(d, { install = null, now = new Date(), ticks = {} } = {}) {
+export function overviewModel(d, { install = null, now = new Date(), ticks = {}, displayNameOverride = null } = {}) {
   const week = (d.usage && d.usage.week) || { units: {}, trend: [], sessions: 0 };
   const unit = week.trendUnit || Object.keys(week.units || {})[0] || 'nano_aiu';
   const main = (week.units || {})[unit] || { total: null, exact: true };
@@ -215,7 +225,7 @@ export function overviewModel(d, { install = null, now = new Date(), ticks = {} 
     : installed === null ? false : (!installed || (!sources.ledger && !replay)) && !journey.complete;
 
   return {
-    owner: greetingName(d),
+    owner: greetingName({ ...d, overriddenName: displayNameOverride }),
     version: d.version,
     health,
     week: { days, weekTotal, windowTotal: main.total, unit, unitLabel: unitLabel(unit), exact: !!main.exact, others },
@@ -300,6 +310,19 @@ export function previewModel(name, data = {}, context = {}) {
       // Accepting writes the personal pack; the tools see it after an apply (its own preview).
       followUp: p.followUp && verb !== 'reject' ? { note: 'Next: apply it to your tools afterwards; you’ll see a preview first.', action: 'install', label: verb === 'accept' ? 'Accept, then apply…' : 'Revert, then apply…' } : null,
       blocked: p.blocked || null, job: false,
+    };
+  }
+  if (data.plan && name === 'team-model') {
+    const p = data.plan;
+    const changed = (p.install && p.install.changed) || [];
+    const parts = [p.tierChanges ? plural(p.tierChanges, 'agent tier') : null, p.mappingChanges ? `${plural(p.mappingChanges, 'model mapping')}` : null].filter(Boolean);
+    return {
+      summary: parts.length
+        ? `Changes ${parts.join(' and ')}, then re-renders ${plural(changed.length, 'file')} for Copilot and Kiro. A backup is kept.`
+        : 'No tier or model mapping actually changes.',
+      changes: changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
+      more: Math.max(0, changed.length - 40), command: 'cairn team model apply', reversible: true,
+      undo: UNDO.backup, followUp: null, blocked: null, job: false,
     };
   }
   if (data.plan && data.plan.pack) {

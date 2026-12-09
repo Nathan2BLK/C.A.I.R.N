@@ -124,6 +124,7 @@ export function contextModel(env) {
     notes: otherNotes(env && env.notes),
     scannedAt: d.scannedAt || (env && env.generatedAt) || null,
     empty: !d.notes,
+    activeBrain: d.activeBrain || { id: null, kind: 'own', access: 'write' },
   };
 }
 
@@ -185,6 +186,7 @@ export function healthModel(env) {
     errors,
     warnings,
     findings: (lint.findings || []).map((f) => ({ code: f.code, severity: f.severity === 'error' ? 'error' : 'warn', field: f.field || null, path: f.path || null, text: lintText(f) })),
+    groups: lintGroups((lint.findings || []).map((f) => ({ code: f.code, severity: f.severity === 'error' ? 'error' : 'warn', field: f.field || null, path: f.path || null, text: lintText(f) }))),
     skippedCount: notes.skippedRawLayer || 0,
     skipped: (notes.skipped || []).map((s) => ({ path: s.path, type: s.type, typeLabel: typeLabel(s.type) })),
     hidden: hiddenCount(env && env.notes),
@@ -192,15 +194,29 @@ export function healthModel(env) {
     scannedAt: d.scannedAt || (env && env.generatedAt) || null,
     scanMs: d.scanMs ?? null,
     tone,
+    activeBrain: d.activeBrain || { id: null, kind: 'own', access: 'write' },
   };
 }
 
 const LINT_TEXT = {
   MISSING_REQUIRED: (f) => `Missing the required field “${f.field}”.`,
-  INVALID_ENUM: (f) => `“${f.field}” has a value the brain does not know.`,
+  INVALID_ENUM: (f) => `“${f.field}” has a value the brain does not know${ENUM_VALUES[f.field] ? ` (expected one of: ${ENUM_VALUES[f.field].join(', ')})` : ''}.`,
+  INVALID_UUIDV7: () => '“id” is not a valid UUIDv7.',
+  INVALID_SUMMARY_LENGTH: () => '“summary” must be 40–200 characters.',
+  INVALID_STRING: (f) => `“${f.field}” must be a non-empty string.`,
+  UNPARSEABLE_FRONTMATTER: () => 'The frontmatter (the --- block at the top) could not be parsed.',
+  MULTILINE_YAML: (f) => `“${f.field}” uses a multi-line YAML value, which the brain cannot read; use a single-line value instead.`,
   STALE: () => 'Not verified for a long time: check it is still true.',
   VAULT_NOT_V2: () => 'The vault uses an older layout. Run cairn brain migrate to upgrade it.',
   VAULT_CONFIG_UNREADABLE: () => 'The vault settings file (_brain/config.json) cannot be read.',
+};
+
+/** Valid values for each enum field (core/brain/validate.mjs ENUMS), used to word INVALID_ENUM and group fixes. */
+const ENUM_VALUES = {
+  type: NOTE_TYPES,
+  visibility: ['personal', 'team', 'department'],
+  classification: ['public', 'internal', 'confidential', 'restricted'],
+  privacy: ['green', 'orange', 'red'],
 };
 
 /** One plain sentence for a lint finding. */
@@ -209,6 +225,36 @@ export function lintText(f = {}) {
   if (fn) return fn(f);
   const words = String(f.code || 'Problem').toLowerCase().replace(/_/g, ' ');
   return `${words.replace(/^./, (c) => c.toUpperCase())}${f.field ? ` (${f.field})` : ''}.`;
+}
+
+/** One line of concrete remediation for a group of findings on the same note (null when there is nothing to add). */
+function groupFix(items) {
+  const missing = items.filter((i) => i.code === 'MISSING_REQUIRED').map((i) => i.field);
+  const badEnum = items.filter((i) => i.code === 'INVALID_ENUM');
+  const bits = [];
+  if (missing.length) bits.push(`add ${missing.join(', ')}`);
+  for (const i of badEnum) bits.push(`set “${i.field}” to one of: ${(ENUM_VALUES[i.field] || []).join(', ')}`);
+  return bits.length ? `Fix: ${bits.join('; ')}.` : null;
+}
+
+/**
+ * Lint findings grouped one row per note: several field problems on the same note (for example a note
+ * missing six required fields plus an invalid type) read as one row with one fix, not as that many
+ * separate list items that look like separate notes. Findings with no path (vault-level) each keep their
+ * own row.
+ */
+export function lintGroups(findings) {
+  const byKey = new Map();
+  const order = [];
+  (findings || []).forEach((f, index) => {
+    const key = f.path || `<vault>:${index}`;
+    if (!byKey.has(key)) { byKey.set(key, []); order.push(key); }
+    byKey.get(key).push(f);
+  });
+  return order.map((key) => {
+    const items = byKey.get(key);
+    return { path: items[0].path || null, severity: items.some((i) => i.severity === 'error') ? 'error' : 'warn', items, fix: groupFix(items) };
+  });
 }
 
 /**

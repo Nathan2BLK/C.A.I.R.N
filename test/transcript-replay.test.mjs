@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { TOOL_PATHS, normalizeCopilotEvents, readCopilotSession, readCopilotSessions } from '../core/transcripts/copilot.mjs';
+import { TOOL_PATHS, normalizeCopilotEvents, readCopilotSession, readCopilotSessions, userText } from '../core/transcripts/copilot.mjs';
 import { ASSERTIONS, compareResults, evaluateScenario, loadScenarios, matchesToken, runReplay, SCHEMA, validateScenario } from '../core/transcripts/replay.mjs';
 
 const fixtures = fileURLToPath(new URL('./fixtures/transcripts', import.meta.url));
@@ -351,6 +351,41 @@ test('scenario 13 fails when the coordinator improvises after an auth-related fa
   }
 });
 
+test('userText strips the host\'s bare "<reminder>" block about read-only attachments (not just "<system_reminder>"), so its boilerplate never false-matches a check looking for "read-only" or "do not edit" in what the user actually asked', () => {
+  const withReminder = 'go over the current draft\n\n<reminder>\nThe following attached files are read-only snapshots of content the user shared (pasted text, an unsaved editor, or a diff view) and must not be edited:\n- some/file.md\n</reminder>';
+  assert.equal(userText(withReminder), 'go over the current draft');
+  // A scenario matching on "read-only"/"do not edit" must not fire on the host's own
+  // boilerplate: before this fix, it did (confirmed against a real recorded session).
+  const scenarios = Object.fromEntries(loadScenarios(repoScenarios).map((item) => [item.id.slice(0, 2), item]));
+  const matches = new RegExp(scenarios['01'].match.user_message, 'i').test(userText(withReminder));
+  assert.equal(matches, false, 'the plain ask has no read-only language of its own');
+});
+
+test('normalizer resolves the opaque VS Code "vscode-agent-<hash>" selection id to its display name, for the session, every turn and selectedAgents', () => {
+  const session = normalizeCopilotEvents('s', [
+    event('subagent.selected', { agentName: 'vscode-agent-0123abcd', agentDisplayName: 'coordinator' }),
+    user('what should I do about this failing build?'),
+    event('subagent.deselected', {}),
+    event('subagent.selected', { agentName: 'vscode-agent-0123abcd', agentDisplayName: 'coordinator' }),
+    user('go ahead and fix it'),
+  ]);
+  // Before the fix, session.agent and turn.agent kept the raw "vscode-agent-0123abcd" id (only
+  // selectedAgents held the resolved label), so the sessions table showed a meaningless hash
+  // instead of "Coordinator" (and the audit counted the hash as a second, unrecognized agent).
+  assert.equal(session.agent, 'coordinator');
+  assert.deepEqual(session.selectedAgents, ['coordinator']);
+  assert.deepEqual(session.turns.map((turn) => turn.agent), ['coordinator', 'coordinator']);
+});
+
+test('normalizer keeps a non-opaque agent id as-is (app and CLI surfaces send the plain name)', () => {
+  const session = normalizeCopilotEvents('s', [
+    event('subagent.selected', { agentName: 'agent-dev-team:coordinator' }),
+    user('check my jira tickets'),
+  ]);
+  assert.equal(session.agent, 'agent-dev-team:coordinator');
+  assert.deepEqual(session.selectedAgents, ['agent-dev-team:coordinator']);
+});
+
 test('contract: agent briefs and host notifications are not user turns; forked copies replay once', (t) => {
   const session = normalizeCopilotEvents('s', [
     event('user.message', { content: 'Read-only review. Do not edit.', source: 'agent-123' }),
@@ -383,6 +418,16 @@ test('contract: shipped scenarios match French and English phrasings and stay AS
   assert.ok(hits('01', "qu'en penses-tu ?"));
   assert.ok(hits('01', 'Read-only: what do you think of this design?'));
   assert.ok(!hits('01', 'we will start the review of R2, can you assist?'));
+  // An analysis question that also asks for a change elsewhere in the same message is not a
+  // read-only request: the exclusion list must catch synonyms of fix/implement, not just those two words.
+  assert.ok(!hits('01', 'what do you think of this approach? Then please update the config and add a test.'));
+  assert.ok(!hits('01', "qu'en penses-tu ? Ensuite, cr\u00e9e un test et mets \u00e0 jour la doc."));
+  // But a question that merely mentions those words, with no request phrasing, is still a pure
+  // analysis ask: a bare word list would wrongly exclude it (QA finding), hiding a real violation
+  // if the agent edits anyway.
+  assert.ok(hits('01', 'What do you think of the build, the update flow, and how we add new modules here?'));
+  assert.ok(hits('01', "qu'en penses-tu du processus de build et de la mise \u00e0 jour des modules ?"));
+  assert.ok(hits('01', 'Just explain how the commit and merge workflow fits together, nothing else.'));
   assert.ok(hits('02', 'mets \u00e0 jour la doc'));
   assert.ok(hits('02', 'please update the README'));
   assert.ok(!hits('02', 'make a recap doc of the study'));
@@ -414,7 +459,7 @@ test('cli replay prints the table and summary, writes results and never outputs 
   assert.match(text.stdout, /Summary: 15 scenario\(s\): 0 pass, 12 fail, 1 no-evidence, 1 manual, 1 invalid; pass rate 50\.0% \(12\/24\)/);
   assert.match(text.stdout, /2 malformed line\(s\)/);
   assert.match(text.stdout, /\d+ tool call\(s\) without a recorded result \(outcome unknown\)/);
-  assert.match(text.stdout, /kiro supported \(not read: --sessions points at one Copilot directory/);
+  assert.match(text.stdout, /kiro supported (?:\(not found\) )?\(not read: --sessions points at one Copilot directory/);
   const json = run(['eval', 'replay', '--sessions', sessionsDir, '--scenarios', scenariosDir, '--out', out, '--json']);
   assert.equal(json.status, 0, json.stderr);
   assert.equal(JSON.parse(json.stdout).schema, SCHEMA);

@@ -6,6 +6,7 @@ import { HubError } from './util.mjs';
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 export const MAX_LAYOUT_CARDS = 50;
 export const MAX_ENTITLEMENT = 10_000_000;
+export const MAX_DISPLAY_NAME = 80;
 
 // Quota inputs for the Usage screen. `copilot.github` (opt-in to read the quota from GitHub) is
 // written only by the usage-quota-access action, never by PUT /api/settings.
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   layoutPreset: 'overview',
   layout: [],
   showRestricted: false,
+  displayName: null,
   usage: DEFAULT_USAGE,
 });
 
@@ -100,6 +102,16 @@ export function validateUsage(value) {
   };
 }
 
+/** The hub greeting override: trimmed, capped, and null/empty always allowed (clears the override). */
+function validateDisplayName(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') invalid('displayName must be null or a string');
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > MAX_DISPLAY_NAME) invalid(`displayName must be at most ${MAX_DISPLAY_NAME} characters`);
+  return trimmed;
+}
+
 /** Full validation of a settings object; returns a normalized copy. Unknown keys are refused. */
 export function validateSettings(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('settings must be a JSON object');
@@ -112,6 +124,7 @@ export function validateSettings(value) {
     invalid('accent must be null or a #rrggbb colour');
   }
   if (typeof value.showRestricted !== 'boolean') invalid('showRestricted must be true or false');
+  const displayName = validateDisplayName(value.displayName);
   if (!Array.isArray(value.layout) || value.layout.length > MAX_LAYOUT_CARDS) invalid(`layout must be an array of at most ${MAX_LAYOUT_CARDS} cards`);
   const seen = new Set();
   const layout = value.layout.map((card, index) => {
@@ -132,6 +145,7 @@ export function validateSettings(value) {
     layoutPreset: value.layoutPreset,
     layout,
     showRestricted: value.showRestricted,
+    displayName,
     usage: validateUsage(value.usage),
   };
 }

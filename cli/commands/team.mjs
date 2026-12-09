@@ -1,0 +1,119 @@
+import { copilotAdapter } from '../../adapters/copilot/index.mjs';
+import { kiroAdapter } from '../../adapters/kiro/index.mjs';
+import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
+import {
+  TIERS, allPresets, mergeModelsPatch, readModelsConfig, writeModelsConfig,
+} from '../../core/config/models.mjs';
+import { runInstall } from '../../core/install/install.mjs';
+
+const USAGE = `Usage: cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
+  cairn team model list [--json]
+  cairn team model set-tier <agent> <tier|clear>
+  cairn team model set-model <tool> <tier> <model-id|clear>
+  cairn team model preset <name>
+  cairn team model save-preset <name> [agent=tier ...]
+  cairn team model delete-preset <name>
+  cairn team model apply [--dry-run]`;
+
+function options(args) {
+  let home;
+  let json = false;
+  let dryRun = false;
+  const positional = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === '--home') {
+      home = args[++index];
+      if (!home || home.startsWith('--')) throw new Error('--home requires a value');
+    } else if (argument === '--json') json = true;
+    else if (argument === '--dry-run') dryRun = true;
+    else if (argument.startsWith('--')) throw new Error(`Unknown team model option: ${argument}`);
+    else positional.push(argument);
+  }
+  return { home, json, dryRun, positional };
+}
+
+async function runTeamModel(args) {
+  try {
+    const { home, json, dryRun, positional } = options(args);
+    const [sub, ...rest] = positional;
+    if (sub === 'list') {
+      if (rest.length > 0) throw new Error(USAGE);
+      const models = readModelsConfig({ home });
+      console.log(JSON.stringify({ ...models, presets: allPresets(models), tiers: [...TIERS] }, null, 2));
+      return 0;
+    }
+    if (sub === 'set-tier') {
+      const [agent, tier] = rest;
+      if (!agent || !tier || rest.length !== 2) throw new Error(USAGE);
+      if (tier !== 'clear' && !TIERS.includes(tier)) throw new Error(`tier must be ${TIERS.join(', ')} or "clear" (${tier})`);
+      const next = mergeModelsPatch(readModelsConfig({ home }), { tierOverrides: { [agent]: tier === 'clear' ? null : tier } });
+      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
+      return 0;
+    }
+    if (sub === 'set-model') {
+      const [tool, tier, model] = rest;
+      if (!tool || !tier || !model || rest.length !== 3) throw new Error(USAGE);
+      if (!TIERS.includes(tier)) throw new Error(`tier must be ${TIERS.join(', ')} (${tier})`);
+      const next = mergeModelsPatch(readModelsConfig({ home }), { modelMappings: { [tool]: { [tier]: model === 'clear' ? null : model } } });
+      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
+      return 0;
+    }
+    if (sub === 'preset') {
+      const [name] = rest;
+      if (!name || rest.length !== 1) throw new Error(USAGE);
+      const next = mergeModelsPatch(readModelsConfig({ home }), { preset: name });
+      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
+      return 0;
+    }
+    if (sub === 'save-preset') {
+      const [name, ...pairs] = rest;
+      if (!name) throw new Error(USAGE);
+      let overrides;
+      if (pairs.length > 0) {
+        overrides = {};
+        for (const pair of pairs) {
+          const [agent, tier] = pair.split('=');
+          if (!agent || !tier || !TIERS.includes(tier)) throw new Error(`save-preset overrides must be agent=tier (tier one of ${TIERS.join(', ')}); got "${pair}"`);
+          overrides[agent] = tier;
+        }
+      }
+      const next = mergeModelsPatch(readModelsConfig({ home }), { savePreset: { name, ...(overrides ? { overrides } : {}) } });
+      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      return 0;
+    }
+    if (sub === 'delete-preset') {
+      const [name] = rest;
+      if (!name || rest.length !== 1) throw new Error(USAGE);
+      const next = mergeModelsPatch(readModelsConfig({ home }), { deletePreset: name });
+      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      return 0;
+    }
+    if (sub === 'apply') {
+      if (rest.length > 0) throw new Error(USAGE);
+      const adapters = [copilotAdapter, vscodeAdapter, kiroAdapter];
+      const result = await runInstall({ home, adapters, apply: !dryRun });
+      if (json) console.log(JSON.stringify(result, null, 2));
+      else {
+        console.log(`${dryRun ? 'Would change' : 'Changed'} ${result.changed.length} file(s)${result.skipped.length ? `; skipped ${result.skipped.length}` : ''}.`);
+        for (const item of result.changed) console.log(`  ${item.action}: ${item.path}`);
+        for (const item of result.skipped) console.log(`  skip: ${item.path} (${item.reason})`);
+      }
+      return 0;
+    }
+    throw new Error(USAGE);
+  } catch (error) {
+    console.error(error.message);
+    return 1;
+  }
+}
+
+export async function runTeam(args) {
+  const [sub, ...rest] = args;
+  if (sub === 'model') return runTeamModel(rest);
+  console.error(USAGE);
+  return 1;
+}

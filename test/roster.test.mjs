@@ -15,7 +15,7 @@ const home = join('C:', 'cairn-test-home', '.cairn');
 const teamRoot = fileURLToPath(new URL('../packs/team/', import.meta.url));
 const team = JSON.parse(readFileSync(join(teamRoot, 'agents.json'), 'utf8')).agents;
 const coordinatorDefinition = team.find(({ name }) => name === 'coordinator');
-const hiddenExample Org = ['agent-coach', 'developer-isolated', 'inference', 'knowledge-curator', 'project-scout', 'repo-hygiene', 'drawio-diagrammer'];
+const hiddenExample Org = ['drawio-diagrammer'];
 
 async function coordinators(packs) {
   const selection = new Set(packs);
@@ -33,7 +33,7 @@ test('roster: core roles come from pack data, in definition order, under the one
     const section = text.slice(text.indexOf('## Team'), text.indexOf('## Workflow'));
     assert.match(section, /^Dispatch only the roles listed here or one the user names explicitly\. Use a harness agent only if it is listed for this tool and no role fits, and name it in the report\.$/m);
     const listed = [...section.matchAll(/^- ([a-z-]+): /gm)].map(([, name]) => name);
-    assert.deepEqual(listed, ['planner', 'developer', 'qa', 'committer', 'docs-keeper', 'brain-keeper', 'researcher', 'coach']);
+    assert.deepEqual(listed, ['planner', 'developer', 'qa', 'committer', 'docs-keeper', 'brain-keeper', 'researcher', 'coach', 'presenter']);
     assert.doesNotMatch(section, /^### /m, 'no pack or harness groups without packs or allowlist');
   }
   // The contract holds only the anchor and rule; the list is data (one source of truth).
@@ -59,7 +59,7 @@ test('roster: an enabled pack adds its group on both harnesses; hidden agents an
   }
   const names = rosterNames({ packs: ['team', 'brain-skill', 'example-org'], harness: 'copilot' });
   assert.ok(names.roles.includes('jira-expert') && names.roles.includes('researcher'));
-  assert.ok(!names.roles.includes('coordinator') && !names.roles.includes('developer-isolated'));
+  assert.ok(!names.roles.includes('coordinator') && !names.roles.includes('agent-coach'));
   assert.deepEqual(names.builtins, []);
 });
 

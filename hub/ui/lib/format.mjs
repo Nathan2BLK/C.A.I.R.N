@@ -79,6 +79,17 @@ export const fmtDayTime = (iso) => new Date(iso).toLocaleString(LOCALE, { day: '
 export const fmtDate = (iso, opts = { day: 'numeric', month: 'short', year: 'numeric' }) => new Date(iso).toLocaleDateString(LOCALE, opts);
 export const weekdayDate = (d) => d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
 
+// A duration in whole seconds or minutes ("2.3s", "4m 05s"); null when unknown. Never guessed:
+// callers pass null when the underlying event pair (for example a tool call without its
+// completion) is missing, rather than estimating from neighbouring events.
+export function fmtDurationMs(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '–';
+  if (ms < 60000) return `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)}s`;
+  const minutes = Math.floor(ms / 60000);
+  const seconds = Math.round((ms % 60000) / 1000);
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+}
+
 /**
  * Server notes and messages still say "3 file(s)" or "dispatch(es)"; the hub never shows that.
  * "1 file(s)" -> "1 file", "3 session(s)" -> "3 sessions"; a "(s)" with no number before it reads as plural.
@@ -113,17 +124,27 @@ export const STATUS_LABEL = {
 /* ---------- Units, tools and behaviour checks in plain words (shared by every screen) ---------- */
 
 const UNIT_META = {
-  nano_aiu: { label: 'AIU', name: 'Copilot credits', exact: true },
-  credit: { label: 'Kiro credits', name: 'Kiro credits', exact: true },
+  nano_aiu: { label: 'AIU', name: 'Copilot credits', tool: 'Copilot', exact: true },
+  credit: { label: 'Kiro credits', name: 'Kiro credits', tool: 'Kiro', exact: true },
 };
 const HARNESS_LABEL = { copilot: 'Copilot', kiro: 'Kiro', vscode: 'VS Code' };
 
 export const harnessLabel = (h) => HARNESS_LABEL[String(h || '').toLowerCase()] || (h ? String(h) : 'Unknown tool');
-/** Unit facts: short label for numbers, plain name, exact flag (only nano_aiu is exact). */
+/** Unit facts: short label for numbers, plain name, tool name, exact flag (only nano_aiu is exact). */
 export function unitMeta(unit, exactHint) {
   const m = UNIT_META[unit];
   if (m) return { unit, ...m };
-  return { unit, label: String(unit), name: String(unit), exact: exactHint === true };
+  return { unit, label: String(unit), name: String(unit), tool: null, exact: exactHint === true };
+}
+
+// A unit's tool name ("Copilot", "Kiro") only names a tool that is actually set up on this laptop:
+// the same detection the Setup screen's "Your AI tools" check uses (doctor.tools[].configured, see
+// lib/hooks.mjs useConfiguredTools). Otherwise the label stays unit-only. Units are never summed.
+const UNIT_TOOL_ID = { Copilot: 'copilot', Kiro: 'kiro' };
+export function toolUnitLabel(unit, configuredTools, exactHint) {
+  const meta = unitMeta(unit, exactHint);
+  const id = meta.tool && UNIT_TOOL_ID[meta.tool];
+  return id && configuredTools && configuredTools.has(id) ? `${meta.tool} · ${meta.label}` : meta.label;
 }
 
 // The behaviour checks in plain words live in lib/scenarios.mjs (shared with the hub server).

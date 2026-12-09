@@ -7,10 +7,10 @@
 // - nano_aiu is shown as AIU (divided by 1e9, see lib/format.mjs); Kiro "credit" is exact too (read from Kiro's own usage records);
 // - every server note is either turned into an alert or listed as-is in `notes` (nothing dropped silently).
 // Unit and tool names live in format.mjs (shared with the audit findings); re-exported for this screen's callers.
-import { harnessLabel, unitMeta, plural } from './format.mjs';
+import { harnessLabel, unitMeta, toolUnitLabel, plural } from './format.mjs';
 import { roleLabel } from './model-team.mjs';
 
-export { harnessLabel, unitMeta };
+export { harnessLabel, unitMeta, toolUnitLabel };
 
 export const RANGES = [7, 30, 90];
 export const LEDGER_STALE_MIN = 24 * 60; // API.md Freshness: the ledger is stale after one day
@@ -42,12 +42,36 @@ export function dailySeries(byDay = [], days = 7, now = new Date()) {
   });
 }
 
+// Per hand-off detail, grouped by agent: count, how many finished with a known outcome, total/average
+// duration and tokens only across calls that actually carried them, and exact nano_aiu summed only
+// over calls Copilot itself recorded it for (aiuCalls says how many of count that is, so a partial
+// sum is never shown as the agent's full cost).
+export function dispatchAggregate(calls = []) {
+  const map = new Map();
+  for (const call of calls) {
+    const key = call.agent || '(unknown)';
+    const e = map.get(key) || {
+      agent: call.agent, label: call.agent ? roleLabel(call.agent) : 'Unknown', count: 0, ok: 0, failed: 0,
+      timed: 0, durationMs: 0, tokenCalls: 0, tokens: 0, aiuCalls: 0, aiuNano: 0,
+    };
+    e.count += 1;
+    if (call.ok === true) e.ok += 1;
+    else if (call.ok === false) e.failed += 1;
+    if (typeof call.durationMs === 'number') { e.timed += 1; e.durationMs += call.durationMs; }
+    if (typeof call.tokens === 'number') { e.tokenCalls += 1; e.tokens += call.tokens; }
+    if (typeof call.aiuNano === 'number') { e.aiuCalls += 1; e.aiuNano += call.aiuNano; }
+    map.set(key, e);
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
 function sessionModel(s, unitOrder) {
   const units = Object.keys(s.cost || {});
   const unit = unitOrder.find((u) => units.includes(u)) || units[0] || null;
   const value = unit ? num(s.cost[unit]) : null;
   const total = units.reduce((sum, u) => sum + (num(s.cost[u]) || 0), 0);
   const precision = s.precision || (units.every((u) => unitMeta(u).exact) ? 'exact' : 'estimated');
+  const calls = (s.calls || []).map((c) => ({ ...c, agentLabel: c.agent ? roleLabel(c.agent) : null }));
   return {
     id: s.session || s.id,
     harness: s.harness,
@@ -70,6 +94,9 @@ function sessionModel(s, unitOrder) {
     // No model call recorded: every unit totals 0 (Copilot shutdown totals of 0 also land here when the ledger has rows).
     zero: units.length === 0 || total === 0,
     summarized: s.agent !== null && s.agent !== undefined || s.dispatches !== null && s.dispatches !== undefined,
+    calls,
+    callsOmitted: num(s.callsOmitted) || 0,
+    callsAgg: dispatchAggregate(calls),
   };
 }
 

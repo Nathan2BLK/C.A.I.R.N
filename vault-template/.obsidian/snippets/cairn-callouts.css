@@ -1,1 +1,48 @@
-.callout[data-callout="cairn"] { --callout-color: 91, 132, 108; }
+/* Cairn callouts: one per note type. Write `> [!decision] Title` to use one.
+   Theme-agnostic: colours come from Obsidian's own palette variables (--color-*-rgb), icons from
+   Lucide (built into Obsidian), so any theme, light or dark, recolours them consistently. */
+
+.callout[data-callout="cairn"]      { --callout-color: var(--color-green-rgb);  --callout-icon: lucide-mountain; }
+.callout[data-callout="decision"]   { --callout-color: var(--color-blue-rgb);   --callout-icon: lucide-scale; }
+.callout[data-callout="gotcha"]     { --callout-color: var(--color-orange-rgb); --callout-icon: lucide-alert-triangle; }
+.callout[data-callout="concept"]    { --callout-color: var(--color-yellow-rgb); --callout-icon: lucide-lightbulb; }
+.callout[data-callout="reference"]  { --callout-color: var(--color-cyan-rgb);   --callout-icon: lucide-book-open; }
+.callout[data-callout="procedure"]  { --callout-color: var(--color-green-rgb);  --callout-icon: lucide-list-checks; }
+.callout[data-callout="system"]     { --callout-color: var(--color-purple-rgb); --callout-icon: lucide-server; }
+.callout[data-callout="team"]       { --callout-color: var(--color-pink-rgb);   --callout-icon: lucide-users; }
+.callout[data-callout="person"]     { --callout-color: var(--color-pink-rgb);   --callout-icon: lucide-user; }
+.callout[data-callout="topic"]      { --callout-color: var(--color-cyan-rgb);   --callout-icon: lucide-hash; }
+.callout[data-callout="work-item"]  { --callout-color: var(--color-blue-rgb);   --callout-icon: lucide-list-todo; }
+.callout[data-callout="workstream"] { --callout-color: var(--color-purple-rgb); --callout-icon: lucide-milestone; }
+.callout[data-callout="source"]     { --callout-color: var(--color-orange-rgb); --callout-icon: lucide-file-text; }
+.callout[data-callout="daily"]      { --callout-color: var(--color-yellow-rgb); --callout-icon: lucide-calendar; }
+.callout[data-callout="context"]    { --callout-color: var(--color-cyan-rgb);   --callout-icon: lucide-compass; }
+/* Used by Home: a soft call-out for the vault itself. */
+.callout[data-callout="brain"]      { --callout-color: var(--color-purple-rgb); --callout-icon: lucide-brain; }
+
+/* Shared shape: softer corners, a hairline in the callout colour, a quiet tinted body, bold title. */
+.callout {
+  --callout-radius: var(--radius-l);
+  --callout-padding: var(--size-4-3) var(--size-4-4);
+  --callout-border-width: 1px;
+  --callout-border-opacity: 0.3;
+  --callout-title-weight: var(--font-semibold);
+  --callout-content-padding: var(--size-4-2) var(--size-4-1) 0;
+  background-color: rgba(var(--callout-color), 0.07);
+}
+
+.callout-title {
+  gap: var(--size-4-2);
+}
+
+.callout-icon {
+  opacity: 0.9;
+}
+
+.callout-content > :first-child {
+  margin-top: 0;
+}
+
+.callout-content > :last-child {
+  margin-bottom: 0;
+}

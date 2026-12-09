@@ -1,0 +1,45 @@
+filters:
+  or:
+    - confidence == "low"
+    - status == "stale"
+properties:
+  confidence:
+    displayName: Confidence
+views:
+  - type: table
+    name: Needs attention
+    order:
+      - file.name
+      - type
+      - summary
+      - confidence
+      - status
+    sort:
+      - property: updated
+        direction: ASC
+  - type: table
+    name: Low confidence
+    filters:
+      and:
+        - confidence == "low"
+    order:
+      - file.name
+      - type
+      - summary
+      - verified
+    sort:
+      - property: verified
+        direction: ASC
+  - type: table
+    name: Stale
+    filters:
+      and:
+        - status == "stale"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: ASC

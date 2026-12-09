@@ -35,7 +35,7 @@ The live list, with every agent, tier and skill, is generated from `packs/`: [pa
 
 A pack folder holds `pack.json` (name, version, layer, `contributes`), and optionally `agents.json`, `instructions.md` and `skills/<name>/SKILL.md`. Agents use a **neutral tool vocabulary** (read, search, edit, run, execute, dispatch, cairn, edit-brain, edit-docs, web, browser, vscode, todo) that each adapter maps to its tool.
 
-Skill names are unique per install: when enabled packs ship the same name, the first pack in the order `brain-skill`, `team`, `example-org` wins and later copies are skipped (`adapters/skills.mjs`). The catalog lists any such collision.
+Skill names are unique per install: when enabled packs ship the same name, the first pack in layer order (core, then organisation, then community packs, then by pack id) wins and later copies are skipped with a warning (`core/packs.mjs`, `adapters/skills.mjs`). A pack that cannot load is skipped with a finding and the others still render. The catalog lists any such collision.
 
 ## Adapters
 

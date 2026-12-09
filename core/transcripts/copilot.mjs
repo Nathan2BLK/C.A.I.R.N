@@ -10,14 +10,21 @@ export const RAW_ARGS = Symbol('rawArgs');
 export const TOOL_PATHS = Symbol('toolPaths');
 
 const EDIT_TOOLS = new Set(['edit', 'create', 'apply_patch']);
+// Unlike the lenient `number()` the ledger readers use (which treats a missing figure as 0 cost),
+// a missing per-dispatch figure must stay null: "0 tokens" and "not reported" are different facts.
+const numOrNull = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 // "agent-dev-team:planner" -> "planner"
 export function shortName(value) {
   return String(value ?? '').split(':').at(-1);
 }
 
-// Blocks the host injects into a user message (notifications, timestamps, provenance).
-const INJECTED_BLOCKS = /<(system_notification|current_datetime|system_reminder|[a-z_]+_source_json)>[\s\S]*?<\/\1>/g;
+// Blocks the host injects into a user message (notifications, timestamps, provenance, a
+// reminder about read-only attachments). Confirmed on a live install: VS Code's Copilot Chat
+// wraps that last one as a bare "<reminder>", not "<system_reminder>"; before this, its own
+// boilerplate ("attached files ... must not be edited") leaked into user_message matching, a
+// false positive for any check that looks for "read-only" or "do not edit" in the real ask.
+const INJECTED_BLOCKS = /<(system_notification|current_datetime|system_reminder|reminder|[a-z_]+_source_json)>[\s\S]*?<\/\1>/g;
 
 export function userText(content) {
   return String(content ?? '').replace(INJECTED_BLOCKS, ' ')
@@ -152,6 +159,17 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
   let agent = null;
   const turnOfCall = new Map();
   const toolOfCall = new Map();
+  // Real per-subagent-call data Copilot itself writes (confirmed against session-state/*/events.jsonl
+  // on a live install, not assumed): "subagent.started"/"subagent.completed" carry the dispatch's own
+  // toolCallId and agentId, model, total tokens, tool-call count and duration; "session.usage_record"
+  // events whose top-level agentId matches carry that call's own exact nano_aiu (the same figure the
+  // ledger sums). Tokens and nano_aiu are both exact (Copilot's own accounting), never estimated from
+  // the session text. Keyed by toolCallId (one dispatch), not by agentId alone: confirmed on this
+  // machine's real sessions that agentId is fresh per dispatch, but the format gives no guarantee of
+  // that, so usage_record rows are later windowed by this call's own start..completion time whenever
+  // an agentId turns out to be shared by more than one dispatch, rather than assuming it never is.
+  const subagentByCall = new Map(); // toolCallId -> { agentId, model, totalTokens, totalToolCalls, durationMs, startTs, endTs }
+  const usageRowsByAgentId = new Map(); // agentId -> [{ ts, nano, complete }]
   for (const event of events) {
     const data = event.data && typeof event.data === 'object' ? event.data : {};
     if (event.type === 'session.start') {
@@ -166,13 +184,41 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       }
       session.shutdown = totals;
     } else if (event.type === 'subagent.selected') {
-      agent = data.agentName ?? null;
-      session.agent ??= agent;
+      const raw = data.agentName ?? null;
       // VS Code reports an opaque "vscode-agent-<hash>" id; its display name is the agent's name.
-      const label = /^vscode-agent-/.test(String(agent)) && data.agentDisplayName ? data.agentDisplayName : agent;
-      if (label && !session.selectedAgents.includes(label)) session.selectedAgents.push(label);
+      // The resolved label, never the raw id, is what session.agent, selectedAgents and every turn
+      // keep: the raw hash is meaningless outside this one event and would show up as "unknown"-like
+      // noise (an id nothing downstream recognizes) in the sessions table and the by-agent breakdown.
+      agent = /^vscode-agent-/.test(String(raw)) && data.agentDisplayName ? data.agentDisplayName : raw;
+      session.agent ??= agent;
+      if (agent && !session.selectedAgents.includes(agent)) session.selectedAgents.push(agent);
     } else if (event.type === 'subagent.deselected') {
       agent = null;
+    } else if (event.type === 'subagent.started') {
+      if (data.toolCallId) subagentByCall.set(data.toolCallId, { agentId: event.agentId ?? null, model: data.model ?? null, startTs: event.timestamp ?? null });
+    } else if (event.type === 'subagent.completed') {
+      if (data.toolCallId) {
+        const entry = subagentByCall.get(data.toolCallId) ?? { agentId: event.agentId ?? null, model: null, startTs: null };
+        entry.agentId ??= event.agentId ?? null;
+        entry.model ??= data.model ?? null;
+        entry.totalTokens = numOrNull(data.totalTokens);
+        entry.totalToolCalls = numOrNull(data.totalToolCalls);
+        entry.durationMs = numOrNull(data.durationMs);
+        entry.endTs = event.timestamp ?? null;
+        subagentByCall.set(data.toolCallId, entry);
+      }
+    } else if (event.type === 'session.usage_record') {
+      if (event.agentId) {
+        const usage = data.usage ?? {};
+        const nano = usage.copilotUsage?.totalNanoAiu ?? usage.totalNanoAiu;
+        const list = usageRowsByAgentId.get(event.agentId) ?? [];
+        list.push({
+          ts: event.timestamp ?? null,
+          nano: typeof nano === 'number' && Number.isFinite(nano) ? nano : null,
+          complete: usage.aiCreditsStatus === undefined || usage.aiCreditsStatus === 'complete',
+        });
+        usageRowsByAgentId.set(event.agentId, list);
+      }
     } else if (event.type === 'user.message') {
       const text = userText(typeof data.content === 'string' ? data.content : '');
       current = {
@@ -203,14 +249,17 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       Object.defineProperty(tool, RAW_ARGS, { value: data.arguments ?? null });
       Object.defineProperty(tool, TOOL_PATHS, { value: editPaths(name, data.arguments) ?? [] });
       turn.tools.push(tool);
-      if (name === 'task') session.dispatches.push({ agent: tool.args.agent, userIndex: turn.userIndex, ts: tool.ts, sub: tool.sub });
+      if (name === 'task') session.dispatches.push({ agent: tool.args.agent, userIndex: turn.userIndex, ts: tool.ts, sub: tool.sub, callId: data.toolCallId ?? null });
       if (name === 'skill') {
         session.skills.push({ skill: tool.args.skill, userIndex: turn.userIndex, ts: tool.ts });
         if (!turn.skills.includes(tool.args.skill)) turn.skills.push(tool.args.skill);
       }
     } else if (event.type === 'tool.execution_complete') {
       const tool = data.toolCallId ? toolOfCall.get(data.toolCallId) : undefined;
-      if (tool) copilotOutcome(tool, data);
+      if (tool) {
+        copilotOutcome(tool, data);
+        tool.doneTs = event.timestamp ?? null;
+      }
     } else if (event.type === 'skill.invoked' && current) {
       const skill = shortName(data.name);
       if (!current.skills.includes(skill)) {
@@ -221,6 +270,55 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
   }
   session.started ??= events[0]?.timestamp ?? null;
   session.toolsWithoutResult = countToolsWithoutResult(session);
+  // How many dispatches (toolCallIds) share each agentId: confirmed 1 on this machine's real
+  // sessions, but the event format gives no guarantee of that, so a shared id falls back to
+  // windowing usage_record rows by this call's own start..completion time instead of being
+  // trusted to mean one call, and a shared id with no start time attributes no credits at all
+  // rather than guess which rows are this call's.
+  const callsPerAgentId = new Map();
+  for (const info of subagentByCall.values()) {
+    if (!info.agentId) continue;
+    callsPerAgentId.set(info.agentId, (callsPerAgentId.get(info.agentId) ?? 0) + 1);
+  }
+  // Each dispatch's own outcome, completion time and (when Copilot's own subagent lifecycle and usage
+  // events are present) exact tokens, model, tool-call count and credits: from the "task" call it came
+  // from and the agentId that call's subagent.started/completed/usage_record events share. `callId` is
+  // internal bookkeeping only; it never leaves normalizeCopilotEvents.
+  for (const dispatch of session.dispatches) {
+    const tool = dispatch.callId ? toolOfCall.get(dispatch.callId) : undefined;
+    const info = dispatch.callId ? subagentByCall.get(dispatch.callId) : undefined;
+    // The call's own outcome (tool.execution_complete success, never overridden) comes first: a
+    // dispatch that failed never gets subagent.completed (confirmed on real sessions: 0 of 8 real
+    // failed "task" calls had one), but relying on that absence alone to mean failure would be a
+    // guess, so subagent.completed only fills in "ok" when the call's own outcome is unreported.
+    dispatch.ok = typeof tool?.ok === 'boolean' ? tool.ok : info ? true : null;
+    dispatch.doneTs = tool?.doneTs ?? null;
+    dispatch.model = info?.model ?? null;
+    dispatch.tokens = info?.totalTokens ?? null;
+    dispatch.toolCalls = info?.totalToolCalls ?? null;
+    // subagent.completed's own durationMs (Copilot's own accounting) is preferred over the delta
+    // between this transcript's own start/completion timestamps, which also counts time the call
+    // spent queued rather than running.
+    dispatch.durationMs = info?.durationMs ?? (dispatch.ts && dispatch.doneTs && dispatch.doneTs >= dispatch.ts
+      ? new Date(dispatch.doneTs).getTime() - new Date(dispatch.ts).getTime() : null);
+    dispatch.durationExact = info?.durationMs !== null && info?.durationMs !== undefined;
+    // Exact nano_aiu for this one call, summed from the session.usage_record rows that share its
+    // agentId (the same rows the usage ledger counts); null when Copilot never recorded any, so the
+    // Hub can say "not available" instead of guessing a share of the session's total.
+    let nano = null;
+    if (info?.agentId) {
+      const rows = usageRowsByAgentId.get(info.agentId) ?? [];
+      const shared = (callsPerAgentId.get(info.agentId) ?? 0) > 1;
+      const windowed = !shared ? rows
+        : !info.startTs ? []
+          : rows.filter((row) => row.ts && row.ts >= info.startTs && (!info.endTs || row.ts <= info.endTs));
+      if (windowed.length > 0 && windowed.every((row) => row.complete && typeof row.nano === 'number')) {
+        nano = windowed.reduce((sum, row) => sum + row.nano, 0);
+      }
+    }
+    dispatch.nanoAiu = nano;
+    delete dispatch.callId;
+  }
   return session;
 }
 

@@ -1,10 +1,9 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { SKILL_PACKS, packSkills } from '../../adapters/skills.mjs';
+import { packSkills } from '../../adapters/skills.mjs';
+import { getPacksRoot, packAgents, resolvePackSet } from '../packs.mjs';
 import { PERSONAL_PACK, personalSkillPlan } from '../personal/pack.mjs';
 
-const PACKS_ROOT = fileURLToPath(new URL('../../packs/', import.meta.url));
 const FRONTMATTER = /^---\n([\s\S]*?)\n---\n?/;
 
 function splitSkill(content) {
@@ -15,16 +14,15 @@ function splitSkill(content) {
 }
 
 /**
- * Agents and skills of the selected packs, with their description and body text.
- * `installed` is false for a copy that loses to an earlier pack (or to core, for personal skills).
+ * Agents and skills of the selected packs that load, with their description and body text.
+ * `installed` is false for a copy that loses to an earlier layer (or to core, for personal skills).
  */
 export function inventory({ home, packs }) {
   const selection = new Set(packs);
+  const resolved = resolvePackSet([...selection]);
   const items = [];
-  for (const pack of [...selection].filter((name) => name !== PERSONAL_PACK).sort()) {
-    const path = join(PACKS_ROOT, pack, 'agents.json');
-    if (!existsSync(path)) continue;
-    for (const agent of JSON.parse(readFileSync(path, 'utf8')).agents ?? []) {
+  for (const pack of [...resolved.loaded].sort()) {
+    for (const agent of resolved.agents.filter((item) => item.pack === pack)) {
       items.push({
         kind: 'agent', name: agent.name, pack, installed: true,
         description: String(agent.description ?? ''), body: String(agent.contract ?? ''),
@@ -32,14 +30,9 @@ export function inventory({ home, packs }) {
     }
   }
   const core = [];
-  const seen = new Set();
-  for (const pack of SKILL_PACKS.filter((name) => selection.has(name) && existsSync(join(PACKS_ROOT, name)))) {
-    for (const skill of packSkills(pack)) {
-      const installed = !seen.has(skill.name);
-      seen.add(skill.name);
-      if (installed) core.push({ name: skill.name, pack });
-      items.push({ kind: 'skill', name: skill.name, pack, installed, ...splitSkill(skill.content) });
-    }
+  for (const { pack, name, file, installed } of resolved.skills) {
+    if (installed) core.push({ name, pack });
+    items.push({ kind: 'skill', name, pack, installed, ...splitSkill(readFileSync(file, 'utf8')) });
   }
   if (selection.has(PERSONAL_PACK)) {
     const { skills, collisions } = personalSkillPlan(home, core);
@@ -58,9 +51,8 @@ export const itemKey = (item) => `${item.kind}:${item.pack}/${item.name}`;
 export function shippedNames() {
   const agents = new Set();
   const skills = new Set();
-  for (const entry of readdirSync(PACKS_ROOT, { withFileTypes: true }).filter((item) => item.isDirectory())) {
-    const path = join(PACKS_ROOT, entry.name, 'agents.json');
-    if (existsSync(path)) for (const agent of JSON.parse(readFileSync(path, 'utf8')).agents ?? []) agents.add(agent.name);
+  for (const entry of readdirSync(getPacksRoot(), { withFileTypes: true }).filter((item) => item.isDirectory())) {
+    for (const agent of packAgents(entry.name)) agents.add(agent.name);
     for (const skill of packSkills(entry.name)) skills.add(skill.name);
   }
   return { agents, skills };

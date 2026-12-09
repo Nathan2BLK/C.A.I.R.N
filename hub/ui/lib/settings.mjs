@@ -32,7 +32,7 @@ export const PRESETS = {
 
 export const presetLayout = (name) => (PRESETS[name] || PRESETS.overview).cards.map(([id, size]) => ({ id, size }));
 
-const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false };
+const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, displayName: null };
 export const settings = createStore({ ...DEFAULTS, loaded: false });
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -72,6 +72,7 @@ export function fromApi(raw = {}) {
     preset,
     home: layout.length ? layout : presetLayout(preset === 'custom' ? 'overview' : preset),
     showRestricted: !!raw.showRestricted,
+    displayName: typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName.trim() : null,
   };
 }
 
@@ -85,6 +86,7 @@ export function toApi(s) {
     layoutPreset: s.preset,
     layout: s.home.map((c) => ({ card: c.id, size: c.size.toUpperCase(), ...(c.hidden ? { hidden: true } : {}) })),
     showRestricted: !!s.showRestricted,
+    displayName: s.displayName || null,
   };
 }
 

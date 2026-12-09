@@ -68,9 +68,11 @@ test('findVault prefers the environment and walks upward, otherwise null', () =>
     mkdirSync(join(sandbox, 'vault', '_brain'), { recursive: true });
     mkdirSync(nested, { recursive: true });
     writeFileSync(join(sandbox, 'vault', '_brain', 'config.json'), '{}');
-    assert.equal(findVault(nested, {}), join(sandbox, 'vault'));
-    assert.equal(findVault(nested, { CAIRN_BRAIN: nested }), nested);
-    assert.equal(findVault(join(sandbox, 'missing'), {}), null);
+    // A user config that names a vault must not leak into the lookup: CAIRN_HOME points at a folder with none.
+    const hermetic = { CAIRN_HOME: join(sandbox, 'no-config') };
+    assert.equal(findVault(nested, hermetic), join(sandbox, 'vault'));
+    assert.equal(findVault(nested, { ...hermetic, CAIRN_BRAIN: nested }), nested);
+    assert.equal(findVault(join(sandbox, 'missing'), hermetic), null);
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
   }

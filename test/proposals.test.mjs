@@ -200,7 +200,7 @@ test('intake and accept refuse secrets without echoing them', async () => {
     assert.equal(existsSync(join(w.home, 'proposals')), false);
     // A proposal file edited after intake is checked again at accept.
     const { proposal, file } = createProposal({ home: w.home, findingId: w.finding, kind: 'note', content: 'clean' });
-    writeFileSync(file, JSON.stringify({ ...proposal, content: TOKEN }));
+    writeFileSync(file, JSON.stringify({ ...proposal, files: [{ ...proposal.files[0], content: TOKEN }] }));
     assert.throws(() => acceptProposal({ home: w.home, id: proposal.id }), /hash mismatch/);
     assert.throws(() => rejectProposal({ home: w.home, id: proposal.id, reason: `see ${TOKEN}` }), /secret/);
     assert.equal(existsSync(personalRoot(w.home)), false);

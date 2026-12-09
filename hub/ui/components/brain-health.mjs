@@ -53,6 +53,14 @@ export const rebuildIndex = () => runAction('brain-index', { label: 'Rebuild bra
 /** Drawer body: what each health number means, with the lists behind it. `focus` scrolls a part into view. */
 export function BrainHealthDetails({ h, hidden, showRestricted }) {
   return html`<div class="bh-details">
+    <section class="bh-part" aria-labelledby="bh-active-h">
+      <h3 id="bh-active-h" class="bh-part-head"><${Icon} name="brain" size=${16} />Active brain</h3>
+      <p class="muted">${h.activeBrain.id
+        ? html`Reading <code>${h.activeBrain.id}</code> (${h.activeBrain.kind ?? 'unknown kind'}, ${h.activeBrain.access ?? 'unknown access'}).`
+        : 'Reading your own vault.'}</p>
+      <a class="card-link" href=${href('brain')}>Switch brain<${Icon} name="arrowRight" size=${14} /></a>
+    </section>
+
     <section class="bh-part" id="bh-index" aria-labelledby="bh-index-h">
       <h3 id="bh-index-h" class="bh-part-head"><${Icon} name="search" size=${16} />Search index</h3>
       <p class="muted">Search reads a local index of your notes in <code>_brain/cache</code>. It is rebuilt when you run <code>${REINDEX_CMD}</code>, and the first search builds it if it is missing. Notes changed after the last build are found again after a re-index.</p>
@@ -76,12 +84,17 @@ export function BrainHealthDetails({ h, hidden, showRestricted }) {
       <h3 id="bh-lint-h" class="bh-part-head"><${Icon} name="check" size=${16} /><${Term} id="lint">Note checks</${Term}></h3>
       <p class="muted">Note checks (lint) look at each note’s frontmatter: required fields, known values, notes not verified for a long time. Errors can hide a note from search or from agents.</p>
       ${h.configError ? html`<p class="bh-problem"><${Badge} tone="error">Vault settings</${Badge}> ${h.configError}</p>` : null}
-      ${h.findings.length === 0
+      ${h.groups.length === 0
         ? html`<p class="bh-empty"><${Icon} name="check" size=${14} /> ${h.errors || h.warnings ? 'The problems are all on private notes, which are not listed here.' : 'No problems found.'}</p>`
         : html`<ul class="bh-list">
-          ${h.findings.map((f) => html`<li>
-            <${Badge} tone=${f.severity === 'error' ? 'error' : 'warn'}>${f.severity === 'error' ? 'Error' : 'Warning'}</${Badge}>
-            <div class="bh-item"><span>${f.text}</span>${f.path ? html`<code class="faint">${f.path}</code>` : null}</div>
+          ${h.groups.map((g) => html`<li>
+            <${Badge} tone=${g.severity === 'error' ? 'error' : 'warn'}>${g.severity === 'error' ? 'Error' : 'Warning'}</${Badge}>
+            <div class="bh-item">
+              <span>${g.items.length > 1 ? `${plural(g.items.length, 'problem')} on this note:` : g.items[0].text}</span>
+              ${g.items.length > 1 ? html`<ul class="bh-sublist">${g.items.map((f) => html`<li>${f.text}</li>`)}</ul>` : null}
+              ${g.fix ? html`<div class="faint small">${g.fix}</div>` : null}
+              ${g.path ? html`<code class="faint">${g.path}</code>` : null}
+            </div>
           </li>`)}
         </ul>`}
       ${h.errors + h.warnings > h.findings.length && h.findings.length ? html`<p class="faint small">Showing ${fmtInt(h.findings.length)} of ${fmtInt(h.errors + h.warnings)}; problems on private notes are counted but not listed.</p>` : null}

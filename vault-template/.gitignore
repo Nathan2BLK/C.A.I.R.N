@@ -1,1 +1,4 @@
 _brain/cache/
+
+# Obsidian window layout is per machine.
+.obsidian/workspace*.json

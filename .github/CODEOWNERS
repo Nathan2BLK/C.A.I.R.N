@@ -1,3 +1,11 @@
 /core/** @Nathan2BLK
 /cli/** @Nathan2BLK
 /core/schema/** @Nathan2BLK
+/core/spec/** @Nathan2BLK
+/packs/** @Nathan2BLK
+/adapters/** @Nathan2BLK
+/evals/** @Nathan2BLK
+/ci/** @Nathan2BLK
+/hub/** @Nathan2BLK
+/.github/** @Nathan2BLK
+/leak-allowlist.json @Nathan2BLK

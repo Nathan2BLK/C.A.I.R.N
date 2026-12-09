@@ -1,0 +1,27 @@
+filters:
+  and:
+    - file.inFolder("Systems")
+    - type == "system"
+views:
+  - type: cards
+    name: Overview
+    order:
+      - file.name
+      - summary
+      - kind
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Systems
+    groupBy:
+      property: kind
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - repo_path
+      - remote
+    sort:
+      - property: file.name
+        direction: ASC

@@ -1,0 +1,112 @@
+{
+  "search": "-path:Templates -path:Maps -path:_brain -path:Journal -path:docs/agent -file:AGENTS -file:log -file:Home",
+  "collapse-filter": false,
+  "showTags": false,
+  "showAttachments": false,
+  "hideUnresolved": true,
+  "showOrphans": false,
+  "collapse-color-groups": false,
+  "collapse-display": false,
+  "showArrow": false,
+  "textFadeMultiplier": -0.8,
+  "nodeSizeMultiplier": 1.35,
+  "lineSizeMultiplier": 0.7,
+  "collapse-forces": false,
+  "centerStrength": 0.35,
+  "repelStrength": 13,
+  "linkStrength": 0.9,
+  "linkDistance": 110,
+  "colorGroups": [
+    {
+      "query": "[type:decision]",
+      "color": {
+        "a": 1,
+        "rgb": 13346551
+      }
+    },
+    {
+      "query": "[type:gotcha]",
+      "color": {
+        "a": 1,
+        "rgb": 15961000
+      }
+    },
+    {
+      "query": "[type:concept]",
+      "color": {
+        "a": 1,
+        "rgb": 7653356
+      }
+    },
+    {
+      "query": "[type:reference]",
+      "color": {
+        "a": 1,
+        "rgb": 9673138
+      }
+    },
+    {
+      "query": "[type:procedure]",
+      "color": {
+        "a": 1,
+        "rgb": 10937249
+      }
+    },
+    {
+      "query": "[type:system]",
+      "color": {
+        "a": 1,
+        "rgb": 9757397
+      }
+    },
+    {
+      "query": "[type:team]",
+      "color": {
+        "a": 1,
+        "rgb": 11845374
+      }
+    },
+    {
+      "query": "[type:person]",
+      "color": {
+        "a": 1,
+        "rgb": 15442092
+      }
+    },
+    {
+      "query": "[type:topic]",
+      "color": {
+        "a": 1,
+        "rgb": 16376495
+      }
+    },
+    {
+      "query": "[type:work-item]",
+      "color": {
+        "a": 1,
+        "rgb": 16429959
+      }
+    },
+    {
+      "query": "[type:workstream]",
+      "color": {
+        "a": 1,
+        "rgb": 16106215
+      }
+    },
+    {
+      "query": "[type:source]",
+      "color": {
+        "a": 1,
+        "rgb": 9034987
+      }
+    },
+    {
+      "query": "[type:daily]",
+      "color": {
+        "a": 1,
+        "rgb": 9024762
+      }
+    }
+  ]
+}

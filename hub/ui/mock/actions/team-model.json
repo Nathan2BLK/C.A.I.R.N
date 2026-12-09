@@ -1,0 +1,50 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/team-model",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "plan": {
+        "tierChanges": 1,
+        "mappingChanges": 1,
+        "presets": ["balanced", "economy", "max-quality"],
+        "models": {
+          "tierOverrides": { "developer": "deep" },
+          "modelMappings": { "copilot": { "deep": "gpt-5-example" } },
+          "presets": {},
+          "activePreset": null
+        },
+        "install": {
+          "changed": [
+            { "path": "~/.cairn/rendered/copilot/agents/developer.agent.md", "action": "update" },
+            { "path": "~/.copilot/agents/developer.agent.md", "action": "update" },
+            { "path": "~/.cairn/rendered/install/manifest.json", "action": "update" }
+          ],
+          "skipped": []
+        }
+      }
+    },
+    "result": {
+      "tierChanges": 1,
+      "mappingChanges": 1,
+      "models": {
+        "tierOverrides": { "developer": "deep" },
+        "modelMappings": { "copilot": { "deep": "gpt-5-example" } },
+        "presets": {},
+        "activePreset": null
+      },
+      "install": {
+        "changed": [
+          "~/.cairn/rendered/copilot/agents/developer.agent.md",
+          "~/.copilot/agents/developer.agent.md",
+          "~/.cairn/rendered/install/manifest.json"
+        ],
+        "skipped": [],
+        "backup": "2026-12-08T10-16-02-000Z"
+      }
+    }
+  }
+}

@@ -120,8 +120,9 @@ test('audit unused: dispatches, coordinator selection and skill loads count; old
     const serialized = JSON.stringify(result);
     assert.ok(!serialized.includes(MESSAGE) && !serialized.includes(ARGUMENT), 'no message text or argument value');
     assert.ok(!serialized.includes(UNKNOWN_NAME), 'names outside the inventory are not reported');
-    // The unknown dispatch name, plus the opaque "vscode-agent-<hash>" selection id.
-    assert.deepEqual(unused.summary.unrecognized, { agents: 2, skills: 1 });
+    // The unknown dispatch name. The opaque "vscode-agent-<hash>" selection id resolves to its
+    // display name ("coordinator") and is never counted on its own (core/transcripts/copilot.mjs).
+    assert.deepEqual(unused.summary.unrecognized, { agents: 1, skills: 1 });
 
     const narrow = await runAudit({ home: w.home, packs: ['team'], adapters: [], days: 1, now: new Date('2027-03-01T00:00:00Z'), roots: w.roots, ledgerPath: w.ledger });
     assert.match(byCheck(narrow, 'unused', 'copilot').reason, /no Copilot session was written in the last 1 day/);

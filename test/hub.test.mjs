@@ -342,7 +342,7 @@ test('brain search carries updated and privacy, a note carries its Obsidian link
   assert.equal(note.json.data.obsidianUri, 'obsidian://open?vault=vault&file=Knowledge%2FGreen%20harbor');
   const overview = (await s.get('/api/overview')).json.data;
   assert.equal(overview.owner, 'test-owner');
-  assert.equal(overview.displayName, null, 'no display_name in the vault config');
+  assert.match(overview.displayName, /^\S+$/, 'no display_name in the vault config: a single first-name token from git config or the cleaned OS login id (never null-looking)');
 });
 
 test('brain-index: preview names the command and the cache, the job rebuilds the index the health card reads', async () => {
@@ -414,6 +414,11 @@ test('proposal accept via the API: preview changes nothing, apply changes the st
   const detail = await s.get(`/api/proposals/${proposal.id}`);
   assert.match(detail.json.data.content, /Hub test rule/);
   assert.equal(detail.json.data.contentTruncated, false);
+  // The descriptor is additive: the old fields stay, and the list still reports written files in `files`.
+  assert.equal(detail.json.data.preview.schema, 'cairn.proposal-preview/1');
+  assert.deepEqual(detail.json.data.preview.touches, { files: ['instructions.md'], keys: [] });
+  assert.deepEqual(list.json.data.proposals[0].files, []);
+  assert.equal(list.json.data.proposals[0].content, undefined);
 
   const preview = await s.post('/api/actions/proposal-accept', { id: proposal.id, preview: true });
   assert.equal(preview.status, 200, preview.text);

@@ -20,7 +20,13 @@ const usageData = {
   byModel: [{ key: 'm', rows: 50, cost: { nano_aiu: 30e9 } }],
   byTool: [{ key: 'copilot', rows: 40, cost: { nano_aiu: 30e9 } }, { key: 'kiro', rows: 10, cost: { credit: 3 } }],
   sessions: [
-    { harness: 'copilot', session: 'a', start: '2026-12-08T09:00:00Z', agent: 'coordinator', dispatches: 4, turns: 9, cost: { nano_aiu: 20e9 }, precision: 'exact', rows: 30 },
+    { harness: 'copilot', session: 'a', start: '2026-12-08T09:00:00Z', agent: 'coordinator', dispatches: 4, turns: 9, cost: { nano_aiu: 20e9 }, precision: 'exact', rows: 30,
+      calls: [
+        { order: 1, agent: 'developer', ts: '2026-12-08T09:00:01Z', sub: false, ok: true, model: 'claude-sonnet-5.5', tokens: 4000, toolCalls: 3, durationMs: 4000, durationExact: true, aiuNano: 1e9 },
+        { order: 2, agent: 'developer', ts: '2026-12-08T09:01:00Z', sub: false, ok: false, model: 'claude-sonnet-5.5', tokens: 2000, toolCalls: 1, durationMs: 1000, durationExact: true, aiuNano: 0.5e9 },
+        { order: 3, agent: 'qa', ts: '2026-12-08T09:02:00Z', sub: false, ok: null, model: null, tokens: null, toolCalls: null, durationMs: null, durationExact: false, aiuNano: null },
+      ],
+      callsOmitted: 1 },
     { harness: 'copilot', session: 'b', start: '2026-12-05T09:00:00Z', agent: null, dispatches: null, turns: null, cost: { nano_aiu: 10e9 }, precision: 'exact', rows: 10 },
     { harness: 'copilot', session: 'z', start: '2026-12-04T09:00:00Z', agent: 'planner', dispatches: 0, turns: 1, cost: { nano_aiu: 0 }, precision: 'exact', rows: 1 },
     { harness: 'kiro', session: 'sess_k', start: '2026-12-08T08:00:00Z', agent: 'developer', dispatches: 2, turns: 5, cost: { credit: 3 }, precision: 'exact', rows: 10 },
@@ -40,6 +46,27 @@ test('usage model: units stay apart, exact unit first, AIU per session over sess
   assert.ok(m.ledger.stale, 'ledger older than a day is stale');
   assert.ok(m.alerts.some((a) => a.id === 'stale' && a.action === 'collect'));
   assert.equal(m.rangeMismatch, false);
+});
+
+test('usage model: per hand-off detail carries order, agent, outcome, model, tokens, duration and exact aiu, and aggregates honestly by agent', () => {
+  const m = usageModel(usageData, { requestedDays: 7, now: NOW, notes: [] });
+  const a = m.sessions.find((s) => s.id === 'a');
+  assert.equal(a.calls.length, 3);
+  assert.equal(a.callsOmitted, 1);
+  assert.deepEqual(a.calls.map((c) => c.agentLabel), ['Developer', 'Developer', 'QA']);
+  const developer = a.callsAgg.find((g) => g.agent === 'developer');
+  assert.equal(developer.count, 2);
+  assert.equal(developer.ok, 1); assert.equal(developer.failed, 1);
+  assert.equal(developer.timed, 2); assert.equal(developer.durationMs, 5000, 'both developer calls had a recorded duration');
+  assert.equal(developer.tokenCalls, 2); assert.equal(developer.tokens, 6000);
+  assert.equal(developer.aiuCalls, 2); assert.equal(developer.aiuNano, 1.5e9, 'exact aiu summed only over the calls that carried it');
+  const qa = a.callsAgg.find((g) => g.agent === 'qa');
+  assert.equal(qa.timed, 0, 'qa call never completed: no duration guessed');
+  assert.equal(qa.aiuCalls, 0, 'no aiu invented for a call Copilot never recorded it for');
+  // A session without per-call detail (dispatches known from the summary, calls not) is still safe to render.
+  const b = m.sessions.find((s) => s.id === 'b');
+  assert.deepEqual(b.calls, []);
+  assert.equal(b.callsOmitted, 0);
 });
 
 test('usage model: the day series fills the window and keeps every API day', () => {

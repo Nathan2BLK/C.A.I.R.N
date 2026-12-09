@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_TOOLS, CAPABILITIES, isMcpCapability } from '../../adapters/capabilities.mjs';
@@ -6,8 +6,14 @@ import { allowList, builtinProblems } from '../agents/builtins.mjs';
 import { rosterTextProblems } from '../agents/roster-text.mjs';
 import { findSecretCategory } from '../brain/secrets.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations, requestedServers } from '../mcp/declarations.mjs';
+import { ORG_PACKS } from '../spec/layers.mjs';
+import { ALLOWLIST_FILE, collectTerms, findTerms, globMatch, readAllowlist, runLeakGuard } from '../spec/leak-guard.mjs';
+import { checkPackManifest } from '../spec/manifest.mjs';
+import { OVERLAY_KINDS, PROTECTED_OWNER, canonicalName, protectedNames } from '../spec/protected.mjs';
+import { currentVersion } from '../version.mjs';
 
 export const DEFAULT_PACKS_ROOT = fileURLToPath(new URL('../../packs/', import.meta.url));
+const DEFAULT_REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 // Limits are project conventions, not platform guarantees; tune here only.
 export const MAX_DESCRIPTION_CHARS = 250;
@@ -33,6 +39,11 @@ export const RULES = [
   'coordinator-roster-anchor', 'builtin-allowlist', 'mcp-manifest', 'mcp-unused',
   'contract-secret', 'contract-size',
   'skill-name', 'skill-description', 'absolute-user-path', 'managed-marker',
+  // Pack identity and the extension model (docs/SPEC.md); the manifest rules come from core/spec/manifest.mjs.
+  'pack-layer-claim', 'core-depends-on-org', 'org-term-outside-org-pack', 'coach-protected',
+  'schema-migrate', 'schema-unsupported', 'schema-invalid', 'pack-id-grammar', 'pack-id-reserved', 'pack-version',
+  'pack-cairn-range', 'cairn-version-unsatisfied', 'manifest-field-unknown', 'pack-identity', 'contributes-shape',
+  'contributes-path', 'kind-unknown', 'kind-key', 'kind-layer', 'kind-refused', 'kind-reserved', 'requires-shape',
 ];
 
 function parseFrontmatter(text) {
@@ -55,10 +66,42 @@ function readJson(path) {
 
 const secretIn = (text) => text.split(/\r?\n/).map(findSecretCategory).find(Boolean) ?? null;
 
-export function lintDefinitions({ root = DEFAULT_PACKS_ROOT, rendered } = {}) {
+const MAX_SCANNED_BYTES = 1024 * 1024;
+const SKIPPED_DIRECTORIES = new Set(['.git', 'node_modules']);
+
+// Text files below `dir` (symlinks and large or binary files are not read), as { path: 'a/b', text }.
+function packTextFiles(dir) {
+  const files = [];
+  const visit = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const path = join(current, entry.name);
+      if (lstatSync(path).isSymbolicLink()) continue;
+      if (entry.isDirectory()) { if (!SKIPPED_DIRECTORIES.has(entry.name)) visit(path); continue; }
+      if (!entry.isFile() || statSync(path).size > MAX_SCANNED_BYTES) continue;
+      const bytes = readFileSync(path);
+      if (bytes.includes(0)) continue;
+      files.push({ path: relative(dir, path).split(sep).join('/'), text: bytes.toString('utf8') });
+    }
+  };
+  visit(dir);
+  return files;
+}
+
+/**
+ * Lints every pack under `root`. Options (all optional, for tests and the CLI):
+ * `rendered` a rendered tree to check; `orgPacks` the organisation pack ids (default: core/spec/org-packs.json);
+ * `allowlist` leak-allowlist entries applied to the pack scan (default: leak-allowlist.json for the shipped packs);
+ * `repoRoot` scans the whole repository for organisation terms, not only the packs under `root` (`--leak-guard`);
+ * `personalRoot` a personal pack folder (~/.cairn/packs/personal) to check for coach protection;
+ * `cairnVersion` the version a pack's `cairn` range is checked against.
+ */
+export function lintDefinitions({
+  root = DEFAULT_PACKS_ROOT, rendered, orgPacks = ORG_PACKS, allowlist, repoRoot, personalRoot, cairnVersion = currentVersion(),
+} = {}) {
   const findings = [];
   const display = (path) => relative(root, path).split(sep).join('/');
   const warn = (rule, file, message) => findings.push({ rule, severity: 'warn', file, message });
+  const fail = (rule, file, message) => findings.push({ rule, severity: 'error', file, message });
   const info = (rule, file, message) => findings.push({ rule, severity: 'info', file, message });
   const seenAgents = new Map();
   const packDirs = existsSync(root)
@@ -83,13 +126,111 @@ export function lintDefinitions({ root = DEFAULT_PACKS_ROOT, rendered } = {}) {
     if (path) warn('absolute-user-path', file, `Absolute user path "${path[0]}"; use a placeholder instead.`);
   };
 
-  const lintSkill = (path, folder) => {
+  const orgIds = new Set(orgPacks);
+  const textHasCoach = (path) => {
+    if (!existsSync(path)) return false;
+    const files = statSync(path).isDirectory() ? packTextFiles(path).map(({ text }) => text) : [readFileSync(path, 'utf8')];
+    return files.some((text) => /["']coach["']/.test(text));
+  };
+
+  // Pack identity rules that need the whole pack folder: core packs never depend on org packs, and
+  // nothing but the team pack defines or overlays the protected coach names.
+  const lintPackIdentity = (dir, pack, manifest, checked) => {
+    const file = display(join(dir, 'pack.json'));
+    if (checked.layer === 'core' && orgIds.size > 0) {
+      for (const target of Object.keys(manifest?.requires?.packs ?? {})) {
+        if (orgIds.has(target)) fail('core-depends-on-org', file, `Core pack ${pack} requires organisation pack ${target}; core packs may only require core packs.`);
+      }
+      const qualified = new RegExp(`\\b(${[...orgIds].join('|')}):[a-z][a-z0-9-]*`, 'i');
+      for (const { path, text } of packTextFiles(dir)) {
+        const found = qualified.exec(text);
+        if (found) fail('core-depends-on-org', `${pack}/${path}`, `Core pack ${pack} references organisation artifact "${found[0]}"; core packs may not depend on an organisation pack.`);
+      }
+    }
+    if (pack !== PROTECTED_OWNER) {
+      for (const kind of OVERLAY_KINDS) {
+        for (const key of [kind, `${kind}s`]) {
+          const target = manifest?.contributes?.[key];
+          if (typeof target === 'string' && !target.includes('..') && textHasCoach(join(dir, target))) {
+            fail('coach-protected', file, `contributes.${key} targets the coach; no overlay may change it.`);
+          }
+        }
+      }
+    }
+  };
+
+  const lintOrgTerms = () => {
+    const { terms } = collectTerms({ packsRoot: root, orgPacks });
+    if (terms.length === 0) return;
+    const entries = allowlist ?? (root === DEFAULT_PACKS_ROOT ? readAllowlist(join(DEFAULT_REPO_ROOT, ALLOWLIST_FILE)).entries : []);
+    for (const dir of packDirs) {
+      const pack = basename(dir);
+      if (orgIds.has(pack)) continue;
+      for (const { path, text } of packTextFiles(dir)) {
+        const repoPath = `packs/${pack}/${path}`;
+        const hits = new Map();
+        for (const hit of [...findTerms(path, terms), ...findTerms(text, terms)]) {
+          const entry = hits.get(hit.term) ?? { count: 0, line: hit.line };
+          entry.count += 1;
+          hits.set(hit.term, entry);
+        }
+        for (const [term, { count, line }] of hits) {
+          const allowed = entries.find((item) => globMatch(item.path, repoPath) && (item.term === '*' || item.term === term));
+          if (allowed && (allowed.max === undefined || count <= allowed.max)) continue;
+          fail('org-term-outside-org-pack', `${pack}/${path}`, `Organisation term "${term}" appears ${count} time(s) outside an organisation pack (first at line ${line}); organisation content stays in its own pack so the public edition can drop it.`);
+        }
+      }
+    }
+  };
+
+  const lintRepoLeaks = () => {
+    const report = runLeakGuard({ root: repoRoot, orgPacks });
+    for (const item of report.findings) {
+      fail('org-term-outside-org-pack', `${item.path}:${item.line}`, `Organisation term "${item.term}" outside an organisation pack${item.overAllowlistMax ? ' (over the allowlist maximum)' : ''}: ${item.excerpt}`);
+    }
+    for (const item of report.stale) warn('org-term-outside-org-pack', ALLOWLIST_FILE, `Stale allowlist entry ${item.entry.path} / ${item.entry.term}: ${item.reason}.`);
+    for (const item of report.allowlistProblems) fail('org-term-outside-org-pack', ALLOWLIST_FILE, `Allowlist problem ${item.path}: ${item.message}`);
+  };
+
+  const lintPersonalRoot = () => {
+    if (!personalRoot || !existsSync(personalRoot)) return;
+    const shown = 'personal';
+    const skillsRoot = join(personalRoot, 'skills');
+    let folders = [];
+    try { folders = statSync(skillsRoot).isDirectory() ? readdirSync(skillsRoot) : []; } catch { folders = []; }
+    for (const folder of folders) {
+      let text = null;
+      try { text = readFileSync(join(skillsRoot, folder, 'SKILL.md'), 'utf8'); } catch { text = null; }
+      const declared = text === null ? null : (parseFrontmatter(text)?.name ?? null);
+      if (protectedNames('skill', [folder, declared].filter(Boolean)).length > 0) fail('coach-protected', `${shown}/skills/${folder}`, `Personal skill "${declared ?? folder}" (folder "${folder}") uses a name only the ${PROTECTED_OWNER} pack may define.`);
+      else if (declared && declared !== folder) warn('skill-name', `${shown}/skills/${folder}`, `Personal skill name "${declared}" differs from folder "${folder}"; it is not rendered.`);
+    }
+    const agentFiles = [join(personalRoot, 'agents.json'), ...(existsSync(join(personalRoot, 'agents.d')) ? readdirSync(join(personalRoot, 'agents.d')).map((name) => join(personalRoot, 'agents.d', name)) : [])];
+    for (const path of agentFiles) {
+      if (!existsSync(path) || !statSync(path).isFile()) continue;
+      const { value } = readJson(path);
+      const names = (Array.isArray(value?.agents) ? value.agents : []).map((agent) => agent?.name);
+      if (protectedNames('agent', names.filter((name) => typeof name === 'string')).length > 0) fail('coach-protected', `${shown}/${relative(personalRoot, path).split(sep).join('/')}`, 'A personal agent may not define the coach.');
+    }
+    for (const kind of OVERLAY_KINDS) {
+      for (const key of [kind, `${kind}s`]) {
+        for (const path of [join(personalRoot, `${key}.json`), join(personalRoot, key)]) {
+          if (textHasCoach(path)) fail('coach-protected', `${shown}/${relative(personalRoot, path).split(sep).join('/')}`, 'A personal overlay may not target the coach.');
+        }
+      }
+    }
+  };
+
+  const lintSkill = (path, folder, pack) => {
     const file = display(path);
     const text = readFileSync(path, 'utf8');
     const meta = parseFrontmatter(text) ?? {};
     if (!meta.name) warn('skill-name', file, 'SKILL.md frontmatter has no name.');
     else if (!KEBAB.test(meta.name)) warn('skill-name', file, `Skill name "${meta.name}" is not kebab-case.`);
     else if (folder && meta.name !== folder) warn('skill-name', file, `Skill name "${meta.name}" differs from folder "${folder}".`);
+    if (pack !== PROTECTED_OWNER && protectedNames('skill', [meta.name, folder].filter(Boolean)).length > 0) {
+      fail('coach-protected', file, `Skill "${meta.name ?? folder}" is a name only the ${PROTECTED_OWNER} pack may define.`);
+    }
     if (!meta.description) warn('skill-description', file, 'SKILL.md frontmatter has no description.');
     const secret = secretIn(text);
     if (secret) warn('contract-secret', file, `Skill text looks like it contains a ${secret}.`);
@@ -107,8 +248,9 @@ export function lintDefinitions({ root = DEFAULT_PACKS_ROOT, rendered } = {}) {
       const name = agent?.name;
       const label = `${file}#${name ?? '?'}`;
       if (typeof name !== 'string' || !KEBAB.test(name)) warn('agent-name', label, `Agent name "${name}" is not kebab-case.`);
-      else if (seenAgents.has(name)) warn('agent-name-unique', label, `Agent "${name}" is also defined in pack ${seenAgents.get(name)}.`);
-      else seenAgents.set(name, pack);
+      else if (seenAgents.has(canonicalName(name))) warn('agent-name-unique', label, `Agent "${name}" is also defined in pack ${seenAgents.get(canonicalName(name))}.`);
+      else seenAgents.set(canonicalName(name), pack);
+      if (pack !== PROTECTED_OWNER && protectedNames('agent', [name]).length > 0) fail('coach-protected', label, `Agent "${name}" is the coach; only the ${PROTECTED_OWNER} pack may define it.`);
       const description = agent?.description;
       if (typeof description !== 'string' || !description.trim()) warn('agent-description', label, 'Agent has no description.');
       else {
@@ -164,13 +306,17 @@ export function lintDefinitions({ root = DEFAULT_PACKS_ROOT, rendered } = {}) {
     const manifestPath = join(dir, 'pack.json');
     const manifestFile = display(manifestPath);
     const { value: manifest, error } = readJson(manifestPath);
+    let checked = null;
     if (error) warn('pack-manifest', manifestFile, `pack.json is missing or invalid: ${error.message}`);
     else {
-      if (manifest.name !== pack) warn('pack-manifest', manifestFile, `Pack name "${manifest.name}" differs from folder "${pack}".`);
-      for (const [kind, target] of Object.entries(manifest.contributes ?? {})) {
+      checked = checkPackManifest({ manifest, dirName: pack, origin: 'repo', cairnVersion, orgPacks });
+      for (const item of checked.findings) findings.push({ rule: item.rule, severity: item.severity, file: manifestFile, message: item.message });
+      const contributes = manifest && typeof manifest === 'object' && manifest.contributes && typeof manifest.contributes === 'object' ? manifest.contributes : {};
+      for (const [kind, target] of Object.entries(contributes)) {
         if (typeof target !== 'string' || !existsSync(join(dir, target))) warn('pack-manifest', manifestFile, `contributes.${kind} points to a missing path.`);
       }
       scanText(manifestFile, readFileSync(manifestPath, 'utf8'));
+      lintPackIdentity(dir, pack, manifest, checked);
     }
     if (existsSync(join(dir, 'agents.json'))) lintAgents(join(dir, 'agents.json'), pack);
     for (const item of declarations.filter((entry) => entry.pack === pack)) {
@@ -205,18 +351,21 @@ export function lintDefinitions({ root = DEFAULT_PACKS_ROOT, rendered } = {}) {
       if (secretIn(text)) warn('contract-secret', display(instructions), 'Instructions look like they contain a secret.');
       scanText(display(instructions), text);
     }
-    if (existsSync(join(dir, 'SKILL.md'))) lintSkill(join(dir, 'SKILL.md'), null);
+    if (existsSync(join(dir, 'SKILL.md'))) lintSkill(join(dir, 'SKILL.md'), null, pack);
     const skills = join(dir, 'skills');
     if (existsSync(skills)) {
       for (const entry of readdirSync(skills, { withFileTypes: true }).filter((item) => item.isDirectory())) {
         const skillPath = join(skills, entry.name, 'SKILL.md');
-        if (existsSync(skillPath)) lintSkill(skillPath, entry.name);
+        if (existsSync(skillPath)) lintSkill(skillPath, entry.name, pack);
         else warn('skill-name', display(join(skills, entry.name)), 'Skill folder has no SKILL.md.');
       }
     }
   };
 
   for (const dir of packDirs) lintPack(dir);
+  if (repoRoot) lintRepoLeaks();
+  else lintOrgTerms();
+  try { lintPersonalRoot(); } catch (error) { warn('pack-manifest', 'personal', `The personal pack could not be checked: ${error.message}`); }
   for (const [server, pack] of declared) {
     if (!requested.has(server)) info('mcp-unused', `${pack}/mcp`, `MCP server "${server}" is declared but no agent requests mcp:${server}.`);
   }
@@ -247,9 +396,13 @@ export function formatTable(findings) {
   const rows = findings.map((item) => [item.severity, item.rule, item.file, item.message]);
   const widths = [0, 1, 2].map((column) => Math.max(...rows.map((row) => row[column].length)));
   const lines = rows.map((row) => `${row[0].padEnd(widths[0])}  ${row[1].padEnd(widths[1])}  ${row[2].padEnd(widths[2])}  ${row[3]}`);
-  const warnings = findings.filter(({ severity }) => severity !== 'info').length;
-  return `${lines.join('\n')}\n${warnings} warning(s), ${findings.length - warnings} info.`;
+  const errors = findings.filter(({ severity }) => severity === 'error').length;
+  const warnings = findings.filter(({ severity }) => severity === 'warn').length;
+  const infos = findings.length - errors - warnings;
+  return `${lines.join('\n')}\n${errors > 0 ? `${errors} error(s), ` : ''}${warnings} warning(s), ${infos} info.`;
 }
 
 // `info` findings report a deliberate choice (for example an unrestricted agent) and never fail --strict.
 export const lintBlocking = (findings) => findings.filter(({ severity }) => severity !== 'info');
+// Errors (pack identity, coach protection, organisation terms) fail `cairn lint` without --strict.
+export const lintErrors = (findings) => findings.filter(({ severity }) => severity === 'error');

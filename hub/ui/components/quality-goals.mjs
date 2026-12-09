@@ -2,7 +2,7 @@
 // with the split-date form that starts `cairn eval baseline --split <date>` (preview first).
 import { html, useState } from '../vendor/preact-htm.mjs';
 import { splitWindows, changeTone, VERDICT_META } from '../lib/model-quality.mjs';
-import { unitMeta } from '../lib/model-usage.mjs';
+import { unitMeta, toolUnitLabel } from '../lib/model-usage.mjs';
 import { fmtUnit, fmtSignedPct, fmt1, fmtInt, plural, fmtDate } from '../lib/format.mjs';
 import { ArcGauge } from './charts.mjs';
 import { StatusBadge, Precision } from './badge.mjs';
@@ -22,25 +22,26 @@ function Reason({ verdict, text }) {
   return html`<p class=${`goal-reason ${calm ? 'is-calm' : 'is-warn'}`}><${Icon} name=${calm ? 'info' : 'alert'} size=${14} /><span>${text}</span></p>`;
 }
 
-function CostGoal({ g, onCompare, onUsage }) {
+function CostGoal({ g, onCompare, onUsage, configured }) {
   const has = g.pct !== null;
   const reduced = has ? -g.pct : null;
   const meta = g.unit ? unitMeta(g.unit) : null;
+  const label = g.unit ? toolUnitLabel(g.unit, configured) : null;
   const tone = (VERDICT_META[g.verdict] || {}).tone || 'neutral';
   const headline = has
     ? (g.pct <= 0 ? `Sessions use ${Math.abs(g.pct).toFixed(1)}% fewer credits than before.` : `Sessions use ${g.pct.toFixed(1)}% more credits than before.`)
     : null;
   return html`<section class="goal" aria-labelledby="goal-g1">
     <${ArcGauge} size=${208} value=${has ? Math.max(0, reduced) : null} max=${100} target=${-g.targetPct} tone=${tone}
-      display=${has ? fmtSignedPct(g.pct, 1) : '–'} caption=${has ? `credits per session${meta ? `, ${meta.label}` : ''}` : 'not measured yet'}
-      label=${`Cost goal: ${(VERDICT_META[g.verdict] || { word: g.verdict }).word}.${has ? ` Credits per session changed ${fmtSignedPct(g.pct, 1)}${meta ? ` in ${meta.label}, ${meta.exact ? 'exact' : 'estimated'}` : ''}.` : ''} Goal: 30 percent fewer.`} />
+      display=${has ? fmtSignedPct(g.pct, 1) : '–'} caption=${has ? `credits per session${label ? `, ${label}` : ''}` : 'not measured yet'}
+      label=${`Cost goal: ${(VERDICT_META[g.verdict] || { word: g.verdict }).word}.${has ? ` Credits per session changed ${fmtSignedPct(g.pct, 1)}${label ? ` in ${label}, ${meta.exact ? 'exact' : 'estimated'}` : ''}.` : ''} Goal: 30 percent fewer.`} />
     <div class="goal-text">
       <h3 id="goal-g1" class="goal-title"><${Term} id="g1">Cost goal</${Term}> <span class="goal-code num">G1</span> <${StatusBadge} status=${g.verdict} /></h3>
       <p class="goal-sentence">${G1_SENTENCE}</p>
       ${headline ? html`<p class="goal-headline">${headline} ${meta ? html`<${Precision} exact=${meta.exact} compact />` : null}</p>` : null}
       <${Reason} verdict=${g.verdict} text=${g.reason} />
       ${g.units.length > 1 || (g.units.length === 1 && g.units[0].pctPercent === null) ? html`<ul class="goal-units">
-        ${g.units.map((u) => html`<li><span>${u.meta.label}</span> <${Precision} exact=${u.meta.exact} compact />
+        ${g.units.map((u) => html`<li><span>${toolUnitLabel(u.unit, configured)}</span> <${Precision} exact=${u.meta.exact} compact />
           <span class="num">${u.pctPercent === null ? 'not measured' : fmtSignedPct(u.pctPercent, 1)}</span>
           <span class="faint num">${u.beforeSessions} → ${u.afterSessions} sessions</span>
           <${StatusBadge} status=${u.verdict} /></li>`)}
@@ -78,10 +79,10 @@ function QualityGoal({ g, onCompare, onJump }) {
   </section>`;
 }
 
-/** <Goals goals={goalsModel(...)} onCompare onUsage onJump={(scenarioId) => …} /> two goals side by side (stacked under 1100 px). */
-export function Goals({ goals, onCompare, onUsage, onJump }) {
+/** <Goals goals={goalsModel(...)} onCompare onUsage onJump={(scenarioId) => …} configured /> two goals side by side (stacked under 1100 px). */
+export function Goals({ goals, onCompare, onUsage, onJump, configured }) {
   return html`<div class="goals">
-    <${CostGoal} g=${goals.g1} onCompare=${onCompare} onUsage=${onUsage} />
+    <${CostGoal} g=${goals.g1} onCompare=${onCompare} onUsage=${onUsage} configured=${configured} />
     <${QualityGoal} g=${goals.g2} onCompare=${onCompare} onJump=${onJump} />
   </div>`;
 }
@@ -94,8 +95,8 @@ function fmtRow(r, v) {
   return v >= 1000 ? fmtInt(v) : fmt1(v);
 }
 
-/** <BeforeAfter model={baselineModel(...)} /> metrics table: before, after, change in words and arrows. */
-export function BeforeAfter({ model }) {
+/** <BeforeAfter model={baselineModel(...)} configured /> metrics table: before, after, change in words and arrows. */
+export function BeforeAfter({ model, configured }) {
   const w = model.windows || {};
   return html`<div class="before-after">
     ${w.before && w.after ? html`<p class="windows">
@@ -110,8 +111,9 @@ export function BeforeAfter({ model }) {
       <tbody>
         ${model.rows.map((r) => {
           const t = changeTone(r);
+          const unitLabel = r.unitLabel && r.unit ? toolUnitLabel(r.unit, configured) : r.unitLabel;
           return html`<tr>
-            <th scope="row"><span class="cell-main">${r.label}${r.unitLabel ? html` <span class="faint">(${r.unitLabel})</span> <${Precision} exact=${r.exact} compact />` : null}</span>${r.hint ? html`<span class="cell-sub faint">${r.hint}</span>` : null}</th>
+            <th scope="row"><span class="cell-main">${r.label}${unitLabel ? html` <span class="faint">(${unitLabel})</span> <${Precision} exact=${r.exact} compact />` : null}</span>${r.hint ? html`<span class="cell-sub faint">${r.hint}</span>` : null}</th>
             <td class="is-num num">${fmtRow(r, r.before)}</td>
             <td class="is-num num">${fmtRow(r, r.after)}</td>
             <td class="is-num"><span class=${`change tone-${t.tone}`}>${t.icon ? html`<${Icon} name=${t.icon} size=${12} />` : null}<span class="num">${r.pct === null ? '–' : fmtSignedPct(r.pct * 100, 1)}</span><span class="change-word">${t.word}</span></span></td>

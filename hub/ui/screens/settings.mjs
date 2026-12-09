@@ -46,6 +46,22 @@ function Setting({ title, body, children }) {
   </div>`;
 }
 
+// The name field keeps its own draft text (not trimmed, not saved) while typing, so a space between
+// two names is not swallowed by a controlled input that re-renders with the trimmed store value on
+// every keystroke. The trim (and the null for "cleared") happens once, on blur.
+function NameField({ value, onCommit }) {
+  const [draft, setDraft] = useState(value || '');
+  useEffect(() => { setDraft(value || ''); }, [value]);
+  const commit = () => {
+    const next = draft.trim() || null;
+    if (next !== (value || null)) onCommit(next);
+    else setDraft(next || '');
+  };
+  return html`<input type="text" class="field-input" placeholder="Leave blank to use your profile name" value=${draft}
+    onInput=${(e) => setDraft(e.currentTarget.value)} onBlur=${commit}
+    onKeyDown=${(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />`;
+}
+
 function SaveStatus({ state, mock, onRetry }) {
   const where = mock ? 'this browser (sample data mode)' : 'your Cairn profile';
   return html`<p class=${`save-status is-${state.status}`} role="status" aria-live="polite">
@@ -86,6 +102,9 @@ export function SettingsScreen() {
         </${Card}>
         <${Card} id="home-privacy" title="Home and privacy">
           <div class="settings-rows">
+            <${Setting} title="Your name" body=${'The greeting on Home (“Good morning, Alex”) uses your display name. You can override it here.'}>
+              <${NameField} value=${s.displayName} onCommit=${(displayName) => save({ displayName })} />
+            </${Setting}>
             <${Setting} title="Home layout" body=${s.preset === 'custom' ? 'You arranged Home yourself. Pick a preset to start again from it.' : (PRESETS[s.preset] ? `${PRESETS[s.preset].hint}.` : '')}>
               <div class="setting-stack">
                 <${Segmented} label="Home preset" value=${s.preset} onChange=${(v) => save({ preset: v, home: presetLayout(v) })}

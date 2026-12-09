@@ -6,10 +6,12 @@ import { findVault, loadVaultConfig } from './brain/config.mjs';
 import { brainOnPath, brainOnPathFindings, vaultContractFindings, vaultContractLegacyLines } from './brain/legacy.mjs';
 import { checkDrift } from './install/drift.mjs';
 import { markedBlocksIntact } from './install/blocks.mjs';
+import { lockStatus } from './install/lock.mjs';
 import { userHome, vscodeUserDirectory } from './install/paths.mjs';
 import { cairnHome, readJson, sha256 } from './install/state.mjs';
 import { mcpStatus } from './mcp/status.mjs';
-import { installPackNames } from './packs.mjs';
+import { installPackNames, packFindings, userLayerEnabled } from './packs.mjs';
+import { PERSONAL_PACK, personalKinds, personalProblems } from './personal/pack.mjs';
 import { assessNodeVersion } from './security/node-policy.mjs';
 
 function toolChecks(root) {
@@ -61,12 +63,140 @@ function gitCheck() {
   }
 }
 
+function git(cwd, args) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/**
+ * Strips embedded userinfo (user:pass@ or user@) from a URL remote before it is ever shown in the
+ * doctor report, the hub or --json, for example a URL with a login and password before the host loses them.
+ * Scp-like ssh remotes (`git@host:path`, no scheme) are left alone: that `user@` is the ssh login,
+ * not a credential, and there is no `://` to anchor the replacement.
+ */
+export function redactRemoteUrl(url) {
+  if (typeof url !== 'string') return url;
+  return url.replace(/^([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/@\s]+@/, '$1');
+}
+
+/**
+ * The vault's own git state, read-only and local-only (no fetch): whether it is a repo at all,
+ * whether it has a remote, and — cheaply, from already-fetched refs — ahead/behind plus dirty
+ * working tree. Used so the "Brain backup" check tells the truth about a vault that is already
+ * versioned, instead of only looking at Cairn's separate `backup.remote` config.
+ */
+function vaultGitStatus(vault) {
+  if (!vault) return { isRepo: false };
+  try {
+    git(vault, ['rev-parse', '--is-inside-work-tree']);
+  } catch {
+    return { isRepo: false };
+  }
+  let remotes = [];
+  try {
+    remotes = git(vault, ['remote']).split('\n').map((line) => line.trim()).filter(Boolean);
+  } catch {
+    remotes = [];
+  }
+  const remoteName = remotes[0] ?? null;
+  let remote = null;
+  if (remoteName) {
+    try {
+      remote = redactRemoteUrl(git(vault, ['remote', 'get-url', remoteName]));
+    } catch {
+      remote = null;
+    }
+  }
+  let dirty = false;
+  try {
+    dirty = git(vault, ['status', '--porcelain']).length > 0;
+  } catch {
+    dirty = false;
+  }
+  let ahead = null;
+  let behind = null;
+  if (remoteName) {
+    try {
+      const upstream = git(vault, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
+      const [behindCount, aheadCount] = git(vault, ['rev-list', '--left-right', '--count', `${upstream}...HEAD`]).split(/\s+/);
+      behind = Number(behindCount);
+      ahead = Number(aheadCount);
+    } catch {
+      ahead = null;
+      behind = null;
+    }
+  }
+  return { isRepo: true, hasRemote: Boolean(remoteName), remoteName, remote, dirty, ahead, behind };
+}
+
+// Packs, layers and the lock as doctor reports them: what loads, what was skipped and why, whether the
+// user layer is on, and whether the lock matches the pack files on disk.
+function packReport({ root, disableUserLayer }) {
+  const configEnabled = userLayerEnabled({ home: root });
+  const names = installPackNames({ home: root, userLayer: disableUserLayer ? false : undefined });
+  const { selection, resolved, findings } = packFindings({ home: root, packs: names });
+  const lock = lockStatus({ home: root, packs: names });
+  const present = personalKinds(root);
+  const userLayer = {
+    enabled: !disableUserLayer && configEnabled,
+    disabledBy: disableUserLayer ? 'flag' : configEnabled ? null : 'config',
+    present,
+    rendered: names.includes(PERSONAL_PACK),
+    note: 'Disabling the user layer re-renders without the personal pack; its files are never touched.',
+  };
+  const items = findings.map((finding) => ({
+    check: 'packs', rule: finding.rule, severity: finding.severity, message: finding.message,
+    ...(finding.pack ? { pack: finding.pack } : {}),
+  }));
+  if (!lock.ok) items.push({ check: 'packs', rule: 'lock-invalid', severity: 'error', message: `${lock.path} is not valid (${lock.problems.map((item) => `${item.path} ${item.message}`).join('; ')}).`, fix: 'Fix or delete the file, then run `cairn install --apply`.' });
+  for (const { id, lockedVersion, version } of lock.drifted) {
+    items.push({ check: 'packs', rule: 'pack-lock-drift', severity: 'info', pack: id, message: `Pack ${id} changed since the last install (locked ${lockedVersion}, now ${version}).`, fix: 'Run `cairn install --apply` to refresh the lock.' });
+  }
+  for (const id of lock.unlocked) {
+    items.push({ check: 'packs', rule: 'pack-unlocked', severity: 'info', pack: id, message: `Pack ${id} is enabled but not in the lock.`, fix: 'Run `cairn install --apply` to record it.' });
+  }
+  for (const problem of personalProblems(root)) {
+    items.push({ check: 'packs', rule: 'personal-pack-unreadable', severity: 'warn', message: problem.message });
+  }
+  return {
+    packs: {
+      enabled: selection.names,
+      loaded: resolved.loaded,
+      skipped: resolved.skipped,
+      userLayer,
+      lock: { path: lock.path, exists: lock.exists, ok: lock.ok, packs: lock.packs, drifted: lock.drifted, unlocked: lock.unlocked, stale: lock.stale },
+    },
+    items,
+  };
+}
+
+/**
+ * What a render without the personal pack would change, compared with the render that includes it.
+ * Nothing is written: the personal pack's files and the config stay as they are (M4).
+ * @returns {Promise<{adapters: Array<{id: string, changed: string[], removed: string[]}>, total: number}>}
+ */
+export async function previewWithoutUserLayer({ home, adapters }) {
+  const root = cairnHome(home);
+  const withLayer = new Set(installPackNames({ home: root, userLayer: true }));
+  const without = new Set(installPackNames({ home: root, userLayer: false }));
+  const result = [];
+  for (const adapter of adapters) {
+    const key = (entry) => `${entry.path}\0${entry.name}`;
+    const before = new Map(((await adapter.render({ home: root, packs: withLayer })) ?? []).map((entry) => [key(entry), entry]));
+    const after = new Map(((await adapter.render({ home: root, packs: without })) ?? []).map((entry) => [key(entry), entry]));
+    const changed = [...after].filter(([id, entry]) => before.has(id) && before.get(id).content !== entry.content).map(([, entry]) => entry.path);
+    const removed = [...before].filter(([id]) => !after.has(id)).map(([, entry]) => entry.path);
+    result.push({ id: adapter.id, changed: [...new Set(changed)].sort(), removed: [...new Set(removed)].sort() });
+  }
+  return { adapters: result, total: result.reduce((sum, item) => sum + item.changed.length + item.removed.length, 0) };
+}
+
 /**
  * The `cairn doctor --json` report: node, drift, sqlite, git, vault, backup, installed blocks, tools,
- * MCP access of the enabled agents, the `brain` on PATH, and `findings[]` (rule, severity, message,
- * optional fix) for everything that needs the user. `env` is a test seam.
+ * MCP access of the enabled agents, the `brain` on PATH, packs (loaded, skipped, user layer, lock) and
+ * `findings[]` (rule, severity, message, optional fix) for everything that needs the user.
+ * `disableUserLayer` renders as if the personal pack were off (files untouched). `env` is a test seam.
  */
-export function doctorReport({ home, vault: explicitVault, env = process.env } = {}) {
+export function doctorReport({ home, vault: explicitVault, env = process.env, disableUserLayer = false } = {}) {
   const node = assessNodeVersion();
   const root = cairnHome(home);
   const vault = explicitVault ? (existsSync(explicitVault) ? explicitVault : null) : findVault();
@@ -103,15 +233,22 @@ export function doctorReport({ home, vault: explicitVault, env = process.env } =
     drift = { count: 0, files: [], checked: 0 };
   }
   const tools = toolChecks(root);
+  const packInfo = packReport({ root, disableUserLayer });
   // MCP access is checked where Cairn is installed: that is where its agents run.
   let mcp;
   try {
-    mcp = mcpStatus({ root, packs: installPackNames({ home: root }), harnesses: tools.filter(({ configured }) => configured).map(({ id }) => id), env });
+    mcp = mcpStatus({
+      root,
+      packs: installPackNames({ home: root, userLayer: disableUserLayer ? false : undefined }),
+      harnesses: tools.filter(({ configured }) => configured).map(({ id }) => id),
+      env,
+    });
   } catch (error) {
     mcp = { servers: [], findings: [{ rule: 'mcp-declaration-invalid', severity: 'warn', message: `MCP access not checked: ${error.message}` }] };
   }
   const brain = brainOnPath({ env });
   const findings = [
+    ...packInfo.items,
     ...mcp.findings.map((finding) => ({ check: 'mcp', ...finding })),
     ...brainOnPathFindings(brain).map((finding) => ({ check: 'brain', ...finding })),
     ...vaultContractFindings(vaultContractLegacyLines(vault)).map((finding) => ({ check: 'vault', ...finding })),
@@ -122,10 +259,11 @@ export function doctorReport({ home, vault: explicitVault, env = process.env } =
     sqlite: sqliteCheck(),
     git: gitCheck(),
     vault: { path: vault, found: Boolean(vault), schemaVersion: schema, v2: schema === 2 },
-    backup: { configured: Boolean(config.backup?.remote) },
+    backup: { configured: Boolean(config.backup?.remote), vaultGit: vaultGitStatus(vault) },
     installedBlocks: { manifest: Boolean(manifest.files), intact: blocks.every(({ intact }) => intact), files: blocks },
     tools,
     mcp: { servers: mcp.servers },
+    packs: packInfo.packs,
     brainOnPath: brain,
     findings,
   };

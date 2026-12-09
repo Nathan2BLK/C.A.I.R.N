@@ -1,0 +1,37 @@
+filters:
+  and:
+    - file.inFolder("Teams")
+    - type == "team"
+properties:
+  team_kind:
+    displayName: Kind
+views:
+  - type: cards
+    name: Directory
+    order:
+      - file.name
+      - summary
+      - team_kind
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Teams
+    order:
+      - file.name
+      - team_kind
+      - summary
+      - owns
+      - lead
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Ownership map
+    groupBy:
+      property: team_kind
+      direction: ASC
+    order:
+      - file.name
+      - owns
+      - lead

@@ -34,12 +34,17 @@ test('pack commands persist enabled packs and install renders only their content
   assert.equal(defaults.find(({ name }) => name === 'example-org').enabled, false);
   assert.deepEqual(defaults.filter(({ enabled }) => enabled).map(({ name }) => name), ['brain-skill', 'team']);
 
-  assert.equal(run(['pack', 'disable', 'team', '--home', home]).status, 0);
-  const config = JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'));
-  assert.deepEqual(config.packs, ['brain-skill']);
+  // The team pack owns the coordinator and the protected names: `pack disable team` is refused.
+  const refused = run(['pack', 'disable', 'team', '--home', home]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /Refused: cannot disable team/);
+  assert.equal(existsSync(join(home, 'config.json')), false, 'a refusal writes nothing');
+  // A hand-edited config without team still renders only what is enabled.
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['brain-skill'] }));
   assert.equal(run(['pack', 'enable', 'team', '--home', home]).status, 0);
-  assert.equal(run(['pack', 'disable', 'team', '--home', home]).status, 0);
-
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).packs, ['brain-skill', 'team']);
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['brain-skill'] }));
   const installed = run(['install', '--apply', '--home', home]);
   assert.equal(installed.status, 0, installed.stderr);
   assert.equal(existsSync(join(home, '.copilot', 'agents', 'coordinator.agent.md')), false);
@@ -106,7 +111,7 @@ test('session hooks tolerate missing vaults, bad stdin, and reserved stop events
     [['hook', 'session-start'], '{not json'],
     [['hook', 'session-stop'], 'anything'],
   ]) {
-    const result = run(args, { cwd: root, input });
+    const result = run(args, { cwd: root, input, env: { ...process.env, CAIRN_BRAIN: '', CAIRN_HOME: join(root, 'no-config') } });
     assert.equal(result.status, 0, result.stderr);
     if (args.at(-1) === 'session-start') assert.equal(JSON.parse(result.stdout).vault, null);
   }

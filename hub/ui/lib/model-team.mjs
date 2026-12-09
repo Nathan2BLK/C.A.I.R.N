@@ -35,6 +35,27 @@ export const harnessLabel = (h) => HARNESS_LABEL[h] || String(h || '').replace(/
 
 const CORE_PACK = 'team';
 
+/** Economic presets and tier/model defaults when the API has not sent a `models` block yet (never thrown). */
+export const DEFAULT_MODELS = Object.freeze({ tierOverrides: {}, modelMappings: {}, presets: {}, activePreset: null, tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null });
+
+// Which agents a tool's rendered `model` key actually reaches (adapters/copilot, adapters/kiro):
+// Copilot writes one .agent.md per agent, so every role has a model slot; Kiro writes a separate
+// chat agent only for the coordinator (specialists are steering files the coordinator applies, with
+// no model field of their own), so a Kiro model mapping only ever affects the coordinator's file.
+export const TOOL_SCOPE = { copilot: 'all', kiro: 'coordinator' };
+export const toolAppliesTo = (tool, agentName) => (TOOL_SCOPE[tool] ?? 'all') === 'all' || agentName === 'coordinator';
+
+/** The tier an agent effectively uses: the user's override (/api/agents `models.tierOverrides`), else the pack default. Mirrors core/config/models.mjs effectiveTier. */
+export function effectiveTier(agentName, defaultTier, models) {
+  return (models && models.tierOverrides && models.tierOverrides[agentName]) ?? defaultTier ?? null;
+}
+
+/** The model id a tool would use for a tier, or null (inherit that tool's own default). Mirrors core/config/models.mjs effectiveModel. */
+export function effectiveModel(tool, tier, models) {
+  if (!tier) return null;
+  return (models && models.modelMappings && models.modelMappings[tool] && models.modelMappings[tool][tier]) ?? null;
+}
+
 export const roleLabel = (name) => (ROLE_INFO[name] ? ROLE_INFO[name].label : String(name || '').split('-').map((w, i) => (i === 0 ? w.replace(/^./, (c) => c.toUpperCase()) : w)).join(' '));
 export const wordCount = (s) => String(s || '').split(/\s+/).filter(Boolean).length;
 
@@ -72,8 +93,10 @@ export function teamModel(env, { harness = 'all' } = {}) {
     const i = ROLE_ORDER.indexOf(a.name);
     return a.pack === CORE_PACK && i !== -1 ? i : 100;
   };
+  const models = { ...DEFAULT_MODELS, ...(d.models || {}) };
   const agents = (d.agents || []).map((a) => {
     const usage = usageModel(a.usage, harness);
+    const agentTier = effectiveTier(a.name, a.tier, models);
     return {
       name: a.name,
       label: roleLabel(a.name),
@@ -83,6 +106,11 @@ export function teamModel(env, { harness = 'all' } = {}) {
       description: a.description || '',
       tier: TIER_INFO[a.tier] ? a.tier : null,
       tierInfo: TIER_INFO[a.tier] || null,
+      defaultTier: a.tier ?? null,
+      effectiveTier: TIER_INFO[agentTier] ? agentTier : null,
+      effectiveTierInfo: TIER_INFO[agentTier] || null,
+      overridden: !!(models.tierOverrides && models.tierOverrides[a.name]),
+      toolModels: models.tools.map((tool) => ({ tool, label: harnessLabel(tool), model: effectiveModel(tool, agentTier, models), applies: toolAppliesTo(tool, a.name) })),
       tools: (a.tools || []).map((t) => ({ id: t, label: TOOL_INFO[t] || t })),
       userInvocable: !!a.userInvocable,
       contract: a.contract || '',
@@ -124,5 +152,6 @@ export function teamModel(env, { harness = 'all' } = {}) {
     dispatchBars: others.filter((a) => a.usage.dispatches > 0).sort((a, b) => b.usage.dispatches - a.usage.dispatches).map((a) => ({ name: a.name, label: a.label, value: a.usage.dispatches })),
     unused: { agents: agents.filter((a) => a.unused).map((a) => a.name), skills: skills.filter((s) => s.unused && s.installed).map((s) => s.name) },
     empty: agents.length === 0 && skills.length === 0,
+    models,
   };
 }

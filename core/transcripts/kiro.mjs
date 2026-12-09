@@ -184,7 +184,7 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
       Object.defineProperty(tool, RAW_ARGS, { value: resolved.raw });
       Object.defineProperty(tool, TOOL_PATHS, { value: paths ?? [] });
       turn.tools.push(tool);
-      if (tool.name === 'task') session.dispatches.push({ agent: args.agent, userIndex: turn.userIndex, ts: tool.ts, sub: false });
+      if (tool.name === 'task') session.dispatches.push({ agent: args.agent, userIndex: turn.userIndex, ts: tool.ts, sub: false, callId: payload.toolCallId ?? null });
       if (tool.name === 'skill') {
         session.skills.push({ skill: args.skill, userIndex: turn.userIndex, ts: tool.ts });
         if (!turn.skills.includes(args.skill)) turn.skills.push(args.skill);
@@ -192,11 +192,22 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
     } else if (payload.type === 'tool_result') {
       // Kiro's result has a success flag and no error code; its content is never read.
       const tool = payload.toolCallId ? toolOfCall.get(payload.toolCallId) : undefined;
-      if (tool) setOutcome(tool, payload.success);
+      if (tool) {
+        setOutcome(tool, payload.success);
+        tool.doneTs = event.timestamp ?? null;
+      }
     }
   }
   session.started ??= events[0]?.timestamp ?? null;
   session.toolsWithoutResult = countToolsWithoutResult(session);
+  // Each dispatch's own outcome and completion time, from the "task" call it came from.
+  // `callId` is internal bookkeeping only; it never leaves normalizeKiroEvents.
+  for (const dispatch of session.dispatches) {
+    const tool = dispatch.callId ? toolOfCall.get(dispatch.callId) : undefined;
+    dispatch.ok = tool?.ok ?? null;
+    dispatch.doneTs = tool?.doneTs ?? null;
+    delete dispatch.callId;
+  }
   return session;
 }
 

@@ -12,6 +12,7 @@ import { runConfig } from '../commands/config.mjs';
 import { runInit } from '../commands/init.mjs';
 import { runHook } from '../commands/hook.mjs';
 import { runPack } from '../commands/pack.mjs';
+import { runTeam } from '../commands/team.mjs';
 import { runSecurity } from '../commands/security.mjs';
 import { runLint } from '../commands/lint.mjs';
 import { runBudget, runCheck } from '../commands/check.mjs';
@@ -32,9 +33,9 @@ Usage:
   cairn --version
   cairn init [--vault <dir>] [--owner <name>] [--git]
   cairn config <get|set|list|path> [key] [value] [--home <dir>]
-  cairn doctor [--json] [--home <dir>] [--vault <dir>]
+  cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer]
   cairn security scan [--path <dir>] [--json]
-  cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>]
+  cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
   cairn budget [--json] [--home <dir>]
   cairn check [--strict] [--json] [--home <dir>]
   cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>] [--json] [--out <file>] [--no-write] [--home <dir>] [--strict]
@@ -47,11 +48,12 @@ Usage:
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
-  cairn pack <list|enable|disable|info> [name] [--home <dir>]
+  cairn pack <list|enable|disable|info> [name] [--dry-run] [--home <dir>]
+  cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn rollback [--to <timestamp>] [--home <dir>]
   cairn usage <collect|report> [options]
   cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
-  cairn brain <info|lint|migrate|index|search|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains> [options]
+  cairn brain <info|lint|migrate|index|search|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
   cairn help
 
 Commands:
@@ -74,6 +76,7 @@ Commands:
   usage    Collect and report local tool usage
   mcp      Serve the brain over MCP (cairn mcp serve)
   pack     List and enable or disable install packs
+  team     Show or set each agent's model tier and each tool's tier model, and apply (render)
   hook     Process agent session lifecycle hooks
   help     Show this help`);
 }
@@ -89,9 +92,11 @@ export async function main(args) {
   if (command === 'doctor') {
     let home;
     let vault;
+    let disableUserLayer = false;
     for (let index = 0; index < rest.length; index += 1) {
       const argument = rest[index];
       if (argument === '--json') continue;
+      if (argument === '--disable-user-layer') { disableUserLayer = true; continue; }
       if (argument !== '--home' && argument !== '--vault') {
         console.error(`Unknown doctor option: ${argument}`);
         return 1;
@@ -104,7 +109,7 @@ export async function main(args) {
       if (argument === '--home') home = value;
       else vault = value;
     }
-    return runDoctor({ json: rest.includes('--json'), home, vault });
+    return await runDoctor({ json: rest.includes('--json'), home, vault, disableUserLayer });
   }
 
   if (command === 'brain') return await runBrain(rest);
@@ -113,6 +118,7 @@ export async function main(args) {
   if (command === 'usage') return await runUsage(rest);
   if (command === 'mcp') return await runMcp(rest);
   if (command === 'pack') return await runPack(rest);
+  if (command === 'team') return await runTeam(rest);
   if (command === 'hook') return await runHook(rest);
   if (command === 'lint') return runLint(rest);
   if (command === 'budget') return await runBudget(rest);

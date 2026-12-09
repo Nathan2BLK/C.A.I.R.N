@@ -101,6 +101,17 @@
 .tm-contract .md { font-size: var(--p-text-sm); }
 .tm-detail > .cmd-hint { align-self: flex-start; }
 
+/* ---------- Model tiers card: tier select and per-tool model inputs ---------- */
+.tm-models-pad { display: flex; flex-direction: column; gap: var(--p-space-4); }
+.tm-models-suggestion { display: flex; align-items: center; gap: 6px; font-size: var(--p-text-sm); color: var(--text-2); margin: 0; }
+.tm-models-presets { display: flex; align-items: center; flex-wrap: wrap; gap: var(--p-space-2); }
+.tm-preset-chip { display: inline-flex; align-items: center; gap: 2px; }
+.tm-models-save { display: flex; align-items: flex-end; gap: var(--p-space-3); flex-wrap: wrap; }
+.tm-models-save-field { min-width: 220px; }
+.tm-models-table select.input, .tm-models-table input.input { width: 100%; min-width: 9ch; }
+.tm-models-table input.input:disabled { background: var(--surface-2); color: var(--text-3); cursor: not-allowed; }
+.tm-models-foot { display: flex; justify-content: flex-end; }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1279px) {
   .tm-lead-main, .tm-lead-side { padding: var(--p-space-5) var(--p-space-6); }

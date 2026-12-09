@@ -6,6 +6,9 @@ import { findVault } from './config.mjs';
 const KINDS = new Set(['own', 'team', 'pod', 'provider']);
 const ACCESS = new Set(['read', 'write']);
 const SCHEMA_VERSION = 1;
+// Shared with anywhere a brain id is accepted from outside the registry itself (the hub's brain-use
+// action, `cairn brain use`): letters, numbers, dots, underscores and dashes, same as a registered id.
+export const BRAIN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export function brainsRegistryPath(vault = findVault()) {
   return vault
@@ -29,7 +32,7 @@ export function loadBrains(vault = findVault()) {
 }
 
 function validEntry(entry) {
-  if (!entry || typeof entry.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(entry.id)) {
+  if (!entry || typeof entry.id !== 'string' || !BRAIN_ID_PATTERN.test(entry.id)) {
     throw new Error('Brain id must contain only letters, numbers, dots, underscores, and dashes.');
   }
   if (!KINDS.has(entry.kind)) throw new Error('Brain --kind must be own, team, pod, or provider.');
@@ -68,4 +71,37 @@ export function findBrain(id, vault = findVault()) {
   const brain = loadBrains(vault).brains.find((entry) => entry.id === id);
   if (!brain) throw new Error(`Brain not registered: ${id}`);
   return validEntry(brain);
+}
+
+/**
+ * A registered brain only (no ad hoc filesystem paths): used wherever an untrusted caller
+ * names a brain, such as the MCP server, and wherever a stored default (the active brain) is
+ * resolved without the user re-typing a path. URL-backed brains are rejected (unsupported);
+ * `write: true` additionally requires `access: write`. Never includes the brain's absolute path
+ * in a thrown message: callers (including MCP, which echoes errors to the model) must not leak it.
+ */
+export function resolveRegisteredBrain(vault, id, { write = false } = {}) {
+  const brain = findBrain(id, vault);
+  if (brain.url) throw new Error(`Brain ${brain.id} is URL-backed and is not supported (file-only, local brains only).`);
+  if (!existsSync(brain.path)) throw new Error(`Brain ${brain.id} is not reachable.`);
+  if (write && brain.access !== 'write') throw new Error(`Brain ${brain.id} does not grant write access.`);
+  if (brain.access !== 'read' && brain.access !== 'write') throw new Error(`Brain ${brain.id} does not grant read access.`);
+  return { ...brain, path: resolve(brain.path) };
+}
+
+/**
+ * Resolves a stored default (the active brain set by `cairn brain use`, in the CLI or the hub):
+ * strict registry-or-fail, with a message naming the recovery step, never a silent fallback to the
+ * own vault and never a silent empty result. Only an explicit, user-typed `--brain <path>` gets the
+ * ad hoc filesystem fallback (see `reachableBrain` in cli/commands/brain-bridge.mjs); a stored id never does.
+ */
+export function resolveActiveBrain(vault, id) {
+  try {
+    return resolveRegisteredBrain(vault, id);
+  } catch (error) {
+    if (/not registered/i.test(error.message)) {
+      throw new Error(`Active brain '${id}' is no longer registered; run \`cairn brain use own\`.`);
+    }
+    throw new Error(`Active brain '${id}' is not reachable; run \`cairn brain use own\` or reconnect it.`);
+  }
 }

@@ -22,7 +22,7 @@ function syntheticPacks() {
   const pack = join(root, 'bad');
   mkdirSync(join(pack, 'skills', 'folder-name'), { recursive: true });
   writeFileSync(join(pack, 'pack.json'), JSON.stringify({
-    name: 'bad', contributes: { agents: 'agents.json', skills: 'skills/' },
+    schema: 'cairn.pack/2', name: 'bad', version: '1.0.0', contributes: { agents: 'agents.json', skills: 'skills/' },
   }));
   const token = `ghp_${'a1B2c3D4e5'.repeat(4)}`;
   writeFileSync(join(pack, 'agents.json'), JSON.stringify({

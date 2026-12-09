@@ -707,8 +707,26 @@ function searchIndex(vault, query, options, backend) {
   throw new Error('no search index is available');
 }
 
-function searchRecords(records, query, { type, limit = 10, mcp = false } = {}) {
-  return records.filter((record) => (!type || record.type === type) && (!mcp || record.privacy !== 'red'))
+// Ranked low to high; a cross-brain `audience` ceiling only allows classifications at or below it,
+// and (unlike the owner's own vault) an unlabeled note is excluded rather than trusted by default.
+const CLASSIFICATION_RANK = ['public', 'internal', 'confidential', 'restricted'];
+
+// The classification ceiling applied to every cross-brain read (MCP, hub, and the CLI alike): a note
+// crosses into another brain only when it is labelled public or internal, same as a share proposal's gate.
+export const CROSS_BRAIN_AUDIENCE = 'internal';
+
+export function classificationAllowed(classification, audience) {
+  if (!audience) return true;
+  const rank = CLASSIFICATION_RANK.indexOf(classification);
+  const ceiling = CLASSIFICATION_RANK.indexOf(audience);
+  return rank >= 0 && ceiling >= 0 && rank <= ceiling;
+}
+
+function searchRecords(records, query, {
+  type, limit = 10, mcp = false, audience = null,
+} = {}) {
+  return records.filter((record) => (!type || record.type === type) && (!mcp || record.privacy !== 'red')
+      && classificationAllowed(record.classification, audience))
     .map((record) => ({ ...publicRecord(record), score: scoreRecord(record, query) }))
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
@@ -767,10 +785,13 @@ function headings(body) {
   }));
 }
 
-export function getBrainNote(vault, requested, mode = 'summary', section = '', { mcp = false } = {}) {
+export function getBrainNote(vault, requested, mode = 'summary', section = '', { mcp = false, audience = null } = {}) {
   const note = matchingNote(vault, requested);
   if (!note) throw new Error(`Note not found: ${requested}`);
   if (mcp && (note.parsed.props.privacy === 'red')) {
+    throw new Error(`Note not found: ${requested}`);
+  }
+  if (!classificationAllowed(note.parsed.props.classification ?? null, audience)) {
     throw new Error(`Note not found: ${requested}`);
   }
   const metadata = {
@@ -790,7 +811,7 @@ export function getBrainNote(vault, requested, mode = 'summary', section = '', {
   return { ...metadata, section: selected.title, text: note.parsed.body.slice(selected.index, next?.index) };
 }
 
-export function brainContext(vault, { mcp = false } = {}) {
+export function brainContext(vault, { mcp = false, audience = null } = {}) {
   const counts = Object.create(null);
   const topics = new Map();
   const recent = [];
@@ -799,6 +820,7 @@ export function brainContext(vault, { mcp = false } = {}) {
     const parsed = parseNote(readFileSync(file, 'utf8'));
     if (!isEligibleNote(path, parsed.props)) continue;
     if (mcp && (parsed.props.privacy === 'red')) continue;
+    if (!classificationAllowed(parsed.props.classification ?? null, audience)) continue;
     const type = String(parsed.props.type);
     counts[type] = (counts[type] ?? 0) + 1;
     for (const topic of listValue(parsed.props.topics)) {

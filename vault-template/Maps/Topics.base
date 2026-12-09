@@ -1,0 +1,23 @@
+filters:
+  and:
+    - file.inFolder("Maps")
+    - type == "topic"
+views:
+  - type: cards
+    name: Hubs
+    order:
+      - file.name
+      - summary
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Recently updated
+    order:
+      - file.name
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+    limit: 12

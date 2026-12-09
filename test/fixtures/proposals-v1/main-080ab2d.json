@@ -1,0 +1,67 @@
+{
+  "audit": {
+    "generated": "2026-12-01T10:00:00.000Z",
+    "days": 30,
+    "findings": [
+      {
+        "id": "unused-0123456789",
+        "check": "unused",
+        "rule": "unused-skill",
+        "severity": "info",
+        "subject": "skill review",
+        "message": "never used in 30 days",
+        "evidence": {
+          "sessions": 0
+        }
+      }
+    ]
+  },
+  "inputs": {
+    "RULE": "- Before editing a shared config file, list every consumer of it.  \r\n- Say which ones you checked.\r\n",
+    "SKILL": "---\nname: flaky-triage\ndescription: \"Use when a test fails intermittently.\"\n---\n\n# Flaky triage\n\n1. Rerun five times.   \n2. Compare with the last green run.\n",
+    "NOTE": "Watch the coach usage next month.",
+    "OWN": "- my own rule without newline"
+  },
+  "ids": [
+    "20261201110000-c3562863",
+    "20261201110500-3fda6c1a",
+    "20261201111000-e2fd7384"
+  ],
+  "kinds": [
+    "instruction-add",
+    "skill-add",
+    "note"
+  ],
+  "initialPack": {
+    "personal/": null,
+    "personal/instructions.md": "- my own rule without newline"
+  },
+  "proposed": {
+    "20261201110000-c3562863": "{\n  \"schema\": \"cairn.proposal/1\",\n  \"id\": \"20261201110000-c3562863\",\n  \"kind\": \"instruction-add\",\n  \"status\": \"proposed\",\n  \"created\": \"2026-12-01T11:00:00.000Z\",\n  \"decided\": null,\n  \"reverted\": null,\n  \"reason\": null,\n  \"contentHash\": \"c356286307c6ce606fa172c235f0185ee0fa5de04db4686cc760e9e84f7acd8d\",\n  \"target\": {},\n  \"evidence\": {\n    \"findingId\": \"unused-0123456789\",\n    \"check\": \"unused\",\n    \"rule\": \"unused-skill\",\n    \"severity\": \"info\",\n    \"subject\": \"skill review\",\n    \"message\": \"never used in 30 days\",\n    \"evidence\": {\n      \"sessions\": 0\n    },\n    \"audit\": {\n      \"generated\": \"2026-12-01T10:00:00.000Z\",\n      \"days\": 30\n    }\n  },\n  \"content\": \"- Before editing a shared config file, list every consumer of it.  \\n- Say which ones you checked.\\n\",\n  \"written\": []\n}\n",
+    "20261201110500-3fda6c1a": "{\n  \"schema\": \"cairn.proposal/1\",\n  \"id\": \"20261201110500-3fda6c1a\",\n  \"kind\": \"skill-add\",\n  \"status\": \"proposed\",\n  \"created\": \"2026-12-01T11:05:00.000Z\",\n  \"decided\": null,\n  \"reverted\": null,\n  \"reason\": null,\n  \"contentHash\": \"3fda6c1aa910efbf5f6bb32f0045a4831e83443529907f9ae65e1973a2f8148f\",\n  \"target\": {\n    \"skill\": \"flaky-triage\"\n  },\n  \"evidence\": {\n    \"findingId\": \"unused-0123456789\",\n    \"check\": \"unused\",\n    \"rule\": \"unused-skill\",\n    \"severity\": \"info\",\n    \"subject\": \"skill review\",\n    \"message\": \"never used in 30 days\",\n    \"evidence\": {\n      \"sessions\": 0\n    },\n    \"audit\": {\n      \"generated\": \"2026-12-01T10:00:00.000Z\",\n      \"days\": 30\n    }\n  },\n  \"content\": \"---\\nname: flaky-triage\\ndescription: \\\"Use when a test fails intermittently.\\\"\\n---\\n\\n# Flaky triage\\n\\n1. Rerun five times.   \\n2. Compare with the last green run.\\n\",\n  \"written\": []\n}\n",
+    "20261201111000-e2fd7384": "{\n  \"schema\": \"cairn.proposal/1\",\n  \"id\": \"20261201111000-e2fd7384\",\n  \"kind\": \"note\",\n  \"status\": \"proposed\",\n  \"created\": \"2026-12-01T11:10:00.000Z\",\n  \"decided\": null,\n  \"reverted\": null,\n  \"reason\": null,\n  \"contentHash\": \"e2fd7384e183c50a43a54c14e15cc7f007306073c2bd797efc8f6f6a7a337e79\",\n  \"target\": {},\n  \"evidence\": {\n    \"findingId\": \"unused-0123456789\",\n    \"check\": \"unused\",\n    \"rule\": \"unused-skill\",\n    \"severity\": \"info\",\n    \"subject\": \"skill review\",\n    \"message\": \"never used in 30 days\",\n    \"evidence\": {\n      \"sessions\": 0\n    },\n    \"audit\": {\n      \"generated\": \"2026-12-01T10:00:00.000Z\",\n      \"days\": 30\n    }\n  },\n  \"content\": \"Watch the coach usage next month.\\n\",\n  \"written\": []\n}\n"
+  },
+  "afterAccept": {
+    "personal/": null,
+    "personal/instructions.md": "- my own rule without newline\n<!-- proposal:20261201110000-c3562863 -->\n- Before editing a shared config file, list every consumer of it.  \n- Say which ones you checked.\n<!-- /proposal:20261201110000-c3562863 -->\n",
+    "personal/notes/": null,
+    "personal/notes/20261201111000-e2fd7384.md": "Watch the coach usage next month.\n",
+    "personal/skills/": null,
+    "personal/skills/flaky-triage/": null,
+    "personal/skills/flaky-triage/SKILL.md": "---\nname: flaky-triage\ndescription: \"Use when a test fails intermittently.\"\n---\n\n# Flaky triage\n\n1. Rerun five times.   \n2. Compare with the last green run.\n"
+  },
+  "accepted": {
+    "20261201110000-c3562863": "{\n  \"schema\": \"cairn.proposal/1\",\n  \"id\": \"20261201110000-c3562863\",\n  \"kind\": \"instruction-add\",\n  \"status\": \"accepted\",\n  \"created\": \"2026-12-01T11:00:00.000Z\",\n  \"decided\": \"2026-12-02T09:00:00.000Z\",\n  \"reverted\": null,\n  \"reason\": null,\n  \"contentHash\": \"c356286307c6ce606fa172c235f0185ee0fa5de04db4686cc760e9e84f7acd8d\",\n  \"target\": {},\n  \"evidence\": {\n    \"findingId\": \"unused-0123456789\",\n    \"check\": \"unused\",\n    \"rule\": \"unused-skill\",\n    \"severity\": \"info\",\n    \"subject\": \"skill review\",\n    \"message\": \"never used in 30 days\",\n    \"evidence\": {\n      \"sessions\": 0\n    },\n    \"audit\": {\n      \"generated\": \"2026-12-01T10:00:00.000Z\",\n      \"days\": 30\n    }\n  },\n  \"content\": \"- Before editing a shared config file, list every consumer of it.  \\n- Say which ones you checked.\\n\",\n  \"written\": [\n    {\n      \"file\": \"instructions.md\",\n      \"operation\": \"append-block\",\n      \"created\": false,\n      \"directories\": [],\n      \"hash\": \"22a8444edf23e67dbc5fc5d0f34c53efeada3ce1bd4bd3ca0d014cde6ee4e3a5\"\n    }\n  ]\n}\n",
+    "20261201110500-3fda6c1a": "{\n  \"schema\": \"cairn.proposal/1\",\n  \"id\": \"20261201110500-3fda6c1a\",\n  \"kind\": \"skill-add\",\n  \"status\": \"accepted\",\n  \"created\": \"2026-12-01T11:05:00.000Z\",\n  \"decided\": \"2026-12-02T09:01:00.000Z\",\n  \"reverted\": null,\n  \"reason\": null,\n  \"contentHash\": \"3fda6c1aa910efbf5f6bb32f0045a4831e83443529907f9ae65e1973a2f8148f\",\n  \"target\": {\n    \"skill\": \"flaky-triage\"\n  },\n  \"evidence\": {\n    \"findingId\": \"unused-0123456789\",\n    \"check\": \"unused\",\n    \"rule\": \"unused-skill\",\n    \"severity\": \"info\",\n    \"subject\": \"skill review\",\n    \"message\": \"never used in 30 days\",\n    \"evidence\": {\n      \"sessions\": 0\n    },\n    \"audit\": {\n      \"generated\": \"2026-12-01T10:00:00.000Z\",\n      \"days\": 30\n    }\n  },\n  \"content\": \"---\\nname: flaky-triage\\ndescription: \\\"Use when a test fails intermittently.\\\"\\n---\\n\\n# Flaky triage\\n\\n1. Rerun five times.   \\n2. Compare with the last green run.\\n\",\n  \"written\": [\n    {\n      \"file\": \"skills/flaky-triage/SKILL.md\",\n      \"operation\": \"create-file\",\n      \"directories\": [\n        \"packs/personal/skills\",\n        \"packs/personal/skills/flaky-triage\"\n      ],\n      \"hash\": \"3fda6c1aa910efbf5f6bb32f0045a4831e83443529907f9ae65e1973a2f8148f\"\n    }\n  ]\n}\n",
+    "20261201111000-e2fd7384": "{\n  \"schema\": \"cairn.proposal/1\",\n  \"id\": \"20261201111000-e2fd7384\",\n  \"kind\": \"note\",\n  \"status\": \"accepted\",\n  \"created\": \"2026-12-01T11:10:00.000Z\",\n  \"decided\": \"2026-12-02T09:02:00.000Z\",\n  \"reverted\": null,\n  \"reason\": null,\n  \"contentHash\": \"e2fd7384e183c50a43a54c14e15cc7f007306073c2bd797efc8f6f6a7a337e79\",\n  \"target\": {},\n  \"evidence\": {\n    \"findingId\": \"unused-0123456789\",\n    \"check\": \"unused\",\n    \"rule\": \"unused-skill\",\n    \"severity\": \"info\",\n    \"subject\": \"skill review\",\n    \"message\": \"never used in 30 days\",\n    \"evidence\": {\n      \"sessions\": 0\n    },\n    \"audit\": {\n      \"generated\": \"2026-12-01T10:00:00.000Z\",\n      \"days\": 30\n    }\n  },\n  \"content\": \"Watch the coach usage next month.\\n\",\n  \"written\": [\n    {\n      \"file\": \"notes/20261201111000-e2fd7384.md\",\n      \"operation\": \"create-file\",\n      \"directories\": [\n        \"packs/personal/notes\"\n      ],\n      \"hash\": \"e2fd7384e183c50a43a54c14e15cc7f007306073c2bd797efc8f6f6a7a337e79\"\n    }\n  ]\n}\n"
+  },
+  "afterRevert": {
+    "personal/": null,
+    "personal/instructions.md": "- my own rule without newline"
+  },
+  "reverted": {
+    "20261201110000-c3562863": "{\n  \"schema\": \"cairn.proposal/1\",\n  \"id\": \"20261201110000-c3562863\",\n  \"kind\": \"instruction-add\",\n  \"status\": \"reverted\",\n  \"created\": \"2026-12-01T11:00:00.000Z\",\n  \"decided\": \"2026-12-02T09:00:00.000Z\",\n  \"reverted\": \"2026-12-03T09:02:00.000Z\",\n  \"reason\": null,\n  \"contentHash\": \"c356286307c6ce606fa172c235f0185ee0fa5de04db4686cc760e9e84f7acd8d\",\n  \"target\": {},\n  \"evidence\": {\n    \"findingId\": \"unused-0123456789\",\n    \"check\": \"unused\",\n    \"rule\": \"unused-skill\",\n    \"severity\": \"info\",\n    \"subject\": \"skill review\",\n    \"message\": \"never used in 30 days\",\n    \"evidence\": {\n      \"sessions\": 0\n    },\n    \"audit\": {\n      \"generated\": \"2026-12-01T10:00:00.000Z\",\n      \"days\": 30\n    }\n  },\n  \"content\": \"- Before editing a shared config file, list every consumer of it.  \\n- Say which ones you checked.\\n\",\n  \"written\": [\n    {\n      \"file\": \"instructions.md\",\n      \"operation\": \"append-block\",\n      \"created\": false,\n      \"directories\": [],\n      \"hash\": \"22a8444edf23e67dbc5fc5d0f34c53efeada3ce1bd4bd3ca0d014cde6ee4e3a5\"\n    }\n  ],\n  \"restored\": [\n    {\n      \"file\": \"instructions.md\",\n      \"result\": \"block-removed\"\n    }\n  ]\n}\n",
+    "20261201110500-3fda6c1a": "{\n  \"schema\": \"cairn.proposal/1\",\n  \"id\": \"20261201110500-3fda6c1a\",\n  \"kind\": \"skill-add\",\n  \"status\": \"reverted\",\n  \"created\": \"2026-12-01T11:05:00.000Z\",\n  \"decided\": \"2026-12-02T09:01:00.000Z\",\n  \"reverted\": \"2026-12-03T09:01:00.000Z\",\n  \"reason\": null,\n  \"contentHash\": \"3fda6c1aa910efbf5f6bb32f0045a4831e83443529907f9ae65e1973a2f8148f\",\n  \"target\": {\n    \"skill\": \"flaky-triage\"\n  },\n  \"evidence\": {\n    \"findingId\": \"unused-0123456789\",\n    \"check\": \"unused\",\n    \"rule\": \"unused-skill\",\n    \"severity\": \"info\",\n    \"subject\": \"skill review\",\n    \"message\": \"never used in 30 days\",\n    \"evidence\": {\n      \"sessions\": 0\n    },\n    \"audit\": {\n      \"generated\": \"2026-12-01T10:00:00.000Z\",\n      \"days\": 30\n    }\n  },\n  \"content\": \"---\\nname: flaky-triage\\ndescription: \\\"Use when a test fails intermittently.\\\"\\n---\\n\\n# Flaky triage\\n\\n1. Rerun five times.   \\n2. Compare with the last green run.\\n\",\n  \"written\": [\n    {\n      \"file\": \"skills/flaky-triage/SKILL.md\",\n      \"operation\": \"create-file\",\n      \"directories\": [\n        \"packs/personal/skills\",\n        \"packs/personal/skills/flaky-triage\"\n      ],\n      \"hash\": \"3fda6c1aa910efbf5f6bb32f0045a4831e83443529907f9ae65e1973a2f8148f\"\n    }\n  ],\n  \"restored\": [\n    {\n      \"file\": \"skills/flaky-triage/SKILL.md\",\n      \"result\": \"removed\"\n    }\n  ]\n}\n",
+    "20261201111000-e2fd7384": "{\n  \"schema\": \"cairn.proposal/1\",\n  \"id\": \"20261201111000-e2fd7384\",\n  \"kind\": \"note\",\n  \"status\": \"reverted\",\n  \"created\": \"2026-12-01T11:10:00.000Z\",\n  \"decided\": \"2026-12-02T09:02:00.000Z\",\n  \"reverted\": \"2026-12-03T09:00:00.000Z\",\n  \"reason\": null,\n  \"contentHash\": \"e2fd7384e183c50a43a54c14e15cc7f007306073c2bd797efc8f6f6a7a337e79\",\n  \"target\": {},\n  \"evidence\": {\n    \"findingId\": \"unused-0123456789\",\n    \"check\": \"unused\",\n    \"rule\": \"unused-skill\",\n    \"severity\": \"info\",\n    \"subject\": \"skill review\",\n    \"message\": \"never used in 30 days\",\n    \"evidence\": {\n      \"sessions\": 0\n    },\n    \"audit\": {\n      \"generated\": \"2026-12-01T10:00:00.000Z\",\n      \"days\": 30\n    }\n  },\n  \"content\": \"Watch the coach usage next month.\\n\",\n  \"written\": [\n    {\n      \"file\": \"notes/20261201111000-e2fd7384.md\",\n      \"operation\": \"create-file\",\n      \"directories\": [\n        \"packs/personal/notes\"\n      ],\n      \"hash\": \"e2fd7384e183c50a43a54c14e15cc7f007306073c2bd797efc8f6f6a7a337e79\"\n    }\n  ],\n  \"restored\": [\n    {\n      \"file\": \"notes/20261201111000-e2fd7384.md\",\n      \"result\": \"removed\"\n    }\n  ]\n}\n"
+  }
+}

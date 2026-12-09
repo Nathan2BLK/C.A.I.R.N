@@ -2,11 +2,16 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join, resolve } from 'node:path';
 import { cairnHome } from './install/state.mjs';
 
-const TOP_LEVEL_KEYS = new Set(['vault', 'enabledPacks', 'preferences']);
-const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup']);
+const TOP_LEVEL_KEYS = new Set(['vault', 'enabledPacks', 'preferences', 'activeBrain']);
+// `packs` (the enabled pack names, written by `cairn pack enable|disable`) and `personal` (the user layer switch)
+// are stored but not set through `cairn config set`, except `personal.enabled`.
+const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup', 'packs', 'personal']);
+const PERSONAL_KEY = 'personal.enabled';
 
 function emptyConfig() {
-  return { vault: null, enabledPacks: [], preferences: {} };
+  return {
+    vault: null, enabledPacks: [], preferences: {}, activeBrain: null,
+  };
 }
 
 export function configPath({ home, env = process.env } = {}) {
@@ -54,6 +59,10 @@ export function validateConfig(value) {
       (typeof value.vault !== 'string' || value.vault.trim() === '')) {
     throw new Error('Config key vault must be a path or null');
   }
+  if (value.activeBrain !== undefined && value.activeBrain !== null &&
+      (typeof value.activeBrain !== 'string' || value.activeBrain.trim() === '')) {
+    throw new Error('Config key activeBrain must be a brain id or null');
+  }
   if (value.enabledPacks !== undefined &&
       (!Array.isArray(value.enabledPacks) || value.enabledPacks.some((pack) =>
         typeof pack !== 'string' || pack.trim() === ''))) {
@@ -67,11 +76,19 @@ export function validateConfig(value) {
       Array.isArray(value.backup) || typeof value.backup.remote !== 'string')) {
     throw new Error('Config key backup must contain a remote string');
   }
+  if (value.packs !== undefined && (!Array.isArray(value.packs) || value.packs.some((pack) => typeof pack !== 'string'))) {
+    throw new Error('Config key packs must be an array of pack names');
+  }
+  if (value.personal !== undefined && (!value.personal || typeof value.personal !== 'object' || Array.isArray(value.personal) ||
+      (value.personal.enabled !== undefined && typeof value.personal.enabled !== 'boolean'))) {
+    throw new Error('Config key personal must be an object with enabled true or false');
+  }
   return true;
 }
 
 export function getConfigValue(config, key) {
   validateKey(key);
+  if (key === PERSONAL_KEY) return config.personal?.enabled ?? true;
   if (!key.includes('.')) return config[key];
   const [, preference] = key.split('.', 2);
   if (!preference) throw new Error('Config key is required');
@@ -82,7 +99,14 @@ export function setConfigValue(config, key, rawValue) {
   validateKey(key);
   const next = normalizeConfig(config);
   let value = parseValue(rawValue);
+  if (key === PERSONAL_KEY) {
+    if (typeof value !== 'boolean') throw new Error('Config key personal.enabled must be true or false');
+    next.personal = { ...next.personal, enabled: value };
+    validateConfig(next);
+    return next;
+  }
   if (key === 'vault') value = value === null ? null : String(value);
+  if (key === 'activeBrain') value = value === null ? null : String(value);
   if (key === 'enabledPacks' && !Array.isArray(value)) {
     value = String(value).split(',').map((item) => item.trim()).filter(Boolean);
   }
@@ -100,13 +124,16 @@ function normalizeConfig(value) {
     vault: value.vault ?? null,
     enabledPacks: value.enabledPacks ?? [],
     preferences: value.preferences ?? {},
+    activeBrain: value.activeBrain ?? null,
   };
   if (value.backup !== undefined) normalized.backup = value.backup;
+  if (value.packs !== undefined) normalized.packs = value.packs;
+  if (value.personal !== undefined) normalized.personal = value.personal;
   return normalized;
 }
 
 function validateKey(key) {
-  if (TOP_LEVEL_KEYS.has(key)) return;
+  if (TOP_LEVEL_KEYS.has(key) || key === PERSONAL_KEY) return;
   if (key.startsWith('preferences.') && key.length > 'preferences.'.length
     && !['__proto__', 'constructor', 'prototype'].includes(key.slice('preferences.'.length))) return;
   throw new Error(`Unknown config key: ${key}`);

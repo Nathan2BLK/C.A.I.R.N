@@ -69,6 +69,7 @@ const FALLBACK_PAGE = `<!doctype html>
 <p>Endpoints: <a href="/api/overview">/api/overview</a>, <a href="/api/usage">/api/usage</a>, <a href="/api/quality">/api/quality</a>,
 <a href="/api/audit">/api/audit</a>, <a href="/api/proposals">/api/proposals</a>, <a href="/api/install">/api/install</a>,
 <a href="/api/agents">/api/agents</a>, <a href="/api/brain/context">/api/brain/context</a>, <a href="/api/brain/health">/api/brain/health</a>,
+<a href="/api/brain/brains">/api/brain/brains</a>,
 <a href="/api/settings">/api/settings</a>. See docs/hub/API.md.</p>
 </body>
 </html>
@@ -213,6 +214,7 @@ export function createHub({
     }
     if (path === '/api/brain/note') return get('brain/note', () => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '' }));
     if (path === '/api/brain/health') return get('brain/health', () => data.brainHealth());
+    if (path === '/api/brain/brains') return get('brain/brains', () => data.brains());
     if (path === '/api/jobs') return get('jobs', () => ({ notes: [], data: { jobs: jobs.list() } }));
     if (path.startsWith('/api/jobs/')) return get('job', () => ({ notes: [], data: jobs.get(path.slice('/api/jobs/'.length)) }));
     if (path === '/api/settings') {

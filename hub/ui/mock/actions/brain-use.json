@@ -1,0 +1,14 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/brain-use",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "preview": {
+      "plan": { "activeBrain": "team-docs" }
+    },
+    "result": {
+      "activeBrain": { "id": "team-docs", "kind": "team", "access": "read", "reachable": true }
+    }
+  }
+}

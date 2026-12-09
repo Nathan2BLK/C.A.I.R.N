@@ -1,0 +1,43 @@
+filters:
+  and:
+    - file.inFolder("Sources")
+    - type == "source"
+properties:
+  source_status:
+    displayName: Status
+views:
+  - type: table
+    name: Changed
+    filters:
+      and:
+        - source_status == "changed"
+    order:
+      - file.name
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+  - type: table
+    name: Distilled
+    filters:
+      and:
+        - source_status == "distilled"
+    order:
+      - file.name
+      - summary
+      - topics
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+  - type: table
+    name: All sources
+    order:
+      - file.name
+      - summary
+      - source_status
+      - updated
+    sort:
+      - property: updated
+        direction: DESC

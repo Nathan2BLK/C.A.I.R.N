@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import {
-  cpSync, existsSync, mkdtempSync, rmSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { upsertBrain } from '../core/brain/brains.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'cli', 'bin', 'cairn.mjs');
@@ -210,6 +211,50 @@ Personal body.
   } finally {
     await server.close();
     assert.equal(server.stderr(), '');
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
+test('an unreachable or misconfigured brain is refused in words, and MCP never echoes an absolute path', async () => {
+  const vault = mkdtempSync(join(tmpdir(), 'cairn-mcp-unreachable-'));
+  cpSync(fixture, vault, { recursive: true });
+  const goneTarget = join(vault, 'this-folder-does-not-exist-on-purpose');
+  upsertBrain({ id: 'gone', kind: 'pod', access: 'read', path: goneTarget }, vault);
+  const server = startServer(vault);
+  try {
+    server.send({
+      jsonrpc: '2.0', id: 1, method: 'initialize',
+      params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } },
+    });
+    await server.response(1);
+    server.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+
+    // A registered brain whose folder no longer exists: a clear refusal, the brain id named, the
+    // (absolute, machine-specific) path never echoed back to the model.
+    server.send({
+      jsonrpc: '2.0', id: 2, method: 'tools/call',
+      params: { name: 'brain_search', arguments: { query: 'kubernetes', brain: 'gone' } },
+    });
+    const unreachable = await server.response(2);
+    assert.equal(unreachable.result.isError, true);
+    assert.match(unreachable.result.content[0].text, /not reachable/);
+    assert.doesNotMatch(unreachable.result.content[0].text, new RegExp(goneTarget.replace(/[\\/]/g, '[\\\\/]')));
+    assert.doesNotMatch(unreachable.result.content[0].text, /[A-Za-z]:\\|\/(home|Users)\//);
+
+    // A corrupted brains registry: the underlying error names the registry file by its absolute path;
+    // the tool response must redact it, not repeat it.
+    mkdirSync(join(vault, '_brain'), { recursive: true });
+    writeFileSync(join(vault, '_brain', 'brains.json'), '{ not json');
+    server.send({
+      jsonrpc: '2.0', id: 3, method: 'tools/call',
+      params: { name: 'brain_search', arguments: { query: 'kubernetes', brain: 'gone' } },
+    });
+    const corrupted = await server.response(3);
+    assert.equal(corrupted.result.isError, true);
+    assert.match(corrupted.result.content[0].text, /Tool failed/);
+    assert.doesNotMatch(corrupted.result.content[0].text, /[A-Za-z]:\\|\/(home|Users)\//);
+  } finally {
+    await server.close();
     rmSync(vault, { recursive: true, force: true });
   }
 });

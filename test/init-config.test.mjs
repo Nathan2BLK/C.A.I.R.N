@@ -60,7 +60,7 @@ test('config path get set list validate keys and use --home', () => {
     assert.equal(run(['config', 'get', 'vault', '--home', home]).stdout.trim(), 'C:\\vault');
     assert.deepEqual(JSON.parse(run(['config', 'list', '--home', home]).stdout), {
       vault: 'C:\\vault', enabledPacks: ['team', 'private'], preferences: { editor: 'obsidian' },
-      backup: { remote: 'https://example.invalid/brain.git' },
+      activeBrain: null, backup: { remote: 'https://example.invalid/brain.git' },
     });
     const invalid = run(['config', 'set', 'unknown', 'value', '--home', home]);
     assert.equal(invalid.status, 1);

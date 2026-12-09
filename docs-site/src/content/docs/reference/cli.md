@@ -30,6 +30,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`usage`](#cairn-usage) | Collect and report local tool usage |
 | [`mcp`](#cairn-mcp) | Serve the brain over MCP (cairn mcp serve) |
 | [`pack`](#cairn-pack) | List and enable or disable install packs |
+| [`team`](#cairn-team) | Show or set each agent's model tier and each tool's tier model, and apply (render) |
 | [`hook`](#cairn-hook) | Process agent session lifecycle hooks |
 | [`help`](#cairn-help) | Show this help |
 
@@ -38,7 +39,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 Check Node and detected agent tools.
 
 ```text
-cairn doctor [--json] [--home <dir>] [--vault <dir>]
+cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer]
 ```
 
 Read more: [troubleshooting](/docs/reference/troubleshooting/) · [quick start](/docs/use/quick-start/)
@@ -58,7 +59,7 @@ Read more: [threat model](/docs/reference/threat-model/)
 Check shipped agent, skill and pack definitions (warnings; --strict fails).
 
 ```text
-cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>]
+cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
 ```
 
 Read more: [definition lint](/docs/reference/definition-lint/)
@@ -191,7 +192,7 @@ Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
 Inspect, migrate, lint, retrieve from and exchange a brain vault.
 
 ```text
-cairn brain <info|lint|migrate|index|search|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains> [options]
+cairn brain <info|lint|migrate|index|search|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
 ```
 
 Read more: [user guide](/docs/reference/user-guide/#daily-brain-use) · [brain](/docs/build/brain/)
@@ -218,10 +219,18 @@ Read more: [user guide](/docs/reference/user-guide/#agent-and-mcp-tools)
 List and enable or disable install packs.
 
 ```text
-cairn pack <list|enable|disable|info> [name] [--home <dir>]
+cairn pack <list|enable|disable|info> [name] [--dry-run] [--home <dir>]
 ```
 
 Read more: [packs](/docs/reference/packs/) · [packs and adapters](/docs/build/packs-and-adapters/)
+
+## cairn team
+
+Show or set each agent's model tier and each tool's tier model, and apply (render).
+
+```text
+cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
+```
 
 ## cairn hook
 

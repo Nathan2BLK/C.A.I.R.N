@@ -1,5 +1,5 @@
 // Shared hooks and a tiny store. No framework beyond Preact hooks.
-import { useState, useEffect, useCallback, useRef } from '../vendor/preact-htm.mjs';
+import { useState, useEffect, useCallback, useRef, useMemo } from '../vendor/preact-htm.mjs';
 import { get } from './api.mjs';
 
 // A minimal observable store: store.get(), store.set(patch|fn), store.subscribe(fn).
@@ -26,15 +26,98 @@ export function useStore(store, select = (v) => v) {
 
 // Cache across screens so navigating back is instant; a reload revalidates.
 const cache = new Map();
+const cacheTimestamps = new Map(); // Track when each resource was fetched
 const resourceSubs = new Map();
+
+// Resource path prefixes that refresh on their own while a screen reads them. Matched against the
+// request path with its query string stripped, so `/api/usage?days=30` matches `/api/usage`.
+// Short but cheap: a plain GET, soft (no loading flash, see useResource's `soft` reload), paused while
+// the tab is hidden, and always a true refetch (bypasses the cache, never serves a stale copy).
+export const AUTO_REFRESH_INTERVALS = [
+  ['/api/overview', 60 * 1000],
+  ['/api/usage', 60 * 1000],
+  ['/api/quality', 60 * 1000],
+  ['/api/proposals', 60 * 1000],
+];
+
+export const basePath = (path) => String(path || '').split('?')[0];
+
+/** The auto-refresh interval (ms) for a request path, or null when it does not refresh on its own. */
+export function autoRefreshInterval(path) {
+  const base = basePath(path);
+  const hit = AUTO_REFRESH_INTERVALS.find(([prefix]) => base === prefix || base.startsWith(`${prefix}/`));
+  return hit ? hit[1] : null;
+}
+
+const isHidden = () => typeof document !== 'undefined' && document.hidden === true;
+
+// path -> interval id, or null when the path auto-refreshes but is currently paused (tab hidden).
+const autoRefreshTimers = new Map();
+
+function tick(path) {
+  const fns = resourceSubs.get(path);
+  if (fns) fns.forEach((fn) => fn()); // soft reload: a real refetch, see useResource's load(true)
+}
+
+function startAutoRefresh(path) {
+  if (!path || autoRefreshTimers.has(path)) return;
+  const interval = autoRefreshInterval(path);
+  if (!interval) return;
+  autoRefreshTimers.set(path, isHidden() ? null : setInterval(() => tick(path), interval));
+}
+
+function stopAutoRefresh(path) {
+  const timer = autoRefreshTimers.get(path);
+  if (timer) clearInterval(timer);
+  autoRefreshTimers.delete(path);
+}
+
+// Hidden tab: stop every timer (no point polling what nobody can see). Visible again: restart them
+// and refetch at once, so the data is not stale from the time spent paused.
+function pauseAutoRefresh() {
+  for (const [path, timer] of autoRefreshTimers) {
+    if (timer) clearInterval(timer);
+    autoRefreshTimers.set(path, null);
+  }
+}
+function resumeAutoRefresh() {
+  for (const [path, timer] of autoRefreshTimers) {
+    if (timer) continue;
+    const interval = autoRefreshInterval(path);
+    if (!interval) continue;
+    autoRefreshTimers.set(path, setInterval(() => tick(path), interval));
+    tick(path);
+  }
+}
+
+/**
+ * Wires one subscriber into the shared auto-refresh for `path`: starts the timer the first time
+ * anyone subscribes (a no-op when `path` does not auto-refresh), stops it once the last subscriber
+ * leaves. Returns an unsubscribe function. Factored out of useResource's effect so the pause-on-hidden
+ * and resume-on-focus behaviour (see setupVisibilityHandlers below) can be exercised directly in a
+ * test, without a Preact render or a DOM: test/hub-lot-fixes.test.mjs calls this and then fakes
+ * document.hidden and a visibilitychange event.
+ */
+export function registerAutoRefresh(path, onTick) {
+  const fns = resourceSubs.get(path) || new Set();
+  fns.add(onTick);
+  resourceSubs.set(path, fns);
+  startAutoRefresh(path);
+  return () => { fns.delete(onTick); if (!fns.size) stopAutoRefresh(path); };
+}
+
 export function invalidate(prefix) {
   for (const key of [...cache.keys()]) if (key.startsWith(prefix)) cache.delete(key);
   for (const [key, fns] of resourceSubs) if (key.startsWith(prefix)) fns.forEach((fn) => fn());
 }
 
+export function getResourceTimestamp(path) {
+  return cacheTimestamps.get(path) || null;
+}
+
 /**
- * useResource('/api/overview') -> { status: 'loading'|'ready'|'error', env, data, error, reload, refreshing }
- * env is the full cairn.hub/1 envelope; data is env.data.
+ * useResource('/api/overview') -> { status: 'loading'|'ready'|'error', env, data, error, reload, refreshing, lastUpdated }
+ * env is the full cairn.hub/1 envelope; data is env.data. lastUpdated is the ISO timestamp when data was fetched.
  */
 export function useResource(path, { skip = false } = {}) {
   const cached = path ? cache.get(path) : null;
@@ -48,6 +131,7 @@ export function useResource(path, { skip = false } = {}) {
     try {
       const env = await get(path);
       cache.set(path, env);
+      cacheTimestamps.set(path, new Date().toISOString());
       if (id === seq.current) setSt({ status: 'ready', env, error: null, refreshing: false });
     } catch (error) {
       if (id === seq.current) setSt((s) => ({ status: s.env ? 'ready' : 'error', env: s.env, error, refreshing: false }));
@@ -58,13 +142,24 @@ export function useResource(path, { skip = false } = {}) {
     if (!path || skip) return undefined;
     if (cache.has(path)) setSt({ status: 'ready', env: cache.get(path), error: null, refreshing: false });
     load(cache.has(path));
-    const fns = resourceSubs.get(path) || new Set();
-    const fn = () => load(true);
-    fns.add(fn); resourceSubs.set(path, fns);
-    return () => fns.delete(fn);
+    return registerAutoRefresh(path, () => load(true));
   }, [path, skip, load]);
 
-  return { ...st, data: st.env ? st.env.data : null, reload: () => load(true) };
+  return { ...st, data: st.env ? st.env.data : null, reload: () => load(true), lastUpdated: cacheTimestamps.get(path) };
+}
+
+/**
+ * useConfiguredTools() -> Set of tool ids ('copilot', 'kiro', 'vscode') that doctor found both detected
+ * and configured on this laptop: the same facts the Setup screen's "Your AI tools" check reads
+ * (GET /api/install, doctor.tools[].configured; see lib/model-setup.mjs healthChecks). Used to decide
+ * whether a unit label may say "Copilot" or "Kiro" by name, instead of naming a tool nobody has set up.
+ */
+export function useConfiguredTools() {
+  const { data } = useResource('/api/install');
+  return useMemo(() => {
+    const tools = (data && data.doctor && data.doctor.tools) || [];
+    return new Set(tools.filter((t) => t && t.configured).map((t) => t.id));
+  }, [data]);
 }
 
 // Ticking clock; one interval shared by every subscriber.
@@ -90,4 +185,29 @@ export function useMediaQuery(query) {
     return () => mq.removeEventListener('change', fn);
   }, [query]);
   return match;
+}
+
+// Detect window focus/visibility: pause polling in a hidden tab (no point refreshing what nobody can
+// see) and resume it, with an immediate refetch, the moment the tab comes back or the window regains
+// focus. One set of listeners for the whole app.
+let visibilityWired = false;
+function setupVisibilityHandlers() {
+  if (visibilityWired) return; // only set up once
+  visibilityWired = true;
+
+  const refreshOnFocus = () => {
+    if (isHidden()) return;
+    resumeAutoRefresh();
+  };
+
+  window.addEventListener('focus', refreshOnFocus);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseAutoRefresh();
+    else refreshOnFocus();
+  });
+}
+
+// Call this once when the app initializes
+export function initVisibilityRefresh() {
+  setupVisibilityHandlers();
 }

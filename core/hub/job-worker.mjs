@@ -81,7 +81,7 @@ async function run({ kind, args, context }) {
     return { notes: result.notes, added: result.added, updated: result.updated, removed: result.removed, unchanged: result.unchanged, backend: result.backend, skipped: result.skipped.length };
   }
   if (kind === 'doctor') return doctorReport({ home, vault: args.vault ?? undefined });
-  if (kind === 'brain-scan') return scanBrain(args.vault);
+  if (kind === 'brain-scan') return scanBrain(args.vault, { audience: args.audience ?? null });
   if (kind === 'checks') {
     const result = await runChecks({ home, packs: installPackNames({ home }), adapters: [copilotAdapter, vscodeAdapter, kiroAdapter] });
     return { warnings: blocking(result.findings).length, findings: result.findings.length };

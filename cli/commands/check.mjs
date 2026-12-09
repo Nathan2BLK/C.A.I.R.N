@@ -2,7 +2,7 @@ import { copilotAdapter } from '../../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../../adapters/kiro/index.mjs';
 import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
 import { formatBudget, measureBudget } from '../../core/check/budget.mjs';
-import { blocking, runChecks } from '../../core/check/check.mjs';
+import { blocking, errors, runChecks } from '../../core/check/check.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
 import { installPackNames } from '../../core/packs.mjs';
 
@@ -25,8 +25,9 @@ function parse(command, args, flags) {
 function formatFindings(findings) {
   if (findings.length === 0) return 'No findings.';
   const lines = findings.map((item) => `${item.severity.padEnd(4)}  ${item.check.padEnd(11)}  ${item.rule}  ${item.file}  ${item.message}`);
-  const warnings = blocking(findings).length;
-  return `${lines.join('\n')}\n${warnings} warning(s), ${findings.length - warnings} info.`;
+  const problems = errors(findings).length;
+  const warnings = blocking(findings).length - problems;
+  return `${lines.join('\n')}\n${problems > 0 ? `${problems} error(s), ` : ''}${warnings} warning(s), ${findings.length - warnings - problems} info.`;
 }
 
 // `adapters` is a test seam; the CLI uses the install adapters.
@@ -56,7 +57,7 @@ export async function runCheck(args, { adapters = INSTALL_ADAPTERS } = {}) {
     return 1;
   }
   const strict = Boolean(options.strict);
-  const failed = strict && blocking(result.findings).length > 0;
+  const failed = (strict && blocking(result.findings).length > 0) || errors(result.findings).length > 0;
   if (options.json) {
     console.log(JSON.stringify({ strict, ok: !failed, count: result.findings.length, ...result }, null, 2));
   } else {

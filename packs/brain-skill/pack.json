@@ -1,8 +1,9 @@
 {
+  "schema": "cairn.pack/2",
   "name": "brain-skill",
   "version": "0.1.0",
   "cairn": ">=0.1 <1",
-  "layer": "skill",
+  "layer": "core",
   "contributes": {
     "skills": "SKILL.md",
     "mcp": "mcp/"

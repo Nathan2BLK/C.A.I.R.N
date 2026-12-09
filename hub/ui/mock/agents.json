@@ -3,8 +3,7 @@
   "resource": "agents",
   "generatedAt": "@now(-1m)",
   "notes": [
-    "Sample data: invented values in the shape of docs/hub/API.md.",
-    "1 skill(s) not rendered because an earlier pack or core has the same name: example-org/review"
+    "Sample data: invented values in the shape of docs/hub/API.md."
   ],
   "data": {
     "packs": [
@@ -287,7 +286,7 @@
     ],
     "skills": [
       {
-        "name": "brain",
+        "name": "cairn",
         "pack": "brain-skill",
         "installed": true,
         "description": "Read and update the brain: search, summaries, one section at a time, and writing durable notes.",
@@ -407,10 +406,10 @@
         }
       },
       {
-        "name": "presentation",
+        "name": "project-health",
         "pack": "example-org",
         "installed": true,
-        "description": "Create and export branded Slidev presentations.",
+        "description": "Periodic project health check across roadmap, risks, validation posture and docs freshness.",
         "usage": {
           "copilot": {
             "dispatches": 0,
@@ -425,27 +424,20 @@
             "sessions": 0
           }
         }
-      },
-      {
-        "name": "review",
-        "pack": "example-org",
-        "installed": false,
-        "description": "Review a pull request against the Example Org checklist.",
-        "usage": {
-          "copilot": {
-            "dispatches": 0,
-            "selected": 0,
-            "loads": 0,
-            "sessions": 0
-          },
-          "kiro": {
-            "dispatches": 0,
-            "selected": 0,
-            "loads": 0,
-            "sessions": 0
-          }
-        }
       }
-    ]
+    ],
+    "models": {
+      "tierOverrides": {},
+      "modelMappings": {},
+      "presets": {
+        "balanced": {},
+        "economy": { "coordinator": "standard", "planner": "standard", "developer": "light", "qa": "light", "committer": "light", "docs-keeper": "light", "brain-keeper": "light", "coach": "light" },
+        "max-quality": { "coordinator": "deep", "planner": "deep", "developer": "deep", "qa": "deep", "committer": "standard", "docs-keeper": "standard", "brain-keeper": "standard", "coach": "deep" }
+      },
+      "activePreset": null,
+      "tools": ["copilot", "kiro"],
+      "tiers": ["light", "standard", "deep"],
+      "quotaSuggestion": null
+    }
   }
 }

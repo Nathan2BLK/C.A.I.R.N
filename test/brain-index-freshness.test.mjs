@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import {
-  cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync,
+  cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -294,6 +294,10 @@ test('a search with nothing changed reads no note and stays fast (loose guard)',
   const vault = sandboxVault();
   try {
     const old = new Date(Date.now() - 3_600_000);
+    // Fixture notes were copied just now; age them too or the racy-mtime window rereads them on a fast machine.
+    for (const entry of readdirSync(vault, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) utimesSync(join(entry.parentPath ?? entry.path, entry.name), old, old);
+    }
     for (let index = 0; index < 400; index += 1) {
       const file = join(vault, 'Knowledge', `Generated ${index}.md`);
       writeFileSync(file, conceptNote(`Generated ${index}`, `token${index}`));

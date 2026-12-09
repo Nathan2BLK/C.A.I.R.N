@@ -18,6 +18,7 @@ editUrl: false
 - [GET /api/brain/search?q=&type=&limit=](#get-apibrainsearchqtypelimit)
 - [GET /api/brain/note?path=&mode=summary|outline|section&section=](#get-apibrainnotepathmodesummaryoutlinesectionsection)
 - [GET /api/brain/health](#get-apibrainhealth)
+- [GET /api/brain/brains](#get-apibrainbrains)
 - [GET /api/settings and PUT /api/settings](#get-apisettings-and-put-apisettings)
 - [GET /api/jobs and GET /api/jobs/:id](#get-apijobs-and-get-apijobsid)
 - [Actions: POST /api/actions/<name>](#actions-post-apiactionsname)
@@ -100,7 +101,7 @@ The aggregate for the first screen. It answers in less than a second from cached
 
 - `usage.week.units[unit].exact`: true for the exact Copilot unit (`nano_aiu`).
 - `trend`: the last 7 UTC days in `trendUnit`. Units are never converted.
-- `owner`: the vault owner (`owner` in `_brain/config.json`), or the login id of this laptop when there is no vault. `displayName`: `display_name` from the vault config when it has one, otherwise `null`. The Home greeting uses `displayName`, then `owner`.
+- `owner`: the vault owner (`owner` in `_brain/config.json`), or the login id of this laptop when there is no vault. `displayName`: the hub greeting's first name, resolved server-side: the hub-settings `displayName` override when set, else the vault's `display_name` when it reads like a real name, else `git config user.name`, else the OS login id cleaned up (a `DOMAIN\` prefix stripped, split on `. _ -`, title-cased) — never `null`-looking text. The Home greeting uses `displayName` as-is (already a first name).
 - `quality.gates.g1.pct`: the change of credits per session as a **ratio** (`-0.628` = 62.8% fewer), as `cairn eval baseline` writes it. The UI shows it as a percent.
 - `quality.gates.g2.regressions`: the behaviour checks that got worse, `{ id, title }` with the one display name of each check (the shared catalog `hub/ui/lib/scenarios.mjs`, else the replay result title, else `null`). The Home tile says "97.5% · 2 checks got worse".
 - `health.installed`: `true` when Cairn is installed in at least one tool (a configured tool or install-tracked files), `false` when not, `null` when doctor has not run. The top bar says "Not installed" instead of a doctor verdict.
@@ -264,8 +265,10 @@ Returns the saved `~/.cairn/audit/latest.json` as is (schema `cairn.audit/1`, se
 The list carries no content. The detail endpoint adds the content (preview of up to 8000 characters) with `contentLength` and `contentTruncated`.
 A proposal drafted from a behaviour check (`evidence.check: "replay"`) also carries `scenario: { id, title }`: the same display name the Quality screen shows (shared catalog, else the replay result title, else `null`; the hub never makes a title up from the id).
 
+New proposals are `cairn.proposal/2` (`history`, `author`, `protected`, `checks`, `config`, `bytesHash` are added; older `/1` files are served as before). In the list, `files` is still the list of files accept wrote. The detail endpoint adds `proposedFiles` (paths only) and `preview`, the frozen preview descriptor `cairn.proposal-preview/1` (summary, `changes`, `touches`, `checks`, `blocked`, `protected`, `undo`; see `docs/AUDIT.md`), or `null` with a note when the kind cannot be described. The `proposal-accept` preview carries the same descriptor as `plan.preview`; `plan.files` keeps its shape.
+
 ```json
-{ "data": { "pending": 1, "proposals": [{ "schema": "cairn.proposal/1", "id": "20261208091914-e545eb0e", "kind": "instruction-add", "status": "proposed",
+{ "data": { "pending": 1, "proposals": [{ "schema": "cairn.proposal/2", "id": "20261208091914-e545eb0e", "kind": "instruction-add", "status": "proposed",
     "created": "2026-12-08T09:19:14.000Z", "decided": null, "reverted": null, "reason": null, "contentHash": "ab12...", "target": {},
     "evidence": { "findingId": "unused-1a2b3c", "check": "unused", "rule": "agent-unused", "severity": "info", "subject": "agent:team/coach", "message": "..." }, "files": [] }] },
   "notes": [] }
@@ -281,7 +284,7 @@ Returns the enabled packs and the available packs, the artifacts rendered per ha
 {
   "data": {
     "packs": { "enabled": ["brain-skill", "team"], "personal": false,
-      "available": [{ "name": "team", "version": "0.1.0", "layer": "team", "enabled": true, "defaultEnabled": true, "contributes": ["agents", "instructions", "skills"],
+      "available": [{ "name": "team", "version": "0.1.0", "layer": "core", "enabled": true, "defaultEnabled": true, "contributes": ["agents", "instructions", "skills"],
         "description": "team layer: 8 agent(s), instructions, skills", "descriptionSource": "derived" }] },
     "harnesses": [{ "harness": "copilot", "artifacts": { "agents": [{ "path": "~/.copilot/agents/coordinator.agent.md", "operation": "file", "name": "file:agents/coordinator.agent.md" }],
       "skills": [], "instructions": [], "mcp": [{ "path": "~/.copilot/mcp-config.json", "operation": "mcp", "name": "cairn" }], "hooks": [] },
@@ -298,67 +301,87 @@ Returns the enabled packs and the available packs, the artifacts rendered per ha
 
 ### `GET /api/agents`
 
-Returns the team roster from the enabled packs: name, description, tier, tools, user-invocable and contract text, with usage counts per harness taken from the `unused` checks of the latest audit. It also lists skills with their load counts.
+Returns the team roster from the enabled packs: name, description, tier, tools, user-invocable and contract text, with usage counts per harness taken from the `unused` checks of the latest audit. It also lists skills with their load counts, and a `models` block for the Team screen's model tiers: `tierOverrides` (agent -> tier), `modelMappings` (tool -> tier -> model id), `presets` (built-in `balanced`/`economy`/`max-quality` plus any the user saved), `activePreset`, `tools` and `tiers`, and an honest `quotaSuggestion` (a plain note when a tool's quota is running high, never an automatic switch). A model id is free text the user enters (no control characters, no U+2028/U+2029 line/paragraph separators, at most 200 characters); Cairn ships no catalogue (see `core/config/models.mjs`). `POST /api/actions/team-model` previews or applies a patch: `tierOverrides`, `modelMappings`, `preset` (applies a preset's tiers, layered with any `tierOverrides`/`modelMappings` in the same request — nothing is dropped), `savePreset: { name, overrides? }` (saves the current, or given, tier overrides under a name) and `deletePreset: name` (a built-in preset can only be "deleted" to remove the user's own override of it; the built-in itself always remains). Applying writes `~/.cairn/config.json` and re-renders Copilot (`model:` frontmatter on every agent) and Kiro (`model` in the coordinator's agent JSON only — Kiro renders no separate agent file for the other roles). `cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply>` is the CLI equivalent.
 
 ```json
 { "data": { "packs": ["brain-skill", "team"], "auditGenerated": "2026-12-06T10:00:00.000Z",
     "agents": [{ "name": "coordinator", "pack": "team", "description": "Own the conversation...", "tier": "standard", "tools": ["read", "search", "dispatch"],
-      "userInvocable": true, "contract": "You are the team lead...", "usage": { "copilot": { "dispatches": 0, "selected": 14, "loads": 0, "sessions": 14 } } }],
-    "skills": [{ "name": "feature", "pack": "team", "installed": true, "description": "Use when...", "usage": { "copilot": { "dispatches": 0, "selected": 0, "loads": 3, "sessions": 3 } } }] },
+      "userInvocable": true, "contract": "You are the team lead...", "usage": { "copilot": { "dispatches": 0, "selected": 14, "loads": 0, "sessions": 14 } },
+      "effectiveTier": "standard", "models": { "copilot": null, "kiro": null } }],
+    "skills": [{ "name": "feature", "pack": "team", "installed": true, "description": "Use when...", "usage": { "copilot": { "dispatches": 0, "selected": 0, "loads": 3, "sessions": 3 } } }],
+    "models": { "tierOverrides": {}, "modelMappings": {}, "presets": { "balanced": {}, "economy": { "developer": "light" }, "max-quality": { "developer": "deep" } },
+      "activePreset": null, "tools": ["copilot", "kiro"], "tiers": ["light", "standard", "deep"], "quotaSuggestion": null } },
   "notes": [] }
 ```
 
 ### `GET /api/brain/context`
 
-Returns note counts by type, top topics and the 10 most recent notes, after the privacy filter. Without a vault it returns 404 `no_vault`.
+Returns note counts by type, top topics and the 10 most recent notes, after the privacy filter, for the **active brain** (the own vault, or a registered brain switched to with the `brain-use` action or `cairn brain use`; see `GET /api/brain/brains` below). Without a vault it returns 404 `no_vault`. If the active brain was removed from the registry or is no longer reachable, it returns 409 `active_brain_missing` or `active_brain_unreachable` with a message naming the recovery step (`cairn brain use own`) — never a silent fall-back to the own vault, and never a silent empty result.
 
 ```json
 { "data": { "vault": { "id": "team-brain", "owner": "alex", "displayName": "Alex", "schemaVersion": 2, "configError": null }, "notes": 420,
     "counts": { "concept": 120, "decision": 40 }, "topTopics": [{ "topic": "Reliability", "count": 22 }],
     "recent": [{ "title": "Retry budgets", "type": "concept", "summary": "...", "path": "Knowledge/Retry budgets.md", "updated": "2026-12-07" }],
-    "scannedAt": "2026-12-08T08:59:30.000Z" },
+    "scannedAt": "2026-12-08T08:59:30.000Z",
+    "activeBrain": { "id": null, "kind": "own", "access": "write" } },
   "notes": ["3 restricted note(s) (privacy: red) hidden; set showRestricted in the hub settings to show them"] }
 ```
 
+`activeBrain.id` is `null` for the own vault, otherwise the registered brain's id, `kind` and `access`. `GET /api/brain/health` carries the same field. When a brain other than the own vault is active, every field above describes **that brain**: its own `vault.id`/`owner`, its own notes, counts and topics — read-only (no search-index cache is written into it) and under the same classification ceiling MCP applies (only `classification: public` or `internal` with `privacy` other than `red` crosses the boundary; `showRestricted` does not apply to another brain).
+
 ### `GET /api/brain/search?q=&type=&limit=`
 
-Searches through the core brain index. Each search first refreshes the index for notes changed since the last one (the first search builds it in `_brain/cache`), so new and edited notes are found immediately.
+Searches through the core brain index of the **active brain** (own vault, or a registered brain; see above). For the own vault, each search first refreshes the index for notes changed since the last one (the first search builds it in `_brain/cache`); for another brain the index cache is always bypassed (never built or reused there).
 
 - `q` is required and limited to 200 characters.
 - `type` must be a note type.
 - `limit` is 1..50, default 10.
-- Red results are removed and counted.
+- Red results are removed and counted; for another brain, so is anything that fails the classification ceiling.
 - `updated` and `privacy` come from the latest brain scan (the index does not store them). A result that is not in the scan yet has `null` for both, and `notes` says how many.
+- `brain` on each result is the active brain's id, or `null` for the own vault.
 
 ```json
 { "data": { "query": "retry", "type": null, "limit": 10,
-    "results": [{ "title": "Retry budgets", "type": "concept", "summary": "...", "path": "Knowledge/Retry budgets.md", "classification": "internal", "score": 21.4, "updated": "2026-12-07", "privacy": "green" }] },
+    "results": [{ "title": "Retry budgets", "type": "concept", "summary": "...", "path": "Knowledge/Retry budgets.md", "classification": "internal", "score": 21.4, "updated": "2026-12-07", "privacy": "green", "brain": null }] },
   "notes": ["1 restricted result(s) (privacy: red) hidden; set showRestricted in the hub settings to show them"] }
 ```
 
 ### `GET /api/brain/note?path=&mode=summary|outline|section&section=`
 
-Returns one note by path, id or alias, as `cairn brain get` does. `mode=section` needs `section`. A red note returns 403 `restricted` unless `showRestricted` is true.
+Returns one note by path, id or alias from the **active brain**, as `cairn brain get` does. `mode=section` needs `section`. A red note returns 403 `restricted` unless `showRestricted` is true (own vault only: another brain's excluded note reads as a plain 404, matching MCP). `brain` names the active brain's id, or `null` for the own vault.
 
 `obsidianUri` opens the note in Obsidian: `obsidian://open?vault=<vault folder name>&file=<path without .md>`, both URL-encoded (Obsidian names a vault after its folder).
 
 ```json
 { "data": { "title": "Retry budgets", "type": "concept", "summary": "...", "path": "Knowledge/Retry budgets.md", "classification": "internal",
     "outline": [{ "depth": 1, "title": "Retry budgets", "line": 1 }, { "depth": 2, "title": "Why", "line": 3 }],
-    "obsidianUri": "obsidian://open?vault=team-brain&file=Knowledge%2FRetry%20budgets" }, "notes": [] }
+    "obsidianUri": "obsidian://open?vault=team-brain&file=Knowledge%2FRetry%20budgets", "brain": null }, "notes": [] }
 ```
 
 ### `GET /api/brain/health`
 
-Returns lint counts and the first 100 findings (findings on hidden notes are left out of the list, but the counts include them), notes skipped from the index (raw layer), index stats and the time of the last scan.
+Returns lint counts and the first 100 findings (findings on hidden notes are left out of the list, but the counts include them), notes skipped from the index (raw layer), index stats and the time of the last scan, for the **active brain** (same resolution, same 409 refusals, as `GET /api/brain/context` above).
 
 ```json
 { "data": { "vault": { "id": "team-brain", "owner": "alex", "displayName": "Alex", "schemaVersion": 2, "configError": null }, "files": 900,
     "notes": { "visible": 417, "eligible": 420, "skippedRawLayer": 35, "skipped": [{ "path": "Inbox/capture.md", "type": "concept" }] },
     "lint": { "errors": 2, "warnings": 0, "findings": [{ "code": "MISSING_REQUIRED", "severity": "error", "field": "owner", "path": "Knowledge/Old note.md" }] },
     "index": { "backend": "sqlite", "indexedNotes": 420, "lastIndexed": "2026-12-08T07:00:00.000Z" },
-    "scannedAt": "2026-12-08T08:59:30.000Z", "scanMs": 610 },
+    "scannedAt": "2026-12-08T08:59:30.000Z", "scanMs": 610,
+    "activeBrain": { "id": null, "kind": "own", "access": "write" } },
   "notes": [] }
+```
+
+### `GET /api/brain/brains`
+
+Lists every brain the hub can read: the own vault (`id: "own"`, always `active: true` when no other brain is active) and every brain in the registry (`cairn brain brains add`, or the CLI), with `kind`, `access`, `reachable` (`false` for a missing folder), `urlBacked` and whether it is the active one. Without a vault it returns 404 `no_vault`.
+
+```json
+{ "data": { "active": { "id": null, "kind": "own", "access": "write" },
+    "brains": [
+      { "id": "own", "kind": "own", "access": "write", "active": true },
+      { "id": "team-docs", "kind": "team", "access": "read", "reachable": true, "urlBacked": false, "active": false }
+    ] }, "notes": [] }
 ```
 
 ### `GET /api/settings` and `PUT /api/settings`
@@ -375,6 +398,7 @@ Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/se
 | `layoutPreset` | `focus`, `overview`, `ops`, `custom` | `overview` |
 | `layout` | at most 50 `{ "card": "<kebab-id>", "size": "S"\|"M"\|"L", "hidden"?: bool }`, order = display order, no duplicate card | `[]` |
 | `showRestricted` | boolean | `false` |
+| `displayName` | `null`, or a string trimmed and capped at 80 characters (an empty or whitespace-only string stores as `null`); overrides the greeting's first name (see `GET /api/overview` `displayName`) | `null` |
 | `usage.copilot.entitlement` | `null` or the monthly Copilot quota in credits (above 0, at most 10,000,000) | `null` |
 | `usage.copilot.resetDay` | `null` or 1..31 (clamped to short months; 00:00 UTC). `resetDate: "YYYY-MM-DD"` is accepted and stored as its day | `null` (calendar month) |
 | `usage.copilot.rate`, `usage.kiro.rate` | `null` or `{ "amount": >0..1000, "currency": "EUR" }` per credit; money is shown only when set | `null` |
@@ -432,10 +456,13 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `install` | none | `cairn install --apply` (with backup) | `cairn install --dry-run` result |
 | `update-check` | none | offline `cairn update --check` (no fetch) | command |
 | `config-vault` | `path` (absolute, 1024 characters at most) | connect the brain: write `vault` in `~/.cairn/config.json` (every other key kept; temporary file, then rename; refused if the file changed meanwhile). The running hub reads the new brain at once, no restart | plan: `path`, `kind` (`cairn`, `obsidian` or `empty`), `configFile`, `before`, `after`, `unchanged`, `notes` (for example a `CAIRN_BRAIN` override) |
+| `brain-use` | `id` (a registered brain id, or `own`) | switch the active brain: write `activeBrain` in `~/.cairn/config.json` (0600, every other key kept; `own` writes `null`). Every brain read (`GET /api/brain/context`, `/search`, `/note`, `/health`) uses it at once, no restart | `result.activeBrain`: `id`, `kind`, `access` |
 | `usage-quota-access` | `grant` true or false | allow (then fetch once) or revoke reading the Copilot quota from GitHub; revoke deletes the cache | the plan: URL called, undocumented API, token handling, frequency, proxy, what is stored, fallback, how to revoke, files written |
 | `usage-quota-refresh` | none | fetch the Copilot quota from GitHub now; 409 `refused` while access is off. A failure answers 200 with the reason in `notes` and `result.lastAttempt` | command and file written |
 
 `config-vault` refuses with 400 and a plain message: no path (`invalid_arguments`), a relative path (`not_absolute`), a missing folder (`not_found`), a file (`not_a_folder`), the Cairn home or a folder around it (`refused`), and a non-empty folder with neither `.obsidian` nor `_brain/config.json` (`not_a_vault`). An unreadable config answers 409 `config_unreadable` and is never overwritten.
+
+`brain-use` refuses with 404 `not_found` for an id not in the registry, and 400 `url_unsupported` for a URL-backed brain (not reachable in this release); `id` must match the same pattern every registered brain id does, or it is refused with 400 before the registry is even checked.
 
 Example: proposal preview, then apply.
 

@@ -33,6 +33,8 @@ export const ACTION_META = {
   'proposal-revert': { title: 'Revert this improvement', verb: 'Revert', tone: 'danger' },
   'brain-index': { title: 'Rebuild the brain search index', verb: 'Rebuild' },
   'config-vault': { title: 'Connect your brain', verb: 'Connect' },
+  'team-model': { title: 'Apply model tiers and mappings', verb: 'Apply' },
+  'brain-use': { title: 'Switch the active brain', verb: 'Switch' },
 };
 
 const JOB_NOUN = { audit: 'Audit', replay: 'Behaviour checks', collect: 'Usage collection', baseline: 'Before and after comparison', 'brain-index': 'Brain index rebuild' };

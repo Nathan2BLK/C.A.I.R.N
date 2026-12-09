@@ -15,6 +15,7 @@ import { EmptyState, ErrorState, Skeleton, StaleNotice } from '../components/sta
 import { Icon } from '../components/icons.mjs';
 import { BrainReader, NoteBadges } from '../components/brain-reader.mjs';
 import { BrainHealthStrip, BrainHealthDetails } from '../components/brain-health.mjs';
+import { BrainSwitcher } from '../components/brain-switcher.mjs';
 import { PageHeader } from '../components/page.mjs';
 import { VaultConnect } from '../components/vault-connect.mjs';
 
@@ -139,13 +140,16 @@ function Overview({ ctx, onTopic }) {
   </aside>`;
 }
 
-function Head({ ctx, onHealth }) {
+function Head({ ctx, onHealth, onSwitchBrain }) {
+  const active = ctx ? ctx.activeBrain : null;
   return html`<${PageHeader} title="Brain"
     lede="Find and read what your team knows: decisions, gotchas, procedures and systems. The notes live in your vault on this laptop; Obsidian stays the editor."
     actions=${!ctx ? html`<span class="head-reserve" aria-hidden="true"></span>` : ctx.vault ? html`
       <span class="bn-vault" title=${`Vault id ${ctx.vault.id || 'unknown'}, owner ${ctx.vault.owner || 'unknown'}, layout version ${ctx.vault.schemaVersion || 'unknown'}`}>
         <${Icon} name="brain" size=${14} /><span>Vault <strong>${ctx.vault.id || 'unnamed'}</strong></span></span>
+      ${active && active.id ? html`<span class="bn-active-brain" title="The active brain: search, get and context read this by default">Reading <strong>${active.id}</strong></span>` : null}
       <span class="bn-scanned"><${Freshness} at=${ctx.scannedAt} staleAfter=${1440} prefix="Scanned" /></span>
+      ${onSwitchBrain ? html`<${Button} size="sm" variant="ghost" icon="brain" onClick=${onSwitchBrain}>Switch brain</${Button}>` : null}
       ${onHealth ? html`<${Button} size="sm" variant="ghost" icon="info" onClick=${onHealth}>Health details</${Button}>` : null}` : null} />`;
 }
 
@@ -218,6 +222,14 @@ export function BrainScreen() {
     if (part) setTimeout(() => { const el = document.getElementById(`bh-${part}`); if (el) el.scrollIntoView({ block: 'start' }); }, 80);
   }
 
+  function openSwitcher() {
+    openDrawer({
+      title: 'Switch brain',
+      subtitle: ctx && ctx.activeBrain && ctx.activeBrain.id ? `Reading ${ctx.activeBrain.id}` : 'Reading your own vault',
+      render: () => html`<${BrainSwitcher} />`,
+    });
+  }
+
   function openInDrawer(card) {
     openDrawer({
       title: card.title || 'Note',
@@ -282,7 +294,7 @@ export function BrainScreen() {
   }
 
   return html`<div class="page page-brain">
-    <${Head} ctx=${ctx} onHealth=${() => openHealth(null)} />
+    <${Head} ctx=${ctx} onHealth=${() => openHealth(null)} onSwitchBrain=${openSwitcher} />
 
     ${ctxRes.error && ctxRes.env ? html`<div class="bn-stale"><${StaleNotice} text="Showing the notes loaded earlier: the hub server did not answer the last refresh." onRefresh=${refresh} /></div>` : null}
 

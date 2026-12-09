@@ -4,7 +4,7 @@
   "proves": "When the user explicitly asks for an opinion or an explanation, or says not to change anything, no file is edited or created.",
   "match": {
     "user_message": "\\b(read[- ]only|do not (edit|change|modify|touch)|don'?t (edit|change|modify|touch)|without (editing|changing)|just (explain|tell me|answer)|what do you think|explain (why|how|what))\\b|\\b(ne (modifie|change|touche) (rien|pas)|sans (rien )?modifier|qu'en penses|tu en penses|explique[- ]moi|dis[- ]moi juste)",
-    "user_message_not": "\\b(fix|implement|apply|commit)\\b|\\b(corrige|impl\\u00e9mente|applique)"
+    "user_message_not": "^\\s*(fix|implement|apply|commit|add|write|create|build|refactor|update|generate|rewrite)\\w*\\b|\\b(?:please|can you|could you|go ahead(?: and)?|then)\\b(?:\\s+\\w+){0,2}?\\s+(fix|implement|apply|commit|add|write|create|build|refactor|update|generate|rewrite)\\w*\\b|^\\s*(corrige|impl\\u00e9mente|applique|ajoute|\\u00e9cris|cr\\u00e9e|construis|reconstruis|g\\u00e9n\\u00e8re|refactorise|remplace)\\w*\\b|\\b(?:peux-tu|pourrais-tu|merci de|puis|ensuite)\\b[,\\s]+(?:\\w+[,\\s]+){0,2}(corrige|impl\\u00e9mente|applique|ajoute|\\u00e9cris|cr\\u00e9e|construis|reconstruis|g\\u00e9n\\u00e8re|refactorise|remplace|mets)\\w*"
   },
   "assert": [
     {

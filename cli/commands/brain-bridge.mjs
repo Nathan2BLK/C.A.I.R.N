@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { cairnAdapter, prepareSafeDirectory } from '../../brain-adapters/cairn/index.mjs';
 import { okfAdapter } from '../../brain-adapters/okf/index.mjs';
+import { loadConfig, saveConfig } from '../../core/config.mjs';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import {
   findBrain, loadBrains, removeBrain, saveBrains, upsertBrain,
@@ -341,18 +342,28 @@ function runShareApply(options) {
   } catch (error) { return fail(`Cannot apply brain share: ${error.message}`); }
 }
 
+// Best-effort active-brain id for display; a user config that cannot be read should not break listing.
+function activeBrainId() {
+  try {
+    return loadConfig().activeBrain;
+  } catch {
+    return null;
+  }
+}
+
 function runBrains(options) {
   const [command, ...rest] = options;
   try {
     const vault = findVault();
     if (command === 'list') {
       if (rest.length) throw new Error('brain brains list does not accept options.');
+      const active = activeBrainId();
       for (const brain of loadBrains(vault).brains) {
         const location = brain.path ?? brain.url;
         const reachable = brain.url
           ? 'offline unsupported'
           : existsSync(brain.path) ? 'local' : 'missing';
-        process.stdout.write(`${brain.id} [${brain.kind}, ${brain.access}] ${location} (${reachable})\n`);
+        process.stdout.write(`${brain.id} [${brain.kind}, ${brain.access}] ${location} (${reachable})${brain.id === active ? ' [active]' : ''}\n`);
       }
       return 0;
     }
@@ -379,12 +390,31 @@ function runBrains(options) {
   } catch (error) { return fail(error.message); }
 }
 
+function runUse(options) {
+  if (options.length !== 1) throw new Error('Usage: cairn brain use <id|own>');
+  const [id] = options;
+  const vault = findVault();
+  if (id !== 'own') {
+    const brain = findBrain(id, vault);
+    if (brain.url) throw new Error(`Brain ${id} is URL-backed and is not supported for use (file-only, local brains only).`);
+  }
+  const config = loadConfig();
+  saveConfig({ ...config, activeBrain: id === 'own' ? null : id });
+  process.stdout.write(id === 'own' ? 'Active brain reset to own vault.\n' : `Active brain set to ${id}.\n`);
+  return 0;
+}
+
 export function reachableBrain(vault, id) {
   return option(vault, id);
 }
 
 export function runBrainBridge(command, options = []) {
   if (command === 'brains') return runBrains(options);
+  if (command === 'use') {
+    try {
+      return runUse(options);
+    } catch (error) { return fail(error.message); }
+  }
   if (command === 'share') {
     const [action, ...rest] = options;
     if (action === 'propose') return runSharePropose(rest);

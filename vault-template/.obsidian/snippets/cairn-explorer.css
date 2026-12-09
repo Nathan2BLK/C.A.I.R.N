@@ -1,0 +1,93 @@
+/* Cairn explorer: top-level folders coloured by vault layer, the same palette as the graph.
+   Theme-agnostic: the colours are Cairn's own variables (not a theme's), declared once on body
+   with a darker set for light themes; everything else falls back to Obsidian's variables.
+   The dark values equal the graph colours in graph.json (a test compares them). */
+
+body {
+  --cairn-journal: #89b4fa;
+  --cairn-knowledge: #cba6f7;
+  --cairn-maps: #f9e2af;
+  --cairn-people: #eba0ac;
+  --cairn-procedures: #a6e3a1;
+  --cairn-sources: #89dceb;
+  --cairn-systems: #94e2d5;
+  --cairn-teams: #b4befe;
+  --cairn-work: #fab387;
+  --cairn-inbox: #f38ba8;
+  --cairn-machine: #9399b2;
+}
+
+/* Pastels vanish on a light background, so light themes get deeper tones of the same hues. */
+.theme-light {
+  --cairn-journal: #1e66f5;
+  --cairn-knowledge: #8839ef;
+  --cairn-maps: #df8e1d;
+  --cairn-people: #e64553;
+  --cairn-procedures: #40a02b;
+  --cairn-sources: #04a5e5;
+  --cairn-systems: #179299;
+  --cairn-teams: #7287fd;
+  --cairn-work: #fe640b;
+  --cairn-inbox: #d20f39;
+  --cairn-machine: #8c8fa1;
+}
+
+.nav-folder-title[data-path="Journal"]    { --cairn-folder: var(--cairn-journal); }
+.nav-folder-title[data-path="Knowledge"]  { --cairn-folder: var(--cairn-knowledge); }
+.nav-folder-title[data-path="Maps"]       { --cairn-folder: var(--cairn-maps); }
+.nav-folder-title[data-path="People"]     { --cairn-folder: var(--cairn-people); }
+.nav-folder-title[data-path="Procedures"] { --cairn-folder: var(--cairn-procedures); }
+.nav-folder-title[data-path="Sources"]    { --cairn-folder: var(--cairn-sources); }
+.nav-folder-title[data-path="Systems"]    { --cairn-folder: var(--cairn-systems); }
+.nav-folder-title[data-path="Teams"]      { --cairn-folder: var(--cairn-teams); }
+.nav-folder-title[data-path="Work"],
+.nav-folder-title[data-path="Tickets"],
+.nav-folder-title[data-path="Workstreams"] { --cairn-folder: var(--cairn-work); }
+.nav-folder-title[data-path="Inbox"]      { --cairn-folder: var(--cairn-inbox); }
+.nav-folder-title[data-path="Templates"],
+.nav-folder-title[data-path="Attachments"] { --cairn-folder: var(--cairn-machine); }
+
+/* Only top-level folders (no slash in the path) take the colour; subfolders inherit the guide. */
+.nav-folder-title[data-path]:not([data-path*="/"]) {
+  color: var(--cairn-folder, var(--nav-item-color));
+  font-weight: var(--font-semibold);
+}
+
+.nav-folder-title[data-path]:not([data-path*="/"]) .nav-folder-collapse-indicator,
+.nav-folder-title[data-path]:not([data-path*="/"]) svg {
+  color: var(--cairn-folder, var(--text-faint));
+}
+
+.nav-folder-title[data-path]:not([data-path*="/"]):hover {
+  background-color: color-mix(in srgb, var(--cairn-folder, var(--text-muted)) 14%, transparent);
+}
+
+/* The indent guide of a top-level folder takes its colour. */
+.nav-folder:has(> .nav-folder-title[data-path="Journal"]) > .nav-folder-children    { --cairn-guide: var(--cairn-journal); }
+.nav-folder:has(> .nav-folder-title[data-path="Knowledge"]) > .nav-folder-children  { --cairn-guide: var(--cairn-knowledge); }
+.nav-folder:has(> .nav-folder-title[data-path="Maps"]) > .nav-folder-children       { --cairn-guide: var(--cairn-maps); }
+.nav-folder:has(> .nav-folder-title[data-path="People"]) > .nav-folder-children     { --cairn-guide: var(--cairn-people); }
+.nav-folder:has(> .nav-folder-title[data-path="Procedures"]) > .nav-folder-children { --cairn-guide: var(--cairn-procedures); }
+.nav-folder:has(> .nav-folder-title[data-path="Sources"]) > .nav-folder-children    { --cairn-guide: var(--cairn-sources); }
+.nav-folder:has(> .nav-folder-title[data-path="Systems"]) > .nav-folder-children    { --cairn-guide: var(--cairn-systems); }
+.nav-folder:has(> .nav-folder-title[data-path="Teams"]) > .nav-folder-children      { --cairn-guide: var(--cairn-teams); }
+.nav-folder:has(> .nav-folder-title[data-path="Work"]) > .nav-folder-children       { --cairn-guide: var(--cairn-work); }
+.nav-folder:has(> .nav-folder-title[data-path="Tickets"]) > .nav-folder-children    { --cairn-guide: var(--cairn-work); }
+.nav-folder:has(> .nav-folder-title[data-path="Workstreams"]) > .nav-folder-children { --cairn-guide: var(--cairn-work); }
+.nav-folder:has(> .nav-folder-title[data-path="Inbox"]) > .nav-folder-children      { --cairn-guide: var(--cairn-inbox); }
+
+.nav-folder > .nav-folder-children {
+  border-inline-start: 1px solid color-mix(in srgb, var(--cairn-guide, var(--background-modifier-border)) 55%, transparent);
+}
+
+/* Machine folders stay out of the way. */
+.nav-folder-title[data-path="_brain"],
+.nav-folder-title[data-path="en-us"] {
+  opacity: 0.45;
+  font-weight: var(--font-normal);
+}
+
+/* The active file keeps a soft shape. */
+.nav-file-title.is-active {
+  border-radius: var(--radius-s);
+}

@@ -1,0 +1,54 @@
+{
+  "items": [
+    {
+      "type": "group",
+      "title": "Start",
+      "items": [
+        { "type": "file", "title": "Home", "path": "Home.md" },
+        { "type": "file", "title": "Contract (AGENTS)", "path": "AGENTS.md" },
+        {
+          "type": "graph",
+          "title": "Graph",
+          "options": {
+            "search": "-path:Templates -path:Maps -path:_brain -path:Journal -path:docs/agent -file:AGENTS -file:log -file:Home"
+          }
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "title": "Work",
+      "items": [
+        { "type": "file", "title": "Work (open first)", "path": "Maps/Work.base" },
+        { "type": "folder", "title": "Inbox", "path": "Inbox" },
+        { "type": "file", "title": "Needs attention", "path": "Maps/Needs attention.base" },
+        { "type": "file", "title": "Orphans", "path": "Maps/Orphans.base" },
+        { "type": "folder", "title": "Journal", "path": "Journal" }
+      ]
+    },
+    {
+      "type": "group",
+      "title": "Wiki",
+      "items": [
+        { "type": "folder", "title": "Knowledge", "path": "Knowledge" },
+        { "type": "folder", "title": "Procedures", "path": "Procedures" },
+        { "type": "folder", "title": "Systems", "path": "Systems" },
+        { "type": "folder", "title": "Teams", "path": "Teams" },
+        { "type": "folder", "title": "People", "path": "People" }
+      ]
+    },
+    {
+      "type": "group",
+      "title": "Maps",
+      "items": [
+        { "type": "file", "title": "Topics", "path": "Maps/Topics.base" },
+        { "type": "file", "title": "Knowledge", "path": "Maps/Knowledge.base" },
+        { "type": "file", "title": "Procedures", "path": "Maps/Procedures.base" },
+        { "type": "file", "title": "Systems", "path": "Maps/Systems.base" },
+        { "type": "file", "title": "Teams", "path": "Maps/Teams.base" },
+        { "type": "file", "title": "People", "path": "Maps/People.base" },
+        { "type": "file", "title": "Sources", "path": "Maps/Sources.base" }
+      ]
+    }
+  ]
+}

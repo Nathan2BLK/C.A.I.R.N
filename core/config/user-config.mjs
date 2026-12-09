@@ -23,7 +23,9 @@ export function writeUserConfig(config, { home, env = process.env } = {}) {
   const path = userConfigPath(home, env);
   const temporary = `${path}.tmp-${process.pid}-${Date.now()}`;
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+  // 0600: this file can hold the active brain id and other settings; only the owner reads or writes it,
+  // same as core/config.mjs's saveConfig (this module stays schema-free to keep legacy/unknown keys).
+  writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
   renameSync(temporary, path);
   return config;
 }

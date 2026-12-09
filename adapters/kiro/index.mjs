@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderableAgent } from '../../core/agents/roster.mjs';
+import { effectiveModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 import { selectedPackAgents } from '../../core/packs.mjs';
 import { assertCapabilities } from '../capabilities.mjs';
@@ -39,7 +40,7 @@ const kiroRoleNote = `## Kiro note
 
 Role contracts are not loaded every turn: each lives in \`~/.kiro/steering/cairn-<role>.md\` (for example \`cairn-planner.md\`). Before dispatching a role, read its file and put the contract in the brief; when no subagent is available, apply that role's contract yourself for that step.`;
 
-function kiroAgentFile(agent) {
+function kiroAgentFile(agent, model) {
   return `${JSON.stringify({
     name: `cairn-${agent.name}`,
     description: agent.description,
@@ -47,6 +48,7 @@ function kiroAgentFile(agent) {
     tools: ['*'],
     includeMcpJson: true,
     resources: ['file://~/.kiro/steering/cairn.md'],
+    ...(model ? { model } : {}),
   }, null, 2)}\n`;
 }
 
@@ -72,7 +74,7 @@ function hooksFile() {
 
 export const kiroAdapter = Object.freeze({
   id: 'kiro',
-  async render({ home, packs = new Set(['team', 'brain-skill']) }) {
+  async render({ home, packs = new Set(['team', 'brain-skill']), models }) {
     const root = resolve(home);
     const user = userHome(root);
     const rendered = join(root, 'rendered', 'kiro');
@@ -84,12 +86,13 @@ export const kiroAdapter = Object.freeze({
       operation: 'file',
     }] : [];
     const servers = availableServers(packs);
+    const modelConfig = models ?? readModelsConfig({ home: root });
     const selectedAgents = selectedPackAgents(packs).map((agent) => renderableAgent(agent, { packs, harness: 'kiro' }));
     for (const agent of selectedAgents.filter(({ name }) => name === 'coordinator')) {
       generated.push({
         relative: `agents/cairn-${agent.name}.json`,
         target: join(user, '.kiro', 'agents', `cairn-${agent.name}.json`),
-        content: kiroAgentFile(agent),
+        content: kiroAgentFile(agent, effectiveModel('kiro', effectiveTier(agent.name, agent.tier, modelConfig), modelConfig)),
         operation: 'file',
       });
     }

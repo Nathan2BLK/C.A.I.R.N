@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
-  cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync,
+  copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync,
 } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +37,11 @@ export async function runInit(args = []) {
     for (const note of markdownFiles(vault)) {
       writeFileSync(note, readFileSync(note, 'utf8').replaceAll('{{owner}}', owner));
     }
+    // Obsidian reopens the last layout, so a default workspace.json is how Home opens at startup
+    // without a plugin. It is git-ignored in the vault (layout is per machine), so it ships as a
+    // default under _brain/ and is copied into place here.
+    const defaultWorkspace = join(vault, '_brain', 'obsidian', 'workspace.default.json');
+    if (existsSync(defaultWorkspace)) copyFileSync(defaultWorkspace, join(vault, '.obsidian', 'workspace.json'));
     if (git) execFileSync('git', ['init', '--quiet', vault]);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
