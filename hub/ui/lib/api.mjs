@@ -3,6 +3,8 @@
 // Mock mode: when the page URL has ?mock (optionally ?mock=<scenario>), or when /api is unreachable,
 // responses come from hub/ui/mock/<resource>.json (scenario files in mock/<scenario>/ win when present).
 
+import { watchSoon } from './hub-watch.mjs';
+
 export const SCHEMA = 'cairn.hub/1';
 
 const params = new URLSearchParams(location.search);
@@ -241,11 +243,14 @@ export async function get(path) {
 // POST an action. Always call with {preview:true} first for mutating actions.
 export async function action(name, body = {}) {
   if (state.mode === 'mock') return mockAction(name, body);
-  return liveFetch(`/api/actions/${encodeURIComponent(name)}`, {
+  const env = await liveFetch(`/api/actions/${encodeURIComponent(name)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() },
     body: JSON.stringify(body),
   });
+  // The background hub restarts after an update: look for its new boot soon, to reload this page.
+  if (env?.data?.result?.restart === 'automatic' || env?.data?.result?.restarting) watchSoon(2_000);
+  return env;
 }
 
 export async function putSettings(settings) {

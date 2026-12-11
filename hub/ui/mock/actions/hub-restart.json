@@ -1,0 +1,17 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/hub-restart",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "the hub restarts in a few seconds; this page reloads by itself"
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn service restart",
+      "writes": []
+    },
+    "result": {
+      "restarting": true
+    }
+  }
+}

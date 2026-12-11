@@ -1,0 +1,17 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/maintenance-set",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "preview": {
+      "writes": [
+        "~/.cairn/hub/maintenance.json"
+      ]
+    },
+    "result": {
+      "enabled": true,
+      "everyHours": 6
+    }
+  }
+}

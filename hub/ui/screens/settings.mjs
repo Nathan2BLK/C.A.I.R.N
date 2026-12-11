@@ -12,6 +12,7 @@ import { Card } from '../components/card.mjs';
 import { PageHeader } from '../components/page.mjs';
 import { Segmented, Button } from '../components/controls.mjs';
 import { Icon } from '../components/icons.mjs';
+import { BackgroundCard } from '../components/background.mjs';
 
 const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false };
 
@@ -118,6 +119,7 @@ export function SettingsScreen() {
             </${Setting}>
           </div>
         </${Card}>
+        <${BackgroundCard} />
       </div>
       <div class="settings-side">
         <${Card} id="saved" title="Saving">

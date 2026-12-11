@@ -413,6 +413,25 @@ Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/se
     "layout": [{ "card": "usage", "size": "L" }, { "card": "brain", "size": "S", "hidden": true }], "showRestricted": false }, "notes": [] }
 ```
 
+### `GET /api/health`
+
+The running hub process: `version` (the code it runs), `installedVersion` (the code on disk now; differs after an update until the next restart), `bootId` (new at every start: the page reloads when it changes), `startedAt`, `pid` and `supervised` (`true` when it runs under `cairn service`, which restarts it).
+
+### `GET /api/maintenance`
+
+The background maintenance jobs and how the hub runs. `jobs[]`: `id`, `title`, `detail`, `enabled`, `everyHours` (one of `intervals`), `lastRun`, `lastStatus` (`running`, `done`, `failed`, or `interrupted` when the hub stopped during the run), `summary`, `error`, `nextRun`. `service`: `supervised`, `version`, `startedAt`, `autostart` (`available`, `kind` = `registry-run`, `launch-agent` or `systemd-user`, `enabled`). Config is `~/.cairn/hub/maintenance.json`, last runs `~/.cairn/hub/maintenance-state.json`; every job is off until turned on.
+
+| Job | Runs |
+|---|---|
+| `brains-pull` | for the main brain and each registered brain on disk: a Cairn clone (`brain add --git`) moves to its newest commit; any other git folder only fast-forwards to its upstream, and is skipped when it has local changes, diverged or has no upstream |
+| `brains-index` | `cairn brain index` for the main brain and each registered brain with write access (read-only brains and clones are skipped: a cache there would be a local change) |
+| `usage-collect` | the `collect` job |
+| `architecture-check` | doctor and the definition checks; summary of problems and warnings |
+| `update-check` | `cairn update --check` with a fetch; changes nothing |
+| `update-apply` | `cairn update --apply` (fast-forward, then install with backup); a background hub then restarts on the new version |
+
+The scheduler checks once a minute, starts two minutes after the hub, runs one job at a time and never while another hub job runs; a job runs at most once per interval, also across restarts.
+
 ### `GET /api/jobs` and `GET /api/jobs/:id`
 
 Returns the job state (`running`, `done` or `failed`), the result or error, and the last 50 log lines (`logOmitted` counts older lines). The last 20 jobs are kept in memory.
@@ -460,11 +479,16 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `pack-remove` | `id` | `cairn pack remove` (refused while the pack is on) | what is removed |
 | `install` | none | `cairn install --apply` (with backup) | `cairn install --dry-run` result |
 | `update-check` | `fetch` (boolean, default false) | `cairn update --check`: with `fetch: true`, git fetches the clone's upstream first (no password prompt; a failure is 502 `fetch_failed` with `hint`); otherwise offline. The result adds `upstreamCommit` and `incoming` (up to 30 commits: `id`, `subject`) | command |
-| `update-apply` | `target` (the `upstreamCommit` that was checked; required to apply) | fast-forward the Cairn clone to `target` with `git merge --ff-only` (no fetch; refused if the upstream moved since the check, the clone has local changes or commits of its own), then `cairn install --apply` (with backup). The running hub keeps the old code: the result says `restart: true` | plan: `current`, `available`, `upstream`, `behind`, `ahead`, `target`, `incoming`, `changelog`, `blocked` |
+| `update-apply` | `target` (the `upstreamCommit` that was checked; required to apply) | fast-forward the Cairn clone to `target` with `git merge --ff-only` (no fetch; refused if the upstream moved since the check, the clone has local changes or commits of its own), then `cairn install --apply` (with backup). A hub started by hand keeps the old code: the result says `restart: true`; under `cairn service` it restarts on the new version by itself: `restart: "automatic"` | plan: `current`, `available`, `upstream`, `behind`, `ahead`, `target`, `incoming`, `changelog`, `blocked` |
 | `config-vault` | `path` (absolute, 1024 characters at most) | connect the brain: write `vault` in `~/.cairn/config.json` (every other key kept; temporary file, then rename; refused if the file changed meanwhile). The running hub reads the new brain at once, no restart | plan: `path`, `kind` (`cairn`, `obsidian` or `empty`), `configFile`, `before`, `after`, `unchanged`, `notes` (for example a `CAIRN_BRAIN` override) |
 | `brain-use` | `id` (a registered brain id, or `own`) | switch the active brain: write `activeBrain` in `~/.cairn/config.json` (0600, every other key kept; `own` writes `null`). Every brain read (`GET /api/brain/context`, `/search`, `/note`, `/health`) uses it at once, no restart | `result.activeBrain`: `id`, `kind`, `access` |
 | `brain-add` | `id`, `source` (`folder`, default, or `git`), `path` (absolute; for `source: git` Cairn uses `~/.cairn/brains/<id>`), `url` and `ref` (with `source: git`: https address without credentials, and an optional tag, branch or commit), `format` (`auto`, default, `cairn` or `foreign`: a folder that does not follow Cairn's format is registered read-only, with best-effort parsing), `classification` (a foreign brain's default, `confidential` when absent: fail closed), `template` (a shipped brain template: create the brain), `kind` (default `own`), `access` (default `write` for a new brain, `read` for an existing folder), `policy`, `privacyCeiling`, `location`, `encryption`, `repo` (no credentials in it), `git` (boolean, with `template`: `git init`, plus `remote add origin <repo>` when given), `owner` | with `template`: `cairn init --template <id> --vault <path>` into an empty or new folder; with `source: git`: a read-only clone pinned at the commit read (its format detected after the clone); without either: a Cairn brain, an Obsidian vault or a foreign brain (read-only; its privacy ceiling defaults to `red`). Then `cairn brain brains add` with a copy of the brain's card. Nothing is pushed: `next` lists the git commands to run yourself | plan: `mode` (`create`, `register` or `clone`), `folderKind` (`foreign` for a foreign brain), `format`, `foreign`, `template`, `card`, `entry` (the registry line), `git`, `next`, `notes` |
 | `brain-remove` | `id` (not `own`) | `cairn brain brains remove <id>`; when it was the active brain, `activeBrain` goes back to `null`. The folder and its notes are never touched | plan: `path`, `active`, files written |
+| `maintenance-set` | `job` (a maintenance job id), `enabled` (boolean), `everyHours` (one of 1, 3, 6, 12, 24, 72, 168) | write the job's choice in `~/.cairn/hub/maintenance.json` | file written |
+| `maintenance-run` | `job` | job: run that maintenance job now (202, poll `/api/jobs/<id>`) | file written |
+| `service-autostart` | `enabled` (boolean) | turn start at sign-in on or off (`cairn service install`/`uninstall` without starting or stopping the hub). 409 `autostart_failed` with the reason | command, kind |
+| `hub-restart` | none | under `cairn service` only (else 409 `not_supervised`): the hub exits with code 75 and the supervisor starts it again with the same token | command |
+| `hub-stop` | none | stop this hub; under `cairn service`, the supervisor stops too | command |
 | `usage-quota-access` | `grant` true or false | allow (then fetch once) or revoke reading the Copilot quota from GitHub; revoke deletes the cache | the plan: URL called, undocumented API, token handling, frequency, proxy, what is stored, fallback, how to revoke, files written |
 | `usage-quota-refresh` | none | fetch the Copilot quota from GitHub now; 409 `refused` while access is off. A failure answers 200 with the reason in `notes` and `result.lastAttempt` | command and file written |
 

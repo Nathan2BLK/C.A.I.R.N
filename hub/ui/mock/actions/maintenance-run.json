@@ -1,0 +1,27 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/maintenance-run",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "preview": {
+      "writes": [
+        "~/.cairn/hub/maintenance-state.json"
+      ]
+    },
+    "job": {
+      "status": "done",
+      "log": [
+        "main: updated",
+        "team-docs: unchanged"
+      ],
+      "result": {
+        "updated": 1,
+        "unchanged": 1,
+        "skipped": []
+      },
+      "error": null,
+      "logOmitted": 0
+    }
+  }
+}

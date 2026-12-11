@@ -9,7 +9,7 @@ import { settings, loadSettings, updateSettings, resolvedTheme, onSettingsSaved 
 import { ui, closeConfirm, closeDrawer, runAction, handleApplied } from './lib/ui.mjs';
 import { Rail, TopBar, StatusChip, ShortcutsSheet } from './components/shell.mjs';
 import { CommandPalette } from './components/palette.mjs';
-import { Toaster, toast } from './components/toast.mjs';
+import { Toaster, toast, dismiss } from './components/toast.mjs';
 import { ConfirmDialog, Drawer } from './components/overlay.mjs';
 import { EmptyState } from './components/states.mjs';
 import { HomeScreen } from './screens/home.mjs';
@@ -20,6 +20,7 @@ import { TeamScreen } from './screens/team.mjs';
 import { UsageScreen } from './screens/usage.mjs';
 import { QualityScreen } from './screens/quality.mjs';
 import { SetupScreen } from './screens/setup.mjs';
+import { startHubWatch } from './lib/hub-watch.mjs';
 
 // Route name -> screen. To add a screen: add it to ROUTES in lib/router.mjs and here (see CONTRIBUTING-UI.md).
 const SCREENS = {
@@ -78,6 +79,15 @@ function App() {
   useEffect(() => onModeChange(setMode), []);
   useEffect(() => onSettingsSaved((err) => { if (err) toast({ tone: 'error', title: 'Could not save your layout', body: err.message }); }), []);
   useEffect(() => { if (route.name !== 'home' && ui.get().editHome) ui.set({ editHome: false }); }, [route.name]);
+  // The background hub restarts after an update: say so while it is away, reload when it is back on a new boot.
+  useEffect(() => {
+    let away = null;
+    return startHubWatch({
+      isLive: () => apiMode().mode === 'live',
+      onAway: () => { away = toast({ tone: 'info', title: 'The hub is not answering', body: 'It may be restarting after an update. This page reconnects by itself.', timeout: 0 }); },
+      onBack: () => { if (away) dismiss(away); away = null; },
+    });
+  }, []);
 
   // Move focus to the page on navigation so screen readers announce the new screen.
   const first = useRef(true);
@@ -101,6 +111,7 @@ function App() {
       { id: 'a:install', label: 'Apply Cairn to my tools…', keywords: 'install render copilot kiro vscode', icon: 'pack', run: () => runAction('install') },
       { id: 'a:vault', label: 'Connect my brain…', keywords: 'vault obsidian folder brain config', icon: 'brain', run: () => navigate('setup', 'brain') },
       { id: 'a:brains', label: 'Your brains: add, read or remove one…', keywords: 'brain brains add life vault switch registry multiple', icon: 'brain', run: () => { location.hash = '/brain?brains=1'; } },
+      { id: 'a:background', label: 'Background and maintenance jobs', keywords: 'service autostart startup background jobs pull reindex maintenance schedule', icon: 'settings', run: () => { navigate('settings'); setTimeout(() => document.querySelector('[data-card=background]')?.scrollIntoView({ block: 'start' }), 50); } },
       { id: 'a:update', label: 'Check for updates', keywords: 'update version', icon: 'refresh', run: () => runAction('update-check', { label: 'Update check' }) },
       { id: 'a:theme', label: theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme', keywords: 'theme dark light', icon: theme === 'light' ? 'moon' : 'sun', run: toggleTheme },
       { id: 'a:density', label: s.density === 'compact' ? 'Comfortable density' : 'Compact density', keywords: 'density compact', icon: 'layout', run: () => updateSettings({ density: s.density === 'compact' ? 'comfortable' : 'compact' }) },

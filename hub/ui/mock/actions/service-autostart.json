@@ -1,0 +1,20 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/service-autostart",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "preview": {
+      "command": "cairn service install",
+      "writes": [
+        "registry-run"
+      ]
+    },
+    "result": {
+      "enabled": true,
+      "changed": [
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\CairnHub"
+      ]
+    }
+  }
+}

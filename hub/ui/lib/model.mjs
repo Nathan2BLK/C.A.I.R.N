@@ -340,7 +340,7 @@ export function previewModel(name, data = {}, context = {}) {
       changes: p.blocked || !commits.length ? [] : [{ path: `Cairn clone: ${p.branch || 'branch'} → ${p.upstream || 'upstream'}`, op: 'modify', lines: commits.slice(0, 12).map((text) => ({ type: 'add', text })) }],
       more: 0, command: data.command || 'cairn update --apply', reversible: false,
       undo: 'The install keeps a backup: cairn rollback restores your tools. The clone itself can go back with git reset in a terminal.',
-      followUp: { note: 'Afterwards, restart the hub (Ctrl+C, then cairn hub): this window keeps running the old version.' },
+      followUp: { note: 'Afterwards a background hub (cairn service) restarts on the new version by itself; started by hand, restart the hub (Ctrl+C, then cairn hub).' },
       notes: commits.length > 12 ? [`and ${commits.length - 12} more commits`] : [],
       blocked: p.blocked || null, job: false,
     };
