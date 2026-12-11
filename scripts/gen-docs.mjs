@@ -41,6 +41,7 @@ export const PAGES = [
   { src: 'docs/howto/vscode.md', slug: 'use/tools/vscode' },
   { src: 'docs/howto/kiro.md', slug: 'use/tools/kiro' },
   { src: 'docs/howto/hub.md', slug: 'use/tools/hub' },
+  { src: 'docs/howto/desktop.md', slug: 'use/tools/desktop' },
   { src: 'hub/ui/CONTRIBUTING-UI.md', slug: 'reference/hub-ui-guide' },
   { src: 'CONTRIBUTING.md', slug: 'reference/contributing' },
   { src: 'SECURITY.md', slug: 'reference/security' },

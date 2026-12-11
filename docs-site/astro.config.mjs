@@ -48,6 +48,7 @@ export default defineConfig({
                 { label: 'VS Code', slug: 'use/tools/vscode' },
                 { label: 'Kiro', slug: 'use/tools/kiro' },
                 { label: 'The Cairn Hub', slug: 'use/tools/hub' },
+                { label: 'Desktop app (Windows)', slug: 'use/tools/desktop' },
               ],
             },
             { label: 'FAQ', slug: 'use/faq' },

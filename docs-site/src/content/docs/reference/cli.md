@@ -135,7 +135,7 @@ Read more: [hub](/docs/use/tools/hub/) · [hub api](/docs/reference/hub-api/)
 Run the hub in the background: start at sign-in, restart after updates, maintenance jobs.
 
 ```text
-cairn service <install|uninstall|start|stop|restart|status|open|run> [--home <dir>] [--json]
+cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
 ```
 
 ## cairn init

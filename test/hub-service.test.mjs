@@ -107,6 +107,15 @@ test('autostart plans: Windows Run key under conhost --headless, macOS LaunchAge
   assert.match(linux.content, /Nice=10/);
 });
 
+test('autostart from the desktop app: sign-in starts the app in the tray (CAIRN_APP_EXE), with no extra shortcut', () => {
+  const win = autostartPlan({ home: 'C:\\h', platform: 'win32', node: 'C:\\node.exe', cli: 'C:\\c.mjs', env: { SystemRoot: 'C:\\Windows', CAIRN_APP_EXE: 'C:\\Users\\n\\AppData\\Local\\Cairn\\Cairn.exe' } });
+  assert.equal(win.command, '"C:\\Users\\n\\AppData\\Local\\Cairn\\Cairn.exe" --background');
+  assert.equal(win.shortcut, null);
+  assert.throws(() => autostartPlan({ home: 'C:\\h', platform: 'win32', node: 'n', cli: 'c', env: { CAIRN_APP_EXE: 'C:\\a"b.exe' } }), /double quote/);
+  const linux = autostartPlan({ home: '/h', platform: 'linux', node: '/n', cli: '/c', env: { CAIRN_APP_EXE: '/opt/cairn/cairn-desktop' }, userHome: '/home/n' });
+  assert.match(linux.content, /ExecStart="\/opt\/cairn\/cairn-desktop" "--background"/);
+});
+
 test('autostart enable/disable: Windows writes and deletes one registry value; Linux writes the unit and enables it', (t) => {
   const calls = [];
   const exec = (command, args) => { calls.push([command, ...args]); return ''; };
@@ -364,6 +373,9 @@ test('cairn service: status, start through the launcher, open as an app window, 
   assert.ok(lines.includes('Sign-in start: sign-in entry'));
   assert.equal(await runService(['uninstall', '--home', home], seams), 0);
   assert.equal(up, false, 'uninstall stops it');
+  assert.equal(await runService(['autostart', 'on', '--home', home], seams), 0);
+  assert.match(lines.at(-1), /Start at sign-in is on/);
+  assert.equal(await runService(['autostart', 'maybe', '--home', home], seams), 1);
   assert.equal(await runService(['nope', '--home', home], seams), 1);
 });
 

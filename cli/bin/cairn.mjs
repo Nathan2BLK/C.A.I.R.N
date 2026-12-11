@@ -50,7 +50,7 @@ Usage:
   cairn propose new --from-audit <finding-id> --kind <instruction-add|skill-add|note> --file <draft.md> [--home <dir>]
   cairn propose <list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <id>> [--json] [--home <dir>]
   cairn hub [--port 4777] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]
-  cairn service <install|uninstall|start|stop|restart|status|open|run> [--home <dir>] [--json]
+  cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
