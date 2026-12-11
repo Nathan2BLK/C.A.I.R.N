@@ -14,7 +14,7 @@ function tmpHome() {
 }
 
 test('models: defaults are empty (no override unless the user set one)', () => {
-  assert.deepEqual(defaultModelsConfig(), { tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null });
+  assert.deepEqual(defaultModelsConfig(), { tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null, tierSet: null });
   assert.deepEqual(validateModelsConfig(undefined), defaultModelsConfig());
   assert.deepEqual(validateModelsConfig(null), defaultModelsConfig());
 });

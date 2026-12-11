@@ -219,7 +219,9 @@ test('team model: effective tier and model come from the models block; defaults 
   const developer = m.agents.find((a) => a.name === 'developer');
   assert.equal(developer.effectiveTier, developer.defaultTier, 'no override: effective equals the pack default');
   assert.equal(developer.overridden, false);
-  assert.deepEqual(developer.toolModels.map((t) => t.model), [null, 'example-standard-model'], 'Copilot has no standard mapping (tool default); Kiro maps it to a model it offers');
+  assert.deepEqual(developer.toolModels.map((t) => t.model), ['example-standard-model', 'example-standard-model'], 'Copilot standard comes from the chosen pack tier set; Kiro maps it to a model it offers');
+  const noSet = teamModel({ data: { ...mock('agents.json').data, models: { ...mock('agents.json').data.models, tierSet: null } } });
+  assert.equal(noSet.agents.find((a) => a.name === 'developer').toolModels[0].model, null, 'without the tier set, Copilot has no standard mapping (tool default)');
   assert.deepEqual(m.agents.find((a) => a.name === 'qa').toolModels.map((t) => [t.model, t.source]), [['example-review-model', 'agent'], ['example-standard-model', 'tier']]);
   assert.deepEqual(m.agents.find((a) => a.name === 'planner').toolModels.map((t) => [t.model, t.skipped]), [['example-strong-model', []], ['example-standard-model', ['example-strong-model']]], 'Kiro does not offer the first deep choice, so it falls back');
 

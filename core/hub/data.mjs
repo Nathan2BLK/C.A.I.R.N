@@ -12,7 +12,8 @@ import { doctorReport } from '../doctor.mjs';
 import { checkDrift } from '../install/drift.mjs';
 import { runInstall } from '../install/install.mjs';
 import { MODEL_TOOLS, TIERS, allPresets, effectiveTier, readModelsConfig, resolveModel } from '../config/models.mjs';
-import { installPackNames, packAgents, packContents, packFindings, packStatus, readPackRecords, withPacksHome } from '../packs.mjs';
+import { packPresetTiers, withPackModels } from '../config/pack-models.mjs';
+import { installPackNames, packAgents, packContents, packFindings, packStatus, readPackRecords, selectedPackModels, withPacksHome } from '../packs.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from '../personal/pack.mjs';
 import { listProposals, readProposal } from '../proposals/store.mjs';
 import { previewProposal, viewProposal } from '../proposals/preview.mjs';
@@ -710,9 +711,14 @@ export class HubData {
     const shadowed = skills.filter(({ installed }) => !installed);
     if (shadowed.length) notes.push(`${shadowed.length} skill(s) not rendered because an earlier pack or core has the same name: ${shadowed.map(({ pack, name }) => `${pack}/${name}`).join(', ')}`);
     const models = readModelsConfig({ home: this.home });
+    // What the enabled packs contribute (catalogues, tier sets, presets), and the config the adapters
+    // render from once the user's own settings are layered on it.
+    const packModels = withPacksHome(this.home, () => selectedPackModels(packs));
+    const rendered = withPackModels(models, packModels);
+    if (rendered.tierSetMissing) notes.push(`tier set ${models.tierSet} is not shipped by any enabled pack; it is ignored until its pack is enabled again`);
     for (const agent of agents) {
       agent.effectiveTier = effectiveTier(agent.name, agent.tier, models);
-      const resolved = MODEL_TOOLS.map((tool) => [tool, resolveModel(tool, agent.name, agent.effectiveTier, models)]);
+      const resolved = MODEL_TOOLS.map((tool) => [tool, resolveModel(tool, agent.name, agent.effectiveTier, rendered)]);
       agent.models = Object.fromEntries(resolved.map(([tool, { model }]) => [tool, model]));
       agent.modelSources = Object.fromEntries(resolved.map(([tool, { source, skipped }]) => [tool, { source, skipped }]));
     }
@@ -731,7 +737,13 @@ export class HubData {
       notes,
       data: {
         packs, agents, skills, auditGenerated: audit?.data?.generated ?? null,
-        models: { ...models, presets: allPresets(models), tools: [...MODEL_TOOLS], tiers: [...TIERS], quotaSuggestion },
+        models: {
+          ...models, presets: allPresets(models, packPresetTiers(packModels)), tools: [...MODEL_TOOLS], tiers: [...TIERS], quotaSuggestion,
+          packTierSets: Object.entries(packModels.tierSets).map(([id, { title, pack, mappings }]) => ({ id, title, pack, mappings })),
+          packPresets: Object.entries(packModels.presets).map(([id, { title, pack }]) => ({ id, title, pack })),
+          packCatalogs: packModels.catalogs,
+          tierSetMissing: rendered.tierSetMissing,
+        },
       },
     };
   }

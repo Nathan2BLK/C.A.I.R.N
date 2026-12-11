@@ -136,3 +136,4 @@ details.tm-models-section > summary { cursor: pointer; }
   .tm-open { grid-template-columns: minmax(0, 1fr); }
   .tm-table th, .tm-table td { padding-left: var(--p-space-3); padding-right: var(--p-space-3); }
 }
+.tm-models-tierset { max-width: 420px; }

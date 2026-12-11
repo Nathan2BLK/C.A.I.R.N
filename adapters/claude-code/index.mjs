@@ -4,9 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { withModes } from '../../core/agents/modes.mjs';
 import { rosterNames, rosterSection, withRoster } from '../../core/agents/roster.mjs';
 import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
+import { withPackModels } from '../../core/config/pack-models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 import { requestedServers } from '../../core/mcp/declarations.mjs';
-import { selectedMcpServers, selectedModes, selectedPackAgents } from '../../core/packs.mjs';
+import { selectedMcpServers, selectedModes, selectedPackAgents, selectedPackModels } from '../../core/packs.mjs';
 import { currentVersion } from '../../core/version.mjs';
 import { availableServers, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
@@ -117,7 +118,8 @@ export const claudeCodeAdapter = Object.freeze({
     const root = resolve(home);
     const plugin = pluginDirectory(root);
     const rendered = join(root, 'rendered', HARNESS);
-    const modelConfig = models ?? readModelsConfig({ home: root });
+    // The user's tiers layered on the tier set and catalogues the enabled packs contribute.
+    const modelConfig = withPackModels(models ?? readModelsConfig({ home: root }), selectedPackModels(packs));
     const agents = selectedPackAgents(packs);
     const declared = availableServers(packs);
     const shipped = bundledServers(packs, agents);

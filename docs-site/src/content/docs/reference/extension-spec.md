@@ -63,6 +63,7 @@ Every `contributes` key must name a kind from the protected registry (`core/spec
 | `templates` | template | `cairn.template/1` | folder of `<name>/template.json` | on demand, never rendered | core, org, contribution, personal |
 | `branding` | branding | `cairn.branding/2` | folder with `brand.json` | on demand, never rendered | core, org, contribution, personal |
 | `presets` | preset | `cairn.preset/1` | file or folder of `*.json` | never | core, org, contribution |
+| `models` | models | `cairn.models/1` | file `*.json` | config only (the `model` key adapters render) | core, org, contribution |
 | `connections` | connection | `cairn.connection/1` | file or folder of `*.json` | never (CLI, doctor, hub) | core, org, contribution |
 | `notes` | note | `cairn.note/1` | folder of `*.md` | never | personal |
 
@@ -71,6 +72,7 @@ Rules:
 - JSON files carry their schema in a `schema` field on the file, not on each entry. Markdown kinds have an implicit schema.
 - Templates, branding, presets, connections and notes are never rendered into tool files and never loaded into context by default.
 - A `branding` folder holds `brand.json` and `sources.md` (provenance), plus optional `theme/` and `assets/` for redistribution-cleared material only. A `brand.json` without a `schema` is `cairn.branding/1` and stays valid; see Branding.
+- A `models` file adds model catalogues, tier sets and tier presets (see Model catalogues). Nothing of it reaches a model's context; it only decides the `model` key of rendered agents.
 - A `modes` file adds modes to the coordinator (see Coordinator modes). Its lines are loaded on every turn, like roster lines, and count in the budgets.
 - **Reserved kinds** are named for planned features and are not loaded: `agent-overlay`, `agent-declare`, `workflow`, `rule`, `check`, `note-template`, `note-type`. Declaring one gives a warning. `note-template` is the brain's note template; `template` is the creative template above.
 - **Refused kinds** run code and are never loaded from a pack: `hook`, `connector`. Pinning (see External packs) proves what was added, not that it is safe to execute. Declaring one is an error and the pack is skipped.
@@ -160,6 +162,31 @@ Rules:
 - An invalid modes file skips the whole pack (`pack-artifact`). The checks run again at render.
 - Names collide like agent names: an earlier layer wins and the later copy is skipped with a warning, together with its rules; two packs of one layer are refused. An external pack that reuses the name of a shipped mode fails the pack contract (`pack-replaces-core`).
 - At render, the coordinator contract gets its mode list (the sentence "Classify the request as exactly one mode: ...") and its `## Mode routing` section generated from the enabled packs: the base pack first, then the packs in layer order, then by id; within a pack, the order of the file. Rules follow under `### Mode rules`, each once. The contract keeps the two anchors (that sentence and the heading) exactly once each; lint reports `coordinator-modes-anchor` otherwise. The same packs always give the same text.
+
+## Model catalogues
+
+A pack can ship the models its users' tools offer, with cost notes, and ready tier sets, so that list lives with the organisation that decides it instead of in Cairn. One file, declared as `contributes.models`:
+
+```json
+{
+  "schema": "cairn.models/1",
+  "catalogs": { "copilot": [{ "id": "model-a", "cost": "0.1x" }, "model-b", "model-c"] },
+  "tierSets": {
+    "balanced": {
+      "title": "Balanced: good default for daily work",
+      "mappings": { "copilot": { "light": "model-a", "standard": "model-b", "deep": ["model-c", "model-b"] } }
+    }
+  },
+  "presets": { "reviews": { "title": "Deep reviews", "tiers": { "qa": "deep" } } }
+}
+```
+
+- `catalogs`: tool -> the models that tool offers, each an id or `{ id, cost }` (a short free note). It fills the tool's offered list (`models.available`) unless the user wrote their own list for that tool.
+- `tierSets`: at most 8, kebab-case names. `mappings` takes the same shape as `models.modelMappings` (tool -> tier -> an id or an ordered list of up to 5). Nothing applies until the user picks one: `models.tierSet` holds its qualified name `<pack>:<name>` (`cairn team model use-tiers <pack:name|none>`, or the hub's Model tiers card). The user's own mappings still win, tool by tool and tier by tier.
+- `presets`: at most 8, agent -> tier, listed as `<pack>:<name>` next to the built-in and saved presets (`cairn team model preset <pack:name>`).
+- `title` is one line of at most 120 characters. Keys starting with `x-` are allowed and ignored (for example `x-source`, where the list comes from).
+- An invalid file refuses the pack, as for any rendered kind (`cairn pack validate` reports it). A chosen tier set whose pack is no longer enabled is ignored, and the hub says so.
+- `cairn pack new --kinds models` scaffolds the file with placeholders. Model ids are the ids each tool accepts in its agent files (check them with the tool's model picker).
 
 ## Presets
 
@@ -448,7 +475,7 @@ cairn pack update river-tools --ref v0.2.0
 cairn pack disable river-tools && cairn install --apply && cairn pack remove river-tools
 ```
 
-- **`cairn pack new <id>`** writes `pack.json`, a README, a changelog, starter content for the kinds asked with `--kinds` (`skills`, `agents`, `instructions`, `branding`, `modes`) and `.github/workflows/validate.yml`, which checks out the pack and Cairn and runs `cairn pack validate --strict` on every push. It never writes into a folder that is not empty.
+- **`cairn pack new <id>`** writes `pack.json`, a README, a changelog, starter content for the kinds asked with `--kinds` (`skills`, `agents`, `instructions`, `branding`, `modes`, `models`) and `.github/workflows/validate.yml`, which checks out the pack and Cairn and runs `cairn pack validate --strict` on every push. It never writes into a folder that is not empty.
 - **`cairn pack add <git https URL | folder>`** fetches the pack into a temporary folder, runs the contract, and only then copies it to `~/.cairn/packs/<id>` and pins it in the lock (source, version, content hash, and for git the ref and commit). `--sha256 <hash>` refuses anything but the content you expect; `--dry-run` shows what would be added. Only `https` git URLs are read (no ssh, http or file URLs, no credentials in the URL; a private repository uses your git credential helper). The fetch is shallow, without hooks, submodules or links, and nothing from the pack is ever executed.
 - **Adding is not enabling.** An added pack is never enabled by default, whatever its `defaultEnabled` says: `cairn pack enable <id>` is a separate, explicit step.
 - **The pin is checked at every load.** An external pack loads only while the lock has an entry for it with an external source, the same version, and the content hash of the folder as it is now. A folder edited after it was added (`pack-pin-mismatch`), a folder with no lock entry (`pack-unpinned`) and a folder with the id of a pack Cairn ships (`pack-id-taken`) are not loaded; `cairn doctor`, `cairn check` and `cairn pack info` say so. Editing an added pack in place is therefore not a way to change it: change its repository, then `cairn pack update`.

@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { MODES_SCHEMA } from '../agents/modes.mjs';
+import { MODELS_SCHEMA } from '../config/pack-models.mjs';
 import { packIdProblem } from '../spec/ids.mjs';
 import { PACK_SCHEMA } from '../spec/migrate/schema.mjs';
 import { parseVersion } from '../spec/semver.mjs';
@@ -12,7 +13,7 @@ import { PACK_CONTRACT } from './validate.mjs';
 // The repository `cairn pack new` tells CI to fetch Cairn from. A pack repository can override it
 // with the repository variable CAIRN_REPOSITORY (a fork, a mirror).
 export const CAIRN_REPOSITORY = 'Nathan2BLK/C.A.I.R.N';
-export const SCAFFOLD_KINDS = Object.freeze(['skills', 'agents', 'instructions', 'branding', 'modes']);
+export const SCAFFOLD_KINDS = Object.freeze(['skills', 'agents', 'instructions', 'branding', 'modes', 'models']);
 
 const titleOf = (id) => id.split('-').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
 
@@ -85,6 +86,21 @@ function files({ id, title, description, kinds, version }) {
         route: 'Replace with one line saying who handles this kind of request and in which order.',
         rules: ['Replace with a short rule the coordinator must follow in this mode, or remove "rules".'],
       }],
+    }, null, 2)}\n`);
+  }
+  if (kinds.includes('models')) {
+    contributes.models = 'models.json';
+    // Generic placeholders: replace with the ids your tools really offer (check them with /model).
+    out.set('models.json', `${JSON.stringify({
+      schema: MODELS_SCHEMA,
+      catalogs: { copilot: [{ id: 'replace-with-a-light-model', cost: 'Replace with a cost note' }, 'replace-with-a-standard-model', 'replace-with-a-deep-model'] },
+      tierSets: {
+        balanced: {
+          title: 'Replace with one line saying when to pick this tier set',
+          mappings: { copilot: { light: 'replace-with-a-light-model', standard: 'replace-with-a-standard-model', deep: ['replace-with-a-deep-model', 'replace-with-a-standard-model'] } },
+        },
+      },
+      presets: { reviews: { title: 'Replace with one line saying what this preset is for', tiers: { reviewer: 'deep' } } },
     }, null, 2)}\n`);
   }
   if (kinds.includes('skills')) {

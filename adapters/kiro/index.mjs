@@ -3,8 +3,9 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderableAgent, rosterNames } from '../../core/agents/roster.mjs';
 import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
+import { withPackModels } from '../../core/config/pack-models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
-import { selectedPackAgents } from '../../core/packs.mjs';
+import { selectedPackAgents, selectedPackModels } from '../../core/packs.mjs';
 import { kiroTools } from '../capabilities.mjs';
 import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
@@ -80,7 +81,8 @@ export const kiroAdapter = Object.freeze({
       operation: 'file',
     }] : [];
     const servers = availableServers(packs);
-    const modelConfig = models ?? readModelsConfig({ home: root });
+    // The user's tiers layered on the tier set and catalogues the enabled packs contribute.
+    const modelConfig = withPackModels(models ?? readModelsConfig({ home: root }), selectedPackModels(packs));
     const selectedAgents = selectedPackAgents(packs).map((agent) => renderableAgent(agent, { packs, harness: 'kiro' }));
     const dispatchable = rosterNames({ packs, harness: 'kiro' }).roles.map(kiroAgentName);
     for (const agent of selectedAgents) {
