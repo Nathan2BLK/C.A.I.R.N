@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withModes } from '../../core/agents/modes.mjs';
-import { rosterNames, rosterSection, withRoster } from '../../core/agents/roster.mjs';
+import { dispatchableRoles, rosterSection, withRoster } from '../../core/agents/roster.mjs';
 import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { withPackModels } from '../../core/config/pack-models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 import { requestedServers } from '../../core/mcp/declarations.mjs';
-import { selectedMcpServers, selectedModes, selectedPackAgents, selectedPackModels } from '../../core/packs.mjs';
+import { selectedMcpServers, selectedModes, selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '../../core/packs.mjs';
 import { currentVersion } from '../../core/version.mjs';
 import { availableServers, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
@@ -114,7 +114,11 @@ Start a session led by the coordinator with \`claude --agent ${scopedAgent(COORD
 
 export const claudeCodeAdapter = Object.freeze({
   id: HARNESS,
-  async render({ home, packs = new Set(['core', 'dev', 'brain-skill']), models }) {
+  // External packs are read from this home unless the caller already chose one (see the Kiro adapter).
+  render(options) {
+    return withDefaultPacksHome(resolve(options.home), () => this.renderIn(options));
+  },
+  async renderIn({ home, packs = new Set(['core', 'dev', 'brain-skill']), models }) {
     const root = resolve(home);
     const plugin = pluginDirectory(root);
     const rendered = join(root, 'rendered', HARNESS);
@@ -128,7 +132,7 @@ export const claudeCodeAdapter = Object.freeze({
     const rules = renderedInstructions(root, packs, instructions);
     // Harness built-in agents join the roster once the core lists this harness; until then none.
     const roster = { packs, harness: HARNESS, builtins: [], agents };
-    const dispatchable = rosterNames(roster).roles.map(scopedAgent);
+    const dispatchable = dispatchableRoles(roster).map(scopedAgent);
 
     const generated = [{
       relative: join('.claude-plugin', 'plugin.json'),

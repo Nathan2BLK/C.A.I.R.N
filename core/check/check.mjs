@@ -6,6 +6,7 @@ import { lintDefinitions } from '../lint/definitions.mjs';
 import { packFindings, withPacksHome } from '../packs.mjs';
 import { personalRoot, personalProblems } from '../personal/pack.mjs';
 import { measureBudget } from './budget.mjs';
+import { kiroConformance } from './kiro.mjs';
 
 function listFiles(root) {
   const files = [];
@@ -115,6 +116,17 @@ export function packCheckFindings({ home, packs }) {
   }));
 }
 
+// The Kiro render of this install, checked for dispatch and file formats (./kiro.mjs).
+export async function kiroFindings({ home, packs, adapters }) {
+  const adapter = (adapters ?? []).find(({ id }) => id === 'kiro');
+  if (!adapter) return [];
+  try {
+    return kiroConformance(await adapter.render({ home: resolve(home), packs: new Set(packs) }));
+  } catch (error) {
+    return [{ check: 'kiro', rule: 'render-failed', severity: 'warn', file: 'kiro', message: `Render failed: ${error.message}` }];
+  }
+}
+
 export async function runChecks(options) {
   return withPacksHome(resolve(options.home), () => runChecksIn(options));
 }
@@ -125,7 +137,8 @@ async function runChecksIn({ home, packs, adapters, root }) {
   const determinism = await checkDeterminism({ adapters, packs });
   const personal = personalFindings({ home, packs });
   const packChecks = packCheckFindings({ home, packs });
-  const findings = [...lint, ...packChecks, ...budget.findings, ...determinism.findings, ...personal];
+  const kiro = await kiroFindings({ home, packs, adapters });
+  const findings = [...lint, ...packChecks, ...budget.findings, ...determinism.findings, ...personal, ...kiro];
   return { packs: budget.packs, findings, lint: { count: lint.length }, budget, determinism };
 }
 
