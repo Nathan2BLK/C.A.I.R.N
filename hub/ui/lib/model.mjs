@@ -330,11 +330,16 @@ export function previewModel(name, data = {}, context = {}) {
   if (data.plan && name === 'team-model') {
     const p = data.plan;
     const changed = (p.install && p.install.changed) || [];
-    const parts = [p.tierChanges ? plural(p.tierChanges, 'agent tier') : null, p.mappingChanges ? `${plural(p.mappingChanges, 'model mapping')}` : null].filter(Boolean);
+    const parts = [
+      p.tierChanges ? plural(p.tierChanges, 'agent tier') : null,
+      p.mappingChanges ? plural(p.mappingChanges, 'tier mapping') : null,
+      p.availableChanges ? plural(p.availableChanges, 'list of offered models', 'lists of offered models') : null,
+      p.agentModelChanges ? plural(p.agentModelChanges, 'agent model') : null,
+    ].filter(Boolean);
     return {
       summary: parts.length
-        ? `Changes ${parts.join(' and ')}, then re-renders ${plural(changed.length, 'file')} for Copilot and Kiro. A backup is kept.`
-        : 'No tier or model mapping actually changes.',
+        ? `Changes ${parts.join(', ')}, then re-renders ${plural(changed.length, 'file')} for Copilot and Kiro. A backup is kept.`
+        : 'No tier or model actually changes.',
       changes: changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
       more: Math.max(0, changed.length - 40), command: 'cairn team model apply', reversible: true,
       undo: UNDO.backup, followUp: null, blocked: null, job: false,

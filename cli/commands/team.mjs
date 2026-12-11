@@ -6,10 +6,12 @@ import {
 } from '../../core/config/models.mjs';
 import { runInstall } from '../../core/install/install.mjs';
 
-const USAGE = `Usage: cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
+const USAGE = `Usage: cairn team model <list|set-tier|set-model|set-available|set-agent-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn team model list [--json]
   cairn team model set-tier <agent> <tier|clear>
-  cairn team model set-model <tool> <tier> <model-id|clear>
+  cairn team model set-model <tool> <tier> <model-id[,fallback...]|clear>
+  cairn team model set-available <tool> <model-id[=cost] ...|clear>
+  cairn team model set-agent-model <agent> <tool> <model-id|clear>
   cairn team model preset <name>
   cairn team model save-preset <name> [agent=tier ...]
   cairn team model delete-preset <name>
@@ -56,7 +58,30 @@ async function runTeamModel(args) {
       const [tool, tier, model] = rest;
       if (!tool || !tier || !model || rest.length !== 3) throw new Error(USAGE);
       if (!TIERS.includes(tier)) throw new Error(`tier must be ${TIERS.join(', ')} (${tier})`);
-      const next = mergeModelsPatch(readModelsConfig({ home }), { modelMappings: { [tool]: { [tier]: model === 'clear' ? null : model } } });
+      // "a,b,c": first choice, then fallbacks in order.
+      const list = model.split(',').map((item) => item.trim()).filter(Boolean);
+      const value = model === 'clear' ? null : list.length === 1 ? list[0] : list;
+      const next = mergeModelsPatch(readModelsConfig({ home }), { modelMappings: { [tool]: { [tier]: value } } });
+      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
+      return 0;
+    }
+    if (sub === 'set-available') {
+      const [tool, ...items] = rest;
+      if (!tool || items.length === 0) throw new Error(USAGE);
+      const list = items.length === 1 && items[0] === 'clear' ? null : items.map((item) => {
+        const at = item.indexOf('=');
+        return at === -1 ? item : { id: item.slice(0, at), cost: item.slice(at + 1) };
+      });
+      const next = mergeModelsPatch(readModelsConfig({ home }), { available: { [tool]: list } });
+      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
+      return 0;
+    }
+    if (sub === 'set-agent-model') {
+      const [agent, tool, model] = rest;
+      if (!agent || !tool || !model || rest.length !== 3) throw new Error(USAGE);
+      const next = mergeModelsPatch(readModelsConfig({ home }), { agentModels: { [agent]: { [tool]: model === 'clear' ? null : model } } });
       console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
       console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
       return 0;

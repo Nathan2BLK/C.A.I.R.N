@@ -142,3 +142,35 @@ test('team-model refuses a bad tier, a bad preset name and an empty patch', asyn
   assert.equal((await s.post('/api/actions/team-model', { preset: 'nonsense' })).status, 400);
   assert.equal((await s.post('/api/actions/team-model', {})).status, 400);
 });
+
+test('team-model: a tier lists fallbacks, the offered list picks among them, and an agent model beats its tier in one tool', async () => {
+  const applied = await s.post('/api/actions/team-model', {
+    tierOverrides: { planner: 'deep', qa: 'standard' },
+    modelMappings: { kiro: { deep: ['strong-x', 'medium-x'], standard: 'medium-x' } },
+    available: { kiro: [{ id: 'medium-x', cost: '1.3x' }, 'small-x'] },
+    agentModels: { qa: { kiro: 'small-x' } },
+  });
+  assert.equal(applied.status, 200, applied.text);
+  assert.equal(applied.json.data.result.availableChanges, 1);
+  assert.equal(applied.json.data.result.agentModelChanges, 1);
+  const agentJson = (name) => JSON.parse(readFileSync(join(w.home, 'rendered', 'kiro', 'agents', `cairn-${name}.json`), 'utf8'));
+  assert.equal(agentJson('planner').model, 'medium-x', 'strong-x is not offered, so the deep tier falls back');
+  assert.equal(agentJson('qa').model, 'small-x', 'own model, not the tier');
+  assert.equal(agentJson('developer').model, 'medium-x');
+
+  const agents = await s.get('/api/agents');
+  const planner = agents.json.data.agents.find(({ name }) => name === 'planner');
+  assert.deepEqual(planner.modelSources.kiro, { source: 'tier', skipped: ['strong-x'] });
+  assert.deepEqual(agents.json.data.models.available.kiro, [{ id: 'medium-x', cost: '1.3x' }, 'small-x']);
+
+  const cleared = await s.post('/api/actions/team-model', { agentModels: { qa: null }, available: { kiro: null } });
+  assert.equal(cleared.status, 200, cleared.text);
+  assert.equal(agentJson('qa').model, 'medium-x', 'back to its tier');
+  assert.equal(agentJson('planner').model, 'strong-x', 'no offered list: the first choice is used as is');
+});
+
+test('team-model refuses a badly shaped agentModels or available', async () => {
+  assert.equal((await s.post('/api/actions/team-model', { agentModels: ['x'] })).status, 400);
+  assert.equal((await s.post('/api/actions/team-model', { available: { kiro: 'x' } })).status, 400);
+  assert.equal((await s.post('/api/actions/team-model', { modelMappings: { kiro: { deep: ['a', 'b', 'c', 'd', 'e', 'f'] } } })).status, 400, 'at most five models per tier');
+});

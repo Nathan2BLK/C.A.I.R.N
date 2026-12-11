@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderableAgent } from '../../core/agents/roster.mjs';
-import { effectiveModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
+import { renderableAgent, rosterNames } from '../../core/agents/roster.mjs';
+import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 import { selectedPackAgents } from '../../core/packs.mjs';
-import { assertCapabilities } from '../capabilities.mjs';
+import { kiroTools } from '../capabilities.mjs';
 import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
 
@@ -16,38 +16,27 @@ function userHome(cairnRoot) {
   return basename(cairnRoot) === '.cairn' ? dirname(cairnRoot) : cairnRoot;
 }
 
-// Role contracts load on demand (manual inclusion); only steering/cairn.md is always included.
-// Specialists are steering files the coordinator applies, so their MCP servers come from the
-// coordinator (`tools: ['*']`, `includeMcpJson`); the capability line documents what they need.
-function steeringFile(agent, servers) {
-  return `---
-inclusion: manual
----
+// Every role is a Kiro custom agent (~/.kiro/agents/cairn-<role>.json) with its own prompt, tools
+// and model, so the coordinator starts specialists as sub-agents (Kiro IDE 0.9+ and CLI; see
+// kiro.dev/docs/custom-agents/subagents). Only the coordinator may start one, and only the roles of
+// its roster; every other agent is denied the subagent capability outright (a deny wins in Kiro).
+export const KIRO_AGENT_PREFIX = 'cairn-';
+export const kiroAgentName = (name) => `${KIRO_AGENT_PREFIX}${name}`;
 
-<!-- cairn:managed-file -->
+const kiroCoordinatorNote = `## Kiro note
 
-# Cairn ${agent.name}
+Each role of your team is a Kiro agent named \`cairn-<role>\` (the role name with a \`cairn-\` prefix). Start it as a sub-agent by that name and put everything it needs in the brief: it does not see this conversation. When a role is not available, apply its contract yourself for that step.`;
 
-${agent.contract}
-
-Tier: ${agent.tier}
-
-Tool capabilities: ${assertCapabilities(agent, { servers }).join(', ')}
-`;
-}
-
-const kiroRoleNote = `## Kiro note
-
-Role contracts are not loaded every turn: each lives in \`~/.kiro/steering/cairn-<role>.md\` (for example \`cairn-researcher.md\`). Before dispatching a role, read its file and put the contract in the brief; when no subagent is available, apply that role's contract yourself for that step.`;
-
-function kiroAgentFile(agent, model) {
+function kiroAgentFile(agent, { model, tools }) {
+  const coordinator = agent.name === 'coordinator';
   return `${JSON.stringify({
-    name: `cairn-${agent.name}`,
+    name: kiroAgentName(agent.name),
     description: agent.description,
-    prompt: `<!-- cairn:managed-file -->\n\n${agent.contract}\n\n${kiroRoleNote}`,
-    tools: ['*'],
+    prompt: `<!-- cairn:managed-file -->\n\n${agent.contract}${coordinator ? `\n\n${kiroCoordinatorNote}` : ''}`,
+    tools,
     includeMcpJson: true,
-    resources: ['file://~/.kiro/steering/cairn.md'],
+    ...(coordinator ? { resources: ['file://~/.kiro/steering/cairn.md'] } : {}),
+    permissions: { rules: [{ capability: 'subagent', effect: coordinator ? 'allow' : 'deny' }] },
     ...(model ? { model } : {}),
   }, null, 2)}\n`;
 }
@@ -88,19 +77,16 @@ export const kiroAdapter = Object.freeze({
     const servers = availableServers(packs);
     const modelConfig = models ?? readModelsConfig({ home: root });
     const selectedAgents = selectedPackAgents(packs).map((agent) => renderableAgent(agent, { packs, harness: 'kiro' }));
-    for (const agent of selectedAgents.filter(({ name }) => name === 'coordinator')) {
-      generated.push({
-        relative: `agents/cairn-${agent.name}.json`,
-        target: join(user, '.kiro', 'agents', `cairn-${agent.name}.json`),
-        content: kiroAgentFile(agent, effectiveModel('kiro', effectiveTier(agent.name, agent.tier, modelConfig), modelConfig)),
-        operation: 'file',
-      });
-    }
+    const dispatchable = rosterNames({ packs, harness: 'kiro' }).roles.map(kiroAgentName);
     for (const agent of selectedAgents) {
+      const tier = effectiveTier(agent.name, agent.tier, modelConfig);
       generated.push({
-        relative: `steering/cairn-${agent.name}.md`,
-        target: join(user, '.kiro', 'steering', `cairn-${agent.name}.md`),
-        content: steeringFile(agent, servers),
+        relative: `agents/${kiroAgentName(agent.name)}.json`,
+        target: join(user, '.kiro', 'agents', `${kiroAgentName(agent.name)}.json`),
+        content: kiroAgentFile(agent, {
+          model: agentModel('kiro', agent.name, tier, modelConfig),
+          tools: kiroTools(agent, { servers, dispatchable }),
+        }),
         operation: 'file',
       });
     }

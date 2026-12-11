@@ -3,7 +3,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withModes } from '../../core/agents/modes.mjs';
 import { rosterNames, rosterSection, withRoster } from '../../core/agents/roster.mjs';
-import { effectiveModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
+import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 import { requestedServers } from '../../core/mcp/declarations.mjs';
 import { selectedMcpServers, selectedModes, selectedPackAgents } from '../../core/packs.mjs';
@@ -142,7 +142,7 @@ export const claudeCodeAdapter = Object.freeze({
         relative: join('agents', `${agent.name}.md`),
         content: agentFile(renderable, {
           ...claudeCodeTools(agent, { servers: declared, managed, bundled, dispatchable }),
-          model: claudeCodeModel(tier, effectiveModel(HARNESS, tier, modelConfig)),
+          model: claudeCodeModel(tier, agentModel(HARNESS, agent.name, tier, modelConfig)),
           rules,
         }),
       });

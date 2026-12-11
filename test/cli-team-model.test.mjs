@@ -105,3 +105,28 @@ test('cairn team model refuses a bad tier and an unknown preset', () => {
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('cairn team model set-model takes fallbacks, set-available filters them, set-agent-model overrides one agent', () => {
+  const home = tmpHome();
+  try {
+    assert.equal(run(home, 'team', 'model', 'set-model', 'kiro', 'deep', 'strong-x,medium-x').status, 0);
+    assert.equal(run(home, 'team', 'model', 'set-available', 'kiro', 'medium-x=1.3x', 'small-x').status, 0);
+    assert.equal(run(home, 'team', 'model', 'set-agent-model', 'coach', 'kiro', 'small-x').status, 0);
+    const config = JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'));
+    assert.deepEqual(config.models.modelMappings.kiro.deep, ['strong-x', 'medium-x']);
+    assert.deepEqual(config.models.available.kiro, [{ id: 'medium-x', cost: '1.3x' }, 'small-x']);
+    assert.deepEqual(config.models.agentModels, { coach: { kiro: 'small-x' } });
+
+    assert.equal(run(home, 'team', 'model', 'apply').status, 0);
+    const kiroAgent = (name) => JSON.parse(readFileSync(join(home, 'rendered', 'kiro', 'agents', `cairn-${name}.json`), 'utf8'));
+    assert.equal(kiroAgent('planner').model, 'medium-x');
+    assert.equal(kiroAgent('coach').model, 'small-x');
+
+    assert.equal(run(home, 'team', 'model', 'set-agent-model', 'coach', 'kiro', 'clear').status, 0);
+    assert.equal(run(home, 'team', 'model', 'set-available', 'kiro', 'clear').status, 0);
+    const cleared = JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'));
+    assert.deepEqual([cleared.models.agentModels, cleared.models.available], [{}, {}]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderableAgent } from '../../core/agents/roster.mjs';
-import { effectiveModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
+import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 import { selectedPackAgents } from '../../core/packs.mjs';
 import { copilotTools } from '../capabilities.mjs';
@@ -50,7 +50,7 @@ export const copilotAdapter = Object.freeze({
       relative: join('agents', `${agent.name}.agent.md`),
       target: join(user, '.copilot', 'agents', `${agent.name}.agent.md`),
       content: agentFile(renderableAgent(agent, { packs, harness: 'copilot' }), servers,
-        effectiveModel('copilot', effectiveTier(agent.name, agent.tier, modelConfig), modelConfig)),
+        agentModel('copilot', agent.name, effectiveTier(agent.name, agent.tier, modelConfig), modelConfig)),
       operation: 'file',
     }));
     const instructionText = renderedInstructions(root, packs, instructions);

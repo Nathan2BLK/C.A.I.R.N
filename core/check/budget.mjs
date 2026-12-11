@@ -25,7 +25,7 @@ const LAYOUT = {
   kiro: {
     instructions: /^steering\/cairn\.md$/,
     coordinator: /^agents\/cairn-coordinator\.json$/,
-    agent: /^steering\/cairn-(.+)\.md$/,
+    agent: /^agents\/cairn-(.+)\.json$/,
     skill: /^skills\/(.+)\/SKILL\.md$/,
   },
 };
@@ -137,7 +137,7 @@ async function measureBudgetIn({ home, packs, adapters }) {
     }
 
     const unbudgeted = id === 'kiro'
-      ? artifacts.filter((item) => item.kind === 'agent'
+      ? artifacts.filter((item) => item.kind === 'agent' && item.file.startsWith('steering/')
         && kiroAlwaysIncluded(rendered.find(({ file }) => file === item.file).content))
       : [];
 

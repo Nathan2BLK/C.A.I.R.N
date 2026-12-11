@@ -60,11 +60,11 @@ Words are whitespace-separated tokens of the rendered file (frontmatter and the 
 | Always-loaded total | 1,850 | warn | instructions + coordinator |
 | Compiled instructions | 600 | warn | Copilot `copilot-instructions.md`, Kiro `steering/cairn.md` |
 | Coordinator | 1,000 | warn | Copilot `agents/coordinator.agent.md`, Kiro `agents/cairn-coordinator.json` |
-| Other agent | 700 each | warn | Copilot `agents/*.agent.md`, Kiro `steering/cairn-*.md` |
+| Other agent | 700 each | warn | Copilot `agents/*.agent.md`, Kiro `agents/cairn-*.json` (description and prompt) |
 | SKILL.md body | 1,500 | info (advisory) | `skills/*/SKILL.md` without frontmatter |
 | Pack addition | 200 per pack | info (advisory) | always-loaded words that disappear when the pack is left out; the `core` pack is the base and is covered by the instructions and coordinator budgets |
 
-Kiro loads steering files without an `inclusion` header on every turn. Only `steering/cairn.md` is always included; role files `steering/cairn-<role>.md` are rendered with `inclusion: manual` and the Kiro coordinator reads them when it dispatches. A role file that would load every turn is a `budget-unbudgeted-always-loaded` warning, so `--strict` fails.
+Kiro loads steering files without an `inclusion` header on every turn. Only `steering/cairn.md` is always included; roles are Kiro custom agents (`agents/cairn-<role>.json`), loaded only when the coordinator starts one. A role steering file that would load every turn (an older render) is a `budget-unbudgeted-always-loaded` warning, so `--strict` fails.
 
 ---
 

@@ -9,7 +9,7 @@ import {
   NOTE_TYPES, hiddenCount, otherNotes, typeChips, contextModel, searchModel, healthModel, readerModel, sectionText,
   parseMarkdown, parseInline, lintText, lintGroups, classificationInfo,
 } from '../hub/ui/lib/model-brain.mjs';
-import { ROLE_ORDER, teamModel, usageModel, firstSentence, effectiveTier, effectiveModel, toolAppliesTo } from '../hub/ui/lib/model-team.mjs';
+import { ROLE_ORDER, teamModel, usageModel, firstSentence, effectiveTier, effectiveModel, toolAppliesTo, resolveModel, parseModelList, formatModelList, parseAvailable, formatAvailable } from '../hub/ui/lib/model-team.mjs';
 import { NOTE_TYPES as CORE_NOTE_TYPES } from '../core/brain/validate.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -184,16 +184,32 @@ test('team model: a shadowed skill (two packs ship the same name) is reported an
   assert.equal(m.skills.at(-1).installed, false, 'not-installed skills sort last');
 });
 
-test('team model: Kiro only renders a separate agent file for the coordinator, so a Kiro model mapping applies to it alone', () => {
+test('team model: Copilot and Kiro both render one agent file per role, so every role has a model slot in both', () => {
   const m = teamModel(mock('agents.json'));
-  const coordinator = m.agents.find((a) => a.name === 'coordinator');
-  const developer = m.agents.find((a) => a.name === 'developer');
-  assert.deepEqual(toolAppliesTo('kiro', 'coordinator'), true);
-  assert.deepEqual(toolAppliesTo('kiro', 'developer'), false);
-  assert.deepEqual(toolAppliesTo('copilot', 'developer'), true, 'Copilot renders every agent, not only the coordinator');
-  assert.equal(coordinator.toolModels.find((t) => t.tool === 'kiro').applies, true);
-  assert.equal(developer.toolModels.find((t) => t.tool === 'kiro').applies, false);
-  assert.equal(developer.toolModels.find((t) => t.tool === 'copilot').applies, true);
+  for (const name of ['coordinator', 'developer']) {
+    const agent = m.agents.find((a) => a.name === name);
+    for (const tool of ['copilot', 'kiro']) {
+      assert.equal(toolAppliesTo(tool, name), true, `${tool}/${name}`);
+      assert.equal(agent.toolModels.find((t) => t.tool === tool).applies, true, `${tool}/${name}`);
+    }
+  }
+});
+
+test('team model: a tier lists fallbacks, the first model the tool offers wins, and an agent model beats the tier', () => {
+  const models = {
+    modelMappings: { kiro: { deep: ['opus-x', 'sonnet-x'] }, copilot: { deep: 'gpt-x' } },
+    available: { kiro: [{ id: 'sonnet-x', cost: '1.3x' }, 'haiku-x'] },
+    agentModels: { qa: { copilot: 'own-x' } },
+  };
+  assert.deepEqual(resolveModel('kiro', 'planner', 'deep', models), { model: 'sonnet-x', source: 'tier', candidates: ['opus-x', 'sonnet-x'], skipped: ['opus-x'] });
+  assert.equal(resolveModel('copilot', 'planner', 'deep', models).model, 'gpt-x', 'no declared list for copilot: the first model is used as is');
+  assert.deepEqual(resolveModel('copilot', 'qa', 'deep', models), { model: 'own-x', source: 'agent', candidates: ['own-x'], skipped: [] });
+  assert.equal(resolveModel('kiro', 'planner', 'light', models).model, null, 'nothing mapped: tool default');
+  assert.equal(resolveModel('kiro', 'planner', 'deep', { ...models, available: { kiro: ['haiku-x'] } }).model, null, 'none offered: tool default');
+  assert.deepEqual(parseModelList(' a, b ,a> c\n'), ['a', 'b', 'c']);
+  assert.equal(formatModelList(['a', 'b']), 'a, b');
+  assert.deepEqual(parseAvailable('# comment\nsonnet-x 1.3x\n\nhaiku-x\nhaiku-x 2x'), [{ id: 'sonnet-x', cost: '1.3x' }, { id: 'haiku-x' }]);
+  assert.equal(formatAvailable([{ id: 'sonnet-x', cost: '1.3x' }, { id: 'haiku-x', cost: null }]), 'sonnet-x 1.3x\nhaiku-x');
 });
 
 test('team model: effective tier and model come from the models block; defaults when absent', () => {
@@ -203,7 +219,9 @@ test('team model: effective tier and model come from the models block; defaults 
   const developer = m.agents.find((a) => a.name === 'developer');
   assert.equal(developer.effectiveTier, developer.defaultTier, 'no override: effective equals the pack default');
   assert.equal(developer.overridden, false);
-  assert.deepEqual(developer.toolModels.map((t) => t.model), [null, null], 'no mapping: inherit the tool default');
+  assert.deepEqual(developer.toolModels.map((t) => t.model), [null, 'example-standard-model'], 'Copilot has no standard mapping (tool default); Kiro maps it to a model it offers');
+  assert.deepEqual(m.agents.find((a) => a.name === 'qa').toolModels.map((t) => [t.model, t.source]), [['example-review-model', 'agent'], ['example-standard-model', 'tier']]);
+  assert.deepEqual(m.agents.find((a) => a.name === 'planner').toolModels.map((t) => [t.model, t.skipped]), [['example-strong-model', []], ['example-standard-model', ['example-strong-model']]], 'Kiro does not offer the first deep choice, so it falls back');
 
   const overridden = teamModel({ data: { ...mock('agents.json').data, models: { tierOverrides: { developer: 'deep' }, modelMappings: { copilot: { deep: 'gpt-5-example' } }, presets: {}, activePreset: null, tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null } } });
   const dev2 = overridden.agents.find((a) => a.name === 'developer');

@@ -6,6 +6,17 @@ import { readUserConfig, writeUserConfig } from './user-config.mjs';
 // default tier of each agent (hub/ui/lib/model-team.mjs TIER_INFO is the display of the same three
 // tiers); this module only adds a user override on top, plus what each tool should call that tier.
 //
+// Three levels, most general first:
+//   1. modelMappings: per tool, what each tier means, as an ordered list of model ids (first choice,
+//      then fallbacks). One id is stored as a plain string, two or more as an array.
+//   2. tierOverrides: per agent, which tier it uses (packs ship a default; presets set many at once).
+//   3. agentModels: per agent and tool, one model id that bypasses the tier. The exception, not the rule.
+// `available` lists the models a tool offers right now (declared by the user, optionally with a short
+// cost note such as "1.3x"). When it is set for a tool, the first model of a tier's list that is in
+// it wins, so a model the tool dropped is skipped at render time instead of failing the first prompt
+// (Kiro does not fall back on its own; Copilot's agent file takes a single id). Without it, the first
+// model of the list is used as is.
+//
 // A model id is free text the user types: Copilot and Kiro do not publish a name->id catalogue, so
 // Cairn never invents one. An unset tier for a tool means "inherit the tool's own default"; the
 // rendered file then omits the `model` key entirely (adapters/copilot, adapters/kiro).
@@ -16,6 +27,11 @@ export const MODEL_TOOLS = Object.freeze(['copilot', 'kiro']);
 
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 const MAX_MODEL_LEN = 200;
+const MAX_FALLBACKS = 5;
+const MAX_AVAILABLE = 100;
+const MAX_COST_LEN = 24;
+const BAD_CHARS = /[\u0000-\u001f\u2028\u2029]/;
+const KEYS = ['tierOverrides', 'modelMappings', 'agentModels', 'available', 'presets', 'activePreset'];
 
 // Economic presets: a tier per core role. Values are deliberately conservative (never pushed above
 // what the pack ships by default); a user can add their own presets, which are kept alongside these.
@@ -25,15 +41,17 @@ export const BUILTIN_PRESETS = Object.freeze({
   economy: Object.freeze({
     coordinator: 'standard', planner: 'standard', developer: 'light', qa: 'light',
     committer: 'light', 'docs-keeper': 'light', 'brain-keeper': 'light', coach: 'light',
+    researcher: 'light', presenter: 'light', designer: 'light',
   }),
   'max-quality': Object.freeze({
     coordinator: 'deep', planner: 'deep', developer: 'deep', qa: 'deep',
     committer: 'standard', 'docs-keeper': 'standard', 'brain-keeper': 'standard', coach: 'deep',
+    researcher: 'deep', presenter: 'deep', designer: 'deep',
   }),
 });
 
 export function defaultModelsConfig() {
-  return { tierOverrides: {}, modelMappings: {}, presets: {}, activePreset: null };
+  return { tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null };
 }
 
 const isPlainObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -50,6 +68,28 @@ function validTierMap(value, label) {
   return out;
 }
 
+function validModelId(model, label) {
+  if (typeof model !== 'string' || !model.trim() || model.length > MAX_MODEL_LEN || BAD_CHARS.test(model)) {
+    invalid(`${label} must be a non-empty string of at most ${MAX_MODEL_LEN} characters (no control or line/paragraph separator characters), or null to inherit the tool default`);
+  }
+  return model.trim();
+}
+
+/** The ordered model list of a mapping value: a string is one model, an array is first choice then fallbacks. */
+export function modelCandidates(value) {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? [...value] : [value];
+}
+
+// One model stays a plain string (the shape every earlier config used); two or more stay a list.
+function validModelList(value, label) {
+  const list = modelCandidates(value).map((model, index) => validModelId(model, Array.isArray(value) ? `${label}[${index}]` : label));
+  const unique = [...new Set(list)];
+  if (unique.length > MAX_FALLBACKS) invalid(`${label} lists ${unique.length} models; at most ${MAX_FALLBACKS} (a first choice and its fallbacks)`);
+  if (unique.length === 0) return null;
+  return unique.length === 1 ? unique[0] : unique;
+}
+
 function validModelMappings(value) {
   if (!isPlainObject(value)) invalid('modelMappings must be an object');
   const out = {};
@@ -60,14 +100,64 @@ function validModelMappings(value) {
     for (const [tier, model] of Object.entries(byTier)) {
       if (!TIERS.includes(tier)) invalid(`modelMappings.${tool}.${tier}: tier must be one of ${TIERS.join(', ')}`);
       if (model === null) continue; // unset: inherit the tool's own default (key omitted on render)
-      if (typeof model !== 'string' || !model.trim() || model.length > MAX_MODEL_LEN || /[\u0000-\u001f\u2028\u2029]/.test(model)) {
-        invalid(`modelMappings.${tool}.${tier} must be a non-empty string of at most ${MAX_MODEL_LEN} characters (no control or line/paragraph separator characters), or null to inherit the tool default`);
-      }
-      tiers[tier] = model.trim();
+      const list = validModelList(model, `modelMappings.${tool}.${tier}`);
+      if (list !== null) tiers[tier] = list;
     }
     if (Object.keys(tiers).length > 0) out[tool] = tiers;
   }
   return out;
+}
+
+function validAgentModels(value) {
+  if (!isPlainObject(value)) invalid('agentModels must be an object');
+  const out = {};
+  for (const [agent, byTool] of Object.entries(value)) {
+    if (!NAME.test(agent)) invalid(`agentModels: "${agent}" is not a valid agent name`);
+    if (!isPlainObject(byTool)) invalid(`agentModels.${agent} must be an object of tool -> model id`);
+    const tools = {};
+    for (const [tool, model] of Object.entries(byTool)) {
+      if (!NAME.test(tool)) invalid(`agentModels.${agent}: "${tool}" is not a valid tool name`);
+      if (model === null) continue;
+      tools[tool] = validModelId(model, `agentModels.${agent}.${tool}`);
+    }
+    if (Object.keys(tools).length > 0) out[agent] = tools;
+  }
+  return out;
+}
+
+// A declared model: a bare id, or { id, cost } where cost is a short free note ("1.3x", "0.06x <100K").
+function validAvailable(value) {
+  if (!isPlainObject(value)) invalid('available must be an object of tool -> list of models');
+  const out = {};
+  for (const [tool, list] of Object.entries(value)) {
+    if (!NAME.test(tool)) invalid(`available: "${tool}" is not a valid tool name`);
+    if (list === null) continue;
+    if (!Array.isArray(list)) invalid(`available.${tool} must be a list of model ids`);
+    if (list.length > MAX_AVAILABLE) invalid(`available.${tool} lists ${list.length} models; at most ${MAX_AVAILABLE}`);
+    const seen = new Set();
+    const models = [];
+    for (const [index, item] of list.entries()) {
+      const entry = isPlainObject(item) ? item : { id: item };
+      for (const key of Object.keys(entry)) if (!['id', 'cost'].includes(key)) invalid(`available.${tool}[${index}]: unknown key "${key}"`);
+      const id = validModelId(entry.id, `available.${tool}[${index}].id`);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (entry.cost === undefined || entry.cost === null || entry.cost === '') { models.push(id); continue; }
+      if (typeof entry.cost !== 'string' || entry.cost.length > MAX_COST_LEN || BAD_CHARS.test(entry.cost)) {
+        invalid(`available.${tool}[${index}].cost must be a short note of at most ${MAX_COST_LEN} characters`);
+      }
+      models.push({ id, cost: entry.cost.trim() });
+    }
+    out[tool] = models;
+  }
+  return out;
+}
+
+/** The declared models of a tool as { id, cost } objects, or null when the user declared none (no filtering). */
+export function availableModels(tool, models) {
+  const list = models?.available?.[tool];
+  if (!Array.isArray(list)) return null;
+  return list.map((item) => (typeof item === 'string' ? { id: item, cost: null } : { id: item.id, cost: item.cost ?? null }));
 }
 
 function validPresets(value) {
@@ -85,10 +175,12 @@ export function validateModelsConfig(value) {
   if (value === undefined || value === null) return defaultModelsConfig();
   if (!isPlainObject(value)) invalid('must be an object');
   for (const key of Object.keys(value)) {
-    if (!['tierOverrides', 'modelMappings', 'presets', 'activePreset'].includes(key)) invalid(`unknown key "${key}"`);
+    if (!KEYS.includes(key)) invalid(`unknown key "${key}"`);
   }
   const tierOverrides = validTierMap(value.tierOverrides ?? {}, 'models.tierOverrides');
   const modelMappings = validModelMappings(value.modelMappings ?? {});
+  const agentModels = validAgentModels(value.agentModels ?? {});
+  const available = validAvailable(value.available ?? {});
   const presets = validPresets(value.presets ?? {});
   const activePreset = value.activePreset ?? null;
   if (activePreset !== null) {
@@ -96,7 +188,7 @@ export function validateModelsConfig(value) {
       invalid(`activePreset "${activePreset}" is neither a built-in nor a saved preset`);
     }
   }
-  return { tierOverrides, modelMappings, presets, activePreset };
+  return { tierOverrides, modelMappings, agentModels, available, presets, activePreset };
 }
 
 /** Built-in presets plus whatever the user saved, by name (a saved preset with a built-in name replaces it). */
@@ -122,10 +214,11 @@ export function writeModelsConfig(models, { home, env } = {}) {
 }
 
 /**
- * Merge a partial change onto a models config: `tierOverrides`/`modelMappings` entries set to
- * `null` clear that override (back to the pack default / the tool's own default); `preset`
- * replaces tierOverrides with that preset's and records it as active. When the same patch also
- * carries `tierOverrides`, those are layered on top of the preset's (the preset is applied first,
+ * Merge a partial change onto a models config: `tierOverrides`/`modelMappings`/`agentModels`
+ * entries set to `null` clear that override (`agentModels: { agent: null }` clears all of that
+ * agent's), `available: { tool: [...] | null }` replaces or removes a tool's declared list.
+ * A cleared override falls back to the pack default / the tool's own default. `preset` replaces
+ * tierOverrides with that preset's and records it as active. When the same patch also carries `tierOverrides`, those are layered on top of the preset's (the preset is applied first,
  * then the explicit edits), and the manual edit clears activePreset since it no longer matches
  * the preset exactly. `savePreset: { name, overrides? }` saves `overrides` (or, when omitted, the
  * tierOverrides this merge produces) under `presets[name]`. `deletePreset: name` removes a saved
@@ -157,10 +250,32 @@ export function mergeModelsPatch(current, patch = {}) {
     for (const [tool, byTier] of Object.entries(patch.modelMappings)) {
       modelMappings[tool] = { ...(modelMappings[tool] ?? {}) };
       for (const [tier, model] of Object.entries(byTier)) {
-        if (model === null) delete modelMappings[tool][tier];
+        if (model === null || (Array.isArray(model) && model.length === 0)) delete modelMappings[tool][tier];
         else modelMappings[tool][tier] = model;
       }
       if (Object.keys(modelMappings[tool]).length === 0) delete modelMappings[tool];
+    }
+  }
+
+  const agentModels = {};
+  for (const [agent, byTool] of Object.entries(current.agentModels ?? {})) agentModels[agent] = { ...byTool };
+  if (patch.agentModels) {
+    for (const [agent, byTool] of Object.entries(patch.agentModels)) {
+      if (byTool === null) { delete agentModels[agent]; continue; }
+      agentModels[agent] = { ...(agentModels[agent] ?? {}) };
+      for (const [tool, model] of Object.entries(byTool ?? {})) {
+        if (model === null || model === '') delete agentModels[agent][tool];
+        else agentModels[agent][tool] = model;
+      }
+      if (Object.keys(agentModels[agent]).length === 0) delete agentModels[agent];
+    }
+  }
+
+  const available = { ...(current.available ?? {}) };
+  if (patch.available) {
+    for (const [tool, list] of Object.entries(patch.available)) {
+      if (list === null) delete available[tool];
+      else available[tool] = list;
     }
   }
 
@@ -179,7 +294,7 @@ export function mergeModelsPatch(current, patch = {}) {
     if (activePreset === name) activePreset = null;
   }
 
-  return validateModelsConfig({ tierOverrides, modelMappings, presets, activePreset });
+  return validateModelsConfig({ tierOverrides, modelMappings, agentModels, available, presets, activePreset });
 }
 
 /** The tier an agent effectively uses: the user's override, else the pack default (may be null). */
@@ -187,8 +302,39 @@ export function effectiveTier(agentName, defaultTier, models) {
   return models?.tierOverrides?.[agentName] ?? defaultTier ?? null;
 }
 
+/**
+ * What a tool should run an agent on, and why:
+ *   { model, source: 'agent' | 'tier' | null, tier, candidates, skipped }
+ * `agent`: the agent's own model for this tool (the lowest-level exception, used as is).
+ * `tier`: the first model of the tier's list that the tool offers (`available`), or simply the
+ *   first one when the user declared no list for the tool; `skipped` names the earlier choices
+ *   that are not offered. When none is offered, model is null and the tool's default applies.
+ * `null`: nothing set, the rendered file carries no model key.
+ */
+export function resolveModel(tool, agentName, tier, models) {
+  const own = models?.agentModels?.[agentName]?.[tool] ?? null;
+  if (own) return { model: own, source: 'agent', tier: tier ?? null, candidates: [own], skipped: [] };
+  const candidates = tier ? modelCandidates(models?.modelMappings?.[tool]?.[tier]) : [];
+  const offered = availableModels(tool, models);
+  if (!offered) return { model: candidates[0] ?? null, source: candidates.length ? 'tier' : null, tier: tier ?? null, candidates, skipped: [] };
+  const ids = new Set(offered.map(({ id }) => id));
+  const index = candidates.findIndex((candidate) => ids.has(candidate));
+  return {
+    model: index === -1 ? null : candidates[index],
+    source: index === -1 ? null : 'tier',
+    tier: tier ?? null,
+    candidates,
+    skipped: index === -1 ? candidates : candidates.slice(0, index),
+  };
+}
+
+/** The model a tool renders for an agent: its own model, else the tier's first offered model, else null (tool default). */
+export function agentModel(tool, agentName, tier, models) {
+  return resolveModel(tool, agentName, tier, models).model;
+}
+
 /** The model id a tool should use for a tier, or null (inherit that tool's own default; no key rendered). */
 export function effectiveModel(tool, tier, models) {
   if (!tier) return null;
-  return models?.modelMappings?.[tool]?.[tier] ?? null;
+  return resolveModel(tool, null, tier, models).model;
 }
