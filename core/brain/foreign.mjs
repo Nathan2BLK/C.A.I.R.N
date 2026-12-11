@@ -1,0 +1,153 @@
+// Foreign brains: a folder of Markdown pages that does not follow Cairn's brain format (no _brain folder,
+// unknown or missing note types, no card), for example a team wiki kept in another knowledge format with
+// its own ingestion pages. Cairn can still register it, search it and let agents read it, with limits that
+// are said everywhere it shows (registry list, hub, doctor, search ladder):
+//   - read-only, always: Cairn never writes a note, a card, an index or a cache into it;
+//   - best-effort parsing: any front matter is kept, the title comes from `title`, the first heading or the
+//     file name, the summary from `summary`, `description` or the first paragraph, the type from `type` or
+//     `page`; nothing is validated;
+//   - no index: every search reads every page (bounded by MAX_FOREIGN_FILES), so it is slower on big brains;
+//   - privacy fails closed: a page without labels takes the brain's declared defaults, red and confidential
+//     until the owner declares less, and a page's own label only counts when it is stricter.
+// This is the permissive side of the brain-format axis: a brain adapter (brain-adapters/) translates a
+// known format note by note; the foreign mode reads an unknown one as it is, without translating it.
+import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, extname, join, relative } from 'node:path';
+import { parseNote } from './frontmatter.mjs';
+import { isRawLayerFile, listNotes } from './vault.mjs';
+
+export const BRAIN_FORMATS = ['cairn', 'foreign'];
+export const CLASSIFICATIONS = ['public', 'internal', 'confidential', 'restricted'];
+const PRIVACY = ['green', 'orange', 'red'];
+export const FOREIGN_DEFAULTS = Object.freeze({ privacy: 'red', classification: 'confidential' });
+export const FOREIGN_NOTICE = 'Not Cairn-native: read-only, best-effort parsing, no index, limited support.';
+export const MAX_FOREIGN_FILES = 20000;
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const SKIPPED = new Set(['node_modules', '_brain']);
+const MARKDOWN = new Set(['.md', '.markdown']);
+
+export const isForeign = (brain) => brain?.format === 'foreign';
+
+/**
+ * What a foreign brain's pages are taken to be when they say nothing: the brain's declared privacy ceiling
+ * and classification, red and confidential when undeclared (fail closed). null for a Cairn brain.
+ */
+export function foreignProfile(brain) {
+  if (!isForeign(brain)) return null;
+  return {
+    privacy: PRIVACY.includes(brain.privacyCeiling) ? brain.privacyCeiling : FOREIGN_DEFAULTS.privacy,
+    classification: CLASSIFICATIONS.includes(brain.classification) ? brain.classification : FOREIGN_DEFAULTS.classification,
+  };
+}
+
+/** True when nothing of this foreign brain can reach an agent yet (its defaults were never declared). */
+export function foreignIsClosed(profile) {
+  return Boolean(profile) && (profile.privacy === 'red' || !['public', 'internal'].includes(profile.classification));
+}
+
+/** Markdown files of a foreign brain: hidden folders, node_modules, links and very large files are left out. */
+export function* listForeignNotes(root, { max = MAX_FOREIGN_FILES } = {}) {
+  let count = 0;
+  function* walk(directory) {
+    let entries;
+    try {
+      entries = readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (count >= max) return;
+      if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIPPED.has(entry.name)) yield* walk(path);
+      } else if (entry.isFile() && MARKDOWN.has(extname(entry.name).toLowerCase())) {
+        try {
+          if (lstatSync(path).size > MAX_FILE_BYTES) continue;
+        } catch {
+          continue;
+        }
+        count += 1;
+        yield path;
+      }
+    }
+  }
+  yield* walk(root);
+}
+
+const stricter = (list, own, floor) => (list.indexOf(own) > list.indexOf(floor) ? own : floor);
+const listOf = (value) => (Array.isArray(value) ? value : value === undefined || value === null || value === '' ? [] : [value])
+  .filter((item) => item !== null && typeof item !== 'object').map(String);
+
+function firstParagraph(body) {
+  for (const block of body.split(/\n\s*\n/)) {
+    const text = block.split('\n').filter((line) => !/^\s*(#|>|\||```|<!--|---)/.test(line)).join(' ').trim();
+    if (text) return text.replace(/\s+/g, ' ').slice(0, 240);
+  }
+  return '';
+}
+
+/**
+ * Best-effort Cairn properties for a foreign page. Every property it has is kept (structure queries still
+ * work on them); title, type, summary, tags, privacy and classification are filled in as described above.
+ */
+export function foreignProps(path, parsed, profile) {
+  const props = { ...parsed.props };
+  const ownType = typeof props.type === 'string' && props.type.trim() ? props.type.trim() : null;
+  return {
+    ...props,
+    type: ownType ?? 'page',
+    title: String(props.title ?? parsed.body.match(/^#\s+(.+)$/m)?.[1] ?? basename(path, extname(path))),
+    summary: String(props.summary ?? props.description ?? props.abstract ?? firstParagraph(parsed.body)),
+    tags: [...listOf(props.tags), ...listOf(props.keywords), ...listOf(props.labels), ...listOf(props.categories)],
+    privacy: stricter(PRIVACY, props.privacy, profile.privacy),
+    classification: stricter(CLASSIFICATIONS, props.classification, profile.classification),
+  };
+}
+
+/** Read one foreign page: { path, parsed } with best-effort properties in parsed.props. */
+export function readForeignNote(root, file, profile, text = readFileSync(file, 'utf8')) {
+  const path = relative(root, file).replaceAll('\\', '/');
+  const parsed = parseNote(text);
+  return { file, path, parsed: { ...parsed, props: foreignProps(path, parsed, profile) } };
+}
+
+/**
+ * Does this folder follow Cairn's brain format? `cairn` when it has a _brain folder (config or card), or
+ * when most of its notes carry a type and a summary, or when it has no note yet; `foreign` otherwise. Reads at most `sample` notes.
+ */
+export function detectBrainFormat(root, { sample = 200 } = {}) {
+  const has = (name) => {
+    try {
+      return statSync(join(root, '_brain', name)).isFile();
+    } catch {
+      return false;
+    }
+  };
+  if (has('config.json') || has('card.json')) return { format: 'cairn', notes: null, typed: null, reason: 'it has a _brain folder' };
+  let notes = 0;
+  let typed = 0;
+  for (const file of listNotes(root)) {
+    if (notes >= sample) break;
+    const path = relative(root, file).replaceAll('\\', '/');
+    let props;
+    try {
+      props = parseNote(readFileSync(file, 'utf8')).props;
+    } catch {
+      continue;
+    }
+    if (isRawLayerFile(path, props)) continue;
+    notes += 1;
+    if (props.type && props.summary) typed += 1;
+  }
+  // An empty folder (or one without notes yet) is a brain to start: Cairn's format.
+  if (!notes) return { format: 'cairn', notes, typed, reason: 'it has no note yet' };
+  if (typed / notes >= 0.6) return { format: 'cairn', notes, typed, reason: `${typed} of ${notes} notes follow Cairn's note format` };
+  return {
+    format: 'foreign',
+    notes,
+    typed,
+    reason: `only ${typed} of ${notes} sampled notes have a Cairn type and summary, and it has no _brain folder`,
+  };
+}

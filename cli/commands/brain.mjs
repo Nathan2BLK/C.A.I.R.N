@@ -11,6 +11,7 @@ import {
 } from '../../core/brain/retrieval.mjs';
 import { recordRetrieval, retrievalUsage } from '../../core/brain/retrieval-usage.mjs';
 import { resolveActiveBrain } from '../../core/brain/brains.mjs';
+import { foreignProfile } from '../../core/brain/foreign.mjs';
 import { reachableBrain, runBrainBridge } from './brain-bridge.mjs';
 import { runBrainExchange } from './brain-exchange.mjs';
 import { runBrainIngest } from './brain-ingest.mjs';
@@ -46,10 +47,15 @@ function defaultBrain() {
  * fall-back to the own vault.
  */
 function resolveBrainOption(vault, explicit) {
-  if (explicit) return { id: explicit, reachable: reachableBrain(vault, explicit), audience: CROSS_BRAIN_AUDIENCE };
+  // A foreign brain (not Cairn-native) is read with best-effort parsing and its declared defaults.
+  if (explicit) {
+    const reachable = reachableBrain(vault, explicit);
+    return { id: explicit, reachable, audience: CROSS_BRAIN_AUDIENCE, foreign: foreignProfile(reachable) };
+  }
   const active = defaultBrain();
-  if (!active) return { id: null, reachable: null, audience: null };
-  return { id: active, reachable: resolveActiveBrain(vault, active), audience: CROSS_BRAIN_AUDIENCE };
+  if (!active) return { id: null, reachable: null, audience: null, foreign: null };
+  const reachable = resolveActiveBrain(vault, active);
+  return { id: active, reachable, audience: CROSS_BRAIN_AUDIENCE, foreign: foreignProfile(reachable) };
 }
 
 function configState(vault) {
@@ -75,7 +81,7 @@ export async function runBrain(args = []) {
   }
   // `add`/`list` are aliases of `brains add`/`brains list`, so registering and listing brains
   // reads naturally next to `brain use`.
-  if (subcommand === 'add' || subcommand === 'list') {
+  if (subcommand === 'add' || subcommand === 'list' || subcommand === 'update') {
     return runBrainBridge('brains', [subcommand, ...options]);
   }
   if (subcommand === 'ingest') {
@@ -241,9 +247,9 @@ async function runRetrieval(subcommand, options) {
       if (!query) throw new Error('Usage: cairn brain search <query> [--brain ID] [--type T] [--where key=value] [--links-to NOTE [--rel TYPE]] [--limit N] [--json]');
       if (options.includes('--brain') && !explicitBrain) throw new Error('brain search --brain requires an id');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('brain search --limit must be an integer from 1 to 100');
-      const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
+      const { id: brain, reachable, audience, foreign } = resolveBrainOption(vault, explicitBrain);
       const { results, index, confidence, ladder } = await searchBrainDetailed(reachable?.path ?? vault, query, {
-        type, limit, readOnly: Boolean(reachable), audience, mcp: Boolean(brain), strategy, ...structure,
+        type, limit, readOnly: Boolean(reachable), audience, foreign, mcp: Boolean(brain), strategy, ...structure,
       });
       recordRetrieval({
         op: 'search', surface: 'cli', brain: brain ?? 'own', answer: results, results: results.length,
@@ -280,9 +286,9 @@ async function runRetrieval(subcommand, options) {
         throw new Error('Usage: cairn brain get <note> [--brain ID] [--summary|--outline|--section "H"]');
       }
       if (options.includes('--brain') && !explicitBrain) throw new Error('brain get --brain requires an id');
-      const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
+      const { id: brain, reachable, audience, foreign } = resolveBrainOption(vault, explicitBrain);
       const result = getBrainNote(reachable?.path ?? vault, positional[0], mode, section, {
-        mcp: Boolean(brain), audience,
+        mcp: Boolean(brain), audience, foreign,
       });
       if (brain) result.brain = brain;
       if (json) printJson(result);
@@ -309,8 +315,8 @@ async function runRetrieval(subcommand, options) {
     }
     if (positional.length) throw new Error(`Unknown brain context option: ${positional[0]}`);
     if (options.includes('--brain') && !explicitBrain) throw new Error('brain context --brain requires an id');
-    const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
-    const result = brainContext(reachable?.path ?? vault, { mcp: Boolean(brain), audience });
+    const { id: brain, reachable, audience, foreign } = resolveBrainOption(vault, explicitBrain);
+    const result = brainContext(reachable?.path ?? vault, { mcp: Boolean(brain), audience, foreign });
     if (json) printJson(result);
     else {
       process.stdout.write(`Types: ${Object.entries(result.counts).map(([type, count]) => `${type} ${count}`).join(', ')}\n`);
@@ -391,9 +397,9 @@ async function runAsk(vault, options, json) {
   }
   if (options.includes('--brain') && !explicitBrain) throw new Error('brain ask --brain requires an id');
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 20)) throw new Error('brain ask --limit must be an integer from 1 to 20');
-  const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
+  const { id: brain, reachable, audience, foreign } = resolveBrainOption(vault, explicitBrain);
   const { pack, index, ladder } = await buildContextPack(reachable?.path ?? vault, query, {
-    budget, limit, type, strategy, excerpts, readOnly: Boolean(reachable), audience, mcp: Boolean(brain), ...structure,
+    budget, limit, type, strategy, excerpts, readOnly: Boolean(reachable), audience, foreign, mcp: Boolean(brain), ...structure,
   });
   if (brain) pack.brain = brain;
   recordRetrieval({
@@ -466,9 +472,9 @@ async function runQuery(vault, options, json) {
   }
   if (options.includes('--brain') && !explicitBrain) throw new Error('brain query --brain requires an id');
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Error('brain query --limit must be an integer from 1 to 200');
-  const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
+  const { id: brain, reachable, audience, foreign } = resolveBrainOption(vault, explicitBrain);
   const { total, results, index } = await queryBrainStructure(reachable?.path ?? vault, {
-    type, limit, readOnly: Boolean(reachable), audience, mcp: Boolean(brain), ...structure,
+    type, limit, readOnly: Boolean(reachable), audience, foreign, mcp: Boolean(brain), ...structure,
   });
   recordRetrieval({ op: 'query', surface: 'cli', brain: brain ?? 'own', answer: results, results: results.length, ms: index.ms });
   const freshness = describeFreshness(indexFreshnessNote(index));

@@ -172,7 +172,12 @@ test('hub brains UI models: the sample list, templates and add preview read as t
   const pod = m.brains.find((b) => b.id === 'data-pod');
   assert.equal(pod.canRead, false, 'a brain that is not on this computer cannot be read');
   assert.match(pod.problem.fix, /clone/);
-  assert.equal(m.others, 3);
+  assert.equal(m.others, 4);
+  const wiki = m.brains.find((b) => b.id === 'pod-wiki');
+  assert.ok(wiki.badges.some((badge) => badge.text === 'Not Cairn-native'), 'a foreign brain is flagged');
+  assert.ok(wiki.facts.some((f) => f.label === 'Pinned at' && /^3f9a2c71d04b \(main\)$/.test(f.value)));
+  assert.ok(wiki.facts.some((f) => f.label === 'Format' && /limited support/.test(f.value)));
+  assert.ok(!life.badges.some((badge) => badge.text === 'Not Cairn-native'));
 
   const templates = brainTemplatesModel(mock('brain-templates.json'));
   assert.deepEqual(templates.map((tpl) => tpl.id), ['base', 'life', 'work']);

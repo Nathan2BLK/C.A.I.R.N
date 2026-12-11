@@ -6,6 +6,7 @@ import { parseNote } from '../brain/frontmatter.mjs';
 import {
   classificationAllowed, getBrainNote, isEligibleNote, searchBrain,
 } from '../brain/retrieval.mjs';
+import { FOREIGN_NOTICE, listForeignNotes, readForeignNote } from '../brain/foreign.mjs';
 import { validateNote } from '../brain/validate.mjs';
 import { isRawLayerFile, listNotes } from '../brain/vault.mjs';
 import { HubError } from './util.mjs';
@@ -28,7 +29,8 @@ const notLinted = (path, props) => isRawLayerFile(path, props) || /^(templates\/
  * `audience` scans someone else's brain read-only: notes that fail the classification/privacy ceiling
  * are left out entirely (not counted, not listed, no finding), the same as they would be over MCP.
  */
-export function scanBrain(vault, { audience = null } = {}) {
+export function scanBrain(vault, { audience = null, foreign = null } = {}) {
+  if (foreign) return scanForeignBrain(vault, { audience, foreign });
   const started = Date.now();
   let config;
   let configError = null;
@@ -81,6 +83,46 @@ export function scanBrain(vault, { audience = null } = {}) {
       warnings: findings.filter(({ severity }) => severity !== 'error').length,
       findings,
     },
+    scannedAt: new Date().toISOString(),
+    scanMs: Date.now() - started,
+  };
+}
+
+/**
+ * A foreign brain (not Cairn-native): every page with best-effort properties, nothing linted (its format is
+ * not Cairn's), pages above the audience's ceiling left out like any cross-brain read.
+ */
+function scanForeignBrain(vault, { audience, foreign }) {
+  const started = Date.now();
+  const notes = [];
+  let files = 0;
+  for (const file of listForeignNotes(vault)) {
+    files += 1;
+    let note;
+    try {
+      note = readForeignNote(vault, file, foreign);
+    } catch {
+      continue;
+    }
+    const { path, parsed: { props } } = note;
+    if (isRed(props) || !foreignVisible(props, audience)) continue;
+    notes.push({
+      path,
+      title: props.title,
+      type: String(props.type),
+      summary: props.summary,
+      updated: String(props.updated ?? statSync(file).mtime.toISOString().slice(0, 10)),
+      privacy: props.privacy,
+      classification: props.classification,
+      topics: listValue(props.topics).map((topic) => topic.replace(/^\[\[|\]\]$/g, '')),
+    });
+  }
+  return {
+    vault: { id: null, owner: 'unknown', displayName: null, schemaVersion: null, configError: null, foreign: true },
+    files,
+    notes,
+    skipped: [],
+    lint: { errors: 0, warnings: 0, findings: [] },
     scannedAt: new Date().toISOString(),
     scanMs: Date.now() - started,
   };
@@ -166,7 +208,8 @@ export function brainHealthView(scan, vault, showRestricted) {
   if (scan.skipped.length > MAX_LISTED) messages.push(`skipped lists the first ${MAX_LISTED} of ${scan.skipped.length} raw-layer note(s); run \`cairn brain index\` for all`);
   const index = indexStats(vault);
   if (index.indexedNotes === null) messages.push('the index cache exists but its note count could not be read');
-  if (!index.backend) messages.push('no search index yet; the first search builds it (or run `cairn brain index`)');
+  if (scan.vault?.foreign) messages.push(`this brain is foreign. ${FOREIGN_NOTICE} Each search reads every page.`);
+  else if (!index.backend) messages.push('no search index yet; the first search builds it (or run `cairn brain index`)');
   return {
     notes: messages,
     data: {
@@ -198,12 +241,13 @@ const SEARCH_POOL = 100;
  * showRestricted is a preference about the user's own vault, so it never applies to a foreign brain.
  */
 export async function brainSearchView(vault, {
-  q, type, limit, audience = null, readOnly = false,
+  q, type, limit, audience = null, readOnly = false, foreign = null,
 }, showRestricted) {
   const effectiveShowRestricted = audience ? false : showRestricted;
   const results = await searchBrain(vault, q, {
-    type: type || null, limit: effectiveShowRestricted ? limit : SEARCH_POOL, audience, readOnly,
+    type: type || null, limit: effectiveShowRestricted ? limit : SEARCH_POOL, audience, readOnly, foreign, ...(foreign ? { mcp: true } : {}),
   });
+  if (foreign) return { hidden: 0, results: results.slice(0, limit) };
   if (effectiveShowRestricted) return { hidden: 0, results };
   const visible = results.filter((result) => frontmatterPrivacy(vault, result.path) !== 'red');
   return { hidden: results.length - visible.length, results: visible.slice(0, limit) };
@@ -225,8 +269,8 @@ export function obsidianUri(vault, path) {
  * classification ceiling, and the "restricted, set showRestricted to open it" hint only makes sense
  * for the user's own vault, so it is skipped (an excluded note simply reads as not found).
  */
-export function brainNoteView(vault, { path, mode, section }, showRestricted, audience = null) {
-  if (audience) return getBrainNote(vault, path, mode, section, { mcp: true, audience });
+export function brainNoteView(vault, { path, mode, section }, showRestricted, audience = null, foreign = null) {
+  if (audience || foreign) return getBrainNote(vault, path, mode, section, { mcp: true, audience, foreign });
   try {
     return getBrainNote(vault, path, mode, section, { mcp: !showRestricted });
   } catch (error) {

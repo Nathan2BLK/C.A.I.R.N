@@ -4,6 +4,7 @@ import { loadBrains } from './brains.mjs';
 import { cardTerms, PRIVACY_LEVELS } from './cards.mjs';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
+import { FOREIGN_NOTICE, foreignIsClosed, foreignProfile, listForeignNotes } from './foreign.mjs';
 import { loadGlossary } from './glossary.mjs';
 import { enabledIndexProviders } from './providers.mjs';
 import { brainIndexStatus, isEligibleNote, SCAN_MAX_NOTES } from './retrieval.mjs';
@@ -65,6 +66,7 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
       topics: brain.card ? brain.card.topics.length : 0,
       languages: brain.card?.languages ?? [],
       notes: null,
+      format: brain.format ?? 'cairn',
     };
     report.push(entry);
     const where = { brain: brain.id };
@@ -91,7 +93,20 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
     if (!brain.own && ceiling === 'red' && brain.policy === 'auto') {
       findings.push(finding('info', 'red-needs-name', `Brain ${brain.id} may hold privacy-red notes: a model can only open it when it is named, whatever its policy.`, where));
     }
-    if (brain.state.reachable) {
+    const foreign = foreignProfile(brain);
+    if (foreign) {
+      // Not Cairn-native: said every time, with what it costs; its pages take the declared defaults, so
+      // no page can be above its ceiling.
+      findings.push(finding('info', 'foreign-brain', `Brain ${brain.id}: ${FOREIGN_NOTICE} Each search reads every page.`, {
+        ...where, fix: 'for full support, convert it into Cairn notes (an OKF bundle: cairn brain import --format okf --from <folder>)',
+      }));
+      if (foreignIsClosed(foreign)) {
+        findings.push(finding('warn', 'foreign-closed', `Brain ${brain.id} is foreign and its pages count as ${foreign.privacy} and ${foreign.classification} (fail closed): no agent reads it yet.`, {
+          ...where, fix: `when you know what it holds: cairn brain brains add ${brain.id} --privacy-ceiling orange --classification internal`,
+        }));
+      }
+      if (brain.state.reachable) entry.notes = [...listForeignNotes(brain.path)].length;
+    } else if (brain.state.reachable) {
       const { notes, paths } = aboveCeiling(brain.path, ceiling);
       entry.notes = notes;
       if (paths.length) {

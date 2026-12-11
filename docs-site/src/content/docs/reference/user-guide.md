@@ -367,7 +367,29 @@ cairn brain share propose --to partner --min-classification internal
 cairn brain share apply <proposal.json> --approve all
 ```
 
-`brains add`/`brains list`/`brains remove` manage the registry (`cairn brain add`/`cairn brain list` are shorter aliases for the first two). `propose` is read-only and selects notes that pass classification, privacy, visibility, and secret checks. `apply` requires explicit IDs (or `all`) and refuses a dirty git target or changed proposal content; it also requires the target brain to be registered with `--access write` (a brain registered read-only, such as one you only read from, refuses every write). Every write is recorded in `_brain/share-log.jsonl`.
+`brains add`/`brains list`/`brains update`/`brains remove` manage the registry (`cairn brain add`/`cairn brain list`/`cairn brain update` are shorter aliases for the first three; see [Brains from a repository](#brains-from-a-repository-and-brains-in-another-format) for `--git` and foreign brains). `propose` is read-only and selects notes that pass classification, privacy, visibility, and secret checks. `apply` requires explicit IDs (or `all`) and refuses a dirty git target or changed proposal content; it also requires the target brain to be registered with `--access write` (a brain registered read-only, such as one you only read from, refuses every write). Every write is recorded in `_brain/share-log.jsonl`.
+
+## Brains from a repository, and brains in another format
+
+Register a brain straight from its git repository: Cairn clones it into its home (`~/.cairn/brains/<id>`), read-only, pinned at the commit it read, and never pushes. Git signs in with your credential manager, as for `cairn pack add`; the address is https, without a password in it.
+
+```powershell
+cairn brain add pod --git https://github.com/your-team/pod-brain.git --ref main --kind pod
+cairn brain brains update pod            # newest commit of its pinned ref
+cairn brain brains update pod --ref v2   # move the pin
+```
+
+`update` refuses when files were changed in the clone (Cairn never edits it, so a change there is someone else's). `brains remove` unregisters it and leaves the clone in place.
+
+A brain that does not follow Cairn's format (no `_brain` folder, unknown or missing note types, no card, for example a team wiki in another knowledge format with its own ingestion pages) can still be connected. `brain add` detects it (`--format foreign` forces it, `--format cairn` refuses the detection) and registers it as a **foreign brain**:
+
+- **read-only, always**: `--access write` is refused, no MCP write tool reaches it, and Cairn writes nothing into its folder (no card, no index, no cache);
+- **best-effort parsing**: every Markdown page is a note (hidden folders, `node_modules`, links and files over 2 MB are left out, at most 20 000 pages); the title comes from `title`, the first heading or the file name, the summary from `summary`, `description` or the first paragraph, the type from `type` or `page`; its own front matter stays queryable with `--where`;
+- **no index**: each search reads every page, so it is slower on a big brain;
+- **privacy fails closed**: its pages count as `red` and `confidential` until you declare what it holds, so no agent reads it at first. Declare it once you know: `cairn brain add pod --privacy-ceiling orange --classification internal`. A page's own label counts only when it is stricter;
+- **flagged everywhere**: `brain list` shows `foreign: not Cairn-native, limited support`, the hub shows a *Not Cairn-native* badge, `cairn brain doctor` reports `foreign-brain` (and `foreign-closed` while nothing is declared).
+
+Cairn suggests its card from its pages and keeps it in the registry only, so questions are routed to it like any other brain (`brain ask --route`, MCP `brain_ask` with `route`). For full support, convert it into Cairn notes instead (an OKF bundle: `cairn brain import --format okf --from <folder>`).
 
 ## Ingest
 

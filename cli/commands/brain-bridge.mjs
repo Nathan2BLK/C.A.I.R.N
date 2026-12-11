@@ -14,7 +14,9 @@ import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import {
   findBrain, loadBrains, removeBrain, saveBrains, upsertBrain,
 } from '../../core/brain/brains.mjs';
-import { brainState, readCard } from '../../core/brain/cards.mjs';
+import { brainState, readCard, suggestCard } from '../../core/brain/cards.mjs';
+import { detectBrainFormat, FOREIGN_NOTICE, foreignIsClosed, foreignProfile } from '../../core/brain/foreign.mjs';
+import { cloneBrain, parseBrainRepo, updateBrainClone } from '../../core/brain/git-import.mjs';
 import {
   classificationGate, resolveVault, safeNamespace, selectShareable,
 } from './brain-exchange.mjs';
@@ -366,6 +368,7 @@ function runBrains(options) {
           : existsSync(brain.path) ? (brainState(brain).state === 'locked' ? 'locked' : 'local') : 'missing';
         // Card fields are shown only when set, so a registry without them prints as it always did.
         const extra = [
+          brain.format === 'foreign' ? 'foreign: not Cairn-native, limited support' : null,
           brain.location && brain.location !== 'local' ? brain.location : null,
           brain.encryption && brain.encryption !== 'none' ? brain.encryption : null,
           brain.policy && brain.policy !== 'auto' ? `policy ${brain.policy}` : null,
@@ -377,39 +380,98 @@ function runBrains(options) {
     }
     if (command === 'add') {
       const id = rest.shift();
-      if (!id) throw new Error('Usage: cairn brain brains add <id> --kind <kind> --path <dir> --access <access> [--location local|git|encrypted-git|remote] [--encryption none|git-crypt|sops|age|other] [--policy auto|confirm|explicit] [--privacy-ceiling green|orange|red] [--repo <address>]');
-      const parsed = parseOptions(rest, new Set(['--kind', '--path', '--url', '--access', '--location', '--encryption', '--policy', '--privacy-ceiling', '--repo']));
+      if (!id) throw new Error('Usage: cairn brain brains add <id> (--path <dir> | --git <https-url> [--ref <tag|branch|commit>]) [--kind own|team|pod|provider] [--access read|write] [--format cairn|foreign] [--classification public|internal|confidential|restricted] [--location local|git|encrypted-git|remote] [--encryption none|git-crypt|sops|age|other] [--policy auto|confirm|explicit] [--privacy-ceiling green|orange|red] [--repo <address>]');
+      const parsed = parseOptions(rest, new Set(['--kind', '--path', '--url', '--git', '--ref', '--access', '--format', '--classification', '--location', '--encryption', '--policy', '--privacy-ceiling', '--repo']));
       // Adding an id that exists updates it: what is not given again keeps its value.
       const previous = loadBrains(vault).brains.find((brain) => brain.id === id) ?? {};
       const given = (option, key) => (parsed.values.has(option) ? { [key]: parsed.values.get(option) } : {});
-      const place = parsed.values.has('--path') || parsed.values.has('--url')
-        ? { ...given('--path', 'path'), ...given('--url', 'url') }
-        : { ...(previous.path ? { path: previous.path } : {}), ...(previous.url ? { url: previous.url } : {}) };
+      let cloned = null;
+      if (parsed.values.has('--git')) {
+        if (parsed.values.has('--path') || parsed.values.has('--url') || parsed.values.has('--repo')) throw new Error('Use --git alone: Cairn clones the repository into its home and records it as the brain\'s repo.');
+        if (previous.id) throw new Error(`A brain named ${id} is already registered. Update its clone with \`cairn brain brains update ${id}\`, or remove it first.`);
+        const url = parseBrainRepo(parsed.values.get('--git'));
+        const ref = parsed.values.get('--ref');
+        process.stderr.write(`Cloning ${url}${ref ? ` at ${ref}` : ''} (read-only; git signs in, Cairn never stores a password)...\n`);
+        cloned = { ...cloneBrain({ id, url, ref }), url, ref };
+      } else if (parsed.values.has('--ref')) throw new Error('--ref applies to --git.');
+      const place = cloned ? { path: cloned.path }
+        : parsed.values.has('--path') || parsed.values.has('--url')
+          ? { ...given('--path', 'path'), ...given('--url', 'url') }
+          : { ...(previous.path ? { path: previous.path } : {}), ...(previous.url ? { url: previous.url } : {}) };
       const { path: _path, url: _url, ...kept } = previous;
+      // A new folder that does not follow Cairn's format is registered as foreign (read-only) unless
+      // --format says otherwise; an existing registration keeps its format.
+      let detected = null;
+      if (!parsed.values.has('--format') && !previous.format && !previous.id && place.path && existsSync(place.path)) {
+        detected = detectBrainFormat(place.path);
+      }
+      const format = parsed.values.get('--format') ?? previous.format ?? (detected?.format === 'foreign' ? 'foreign' : undefined);
       const entry = {
         ...kept,
         id,
-        kind: parsed.values.get('--kind') ?? previous.kind,
-        access: parsed.values.get('--access') ?? previous.access,
+        kind: parsed.values.get('--kind') ?? previous.kind ?? (cloned || format === 'foreign' ? 'team' : undefined),
+        access: parsed.values.get('--access') ?? previous.access ?? (cloned || format === 'foreign' ? 'read' : undefined),
         ...place,
+        ...(cloned ? { location: 'git', repo: cloned.url, managed: true, commit: cloned.commit, ...(cloned.ref ? { ref: cloned.ref } : {}) } : {}),
+        ...(format && format !== 'cairn' ? { format } : {}),
+        ...given('--classification', 'classification'),
         ...given('--location', 'location'),
         ...given('--encryption', 'encryption'),
         ...given('--policy', 'policy'),
         ...given('--privacy-ceiling', 'privacyCeiling'),
         ...given('--repo', 'repo'),
       };
-      // Keep a copy of the brain's own card, so routing still knows it when it is offline.
+      if (format === 'cairn') delete entry.format;
+      if (!entry.kind || !entry.access) throw new Error('Brain needs --kind and --access.');
+      // Keep a copy of the brain's own card, so routing still knows it when it is offline. A foreign brain
+      // has none: Cairn suggests one from its pages and keeps it in the registry only, never in the brain.
       if (entry.path && existsSync(entry.path)) {
-        const { card } = readCard(entry.path);
-        if (card) entry.card = card;
+        if (entry.format === 'foreign') {
+          if (!entry.card) entry.card = suggestCard(entry.path, { foreign: foreignProfile(entry), name: id }).card;
+        } else {
+          const { card } = readCard(entry.path);
+          if (card) entry.card = card;
+        }
       }
-      const result = upsertBrain(entry, vault);
+      let result;
+      try {
+        result = upsertBrain(entry, vault);
+      } catch (error) {
+        if (cloned) rmSync(cloned.path, { recursive: true, force: true });
+        throw error;
+      }
       process.stdout.write(`Registered ${result.brain.id} in ${result.file}\n`);
+      if (cloned) process.stdout.write(`Cloned into ${cloned.path} at ${cloned.commit.slice(0, 12)}${cloned.ref ? ` (${cloned.ref})` : ''}. Update it with \`cairn brain brains update ${id}\`.\n`);
+      if (result.brain.format === 'foreign') {
+        process.stdout.write(`${id} is a foreign brain. ${FOREIGN_NOTICE}${detected ? ` Detected because ${detected.reason}.` : ''}\n`);
+        const profile = foreignProfile(result.brain);
+        if (foreignIsClosed(profile)) {
+          process.stdout.write(`Its pages carry no privacy labels, so they count as ${profile.privacy} and ${profile.classification} (fail closed): no agent reads them yet. When you know what it holds, declare it, for example \`cairn brain brains add ${id} --privacy-ceiling orange --classification internal\`.\n`);
+        }
+      }
+      return 0;
+    }
+    if (command === 'update') {
+      const [id, ...more] = rest;
+      if (!id) throw new Error('Usage: cairn brain brains update <id> [--ref <tag|branch|commit>]');
+      const parsed = parseOptions(more, new Set(['--ref']));
+      const brain = findBrain(id, vault);
+      const { commit, previous, changed, ref } = updateBrainClone({ brain, ref: parsed.values.get('--ref') });
+      const updated = { ...brain, commit, ...(ref ? { ref } : {}) };
+      if (updated.format === 'foreign') updated.card = suggestCard(updated.path, { foreign: foreignProfile(updated), name: id }).card;
+      else {
+        const { card } = readCard(updated.path);
+        if (card) updated.card = card;
+      }
+      upsertBrain(updated, vault);
+      process.stdout.write(changed ? `Updated ${id}: ${previous.slice(0, 12)} -> ${commit.slice(0, 12)}${ref ? ` (${ref})` : ''}.\n` : `${id} is already at ${commit.slice(0, 12)}${ref ? ` (${ref})` : ''}.\n`);
       return 0;
     }
     if (command === 'remove') {
       if (rest.length !== 1) throw new Error('Usage: cairn brain brains remove <id>');
+      const managed = loadBrains(vault).brains.find((brain) => brain.id === rest[0] && brain.managed);
       process.stdout.write(`Removed ${rest[0]} from ${removeBrain(rest[0], vault)}\n`);
+      if (managed) process.stdout.write(`Its clone stays in ${managed.path}; delete that folder yourself if you no longer need it.\n`);
       return 0;
     }
     throw new Error(`Unknown brain brains command: ${command ?? ''}`);

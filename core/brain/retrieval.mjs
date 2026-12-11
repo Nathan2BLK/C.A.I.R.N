@@ -13,6 +13,7 @@ import {
   contentTerms, fold, hasNoSpaceScript, noSpaceRuns, stem, tokenize, trigrams,
 } from './text.mjs';
 import { isListedNotePath, isRawLayerFile, listNotes } from './vault.mjs';
+import { foreignProps, listForeignNotes, readForeignNote } from './foreign.mjs';
 
 const CACHE_DIRECTORY = join('_brain', 'cache');
 const SQLITE_INDEX = 'index.sqlite';
@@ -68,10 +69,13 @@ function tokenCounts(value) {
   return counts;
 }
 
-function noteRecord(path, text, mtime, hash) {
-  const parsed = parseNote(text);
+// `foreign` (a profile from foreignProfile) reads a brain that does not follow Cairn's format: every page
+// is a note, with best-effort properties and the brain's declared privacy and classification as a floor.
+function noteRecord(path, text, mtime, hash, foreign = null) {
+  const raw = parseNote(text);
+  const parsed = foreign ? { ...raw, props: foreignProps(path, raw, foreign) } : raw;
   const type = parsed.props.type ? String(parsed.props.type) : null;
-  if (!isEligibleNote(path, parsed.props)) return { record: null, type };
+  if (!foreign && !isEligibleNote(path, parsed.props)) return { record: null, type };
   const tags = [...listValue(parsed.props.tags), ...listValue(parsed.props.topics),
     ...listValue(parsed.props.systems), ...listValue(parsed.props.aliases)];
   const record = {
@@ -127,11 +131,11 @@ function structureOf(props, body) {
 }
 
 /** Read every note directly, without the index: used for other brains and when the index is unusable. */
-function collectRecords(vault) {
+function collectRecords(vault, foreign = null) {
   const records = [];
-  for (const file of listNotes(vault)) {
+  for (const file of foreign ? listForeignNotes(vault) : listNotes(vault)) {
     const contents = readFileSync(file);
-    const { record } = noteRecord(toRelative(vault, file), contents.toString('utf8'), statSync(file).mtimeMs, digest(contents));
+    const { record } = noteRecord(toRelative(vault, file), contents.toString('utf8'), statSync(file).mtimeMs, digest(contents), foreign);
     if (record) records.push(record);
   }
   return records;
@@ -1051,7 +1055,7 @@ function settingsOf(vault) {
  */
 async function semanticRung(vault, query, plan, ranked, options, settings, backend) {
   const semantic = options.semantic ?? 'auto';
-  if (semantic === 'off' || !settings.providers.length || options.readOnly) return { ranked, used: [], problems: [] };
+  if (semantic === 'off' || !settings.providers.length || options.readOnly || options.foreign) return { ranked, used: [], problems: [] };
   if (semantic !== 'always' && ['high', 'medium'].includes(confidenceOf(ranked).band)) {
     return { ranked, used: [], problems: [] };
   }
@@ -1099,8 +1103,9 @@ export async function retrieveFromBrain(vault, query, options = {}) {
   const scoped = { ...options, structure, strategy: options.strategy ?? settings.strategy };
   let index;
   let found;
-  if (options.readOnly) {
-    const records = collectRecords(vault);
+  // A foreign brain is never indexed (no cache is written into it): it is always read directly.
+  if (options.readOnly || options.foreign) {
+    const records = collectRecords(vault, options.foreign ?? null);
     found = { ranked: rank(records, plan, scoped), strategy: 'scan', notes: records.length };
     index = { mode: 'direct', changed: 0, unreadable: [] };
   } else {
@@ -1132,6 +1137,7 @@ export async function retrieveFromBrain(vault, query, options = {}) {
       ...(found.trigram ? { trigram: found.trigram } : {}),
       ...(plan.expanded ? { glossary: true } : {}),
       ...(structure ? { structure: true } : {}),
+      ...(options.foreign ? { foreign: true } : {}),
       ...(rung.used.length ? { providers: rung.used } : {}),
       ...(rung.problems.length ? { providerProblems: rung.problems } : {}),
       ...(glossary.problems.length ? { glossaryProblems: glossary.problems } : {}),
@@ -1163,8 +1169,8 @@ export async function queryBrainStructure(vault, options = {}) {
   const scoped = { ...options, structure };
   let rows;
   let index;
-  if (options.readOnly) {
-    rows = collectRecords(vault);
+  if (options.readOnly || options.foreign) {
+    rows = collectRecords(vault, options.foreign ?? null);
     index = { mode: 'direct', changed: 0, unreadable: [] };
   } else {
     index = ensureFresh(vault);
@@ -1199,16 +1205,26 @@ export async function queryBrainStructure(vault, options = {}) {
   };
 }
 
-function matchingNote(vault, requested) {
-  const normalized = requested.replace(/\.md$/i, '').toLocaleLowerCase();
+/** Notes a reader may open: typed notes of a Cairn brain, or every page of a foreign brain. */
+function* readableNotes(vault, foreign = null) {
+  if (foreign) {
+    for (const file of listForeignNotes(vault)) yield readForeignNote(vault, file, foreign);
+    return;
+  }
   for (const file of listNotes(vault)) {
     const path = relative(vault, file).replaceAll('\\', '/');
     const parsed = parseNote(readFileSync(file, 'utf8'));
-    if (!isEligibleNote(path, parsed.props)) continue;
+    if (isEligibleNote(path, parsed.props)) yield { file, path, parsed };
+  }
+}
+
+function matchingNote(vault, requested, foreign = null) {
+  const normalized = requested.replace(/\.(md|markdown)$/i, '').toLocaleLowerCase();
+  for (const { file, path, parsed } of readableNotes(vault, foreign)) {
     const aliases = listValue(parsed.props.aliases).map((value) => value.toLocaleLowerCase());
     if ([
-      path.toLocaleLowerCase(), path.replace(/\.md$/i, '').toLocaleLowerCase(),
-      basename(file, '.md').toLocaleLowerCase(), String(parsed.props.id ?? '').toLocaleLowerCase(),
+      path.toLocaleLowerCase(), path.replace(/\.(md|markdown)$/i, '').toLocaleLowerCase(),
+      basename(file, extname(file)).toLocaleLowerCase(), String(parsed.props.id ?? '').toLocaleLowerCase(),
       ...aliases,
     ].includes(normalized)) return { file, path, parsed, title: titleFor(path, parsed.body, parsed.props) };
   }
@@ -1221,8 +1237,8 @@ function headings(body) {
   }));
 }
 
-export function getBrainNote(vault, requested, mode = 'summary', section = '', { mcp = false, audience = null } = {}) {
-  const note = matchingNote(vault, requested);
+export function getBrainNote(vault, requested, mode = 'summary', section = '', { mcp = false, audience = null, foreign = null } = {}) {
+  const note = matchingNote(vault, requested, foreign);
   if (!note) throw new Error(`Note not found: ${requested}`);
   if (mcp && (note.parsed.props.privacy === 'red')) {
     throw new Error(`Note not found: ${requested}`);
@@ -1247,14 +1263,11 @@ export function getBrainNote(vault, requested, mode = 'summary', section = '', {
   return { ...metadata, section: selected.title, text: note.parsed.body.slice(selected.index, next?.index) };
 }
 
-export function brainContext(vault, { mcp = false, audience = null } = {}) {
+export function brainContext(vault, { mcp = false, audience = null, foreign = null } = {}) {
   const counts = Object.create(null);
   const topics = new Map();
   const recent = [];
-  for (const file of listNotes(vault)) {
-    const path = relative(vault, file).replaceAll('\\', '/');
-    const parsed = parseNote(readFileSync(file, 'utf8'));
-    if (!isEligibleNote(path, parsed.props)) continue;
+  for (const { file, path, parsed } of readableNotes(vault, foreign)) {
     if (mcp && (parsed.props.privacy === 'red')) continue;
     if (!classificationAllowed(parsed.props.classification ?? null, audience)) continue;
     const type = String(parsed.props.type);

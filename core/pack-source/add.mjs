@@ -82,7 +82,7 @@ export function fetchHint(stderr, { url, ref } = {}) {
  * the empty folder `target`, without hooks, submodules or links. Returns the commit that was read.
  * `git` is a seam for tests: (args, options) => stdout.
  */
-export function fetchGitPack({ url, ref, target, git = defaultGit }) {
+export function fetchGitPack({ url, ref, target, git = defaultGit, what = 'pack' }) {
   if (ref !== undefined && (!REF.test(ref) || ref.includes('..'))) refuse('ref-invalid', `--ref ${JSON.stringify(ref)} is not a tag, branch or commit name.`);
   const safe = ['-c', 'core.symlinks=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', '-c', 'core.fsmonitor=false'];
   try {
@@ -90,14 +90,14 @@ export function fetchGitPack({ url, ref, target, git = defaultGit }) {
     git([...safe, '-C', target, 'fetch', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', url, ref ?? 'HEAD']);
     git([...safe, '-C', target, 'checkout', '--quiet', '--detach', 'FETCH_HEAD']);
     const commit = git([...safe, '-C', target, 'rev-parse', 'HEAD']).trim();
-    if (!COMMIT.test(commit)) refuse('fetch-failed', 'git did not report a commit for the pack.');
+    if (!COMMIT.test(commit)) refuse('fetch-failed', `git did not report a commit for the ${what}.`);
     return { commit };
   } catch (error) {
     if (error instanceof PackSourceError) throw error;
     const stderr = String(error.stderr ?? error.message ?? '').replace(/https:\/\/[^/@\s]+@/g, 'https://');
     const detail = stderr.trim().split('\n').at(-1) ?? '';
     const hint = fetchHint(stderr, { url, ref });
-    return refuse('fetch-failed', `the pack could not be fetched from ${url}${ref ? ` at ${ref}` : ''}${detail ? ` (${detail})` : ''}.${hint ? ` ${hint.text}` : ''}`, hint ? { hint: hint.kind } : {});
+    return refuse('fetch-failed', `the ${what} could not be fetched from ${url}${ref ? ` at ${ref}` : ''}${detail ? ` (${detail})` : ''}.${hint ? ` ${hint.text}` : ''}`, hint ? { hint: hint.kind } : {});
   }
 }
 

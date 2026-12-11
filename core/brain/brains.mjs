@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS } from './cards.mjs';
 import { findVault } from './config.mjs';
+import { BRAIN_FORMATS, CLASSIFICATIONS } from './foreign.mjs';
 
 const KINDS = new Set(['own', 'team', 'pod', 'provider']);
 const ACCESS = new Set(['read', 'write']);
@@ -61,6 +62,24 @@ function validEntry(entry) {
   if (entry.location === 'encrypted-git' && (entry.encryption ?? 'none') === 'none') {
     throw new Error('Brain --location encrypted-git needs --encryption (git-crypt, sops, age or other).');
   }
+  // `format: foreign` is a brain that does not follow Cairn's format (see foreign.mjs): read-only, always.
+  if (entry.format !== undefined && !BRAIN_FORMATS.includes(entry.format)) {
+    throw new Error(`Brain --format must be one of ${BRAIN_FORMATS.join(', ')}.`);
+  }
+  if (entry.format === 'foreign' && entry.access !== 'read') {
+    throw new Error('A foreign brain (not Cairn-native) is read-only: Cairn never writes to it. Use --access read.');
+  }
+  if (entry.classification !== undefined && !CLASSIFICATIONS.includes(entry.classification)) {
+    throw new Error(`Brain --classification must be one of ${CLASSIFICATIONS.join(', ')}.`);
+  }
+  // A brain Cairn cloned from git (`cairn brain add --git`): the ref asked for and the commit it holds.
+  if (entry.ref !== undefined && (typeof entry.ref !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/+-]{0,199}$/.test(entry.ref) || entry.ref.includes('..'))) {
+    throw new Error('Brain ref must be a tag, branch or commit name.');
+  }
+  if (entry.commit !== undefined && (typeof entry.commit !== 'string' || !/^[0-9a-f]{40}$/.test(entry.commit))) {
+    throw new Error('Brain commit must be a full commit id.');
+  }
+  if (entry.managed !== undefined && typeof entry.managed !== 'boolean') throw new Error('Brain managed must be true or false.');
   const card = entry.card === undefined ? {} : { card: normalizeCard(entry.card).card };
   return { ...entry, ...card, ...(entry.path ? { path: resolve(entry.path) } : {}) };
 }
@@ -108,6 +127,7 @@ export function resolveRegisteredBrain(vault, id, { write = false } = {}) {
   const brain = findBrain(id, vault);
   if (brain.url) throw new Error(`Brain ${brain.id} is URL-backed and is not supported (file-only, local brains only).`);
   if (!existsSync(brain.path)) throw new Error(`Brain ${brain.id} is not reachable.`);
+  if (write && brain.format === 'foreign') throw new Error(`Brain ${brain.id} is not Cairn-native: Cairn never writes to it.`);
   if (write && brain.access !== 'write') throw new Error(`Brain ${brain.id} does not grant write access.`);
   if (brain.access !== 'read' && brain.access !== 'write') throw new Error(`Brain ${brain.id} does not grant read access.`);
   return { ...brain, path: resolve(brain.path) };

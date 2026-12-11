@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { loadBrains, saveBrains } from '../../core/brain/brains.mjs';
 import { cardPath, readCard, suggestCard, writeCard } from '../../core/brain/cards.mjs';
 import { findVault } from '../../core/brain/config.mjs';
+import { foreignProfile } from '../../core/brain/foreign.mjs';
 import { brainDoctor } from '../../core/brain/doctor.mjs';
 import { describeMissing, knownBrains, OWN_BRAIN, routeQuestion } from '../../core/brain/route.mjs';
 
@@ -54,6 +55,7 @@ function runCard(options, json) {
     for (const entry of registry.brains) {
       const brain = known.get(entry.id);
       if (!brain.state.reachable) report.push({ id: entry.id, status: 'unreachable, copy kept' });
+      else if (entry.format === 'foreign') report.push({ id: entry.id, status: 'foreign: its card lives in the registry, kept' });
       else if (brain.cardSource !== 'brain') report.push({ id: entry.id, status: 'has no card' });
       else {
         const changed = JSON.stringify(entry.card ?? null) !== JSON.stringify(brain.card);
@@ -73,7 +75,8 @@ function runCard(options, json) {
   if (write && !suggest) throw new Error('Usage: cairn brain card --suggest --write');
   if (suggest) {
     if (!brain.state.reachable) throw new Error(`Brain ${brain.id} cannot be read: ${brain.state.reason}.`);
-    const { notes, card } = suggestCard(brain.path);
+    const foreign = foreignProfile(brain);
+    const { notes, card } = suggestCard(brain.path, foreign ? { foreign, name: brain.id } : {});
     if (write) {
       if (existsSync(cardPath(vault))) throw new Error('This brain already has _brain/card.json. Edit it, or delete it first to start again from a suggestion.');
       writeCard(vault, card);
