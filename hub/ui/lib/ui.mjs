@@ -43,7 +43,7 @@ const JOB_NOUN = { audit: 'Audit', replay: 'Behaviour checks', collect: 'Usage c
 /** trackJob(jobId, name): toast while running, poll /api/jobs/:id, toast the last log line, refresh data. */
 export async function trackJob(jobId, name, { invalidates = ['/api/'] } = {}) {
   const label = JOB_NOUN[name] || ACTION_LABEL[name] || name;
-  const t = toast({ tone: 'info', title: `${label}: running…`, body: 'Runs in the background; keep using the hub.', timeout: 0 });
+  const t = toast({ tone: 'info', title: `${label}: running…`, body: 'Runs in the background; keep using Cairn.', timeout: 0 });
   try {
     const job = await waitJob(jobId);
     dismiss(t);

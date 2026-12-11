@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+// Stages what the desktop installer ships: this Cairn (tracked files that run, no tests or build
+// tooling) and the pinned Node.js runtime, checked against its pinned SHA-256 and nodejs.org's
+// SHASUMS256.txt. Writes desktop/src-tauri/bundle-stage/ and a Tauri config overlay
+// (bundle-stage/tauri.bundle.json) for `tauri build --config`.
+//
+//   node scripts/desktop-stage.mjs [--platform win-x64] [--node <local node binary, for tests>]
+//                                  [--updater-pubkey <minisign public key> --updater-endpoint <https url>]
+//
+// With an updater key the overlay also turns on signed app updates (the CI passes the repository's
+// public key; the private key never leaves the CI secret).
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { assessNodeVersion } from '../core/security/node-policy.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const tauriDir = join(root, 'desktop', 'src-tauri');
+const stage = join(tauriDir, 'bundle-stage');
+
+// Folders the app never runs: tests, the docs site, build and release tooling, this app itself.
+export const EXCLUDED_PREFIXES = ['test/', 'docs-site/', 'desktop/', 'scripts/', 'ci/', 'build/', '.github/'];
+
+export function shippedFiles(files) {
+  return files.filter((file) => file && !EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix)));
+}
+
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+async function download(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+async function main(argv) {
+  const option = (name) => { const at = argv.indexOf(name); return at === -1 ? null : argv[at + 1]; };
+  const platform = option('--platform') ?? 'win-x64';
+  const localNode = option('--node');
+  const runtime = JSON.parse(readFileSync(join(root, 'desktop', 'node-runtime.json'), 'utf8'));
+  if (!assessNodeVersion(runtime.version).supported) throw new Error(`Node ${runtime.version} is below Cairn's floor; raise desktop/node-runtime.json`);
+
+  rmSync(stage, { recursive: true, force: true });
+  const files = shippedFiles(execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0'));
+  for (const file of files) {
+    const target = join(stage, 'cairn', file);
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(join(root, file), target);
+  }
+
+  const nodeName = platform.startsWith('win') ? 'node.exe' : 'node';
+  const nodeTarget = join(stage, 'node', nodeName);
+  mkdirSync(dirname(nodeTarget), { recursive: true });
+  if (localNode) {
+    copyFileSync(resolve(localNode), nodeTarget);
+  } else {
+    const pinned = runtime.files[platform];
+    if (!pinned) throw new Error(`No pinned Node.js for ${platform} in desktop/node-runtime.json`);
+    const base = `https://nodejs.org/dist/v${runtime.version}`;
+    const sums = (await download(`${base}/SHASUMS256.txt`)).toString('utf8');
+    const published = sums.split('\n').map((line) => line.trim().split(/\s+/)).find(([, name]) => name === pinned.path)?.[0];
+    if (published !== pinned.sha256) throw new Error(`nodejs.org publishes ${published ?? 'nothing'} for ${pinned.path}, the pin says ${pinned.sha256}`);
+    const binary = await download(`${base}/${pinned.path}`);
+    if (sha256(binary) !== pinned.sha256) throw new Error(`Downloaded ${pinned.path} does not match its pinned SHA-256`);
+    writeFileSync(nodeTarget, binary);
+  }
+  const license = await download(`https://raw.githubusercontent.com/nodejs/node/v${runtime.version}/LICENSE`).catch(() => null);
+  if (license) writeFileSync(join(stage, 'node', 'LICENSE'), license);
+  else if (!localNode) throw new Error('Could not fetch the Node.js LICENSE, which must ship with the binary');
+
+  const overlay = { bundle: { resources: { 'bundle-stage/cairn/': 'cairn/', 'bundle-stage/node/': 'node/' } } };
+  const pubkey = option('--updater-pubkey');
+  if (pubkey) {
+    const endpoint = option('--updater-endpoint');
+    if (!endpoint?.startsWith('https://')) throw new Error('--updater-endpoint must be an https URL');
+    overlay.bundle.createUpdaterArtifacts = true;
+    overlay.plugins = { updater: { pubkey, endpoints: [endpoint], requireSignedVersion: true } };
+  }
+  writeFileSync(join(stage, 'tauri.bundle.json'), `${JSON.stringify(overlay, null, 2)}\n`);
+  console.log(`Staged ${files.length} Cairn files and Node.js ${localNode ? '(local)' : runtime.version} for ${platform} in ${stage}`);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch((error) => { console.error(error.message); process.exit(1); });
+}

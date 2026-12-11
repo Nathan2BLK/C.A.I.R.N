@@ -183,7 +183,7 @@ export function ImprovementsScreen({ route }) {
     const next = `#/improvements${id ? `/${encodeURIComponent(id)}` : ''}${v === 'waiting' ? '' : `?show=${v}`}`;
     if (location.hash !== next) location.hash = next;
   };
-  useEffect(() => { document.title = 'Improvements · Cairn Hub'; }, []);
+  useEffect(() => { document.title = 'Improvements · Cairn'; }, []);
 
   const all = res.data ? res.data.proposals : [];
   const list = useMemo(() => {

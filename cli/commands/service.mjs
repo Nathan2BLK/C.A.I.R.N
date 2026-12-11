@@ -4,6 +4,7 @@
 //   start      start in the background now (no sign-in start)       stop | restart
 //   status     is it running, on which port, which version, sign-in start on or off
 //   open       start it when needed, then open the hub as an app window
+//   autostart  on|off: sign-in start only, without starting or stopping the hub (the desktop app's tray uses it)
 //   run        the supervisor itself, in this terminal (what sign-in start runs)
 import { cairnHome } from '../../core/install/state.mjs';
 import { DEFAULT_PORT } from '../../core/hub/server.mjs';
@@ -13,11 +14,17 @@ import { launchDetached, probeService, requestStop, waitForService } from '../..
 import { processAlive, serviceLogPath } from '../../core/service/state.mjs';
 import { runSupervisor } from '../../core/service/supervisor.mjs';
 
-const USAGE = 'Usage: cairn service <install|uninstall|start|stop|restart|status|open|run> [--home <dir>] [--port <n>] [--json]';
+const USAGE = 'Usage: cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--port <n>] [--json]';
 
 function parse(args) {
-  const [command, ...rest] = args;
+  const [command, ...more] = args;
   const options = { command, json: false };
+  let rest = more;
+  if (command === 'autostart') {
+    if (!['on', 'off'].includes(more[0])) throw new Error(USAGE);
+    options.value = more[0] === 'on';
+    rest = more.slice(1);
+  }
   for (let index = 0; index < rest.length; index += 1) {
     const argument = rest[index];
     if (argument === '--json') options.json = true;
@@ -93,6 +100,11 @@ export async function runService(args = [], {
       for (const step of steps) log(`Sign-in start: ${step}`);
       const { state } = await ensureStarted(home, seams, log);
       log(`Cairn Hub runs in the background on ${state.url} and starts when you sign in. Turn it off with cairn service uninstall or in the hub's Settings.`);
+      return 0;
+    }
+    if (command === 'autostart') {
+      const steps = options.value ? enable(plan({ home })) : disable(plan({ home }));
+      log(options.value ? `Start at sign-in is on${steps.length ? ` (${steps.join(', ')})` : ''}.` : 'Start at sign-in is off.');
       return 0;
     }
     if (command === 'uninstall') {

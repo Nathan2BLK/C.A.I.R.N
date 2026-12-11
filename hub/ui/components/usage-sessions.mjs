@@ -72,7 +72,7 @@ function sessionDrawer(s, configured) {
         ${s.callsOmitted ? html`<p class="faint small">${plural(s.callsOmitted, 'earlier hand-off')} not shown; the session total above still counts them.</p>` : null}
         <p class="faint small">AIU and tokens are exact: Copilot's own per-call accounting (<code>subagent.started</code>/<code>subagent.completed</code> and <code>session.usage_record</code>), summed only over the calls it recorded them for; "not recorded" means Copilot never wrote that data for this call, not zero cost. A duration marked * is read from this transcript's own start and completion timestamps rather than Copilot's own count, and can include time the call spent queued. Kiro hand-offs and older sessions without these events show outcome and timing only.</p>
       </div>` : s.dispatches ? html`<p class="faint small">This session has ${plural(s.dispatches, 'hand-off')}, but no per-call detail: collect usage again to refresh the session summary.</p>` : null}
-      <p class="faint small">The hub keeps session ids, agent names and counts only. Message text is never read into the usage records.</p>
+      <p class="faint small">Cairn keeps session ids, agent names and counts only. Message text is never read into the usage records.</p>
       <${CommandHint} cmd="cairn usage report --by tool --json" />
     </div>`,
   });

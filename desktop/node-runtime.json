@@ -1,0 +1,7 @@
+{
+  "$comment": "The Node.js runtime the desktop app ships. Raise it with Cairn's floors (core/security/node-policy.mjs); the hash is the one nodejs.org publishes in SHASUMS256.txt and is checked again at build time.",
+  "version": "24.24.0",
+  "files": {
+    "win-x64": { "path": "win-x64/node.exe", "sha256": "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e" }
+  }
+}

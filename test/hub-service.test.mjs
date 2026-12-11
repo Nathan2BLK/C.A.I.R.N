@@ -108,6 +108,15 @@ test('autostart plans: Windows Run key under conhost --headless, macOS LaunchAge
   assert.match(linux.content, /Nice=10/);
 });
 
+test('autostart from the desktop app: sign-in starts the app in the tray (CAIRN_APP_EXE), with no extra shortcut', () => {
+  const win = autostartPlan({ home: 'C:\\h', platform: 'win32', node: 'C:\\node.exe', cli: 'C:\\c.mjs', env: { SystemRoot: 'C:\\Windows', CAIRN_APP_EXE: 'C:\\Users\\n\\AppData\\Local\\Cairn\\Cairn.exe' } });
+  assert.equal(win.command, '"C:\\Users\\n\\AppData\\Local\\Cairn\\Cairn.exe" --background');
+  assert.equal(win.shortcut, null);
+  assert.throws(() => autostartPlan({ home: 'C:\\h', platform: 'win32', node: 'n', cli: 'c', env: { CAIRN_APP_EXE: 'C:\\a"b.exe' } }), /double quote/);
+  const linux = autostartPlan({ home: '/h', platform: 'linux', node: '/n', cli: '/c', env: { CAIRN_APP_EXE: '/opt/cairn/cairn-desktop' }, userHome: '/home/n' });
+  assert.match(linux.content, /ExecStart="\/opt\/cairn\/cairn-desktop" "--background"/);
+});
+
 test('autostart enable/disable: Windows writes and deletes one registry value; Linux writes the unit and enables it', (t) => {
   const calls = [];
   const exec = (command, args) => { calls.push([command, ...args]); return ''; };
@@ -365,6 +374,9 @@ test('cairn service: status, start through the launcher, open as an app window, 
   assert.ok(lines.includes('Sign-in start: sign-in entry'));
   assert.equal(await runService(['uninstall', '--home', home], seams), 0);
   assert.equal(up, false, 'uninstall stops it');
+  assert.equal(await runService(['autostart', 'on', '--home', home], seams), 0);
+  assert.match(lines.at(-1), /Start at sign-in is on/);
+  assert.equal(await runService(['autostart', 'maybe', '--home', home], seams), 1);
   assert.equal(await runService(['nope', '--home', home], seams), 1);
 });
 
@@ -382,6 +394,34 @@ test('page: reloads on a new boot id, waits while the hub is away; job lines say
   assert.match(jobStatusLine({ enabled: true, lastRun: '2026-12-11T10:00:00Z', lastStatus: 'done', summary: '1 updated', nextRun: '2026-12-11T16:00:00Z' }, now), /^Last run .*: 1 updated · next /);
   assert.match(jobStatusLine({ enabled: true, lastRun: '2026-12-11T10:00:00Z', lastStatus: 'failed', error: 'offline' }, now), /failed: offline/);
   assert.equal(jobStatusLine({ enabled: true, lastStatus: 'running', lastRun: '2026-12-11T11:59:00Z' }, now), 'Running now');
+});
+
+test('desktop app: Cairn is updated with the app, so git updates and their jobs stand aside', async (t) => {
+  const { appManaged, checkUpdate, applyUpdate } = await import('../core/install/update.mjs');
+  const { maintenanceManaged } = await import('../core/hub/maintenance.mjs');
+  const env = { CAIRN_DISTRIBUTION: 'desktop-app' };
+  assert.equal(appManaged(env), true);
+  assert.equal(appManaged({}), false);
+  const check = checkUpdate({ env, repository: '/nonexistent' });
+  assert.equal(check.managed, 'desktop-app');
+  assert.equal(check.update, false);
+  assert.match(check.message, /Cairn app keeps itself up to date/);
+  await assert.rejects(applyUpdate({ env, repository: '/nonexistent' }), /Refused: The Cairn app/);
+  assert.equal(maintenanceManaged('update-apply', env), true);
+  assert.equal(maintenanceManaged('update-check', env), true);
+  assert.equal(maintenanceManaged('brains-pull', env), false);
+  assert.equal(maintenanceManaged('update-apply', {}), false);
+
+  const home = join(sandbox(t), '.cairn');
+  writeMaintenanceJob(home, 'update-apply', { enabled: true });
+  const previous = process.env.CAIRN_DISTRIBUTION;
+  process.env.CAIRN_DISTRIBUTION = 'desktop-app';
+  t.after(() => { if (previous === undefined) delete process.env.CAIRN_DISTRIBUTION; else process.env.CAIRN_DISTRIBUTION = previous; });
+  const scheduler = new MaintenanceScheduler({ home, jobs: fakeJobs(), now: () => new Date('2026-12-11T10:00:00Z') });
+  assert.equal(scheduler.due(), null, 'an enabled git update job never runs under the app');
+  const row = scheduler.view().jobs.find((job) => job.id === 'update-apply');
+  assert.equal(row.managedBy, 'app');
+  assert.equal(row.enabled, false);
 });
 
 test('maintenance: pack update jobs are off by default, run in a worker, and record a summary', (t) => {

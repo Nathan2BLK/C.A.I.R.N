@@ -79,10 +79,10 @@ export function SettingsScreen() {
   const { state, save, retry } = useSave();
   const [confirmReset, setConfirmReset] = useState(false);
   const mock = apiMode().mode === 'mock';
-  useEffect(() => { document.title = 'Settings · Cairn Hub'; }, []);
+  useEffect(() => { document.title = 'Settings · Cairn'; }, []);
 
   return html`<div class="page page-settings">
-    <${PageHeader} title="Settings" lede="Make the hub yours. The name, the type and the status colours stay fixed, so every Cairn hub reads the same."
+    <${PageHeader} title="Settings" lede="Make Cairn yours. The name, the type and the status colours stay fixed, so Cairn reads the same everywhere."
       sample="Sample data: your settings are saved in this browser only." />
     <div class="settings-grid">
       <div class="settings-main">
@@ -113,7 +113,7 @@ export function SettingsScreen() {
                 <${Button} size="sm" variant="ghost" icon="layout" onClick=${() => { navigate('home'); ui.set({ editHome: true }); }}>${s.preset === 'custom' ? 'Custom layout: edit on Home' : 'Move, resize or hide cards on Home'}</${Button}>
               </div>
             </${Setting}>
-            <${Setting} title="Private notes" body="Notes marked privacy: red stay hidden by default, which is safer when you share your screen. The hub always counts what it hides.">
+            <${Setting} title="Private notes" body="Notes marked privacy: red stay hidden by default, which is safer when you share your screen. Cairn always counts what it hides.">
               <${Segmented} label="Private notes" value=${s.showRestricted ? 'show' : 'hide'} onChange=${(v) => save({ showRestricted: v === 'show' }, ['/api/brain', '/api/overview'])}
                 options=${[{ value: 'hide', label: 'Hide', icon: 'eyeOff' }, { value: 'show', label: 'Show', icon: 'eye' }]} />
             </${Setting}>
@@ -126,7 +126,7 @@ export function SettingsScreen() {
           <${SaveStatus} state=${state} mock=${mock} onRetry=${retry} />
           <p class="muted small settings-where">${mock
             ? 'In sample data mode nothing is sent to a server.'
-            : html`Stored in <code>~/.cairn/hub/settings.json</code> (<code>hub-settings/1</code>), apart from the Cairn configuration, so the hub never changes how your agents behave.`}</p>
+            : html`Stored in <code>~/.cairn/hub/settings.json</code> (<code>hub-settings/1</code>), apart from the Cairn configuration, so these settings never change how your agents behave.`}</p>
           <div class="settings-reset">
             ${confirmReset ? html`<p class="small">Reset theme, density, accent, Home layout and private notes to the defaults?</p>
               <div class="row">

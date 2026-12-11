@@ -105,7 +105,7 @@ function TypeChips({ chips, all, type, onType, label }) {
       <span>All</span><span class="bn-chip-count num">${fmtInt(all)}</span>
     </button>
     ${chips.map((c) => html`<button type="button" class="bn-chip" aria-pressed=${String(type === c.type)} onClick=${() => onType(type === c.type ? null : c.type)}
-      title=${c.searchable ? undefined : 'Search cannot filter this type on the server; the hub filters the results itself'}>
+      title=${c.searchable ? undefined : 'Search cannot filter this type on the server; Cairn filters the results itself'}>
       <span>${c.label}</span><span class="bn-chip-count num">${fmtInt(c.count)}</span>
     </button>`)}
   </div>`;
@@ -168,7 +168,7 @@ export function BrainScreen() {
   const input = useRef(null);
   const list = useRef(null);
 
-  useEffect(() => { document.title = 'Brain · Cairn Hub'; }, []);
+  useEffect(() => { document.title = 'Brain · Cairn'; }, []);
   useEffect(() => { setShowAll(false); }, [q.trim(), type]);
   useEffect(() => { writeHashQuery({ q: q.trim(), type, note: selected && selected.path }); }, [q, type, selected && selected.path]);
 
@@ -299,7 +299,7 @@ export function BrainScreen() {
   return html`<div class="page page-brain">
     <${Head} ctx=${ctx} onHealth=${() => openHealth(null)} onSwitchBrain=${openSwitcher} />
 
-    ${ctxRes.error && ctxRes.env ? html`<div class="bn-stale"><${StaleNotice} text="Showing the notes loaded earlier: the hub server did not answer the last refresh." onRefresh=${refresh} /></div>` : null}
+    ${ctxRes.error && ctxRes.env ? html`<div class="bn-stale"><${StaleNotice} text="Showing the notes loaded earlier: Cairn did not answer the last refresh." onRefresh=${refresh} /></div>` : null}
 
     <${BrainHealthStrip} res=${healthRes} h=${health} hidden=${hidden} showRestricted=${s.showRestricted} onDetails=${openHealth} />
 

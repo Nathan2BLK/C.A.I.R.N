@@ -486,11 +486,11 @@ export function updateModel(state = { status: 'idle' }, version = null) {
   if (r.message) return { tone: r.tone || 'ok', title: r.message, body: '', current, available: null, changelog: [], how: null, canApply: false, incoming: [] };
   const changelog = (r.changelog || []).map((c) => ({ version: c.version, date: c.date || null, lines: String(c.changes || '').split('\n').map((l) => l.replace(/^[-*]\s*/, '').trim()).filter(Boolean).slice(0, 6) }));
   if (r.applied && r.restart === 'automatic') {
-    return { tone: 'ok', title: `Updated${r.available ? ` to ${r.available}` : ''}: the hub is restarting`, body: 'Your Cairn clone was fast-forwarded and your tools reinstalled with a backup. The background hub restarts on the new version and this page reloads by itself. Undo the install with cairn rollback.',
+    return { tone: 'ok', title: `Updated${r.available ? ` to ${r.available}` : ''}: Cairn is restarting`, body: 'Your Cairn clone was fast-forwarded and your tools reinstalled with a backup. Cairn restarts on the new version and this page reloads by itself. Undo the install with cairn rollback.',
       current: r.from || r.current, available: r.available, changelog: [], how: null, canApply: false, incoming: [] };
   }
   if (r.applied) {
-    return { tone: 'ok', title: `Updated${r.available ? ` to ${r.available}` : ''}: restart the hub`, body: 'Your Cairn clone was fast-forwarded and your tools reinstalled with a backup. This window still runs the old version: stop the hub (Ctrl+C) and run cairn hub again. Undo the install with cairn rollback.',
+    return { tone: 'ok', title: `Updated${r.available ? ` to ${r.available}` : ''}: restart Cairn`, body: 'Your Cairn clone was fast-forwarded and your tools reinstalled with a backup. This window still runs the old version: restart Cairn (if you started it with cairn hub in a terminal: Ctrl+C, then cairn hub again). Undo the install with cairn rollback.',
       current: r.from || r.current, available: r.available, changelog: [], how: 'cairn hub', canApply: false, incoming: [] };
   }
   const incoming = (r.incoming || []).map((c) => ({ id: c.id, subject: c.subject }));

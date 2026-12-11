@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Cairn</title>
+<link rel="stylesheet" href="start.css">
+<script src="start.js" defer></script>
+</head>
+<body data-phase="checking">
+
+<div class="sky" aria-hidden="true">
+  <div class="sky-glow"></div>
+  <div class="sky-arc"></div>
+</div>
+
+<main class="stage" id="stage">
+
+  <div class="logo is-arriving" id="logo" data-mood="working" aria-hidden="true">
+    <span class="logo-ring"></span>
+    <span class="logo-ring logo-ring-late"></span>
+    <span class="logo-glow"></span>
+    <span class="logo-tile">
+      <svg class="stones" viewBox="0 0 32 32" focusable="false">
+        <ellipse class="stone-shadow" cx="16" cy="24.6" rx="8.6" ry="1.5"/>
+        <ellipse class="stone stone-1" cx="16" cy="21.2" rx="8.2" ry="3.4"/>
+        <ellipse class="stone stone-2" cx="15.2" cy="15" rx="5.9" ry="2.8"/>
+        <ellipse class="stone stone-3" cx="16.4" cy="9.8" rx="3.7" ry="2.2"/>
+      </svg>
+    </span>
+    <span class="logo-badge logo-badge-ok">
+      <svg viewBox="0 0 20 20" focusable="false"><path class="badge-stroke" d="M5.6 10.5l3 3 5.8-6.2"/></svg>
+    </span>
+    <span class="logo-badge logo-badge-error">
+      <svg viewBox="0 0 20 20" focusable="false"><path class="badge-stroke" d="M6.5 6.5l7 7M13.5 6.5l-7 7"/></svg>
+    </span>
+  </div>
+
+  <div class="panels" id="panels">
+
+    <!-- checking, starting, ready: one panel, the checklist ticks as the app moves on -->
+    <section class="panel panel-boot" data-panel="boot" aria-labelledby="boot-title">
+      <h1 class="title" id="boot-title" tabindex="-1">Getting Cairn ready…</h1>
+      <p class="sub" id="boot-sub">This takes a few seconds.</p>
+      <ul class="checklist" id="checklist">
+        <li class="check" data-check="files" data-state="pending">
+          <span class="check-icon" aria-hidden="true">
+            <svg class="i-idle" viewBox="0 0 20 20" focusable="false"><circle cx="10" cy="10" r="2.5"/></svg>
+            <svg class="i-spin" viewBox="0 0 20 20" focusable="false"><circle class="spin-track" cx="10" cy="10" r="7"/><path class="spin-arc" d="M10 3a7 7 0 0 1 7 7"/></svg>
+            <svg class="i-ok" viewBox="0 0 20 20" focusable="false"><circle class="ok-disc" cx="10" cy="10" r="9"/><path class="ok-tick" d="M6 10.4l2.7 2.7L14 7.5"/></svg>
+          </span>
+          <span class="check-label">Cairn files</span>
+          <span class="check-value" data-value></span>
+        </li>
+        <li class="check" data-check="engine" data-state="idle">
+          <span class="check-icon" aria-hidden="true">
+            <svg class="i-idle" viewBox="0 0 20 20" focusable="false"><circle cx="10" cy="10" r="2.5"/></svg>
+            <svg class="i-spin" viewBox="0 0 20 20" focusable="false"><circle class="spin-track" cx="10" cy="10" r="7"/><path class="spin-arc" d="M10 3a7 7 0 0 1 7 7"/></svg>
+            <svg class="i-ok" viewBox="0 0 20 20" focusable="false"><circle class="ok-disc" cx="10" cy="10" r="9"/><path class="ok-tick" d="M6 10.4l2.7 2.7L14 7.5"/></svg>
+          </span>
+          <span class="check-label">Cairn engine</span>
+          <span class="check-value" data-value></span>
+        </li>
+      </ul>
+    </section>
+
+    <!-- updating -->
+    <section class="panel panel-update" data-panel="update" aria-labelledby="update-title" hidden>
+      <h1 class="title" id="update-title" tabindex="-1">Updating Cairn…</h1>
+      <p class="sub">Cairn restarts on its own when the update is done. You can leave this window open.</p>
+      <div class="progress" role="progressbar" aria-labelledby="update-title" aria-busy="true">
+        <span class="progress-comet"></span>
+      </div>
+    </section>
+
+    <!-- error -->
+    <section class="panel panel-error" data-panel="error" aria-labelledby="error-title" hidden>
+      <h1 class="title" id="error-title" tabindex="-1">Cairn could not start</h1>
+      <p class="sub">Here is what happened. You can try again.</p>
+      <div class="card card-single card-error">
+        <p class="error-message" id="error-message"></p>
+        <details class="details" id="error-details">
+          <summary>
+            <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M7.5 5l5 5-5 5"/></svg>
+            <span>Details</span>
+          </summary>
+          <pre class="log" id="error-log" tabindex="0" aria-label="Start log"></pre>
+        </details>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" data-action="retry"><span>Try again</span></button>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <p class="action-error" id="action-error" role="alert" hidden></p>
+</main>
+
+<footer class="foot">
+  <span id="foot-app">Cairn</span>
+  <span class="foot-preview" id="foot-preview" hidden>Preview</span>
+</footer>
+
+<div class="sr-only" id="live" role="status" aria-live="polite"></div>
+
+</body>
+</html>

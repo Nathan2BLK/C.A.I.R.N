@@ -125,7 +125,7 @@ function mockVaultAction(body) {
   if (!path) throw new ApiError('path is required: the full path of your Obsidian vault or of an empty folder', { status: 400, resource: 'actions/config-vault' });
   if (!/^([a-zA-Z]:[\\/]|\\\\|\/)/.test(path)) throw new ApiError(`Use the full path, for example C:\\Users\\you\\Documents\\brain (got "${path}")`, { status: 400, resource: 'actions/config-vault' });
   const plan = { path, kind: /obsidian|vault|brain/i.test(path) ? 'obsidian' : 'empty', configFile: '~/.cairn/config.json', before: mockVault, after: path, unchanged: mockVault === path,
-    notes: ['Sample data: the folder is not checked on disk; the hub server checks it exists and looks like a vault.'] };
+    notes: ['Sample data: the folder is not checked on disk; on your own data Cairn checks it exists and looks like a vault.'] };
   if (body.preview) return envelope('actions/config-vault', { action: 'config-vault', preview: true, plan, command: `cairn config set vault "${path}"`, writes: [plan.configFile] }, plan.notes);
   mockVault = path;
   return envelope('actions/config-vault', { action: 'config-vault', preview: false, result: { configFile: plan.configFile, before: plan.before, after: path, kind: plan.kind, live: true } });
@@ -214,7 +214,7 @@ async function liveFetch(path, init) {
   try {
     res = await fetch(path, { cache: 'no-store', ...init });
   } catch (err) {
-    throw new ApiError('The hub server is not reachable.', { status: 0, resource: path, detail: String(err) });
+    throw new ApiError('Cairn is not reachable.', { status: 0, resource: path, detail: String(err) });
   }
   const type = res.headers.get('content-type') || '';
   if (!type.includes('json')) throw new ApiError(`Unexpected response (${res.status}).`, { status: res.status || 0, resource: path });

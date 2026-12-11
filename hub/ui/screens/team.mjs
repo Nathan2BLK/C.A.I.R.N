@@ -132,7 +132,7 @@ export function TeamScreen({ route }) {
   // The tool filter lives in the address (#/team?tool=kiro).
   const asked = (route && route.query && route.query.tool) || 'all';
   const setHarness = (v) => { const next = v === 'all' ? '#/team' : `#/team?tool=${encodeURIComponent(v)}`; if (location.hash !== next) { history.replaceState(history.state, '', next); dispatchEvent(new HashChangeEvent('hashchange')); } };
-  useEffect(() => { document.title = 'Team · Cairn Hub'; }, []);
+  useEffect(() => { document.title = 'Team · Cairn'; }, []);
 
   const days = audit.data && audit.data.days ? audit.data.days : 30;
   const all = res.env ? teamModel(res.env, { harness: 'all' }) : null;
@@ -152,7 +152,7 @@ export function TeamScreen({ route }) {
       <div class="card"><div class="card-pad tm-skel-pad"><${Skeleton} lines=${8} /></div></div>
     </div>` : null}
     ${res.status === 'error' && !res.env ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} what="the team" />` : null}
-    ${res.error && res.env ? html`<div class="tm-stale"><${StaleNotice} text="Showing the team loaded earlier: the hub server did not answer the last refresh." onRefresh=${res.reload} /></div>` : null}
+    ${res.error && res.env ? html`<div class="tm-stale"><${StaleNotice} text="Showing the team loaded earlier: Cairn did not answer the last refresh." onRefresh=${res.reload} /></div>` : null}
 
     ${m && m.empty ? html`<${EmptyState} icon="team" title="The team is not installed yet"
       body="Cairn adds a coordinator and its specialists to Copilot, VS Code and Kiro. Setup shows every file before anything is written, and you can roll back."
@@ -170,7 +170,7 @@ export function TeamScreen({ route }) {
 
       <${Card} id="tm-skills" title="Skills" count=${m.skills.filter((s) => s.installed).length} source="cairn pack list"
         footer=${html`<span class="faint small">A skill loads only when a task needs it, so an unused skill costs nothing on other turns.</span>`}>
-        <p class="muted small tm-skills-lede">Skills are ready-made procedures any role can follow. Type the command in Copilot or Kiro chat to use one; the hub cannot start a chat, so the button copies it.</p>
+        <p class="muted small tm-skills-lede">Skills are ready-made procedures any role can follow. Type the command in Copilot or Kiro chat to use one; Cairn cannot start a chat, so the button copies it.</p>
         ${m.skills.length ? html`<${SkillsDeck} skills=${m.skills} days=${days} harness=${harness} />` : html`<${EmptyState} compact icon="pack" title="No skills installed" body="Skills come with packs. Turn a pack on in Setup to add its skills." action=${{ label: 'Open Setup', href: href('setup') }} />`}
       </${Card}>
 

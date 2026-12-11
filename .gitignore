@@ -5,3 +5,7 @@ coverage/
 .env.*
 # Search index caches are derived; tests copy fixture vaults before indexing them.
 test/fixtures/**/_brain/cache/
+# Desktop app build output and files the Tauri build regenerates.
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/src-tauri/bundle-stage/

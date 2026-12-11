@@ -17,7 +17,7 @@ import { ScenarioList } from '../components/quality-scenarios.mjs';
 import { AuditGroups } from '../components/quality-audit.mjs';
 import { JobProgress, JobConfirm, startJob, useJob } from '../components/quality-job.mjs';
 
-const ServerNotes = ({ notes }) => (notes.length ? html`<details class="server-notes"><summary>${plural(notes.length, 'note')} from the hub server</summary><ul>${notes.map((n) => html`<li>${plainNote(n)}</li>`)}</ul></details>` : null);
+const ServerNotes = ({ notes }) => (notes.length ? html`<details class="server-notes"><summary>${plural(notes.length, 'note')} from Cairn</summary><ul>${notes.map((n) => html`<li>${plainNote(n)}</li>`)}</ul></details>` : null);
 const realNotes = (env) => ((env && env.notes) || []).filter((n) => !/^sample data/i.test(n));
 
 function HistoryLine({ runs }) {
@@ -67,7 +67,7 @@ export function QualityScreen({ route }) {
   // The check filter lives in the address (#/quality?show=look).
   const show = ['all', 'look', 'pass', 'none'].includes(route && route.query && route.query.show) ? route.query.show : 'all';
   const setShow = (v) => { const next = v === 'all' ? '#/quality' : `#/quality?show=${v}`; if (location.hash !== next) { history.replaceState(history.state, '', next); dispatchEvent(new HashChangeEvent('hashchange')); } };
-  useEffect(() => { document.title = 'Quality · Cairn Hub'; }, []);
+  useEffect(() => { document.title = 'Quality · Cairn'; }, []);
   useEffect(() => {
     if (!splitOpen) return;
     const el = document.getElementById('split-date');
@@ -142,7 +142,7 @@ export function QualityScreen({ route }) {
             ${baseFresh && baseFresh.stale ? html`<${StaleNotice} text=${`This comparison is from ${relTime(base.generatedAt)}. Compare again to include recent weeks.`} />` : null}
             <${BeforeAfter} model=${base} configured=${configured} />` : null}
           ${!base && !splitOpen ? html`<${EmptyState} compact icon="route" title="No comparison yet"
-            body="Pick the day you started using Cairn with “Compare before and after…” at the top. The hub compares the 30 days before with the days since, from your usage records and recorded sessions, and fills in both goals." />` : null}
+            body="Pick the day you started using Cairn with “Compare before and after…” at the top. Cairn compares the 30 days before with the days since, from your usage records and recorded sessions, and fills in both goals." />` : null}
           ${splitOpen ? html`<${SplitForm} initial=${defaultSplit(q.data)} onSubmit=${submitSplit} busy=${!!baselineJob} onCancel=${() => setSplitOpen(false)} />` : null}
           <${ServerNotes} notes=${notes.filter((n) => /baseline/i.test(n))} />
         </${Card}>

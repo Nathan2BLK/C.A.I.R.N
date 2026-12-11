@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { assessNodeVersion } from '../core/security/node-policy.mjs';
+import { EXCLUDED_PREFIXES, shippedFiles } from '../scripts/desktop-stage.mjs';
+
+// Static guards on the desktop app (desktop/): the Rust side is tested with cargo in the
+// desktop workflow; these checks keep its security settings and version from drifting
+// without a Rust toolchain.
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const tauriDir = join(root, 'desktop', 'src-tauri');
+const read = (...parts) => readFileSync(join(...parts), 'utf8');
+const conf = JSON.parse(read(tauriDir, 'tauri.conf.json'));
+const pkg = JSON.parse(read(root, 'package.json'));
+
+test('the desktop app carries the package version', () => {
+  assert.equal(conf.version, pkg.version);
+  assert.match(read(tauriDir, 'Cargo.toml'), new RegExp(`^version = "${pkg.version.replaceAll('.', '\\.')}"`, 'm'));
+  assert.match(read(tauriDir, 'Cargo.lock'), new RegExp(`name = "cairn-desktop"\\r?\\nversion = "${pkg.version.replaceAll('.', '\\.')}"`));
+});
+
+test('the desktop window keeps a strict content security policy', () => {
+  const csp = conf.app.security.csp;
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /script-src 'self'(;|$)/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/);
+  assert.equal(conf.app.security.freezePrototype, true);
+  assert.notEqual(conf.app.security.dangerousDisableAssetCspModification, true);
+  assert.deepEqual(conf.app.windows, [], 'the window is built in Rust, where navigation is locked');
+});
+
+test('the desktop app installs per user and ships no updater key or endpoint in the repo', () => {
+  assert.equal(conf.bundle.windows.nsis.installMode, 'currentUser');
+  assert.equal(conf.plugins?.updater, undefined, 'the updater is configured at build time, from CI variables');
+  assert.equal(conf.bundle.createUpdaterArtifacts, undefined);
+});
+
+test('only the bundled start page gets app commands, and only two of them', () => {
+  const dir = join(tauriDir, 'capabilities');
+  const files = readdirSync(dir).filter((name) => name.endsWith('.json'));
+  assert.deepEqual(files, ['default.json']);
+  const capability = JSON.parse(read(dir, 'default.json'));
+  assert.deepEqual(capability.windows, ['main']);
+  assert.equal(capability.remote, undefined, 'no remote origin (the hub page) may call the app');
+  assert.deepEqual(capability.permissions.sort(), [
+    'allow-get-state',
+    'allow-retry',
+    'core:event:allow-listen',
+    'core:event:allow-unlisten',
+  ]);
+  const cargo = read(tauriDir, 'Cargo.toml');
+  assert.doesNotMatch(cargo, /tauri-plugin-shell|tauri-plugin-fs|tauri-plugin-http|tauri-plugin-dialog/, 'no plugin that hands the page a shell, files or network');
+});
+
+test('the start page never builds markup from strings', () => {
+  const script = read(root, 'desktop', 'ui', 'start.js');
+  assert.doesNotMatch(script, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
+  const html = read(root, 'desktop', 'ui', 'index.html');
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'no inline script');
+  assert.doesNotMatch(html, /\son[a-z]+=/i, 'no inline event handler');
+  assert.doesNotMatch(html, /\sstyle=/i, 'no inline style');
+});
+
+test('the installer ships Cairn without its tests and tooling, and a pinned, supported Node.js', () => {
+  const files = ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json', 'test/hub.test.mjs', 'docs-site/package.json', 'desktop/ui/start.js', 'scripts/release.mjs', '.github/workflows/ci.yml'];
+  assert.deepEqual(shippedFiles(files), ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json']);
+  assert.ok(!EXCLUDED_PREFIXES.some((prefix) => ['cli/', 'core/', 'hub/', 'packs/', 'adapters/', 'vault-template/', 'brain-templates/'].includes(prefix)));
+  const runtime = JSON.parse(read(root, 'desktop', 'node-runtime.json'));
+  assert.equal(assessNodeVersion(runtime.version).supported, true);
+  assert.match(runtime.files['win-x64'].sha256, /^[0-9a-f]{64}$/);
+});
+
+test('uninstalling cleans up after the app, but an update does not', () => {
+  assert.equal(conf.bundle.windows.nsis.installerHooks, 'windows/hooks.nsh');
+  const hooks = read(tauriDir, 'windows', 'hooks.nsh');
+  assert.match(hooks, /NSIS_HOOK_PREUNINSTALL[\s\S]*\$UpdateMode <> 1[\s\S]*--uninstall-cleanup/);
+  assert.match(hooks, /NSIS_HOOK_PREINSTALL[\s\S]*service stop/);
+});

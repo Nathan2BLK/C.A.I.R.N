@@ -18,7 +18,8 @@ import { HubError } from './util.mjs';
 import { vaultPlan, writeVaultConfig } from './vault.mjs';
 import { writeSettings } from './settings.mjs';
 import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
-import { MAINTENANCE_IDS, writeMaintenanceJob } from './maintenance.mjs';
+import { MAINTENANCE_IDS, maintenanceManaged, writeMaintenanceJob } from './maintenance.mjs';
+import { APP_MANAGED_MESSAGE, appManaged } from '../install/update.mjs';
 import { autostartEnabled, autostartPlan, disableAutostart, enableAutostart } from '../service/autostart.mjs';
 
 // Sign-in start of the background hub (core/service/autostart.mjs); `hub.autostart` replaces it in tests.
@@ -42,7 +43,7 @@ export function maintenanceView(hub) {
   } catch (error) {
     autostart = { available: false, enabled: false, reason: error.message };
   }
-  return { notes, data: { ...view, service: { supervised: hub.life.supervised, version: hub.life.version, startedAt: hub.life.startedAt, autostart } } };
+  return { notes, data: { ...view, service: { supervised: hub.life.supervised, app: appManaged(), version: hub.life.version, startedAt: hub.life.startedAt, autostart } } };
 }
 
 const exitSoon = (hub, code) => setTimeout(() => hub.life.requestExit?.(code), 300).unref?.();
@@ -381,6 +382,7 @@ export async function runAction(name, body, hub) {
     } catch (error) {
       throw updateError(error, 'update_refused');
     }
+    if (check.managed) throw new HubError(409, 'update_managed', `Refused: ${check.message}`);
     if (check.offline) throw new HubError(409, 'update_refused', 'Refused: this Cairn is not a git clone, so the hub cannot update it; update it the way it was installed.');
     const blocked = check.ahead > 0 ? `your clone has ${check.ahead} commit(s) that the upstream does not have; only a fast-forward is done, so push or move them first`
       : !(check.behind > 0) ? 'already up to date with the upstream as last fetched; check online first to see newer versions' : null;
@@ -419,6 +421,7 @@ export async function runAction(name, body, hub) {
     checkKeys(name, body, ['job', 'enabled', 'everyHours']);
     const job = requireString(body, 'job');
     if (!MAINTENANCE_IDS.includes(job)) bad(`job must be one of ${MAINTENANCE_IDS.join(', ')}`);
+    if (body.enabled === true && maintenanceManaged(job)) throw new HubError(409, 'update_managed', `Refused: ${APP_MANAGED_MESSAGE}`);
     if (preview) return { status: 200, notes: [], data: { action: name, preview: true, writes: ['~/.cairn/hub/maintenance.json'] } };
     const saved = writeMaintenanceJob(home, job, { enabled: body.enabled, everyHours: body.everyHours });
     return { status: 200, notes: [], data: { action: name, preview: false, result: { job, ...saved } } };
@@ -427,6 +430,7 @@ export async function runAction(name, body, hub) {
     checkKeys(name, body, ['job']);
     const job = requireString(body, 'job');
     if (!MAINTENANCE_IDS.includes(job)) bad(`job must be one of ${MAINTENANCE_IDS.join(', ')}`);
+    if (maintenanceManaged(job)) throw new HubError(409, 'update_managed', `Refused: ${APP_MANAGED_MESSAGE}`);
     if (preview) return { status: 200, notes: [], data: { action: name, preview: true, writes: ['~/.cairn/hub/maintenance-state.json'] } };
     const started = hub.maintenance.run(job);
     return { status: 202, notes: [], data: { action: name, preview: false, jobId: started.id, kind: started.kind, maintenance: job, status: started.status, poll: `/api/jobs/${started.id}` } };

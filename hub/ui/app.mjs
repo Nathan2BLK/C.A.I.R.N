@@ -84,7 +84,7 @@ function App() {
     let away = null;
     return startHubWatch({
       isLive: () => apiMode().mode === 'live',
-      onAway: () => { away = toast({ tone: 'info', title: 'The hub is not answering', body: 'It may be restarting after an update. This page reconnects by itself.', timeout: 0 }); },
+      onAway: () => { away = toast({ tone: 'info', title: 'Cairn is not answering', body: 'It may be restarting after an update. This page reconnects by itself.', timeout: 0 }); },
       onBack: () => { if (away) dismiss(away); away = null; },
     });
   }, []);
@@ -134,7 +134,7 @@ function App() {
     <${TopBar} chips=${statusChips(overview.data)} theme=${theme} dataMode=${mode}
       onPalette=${() => ui.set({ palette: true })} onHelp=${() => ui.set({ shortcuts: true })} onTheme=${toggleTheme} />
     <main id="main" ref=${main} tabindex="-1">
-      ${Screen ? Screen(route) : html`<div class="page"><${EmptyState} icon="route" title="This page does not exist" body="The address may be from an older version of the hub." action=${{ label: 'Go home', href: '#/' }} /></div>`}
+      ${Screen ? Screen(route) : html`<div class="page"><${EmptyState} icon="route" title="This page does not exist" body="The address may be from an older version of Cairn." action=${{ label: 'Go home', href: '#/' }} /></div>`}
     </main>
     <${CommandPalette} open=${u.palette} onClose=${() => ui.set({ palette: false })} commands=${commands}
       onOpenNote=${(n) => { location.hash = brainNoteHash(n.path); }} />

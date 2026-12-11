@@ -26,6 +26,13 @@ export function autostartPlan({ home, platform = process.platform, node = proces
   // Paths follow the target platform, so plans read the same whichever system builds them (and tests).
   const join = platform === 'win32' ? win32.join : posix.join;
   const args = [cli, 'service', 'run', '--home', home];
+  // Installed desktop app (desktop/, it sets CAIRN_APP_EXE): sign-in starts the app in the tray, which
+  // starts the hub; its installer already made the Start menu entry.
+  const app = typeof env.CAIRN_APP_EXE === 'string' && env.CAIRN_APP_EXE.trim() ? env.CAIRN_APP_EXE.trim() : null;
+  if (app && platform === 'win32') {
+    if (app.includes('"')) throw new Error(`Refused: a path with a double quote cannot be started at sign-in: ${app}`);
+    return { platform, kind: 'registry-run', key: RUN_KEY, value: RUN_VALUE, command: `${quoteWin(app)} --background`, shortcut: null, app };
+  }
   if (platform === 'win32') {
     for (const value of [node, cli, home]) if (value.includes('"')) throw new Error(`Refused: a path with a double quote cannot be started at sign-in: ${value}`);
     const conhost = join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'conhost.exe');
@@ -46,7 +53,7 @@ export function autostartPlan({ home, platform = process.platform, node = proces
   <key>Label</key><string>${LAUNCH_AGENT}</string>
   <key>ProgramArguments</key>
   <array>
-${[node, ...args].map((value) => `    <string>${xml(value)}</string>`).join('\n')}
+${(app ? [app, '--background'] : [node, ...args]).map((value) => `    <string>${xml(value)}</string>`).join('\n')}
   </array>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>
@@ -65,7 +72,7 @@ After=default.target
 
 [Service]
 Type=simple
-ExecStart=${[node, ...args].map(quoteSystemd).join(' ')}
+ExecStart=${(app ? [app, '--background'] : [node, ...args]).map(quoteSystemd).join(' ')}
 Nice=10
 IOSchedulingClass=idle
 Restart=on-failure

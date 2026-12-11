@@ -22,7 +22,7 @@ const mockMode = () => apiMode().mode === 'mock';
 
 async function saveUsage(patch, onChanged, what) {
   if (mockMode()) {
-    toast({ tone: 'info', title: 'Sample data: not saved', body: `With the hub server running, this saves ${what} in ~/.cairn/hub/settings.json.` });
+    toast({ tone: 'info', title: 'Sample data: not saved', body: `On your own data, this saves ${what} in ~/.cairn/hub/settings.json.` });
     return;
   }
   await putSettings({ usage: patch });
@@ -208,7 +208,7 @@ function QuotaCard({ card, onChanged }) {
 /** <UsageQuota quota=${res.data.quota} onChanged=${res.reload} /> */
 export function UsageQuota({ quota, onChanged }) {
   if (!quota) {
-    return html`<${Notice} tone="info" className="uqq-notice">Quotas need a hub server that reports them: update Cairn and restart <code>cairn hub</code>.</${Notice}>`;
+    return html`<${Notice} tone="info" className="uqq-notice">Quotas need a newer Cairn that reports them: update Cairn and restart it.</${Notice}>`;
   }
   const cards = quotaCards(quota);
   return html`<section class="uqq" aria-label="Quota per tool">

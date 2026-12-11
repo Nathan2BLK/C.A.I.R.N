@@ -64,6 +64,10 @@ const released = changelog.replace(
 writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`);
 writeFileSync(changelogPath, released);
 
+// The desktop app carries the same version: the installer, its updater manifest and the
+// tag all name one number.
+const desktopFiles = bumpDesktopVersion(version);
+
 // Rebuild the site for this version (regenerates the reference pages, including the changelog) and check it.
 try {
   run(npm, ['run', 'docs:build']);
@@ -73,7 +77,25 @@ try {
   throw error;
 }
 
-git('add', 'package.json', 'CHANGELOG.md', 'docs-site');
+git('add', 'package.json', 'CHANGELOG.md', 'docs-site', ...desktopFiles);
 git('commit', '-m', `chore: release v${version}`);
 git('tag', `v${version}`);
 console.log(`Released v${version}`);
+
+function bumpDesktopVersion(next) {
+  const files = [
+    ['desktop/src-tauri/tauri.conf.json', /("version":\s*")\d+\.\d+\.\d+(")/],
+    ['desktop/src-tauri/Cargo.toml', /^(version\s*=\s*")\d+\.\d+\.\d+(")/m],
+    ['desktop/src-tauri/Cargo.lock', /(name = "cairn-desktop"\r?\nversion = ")\d+\.\d+\.\d+(")/],
+  ];
+  const changed = [];
+  for (const [file, pattern] of files) {
+    const path = resolve(root, file);
+    let text;
+    try { text = readFileSync(path, 'utf8'); } catch { continue; }
+    if (!pattern.test(text)) throw new Error(`Cannot find the version in ${file}`);
+    writeFileSync(path, text.replace(pattern, `$1${next}$2`));
+    changed.push(file);
+  }
+  return changed;
+}

@@ -82,7 +82,7 @@ export function JobProgress({ kinds }) {
           <p class="job-log">${last}</p>
         </div>
         <span class="job-track" aria-hidden="true"><span class="job-bar"></span></span>
-        <span class="job-note faint small"><${Icon} name="info" size=${12} /> Keep using the hub; you will get a notice when it ends.</span>
+        <span class="job-note faint small"><${Icon} name="info" size=${12} /> Keep using Cairn; you will get a notice when it ends.</span>
       </div>`;
     })}
   </div>`;
