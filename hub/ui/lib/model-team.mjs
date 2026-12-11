@@ -39,7 +39,7 @@ const TEAM_PACKS = ['core', 'dev', 'creative'];
 const isTeamPack = (pack) => TEAM_PACKS.includes(pack);
 
 /** Economic presets and tier/model defaults when the API has not sent a `models` block yet (never thrown). */
-export const DEFAULT_MODELS = Object.freeze({ tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null, tierSet: null, packTierSets: [], packPresets: [], packCatalogs: {}, tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null });
+export const DEFAULT_MODELS = Object.freeze({ tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null, tierSet: null, packTierSets: [], packPresets: [], packCatalogs: {}, packSources: [], tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null });
 
 /**
  * The config the adapters render from: the user's mappings layered on the chosen pack tier set, and
@@ -93,9 +93,64 @@ export const availableList = (tool, models) => {
 };
 export const formatAvailable = (list) => (list || []).map(({ id, cost }) => (cost ? `${id} ${cost}` : id)).join('\n');
 
-/** The tier an agent effectively uses: the user's override (/api/agents `models.tierOverrides`), else the pack default. Mirrors core/config/models.mjs effectiveTier. */
+/** In a preset or tierOverrides, `*` is every agent not named. Mirrors core/config/models.mjs ALL_AGENTS. */
+export const ALL_AGENTS = '*';
+
+/** The tier an agent effectively uses: its own override, else the `*` override, else the pack default. Mirrors core/config/models.mjs effectiveTier. */
 export function effectiveTier(agentName, defaultTier, models) {
-  return (models && models.tierOverrides && models.tierOverrides[agentName]) ?? defaultTier ?? null;
+  const overrides = (models && models.tierOverrides) || {};
+  return (Object.prototype.hasOwnProperty.call(overrides, agentName) ? overrides[agentName] : null) ?? overrides[ALL_AGENTS] ?? defaultTier ?? null;
+}
+
+/** The tier an agent would get without its own override (the `*` override, else the pack default): picking it again clears the agent's override. */
+export function baseTier(defaultTier, models) {
+  return ((models && models.tierOverrides) || {})[ALL_AGENTS] ?? defaultTier ?? null;
+}
+
+const BUILTIN_PRESET_TITLES = {
+  balanced: 'Balanced: every agent on the tier its pack gives it',
+  economy: 'Economy: lighter tiers, only coordination stays standard',
+  'max-quality': 'Max quality: the deep tier for almost everyone',
+};
+
+/**
+ * The preset picker, grouped: [{ label, options: [{ id, title, deletable }] }]. Built-in first, then
+ * one group per pack that ships presets, then the user's own. A saved preset with a built-in name
+ * stays under "Built-in" (it replaces that one).
+ */
+export function presetGroups(models) {
+  const m = models || {};
+  const names = Object.keys(m.presets || {});
+  const packTitles = new Map((m.packPresets || []).map((item) => [item.id, item]));
+  const builtin = names.filter((name) => name in BUILTIN_PRESET_TITLES)
+    .map((id) => ({ id, title: BUILTIN_PRESET_TITLES[id], deletable: false }));
+  const byPack = new Map();
+  for (const id of names.filter((name) => name.includes(':'))) {
+    const info = packTitles.get(id) || { pack: id.split(':')[0], title: id };
+    if (!byPack.has(info.pack)) byPack.set(info.pack, []);
+    byPack.get(info.pack).push({ id, title: info.title || id, deletable: false });
+  }
+  const saved = names.filter((name) => !(name in BUILTIN_PRESET_TITLES) && !name.includes(':'))
+    .map((id) => ({ id, title: id, deletable: true }));
+  return [
+    { label: 'Built-in', options: builtin },
+    ...[...byPack.entries()].map(([pack, options]) => ({ label: `From the ${pack} pack`, options })),
+    ...(saved.length ? [{ label: 'Saved by you', options: saved }] : []),
+  ].filter((group) => group.options.length > 0);
+}
+
+/**
+ * Why a pack's lineups or presets may be missing, one plain sentence per external pack that ships
+ * none on the Team screen: turned off, cannot load, or no models.json yet. Empty when all is well.
+ */
+export function packSourceNotes(models) {
+  const out = [];
+  for (const source of (models && models.packSources) || []) {
+    if (!source.enabled) out.push({ pack: source.pack, text: `The ${source.pack} pack is added but turned off: its lineups and presets show here once you turn it on (Setup, Packs).` });
+    else if (!source.loads) out.push({ pack: source.pack, text: `The ${source.pack} pack cannot load: Setup, Packs says why.` });
+    else if (!source.ships) out.push({ pack: source.pack, text: `The ${source.pack} pack ships no models.json yet: add one (catalogs, tierSets, presets) to offer its lineups and presets here.` });
+  }
+  return out;
 }
 
 /** { model, source: 'agent' | 'tier' | null, candidates, skipped }. Mirrors core/config/models.mjs resolveModel. */
@@ -170,7 +225,8 @@ export function teamModel(env, { harness = 'all' } = {}) {
       defaultTier: a.tier ?? null,
       effectiveTier: TIER_INFO[agentTier] ? agentTier : null,
       effectiveTierInfo: TIER_INFO[agentTier] || null,
-      overridden: !!(models.tierOverrides && models.tierOverrides[a.name]),
+      overridden: !!(models.tierOverrides && Object.prototype.hasOwnProperty.call(models.tierOverrides, a.name)),
+      baseTier: baseTier(a.tier, models),
       toolModels: models.tools.map((tool) => {
         const resolved = resolveModel(tool, a.name, agentTier, rendered);
         return { tool, label: harnessLabel(tool), model: resolved.model, source: resolved.source, skipped: resolved.skipped, own: (models.agentModels && models.agentModels[a.name] && models.agentModels[a.name][tool]) || null, applies: toolAppliesTo(tool, a.name) };

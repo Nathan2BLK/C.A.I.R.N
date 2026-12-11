@@ -9,7 +9,7 @@ import {
   NOTE_TYPES, hiddenCount, otherNotes, typeChips, contextModel, searchModel, healthModel, readerModel, sectionText,
   parseMarkdown, parseInline, lintText, lintGroups, classificationInfo,
 } from '../hub/ui/lib/model-brain.mjs';
-import { ROLE_ORDER, teamModel, usageModel, firstSentence, effectiveTier, effectiveModel, toolAppliesTo, resolveModel, parseModelList, formatModelList, parseAvailable, formatAvailable } from '../hub/ui/lib/model-team.mjs';
+import { ROLE_ORDER, baseTier, packSourceNotes, presetGroups, teamModel, usageModel, firstSentence, effectiveTier, effectiveModel, toolAppliesTo, resolveModel, parseModelList, formatModelList, parseAvailable, formatAvailable } from '../hub/ui/lib/model-team.mjs';
 import { NOTE_TYPES as CORE_NOTE_TYPES } from '../core/brain/validate.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -254,4 +254,36 @@ test('team model: use is summed across tools or read for one tool; no audit mean
   assert.equal(first.unused.agents.length, 0, 'nothing is called unused before it is measured');
   assert.equal(teamModel({ data: { agents: [], skills: [] } }).empty, true);
   assert.equal(firstSentence('Own the conversation. Use it first.'), 'Own the conversation.');
+});
+
+test('team model: `*` reaches every agent a preset does not name, pack agents included', () => {
+  const models = { tierOverrides: { coordinator: 'standard', '*': 'light' } };
+  assert.equal(effectiveTier('coordinator', 'deep', models), 'standard');
+  assert.equal(effectiveTier('jira-expert', 'standard', models), 'light', 'an agent a pack brings follows the preset');
+  assert.equal(effectiveTier('no-tier', null, models), 'light');
+  assert.equal(baseTier('standard', models), 'light', 'picking the * tier again clears an agent override');
+  assert.equal(baseTier('standard', {}), 'standard');
+  const m = teamModel({ data: { ...mock('agents.json').data, models: { ...mock('agents.json').data.models, tierOverrides: { '*': 'deep' } } } });
+  const packAgent = m.packAgents.find((a) => a.name === 'jira-expert');
+  assert.equal(packAgent.effectiveTier, 'deep');
+  assert.equal(packAgent.overridden, false, 'only an agent\'s own entry counts as its override');
+  assert.equal(packAgent.baseTier, 'deep');
+});
+
+test('team model: presets are grouped built-in, per pack, then saved; pack sources explain what is missing', () => {
+  const groups = presetGroups({
+    presets: { balanced: {}, economy: {}, 'max-quality': {}, 'acme:careful': {}, mine: {} },
+    packPresets: [{ id: 'acme:careful', title: 'Careful review', pack: 'acme' }],
+  });
+  assert.deepEqual(groups.map((g) => g.label), ['Built-in', 'From the acme pack', 'Saved by you']);
+  assert.deepEqual(groups[1].options, [{ id: 'acme:careful', title: 'Careful review', deletable: false }]);
+  assert.equal(groups[2].options[0].deletable, true);
+  const notes = packSourceNotes({ packSources: [
+    { pack: 'off', enabled: false, loads: true, ships: true },
+    { pack: 'broken', enabled: true, loads: false, ships: true },
+    { pack: 'bare', enabled: true, loads: true, ships: false },
+    { pack: 'fine', enabled: true, loads: true, ships: true },
+  ] });
+  assert.deepEqual(notes.map((n) => n.pack), ['off', 'broken', 'bare']);
+  assert.match(notes[2].text, /no models\.json/);
 });

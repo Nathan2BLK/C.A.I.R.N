@@ -183,7 +183,7 @@ A pack can ship the models its users' tools offer, with cost notes, and ready ti
 
 - `catalogs`: tool -> the models that tool offers, each an id or `{ id, cost }` (a short free note). It fills the tool's offered list (`models.available`) unless the user wrote their own list for that tool.
 - `tierSets`: at most 8, kebab-case names. `mappings` takes the same shape as `models.modelMappings` (tool -> tier -> an id or an ordered list of up to 5). Nothing applies until the user picks one: `models.tierSet` holds its qualified name `<pack>:<name>` (`cairn team model use-tiers <pack:name|none>`, or the hub's Model tiers card). The user's own mappings still win, tool by tool and tier by tier.
-- `presets`: at most 8, agent -> tier, listed as `<pack>:<name>` next to the built-in and saved presets (`cairn team model preset <pack:name>`).
+- `presets`: at most 8, agent -> tier, listed as `<pack>:<name>` next to the built-in and saved presets (`cairn team model preset <pack:name>`). The key `*` stands for every agent the preset does not name (Cairn's and every enabled pack's); an agent's own entry wins over it.
 - `title` is one line of at most 120 characters. Keys starting with `x-` are allowed and ignored (for example `x-source`, where the list comes from).
 - An invalid file refuses the pack, as for any rendered kind (`cairn pack validate` reports it). A chosen tier set whose pack is no longer enabled is ignored, and the hub says so.
 - `cairn pack new --kinds models` scaffolds the file with placeholders. Model ids are the ids each tool accepts in its agent files (check them with the tool's model picker).

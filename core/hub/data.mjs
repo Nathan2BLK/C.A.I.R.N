@@ -721,6 +721,23 @@ export class HubData {
     const packModels = withPacksHome(this.home, () => selectedPackModels(packs));
     const rendered = withPackModels(models, packModels);
     if (rendered.tierSetMissing) notes.push(`tier set ${models.tierSet} is not shipped by any enabled pack; it is ignored until its pack is enabled again`);
+    // Where lineups and presets can come from: every pack added from outside Cairn, whether it is on,
+    // whether it can load, and what model settings it ships. Lets the Team screen say why a pack's
+    // presets are missing (pack off, pack unreadable, or no models.json yet) instead of showing nothing.
+    const counted = (pack) => ({
+      tierSets: Object.values(packModels.tierSets).filter((item) => item.pack === pack).length,
+      presets: Object.values(packModels.presets).filter((item) => item.pack === pack).length,
+    });
+    const shipsModels = new Set([...Object.values(packModels.tierSets), ...Object.values(packModels.presets)].map(({ pack }) => pack));
+    const packSources = readPackRecords({ home: this.home })
+      .filter((record) => record.origin === 'external' && !record.skipRules?.includes('pack-id-taken'))
+      .map((record) => ({
+        pack: record.id,
+        enabled: packs.includes(record.id),
+        loads: !record.skip,
+        ships: shipsModels.has(record.id) || Boolean(record.contributes?.some(({ kind }) => kind === 'models')),
+        ...counted(record.id),
+      }));
     for (const agent of agents) {
       agent.effectiveTier = effectiveTier(agent.name, agent.tier, models);
       const resolved = MODEL_TOOLS.map((tool) => [tool, resolveModel(tool, agent.name, agent.effectiveTier, rendered)]);
@@ -748,6 +765,7 @@ export class HubData {
           packPresets: Object.entries(packModels.presets).map(([id, { title, pack }]) => ({ id, title, pack })),
           packCatalogs: packModels.catalogs,
           tierSetMissing: rendered.tierSetMissing,
+          packSources,
         },
       },
     };

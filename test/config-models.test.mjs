@@ -226,3 +226,15 @@ test('models: built-in presets cover every shipped role', () => {
     }
   }
 });
+
+test('models: `*` in a preset or tierOverrides reaches every agent it does not name', () => {
+  const cfg = mergeModelsPatch(defaultModelsConfig(), { preset: 'economy' });
+  assert.equal(cfg.tierOverrides['*'], 'light');
+  assert.equal(effectiveTier('jira-expert', 'deep', cfg), 'light', 'a pack agent follows the built-in preset');
+  assert.equal(effectiveTier('coordinator', 'deep', cfg), 'standard', 'a named agent wins over *');
+  const max = mergeModelsPatch(defaultModelsConfig(), { preset: 'max-quality' });
+  assert.equal(effectiveTier('drawio-diagrammer', 'light', max), 'deep');
+  const saved = validateModelsConfig({ presets: { mine: { '*': 'standard', qa: 'deep' } } });
+  assert.deepEqual(saved.presets.mine, { '*': 'standard', qa: 'deep' });
+  assert.throws(() => validateModelsConfig({ tierOverrides: { '**': 'light' } }), /not a valid agent name/);
+});
