@@ -50,7 +50,7 @@ export function SetupScreen({ route }) {
   const [doctorBusy, setDoctorBusy] = useState(false);
   const mock = apiMode().mode === 'mock';
 
-  useEffect(() => { document.title = 'Setup · Cairn Hub'; }, []);
+  useEffect(() => { document.title = 'Setup · Cairn'; }, []);
 
   const m = res.data ? setupModel(res.data, { notes: (res.env && res.env.notes) || [], version: overview.data ? overview.data.version : null }) : null;
   const { model: jm, show: showJourney } = useJourney(m, overview.data || null);
@@ -92,7 +92,7 @@ export function SetupScreen({ route }) {
     confirmAction({ action: 'update-apply', params: target ? { target } : {}, title: 'Update Cairn', verb: 'Update and reinstall', tone: 'primary', invalidates: ['/api/'],
       done: (data) => {
         updates.set({ status: 'done', error: null, result: { ...(data.result || {}), applied: true } });
-        toast({ tone: 'ok', title: mock ? 'Sample data: nothing was updated' : 'Cairn updated: restart the hub', body: mock ? '' : 'Stop the hub (Ctrl+C) and run cairn hub again to use the new version.', timeout: 12000 });
+        toast({ tone: 'ok', title: mock ? 'Sample data: nothing was updated' : 'Cairn updated: restart it', body: mock ? '' : 'Restart Cairn to use the new version (if you started it with cairn hub in a terminal: Ctrl+C, then cairn hub again).', timeout: 12000 });
       } });
   };
   const openInstall = (title = 'Apply Cairn to your tools', verb = 'Install') => setRequest({ key: Date.now(), action: 'install', params: {}, title, verb, tone: 'primary' });

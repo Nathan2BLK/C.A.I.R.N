@@ -3,12 +3,14 @@ name: Desktop app
 # The Cairn desktop app (desktop/, Tauri 2). Ubuntu checks the Rust side on every pull request
 # that touches it. Windows builds the installer (Cairn_<version>_x64-setup.exe) only when it is
 # worth the double-rate minutes: pull requests into main that are ready for review, manual runs,
-# and version tags, where the installer is attached to the GitHub release.
+# and version tags. On a tag the installer is published on the GitHub release (created if needed,
+# marked latest), which is where everyone downloads Cairn and where installed apps look for updates.
+# The installer ships this Cairn and a pinned, hash-checked Node.js (scripts/desktop-stage.mjs).
 #
 # Updates of the app itself are signed. They are switched on only when the repository holds
 # the public key (variable CAIRN_UPDATER_PUBKEY) and the private key (secret
 # TAURI_SIGNING_PRIVATE_KEY, with TAURI_SIGNING_PRIVATE_KEY_PASSWORD). Neither key is ever in
-# the repository: without them the app builds without its updater and updates with Cairn.
+# the repository: without them the app builds without its updater (people install new versions by hand).
 
 on:
   pull_request:
@@ -17,6 +19,7 @@ on:
       - 'desktop/**'
       - '.github/workflows/desktop.yml'
       - 'scripts/release.mjs'
+      - 'scripts/desktop-stage.mjs'
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -86,29 +89,25 @@ jobs:
             ~/.cargo/git
             desktop/src-tauri/target
           key: desktop-rust-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
-      - name: Updater settings (only with both keys)
-        id: updater
+      - name: Stage Cairn and Node.js (pinned, hash-checked)
+        id: stage
+        working-directory: .
         run: |
+          $stageArgs = @('scripts/desktop-stage.mjs', '--platform', 'win-x64')
           if ($env:UPDATER_PUBKEY -and $env:TAURI_SIGNING_PRIVATE_KEY) {
-            $overlay = @{
-              bundle  = @{ createUpdaterArtifacts = $true }
-              plugins = @{ updater = @{
-                pubkey = $env:UPDATER_PUBKEY
-                endpoints = @('https://github.com/${{ github.repository }}/releases/latest/download/latest.json')
-                requireSignedVersion = $true
-              } }
-            }
-            $overlay | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\updater.conf.json"
-            "args=--features updater --config $env:RUNNER_TEMP\updater.conf.json" >> $env:GITHUB_OUTPUT
-            "enabled=true" >> $env:GITHUB_OUTPUT
+            $stageArgs += @('--updater-pubkey', $env:UPDATER_PUBKEY, '--updater-endpoint', 'https://github.com/${{ github.repository }}/releases/latest/download/latest.json')
+            "features=--features updater" >> $env:GITHUB_OUTPUT
+            "updater=true" >> $env:GITHUB_OUTPUT
             Write-Host 'Signed self-updates: on'
           } else {
-            "args=" >> $env:GITHUB_OUTPUT
-            "enabled=false" >> $env:GITHUB_OUTPUT
+            "features=" >> $env:GITHUB_OUTPUT
+            "updater=false" >> $env:GITHUB_OUTPUT
             Write-Host 'Signed self-updates: off (no CAIRN_UPDATER_PUBKEY variable or TAURI_SIGNING_PRIVATE_KEY secret)'
           }
+          node @stageArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Staging failed' }
       - name: Build the installer
-        run: npx --yes @tauri-apps/cli@2.13.0 build --bundles nsis ${{ steps.updater.outputs.args }}
+        run: npx --yes @tauri-apps/cli@2.13.0 build --bundles nsis --config src-tauri/bundle-stage/tauri.bundle.json ${{ steps.stage.outputs.features }}
       - name: Collect
         id: collect
         run: |
@@ -117,9 +116,11 @@ jobs:
           if (-not $setup) { throw 'No installer was built' }
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item $setup.FullName out/
+          # A stable name too, so releases/latest/download/Cairn-setup-x64.exe always is the newest installer.
+          Copy-Item $setup.FullName out/Cairn-setup-x64.exe
           $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
           "$hash  $($setup.Name)" | Set-Content -Encoding ascii "out/$($setup.Name).sha256"
-          if ('${{ steps.updater.outputs.enabled }}' -eq 'true') {
+          if ('${{ steps.stage.outputs.updater }}' -eq 'true') {
             $sig = Get-Content -Raw "$($setup.FullName).sig"
             Copy-Item "$($setup.FullName).sig" out/
             $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
@@ -145,14 +146,22 @@ jobs:
           path: desktop/out/*
           if-no-files-found: error
           retention-days: 14
-      - name: Attach to the release
+      - name: Publish on the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          $version = $env:TAG.TrimStart('v')
+          $changelog = Get-Content -Raw ../CHANGELOG.md
+          $match = [regex]::Match($changelog, "(?ms)^## \[$([regex]::Escape($version))\][^\n]*\n(.*?)(?=^## \[)")
+          $notes = if ($match.Success) { $match.Groups[1].Value.Trim() } else { 'See CHANGELOG.md.' }
+          $notes += "`n`n**Install**: download ``Cairn-setup-x64.exe`` below and run it (no admin rights). Installed apps update themselves."
+          Set-Content -Encoding utf8 "$env:RUNNER_TEMP/notes.md" $notes
           gh release view $env:TAG --repo ${{ github.repository }} *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $env:TAG --repo ${{ github.repository }} --verify-tag --draft --title "Cairn $env:TAG" --notes "See CHANGELOG.md."
+            gh release create $env:TAG --repo ${{ github.repository }} --verify-tag --latest --title "Cairn $version" --notes-file "$env:RUNNER_TEMP/notes.md"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the release' }
           }
           gh release upload $env:TAG (Get-ChildItem out).FullName --repo ${{ github.repository }} --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Could not upload the installer' }

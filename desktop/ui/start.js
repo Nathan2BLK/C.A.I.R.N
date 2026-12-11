@@ -1,22 +1,16 @@
 // Cairn desktop start page.
 // Talks to the app only through window.__TAURI__ (invoke + the cairn://state event).
-// Everything that comes from the system (paths, errors, log lines) is written with textContent, never as HTML.
+// Everything that comes from the system (versions, errors, log lines) is written with textContent, never as HTML.
 (function () {
   'use strict';
 
-  var PHASES = ['checking', 'needs-node', 'needs-repo', 'cloning', 'starting', 'ready', 'error'];
-  var PANEL_OF = {
-    'checking': 'boot', 'starting': 'boot', 'ready': 'boot',
-    'needs-node': 'node', 'needs-repo': 'repo', 'cloning': 'clone', 'error': 'error'
-  };
-  var MOOD_OF = {
-    'checking': 'working', 'starting': 'working', 'cloning': 'working',
-    'needs-node': 'idle', 'needs-repo': 'idle', 'ready': 'done', 'error': 'error'
-  };
+  var PHASES = ['checking', 'starting', 'ready', 'updating', 'error'];
+  var PANEL_OF = { 'checking': 'boot', 'starting': 'boot', 'ready': 'boot', 'updating': 'update', 'error': 'error' };
+  var MOOD_OF = { 'checking': 'working', 'starting': 'working', 'updating': 'working', 'ready': 'done', 'error': 'error' };
   var BOOT_TEXT = {
-    'checking': ['Checking this computer…', 'This takes a few seconds.'],
-    'starting': ['Starting your hub…', 'Cairn runs on this computer, in the background.'],
-    'ready': ['Opening your hub…', 'Everything is in place.']
+    'checking': ['Getting Cairn ready…', 'This takes a few seconds.'],
+    'starting': ['Starting Cairn…', 'Cairn runs on this computer, in the background.'],
+    'ready': ['Opening Cairn…', 'Everything is in place.']
   };
   var MAX_TEXT = 4000;
   var MAX_LOG_LINES = 200;
@@ -32,24 +26,12 @@
     panels: Array.prototype.slice.call(document.querySelectorAll('.panel')),
     bootTitle: $('boot-title'),
     bootSub: $('boot-sub'),
-    nodeTitle: $('node-title'),
-    nodeFinding: $('node-finding-text'),
-    defaultRepo: $('default-repo'),
-    gitNote: $('git-note'),
-    defaultActions: $('default-actions'),
-    gitActions: $('git-actions'),
-    choiceDefault: $('choice-default'),
-    repoError: $('repo-error'),
-    repoErrorText: $('repo-error-text'),
-    cloneLog: $('clone-log'),
-    cloneDest: $('clone-dest'),
+    updateTitle: $('update-title'),
     errorMessage: $('error-message'),
     errorDetails: $('error-details'),
     errorLog: $('error-log'),
     actionError: $('action-error'),
     footApp: $('foot-app'),
-    footSep: $('foot-sep'),
-    footCairn: $('foot-cairn'),
     footPreview: $('foot-preview')
   };
 
@@ -69,32 +51,16 @@
     return {
       phase: PHASES.indexOf(s.phase) >= 0 ? s.phase : 'checking',
       appVersion: text(s.appVersion),
-      node: text(s.node),
-      nodeVersion: text(s.nodeVersion),
-      nodeSupported: s.nodeSupported === true,
-      git: text(s.git),
-      repo: text(s.repo),
-      defaultRepo: text(s.defaultRepo),
-      url: text(s.url),
       cairnVersion: text(s.cairnVersion),
+      url: text(s.url),
       error: text(s.error),
-      log: log
+      log: log,
+      update: text(s.update)
     };
   }
 
-  function version(v) {
-    return v ? 'v' + v.replace(/^v/i, '') : null;
-  }
-
-  function lastLogLine(log) {
-    for (var i = log.length - 1; i >= 0; i--) {
-      var parts = log[i].split(/[\r\n]+/);
-      for (var j = parts.length - 1; j >= 0; j--) {
-        var line = parts[j].trim();
-        if (line) return line.length > 300 ? line.slice(0, 300) + '…' : line;
-      }
-    }
-    return '';
+  function bare(v) {
+    return v ? v.replace(/^v/i, '') : null;
   }
 
   // ---------- small DOM helpers ----------
@@ -124,7 +90,6 @@
     if (row.getAttribute('data-state') !== state) row.setAttribute('data-state', state);
     var valueNode = row.querySelector('[data-value]');
     setText(valueNode, value);
-    valueNode.title = value && value.length > 28 ? value : '';
   }
 
   // ---------- panels ----------
@@ -213,48 +178,20 @@
     swapText(el.bootSub, words[1]);
     var checking = s.phase === 'checking';
 
-    if (s.node && s.nodeSupported) setCheck('node', 'ok', version(s.nodeVersion) || 'Found');
-    else if (s.node) setCheck('node', 'warn', (version(s.nodeVersion) || 'Found') + ', too old');
-    else setCheck('node', checking ? 'pending' : 'none', checking ? 'Looking…' : 'Not found');
+    if (checking) setCheck('files', 'pending', 'Checking…');
+    else setCheck('files', 'ok', s.cairnVersion ? 'Version ' + bare(s.cairnVersion) : 'In place');
 
-    if (s.git) setCheck('git', 'ok', 'Found');
-    else setCheck('git', checking ? 'pending' : 'none', checking ? 'Looking…' : 'Not found');
-
-    if (s.repo) setCheck('repo', 'ok', s.repo);
-    else setCheck('repo', checking ? 'pending' : 'none', checking ? 'Looking…' : 'Not set');
-
-    if (s.phase === 'ready') setCheck('hub', 'ok', s.url ? s.url.replace(/^https?:\/\//, '').replace(/\/$/, '') : 'Running');
-    else if (s.phase === 'starting') setCheck('hub', 'pending', 'Starting…');
-    else setCheck('hub', 'idle', 'Waiting');
+    if (s.phase === 'ready') setCheck('engine', 'ok', 'Running');
+    else if (s.phase === 'starting') setCheck('engine', 'pending', 'Starting…');
+    else setCheck('engine', 'idle', 'Waiting');
   }
 
-  function renderNode(s) {
-    if (s.node && !s.nodeSupported) {
-      setText(el.nodeTitle, 'Node.js needs an update');
-      setText(el.nodeFinding, s.nodeVersion
-        ? 'This computer has Node.js ' + version(s.nodeVersion) + ', which is too old for Cairn.'
-        : 'This computer has a version of Node.js that is too old for Cairn.');
-    } else {
-      setText(el.nodeTitle, 'Cairn needs Node.js');
-      setText(el.nodeFinding, 'Node.js was not found on this computer.');
-    }
+  function updateTitle(s) {
+    return s.update ? 'Updating Cairn to ' + bare(s.update) + '…' : 'Updating Cairn…';
   }
 
-  function renderRepo(s) {
-    setText(el.defaultRepo, s.defaultRepo || 'the Cairn data folder');
-    var noGit = !s.git;
-    el.gitNote.hidden = !noGit;
-    el.gitActions.hidden = !noGit;
-    el.defaultActions.hidden = noGit;
-    el.choiceDefault.classList.toggle('is-unavailable', noGit);
-    setText(el.repoErrorText, s.error);
-    el.repoError.hidden = !s.error;
-  }
-
-  function renderClone(s) {
-    swapText(el.cloneLog, lastLogLine(s.log) || 'Downloading…');
-    setText(el.cloneDest, s.defaultRepo || '');
-    el.cloneDest.parentNode.hidden = !s.defaultRepo;
+  function renderUpdate(s) {
+    swapText(el.updateTitle, updateTitle(s));
   }
 
   function renderError(s) {
@@ -266,12 +203,10 @@
 
   function summary(s) {
     switch (s.phase) {
-      case 'checking': return 'Checking this computer.';
-      case 'starting': return 'Starting your hub.';
-      case 'ready': return 'Your hub is ready. Opening it now.';
-      case 'needs-node': return el.nodeTitle.textContent + '. ' + el.nodeFinding.textContent;
-      case 'needs-repo': return 'Choose where Cairn lives.' + (s.error ? ' ' + s.error : '');
-      case 'cloning': return 'Downloading Cairn. This only happens once.';
+      case 'checking': return 'Getting Cairn ready.';
+      case 'starting': return 'Starting Cairn.';
+      case 'ready': return 'Cairn is ready. Opening it now.';
+      case 'updating': return updateTitle(s).replace('…', '.') + ' Cairn restarts on its own when the update is done.';
       case 'error': return 'Cairn could not start. ' + (s.error || '');
     }
     return '';
@@ -282,15 +217,11 @@
     var s = normalize(raw);
     releaseButtons();
 
-    setText(el.footApp, s.appVersion ? 'Cairn desktop ' + s.appVersion : 'Cairn desktop');
-    setText(el.footCairn, s.cairnVersion ? 'Cairn ' + s.cairnVersion : '');
-    el.footCairn.hidden = el.footSep.hidden = !s.cairnVersion;
+    setText(el.footApp, s.appVersion ? 'Cairn ' + bare(s.appVersion) : 'Cairn');
 
     var panel = PANEL_OF[s.phase];
     if (panel === 'boot') renderBoot(s);
-    else if (panel === 'node') renderNode(s);
-    else if (panel === 'repo') renderRepo(s);
-    else if (panel === 'clone') renderClone(s);
+    else if (panel === 'update') renderUpdate(s);
     else renderError(s);
 
     if (s.phase !== lastPhase) {
@@ -307,15 +238,8 @@
 
   // ---------- actions ----------
 
-  var COMMANDS = {
-    'retry': { name: 'retry', wait: 'state' },
-    'use_default_repo': { name: 'use_default_repo', wait: 'state' },
-    'pick_repo': { name: 'pick_repo', wait: 'call' },
-    'download-node': { name: 'open_download', args: { what: 'node' }, wait: 'call',
-      failed: 'The download page did not open. In your browser, go to nodejs.org and download Node.js from there.' },
-    'download-git': { name: 'open_download', args: { what: 'git' }, wait: 'call',
-      failed: 'The download page did not open. In your browser, go to git-scm.com and download Git from there.' }
-  };
+  // The app has two commands, get_state and retry. Only retry is behind a button.
+  var COMMANDS = { 'retry': 'retry' };
   var buttons = Array.prototype.slice.call(document.querySelectorAll('button[data-action]'));
   var busyButton = null;
   var busyTimer = 0;
@@ -353,21 +277,18 @@
     if (!command || busyButton) return;
     hideActionError();
     focusNext = true;
-    // 'state': the app answers with a new state; 'call': the call returning is the answer.
-    lockButtons(button, command.wait === 'state' ? 6000 : 20000);
-    var done = function () {
-      if (command.wait === 'call') window.setTimeout(function () { focusNext = false; releaseButtons(); }, 500);
-    };
+    // The app answers with a new state, which releases the button.
+    lockButtons(button, 6000);
     var call;
     try {
-      call = Promise.resolve(bridge.invoke(command.name, command.args));
+      call = Promise.resolve(bridge.invoke(command));
     } catch (error) {
       call = Promise.reject(error);
     }
-    call.then(done, function () {
+    call.catch(function () {
       focusNext = false;
       releaseButtons();
-      showActionError(command.failed || 'That did not work. Please try again.');
+      showActionError('That did not work. Please try again.');
     });
   }
 
@@ -387,18 +308,14 @@
     };
   }
 
-  // Preview: ?phase=<phase> shows one sample state, ?demo walks through all of them.
-  // Extra switches: &nogit (needs-repo without Git), &old (needs-node with an old Node.js), &err (needs-repo with an error).
+  // Preview in a plain browser: ?phase=<phase> shows one sample state,
+  // ?demo walks through checking, starting and ready.
   function previewBridge() {
     var params = new URLSearchParams(window.location.search);
     var handler = function () {};
     var timers = [];
-    var node = 'C:\\Program Files\\nodejs\\node.exe';
-    var git = 'C:\\Program Files\\Git\\cmd\\git.exe';
-    var repo = 'C:\\Users\\Alex\\AppData\\Local\\Cairn\\cairn';
     var base = {
-      phase: 'checking', appVersion: '0.10.0', node: node, nodeVersion: '24.22.1', nodeSupported: true,
-      git: git, repo: null, defaultRepo: repo, url: null, cairnVersion: null, error: null, log: []
+      phase: 'checking', appVersion: '0.10.0', cairnVersion: null, url: null, error: null, log: [], update: null
     };
     var current = base;
 
@@ -410,68 +327,29 @@
     }
 
     function sample(phase) {
-      var cloneLog = ['Downloading Cairn from https://github.com/Nathan2BLK/C.A.I.R.N.git …'];
-      var startLog = cloneLog.concat(['Cairn downloaded.', 'Starting the Cairn hub in the background…']);
+      var startLog = ['Cairn 0.10.0 is in place.', 'Starting Cairn in the background…'];
+      var problem = 'Cairn started but does not answer yet. Try again in a moment.';
       switch (phase) {
-        case 'checking': return make({ phase: phase, repo: null });
-        case 'needs-node':
-          return params.has('old')
-            ? make({ phase: phase, nodeVersion: '20.11.1', nodeSupported: false })
-            : make({ phase: phase, node: null, nodeVersion: null, nodeSupported: false });
-        case 'needs-repo':
-          return make({
-            phase: phase,
-            git: params.has('nogit') ? null : git,
-            error: params.has('err') ? 'C:\\Users\\Alex\\Documents\\Projects is not a Cairn folder (no cli/bin/cairn.mjs).' : null
-          });
-        case 'cloning': return make({ phase: phase, log: cloneLog });
-        case 'starting': return make({ phase: phase, repo: repo, log: startLog });
+        case 'starting': return make({ phase: phase, cairnVersion: '0.10.0', log: startLog });
         case 'ready':
-          return make({ phase: phase, repo: repo, url: 'http://127.0.0.1:4173/', cairnVersion: '0.10.0',
+          return make({ phase: phase, cairnVersion: '0.10.0', url: 'http://localhost/',
             log: startLog.concat(['Cairn 0.10.0 is running.']) });
-        case 'error':
-          return make({ phase: phase, repo: repo, error: 'The hub started but does not answer yet. Try again in a moment.',
-            log: startLog.concat(['The hub started but does not answer yet. Try again in a moment.']) });
+        case 'updating': return make({ phase: phase, cairnVersion: '0.10.0', update: '0.11.0', log: ['Downloading Cairn 0.11.0…'] });
+        case 'error': return make({ phase: phase, cairnVersion: '0.10.0', error: problem, log: startLog.concat([problem]) });
       }
-      return make({});
+      return make({ phase: 'checking' });
     }
 
     function emit(state) { current = state; handler(state); }
     function later(ms, fn) { timers.push(window.setTimeout(fn, ms)); }
     function clear() { timers.forEach(window.clearTimeout); timers = []; }
 
-    // A believable run: facts arrive one by one, then the hub starts.
-    function play(from, end) {
+    // A believable run: the files are checked, then Cairn starts.
+    function play() {
       clear();
-      var t = 0;
-      if (from === 'checking') {
-        emit(make({ phase: 'checking', node: null, nodeVersion: null, nodeSupported: false, git: null }));
-        later(t += 700, function () { emit(make({ phase: 'checking', git: null })); });
-        later(t += 500, function () { emit(make({ phase: 'checking' })); });
-        later(t += 600, function () { emit(sample('starting')); });
-      } else {
-        emit(sample('cloning'));
-        later(t += 2600, function () { emit(sample('starting')); });
-      }
-      later(t += 1800, function () { emit(sample(end || 'ready')); });
-    }
-
-    function demo() {
-      var order = ['checking', 'needs-node', 'needs-repo', 'cloning', 'starting', 'ready', 'error'];
-      var i = 0;
-      var step = function () {
-        var phase = order[i % order.length];
-        i += 1;
-        if (phase === 'checking') {
-          emit(make({ phase: 'checking', node: null, nodeVersion: null, nodeSupported: false, git: null }));
-          window.setTimeout(function () { emit(make({ phase: 'checking', git: null })); }, 900);
-          window.setTimeout(function () { emit(make({ phase: 'checking' })); }, 1700);
-        } else {
-          emit(sample(phase));
-        }
-        window.setTimeout(step, 3400);
-      };
-      step();
+      emit(sample('checking'));
+      later(1600, function () { emit(sample('starting')); });
+      later(3800, function () { emit(sample('ready')); });
     }
 
     var requested = params.get('phase');
@@ -481,16 +359,10 @@
     return {
       invoke: function (name) {
         if (name === 'get_state') {
-          if (params.has('demo')) window.setTimeout(demo, 0);
+          if (params.has('demo')) window.setTimeout(play, 0);
           return Promise.resolve(current);
         }
-        if (name === 'retry') play('checking');
-        else if (name === 'use_default_repo') play('cloning');
-        else if (name === 'pick_repo') {
-          later(600, function () {
-            emit(make({ phase: 'needs-repo', git: current.git, error: 'C:\\Users\\Alex\\Documents\\Projects is not a Cairn folder (no cli/bin/cairn.mjs).' }));
-          });
-        }
+        if (name === 'retry') play();
         return Promise.resolve(null);
       },
       listen: function (fn) { handler = fn; return Promise.resolve(function () {}); }

@@ -55,7 +55,7 @@ export function BrainReader({ note, onOpenNote, onClose, inDrawer = false }) {
     return html`<article class=${`reader ${inDrawer ? 'is-drawer' : ''}`} aria-label="Private note">
       ${!inDrawer && onClose ? html`<div class="reader-close"><${IconButton} icon="close" label="Close the note" onClick=${onClose} /></div>` : null}
       <${EmptyState} icon="shield" title="This note is private"
-        body="It is marked privacy: red, so the hub hides it from this screen, from agents and from exports. You can allow private notes on this laptop in Settings."
+        body="It is marked privacy: red, so Cairn hides it from this screen, from agents and from exports. You can allow private notes on this laptop in Settings."
         action=${{ label: 'Open Settings', href: href('settings') }} />
     </article>`;
   }
@@ -93,7 +93,7 @@ export function BrainReader({ note, onOpenNote, onClose, inDrawer = false }) {
     <section class="reader-step" aria-labelledby="reader-outline">
       <h3 id="reader-outline" class="reader-step-head">In this note${!loading && n.sections.length ? html` <span class="reader-count num">${n.sections.length}</span>` : null}</h3>
       ${loading ? html`<${Skeleton} lines=${4} label="Loading the outline" />` : n.sections.length ? html`
-        <p class="faint small reader-hint">Open a section to read it. The hub loads one section at a time.</p>
+        <p class="faint small reader-hint">Open a section to read it. Cairn loads one section at a time.</p>
         <ol class="reader-outline">
           ${n.sections.map((s, i) => {
             const isOpen = open === s.title;
@@ -111,7 +111,7 @@ export function BrainReader({ note, onOpenNote, onClose, inDrawer = false }) {
         ${open === n.whole
           ? html`<div class="reader-whole"><${SectionBody} path=${n.path} title=${n.whole} onWiki=${onOpenNote} /></div>`
           : html`<${Button} size="sm" icon="note" onClick=${() => setOpen(n.whole)}>Read the whole note</${Button}>`}` : html`
-        <p class="faint small">This note has no headings, so the hub cannot open it in parts. Open it in Obsidian to read it.</p>`}
+        <p class="faint small">This note has no headings, so Cairn cannot open it in parts. Open it in Obsidian to read it.</p>`}
     </section>
 
     <footer class="reader-foot">

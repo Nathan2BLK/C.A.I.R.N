@@ -98,10 +98,20 @@ function upstream(repository) {
   };
 }
 
+// The desktop app ships Cairn inside its installer and updates both together (signed app
+// updates). It sets CAIRN_DISTRIBUTION=desktop-app for everything it starts, the `cairn`
+// command included, so git updates are never attempted on the bundled copy.
+export const DESKTOP_APP = 'desktop-app';
+export const APP_MANAGED_MESSAGE = 'The Cairn app keeps itself up to date: it checks for new versions and installs them on its own (tray menu, Check for updates).';
+export const appManaged = (env = process.env) => env.CAIRN_DISTRIBUTION === DESKTOP_APP;
+
 // `fetch: false` compares with the upstream ref as last fetched and makes no network call (the hub uses it).
 export function checkUpdate({ manifest, repository = sourceRepository, env = process.env, fetch = true } = {}) {
   const source = manifest ?? env.CAIRN_UPDATE_MANIFEST;
   const current = currentVersion();
+  if (!source && appManaged(env)) {
+    return { current, available: null, update: false, managed: DESKTOP_APP, message: APP_MANAGED_MESSAGE, tone: 'ok', checked: true, offline: true };
+  }
   if (source) {
     const data = readJson(source);
     if (!data || typeof data.version !== 'string') throw new Error('Update manifest must contain a version string');
@@ -148,6 +158,7 @@ export function checkUpdate({ manifest, repository = sourceRepository, env = pro
 
 export async function applyUpdate(options = {}) {
   const result = checkUpdate(options);
+  if (result.managed) throw Object.assign(new Error(`Refused: ${APP_MANAGED_MESSAGE}`), { code: 'app-managed' });
   if (result.offline) {
     throw new Error('Applying a local update manifest is not supported. Use a git-clone install.');
   }

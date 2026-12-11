@@ -47,7 +47,7 @@ export default defineConfig({
                 { label: 'GitHub Copilot app', slug: 'use/tools/copilot-app' },
                 { label: 'VS Code', slug: 'use/tools/vscode' },
                 { label: 'Kiro', slug: 'use/tools/kiro' },
-                { label: 'The Cairn Hub', slug: 'use/tools/hub' },
+                { label: 'Cairn in a browser (hub)', slug: 'use/tools/hub' },
                 { label: 'Desktop app (Windows)', slug: 'use/tools/desktop' },
               ],
             },

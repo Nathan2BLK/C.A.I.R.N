@@ -111,7 +111,7 @@ function routineDrawer(r) {
         <div><dt>Streak</dt><dd class="num">${r.streak ? `${plural(r.streak, 'run')} in a row` : 'No recent success'}</dd></div>
         ${r.remark ? html`<div><dt>Remark</dt><dd>${r.remark}</dd></div>` : null}
       </dl>
-      <p class="muted">Routines run without the hub; the hub only shows their last result. ${r.status === 'paused' ? 'This one is paused until you sign in again.' : ''}</p>
+      <p class="muted">Routines run on their own; Cairn only shows their last result. ${r.status === 'paused' ? 'This one is paused until you sign in again.' : ''}</p>
       ${r.command ? html`<${CommandHint} cmd=${r.command} />` : null}
     </div>`,
   });
@@ -310,7 +310,7 @@ function FirstRun({ m, now }) {
           <li><${Icon} name="improve" /><div><h3>Improvements</h3><p class="muted">Small changes the coach suggests from evidence. You accept or reject; you can always revert.</p></div></li>
           <li><${Icon} name="brain" /><div><h3>Brain</h3><p class="muted">Your notes: decisions, gotchas, procedures. Search them here, edit them in Obsidian.</p></div></li>
           <li><${Icon} name="team" /><div><h3>Team</h3><p class="muted">The agents and skills installed in your tools, and how often each is used.</p></div></li>
-          <li><${Icon} name="quality" /><div><h3>Usage and Quality</h3><p class="muted">What your AI work costs, and whether the team behaves well. Opening the hub costs nothing.</p></div></li>
+          <li><${Icon} name="quality" /><div><h3>Usage and Quality</h3><p class="muted">What your AI work costs, and whether the team behaves well. Opening Cairn costs nothing.</p></div></li>
         </ul>
       </${Card}>
     </div>
@@ -339,7 +339,7 @@ export function HomeScreen() {
   const [dragging, setDragging] = useState(null);
   const configured = useConfiguredTools();
 
-  useEffect(() => { document.title = 'Home · Cairn Hub'; }, []);
+  useEffect(() => { document.title = 'Home · Cairn'; }, []);
 
   if (res.status === 'loading' || res.status === 'idle') return html`<${HomeSkeleton} />`;
   if (res.status === 'error') return html`<div class="page"><${PageHeader} title="Home" /><${ErrorState} error=${res.error} onRetry=${res.reload} what="the overview" /></div>`;

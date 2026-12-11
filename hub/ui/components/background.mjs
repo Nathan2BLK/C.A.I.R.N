@@ -38,18 +38,20 @@ export function BackgroundCard() {
     source="cairn service status">
     ${data ? html`<div class="settings-rows">
       <${Row} title="How Cairn runs"
-        body=${service.supervised ? `In the background (Cairn ${service.version}). It restarts by itself after an update; this page reloads on its own.`
+        body=${service.app ? `In the Cairn app (version ${service.version}). It keeps itself up to date and restarts on its own after an update.`
+          : service.supervised ? `In the background (Cairn ${service.version}). It restarts by itself after an update; this page reloads on its own.`
           : 'Started by hand with cairn hub: it stops when that terminal closes. Run cairn service install to keep it in the background.'}>
         ${service.supervised ? html`<${Button} size="sm" variant="ghost" icon="refresh" busy=${busy === 'restart'}
-          onClick=${() => run('restart', 'hub-restart', {}, { ok: 'Restarting the hub' })}>Restart hub</${Button}>` : null}
+          onClick=${() => run('restart', 'hub-restart', {}, { ok: 'Restarting Cairn' })}>Restart Cairn</${Button}>` : null}
       </${Row}>
       <${Row} title="Start when I sign in"
-        body=${autostart?.available ? 'Runs the hub in the background from sign-in, without a window and without admin rights. Turn it off at any time.' : `Not available here: ${autostart?.reason || 'unknown platform'}.`}>
+        body=${autostart?.available ? service.app ? 'Opens the Cairn app in the tray when you sign in, without a window and without admin rights. Turn it off at any time.' : 'Runs Cairn in the background from sign-in, without a window and without admin rights. Turn it off at any time.' : `Not available here: ${autostart?.reason || 'unknown platform'}.`}>
         ${autostart?.available ? html`<${Segmented} label="Start when I sign in" value=${autostart.enabled ? 'on' : 'off'} size="sm"
           onChange=${(v) => run('autostart', 'service-autostart', { enabled: v === 'on' }, { ok: v === 'on' ? 'Cairn starts when you sign in' : 'Sign-in start is off' })}
           options=${[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} />` : null}
       </${Row}>
-      ${data.jobs.map((job) => html`<${Row} key=${job.id} title=${job.title} body=${job.detail} status=${jobStatusLine(job)}>
+      ${data.jobs.map((job) => job.managedBy === 'app' ? html`<${Row} key=${job.id} title=${job.title} body=${job.detail} status="Done by the Cairn app" />`
+      : html`<${Row} key=${job.id} title=${job.title} body=${job.detail} status=${jobStatusLine(job)}>
         <${Segmented} label=${job.title} value=${job.enabled ? 'on' : 'off'} size="sm"
           onChange=${(v) => run(`${job.id}-on`, 'maintenance-set', { job: job.id, enabled: v === 'on' })}
           options=${[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} />
@@ -60,7 +62,7 @@ export function BackgroundCard() {
         <${Button} size="sm" variant="ghost" icon="play" busy=${busy === `${job.id}-run`} disabled=${job.lastStatus === 'running'}
           onClick=${() => run(`${job.id}-run`, 'maintenance-run', { job: job.id }, { job: job.title })}>Run now</${Button}>
       </${Row}>`)}
-      <p class="muted small">Jobs run one at a time, at low priority, never while another hub job runs, and only while the hub runs. Everything is off until you turn it on.</p>
+      <p class="muted small">Jobs run one at a time, at low priority, never while another Cairn job runs, and only while Cairn runs. Everything is off until you turn it on.</p>
     </div>` : null}
   </${Card}>`;
 }

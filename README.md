@@ -4,7 +4,11 @@
 
 Cairn is a dependency-free Node CLI that installs a provider-neutral agent harness at user level and connects Copilot, VS Code agent mode, and Kiro to a local Markdown knowledge brain. It keeps work repositories free of Cairn files and makes installs reversible.
 
-## Quick start
+## Download
+
+**Windows**: [download Cairn](https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/Cairn-setup-x64.exe) and run the installer. It installs for your user only (no admin rights), brings everything it needs (Cairn and its Node.js runtime) and keeps itself up to date. See [the desktop app](docs/howto/desktop.md).
+
+## Quick start (from a clone, any platform)
 
 ```powershell
 node cli/bin/cairn.mjs doctor
@@ -18,13 +22,15 @@ Without a brain (`init`, then `config set vault` or `CAIRN_BRAIN`), the brain to
 
 Use `npm test` and `npm run lint` for the project checks.
 
-## Cairn Hub
+## The Cairn app
+
+On Windows, [install the Cairn app](#download): Cairn in its own window, with a `cairn` command for your terminal. On macOS and Linux, or as a fallback, the same screens open in your browser from a clone:
 
 ```powershell
 cairn hub
 ```
 
-(or `node cli/bin/cairn.mjs hub` without the launcher). Opens a local companion app in your browser: your week of AI work, the improvements waiting for you, your brain notes, the agent team, usage and the quality goals, and setup for Copilot, VS Code and Kiro. Every change shows a preview first. It runs on `127.0.0.1` only, makes no network call and needs no build. See [How to use the Cairn Hub](docs/howto/hub.md).
+(or `node cli/bin/cairn.mjs hub` without the launcher). It shows your week of AI work, the improvements waiting for you, your brain notes, the agent team, usage and the quality goals, and setup for Copilot, VS Code and Kiro. Every change shows a preview first. It runs on `127.0.0.1` only, makes no network call and needs no build. See [How to use Cairn](docs/howto/hub.md).
 
 ## Documentation
 
@@ -33,12 +39,12 @@ cairn hub
 - [Architecture](docs/ARCHITECTURE.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Provider notes](docs/PROVIDER-NOTES.md)
-- How-to per tool: [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md); [Cairn Hub](docs/howto/hub.md)
+- How-to per tool: [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md); [Cairn (the app and `cairn hub`)](docs/howto/hub.md), [desktop app](docs/howto/desktop.md)
 - [Kiro pilot onboarding](docs/ONBOARDING-PILOT.md)
 - [Definition lint](docs/DEFINITION-LINT.md)
 - [Checks and budgets](docs/CHECKS.md)
 - [Transcript replay evaluation](docs/REPLAY.md)
-- [Cairn Hub API](docs/hub/API.md) (`cairn hub`: local companion app on 127.0.0.1)
+- [Cairn API](docs/hub/API.md) (the local API behind the app and `cairn hub`, on 127.0.0.1)
 - [Contributing](CONTRIBUTING.md)
 - [Cairn deck branding and Slidev theme](docs/PACK-CAIRN-DECK.md)
 - [Changelog](CHANGELOG.md)

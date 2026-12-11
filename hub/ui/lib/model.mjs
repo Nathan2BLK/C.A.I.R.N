@@ -291,7 +291,7 @@ export function previewModel(name, data = {}, context = {}) {
       changes: [{ path: String(p.configFile).replace(/\\/g, '/'), op: p.before ? 'modify' : 'append', lines }],
       command: data.command || null, reversible: true,
       undo: p.before ? `To go back, connect ${p.before} again the same way.` : 'To disconnect, run cairn config set vault null in a terminal.',
-      followUp: { note: 'The hub reads the new brain at once; no restart needed. Agents pick it up in their next session.' },
+      followUp: { note: 'Cairn reads the new brain at once; no restart needed. Agents pick it up in their next session.' },
       notes: (p.notes || []).map(plainNote), blocked: null, job: false,
     };
   }
@@ -340,7 +340,7 @@ export function previewModel(name, data = {}, context = {}) {
       changes: p.blocked || !commits.length ? [] : [{ path: `Cairn clone: ${p.branch || 'branch'} → ${p.upstream || 'upstream'}`, op: 'modify', lines: commits.slice(0, 12).map((text) => ({ type: 'add', text })) }],
       more: 0, command: data.command || 'cairn update --apply', reversible: false,
       undo: 'The install keeps a backup: cairn rollback restores your tools. The clone itself can go back with git reset in a terminal.',
-      followUp: { note: 'Afterwards a background hub (cairn service) restarts on the new version by itself; started by hand, restart the hub (Ctrl+C, then cairn hub).' },
+      followUp: { note: 'Afterwards Cairn restarts on the new version by itself when it runs in the background; if you started it with cairn hub in a terminal, restart Cairn (Ctrl+C, then cairn hub again).' },
       notes: commits.length > 12 ? [`and ${commits.length - 12} more commits`] : [],
       blocked: p.blocked || null, job: false,
     };
@@ -386,7 +386,7 @@ export function previewModel(name, data = {}, context = {}) {
   return {
     summary: writes.length ? `Runs ${data.command || name}. It writes only the ${writes.length === 1 ? 'file' : 'files'} listed below.` : `Runs ${data.command || name}. Nothing is written.`,
     changes: writes.map((w) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify', lines: [] })),
-    command: data.command || null, reversible: false, undo: null, followUp: data.job ? { note: 'Runs in the background; you can keep using the hub.' } : null, blocked: null, job: !!data.job,
+    command: data.command || null, reversible: false, undo: null, followUp: data.job ? { note: 'Runs in the background; you can keep using Cairn.' } : null, blocked: null, job: !!data.job,
   };
 }
 
@@ -405,7 +405,7 @@ export function resultToast(name, data = {}) {
     return { tone: 'ok', title: `Search index rebuilt: ${r.notes} note${r.notes === 1 ? '' : 's'} (${r.added || 0} added, ${r.updated || 0} updated, ${r.removed || 0} removed)` };
   }
   if (name === 'config-vault' && r && r.after) {
-    return { tone: 'ok', title: 'Brain connected', body: `${String(r.after).replace(/\\/g, '/')}. The hub reads it now; start a new session in your tool so the agents use it too.` };
+    return { tone: 'ok', title: 'Brain connected', body: `${String(r.after).replace(/\\/g, '/')}. Cairn reads it now; start a new session in your tool so the agents use it too.` };
   }
   if (name === 'brain-use' && r && r.activeBrain) {
     return { tone: 'ok', title: r.activeBrain.id ? `Reading the ${r.activeBrain.id} brain` : 'Reading your main vault' };

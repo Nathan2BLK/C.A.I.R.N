@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { assessNodeVersion } from '../core/security/node-policy.mjs';
+import { EXCLUDED_PREFIXES, shippedFiles } from '../scripts/desktop-stage.mjs';
 
 // Static guards on the desktop app (desktop/): the Rust side is tested with cargo in the
 // desktop workflow; these checks keep its security settings and version from drifting
@@ -38,7 +40,7 @@ test('the desktop app installs per user and ships no updater key or endpoint in 
   assert.equal(conf.bundle.createUpdaterArtifacts, undefined);
 });
 
-test('only the bundled start page gets app commands, and only five of them', () => {
+test('only the bundled start page gets app commands, and only two of them', () => {
   const dir = join(tauriDir, 'capabilities');
   const files = readdirSync(dir).filter((name) => name.endsWith('.json'));
   assert.deepEqual(files, ['default.json']);
@@ -47,15 +49,12 @@ test('only the bundled start page gets app commands, and only five of them', () 
   assert.equal(capability.remote, undefined, 'no remote origin (the hub page) may call the app');
   assert.deepEqual(capability.permissions.sort(), [
     'allow-get-state',
-    'allow-open-download',
-    'allow-pick-repo',
     'allow-retry',
-    'allow-use-default-repo',
     'core:event:allow-listen',
     'core:event:allow-unlisten',
   ]);
   const cargo = read(tauriDir, 'Cargo.toml');
-  assert.doesNotMatch(cargo, /tauri-plugin-shell|tauri-plugin-fs|tauri-plugin-http/, 'no plugin that hands the page a shell, files or network');
+  assert.doesNotMatch(cargo, /tauri-plugin-shell|tauri-plugin-fs|tauri-plugin-http|tauri-plugin-dialog/, 'no plugin that hands the page a shell, files or network');
 });
 
 test('the start page never builds markup from strings', () => {
@@ -65,4 +64,20 @@ test('the start page never builds markup from strings', () => {
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'no inline script');
   assert.doesNotMatch(html, /\son[a-z]+=/i, 'no inline event handler');
   assert.doesNotMatch(html, /\sstyle=/i, 'no inline style');
+});
+
+test('the installer ships Cairn without its tests and tooling, and a pinned, supported Node.js', () => {
+  const files = ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json', 'test/hub.test.mjs', 'docs-site/package.json', 'desktop/ui/start.js', 'scripts/release.mjs', '.github/workflows/ci.yml'];
+  assert.deepEqual(shippedFiles(files), ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json']);
+  assert.ok(!EXCLUDED_PREFIXES.some((prefix) => ['cli/', 'core/', 'hub/', 'packs/', 'adapters/', 'vault-template/', 'brain-templates/'].includes(prefix)));
+  const runtime = JSON.parse(read(root, 'desktop', 'node-runtime.json'));
+  assert.equal(assessNodeVersion(runtime.version).supported, true);
+  assert.match(runtime.files['win-x64'].sha256, /^[0-9a-f]{64}$/);
+});
+
+test('uninstalling cleans up after the app, but an update does not', () => {
+  assert.equal(conf.bundle.windows.nsis.installerHooks, 'windows/hooks.nsh');
+  const hooks = read(tauriDir, 'windows', 'hooks.nsh');
+  assert.match(hooks, /NSIS_HOOK_PREUNINSTALL[\s\S]*\$UpdateMode <> 1[\s\S]*--uninstall-cleanup/);
+  assert.match(hooks, /NSIS_HOOK_PREINSTALL[\s\S]*service stop/);
 });

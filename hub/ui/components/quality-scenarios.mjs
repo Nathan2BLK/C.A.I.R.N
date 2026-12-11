@@ -45,7 +45,7 @@ function FailingSessions({ s }) {
       </li>`)}
     </ul>
     ${s.failingOmitted ? html`<p class="faint small">and ${plural(s.failingOmitted, 'more session')}.</p>` : null}
-    ${s.failingSource === 'audit' ? html`<p class="faint small">Session ids and rules come from the latest audit. Tool names appear when the hub passes the replay details through.</p>` : null}`
+    ${s.failingSource === 'audit' ? html`<p class="faint small">Session ids and rules come from the latest audit. Tool names appear when Cairn passes the replay details through.</p>` : null}`
       : html`<p class="faint small">The session list is not in this result. Run an audit to list the sessions, or run <code>cairn eval replay --scenario ${s.id}</code> in a terminal.</p>`}
     <p class="faint small">Only session ids, request numbers and tool names are shown. Message text is never read into the results.</p>
   </div>`;

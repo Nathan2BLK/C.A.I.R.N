@@ -44,7 +44,7 @@ function Preview({ p }) {
     ${p.warnings.map((w) => html`<p class="preview-blocked" role="note"><${Icon} name="alert" size=${16} /><span>${w}</span></p>`)}
     <ul class="preview-facts">${p.facts.map((f) => html`<li><${Icon} name=${f.icon} size=${14} /> <span>${f.text}</span></li>`)}</ul>
     ${p.next.length ? html`<div class="brain-add-next">
-      <p class="small"><strong>Then, to keep it in a private repository</strong> (run these yourself; the hub does not push):</p>
+      <p class="small"><strong>Then, to keep it in a private repository</strong> (run these yourself; Cairn does not push):</p>
       ${p.next.map((cmd) => html`<${CommandHint} cmd=${cmd} />`)}
     </div>` : null}
   </div>`;
@@ -161,7 +161,7 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
           <select id="brain-add-format" class="input" value=${form.format} onChange=${set('format')}>
             ${FORMATS.map((f) => html`<option value=${f.value}>${f.label}</option>`)}
           </select>
-          <p class="faint small">A brain that does not follow Cairn's format is still read and searched, read-only, with best-effort parsing and no index. The hub marks it "Not Cairn-native".</p>
+          <p class="faint small">A brain that does not follow Cairn's format is still read and searched, read-only, with best-effort parsing and no index. Cairn marks it "Not Cairn-native".</p>
         </div>
         <div>
           <label class="field-label" for="brain-add-privacy">Pages without labels count as</label>

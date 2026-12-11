@@ -1,5 +1,9 @@
-//! Finding Node, git and the Cairn clone, and running the Cairn CLI without a console window.
-//! Nothing here goes through a shell: every program is called by its absolute path with an argument list.
+//! Where Cairn and its Node runtime live, and running the Cairn CLI without a console window.
+//!
+//! The installer ships both inside the app (`<resources>/cairn` and `<resources>/node`), so the app
+//! needs nothing else on the computer. A developer can point the app at a Cairn clone instead with
+//! `CAIRN_REPO` (and Node on PATH, or `CAIRN_NODE`). Nothing here goes through a shell: every
+//! program is called by its absolute path with an argument list.
 
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -7,17 +11,24 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-/// The only repository the app clones on its own (https, the public Cairn repository).
-pub const REPO_URL: &str = "https://github.com/Nathan2BLK/C.A.I.R.N.git";
+/// Set for everything the app starts: Cairn is then updated with the app, never by git.
+pub const DISTRIBUTION: &str = "desktop-app";
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// ~/.cairn-desktop settings the user may edit: which clone and which Node to use.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// App settings (app.json in the app's data folder).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct AppConfig {
-    pub repo: Option<PathBuf>,
-    pub node: Option<PathBuf>,
+    /// Install app updates (Cairn included) on their own; on unless the user turns it off.
+    pub auto_update: bool,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        AppConfig { auto_update: true }
+    }
 }
 
 pub fn data_dir() -> PathBuf {
@@ -66,11 +77,6 @@ pub fn write_config(config: &AppConfig) -> Result<(), String> {
     fs::rename(&temporary, &path).map_err(|e| format!("Cannot write {}: {e}", path.display()))
 }
 
-/// The clone Cairn manages itself when the user does not pick one: always clean, so updates can fast-forward.
-pub fn default_repo() -> PathBuf {
-    data_dir().join("cairn")
-}
-
 pub fn cli_path(repo: &Path) -> PathBuf {
     repo.join("cli").join("bin").join("cairn.mjs")
 }
@@ -110,10 +116,11 @@ pub fn which(name: &str) -> Option<PathBuf> {
     None
 }
 
-pub fn find_node(config: &AppConfig) -> Option<PathBuf> {
-    if let Some(node) = &config.node {
+/// Node for a developer run against a clone: CAIRN_NODE, then PATH, then the usual install folders.
+pub fn find_node() -> Option<PathBuf> {
+    if let Some(node) = env::var_os("CAIRN_NODE").map(PathBuf::from) {
         if node.is_absolute() && node.is_file() {
-            return Some(node.clone());
+            return Some(node);
         }
     }
     if let Some(found) = which("node") {
@@ -124,12 +131,6 @@ pub fn find_node(config: &AppConfig) -> Option<PathBuf> {
         for var in ["ProgramFiles", "ProgramW6432", "LOCALAPPDATA"] {
             if let Some(base) = env::var_os(var) {
                 fallbacks.push(PathBuf::from(&base).join("nodejs").join("node.exe"));
-                fallbacks.push(
-                    PathBuf::from(&base)
-                        .join("Programs")
-                        .join("nodejs")
-                        .join("node.exe"),
-                );
             }
         }
     } else {
@@ -145,15 +146,44 @@ pub fn find_node(config: &AppConfig) -> Option<PathBuf> {
     fallbacks.into_iter().find(|path| path.is_file())
 }
 
-pub fn find_git() -> Option<PathBuf> {
-    which("git").or_else(|| {
-        if cfg!(windows) {
-            env::var_os("ProgramFiles")
-                .map(|base| PathBuf::from(base).join("Git").join("cmd").join("git.exe"))
-                .filter(|p| p.is_file())
-        } else {
-            None
+fn node_exe_name() -> &'static str {
+    if cfg!(windows) {
+        "node.exe"
+    } else {
+        "node"
+    }
+}
+
+/// The Cairn the app runs: the copy shipped in its resources, or a developer's clone.
+pub fn locate(resources: Option<&Path>) -> Result<Cairn, String> {
+    if let Some(repo) = env::var_os("CAIRN_REPO").map(PathBuf::from) {
+        if !is_cairn_repo(&repo) {
+            return Err(format!(
+                "CAIRN_REPO={} is not a Cairn folder.",
+                repo.display()
+            ));
         }
+        let node =
+            find_node().ok_or("CAIRN_REPO is set but Node.js was not found (set CAIRN_NODE).")?;
+        return Ok(Cairn {
+            node,
+            repo,
+            bundled: false,
+        });
+    }
+    let resources = resources.ok_or("The app cannot find its own files.")?;
+    let repo = resources.join("cairn");
+    let node = resources.join("node").join(node_exe_name());
+    if !is_cairn_repo(&repo) || !node.is_file() {
+        return Err(format!(
+            "This copy of the app is incomplete ({} is missing files). Install Cairn again from its download page.",
+            resources.display()
+        ));
+    }
+    Ok(Cairn {
+        node,
+        repo,
+        bundled: true,
     })
 }
 
@@ -201,9 +231,12 @@ pub fn node_supported(version: &str) -> bool {
     }
 }
 
+#[derive(Debug, Clone)]
 pub struct Cairn {
     pub node: PathBuf,
     pub repo: PathBuf,
+    /// The copy shipped with the app (updated with it), not a developer's clone.
+    pub bundled: bool,
 }
 
 impl Cairn {
@@ -216,6 +249,9 @@ impl Cairn {
             .current_dir(&self.repo);
         if let Ok(exe) = env::current_exe() {
             command.env("CAIRN_APP_EXE", exe);
+        }
+        if self.bundled {
+            command.env("CAIRN_DISTRIBUTION", DISTRIBUTION);
         }
         command
     }

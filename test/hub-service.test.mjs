@@ -394,3 +394,31 @@ test('page: reloads on a new boot id, waits while the hub is away; job lines say
   assert.match(jobStatusLine({ enabled: true, lastRun: '2026-12-11T10:00:00Z', lastStatus: 'failed', error: 'offline' }, now), /failed: offline/);
   assert.equal(jobStatusLine({ enabled: true, lastStatus: 'running', lastRun: '2026-12-11T11:59:00Z' }, now), 'Running now');
 });
+
+test('desktop app: Cairn is updated with the app, so git updates and their jobs stand aside', async (t) => {
+  const { appManaged, checkUpdate, applyUpdate } = await import('../core/install/update.mjs');
+  const { maintenanceManaged } = await import('../core/hub/maintenance.mjs');
+  const env = { CAIRN_DISTRIBUTION: 'desktop-app' };
+  assert.equal(appManaged(env), true);
+  assert.equal(appManaged({}), false);
+  const check = checkUpdate({ env, repository: '/nonexistent' });
+  assert.equal(check.managed, 'desktop-app');
+  assert.equal(check.update, false);
+  assert.match(check.message, /Cairn app keeps itself up to date/);
+  await assert.rejects(applyUpdate({ env, repository: '/nonexistent' }), /Refused: The Cairn app/);
+  assert.equal(maintenanceManaged('update-apply', env), true);
+  assert.equal(maintenanceManaged('update-check', env), true);
+  assert.equal(maintenanceManaged('brains-pull', env), false);
+  assert.equal(maintenanceManaged('update-apply', {}), false);
+
+  const home = join(sandbox(t), '.cairn');
+  writeMaintenanceJob(home, 'update-apply', { enabled: true });
+  const previous = process.env.CAIRN_DISTRIBUTION;
+  process.env.CAIRN_DISTRIBUTION = 'desktop-app';
+  t.after(() => { if (previous === undefined) delete process.env.CAIRN_DISTRIBUTION; else process.env.CAIRN_DISTRIBUTION = previous; });
+  const scheduler = new MaintenanceScheduler({ home, jobs: fakeJobs(), now: () => new Date('2026-12-11T10:00:00Z') });
+  assert.equal(scheduler.due(), null, 'an enabled git update job never runs under the app');
+  const row = scheduler.view().jobs.find((job) => job.id === 'update-apply');
+  assert.equal(row.managedBy, 'app');
+  assert.equal(row.enabled, false);
+});

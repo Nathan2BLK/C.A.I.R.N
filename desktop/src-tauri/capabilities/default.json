@@ -1,15 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The bundled start page only (no remote origin): it may read the app state and ask for the first-run steps. The hub page on 127.0.0.1 gets nothing.",
+  "description": "The bundled start page only (no remote origin): it may read the app state and ask to try again. The hub page on 127.0.0.1 gets nothing.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-get-state",
-    "allow-retry",
-    "allow-use-default-repo",
-    "allow-pick-repo",
-    "allow-open-download"
+    "allow-retry"
   ]
 }

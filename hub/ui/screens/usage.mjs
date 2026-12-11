@@ -107,7 +107,7 @@ function Coverage({ m }) {
         <div><dt>File</dt><dd><code class="truncate" title=${m.ledger.path}>${m.ledger.path}</code></dd></div>
       </dl>
       <p class="faint small">Collecting reads the session files Copilot and Kiro already write on this laptop. It keeps agent names and counts, never message text, and costs no credits.</p>
-      ${m.unitsNote || m.notes.length ? html`<details class="server-notes"><summary>${plural(m.notes.length + (m.unitsNote ? 1 : 0), 'note')} from the hub server</summary>
+      ${m.unitsNote || m.notes.length ? html`<details class="server-notes"><summary>${plural(m.notes.length + (m.unitsNote ? 1 : 0), 'note')} from Cairn</summary>
         <ul>${m.unitsNote ? html`<li>${plainNote(m.unitsNote)}</li>` : null}${m.notes.map((n) => html`<li>${plainNote(n)}</li>`)}</ul></details>` : null}
     </div>
   </${Card}>`;
@@ -131,7 +131,7 @@ export function UsageScreen({ route }) {
   const audit = useResource('/api/audit');
   const job = useJob('collect');
   const [confirm, setConfirm] = useState(null);
-  useEffect(() => { document.title = 'Usage · Cairn Hub'; }, []);
+  useEffect(() => { document.title = 'Usage · Cairn'; }, []);
 
   const pick = (v) => { const n = Number(v); const next = n === 7 ? '#/usage' : `#/usage?days=${n}`; if (location.hash !== next) history.replaceState(history.state, '', next); dispatchEvent(new HashChangeEvent('hashchange')); };
   const collect = () => setConfirm({ key: Date.now(), kind: 'collect', params: {}, title: 'Collect usage from your sessions', verb: 'Collect' });

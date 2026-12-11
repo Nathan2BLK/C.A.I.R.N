@@ -11,7 +11,7 @@ import { clock, weekdayDate } from '../lib/format.mjs';
 export function Rail({ current, badges = {} }) {
   const groups = [null, 'observe', 'system'];
   return html`<nav class="rail" aria-label="Main">
-    <a class="rail-mark" href="#/" aria-label="Cairn Hub, home"><${CairnMark} size=${30} /></a>
+    <a class="rail-mark" href="#/" aria-label="Cairn, home"><${CairnMark} size=${30} /></a>
     ${groups.map((g) => html`<ul class=${`rail-group ${g === 'system' ? 'is-bottom' : ''}`} aria-label=${g ? g[0].toUpperCase() + g.slice(1) : 'Work'}>
       ${ROUTES.filter((r) => r.group === g).map((r) => {
         const on = current === r.name;
@@ -54,7 +54,7 @@ export function TopBar({ chips, onPalette, onHelp, onTheme, theme, dataMode }) {
     </button>
     <div class="topbar-chips" role="group" aria-label="System status">${chips}</div>
     <div class="topbar-end">
-      ${dataMode && dataMode.mode === 'mock' ? html`<span class="sample-flag" title=${dataMode.reason === 'unreachable' ? 'The hub server did not answer, so the hub shows sample data.' : 'Sample data mode (?mock in the address).'}>
+      ${dataMode && dataMode.mode === 'mock' ? html`<span class="sample-flag" title=${dataMode.reason === 'unreachable' ? 'Cairn could not load your data, so it shows sample data.' : 'Sample data mode (?mock in the address).'}>
         <${Icon} name="info" size=${13} />Sample data</span>` : null}
       <${Clock} />
       <button type="button" class="icon-btn" onClick=${onTheme} aria-label=${theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} title="Theme"><${Icon} name=${theme === 'light' ? 'moon' : 'sun'} size=${18} /></button>

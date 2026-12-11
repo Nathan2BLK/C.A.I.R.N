@@ -32,8 +32,8 @@ export function ErrorState({ error, onRetry, compact = false, what = 'this' }) {
   return html`<div class=${`state state-error ${compact ? 'is-compact' : ''}`} role="alert">
     <span class="state-glyph" aria-hidden="true"><${Icon} name="alert" size=${compact ? 18 : 22} /></span>
     <div class="state-text">
-      <p class="state-title">${unreachable ? 'The hub server stopped answering' : `Could not load ${what}`}</p>
-      <p class="state-body">${unreachable ? 'Start it again with "cairn hub" in a terminal, then retry.' : (error && error.message) || 'Unknown error.'}</p>
+      <p class="state-title">${unreachable ? 'Cairn stopped answering' : `Could not load ${what}`}</p>
+      <p class="state-body">${unreachable ? 'Open Cairn again (or run "cairn hub" in a terminal), then retry.' : (error && error.message) || 'Unknown error.'}</p>
     </div>
     ${onRetry ? html`<${Button} size="sm" icon="refresh" onClick=${onRetry}>Retry</${Button}>` : null}
   </div>`;

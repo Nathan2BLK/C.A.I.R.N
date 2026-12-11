@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join, resolve } from 'node:path';
 import { safeHomePath } from '../security/home-path.mjs';
 import { HubError } from './util.mjs';
+import { appManaged } from '../install/update.mjs';
 
 export const MAINTENANCE_SCHEMA = 'cairn.hub-maintenance/1';
 export const INTERVALS = [1, 3, 6, 12, 24, 72, 168];
@@ -28,6 +29,10 @@ export const MAINTENANCE_JOBS = Object.freeze({
     detail: 'Fast-forwards your Cairn clone, reinstalls your tools with a backup, then restarts the hub on the new version.' },
 });
 export const MAINTENANCE_IDS = Object.keys(MAINTENANCE_JOBS);
+
+// Under the desktop app, Cairn is updated with the app (signed app updates): the git update jobs stand aside.
+const APP_UPDATED = new Set(['update-check', 'update-apply']);
+export const maintenanceManaged = (id, env = process.env) => APP_UPDATED.has(id) && appManaged(env);
 
 export const maintenanceConfigPath = (home) => join(resolve(home), 'hub', 'maintenance.json');
 export const maintenanceStatePath = (home) => join(resolve(home), 'hub', 'maintenance-state.json');
@@ -133,7 +138,7 @@ export class MaintenanceScheduler {
     let best = null;
     for (const id of MAINTENANCE_IDS) {
       const job = jobs[id];
-      if (!job.enabled) continue;
+      if (!job.enabled || maintenanceManaged(id)) continue;
       const last = state[id]?.lastRun ? new Date(state[id].lastRun).getTime() : 0;
       const late = at - (last + job.everyHours * HOUR);
       if (late >= 0 && (!best || late > best.late)) best = { id, late };
@@ -186,6 +191,10 @@ export class MaintenanceScheduler {
         // A job that was running when the hub stopped never reported back.
         if (last.lastStatus === 'running' && ![...this.running.values()].includes(id)) last.lastStatus = 'interrupted';
         const next = jobs[id].enabled ? new Date((last.lastRun ? new Date(last.lastRun).getTime() : this.now().getTime()) + (last.lastRun ? jobs[id].everyHours * HOUR : this.startDelayMs)).toISOString() : null;
+        if (maintenanceManaged(id)) {
+          return { id, title: MAINTENANCE_JOBS[id].title, detail: 'The Cairn app does this itself: it checks for new versions and installs them, Cairn included.', managedBy: 'app',
+            enabled: false, everyHours: jobs[id].everyHours, lastRun: null, lastStatus: null, summary: null, error: null, nextRun: null };
+        }
         return { id, title: MAINTENANCE_JOBS[id].title, detail: MAINTENANCE_JOBS[id].detail, enabled: jobs[id].enabled, everyHours: jobs[id].everyHours,
           lastRun: last.lastRun ?? null, lastStatus: last.lastStatus ?? null, summary: last.summary ?? null, error: last.error ?? null, nextRun: next,
           ...(last.update !== undefined ? { update: last.update } : {}) };
