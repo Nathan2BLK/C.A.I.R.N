@@ -2,6 +2,7 @@
 // (core/pack-source/add.mjs), with arguments checked here and refusals turned into API errors.
 // A git source is fetched only when the user asks (preview or apply); nothing from a pack runs.
 import { addPack, removePack, updatePack } from '../pack-source/add.mjs';
+import { checkPackUpdates, readPackUpdates } from '../pack-source/updates.mjs';
 import { readLock, lockPath } from '../spec/lock.mjs';
 import { cairnHome } from '../install/state.mjs';
 import { HubError } from './util.mjs';
@@ -41,6 +42,7 @@ export function packSourceOperation({ home, op, dryRun = false, ...args }) {
   if (op === 'add') return addPack({ home, source: args.source, ref: args.ref, sha256: args.sha256, org: args.org, dryRun });
   if (op === 'update') return updatePack({ home, id: args.id, ref: args.ref, sha256: args.sha256, dryRun });
   if (op === 'remove') return removePack({ home, id: args.id, dryRun });
+  if (op === 'check') return checkPackUpdates({ home, ids: args.id ? [args.id] : undefined });
   throw new Error(`Unknown pack source operation: ${op}`);
 }
 
@@ -58,6 +60,28 @@ export function packSourceError(error) {
   const findings = (error.findings ?? error.report?.findings ?? []).filter(({ severity }) => severity === 'error')
     .map(({ rule, severity, message }) => ({ rule, severity, message }));
   return new HubError(status, code, error.message, { reason: error.code, ...(error.hint ? { hint: error.hint } : {}), ...(findings.length ? { findings } : {}) });
+}
+
+/** Checked arguments of pack-check: an optional pack id (every git pack when absent). */
+export function packCheckArgs(body) {
+  for (const key of Object.keys(body)) if (key !== 'preview' && key !== 'id') bad(`unknown argument for pack-check: ${key}`);
+  const id = optionalString(body, 'id', 64);
+  if (id !== undefined && !ID.test(id)) bad('id must be the name of an added pack');
+  return { op: 'check', ...(id ? { id } : {}) };
+}
+
+/**
+ * What the last update check found, by pack id (from <home>/packs-updates.json; no network):
+ * { available, latestRef, latestCommit, major, error, checkedAt }.
+ */
+export function packUpdateRows(home) {
+  const cache = readPackUpdates({ home: cairnHome(home) });
+  if (!cache) return new Map();
+  return new Map(cache.packs.map((row) => [row.id, {
+    available: row.update === true, checkedAt: cache.checkedAt,
+    ...(row.latest?.ref ? { latestRef: row.latest.ref } : {}), ...(row.latest?.commit ? { latestCommit: row.latest.commit } : {}),
+    ...(row.track ? { track: row.track } : {}), ...(row.major ? { major: true } : {}), ...(row.error ? { error: row.error.text } : {}),
+  }]));
 }
 
 /** Where each added pack comes from, by id: source, ref, commit and layer from packs.lock.json. */

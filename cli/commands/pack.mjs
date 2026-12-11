@@ -1,6 +1,7 @@
 import { listPackDefinitions, packFindings, packStatus, packToggle, renamedPackMessage, setPackEnabled } from '../../core/packs.mjs';
 import { PackSourceError, addPack, removePack, updatePack } from '../../core/pack-source/add.mjs';
 import { SCAFFOLD_KINDS, scaffoldPack } from '../../core/pack-source/scaffold.mjs';
+import { applyPackUpdates, checkPackUpdates, syncPacks } from '../../core/pack-source/updates.mjs';
 import { validatePack } from '../../core/pack-source/validate.mjs';
 
 const USAGE = `pack requires one of:
@@ -9,16 +10,21 @@ const USAGE = `pack requires one of:
   validate [<folder>] [--strict] [--json] [--org]
   add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
   update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
+  update --all [--strict] [--dry-run] [--home <dir>]
+  outdated [<name>...] [--json] [--home <dir>]
+  sync [--dry-run] [--home <dir>]
   remove <name> [--dry-run] [--home <dir>]`;
 const VALUE_OPTIONS = new Set(['--home', '--dir', '--title', '--description', '--kinds', '--ref', '--sha256']);
-const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org']);
+const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all']);
 const ALLOWED = {
   list: ['--home'], info: ['--home'], enable: ['--home', '--dry-run'], disable: ['--home', '--dry-run'],
   new: ['--dir', '--title', '--description', '--kinds'],
   validate: ['--strict', '--json', '--org'],
   add: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--org'],
-  update: ['--home', '--ref', '--sha256', '--strict', '--dry-run'],
+  update: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--all'],
   remove: ['--home', '--dry-run'],
+  outdated: ['--home', '--json'],
+  sync: ['--home', '--dry-run'],
 };
 
 function options(args) {
@@ -39,6 +45,20 @@ function options(args) {
     }
   }
   return { values, positional };
+}
+
+function printOutdated(result) {
+  if (result.packs.length === 0) {
+    console.log('No pack added from a git repository. Add one with: cairn pack add <https URL> [--ref <tag>]');
+    return;
+  }
+  for (const row of result.packs) {
+    const pinned = `${row.version}${row.ref ? ` (${row.ref})` : ''}`;
+    if (row.error) console.log(`${row.id}  ${pinned}  could not check: ${row.error.text}`);
+    else if (row.update) console.log(`${row.id}  ${pinned}  ->  ${row.latest.ref ?? row.latest.commit.slice(0, 12)}${row.latest.ref && row.track !== 'version-tag' ? ` (${row.latest.commit.slice(0, 12)})` : ''}${row.major ? '  major version: read its changelog first' : ''}`);
+    else console.log(`${row.id}  ${pinned}  up to date${row.track === 'commit' ? ` (pinned to a commit${row.newestTag ? `; newest tag ${row.newestTag}` : ''})` : ''}`);
+  }
+  console.log(result.available ? `${result.available} update(s) available: cairn pack update --all (or cairn pack update <name>).` : 'Every pack is up to date.');
 }
 
 function printValidation(report) {
@@ -78,6 +98,23 @@ export async function runPack(args) {
       if (!name || extra.length > 0) throw new Error('pack add requires one git https URL or folder');
       print(addPack({ home, source: name, ref: values['--ref'], sha256: values['--sha256'], strict, dryRun, org: Boolean(values['--org']) }));
       return 0;
+    }
+    if (command === 'outdated') {
+      const result = checkPackUpdates({ home, ids: [name, ...extra].filter(Boolean) });
+      if (values['--json']) print(result); else printOutdated(result);
+      return result.failed ? 2 : 0;
+    }
+    if (command === 'sync') {
+      if (name) throw new Error('pack sync takes no pack name: it puts back every pack packs.lock.json pins');
+      const result = syncPacks({ home, dryRun });
+      print(result);
+      return result.failed ? 1 : 0;
+    }
+    if (command === 'update' && values['--all']) {
+      if (name || values['--ref'] || values['--sha256']) throw new Error('pack update --all takes no pack name, --ref or --sha256');
+      const result = applyPackUpdates({ home, strict, dryRun });
+      print(result);
+      return result.failed.length ? 1 : 0;
     }
     if (command === 'update') {
       if (!name || extra.length > 1) throw new Error('pack update requires a pack name');

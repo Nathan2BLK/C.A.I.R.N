@@ -117,6 +117,21 @@ export function SetupScreen({ route }) {
     const t = packSourceResult(req.action, data);
     toast({ tone: mock ? 'info' : t.tone, title: t.title, body: mock ? 'Sample data: nothing was fetched or written.' : t.body, timeout: 9000 });
   };
+  // Asks each pack repository what it holds now (nothing is downloaded); rows then show "Update available".
+  const [packChecking, setPackChecking] = useState(false);
+  const runPackCheck = async () => {
+    setPackChecking(true);
+    try {
+      const env = await postAction('pack-check', {});
+      invalidate('/api/install');
+      const r = (env.data && env.data.result) || {};
+      const updatesWord = r.available === 1 ? '1 pack update available' : `${r.available} pack updates available`;
+      toast({ tone: r.failed ? 'warn' : 'ok', title: r.available ? updatesWord : 'Your packs are up to date',
+        body: r.failed ? 'A pack repository could not be read: see the pack rows.' : r.available ? 'Use Update on each pack: you see what changes first.' : '', timeout: 8000 });
+    } catch (err) {
+      toast({ tone: 'error', title: 'The update check did not run', body: err.message, timeout: 9000 });
+    } finally { setPackChecking(false); }
+  };
   const onCheckAction = (c) => (c.actionLabel === 'Repair…' ? openInstall('Repair the installed files', 'Repair') : openInstall());
 
   const onApplied = (req, data) => {
@@ -156,7 +171,7 @@ export function SetupScreen({ route }) {
       <div class="span-main setup-col">
         <${HealthCard} m=${m} env=${env} onAction=${onCheckAction} onDoctor=${doctorClick} doctorBusy=${doctorBusy} installButtons=${!showJourney}
           vaultSlot=${showJourney ? null : html`<${VaultConnect} id="health-vault" compact />`} />
-        <${PacksCard} m=${m} env=${env} onToggle=${openPack} onSource=${openSource} />
+        <${PacksCard} m=${m} env=${env} onToggle=${openPack} onSource=${openSource} onCheck=${keepFocus(runPackCheck)} checking=${packChecking} />
       </div>
       <div class="span-side setup-col">
         <${BudgetCard} m=${m} env=${env} />

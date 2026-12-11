@@ -646,6 +646,30 @@ test('packs from a repository: add, update and remove through the hub, preview f
   assert.equal((await s.post('/api/actions/pack-remove', { id: 'river-tools' })).status, 404);
 });
 
+test('pack-check: arguments checked, a preview writes nothing; the last check shows on the pack row', async (t) => {
+  assert.equal((await s.post('/api/actions/pack-check', { id: 'Bad Id' })).status, 400);
+  assert.equal((await s.post('/api/actions/pack-check', { extra: 1 })).status, 400);
+  const preview = await s.post('/api/actions/pack-check', { preview: true });
+  assert.equal(preview.status, 200, preview.text);
+  assert.equal(preview.json.data.command, 'cairn pack outdated');
+  assert.equal(existsSync(join(w.home, 'packs-updates.json')), false);
+  // With no pack from a git repository, the check asks nothing and finds nothing.
+  const none = await s.post('/api/actions/pack-check', {});
+  assert.equal(none.status, 200, none.text);
+  assert.deepEqual([none.json.data.result.available, none.json.data.result.packs], [0, []]);
+  assert.equal((await s.post('/api/actions/pack-check', { id: 'river-tools' })).status, 404, 'a named pack must come from a git repository');
+
+  // A check the CLI or the maintenance job saved is read by GET /api/install (no network).
+  const lockFile = join(w.home, 'packs.lock.json');
+  const cacheFile = join(w.home, 'packs-updates.json');
+  const lockBefore = existsSync(lockFile) ? readFileSync(lockFile, 'utf8') : null;
+  t.after(() => { rmSync(cacheFile, { force: true }); if (lockBefore === null) rmSync(lockFile, { force: true }); else writeFileSync(lockFile, lockBefore); });
+  writeFileSync(cacheFile, JSON.stringify({ schema: 'cairn.pack-updates/1', checkedAt: '2026-12-11T20:00:00.000Z', available: 1, failed: 0,
+    packs: [{ id: 'river-tools', update: true, track: 'version-tag', latest: { ref: 'v0.2.0', commit: 'b'.repeat(40) } }] }));
+  const { packUpdateRows } = await import('../core/hub/packs-source.mjs');
+  assert.deepEqual(packUpdateRows(w.home).get('river-tools'), { available: true, checkedAt: '2026-12-11T20:00:00.000Z', latestRef: 'v0.2.0', latestCommit: 'b'.repeat(40), track: 'version-tag' });
+});
+
 test('no outbound network: update-check never fetches, hub sources import no client APIs, sockets stay on loopback', async () => {
   const response = await s.post('/api/actions/update-check', {});
   assert.equal(response.status, 200, response.text);

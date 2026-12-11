@@ -132,6 +132,16 @@ function packWords(name, budget) {
   return values.length ? Math.max(...values) : null;
 }
 
+/**
+ * What the last update check found for an added pack, for its row, or null when never checked:
+ * { available, label, major, error, checkedAt, latestRef }. `label` names the newer version or commit.
+ */
+export function packUpdateView(u) {
+  if (!u || typeof u !== 'object') return null;
+  const latest = u.latestRef && u.track === 'version-tag' ? u.latestRef : u.latestCommit ? `commit ${String(u.latestCommit).slice(0, 12)}` : u.latestRef || null;
+  return { available: u.available === true, label: latest, major: u.major === true, error: u.error || null, checkedAt: u.checkedAt || null, latestRef: u.latestRef || null };
+}
+
 /** Where an added pack comes from, for its row: source shown without git+, ref, short commit, problems. */
 function externalFields(p) {
   const source = String(p.source || '');
@@ -140,6 +150,7 @@ function externalFields(p) {
     source: fromGit ? source.replace(/^git\+/, '') : source.startsWith('home:') ? 'a local folder' : source || null,
     fromGit, ref: p.ref || null, commit: p.commit ? String(p.commit).slice(0, 12) : null,
     problems: p.skipped ? (p.problems || []) : [],
+    update: packUpdateView(p.update),
     // A pack Cairn cannot load (changed since it was pinned, invalid lock) has no switch until it is updated or removed.
     toggleable: !p.skipped,
   };
