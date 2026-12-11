@@ -4,7 +4,8 @@
   "renderRoot": "~/.cairn/rendered/kiro",
   "source": "enabled packs (packs/*)",
   "artifacts": {
-    "steering": "~/.kiro/steering/cairn*.md",
+    "agents": "~/.kiro/agents/cairn-*.json",
+    "steering": "~/.kiro/steering/cairn.md",
     "mcp": "~/.kiro/settings/mcp.json",
     "hooks": "~/.kiro/hooks/cairn.json",
     "skills": "~/.kiro/skills/cairn/SKILL.md"

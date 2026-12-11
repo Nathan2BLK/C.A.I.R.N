@@ -429,11 +429,16 @@
     ],
     "models": {
       "tierOverrides": {},
-      "modelMappings": {},
+      "modelMappings": {
+        "copilot": { "light": "example-fast-model", "deep": ["example-strong-model", "example-standard-model"] },
+        "kiro": { "standard": "example-standard-model", "deep": ["example-strong-model", "example-standard-model"] }
+      },
+      "agentModels": { "qa": { "copilot": "example-review-model" } },
+      "available": { "kiro": [{ "id": "example-standard-model", "cost": "1.3x" }, { "id": "example-fast-model", "cost": "0.06x" }] },
       "presets": {
         "balanced": {},
-        "economy": { "coordinator": "standard", "planner": "standard", "developer": "light", "qa": "light", "committer": "light", "docs-keeper": "light", "brain-keeper": "light", "coach": "light" },
-        "max-quality": { "coordinator": "deep", "planner": "deep", "developer": "deep", "qa": "deep", "committer": "standard", "docs-keeper": "standard", "brain-keeper": "standard", "coach": "deep" }
+        "economy": { "coordinator": "standard", "planner": "standard", "developer": "light", "qa": "light", "committer": "light", "docs-keeper": "light", "brain-keeper": "light", "coach": "light", "researcher": "light", "presenter": "light", "designer": "light" },
+        "max-quality": { "coordinator": "deep", "planner": "deep", "developer": "deep", "qa": "deep", "committer": "standard", "docs-keeper": "standard", "brain-keeper": "standard", "coach": "deep", "researcher": "deep", "presenter": "deep", "designer": "deep" }
       },
       "activePreset": null,
       "tools": ["copilot", "kiro"],

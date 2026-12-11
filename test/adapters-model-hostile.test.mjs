@@ -68,18 +68,16 @@ test('kiro agent JSON: a hostile model id round-trips exactly through JSON.parse
   }
 });
 
-test('kiro: a model mapped only for a tier the coordinator does not use never reaches its JSON (no slot for other roles)', async () => {
+test('kiro: every role has its own agent JSON, and a tier mapping reaches only the roles on that tier', async () => {
   const root = temporary();
   try {
     const home = join(root, '.cairn');
     const packs = new Set(['core', 'dev']);
     const models = modelsFor({ light: HOSTILE.backslash }); // committer's tier, not the coordinator's
     const entries = await kiroAdapter.render({ home, packs, models });
-    const entry = entries.find((e) => e.path.endsWith(join('agents', 'cairn-coordinator.json')));
-    const parsed = JSON.parse(entry.content);
-    assert.equal(parsed.model, undefined, 'no model key when this tool has no mapping for the coordinator\'s own tier');
-    // Kiro renders no separate agent file for any other role: a committer-only mapping has nowhere to go.
-    assert.ok(!entries.some((e) => /cairn-committer\.json$/.test(e.path)));
+    const agentJson = (name) => JSON.parse(entries.find((e) => e.path.endsWith(join('agents', `cairn-${name}.json`))).content);
+    assert.equal(agentJson('coordinator').model, undefined, 'no model key when this tool has no mapping for the coordinator\'s own tier');
+    assert.equal(agentJson('committer').model, HOSTILE.backslash, 'the light tier reaches the committer exactly');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

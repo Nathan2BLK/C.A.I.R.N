@@ -121,7 +121,7 @@ function updateError(error, code) {
 }
 
 function teamModelPlan(body) {
-  checkKeys('team-model', body, ['tierOverrides', 'modelMappings', 'preset', 'savePreset', 'deletePreset']);
+  checkKeys('team-model', body, ['tierOverrides', 'modelMappings', 'agentModels', 'available', 'preset', 'savePreset', 'deletePreset']);
   const patch = {};
   if (body.tierOverrides !== undefined) {
     if (typeof body.tierOverrides !== 'object' || body.tierOverrides === null || Array.isArray(body.tierOverrides)) bad('tierOverrides must be an object of agent -> tier (or null to clear)');
@@ -129,8 +129,16 @@ function teamModelPlan(body) {
     patch.tierOverrides = body.tierOverrides;
   }
   if (body.modelMappings !== undefined) {
-    if (typeof body.modelMappings !== 'object' || body.modelMappings === null || Array.isArray(body.modelMappings)) bad('modelMappings must be an object of tool -> { tier: model | null }');
+    if (typeof body.modelMappings !== 'object' || body.modelMappings === null || Array.isArray(body.modelMappings)) bad('modelMappings must be an object of tool -> { tier: model | [model, fallback...] | null }');
     patch.modelMappings = body.modelMappings;
+  }
+  if (body.agentModels !== undefined) {
+    if (typeof body.agentModels !== 'object' || body.agentModels === null || Array.isArray(body.agentModels)) bad('agentModels must be an object of agent -> { tool: model | null } (or null to clear the agent)');
+    patch.agentModels = body.agentModels;
+  }
+  if (body.available !== undefined) {
+    if (typeof body.available !== 'object' || body.available === null || Array.isArray(body.available)) bad('available must be an object of tool -> [model | { id, cost }] (or null to clear the tool)');
+    patch.available = body.available;
   }
   if (body.preset !== undefined) {
     if (typeof body.preset !== 'string' || !body.preset) bad('preset must be a non-empty string');
@@ -147,7 +155,7 @@ function teamModelPlan(body) {
     if (typeof body.deletePreset !== 'string' || !body.deletePreset) bad('deletePreset must be a non-empty string');
     patch.deletePreset = body.deletePreset;
   }
-  if (Object.keys(patch).length === 0) bad('team-model needs at least one of tierOverrides, modelMappings, preset, savePreset, deletePreset');
+  if (Object.keys(patch).length === 0) bad('team-model needs at least one of tierOverrides, modelMappings, agentModels, available, preset, savePreset, deletePreset');
   return patch;
 }
 
@@ -277,22 +285,30 @@ export async function runAction(name, body, hub) {
     }
     const tierChanges = Object.keys({ ...current.tierOverrides, ...next.tierOverrides })
       .filter((agent) => (current.tierOverrides[agent] ?? null) !== (next.tierOverrides[agent] ?? null)).length;
-    const tools = new Set([...Object.keys(current.modelMappings), ...Object.keys(next.modelMappings)]);
+    const same = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
     let mappingChanges = 0;
-    for (const tool of tools) {
+    for (const tool of new Set([...Object.keys(current.modelMappings), ...Object.keys(next.modelMappings)])) {
       const tiers = new Set([...Object.keys(current.modelMappings[tool] ?? {}), ...Object.keys(next.modelMappings[tool] ?? {})]);
-      for (const tier of tiers) if ((current.modelMappings[tool]?.[tier] ?? null) !== (next.modelMappings[tool]?.[tier] ?? null)) mappingChanges += 1;
+      for (const tier of tiers) if (!same(current.modelMappings[tool]?.[tier], next.modelMappings[tool]?.[tier])) mappingChanges += 1;
     }
+    let agentModelChanges = 0;
+    for (const agent of new Set([...Object.keys(current.agentModels), ...Object.keys(next.agentModels)])) {
+      const tools = new Set([...Object.keys(current.agentModels[agent] ?? {}), ...Object.keys(next.agentModels[agent] ?? {})]);
+      for (const tool of tools) if (!same(current.agentModels[agent]?.[tool], next.agentModels[agent]?.[tool])) agentModelChanges += 1;
+    }
+    const availableChanges = [...new Set([...Object.keys(current.available), ...Object.keys(next.available)])]
+      .filter((tool) => !same(current.available[tool], next.available[tool])).length;
+    const counts = { tierChanges, mappingChanges, agentModelChanges, availableChanges };
     if (preview) {
       const install = await runInstall({ home, adapters: hub.adapters, models: next });
       return { status: 200, notes: install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`),
-        data: { action: name, preview: true, plan: { tierChanges, mappingChanges, presets: Object.keys(allPresets(next)), models: next, install: { changed: install.changed, skipped: install.skipped } } } };
+        data: { action: name, preview: true, plan: { ...counts, presets: Object.keys(allPresets(next)), models: next, install: { changed: install.changed, skipped: install.skipped } } } };
     }
     writeModelsConfig(next, { home });
     const install = await runInstall({ home, adapters: hub.adapters, apply: true });
     data.invalidate('installSnapshot', 'doctor', 'checks');
     return { status: 200, notes: install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`),
-      data: { action: name, preview: false, result: { tierChanges, mappingChanges, models: next, install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } } };
+      data: { action: name, preview: false, result: { ...counts, models: next, install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } } };
   }
   if (name === 'update-check') {
     checkKeys(name, body, ['fetch']);

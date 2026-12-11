@@ -55,3 +55,35 @@ export function copilotTools(agent, options) {
   const servers = requestedServers(tools).map((server) => `${server}/*`);
   return [...new Set(builtIn), ...servers];
 }
+
+// Kiro custom agent `tools` selectors (kiro.dev/docs/custom-agents/configuration-reference, checked
+// 2026-12-11): built-in categories `read`, `write`, `shell`, `web`, one MCP server as `@<server>`,
+// one built-in tool as `@builtin/<tool>`, and `subagent/<agent>` for one dispatchable agent.
+const KIRO = Object.freeze({
+  read: ['read'],
+  search: ['read'],
+  edit: ['write'],
+  run: ['shell'],
+  execute: ['shell'],
+  cairn: ['shell'],
+  dispatch: [],
+  'edit-brain': ['write'],
+  'edit-docs': ['write'],
+  web: ['web'],
+  todo: ['@builtin/todo_list'],
+});
+
+/**
+ * The Kiro `tools` list of one agent. `dispatch` becomes one `subagent/<name>` entry per role the
+ * coordinator may start (`dispatchable`, already prefixed), so it can start those and nothing else;
+ * every other agent gets no subagent entry. An agent asking for every tool gets `*`.
+ */
+export function kiroTools(agent, { servers, dispatchable = [] }) {
+  const tools = assertCapabilities(agent, { servers });
+  if (tools.includes('dispatch') && agent.name !== 'coordinator') throw new Error(`Agent ${agent.name} requests "dispatch": only the coordinator dispatches`);
+  if (tools.length === 0 || tools.includes(ALL_TOOLS)) return ['*'];
+  const builtIn = tools.filter((tool) => !isMcpCapability(tool)).flatMap((tool) => KIRO[tool]);
+  const mcp = requestedServers(tools).map((server) => `@${server}`);
+  const subagents = tools.includes('dispatch') ? dispatchable.map((name) => `subagent/${name}`) : [];
+  return [...new Set([...builtIn, ...mcp, ...subagents])];
+}

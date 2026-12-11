@@ -1,8 +1,15 @@
-// Team Model card: edit each agent's tier and each tool's tier->model mapping, then Apply (preview, then write).
+// Team Model card, in the order the settings apply:
+//   1. per tool, what each tier means: an ordered list (first choice, then fallbacks);
+//   2. per tool, the models it offers right now (optional, with a short cost note), so a model the
+//      tool dropped is skipped for the next one in the tier's list;
+//   3. presets, which set many agents' tiers at once;
+//   4. per agent, its tier, and (lowest level, the exception) its own model for one tool.
 // Edits accumulate locally (a patch); nothing changes until Apply is confirmed (components/overlay.mjs ConfirmDialog).
 import { html, useMemo, useState } from '../vendor/preact-htm.mjs';
 import { confirmAction } from '../lib/ui.mjs';
-import { TIER_INFO, toolAppliesTo } from '../lib/model-team.mjs';
+import {
+  TIER_INFO, availableList, formatAvailable, formatModelList, harnessLabel, parseAvailable, parseModelList, resolveModel,
+} from '../lib/model-team.mjs';
 import { Card } from './card.mjs';
 import { Button, IconButton } from './controls.mjs';
 import { Icon } from './icons.mjs';
@@ -12,23 +19,52 @@ const BUILTIN_PRESET_NAMES = new Set(['balanced', 'economy', 'max-quality']);
 
 /** <TeamModelCard m={teamModel(...)} /> */
 export function TeamModelCard({ m }) {
-  const agents = useMemo(() => [m.lead, ...m.specialists].filter(Boolean), [m.lead, m.specialists]);
+  const agents = useMemo(() => [m.lead, ...m.specialists, ...(m.packAgents || [])].filter(Boolean), [m.lead, m.specialists, m.packAgents]);
   const tools = m.models.tools || [];
   const [tierPatch, setTierPatch] = useState({});
-  const [modelPatch, setModelPatch] = useState({});
+  const [mappingPatch, setMappingPatch] = useState({}); // "tool/tier" -> text
+  const [availablePatch, setAvailablePatch] = useState({}); // tool -> text
+  const [ownPatch, setOwnPatch] = useState({}); // "agent/tool" -> text
   const [presetName, setPresetName] = useState('');
 
   const tierFor = (name) => (name in tierPatch ? tierPatch[name] : agents.find((a) => a.name === name)?.effectiveTier ?? null);
-  const modelFor = (tool, tier) => {
+  const mappingText = (tool, tier) => {
     const key = `${tool}/${tier}`;
-    if (key in modelPatch) return modelPatch[key];
-    return m.models.modelMappings?.[tool]?.[tier] ?? '';
+    return key in mappingPatch ? mappingPatch[key] : formatModelList(m.models.modelMappings?.[tool]?.[tier]);
+  };
+  const availableText = (tool) => (tool in availablePatch ? availablePatch[tool] : formatAvailable(availableList(tool, m.models)));
+  const ownText = (agent, tool) => {
+    const key = `${agent}/${tool}`;
+    return key in ownPatch ? ownPatch[key] : (m.models.agentModels?.[agent]?.[tool] ?? '');
   };
 
-  const setTier = (name, tier) => setTierPatch((p) => ({ ...p, [name]: tier }));
-  const setModel = (tool, tier, value) => setModelPatch((p) => ({ ...p, [`${tool}/${tier}`]: value }));
+  // The models block as it would be after the local edits, so every cell shows what Apply would render.
+  const draft = useMemo(() => {
+    const modelMappings = {};
+    for (const tool of tools) {
+      modelMappings[tool] = {};
+      for (const tier of TIER_OPTIONS) {
+        const list = parseModelList(mappingText(tool, tier));
+        if (list.length) modelMappings[tool][tier] = list;
+      }
+    }
+    const available = {};
+    for (const tool of tools) {
+      const text = availableText(tool);
+      if (text.trim()) available[tool] = parseAvailable(text);
+    }
+    const agentModels = {};
+    for (const a of agents) {
+      for (const tool of tools) {
+        const own = ownText(a.name, tool).trim();
+        if (own) agentModels[a.name] = { ...(agentModels[a.name] || {}), [tool]: own };
+      }
+    }
+    return { ...m.models, modelMappings, available, agentModels };
+  }, [m.models, tools, agents, mappingPatch, availablePatch, ownPatch]);
 
-  const dirty = Object.keys(tierPatch).length > 0 || Object.keys(modelPatch).length > 0;
+  const setTier = (name, tier) => setTierPatch((p) => ({ ...p, [name]: tier }));
+  const dirty = [tierPatch, mappingPatch, availablePatch, ownPatch].some((p) => Object.keys(p).length > 0);
 
   const buildTierOverrides = () => {
     const tierOverrides = {};
@@ -40,24 +76,33 @@ export function TeamModelCard({ m }) {
   };
 
   const buildPatch = () => {
-    const tierOverrides = buildTierOverrides();
-    const modelMappings = {};
-    for (const [key, value] of Object.entries(modelPatch)) {
-      const [tool, tier] = key.split('/');
-      modelMappings[tool] = modelMappings[tool] || {};
-      modelMappings[tool][tier] = value.trim() ? value.trim() : null;
-    }
     const patch = {};
+    const tierOverrides = buildTierOverrides();
     if (Object.keys(tierOverrides).length) patch.tierOverrides = tierOverrides;
+    const modelMappings = {};
+    for (const [key, text] of Object.entries(mappingPatch)) {
+      const [tool, tier] = key.split('/');
+      const list = parseModelList(text);
+      modelMappings[tool] = { ...(modelMappings[tool] || {}), [tier]: list.length === 0 ? null : list.length === 1 ? list[0] : list };
+    }
     if (Object.keys(modelMappings).length) patch.modelMappings = modelMappings;
+    const available = {};
+    for (const [tool, text] of Object.entries(availablePatch)) available[tool] = text.trim() ? parseAvailable(text) : null;
+    if (Object.keys(available).length) patch.available = available;
+    const agentModels = {};
+    for (const [key, text] of Object.entries(ownPatch)) {
+      const [agent, tool] = key.split('/');
+      agentModels[agent] = { ...(agentModels[agent] || {}), [tool]: text.trim() || null };
+    }
+    if (Object.keys(agentModels).length) patch.agentModels = agentModels;
     return patch;
   };
 
-  const reset = () => { setTierPatch({}); setModelPatch({}); };
+  const reset = () => { setTierPatch({}); setMappingPatch({}); setAvailablePatch({}); setOwnPatch({}); };
 
   const apply = () => confirmAction({
     action: 'team-model', params: buildPatch(),
-    title: 'Apply model tiers and mappings', verb: 'Apply', tone: 'primary',
+    title: 'Apply model tiers and models', verb: 'Apply', tone: 'primary',
     invalidates: ['/api/agents', '/api/install'],
     done: reset,
   });
@@ -86,55 +131,115 @@ export function TeamModelCard({ m }) {
     invalidates: ['/api/agents'],
   });
 
+  // "uses X" under a tier cell: the model the tool will get, or why it gets none.
+  const tierOutcome = (tool, tier) => {
+    const r = resolveModel(tool, null, tier, draft);
+    if (r.model) return html`<span class="faint small">uses <code>${r.model}</code>${r.skipped.length ? html` (${r.skipped.join(', ')} not offered)` : null}</span>`;
+    if (r.candidates.length) return html`<span class="tm-warn small"><${Icon} name="alert" size=${12} /> none of these is offered: tool default</span>`;
+    return html`<span class="faint small">tool default</span>`;
+  };
+  const datalistId = (tool) => `tm-avail-${tool}`;
+
   return html`<${Card} id="tm-models" title="Model tiers" count=${agents.length}
-    footer=${html`<span class="faint small">A model id is free text: it must match a model the tool itself offers (Kiro's /model command, Copilot's model picker). Leaving a cell empty lets the tool use its own default. Kiro only renders a separate agent file for the coordinator, so a Kiro model only takes effect there; specialists' Kiro cells are disabled.</span>`}>
+    footer=${html`<span class="faint small">A model id is free text: it must match a model the tool itself offers (Kiro's /model command, Copilot's model picker). Each tier takes models in order of preference: when you list the models a tool offers, Cairn renders the first one of the tier that is offered (Kiro and Copilot agent files take one model and do not fall back on their own). An empty tier lets the tool use its own default.</span>`}>
     <div class="card-pad tm-models-pad">
       ${m.models.quotaSuggestion ? html`<p class="tm-models-suggestion"><${Icon} name="info" size=${14} /> ${m.models.quotaSuggestion}</p>` : null}
-      <div class="tm-models-presets" role="group" aria-label="Economic presets">
-        <span class="faint small">Economic presets:</span>
-        ${Object.keys(m.models.presets).map((name) => html`<span class="tm-preset-chip" key=${name}>
-          <${Button} size="sm" variant=${m.models.activePreset === name ? 'primary' : 'secondary'} aria-pressed=${m.models.activePreset === name ? 'true' : 'false'} onClick=${() => applyPreset(name)}>${name}</${Button}>
-          ${!BUILTIN_PRESET_NAMES.has(name) ? html`<${IconButton} icon="close" size="sm" label=${`Delete the "${name}" preset`} onClick=${() => deletePreset(name)} />` : null}
-        </span>`)}
-      </div>
-      <div class="tm-models-save">
-        <label class="field tm-models-save-field">
-          <span class="field-label">Save the current tiers as a preset</span>
-          <input class="input" type="text" value=${presetName} placeholder="preset-name" onInput=${(e) => setPresetName(e.currentTarget.value)} />
-        </label>
-        <${Button} size="sm" icon="check" disabled=${!presetName.trim()} onClick=${savePreset}>Save as preset</${Button}>
-      </div>
-      <div class="tm-table-wrap">
-        <table class="tm-table tm-models-table">
-          <thead><tr>
-            <th scope="col">Role</th>
-            <th scope="col">Tier</th>
-            ${tools.map((tool) => html`<th scope="col" key=${tool}>${tool}</th>`)}
-          </tr></thead>
-          <tbody>
-            ${agents.map((a) => html`<tr key=${a.name}>
-              <th scope="row">${a.label}</th>
-              <td>
-                <select class="input" value=${tierFor(a.name)} onChange=${(e) => setTier(a.name, e.currentTarget.value)}>
-                  ${TIER_OPTIONS.map((tier) => html`<option key=${tier} value=${tier}>${TIER_INFO[tier].label}</option>`)}
-                </select>
-              </td>
-              ${tools.map((tool) => {
-                const applies = toolAppliesTo(tool, a.name);
-                return html`<td key=${tool}>
-                  <input class="input" type="text" disabled=${!applies}
-                    placeholder=${applies ? 'tool default' : 'no model slot'}
-                    title=${applies ? '' : `${tool} only renders a separate agent file for the coordinator; this role has no model slot in ${tool}`}
-                    aria-disabled=${applies ? undefined : 'true'}
-                    value=${applies ? modelFor(tool, tierFor(a.name)) : ''}
-                    onInput=${(e) => setModel(tool, tierFor(a.name), e.currentTarget.value)} />
-                </td>`;
-              })}
-            </tr>`)}
-          </tbody>
-        </table>
-      </div>
+
+      <section class="tm-models-section" aria-labelledby="tm-tiers-title">
+        <h3 class="tm-models-h" id="tm-tiers-title">1. What each tier means, per tool</h3>
+        <p class="faint small">First choice, then fallbacks, separated by commas.</p>
+        <div class="tm-table-wrap">
+          <table class="tm-table tm-models-table">
+            <thead><tr>
+              <th scope="col">Tool</th>
+              ${TIER_OPTIONS.map((tier) => html`<th scope="col" key=${tier} title=${TIER_INFO[tier].hint}>${TIER_INFO[tier].label}</th>`)}
+            </tr></thead>
+            <tbody>
+              ${tools.map((tool) => html`<tr key=${tool}>
+                <th scope="row">${harnessLabel(tool)}</th>
+                ${TIER_OPTIONS.map((tier) => html`<td key=${tier}>
+                  <input class="input" type="text" list=${datalistId(tool)} placeholder="tool default"
+                    aria-label=${`${harnessLabel(tool)} ${TIER_INFO[tier].label} models`}
+                    value=${mappingText(tool, tier)}
+                    onInput=${(e) => { const value = e.currentTarget.value; setMappingPatch((p) => ({ ...p, [`${tool}/${tier}`]: value })); }} />
+                  <div class="tm-models-outcome">${tierOutcome(tool, tier)}</div>
+                </td>`)}
+              </tr>`)}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <details class="tm-models-section tm-models-available">
+        <summary class="tm-models-h">2. Models each tool offers (optional)</summary>
+        <p class="faint small">One model per line, as the tool names it, with an optional cost note after a space (for example <code>claude-sonnet-5.5 1.3x</code>). When a tool's list is empty, Cairn does not filter: the first model of each tier is used as is.</p>
+        <div class="tm-models-available-grid">
+          ${tools.map((tool) => html`<label class="field" key=${tool}>
+            <span class="field-label">${harnessLabel(tool)}</span>
+            <textarea class="input" rows="6" spellcheck="false" value=${availableText(tool)}
+              onInput=${(e) => { const value = e.currentTarget.value; setAvailablePatch((p) => ({ ...p, [tool]: value })); }}></textarea>
+          </label>`)}
+        </div>
+        ${tools.map((tool) => html`<datalist id=${datalistId(tool)} key=${tool}>
+          ${(draft.available[tool] || []).map((item) => html`<option key=${item.id} value=${item.id}>${item.cost || ''}</option>`)}
+        </datalist>`)}
+      </details>
+
+      <section class="tm-models-section" aria-labelledby="tm-presets-title">
+        <h3 class="tm-models-h" id="tm-presets-title">3. Presets</h3>
+        <div class="tm-models-presets" role="group" aria-label="Presets">
+          ${Object.keys(m.models.presets).map((name) => html`<span class="tm-preset-chip" key=${name}>
+            <${Button} size="sm" variant=${m.models.activePreset === name ? 'primary' : 'secondary'} aria-pressed=${m.models.activePreset === name ? 'true' : 'false'} onClick=${() => applyPreset(name)}>${name}</${Button}>
+            ${!BUILTIN_PRESET_NAMES.has(name) ? html`<${IconButton} icon="close" size="sm" label=${`Delete the "${name}" preset`} onClick=${() => deletePreset(name)} />` : null}
+          </span>`)}
+        </div>
+        <div class="tm-models-save">
+          <label class="field tm-models-save-field">
+            <span class="field-label">Save the current tiers as a preset</span>
+            <input class="input" type="text" value=${presetName} placeholder="preset-name" onInput=${(e) => setPresetName(e.currentTarget.value)} />
+          </label>
+          <${Button} size="sm" icon="check" disabled=${!presetName.trim()} onClick=${savePreset}>Save as preset</${Button}>
+        </div>
+      </section>
+
+      <section class="tm-models-section" aria-labelledby="tm-agents-title">
+        <h3 class="tm-models-h" id="tm-agents-title">4. Tier of each agent</h3>
+        <p class="faint small">Each cell shows the model the agent gets from its tier. Type a model only to give one agent its own model in one tool (an exception to the tier).</p>
+        <div class="tm-table-wrap">
+          <table class="tm-table tm-models-table">
+            <thead><tr>
+              <th scope="col">Role</th>
+              <th scope="col">Tier</th>
+              ${tools.map((tool) => html`<th scope="col" key=${tool}>${harnessLabel(tool)}</th>`)}
+            </tr></thead>
+            <tbody>
+              ${agents.map((a) => html`<tr key=${a.name}>
+                <th scope="row">${a.label}</th>
+                <td>
+                  <select class="input" value=${tierFor(a.name)} aria-label=${`${a.label} tier`} onChange=${(e) => setTier(a.name, e.currentTarget.value)}>
+                    ${TIER_OPTIONS.map((tier) => html`<option key=${tier} value=${tier}>${TIER_INFO[tier].label}</option>`)}
+                  </select>
+                </td>
+                ${tools.map((tool) => {
+                  const fromTier = resolveModel(tool, null, tierFor(a.name), draft).model;
+                  const own = ownText(a.name, tool);
+                  return html`<td key=${tool}>
+                    <input class=${`input${own.trim() ? ' tm-own-model' : ''}`} type="text" list=${datalistId(tool)}
+                      placeholder=${fromTier ? `${fromTier} (tier)` : 'tool default (tier)'}
+                      aria-label=${`${a.label} own ${harnessLabel(tool)} model`}
+                      title=${own.trim() ? 'Own model: this agent ignores its tier in this tool' : 'Follows its tier; type a model to override'}
+                      value=${own}
+                      onInput=${(e) => { const value = e.currentTarget.value; setOwnPatch((p) => ({ ...p, [`${a.name}/${tool}`]: value })); }} />
+                  </td>`;
+                })}
+              </tr>`)}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <div class="tm-models-foot">
+        ${dirty ? html`<${Button} size="sm" variant="secondary" onClick=${reset}>Discard</${Button}>` : null}
         <${Button} variant="primary" icon="check" disabled=${!dirty} onClick=${apply}>Apply</${Button}>
       </div>
     </div>

@@ -202,8 +202,10 @@ test('adapters: example-org specialists get their gateway explicitly, unrestrict
   assert.match(agent('azure-ops'), /^tools: \[read, search, com\.microsoft\/azure\/\*\]$/m);
   for (const name of ['change-readiness']) assert.doesNotMatch(agent(name), /^tools:/m, `${name} is unrestricted`);
   const kiro = await kiroAdapter.render({ home: join('C:', 'h', '.cairn'), packs: new Set(['core', 'dev', 'brain-skill', 'example-org']) });
-  const steering = kiro.find(({ name }) => name === 'file:steering/cairn-jira-expert.md').content;
-  assert.match(steering, /^Tool capabilities: read, search, mcp:example-gateway, mcp:cairn$/m);
+  const kiroAgent = (name) => JSON.parse(kiro.find(({ name: entry }) => entry === `file:agents/cairn-${name}.json`).content);
+  assert.deepEqual(kiroAgent('jira-expert').tools, ['read', '@example-gateway', '@cairn']);
+  assert.deepEqual(kiroAgent('change-readiness').tools, ['*'], 'unrestricted on purpose');
+  assert.deepEqual(kiroAgent('change-readiness').permissions, { rules: [{ capability: 'subagent', effect: 'deny' }] }, 'an unrestricted specialist still cannot start agents');
 });
 
 function syntheticPacks() {

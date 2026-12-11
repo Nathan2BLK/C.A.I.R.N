@@ -10,10 +10,14 @@
       "plan": {
         "tierChanges": 1,
         "mappingChanges": 1,
+        "agentModelChanges": 0,
+        "availableChanges": 0,
         "presets": ["balanced", "economy", "max-quality"],
         "models": {
           "tierOverrides": { "developer": "deep" },
           "modelMappings": { "copilot": { "deep": "gpt-5-example" } },
+          "agentModels": {},
+          "available": {},
           "presets": {},
           "activePreset": null
         },
@@ -30,9 +34,13 @@
     "result": {
       "tierChanges": 1,
       "mappingChanges": 1,
+      "agentModelChanges": 0,
+      "availableChanges": 0,
       "models": {
         "tierOverrides": { "developer": "deep" },
         "modelMappings": { "copilot": { "deep": "gpt-5-example" } },
+        "agentModels": {},
+        "available": {},
         "presets": {},
         "activePreset": null
       },

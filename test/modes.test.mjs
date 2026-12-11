@@ -59,15 +59,14 @@ const GENERIC_LINES = [
   '- Destructive actions and external writes need explicit user authorization.',
 ];
 
-// The coordinator as each harness loads it: the Copilot agent file, the Kiro agent prompt and the Kiro steering file.
+// The coordinator as each harness loads it: the Copilot agent file and the Kiro agent prompt.
 async function coordinators(packs) {
   const selection = new Set(packs);
   const home = join(tmpdir(), 'cairn-modes-home', '.cairn');
   const copilot = (await copilotAdapter.render({ home, packs: selection })).find(({ path }) => path.endsWith('coordinator.agent.md')).content;
   const kiro = await kiroAdapter.render({ home, packs: selection });
   const prompt = JSON.parse(kiro.find(({ name }) => name === 'file:agents/cairn-coordinator.json').content).prompt;
-  const steering = kiro.find(({ name }) => name === 'file:steering/cairn-coordinator.md').content;
-  return { copilot, kiro: prompt, steering };
+  return { copilot, kiro: prompt };
 }
 const classified = (text) => /^1\. Classify the request as exactly one mode(.*)$/m.exec(text)?.[1];
 const routed = (text) => {

@@ -28,15 +28,14 @@ async function coordinators(packs) {
     .find(({ name }) => name === `file:${join('agents', 'coordinator.agent.md')}`).content;
   const kiro = await kiroAdapter.render({ home, packs: selection });
   const prompt = JSON.parse(kiro.find(({ name }) => name === 'file:agents/cairn-coordinator.json').content).prompt;
-  const steering = kiro.find(({ name }) => name === 'file:steering/cairn-coordinator.md').content;
-  return { copilot, kiro: prompt, steering };
+  return { copilot, kiro: prompt };
 }
 
 test('roster: core roles come from pack data, in definition order, under the one Team anchor', async () => {
-  const { copilot, kiro, steering } = await coordinators(['core', 'brain-skill']);
+  const { copilot, kiro } = await coordinators(['core', 'brain-skill']);
   const sectionOf = (text) => text.slice(text.indexOf('## Team'), text.indexOf('## Workflow'));
   const listedIn = (section) => [...section.matchAll(/^- ([a-z-]+): /gm)].map(([, name]) => name);
-  for (const text of [copilot, kiro, steering]) {
+  for (const text of [copilot, kiro]) {
     const section = sectionOf(text);
     assert.match(section, /^Dispatch only the roles listed here or one the user names explicitly\. Use a harness agent only if it is listed for this tool and no role fits, and name it in the report\.$/m);
     assert.deepEqual(listedIn(section), ['brain-keeper', 'researcher', 'coach']);
@@ -49,7 +48,7 @@ test('roster: core roles come from pack data, in definition order, under the one
   }
   // The former team pack, now three packs: the same nine roles plus the designer, the base pack first, then one group per pack.
   const whole = await coordinators(['core', 'dev', 'creative', 'brain-skill']);
-  for (const text of [whole.copilot, whole.kiro, whole.steering]) {
+  for (const text of [whole.copilot, whole.kiro]) {
     const section = sectionOf(text);
     assert.deepEqual(listedIn(section), ['brain-keeper', 'researcher', 'coach', 'presenter', 'designer', 'planner', 'developer', 'qa', 'committer', 'docs-keeper']);
     assert.deepEqual([...section.matchAll(/^### (.+)$/gm)].map(([, heading]) => heading), ['creative', 'dev']);
@@ -62,7 +61,7 @@ test('roster: core roles come from pack data, in definition order, under the one
 test('roster: an enabled pack adds its group on both harnesses; hidden agents and duplicates never appear', async () => {
   const without = await coordinators(['core', 'dev', 'brain-skill']);
   const withOrg = await coordinators(['core', 'dev', 'brain-skill', 'example-org']);
-  for (const harness of ['copilot', 'kiro', 'steering']) {
+  for (const harness of ['copilot', 'kiro']) {
     assert.doesNotMatch(without[harness], /jira-expert/, `${harness}: no example-org agent without the pack`);
     const text = withOrg[harness];
     assert.match(text, /^### example-org\n\n- azure-ops: /m);

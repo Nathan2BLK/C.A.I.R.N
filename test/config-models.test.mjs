@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   BUILTIN_PRESETS, MODEL_TOOLS, TIERS, allPresets, defaultModelsConfig, effectiveModel, effectiveTier,
-  mergeModelsPatch, readModelsConfig, validateModelsConfig, writeModelsConfig,
+  agentModel, availableModels, mergeModelsPatch, modelCandidates, readModelsConfig, resolveModel, validateModelsConfig, writeModelsConfig,
 } from '../core/config/models.mjs';
 
 function tmpHome() {
@@ -14,7 +14,7 @@ function tmpHome() {
 }
 
 test('models: defaults are empty (no override unless the user set one)', () => {
-  assert.deepEqual(defaultModelsConfig(), { tierOverrides: {}, modelMappings: {}, presets: {}, activePreset: null });
+  assert.deepEqual(defaultModelsConfig(), { tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null });
   assert.deepEqual(validateModelsConfig(undefined), defaultModelsConfig());
   assert.deepEqual(validateModelsConfig(null), defaultModelsConfig());
 });
@@ -166,5 +166,63 @@ test('models: a corrupt models key falls back to defaults instead of throwing (m
     assert.deepEqual(readModelsConfig({ home }), defaultModelsConfig());
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('models: a tier takes an ordered list (first choice then fallbacks); one model stays a plain string', () => {
+  const v = validateModelsConfig({ modelMappings: { kiro: { deep: ['a', ' b ', 'a'], light: ['c'], standard: [] } } });
+  assert.deepEqual(v.modelMappings.kiro, { deep: ['a', 'b'], light: 'c' }, 'trimmed, repeats dropped, one-element list collapses, empty list unsets');
+  assert.throws(() => validateModelsConfig({ modelMappings: { kiro: { deep: ['a', 'b', 'c', 'd', 'e', 'f'] } } }), /at most 5/);
+  assert.throws(() => validateModelsConfig({ modelMappings: { kiro: { deep: ['a', ''] } } }), /deep\[1\] must be a non-empty string/);
+  assert.deepEqual(modelCandidates('x'), ['x']);
+  assert.deepEqual(modelCandidates(undefined), []);
+});
+
+test('models: available lists ids or { id, cost }, refuses unknown keys and long notes; agentModels hold one id per tool', () => {
+  const v = validateModelsConfig({
+    available: { kiro: ['a', { id: 'b', cost: '1.3x' }, { id: 'a', cost: '9x' }, { id: 'c', cost: '' }] },
+    agentModels: { qa: { kiro: ' own ', copilot: null }, coach: {} },
+  });
+  assert.deepEqual(v.available.kiro, ['a', { id: 'b', cost: '1.3x' }, 'c']);
+  assert.deepEqual(availableModels('kiro', v), [{ id: 'a', cost: null }, { id: 'b', cost: '1.3x' }, { id: 'c', cost: null }]);
+  assert.equal(availableModels('copilot', v), null, 'nothing declared: no filtering');
+  assert.deepEqual(v.agentModels, { qa: { kiro: 'own' } });
+  assert.throws(() => validateModelsConfig({ available: { kiro: [{ id: 'a', price: 1 }] } }), /unknown key "price"/);
+  assert.throws(() => validateModelsConfig({ available: { kiro: [{ id: 'a', cost: 'x'.repeat(25) }] } }), /at most 24/);
+  assert.throws(() => validateModelsConfig({ available: { kiro: 'a' } }), /must be a list/);
+  assert.throws(() => validateModelsConfig({ agentModels: { qa: { kiro: ['a'] } } }), /agentModels\.qa\.kiro must be a non-empty string/);
+});
+
+test('models: resolveModel walks agent model, then the tier list against the offered models, then the tool default', () => {
+  const models = validateModelsConfig({
+    modelMappings: { kiro: { deep: ['a', 'b'] } },
+    available: { kiro: ['b'] },
+    agentModels: { qa: { kiro: 'own' } },
+  });
+  assert.deepEqual(resolveModel('kiro', 'planner', 'deep', models), { model: 'b', source: 'tier', tier: 'deep', candidates: ['a', 'b'], skipped: ['a'] });
+  assert.equal(resolveModel('kiro', 'qa', 'deep', models).source, 'agent');
+  assert.deepEqual(resolveModel('kiro', 'planner', 'light', models), { model: null, source: null, tier: 'light', candidates: [], skipped: [] });
+  assert.equal(resolveModel('kiro', 'planner', 'deep', { ...models, available: { kiro: ['z'] } }).model, null, 'none offered: tool default');
+  assert.equal(agentModel('kiro', 'planner', 'deep', models), 'b');
+  assert.equal(effectiveModel('kiro', 'deep', models), 'b');
+});
+
+test('models: mergeModelsPatch sets and clears agent models and offered lists', () => {
+  let cfg = mergeModelsPatch(defaultModelsConfig(), { agentModels: { qa: { kiro: 'x', copilot: 'y' } }, available: { kiro: ['x'] } });
+  assert.deepEqual(cfg.agentModels, { qa: { kiro: 'x', copilot: 'y' } });
+  cfg = mergeModelsPatch(cfg, { agentModels: { qa: { kiro: null } } });
+  assert.deepEqual(cfg.agentModels, { qa: { copilot: 'y' } });
+  cfg = mergeModelsPatch(cfg, { agentModels: { qa: null }, available: { kiro: null } });
+  assert.deepEqual([cfg.agentModels, cfg.available], [{}, {}]);
+  cfg = mergeModelsPatch(cfg, { modelMappings: { kiro: { deep: ['a', 'b'] } } });
+  cfg = mergeModelsPatch(cfg, { modelMappings: { kiro: { deep: [] } } });
+  assert.deepEqual(cfg.modelMappings, {}, 'an empty list clears the tier');
+});
+
+test('models: built-in presets cover every shipped role', () => {
+  for (const name of ['economy', 'max-quality']) {
+    for (const role of ['coordinator', 'planner', 'developer', 'qa', 'committer', 'docs-keeper', 'brain-keeper', 'coach', 'researcher', 'presenter', 'designer']) {
+      assert.ok(TIERS.includes(BUILTIN_PRESETS[name][role]), `${name}.${role}`);
+    }
   }
 });

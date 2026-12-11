@@ -39,24 +39,68 @@ const TEAM_PACKS = ['core', 'dev', 'creative'];
 const isTeamPack = (pack) => TEAM_PACKS.includes(pack);
 
 /** Economic presets and tier/model defaults when the API has not sent a `models` block yet (never thrown). */
-export const DEFAULT_MODELS = Object.freeze({ tierOverrides: {}, modelMappings: {}, presets: {}, activePreset: null, tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null });
+export const DEFAULT_MODELS = Object.freeze({ tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null, tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null });
 
-// Which agents a tool's rendered `model` key actually reaches (adapters/copilot, adapters/kiro):
-// Copilot writes one .agent.md per agent, so every role has a model slot; Kiro writes a separate
-// chat agent only for the coordinator (specialists are steering files the coordinator applies, with
-// no model field of their own), so a Kiro model mapping only ever affects the coordinator's file.
-export const TOOL_SCOPE = { copilot: 'all', kiro: 'coordinator' };
+// Copilot writes one .agent.md per agent and Kiro one agent JSON per role (adapters/copilot,
+// adapters/kiro), so every role has a model slot in every tool. Kept as a helper so a future tool
+// with a narrower scope only changes this table.
+export const TOOL_SCOPE = { copilot: 'all', kiro: 'all' };
 export const toolAppliesTo = (tool, agentName) => (TOOL_SCOPE[tool] ?? 'all') === 'all' || agentName === 'coordinator';
+
+/** The ordered model list of a mapping value (a string is one model). Mirrors core/config/models.mjs modelCandidates. */
+export const modelCandidates = (value) => (value === undefined || value === null ? [] : Array.isArray(value) ? [...value] : [value]);
+
+/** "a, b" or "a > b" -> ['a', 'b'] (order kept, blanks and repeats dropped); the first is the choice, the rest fallbacks. */
+export function parseModelList(text) {
+  const out = [];
+  for (const part of String(text || '').split(/[,>\n]/)) {
+    const id = part.trim();
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+export const formatModelList = (value) => modelCandidates(value).join(', ');
+
+/** One model per line, an optional short cost note after the first space: "claude-sonnet-5.5 1.3x". */
+export function parseAvailable(text) {
+  const out = [];
+  for (const line of String(text || '').split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const [id, ...rest] = trimmed.split(/\s+/);
+    if (out.some((item) => item.id === id)) continue;
+    const cost = rest.join(' ');
+    out.push(cost ? { id, cost } : { id });
+  }
+  return out;
+}
+export const availableList = (tool, models) => {
+  const list = models && models.available && models.available[tool];
+  return Array.isArray(list) ? list.map((item) => (typeof item === 'string' ? { id: item, cost: null } : { id: item.id, cost: item.cost ?? null })) : null;
+};
+export const formatAvailable = (list) => (list || []).map(({ id, cost }) => (cost ? `${id} ${cost}` : id)).join('\n');
 
 /** The tier an agent effectively uses: the user's override (/api/agents `models.tierOverrides`), else the pack default. Mirrors core/config/models.mjs effectiveTier. */
 export function effectiveTier(agentName, defaultTier, models) {
   return (models && models.tierOverrides && models.tierOverrides[agentName]) ?? defaultTier ?? null;
 }
 
+/** { model, source: 'agent' | 'tier' | null, candidates, skipped }. Mirrors core/config/models.mjs resolveModel. */
+export function resolveModel(tool, agentName, tier, models) {
+  const own = (agentName && models && models.agentModels && models.agentModels[agentName] && models.agentModels[agentName][tool]) || null;
+  if (own) return { model: own, source: 'agent', candidates: [own], skipped: [] };
+  const candidates = tier ? modelCandidates(models && models.modelMappings && models.modelMappings[tool] && models.modelMappings[tool][tier]) : [];
+  const offered = availableList(tool, models);
+  if (!offered) return { model: candidates[0] ?? null, source: candidates.length ? 'tier' : null, candidates, skipped: [] };
+  const ids = new Set(offered.map(({ id }) => id));
+  const index = candidates.findIndex((c) => ids.has(c));
+  return { model: index === -1 ? null : candidates[index], source: index === -1 ? null : 'tier', candidates, skipped: index === -1 ? candidates : candidates.slice(0, index) };
+}
+
 /** The model id a tool would use for a tier, or null (inherit that tool's own default). Mirrors core/config/models.mjs effectiveModel. */
 export function effectiveModel(tool, tier, models) {
   if (!tier) return null;
-  return (models && models.modelMappings && models.modelMappings[tool] && models.modelMappings[tool][tier]) ?? null;
+  return resolveModel(tool, null, tier, models).model;
 }
 
 export const roleLabel = (name) => (ROLE_INFO[name] ? ROLE_INFO[name].label : String(name || '').split('-').map((w, i) => (i === 0 ? w.replace(/^./, (c) => c.toUpperCase()) : w)).join(' '));
@@ -113,7 +157,10 @@ export function teamModel(env, { harness = 'all' } = {}) {
       effectiveTier: TIER_INFO[agentTier] ? agentTier : null,
       effectiveTierInfo: TIER_INFO[agentTier] || null,
       overridden: !!(models.tierOverrides && models.tierOverrides[a.name]),
-      toolModels: models.tools.map((tool) => ({ tool, label: harnessLabel(tool), model: effectiveModel(tool, agentTier, models), applies: toolAppliesTo(tool, a.name) })),
+      toolModels: models.tools.map((tool) => {
+        const resolved = resolveModel(tool, a.name, agentTier, models);
+        return { tool, label: harnessLabel(tool), model: resolved.model, source: resolved.source, skipped: resolved.skipped, own: (models.agentModels && models.agentModels[a.name] && models.agentModels[a.name][tool]) || null, applies: toolAppliesTo(tool, a.name) };
+      }),
       tools: (a.tools || []).map((t) => ({ id: t, label: TOOL_INFO[t] || t })),
       userInvocable: !!a.userInvocable,
       contract: a.contract || '',

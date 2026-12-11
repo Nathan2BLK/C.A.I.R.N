@@ -110,7 +110,17 @@
 .tm-models-save-field { min-width: 220px; }
 .tm-models-table select.input, .tm-models-table input.input { width: 100%; min-width: 9ch; }
 .tm-models-table input.input:disabled { background: var(--surface-2); color: var(--text-3); cursor: not-allowed; }
-.tm-models-foot { display: flex; justify-content: flex-end; }
+.tm-models-foot { display: flex; justify-content: flex-end; gap: var(--p-space-2); }
+.tm-models-section { display: flex; flex-direction: column; gap: var(--p-space-2); }
+.tm-models-section > p { margin: 0; }
+.tm-models-h { margin: 0; font-size: var(--p-text-sm); font-weight: 600; color: var(--text); }
+details.tm-models-section > summary { cursor: pointer; }
+.tm-models-outcome { margin-top: 4px; min-height: 1.2em; }
+.tm-models-outcome code { font-family: var(--font-data); }
+.tm-warn { display: inline-flex; align-items: center; gap: 4px; color: var(--warn); }
+.tm-models-table input.tm-own-model { border-color: var(--warn); }
+.tm-models-available-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--p-space-3); }
+.tm-models-available-grid textarea.input { width: 100%; font-family: var(--font-data); resize: vertical; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1279px) {

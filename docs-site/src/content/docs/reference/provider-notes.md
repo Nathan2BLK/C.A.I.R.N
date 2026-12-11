@@ -64,8 +64,13 @@ Live chat result: with `coordinator` selected, the skill `cairn` was read, but t
 
 Checked in a live session (2026-12-04).
 
-- `steering/cairn.md` and the skill `cairn` load automatically. Role contracts (`steering/cairn-<role>.md`) use `inclusion: manual`: the `cairn-coordinator` agent reads them when it dispatches, and you can attach one in chat with `#cairn-<role>`.
-- The agent selector lists only built-in agents plus custom agents from `~/.kiro/agents`. Steering files alone give no selectable agent, so Cairn installs `cairn-coordinator.json` (shown under GLOBAL).
+- `steering/cairn.md` and the skill `cairn` load automatically.
+- The agent selector lists only built-in agents plus custom agents from `~/.kiro/agents`, so Cairn installs `cairn-coordinator.json` (shown under GLOBAL).
+- Every role is its own Kiro custom agent, `~/.kiro/agents/cairn-<role>.json`, with its own prompt, `tools` and `model` (Kiro IDE 0.9+ and the CLI run custom agents as sub-agents; [custom agents](https://kiro.dev/docs/custom-agents/configuration-reference/), [sub-agents](https://kiro.dev/docs/custom-agents/subagents/), checked 2026-12-11). Before, the specialists were manual steering files the coordinator applied itself, so they had no model of their own and the Setup screen counted one agent.
+  - Only the coordinator may start sub-agents: its `tools` list one `subagent/cairn-<role>` entry per role of its roster (no `*` or `@builtin`, which would let it start any agent), with a `subagent` allow rule so a dispatch does not prompt. Every other agent has a `subagent` deny rule; in Kiro a deny wins over any other scope.
+  - Capabilities map to Kiro selectors: `read` and `search` → `read`, `edit`, `edit-docs` and `edit-brain` → `write`, `run` and `cairn` → `shell`, `web` → `web`, `mcp:<server>` → `@<server>` (with `includeMcpJson: true`), `all` → `*`.
+  - `model` must be one of the ids Kiro's model service returns (`/model` in a chat). Kiro does not fall back when the model is unavailable: the first prompt fails. Declare the models Kiro offers (`cairn team model set-available kiro ...` or the Team screen) so Cairn renders the first model of the tier that is offered.
+  - The role steering files `steering/cairn-<role>.md` of earlier versions are removed by the next `cairn install --apply`.
 - Kiro validates MCP results strictly: `structuredContent` must be an object. A bare array was rejected ("expected record, received array"); lists are now sent as `{ results: [...] }`. After this fix `brain_search` works in Kiro.
 - Usage tokens are not reported by Kiro (the usage ledger shows zero).
 

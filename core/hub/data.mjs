@@ -11,7 +11,7 @@ import { blocking, runChecks } from '../check/check.mjs';
 import { doctorReport } from '../doctor.mjs';
 import { checkDrift } from '../install/drift.mjs';
 import { runInstall } from '../install/install.mjs';
-import { MODEL_TOOLS, TIERS, allPresets, effectiveModel, effectiveTier, readModelsConfig } from '../config/models.mjs';
+import { MODEL_TOOLS, TIERS, allPresets, effectiveTier, readModelsConfig, resolveModel } from '../config/models.mjs';
 import { installPackNames, packAgents, packContents, packFindings, packStatus, readPackRecords, withPacksHome } from '../packs.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from '../personal/pack.mjs';
 import { listProposals, readProposal } from '../proposals/store.mjs';
@@ -712,7 +712,9 @@ export class HubData {
     const models = readModelsConfig({ home: this.home });
     for (const agent of agents) {
       agent.effectiveTier = effectiveTier(agent.name, agent.tier, models);
-      agent.models = Object.fromEntries(MODEL_TOOLS.map((tool) => [tool, effectiveModel(tool, agent.effectiveTier, models)]));
+      const resolved = MODEL_TOOLS.map((tool) => [tool, resolveModel(tool, agent.name, agent.effectiveTier, models)]);
+      agent.models = Object.fromEntries(resolved.map(([tool, { model }]) => [tool, model]));
+      agent.modelSources = Object.fromEntries(resolved.map(([tool, { source, skipped }]) => [tool, { source, skipped }]));
     }
     // Never auto-switches a preset: only a plain, honest note when a tool's quota is already running hot.
     let quotaSuggestion = null;
