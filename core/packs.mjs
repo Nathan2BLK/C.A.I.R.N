@@ -46,6 +46,14 @@ export function withPacksHome(home, action) {
   return homeContext.run({ home: cairnHome(home) }, action);
 }
 
+/**
+ * Runs `action` with `home` as the Cairn home external packs are read from, unless a command or test
+ * already chose one (an adapter's render then follows its caller, e.g. a check rendering into a scratch home).
+ */
+export function withDefaultPacksHome(home, action) {
+  return homeContext.getStore() || homeOverride !== null ? action() : withPacksHome(home, action);
+}
+
 /** Test seam: reads external packs from another Cairn home. Returns a function that restores the previous one. */
 export function usePacksHome(home) {
   const previous = homeOverride;

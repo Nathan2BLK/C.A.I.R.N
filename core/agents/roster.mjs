@@ -57,6 +57,19 @@ export function rosterNames(options) {
   };
 }
 
+/**
+ * Every role the coordinator may start on a harness that enforces an allowlist (Kiro `subagent/<name>`,
+ * Claude Code `Agent(...)`): the roster roles first, then the roles hidden with `roster: false`. A hidden
+ * role is left out of the team list, never out of reach: it stays dispatchable by name (docs/DEFINITION-LINT.md).
+ */
+export function dispatchableRoles({ packs, harness, agents: definitions = selectedPackAgents(packs), ...rest }) {
+  const listed = rosterNames({ packs, harness, agents: definitions, ...rest }).roles;
+  const hidden = definitions
+    .filter(({ name, roster }) => name !== COORDINATOR && roster === false && !listed.includes(name))
+    .map(({ name }) => name);
+  return [...listed, ...hidden];
+}
+
 export function rosterSection(options) {
   return rosterEntries(options)
     .map(({ heading, members }) => [heading, members.map(({ line }) => line).join('\n')].filter(Boolean).join('\n\n'))

@@ -5,7 +5,7 @@ import { renderableAgent } from '../../core/agents/roster.mjs';
 import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { withPackModels } from '../../core/config/pack-models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
-import { selectedPackAgents, selectedPackModels } from '../../core/packs.mjs';
+import { selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '../../core/packs.mjs';
 import { copilotTools } from '../capabilities.mjs';
 import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
@@ -41,7 +41,11 @@ ${agent.contract}
 
 export const copilotAdapter = Object.freeze({
   id: 'copilot',
-  async render({ home, packs = new Set(DEFAULT_PACKS), models }) {
+  // External packs are read from this home unless the caller already chose one (see the Kiro adapter).
+  render(options) {
+    return withDefaultPacksHome(resolve(options.home), () => this.renderIn(options));
+  },
+  async renderIn({ home, packs = new Set(DEFAULT_PACKS), models }) {
     const root = resolve(home);
     const user = userHome(root);
     const rendered = join(root, 'rendered', 'copilot');
