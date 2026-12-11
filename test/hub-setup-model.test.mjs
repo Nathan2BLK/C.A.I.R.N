@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   setupModel, previewSetup, resultSetup, doctorSummary, updateModel, groupChanges, toolOfPath,
-  mockAfterInstall, mockAfterPack, healthChecks,
+  mockAfterInstall, mockAfterPack, healthChecks, packSourcePreview, packSourceResult,
 } from '../hub/ui/lib/model-setup.mjs';
 import { ONBOARDING_STEPS, onboarding, onboardingFacts, overviewModel } from '../hub/ui/lib/model.mjs';
 
@@ -36,7 +36,7 @@ test('setup model: sample data reads as installed, Kiro waiting, nothing dropped
   assert.equal(m.installed, true);
   assert.equal(m.firstRun, false);
   assert.equal(m.headline.tone, 'warn');
-  assert.deepEqual(m.packs.map((p) => p.name), ['core', 'dev', 'creative', 'brain-skill', 'example-org', 'personal']);
+  assert.deepEqual(m.packs.map((p) => p.name), ['core', 'dev', 'creative', 'brain-skill', 'example-org', 'river-tools', 'personal']);
   assert.equal(m.packs.find((p) => p.name === 'example-org').title, 'Example org team', 'a pack the hub does not know shows its pack.json title');
   assert.equal(m.packs.find((p) => p.name === 'personal').toggleable, false, 'the personal pack has no switch');
   assert.equal(m.packs.find((p) => p.name === 'personal').words, 48);
@@ -158,4 +158,34 @@ test('setup sample mode: pack toggles update the mock install', () => {
   const env = mockAfterPack(mock('install.json'), 'example-org', true);
   assert.deepEqual(env.data.packs.enabled.sort(), ['brain-skill', 'core', 'dev', 'example-org']);
   assert.equal(setupModel(env.data).packs.find((p) => p.name === 'example-org').enabled, true);
+});
+
+test('setup model: a pack added from a repository shows its source, pin and the add, update and remove previews', () => {
+  const packs = setupModel(mock('install.json').data).packs;
+  const river = packs.find((p) => p.name === 'river-tools');
+  assert.equal(river.kind, 'external');
+  assert.equal(river.source, 'https://github.com/example/river-tools.git', 'shown without git+');
+  assert.deepEqual([river.ref, river.commit, river.fromGit, river.toggleable], ['v0.1.0', '3f5c2a9e8b7d', true, true]);
+  assert.deepEqual(packs.slice(-2).map((p) => p.name), ['river-tools', 'personal'], 'added packs come after Cairn’s own, before yours');
+  const broken = setupModel({ ...mock('install.json').data, packs: { ...mock('install.json').data.packs, available: [{ name: 'old-pack', origin: 'external', source: 'home:packs/old-pack', skipped: true, problems: ['pack-pin-mismatch'], enabled: false }] } }).packs[0];
+  assert.deepEqual([broken.source, broken.fromGit, broken.toggleable, broken.problems], ['a local folder', false, false, ['pack-pin-mismatch']], 'a pack Cairn cannot load has no switch');
+
+  const add = packSourcePreview('pack-add', mock('actions/pack-add.json').data.preview);
+  assert.match(add.summary, /River tools 0\.1\.0 meets the pack contract: 1 agent, 1 skill\./);
+  assert.equal(add.pin.sha256.length, 64);
+  assert.equal(add.pin.ref, 'v0.1.0');
+  assert.match(add.command, /--ref v0\.1\.0$/);
+  assert.ok(add.facts.some((f) => /added turned off/.test(f.text)));
+  const org = packSourcePreview('pack-add', { plan: { ...mock('actions/pack-add.json').data.preview.plan, layer: 'org', findings: [{ severity: 'warn', message: 'no changelog' }] } });
+  assert.ok(org.facts.some((f) => /organization pack/.test(f.text)));
+  assert.deepEqual(org.warnings, ['no changelog']);
+  const update = packSourcePreview('pack-update', mock('actions/pack-update.json').data.preview);
+  assert.match(update.summary, /from 0\.1\.0 \(v0\.1\.0\) to 0\.2\.0 \(v0\.2\.0\)/);
+  const remove = packSourcePreview('pack-remove', mock('actions/pack-remove.json').data.preview);
+  assert.match(remove.summary, /^Removes river-tools 0\.1\.0/);
+  assert.equal(remove.pin, null);
+
+  assert.match(packSourceResult('pack-add', mock('actions/pack-add.json').data).body, /It is off: turn it on/);
+  assert.match(packSourceResult('pack-update', mock('actions/pack-update.json').data).title, /river-tools updated to 0\.2\.0/);
+  assert.equal(packSourceResult('pack-remove', mock('actions/pack-remove.json').data).title, 'river-tools removed');
 });

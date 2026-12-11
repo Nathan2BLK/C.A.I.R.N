@@ -4,13 +4,14 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useStore, createStore, invalidate } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
-import { setupModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack } from '../lib/model-setup.mjs';
+import { setupModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack, packSourceResult } from '../lib/model-setup.mjs';
 import { freshness } from '../lib/format.mjs';
 import { toast } from '../components/toast.mjs';
 import { Button, CommandHint } from '../components/controls.mjs';
 import { ErrorState, Skeleton, StaleNotice } from '../components/states.mjs';
 import { Icon } from '../components/icons.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
+import { PackSourceDialog } from '../components/pack-source-dialog.mjs';
 import { ToolsCard, PacksCard, HealthCard, BudgetCard, UpdatesCard } from '../components/setup-sections.mjs';
 import { Journey, useJourney } from '../components/setup-journey.mjs';
 import { VaultConnect } from '../components/vault-connect.mjs';
@@ -44,6 +45,7 @@ export function SetupScreen({ route }) {
   const overview = useResource('/api/overview');
   const u = useStore(updates);
   const [request, setRequest] = useState(null);
+  const [sourceRequest, setSourceRequest] = useState(null);
   const [doctorBusy, setDoctorBusy] = useState(false);
   const mock = apiMode().mode === 'mock';
 
@@ -98,6 +100,13 @@ export function SetupScreen({ route }) {
     setRequest({ key: Date.now(), action: on ? 'pack-enable' : 'pack-disable', params: { name: p.name }, pack: p, packsAfter,
       title: `${on ? 'Turn on' : 'Turn off'} ${p.title}`, verb: on ? 'Turn on and install' : 'Turn off and install', tone: on ? 'primary' : 'danger' });
   };
+  const openSource = (kind, p) => setSourceRequest({ key: Date.now(), action: kind, pack: p });
+  const onSourceApplied = (req, data) => {
+    setSourceRequest(null);
+    invalidate('/api/');
+    const t = packSourceResult(req.action, data);
+    toast({ tone: mock ? 'info' : t.tone, title: t.title, body: mock ? 'Sample data: nothing was fetched or written.' : t.body, timeout: 9000 });
+  };
   const onCheckAction = (c) => (c.actionLabel === 'Repair…' ? openInstall('Repair the installed files', 'Repair') : openInstall());
 
   const onApplied = (req, data) => {
@@ -137,7 +146,7 @@ export function SetupScreen({ route }) {
       <div class="span-main setup-col">
         <${HealthCard} m=${m} env=${env} onAction=${onCheckAction} onDoctor=${doctorClick} doctorBusy=${doctorBusy} installButtons=${!showJourney}
           vaultSlot=${showJourney ? null : html`<${VaultConnect} id="health-vault" compact />`} />
-        <${PacksCard} m=${m} env=${env} onToggle=${openPack} />
+        <${PacksCard} m=${m} env=${env} onToggle=${openPack} onSource=${openSource} />
       </div>
       <div class="span-side setup-col">
         <${BudgetCard} m=${m} env=${env} />
@@ -145,5 +154,6 @@ export function SetupScreen({ route }) {
       </div>
     </div>
     <${SetupPreviewDialog} request=${request} onClose=${() => setRequest(null)} onApplied=${onApplied} />
+    <${PackSourceDialog} request=${sourceRequest} onClose=${() => setSourceRequest(null)} onApplied=${onSourceApplied} />
   </div>`;
 }

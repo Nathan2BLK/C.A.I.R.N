@@ -1,0 +1,75 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/pack-add",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn pack add https://github.com/example/river-tools.git --ref v0.1.0",
+      "plan": {
+        "added": {
+          "id": "river-tools",
+          "version": "0.1.0",
+          "sha256": "4d6125d5c5aa5ac1d209d838269d0cf67d69db73abbe8d761a15958289a8abc2",
+          "title": "River tools",
+          "contributes": {
+            "agents": "agents.json",
+            "skills": "skills/"
+          },
+          "agents": [
+            "river-tools-specialist"
+          ],
+          "skills": [
+            "river-tools-example"
+          ],
+          "mcp": []
+        },
+        "source": "git+https://github.com/example/river-tools.git",
+        "ref": "v0.1.0",
+        "commit": "3f5c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
+        "path": "~/.cairn/packs/river-tools",
+        "layer": "contribution",
+        "dryRun": true,
+        "enabled": false,
+        "findings": [],
+        "next": [
+          "cairn pack enable river-tools",
+          "cairn install --apply"
+        ]
+      }
+    },
+    "result": {
+      "added": {
+        "id": "river-tools",
+        "version": "0.1.0",
+        "sha256": "4d6125d5c5aa5ac1d209d838269d0cf67d69db73abbe8d761a15958289a8abc2",
+        "title": "River tools",
+        "contributes": {
+          "agents": "agents.json",
+          "skills": "skills/"
+        },
+        "agents": [
+          "river-tools-specialist"
+        ],
+        "skills": [
+          "river-tools-example"
+        ],
+        "mcp": []
+      },
+      "source": "git+https://github.com/example/river-tools.git",
+      "ref": "v0.1.0",
+      "commit": "3f5c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
+      "path": "~/.cairn/packs/river-tools",
+      "layer": "contribution",
+      "dryRun": false,
+      "enabled": false,
+      "findings": [],
+      "next": [
+        "cairn pack enable river-tools",
+        "cairn install --apply"
+      ]
+    }
+  }
+}

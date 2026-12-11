@@ -32,6 +32,7 @@ import { readSettings, writeSettings } from './settings.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { HubError, Snapshot, ageMs, ageText, fileCache } from './util.mjs';
 import { workerRunner } from './jobs.mjs';
+import { packPins, packSourceOperation } from './packs-source.mjs';
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 
 const DAY = 86400000;
@@ -173,6 +174,13 @@ export class HubData {
       return { warnings: blocking(result.findings).length, findings: result.findings.length };
     }), { ttl: 10 * 60000, background: true });
     this.installSnapshot = new Snapshot(() => this.computeInstall(), { ttl: 30000 });
+  }
+
+  // Pack add, update and remove (preview or apply). A git fetch can take a while, so it runs in a
+  // worker when workers are on; a refusal keeps its code (see core/hub/packs-source.mjs).
+  async packSource(args) {
+    if (!this.workers) return packSourceOperation({ home: this.home, ...args });
+    return workerRunner({ kind: 'pack-source', args, context: { home: this.home }, log: () => {} });
   }
 
   async offThread(kind, args, inline) {
@@ -631,6 +639,7 @@ export class HubData {
     } catch (error) {
       notes.push(`install preview failed: ${error.message}`);
     }
+    const pins = packPins(this.home);
     return {
       notes,
       data: {
@@ -639,7 +648,9 @@ export class HubData {
           personal: hasPersonalPack(this.home),
           available: status.map((pack) => {
             const agents = packAgents(pack.name).length;
+            const pin = pack.origin === 'external' ? pins.get(pack.name) : null;
             return {
+              ...(pack.origin === 'external' ? { origin: 'external', ...(pin ?? {}), ...(pack.skipped ? { skipped: true, problems: pack.problems ?? [] } : {}) } : {}),
               name: pack.name, ...(pack.title ? { title: pack.title } : {}), version: pack.version, layer: pack.layer, enabled: pack.enabled, defaultEnabled: pack.defaultEnabled !== false,
               contributes: Object.keys(pack.contributes ?? {}),
               description: pack.description ?? `${pack.layer} layer: ${[agents ? `${agents} agent(s)` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,

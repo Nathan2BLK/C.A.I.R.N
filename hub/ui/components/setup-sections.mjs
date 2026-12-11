@@ -80,7 +80,20 @@ export function ToolsCard({ m, env, onInstall }) {
 
 /* ---------- Packs ---------- */
 
-function PackRow({ p, onToggle }) {
+// Where a pack you added comes from, its pin, and what can be done with it.
+function PackSource({ p, onSource }) {
+  return html`<div class="pack-source small">
+    <p class="pack-origin"><${Icon} name="external" size=${12} /><span>From ${p.fromGit ? html`<code>${p.source}</code>` : (p.source || 'an unknown source')}${p.ref ? html` at <code>${p.ref}</code>` : null}${p.commit ? html` <span class="faint">(commit <code>${p.commit}</code>)</span>` : null}</span></p>
+    ${p.problems.length ? html`<p class="pack-problem"><${Badge} tone="warn">Not loaded</${Badge}><span>${p.problems.join(', ')}: update it to check and pin it again, or remove it.</span></p>` : null}
+    <p class="pack-source-actions">
+      ${p.fromGit ? html`<${Button} size="sm" variant="ghost" icon="refresh" onClick=${() => onSource('pack-update', p)}>Update…</${Button}>` : null}
+      ${p.enabled ? html`<span class="faint">Turn it off to remove it.</span>`
+        : html`<${Button} size="sm" variant="ghost" icon="minus" onClick=${() => onSource('pack-remove', p)}>Remove…</${Button}>`}
+    </p>
+  </div>`;
+}
+
+function PackRow({ p, onToggle, onSource }) {
   return html`<li class=${`pack-row ${p.enabled ? 'is-on' : ''}`}>
     <div class="pack-main">
       <h3 class="pack-title">${p.title} <code class="pack-code">${p.name}</code>${p.layer ? html`<${Badge} tone="neutral">${p.layer}</${Badge}>` : null}${p.version ? html`<span class="num faint small">v${p.version}</span>` : null}</h3>
@@ -90,6 +103,7 @@ function PackRow({ p, onToggle }) {
         ${p.base ? html`<span class="faint">Base pack: its words count in the instructions and coordinator</span>`
           : p.words !== null ? html`<span class="faint"><span class="num">+${fmtInt(p.words)}</span> always-loaded words</span>` : null}
       </p>
+      ${p.kind === 'external' && onSource ? html`<${PackSource} p=${p} onSource=${onSource} />` : null}
     </div>
     <div class="pack-control">
       ${p.toggleable
@@ -98,18 +112,19 @@ function PackRow({ p, onToggle }) {
             <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
             <span class="switch-word">${p.enabled ? 'On' : 'Off'}</span>
           </button>`
-        : html`<span class="pack-fixed small">${p.enabled ? html`<${Badge} tone="ok">On</${Badge}>` : html`<${Badge} tone="neutral">Empty</${Badge}>`}
-            ${p.kind === 'personal' ? html`<a class="card-link" href=${href('improvements')}>Improvements<${Icon} name="arrowRight" size=${14} /></a>` : html`<span class="faint">Always on</span>`}</span>`}
+        : html`<span class="pack-fixed small">${p.enabled ? html`<${Badge} tone="ok">On</${Badge}>` : html`<${Badge} tone="neutral">${p.kind === 'external' ? 'Off' : 'Empty'}</${Badge}>`}
+            ${p.kind === 'personal' ? html`<a class="card-link" href=${href('improvements')}>Improvements<${Icon} name="arrowRight" size=${14} /></a>` : p.kind === 'external' ? html`<span class="faint">Update or remove it</span>` : html`<span class="faint">Always on</span>`}</span>`}
     </div>
   </li>`;
 }
 
-export function PacksCard({ m, env, onToggle }) {
+export function PacksCard({ m, env, onToggle, onSource }) {
   const on = m.packs.filter((p) => p.enabled).length;
   return html`<${Card} id="setup-packs" title="Packs" count=${`${on} on`} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn pack list"
+    actions=${onSource ? html`<${Button} size="sm" variant="secondary" icon="plus" onClick=${() => onSource('pack-add', null)}>Add a pack…</${Button}>` : null}
     footer=${html`<span class="faint small">Each switch shows the files it changes first. A backup is kept.</span>`}>
-    <p class="card-lede muted">A pack is a set of agents, skills and rules. Turn on only what you use: every pack adds words your tools load.</p>
-    <ul class="pack-list">${m.packs.map((p) => html`<${PackRow} key=${p.name} p=${p} onToggle=${onToggle} />`)}</ul>
+    <p class="card-lede muted">A pack is a set of agents, skills and rules. Turn on only what you use: every pack adds words your tools load. A pack kept in its own repository (yours, your team’s) is added with <strong>Add a pack</strong>.</p>
+    <ul class="pack-list">${m.packs.map((p) => html`<${PackRow} key=${p.name} p=${p} onToggle=${onToggle} onSource=${onSource} />`)}</ul>
   </${Card}>`;
 }
 

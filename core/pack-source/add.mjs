@@ -49,6 +49,29 @@ const gitEnv = () => ({ ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOS
 const defaultGit = (args, options = {}) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv(), timeout: 120_000, ...options });
 
 /**
+ * What a failed fetch most likely means, from git's own words: `auth` (not signed in to the host, or
+ * no access to the repository), `ref` (the tag or commit does not exist) or `network`. Returns
+ * { kind, text } with what to do next, or null. Cairn never asks for or keeps a password: git and
+ * its credential helper sign in.
+ */
+export function fetchHint(stderr, { url, ref } = {}) {
+  const text = String(stderr ?? '');
+  let host = 'the host';
+  try { host = new URL(url).host; } catch { /* keep the generic name */ }
+  // Network first: a proxy that refuses the tunnel also answers 403.
+  if (/Could not resolve host|Failed to connect|Connection timed out|Operation timed out|Connection refused|CONNECT tunnel failed|Proxy CONNECT aborted|SSL certificate problem/i.test(text)) {
+    return { kind: 'network', text: `${host} could not be reached: check the network, VPN or proxy (HTTPS_PROXY), then try again.` };
+  }
+  if (/terminal prompts disabled|could not read (Username|Password)|Authentication failed|HTTP Basic: Access denied|\b(401|403)\b|Repository not found|not found or you do not have access|SAML|SSO/i.test(text)) {
+    return { kind: 'auth', text: `Git could not sign in to ${host}, or this account cannot read the repository. Sign in once with your git credential manager (for example run \`git ls-remote ${url}\` in a terminal and complete the sign-in), check that the account has access to the repository, then try again. Cairn never asks for or stores a password.` };
+  }
+  if (ref && /couldn't find remote ref|not our ref|unadvertised object|invalid refspec|no such ref/i.test(text)) {
+    return { kind: 'ref', text: `${host} has no tag, branch or commit named ${ref}: check the name (tags are case-sensitive).` };
+  }
+  return null;
+}
+
+/**
  * Fetches `url` at `ref` (a tag, a branch or a full commit id; the default branch when absent) into
  * the empty folder `target`, without hooks, submodules or links. Returns the commit that was read.
  * `git` is a seam for tests: (args, options) => stdout.
@@ -65,8 +88,10 @@ export function fetchGitPack({ url, ref, target, git = defaultGit }) {
     return { commit };
   } catch (error) {
     if (error instanceof PackSourceError) throw error;
-    const detail = String(error.stderr ?? error.message ?? '').trim().split('\n').at(-1)?.replace(/https:\/\/[^/@\s]+@/g, 'https://') ?? '';
-    return refuse('fetch-failed', `the pack could not be fetched from ${url}${ref ? ` at ${ref}` : ''}${detail ? ` (${detail})` : ''}.`);
+    const stderr = String(error.stderr ?? error.message ?? '').replace(/https:\/\/[^/@\s]+@/g, 'https://');
+    const detail = stderr.trim().split('\n').at(-1) ?? '';
+    const hint = fetchHint(stderr, { url, ref });
+    return refuse('fetch-failed', `the pack could not be fetched from ${url}${ref ? ` at ${ref}` : ''}${detail ? ` (${detail})` : ''}.${hint ? ` ${hint.text}` : ''}`, hint ? { hint: hint.kind } : {});
   }
 }
 

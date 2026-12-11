@@ -1,0 +1,25 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/pack-remove",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn pack remove river-tools",
+      "plan": {
+        "removed": "river-tools",
+        "dryRun": true,
+        "source": "git+https://github.com/example/river-tools.git",
+        "version": "0.1.0"
+      }
+    },
+    "result": {
+      "removed": "river-tools",
+      "dryRun": false,
+      "source": "git+https://github.com/example/river-tools.git",
+      "version": "0.1.0"
+    }
+  }
+}

@@ -6,7 +6,7 @@ import test from 'node:test';
 import { copilotAdapter } from '../adapters/copilot/index.mjs';
 import { main } from '../cli/bin/cairn.mjs';
 import { planInstall } from '../core/install/install.mjs';
-import { PackSourceError, addPack, fetchGitPack, parsePackSource, removePack, updatePack } from '../core/pack-source/add.mjs';
+import { PackSourceError, addPack, fetchGitPack, fetchHint, parsePackSource, removePack, updatePack } from '../core/pack-source/add.mjs';
 import { cairnRangeFor, scaffoldPack } from '../core/pack-source/scaffold.mjs';
 import { PACK_CONTRACT, validatePack } from '../core/pack-source/validate.mjs';
 import { listPackDefinitions, packFindings, packSelection, packStatus, resolvePackSet, setPackEnabled, withPacksHome } from '../core/packs.mjs';
@@ -371,4 +371,23 @@ test('org layer: only the user grants it, with --org at add time; the pin keeps 
   updatePack({ home, id: 'example-org', source: dir });
   assert.equal(lockOf(home)[0].layer, 'org');
   assert.throws(() => validatePack(dir, { layer: 'core' }), /contribution or an org pack/);
+});
+
+test('pack add: a failed fetch says why in plain words (sign-in, unknown tag, network) and keeps no credential', () => {
+  const url = 'https://git.example.com/team/pack.git';
+  assert.equal(fetchHint("fatal: could not read Username for 'https://git.example.com': terminal prompts disabled", { url }).kind, 'auth');
+  assert.equal(fetchHint("fatal: unable to access 'https://git.example.com/team/pack.git/': The requested URL returned error: 403", { url }).kind, 'auth');
+  assert.equal(fetchHint('remote: Repository not found.', { url }).kind, 'auth');
+  assert.equal(fetchHint("fatal: couldn't find remote ref v9.9.9", { url, ref: 'v9.9.9' }).kind, 'ref');
+  assert.equal(fetchHint("fatal: unable to access 'https://git.example.com/': Could not resolve host: git.example.com", { url }).kind, 'network');
+  assert.equal(fetchHint("fatal: unable to access 'https://git.example.com/': CONNECT tunnel failed, response 403", { url }).kind, 'network', 'a proxy refusal is not a sign-in problem');
+  assert.equal(fetchHint('something else', { url }), null);
+  assert.match(fetchHint('Authentication failed', { url }).text, /git\.example\.com.*never asks for or stores a password/s);
+
+  const failing = (stderr) => (args) => {
+    if (args.includes('fetch')) throw Object.assign(new Error('git failed'), { stderr });
+    return '';
+  };
+  assert.throws(() => fetchGitPack({ url, ref: 'v0.1.0', target: '/nowhere', git: failing(`fatal: Authentication failed for '${['https://user', 'token@git.example.com/team/pack.git/'].join(':')}'`) }),
+    (error) => error instanceof PackSourceError && error.code === 'fetch-failed' && error.hint === 'auth' && !/token/.test(error.message));
 });

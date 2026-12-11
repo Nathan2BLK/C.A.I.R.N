@@ -30,6 +30,24 @@
           "descriptionSource": "pack.json"
         },
         {
+          "origin": "external",
+          "source": "git+https://github.com/example/river-tools.git",
+          "ref": "v0.1.0",
+          "commit": "3f5c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
+          "name": "river-tools",
+          "title": "River tools",
+          "version": "0.1.0",
+          "layer": "contribution",
+          "enabled": false,
+          "defaultEnabled": false,
+          "contributes": [
+            "agents",
+            "skills"
+          ],
+          "description": "An example pack kept in its own repository: one agent and one skill.",
+          "descriptionSource": "pack.json"
+        },
+        {
           "name": "brain-skill",
           "version": "0.1.0",
           "layer": "skill",

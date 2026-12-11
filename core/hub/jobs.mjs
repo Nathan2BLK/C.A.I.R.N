@@ -24,7 +24,7 @@ export function workerRunner({ kind, args, context, log, signal }) {
     worker.on('message', (message) => {
       if (message?.type === 'log') log(message.line);
       else if (message?.type === 'result') finish(resolvePromise, message.result);
-      else if (message?.type === 'error') finish(reject, new Error(message.message));
+      else if (message?.type === 'error') finish(reject, Object.assign(new Error(message.message), message.details ?? {}));
     });
     worker.on('error', (error) => finish(reject, error));
     worker.on('exit', (code) => finish(reject, new Error(`job worker exited with code ${code} before reporting a result`)));
