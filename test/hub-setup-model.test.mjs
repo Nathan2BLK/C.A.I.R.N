@@ -36,7 +36,7 @@ test('setup model: sample data reads as installed, Kiro waiting, nothing dropped
   assert.equal(m.installed, true);
   assert.equal(m.firstRun, false);
   assert.equal(m.headline.tone, 'warn');
-  assert.deepEqual(m.packs.map((p) => p.name), ['core', 'dev', 'creative', 'brain-skill', 'example-org', 'river-tools', 'personal']);
+  assert.deepEqual(m.packs.map((p) => p.name), ['core', 'dev', 'creative', 'brain-skill', 'example-org', 'life', 'manager', 'river-tools', 'personal']);
   assert.equal(m.packs.find((p) => p.name === 'example-org').title, 'Example org team', 'a pack the hub does not know shows its pack.json title');
   assert.equal(m.packs.find((p) => p.name === 'personal').toggleable, false, 'the personal pack has no switch');
   assert.equal(m.packs.find((p) => p.name === 'personal').words, 48);

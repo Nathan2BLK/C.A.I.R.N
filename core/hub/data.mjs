@@ -12,7 +12,7 @@ import { doctorReport } from '../doctor.mjs';
 import { checkDrift } from '../install/drift.mjs';
 import { runInstall } from '../install/install.mjs';
 import { MODEL_TOOLS, TIERS, allPresets, effectiveModel, effectiveTier, readModelsConfig } from '../config/models.mjs';
-import { installPackNames, packAgents, packFindings, packStatus, withPacksHome } from '../packs.mjs';
+import { installPackNames, packAgents, packContents, packFindings, packStatus, readPackRecords, withPacksHome } from '../packs.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from '../personal/pack.mjs';
 import { listProposals, readProposal } from '../proposals/store.mjs';
 import { previewProposal, viewProposal } from '../proposals/preview.mjs';
@@ -640,6 +640,8 @@ export class HubData {
       notes.push(`install preview failed: ${error.message}`);
     }
     const pins = packPins(this.home);
+    // What each pack holds, so the Packs list can show it before the pack is turned on.
+    const records = new Map(readPackRecords({ home: this.home }).filter((record) => !record.skipRules?.includes('pack-id-taken')).map((record) => [record.id, record]));
     return {
       notes,
       data: {
@@ -655,6 +657,7 @@ export class HubData {
               contributes: Object.keys(pack.contributes ?? {}),
               description: pack.description ?? `${pack.layer} layer: ${[agents ? `${agents} agent(s)` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,
               descriptionSource: pack.description ? 'pack.json' : 'derived',
+              contents: packContents(records.get(pack.name)),
             };
           }),
         },

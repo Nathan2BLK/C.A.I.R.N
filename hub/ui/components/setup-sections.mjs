@@ -93,6 +93,26 @@ function PackSource({ p, onSource }) {
   </div>`;
 }
 
+// A pack's drop-down: what it would add to your tools, readable before the switch is turned on.
+function PackContents({ p }) {
+  const c = p.contents;
+  if (!c) return null;
+  return html`<details class="pack-contents">
+    <summary class="small"><span class="pack-contents-label">${p.enabled ? 'What it adds' : 'What it would add'}</span><span class="faint">${c.summary}</span></summary>
+    <div class="pack-contents-body">
+      ${c.groups.map((g) => html`<section key=${g.id} class=${`pack-group pack-group-${g.id}`} aria-label=${g.title}>
+        <h4 class="pack-group-title">${g.title}</h4>
+        <ul class="pack-items">${g.items.map((it) => html`<li key=${it.name}>
+          <span class="pack-item-name">${g.id === 'agents' || g.id === 'skills' || g.id === 'modes' || g.id === 'mcp' ? html`<code>${it.name}</code>` : it.name}${it.badge ? html` <${Badge} tone="neutral">${it.badge}</${Badge}>` : null}</span>
+          ${it.text ? html`<span class="pack-item-text muted">${it.text}</span>` : null}
+        </li>`)}</ul>
+      </section>`)}
+      ${c.empty ? html`<p class="faint small">Nothing your tools would load.</p>` : null}
+      ${c.problems.length ? html`<p class="pack-problem small"><${Badge} tone="warn">Check</${Badge}><span>${c.problems.join('; ')}</span></p>` : null}
+    </div>
+  </details>`;
+}
+
 function PackRow({ p, onToggle, onSource }) {
   return html`<li class=${`pack-row ${p.enabled ? 'is-on' : ''}`}>
     <div class="pack-main">
@@ -103,6 +123,7 @@ function PackRow({ p, onToggle, onSource }) {
         ${p.base ? html`<span class="faint">Base pack: its words count in the instructions and coordinator</span>`
           : p.words !== null ? html`<span class="faint"><span class="num">+${fmtInt(p.words)}</span> always-loaded words</span>` : null}
       </p>
+      <${PackContents} p=${p} />
       ${p.kind === 'external' && onSource ? html`<${PackSource} p=${p} onSource=${onSource} />` : null}
     </div>
     <div class="pack-control">
