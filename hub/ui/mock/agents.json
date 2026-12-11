@@ -428,22 +428,118 @@
       }
     ],
     "models": {
-      "tierSet": "example-org:balanced", "packTierSets": [{ "id": "example-org:balanced", "title": "Balanced (org list)", "pack": "example-org", "mappings": { "copilot": { "standard": "example-standard-model" } } }], "packPresets": [], "packCatalogs": {}, "tierSetMissing": false, "tierOverrides": {},
+      "tierSet": "example-org:balanced",
+      "packTierSets": [
+        {
+          "id": "example-org:balanced",
+          "title": "Balanced (org list)",
+          "pack": "example-org",
+          "mappings": {
+            "copilot": {
+              "standard": "example-standard-model"
+            }
+          }
+        }
+      ],
+      "packPresets": [
+        {
+          "id": "example-org:careful-review",
+          "title": "Careful review: planning and QA on the deep tier",
+          "pack": "example-org"
+        }
+      ],
+      "packCatalogs": {},
+      "tierSetMissing": false,
+      "tierOverrides": {},
       "modelMappings": {
-        "copilot": { "light": "example-fast-model", "deep": ["example-strong-model", "example-standard-model"] },
-        "kiro": { "standard": "example-standard-model", "deep": ["example-strong-model", "example-standard-model"] }
+        "copilot": {
+          "light": "example-fast-model",
+          "deep": [
+            "example-strong-model",
+            "example-standard-model"
+          ]
+        },
+        "kiro": {
+          "standard": "example-standard-model",
+          "deep": [
+            "example-strong-model",
+            "example-standard-model"
+          ]
+        }
       },
-      "agentModels": { "qa": { "copilot": "example-review-model" } },
-      "available": { "kiro": [{ "id": "example-standard-model", "cost": "1.3x" }, { "id": "example-fast-model", "cost": "0.06x" }] },
+      "agentModels": {
+        "qa": {
+          "copilot": "example-review-model"
+        }
+      },
+      "available": {
+        "kiro": [
+          {
+            "id": "example-standard-model",
+            "cost": "1.3x"
+          },
+          {
+            "id": "example-fast-model",
+            "cost": "0.06x"
+          }
+        ]
+      },
       "presets": {
         "balanced": {},
-        "economy": { "coordinator": "standard", "planner": "standard", "developer": "light", "qa": "light", "committer": "light", "docs-keeper": "light", "brain-keeper": "light", "coach": "light", "researcher": "light", "presenter": "light", "designer": "light" },
-        "max-quality": { "coordinator": "deep", "planner": "deep", "developer": "deep", "qa": "deep", "committer": "standard", "docs-keeper": "standard", "brain-keeper": "standard", "coach": "deep", "researcher": "deep", "presenter": "deep", "designer": "deep" }
+        "economy": {
+          "coordinator": "standard",
+          "planner": "standard",
+          "developer": "light",
+          "qa": "light",
+          "committer": "light",
+          "docs-keeper": "light",
+          "brain-keeper": "light",
+          "coach": "light",
+          "researcher": "light",
+          "presenter": "light",
+          "designer": "light",
+          "*": "light"
+        },
+        "max-quality": {
+          "coordinator": "deep",
+          "planner": "deep",
+          "developer": "deep",
+          "qa": "deep",
+          "committer": "standard",
+          "docs-keeper": "standard",
+          "brain-keeper": "standard",
+          "coach": "deep",
+          "researcher": "deep",
+          "presenter": "deep",
+          "designer": "deep",
+          "*": "deep"
+        },
+        "example-org:careful-review": {
+          "planner": "deep",
+          "qa": "deep"
+        }
       },
       "activePreset": null,
-      "tools": ["copilot", "kiro"],
-      "tiers": ["light", "standard", "deep"],
-      "quotaSuggestion": null
+      "tools": [
+        "copilot",
+        "kiro"
+      ],
+      "tiers": [
+        "light",
+        "standard",
+        "deep"
+      ],
+      "quotaSuggestion": null,
+      "packSources": [
+        {
+          "pack": "example-org",
+          "enabled": true,
+          "loads": true,
+          "ships": true,
+          "tierSets": 1,
+          "presets": 1
+        }
+      ]
     }
   }
 }

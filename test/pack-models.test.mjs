@@ -217,6 +217,7 @@ test('pack models: the hub lists pack tier sets and presets, and team-model appl
   let { models } = agents.json.data;
   assert.deepEqual(models.packTierSets.map(({ id }) => id), ['river-models:balanced', 'river-models:thrifty']);
   assert.ok(models.packPresets.some(({ id }) => id === 'river-models:reviews'));
+  assert.deepEqual(models.packSources, [{ pack: 'river-models', enabled: true, loads: true, ships: true, tierSets: 2, presets: 1 }], 'the Team screen can say which added pack ships model settings');
   assert.ok(models.presets['river-models:reviews']);
   assert.equal(models.tierSet, null);
 

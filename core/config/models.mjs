@@ -32,23 +32,27 @@ const MAX_AVAILABLE = 100;
 const MAX_COST_LEN = 24;
 const BAD_CHARS = /[\u0000-\u001f\u2028\u2029]/;
 const KEYS = ['tierOverrides', 'modelMappings', 'agentModels', 'available', 'presets', 'activePreset', 'tierSet'];
+// In a tier map (a preset, tierOverrides), `*` is every agent the map does not name: it is how a
+// preset reaches the agents a pack brings, whatever their names. An agent's own entry wins over it.
+export const ALL_AGENTS = '*';
 // A pack's tier set or preset is named `<pack>:<name>` (core/config/pack-models.mjs).
 export const PACK_QUALIFIED = /^[a-z][a-z0-9-]{0,63}:[a-z][a-z0-9-]{0,63}$/;
 
 // Economic presets: a tier per core role. Values are deliberately conservative (never pushed above
 // what the pack ships by default); a user can add their own presets, which are kept alongside these.
-// "balanced" is the shipped default (no overrides at all).
+// "balanced" is the shipped default (no overrides at all). `*` covers every other agent, so the
+// agents of any enabled pack follow the preset too.
 export const BUILTIN_PRESETS = Object.freeze({
   balanced: Object.freeze({}),
   economy: Object.freeze({
     coordinator: 'standard', planner: 'standard', developer: 'light', qa: 'light',
     committer: 'light', 'docs-keeper': 'light', 'brain-keeper': 'light', coach: 'light',
-    researcher: 'light', presenter: 'light', designer: 'light',
+    researcher: 'light', presenter: 'light', designer: 'light', [ALL_AGENTS]: 'light',
   }),
   'max-quality': Object.freeze({
     coordinator: 'deep', planner: 'deep', developer: 'deep', qa: 'deep',
     committer: 'standard', 'docs-keeper': 'standard', 'brain-keeper': 'standard', coach: 'deep',
-    researcher: 'deep', presenter: 'deep', designer: 'deep',
+    researcher: 'deep', presenter: 'deep', designer: 'deep', [ALL_AGENTS]: 'deep',
   }),
 });
 
@@ -63,7 +67,7 @@ export function validTierMap(value, label) {
   if (!isPlainObject(value)) invalid(`${label} must be an object`);
   const out = {};
   for (const [agent, tier] of Object.entries(value)) {
-    if (!NAME.test(agent)) invalid(`${label}: "${agent}" is not a valid agent name`);
+    if (agent !== ALL_AGENTS && !NAME.test(agent)) invalid(`${label}: "${agent}" is not a valid agent name (or * for every other agent)`);
     if (!TIERS.includes(tier)) invalid(`${label}.${agent} must be one of ${TIERS.join(', ')}`);
     out[agent] = tier;
   }
@@ -310,9 +314,10 @@ export function mergeModelsPatch(current, patch = {}, { packPresets = {}, packTi
   return validateModelsConfig({ tierOverrides, modelMappings, agentModels, available, presets, activePreset, tierSet });
 }
 
-/** The tier an agent effectively uses: the user's override, else the pack default (may be null). */
+/** The tier an agent effectively uses: its own override, else the `*` override, else the pack default (may be null). */
 export function effectiveTier(agentName, defaultTier, models) {
-  return models?.tierOverrides?.[agentName] ?? defaultTier ?? null;
+  const overrides = models?.tierOverrides ?? {};
+  return (Object.hasOwn(overrides, agentName) ? overrides[agentName] : null) ?? overrides[ALL_AGENTS] ?? defaultTier ?? null;
 }
 
 /**
