@@ -9,7 +9,7 @@ export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
   install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
-  'brain-use': 'Switch the active brain',
+  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brain-remove': 'Remove a brain',
 };
 
 /* ---------- Onboarding: one step list for Home (short form) and Setup (full form) ---------- */
@@ -295,6 +295,24 @@ export function previewModel(name, data = {}, context = {}) {
       notes: (p.notes || []).map(plainNote), blocked: null, job: false,
     };
   }
+  if (name === 'brain-remove' && data.plan) {
+    const p = data.plan;
+    return {
+      summary: `Removes ${p.id} from your brains. Its folder${p.path ? ` (${String(p.path).replace(/\\/g, '/')})` : ''} and its notes stay where they are.${p.active ? ' The Brain screen goes back to your main vault.' : ''}`,
+      changes: (data.writes || []).map((w) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify', lines: [] })),
+      command: data.command || null, reversible: true, undo: 'To get it back, add the same folder again with “Add a brain…”.',
+      followUp: null, notes: [], blocked: null, job: false,
+    };
+  }
+  if (name === 'brain-use' && data.plan) {
+    const id = data.plan.activeBrain;
+    return {
+      summary: id ? `The Brain screen reads ${id}: its notes, its search and its health. Your main vault is not changed.` : 'The Brain screen reads your main vault again.',
+      changes: (data.writes || []).map((w) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify', lines: [] })),
+      command: data.command || null, reversible: true, undo: 'Read another brain, or your main vault, from the same list at any time.',
+      followUp: null, notes: [], blocked: null, job: false,
+    };
+  }
   if (data.plan && name.startsWith('proposal-')) {
     const p = data.plan;
     const root = String(p.root || '~/.cairn/packs/personal').replace(/\\/g, '/');
@@ -382,6 +400,12 @@ export function resultToast(name, data = {}) {
   }
   if (name === 'config-vault' && r && r.after) {
     return { tone: 'ok', title: 'Brain connected', body: `${String(r.after).replace(/\\/g, '/')}. The hub reads it now; start a new session in your tool so the agents use it too.` };
+  }
+  if (name === 'brain-use' && r && r.activeBrain) {
+    return { tone: 'ok', title: r.activeBrain.id ? `Reading the ${r.activeBrain.id} brain` : 'Reading your main vault' };
+  }
+  if (name === 'brain-remove' && r && r.id) {
+    return { tone: 'ok', title: `Removed ${r.id} from your brains`, body: `Its folder is untouched.${r.activeReset ? ' The Brain screen reads your main vault again.' : ''}` };
   }
   if (data.log && data.log.length) return { tone: 'ok', title: plainNote(data.log[data.log.length - 1]) };
   return { tone: r.tone || 'ok', title: plainNote(r.message || `${ACTION_LABEL[name] || name}: done`) };

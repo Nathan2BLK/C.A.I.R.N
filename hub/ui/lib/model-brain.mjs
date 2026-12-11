@@ -425,3 +425,120 @@ export function parseInline(text = '') {
   if (last < s.length) out.push({ t: 'text', text: s.slice(last) });
   return out;
 }
+
+/* ---------- Brains: the registry (GET /api/brain/brains, /api/brain/templates, brain-add, brain-remove) ---------- */
+
+export const BRAIN_KIND = {
+  own: { label: 'Yours', hint: 'A brain you own: read like your main vault.' },
+  team: { label: 'Team', hint: 'Shared by a team: only public and internal notes cross over.' },
+  pod: { label: 'Pod', hint: 'Shared by a pod: only public and internal notes cross over.' },
+  provider: { label: 'Provider', hint: 'Served by a provider: only public and internal notes cross over.' },
+};
+export const BRAIN_LOCATION = {
+  local: 'On this computer', git: 'Git repository', 'encrypted-git': 'Encrypted git repository', remote: 'Remote (not readable yet)',
+};
+export const BRAIN_POLICY = {
+  auto: { label: 'Opened when a question fits', hint: 'Cairn opens it when a question matches its card.' },
+  confirm: { label: 'Proposed, opened on confirm', hint: 'Cairn proposes it and opens it only once you say so.' },
+  explicit: { label: 'Only when named', hint: 'Cairn never opens it on its own: name it, or switch to it here.' },
+};
+export const PRIVACY_WORD = { green: 'Green', orange: 'Orange', red: 'Red' };
+const PRIVACY_TONE = { green: 'ok', orange: 'warn', red: 'error' };
+const STATE = {
+  ok: { label: 'Ready', tone: 'ok' },
+  missing: { label: 'Not on this computer', tone: 'warn' },
+  locked: { label: 'Locked (encrypted)', tone: 'warn' },
+  remote: { label: 'Remote', tone: 'neutral' },
+};
+const plainCount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * brainsModel(env) -> { active, brains[] } where each brain is ready to draw: title, badges, scope,
+ * zones with counts, facts (location, path, repo, policy), and what can be done (canRead, canRemove).
+ */
+export function brainsModel(env) {
+  const data = (env && env.data) || {};
+  const brains = (data.brains || []).map((b) => {
+    const card = b.card || null;
+    const state = STATE[b.state] || (b.reachable === false ? STATE.missing : STATE.ok);
+    const kind = BRAIN_KIND[b.kind] || { label: b.kind || 'Unknown', hint: '' };
+    const ceiling = b.privacyCeiling || (card && card.privacyCeiling) || 'orange';
+    const zones = card && card.zones ? card.zones.map((z) => ({
+      folder: z.folder, title: z.title || z.folder, purpose: z.purpose || '', files: typeof z.files === 'number' ? z.files : null,
+      privacy: z.privacy || null, privacyTone: z.privacy ? PRIVACY_TONE[z.privacy] : null,
+    })) : [];
+    const badges = [
+      { tone: b.own ? 'accent' : 'neutral', text: b.own ? 'Main vault' : kind.label, title: b.own ? 'Your main vault: Cairn writes here.' : kind.hint },
+      { tone: b.access === 'write' ? 'ok' : 'neutral', text: b.access === 'write' ? 'Read and write' : 'Read only' },
+      { tone: PRIVACY_TONE[ceiling] || 'neutral', text: `Up to ${PRIVACY_WORD[ceiling] || ceiling}`, title: 'The most private kind of note this brain may hold.' },
+      ...(b.encryption && b.encryption !== 'none' ? [{ tone: 'ok', text: `Encrypted (${b.encryption})` }] : []),
+      ...(state !== STATE.ok ? [{ tone: state.tone, text: state.label, title: b.reason || '' }] : []),
+    ];
+    const facts = [
+      { label: 'Where', value: BRAIN_LOCATION[b.location] || b.location || 'On this computer' },
+      ...(b.path ? [{ label: 'Folder', value: b.path, code: true }] : []),
+      ...(b.url ? [{ label: 'Address', value: b.url, code: true }] : []),
+      ...(b.repo ? [{ label: 'Repository', value: b.repo, code: true }] : []),
+      { label: 'Opened', value: (BRAIN_POLICY[b.policy] || BRAIN_POLICY.auto).label, hint: (BRAIN_POLICY[b.policy] || BRAIN_POLICY.auto).hint },
+      ...(card && card.template ? [{ label: 'Template', value: `${card.template.id}${card.template.version ? ` ${card.template.version}` : ''}` }] : []),
+      ...(card && card.languages && card.languages.length ? [{ label: 'Languages', value: card.languages.join(', ') }] : []),
+      ...(card ? [{ label: 'Card', value: `${plainCount(card.vocabulary || 0, 'routing word', 'routing words')}, ${b.cardSource === 'registry' ? 'copy kept in the registry' : 'from the brain itself'}` }] : []),
+    ];
+    return {
+      id: b.id,
+      title: b.own ? (b.name ? `${b.name}` : 'Main vault') : b.id,
+      subtitle: b.own ? 'own' : (b.name && b.name !== b.id ? b.name : null),
+      own: !!b.own,
+      active: !!b.active,
+      reachable: b.reachable !== false,
+      urlBacked: !!b.urlBacked,
+      badges,
+      scope: card && card.scope ? card.scope : null,
+      noCard: !card,
+      topics: card && !zones.length ? (card.topics || []).slice(0, 12) : [],
+      zones,
+      files: typeof b.files === 'number' ? b.files : null,
+      filesText: typeof b.files === 'number' ? `${plainCount(b.files, 'Markdown file', 'Markdown files')}${b.filesCapped ? ' or more' : ''}` : null,
+      facts,
+      problem: state !== STATE.ok ? { text: b.reason || state.label, fix: b.fix || null } : null,
+      cardProblems: b.cardProblems || [],
+      canRead: !b.active && !b.urlBacked && b.reachable !== false,
+      canRemove: !b.own,
+    };
+  });
+  return { active: data.active || null, brains, count: brains.length, others: brains.filter((b) => !b.own).length };
+}
+
+/** brainTemplatesModel(env) -> [{ id, title, description, zones[], ceiling }] usable templates only. */
+export function brainTemplatesModel(env) {
+  const list = (env && env.data && env.data.templates) || [];
+  return list.filter((t) => t.usable !== false).map((t) => ({
+    id: t.id, title: t.title || t.id, description: t.description || '', version: t.version || '',
+    zones: (t.zones || []).map((z) => ({ folder: z.folder, title: z.title || z.folder, privacy: z.privacy || null })),
+    ceiling: t.privacyCeiling || 'orange',
+  }));
+}
+
+/** brainAddPreview(data, notes) -> { summary, facts[], zones[], warnings[], next[], command } for the add dialog. */
+export function brainAddPreview(data = {}, notes = []) {
+  const p = data.plan || {};
+  const entry = p.entry || {};
+  const create = p.mode === 'create';
+  const facts = [];
+  if (create) facts.push({ icon: 'plus', text: `Creates ${p.template ? `${p.template.files} files from the ${p.template.title} template` : 'the brain'} in ${p.path}.` });
+  else facts.push({ icon: 'brain', text: `Registers the ${p.folderKind === 'cairn' ? 'Cairn brain' : 'Obsidian vault'} in ${p.path}; nothing in it is changed.` });
+  if (p.git) facts.push({ icon: 'terminal', text: `Starts a git repository in it${entry.repo ? ` with ${entry.repo} as its remote` : ''}. Nothing is pushed.` });
+  facts.push({ icon: 'shield', text: `${(BRAIN_KIND[entry.kind] || { label: entry.kind }).label}, ${entry.access === 'write' ? 'read and write' : 'read only'}, may hold notes up to ${PRIVACY_WORD[entry.privacyCeiling] || entry.privacyCeiling}. ${(BRAIN_POLICY[entry.policy] || BRAIN_POLICY.auto).hint}` });
+  facts.push({ icon: 'undo', text: 'To undo, remove it from the list: the registration goes, the folder stays.' });
+  const card = p.card || null;
+  return {
+    id: p.id,
+    summary: create ? `A new brain “${p.id}” from the ${p.template ? p.template.title : ''} template.`.replace(/\s+/g, ' ') : `Add “${p.id}” to your brains.`,
+    scope: card && card.scope ? card.scope : null,
+    zones: card && card.zones ? card.zones.map((z) => ({ folder: z.folder, title: z.title || z.folder, privacy: z.privacy || null, privacyTone: z.privacy ? PRIVACY_TONE[z.privacy] : null })) : [],
+    facts,
+    warnings: notes || [],
+    next: p.next || [],
+    command: data.command || p.command || null,
+  };
+}

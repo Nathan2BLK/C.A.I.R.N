@@ -58,7 +58,7 @@ export function BrainHealthDetails({ h, hidden, showRestricted }) {
       <p class="muted">${h.activeBrain.id
         ? html`Reading <code>${h.activeBrain.id}</code> (${h.activeBrain.kind ?? 'unknown kind'}, ${h.activeBrain.access ?? 'unknown access'}).`
         : 'Reading your own vault.'}</p>
-      <a class="card-link" href=${href('brain')}>Switch brain<${Icon} name="arrowRight" size=${14} /></a>
+      <a class="card-link" href="#/brain?brains=1">Your brains<${Icon} name="arrowRight" size=${14} /></a>
     </section>
 
     <section class="bh-part" id="bh-index" aria-labelledby="bh-index-h">

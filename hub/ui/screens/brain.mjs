@@ -149,7 +149,7 @@ function Head({ ctx, onHealth, onSwitchBrain }) {
         <${Icon} name="brain" size=${14} /><span>Vault <strong>${ctx.vault.id || 'unnamed'}</strong></span></span>
       ${active && active.id ? html`<span class="bn-active-brain" title="The active brain: search, get and context read this by default">Reading <strong>${active.id}</strong></span>` : null}
       <span class="bn-scanned"><${Freshness} at=${ctx.scannedAt} staleAfter=${1440} prefix="Scanned" /></span>
-      ${onSwitchBrain ? html`<${Button} size="sm" variant="ghost" icon="brain" onClick=${onSwitchBrain}>Switch brain</${Button}>` : null}
+      ${onSwitchBrain ? html`<${Button} size="sm" variant="ghost" icon="brain" onClick=${onSwitchBrain} title="See all your brains, add one, or read another one here">Your brains</${Button}>` : null}
       ${onHealth ? html`<${Button} size="sm" variant="ghost" icon="info" onClick=${onHealth}>Health details</${Button}>` : null}` : null} />`;
 }
 
@@ -177,6 +177,7 @@ export function BrainScreen() {
     const onHash = () => {
       if (!/^#\/brain(\?|$)/.test(location.hash)) return;
       const p = readHashQuery();
+      if (p.get('brains')) { openSwitcher(); return; }
       setQ(p.get('q') || '');
       setType(p.get('type') || null);
       setSelected(p.get('note') ? { path: p.get('note'), title: '' } : null);
@@ -186,6 +187,8 @@ export function BrainScreen() {
     return () => removeEventListener('hashchange', onHash);
   }, []);
 
+  // #/brain?brains=1 (palette, the health drawer) opens the list of brains.
+  useEffect(() => { if (init.get('brains')) openSwitcher(); }, []);
   // A note given in the address (palette, pasted link) opens in the drawer when the window is too narrow for the reader pane.
   useEffect(() => { if (narrow && init.get('note')) openInDrawer({ path: init.get('note'), title: '' }); }, []);
 
@@ -224,8 +227,8 @@ export function BrainScreen() {
 
   function openSwitcher() {
     openDrawer({
-      title: 'Switch brain',
-      subtitle: ctx && ctx.activeBrain && ctx.activeBrain.id ? `Reading ${ctx.activeBrain.id}` : 'Reading your own vault',
+      title: 'Your brains',
+      subtitle: ctx && ctx.activeBrain && ctx.activeBrain.id ? `This screen reads ${ctx.activeBrain.id}` : 'This screen reads your main vault',
       render: () => html`<${BrainSwitcher} />`,
     });
   }

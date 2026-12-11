@@ -4,11 +4,230 @@
   "generatedAt": "@now(-1m)",
   "notes": [],
   "data": {
-    "active": { "id": null, "kind": "own", "access": "write" },
+    "active": {
+      "id": null,
+      "kind": "own",
+      "access": "write"
+    },
     "brains": [
-      { "id": "own", "kind": "own", "access": "write", "active": true },
-      { "id": "team-docs", "kind": "team", "access": "read", "reachable": true, "urlBacked": false, "active": false },
-      { "id": "data-pod", "kind": "pod", "access": "read", "reachable": true, "urlBacked": false, "active": false }
+      {
+        "id": "own",
+        "own": true,
+        "name": "team-brain",
+        "kind": "own",
+        "access": "write",
+        "location": "local",
+        "encryption": "none",
+        "privacyCeiling": "orange",
+        "policy": "auto",
+        "repo": null,
+        "path": "C:/Users/alex/Documents/team-brain",
+        "url": null,
+        "urlBacked": false,
+        "state": "ok",
+        "reachable": true,
+        "reason": null,
+        "fix": null,
+        "files": 438,
+        "filesCapped": false,
+        "cardSource": "none",
+        "cardProblems": [],
+        "card": null,
+        "active": true
+      },
+      {
+        "id": "life",
+        "own": false,
+        "name": "life",
+        "kind": "own",
+        "access": "write",
+        "location": "git",
+        "encryption": "none",
+        "privacyCeiling": "orange",
+        "policy": "confirm",
+        "repo": "https://github.com/example/life-brain.git",
+        "path": "C:/Users/alex/Documents/life-brain",
+        "url": null,
+        "urlBacked": false,
+        "state": "ok",
+        "reachable": true,
+        "reason": null,
+        "fix": null,
+        "files": 96,
+        "filesCapped": false,
+        "cardSource": "brain",
+        "cardProblems": [],
+        "card": {
+          "scope": "One person's private life: paperwork, health, money, home, vehicles, family, personal projects, career and training, leisure.",
+          "topics": [
+            "Administration",
+            "Health",
+            "Finances",
+            "Housing",
+            "Vehicles",
+            "Family",
+            "Personal projects",
+            "Work and training",
+            "Leisure"
+          ],
+          "languages": [
+            "fr",
+            "en"
+          ],
+          "vocabulary": 80,
+          "privacyCeiling": "orange",
+          "encryption": "none",
+          "template": {
+            "id": "life",
+            "version": "1.0.0"
+          },
+          "zones": [
+            {
+              "folder": "Admin",
+              "title": "Administration",
+              "purpose": "",
+              "privacy": null,
+              "files": 12
+            },
+            {
+              "folder": "Health",
+              "title": "Health",
+              "purpose": "",
+              "privacy": "orange",
+              "files": 8
+            },
+            {
+              "folder": "Finances",
+              "title": "Finances",
+              "purpose": "",
+              "privacy": "orange",
+              "files": 21
+            },
+            {
+              "folder": "Housing",
+              "title": "Housing",
+              "purpose": "",
+              "privacy": null,
+              "files": 6
+            },
+            {
+              "folder": "Vehicles",
+              "title": "Vehicles",
+              "purpose": "",
+              "privacy": null,
+              "files": 4
+            },
+            {
+              "folder": "Family",
+              "title": "Family",
+              "purpose": "",
+              "privacy": "orange",
+              "files": 5
+            },
+            {
+              "folder": "Projects",
+              "title": "Personal projects",
+              "purpose": "",
+              "privacy": null,
+              "files": 9
+            },
+            {
+              "folder": "Career",
+              "title": "Work and training",
+              "purpose": "",
+              "privacy": null,
+              "files": 3
+            },
+            {
+              "folder": "Leisure",
+              "title": "Leisure",
+              "purpose": "",
+              "privacy": null,
+              "files": 7
+            }
+          ]
+        },
+        "active": false
+      },
+      {
+        "id": "team-docs",
+        "own": false,
+        "name": "Team docs",
+        "kind": "team",
+        "access": "read",
+        "location": "git",
+        "encryption": "none",
+        "privacyCeiling": "orange",
+        "policy": "auto",
+        "repo": null,
+        "path": "C:/Users/alex/src/team-docs",
+        "url": null,
+        "urlBacked": false,
+        "state": "ok",
+        "reachable": true,
+        "reason": null,
+        "fix": null,
+        "files": 212,
+        "filesCapped": false,
+        "cardSource": "brain",
+        "cardProblems": [],
+        "card": {
+          "scope": "The team's shared runbooks and decisions.",
+          "topics": [
+            "deployments",
+            "on-call",
+            "architecture"
+          ],
+          "languages": [
+            "en"
+          ],
+          "vocabulary": 24,
+          "privacyCeiling": "orange",
+          "encryption": "none",
+          "template": null,
+          "zones": []
+        },
+        "active": false
+      },
+      {
+        "id": "data-pod",
+        "own": false,
+        "name": null,
+        "kind": "pod",
+        "access": "read",
+        "location": "git",
+        "encryption": "none",
+        "privacyCeiling": "orange",
+        "policy": "explicit",
+        "repo": "https://github.com/example/data-pod-brain.git",
+        "path": "C:/Users/alex/src/data-pod-brain",
+        "url": null,
+        "urlBacked": false,
+        "state": "missing",
+        "reachable": false,
+        "reason": "its git clone is not on this machine",
+        "fix": "clone its repository here and register the folder with `cairn brain add`",
+        "files": null,
+        "filesCapped": false,
+        "cardSource": "registry",
+        "cardProblems": [],
+        "card": {
+          "scope": "Data pipelines of the data pod.",
+          "topics": [
+            "pipelines",
+            "warehouse"
+          ],
+          "languages": [
+            "en"
+          ],
+          "vocabulary": 15,
+          "privacyCeiling": "orange",
+          "encryption": "none",
+          "template": null,
+          "zones": []
+        },
+        "active": false
+      }
     ]
   }
 }

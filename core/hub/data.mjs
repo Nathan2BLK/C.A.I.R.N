@@ -28,6 +28,7 @@ import { loadBrains, resolveActiveBrain } from '../brain/brains.mjs';
 import {
   brainContextView, brainHealthView, brainNoteView, brainSearchView, hiddenNote, obsidianUri, recentNotes, scanBrain, visibleNotes,
 } from './brain.mjs';
+import { brainsView, brainTemplatesView } from './brains.mjs';
 import { readSettings, writeSettings } from './settings.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { HubError, Snapshot, ageMs, ageText, fileCache } from './util.mjs';
@@ -303,7 +304,7 @@ export class HubData {
   activeBrainTarget() {
     const info = this.activeBrainInfo();
     if (!info.id) return {
-      root: this.vault, audience: null, id: null, kind: 'own', access: 'write',
+      root: this.vault, audience: null, readOnly: false, id: null, kind: 'own', access: 'write',
     };
     let brain;
     try {
@@ -312,27 +313,25 @@ export class HubData {
       const code = /no longer registered/.test(error.message) ? 'active_brain_missing' : 'active_brain_unreachable';
       throw new HubError(409, code, error.message);
     }
+    // A brain of your own (kind own: your life brain, a finance brain) reads like your main vault: every
+    // classification, privacy red still behind showRestricted. Shared brains (team, pod, provider) keep
+    // the cross-brain ceiling. The index cache is written only in a brain you may write.
+    const mine = brain.kind === 'own';
     return {
-      root: brain.path, audience: CROSS_BRAIN_AUDIENCE, id: brain.id, kind: brain.kind, access: brain.access,
+      root: brain.path, audience: mine ? null : CROSS_BRAIN_AUDIENCE, readOnly: !mine || brain.access !== 'write', id: brain.id, kind: brain.kind, access: brain.access,
     };
   }
 
-  // GET /api/brain/brains
+  // GET /api/brain/brains: own vault first, then every registered brain, with its card and file counts.
   brains() {
     this.requireVault();
     const active = this.activeBrainInfo();
-    const brains = [
-      { id: 'own', kind: 'own', access: 'write', active: active.id === null },
-      ...loadBrains(this.vault).brains.map((brain) => ({
-        id: brain.id,
-        kind: brain.kind,
-        access: brain.access,
-        reachable: brain.url ? false : existsSync(brain.path),
-        urlBacked: Boolean(brain.url),
-        active: brain.id === active.id,
-      })),
-    ];
-    return { notes: [], data: { active, brains } };
+    return { notes: [], data: { active, brains: brainsView(this.vault, active.id) } };
+  }
+
+  // GET /api/brain/templates: the shipped brain templates a new brain can start from.
+  brainTemplates() {
+    return { notes: [], data: { templates: brainTemplatesView() } };
   }
 
   async brainScan() {
@@ -753,7 +752,7 @@ export class HubData {
     if (type && !NOTE_TYPES.includes(type)) throw new HubError(400, 'invalid_query', `type must be one of ${NOTE_TYPES.join(', ')}`);
     const target = this.activeBrainTarget();
     const { hidden, results } = await brainSearchView(target.root, {
-      q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.audience),
+      q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.readOnly),
     }, this.settings().settings.showRestricted);
     // Freshness and privacy come from the brain snapshot (the index does not carry them); the snapshot
     // scans the same root this search just read, so they always describe the active brain's notes.
