@@ -35,7 +35,7 @@ import { readSettings, writeSettings } from './settings.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { HubError, Snapshot, ageMs, ageText, fileCache } from './util.mjs';
 import { workerRunner } from './jobs.mjs';
-import { packPins, packSourceOperation } from './packs-source.mjs';
+import { packPins, packSourceOperation, packUpdateRows } from './packs-source.mjs';
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 
 const DAY = 86400000;
@@ -644,6 +644,7 @@ export class HubData {
       notes.push(`install preview failed: ${error.message}`);
     }
     const pins = packPins(this.home);
+    const updates = packUpdateRows(this.home);
     // What each pack holds, so the Packs list can show it before the pack is turned on.
     const records = new Map(readPackRecords({ home: this.home }).filter((record) => !record.skipRules?.includes('pack-id-taken')).map((record) => [record.id, record]));
     return {
@@ -656,7 +657,7 @@ export class HubData {
             const agents = packAgents(pack.name).length;
             const pin = pack.origin === 'external' ? pins.get(pack.name) : null;
             return {
-              ...(pack.origin === 'external' ? { origin: 'external', ...(pin ?? {}), ...(pack.skipped ? { skipped: true, problems: pack.problems ?? [] } : {}) } : {}),
+              ...(pack.origin === 'external' ? { origin: 'external', ...(pin ?? {}), ...(updates.has(pack.name) ? { update: updates.get(pack.name) } : {}), ...(pack.skipped ? { skipped: true, problems: pack.problems ?? [] } : {}) } : {}),
               name: pack.name, ...(pack.title ? { title: pack.title } : {}), version: pack.version, layer: pack.layer, enabled: pack.enabled, defaultEnabled: pack.defaultEnabled !== false,
               contributes: Object.keys(pack.contributes ?? {}),
               description: pack.description ?? `${pack.layer} layer: ${[agents ? `${agents} agent(s)` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,

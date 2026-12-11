@@ -85,8 +85,11 @@ function PackSource({ p, onSource }) {
   return html`<div class="pack-source small">
     <p class="pack-origin"><${Icon} name="external" size=${12} /><span>From ${p.fromGit ? html`<code>${p.source}</code>` : (p.source || 'an unknown source')}${p.ref ? html` at <code>${p.ref}</code>` : null}${p.commit ? html` <span class="faint">(commit <code>${p.commit}</code>)</span>` : null}</span></p>
     ${p.problems.length ? html`<p class="pack-problem"><${Badge} tone="warn">Not loaded</${Badge}><span>${p.problems.join(', ')}: update it to check and pin it again, or remove it.</span></p>` : null}
+    ${p.update && p.update.available ? html`<p class="pack-update"><${Badge} tone=${p.update.major ? 'warn' : 'info'}>Update available</${Badge}><span>${p.update.label ? html`<code>${p.update.label}</code>` : 'A newer version'}${p.update.major ? ' is a new major version: read its changelog first.' : ' is ready. Updating checks it and pins it again.'}</span></p>`
+      : p.update && p.update.error ? html`<p class="pack-update faint">Could not check for updates: ${p.update.error}</p>`
+      : p.update ? html`<p class="pack-update faint">Up to date when last checked.</p>` : null}
     <p class="pack-source-actions">
-      ${p.fromGit ? html`<${Button} size="sm" variant="ghost" icon="refresh" onClick=${() => onSource('pack-update', p)}>Update…</${Button}>` : null}
+      ${p.fromGit ? html`<${Button} size="sm" variant=${p.update && p.update.available ? 'secondary' : 'ghost'} icon="refresh" onClick=${() => onSource('pack-update', p)}>${p.update && p.update.available && p.update.label ? `Update to ${p.update.label}…` : 'Update…'}</${Button}>` : null}
       ${p.enabled ? html`<span class="faint">Turn it off to remove it.</span>`
         : html`<${Button} size="sm" variant="ghost" icon="minus" onClick=${() => onSource('pack-remove', p)}>Remove…</${Button}>`}
     </p>
@@ -139,10 +142,12 @@ function PackRow({ p, onToggle, onSource }) {
   </li>`;
 }
 
-export function PacksCard({ m, env, onToggle, onSource }) {
+export function PacksCard({ m, env, onToggle, onSource, onCheck, checking = false }) {
   const on = m.packs.filter((p) => p.enabled).length;
-  return html`<${Card} id="setup-packs" title="Packs" count=${`${on} on`} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn pack list"
-    actions=${onSource ? html`<${Button} size="sm" variant="secondary" icon="plus" onClick=${() => onSource('pack-add', null)}>Add a pack…</${Button}>` : null}
+  const fromGit = m.packs.some((p) => p.kind === 'external' && p.fromGit);
+  const available = m.packs.filter((p) => p.update && p.update.available).length;
+  return html`<${Card} id="setup-packs" title="Packs" count=${available ? `${on} on, ${available} to update` : `${on} on`} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn pack list"
+    actions=${onSource ? html`${fromGit && onCheck ? html`<${Button} size="sm" variant="ghost" icon="refresh" busy=${checking} onClick=${onCheck}>Check for updates</${Button}>` : null}<${Button} size="sm" variant="secondary" icon="plus" onClick=${() => onSource('pack-add', null)}>Add a pack…</${Button}>` : null}
     footer=${html`<span class="faint small">Each switch shows the files it changes first. A backup is kept.</span>`}>
     <p class="card-lede muted">A pack is a set of agents, skills and rules. Turn on only what you use: every pack adds words your tools load. A pack kept in its own repository (yours, your team’s) is added with <strong>Add a pack</strong>.</p>
     <ul class="pack-list">${m.packs.map((p) => html`<${PackRow} key=${p.name} p=${p} onToggle=${onToggle} onSource=${onSource} />`)}</ul>

@@ -331,6 +331,19 @@ cairn pack update river-tools --ref v0.2.0
 
 `cairn pack add` checks the pack against the pack contract before it installs anything, never enables it for you, and pins its version and content: if the files change afterwards the pack stops loading until `cairn pack update` validates it again. `cairn pack new <id>` creates a pack repository of your own and `cairn pack validate` checks it. See [the extension model](SPEC.md#external-packs).
 
+There is no need to clone a pack repository yourself, next to Cairn or anywhere else: `cairn pack add` fetches it (your git credential manager signs in to a private repository) and keeps it in one place, `~/.cairn/packs/<id>`, outside every repository, so it is never committed and a Cairn update never touches it. `~/.cairn/packs.lock.json` records where each pack comes from (address, tag or branch, commit, content hash).
+
+To keep packs current:
+
+```powershell
+cairn pack outdated            # asks each pack repository what it holds now; nothing is downloaded or changed
+cairn pack update --all        # moves every pack with an update: checked against the contract, pinned again
+cairn install --apply          # installs the new versions for your tools
+cairn pack sync                # on a new computer (after copying packs.lock.json) or after a hand edit: puts every pinned pack back
+```
+
+How a pack follows its repository depends on what it was added at: a version tag (`--ref v0.1.0`) is proposed the newest version tag (a new major version is flagged), a branch (`--ref main`, or no `--ref`) its newest commit, any other tag only if it was moved, and a full commit id never moves. `cairn pack sync` accepts only the exact content that was pinned: if the repository no longer holds it, it says so and `cairn pack update` lets you review what it holds now. The last check is kept in `~/.cairn/packs-updates.json`; the hub shows it in Setup › Packs (**Check for updates**, then **Update to …** on each pack, with a preview).
+
 ## Brands and creative tools
 
 A pack can carry a brand (colours, fonts, rules, a theme) for presentations. To see and check the brands you have:

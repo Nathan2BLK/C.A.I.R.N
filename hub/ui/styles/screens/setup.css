@@ -243,9 +243,9 @@
 
 /* Packs added from a repository: origin line, pin, update and remove. */
 .pack-source { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; color: var(--text-2); }
-.pack-origin, .pack-problem { display: flex; align-items: flex-start; gap: 6px; }
+.pack-origin, .pack-problem, .pack-update { display: flex; align-items: flex-start; gap: 6px; }
 .pack-origin .icon { flex: none; margin-top: 4px; color: var(--text-3); }
-.pack-origin code, .pack-problem code { word-break: break-all; }
+.pack-origin code, .pack-problem code, .pack-update code { word-break: break-all; }
 .pack-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .pack-source-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--p-space-4); }
 .pack-source-form .field-label:not(:first-child) { margin-top: var(--p-space-2); }

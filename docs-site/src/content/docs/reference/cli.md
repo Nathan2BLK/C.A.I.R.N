@@ -237,6 +237,9 @@ cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--
 cairn pack validate [<folder>] [--strict] [--json] [--org]
 cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
 cairn pack update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
+cairn pack update --all [--strict] [--dry-run] [--home <dir>]
+cairn pack outdated [<name>...] [--json] [--home <dir>]
+cairn pack sync [--dry-run] [--home <dir>]
 cairn pack remove <name> [--dry-run] [--home <dir>]
 ```
 
