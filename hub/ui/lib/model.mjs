@@ -318,10 +318,12 @@ export function previewModel(name, data = {}, context = {}) {
     const commits = (p.incoming || []).map((c) => `${c.id} ${c.subject}`);
     return {
       summary: p.blocked ? 'Cairn cannot be updated now.' : `Fast-forwards your Cairn clone ${p.current ? `from ${p.current} ` : ''}to ${p.upstream || 'its upstream'}${p.available ? ` (${p.available})` : ''}: ${n === 1 ? '1 new commit' : `${n} new commits`}. Then reinstalls Cairn in your tools, with a backup.`,
-      changes: [], command: data.command || 'cairn update --apply', reversible: false,
+      // The commits the fast-forward brings, as the one change to the clone; the reinstall is previewed by Apply to my tools.
+      changes: p.blocked || !commits.length ? [] : [{ path: `Cairn clone: ${p.branch || 'branch'} → ${p.upstream || 'upstream'}`, op: 'modify', lines: commits.slice(0, 12).map((text) => ({ type: 'add', text })) }],
+      more: 0, command: data.command || 'cairn update --apply', reversible: false,
       undo: 'The install keeps a backup: cairn rollback restores your tools. The clone itself can go back with git reset in a terminal.',
       followUp: { note: 'Afterwards, restart the hub (Ctrl+C, then cairn hub): this window keeps running the old version.' },
-      notes: [...commits.slice(0, 12), ...(commits.length > 12 ? [`and ${commits.length - 12} more`] : [])],
+      notes: commits.length > 12 ? [`and ${commits.length - 12} more commits`] : [],
       blocked: p.blocked || null, job: false,
     };
   }

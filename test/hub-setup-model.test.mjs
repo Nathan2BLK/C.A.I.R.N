@@ -203,7 +203,7 @@ test('setup model: an update can be applied from the hub only as a fast-forward,
   assert.equal(done.canApply, false);
   const preview = previewModel('update-apply', mock('actions/update-apply.json').data.preview);
   assert.match(preview.summary, /^Fast-forwards your Cairn clone from 0\.7\.0 to origin\/main \(0\.8\.0\): 6 new commits/);
-  assert.ok(preview.notes.some((n) => /Hub: add, update and remove a pack/.test(n)));
+  assert.ok(preview.changes[0].lines.some((l) => /Hub: add, update and remove a pack/.test(l.text)), 'the incoming commits are the change shown');
   assert.match(preview.followUp.note, /restart the hub/);
   assert.match(previewModel('update-apply', { plan: { blocked: 'already up to date' } }).blocked, /already up to date/);
 });
