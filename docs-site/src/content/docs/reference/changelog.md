@@ -10,6 +10,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Added
+- **Add a brain from its git repository**: `cairn brain add <id> --git <https-url> [--ref <tag|branch|commit>]` clones it into the Cairn home (`~/.cairn/brains/<id>`), read-only, pinned at the commit it read (`ref`, `commit` and `managed` in the registry), with the same fetch as `cairn pack add` (https only, no password in the address, git's credential manager signs in, no hooks, links or submodules). `cairn brain brains update <id> [--ref R]` moves it to the newest commit and refuses when files were changed in the clone. The hub's Add a brain dialog has a third choice, **From a git repository**, and shows the pinned commit on the brain's card.
+- **Foreign brains: connect a brain that does not follow Cairn's format** (a team wiki in another knowledge format, ingestion pages, unknown or missing note types, no card). `brain add` detects it (or `--format foreign`) and registers it read-only (`--access write` refused, nothing ever written into it: no card, no index, no cache); search, ask, get, context, query, routing and the MCP tools read it with best-effort parsing (title, summary, type and tags from whatever front matter or headings it has); its pages count as `red` and `confidential` until the owner declares less (`--privacy-ceiling`, new `--classification`), a page's own stricter label still wins; its card is suggested from its pages and kept in the registry only. It is flagged everywhere: `brain list`, the hub (*Not Cairn-native* badge and a Format fact), `cairn brain doctor` (`foreign-brain`, `foreign-closed`) and the search ladder (`foreign: true`). See `docs/USER-GUIDE.md`, "Brains from a repository, and brains in another format".
+
 ## [0.10.0] - 2026-12-11
 
 ### Fixed

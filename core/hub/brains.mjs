@@ -7,7 +7,11 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, removeBrain, upsertBrain,
 } from '../brain/brains.mjs';
-import { ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, readCard } from '../brain/cards.mjs';
+import { ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, readCard, suggestCard } from '../brain/cards.mjs';
+import {
+  CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile,
+} from '../brain/foreign.mjs';
+import { cloneBrain, managedBrainPath, parseBrainRepo } from '../brain/git-import.mjs';
 import { loadVaultConfig } from '../brain/config.mjs';
 import { knownBrains, OWN_BRAIN } from '../brain/route.mjs';
 import { composeTemplate } from '../brain/templates/compose.mjs';
@@ -118,6 +122,12 @@ export function brainsView(vault, activeId) {
       fix: brain.state.fix ?? null,
       files: counts ? counts.total : null,
       filesCapped: counts ? counts.capped : false,
+      format: brain.format ?? 'cairn',
+      foreign: brain.format === 'foreign',
+      ...(brain.format === 'foreign' ? { foreignNotice: FOREIGN_NOTICE, classification: foreignProfile(brain).classification } : {}),
+      managed: Boolean(brain.managed),
+      ref: brain.ref ?? null,
+      commit: brain.commit ?? null,
       cardSource: brain.cardSource,
       cardProblems: brain.cardProblems ?? [],
       card: cardSummary(brain.card, counts),
@@ -169,11 +179,34 @@ function folderPath(raw) {
 }
 
 const looksLikeBrain = (path) => existsSync(join(path, '_brain', 'config.json')) || existsSync(join(path, '.obsidian'));
+const FORMATS = ['auto', 'cairn', 'foreign'];
+const SOURCES = ['folder', 'git'];
+
+// What a new registration of `path` is: a Cairn brain, or a foreign one (read-only, limited support).
+function formatOf(path, asked) {
+  if (asked === 'cairn' || asked === 'foreign') return { format: asked, reason: null };
+  if (existsSync(join(path, '_brain', 'config.json'))) return { format: 'cairn', reason: null };
+  const detected = detectBrainFormat(path);
+  return { format: detected.format, reason: detected.reason };
+}
+
+// Privacy, classification and access a foreign brain is registered with: what was asked, else fail closed.
+function foreignNotes(id, profile) {
+  return [
+    `${id} is a foreign brain. ${FOREIGN_NOTICE} Cairn never writes into it; its card stays in the registry.`,
+    ...(foreignIsClosed(profile) ? [`Its pages carry no labels Cairn trusts, so they count as ${profile.privacy} and ${profile.classification} (fail closed): no agent reads it until you declare less (privacy orange or green, classification internal or public).`] : []),
+  ];
+}
 
 /**
  * Check a brain-add request and say what it would do, without writing anything.
- *   id, path                    required; id as every registered id, path absolute
+ *   id                          required, as every registered id
+ *   source                      folder (default) or git
+ *   path                        with source folder: absolute; ignored for git (Cairn clones into ~/.cairn/brains/<id>)
+ *   url, ref                    with source git: https address (no credentials) and optional tag, branch or commit
  *   template                    optional: create the brain from this shipped template (empty or new folder)
+ *   format                      auto (default), cairn or foreign: a foreign brain is read-only, best effort
+ *   classification              a foreign brain's default classification (default confidential: fail closed)
  *   kind, access                default own + write for a new brain, own + read for an existing folder
  *   policy, privacyCeiling, location, encryption, repo   the registry's optional fields
  *   git                         with template: start a git repository in the new folder (git init)
@@ -185,19 +218,54 @@ export function brainAddPlan(body, { vault, home }) {
   if (loadBrains(vault).brains.some((brain) => brain.id === id)) {
     throw new HubError(409, 'exists', `A brain named ${id} is already registered. Remove it first, or pick another id.`);
   }
-  const path = folderPath(body.path);
-  if (inside(resolve(vault), path) || inside(path, resolve(vault))) bad('refused', 'This folder is your main vault, inside it or around it: a second brain needs its own folder.');
-  if (home && (inside(resolve(home), path) || inside(path, resolve(home)))) bad('refused', 'A brain cannot live inside the Cairn home (~/.cairn), nor contain it. Pick another folder.');
-  const other = loadBrains(vault).brains.find((brain) => brain.path && resolve(brain.path) === path);
-  if (other) throw new HubError(409, 'exists', `This folder is already registered as ${other.id}.`);
-
+  const source = choice(body, 'source', SOURCES, 'folder');
+  const askedFormat = choice(body, 'format', FORMATS, 'auto');
+  const classificationAsked = body.classification === undefined || body.classification === null || body.classification === '' ? null : choice(body, 'classification', CLASSIFICATIONS, null);
   const templateId = body.template === undefined || body.template === null || body.template === '' ? null : String(body.template);
   const create = templateId !== null;
+  const clone = source === 'git';
   const notes = [];
   let template = null;
   let card = null;
   let folderKind;
+  let format = askedFormat;
+  let url = null;
+  let ref = null;
+  let path;
+  if (clone) {
+    if (create) bad('invalid_arguments', 'template applies to a new brain in a folder, not to one cloned from git');
+    if (body.git) bad('invalid_arguments', 'git applies only to a new brain made from a template');
+    if (body.repo) bad('invalid_arguments', 'with source git, the repository is url');
+    if (typeof body.url !== 'string' || !body.url.trim() || body.url.length > 1024) bad('invalid_arguments', 'url is required: the https address of the brain repository');
+    try {
+      url = parseBrainRepo(body.url);
+    } catch (error) {
+      bad('refused', error.message);
+    }
+    if (body.ref !== undefined && body.ref !== null && body.ref !== '') {
+      if (typeof body.ref !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/+-]{0,199}$/.test(body.ref) || body.ref.includes('..')) bad('invalid_arguments', 'ref must be a tag, branch or commit name');
+      ref = body.ref;
+    }
+    try {
+      path = managedBrainPath(id, { home: home ?? undefined });
+    } catch (error) {
+      bad('refused', error.message);
+    }
+    if (existsSync(path)) throw new HubError(409, 'exists', `${path} already exists (an earlier clone). Remove that folder or pick another id.`);
+    folderKind = 'clone';
+    notes.push(`Cairn clones ${url}${ref ? ` at ${ref}` : ''} into ${path}, read-only: it never pushes and never edits it. Git signs in with your credential manager; Cairn never asks for or stores a password.`);
+    if (format === 'auto') notes.push('Its format is checked after the clone: a repository that does not follow Cairn\'s format is registered as a foreign brain (read-only, limited support).');
+  } else {
+    path = folderPath(body.path);
+    if (inside(resolve(vault), path) || inside(path, resolve(vault))) bad('refused', 'This folder is your main vault, inside it or around it: a second brain needs its own folder.');
+    if (home && (inside(resolve(home), path) || inside(path, resolve(home)))) bad('refused', 'A brain cannot live inside the Cairn home (~/.cairn), nor contain it. Pick another folder.');
+    const other = loadBrains(vault).brains.find((brain) => brain.path && resolve(brain.path) === path);
+    if (other) throw new HubError(409, 'exists', `This folder is already registered as ${other.id}.`);
+  }
+
   if (create) {
+    if (format === 'foreign') bad('invalid_arguments', 'a brain made from a template is a Cairn brain; format foreign is for a folder that already exists');
+    format = 'cairn';
     if (!shippedTemplateIds().includes(templateId)) bad('invalid_arguments', `Unknown brain template ${templateId}; pick one of ${shippedTemplateIds().join(', ')}`);
     const composed = composeTemplate(templateId);
     if (composed.findings.length) throw new HubError(409, 'template_unusable', `Brain template ${templateId} is not usable: ${composed.findings.map((f) => f.message).join('; ')}`);
@@ -211,39 +279,60 @@ export function brainAddPlan(body, { vault, home }) {
       if (!existsSync(dirname(path))) bad('not_found', `The parent folder ${dirname(path)} does not exist. Create it first, or check the spelling.`);
       folderKind = 'new';
     }
-  } else {
+  } else if (!clone) {
     if (body.git) bad('invalid_arguments', 'git applies only to a new brain made from a template');
     if (!existsSync(path)) bad('not_found', `No folder at ${path}. To start a new brain there, choose "A new brain from a template".`);
     if (!statSync(path).isDirectory()) bad('not_a_folder', `${path} is a file, not a folder.`);
-    if (!looksLikeBrain(path)) {
-      if (readdirSync(path).length === 0) bad('empty_folder', `${path} is empty. To start a new brain there, choose "A new brain from a template".`);
-      bad('not_a_vault', `${path} does not look like a brain: it has no _brain or .obsidian folder. Pick a Cairn brain or an Obsidian vault.`);
+    if (readdirSync(path).length === 0) bad('empty_folder', `${path} is empty. To start a new brain there, choose "A new brain from a template".`);
+    const found = formatOf(path, askedFormat);
+    format = found.format;
+    if (format === 'cairn' && !looksLikeBrain(path)) {
+      bad('not_a_vault', `${path} does not look like a brain: it has no _brain or .obsidian folder${askedFormat === 'cairn' ? '. Register it as a foreign brain (format foreign) to read it as it is.' : ' and no Markdown page.'}`);
     }
-    folderKind = existsSync(join(path, '_brain', 'config.json')) ? 'cairn' : 'obsidian';
-    const found = readCard(path);
-    card = found.card;
-    for (const problem of found.problems) notes.push(`its card: ${problem}`);
-    if (!card) notes.push('This brain has no card (_brain/card.json): Cairn opens it only when you name it, or switch to it here. `cairn brain card --brain <id> --suggest` proposes one.');
+    if (format === 'foreign') {
+      folderKind = 'foreign';
+      if (found.reason) notes.push(`Registered as foreign because ${found.reason}.`);
+    } else {
+      folderKind = existsSync(join(path, '_brain', 'config.json')) ? 'cairn' : 'obsidian';
+      const own = readCard(path);
+      card = own.card;
+      for (const problem of own.problems) notes.push(`its card: ${problem}`);
+      if (!card) notes.push('This brain has no card (_brain/card.json): Cairn opens it only when you name it, or switch to it here. `cairn brain card --brain <id> --suggest` proposes one.');
+    }
     if (existsSync(join(path, '.git'))) notes.push('This folder is a git clone: its location is recorded as git.');
   }
 
-  const kind = choice(body, 'kind', KINDS, 'own');
+  const foreign = format === 'foreign';
+  if (format !== 'foreign' && classificationAsked) bad('invalid_arguments', 'classification applies to a foreign brain only: a Cairn brain labels each note');
+  const kind = choice(body, 'kind', KINDS, clone ? 'team' : 'own');
   const access = choice(body, 'access', ACCESS, create ? 'write' : 'read');
+  if (access === 'write' && (foreign || clone)) bad('refused', foreign ? 'A foreign brain (not Cairn-native) is read-only: Cairn never writes to it.' : 'A brain cloned by Cairn is read-only: edit it in its own repository.');
   const policy = choice(body, 'policy', POLICIES, 'auto');
-  const privacyCeiling = choice(body, 'privacyCeiling', PRIVACY_LEVELS, card?.privacyCeiling ?? 'orange');
+  const privacyAsked = body.privacyCeiling === undefined || body.privacyCeiling === null || body.privacyCeiling === '' ? null : choice(body, 'privacyCeiling', PRIVACY_LEVELS, null);
+  const privacyCeiling = privacyAsked ?? (foreign ? FOREIGN_DEFAULTS.privacy : card?.privacyCeiling ?? 'orange');
   const encryption = choice(body, 'encryption', ENCRYPTIONS, card?.encryption ?? 'none');
   let repo;
-  if (body.repo !== undefined && body.repo !== null && body.repo !== '') {
+  if (!clone && body.repo !== undefined && body.repo !== null && body.repo !== '') {
     if (typeof body.repo !== 'string' || body.repo.length > 1024 || /\s/.test(body.repo.trim()) || !body.repo.trim()) bad('invalid_arguments', 'repo must be a repository address without spaces');
     repo = body.repo.trim();
     if (/^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+:[^/@\s]+@/i.test(repo)) bad('refused', 'Refused: the repository address holds a password. Give it without credentials; git signs in with your credential manager.');
   }
+  if (clone) repo = url;
   const git = create && body.git === true;
-  const isGit = git || Boolean(repo) || (!create && existsSync(join(path, '.git')));
+  const isGit = clone || git || Boolean(repo) || (!create && existsSync(join(path, '.git')));
   const location = choice(body, 'location', LOCATIONS.filter((l) => l !== 'remote'), encryption !== 'none' && isGit ? 'encrypted-git' : isGit ? 'git' : 'local');
   if (location === 'encrypted-git' && encryption === 'none') bad('invalid_arguments', 'An encrypted-git brain needs an encryption (git-crypt, sops, age or other).');
-  if (privacyCeiling === 'red' && policy === 'auto') notes.push('This brain may hold privacy-red notes: a model opens it only when it is named, whatever its policy.');
-  if (location === 'git' && privacyCeiling === 'red' && encryption === 'none') notes.push('Privacy-red notes in a git repository without encryption leave this machine in clear when you push.');
+  const entry = {
+    id, kind, access, path, location, policy, privacyCeiling, encryption, ...(repo ? { repo } : {}),
+    ...(foreign ? { format: 'foreign', classification: classificationAsked ?? FOREIGN_DEFAULTS.classification } : {}),
+    ...(clone ? { managed: true, ...(ref ? { ref } : {}) } : {}),
+  };
+  if (foreign) {
+    notes.push(...foreignNotes(id, foreignProfile(entry)));
+    if (!clone) card = suggestCard(path, { foreign: foreignProfile(entry), name: id }).card;
+  }
+  if (privacyCeiling === 'red' && policy === 'auto' && !foreign) notes.push('This brain may hold privacy-red notes: a model opens it only when it is named, whatever its policy.');
+  if (location === 'git' && privacyCeiling === 'red' && encryption === 'none' && !foreign && !clone) notes.push('Privacy-red notes in a git repository without encryption leave this machine in clear when you push.');
 
   let owner = typeof body.owner === 'string' && body.owner.trim() ? body.owner.trim().slice(0, 80) : null;
   if (!owner) {
@@ -255,18 +344,20 @@ export function brainAddPlan(body, { vault, home }) {
   }
   owner = owner && owner !== 'unknown' ? owner : 'me';
 
-  const entry = {
-    id, kind, access, path, location, policy, privacyCeiling, encryption, ...(repo ? { repo } : {}),
-  };
   const q = (value) => `"${value}"`;
-  const commands = [
-    ...(create ? [`cairn init --template ${templateId} --vault ${q(path)} --owner ${q(owner)}${git ? ' --git' : ''}`] : []),
-    `cairn brain brains add ${id} --kind ${kind} --path ${q(path)} --access ${access} --location ${location} --policy ${policy} --privacy-ceiling ${privacyCeiling}${encryption !== 'none' ? ` --encryption ${encryption}` : ''}${repo ? ` --repo ${repo}` : ''}`,
-  ];
+  const labels = `--kind ${kind} --access ${access} --policy ${policy}${privacyAsked || !clone ? ` --privacy-ceiling ${privacyCeiling}` : ''}${encryption !== 'none' ? ` --encryption ${encryption}` : ''}`;
+  const formatFlags = foreign ? ` --format foreign --classification ${entry.classification}` : clone && askedFormat !== 'auto' ? ` --format ${askedFormat}` : '';
+  const commands = clone
+    ? [`cairn brain brains add ${id} --git ${url}${ref ? ` --ref ${ref}` : ''} ${labels}${formatFlags}`]
+    : [
+      ...(create ? [`cairn init --template ${templateId} --vault ${q(path)} --owner ${q(owner)}${git ? ' --git' : ''}`] : []),
+      `cairn brain brains add ${id} --path ${q(path)} ${labels} --location ${location}${repo ? ` --repo ${repo}` : ''}${formatFlags}`,
+    ];
   const writes = [
+    ...(clone ? [`${path} (a read-only clone of ${url}${ref ? ` at ${ref}` : ''})`] : []),
     ...(create ? [`${path} (${template.files.size} files from the ${templateId} template${git ? ', and git init' : ''})`] : []),
     ...(git && repo ? [`${path}/.git/config (remote origin = ${repo})`] : []),
-    `${brainsRegistryPath(vault)} (a line for ${id})`,
+    `${brainsRegistryPath(vault)} (a line for ${id}${foreign ? ', with its card' : ''})`,
   ];
   const next = [];
   if (git) {
@@ -277,13 +368,16 @@ export function brainAddPlan(body, { vault, home }) {
   return {
     id,
     path,
-    mode: create ? 'create' : 'register',
+    mode: create ? 'create' : clone ? 'clone' : 'register',
     folderKind,
+    format: clone && askedFormat === 'auto' ? 'auto' : format,
+    foreign,
     owner,
     template: template ? { id: template.id, title: template.title, version: template.version, files: template.files.size, zones: card.zones?.length ?? 0 } : null,
     card: cardSummary(card, null),
     entry,
     git,
+    ...(clone ? { url, ref, privacyAsked, classificationAsked } : {}),
     commands,
     command: commands.join(' && '),
     writes,
@@ -292,9 +386,31 @@ export function brainAddPlan(body, { vault, home }) {
   };
 }
 
-/** Do what brainAddPlan said: create from the template when asked, then register. */
-export function applyBrainAdd(plan, { vault }) {
+/** Do what brainAddPlan said: clone or create when asked, then register. */
+export function applyBrainAdd(plan, { vault, home, git: gitSeam } = {}) {
   const notes = [...plan.notes];
+  const entry = { ...plan.entry };
+  if (plan.mode === 'clone') {
+    let cloned;
+    try {
+      cloned = cloneBrain({ id: plan.id, url: plan.url, ref: plan.ref ?? undefined, ...(home ? { home } : {}), ...(gitSeam ? { git: gitSeam } : {}) });
+    } catch (error) {
+      throw new HubError(409, 'clone_failed', String(error.message));
+    }
+    entry.path = cloned.path;
+    entry.commit = cloned.commit;
+    if (plan.format === 'auto') {
+      const detected = formatOf(cloned.path, 'auto');
+      if (detected.format === 'foreign') {
+        entry.format = 'foreign';
+        entry.classification = plan.classificationAsked ?? FOREIGN_DEFAULTS.classification;
+        entry.privacyCeiling = plan.privacyAsked ?? FOREIGN_DEFAULTS.privacy;
+        notes.push(`Registered as foreign because ${detected.reason}.`, ...foreignNotes(plan.id, foreignProfile(entry)));
+      } else if (!plan.privacyAsked) {
+        entry.privacyCeiling = readCard(cloned.path).card?.privacyCeiling ?? 'orange';
+      }
+    }
+  }
   if (plan.mode === 'create') {
     const composed = composeTemplate(plan.template.id);
     if (existsSync(plan.path) && readdirSync(plan.path).length > 0) throw new HubError(409, 'refused', 'Refused: the folder is no longer empty; preview again.');
@@ -308,11 +424,19 @@ export function applyBrainAdd(plan, { vault }) {
       }
     }
   }
-  const entry = { ...plan.entry };
-  const { card } = readCard(plan.path);
-  if (card) entry.card = card;
+  if (entry.format === 'foreign') entry.card = suggestCard(entry.path, { foreign: foreignProfile(entry), name: entry.id }).card;
+  else {
+    const { card } = readCard(entry.path);
+    if (card) entry.card = card;
+  }
   const { brain, file } = upsertBrain(entry, vault);
-  return { result: { id: brain.id, path: brain.path, created: plan.mode === 'create', registry: file, next: plan.next }, notes };
+  return {
+    result: {
+      id: brain.id, path: brain.path, created: plan.mode === 'create', cloned: plan.mode === 'clone', ...(brain.commit ? { commit: brain.commit } : {}),
+      format: brain.format ?? 'cairn', registry: file, next: plan.next,
+    },
+    notes,
+  };
 }
 
 /** What unregistering a brain changes: one registry line, and the active brain when it was this one. */

@@ -33,7 +33,12 @@
         "cardSource": "none",
         "cardProblems": [],
         "card": null,
-        "active": true
+        "active": true,
+        "format": "cairn",
+        "foreign": false,
+        "managed": false,
+        "ref": null,
+        "commit": null
       },
       {
         "id": "life",
@@ -147,7 +152,12 @@
             }
           ]
         },
-        "active": false
+        "active": false,
+        "format": "cairn",
+        "foreign": false,
+        "managed": false,
+        "ref": null,
+        "commit": null
       },
       {
         "id": "team-docs",
@@ -187,7 +197,12 @@
           "template": null,
           "zones": []
         },
-        "active": false
+        "active": false,
+        "format": "cairn",
+        "foreign": false,
+        "managed": false,
+        "ref": null,
+        "commit": null
       },
       {
         "id": "data-pod",
@@ -221,6 +236,58 @@
             "en"
           ],
           "vocabulary": 15,
+          "privacyCeiling": "orange",
+          "encryption": "none",
+          "template": null,
+          "zones": []
+        },
+        "active": false,
+        "format": "cairn",
+        "foreign": false,
+        "managed": false,
+        "ref": null,
+        "commit": null
+      },
+      {
+        "id": "pod-wiki",
+        "own": false,
+        "name": null,
+        "kind": "pod",
+        "access": "read",
+        "location": "git",
+        "encryption": "none",
+        "privacyCeiling": "orange",
+        "policy": "auto",
+        "repo": "https://github.com/example/pod-wiki.git",
+        "path": "C:/Users/alex/.cairn/brains/pod-wiki",
+        "url": null,
+        "urlBacked": false,
+        "state": "ok",
+        "reachable": true,
+        "reason": null,
+        "fix": null,
+        "files": 214,
+        "filesCapped": false,
+        "format": "foreign",
+        "foreign": true,
+        "foreignNotice": "Not Cairn-native: read-only, best-effort parsing, no index, limited support.",
+        "classification": "internal",
+        "managed": true,
+        "ref": "main",
+        "commit": "3f9a2c71d04be8e5a6c1f0b2d9e47a8c5b6d1e20",
+        "cardSource": "registry",
+        "cardProblems": [],
+        "card": {
+          "scope": "pod-wiki (not Cairn-native): 214 page(s) about release, ingestion, runbooks.",
+          "topics": [
+            "release",
+            "ingestion",
+            "runbooks"
+          ],
+          "languages": [
+            "en"
+          ],
+          "vocabulary": 32,
           "privacyCeiling": "orange",
           "encryption": "none",
           "template": null,

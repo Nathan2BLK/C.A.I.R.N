@@ -401,12 +401,12 @@ export async function runAction(name, body, hub) {
     return { status: 200, notes: [], data: { action: name, preview: false, result: { activeBrain: data.activeBrainInfo() } } };
   }
   if (name === 'brain-add') {
-    checkKeys(name, body, ['id', 'path', 'template', 'owner', 'kind', 'access', 'policy', 'privacyCeiling', 'location', 'encryption', 'repo', 'git']);
+    checkKeys(name, body, ['id', 'path', 'template', 'owner', 'kind', 'access', 'policy', 'privacyCeiling', 'location', 'encryption', 'repo', 'git', 'source', 'url', 'ref', 'format', 'classification']);
     if (body.git !== undefined && typeof body.git !== 'boolean') bad('git must be true or false');
     data.requireVault();
     const plan = brainAddPlan(body, { vault: data.vault, home });
     if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
-    const { result, notes } = applyBrainAdd(plan, { vault: data.vault });
+    const { result, notes } = applyBrainAdd(plan, { vault: data.vault, home });
     data.invalidate('brain');
     return { status: 200, notes, data: { action: name, preview: false, command: plan.command, result } };
   }

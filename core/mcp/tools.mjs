@@ -1,4 +1,5 @@
 import { BRAIN_ID_PATTERN, resolveRegisteredBrain } from '../brain/brains.mjs';
+import { foreignProfile } from '../brain/foreign.mjs';
 import { buildContextPack, buildRoutedPack } from '../brain/pack.mjs';
 import {
   brainContext,
@@ -213,10 +214,11 @@ function optionalString(args, key) {
 // ceiling: only notes labelled public or internal cross the boundary, same as a share proposal's gate.
 function readTarget(vault, args) {
   const brainId = optionalString(args, 'brain');
-  if (!brainId) return { root: vault, audience: null, crossBrain: false, brainId: null };
+  if (!brainId) return { root: vault, audience: null, crossBrain: false, brainId: null, foreign: null };
   const brain = resolveRegisteredBrain(vault, brainId);
+  // A foreign brain (not Cairn-native) is read with best-effort parsing and its declared defaults.
   return {
-    root: brain.path, audience: CROSS_BRAIN_AUDIENCE, crossBrain: true, brainId: brain.id,
+    root: brain.path, audience: CROSS_BRAIN_AUDIENCE, crossBrain: true, brainId: brain.id, foreign: foreignProfile(brain),
   };
 }
 
@@ -258,8 +260,8 @@ function ladderNote(ladder) {
 export async function callBrainTool(vault, name, argumentsValue = {}) {
   const args = object(argumentsValue);
   if (name === 'brain_context') {
-    const { root, audience } = readTarget(vault, args);
-    return compactContext(brainContext(root, { mcp: true, audience }));
+    const { root, audience, foreign } = readTarget(vault, args);
+    return compactContext(brainContext(root, { mcp: true, audience, foreign }));
   }
   if (name === 'brain_search') {
     const query = requireString(args, 'query');
@@ -267,13 +269,14 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
       throw new Error('Invalid argument: limit must be from 1 to 20');
     }
-    const { root, audience, crossBrain, brainId } = readTarget(vault, args);
+    const { root, audience, crossBrain, brainId, foreign } = readTarget(vault, args);
     const { results, index, confidence, ladder } = await searchBrainDetailed(root, query, {
       type: typeof args.type === 'string' ? args.type : null,
       limit,
       mcp: true,
       audience,
       readOnly: crossBrain,
+      foreign,
       ...structureArguments(args),
     });
     // The note appears only when the index changed, is stale or fell back, to keep answers small.
@@ -313,7 +316,7 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       });
       return pack;
     }
-    const { root, audience, crossBrain, brainId } = readTarget(vault, args);
+    const { root, audience, crossBrain, brainId, foreign } = readTarget(vault, args);
     const { pack, index, ladder } = await buildContextPack(root, query.slice(0, 1_000), {
       budget,
       limit,
@@ -321,6 +324,7 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       mcp: true,
       audience,
       readOnly: crossBrain,
+      foreign,
       ...structureArguments(args),
     });
     const note = indexFreshnessNote(index);
@@ -338,8 +342,8 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
     if (mode === 'section' && (typeof args.section !== 'string' || !args.section.trim())) {
       throw new Error('Invalid argument: section');
     }
-    const { root, audience, brainId } = readTarget(vault, args);
-    const compacted = compactGet(getBrainNote(root, note, mode, args.section ?? '', { mcp: true, audience }), mode);
+    const { root, audience, brainId, foreign } = readTarget(vault, args);
+    const compacted = compactGet(getBrainNote(root, note, mode, args.section ?? '', { mcp: true, audience, foreign }), mode);
     return brainId ? { ...compacted, brain: brainId } : compacted;
   }
   if (name === 'brain_new') {

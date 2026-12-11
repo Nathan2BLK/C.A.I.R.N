@@ -472,6 +472,7 @@ export function brainsModel(env) {
       { tone: b.access === 'write' ? 'ok' : 'neutral', text: b.access === 'write' ? 'Read and write' : 'Read only' },
       { tone: PRIVACY_TONE[ceiling] || 'neutral', text: `Up to ${PRIVACY_WORD[ceiling] || ceiling}`, title: 'The most private kind of note this brain may hold.' },
       ...(b.encryption && b.encryption !== 'none' ? [{ tone: 'ok', text: `Encrypted (${b.encryption})` }] : []),
+      ...(b.foreign ? [{ tone: 'warn', text: 'Not Cairn-native', title: b.foreignNotice || 'Read-only, best-effort parsing, no index, limited support.' }] : []),
       ...(state !== STATE.ok ? [{ tone: state.tone, text: state.label, title: b.reason || '' }] : []),
     ];
     const facts = [
@@ -479,6 +480,8 @@ export function brainsModel(env) {
       ...(b.path ? [{ label: 'Folder', value: b.path, code: true }] : []),
       ...(b.url ? [{ label: 'Address', value: b.url, code: true }] : []),
       ...(b.repo ? [{ label: 'Repository', value: b.repo, code: true }] : []),
+      ...(b.managed && b.commit ? [{ label: 'Pinned at', value: `${b.commit.slice(0, 12)}${b.ref ? ` (${b.ref})` : ''}`, code: true, hint: `Cloned by Cairn, read-only. Update with: cairn brain brains update ${b.id}` }] : []),
+      ...(b.foreign ? [{ label: 'Format', value: 'Not Cairn-native, limited support', hint: `${b.foreignNotice || ''} Pages without labels count as ${PRIVACY_WORD[ceiling] || ceiling} and ${b.classification || 'confidential'}.`.trim() }] : []),
       { label: 'Opened', value: (BRAIN_POLICY[b.policy] || BRAIN_POLICY.auto).label, hint: (BRAIN_POLICY[b.policy] || BRAIN_POLICY.auto).hint },
       ...(card && card.template ? [{ label: 'Template', value: `${card.template.id}${card.template.version ? ` ${card.template.version}` : ''}` }] : []),
       ...(card && card.languages && card.languages.length ? [{ label: 'Languages', value: card.languages.join(', ') }] : []),
@@ -524,16 +527,20 @@ export function brainAddPreview(data = {}, notes = []) {
   const p = data.plan || {};
   const entry = p.entry || {};
   const create = p.mode === 'create';
+  const clone = p.mode === 'clone';
   const facts = [];
+  const what = { cairn: 'Cairn brain', obsidian: 'Obsidian vault', foreign: 'foreign brain (not Cairn-native, read-only, limited support)' }[p.folderKind] || 'brain';
   if (create) facts.push({ icon: 'plus', text: `Creates ${p.template ? `${p.template.files} files from the ${p.template.title} template` : 'the brain'} in ${p.path}.` });
-  else facts.push({ icon: 'brain', text: `Registers the ${p.folderKind === 'cairn' ? 'Cairn brain' : 'Obsidian vault'} in ${p.path}; nothing in it is changed.` });
+  else if (clone) facts.push({ icon: 'external', text: `Clones ${p.url}${p.ref ? ` at ${p.ref}` : ''} into ${p.path}, read-only; nothing is pushed.` });
+  else facts.push({ icon: 'brain', text: `Registers the ${what} in ${p.path}; nothing in it is changed.` });
   if (p.git) facts.push({ icon: 'terminal', text: `Starts a git repository in it${entry.repo ? ` with ${entry.repo} as its remote` : ''}. Nothing is pushed.` });
   facts.push({ icon: 'shield', text: `${(BRAIN_KIND[entry.kind] || { label: entry.kind }).label}, ${entry.access === 'write' ? 'read and write' : 'read only'}, may hold notes up to ${PRIVACY_WORD[entry.privacyCeiling] || entry.privacyCeiling}. ${(BRAIN_POLICY[entry.policy] || BRAIN_POLICY.auto).hint}` });
   facts.push({ icon: 'undo', text: 'To undo, remove it from the list: the registration goes, the folder stays.' });
   const card = p.card || null;
   return {
     id: p.id,
-    summary: create ? `A new brain “${p.id}” from the ${p.template ? p.template.title : ''} template.`.replace(/\s+/g, ' ') : `Add “${p.id}” to your brains.`,
+    summary: create ? `A new brain “${p.id}” from the ${p.template ? p.template.title : ''} template.`.replace(/\s+/g, ' ') : clone ? `Clone “${p.id}” from git and add it to your brains.` : `Add “${p.id}” to your brains.`,
+    foreign: !!p.foreign,
     scope: card && card.scope ? card.scope : null,
     zones: card && card.zones ? card.zones.map((z) => ({ folder: z.folder, title: z.title || z.folder, privacy: z.privacy || null, privacyTone: z.privacy ? PRIVACY_TONE[z.privacy] : null })) : [],
     facts,

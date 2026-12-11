@@ -26,6 +26,7 @@ import { currentVersion } from '../version.mjs';
 import { readUserConfig } from '../config/user-config.mjs';
 import { CROSS_BRAIN_AUDIENCE } from '../brain/retrieval.mjs';
 import { loadBrains, resolveActiveBrain } from '../brain/brains.mjs';
+import { foreignProfile } from '../brain/foreign.mjs';
 import {
   brainContextView, brainHealthView, brainNoteView, brainSearchView, hiddenNote, obsidianUri, recentNotes, scanBrain, visibleNotes,
 } from './brain.mjs';
@@ -165,8 +166,8 @@ export class HubData {
     this.brain = new Snapshot(() => {
       if (!this.vault) return null;
       const target = this.activeBrainTarget();
-      return this.offThread('brain-scan', { vault: target.root, audience: target.audience },
-        () => scanBrain(target.root, { audience: target.audience }));
+      return this.offThread('brain-scan', { vault: target.root, audience: target.audience, foreign: target.foreign },
+        () => scanBrain(target.root, { audience: target.audience, foreign: target.foreign }));
     }, { ttl: 60000 });
     // Doctor and cairn check are seconds of synchronous work: they run in a worker thread so the server keeps
     // answering (the first page used to wait ~1.2 s behind them). If the worker cannot start, they run inline.
@@ -305,7 +306,7 @@ export class HubData {
   activeBrainTarget() {
     const info = this.activeBrainInfo();
     if (!info.id) return {
-      root: this.vault, audience: null, readOnly: false, id: null, kind: 'own', access: 'write',
+      root: this.vault, audience: null, readOnly: false, id: null, kind: 'own', access: 'write', foreign: null,
     };
     let brain;
     try {
@@ -317,9 +318,12 @@ export class HubData {
     // A brain of your own (kind own: your life brain, a finance brain) reads like your main vault: every
     // classification, privacy red still behind showRestricted. Shared brains (team, pod, provider) keep
     // the cross-brain ceiling. The index cache is written only in a brain you may write.
-    const mine = brain.kind === 'own';
+    // A foreign brain (not Cairn-native) is always read-only, with best-effort parsing and its declared
+    // privacy and classification as a floor, whoever's it is.
+    const foreign = foreignProfile(brain);
+    const mine = brain.kind === 'own' && !foreign;
     return {
-      root: brain.path, audience: mine ? null : CROSS_BRAIN_AUDIENCE, readOnly: !mine || brain.access !== 'write', id: brain.id, kind: brain.kind, access: brain.access,
+      root: brain.path, audience: mine ? null : CROSS_BRAIN_AUDIENCE, readOnly: !mine || brain.access !== 'write', id: brain.id, kind: brain.kind, access: brain.access, foreign,
     };
   }
 
@@ -766,7 +770,7 @@ export class HubData {
     if (type && !NOTE_TYPES.includes(type)) throw new HubError(400, 'invalid_query', `type must be one of ${NOTE_TYPES.join(', ')}`);
     const target = this.activeBrainTarget();
     const { hidden, results } = await brainSearchView(target.root, {
-      q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.readOnly),
+      q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign,
     }, this.settings().settings.showRestricted);
     // Freshness and privacy come from the brain snapshot (the index does not carry them); the snapshot
     // scans the same root this search just read, so they always describe the active brain's notes.
@@ -791,7 +795,7 @@ export class HubData {
     if (!['summary', 'outline', 'section'].includes(mode)) throw new HubError(400, 'invalid_query', 'mode must be summary, outline or section');
     if (mode === 'section' && !section) throw new HubError(400, 'invalid_query', 'section is required with mode=section');
     const target = this.activeBrainTarget();
-    const note = brainNoteView(target.root, { path, mode, section }, this.settings().settings.showRestricted, target.audience);
+    const note = brainNoteView(target.root, { path, mode, section }, this.settings().settings.showRestricted, target.audience, target.foreign);
     return { notes: [], data: { ...note, obsidianUri: obsidianUri(target.root, note.path), brain: target.id } };
   }
 

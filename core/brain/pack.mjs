@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadVaultConfig } from './config.mjs';
+import { foreignProfile } from './foreign.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { CROSS_BRAIN_AUDIENCE, retrieveFromBrain } from './retrieval.mjs';
 import { describeMissing, OWN_BRAIN, routeQuestion } from './route.mjs';
@@ -214,7 +215,7 @@ export async function buildRoutedPack(vault, query, options = {}) {
     const found = await retrieveFromBrain(brain.path, query, {
       ...options,
       limit,
-      ...(own ? {} : { mcp: true, audience: CROSS_BRAIN_AUDIENCE, readOnly: true }),
+      ...(own ? {} : { mcp: true, audience: CROSS_BRAIN_AUDIENCE, readOnly: true, foreign: foreignProfile(brain) }),
     });
     read.push({ id, results: found.ranked.length, strategy: found.ladder.strategy, index: own ? found.index : null, ladder: found.ladder });
     for (const entry of found.ranked.slice(0, limit)) entries.push({ ...entry, vault: brain.path, plan: found.plan, brain: id });

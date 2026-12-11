@@ -4,6 +4,7 @@ import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { contentTerms, fold, stem } from './text.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
+import { listForeignNotes, readForeignNote } from './foreign.mjs';
 
 // Same rule as the search index: a typed note outside the raw layer and the log.
 function isEligibleNote(path, props) {
@@ -138,20 +139,40 @@ const ENGLISH = new Set(['the', 'and', 'for', 'with', 'is', 'of', 'to', 'in', 't
  * Propose a card from what the brain contains, without a model: topics and tags by frequency, the words
  * that recur in titles and summaries, the languages seen. A starting point the owner reviews, not a truth.
  */
-export function suggestCard(vault, { vocabulary = 40, topics = 12 } = {}) {
+// The notes a card is suggested from: typed notes of a Cairn brain, or every page of a foreign brain.
+function* cardNotes(vault, foreign) {
+  if (foreign) {
+    for (const file of listForeignNotes(vault)) {
+      try {
+        yield readForeignNote(vault, file, foreign);
+      } catch {
+        // An unreadable page does not stop the suggestion.
+      }
+    }
+    return;
+  }
+  for (const file of listNotes(vault)) {
+    const path = file.slice(resolve(vault).length + 1).replaceAll('\\', '/');
+    const parsed = parseNote(readFileSync(file, 'utf8'));
+    if (isEligibleNote(path, parsed.props)) yield { path, parsed };
+  }
+}
+
+/**
+ * `foreign` (a profile from foreignProfile) suggests the card of a brain that does not follow Cairn's
+ * format; that card is kept in the registry only, never written into the brain.
+ */
+export function suggestCard(vault, { vocabulary = 40, topics = 12, foreign = null, name = null } = {}) {
   const topicCounts = new Map();
   const wordCounts = new Map();
   const languages = new Map();
   let notes = 0;
   let ceiling = 0;
-  for (const file of listNotes(vault)) {
-    const path = file.slice(resolve(vault).length + 1).replaceAll('\\', '/');
-    const { props, body } = parseNote(readFileSync(file, 'utf8'));
-    if (!isEligibleNote(path, props)) continue;
+  for (const { parsed: { props, body } } of cardNotes(vault, foreign)) {
     notes += 1;
     ceiling = Math.max(ceiling, PRIVACY_LEVELS.indexOf(props.privacy));
     const list = (value) => (Array.isArray(value) ? value : value ? [value] : []).map((item) => String(item).replace(/^\[\[|\]\]$/g, ''));
-    for (const topic of list(props.topics)) topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1);
+    for (const topic of foreign ? [...list(props.topics), ...list(props.tags)] : list(props.topics)) topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1);
     const title = String(props.title ?? body.match(/^#\s+(.+)$/m)?.[1] ?? '');
     const text = `${title} ${props.summary ?? ''} ${list(props.aliases).join(' ')} ${list(props.tags).join(' ')}`;
     // One count per note, so a word repeated in one long title does not look like a theme of the brain.
@@ -175,20 +196,22 @@ export function suggestCard(vault, { vocabulary = 40, topics = 12 } = {}) {
   const topicStems = new Set(topTopics.flatMap((topic) => contentTerms(topic).map(stem)));
   let config = {};
   try {
-    config = loadVaultConfig(vault);
+    config = foreign ? {} : loadVaultConfig(vault);
   } catch {
     config = {};
   }
+  const label = name ?? config.vault_id ?? 'This brain';
+  const about = topTopics.slice(0, 5).join(', ') || 'topics not labelled yet';
   return {
     notes,
     card: {
       schema: CARD_SCHEMA,
-      scope: `${config.vault_id ?? 'This brain'}: ${notes} note(s) about ${topTopics.slice(0, 5).join(', ') || 'topics not labelled yet'}.`,
+      scope: foreign ? `${label} (not Cairn-native): ${notes} page(s) about ${about}.` : `${label}: ${notes} note(s) about ${about}.`,
       topics: topTopics,
       vocabulary: ranked(wordCounts, ({ count }) => count).filter(([root, { count }]) => count >= 2 && !topicStems.has(root))
         .slice(0, vocabulary).map(([, { term }]) => term),
       languages: ranked(languages, (count) => count).filter(([, count]) => count >= Math.max(1, notes * 0.05)).map(([code]) => code),
-      privacyCeiling: PRIVACY_LEVELS[Math.max(1, ceiling)] ?? 'orange',
+      privacyCeiling: foreign ? foreign.privacy : PRIVACY_LEVELS[Math.max(1, ceiling)] ?? 'orange',
       encryption: 'none',
     },
   };
