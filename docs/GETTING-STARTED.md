@@ -11,8 +11,8 @@ Cairn gives Copilot, VS Code agent mode, and Kiro a shared local knowledge brain
 ## 2. Clone and initialize
 
 ```powershell
-git clone https://github.com/Nathan2BLK/cairn.git
-cd cairn
+git clone https://github.com/Nathan2BLK/C.A.I.R.N.git
+cd C.A.I.R.N
 node cli/bin/cairn.mjs doctor
 node cli/bin/cairn.mjs init --vault C:\path\brain --owner "Your Name" --git
 ```

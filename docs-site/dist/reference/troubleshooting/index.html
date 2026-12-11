@@ -105,6 +105,10 @@
 <td>An installed file was modified or removed since Cairn wrote it (warning only). Review the diff against the rendered copy under <code dir="auto">rendered/</code>, then run <code dir="auto">cairn install --apply</code> to restore it; the previous bytes are backed up.</td>
 </tr>
 <tr>
+<td><code dir="auto">cairn doctor</code> reports <code dir="auto">engine-missing</code> or <code dir="auto">engine-version</code></td>
+<td>A tool an enabled pack needs (Slidev, python-pptx, Pandoc, Playwright’s Chromium) is absent or outside the required versions. Cairn installs nothing: run the commands on the <code dir="auto">fix</code> line, then <code dir="auto">cairn doctor</code> again. <code dir="auto">cairn doctor --engines</code> lists every known engine.</td>
+</tr>
+<tr>
 <td>Update reports a dirty clone</td>
 <td>Commit or stash Cairn clone changes. <code dir="auto">cairn update --apply</code> never commits or discards them.</td>
 </tr>

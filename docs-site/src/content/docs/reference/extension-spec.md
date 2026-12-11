@@ -434,7 +434,6 @@ Organisation content stays inside its org pack, so the public edition of Cairn i
 - `cairn lint` applies the rule `org-term-outside-org-pack` to every non-org pack under `packs/` (an error). `cairn lint --leak-guard` scans the whole repository the same way, and `npm test` fails on any finding (`test/leak-guard.test.mjs`).
 - An organisation pack carries its own `README.md` and tests (`packs/<id>/test/`, which reach Cairn through `CAIRN_ROOT`), so the folder can move to its own repository unchanged. Core tests use the neutral fixture pack `test/fixtures/packs/example-org`.
 - **Public cut**: `npm run public-cut -- --out <dir>` copies the tracked files without the organisation packs and the `cut: delete` files; `--check` then runs, inside the copy, `cairn lint`, `cairn check --strict`, `docs:check` and the leak guard with the organisation's terms. `test/public-cut.test.mjs` runs the same in `npm test`.
-- **Public history**: `node scripts/rebuild-public-history.mjs --out <dir>` (development repository only) writes a new repository with one commit per released version listed in `scripts/public-history.json`, each made from that version's snapshot, cleaned with the organisation pack's `cut-rewrites.json` (paths to drop, replacements, extra words to check), dated with its changelog date and tagged, then one commit with today's public cut. Every snapshot must pass the leak guard and the secret scan; `--dry-run` checks them all and writes nothing.
 
 ## External packs
 

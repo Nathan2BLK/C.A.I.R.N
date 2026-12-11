@@ -86,7 +86,7 @@
 </tr>
 <tr>
 <td><code dir="auto">pack-id-grammar</code>, <code dir="auto">pack-id-reserved</code>, <code dir="auto">pack-version</code>, <code dir="auto">pack-cairn-range</code>, <code dir="auto">pack-identity</code>, <code dir="auto">requires-shape</code>, <code dir="auto">contributes-shape</code>, <code dir="auto">contributes-path</code>, <code dir="auto">manifest-field-unknown</code></td>
-<td>The manifest follows <code dir="auto">docs/SPEC.md</code>: id grammar and reserved ids, a semantic <code dir="auto">version</code>, a valid <code dir="auto">cairn</code> range, <code dir="auto">identity.terms</code>, <code dir="auto">requires</code> and <code dir="auto">contributes</code> shapes, unknown fields (warn)</td>
+<td>The manifest follows <code dir="auto">docs/SPEC.md</code>: id grammar and reserved ids, a semantic <code dir="auto">version</code>, a valid <code dir="auto">cairn</code> range, <code dir="auto">identity.terms</code>, <code dir="auto">requires</code> (<code dir="auto">packs</code> and <code dir="auto">engines</code>: known engine ids or <code dir="auto">x-</code> ids, valid ranges) and <code dir="auto">contributes</code> shapes, unknown fields (warn)</td>
 </tr>
 <tr>
 <td><code dir="auto">kind-refused</code> (error), <code dir="auto">kind-reserved</code>, <code dir="auto">kind-unknown</code>, <code dir="auto">kind-key</code>, <code dir="auto">kind-layer</code></td>
@@ -110,7 +110,11 @@
 </tr>
 <tr>
 <td><code dir="auto">coach-protected</code> (error)</td>
-<td>Only the <code dir="auto">team</code> pack defines the agent <code dir="auto">coach</code> and the skill <code dir="auto">proposal-review</code>; no other pack, personal skill (by folder or frontmatter name), personal agent or overlay (<code dir="auto">agent-overlay</code>, <code dir="auto">agent-declare</code>) targets them. Names are compared canonically (case, NFKC, zero-width and combining characters, trailing dots)</td>
+<td>Only the <code dir="auto">core</code> pack defines the agent <code dir="auto">coach</code> and the skill <code dir="auto">proposal-review</code>; no other pack, personal skill (by folder or frontmatter name), personal agent or overlay (<code dir="auto">agent-overlay</code>, <code dir="auto">agent-declare</code>) targets them. Names are compared canonically (case, NFKC, zero-width and combining characters, trailing dots)</td>
+</tr>
+<tr>
+<td><code dir="auto">brand-json</code>, <code dir="auto">brand-schema</code>, <code dir="auto">brand-shape</code>, <code dir="auto">brand-token</code>, <code dir="auto">brand-token-alias</code>, <code dir="auto">brand-tokens-file</code>, <code dir="auto">brand-must</code>, <code dir="auto">brand-contrast</code>, <code dir="auto">brand-knob</code>, <code dir="auto">brand-default</code>, <code dir="auto">brand-freedom</code>, <code dir="auto">brand-variety</code>, <code dir="auto">brand-engine</code> (errors), <code dir="auto">brand-legacy-drift</code>, <code dir="auto">brand-field-unknown</code>, <code dir="auto">brand-missing</code> (warn), <code dir="auto">brand-sources</code> (info)</td>
+<td>The <code dir="auto">brand.json</code> of a pack that contributes <code dir="auto">branding</code> follows <code dir="auto">docs/SPEC.md</code>, “Branding”: design tokens resolve, every must has its rule in words, knobs, defaults and moods agree, engine themes exist. An invalid <code dir="auto">cairn.branding/2</code> file is an error; a <code dir="auto">brand.json</code> without a <code dir="auto">schema</code> (<code dir="auto">cairn.branding/1</code>) never is</td>
 </tr>
 <tr>
 <td><code dir="auto">agent-name</code></td>
@@ -146,7 +150,7 @@
 </tr>
 <tr>
 <td><code dir="auto">agent-mcp-undeclared</code></td>
-<td>Every <code dir="auto">mcp:&lt;server&gt;</code> (and <code dir="auto">cairn</code>, which implies <code dir="auto">mcp:cairn</code>) is declared by the agent’s own pack or by <code dir="auto">team</code>/<code dir="auto">brain-skill</code>. Rendering also refuses (<code dir="auto">render-failed</code>) a server that no available pack declares, so an unknown server can never narrow or widen an allowlist</td>
+<td>Every <code dir="auto">mcp:&lt;server&gt;</code> (and <code dir="auto">cairn</code>, which implies <code dir="auto">mcp:cairn</code>) is declared by the agent’s own pack or by <code dir="auto">core</code>/<code dir="auto">brain-skill</code>. Rendering also refuses (<code dir="auto">render-failed</code>) a server that no available pack declares, so an unknown server can never narrow or widen an allowlist</td>
 </tr>
 <tr>
 <td><code dir="auto">agent-run-dispatch</code></td>
@@ -171,6 +175,14 @@
 <tr>
 <td><code dir="auto">coordinator-roster-anchor</code></td>
 <td>The coordinator contract has exactly one <code dir="auto">## Team</code> heading (where the roster is generated)</td>
+</tr>
+<tr>
+<td><code dir="auto">coordinator-modes-anchor</code></td>
+<td>When the coordinator’s pack contributes modes, its contract has exactly one “Classify the request as exactly one mode.” sentence and one <code dir="auto">## Mode routing</code> heading (where the modes are generated; render refuses otherwise)</td>
+</tr>
+<tr>
+<td><code dir="auto">pack-modes</code></td>
+<td>A <code dir="auto">modes.json</code> file follows <code dir="auto">cairn.modes/1</code>: at most 6 modes with an UPPER_SNAKE name of 3 to 24 characters, a one-line route and at most 4 one-line rules, every line without the <code dir="auto">roster-suspicious</code> patterns (also enforced at load: the pack is skipped)</td>
 </tr>
 <tr>
 <td><code dir="auto">builtin-allowlist</code></td>
@@ -263,7 +275,7 @@
 </tbody>
 </table>
 <p>Declarations never hold credentials or user config values. Any other key (for example <code dir="auto">env</code> or <code dir="auto">headers</code>) is a warning, and so is any key name at any depth or any <code dir="auto">args</code> entry that contains a credential word (<code dir="auto">token</code>, <code dir="auto">secret</code>, <code dir="auto">password</code>, <code dir="auto">key</code>, <code dir="auto">apikey</code>, <code dir="auto">auth</code>, <code dir="auto">authorization</code>, <code dir="auto">bearer</code>, <code dir="auto">cookie</code>, <code dir="auto">credential</code>, <code dir="auto">pat</code>; after Unicode normalisation and removal of zero-width and combining characters). Long stems (<code dir="auto">token</code>, <code dir="auto">secret</code>, <code dir="auto">passw</code>, <code dir="auto">pwd</code>, <code dir="auto">apikey</code>, <code dir="auto">bearer</code>, <code dir="auto">cookie</code>, <code dir="auto">credential</code>, <code dir="auto">connectionstring</code>, <code dir="auto">jwt</code>, <code dir="auto">sas</code>) match anywhere in the name with separators removed (<code dir="auto">--apitoken</code>, <code dir="auto">--Pass-word</code>); the short ambiguous words <code dir="auto">key</code>, <code dir="auto">auth</code>, <code dir="auto">pat</code>, <code dir="auto">pass</code> match only as whole words, so <code dir="auto">monkey</code> and <code dir="auto">author</code> pass. Every <code dir="auto">args</code> entry, the <code dir="auto">command</code> and the <code dir="auto">url</code> also get the secret scan. An invalid declaration is also refused when packs load: the pack is skipped with a finding (<code dir="auto">pack-artifact</code>).</p>
-<p>Declarations of the core packs (<code dir="auto">team</code>, <code dir="auto">brain-skill</code>) are always available, whether or not those packs are enabled; declarations of other packs count only while the pack is enabled.</p>
+<p>Declarations of the core packs (<code dir="auto">core</code>, <code dir="auto">brain-skill</code>) are always available, whether or not those packs are enabled; declarations of other packs count only while the pack is enabled.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="roster-and-built-in-agents">Roster and built-in agents</h2><a class="sl-anchor-link" href="#roster-and-built-in-agents"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Roster and built-in agents”</span></a></div>
 <p>The coordinator’s team list is generated (<code dir="auto">core/agents/roster.mjs</code>): the coordinator contract keeps the <code dir="auto">## Team</code> heading and its rule, and each agent’s <code dir="auto">roster</code> line is appended there (core roles first, then one <code dir="auto">### &lt;pack&gt;</code> group per enabled pack). <code dir="auto">"roster": false</code> hides an agent that overlaps a core role; it stays dispatchable by name. Harness built-in agents are listed under <code dir="auto">### Harness agents (this tool only)</code> only when a pack allows them in <code dir="auto">builtins.json</code> (<code dir="auto">{ "allow": [{ "name", "harnesses", "purpose" }] }</code>); the shipped allowlist is empty.</p>
 <hr>
