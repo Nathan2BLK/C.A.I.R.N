@@ -1,0 +1,23 @@
+filters:
+  or:
+    - type == "person"
+    - type == "team"
+views:
+  - type: cards
+    name: Directory
+    order:
+      - file.name
+      - summary
+      - role
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: People and teams
+    groupBy:
+      property: type
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - role

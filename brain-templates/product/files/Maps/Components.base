@@ -1,0 +1,46 @@
+filters:
+  or:
+    - file.inFolder("Components")
+    - type == "system"
+properties:
+  confidence:
+    displayName: Confidence
+views:
+  - type: cards
+    name: Components
+    filters:
+      and:
+        - type == "system"
+    order:
+      - file.name
+      - summary
+      - kind
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: By kind
+    filters:
+      and:
+        - type == "system"
+    groupBy:
+      property: kind
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - repo_path
+      - verified
+  - type: table
+    name: Component gotchas
+    filters:
+      and:
+        - type == "gotcha"
+    order:
+      - file.name
+      - file.folder
+      - summary
+      - confidence
+    sort:
+      - property: updated
+        direction: DESC

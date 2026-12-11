@@ -3,13 +3,16 @@
   "name": "product",
   "title": "Product",
   "for": "You shape a product: research, decisions, briefs and presentations, with little code.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packs": {
     "enable": [
       "core",
       "creative",
       "brain-skill"
     ]
+  },
+  "brain": {
+    "template": "product"
   },
   "agents": {
     "highlight": [

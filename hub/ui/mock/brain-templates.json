@@ -94,6 +94,83 @@
         "usable": true
       },
       {
+        "id": "product",
+        "title": "Product brain",
+        "description": "A brain for one product or platform: vision, architecture, components, decisions, roadmap, releases, research, gotchas, procedures, glossary and governance.",
+        "version": "1.0.0",
+        "extends": "base",
+        "privacyCeiling": "orange",
+        "zones": [
+          {
+            "folder": "Product",
+            "title": "Product",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Architecture",
+            "title": "Architecture",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Components",
+            "title": "Components",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Decisions",
+            "title": "Decisions",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Roadmap",
+            "title": "Roadmap",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Releases",
+            "title": "Releases",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Research",
+            "title": "Research",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Gotchas",
+            "title": "Gotchas",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Procedures",
+            "title": "Procedures",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Glossary",
+            "title": "Glossary",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Governance",
+            "title": "Governance",
+            "purpose": "",
+            "privacy": null
+          }
+        ],
+        "usable": true
+      },
+      {
         "id": "work",
         "title": "Work brain",
         "description": "The team brain: decisions, gotchas, procedures and systems.",

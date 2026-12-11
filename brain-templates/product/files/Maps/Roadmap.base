@@ -1,0 +1,66 @@
+filters:
+  or:
+    - file.inFolder("Roadmap")
+    - type == "work-item"
+    - type == "workstream"
+properties:
+  state:
+    displayName: State
+views:
+  - type: table
+    name: Open milestones
+    filters:
+      and:
+        - type == "workstream"
+        - state == "open"
+    order:
+      - file.name
+      - summary
+      - state
+      - due
+      - updated
+    sort:
+      - property: due
+        direction: ASC
+  - type: table
+    name: Open items
+    filters:
+      and:
+        - type == "work-item"
+        - state == "open"
+    order:
+      - file.name
+      - summary
+      - parent
+      - due
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+  - type: table
+    name: Open questions
+    filters:
+      and:
+        - type == "decision"
+        - status == "proposed"
+    order:
+      - file.name
+      - file.folder
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+  - type: table
+    name: Done
+    filters:
+      and:
+        - state == "done"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC

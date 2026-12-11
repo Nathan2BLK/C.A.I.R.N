@@ -1,0 +1,53 @@
+filters:
+  and:
+    - type == "decision"
+properties:
+  decided:
+    displayName: Decided
+views:
+  - type: table
+    name: Recent
+    order:
+      - file.name
+      - summary
+      - status
+      - decided
+    sort:
+      - property: decided
+        direction: DESC
+    limit: 8
+  - type: table
+    name: By status
+    groupBy:
+      property: status
+      direction: ASC
+    order:
+      - file.name
+      - file.folder
+      - summary
+      - decided
+  - type: table
+    name: Proposed
+    filters:
+      and:
+        - status == "proposed"
+    order:
+      - file.name
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+  - type: table
+    name: Superseded
+    filters:
+      and:
+        - status == "superseded"
+    order:
+      - file.name
+      - summary
+      - superseded_by
+      - decided
+    sort:
+      - property: decided
+        direction: DESC
