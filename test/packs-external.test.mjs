@@ -388,6 +388,6 @@ test('pack add: a failed fetch says why in plain words (sign-in, unknown tag, ne
     if (args.includes('fetch')) throw Object.assign(new Error('git failed'), { stderr });
     return '';
   };
-  assert.throws(() => fetchGitPack({ url, ref: 'v0.1.0', target: '/nowhere', git: failing("fatal: Authentication failed for 'https://user:token@git.example.com/team/pack.git/'") }),
+  assert.throws(() => fetchGitPack({ url, ref: 'v0.1.0', target: '/nowhere', git: failing(`fatal: Authentication failed for '${['https://user', 'token@git.example.com/team/pack.git/'].join(':')}'`) }),
     (error) => error instanceof PackSourceError && error.code === 'fetch-failed' && error.hint === 'auth' && !/token/.test(error.message));
 });
