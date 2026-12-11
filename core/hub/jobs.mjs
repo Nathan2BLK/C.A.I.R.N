@@ -4,7 +4,7 @@ import { HubError } from './util.mjs';
 
 export const JOB_KINDS = ['audit', 'replay', 'baseline', 'collect', 'brain-index'];
 // Background maintenance kinds (maintenance.mjs); started by the scheduler or its run-now action only.
-export const MAINTENANCE_KINDS = ['brains-pull', 'brains-index', 'architecture-check', 'update-check', 'update-apply'];
+export const MAINTENANCE_KINDS = ['brains-pull', 'brains-index', 'architecture-check', 'packs-update', 'packs-apply', 'update-check', 'update-apply'];
 const LOG_TAIL = 50;
 const KEEP = 20;
 const WORKER = new URL('./job-worker.mjs', import.meta.url);
