@@ -684,6 +684,79 @@ export function packArtifacts(record) {
   return record.artifacts;
 }
 
+// The `description:` of a SKILL.md frontmatter (plain, quoted or a folded block), or ''.
+function skillDescription(text) {
+  const match = /^---\n([\s\S]*?)\n---/.exec(text);
+  if (!match) return '';
+  const lines = match[1].split('\n');
+  const at = lines.findIndex((line) => /^description:/.test(line));
+  if (at < 0) return '';
+  let value = lines[at].replace(/^description:[ \t]*/, '');
+  if (/^[>|][-+]?$/.test(value)) {
+    const block = [];
+    for (const line of lines.slice(at + 1)) { if (!/^\s/.test(line) && line !== '') break; block.push(line.trim()); }
+    value = block.filter(Boolean).join(' ');
+  }
+  return value.trim().replace(/^(["'])([\s\S]*)\1$/, '$2');
+}
+
+const oneLine = (value, max = 240) => {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+};
+
+/**
+ * What a pack holds, for a preview before it is turned on: its agents (name, tier, what it does),
+ * skills (name, description), coordinator modes, MCP servers, base rules, presets, branding and
+ * what it needs (packs, engines). Reads the pack folder only; a part that cannot be read is left
+ * out and named in `problems`, so the preview never hides a pack that would not load.
+ */
+export function packContents(record) {
+  const empty = { agents: [], skills: [], modes: [], mcp: [], instructions: false, presets: [], branding: null, templates: 0, requires: { packs: [], engines: [] }, problems: [] };
+  if (!record) return empty;
+  const manifest = record.manifest ?? {};
+  const requiresPacks = Object.entries(record.requires ?? {}).map(([name, range]) => ({ name, range: String(range) }));
+  const engines = Object.entries(manifest.requires?.engines ?? {}).map(([name, value]) => ({
+    name, optional: !!(value && typeof value === 'object' && value.optional),
+    range: typeof value === 'string' ? value : (value && typeof value.range === 'string' ? value.range : null),
+  }));
+  const contents = { ...empty, requires: { packs: requiresPacks, engines } };
+  if (record.skip) return { ...contents, problems: (record.findings ?? []).filter(({ severity }) => severity === 'error').map(({ message }) => message) };
+  const artifacts = record.artifacts ?? readArtifacts(record);
+  contents.problems = [...artifacts.problems];
+  contents.agents = artifacts.agents.map((agent) => ({
+    name: agent.name, tier: typeof agent.tier === 'string' ? agent.tier : null,
+    description: oneLine(agent.description || agent.roster || ''),
+  }));
+  contents.skills = artifacts.skills.map(({ name, file }) => {
+    let description = '';
+    try { description = oneLine(skillDescription(readText(file))); } catch { contents.problems.push(`skill ${name} cannot be read`); }
+    return { name, description };
+  });
+  contents.modes = artifacts.modes.map((mode) => ({ name: mode.name, route: oneLine(mode.route || '') }));
+  contents.mcp = artifacts.servers.map((server) => ({ name: server.name, purpose: oneLine(server.purpose || '') }));
+  const entry = (kind) => record.contributes.find((item) => item.kind === kind)?.path;
+  contents.instructions = typeof entry('instructions') === 'string' && existsSync(join(record.dir, entry('instructions')));
+  const presets = entry('preset');
+  if (typeof presets === 'string') {
+    const files = presets.endsWith('/')
+      ? (existsSync(join(record.dir, presets)) ? readdirSync(join(record.dir, presets)).filter((name) => name.endsWith('.json')).sort((a, b) => a.localeCompare(b)).map((name) => join(record.dir, presets, name)) : [])
+      : [join(record.dir, presets)];
+    for (const file of files) {
+      try { const preset = readJsonFile(file); contents.presets.push({ name: String(preset.name ?? ''), title: oneLine(preset.title || preset.name || '') }); } catch { contents.problems.push(`preset ${file.slice(record.dir.length + 1).replaceAll('\\', '/')} cannot be read`); }
+    }
+  }
+  const branding = entry('branding');
+  if (typeof branding === 'string') {
+    try { const brand = readBranding(join(record.dir, branding)); if (brand) contents.branding = oneLine(brand.brand?.name || record.id); } catch { contents.problems.push('branding/brand.json cannot be read'); }
+  }
+  const templates = entry('template');
+  if (typeof templates === 'string' && existsSync(join(record.dir, templates))) {
+    contents.templates = readdirSync(join(record.dir, templates), { withFileTypes: true }).filter((item) => item.isDirectory()).length;
+  }
+  return contents;
+}
+
 // The agents a pack defines (empty when it defines none or cannot be read).
 export function packAgents(name) {
   const record = readPackRecords().find(({ id }) => id === name);

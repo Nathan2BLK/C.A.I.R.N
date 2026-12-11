@@ -292,13 +292,16 @@ New proposals are `cairn.proposal/2` (`history`, `author`, `protected`, `checks`
 Returns the enabled packs and the available packs, the artifacts rendered per harness (the install targets: agents, skills, instructions, MCP, hooks), the always-loaded budget, drift, the pending install changes and the doctor report.
 
 - `description` comes from `pack.json` when it has one. Otherwise it is derived from the pack contents (`descriptionSource: "derived"`).
+- `contents` says what the pack holds, read from its folder whether it is on or off, so Setup can show it before the pack is turned on: `agents` (`name`, `tier`, `description`), `skills` (`name`, `description` from the SKILL.md frontmatter), `modes` (`name`, `route`), `mcp` (`name`, `purpose`), `instructions` (true when it adds base rules), `presets` (`name`, `title`), `branding` (its name or null), `templates` (a count), `requires` (`packs` with `name` and `range`, `engines` with `name`, `range`, `optional`) and `problems` (parts that could not be read, or why a pack does not load). Texts are one line of at most 240 characters.
 
 ```json
 {
   "data": {
     "packs": { "enabled": ["brain-skill", "core", "dev"], "personal": false,
       "available": [{ "name": "core", "version": "0.1.0", "layer": "core", "enabled": true, "defaultEnabled": true, "contributes": ["agents", "instructions", "skills", "builtins", "modes"],
-        "description": "The coordinator, the brain keeper, the researcher and the coach, with the base rules and session skills. Always on.", "descriptionSource": "pack.json" }] },
+        "description": "The coordinator, the brain keeper, the researcher and the coach, with the base rules and session skills. Always on.", "descriptionSource": "pack.json",
+        "contents": { "agents": [{ "name": "coordinator", "tier": "standard", "description": "..." }], "skills": [{ "name": "session-start", "description": "..." }], "modes": [{ "name": "ANSWER", "route": "..." }],
+          "mcp": [], "instructions": true, "presets": [{ "name": "manager", "title": "People manager" }], "branding": null, "templates": 0, "requires": { "packs": [], "engines": [] }, "problems": [] } }] },
     "harnesses": [{ "harness": "copilot", "artifacts": { "agents": [{ "path": "~/.copilot/agents/coordinator.agent.md", "operation": "file", "name": "file:agents/coordinator.agent.md" }],
       "skills": [], "instructions": [], "mcp": [{ "path": "~/.copilot/mcp-config.json", "operation": "mcp", "name": "cairn" }], "hooks": [] },
       "counts": { "agents": 8, "skills": 5, "instructions": 1, "mcp": 1, "hooks": 0 } }],
