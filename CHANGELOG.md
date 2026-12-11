@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-11
+
 ### Fixed
 - `cairn pack add` and `update` (CLI and hub) read a private repository with the credential manager declared in the **system** git config, as Git for Windows does (`credential.helper=manager`). Cairn used to skip that file, so the fetch failed with "could not read Username… terminal prompts disabled" although `git ls-remote` worked.
 
