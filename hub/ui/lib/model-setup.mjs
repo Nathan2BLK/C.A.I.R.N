@@ -410,22 +410,29 @@ export function updateModel(state = { status: 'idle' }, version = null) {
   const r = state.result || null;
   const current = (r && r.current) || version;
   if (state.status === 'error') {
-    return { tone: 'neutral', title: 'Could not compare versions', body: (state.error && state.error.message) || 'The check did not finish.', current, available: null, changelog: [], how: 'cairn update --check' };
+    return { tone: 'neutral', title: 'Could not compare versions', body: String((state.error && state.error.message) || 'The check did not finish.').replace(/^Refused: /, ''), current, available: null, changelog: [], how: 'cairn update --check', canApply: false, incoming: [] };
   }
-  if (!r) return { tone: 'neutral', title: state.status === 'running' ? 'Checking…' : 'Not checked in this session', body: 'Compares your version with the copy of Cairn fetched last. No network call.', current, available: null, changelog: [], how: null };
-  if (r.message) return { tone: r.tone || 'ok', title: r.message, body: '', current, available: null, changelog: [], how: null };
+  if (!r) return { tone: 'neutral', title: state.status === 'running' ? 'Checking…' : 'Not checked in this session', body: 'Asks the git upstream of your Cairn clone for newer versions (git fetch). Nothing changes until you update.', current, available: null, changelog: [], how: null, canApply: false, incoming: [] };
+  if (r.message) return { tone: r.tone || 'ok', title: r.message, body: '', current, available: null, changelog: [], how: null, canApply: false, incoming: [] };
   const changelog = (r.changelog || []).map((c) => ({ version: c.version, date: c.date || null, lines: String(c.changes || '').split('\n').map((l) => l.replace(/^[-*]\s*/, '').trim()).filter(Boolean).slice(0, 6) }));
+  if (r.applied) {
+    return { tone: 'ok', title: `Updated${r.available ? ` to ${r.available}` : ''}: restart the hub`, body: 'Your Cairn clone was fast-forwarded and your tools reinstalled with a backup. This window still runs the old version: stop the hub (Ctrl+C) and run cairn hub again. Undo the install with cairn rollback.',
+      current: r.from || r.current, available: r.available, changelog: [], how: 'cairn hub', canApply: false, incoming: [] };
+  }
+  const incoming = (r.incoming || []).map((c) => ({ id: c.id, subject: c.subject }));
   if (r.update) {
     const behind = r.behind ? ` ${plural(r.behind, 'change')} behind ${r.upstream || 'upstream'}.` : '';
+    const blocked = r.ahead > 0 ? ` Your clone also has ${plural(r.ahead, 'commit')} the upstream does not: push or move them before updating.` : '';
     return {
       tone: 'info', title: r.available && r.available !== r.current ? `Version ${r.available} is available` : 'Newer changes are available',
-      body: `You run ${r.current}.${behind} Updating fast-forwards your Cairn copy, then reinstalls with a backup.`,
-      current: r.current, available: r.available, changelog, how: 'cairn update --apply',
+      body: `You run ${r.current}.${behind} Updating fast-forwards your Cairn copy (only a fast-forward, never a merge), then reinstalls with a backup.${blocked}`,
+      current: r.current, available: r.available, changelog, how: 'cairn update --apply', incoming,
+      canApply: !!(r.behind > 0 && !(r.ahead > 0) && r.upstreamCommit), target: r.upstreamCommit || null,
     };
   }
   return {
-    tone: 'ok', title: 'You have the latest version', body: `${r.current} matches the copy fetched last${r.offline ? ' (from the update manifest)' : ''}. To fetch first, run cairn update --check in a terminal.`,
-    current: r.current, available: r.available, changelog: [], how: null,
+    tone: 'ok', title: 'You have the latest version', body: `${r.current} matches ${r.fetched ? 'the upstream, fetched just now' : `the copy fetched last${r.offline ? ' (from the update manifest)' : ''}`}.`,
+    current: r.current, available: r.available, changelog: [], how: null, canApply: false, incoming: [],
   };
 }
 

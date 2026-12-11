@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { copilotAdapter } from '../../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../../adapters/kiro/index.mjs';
 import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
-import { checkUpdate } from '../install/update.mjs';
+import { applyUpdate, checkUpdate } from '../install/update.mjs';
 import { defaultRoots } from '../transcripts/replay.mjs';
 import { ACTION_NAMES, runAction } from './actions.mjs';
 import { HubData } from './data.mjs';
@@ -89,12 +89,12 @@ function intParam(value, name, { min, max, fallback }) {
 
 /**
  * The Cairn Hub server: static UI plus the JSON API, bound to 127.0.0.1 only.
- * Seams for tests: roots, ledgerPath, scenariosDir, uiDir, docsDir, runners (jobs), checkUpdate, now, vault.
+ * Seams for tests: roots, ledgerPath, scenariosDir, uiDir, docsDir, runners (jobs), checkUpdate, applyUpdate, now, vault.
  */
 export function createHub({
   home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, roots = defaultRoots(), ledgerPath, scenariosDir,
   adapters = [copilotAdapter, vscodeAdapter, kiroAdapter], budgetAdapters = [copilotAdapter, kiroAdapter],
-  runners, checkUpdate: update = checkUpdate, now, token: givenToken, githubQuota,
+  runners, checkUpdate: update = checkUpdate, applyUpdate: applyGitUpdate = applyUpdate, now, token: givenToken, githubQuota,
 } = {}) {
   const token = givenToken ?? randomBytes(32).toString('base64url');
   if (host !== HUB_HOST) throw new Error(`Refused: the hub binds ${HUB_HOST} only (asked for ${host})`);
@@ -107,7 +107,7 @@ export function createHub({
     context: { home, vault, roots, ledgerPath: data.ledgerPath, scenariosDir, now: now ? now().toISOString() : null },
     runners,
   });
-  const context = { home, data, jobs, adapters, checkUpdate: update };
+  const context = { home, data, jobs, adapters, checkUpdate: update, applyUpdate: applyGitUpdate };
   const handleDocs = createDocsHandler({ docsDir, mime: MIME, HubError });
   let port = null;
 

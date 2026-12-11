@@ -50,6 +50,8 @@ test('git update checks a fetched upstream and shows release changelog entries',
   assert.equal(checked.ahead, 0);
   assert.equal(checked.available, '99.0.0');
   assert.match(checked.changelog[0].changes, /New git update/);
+  assert.deepEqual(checked.incoming.map(({ subject }) => subject), ['release'], 'the commits a fast-forward would bring');
+  assert.match(checked.upstreamCommit, /^[0-9a-f]{40}$/);
   assert.equal(JSON.parse(readFileSync(join(clone, 'package.json'), 'utf8')).version, '0.0.1');
 });
 
@@ -85,6 +87,41 @@ test('git update apply fast-forwards and then installs with backup machinery', a
   assert.equal(installed, true);
   assert.match(readFileSync(join(clone, 'file.txt'), 'utf8'), /^new\r?\n$/);
   assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: clone, encoding: 'utf8' }), '');
+});
+
+test('git update apply with a target brings exactly the checked commit, and a failed fetch says so', async (t) => {
+  const root = temporary('update-target');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const remote = join(root, 'origin.git');
+  const source = join(root, 'source');
+  const clone = join(root, 'clone');
+  execFileSync('git', ['init', '--bare', remote]);
+  execFileSync('git', ['clone', remote, source]);
+  execFileSync('git', ['config', 'user.name', 'Cairn Test'], { cwd: source });
+  execFileSync('git', ['config', 'user.email', 'cairn@example.invalid'], { cwd: source });
+  writeFileSync(join(source, 'file.txt'), 'one\n');
+  execFileSync('git', ['add', '.'], { cwd: source });
+  execFileSync('git', ['commit', '-m', 'one'], { cwd: source });
+  execFileSync('git', ['push', 'origin', 'HEAD:main'], { cwd: source });
+  execFileSync('git', ['--git-dir', remote, 'symbolic-ref', 'HEAD', 'refs/heads/main']);
+  execFileSync('git', ['clone', remote, clone]);
+  const commit = (text) => {
+    writeFileSync(join(source, 'file.txt'), `${text}\n`);
+    execFileSync('git', ['commit', '-am', text], { cwd: source });
+    execFileSync('git', ['push', 'origin', 'HEAD:main'], { cwd: source });
+  };
+  commit('two');
+  const checked = checkUpdate({ repository: clone });
+  commit('three');
+  // The upstream ref as last fetched still names "two": the hub's apply does not fetch again.
+  await assert.rejects(applyUpdate({ repository: clone, fetch: false, target: 'f'.repeat(40) }), /upstream moved since the preview/);
+  await assert.rejects(applyUpdate({ repository: clone, fetch: false, target: 'nope' }), /full commit id/);
+  const applied = await applyUpdate({ repository: clone, fetch: false, target: checked.upstreamCommit });
+  assert.equal(applied.applied, true);
+  assert.match(readFileSync(join(clone, 'file.txt'), 'utf8'), /^two\r?\n$/, 'not the commit pushed after the check');
+
+  execFileSync('git', ['remote', 'set-url', 'origin', join(root, 'missing.git')], { cwd: clone });
+  assert.throws(() => checkUpdate({ repository: clone }), (error) => error.code === 'fetch-failed' && /Could not fetch the Cairn upstream \(origin\)/.test(error.message));
 });
 
 test('git update refuses a dirty clone before fetching', (t) => {

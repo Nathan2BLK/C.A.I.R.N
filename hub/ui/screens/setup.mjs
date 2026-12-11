@@ -4,6 +4,7 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useStore, createStore, invalidate } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
+import { confirmAction } from '../lib/ui.mjs';
 import { setupModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack, packSourceResult } from '../lib/model-setup.mjs';
 import { freshness } from '../lib/format.mjs';
 import { toast } from '../components/toast.mjs';
@@ -80,11 +81,20 @@ export function SetupScreen({ route }) {
   const runUpdateCheck = async () => {
     updates.set({ status: 'running', error: null });
     try {
-      const env = await postAction('update-check', {});
+      const env = await postAction('update-check', { fetch: !mock });
       updates.set({ status: 'done', result: env.data.result, error: null });
     } catch (err) { updates.set({ status: 'error', error: err, result: null }); }
   };
 
+  // Update now: the preview lists the commits; confirming fast-forwards to exactly the commit that was checked.
+  const openUpdate = () => {
+    const target = u.result && u.result.upstreamCommit;
+    confirmAction({ action: 'update-apply', params: target ? { target } : {}, title: 'Update Cairn', verb: 'Update and reinstall', tone: 'primary', invalidates: ['/api/'],
+      done: (data) => {
+        updates.set({ status: 'done', error: null, result: { ...(data.result || {}), applied: true } });
+        toast({ tone: 'ok', title: mock ? 'Sample data: nothing was updated' : 'Cairn updated: restart the hub', body: mock ? '' : 'Stop the hub (Ctrl+C) and run cairn hub again to use the new version.', timeout: 12000 });
+      } });
+  };
   const openInstall = (title = 'Apply Cairn to your tools', verb = 'Install') => setRequest({ key: Date.now(), action: 'install', params: {}, title, verb, tone: 'primary' });
   // A busy Button is disabled, which drops keyboard focus to the page; put it back when the check ends.
   const keepFocus = (fn) => async (e) => {
@@ -150,7 +160,7 @@ export function SetupScreen({ route }) {
       </div>
       <div class="span-side setup-col">
         <${BudgetCard} m=${m} env=${env} />
-        <${UpdatesCard} u=${updateModel(u, m.version)} version=${m.version} onCheck=${updateClick} busy=${u.status === 'running'} />
+        <${UpdatesCard} u=${updateModel(u, m.version)} version=${m.version} onCheck=${updateClick} busy=${u.status === 'running'} onUpdate=${openUpdate} />
       </div>
     </div>
     <${SetupPreviewDialog} request=${request} onClose=${() => setRequest(null)} onApplied=${onApplied} />

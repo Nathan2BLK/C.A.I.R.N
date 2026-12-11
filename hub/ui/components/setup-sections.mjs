@@ -203,7 +203,7 @@ export function BudgetCard({ m, env }) {
 
 /* ---------- Updates ---------- */
 
-export function UpdatesCard({ u, version, onCheck, busy }) {
+export function UpdatesCard({ u, version, onCheck, busy, onUpdate }) {
   return html`<${Card} id="setup-updates" title="Updates" source="cairn update --check"
     actions=${html`<${Button} size="sm" variant="ghost" icon="refresh" busy=${busy} onClick=${onCheck}>Check for updates</${Button}>`}>
     <div class="update-now">
@@ -217,8 +217,10 @@ export function UpdatesCard({ u, version, onCheck, busy }) {
         <p class="small"><span class="num">${c.version}</span>${c.date ? html` <span class="faint num">${c.date}</span>` : null}</p>
         <ul>${c.lines.map((l) => html`<li class="small muted">${l}</li>`)}</ul>
       </div>`)}</div>` : null}
-      ${u.how ? html`<p class="small">In a terminal: <${CommandHint} cmd=${u.how} /></p>` : null}
+      ${!u.changelog.length && u.incoming && u.incoming.length ? html`<ul class="update-commits">${u.incoming.slice(0, 8).map((c) => html`<li class="small muted"><code>${c.id}</code> ${c.subject}</li>`)}</ul>` : null}
+      ${u.canApply && onUpdate ? html`<p><${Button} size="sm" variant="primary" icon="arrowUp" onClick=${onUpdate}>Update now…</${Button}></p>`
+        : u.how ? html`<p class="small">In a terminal: <${CommandHint} cmd=${u.how} /></p>` : null}
     </div>
-    <p class="faint small">Offline check: the hub compares with the copy of Cairn fetched last and makes no network call. Undo the last install with <code>cairn rollback</code>.</p>
+    <p class="faint small">Checking runs git fetch on the upstream of your Cairn clone; nothing changes until you update. Updating only fast-forwards (never merges), refuses a clone with local changes, and reinstalls with a backup: undo the install with <code>cairn rollback</code>.</p>
   </${Card}>`;
 }

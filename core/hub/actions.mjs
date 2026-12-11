@@ -98,7 +98,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'install', 'update-check', 'config-vault', 'brain-use', 'usage-quota-access', 'usage-quota-refresh', 'team-model'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'usage-quota-access', 'usage-quota-refresh', 'team-model'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -107,6 +107,14 @@ function packCommand({ op, source, id, ref, sha256, org }) {
   if (op === 'add') return ['cairn pack add', quote(source), ...flags].join(' ');
   if (op === 'update') return ['cairn pack update', id, ...flags].join(' ');
   return `cairn pack remove ${id}`;
+}
+
+// Update refusals from core/install/update.mjs (dirty clone, no upstream, failed fetch, moved upstream) as a 409 or 502.
+function updateError(error, code) {
+  if (error instanceof HubError) return error;
+  const message = String(error.message ?? error);
+  if (error.code === 'fetch-failed') return new HubError(502, 'fetch_failed', message, { ...(error.hint ? { hint: error.hint } : {}) });
+  return new HubError(409, code, /^Refused:/.test(message) ? message : `Refused: ${message}`);
 }
 
 function teamModelPlan(body) {
@@ -284,14 +292,47 @@ export async function runAction(name, body, hub) {
       data: { action: name, preview: false, result: { tierChanges, mappingChanges, models: next, install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } } };
   }
   if (name === 'update-check') {
-    checkKeys(name, body, []);
-    const notes = ['offline check: compared with the upstream as last fetched (the hub makes no network call); run `cairn update --check` in a terminal to fetch'];
-    if (preview) return { status: 200, notes, data: { action: name, preview: true, command: 'cairn update --check (without fetch)', writes: [] } };
+    checkKeys(name, body, ['fetch']);
+    if (body.fetch !== undefined && typeof body.fetch !== 'boolean') bad('fetch must be true or false');
+    const fetch = body.fetch === true;
+    const notes = fetch
+      ? ['online check: git fetched the upstream of your Cairn clone (nothing in it changed)']
+      : ['offline check: compared with the upstream as last fetched (no network call); check online to fetch first'];
+    if (preview) return { status: 200, notes, data: { action: name, preview: true, command: fetch ? 'cairn update --check' : 'cairn update --check (without fetch)', writes: [] } };
     try {
-      return { status: 200, notes, data: { action: name, preview: false, result: hub.checkUpdate({ fetch: false }) } };
+      return { status: 200, notes, data: { action: name, preview: false, result: hub.checkUpdate({ fetch }) } };
     } catch (error) {
-      throw new HubError(409, 'update_check_failed', error.message);
+      throw updateError(error, 'update_check_failed');
     }
+  }
+  if (name === 'update-apply') {
+    checkKeys(name, body, ['target']);
+    let check;
+    try {
+      check = hub.checkUpdate({ fetch: false });
+    } catch (error) {
+      throw updateError(error, 'update_refused');
+    }
+    if (check.offline) throw new HubError(409, 'update_refused', 'Refused: this Cairn is not a git clone, so the hub cannot update it; update it the way it was installed.');
+    const blocked = check.ahead > 0 ? `your clone has ${check.ahead} commit(s) that the upstream does not have; only a fast-forward is done, so push or move them first`
+      : !(check.behind > 0) ? 'already up to date with the upstream as last fetched; check online first to see newer versions' : null;
+    if (preview) {
+      return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn update --apply', writes: ['the Cairn clone (fast-forward)', '~/.cairn and your tools (cairn install --apply, with backup)'],
+        plan: { current: check.current, available: check.available, upstream: check.upstream, branch: check.branch, behind: check.behind, ahead: check.ahead,
+          target: check.upstreamCommit, incoming: check.incoming ?? [], changelog: check.changelog ?? [], blocked } } };
+    }
+    if (blocked) throw new HubError(409, 'update_refused', `Refused: ${blocked}.`);
+    const target = requireString(body, 'target', /^[0-9a-f]{40}$/);
+    let result;
+    try {
+      result = await hub.applyUpdate({ fetch: false, target, install: () => runInstall({ home, adapters: hub.adapters, apply: true }) });
+    } catch (error) {
+      throw updateError(error, 'update_refused');
+    }
+    data.invalidate('installSnapshot', 'doctor', 'checks');
+    const install = result.install ? { changed: result.install.changed, skipped: result.install.skipped, backup: result.install.backup } : null;
+    return { status: 200, notes: ['restart the hub (Ctrl+C, then cairn hub) to run the new version: this window still runs the old one'],
+      data: { action: name, preview: false, result: { applied: result.applied, from: check.current, available: check.available, target, incoming: check.incoming ?? [], install, restart: true } } };
   }
   if (name === 'config-vault') {
     checkKeys(name, body, ['path']);

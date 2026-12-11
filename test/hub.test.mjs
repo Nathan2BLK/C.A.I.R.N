@@ -536,6 +536,53 @@ test('pack toggle and install: preview leaves config and files alone; apply inst
   assert.deepEqual(again.json.data.result.changed, [], 'nothing left to install');
 });
 
+test('update from the hub: check online on request, preview the commits, fast-forward to the checked commit only', async () => {
+  const target = 'a'.repeat(40);
+  let state = { current: '0.9.0', available: '0.9.1', update: true, upstream: 'origin/main', branch: 'main', ahead: 0, behind: 2, upstreamCommit: target,
+    incoming: [{ id: 'aaaaaaa', subject: 'Hub: update from the UI' }], changelog: [], offline: false };
+  const checks = [];
+  const applies = [];
+  const hub = await startHub(w, {
+    checkUpdate: (options) => { checks.push(options); if (state instanceof Error) throw state; return { ...state, fetched: options.fetch }; },
+    applyUpdate: async (options) => { applies.push(options); return { ...state, applied: true, install: await options.install() }; },
+  });
+  try {
+    const online = await hub.post('/api/actions/update-check', { fetch: true });
+    assert.equal(online.status, 200, online.text);
+    assert.equal(checks.at(-1).fetch, true, 'fetch only when asked');
+    assert.equal((await hub.post('/api/actions/update-check', { fetch: 'yes' })).status, 400);
+
+    const preview = await hub.post('/api/actions/update-apply', { preview: true });
+    assert.equal(preview.status, 200, preview.text);
+    assert.equal(checks.at(-1).fetch, false, 'the preview does not fetch');
+    assert.deepEqual([preview.json.data.plan.behind, preview.json.data.plan.target, preview.json.data.plan.blocked], [2, target, null]);
+    assert.equal(applies.length, 0, 'preview changes nothing');
+
+    assert.equal((await hub.post('/api/actions/update-apply', {})).status, 400, 'apply names the commit it was shown');
+    const applied = await hub.post('/api/actions/update-apply', { target });
+    assert.equal(applied.status, 200, applied.text);
+    assert.deepEqual([applies[0].fetch, applies[0].target], [false, target]);
+    assert.equal(applied.json.data.result.restart, true);
+    assert.match(applied.json.notes.join(' '), /restart the hub/);
+
+    state = { ...state, ahead: 1 };
+    assert.match((await hub.post('/api/actions/update-apply', { preview: true })).json.data.plan.blocked, /fast-forward/);
+    assert.equal((await hub.post('/api/actions/update-apply', { target })).status, 409);
+    state = { ...state, ahead: 0, behind: 0, update: false };
+    assert.match((await hub.post('/api/actions/update-apply', { preview: true })).json.data.plan.blocked, /already up to date/);
+    state = new Error('Cairn clone has uncommitted changes. Commit or stash them before updating.');
+    const dirty = await hub.post('/api/actions/update-apply', { preview: true });
+    assert.equal(dirty.status, 409);
+    assert.match(dirty.json.error.message, /^Refused: Cairn clone has uncommitted changes/);
+    state = Object.assign(new Error('Could not fetch the Cairn upstream (origin).'), { code: 'fetch-failed', hint: 'auth' });
+    const failed = await hub.post('/api/actions/update-check', { fetch: true });
+    assert.deepEqual([failed.status, failed.json.error.hint], [502, 'auth']);
+    assert.equal(applies.length, 1);
+  } finally {
+    await hub.hub.close();
+  }
+});
+
 test('packs from a repository: add, update and remove through the hub, preview first, refusals explained', async (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'cairn-hub-pack-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
