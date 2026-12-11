@@ -1,0 +1,28 @@
+filters:
+  and:
+    - kind == "release"
+properties:
+  released:
+    displayName: Released
+views:
+  - type: table
+    name: Releases
+    order:
+      - file.name
+      - version
+      - released
+      - summary
+    sort:
+      - property: released
+        direction: DESC
+    limit: 10
+  - type: table
+    name: All releases
+    order:
+      - file.name
+      - version
+      - released
+      - summary
+    sort:
+      - property: released
+        direction: DESC

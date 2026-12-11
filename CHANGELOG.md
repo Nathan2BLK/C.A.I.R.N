@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Added
+
+- **Brain template `product`**: the brain of one product, platform or framework, for the people who build it (`cairn init --template product`). Eleven zones on top of `base`: Product, Architecture, Components, Decisions, Roadmap, Releases, Research, Gotchas, Procedures, Glossary and Governance, each with an index note (what goes here, what does not, how to write it well) and a few examples tagged `example`. The vault contract carries the recording rules (search before writing, one decision record per note, superseded and never rewritten, one release note per version with `kind: release`, `version` and `released`, gotchas as symptom, cause and verified fix, sources on every note, the development log through `cairn brain log`) and keeps secrets, users' personal data and third-party confidential content, such as a private pack's, out of the brain. Home shows open milestones, the latest decisions and releases and what needs attention; new Bases `Decisions`, `Roadmap`, `Releases`, `Components`, `Procedures` and `People`; `version` and `released` are typed properties. No zone sets labels, so notes keep Cairn's defaults (`restricted`, `orange`). The `product` preset (0.2.0) now proposes this template. See `docs/USER-GUIDE.md`, "The product template".
+
 ## [0.10.0] - 2026-12-11
 
 ### Fixed

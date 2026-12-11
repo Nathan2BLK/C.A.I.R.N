@@ -92,12 +92,13 @@ Search is always current: every write through Cairn updates the index, and each 
 
 ## Brain templates
 
-A brain template decides the shape of a new vault: its top-level folders (zones), the starting notes, the Home dashboard and the Obsidian views. Cairn ships three:
+A brain template decides the shape of a new vault: its top-level folders (zones), the starting notes, the Home dashboard and the Obsidian views. Cairn ships four:
 
 | Template | For | Zones |
 |---|---|---|
 | `work` | The default. Tickets and workstreams, knowledge, procedures, systems, teams, people. | Inbox, Work, Knowledge, Procedures, Systems, Teams, People, Maps, Sources, Journal, Templates, Attachments |
 | `life` | A personal life brain. | Admin, Health, Finances, Housing, Vehicles, Family, Projects, Career, Leisure, plus the six of `base` |
+| `product` | The brain of one product or platform: how it is built, decided, shipped and maintained. | Product, Architecture, Components, Decisions, Roadmap, Releases, Research, Gotchas, Procedures, Glossary, Governance, plus the six of `base` |
 | `base` | What every brain needs and nothing else; the starting point for a template of your own. | Inbox, Maps, Sources, Journal, Templates, Attachments |
 
 ```powershell
@@ -111,7 +112,7 @@ cairn init --template life --vault D:\brains\life --owner <name>
 A vault created with `--template` records what it was made from, in two files under `_brain/`:
 
 - `config.json` gains `template` (id and version) and `zones` (each zone folder, with its default labels when it has some). Commands that read the config ignore keys they do not know.
-- `card.json` (schema `cairn.brain-card/1`, the same card as in "Brain cards and routing") is filled from the template: the scope sentence, the zone titles as topics, routing words from every zone, and as `privacyCeiling` the strictest privacy a zone assigns (a life brain is `red`, so through MCP it opens only when named). It also keeps `template` and `zones` (each zone's purpose and full routing words), which the router reads too.
+- `card.json` (schema `cairn.brain-card/1`, the same card as in "Brain cards and routing") is filled from the template: the scope sentence, the zone titles as topics, routing words from every zone, and as `privacyCeiling` the strictest privacy a zone assigns, notes without zone labels counting as `orange` (a life or product brain is `orange`, so over MCP it is proposed by its vocabulary; a `red` brain opens only when named). It also keeps `template` and `zones` (each zone's purpose and full routing words), which the router reads too.
 
 ### Zones and labels
 
@@ -139,6 +140,28 @@ Give a note a `due` date when something expires or must be done by a day (`cairn
 
 Without `--zone`, typed notes land by type: decisions, gotchas, concepts, references, procedures and teams in `Admin/`, systems in `Housing/`, people in `Family/`, work items and workstreams in `Projects/`.
 
+### The product template
+
+For the people who build one product, platform or framework: everything a new maintainer would otherwise have to ask someone. Eleven zones, each with an index note that says what goes there, what does not and how to write it well:
+
+| Zone | Holds | Note types used |
+|---|---|---|
+| `Product/` | Vision, goals and their measures, users, positioning, principles, non-goals | concept, reference, decision |
+| `Architecture/` | Layers, data flows, contracts and schemas, threat model, extension points | concept, reference, decision |
+| `Components/` | One note per module, package, adapter, service or dependency | system (with `kind` and `repo_path`), reference, gotcha |
+| `Decisions/` | Decision records: context, options, choice, consequences | decision (`status`: proposed, active, rejected, superseded; `decided`) |
+| `Roadmap/` | Milestones and epics, work items, open questions | workstream (`state`, `due`), work-item (`parent`), proposed decisions |
+| `Releases/` | One note per version: highlights, breaking changes, upgrade, known issues | reference with `kind: release`, `version`, `released` |
+| `Research/` | Landscape surveys, benchmarks, spikes, experiments, with their verdict | reference, concept, decision |
+| `Gotchas/` | Traps, bugs, incidents: symptom, cause, verified fix, detection | gotcha |
+| `Procedures/` | Runbooks: setup, tests, CI, release, review, support | procedure |
+| `Glossary/` | One note per term, with older names and translations as `aliases` | concept |
+| `Governance/` | Maintainers and roles, access to the brain, licence, contribution and security policy | person, team, reference, decision, procedure |
+
+The vault's `AGENTS.md` carries the recording rules: search before writing, one decision per note and never rewrite an active one (write a new one with `supersedes`, set `superseded_by` on the old), one release note per version, a gotcha keeps `confidence: low` until its fix is verified, every note links a component, a zone index or a topic and names its sources, and the development log is written with `cairn brain log`. It also keeps out what does not belong to the product's maintainers: secrets, users' personal data, and content a third party gave under confidentiality. A private pack, for example an organisation's pack in its own repository, keeps its content in its own brain; the product brain may name it and describe the public contract it uses.
+
+No zone sets default labels: notes take Cairn's defaults (`restricted`, `orange`), so the brain stays with its owner and their own agents until someone deliberately widens a note. Home shows open milestones, the latest decisions and releases, and what needs attention. Without `--zone`, decisions, gotchas, concepts and references land in `Decisions/`, systems in `Components/`, procedures in `Procedures/`, people and teams in `Governance/`, work items and workstreams in `Roadmap/`. The `product` preset proposes this template.
+
 ### Write your own template
 
 ```powershell
@@ -147,7 +170,7 @@ cairn brain template validate .\finance
 cairn init --template .\finance --vault D:\brains\finance
 ```
 
-`new` writes a folder that already validates: `template.json` and, under `files/`, one folder per zone with an index note. It never writes into a folder that holds something. `--extends` takes `base` (default), `work` or `life`.
+`new` writes a folder that already validates: `template.json` and, under `files/`, one folder per zone with an index note. It never writes into a folder that holds something. `--extends` takes `base` (default), `work`, `life` or `product`.
 
 A template is a folder:
 
