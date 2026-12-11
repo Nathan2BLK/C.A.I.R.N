@@ -139,7 +139,7 @@ The source of truth is `hub/ui/styles/tokens.css` (three layers: primitive, sema
 
 ## Overview
 
-**Night departures.** The hub is the departures hall of one person's AI work at dusk: the week is a flight route, routines are departures on a split-flap board, and the hall says "on time" until something needs you. It borrows the Example Org field (Dark Sky navy, Vivid Sky, Light Sky, the arc, travel wayfinding) without copying any Example Org asset or any of the reference dashboards.
+**Night departures.** The hub is the departures hall of one person's AI work at dusk: the week is a flight route, routines are departures on a split-flap board, and the hall says "on time" until something needs you. It borrows the field of night travel (deep navy, a vivid sky blue, a pale sky, the arc, travel wayfinding) without copying any brand asset or any of the reference dashboards.
 
 - **Physical scene.** An engineer at a Windows laptop, often in an open office or at home in the evening, glancing at the hub between sessions or first thing in the morning. Long sessions and mixed light make a dark navy ground the default; a light theme serves daylight and screen sharing.
 - **Mode.** Operate. The task, state and familiar affordances always win over expression. Brand lives in precise details: the route, the board, the arc, the mono figures.
@@ -157,7 +157,7 @@ Restrained strategy: neutrals of the night sky plus one accent. Status colours a
 - **Light Sky** `#c5d5f9` (`--text-2`): secondary text on navy (11.9:1 on Dark Sky). Never used as an accent.
 
 ### Tertiary
-- **Gate orange** `#ff9152` (`--attention`): only for "needs you" (waiting proposals, the rail badge, the attention marker). It stands in for the Example Org brand orange; replace it with the exact brand value when confirmed. When the user picks the Sunrise accent, attention switches to coral so the two never collide.
+- **Gate orange** `#ff9152` (`--attention`): only for "needs you" (waiting proposals, the rail badge, the attention marker). It is the palette's only warm accent. When the user picks the Sunrise accent, attention switches to coral so the two never collide.
 
 ### Neutral
 - Ground `#000528`, card surface Dark Sky `#000835`, second surface `#050f43`, third `#0a1752`, raised (dialogs, toasts) `#102063`, rail and board night `#00031a`.
@@ -175,7 +175,7 @@ Sky (default), Lagoon `#1fb8b4`, Twilight `#8b78ff`, Sunrise `#ff8a3d`. Each has
 
 ## Typography
 
-Two system stacks, no web fonts (local only, strict CSP). a licensed brand font is private and never embedded.
+Two system stacks, no web fonts (local only, strict CSP). No licensed or private font is ever embedded.
 
 - **Sans** (Segoe UI Variable on Windows): headings, body, buttons, labels.
 - **Mono** (Cascadia Mono, then Consolas): every number, unit label, time, id, path, command and the departures board. Tabular figures always (`.num`).
@@ -273,4 +273,4 @@ WCAG 2.2 AA in both themes (body ≥ 4.5:1, large and graphics ≥ 3:1); visible
 - Don't use orange for anything but "needs you".
 - Don't put a label above a heading, or numbers in sans.
 - Don't nest cards or use same-size icon cards as page structure.
-- Don't copy the Example Org wordmark, the a licensed brand font font or any reference dashboard.
+- Don't copy any company's wordmark, any licensed font or any reference dashboard.

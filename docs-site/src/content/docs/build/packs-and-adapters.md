@@ -26,9 +26,12 @@ flowchart TB
 
 | Pack | What it adds |
 |---|---|
-| `team` | The base team (coordinator and specialists), shared instructions, workflow skills |
+| `core` | The base, always on: the coordinator, brain-keeper, researcher and coach, shared instructions, session skills |
+| `dev` | The development team (planner, developer, qa, committer, docs-keeper), its coordinator modes and workflow skills |
+| `creative` | Opt-in: the presenter, for slides and decks, and the branding skill |
 | `brain-skill` | The `cairn` skill that teaches agents to use the brain tools |
-| `example-org` | Opt-in Example Org agents and skills ([details](/docs/reference/pack-example-org/)) |
+| `cairn-deck` | Opt-in Cairn branding and Slidev theme for presentations |
+| Organisation packs | Opt-in agents and skills of one organisation, kept in their own folder or repository and documented there |
 | `personal` | Your accepted proposals, rendered after the core (never in the repository) |
 
 The live list, with every agent, tier and skill, is generated from `packs/`: [pack and agent catalog](/docs/reference/packs/).

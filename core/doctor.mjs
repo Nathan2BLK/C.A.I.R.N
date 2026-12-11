@@ -1,16 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { loadNodeSqlite } from './node-sqlite.mjs';
 import { dirname, join } from 'node:path';
 import { findVault, loadVaultConfig } from './brain/config.mjs';
 import { brainOnPath, brainOnPathFindings, vaultContractFindings, vaultContractLegacyLines } from './brain/legacy.mjs';
+import { checkEngines, packEngineRequirements } from './engines/check.mjs';
 import { checkDrift } from './install/drift.mjs';
 import { markedBlocksIntact } from './install/blocks.mjs';
 import { lockStatus } from './install/lock.mjs';
 import { userHome, vscodeUserDirectory } from './install/paths.mjs';
 import { cairnHome, readJson, sha256 } from './install/state.mjs';
 import { mcpStatus } from './mcp/status.mjs';
-import { installPackNames, packFindings, userLayerEnabled } from './packs.mjs';
+import { installPackNames, packFindings, readPackRecords, userLayerEnabled, withPacksHome } from './packs.mjs';
 import { PERSONAL_PACK, personalKinds, personalProblems } from './personal/pack.mjs';
 import { assessNodeVersion } from './security/node-policy.mjs';
 
@@ -44,8 +45,7 @@ function toolChecks(root) {
 
 function sqliteCheck() {
   try {
-    const require = createRequire(import.meta.url);
-    const { DatabaseSync } = require('node:sqlite');
+    const { DatabaseSync } = loadNodeSqlite();
     const database = new DatabaseSync(':memory:');
     database.exec('CREATE VIRTUAL TABLE probe USING fts5(body)');
     database.close();
@@ -169,12 +169,27 @@ function packReport({ root, disableUserLayer }) {
   };
 }
 
+// The engines (external tools: Slidev, python-pptx, Pandoc...) the enabled packs declare in
+// `requires.engines`, detected on this machine. Detection starts processes, so it runs only when an
+// enabled pack requires an engine or `all` is asked (`cairn doctor --engines`); a plain doctor on an
+// install without creative packs starts none. A pack that is enabled but skipped still counts: its
+// missing tool is worth knowing before the pack loads.
+function engineReport({ root, names, all, platform, detect }) {
+  const enabled = new Set(names);
+  const records = readPackRecords({ home: root }).filter((record) => enabled.has(record.id) && !record.skipRules?.includes('pack-id-taken'));
+  return checkEngines({ requirements: packEngineRequirements(records), all, platform, ...(detect ? { detect } : {}) });
+}
+
 /**
  * What a render without the personal pack would change, compared with the render that includes it.
  * Nothing is written: the personal pack's files and the config stay as they are (M4).
  * @returns {Promise<{adapters: Array<{id: string, changed: string[], removed: string[]}>, total: number}>}
  */
-export async function previewWithoutUserLayer({ home, adapters }) {
+export async function previewWithoutUserLayer(options) {
+  return withPacksHome(cairnHome(options.home), () => previewWithoutUserLayerIn(options));
+}
+
+async function previewWithoutUserLayerIn({ home, adapters }) {
   const root = cairnHome(home);
   const withLayer = new Set(installPackNames({ home: root, userLayer: true }));
   const without = new Set(installPackNames({ home: root, userLayer: false }));
@@ -195,8 +210,15 @@ export async function previewWithoutUserLayer({ home, adapters }) {
  * MCP access of the enabled agents, the `brain` on PATH, packs (loaded, skipped, user layer, lock) and
  * `findings[]` (rule, severity, message, optional fix) for everything that needs the user.
  * `disableUserLayer` renders as if the personal pack were off (files untouched). `env` is a test seam.
+ * `engines` lists the engines the enabled packs require (`requires.engines`) with their status and,
+ * for one that is not ready, the install guidance for this platform; `allEngines` checks every known
+ * engine. `detectEngine` and `platform` are test seams (no process is started when `detectEngine` is given).
  */
-export function doctorReport({ home, vault: explicitVault, env = process.env, disableUserLayer = false } = {}) {
+export function doctorReport(options = {}) {
+  return withPacksHome(cairnHome(options.home), () => doctorReportIn(options));
+}
+
+function doctorReportIn({ home, vault: explicitVault, env = process.env, disableUserLayer = false, allEngines = false, detectEngine, platform = process.platform } = {}) {
   const node = assessNodeVersion();
   const root = cairnHome(home);
   const vault = explicitVault ? (existsSync(explicitVault) ? explicitVault : null) : findVault();
@@ -247,8 +269,15 @@ export function doctorReport({ home, vault: explicitVault, env = process.env, di
     mcp = { servers: [], findings: [{ rule: 'mcp-declaration-invalid', severity: 'warn', message: `MCP access not checked: ${error.message}` }] };
   }
   const brain = brainOnPath({ env });
+  let engines;
+  try {
+    engines = engineReport({ root, names: packInfo.packs.enabled, all: allEngines, platform, detect: detectEngine });
+  } catch (error) {
+    engines = { checked: false, platform, engines: [], findings: [{ check: 'engines', rule: 'engine-check-failed', severity: 'warn', message: `Engines not checked: ${error.message}` }] };
+  }
   const findings = [
     ...packInfo.items,
+    ...engines.findings,
     ...mcp.findings.map((finding) => ({ check: 'mcp', ...finding })),
     ...brainOnPathFindings(brain).map((finding) => ({ check: 'brain', ...finding })),
     ...vaultContractFindings(vaultContractLegacyLines(vault)).map((finding) => ({ check: 'vault', ...finding })),
@@ -264,6 +293,7 @@ export function doctorReport({ home, vault: explicitVault, env = process.env, di
     tools,
     mcp: { servers: mcp.servers },
     packs: packInfo.packs,
+    engines: { checked: engines.checked, platform: engines.platform, engines: engines.engines },
     brainOnPath: brain,
     findings,
   };

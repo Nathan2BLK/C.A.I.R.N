@@ -5,6 +5,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { packAgents, selectedPackAgents } from '../core/packs.mjs';
 import { packSkills } from '../adapters/skills.mjs';
+import { EXAMPLE_ORG, useExamplePacks } from './support/example-packs.mjs';
+
+// The mocks show the neutral fixture organisation pack, so read packs from the example root.
+useExamplePacks();
 
 // Every hub UI mock fixture must name only agents and skills that a real shipped pack still
 // contributes, so the sample data cannot silently drift from a pack refactor.
@@ -63,7 +67,7 @@ test('hub mock pack-enable.json: every path it would create names a real shipped
   }
 });
 
-test('hub mock: agent-coach, presentation and other removed example-org names are gone', () => {
+test('hub mock: agent-coach, presentation and other removed organisation names are gone', () => {
   const removed = ['agent-coach', 'developer-isolated', 'inference', 'knowledge-curator', 'project-scout', 'repo-hygiene', 'presentation', 'jira-triage', 'confluence-page'];
   const agentsText = readFileSync(join(mockRoot, 'agents.json'), 'utf8');
   const packEnableText = readFileSync(join(mockRoot, 'actions', 'pack-enable.json'), 'utf8');
@@ -71,6 +75,6 @@ test('hub mock: agent-coach, presentation and other removed example-org names ar
     assert.doesNotMatch(agentsText, new RegExp(`"${name}"`), `agents.json still names removed "${name}"`);
     assert.doesNotMatch(packEnableText, new RegExp(`${name}`), `pack-enable.json still names removed "${name}"`);
   }
-  // example-org never ships a `review` skill of its own any more; the real shipped names are checked above.
-  assert.ok(packAgents('example-org').every((agent) => agent.name !== 'agent-coach'));
+  // The real shipped names are checked above.
+  assert.ok(packAgents(EXAMPLE_ORG).every((agent) => agent.name !== 'agent-coach'));
 });

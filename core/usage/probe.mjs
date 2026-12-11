@@ -2,14 +2,13 @@
 // writes consumption and quota, so a snapshot -> one message -> diff test shows it exactly.
 // Read-only. Records paths, mtimes, sizes, key and field names, numbers, booleans, dates and
 // a short allow-list of enum strings; never message content, prompts, answers or credentials.
-import { createRequire } from 'node:module';
+import { loadNodeSqlite } from '../node-sqlite.mjs';
 import {
   copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 
-const require = createRequire(import.meta.url);
 
 export const PROBE_SCHEMA = 'cairn.usage-probe/1';
 export const PROBE_DIFF_SCHEMA = 'cairn.usage-probe-diff/1';
@@ -217,7 +216,7 @@ function isRecent(ctx, stat) {
 
 // Opens SQLite read-only; if the file is locked, reads a temporary copy (with -wal and -shm).
 function withDatabase(ctx, path, read) {
-  const { DatabaseSync } = require('node:sqlite');
+  const { DatabaseSync } = loadNodeSqlite();
   let database;
   let temp;
   let mode = 'read-only';

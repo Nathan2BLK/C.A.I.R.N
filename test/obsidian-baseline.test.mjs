@@ -20,6 +20,9 @@ import {
   contrastRatio, lintRecommended, lintSnippet, lintSnippetsDir, parseColour,
 } from '../core/brain/obsidian/lint.mjs';
 import { collectTerms, listRepoFiles, REPO_ROOT, scanLeaks } from '../core/spec/leak-guard.mjs';
+import { ORG_PACKS } from '../core/spec/layers.mjs';
+
+const orgTerms = collectTerms().terms;
 
 const obsidian = join(TEMPLATE_ROOT, '.obsidian');
 const snippets = join(obsidian, 'snippets');
@@ -318,7 +321,7 @@ test('obsidian: the plugin allowlist is valid, has verified licences, and no plu
 
 test('obsidian: the template contains no organisation term (leak guard)', () => {
   const { terms } = collectTerms();
-  assert.ok(terms.length > 0, 'the guard has terms to look for');
+  assert.equal(terms.length > 0, ORG_PACKS.length > 0, 'the guard has terms to look for whenever an organisation pack exists');
   const files = listRepoFiles(REPO_ROOT).files.filter((file) => file.startsWith('vault-template/'));
   assert.ok(files.length > 30, 'the template files are scanned');
   const report = scanLeaks({ root: REPO_ROOT, files, terms });
@@ -363,7 +366,7 @@ test('obsidian demo: ~70 generic notes of every type, valid, secret-free and den
     assert.deepEqual(validateNote(note.props), [], path);
     seen.add(note.props.type);
     assert.equal(findSecretCategory(note.text), null, `${path} has no secret`);
-    assert.doesNotMatch(note.text, /example-org/i, path);
+    for (const { term } of orgTerms) assert.ok(!note.text.toLowerCase().includes(term), `${path} names no organisation term`);
     assert.doesNotMatch(note.text, /[^\x00-\x7f]/, `${path} is ASCII`);
     assert.doesNotMatch(note.text, /https?:\/\/(?!example\.invalid)/, `${path} links only to example.invalid`);
     for (const [, target] of note.text.matchAll(/\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]/g)) {

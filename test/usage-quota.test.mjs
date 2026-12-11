@@ -213,9 +213,9 @@ test('Kiro state that is not JSON is reported as unreadable, not as missing', (t
   assert.ok(kiro.notes.some((note) => /unreadable/.test(note)), kiro.notes.join('\n'));
 });
 
-test('package engines ask for a Node with node:sqlite (22.13 or later)', () => {
+test('package engines ask for the patched Node floors, which all have node:sqlite', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.engines.node, '>=22.13.0');
+  assert.equal(pkg.engines.node, '^22.23.4 || ^24.22.1 || >=26.12.1');
 });
 
 test('usage settings: validated, a reset date becomes a reset day, unknown keys and bad values refused', () => {

@@ -1,8 +1,8 @@
-// Names only the core team pack may define (docs/SPEC.md, "Coach protection"). Protected: changes
+// Names only the base pack (`core`) may define (docs/SPEC.md, "Coach protection"). Protected: changes
 // need a code-owner review. The coach reviews proposals before they change anyone's install, so no
 // other pack, no personal skill and no overlay may define, replace or shadow it. A pack that tries is
 // skipped whole (fail closed) and `cairn lint` reports `coach-protected` as an error.
-export const PROTECTED_OWNER = 'team';
+export const PROTECTED_OWNER = 'core';
 export const PROTECTED_AGENTS = Object.freeze(['coach']);
 export const PROTECTED_SKILLS = Object.freeze(['proposal-review']);
 // Kinds that would modify another pack's agent instead of adding one; none is loaded yet, and a

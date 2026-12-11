@@ -61,7 +61,7 @@ export function runBrainWrite(subcommand, args = []) {
     if (subcommand === 'new') {
       const options = parseOptions(args, new Set(['source', 'topic', 'set']));
       checkOptions(options, new Set(['type', 'title', 'summary', 'source', 'topic',
-        'classification', 'privacy', 'visibility', 'set', 'force']));
+        'classification', 'privacy', 'visibility', 'set', 'force', 'zone']));
       if (options._.length) throw new Error('Unexpected positional argument.');
       printResult('Created', createBrainNote(vault, options));
       return 0;

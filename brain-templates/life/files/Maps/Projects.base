@@ -1,0 +1,63 @@
+filters:
+  or:
+    - file.inFolder("Projects")
+    - type == "work-item"
+    - type == "workstream"
+properties:
+  state:
+    displayName: State
+views:
+  - type: table
+    name: Open projects
+    filters:
+      and:
+        - type == "workstream"
+        - state == "open"
+    order:
+      - file.name
+      - summary
+      - state
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+  - type: table
+    name: Open tasks
+    filters:
+      and:
+        - type == "work-item"
+        - state == "open"
+    order:
+      - file.name
+      - summary
+      - state
+      - due
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+  - type: cards
+    name: Projects
+    filters:
+      and:
+        - type == "workstream"
+    order:
+      - file.name
+      - summary
+      - state
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Done
+    filters:
+      and:
+        - state == "done"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC

@@ -1,0 +1,157 @@
+{
+  "schema": "cairn.branding/2",
+  "name": "Cairn",
+  "colors": {
+    "nightGround": "#000528",
+    "darkSky": "#000835",
+    "nightSurface": "#050F43",
+    "porcelain": "#EEF2FD",
+    "lightSky": "#C5D5F9",
+    "tertiarySky": "#8F9FCF",
+    "vividSky": "#3A8BFF",
+    "vividSkyStrong": "#5C9DFF",
+    "vividSkyInk": "#8AB8FF",
+    "gateOrange": "#FF9152",
+    "okGreen": "#4FDC9E",
+    "warnAmber": "#F5C451",
+    "errorCoral": "#FF7882"
+  },
+  "fonts": {
+    "primary": "\"Segoe UI Variable Text\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, \"Helvetica Neue\", Arial, sans-serif",
+    "display": "\"Segoe UI Variable Display\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, \"Helvetica Neue\", Arial, sans-serif",
+    "mono": "\"Cascadia Mono\", \"Cascadia Code\", Consolas, \"SF Mono\", ui-monospace, Menlo, monospace"
+  },
+  "logos": {
+    "cairnMark": "The internal three-stone Cairn mark from hub/ui/components/icons.mjs; geometry is provisional for the hub and is not an external brand asset.",
+    "wordmark": "TBD - no official Cairn wordmark is defined in the repository."
+  },
+  "voice": "Calm and operational by default: precise, source-backed, concise, and focused on the action or state that matters.",
+  "identity": {
+    "idea": "Night trail: a talk is a trail walked at night. Sections are cairns (stops) on the path; a thin trail at the bottom of each slide shows where the audience is.",
+    "signatures": [
+      "the stack layout builds a cairn bottom-up, one stone per idea",
+      "the progress trail replaces slide numbers and chapter codes",
+      "numbers in mono, large, counted once",
+      "orange marks the one thing to remember, at most once per slide"
+    ],
+    "motion": "Only to reveal in speaking order, link states, or mark sections. 420 ms exponential ease-out, no bounce, spin, zoom or loop; reduced motion means none; exports show the final state.",
+    "avoid": [
+      "private codes or reference numbers on slides",
+      "more than one accent per slide",
+      "decorative gradients, glows, shadows or clip art",
+      "slides that only make sense with the speaker's notes"
+    ]
+  },
+  "tokens": "cairn.tokens.json",
+  "musts": [
+    {
+      "id": "source-backed",
+      "rule": "Every metric, date, status and technical claim points to a repository or supplied source. Missing evidence is marked \"TBD - requires validation\", never filled with an estimate.",
+      "source": "docs/PACK-CAIRN-DECK.md"
+    },
+    {
+      "id": "one-message",
+      "rule": "One message per slide.",
+      "source": "docs/PACK-CAIRN-DECK.md"
+    },
+    {
+      "id": "no-back-references",
+      "rule": "Never define a private code or reference number early and refer back to it later; say the thing again in words. Acronyms and abbreviations the audience already shares are fine.",
+      "source": "Deck rule of the Cairn owner"
+    },
+    {
+      "id": "diagrams-carry-meaning",
+      "rule": "Diagrams show structure or data, never decoration.",
+      "source": "docs/PACK-CAIRN-DECK.md"
+    },
+    {
+      "id": "sentence-case-left",
+      "rule": "Sentence case and left-aligned content.",
+      "source": "docs/PACK-CAIRN-DECK.md"
+    },
+    {
+      "id": "one-accent-one-alarm",
+      "rule": "Vivid sky is the only accent and gate orange only marks what needs attention. No second accent, no gradients on text, glass, glows or decorative motion.",
+      "source": "DESIGN.md"
+    },
+    {
+      "id": "system-fonts",
+      "rule": "Only the local system font stacks of this brand: no web fonts and no licensed font files.",
+      "source": "branding/sources.md",
+      "check": {
+        "type": "fonts",
+        "allow": [
+          "{font.primary}",
+          "{font.display}",
+          "{font.mono}"
+        ]
+      }
+    },
+    {
+      "id": "readable-contrast",
+      "rule": "Text meets WCAG AA on the night surfaces: body text at least 4.5:1.",
+      "source": "DESIGN.md",
+      "check": {
+        "type": "contrast",
+        "min": 4.5,
+        "pairs": [
+          [
+            "{color.porcelain}",
+            "{color.nightGround}"
+          ],
+          [
+            "{color.porcelain}",
+            "{color.nightSurface}"
+          ],
+          [
+            "{color.lightSky}",
+            "{color.nightGround}"
+          ],
+          [
+            "{color.lightSky}",
+            "{color.nightSurface}"
+          ],
+          [
+            "{color.tertiarySky}",
+            "{color.nightGround}"
+          ],
+          [
+            "{color.tertiarySky}",
+            "{color.nightSurface}"
+          ],
+          [
+            "{color.vividSkyInk}",
+            "{color.nightGround}"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "no-invented-marks",
+      "rule": "No official Cairn wordmark exists: never draw or invent one. The three-stone mark is provisional and is used only as the theme ships it.",
+      "source": "branding/sources.md"
+    },
+    {
+      "id": "purposeful-motion",
+      "rule": "Only to reveal in speaking order, link states, or mark sections. 420 ms exponential ease-out, no bounce, spin, zoom or loop; reduced motion means none; exports show the final state.",
+      "source": "branding/brand.json identity (night trail)"
+    }
+  ],
+  "defaults": {
+    "layouts": [
+      "cover",
+      "default",
+      "section",
+      "architecture",
+      "evidence"
+    ],
+    "aspectRatio": "16/9",
+    "canvasWidth": 960,
+    "colorSchema": "dark"
+  },
+  "engines": {
+    "slidev": {
+      "theme": "theme/"
+    }
+  }
+}

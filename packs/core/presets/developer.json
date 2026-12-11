@@ -1,0 +1,21 @@
+{
+  "schema": "cairn.preset/1",
+  "name": "developer",
+  "title": "Developer",
+  "for": "You write, review and ship code, and keep what you learn in a brain.",
+  "version": "0.1.0",
+  "packs": {
+    "enable": [
+      "core",
+      "dev",
+      "brain-skill"
+    ]
+  },
+  "agents": {
+    "highlight": [
+      "planner",
+      "developer",
+      "qa"
+    ]
+  }
+}

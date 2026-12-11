@@ -20,7 +20,7 @@ function tempHome() {
   const root = mkdtempSync(join(tmpdir(), 'cairn-hub-int-'));
   const home = join(root, '.cairn');
   mkdirSync(join(home, 'evals', 'results'), { recursive: true });
-  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['team'] }));
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['core', 'dev'] }));
   return { root, home, results: join(home, 'evals', 'results'), cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 
@@ -86,10 +86,10 @@ test('explainFinding speaks the real audit rule names in plain words', () => {
   const hot = explainFinding({ check: 'cost', rule: 'cost-hot-spot', subject: 'copilot:5e1c:nano_aiu', message: 'raw', evidence: { rank: 1, tool: 'copilot', session: '5e1c', unit: 'nano_aiu', cost: 96100000000, share: 31, dispatches: 12, turns: 44 } });
   assert.equal(hot.title, 'One Copilot session used 31% of the AIU (#1)');
   assert.match(hot.text, /^96\.1 AIU, exact, 44 turns, 12 hand-offs/);
-  const skill = explainFinding({ check: 'unused', rule: 'skill-unused', subject: 'skill:team/feature', message: 'Skill "feature" (pack team) was never loaded…', evidence: { kind: 'skill', name: 'feature', pack: 'team', harness: 'copilot', sessionsScanned: 58, days: 30 } });
+  const skill = explainFinding({ check: 'unused', rule: 'skill-unused', subject: 'skill:dev/feature', message: 'Skill "feature" (pack dev) was never loaded…', evidence: { kind: 'skill', name: 'feature', pack: 'dev', harness: 'copilot', sessionsScanned: 58, days: 30 } });
   assert.equal(skill.title, 'Skill “feature” not used in 30 days');
-  assert.match(skill.text, /installed by the team pack, but no Copilot session loaded it \(58 sessions read\)/);
-  const agent = explainFinding({ check: 'unused', rule: 'agent-unused', subject: 'agent:team/committer@kiro', evidence: { kind: 'agent', name: 'committer', harness: 'kiro', days: 30 } });
+  assert.match(skill.text, /installed by the dev pack, but no Copilot session loaded it \(58 sessions read\)/);
+  const agent = explainFinding({ check: 'unused', rule: 'agent-unused', subject: 'agent:dev/committer@kiro', evidence: { kind: 'agent', name: 'committer', harness: 'kiro', days: 30 } });
   assert.equal(agent.title, 'Agent “committer” not used in 30 days');
   assert.match(agent.text, /no Kiro session started or dispatched it/);
   const stale = explainFinding({ check: 'cost', rule: 'ledger-stale', subject: 'ledger', evidence: { sessions: 48, withoutLedger: 1, days: 30, zeroUsage: ['x'] } });

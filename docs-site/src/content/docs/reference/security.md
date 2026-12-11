@@ -10,7 +10,7 @@ Cairn is open source under the Apache License 2.0. It runs locally and has no se
 
 ## Reporting
 
-Report a vulnerability privately to the maintainer (Nathan Deblecker). Do not open a public issue. Include the version (`cairn --version`), the command, and the smallest reproduction without real secrets.
+Report a vulnerability privately through GitHub (the repository's **Security** tab, **Report a vulnerability**). Do not open a public issue. Include the version (`cairn --version`), the command, and the smallest reproduction without real secrets.
 
 ## What Cairn protects
 

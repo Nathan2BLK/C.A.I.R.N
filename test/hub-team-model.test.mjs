@@ -12,7 +12,7 @@ function world() {
   const root = mkdtempSync(join(tmpdir(), 'cairn-team-model-'));
   const home = join(root, 'home');
   mkdirSync(home, { recursive: true });
-  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['team'] }));
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['core', 'dev'] }));
   const ui = join(root, 'ui');
   mkdirSync(ui);
   writeFileSync(join(ui, 'index.html'), '<!doctype html><html><head><title>UI</title></head><body></body></html>');
@@ -83,7 +83,7 @@ test('team-model preview changes nothing on disk; apply writes config and re-ren
 
   const onDisk = JSON.parse(readFileSync(configFile, 'utf8'));
   assert.equal(onDisk.models.tierOverrides.developer, 'deep');
-  assert.equal(onDisk.packs[0], 'team', 'writing models keeps the other config keys');
+  assert.equal(onDisk.packs[0], 'core', 'writing models keeps the other config keys');
 
   const devFile = readFileSync(join(w.home, 'rendered', 'copilot', 'agents', 'developer.agent.md'), 'utf8');
   assert.match(devFile, /^model: "gpt-5-example"$/m);

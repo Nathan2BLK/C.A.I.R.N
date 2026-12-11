@@ -1,4 +1,5 @@
 import { join, relative, resolve, sep } from 'node:path';
+import { withPacksHome } from '../packs.mjs';
 
 // Word budgets from design PH-10 §2. Advisory limits report as info and never block.
 export const BUDGETS = Object.freeze({
@@ -10,7 +11,7 @@ export const BUDGETS = Object.freeze({
   packAddition: 200,
 });
 // The base pack owns the instructions and coordinator; other packs get the per-pack addition budget.
-export const BASE_PACK = 'team';
+export const BASE_PACK = 'core';
 export const BUDGET_HARNESSES = ['copilot', 'kiro'];
 
 // Which rendered file plays which role, per harness. Paths are relative to rendered/<harness>/.
@@ -91,7 +92,11 @@ function alwaysLoadedWords(artifacts) {
     .reduce((sum, { words }) => sum + words, 0);
 }
 
-export async function measureBudget({ home, packs, adapters }) {
+export async function measureBudget(options) {
+  return withPacksHome(resolve(options.home), () => measureBudgetIn(options));
+}
+
+async function measureBudgetIn({ home, packs, adapters }) {
   const root = resolve(home);
   const selection = [...packs].sort();
   const findings = [];

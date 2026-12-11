@@ -11,7 +11,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 
 | Command | What it does |
 |---|---|
-| [`doctor`](#cairn-doctor) | Check Node and detected agent tools |
+| [`doctor`](#cairn-doctor) | Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine |
 | [`security`](#cairn-security) | Scan a directory for secret patterns |
 | [`lint`](#cairn-lint) | Check shipped agent, skill and pack definitions (warnings; --strict fails) |
 | [`budget`](#cairn-budget) | Show always-loaded word budgets per harness for the enabled packs |
@@ -20,29 +20,31 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`audit`](#cairn-audit) | Deterministic audit: budgets, unused agents/skills, duplicates, drift, replay, cost (no LLM) |
 | [`propose`](#cairn-propose) | Record, accept, reject or revert evidence-backed additions to your personal pack |
 | [`hub`](#cairn-hub) | Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it |
-| [`init`](#cairn-init) | Create a new user-owned brain vault |
+| [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install |
 | [`update`](#cairn-update) | Check or apply updates from the git clone |
 | [`backup`](#cairn-backup) | Configure or run a private brain backup |
 | [`rollback`](#cairn-rollback) | Restore an install backup |
-| [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault |
+| [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates |
 | [`usage`](#cairn-usage) | Collect and report local tool usage |
 | [`mcp`](#cairn-mcp) | Serve the brain over MCP (cairn mcp serve) |
-| [`pack`](#cairn-pack) | List and enable or disable install packs |
+| [`brand`](#cairn-brand) | List, summarise and check the branding of packs; print a brand's design tokens as CSS variables |
+| [`pack`](#cairn-pack) | List, enable or disable packs; create, validate, add, update or remove an external pack |
+| [`preset`](#cairn-preset) | List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset |
 | [`team`](#cairn-team) | Show or set each agent's model tier and each tool's tier model, and apply (render) |
 | [`hook`](#cairn-hook) | Process agent session lifecycle hooks |
 | [`help`](#cairn-help) | Show this help |
 
 ## cairn doctor
 
-Check Node and detected agent tools.
+Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine.
 
 ```text
-cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer]
+cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
 ```
 
-Read more: [troubleshooting](/docs/reference/troubleshooting/) · [quick start](/docs/use/quick-start/)
+Read more: [troubleshooting](/docs/reference/troubleshooting/) · [quick start](/docs/use/quick-start/) · [extension spec](/docs/reference/extension-spec/#engines)
 
 ## cairn security
 
@@ -129,10 +131,10 @@ Read more: [hub](/docs/use/tools/hub/) · [hub api](/docs/reference/hub-api/)
 
 ## cairn init
 
-Create a new user-owned brain vault.
+Create a new user-owned brain vault (--template: work by default, life, base, or a template folder).
 
 ```text
-cairn init [--vault <dir>] [--owner <name>] [--git]
+cairn init [--vault <dir>] [--owner <name>] [--template <id|folder>] [--git]
 ```
 
 Read more: [getting started](/docs/reference/getting-started/)
@@ -189,10 +191,11 @@ Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
 
 ## cairn brain
 
-Inspect, migrate, lint, retrieve from and exchange a brain vault.
+Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates.
 
 ```text
-cairn brain <info|lint|migrate|index|search|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
 ```
 
 Read more: [user guide](/docs/reference/user-guide/#daily-brain-use) · [brain](/docs/build/brain/)
@@ -214,15 +217,40 @@ Serve the brain over MCP (cairn mcp serve).
 
 Read more: [user guide](/docs/reference/user-guide/#agent-and-mcp-tools)
 
+## cairn brand
+
+List, summarise and check the branding of packs; print a brand's design tokens as CSS variables.
+
+```text
+cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
+```
+
+Read more: [extension spec](/docs/reference/extension-spec/#branding) · [pack cairn deck](/docs/reference/pack-cairn-deck/)
+
 ## cairn pack
 
-List and enable or disable install packs.
+List, enable or disable packs; create, validate, add, update or remove an external pack.
 
 ```text
 cairn pack <list|enable|disable|info> [name] [--dry-run] [--home <dir>]
+cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
+cairn pack validate [<folder>] [--strict] [--json] [--org]
+cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
+cairn pack update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
+cairn pack remove <name> [--dry-run] [--home <dir>]
 ```
 
 Read more: [packs](/docs/reference/packs/) · [packs and adapters](/docs/build/packs-and-adapters/)
+
+## cairn preset
+
+List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset.
+
+```text
+cairn preset <list|show <id>> [--json] [--home <dir>]
+cairn preset apply <id> [--apply] [--json] [--home <dir>]
+cairn preset revert [--dry-run] [--json] [--home <dir>]
+```
 
 ## cairn team
 

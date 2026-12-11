@@ -1,0 +1,22 @@
+{
+  "schema": "cairn.preset/1",
+  "name": "tech-lead",
+  "title": "Tech lead",
+  "for": "You lead a technical team: plans, reviews, decisions and the decks that explain them.",
+  "version": "0.1.0",
+  "packs": {
+    "enable": [
+      "core",
+      "dev",
+      "brain-skill",
+      "creative"
+    ]
+  },
+  "agents": {
+    "highlight": [
+      "planner",
+      "qa",
+      "presenter"
+    ]
+  }
+}

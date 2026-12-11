@@ -1,47 +1,111 @@
-import { listPackDefinitions, packFindings, packStatus, packToggle, setPackEnabled } from '../../core/packs.mjs';
+import { listPackDefinitions, packFindings, packStatus, packToggle, renamedPackMessage, setPackEnabled } from '../../core/packs.mjs';
+import { PackSourceError, addPack, removePack, updatePack } from '../../core/pack-source/add.mjs';
+import { SCAFFOLD_KINDS, scaffoldPack } from '../../core/pack-source/scaffold.mjs';
+import { validatePack } from '../../core/pack-source/validate.mjs';
+
+const USAGE = `pack requires one of:
+  list | info <name> | enable <name> | disable <name>      [--dry-run] [--home <dir>]
+  new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds ${SCAFFOLD_KINDS.join(',')}]
+  validate [<folder>] [--strict] [--json] [--org]
+  add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
+  update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
+  remove <name> [--dry-run] [--home <dir>]`;
+const VALUE_OPTIONS = new Set(['--home', '--dir', '--title', '--description', '--kinds', '--ref', '--sha256']);
+const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org']);
+const ALLOWED = {
+  list: ['--home'], info: ['--home'], enable: ['--home', '--dry-run'], disable: ['--home', '--dry-run'],
+  new: ['--dir', '--title', '--description', '--kinds'],
+  validate: ['--strict', '--json', '--org'],
+  add: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--org'],
+  update: ['--home', '--ref', '--sha256', '--strict', '--dry-run'],
+  remove: ['--home', '--dry-run'],
+};
 
 function options(args) {
-  let home;
-  let dryRun = false;
+  const values = {};
   const positional = [];
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === '--home') {
-      home = args[++index];
-      if (!home || home.startsWith('--')) throw new Error('--home requires a value');
-    } else if (args[index] === '--dry-run') {
-      dryRun = true;
-    } else if (args[index].startsWith('--')) {
-      throw new Error(`Unknown pack option: ${args[index]}`);
+    const argument = args[index];
+    if (VALUE_OPTIONS.has(argument)) {
+      const value = args[++index];
+      if (!value || value.startsWith('--')) throw new Error(`${argument} requires a value`);
+      values[argument] = value;
+    } else if (FLAG_OPTIONS.has(argument)) {
+      values[argument] = true;
+    } else if (argument.startsWith('--')) {
+      throw new Error(`Unknown pack option: ${argument}`);
     } else {
-      positional.push(args[index]);
+      positional.push(argument);
     }
   }
-  return { home, dryRun, positional };
+  return { values, positional };
+}
+
+function printValidation(report) {
+  const mark = { error: 'ERROR', warn: 'warn ', info: 'info ' };
+  if (report.pack) console.log(`${report.pack.id} ${report.pack.version ?? '?'}  ${report.pack.sha256 ?? ''}`);
+  for (const finding of report.findings) console.log(`${mark[finding.severity]} ${finding.rule}: ${finding.message}`);
+  console.log(report.ok ? `Valid: meets ${report.contract}.` : `Not valid: does not meet ${report.contract}.`);
 }
 
 export async function runPack(args) {
   try {
-    const { home, dryRun, positional } = options(args);
+    const { values, positional } = options(args);
     const [command, name, ...extra] = positional;
-    if (!['list', 'enable', 'disable', 'info'].includes(command) || extra.length > 0) {
-      throw new Error('pack requires list, enable <name>, disable <name>, or info <name>');
+    if (!Object.hasOwn(ALLOWED, command ?? '')) throw new Error(USAGE);
+    const unknown = Object.keys(values).filter((key) => !ALLOWED[command].includes(key));
+    if (unknown.length > 0) throw new Error(`${unknown.join(', ')} does not apply to pack ${command}`);
+    const home = values['--home'];
+    const dryRun = Boolean(values['--dry-run']);
+    const strict = Boolean(values['--strict']);
+    const print = (value) => console.log(JSON.stringify(value, null, 2));
+
+    if (command === 'validate') {
+      if (extra.length > 0) throw new Error('pack validate takes one folder');
+      const report = validatePack(name ?? '.', { strict, layer: values['--org'] ? 'org' : 'contribution' });
+      if (values['--json']) print(report); else printValidation(report);
+      return report.ok ? 0 : 1;
     }
+    if (command === 'new') {
+      if (!name || extra.length > 0) throw new Error('pack new requires one pack id');
+      print(scaffoldPack({
+        id: name, dir: values['--dir'], title: values['--title'], description: values['--description'],
+        ...(values['--kinds'] ? { kinds: values['--kinds'].split(',').map((kind) => kind.trim()).filter(Boolean) } : {}),
+      }));
+      return 0;
+    }
+    if (command === 'add') {
+      if (!name || extra.length > 0) throw new Error('pack add requires one git https URL or folder');
+      print(addPack({ home, source: name, ref: values['--ref'], sha256: values['--sha256'], strict, dryRun, org: Boolean(values['--org']) }));
+      return 0;
+    }
+    if (command === 'update') {
+      if (!name || extra.length > 1) throw new Error('pack update requires a pack name');
+      print(updatePack({ home, id: name, source: extra[0], ref: values['--ref'], sha256: values['--sha256'], strict, dryRun }));
+      return 0;
+    }
+    if (command === 'remove') {
+      if (!name || extra.length > 0) throw new Error('pack remove requires a pack name');
+      print(removePack({ home, id: name, dryRun }));
+      return 0;
+    }
+
+    if (extra.length > 0) throw new Error(USAGE);
     if (command === 'list' && name) throw new Error('pack list does not accept a pack name');
     if (command !== 'list' && !name) throw new Error(`pack ${command} requires a pack name`);
-    if (dryRun && !['enable', 'disable'].includes(command)) throw new Error('--dry-run applies to pack enable and pack disable');
 
-    const definitions = listPackDefinitions();
+    const definitions = listPackDefinitions({ home });
     if (command === 'list') {
-      console.log(JSON.stringify(packStatus({ home }), null, 2));
+      print(packStatus({ home }));
       return 0;
     }
     const pack = definitions.find((entry) => entry.name === name);
     if (command === 'info') {
-      if (!pack) throw new Error(`Unknown pack: ${name}`);
+      if (!pack) throw new Error(renamedPackMessage(name, definitions.map((entry) => entry.name)) ?? `Unknown pack: ${name}`);
       const status = packStatus({ home }).find((entry) => entry.name === name);
       // Resolved together with the enabled packs, so collisions and requirements with them show up.
       const { findings } = packFindings({ home, packs: [...new Set([...packStatus({ home }).filter((item) => item.enabled).map((item) => item.name), name])] });
-      console.log(JSON.stringify({ ...status, findings: findings.filter((item) => item.pack === name || item.packs?.includes(name)) }, null, 2));
+      print({ ...status, findings: findings.filter((item) => item.pack === name || item.packs?.includes(name)) });
       return 0;
     }
 
@@ -49,18 +113,21 @@ export async function runPack(args) {
     if (dryRun) {
       // The same checks and the same plan as the real command, without writing the config.
       const plan = packToggle({ home, name, enabled });
-      console.log(JSON.stringify({
+      print({
         name, enabled, dryRun: true, added: plan.added, packs: plan.config.packs,
         ...(plan.warnings.length > 0 ? { warnings: plan.warnings.map(({ rule, message }) => ({ rule, message })) } : {}),
-      }, null, 2));
+      });
       return 0;
     }
     const result = setPackEnabled({ home, name, enabled });
-    console.log(JSON.stringify(result, null, 2));
+    print(result);
     if (result.added) console.error(`Also enabled ${result.added.join(', ')}: ${name} requires ${result.added.length > 1 ? 'them' : 'it'}.`);
     return 0;
   } catch (error) {
     console.error(error.message);
+    if (error instanceof PackSourceError && error.report && !error.report.ok) {
+      for (const finding of error.report.findings.filter(({ severity }) => severity === 'error')) console.error(`  ${finding.rule}: ${finding.message}`);
+    }
     return 1;
   }
 }

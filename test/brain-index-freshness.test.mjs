@@ -125,7 +125,8 @@ test('a same-size edit that keeps its mtime is still caught when it lands right 
   const vault = sandboxVault();
   try {
     const file = join(vault, PROBES);
-    const stamp = new Date(Math.floor(Date.now()));
+    // Whole seconds: some filesystems store a millisecond mtime as a float that reads back 0.001 ms off.
+    const stamp = new Date(Math.floor(Date.now() / 1000) * 1000);
     utimesSync(file, stamp, stamp);
     await buildBrainIndex(vault);
     editProbes(vault, 'endpoint', 'quokkapo');

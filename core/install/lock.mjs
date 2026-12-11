@@ -1,9 +1,9 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { PERSONAL_PACK, defaultPersonalManifest, hasPersonalPack, personalRoot } from '../personal/pack.mjs';
-import { getPacksRoot, resolvePackSet } from '../packs.mjs';
+import { resolvePackSet } from '../packs.mjs';
 import { contentHash, hashDirectory } from '../spec/hash.mjs';
-import { LockError, lockPath, readLock, removeLockEntry, serializeLock, upsertLockEntry } from '../spec/lock.mjs';
+import { LockError, isExternalSource, lockPath, readLock, removeLockEntry, serializeLock, upsertLockEntry } from '../spec/lock.mjs';
 import { checkPackManifest } from '../spec/manifest.mjs';
 import { planMigration } from '../spec/migrate/index.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
@@ -71,10 +71,11 @@ export function planPackLock({ home, packs }) {
   const warnings = [];
   const changes = [];
   const wanted = [...new Set(packs)];
-  const resolved = resolvePackSet(wanted);
-  const entries = resolved.loaded.map((id) => {
+  const resolved = resolvePackSet(wanted, { home: root });
+  // External packs are pinned by `cairn pack add` and `cairn pack update` only: install never rewrites their entries.
+  const entries = resolved.loaded.filter((id) => resolved.records.get(id).origin !== 'external').map((id) => {
     const record = resolved.records.get(id);
-    return { id, source: `repo:packs/${id}`, version: record.version, sha256: hashDirectory(join(getPacksRoot(), id)).sha256, layer: record.layer };
+    return { id, source: `repo:packs/${id}`, version: record.version, sha256: hashDirectory(record.dir).sha256, layer: record.layer };
   });
   if (wanted.includes(PERSONAL_PACK) && hasPersonalPack(root)) {
     const dir = personalRoot(root);
@@ -105,7 +106,7 @@ export function planPackLock({ home, packs }) {
   const ids = new Set(entries.map(({ id }) => id));
   // Entries Cairn wrote for packs that are no longer installed or enabled; other sources stay as they are.
   for (const entry of lock.packs) {
-    if (/^(repo|home):/.test(entry.source) && !ids.has(entry.id)) lock = removeLockEntry(lock, entry.id).lock;
+    if (/^(repo|home):/.test(entry.source) && !isExternalSource(entry) && !ids.has(entry.id)) lock = removeLockEntry(lock, entry.id).lock;
   }
   const drifted = [];
   for (const entry of entries) {
@@ -142,17 +143,18 @@ export function lockStatus({ home, packs }) {
   const path = lockPath(root);
   const current = readLock(path);
   if (!current.ok) return { path, exists: true, ok: false, problems: current.problems, drifted: [], unlocked: [], stale: [], packs: 0 };
-  const resolved = resolvePackSet([...packs]);
+  const resolved = resolvePackSet([...packs], { home: root });
   const locked = new Map(current.lock.packs.map((entry) => [entry.id, entry]));
   const drifted = [];
   const unlocked = [];
   for (const id of resolved.loaded) {
     const entry = locked.get(id);
     if (!entry) { unlocked.push(id); continue; }
-    const sha256 = hashDirectory(join(getPacksRoot(), id)).sha256;
     const record = resolved.records.get(id);
+    if (record.origin === 'external') continue; // its pin was checked when it loaded
+    const sha256 = hashDirectory(record.dir).sha256;
     if (sha256 !== entry.sha256 || record.version !== entry.version) drifted.push({ id, lockedVersion: entry.version, version: record.version });
   }
-  const stale = current.lock.packs.filter((entry) => /^(repo|home):/.test(entry.source) && entry.id !== PERSONAL_PACK && !resolved.loaded.includes(entry.id)).map(({ id }) => id);
+  const stale = current.lock.packs.filter((entry) => /^(repo|home):/.test(entry.source) && !isExternalSource(entry) && entry.id !== PERSONAL_PACK && !resolved.loaded.includes(entry.id)).map(({ id }) => id);
   return { path, exists: current.exists, ok: true, problems: [], drifted, unlocked, stale, packs: current.lock.packs.length };
 }

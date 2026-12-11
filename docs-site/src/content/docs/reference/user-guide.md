@@ -35,7 +35,8 @@ cairn brain lint
 Create and update notes with:
 
 ```powershell
-cairn brain new --type howto --title "..." --summary "..."
+cairn brain new --type procedure --title "..." --summary "..."
+cairn brain new --type reference --zone Health --title "..." --summary "..."   # vaults with zones
 cairn brain append <note> --section Log --text "..."
 cairn brain set <note> key=value
 cairn brain link <note> <target>
@@ -58,7 +59,147 @@ Back up the vault first (copy the folder, or commit it in git): the command edit
 
 Everything outside the markers, the front matter included, is kept byte for byte (BOM and line endings too). The raw files are never touched, links and junctions are never followed, a hub that is a link or resolves outside the vault is refused, text that looks like a secret is refused, and the write is all or nothing. A hub is refused, alone (the others still apply and the exit code is 2), when its new text would contain something that looks like a secret, when its line endings are mixed (CRLF and LF in one file: make them uniform first), or when it already has its own `Working files` heading outside the markers. A write also appends one entry to `log.md` and to today's `Journal/<date>.md` (created if it does not exist yet), and refreshes the search index; a dry run writes none of these. `--json` prints the plan as JSON; the exit code is 2 when `--write` refused a hub.
 
+### Ask, search and query: the retrieval ladder
+
+Three read commands, from the cheapest answer to the most precise filter. None of them calls a model.
+
+```powershell
+cairn brain ask "what do I do when the boiler shows a red light"   # one bounded answer
+cairn brain ask "tax return" --budget 800 --json
+cairn brain search "deployment rollback" --where status=active    # a ranked list, no bodies
+cairn brain query --type procedure --where topics=finances         # structure only, no words
+cairn brain query --links-to "Database Tier" --rel systems
+cairn brain usage --days 30                                        # what retrieval cost in context
+```
+
+- `cairn brain ask <question>` returns a **context pack**: the best notes, best first, each with its title, summary, path and the passage that matches, never above a token budget (2000 by default; `--budget 200..20000`, or `retrieval.budget` in `_brain/config.json`). It states a **confidence band**: `high` (at least three quarters of the question's terms, one of them in a title, summary or tag), `medium` (at least half, or a title, summary or tag match), `low` (a thin match in a body), `none`. On `low` and `none` it prints a hint instead of pretending. `more` counts the matching notes that did not fit, so nothing is dropped silently. Token counts are estimates (about four characters per token; one per character for Chinese or Japanese).
+- `cairn brain search` accepts the structure filters too: `--where key=value` (repeat it; the same key twice means either value), `--links-to <note>` and `--rel <link type>`.
+- `cairn brain query` filters on front matter properties and typed links only and lists notes by last update. A link's type is the property that holds it (`topics: [[Azure]]` is a `topics` link, `related` a `related` link); a wikilink in the text of a note is a `mentions` link.
+
+How the words are matched:
+
+1. **Lexical, always.** Text and questions are lower-cased and stripped of accents (`declaration impots` finds `Déclaration d'impôts`), French and English function words are ignored, plurals and common endings meet (`factures` and `facture`, `journaux` and `journal`). Up to 2000 notes, every note is scored (exact and typo-tolerant, a few milliseconds). Above, SQLite FTS5 picks up to 200 candidates by BM25 (title 8, summary 6, tags 4, body 1) and only those are scored, so a large brain stays fast. `--strategy scan|fts` forces one path; `retrieval.strategy` sets it per brain.
+2. **Scripts written without spaces** (Chinese, Japanese, Thai, Lao, Khmer, Burmese) are matched by overlapping character groups, in a second FTS5 table using the trigram tokenizer. `retrieval.trigram` is `auto` by default: only notes containing such a script are stored there, so a French or English brain pays nothing. `on` stores every note, which adds typo and part-of-word matching on brains above 2000 notes at the price of a larger index; `off` disables it. Changing the setting rebuilds the index at the next search, and says so.
+3. **Structure.** The `--where`, `--links-to` and `--rel` filters above.
+4. **Your own glossary** (optional): `_brain/glossary.json` lists groups of words that mean the same thing in this brain, across languages or jargon:
+
+   ```json
+   { "schemaVersion": 1, "groups": [["facture", "invoice", "bill"], ["mot de passe", "password"]] }
+   ```
+
+   A question containing one entry of a group is also searched under the others. This is how a French question finds an English note without any model. A broken file is reported and ignored.
+5. **Index providers** (optional, none by default): Cairn ships no embeddings. A pack can add a semantic rung (for example local multilingual embeddings) by installing a provider under `~/.cairn/index-providers/<id>/provider.mjs`; a brain opts in with `"retrieval": { "providers": ["<id>"] }`. A provider is only asked when the lexical answer is `low` or `none`, its results pass the same privacy and classification gates, and a provider that is missing or fails is named on stderr. A brain can name providers but can never bring provider code: only your own Cairn home is read. The contract is documented in `core/brain/providers.mjs`.
+
+Across languages, be honest about the limit: without a glossary or a provider, only words the two languages share cross over. The repository measures it (`evals/brain/queries-multilingual.json`, 50 questions in French, English, Chinese and Japanese): same-language, accent-free and no-space questions reach 100% recall at 5, cross-language questions 42% alone and 92% with a 20-line glossary. See [EVAL.md](/docs/reference/retrieval-eval/).
+
+Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/usage/retrieval.jsonl` (next to the model usage ledger; `CAIRN_USAGE_DIR` moves both, `CAIRN_RETRIEVAL_LEDGER=off` disables it): time, operation, brain id, estimated tokens returned, number of results, confidence. Never the question, never note content. `cairn brain usage` sums it.
+
 Search is always current: every write through Cairn updates the index, and each search first picks up notes added, edited, renamed or deleted elsewhere (Obsidian, git, sync). When that happened, `cairn brain search` says so on stderr; if the index cannot be refreshed it answers from the last index and prints `Index may be stale: <reason>`. `cairn brain index` is only needed to re-hash every note on purpose.
+
+## Brain templates
+
+A brain template decides the shape of a new vault: its top-level folders (zones), the starting notes, the Home dashboard and the Obsidian views. Cairn ships three:
+
+| Template | For | Zones |
+|---|---|---|
+| `work` | The default. Tickets and workstreams, knowledge, procedures, systems, teams, people. | Inbox, Work, Knowledge, Procedures, Systems, Teams, People, Maps, Sources, Journal, Templates, Attachments |
+| `life` | A personal life brain. | Admin, Health, Finances, Housing, Vehicles, Family, Projects, Career, Leisure, plus the six of `base` |
+| `base` | What every brain needs and nothing else; the starting point for a template of your own. | Inbox, Maps, Sources, Journal, Templates, Attachments |
+
+```powershell
+cairn brain template list
+cairn brain template show life
+cairn init --template life --vault D:\brains\life --owner <name>
+```
+
+`cairn init` without `--template` creates the `work` vault exactly as before. `--template` takes a shipped id or a folder that holds a template; `--vault`, `--owner` and `--git` work as usual. An unknown id is an error that lists the available ones. In Cairn the word "template" alone names a creative template from a pack, so brain templates are always addressed as `cairn brain template`.
+
+A vault created with `--template` records what it was made from, in two files under `_brain/`:
+
+- `config.json` gains `template` (id and version) and `zones` (each zone folder, with its default labels when it has some). Commands that read the config ignore keys they do not know.
+- `card.json` (schema `cairn.brain-card/1`, the same card as in "Brain cards and routing") is filled from the template: the scope sentence, the zone titles as topics, routing words from every zone, and as `privacyCeiling` the strictest privacy a zone assigns (a life brain is `red`, so through MCP it opens only when named). It also keeps `template` and `zones` (each zone's purpose and full routing words), which the router reads too.
+
+### Zones and labels
+
+In a vault with zones, `cairn brain new --zone <Zone>` files the note in that zone; without `--zone` it goes to the default folder of its type. A zone can declare default labels: a note created there takes them unless you pass `--classification` or `--privacy` yourself, and a label weaker than the zone's is refused. `cairn brain lint` reports a note that sits in such a zone with weaker labels (`ZONE_LABEL_WEAKER`).
+
+### The life template
+
+Nine zones, each with an index note that says what goes there and what does not:
+
+| Zone | Holds | Note types used | Default labels |
+|---|---|---|---|
+| `Admin/` | Identity documents, contracts, insurance, subscriptions, public offices | reference, procedure, team (organisations), decision | - |
+| `Health/` | Medical history, treatments, vaccinations, appointments | reference, procedure, decision, gotcha | `restricted`, `orange` |
+| `Finances/` | Budget, accounts, savings, loans, investments, taxes | reference, decision, procedure, system (accounts) | `restricted`, `orange` |
+| `Housing/` | The home, utilities, appliances, maintenance | system, procedure, reference, gotcha | - |
+| `Vehicles/` | Papers, inspections, servicing, repairs | system, procedure, reference, gotcha | - |
+| `Family/` | Household, relatives, their important dates | person, team (household), reference | `restricted`, `orange` |
+| `Projects/` | Personal projects with a state and next steps | workstream, work-item, decision | - |
+| `Career/` | Your own side of working life: contracts, courses, certifications | reference, concept, decision, source | - |
+| `Leisure/` | Travel, hobbies, sport, culture | reference, concept, topic | - |
+
+Health, Finances and Family never leave the brain. Their notes are `classification: restricted` and `privacy: orange`, labels Cairn already enforces everywhere: a read from another brain (`--brain`, the hub, MCP) only returns `public` and `internal` notes, and `cairn brain export` and `cairn brain share` skip them. Your own agents may read them: when the life brain is your own brain, `cairn brain search`, `cairn brain get` and the MCP tools return them. To keep a note out of every agent, label it `privacy: red` (a zone default is a floor, so raising a label is always allowed). The vault's `AGENTS.md` tells agents the same and forbids quoting those notes in a web lookup. Never write an account number, a card number or a password in a note: write where it is stored.
+
+Give a note a `due` date when something expires or must be done by a day (`cairn brain set "<note>" due=2027-03-01`): Home lists overdue and upcoming deadlines from it. The life vault uses the same note types as every Cairn vault. A home, a vehicle or an account is a `system` note, an organisation or the household is a `team` note, and a dated obligation is any note with `due`. Notes tagged `example` are placeholders to edit or delete.
+
+Without `--zone`, typed notes land by type: decisions, gotchas, concepts, references, procedures and teams in `Admin/`, systems in `Housing/`, people in `Family/`, work items and workstreams in `Projects/`.
+
+### Write your own template
+
+```powershell
+cairn brain template new finance --extends base --zones "Accounts,Taxes,Investments"
+cairn brain template validate .\finance
+cairn init --template .\finance --vault D:\brains\finance
+```
+
+`new` writes a folder that already validates: `template.json` and, under `files/`, one folder per zone with an index note. It never writes into a folder that holds something. `--extends` takes `base` (default), `work` or `life`.
+
+A template is a folder:
+
+```text
+finance/
+  template.json     the manifest
+  files/            copied into the vault, on top of the template it extends
+```
+
+```json
+{
+  "schema": "cairn.brain-template/1",
+  "id": "finance",
+  "title": "Finance brain",
+  "description": "One line saying what the brain holds.",
+  "version": "0.1.0",
+  "scope": "One sentence for the brain card.",
+  "extends": "base",
+  "omit": ["Sources", "Maps/Sources.base"],
+  "zones": [
+    {
+      "folder": "Accounts",
+      "title": "Accounts",
+      "purpose": "One line saying what belongs here.",
+      "colour": "peach",
+      "defaults": { "classification": "restricted", "privacy": "orange" },
+      "types": ["system", "reference"],
+      "vocabulary": ["bank", "account", "statement"],
+      "roles": ["systems"]
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `extends` | The shipped template applied first. Its files are copied, then yours are added or replace the ones with the same path. |
+| `omit` | Paths of the extended template to leave out (a zone folder, or a single file). Nothing is removed unless it is listed here; `_brain/` and `AGENTS.md` cannot be omitted. |
+| `zones[].folder` | A top-level folder. Every copied top-level folder must be a zone, and every zone needs at least one file (its index note). Names must be valid on Windows. |
+| `zones[].colour` | A colour of the vault palette (`rosewater`, `flamingo`, `maroon`, `pink`, `mauve`, `red`, `peach`, `yellow`, `green`, `teal`, `sky`, `sapphire`, `blue`, `lavender`, `grey`); the file explorer colours are generated from it. |
+| `zones[].defaults` | Optional `classification` and `privacy` for notes created in the zone. |
+| `zones[].types` | The existing note types typically used there (informative; a template cannot add a note type). |
+| `zones[].vocabulary` | A few routing words for the brain card. A zone without vocabulary (Templates, Attachments) is left out of the card. |
+| `zones[].roles` | Optional: note-type roles (`knowledge`, `procedures`, `systems`, `teams`, `people`, `work`, ...) whose notes go to this zone by default. A role nobody takes keeps its usual folder, created on first use. |
+
+`cairn brain template validate <id|folder> [--json]` is the gate, and `cairn init --template <folder>` runs it first and creates nothing when it fails. It refuses: a manifest that does not match the schema (an unknown field included), a zone without a folder or a folder without a zone, an unknown colour, a path that leaves the folder, any link, a file name Windows cannot hold or two names that differ only by case, code or plugin files (`.js`, `.ps1`, `.obsidian/plugins/` and the like), files over 1 MB, anything that looks like a secret, and a composed vault that fails `cairn brain lint`, breaks the vault contract (`AGENTS.md` must name the Cairn brain tools), has two notes with one id, or whose Home, bookmarks or Bases point at something the composition removed. The exit code is 0 when the template is valid, 2 when it has findings, 1 for a usage error.
 
 ## Multiple brains
 
@@ -83,6 +224,94 @@ URL-backed brains (`--url` instead of `--path`) can be registered for bookkeepin
 
 The Brain page in `cairn hub` has a brain switcher (kind and access shown per brain) that does the same thing as `cairn brain use`; the health drawer and the page header both show which brain is active, and the content shown (search, note counts, recent notes) is that brain's, under the same classification ceiling as the CLI and MCP.
 
+### Brain cards and routing: Cairn chooses the brain
+
+With several brains (one per project, finances, automations, a team brain), Cairn decides which to open for a question. No model takes part: the choice costs zero tokens and is the same every time.
+
+Each brain says what it is for in a **card**, `_brain/card.json`, a few lines its owner writes:
+
+```json
+{
+  "schema": "cairn.brain-card/1",
+  "scope": "Household accounts, taxes and savings.",
+  "topics": ["finances"],
+  "vocabulary": ["impôts", "tax", "facture", "invoice", "banque", "budget"],
+  "languages": ["fr", "en"],
+  "privacyCeiling": "red",
+  "encryption": "git-crypt"
+}
+```
+
+`vocabulary` holds the words that should send a question to this brain, in every language you ask in. `privacyCeiling` is the most private kind of note the brain may hold (`green`, `orange`, `red`). The registry keeps a copy of each card, so a brain that is offline is still known.
+
+```powershell
+cairn brain card --suggest            # a proposal from the brain's own topics and titles; review it
+cairn brain card --suggest --write    # write it as _brain/card.json (never overwrites)
+cairn brain card --brain finance      # show a registered brain's card
+cairn brain card sync                 # refresh the registry's copies
+
+cairn brain add finance --kind own --path D:\brains\finance --access read `
+  --location encrypted-git --encryption git-crypt --policy confirm --privacy-ceiling red --repo <address>
+cairn brain add finance --policy explicit   # an existing id: only what you give changes
+
+cairn brain route "facture pour les impôts"     # which brains, and why each other one is left out
+cairn brain ask "facture pour les impôts" --route
+cairn brain ask "..." --brains finance,own      # name them yourself
+```
+
+The registry fields: `--location` (`local`, `git`, `encrypted-git`, `remote`), `--encryption` (`none`, `git-crypt`, `sops`, `age`, `other`), `--privacy-ceiling`, `--repo`, and `--policy`:
+
+| Policy | Meaning |
+|---|---|
+| `auto` (default) | Cairn opens it when its card matches the question. |
+| `confirm` | Cairn proposes it and does not read it until you name it. |
+| `explicit` | Never proposed; opened only when named. |
+
+Routing applies three rules in order: **policy** (above; and for a model calling through MCP, a brain that may hold `red` notes is always treated as `explicit`), **vocabulary** (the question shares words with the card: vocabulary counts 3, topics 2, scope 1; accents and plurals are ignored), then **personal first** (ties go to your own vault, then your own brains, then shared ones; when no card matches, only your own vault is opened). At most 3 brains are opened (`--max`, `--max-brains`). `cairn brain route` lists every brain under `open`, `confirm`, `offline` or `skip` with the reason; nothing is skipped silently. A routed `ask` fits the best notes of all brains read into one token budget and says which brains it read, which wait for your yes and which were offline. Other brains are always read under the public/internal ceiling above, read-only.
+
+A brain is **offline** when its folder or git clone is not on this machine (`missing`), when its notes are still encrypted (`locked`: git-crypt not unlocked, sops files not decrypted) or when it is URL-backed (`remote`).
+
+### Automations declare the brains they need
+
+An automation that cannot do its job without a brain says so, and stops instead of answering without it:
+
+```powershell
+cairn brain require finance,accounts            # exit 0 when all can be read, 3 otherwise
+cairn brain require --from month-end.json       # { "requires": { "brains": ["finance"] } }
+cairn brain ask "month-end closing" --require finance
+```
+
+Exit code 3 means "a required brain cannot be read": the message names the brain, why, and what to do (clone it, unlock it, register it). Over MCP, `brain_ask` takes `require: [...]` and fails the same way. Requiring a brain counts as naming it, so `confirm` and `explicit` brains are opened.
+
+### `cairn brain doctor`
+
+One read-only check of everything retrieval depends on; it creates and repairs nothing. Exit code 2 when it finds an error.
+
+| Finding | Severity | Meaning |
+|---|---|---|
+| `privacy-above-ceiling` | error | A brain holds notes more private than its ceiling (paths listed for your own brain). |
+| `brain-unreachable` | warn | Missing, locked or remote, with the fix. |
+| `card-missing`, `card-invalid`, `card-no-vocabulary` | warn (info for your own brain) | The brain cannot be routed to, or its card has unknown fields. |
+| `red-unencrypted` | warn | May hold `red` notes and lives in a git repository without encryption. |
+| `retrieval-setting`, `glossary`, `index-provider`, `trigram-unsupported` | warn | A setting that is ignored, and why. |
+| `card-copy-stale`, `cards-overlap`, `red-needs-name`, `index-missing`, `index-outdated`, `typos-reduced`, `index-json` | info | Worth knowing; each comes with its fix. |
+
+It also prints what routing costs (0 model tokens; the size of the cards on disk) and how search runs (strategy, index, trigram mode, token budget, glossary, providers).
+
+## Start from a profile
+
+A preset turns on the packs a role needs in one step. Each one shows what it changes before it writes:
+
+```powershell
+cairn preset list
+cairn preset show manager
+cairn preset apply manager            # dry run: prints the packs it would add
+cairn preset apply manager --apply    # writes the config
+cairn install --apply
+```
+
+The shipped presets are `developer`, `tech-lead`, `product`, `ops`, `manager` (with the `manager` skills: status reports, one-to-ones, decision memos, meeting notes) and `life` (with the `life` skills for a personal brain made with `cairn init --template life`). A preset only adds packs, and maybe a model preset. `cairn preset revert` undoes exactly what it changed. To switch to another preset, revert the current one first. See [the extension model](/docs/reference/extension-spec/#presets).
+
 ## Packs and usage
 
 ```powershell
@@ -96,6 +325,37 @@ cairn usage report --by day
 ```
 
 Usage is local. Reports group by `day`, `model`, or `tool` and do not convert native cost units.
+
+A pack can also come from its own git repository, yours or someone else's, public or private:
+
+```powershell
+cairn pack add https://example.com/me/river-tools.git --ref v0.1.0
+cairn pack enable river-tools
+cairn install --apply
+cairn pack update river-tools --ref v0.2.0
+```
+
+`cairn pack add` checks the pack against the pack contract before it installs anything, never enables it for you, and pins its version and content: if the files change afterwards the pack stops loading until `cairn pack update` validates it again. `cairn pack new <id>` creates a pack repository of your own and `cairn pack validate` checks it. See [the extension model](/docs/reference/extension-spec/#external-packs).
+
+## Brands and creative tools
+
+A pack can carry a brand (colours, fonts, rules, a theme) for presentations. To see and check the brands you have:
+
+```powershell
+cairn brand list
+cairn brand show cairn-deck          # the short card an agent loads instead of the whole file
+cairn brand check cairn-deck         # exits 1 when the brand has an error
+cairn brand tokens cairn-deck --css  # the design tokens as CSS variables for any theme
+```
+
+Building a deck needs tools outside Cairn (Slidev, and for some work python-pptx, Pandoc, a headless Chromium). Cairn never installs them. `cairn doctor` lists the ones your enabled packs require, says which are missing or too old, and prints the install commands for your system with a link to each tool's documentation:
+
+```powershell
+cairn doctor            # engines required by the enabled packs
+cairn doctor --engines  # every engine Cairn knows, required or not
+```
+
+See [the extension model](/docs/reference/extension-spec/#branding) for the brand format and [Engines](/docs/reference/extension-spec/#engines) for the list.
 
 ## Share
 
@@ -144,6 +404,7 @@ All three agent integrations expose the same local `cairn` MCP server:
 |---|---|
 | `brain_context` | Returns note counts, top topics, and recent eligible notes. |
 | `brain_search` | Searches metadata and summaries without returning note bodies. |
+| `brain_ask` | Answers a question in one call: ranked notes with matching passages inside a token budget, plus a confidence band. Takes the same `where`, `links_to` and `rel` filters as `brain_search`. With `route: true` Cairn chooses among the registered brains from their cards; `require: [...]` fails the call when a needed brain cannot be read. |
 | `brain_get` | Reads a summary, outline, or selected section. |
 | `brain_new` | Creates a validated, deduplicated, secret-checked note. |
 | `brain_append` | Appends secret-checked text to a note section. |
@@ -155,10 +416,10 @@ Every tool takes an optional `brain: "<id>"` argument naming a registered brain 
 | Host | Installed integration | Practical use |
 |---|---|---|
 | Copilot | User agents, instructions, brain skill, and MCP config | Use a Cairn agent or ask Copilot to search/read/write the brain. |
-| VS Code agent mode | Agent-mode prompt files, shared instructions, and MCP config | Select a Cairn agent and enable the `cairn` tools in Agent mode. |
+| VS Code agent mode | Nothing of its own: VS Code reads the agents, instructions, skills and MCP config the Copilot adapter writes in `~/.copilot` | Select a Cairn agent and enable the `cairn` tools in Agent mode. |
 | Kiro | Always-on steering, Cairn steering files, brain skill, MCP config, and session hooks | Ask Kiro to use the brain tools; hooks provide a compact vault/session digest. |
 
-MCP hides personal and red-privacy notes. It never provides the broader ingest, sharing, update, or install command surface.
+MCP never returns notes with `privacy: red`; notes with `visibility: personal` are returned to the local owner's agent. It never provides the broader ingest, sharing, update, or install command surface.
 
 ---
 

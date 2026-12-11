@@ -1,0 +1,104 @@
+{
+  "schema": "cairn.brain-template/1",
+  "id": "work",
+  "title": "Work brain",
+  "description": "The default brain: tickets and workstreams, distilled knowledge, procedures, systems, teams and people.",
+  "version": "1.0.0",
+  "scope": "What one person knows and does at work: open tickets and workstreams, decisions, gotchas, procedures, the systems that exist and the teams and people responsible for them.",
+  "zones": [
+    {
+      "folder": "Inbox",
+      "title": "Inbox",
+      "purpose": "Raw captures, sorted later into the typed folders.",
+      "colour": "red",
+      "types": [],
+      "vocabulary": ["capture", "unsorted", "to sort", "draft"]
+    },
+    {
+      "folder": "Work",
+      "title": "Work",
+      "purpose": "Tickets (work-item) and workstreams, with their working files.",
+      "colour": "peach",
+      "types": ["work-item", "workstream"],
+      "vocabulary": ["ticket", "task", "workstream", "open work", "next step", "backlog"]
+    },
+    {
+      "folder": "Knowledge",
+      "title": "Knowledge",
+      "purpose": "Decisions, gotchas, concepts and references distilled from the work.",
+      "colour": "mauve",
+      "types": ["decision", "gotcha", "concept", "reference"],
+      "vocabulary": ["decision", "gotcha", "concept", "reference", "why", "lesson"]
+    },
+    {
+      "folder": "Procedures",
+      "title": "Procedures",
+      "purpose": "Repeatable runbooks with steps, validation and rollback.",
+      "colour": "green",
+      "types": ["procedure"],
+      "vocabulary": ["how to", "runbook", "steps", "procedure", "rollback"]
+    },
+    {
+      "folder": "Systems",
+      "title": "Systems",
+      "purpose": "What exists: applications, services and repositories, and their known traps.",
+      "colour": "teal",
+      "types": ["system"],
+      "vocabulary": ["system", "service", "application", "repository", "environment"]
+    },
+    {
+      "folder": "Teams",
+      "title": "Teams",
+      "purpose": "Teams, their scope, what they own and how to reach them.",
+      "colour": "lavender",
+      "types": ["team"],
+      "vocabulary": ["team", "owner", "contact", "responsible"]
+    },
+    {
+      "folder": "People",
+      "title": "People",
+      "purpose": "People, their role and what they know about.",
+      "colour": "maroon",
+      "types": ["person"],
+      "vocabulary": ["who", "person", "colleague", "expert"]
+    },
+    {
+      "folder": "Maps",
+      "title": "Maps",
+      "purpose": "Topic hubs and the Bases views over the other folders.",
+      "colour": "yellow",
+      "types": ["topic"],
+      "vocabulary": ["topic", "overview", "map", "hub"]
+    },
+    {
+      "folder": "Sources",
+      "title": "Sources",
+      "purpose": "Provenance of what was distilled: documents and pages, with their status.",
+      "colour": "sky",
+      "types": ["source"],
+      "vocabulary": ["source", "document", "page", "provenance"]
+    },
+    {
+      "folder": "Journal",
+      "title": "Journal",
+      "purpose": "Daily log, written by the CLI.",
+      "colour": "blue",
+      "types": ["daily"],
+      "vocabulary": ["today", "yesterday", "log", "what happened"]
+    },
+    {
+      "folder": "Templates",
+      "title": "Templates",
+      "purpose": "One note template per note type.",
+      "colour": "grey",
+      "types": []
+    },
+    {
+      "folder": "Attachments",
+      "title": "Attachments",
+      "purpose": "Images and files that notes embed.",
+      "colour": "grey",
+      "types": []
+    }
+  ]
+}

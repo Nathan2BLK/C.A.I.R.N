@@ -125,7 +125,7 @@ Cost numbers: AIU (Copilot credits) and Kiro credits are **exact** (Kiro confirm
 
 ### 4.6 Enable a pack with preview (Setup, to build)
 
-Toggle "Turn on" on the pack, then the confirm dialog: summary ("adds 3 agents; always-loaded words 790 to 842 of 1,850"), diff of `config.json`, follow-up ("takes effect after Apply to my tools"), command `cairn pack enable example-org`; then Turn on, then a toast with "Apply now".
+Toggle "Turn on" on the pack, then the confirm dialog: summary ("adds 3 agents; always-loaded words 790 to 842 of 1,850"), diff of `config.json`, follow-up ("takes effect after Apply to my tools"), command `cairn pack enable <pack>`; then Turn on, then a toast with "Apply now".
 
 ### 4.7 Fix a doctor warning
 
@@ -327,7 +327,7 @@ Assumptions made (to confirm):
 4. Routines (automations) and a morning brief do not exist yet; the departures board is designed for them and shows an empty state until they do.
 5. Read-only or own-result actions (doctor, audit, replay, update check) start at once with a toast; anything that changes the install, the ledger or the personal pack (install, collect, packs, proposals) goes through the preview dialog.
 6. AIU = nano AIU / 1e9, shown with no conversion to money.
-7. Gate orange `#ff9152` stands in for the Example Org brand orange.
+7. Gate orange `#ff9152` is the palette's only warm accent.
 8. The Cairn mark (three stones on an arc) is a placeholder drawn for the hub.
 9. The week route shows Monday to today from the API's last 7 days; the number strip shows the full 7-day window, labelled "last 7 days".
 

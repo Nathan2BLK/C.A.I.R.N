@@ -119,7 +119,7 @@ Personal body.
     server.send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const listed = await server.response(2);
     assert.deepEqual(listed.result.tools.map(({ name }) => name), [
-      'brain_context', 'brain_search', 'brain_get', 'brain_new',
+      'brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_new',
       'brain_append', 'brain_link', 'brain_log',
     ]);
 

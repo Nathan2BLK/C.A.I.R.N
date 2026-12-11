@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const template = fileURLToPath(new URL('../vault-template', import.meta.url));
-const MCP_TOOLS = ['brain_context', 'brain_search', 'brain_get', 'brain_new', 'brain_append', 'brain_link', 'brain_log'];
+const MCP_TOOLS = ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_new', 'brain_append', 'brain_link', 'brain_log'];
 
 // A bare `brain <command>` runs whatever `brain` is first on PATH, which can be the
 // legacy brain-cli. Agent-facing text says MCP tool names or `cairn brain <command>`.

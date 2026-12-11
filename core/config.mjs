@@ -4,8 +4,9 @@ import { cairnHome } from './install/state.mjs';
 
 const TOP_LEVEL_KEYS = new Set(['vault', 'enabledPacks', 'preferences', 'activeBrain']);
 // `packs` (the enabled pack names, written by `cairn pack enable|disable`) and `personal` (the user layer switch)
-// are stored but not set through `cairn config set`, except `personal.enabled`.
-const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup', 'packs', 'personal']);
+// are stored but not set through `cairn config set`, except `personal.enabled`. `models` (written by
+// `cairn team model`) and `preset` (the preset `cairn preset apply` recorded) are kept the same way.
+const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup', 'packs', 'personal', 'models', 'preset']);
 const PERSONAL_KEY = 'personal.enabled';
 
 function emptyConfig() {
@@ -83,6 +84,12 @@ export function validateConfig(value) {
       (value.personal.enabled !== undefined && typeof value.personal.enabled !== 'boolean'))) {
     throw new Error('Config key personal must be an object with enabled true or false');
   }
+  if (value.models !== undefined && (!value.models || typeof value.models !== 'object' || Array.isArray(value.models))) {
+    throw new Error('Config key models must be an object');
+  }
+  if (value.preset !== undefined && value.preset !== null && (typeof value.preset !== 'object' || Array.isArray(value.preset) || typeof value.preset.id !== 'string')) {
+    throw new Error('Config key preset must be an object with an id');
+  }
   return true;
 }
 
@@ -129,6 +136,8 @@ function normalizeConfig(value) {
   if (value.backup !== undefined) normalized.backup = value.backup;
   if (value.packs !== undefined) normalized.packs = value.packs;
   if (value.personal !== undefined) normalized.personal = value.personal;
+  if (value.models !== undefined) normalized.models = value.models;
+  if (value.preset !== undefined) normalized.preset = value.preset;
   return normalized;
 }
 

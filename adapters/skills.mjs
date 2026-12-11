@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getPacksRoot, readPackSkills, resolvePackSet } from '../core/packs.mjs';
+import { BASE_PACK, getPacksRoot, readPackSkills, resolvePackSet } from '../core/packs.mjs';
 import {
   PERSONAL_PACK, appendPersonalRules, personalInstructions, personalSkillPlan,
 } from '../core/personal/pack.mjs';
@@ -33,8 +33,8 @@ export function renderedSkills(home, packs) {
   return { skills: [...core, ...skills], collisions, invalid, reserved };
 }
 
-// Core instructions (team pack) with the personal addendum appended under its own heading.
+// Base instructions (core pack) with the personal addendum appended under its own heading.
 export function renderedInstructions(home, packs, core) {
   const addendum = packs.has(PERSONAL_PACK) ? personalInstructions(home) : null;
-  return appendPersonalRules(packs.has('team') ? core : '', addendum) || null;
+  return appendPersonalRules(packs.has(BASE_PACK) ? core : '', addendum) || null;
 }

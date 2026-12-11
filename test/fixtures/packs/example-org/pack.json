@@ -1,0 +1,16 @@
+{
+  "schema": "cairn.pack/2",
+  "name": "example-org",
+  "version": "0.1.0",
+  "cairn": ">=0.1 <1",
+  "layer": "org",
+  "title": "Example org team",
+  "description": "Optional organisation agents and skills, such as issue-tracker, wiki and cloud helpers.",
+  "defaultEnabled": false,
+  "contributes": {
+    "agents": "agents.json",
+    "skills": "skills/",
+    "mcp": "mcp/",
+    "branding": "branding/"
+  }
+}

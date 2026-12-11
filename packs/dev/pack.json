@@ -1,0 +1,19 @@
+{
+  "schema": "cairn.pack/2",
+  "name": "dev",
+  "title": "Software development",
+  "description": "Planner, developer, qa, committer and docs keeper, with the coordinator modes and skills for building and shipping code.",
+  "version": "0.1.0",
+  "cairn": ">=0.1 <1",
+  "layer": "core",
+  "requires": {
+    "packs": {
+      "core": ">=0.1 <1"
+    }
+  },
+  "contributes": {
+    "agents": "agents.json",
+    "skills": "skills/",
+    "modes": "modes.json"
+  }
+}

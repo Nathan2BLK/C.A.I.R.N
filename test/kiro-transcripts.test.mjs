@@ -210,7 +210,7 @@ function kiroWorld(t) {
   const root = scratch(t);
   const home = join(root, '.cairn');
   mkdirSync(home, { recursive: true });
-  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['team', 'brain-skill'] }));
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['core', 'dev', 'brain-skill'] }));
   const kiroHome = join(root, '.kiro');
   const roots = { copilot: join(root, 'no-copilot'), kiro: join(kiroHome, 'sessions'), vscode: join(root, 'no-vscode') };
   return { root, home, roots, steering: join(kiroHome, 'steering'), ledger: join(root, 'ledger.jsonl') };
@@ -230,7 +230,7 @@ test('audit: Kiro unused runs on Kiro sessions and role steering after manual in
   writeKiroSession(w.roots.kiro, 'sess_before', { at: '2026-12-04T10:00:00.000Z', steering: ['cairn.md', 'cairn-planner.md'] });
   writeKiroSession(w.roots.kiro, 'sess_clean', { at: '2026-12-06T11:00:00.000Z', agentMode: 'vibe', steering: ['cairn.md'] });
 
-  const result = await runAudit({ home: w.home, packs: ['team', 'brain-skill'], adapters: [], days: 30, now: NOW, roots: w.roots, ledgerPath: w.ledger });
+  const result = await runAudit({ home: w.home, packs: ['core', 'dev', 'brain-skill'], adapters: [], days: 30, now: NOW, roots: w.roots, ledgerPath: w.ledger });
   const check = (name, harness) => result.checks.find((item) => item.check === name && item.harness === harness);
   const unused = check('unused', 'kiro');
   assert.equal(unused.status, 'ran');
@@ -239,8 +239,8 @@ test('audit: Kiro unused runs on Kiro sessions and role steering after manual in
   assert.equal(unused.summary.usage.agents.developer.dispatches, 1);
   assert.equal(unused.summary.usage.skills.cairn.loads, 1);
   const kiroUnused = result.findings.filter((item) => item.check === 'unused' && item.evidence.harness === 'kiro').map((item) => item.subject);
-  assert.ok(kiroUnused.includes('agent:team/committer@kiro'));
-  assert.ok(!kiroUnused.includes('agent:team/developer@kiro'));
+  assert.ok(kiroUnused.includes('agent:dev/committer@kiro'));
+  assert.ok(!kiroUnused.includes('agent:dev/developer@kiro'));
   assert.equal(check('unused', 'copilot').status, 'not-run');
 
   const steering = check('steering', 'kiro');
@@ -262,13 +262,13 @@ test('audit: Kiro unused runs on Kiro sessions and role steering after manual in
 
 test('audit steering: not-run with a reason when no role file is manual or no Kiro sessions exist', async (t) => {
   const w = kiroWorld(t);
-  const empty = await runAudit({ home: w.home, packs: ['team'], adapters: [], days: 30, now: NOW, roots: w.roots, ledgerPath: w.ledger });
+  const empty = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], days: 30, now: NOW, roots: w.roots, ledgerPath: w.ledger });
   const reason = (result, check) => result.checks.find((item) => item.check === check && item.harness === 'kiro').reason;
   assert.match(reason(empty, 'unused'), /no Kiro transcripts/);
   assert.match(reason(empty, 'steering'), /no Kiro transcripts/);
 
   steeringFile(w.steering, 'cairn-planner.md', 'always', new Date('2026-12-01T00:00:00Z'));
   writeKiroSession(w.roots.kiro, 'sess_x', { at: '2026-12-06T10:00:00.000Z', steering: ['cairn-planner.md'] });
-  const old = await runAudit({ home: w.home, packs: ['team'], adapters: [], days: 30, now: NOW, roots: w.roots, ledgerPath: w.ledger });
+  const old = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], days: 30, now: NOW, roots: w.roots, ledgerPath: w.ledger });
   assert.match(reason(old, 'steering'), /no Kiro role steering file with inclusion: manual/);
 });

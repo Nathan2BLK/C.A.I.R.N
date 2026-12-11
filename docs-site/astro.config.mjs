@@ -84,7 +84,6 @@ export default defineConfig({
                 { label: 'Troubleshooting', slug: 'reference/troubleshooting' },
                 { label: 'Provider notes', slug: 'reference/provider-notes' },
                 { label: 'Kiro pilot checklist', slug: 'reference/kiro-pilot' },
-                { label: 'Example Org pack', slug: 'reference/pack-example-org' },
               ],
             },
             {

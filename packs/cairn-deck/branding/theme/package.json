@@ -1,0 +1,32 @@
+{
+  "name": "slidev-theme-cairn-deck",
+  "version": "0.2.0",
+  "description": "First-party Cairn Slidev theme for source-backed technical presentations.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "components",
+    "layouts",
+    "styles",
+    "example.md",
+    "gallery.md",
+    "LAYOUTS.md",
+    "README.md"
+  ],
+  "keywords": [
+    "slidev-theme",
+    "slidev",
+    "cairn"
+  ],
+  "slidev": {
+    "colorSchema": "dark",
+    "aspectRatio": "16/9",
+    "canvasWidth": 960,
+    "defaults": {
+      "aspectRatio": "16/9",
+      "canvasWidth": 960,
+      "transition": "fade"
+    },
+    "highlighter": "shiki"
+  }
+}

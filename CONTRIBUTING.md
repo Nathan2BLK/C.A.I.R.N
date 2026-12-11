@@ -28,15 +28,20 @@ Cairn must never drift from what we expect without someone noticing. So every fe
 - Where a rule can be checked by a script, it is a script (`cairn lint`, `cairn check`, `cairn doctor`), not only a sentence in a prompt.
 - A review (qa) asks "what tells us when this breaks?" and treats a missing answer as a finding.
 
-## Local gate (until CI runners are available)
+## CI and local gate
 
-GitHub-hosted runners are disabled for this repository, so CI cannot run yet. Enable the local pre-push gate once per clone:
+CI (`.github/workflows/ci.yml`) runs on GitHub-hosted runners of a free personal account, so minutes are limited and Windows minutes count double:
+
+- **Ubuntu, Node 22 and 24**, on every push to `main` and every pull request: the secret scan (`cairn security scan`), `cairn check --strict` (definition lint, budgets, render determinism), `npm run lint`, `npm test` and `npm run docs:check`.
+- **Windows, Node 24, tests only**, on pull requests into `main` that are not drafts, after Ubuntu is green. Keep a pull request in draft while iterating, and mark it ready for review when it is about to merge: Windows then runs once per push.
+
+`docs:check` is offline and needs no install: it fails when a generated documentation page is stale (fix: `npm run docs:gen`), when a Markdown file under `docs/` is neither published nor excluded in `scripts/gen-docs.mjs`, or when an internal link or anchor of the site sources is broken. It does not check the built site: `docs-site/dist` is rebuilt at release.
+
+The same gate runs locally before every push once the hook is enabled for a clone:
 
 ```
 git config core.hooksPath .githooks
 ```
-
-It runs, before every push: the secret scan (`cairn security scan`), `cairn check --strict` (definition lint, budgets, render determinism), `npm run lint`, `npm test` and `npm run docs:check`. `docs:check` is offline and needs no install: it fails when a generated documentation page is stale (fix: `npm run docs:gen`), when a Markdown file under `docs/` is neither published nor excluded in `scripts/gen-docs.mjs`, or when an internal link or anchor of the site sources is broken. It does not check the built site: `docs-site/dist` is rebuilt at release. The workflow in `.github/workflows/ci.yml` stays in place and will run once runners are allowed (for example after moving the repo to the company space). Until then, state the local test result in each PR description.
 
 ## Versioning and releases
 
@@ -48,3 +53,13 @@ Release (direct commits on `main` are not allowed, so the release commit goes th
 3. Delete the local tag (`git tag -d vX.Y.Z`), move the commit to a `release/X.Y.Z` branch, reset `main` to `origin/main`, push the branch and open a PR.
 4. After the squash-merge, tag the merged commit on `main` with `vX.Y.Z` and push the tag.
 Schema and manifest formats carry their own version fields; changing them is a minor bump at least and needs a migration note.
+
+## Licence and sign-off
+
+Cairn is licensed under the [Apache License 2.0](LICENSE). By contributing you agree that your contribution is licensed under the same terms, and you certify the [Developer Certificate of Origin 1.1](https://developercertificate.org): you wrote the change, or have the right to submit it under this licence. Sign off every commit:
+
+```
+git commit -s
+```
+
+which adds `Signed-off-by: Your Name <you@example.com>` to the message. Pull requests with unsigned commits are not merged. Do not contribute code or text that belongs to an employer or a client unless you have their permission, and never organisation-specific content: it belongs in that organisation's own pack repository.

@@ -1,0 +1,35 @@
+{
+  "schema": "cairn.pack/2",
+  "name": "creative",
+  "title": "Creative studio",
+  "description": "Presentation craft for humans: presenter and designer agents sharing skills for decks, layouts, timed speeches, reviews, brand extraction and safe PPTX edits. Brand-neutral.",
+  "version": "0.2.0",
+  "cairn": ">=0.1 <1",
+  "layer": "core",
+  "defaultEnabled": false,
+  "requires": {
+    "packs": {
+      "core": ">=0.1 <1"
+    },
+    "engines": {
+      "node": ">=22.22.0",
+      "slidev": {
+        "optional": true
+      },
+      "python-pptx": {
+        "optional": true
+      },
+      "libreoffice": {
+        "optional": true
+      },
+      "playwright": {
+        "optional": true
+      }
+    }
+  },
+  "contributes": {
+    "agents": "agents.json",
+    "skills": "skills/",
+    "modes": "modes.json"
+  }
+}

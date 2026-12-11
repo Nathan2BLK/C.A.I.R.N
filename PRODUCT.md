@@ -12,8 +12,8 @@ A localhost web app served by `cairn hub` on `127.0.0.1`, opened in a desktop br
 
 ## Users
 
-- **Nathan (owner, power user).** Example Org engineer who built Cairn. Uses the CLI daily and wants one calm place to see the whole system: brain, agent team, usage, quality gates, proposals. Opens the hub in the morning and between tasks.
-- **Pilot colleagues (for example Sam, a Kiro user).** Engineers who use Copilot or Kiro with the Cairn team installed but will mostly **not** use the CLI. For them the hub is the front door: they install, check health, read what changed, accept or reject improvements and find knowledge without typing commands.
+- **Nathan (owner, power user).** Engineer who built Cairn. Uses the CLI daily and wants one calm place to see the whole system: brain, agent team, usage, quality gates, proposals. Opens the hub in the morning and between tasks.
+- **Pilot colleagues (for example a Kiro user).** Engineers who use Copilot or Kiro with the Cairn team installed but will mostly **not** use the CLI. For them the hub is the front door: they install, check health, read what changed, accept or reject improvements and find knowledge without typing commands.
 - **Assumption:** pilot users read English comfortably; Nathan sometimes writes in French. UI copy is English for now.
 - **Assumption:** pilot users know Copilot or Kiro, not Cairn's vocabulary (packs, drift, replay, nano AIU). The hub explains these words where they appear.
 
@@ -49,7 +49,7 @@ Cairn measures and improves itself without spending credits: replay evaluations 
 ## Brand Commitments
 
 - Name: **Cairn** (C.A.I.R.N). The hub is "Cairn Hub". **Assumption:** no logo exists; a simple stacked-stones mark drawn for the hub is acceptable until one is made.
-- Example Org-inspired, not a copy (R21 §5): Dark Sky `#000835` as base, Vivid Sky `#3A8BFF` as primary accent, Light Sky `#C5D5F9` for secondary text, an orange only for "needs you" states. Arcs, a departures board for routines, route arcs between topics. The Example Org wordmark and the a licensed brand font font are private assets: never redrawn or embedded here; system fonts only.
+- Own night-travel palette: Dark Sky `#000835` as base, Vivid Sky `#3A8BFF` as primary accent, Light Sky `#C5D5F9` for secondary text, an orange only for "needs you" states. Arcs, a departures board for routines, route arcs between topics. No third-party wordmark or licensed font is redrawn or embedded; system fonts only.
 - Calm by default: six to eight cards on first open, effects off, details on demand.
 - Fixed by the product: name, mark, type family, status colours, card anatomy, spacing scale, navigation. Chosen by the user: theme, density, accent, card visibility, order and size.
 

@@ -89,8 +89,28 @@ function digest(vault, cwd) {
   return result;
 }
 
+// Claude Code reads a SessionStart hook's stdout as its own JSON control object when it is one JSON
+// object, and ignores fields it does not know, so the bare digest would never reach the model. For
+// that harness the digest travels in `hookSpecificOutput.additionalContext`, as factual text.
+function harnessOutput(harness, digestValue) {
+  const json = JSON.stringify(digestValue);
+  if (harness !== 'claude-code') return json;
+  return JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'SessionStart',
+      additionalContext: `Cairn session digest (brain notes for this folder, as JSON): ${json}`,
+    },
+  });
+}
+
+function harnessOption(args) {
+  const index = args.indexOf('--harness');
+  return index === -1 ? null : args[index + 1] ?? null;
+}
+
 export async function runHook(args) {
   const [command] = args;
+  const harness = harnessOption(args);
   if (command === 'session-stop') return 0;
   if (command !== 'session-start') return 0;
   let payload = {};
@@ -104,9 +124,9 @@ export async function runHook(args) {
     const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
     const vault = findVault(cwd);
     const output = vault ? digest(vault, cwd) : { vault: null, notes: 0, recent: [] };
-    console.log(JSON.stringify(output));
+    console.log(harnessOutput(harness, output));
   } catch {
-    console.log(JSON.stringify({ vault: null, notes: 0, recent: [] }));
+    console.log(harnessOutput(harness, { vault: null, notes: 0, recent: [] }));
   }
   return 0;
 }

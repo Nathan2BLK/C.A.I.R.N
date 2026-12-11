@@ -1,16 +1,39 @@
 name: CI
 
+# GitHub-hosted runners on a free personal account: minutes are limited, and Windows minutes
+# count double. Ubuntu runs the full gate on every push and pull request, on each supported
+# Node line. Windows runs only the test suite, once per pull request into main that is ready
+# for review (not on drafts, not on every push to a branch), and after Ubuntu is green.
+
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test:
-    # Containerised self-hosted runner (ci/runner) while GitHub-hosted runners are disabled; switch to ubuntu-latest after the repo moves.
-    runs-on: [self-hosted, linux, cairn]
+  ubuntu:
+    name: ubuntu / node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each line stays at or above its patched floor in core/security/node-policy.mjs.
+        node: ['22', '24']
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
       - run: node --version
       - run: node cli/bin/cairn.mjs security scan --path .
       - run: node cli/bin/cairn.mjs check --strict --home "${RUNNER_TEMP:-/tmp}/cairn-check-default-packs"
@@ -18,3 +41,24 @@ jobs:
       - run: npm test
       # Documentation site: generated pages fresh, source links and anchors resolve (offline, no npm install, no rebuild; dist is rebuilt at release).
       - run: npm run docs:check
+
+  windows:
+    name: windows / node 24 (light)
+    needs: ubuntu
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.base.ref == 'main' &&
+       !github.event.pull_request.draft)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --version
+      # Paths, line endings and file locking are what differ on Windows; the OS-independent
+      # gates (security scan, lint, docs) already ran on Ubuntu.
+      - run: npm test

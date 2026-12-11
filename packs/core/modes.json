@@ -1,0 +1,7 @@
+{
+  "schema": "cairn.modes/1",
+  "modes": [
+    { "name": "ANSWER", "route": "answer directly, no dispatch, no mutation." },
+    { "name": "ANALYSIS", "route": "targeted read-only investigation; dispatch only for needed expertise." }
+  ]
+}

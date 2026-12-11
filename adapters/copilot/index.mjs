@@ -6,10 +6,10 @@ import { effectiveModel, effectiveTier, readModelsConfig } from '../../core/conf
 import { sha256 } from '../../core/install/state.mjs';
 import { selectedPackAgents } from '../../core/packs.mjs';
 import { copilotTools } from '../capabilities.mjs';
-import { availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
+import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
 
-const packRoot = fileURLToPath(new URL('../../packs/team/', import.meta.url));
+const packRoot = fileURLToPath(new URL('../../packs/core/', import.meta.url));
 const instructions = readFileSync(join(packRoot, 'instructions.md'), 'utf8').trimEnd();
 
 function userHome(cairnRoot) {
@@ -40,7 +40,7 @@ ${agent.contract}
 
 export const copilotAdapter = Object.freeze({
   id: 'copilot',
-  async render({ home, packs = new Set(['team', 'brain-skill']), models }) {
+  async render({ home, packs = new Set(DEFAULT_PACKS), models }) {
     const root = resolve(home);
     const user = userHome(root);
     const rendered = join(root, 'rendered', 'copilot');

@@ -14,6 +14,7 @@ import { createHub, SECURITY_HEADERS } from '../core/hub/server.mjs';
 import { redactHome } from '../core/hub/util.mjs';
 import { createProposal } from '../core/proposals/intake.mjs';
 import { readProposal } from '../core/proposals/store.mjs';
+import { useExamplePacks } from './support/example-packs.mjs';
 
 // ---- No outbound network: every socket the test process opens must go to loopback. ----
 const connections = [];
@@ -58,7 +59,7 @@ async function world() {
   const root = mkdtempSync(join(tmpdir(), 'cairn-hub-'));
   const home = join(root, '.cairn');
   mkdirSync(home, { recursive: true });
-  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['team', 'brain-skill'] }));
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['core', 'dev', 'brain-skill'] }));
   const vault = join(root, 'vault');
   mkdirSync(join(vault, '_brain'), { recursive: true });
   writeFileSync(join(vault, '_brain', 'config.json'), JSON.stringify({ vault_id: 'test-vault', owner: 'test-owner', schema_version: 2 }));
@@ -83,7 +84,7 @@ async function world() {
   mkdirSync(join(home, 'usage'), { recursive: true });
   writeFileSync(ledgerPath, `${JSON.stringify({ tool: 'copilot', session_id: 'sess-0', ts: iso(2), model: 'model-b', input_tokens: 1, output_tokens: 1, cached: 0, cost_native: 1200, unit: 'nano_aiu' })}\n`);
 
-  const audit = await runAudit({ home, packs: ['team', 'brain-skill'], adapters: [copilotAdapter, kiroAdapter], roots, ledgerPath });
+  const audit = await runAudit({ home, packs: ['core', 'dev', 'brain-skill'], adapters: [copilotAdapter, kiroAdapter], roots, ledgerPath });
   writeLatestAudit(home, audit);
   const ui = join(root, 'ui');
   mkdirSync(ui);
@@ -501,7 +502,8 @@ test('one job of a kind at a time; a failing job is reported as failed', async (
   }
 });
 
-test('pack toggle and install: preview leaves config and files alone; apply installs with a backup', async () => {
+test('pack toggle and install: preview leaves config and files alone; apply installs with a backup', async (t) => {
+  useExamplePacks(t);
   const config = () => readFileSync(join(w.home, 'config.json'), 'utf8');
   const before = config();
   const preview = await s.post('/api/actions/pack-enable', { name: 'example-org', preview: true });

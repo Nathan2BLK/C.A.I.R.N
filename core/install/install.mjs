@@ -5,7 +5,7 @@ import { blockHash, replaceMarkedBlock } from './blocks.mjs';
 import { checkDrift } from './drift.mjs';
 import { userHome, vscodeUserDirectory } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
-import { installPackNames, packFindings } from '../packs.mjs';
+import { installPackNames, packFindings, withPacksHome } from '../packs.mjs';
 import { planPackLock } from './lock.mjs';
 import { MCP_HARNESSES } from '../mcp/declarations.mjs';
 import { mcpStatus, toolPresent } from '../mcp/status.mjs';
@@ -69,7 +69,12 @@ function nextBytes(original, entry) {
 // `packs` overrides the configured selection (a pack toggle preview); default is what the config enables.
 // `models` overrides the configured tier/model config (a model-tier preview); default is what each
 // adapter reads itself from ~/.cairn/config.json (core/config/models.mjs).
-export async function planInstall({ home, adapters, force = false, packs: selection, models } = {}) {
+// The plan is computed with `home` as the Cairn home external packs are read from, for every adapter.
+export async function planInstall(options = {}) {
+  return withPacksHome(cairnHome(options.home), () => planInstallIn(options));
+}
+
+async function planInstallIn({ home, adapters, force = false, packs: selection, models } = {}) {
   const root = cairnHome(home);
   const packs = new Set(selection ?? installPackNames({ home: root }));
   const changes = [];

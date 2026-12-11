@@ -1,20 +1,22 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { loadConfig } from '../../core/config.mjs';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
-import { parseNote } from '../../core/brain/frontmatter.mjs';
+import { lintVaultNotes } from '../../core/brain/lint.mjs';
 import { migrateBrain, rollbackMigration } from '../../core/brain/migrate.mjs';
+import { BrainUnavailableError, buildContextPack, buildRoutedPack } from '../../core/brain/pack.mjs';
 import {
   brainContext, buildBrainIndex, CROSS_BRAIN_AUDIENCE, describeFreshness, getBrainNote, indexFreshnessNote,
-  searchBrainDetailed,
+  queryBrainStructure, searchBrainDetailed,
 } from '../../core/brain/retrieval.mjs';
+import { recordRetrieval, retrievalUsage } from '../../core/brain/retrieval-usage.mjs';
 import { resolveActiveBrain } from '../../core/brain/brains.mjs';
-import { validateNote } from '../../core/brain/validate.mjs';
-import { isRawLayerFile, listNotes } from '../../core/brain/vault.mjs';
 import { reachableBrain, runBrainBridge } from './brain-bridge.mjs';
 import { runBrainExchange } from './brain-exchange.mjs';
 import { runBrainIngest } from './brain-ingest.mjs';
 import { runBrainLinkRaw } from './brain-link-raw.mjs';
+import { runBrainTemplate } from './brain-template.mjs';
+import { EXIT_BRAIN_UNAVAILABLE, idList, runBrainRoute } from './brain-route.mjs';
 import { runBrainWrite } from './brain-write.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
 
@@ -84,9 +86,11 @@ export async function runBrain(args = []) {
       return 1;
     }
   }
+  if (subcommand === 'template') return runBrainTemplate(options);
+  if (['card', 'route', 'require', 'doctor'].includes(subcommand)) return runBrainRoute(subcommand, options);
   if (subcommand === 'migrate') return runMigration(options);
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);
-  if (['index', 'search', 'get', 'context', 'eval'].includes(subcommand)) {
+  if (['index', 'search', 'get', 'context', 'eval', 'ask', 'query', 'usage'].includes(subcommand)) {
     return runRetrieval(subcommand, options);
   }
   const json = options.includes('--json');
@@ -137,15 +141,7 @@ export async function runBrain(args = []) {
 
   const findings = [...warnings];
   try {
-    for (const notePath of listNotes(vault)) {
-      const path = relative(vault, notePath).replaceAll('\\', '/');
-      const parsed = parseNote(readFileSync(notePath, 'utf8'));
-      if (!includeRaw && (isRawLayerFile(path, parsed.props) || /^(templates\/|journal\/|log\.md$)/i.test(path.replaceAll('\\', '/')))) continue;
-      for (const error of parsed.errors ?? []) {
-        findings.push({ code: error, severity: 'error', field: 'frontmatter', path });
-      }
-      for (const finding of validateNote(parsed.props)) findings.push({ ...finding, path });
-    }
+    findings.push(...lintVaultNotes(vault, { includeRaw }));
   } catch (error) {
     process.stderr.write(`Cannot lint vault: ${error.message}\n`);
     return 1;
@@ -175,24 +171,29 @@ async function runRetrieval(subcommand, options) {
       let set = 'evals/brain/queries.json';
       let k = 5;
       let min = null;
+      let strategy;
       for (let index = 0; index < options.length; index += 1) {
         const option = options[index];
         if (option === '--json') continue;
         if (option === '--set') set = options[++index];
         else if (option === '--k') k = Number(options[++index]);
         else if (option === '--min') min = Number(options[++index]);
+        else if (option === '--strategy') strategy = strategyOption(options[++index]);
         else throw new Error(`Unknown brain eval option: ${option}`);
       }
       if (!set) throw new Error('brain eval --set requires a file');
       if (min !== null && (!Number.isFinite(min) || min < 0 || min > 1)) {
         throw new Error('brain eval --min must be a number from 0 to 1');
       }
-      const result = await evaluateBrain(vault, { set, k });
+      const result = await evaluateBrain(vault, { set, k, strategy });
       if (json) printJson(result);
       else {
         process.stdout.write(`Recall@${k}: ${(result.recallAtK * 100).toFixed(1)}%\n`);
         process.stdout.write(`MRR: ${result.mrr.toFixed(4)}\n`);
         process.stdout.write(`Latency: p50 ${result.latencyMs.p50}ms, p95 ${result.latencyMs.p95}ms\n`);
+        for (const [kind, value] of Object.entries(result.byKind ?? {})) {
+          process.stdout.write(`  ${kind}: recall ${(value.recallAtK * 100).toFixed(1)}% over ${value.queries} question(s)\n`);
+        }
         process.stdout.write(`Misses: ${result.misses.length}\n`);
         for (const miss of result.misses) {
           process.stdout.write(`- ${miss.query}: ${miss.missed.join(', ')}\n`);
@@ -222,6 +223,8 @@ async function runRetrieval(subcommand, options) {
       let type = null;
       let limit = 10;
       let explicitBrain = null;
+      let strategy;
+      const structure = { where: {} };
       const positional = [];
       for (let index = 0; index < options.length; index += 1) {
         const option = options[index];
@@ -229,16 +232,22 @@ async function runRetrieval(subcommand, options) {
         if (option === '--type') type = options[++index];
         else if (option === '--limit') limit = Number(options[++index]);
         else if (option === '--brain') explicitBrain = options[++index];
+        else if (option === '--strategy') strategy = strategyOption(options[++index]);
+        else if (structureOption(structure, option, options[index + 1])) index += 1;
         else if (option.startsWith('--')) throw new Error(`Unknown brain search option: ${option}`);
         else positional.push(option);
       }
       const query = positional.join(' ').trim();
-      if (!query) throw new Error('Usage: cairn brain search <query> [--brain ID] [--type T] [--limit N] [--json]');
+      if (!query) throw new Error('Usage: cairn brain search <query> [--brain ID] [--type T] [--where key=value] [--links-to NOTE [--rel TYPE]] [--limit N] [--json]');
       if (options.includes('--brain') && !explicitBrain) throw new Error('brain search --brain requires an id');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('brain search --limit must be an integer from 1 to 100');
       const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
-      const { results, index } = await searchBrainDetailed(reachable?.path ?? vault, query, {
-        type, limit, readOnly: Boolean(reachable), audience, mcp: Boolean(brain),
+      const { results, index, confidence, ladder } = await searchBrainDetailed(reachable?.path ?? vault, query, {
+        type, limit, readOnly: Boolean(reachable), audience, mcp: Boolean(brain), strategy, ...structure,
+      });
+      recordRetrieval({
+        op: 'search', surface: 'cli', brain: brain ?? 'own', answer: results, results: results.length,
+        confidence: confidence.band, strategy: ladder.strategy, ms: index.ms,
       });
       // stdout stays the result list (stable for scripts); how fresh the index was goes to stderr.
       const freshness = describeFreshness(indexFreshnessNote(index));
@@ -286,6 +295,9 @@ async function runRetrieval(subcommand, options) {
       else process.stdout.write(`${result.title} [${result.type}] — ${result.summary}\n${result.path}\n`);
       return 0;
     }
+    if (subcommand === 'ask') return await runAsk(vault, options, json);
+    if (subcommand === 'query') return await runQuery(vault, options, json);
+    if (subcommand === 'usage') return runUsage(options, json);
     const positional = [];
     let explicitBrain = null;
     for (let index = 0; index < options.length; index += 1) {
@@ -310,6 +322,188 @@ async function runRetrieval(subcommand, options) {
     process.stderr.write(`${error.message}\n`);
     return 1;
   }
+}
+
+function strategyOption(value) {
+  if (!['auto', 'scan', 'fts'].includes(value)) throw new Error('--strategy must be auto, scan or fts');
+  return value === 'auto' ? undefined : value;
+}
+
+// Structure options shared by search, ask and query. Returns true when `option` consumed `value`.
+function structureOption(structure, option, value) {
+  if (!['--where', '--links-to', '--rel'].includes(option)) return false;
+  if (!value || value.startsWith('--')) throw new Error(`${option} requires a value`);
+  if (option === '--where') {
+    const at = value.indexOf('=');
+    if (at < 1 || at === value.length - 1) throw new Error('--where expects key=value, for example --where status=active');
+    const key = value.slice(0, at).trim().toLowerCase();
+    (structure.where[key] ??= []).push(value.slice(at + 1).trim());
+  } else if (option === '--links-to') structure.linksTo = value;
+  else structure.rel = value;
+  return true;
+}
+
+function describeLadder(ladder) {
+  const lines = [];
+  for (const { id, reason } of ladder.providerProblems ?? []) lines.push(`Index provider ${id} was not used: ${reason}.`);
+  for (const problem of ladder.glossaryProblems ?? []) lines.push(`Glossary: ${problem}.`);
+  return lines;
+}
+
+async function runAsk(vault, options, json) {
+  let budget;
+  let limit;
+  let explicitBrain = null;
+  let strategy;
+  let type = null;
+  let excerpts = true;
+  let route = false;
+  let maxBrains;
+  const brains = [];
+  const require = [];
+  const structure = { where: {} };
+  const positional = [];
+  for (let index = 0; index < options.length; index += 1) {
+    const option = options[index];
+    if (option === '--json') continue;
+    if (option === '--budget') budget = Number(options[++index]);
+    else if (option === '--limit') limit = Number(options[++index]);
+    else if (option === '--type') type = options[++index];
+    else if (option === '--brain') explicitBrain = options[++index];
+    else if (option === '--strategy') strategy = strategyOption(options[++index]);
+    else if (option === '--no-excerpts') excerpts = false;
+    else if (option === '--route') route = true;
+    else if (option === '--brains') brains.push(...idList(options[++index], '--brains'));
+    else if (option === '--require') require.push(...idList(options[++index], '--require'));
+    else if (option === '--max-brains') maxBrains = Number(options[++index]);
+    else if (structureOption(structure, option, options[index + 1])) index += 1;
+    else if (option.startsWith('--')) throw new Error(`Unknown brain ask option: ${option}`);
+    else positional.push(option);
+  }
+  const query = positional.join(' ').trim();
+  if (!query) throw new Error('Usage: cairn brain ask <question> [--budget TOKENS] [--limit N] [--brain ID | --route [--brains ID,ID] [--require ID,ID] [--max-brains N]] [--type T] [--where key=value] [--links-to NOTE [--rel TYPE]] [--no-excerpts] [--json]');
+  if (maxBrains !== undefined && (!Number.isInteger(maxBrains) || maxBrains < 1 || maxBrains > 20)) throw new Error('brain ask --max-brains must be an integer from 1 to 20');
+  if (route || brains.length || require.length) {
+    if (explicitBrain) throw new Error('Use either --brain (one brain) or --route / --brains / --require (Cairn chooses), not both.');
+    return runRoutedAsk(vault, query, {
+      budget, limit, type, strategy, excerpts, brains, require, maxBrains, ...structure,
+    }, json);
+  }
+  if (options.includes('--brain') && !explicitBrain) throw new Error('brain ask --brain requires an id');
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 20)) throw new Error('brain ask --limit must be an integer from 1 to 20');
+  const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
+  const { pack, index, ladder } = await buildContextPack(reachable?.path ?? vault, query, {
+    budget, limit, type, strategy, excerpts, readOnly: Boolean(reachable), audience, mcp: Boolean(brain), ...structure,
+  });
+  if (brain) pack.brain = brain;
+  recordRetrieval({
+    op: 'ask', surface: 'cli', brain: brain ?? 'own', answer: pack.tokens, results: pack.results.length,
+    confidence: pack.confidence, strategy: ladder.strategy, ms: index.ms,
+  });
+  const freshness = describeFreshness(indexFreshnessNote(index));
+  for (const line of [freshness, ...describeLadder(ladder)]) if (line) process.stderr.write(`${line}\n`);
+  if (json) printJson(pack);
+  else {
+    process.stdout.write(`Confidence: ${pack.confidence} (${Math.round(pack.coverage * 100)}% of the question's terms in the best note). About ${pack.tokens} of ${pack.budget} tokens.\n`);
+    if (pack.hint) process.stdout.write(`${pack.hint}\n`);
+    for (const [position, result] of pack.results.entries()) {
+      process.stdout.write(`\n${position + 1}. ${brain ? `[${brain}] ` : ''}${result.title} [${result.type}] — ${result.summary}\n   ${result.path}\n`);
+      if (result.excerpt) process.stdout.write(`${result.section ? `   § ${result.section}\n` : ''}${result.excerpt.split('\n').map((line) => `   ${line}`).join('\n')}\n`);
+    }
+    if (pack.more > 0) process.stdout.write(`\n${pack.more} more matching note(s) not shown (budget or limit).\n`);
+  }
+  return 0;
+}
+
+async function runRoutedAsk(vault, query, options, json) {
+  let answer;
+  try {
+    answer = await buildRoutedPack(vault, query, options);
+  } catch (error) {
+    if (!(error instanceof BrainUnavailableError)) throw error;
+    for (const line of error.lines) process.stderr.write(`${line}\n`);
+    process.stderr.write('Nothing was searched: answering without a brain you counted on would be silently wrong.\n');
+    return EXIT_BRAIN_UNAVAILABLE;
+  }
+  const { pack, route, read } = answer;
+  recordRetrieval({
+    op: 'ask', surface: 'cli', brain: pack.brains.join('+') || 'none', answer: pack.tokens, results: pack.results.length,
+    confidence: pack.confidence, strategy: read.map(({ strategy }) => strategy).join('+'),
+  });
+  for (const { index, ladder } of read) {
+    const freshness = index ? describeFreshness(indexFreshnessNote(index)) : null;
+    for (const line of [freshness, ...describeLadder(ladder)]) if (line) process.stderr.write(`${line}\n`);
+  }
+  if (json) {
+    printJson(pack);
+    return 0;
+  }
+  process.stdout.write(`Brains read: ${pack.brains.join(', ') || 'none'}. Confidence: ${pack.confidence}. About ${pack.tokens} of ${pack.budget} tokens.\n`);
+  for (const { id, reason } of route.confirm) process.stdout.write(`Not read, waiting for your yes: ${id} (${reason}). Add --brains ${id} to include it.\n`);
+  for (const { id, reason, fix } of route.unreachable) process.stdout.write(`Not read, offline: ${id} (${reason}; ${fix}).\n`);
+  if (pack.hint) process.stdout.write(`${pack.hint}\n`);
+  for (const [position, result] of pack.results.entries()) {
+    process.stdout.write(`\n${position + 1}. [${result.brain}] ${result.title} [${result.type}] — ${result.summary}\n   ${result.path}\n`);
+    if (result.excerpt) process.stdout.write(`${result.section ? `   § ${result.section}\n` : ''}${result.excerpt.split('\n').map((line) => `   ${line}`).join('\n')}\n`);
+  }
+  if (pack.more > 0) process.stdout.write(`\n${pack.more} more matching note(s) not shown (budget or limit).\n`);
+  return 0;
+}
+
+async function runQuery(vault, options, json) {
+  let limit = 20;
+  let type = null;
+  let explicitBrain = null;
+  const structure = { where: {} };
+  for (let index = 0; index < options.length; index += 1) {
+    const option = options[index];
+    if (option === '--json') continue;
+    if (option === '--limit') limit = Number(options[++index]);
+    else if (option === '--type') type = options[++index];
+    else if (option === '--brain') explicitBrain = options[++index];
+    else if (structureOption(structure, option, options[index + 1])) index += 1;
+    else throw new Error(`Unknown brain query option: ${option}`);
+  }
+  if (options.includes('--brain') && !explicitBrain) throw new Error('brain query --brain requires an id');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Error('brain query --limit must be an integer from 1 to 200');
+  const { id: brain, reachable, audience } = resolveBrainOption(vault, explicitBrain);
+  const { total, results, index } = await queryBrainStructure(reachable?.path ?? vault, {
+    type, limit, readOnly: Boolean(reachable), audience, mcp: Boolean(brain), ...structure,
+  });
+  recordRetrieval({ op: 'query', surface: 'cli', brain: brain ?? 'own', answer: results, results: results.length, ms: index.ms });
+  const freshness = describeFreshness(indexFreshnessNote(index));
+  if (freshness) process.stderr.write(`${freshness}\n`);
+  if (brain) for (const result of results) result.brain = brain;
+  if (json) printJson({ total, results });
+  else {
+    for (const result of results) {
+      process.stdout.write(`${brain ? `[${brain}] ` : ''}${result.title} [${result.type}] — ${result.summary}\n  ${result.path}${result.status ? ` (status: ${result.status})` : ''}\n`);
+    }
+    process.stdout.write(`${total} note(s) match${total > results.length ? `; ${results.length} shown (--limit)` : ''}.\n`);
+  }
+  return 0;
+}
+
+function runUsage(options, json) {
+  let days = 30;
+  for (let index = 0; index < options.length; index += 1) {
+    const option = options[index];
+    if (option === '--json') continue;
+    if (option === '--days') days = Number(options[++index]);
+    else throw new Error(`Unknown brain usage option: ${option}`);
+  }
+  if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error('brain usage --days must be an integer from 1 to 3650');
+  const report = retrievalUsage({ days });
+  if (json) printJson(report);
+  else if (!report.exists) process.stdout.write(`No retrieval ledger yet (${report.ledger}). It is written by brain search, ask and query.\n`);
+  else {
+    process.stdout.write(`Brain retrieval, last ${days} day(s): ${report.calls} call(s), about ${report.tokens} tokens returned (average ${report.average}, 95% under ${report.p95}, largest ${report.max}). Estimated, not billed.\n`);
+    for (const [label, groups] of [['By operation', report.byOperation], ['By brain', report.byBrain], ['By confidence', report.byConfidence]]) {
+      process.stdout.write(`${label}: ${Object.entries(groups).map(([name, value]) => `${name} ${value.calls} call(s), average ${value.average}`).join('; ') || 'none'}\n`);
+    }
+    if (report.invalidRows) process.stdout.write(`${report.invalidRows} unreadable ledger line(s) skipped.\n`);
+  }
+  return 0;
 }
 
 function runMigration(options) {

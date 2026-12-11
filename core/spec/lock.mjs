@@ -10,10 +10,13 @@ import { VERSION } from './semver.mjs';
 
 export const LOCK_SCHEMA = 'cairn.packs-lock/1';
 export const LOCK_FILE = 'packs.lock.json';
-// repo:<path> (Cairn repository), home:<path> (Cairn home). git+https: and https: are reserved
-// for `cairn pack add` and are accepted only with a sha256 pin; no other scheme is read.
+// repo:<path> (Cairn repository), home:<path> (Cairn home: the personal pack, or a pack added from a
+// local folder). git+https: is a pack added from a git repository; https: is reserved. Every entry
+// carries a sha256 pin; no other scheme is read.
 export const SOURCE_SCHEMES = Object.freeze(['repo', 'home', 'git+https', 'https']);
-const ENTRY_FIELDS = new Set(['id', 'source', 'version', 'sha256', 'layer']);
+const ENTRY_FIELDS = new Set(['id', 'source', 'version', 'sha256', 'layer', 'ref', 'commit']);
+const REF = /^[A-Za-z0-9][A-Za-z0-9._/+-]{0,199}$/;
+const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const MAX_SOURCE = 512;
 
 export class LockError extends Error {
@@ -22,6 +25,16 @@ export class LockError extends Error {
     this.name = 'LockError';
     this.problems = problems;
   }
+}
+
+/**
+ * Whether a lock entry pins an external pack (added with `cairn pack add`) rather than a pack shipped
+ * in the Cairn repository or the personal pack. External entries are written only by the pack commands.
+ */
+export function isExternalSource(entry) {
+  if (!entry || typeof entry.source !== 'string') return false;
+  if (/^(git\+https|https):/.test(entry.source)) return true;
+  return entry.source.startsWith('home:packs/') && entry.id !== 'personal' && entry.source === `home:packs/${entry.id}`;
 }
 
 /** `home` is the Cairn home (~/.cairn). */
@@ -77,13 +90,18 @@ export function validateLock(value) {
     const at = `$.packs[${index}]`;
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) { problem(at, 'must be an object'); return; }
     for (const key of Object.keys(entry)) if (!ENTRY_FIELDS.has(key) && !isExtensionKey(key)) problem(`${at}.${key}`, 'unknown field');
-    const idProblem = packIdProblem(entry.id, { system: true });
+    // The reserved id of a shipped pack (`core`) is only ever locked from the Cairn repository; so was
+    // the pack it replaced (`team`), whose entry stays readable until the next install removes it.
+    const fromRepo = typeof entry.source === 'string' && entry.source.startsWith('repo:');
+    const idProblem = packIdProblem(entry.id, { system: true, shipped: fromRepo, retired: fromRepo });
     if (idProblem) problem(`${at}.id`, idProblem.message);
     const source = sourceProblem(entry.source);
     if (source) problem(`${at}.source`, source);
     if (typeof entry.version !== 'string' || !VERSION.test(entry.version)) problem(`${at}.version`, 'must be a semantic version x.y.z');
     if (typeof entry.sha256 !== 'string' || !SHA256.test(entry.sha256)) problem(`${at}.sha256`, 'must be 64 lowercase hex characters');
     if (entry.layer !== undefined && !LAYERS.includes(entry.layer)) problem(`${at}.layer`, `must be one of ${LAYERS.join(', ')}`);
+    if (entry.ref !== undefined && (typeof entry.ref !== 'string' || !REF.test(entry.ref) || entry.ref.includes('..'))) problem(`${at}.ref`, 'must be a git tag, branch or commit name');
+    if (entry.commit !== undefined && (typeof entry.commit !== 'string' || !COMMIT.test(entry.commit))) problem(`${at}.commit`, 'must be a full git commit id');
     if (typeof entry.id === 'string') {
       if (ids.has(entry.id)) problem(`${at}.id`, `pack ${entry.id} is locked twice (also $.packs[${ids.get(entry.id)}]); one source per id`);
       else ids.set(entry.id, index);
@@ -118,7 +136,7 @@ export function serializeLock(lock) {
   const result = validateLock(lock);
   if (!result.ok) throw new LockError('Refused: the lock is invalid', result.problems);
   const order = (entry) => {
-    const fixed = Object.fromEntries(['id', 'source', 'version', 'sha256', 'layer']
+    const fixed = Object.fromEntries(['id', 'source', 'version', 'sha256', 'layer', 'ref', 'commit']
       .filter((key) => entry[key] !== undefined).map((key) => [key, entry[key]]));
     const extensions = Object.keys(entry).filter(isExtensionKey).sort().map((key) => [key, entry[key]]);
     return { ...fixed, ...Object.fromEntries(extensions) };

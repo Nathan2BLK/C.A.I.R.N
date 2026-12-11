@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { loadNodeSqlite } from '../node-sqlite.mjs';
 import { basename, join, relative, resolve } from 'node:path';
 import { loadVaultConfig } from '../brain/config.mjs';
 import { parseNote } from '../brain/frontmatter.mjs';
@@ -123,7 +123,7 @@ export function recentNotes(notes, limit) {
 
 function sqliteCount(file) {
   try {
-    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+    const { DatabaseSync } = loadNodeSqlite();
     const database = new DatabaseSync(file, { readOnly: true });
     try {
       return database.prepare('SELECT COUNT(*) AS count FROM note_index').get().count;

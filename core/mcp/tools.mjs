@@ -1,4 +1,5 @@
-import { resolveRegisteredBrain } from '../brain/brains.mjs';
+import { BRAIN_ID_PATTERN, resolveRegisteredBrain } from '../brain/brains.mjs';
+import { buildContextPack, buildRoutedPack } from '../brain/pack.mjs';
 import {
   brainContext,
   CROSS_BRAIN_AUDIENCE,
@@ -6,6 +7,7 @@ import {
   indexFreshnessNote,
   searchBrainDetailed,
 } from '../brain/retrieval.mjs';
+import { recordRetrieval } from '../brain/retrieval-usage.mjs';
 import {
   appendBrainNote,
   createBrainNote,
@@ -24,6 +26,13 @@ function tool(name, description, inputSchema) {
   return { name, description, inputSchema };
 }
 
+const STRUCTURE_WHERE = {
+  type: 'object',
+  description: 'Only notes whose front matter matches, for example {"status": "active", "topics": "azure"}.',
+  additionalProperties: { anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' }, maxItems: 10 }] },
+  maxProperties: 8,
+};
+
 export const brainTools = [
   tool('brain_context', 'Get a compact map of the vault: counts, topics, and recent notes.', {
     type: 'object',
@@ -40,7 +49,27 @@ export const brainTools = [
       query: { type: 'string', minLength: 1 },
       type: { type: 'string' },
       limit: { type: 'integer', minimum: 1, maximum: 20, default: 5 },
+      where: { ...STRUCTURE_WHERE },
+      links_to: { type: 'string', minLength: 1, description: 'Only notes linking to this note (by name).' },
+      rel: { type: 'string', minLength: 1, description: 'Link type for links_to: the property holding the link (topics, related, ...) or mentions.' },
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to search instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
+    },
+  }),
+  tool('brain_ask', 'Answer a question from the brain in one call: the best notes, ranked, with the passages that match, inside a token budget, plus a confidence band (high, medium, low, none). Prefer it to brain_search followed by several brain_get. Use the words and language the notes are likely written in.', {
+    type: 'object',
+    additionalProperties: false,
+    required: ['query'],
+    properties: {
+      query: { type: 'string', minLength: 1 },
+      budget: { type: 'integer', minimum: 200, maximum: 4000, default: 2000, description: 'Largest answer, in estimated tokens.' },
+      limit: { type: 'integer', minimum: 1, maximum: 10, default: 6 },
+      type: { type: 'string' },
+      where: { ...STRUCTURE_WHERE },
+      links_to: { type: 'string', minLength: 1, description: 'Only notes linking to this note (by name).' },
+      rel: { type: 'string', minLength: 1, description: 'Link type for links_to: the property holding the link (topics, related, ...) or mentions.' },
+      brain: { type: 'string', minLength: 1, description: 'Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
+      route: { type: 'boolean', description: 'Let Cairn choose among all registered brains from their cards (no model involved) and answer from the best ones in one budget. The answer lists the brains read, those needing the user\'s confirmation and those offline.' },
+      require: { type: 'array', items: { type: 'string', minLength: 1 }, maxItems: 10, description: 'Brain ids this task cannot do without. If one cannot be read, the call fails and says which, instead of answering without it.' },
     },
   }),
   tool('brain_get', 'Read one note progressively as a summary, outline, or selected section.', {
@@ -200,6 +229,32 @@ function writeTarget(vault, args) {
   return resolveRegisteredBrain(vault, brainId, { write: true }).path;
 }
 
+// Structure arguments shared by brain_search and brain_ask, validated before they reach the index.
+function structureArguments(args) {
+  const where = {};
+  if (args.where !== undefined) {
+    const value = args.where;
+    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 8) {
+      throw new Error('Invalid argument: where');
+    }
+    for (const [key, item] of Object.entries(value)) {
+      const list = Array.isArray(item) ? item : [item];
+      if (!/^[A-Za-z_][\w-]*$/.test(key) || !list.length || list.length > 10
+        || list.some((entry) => typeof entry !== 'string' || !entry.trim())) throw new Error('Invalid argument: where');
+      where[key] = list.map((entry) => entry.slice(0, 200));
+    }
+  }
+  const linksTo = optionalString(args, 'links_to');
+  const rel = optionalString(args, 'rel');
+  if (rel && !linksTo) throw new Error('Invalid argument: rel needs links_to');
+  return { where, ...(linksTo ? { linksTo: linksTo.slice(0, 200) } : {}), ...(rel ? { rel: rel.slice(0, 80) } : {}) };
+}
+
+function ladderNote(ladder) {
+  const problems = (ladder.providerProblems ?? []).map(({ id, reason }) => `index provider ${string(id, 60)} not used: ${string(reason, 120)}`);
+  return problems.length ? { skipped: problems } : {};
+}
+
 export async function callBrainTool(vault, name, argumentsValue = {}) {
   const args = object(argumentsValue);
   if (name === 'brain_context') {
@@ -213,18 +268,68 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       throw new Error('Invalid argument: limit must be from 1 to 20');
     }
     const { root, audience, crossBrain, brainId } = readTarget(vault, args);
-    const { results, index } = await searchBrainDetailed(root, query, {
+    const { results, index, confidence, ladder } = await searchBrainDetailed(root, query, {
       type: typeof args.type === 'string' ? args.type : null,
       limit,
       mcp: true,
       audience,
       readOnly: crossBrain,
+      ...structureArguments(args),
     });
     // The note appears only when the index changed, is stale or fell back, to keep answers small.
     const note = indexFreshnessNote(index);
     const compacted = compactSearch(results);
     if (brainId) for (const result of compacted) result.brain = brainId;
-    return { results: compacted, ...(note ? { index: note } : {}) };
+    const answer = { results: compacted, ...(note ? { index: note } : {}), ...ladderNote(ladder) };
+    recordRetrieval({
+      op: 'search', surface: 'mcp', brain: brainId ?? 'own', answer, results: compacted.length,
+      confidence: confidence.band, strategy: ladder.strategy, ms: index.ms,
+    });
+    return answer;
+  }
+  if (name === 'brain_ask') {
+    const query = requireString(args, 'query');
+    const limit = args.limit ?? 6;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10) throw new Error('Invalid argument: limit must be from 1 to 10');
+    const budget = args.budget ?? undefined;
+    if (budget !== undefined && (!Number.isInteger(budget) || budget < 200 || budget > 4000)) {
+      throw new Error('Invalid argument: budget must be from 200 to 4000');
+    }
+    const required = args.require ?? [];
+    if (!Array.isArray(required) || required.length > 10 || required.some((id) => typeof id !== 'string' || !BRAIN_ID_PATTERN.test(id))) {
+      throw new Error('Invalid argument: require');
+    }
+    if (args.route !== undefined && typeof args.route !== 'boolean') throw new Error('Invalid argument: route');
+    if (args.route || required.length) {
+      if (optionalString(args, 'brain')) throw new Error('Invalid argument: use brain, or route/require, not both');
+      // A brain that cannot be read stops the call (BrainUnavailableError): its message names brain ids
+      // and what to do, never a path.
+      const { pack, read } = await buildRoutedPack(vault, query.slice(0, 1_000), {
+        budget, limit, type: typeof args.type === 'string' ? args.type : null, mcp: true, require: required, ...structureArguments(args),
+      });
+      recordRetrieval({
+        op: 'ask', surface: 'mcp', brain: pack.brains.join('+') || 'none', answer: pack.tokens, results: pack.results.length,
+        confidence: pack.confidence, strategy: read.map(({ strategy }) => strategy).join('+'),
+      });
+      return pack;
+    }
+    const { root, audience, crossBrain, brainId } = readTarget(vault, args);
+    const { pack, index, ladder } = await buildContextPack(root, query.slice(0, 1_000), {
+      budget,
+      limit,
+      type: typeof args.type === 'string' ? args.type : null,
+      mcp: true,
+      audience,
+      readOnly: crossBrain,
+      ...structureArguments(args),
+    });
+    const note = indexFreshnessNote(index);
+    const answer = { ...pack, ...(brainId ? { brain: brainId } : {}), ...(note ? { index: note } : {}), ...ladderNote(ladder) };
+    recordRetrieval({
+      op: 'ask', surface: 'mcp', brain: brainId ?? 'own', answer: pack.tokens, results: pack.results.length,
+      confidence: pack.confidence, strategy: ladder.strategy, ms: index.ms,
+    });
+    return answer;
   }
   if (name === 'brain_get') {
     const note = requireString(args, 'note');

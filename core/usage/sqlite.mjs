@@ -1,9 +1,8 @@
-import { createRequire } from 'node:module';
+import { loadNodeSqlite } from '../node-sqlite.mjs';
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
-const require = createRequire(import.meta.url);
 
 /**
  * Runs `read(database)` on a SQLite file opened read-only. When the file is locked, a temporary
@@ -15,9 +14,9 @@ const require = createRequire(import.meta.url);
 export function readSqlite(path, read) {
   let DatabaseSync;
   try {
-    ({ DatabaseSync } = require('node:sqlite'));
+    ({ DatabaseSync } = loadNodeSqlite());
   } catch {
-    throw new Error(`node:sqlite is not available in Node ${process.versions.node}; use Node 22.13 or later`);
+    throw new Error(`node:sqlite is not available in Node ${process.versions.node}; use a patched Node 22, 24 or 26 (see cairn doctor)`);
   }
   let database;
   let temp;

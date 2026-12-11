@@ -8,6 +8,10 @@ import { kiroAdapter } from '../adapters/kiro/index.mjs';
 import { runBudget, runCheck } from '../cli/commands/check.mjs';
 import { BUDGETS, countWords } from '../core/check/budget.mjs';
 import { main } from '../cli/bin/cairn.mjs';
+import { useExamplePacks } from './support/example-packs.mjs';
+
+// Organisation-pack behaviour is tested on the neutral fixture pack; the real one tests itself in its own folder.
+useExamplePacks();
 
 async function capture(action) {
   const lines = [];
@@ -98,7 +102,7 @@ test('check: real packs pass --strict with lint, budget and determinism reported
 });
 
 test('check: over-budget files warn, --strict fails, advisory limits stay info', async () => {
-  const home = tempHome(['team', 'extra']);
+  const home = tempHome(['core', 'dev', 'extra']);
   try {
     const plain = await capture(() => runCheck(['--json', '--home', home], { adapters: oversized }));
     assert.equal(plain.code, 0);
@@ -119,7 +123,7 @@ test('check: over-budget files warn, --strict fails, advisory limits stay info',
 });
 
 test('check: advisory-only findings do not fail --strict', async () => {
-  const home = tempHome(['team']);
+  const home = tempHome(['core', 'dev']);
   const adapters = [
     fakeAdapter('copilot', () => ({ 'skills/big/SKILL.md': `---\nname: big\n---\n${words(BUDGETS.skill + 1)}` })),
     fakeAdapter('kiro', () => ({})),
@@ -134,7 +138,7 @@ test('check: advisory-only findings do not fail --strict', async () => {
 });
 
 test('check: a non-deterministic render and a failing harness are findings, not omissions', async () => {
-  const home = tempHome(['team']);
+  const home = tempHome(['core', 'dev']);
   let counter = 0;
   const adapters = [
     fakeAdapter('copilot', () => ({ 'stable.md': 'same', 'clock.md': `rendered ${counter += 1}` })),
@@ -155,7 +159,7 @@ test('check: a non-deterministic render and a failing harness are findings, not 
 });
 
 test('budget: with example-org enabled the generated roster stays within the coordinator and always-loaded budgets', async () => {
-  const home = tempHome(['example-org', 'brain-skill', 'team']);
+  const home = tempHome(['example-org', 'brain-skill', 'core', 'dev']);
   try {
     const { code, output } = await capture(() => runBudget(['--json', '--home', home]));
     assert.equal(code, 0);
@@ -163,9 +167,9 @@ test('budget: with example-org enabled the generated roster stays within the coo
     for (const harness of result.harnesses) {
       assert.ok(harness.coordinator.words <= BUDGETS.coordinator, `${harness.harness} coordinator ${harness.coordinator.words}`);
       assert.ok(harness.alwaysLoaded.words <= BUDGETS.alwaysLoaded, `${harness.harness} always-loaded ${harness.alwaysLoaded.words}`);
-      const example-org = harness.packAdditions.find(({ pack }) => pack === 'example-org');
-      assert.ok(example-org.words > 0, 'the example-org roster group is counted as a pack addition');
-      assert.ok(example-org.words <= BUDGETS.packAddition, `${harness.harness} example-org adds ${example-org.words}`);
+      const orgAddition = harness.packAdditions.find(({ pack }) => pack === 'example-org');
+      assert.ok(orgAddition.words > 0, 'the example-org roster group is counted as a pack addition');
+      assert.ok(orgAddition.words <= BUDGETS.packAddition, `${harness.harness} example-org adds ${orgAddition.words}`);
     }
     assert.deepEqual(result.findings.filter(({ rule }) => ['budget-coordinator', 'budget-always-loaded', 'budget-instructions', 'budget-pack-addition'].includes(rule)), []);
   } finally {

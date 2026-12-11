@@ -231,7 +231,7 @@ Returns the latest saved replay result, the history of the last 30 replay files,
 Returns the saved `~/.cairn/audit/latest.json` as is (schema `cairn.audit/1`, see `docs/AUDIT.md`). When there is no audit yet, `data` is `null`. Checks that did not run and an audit older than 7 days are listed in `notes`.
 
 ```json
-{ "data": { "schema": "cairn.audit/1", "generated": "2026-12-06T10:00:00.000Z", "days": 30, "packs": ["brain-skill", "team"],
+{ "data": { "schema": "cairn.audit/1", "generated": "2026-12-06T10:00:00.000Z", "days": 30, "packs": ["brain-skill", "core", "dev"],
     "checks": [{ "check": "budgets", "status": "ran", "findings": 0, "summary": {} }], "notRun": [], "counts": { "warn": 1, "info": 4 }, "findings": [] },
   "notes": ["audit check unused (kiro) not run: no Kiro transcripts at ~/.kiro/sessions"] }
 ```
@@ -246,7 +246,7 @@ New proposals are `cairn.proposal/2` (`history`, `author`, `protected`, `checks`
 ```json
 { "data": { "pending": 1, "proposals": [{ "schema": "cairn.proposal/2", "id": "20261208091914-e545eb0e", "kind": "instruction-add", "status": "proposed",
     "created": "2026-12-08T09:19:14.000Z", "decided": null, "reverted": null, "reason": null, "contentHash": "ab12...", "target": {},
-    "evidence": { "findingId": "unused-1a2b3c", "check": "unused", "rule": "agent-unused", "severity": "info", "subject": "agent:team/coach", "message": "..." }, "files": [] }] },
+    "evidence": { "findingId": "unused-1a2b3c", "check": "unused", "rule": "agent-unused", "severity": "info", "subject": "agent:core/coach", "message": "..." }, "files": [] }] },
   "notes": [] }
 ```
 
@@ -259,13 +259,13 @@ Returns the enabled packs and the available packs, the artifacts rendered per ha
 ```json
 {
   "data": {
-    "packs": { "enabled": ["brain-skill", "team"], "personal": false,
-      "available": [{ "name": "team", "version": "0.1.0", "layer": "core", "enabled": true, "defaultEnabled": true, "contributes": ["agents", "instructions", "skills"],
-        "description": "team layer: 8 agent(s), instructions, skills", "descriptionSource": "derived" }] },
+    "packs": { "enabled": ["brain-skill", "core", "dev"], "personal": false,
+      "available": [{ "name": "core", "version": "0.1.0", "layer": "core", "enabled": true, "defaultEnabled": true, "contributes": ["agents", "instructions", "skills", "builtins", "modes"],
+        "description": "The coordinator, the brain keeper, the researcher and the coach, with the base rules and session skills. Always on.", "descriptionSource": "pack.json" }] },
     "harnesses": [{ "harness": "copilot", "artifacts": { "agents": [{ "path": "~/.copilot/agents/coordinator.agent.md", "operation": "file", "name": "file:agents/coordinator.agent.md" }],
       "skills": [], "instructions": [], "mcp": [{ "path": "~/.copilot/mcp-config.json", "operation": "mcp", "name": "cairn" }], "hooks": [] },
       "counts": { "agents": 8, "skills": 5, "instructions": 1, "mcp": 1, "hooks": 0 } }],
-    "budget": { "packs": ["brain-skill", "team"], "budgets": {}, "findings": [], "harnesses": [{ "harness": "copilot", "alwaysLoaded": { "words": 1800, "limit": 2500, "status": "ok" } }] },
+    "budget": { "packs": ["brain-skill", "core", "dev"], "budgets": {}, "findings": [], "harnesses": [{ "harness": "copilot", "alwaysLoaded": { "words": 1800, "limit": 2500, "status": "ok" } }] },
     "drift": { "checked": 40, "drifted": [] },
     "pending": { "changed": [], "skipped": [] },
     "doctor": { "node": { "version": "22.12.0", "supported": true }, "drift": { "count": 0, "files": [], "checked": 40 } },
@@ -280,11 +280,11 @@ Returns the enabled packs and the available packs, the artifacts rendered per ha
 Returns the team roster from the enabled packs: name, description, tier, tools, user-invocable and contract text, with usage counts per harness taken from the `unused` checks of the latest audit. It also lists skills with their load counts, and a `models` block for the Team screen's model tiers: `tierOverrides` (agent -> tier), `modelMappings` (tool -> tier -> model id), `presets` (built-in `balanced`/`economy`/`max-quality` plus any the user saved), `activePreset`, `tools` and `tiers`, and an honest `quotaSuggestion` (a plain note when a tool's quota is running high, never an automatic switch). A model id is free text the user enters (no control characters, no U+2028/U+2029 line/paragraph separators, at most 200 characters); Cairn ships no catalogue (see `core/config/models.mjs`). `POST /api/actions/team-model` previews or applies a patch: `tierOverrides`, `modelMappings`, `preset` (applies a preset's tiers, layered with any `tierOverrides`/`modelMappings` in the same request — nothing is dropped), `savePreset: { name, overrides? }` (saves the current, or given, tier overrides under a name) and `deletePreset: name` (a built-in preset can only be "deleted" to remove the user's own override of it; the built-in itself always remains). Applying writes `~/.cairn/config.json` and re-renders Copilot (`model:` frontmatter on every agent) and Kiro (`model` in the coordinator's agent JSON only — Kiro renders no separate agent file for the other roles). `cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply>` is the CLI equivalent.
 
 ```json
-{ "data": { "packs": ["brain-skill", "team"], "auditGenerated": "2026-12-06T10:00:00.000Z",
-    "agents": [{ "name": "coordinator", "pack": "team", "description": "Own the conversation...", "tier": "standard", "tools": ["read", "search", "dispatch"],
+{ "data": { "packs": ["brain-skill", "core", "dev"], "auditGenerated": "2026-12-06T10:00:00.000Z",
+    "agents": [{ "name": "coordinator", "pack": "core", "description": "Own the conversation...", "tier": "standard", "tools": ["read", "search", "dispatch"],
       "userInvocable": true, "contract": "You are the team lead...", "usage": { "copilot": { "dispatches": 0, "selected": 14, "loads": 0, "sessions": 14 } },
       "effectiveTier": "standard", "models": { "copilot": null, "kiro": null } }],
-    "skills": [{ "name": "feature", "pack": "team", "installed": true, "description": "Use when...", "usage": { "copilot": { "dispatches": 0, "selected": 0, "loads": 3, "sessions": 3 } } }],
+    "skills": [{ "name": "feature", "pack": "dev", "installed": true, "description": "Use when...", "usage": { "copilot": { "dispatches": 0, "selected": 0, "loads": 3, "sessions": 3 } } }],
     "models": { "tierOverrides": {}, "modelMappings": {}, "presets": { "balanced": {}, "economy": { "developer": "light" }, "max-quality": { "developer": "deep" } },
       "activePreset": null, "tools": ["copilot", "kiro"], "tiers": ["light", "standard", "deep"], "quotaSuggestion": null } },
   "notes": [] }

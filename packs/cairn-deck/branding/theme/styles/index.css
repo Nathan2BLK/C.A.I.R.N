@@ -1,0 +1,434 @@
+/*
+ * Cairn deck theme: "night trail".
+ * A talk is a trail walked at night. Sections are cairns (stops), the trail at the bottom shows
+ * where the audience is, numbers are set in mono, and orange marks the one thing to remember.
+ * Tokens come from hub/ui/styles/tokens.css; see ../../sources.md.
+ */
+:root {
+  --cairn-bg: #000528;
+  --cairn-surface: #000835;
+  --cairn-surface-2: #050f43;
+  --cairn-surface-3: #0a1752;
+  --cairn-raised: #102063;
+  --cairn-ink: #eef2fd;
+  --cairn-ink-2: #c5d5f9;
+  --cairn-ink-3: #8f9fcf;
+  --cairn-accent: #3a8bff;
+  --cairn-accent-strong: #5c9dff;
+  --cairn-accent-ink: #8ab8ff;
+  --cairn-attention: #ff9152;
+  --cairn-ok: #4fdc9e;
+  --cairn-warn: #f5c451;
+  --cairn-error: #ff7882;
+  --cairn-line: rgba(197, 213, 249, 0.12);
+  --cairn-line-strong: rgba(197, 213, 249, 0.22);
+  --cairn-radius: 18px;
+  --cairn-font-body: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --cairn-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --cairn-font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, Menlo, monospace;
+  /* Motion: 150-420 ms, exponential ease-out (DESIGN.md). Reduced motion sets every duration to 0. */
+  --cairn-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --cairn-fast: 180ms;
+  --cairn-move: 420ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --cairn-fast: 0ms; --cairn-move: 0ms; }
+}
+
+html, body, #app, #slide-content {
+  background: var(--cairn-bg);
+}
+
+.slidev-layout {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  overflow: hidden;
+  padding: 3rem 4.5rem 3.5rem;
+  color: var(--cairn-ink);
+  background: var(--cairn-bg);
+  font-family: var(--cairn-font-body);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.slidev-layout h1,
+.slidev-layout h2,
+.slidev-layout h3 {
+  max-width: 24ch;
+  margin: 0 0 1.25rem;
+  color: var(--cairn-ink);
+  font-family: var(--cairn-font-display);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.slidev-layout h1 { font-size: 2.25rem; }
+.slidev-layout h2 { font-size: 1.5rem; }
+.slidev-layout h3 { font-size: 0.9375rem; }
+.slidev-layout p, .slidev-layout li { color: var(--cairn-ink-2); }
+.slidev-layout a { color: var(--cairn-accent-ink); }
+.slidev-layout strong { color: var(--cairn-ink); }
+.slidev-layout ul { padding-left: 1.1rem; }
+.slidev-layout li { margin: 0.3rem 0; }
+.slidev-layout li::marker { color: var(--cairn-accent); }
+
+/* The one thing to remember on a slide: orange, at most once per slide. */
+.slidev-layout mark,
+.cairn-key {
+  padding: 0 0.1em;
+  color: var(--cairn-attention);
+  background: none;
+  text-decoration: underline 2px var(--cairn-attention);
+  text-underline-offset: 0.18em;
+}
+
+.slidev-layout code,
+.slidev-layout pre,
+.cairn-num {
+  font-family: var(--cairn-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.slidev-layout pre {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--cairn-line);
+  border-radius: 12px;
+  background: #020a3b;
+}
+
+/* Clicks reveal in speaking order: rise and fade, never bounce, never spin. */
+.slidev-vclick-target {
+  transition: opacity var(--cairn-move) var(--cairn-ease), transform var(--cairn-move) var(--cairn-ease);
+}
+.slidev-vclick-hidden {
+  opacity: 0 !important;
+  transform: translateY(10px);
+  pointer-events: none;
+}
+/* Past steps stay readable but step back, so the eye lands on the newest one. */
+.cairn-dim-past .slidev-vclick-prior { opacity: 0.45; }
+
+.cairn-frame {
+  position: absolute;
+  inset: 3rem 4.5rem 3.75rem;
+  display: grid;
+}
+
+.cairn-header {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 1.25rem;
+  color: var(--cairn-ink-3);
+  font-family: var(--cairn-font-mono);
+  font-size: 0.65625rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.cairn-rule {
+  width: 3rem;
+  height: 2px;
+  margin-bottom: 2rem;
+  background: var(--cairn-accent);
+}
+
+.cairn-card {
+  padding: 1.25rem;
+  border: 1px solid var(--cairn-line);
+  border-radius: var(--cairn-radius);
+  background: var(--cairn-surface);
+}
+
+.cairn-label {
+  color: var(--cairn-ink-3);
+  font-family: var(--cairn-font-mono);
+  font-size: 0.65625rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.cairn-status {
+  color: var(--cairn-ink-3);
+  font-family: var(--cairn-font-mono);
+  font-size: 0.6875rem;
+}
+
+.cairn-status--ok { color: var(--cairn-ok); }
+.cairn-status--warn { color: var(--cairn-warn); }
+.cairn-status--error { color: var(--cairn-error); }
+
+/* ---------- cover ---------- */
+.cairn-cover {
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) 9rem;
+}
+.cairn-cover h1 { max-width: 16ch; margin-bottom: 1rem; font-size: 2.75rem; }
+.cairn-cover .mark { align-self: center; color: var(--cairn-accent); justify-self: end; }
+
+/* ---------- section ---------- */
+.cairn-section { align-content: center; }
+.cairn-section h1 { max-width: 18ch; font-size: 2.5rem; }
+.cairn-section .chapter {
+  margin-bottom: 1.25rem;
+  color: var(--cairn-accent-ink);
+  font-family: var(--cairn-font-mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.12em;
+}
+
+/* ---------- architecture / evidence ---------- */
+.cairn-architecture {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.cairn-architecture > * { min-width: 0; }
+.cairn-evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+/* ---------- statement ---------- */
+.cairn-statement { align-content: center; }
+.cairn-statement h1 {
+  max-width: 20ch;
+  font-size: 3rem;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+.cairn-statement p { max-width: 52ch; font-size: 1.05rem; }
+
+/* ---------- big number ---------- */
+.cairn-big-number {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 2.5rem;
+}
+.cairn-big-number .figure {
+  color: var(--cairn-attention);
+  font-family: var(--cairn-font-mono);
+  font-size: 7.5rem;
+  font-weight: 500;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+}
+.cairn-big-number .figure .suffix { font-size: 0.45em; letter-spacing: 0; }
+.cairn-big-number .unit { margin-top: 0.75rem; color: var(--cairn-ink-2); font-size: 1rem; }
+.cairn-big-number h1 { font-size: 1.75rem; }
+
+/* ---------- before / after ---------- */
+.cairn-ba { display: flex; flex-direction: column; }
+.cairn-before-after {
+  flex: 1;
+  min-height: 0;
+  margin-bottom: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+  border: 1px solid var(--cairn-line);
+  border-radius: var(--cairn-radius);
+  overflow: hidden;
+}
+.cairn-before-after > section { padding: 1.5rem 1.75rem; min-width: 0; }
+.cairn-before-after .before { background: var(--cairn-surface); transition: opacity var(--cairn-move) var(--cairn-ease); }
+.cairn-before-after .before.is-past { opacity: 0.45; }
+.cairn-before-after .before.is-past li { text-decoration: line-through; text-decoration-color: var(--cairn-ink-3); }
+.cairn-before-after .after { background: var(--cairn-surface-3); border-left: 2px solid var(--cairn-accent); }
+.cairn-before-after .cairn-label { display: block; margin-bottom: 1rem; }
+.cairn-before-after .after .cairn-label { color: var(--cairn-accent-ink); }
+
+/* ---------- stack (cairn of stones, built bottom-up) ---------- */
+.cairn-stack {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 2rem;
+  align-items: end;
+}
+.cairn-stack .stones {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 0.45rem;
+  padding-bottom: 0.5rem;
+}
+.cairn-stack .stone {
+  box-sizing: border-box;
+  padding: 0.6rem 1.25rem;
+  border: 1px solid var(--cairn-line-strong);
+  border-radius: 999px;
+  background: var(--cairn-surface-3);
+  text-align: center;
+}
+.cairn-stack .stone b { display: block; color: var(--cairn-ink); font-size: 0.95rem; font-weight: 600; }
+.cairn-stack .stone span { display: block; color: var(--cairn-ink-3); font-size: 0.75rem; line-height: 1.35; }
+.cairn-stack .stone.is-current { border-color: var(--cairn-accent); background: var(--cairn-raised); }
+.cairn-stack .stone.slidev-vclick-hidden { transform: translateY(-24px); }
+.cairn-stack .ground { width: 100%; height: 2px; margin-top: 0.25rem; background: var(--cairn-line-strong); }
+
+/* ---------- journey (a trail of steps) ---------- */
+.cairn-journey .track {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.75rem;
+  margin-top: 2.25rem;
+}
+.cairn-journey .track::before {
+  position: absolute;
+  top: 0.55rem;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--cairn-line-strong);
+  content: "";
+}
+.cairn-journey .line {
+  position: absolute;
+  top: 0.55rem;
+  left: 0;
+  height: 2px;
+  background: var(--cairn-accent);
+  transition: width var(--cairn-move) var(--cairn-ease);
+}
+.cairn-journey .step { position: relative; min-width: 0; padding-top: 1.75rem; }
+.cairn-journey .dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--cairn-line-strong);
+  border-radius: 50%;
+  background: var(--cairn-bg);
+  transition: background var(--cairn-fast) var(--cairn-ease), border-color var(--cairn-fast) var(--cairn-ease);
+}
+.cairn-journey .step.is-done .dot { border-color: var(--cairn-accent); background: var(--cairn-accent); }
+.cairn-journey .step.is-current .dot { border-color: var(--cairn-attention); background: var(--cairn-attention); }
+.cairn-journey .step .time { color: var(--cairn-accent-ink); font-family: var(--cairn-font-mono); font-size: 0.75rem; }
+.cairn-journey .step b { display: block; margin: 0.2rem 0; color: var(--cairn-ink); font-size: 0.95rem; line-height: 1.25; }
+.cairn-journey .step span { display: block; color: var(--cairn-ink-3); font-size: 0.78rem; line-height: 1.4; }
+.cairn-journey .step.is-ahead { opacity: 0.35; }
+.cairn-journey .step { transition: opacity var(--cairn-move) var(--cairn-ease); }
+.cairn-journey { display: flex; flex-direction: column; justify-content: center; }
+.cairn-journey .outcome { margin-top: 2.25rem; font-size: 1.25rem; }
+.cairn-journey .outcome p { display: inline; color: var(--cairn-ink); }
+
+/* ---------- waterfall (where the credits go) ---------- */
+.cairn-waterfall .chart {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.9rem;
+  align-items: end;
+  height: 15rem;
+  margin-top: 1rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--cairn-line-strong);
+}
+.cairn-waterfall .col { position: relative; height: 100%; min-width: 0; }
+.cairn-waterfall .bar {
+  position: absolute;
+  right: 12%;
+  left: 12%;
+  border-radius: 6px 6px 2px 2px;
+  transition: opacity var(--cairn-move) var(--cairn-ease), transform var(--cairn-move) var(--cairn-ease);
+}
+.cairn-waterfall .bar.total { background: var(--cairn-surface-3); border: 1px solid var(--cairn-line-strong); }
+.cairn-waterfall .bar.cut { background: transparent; border: 1px dashed var(--cairn-accent); }
+.cairn-waterfall .bar.result { background: var(--cairn-accent); }
+.cairn-waterfall .val {
+  position: absolute;
+  right: 0;
+  left: 0;
+  color: var(--cairn-ink);
+  font-family: var(--cairn-font-mono);
+  font-size: 0.85rem;
+  text-align: center;
+}
+.cairn-waterfall .result-val { color: var(--cairn-attention); font-size: 1.05rem; }
+.cairn-waterfall .labels {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.9rem;
+  margin-top: 0.6rem;
+}
+.cairn-waterfall .labels div { color: var(--cairn-ink-2); font-size: 0.74rem; line-height: 1.3; text-align: center; }
+
+/* ---------- spotlight (walk a diagram one zone at a time) ---------- */
+.cairn-spotlight { display: flex; flex-direction: column; }
+.cairn-spotlight .stage { position: relative; flex: 1; min-height: 0; margin-bottom: 0.75rem; }
+.cairn-spotlight .stage > .canvas { height: 100%; }
+.cairn-spotlight .veil { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+.cairn-spotlight .veil rect.hole { transition: all var(--cairn-move) var(--cairn-ease); }
+.cairn-spotlight .caption {
+  position: absolute;
+  max-width: 16rem;
+  padding: 0.45rem 0.75rem;
+  border-left: 2px solid var(--cairn-attention);
+  background: var(--cairn-raised);
+  color: var(--cairn-ink);
+  font-size: 0.8rem;
+  transition: all var(--cairn-move) var(--cairn-ease);
+}
+
+/* ---------- closing ---------- */
+.cairn-closing { align-content: center; }
+.cairn-closing h1 { max-width: 20ch; font-size: 2.5rem; }
+.cairn-closing ol { counter-reset: take; list-style: none; padding: 0; }
+.cairn-closing ol li { position: relative; padding-left: 2.5rem; font-size: 1.05rem; counter-increment: take; }
+.cairn-closing ol li::before {
+  position: absolute;
+  left: 0;
+  color: var(--cairn-accent-ink);
+  font-family: var(--cairn-font-mono);
+  content: counter(take, decimal-leading-zero);
+}
+.cairn-closing .ask { margin-top: 1.75rem; color: var(--cairn-attention); font-size: 1.1rem; }
+
+/* ---------- trail (progress through the talk) ---------- */
+.cairn-trail {
+  position: absolute;
+  right: 4.5rem;
+  bottom: 1.25rem;
+  left: 4.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  color: var(--cairn-ink-3);
+  font-family: var(--cairn-font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.cairn-trail .path { position: relative; flex: 1; height: 1px; background: var(--cairn-line-strong); }
+.cairn-trail .walked { position: absolute; top: 0; left: 0; height: 1px; background: var(--cairn-accent); }
+.cairn-trail .stop {
+  position: absolute;
+  top: -3px;
+  width: 9px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cairn-line-strong);
+  transform: translateX(-50%);
+}
+.cairn-trail .stop.is-passed { background: var(--cairn-accent); }
+.cairn-trail .here {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 9px;
+  background: var(--cairn-attention);
+}
+
+@media print {
+  .slidev-layout { print-color-adjust: exact; }
+}

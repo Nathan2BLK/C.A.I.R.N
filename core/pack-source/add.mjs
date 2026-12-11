@@ -1,0 +1,261 @@
+// `cairn pack add | update | remove`: external packs in the Cairn home, pinned in packs.lock.json.
+// A pack is fetched into a temporary folder, checked against the pack contract (fail closed), then
+// copied to <home>/packs/<id> and pinned by version and content hash. Nothing is enabled here, and
+// nothing from the pack is ever executed.
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { cairnHome } from '../install/state.mjs';
+import { packSelection, readPackRecords } from '../packs.mjs';
+import { PERSONAL_PACK } from '../personal/pack.mjs';
+import { safeHomePath } from '../security/home-path.mjs';
+import { hashDirectory, SHA256 } from '../spec/hash.mjs';
+import { LockError, isExternalSource, lockPath, readLock, removeLockEntry, sourceProblem, upsertLockEntry, writeLock } from '../spec/lock.mjs';
+import { validatePack } from './validate.mjs';
+
+export class PackSourceError extends Error {
+  constructor(code, message, details = {}) {
+    super(message);
+    this.name = 'PackSourceError';
+    this.code = code;
+    Object.assign(this, details);
+  }
+}
+const refuse = (code, message, details) => { throw new PackSourceError(code, `Refused: ${message}`, details); };
+
+const REF = /^[A-Za-z0-9][A-Za-z0-9._/+-]{0,199}$/;
+const COMMIT = /^[0-9a-f]{40}$/;
+
+/**
+ * What a `cairn pack add` argument names: a git repository over https, or a local folder.
+ * @returns {{kind: 'git', url: string, source: string} | {kind: 'folder', path: string}}
+ */
+export function parsePackSource(text) {
+  if (typeof text !== 'string' || text === '') refuse('source-invalid', 'pack add needs a git https URL or a folder.');
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^git@/.test(text)) {
+    const url = text.replace(/^git\+/, '');
+    const source = `git+${url}`;
+    if (!/^https:\/\//i.test(url)) refuse('source-invalid', 'a pack is added over https (git+https://host/owner/repository); ssh, http, git and file URLs are not read.');
+    const problem = sourceProblem(source);
+    if (problem) refuse('source-invalid', `the pack source ${problem}.`);
+    if (new URL(url).hash || new URL(url).search) refuse('source-invalid', 'the pack source must not have a query or fragment; pass the tag or commit with --ref.');
+    return { kind: 'git', url, source };
+  }
+  return { kind: 'folder', path: resolve(text) };
+}
+
+const gitEnv = () => ({ ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1' });
+const defaultGit = (args, options = {}) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv(), timeout: 120_000, ...options });
+
+/**
+ * Fetches `url` at `ref` (a tag, a branch or a full commit id; the default branch when absent) into
+ * the empty folder `target`, without hooks, submodules or links. Returns the commit that was read.
+ * `git` is a seam for tests: (args, options) => stdout.
+ */
+export function fetchGitPack({ url, ref, target, git = defaultGit }) {
+  if (ref !== undefined && (!REF.test(ref) || ref.includes('..'))) refuse('ref-invalid', `--ref ${JSON.stringify(ref)} is not a tag, branch or commit name.`);
+  const safe = ['-c', 'core.symlinks=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', '-c', 'core.fsmonitor=false'];
+  try {
+    git([...safe, 'init', '--quiet', target]);
+    git([...safe, '-C', target, 'fetch', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', url, ref ?? 'HEAD']);
+    git([...safe, '-C', target, 'checkout', '--quiet', '--detach', 'FETCH_HEAD']);
+    const commit = git([...safe, '-C', target, 'rev-parse', 'HEAD']).trim();
+    if (!COMMIT.test(commit)) refuse('fetch-failed', 'git did not report a commit for the pack.');
+    return { commit };
+  } catch (error) {
+    if (error instanceof PackSourceError) throw error;
+    const detail = String(error.stderr ?? error.message ?? '').trim().split('\n').at(-1)?.replace(/https:\/\/[^/@\s]+@/g, 'https://') ?? '';
+    return refuse('fetch-failed', `the pack could not be fetched from ${url}${ref ? ` at ${ref}` : ''}${detail ? ` (${detail})` : ''}.`);
+  }
+}
+
+function copyFolder(from, to) {
+  cpSync(from, to, {
+    recursive: true,
+    filter: (path) => {
+      const name = path.split(sep).at(-1);
+      if (name === '.git' || name === 'node_modules') return false;
+      return !lstatSync(path).isSymbolicLink();
+    },
+  });
+}
+
+const inside = (root, path) => {
+  const rel = relative(root, path);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+};
+
+// Fetch or copy the source into a temporary folder; the caller removes `work`.
+function stage({ parsed, ref, git }) {
+  const work = mkdtempSync(join(tmpdir(), 'cairn-pack-'));
+  const staged = join(work, 'pack');
+  try {
+    if (parsed.kind === 'git') {
+      const checkout = join(work, 'checkout');
+      mkdirSync(checkout);
+      const { commit } = fetchGitPack({ url: parsed.url, ref, target: checkout, git });
+      copyFolder(checkout, staged);
+      return { work, staged, commit };
+    }
+    if (ref !== undefined) refuse('ref-invalid', '--ref applies to a git source, not to a folder.');
+    if (!existsSync(parsed.path) || !lstatSync(parsed.path).isDirectory()) refuse('source-invalid', `${parsed.path} is not a folder.`);
+    copyFolder(parsed.path, staged);
+    return { work, staged, commit: null };
+  } catch (error) {
+    rmSync(work, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function checked({ staged, sha256, strict, layer = 'contribution' }) {
+  const report = validatePack(staged, { strict, layer });
+  if (!report.ok) {
+    const blocking = report.findings.filter(({ severity }) => severity === 'error' || (strict && severity === 'warn'));
+    refuse('pack-invalid', `the pack does not meet the pack contract (${report.contract}): ${blocking.map(({ message }) => message).join(' ')}`, { report });
+  }
+  if (sha256 !== undefined) {
+    if (!SHA256.test(sha256)) refuse('hash-invalid', '--sha256 takes 64 lowercase hex characters.');
+    if (sha256 !== report.pack.sha256) refuse('hash-mismatch', `the pack's content hash is ${report.pack.sha256}, not the expected ${sha256}. Nothing was installed.`, { report });
+  }
+  return report;
+}
+
+function currentLock(root) {
+  const path = safeHomePath(root, 'packs.lock.json');
+  const lock = readLock(path);
+  if (!lock.ok) refuse('lock-invalid', `${path} is not valid (${lock.problems.map((item) => `${item.path} ${item.message}`).join('; ')}); fix or delete it first.`);
+  return { path, lock: lock.lock };
+}
+
+// Put `staged` at <home>/packs/<id>, replacing what is there only once the new copy is complete.
+function place(root, id, staged) {
+  const target = safeHomePath(root, join('packs', id));
+  mkdirSync(join(root, 'packs'), { recursive: true });
+  const incoming = safeHomePath(root, join('packs', `.incoming-${id}-${process.pid}`));
+  const outgoing = safeHomePath(root, join('packs', `.outgoing-${id}-${process.pid}`));
+  rmSync(incoming, { recursive: true, force: true });
+  copyFolder(staged, incoming);
+  const had = existsSync(target);
+  if (had) renameSync(target, outgoing);
+  try {
+    renameSync(incoming, target);
+  } catch (error) {
+    if (had) renameSync(outgoing, target);
+    rmSync(incoming, { recursive: true, force: true });
+    throw error;
+  }
+  if (had) rmSync(outgoing, { recursive: true, force: true });
+  return target;
+}
+
+const summary = (report) => ({
+  id: report.pack.id, version: report.pack.version, sha256: report.pack.sha256, title: report.pack.title,
+  contributes: report.pack.contributes, agents: report.pack.agents, skills: report.pack.skills, mcp: report.pack.mcp,
+});
+const notes = (report) => report.findings.filter(({ severity }) => severity !== 'error').map(({ rule, severity, message }) => ({ rule, severity, message }));
+
+/**
+ * Adds an external pack: fetch, validate, copy, pin. The pack is not enabled.
+ * @returns {{added: object, source: string, ref?: string, commit?: string, path: string, dryRun: boolean, enabled: false, findings: object[], next: string[]}}
+ */
+export function addPack({ home, source, ref, sha256, strict = false, dryRun = false, org = false, git } = {}) {
+  const root = cairnHome(home);
+  const parsed = parsePackSource(source);
+  const { work, staged, commit } = stage({ parsed, ref, git });
+  try {
+    const layer = org ? 'org' : 'contribution';
+    const report = checked({ staged, sha256, strict, layer });
+    const { id } = report.pack;
+    if (id === PERSONAL_PACK) refuse('pack-id-reserved', 'the id "personal" is the user layer.');
+    const records = readPackRecords({ home: root });
+    const existing = records.find((record) => record.id === id);
+    if (existing?.origin === 'repo') refuse('pack-id-taken', `Cairn already ships a pack named ${id}; an external pack cannot replace it.`);
+    const { path: lockFile, lock } = currentLock(root);
+    const lockSource = parsed.kind === 'git' ? parsed.source : `home:packs/${id}`;
+    const locked = lock.packs.find((entry) => entry.id === id);
+    if (existing || locked) {
+      refuse('pack-exists', `pack ${id} is already added${locked ? ` from ${locked.source}` : ''}. Use \`cairn pack update ${id}\` to move it to another version, or \`cairn pack remove ${id}\` first.`);
+    }
+    const entry = {
+      id, source: lockSource, version: report.pack.version, sha256: report.pack.sha256, layer,
+      ...(parsed.kind === 'git' && ref ? { ref } : {}), ...(commit ? { commit } : {}),
+    };
+    let next;
+    try { next = upsertLockEntry(lock, entry).lock; } catch (error) {
+      if (error instanceof LockError) refuse('lock-conflict', error.message.replace(/^Refused: /, ''));
+      throw error;
+    }
+    const target = join(root, 'packs', id);
+    if (!dryRun) {
+      place(root, id, staged);
+      writeLock(lockFile, next);
+    }
+    return {
+      added: summary(report), source: lockSource, ...(entry.ref ? { ref: entry.ref } : {}), ...(commit ? { commit } : {}),
+      path: target, layer, dryRun, enabled: false, findings: notes(report),
+      next: [`cairn pack enable ${id}`, 'cairn install --apply'],
+    };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Moves an added pack to what its source holds now (or at `ref`): fetch, validate, replace, pin again.
+ * A pack added from a folder needs `source` (the folder) again. Enabled state is kept.
+ */
+export function updatePack({ home, id, source, ref, sha256, strict = false, dryRun = false, git } = {}) {
+  const root = cairnHome(home);
+  const { path: lockFile, lock } = currentLock(root);
+  const locked = lock.packs.find((entry) => entry.id === id);
+  if (!locked || !isExternalSource(locked)) refuse('pack-unknown', `${id} is not a pack added with \`cairn pack add\`.`);
+  const fromGit = locked.source.startsWith('git+');
+  if (!fromGit && !source) refuse('source-invalid', `pack ${id} was added from a folder; pass the folder again: cairn pack update ${id} <folder>.`);
+  const parsed = source ? parsePackSource(source) : { kind: 'git', url: locked.source.replace(/^git\+/, ''), source: locked.source };
+  const nextSource = parsed.kind === 'git' ? parsed.source : `home:packs/${id}`;
+  if (nextSource !== locked.source) refuse('source-changed', `pack ${id} is pinned to ${locked.source}; to take it from another source, run \`cairn pack remove ${id}\` then \`cairn pack add\`.`);
+  const wantedRef = parsed.kind === 'git' ? ref ?? locked.ref : ref;
+  const { work, staged, commit } = stage({ parsed, ref: wantedRef, git });
+  try {
+    const report = checked({ staged, sha256, strict, layer: locked.layer === 'org' ? 'org' : 'contribution' });
+    if (report.pack.id !== id) refuse('pack-id-changed', `the source now holds pack ${report.pack.id}, not ${id}. Nothing was changed.`);
+    const { sha256: _sha, version: _version, ref: _ref, commit: _commit, ...kept } = locked;
+    const entry = {
+      ...kept, version: report.pack.version, sha256: report.pack.sha256,
+      ...(parsed.kind === 'git' && wantedRef ? { ref: wantedRef } : {}), ...(commit ? { commit } : {}),
+    };
+    const changed = entry.sha256 !== locked.sha256 || entry.version !== locked.version || !existsSync(join(root, 'packs', id));
+    if (!dryRun && (changed || entry.ref !== locked.ref || entry.commit !== locked.commit)) {
+      if (changed) place(root, id, staged);
+      writeLock(lockFile, upsertLockEntry(lock, entry).lock);
+    }
+    return {
+      updated: summary(report), changed, dryRun,
+      from: { version: locked.version, sha256: locked.sha256, ...(locked.ref ? { ref: locked.ref } : {}) },
+      to: { version: entry.version, sha256: entry.sha256, ...(entry.ref ? { ref: entry.ref } : {}), ...(commit ? { commit } : {}) },
+      findings: notes(report),
+      next: changed ? ['cairn install --apply'] : [],
+    };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** Removes an added pack and its pin. Refused while the pack is enabled. */
+export function removePack({ home, id, dryRun = false } = {}) {
+  const root = cairnHome(home);
+  if (id === PERSONAL_PACK) refuse('pack-id-reserved', 'the personal pack is yours; Cairn does not remove it.');
+  const { path: lockFile, lock } = currentLock(root);
+  const locked = lock.packs.find((entry) => entry.id === id);
+  const dir = join(root, 'packs', id);
+  const present = existsSync(dir) && inside(join(root, 'packs'), dir) && !readdirSync(join(root, 'packs')).every((name) => name !== id);
+  const external = locked ? isExternalSource(locked) : present;
+  if (!external || (!locked && !present)) refuse('pack-unknown', `${id} is not a pack added with \`cairn pack add\`.`);
+  if (packSelection({ home: root }).names.includes(id)) refuse('pack-enabled', `pack ${id} is enabled; run \`cairn pack disable ${id}\` and \`cairn install --apply\` first.`);
+  if (!dryRun) {
+    if (present) rmSync(safeHomePath(root, join('packs', id)), { recursive: true, force: true });
+    if (locked) writeLock(lockFile, removeLockEntry(lock, id).lock);
+  }
+  return { removed: id, dryRun, ...(locked ? { source: locked.source, version: locked.version } : {}) };
+}

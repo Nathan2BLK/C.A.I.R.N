@@ -34,6 +34,16 @@ When Obsidian asks whether to trust the vault's author, you are the author; the 
 | `.gitignore` | Adds `.obsidian/workspace*.json`: window layout is per machine. |
 | `_brain/obsidian/recommended.json` | The optional community-plugin allowlist (below). |
 
+## Other brain templates
+
+The table above describes the default `work` vault. A vault created with `cairn init --template <id>` (see [Brain templates](USER-GUIDE.md#brain-templates)) keeps the same baseline with three differences:
+
+- `.obsidian/snippets/cairn-explorer.css` is generated from the template's zones: each zone folder takes the palette colour its manifest names, with the deeper tone of the same hue on light themes. The palette and the graph colours per note type do not change.
+- `Home.md`, `.obsidian/bookmarks.json` and the views in `Maps/` are the template's own. The `life` template has a dashboard of overdue and upcoming deadlines, open projects, what needs attention and recent notes, one index note per zone, and the views `Deadlines` (notes with a `due` date: upcoming, overdue, next 60 days, by zone), `Zones` (recent, by zone, one view per zone), `Projects`, `Procedures`, `Assets` (`system` notes: homes, vehicles, accounts) and `People`.
+- The `life` template adds one property type, `due` (date), to `.obsidian/types.json`.
+
+Life explorer colours: Admin lavender, Health green, Finances peach, Housing teal, Vehicles sapphire, Family maroon, Projects pink, Career mauve, Leisure rosewater; Inbox, Maps, Sources and Journal keep theirs. The date filters of `Deadlines` use the Bases functions `today()` and durations such as `"60d"`; like the rest of the look, they are checked as files, not on screen.
+
 ## Orphans
 
 `Maps/Orphans.base` filters on `file.backlinks.length == 0` and `file.links.length == 0` (both properties are in the Bases syntax reference), and leaves out Templates, Maps, Journal, Attachments, Home, AGENTS and log. `file.links` includes links in the properties, so a note whose `topics` or `related` names another note is not an orphan, which matches the graph. Obsidian documents `file.backlinks` as performance heavy and not refreshed when the vault changes, so reopen the view after linking; on a very large vault, turn the Orphans embed on Home into a link.

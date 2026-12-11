@@ -10,6 +10,7 @@ import { parseNote, serializeNote } from './frontmatter.mjs';
 import { displayId, uuidv7 } from './id.mjs';
 import { indexWrittenNotes } from './retrieval.mjs';
 import { assertNoSecrets } from './secrets.mjs';
+import { findZone, loadVaultZones, weakerThanZone, zoneOfPath } from './templates/zones.mjs';
 import { validateNote } from './validate.mjs';
 
 const TYPE_ROLES = {
@@ -309,8 +310,21 @@ export function createBrainNote(vault, options, now = new Date()) {
   assertNoSecrets(JSON.stringify(options));
   const title = String(options.title).trim();
   const summary = String(options.summary).trim();
-  const classification = options.classification ?? 'restricted';
-  const privacy = options.privacy ?? privacyFor(classification);
+  // A vault created from a brain template has zones. `zone` files the note there instead of the
+  // default folder of its type, and wherever the note lands, the labels the zone declares are the
+  // defaults: a note created in a restricted zone is restricted unless the caller says otherwise.
+  const zones = loadVaultZones(vault);
+  const folder = options.zone
+    ? findZone(zones, options.zone).folder
+    : options.type === 'daily' ? config.roles.journal : config.roles[role];
+  const zone = zoneOfPath(zones, `${folder}/note.md`);
+  const classification = options.classification ?? zone?.classification ?? 'restricted';
+  const privacy = options.privacy ?? zone?.privacy ?? privacyFor(classification);
+  // Fail closed: a note labelled below its zone could be read from another brain or through MCP.
+  const weaker = weakerThanZone(zone, { classification, privacy });
+  if (weaker.length > 0) {
+    throw new Error(`Zone ${zone.folder} requires at least classification ${zone.classification ?? 'any'} and privacy ${zone.privacy ?? 'any'}; ${weaker.join(' and ')} would be weaker. File the note in another zone, or keep the zone labels.`);
+  }
   const day = localDate(now);
   const props = {
     id: uuidv7(now.getTime()),
@@ -348,7 +362,6 @@ export function createBrainNote(vault, options, now = new Date()) {
     throw new Error(`Possible duplicate: ${duplicate.rel}. Use --force if the note is distinct.`);
   }
 
-  const folder = options.type === 'daily' ? config.roles.journal : config.roles[role];
   const file = join(vault, folder, `${safeName(title)}.md`);
   if (existsSync(file) && !options.force) throw new Error(`Note already exists: ${relativePath(vault, file)}`);
   const body = options.body ?? defaultBody(options.type, title);

@@ -6,10 +6,10 @@ import { effectiveModel, effectiveTier, readModelsConfig } from '../../core/conf
 import { sha256 } from '../../core/install/state.mjs';
 import { selectedPackAgents } from '../../core/packs.mjs';
 import { assertCapabilities } from '../capabilities.mjs';
-import { availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
+import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
 
-const packRoot = fileURLToPath(new URL('../../packs/team/', import.meta.url));
+const packRoot = fileURLToPath(new URL('../../packs/core/', import.meta.url));
 const instructions = readFileSync(join(packRoot, 'instructions.md'), 'utf8').trimEnd();
 
 function userHome(cairnRoot) {
@@ -38,7 +38,7 @@ Tool capabilities: ${assertCapabilities(agent, { servers }).join(', ')}
 
 const kiroRoleNote = `## Kiro note
 
-Role contracts are not loaded every turn: each lives in \`~/.kiro/steering/cairn-<role>.md\` (for example \`cairn-planner.md\`). Before dispatching a role, read its file and put the contract in the brief; when no subagent is available, apply that role's contract yourself for that step.`;
+Role contracts are not loaded every turn: each lives in \`~/.kiro/steering/cairn-<role>.md\` (for example \`cairn-researcher.md\`). Before dispatching a role, read its file and put the contract in the brief; when no subagent is available, apply that role's contract yourself for that step.`;
 
 function kiroAgentFile(agent, model) {
   return `${JSON.stringify({
@@ -74,7 +74,7 @@ function hooksFile() {
 
 export const kiroAdapter = Object.freeze({
   id: 'kiro',
-  async render({ home, packs = new Set(['team', 'brain-skill']), models }) {
+  async render({ home, packs = new Set(DEFAULT_PACKS), models }) {
     const root = resolve(home);
     const user = userHome(root);
     const rendered = join(root, 'rendered', 'kiro');

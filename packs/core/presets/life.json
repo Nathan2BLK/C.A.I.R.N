@@ -1,0 +1,23 @@
+{
+  "schema": "cairn.preset/1",
+  "name": "life",
+  "title": "Personal life",
+  "for": "You organise your own life: paperwork, health, money, home, vehicles and family, in a private brain.",
+  "version": "0.1.0",
+  "packs": {
+    "enable": [
+      "core",
+      "life",
+      "brain-skill"
+    ]
+  },
+  "brain": {
+    "template": "life"
+  },
+  "agents": {
+    "highlight": [
+      "brain-keeper",
+      "researcher"
+    ]
+  }
+}

@@ -55,7 +55,7 @@ export function Icon({ name, size = 18, label, className = '' }) {
   return html`<svg class=${`icon ${className}`} width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden=${label ? undefined : 'true'} role=${label ? 'img' : undefined} aria-label=${label}><path d=${d} /></svg>`;
 }
 
-// The Cairn mark: three stacked stones resting on an arc horizon. Drawn for the hub; not an Example Org asset.
+// The Cairn mark: three stacked stones resting on an arc horizon. Drawn for the hub; not a third-party asset.
 export function CairnMark({ size = 28, className = '' }) {
   return html`<svg class=${`cairn-mark ${className}`} width=${size} height=${size} viewBox="0 0 32 32" aria-hidden="true">
     <path d="M3 27.5c4-2.2 8.3-3.3 13-3.3s9 1.1 13 3.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.55" />

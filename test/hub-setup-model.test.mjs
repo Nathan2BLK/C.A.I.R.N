@@ -36,7 +36,8 @@ test('setup model: sample data reads as installed, Kiro waiting, nothing dropped
   assert.equal(m.installed, true);
   assert.equal(m.firstRun, false);
   assert.equal(m.headline.tone, 'warn');
-  assert.deepEqual(m.packs.map((p) => p.name), ['team', 'brain-skill', 'example-org', 'personal']);
+  assert.deepEqual(m.packs.map((p) => p.name), ['core', 'dev', 'creative', 'brain-skill', 'example-org', 'personal']);
+  assert.equal(m.packs.find((p) => p.name === 'example-org').title, 'Example org team', 'a pack the hub does not know shows its pack.json title');
   assert.equal(m.packs.find((p) => p.name === 'personal').toggleable, false, 'the personal pack has no switch');
   assert.equal(m.packs.find((p) => p.name === 'personal').words, 48);
   assert.deepEqual(m.budget.rows.map((r) => [r.harness, r.words, r.limit]), [['copilot', 838, 1850], ['kiro', 873, 1850]]);
@@ -118,10 +119,14 @@ test('setup previews: files grouped per tool, internal copies last, skips and ba
   assert.match(empty.summary, /Nothing would change/);
   assert.deepEqual(empty.skipped, [{ path: '~/.copilot/agents/x.agent.md', reason: 'unowned existing file' }], 'skipped files are listed');
 
-  const team = setupModel(mock('install.json').data).packs.find((p2) => p2.name === 'team');
-  const off = previewSetup('pack-disable', { plan: { pack: 'team', enabled: false, packs: ['brain-skill'], install: { changed: [], skipped: [] } } }, { pack: team });
-  assert.match(off.warning, /coordinator/);
-  assert.equal(off.command, 'cairn pack disable team');
+  const packs = setupModel(mock('install.json').data).packs;
+  const core = packs.find((p2) => p2.name === 'core');
+  assert.deepEqual([core.base, core.toggleable, core.enabled], [true, false, true], 'core is the base pack: always on, no switch');
+  assert.ok(packs.filter((p2) => p2.kind === 'shipped' && p2.name !== 'core').every((p2) => p2.toggleable), 'every other shipped pack has a switch');
+  const team = packs.find((p2) => p2.name === 'dev');
+  const off = previewSetup('pack-disable', { plan: { pack: 'dev', enabled: false, packs: ['brain-skill', 'core'], install: { changed: [], skipped: [] } } }, { pack: team });
+  assert.match(off.warning, /development agents/);
+  assert.equal(off.command, 'cairn pack disable dev');
   assert.equal(off.empty, false, 'a pack toggle without file changes can still be applied');
   const sample = previewSetup('pack-disable', mock('actions/pack-disable.json').data.preview, { pack: team, mock: true, packsAfter: ['brain-skill'] });
   assert.deepEqual(sample.packsAfter, ['brain-skill'], 'sample mode uses the expected pack list');
@@ -133,7 +138,7 @@ test('setup results: toasts, doctor summary and the offline update check', () =>
   const done = resultSetup('install', mock('actions/install.json').data);
   assert.match(done.title, /^Installed: \d+ files written$/);
   assert.match(done.body, /cairn rollback/);
-  assert.match(resultSetup('pack-enable', mock('actions/pack-enable.json').data).title, /^Example Org team turned on$/);
+  assert.match(resultSetup('pack-enable', mock('actions/pack-enable.json').data).title, /^example-org turned on$/);
   assert.equal(doctorSummary(realDoctor()).tone, 'ok');
   const warn = doctorSummary(mock('actions/doctor.json').data.result);
   assert.equal(warn.tone, 'warn');
@@ -151,6 +156,6 @@ test('setup results: toasts, doctor summary and the offline update check', () =>
 
 test('setup sample mode: pack toggles update the mock install', () => {
   const env = mockAfterPack(mock('install.json'), 'example-org', true);
-  assert.deepEqual(env.data.packs.enabled.sort(), ['example-org', 'brain-skill', 'team']);
+  assert.deepEqual(env.data.packs.enabled.sort(), ['brain-skill', 'core', 'dev', 'example-org']);
   assert.equal(setupModel(env.data).packs.find((p) => p.name === 'example-org').enabled, true);
 });

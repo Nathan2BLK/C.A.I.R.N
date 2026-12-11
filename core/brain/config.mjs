@@ -49,6 +49,7 @@ export function loadVaultConfig(vaultRoot) {
       owner: 'unknown',
       schema_version: 1,
       roles: { ...DEFAULT_ROLES },
+      retrieval: retrievalSettings(undefined),
     };
   }
 
@@ -74,7 +75,49 @@ export function loadVaultConfig(vaultRoot) {
     owner: raw.owner ?? 'unknown',
     schema_version: raw.schema_version ?? 1,
     roles,
+    retrieval: retrievalSettings(raw.retrieval),
     // Optional name to greet the owner with (the hub); `owner` stays the login id.
     ...(typeof raw.display_name === 'string' && raw.display_name.trim() ? { display_name: raw.display_name.trim() } : {}),
   };
+}
+
+const TRIGRAM = new Set(['auto', 'on', 'off']);
+const STRATEGY = new Set(['auto', 'scan', 'fts']);
+
+/**
+ * Optional `retrieval` block of `_brain/config.json`:
+ *   trigram    'auto' (default: only notes written in a script without spaces get trigram rows),
+ *              'on' (every note: substring and typo matching on a large brain, a larger index) or 'off'
+ *   strategy   'auto' (default: score every note up to 2000 notes, FTS5 candidates above), 'scan' or 'fts'
+ *   providers  ids of optional index providers installed on this machine (none by default)
+ *   budget     default token budget of a context pack (2000)
+ * Unknown or invalid values fall back to the default and are listed in `problems` (shown by `brain doctor`).
+ */
+export function retrievalSettings(raw) {
+  const settings = { trigram: 'auto', strategy: 'auto', providers: [], budget: 2000, problems: [] };
+  if (raw === undefined || raw === null) return settings;
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    settings.problems.push('retrieval must be an object; defaults are used');
+    return settings;
+  }
+  if (raw.trigram !== undefined) {
+    if (TRIGRAM.has(raw.trigram)) settings.trigram = raw.trigram;
+    else settings.problems.push('retrieval.trigram must be auto, on or off; auto is used');
+  }
+  if (raw.strategy !== undefined) {
+    if (STRATEGY.has(raw.strategy)) settings.strategy = raw.strategy;
+    else settings.problems.push('retrieval.strategy must be auto, scan or fts; auto is used');
+  }
+  if (raw.providers !== undefined) {
+    if (Array.isArray(raw.providers) && raw.providers.every((id) => typeof id === 'string')) settings.providers = [...raw.providers];
+    else settings.problems.push('retrieval.providers must be a list of provider ids; none is used');
+  }
+  if (raw.budget !== undefined) {
+    if (Number.isInteger(raw.budget) && raw.budget >= 200 && raw.budget <= 20_000) settings.budget = raw.budget;
+    else settings.problems.push('retrieval.budget must be an integer from 200 to 20000; 2000 is used');
+  }
+  for (const key of Object.keys(raw)) {
+    if (!['trigram', 'strategy', 'providers', 'budget'].includes(key)) settings.problems.push(`retrieval.${key} is not a known setting; it is ignored`);
+  }
+  return settings;
 }

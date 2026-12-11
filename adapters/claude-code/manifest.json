@@ -1,0 +1,20 @@
+{
+  "name": "claude-code",
+  "installScope": "user",
+  "renderRoot": "~/.cairn/rendered/claude-code",
+  "source": "enabled packs (packs/*)",
+  "artifacts": {
+    "plugin": "~/.claude/skills/cairn/.claude-plugin/plugin.json (manifest, hooks and MCP servers inline)",
+    "agents": "~/.claude/skills/cairn/agents/*.md",
+    "skills": "~/.claude/skills/cairn/skills/*/SKILL.md"
+  },
+  "builtinAgents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "claude-code-guide",
+    "general-purpose",
+    "statusline-setup",
+    "web-fetch"
+  ]
+}

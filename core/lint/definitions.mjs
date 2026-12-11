@@ -3,11 +3,15 @@ import { basename, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_TOOLS, CAPABILITIES, isMcpCapability } from '../../adapters/capabilities.mjs';
 import { allowList, builtinProblems } from '../agents/builtins.mjs';
+import { CLASSIFY_ANCHOR, MODES_ANCHOR, readModes } from '../agents/modes.mjs';
 import { rosterTextProblems } from '../agents/roster-text.mjs';
+import { readBrand } from '../branding/read.mjs';
 import { findSecretCategory } from '../brain/secrets.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations, requestedServers } from '../mcp/declarations.mjs';
 import { ORG_PACKS } from '../spec/layers.mjs';
 import { ALLOWLIST_FILE, collectTerms, findTerms, globMatch, readAllowlist, runLeakGuard } from '../spec/leak-guard.mjs';
+import { readPackRecords } from '../packs.mjs';
+import { packPresetFindings } from '../presets.mjs';
 import { checkPackManifest } from '../spec/manifest.mjs';
 import { OVERLAY_KINDS, PROTECTED_OWNER, canonicalName, protectedNames } from '../spec/protected.mjs';
 import { currentVersion } from '../version.mjs';
@@ -36,7 +40,7 @@ export const RULES = [
   'agent-description-length', 'agent-description-when', 'agent-tools-unknown',
   'agent-tools-empty', 'agent-tools-all', 'agent-mcp-undeclared',
   'agent-run-dispatch', 'agent-readonly-edit', 'agent-roster', 'agent-roster-length', 'roster-suspicious',
-  'coordinator-roster-anchor', 'builtin-allowlist', 'mcp-manifest', 'mcp-unused',
+  'coordinator-roster-anchor', 'coordinator-modes-anchor', 'pack-modes', 'builtin-allowlist', 'mcp-manifest', 'mcp-unused',
   'contract-secret', 'contract-size',
   'skill-name', 'skill-description', 'absolute-user-path', 'managed-marker',
   // Pack identity and the extension model (docs/SPEC.md); the manifest rules come from core/spec/manifest.mjs.
@@ -44,6 +48,12 @@ export const RULES = [
   'schema-migrate', 'schema-unsupported', 'schema-invalid', 'pack-id-grammar', 'pack-id-reserved', 'pack-version',
   'pack-cairn-range', 'cairn-version-unsatisfied', 'manifest-field-unknown', 'pack-identity', 'contributes-shape',
   'contributes-path', 'kind-unknown', 'kind-key', 'kind-layer', 'kind-refused', 'kind-reserved', 'requires-shape',
+  // Branding (docs/SPEC.md, "Branding"); the findings come from core/branding/.
+  'brand-missing', 'brand-json', 'brand-schema', 'brand-shape', 'brand-field-unknown', 'brand-tokens-file', 'brand-token',
+  'brand-token-alias', 'brand-legacy-drift', 'brand-must', 'brand-contrast', 'brand-default', 'brand-knob', 'brand-freedom',
+  'brand-variety', 'brand-engine', 'brand-sources',
+  // Presets (docs/SPEC.md, "Presets"); the findings come from core/presets.mjs.
+  'preset-ref',
 ];
 
 function parseFrontmatter(text) {
@@ -104,6 +114,7 @@ export function lintDefinitions({
   const fail = (rule, file, message) => findings.push({ rule, severity: 'error', file, message });
   const info = (rule, file, message) => findings.push({ rule, severity: 'info', file, message });
   const seenAgents = new Map();
+  let presetRecords = null;
   const packDirs = existsSync(root)
     ? readdirSync(root, { withFileTypes: true }).filter((item) => item.isDirectory())
       .sort((a, b) => a.name.localeCompare(b.name)).map((entry) => join(root, entry.name))
@@ -134,7 +145,7 @@ export function lintDefinitions({
   };
 
   // Pack identity rules that need the whole pack folder: core packs never depend on org packs, and
-  // nothing but the team pack defines or overlays the protected coach names.
+  // nothing but the core pack defines or overlays the protected coach names.
   const lintPackIdentity = (dir, pack, manifest, checked) => {
     const file = display(join(dir, 'pack.json'));
     if (checked.layer === 'core' && orgIds.size > 0) {
@@ -237,7 +248,7 @@ export function lintDefinitions({
     scanText(file, text);
   };
 
-  const lintAgents = (path, pack) => {
+  const lintAgents = (path, pack, manifest) => {
     const file = display(path);
     const { value, error } = readJson(path);
     if (error || !Array.isArray(value?.agents)) {
@@ -276,6 +287,13 @@ export function lintDefinitions({
       if (name === 'coordinator') {
         const anchors = (typeof agent?.contract === 'string' ? agent.contract : '').match(TEAM_ANCHOR)?.length ?? 0;
         if (anchors !== 1) warn('coordinator-roster-anchor', label, `Contract needs exactly one "## Team" heading for the generated roster; found ${anchors}.`);
+        if (typeof manifest?.contributes?.modes === 'string') {
+          // The modes are generated at two fixed places; render refuses a contract that lost one.
+          const contract = typeof agent?.contract === 'string' ? agent.contract : '';
+          const sentences = contract.split(CLASSIFY_ANCHOR).length - 1;
+          const headings = contract.match(MODES_ANCHOR)?.length ?? 0;
+          if (sentences !== 1 || headings !== 1) warn('coordinator-modes-anchor', label, `Contract needs exactly one "${CLASSIFY_ANCHOR}" sentence and one "## Mode routing" heading for the generated modes; found ${sentences} and ${headings}.`);
+        }
         if (agent?.roster !== undefined) warn('agent-roster', label, 'The coordinator is never listed in the roster; remove its roster field.');
       } else if (agent?.roster === undefined) {
         warn('agent-roster', label, 'No roster line; add "roster" (one line the coordinator sees) or "roster": false to hide it.');
@@ -318,7 +336,7 @@ export function lintDefinitions({
       scanText(manifestFile, readFileSync(manifestPath, 'utf8'));
       lintPackIdentity(dir, pack, manifest, checked);
     }
-    if (existsSync(join(dir, 'agents.json'))) lintAgents(join(dir, 'agents.json'), pack);
+    if (existsSync(join(dir, 'agents.json'))) lintAgents(join(dir, 'agents.json'), pack, manifest);
     for (const item of declarations.filter((entry) => entry.pack === pack)) {
       const file = display(item.file);
       for (const problem of item.problems) warn('mcp-manifest', file, `MCP declaration: ${problem}.`);
@@ -329,6 +347,13 @@ export function lintDefinitions({
       const secret = secretIn(item.text);
       if (secret) warn('contract-secret', file, `MCP declaration looks like it contains a ${secret}.`);
       scanText(file, item.text);
+    }
+    // Branding: an invalid `cairn.branding/2` file is an error; a valid /1 file never is.
+    const branding = manifest?.contributes?.branding;
+    if (typeof branding === 'string' && existsSync(join(dir, branding))) {
+      for (const item of readBrand(join(dir, branding)).findings) {
+        findings.push({ rule: item.rule, severity: item.severity, file: display(join(dir, branding, item.file)), message: item.message });
+      }
     }
     const builtins = manifest?.contributes?.builtins;
     if (typeof builtins === 'string' && existsSync(join(dir, builtins))) {
@@ -344,6 +369,17 @@ export function lintDefinitions({
       for (const entry of entries) {
         for (const problem of builtinProblems(entry, { agentNames })) warn('builtin-allowlist', `${file}#${entry?.name ?? '?'}`, `${problem}.`);
       }
+    }
+    const modes = manifest?.contributes?.modes;
+    if (typeof modes === 'string' && existsSync(join(dir, modes))) {
+      const file = display(join(dir, modes));
+      const { value: data, error: invalid } = readJson(join(dir, modes));
+      const problems = invalid ? [`is unreadable: ${invalid.message}`] : readModes(data).problems;
+      for (const problem of problems) warn('pack-modes', file, `Coordinator modes: ${problem}.`);
+    }
+    if (typeof manifest?.contributes?.presets === 'string') {
+      presetRecords ??= readPackRecords({ root, external: false });
+      for (const item of packPresetFindings({ dir, pack, layer: checked?.layer, records: presetRecords })) findings.push(item);
     }
     const instructions = join(dir, 'instructions.md');
     if (existsSync(instructions)) {

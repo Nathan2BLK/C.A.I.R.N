@@ -1,0 +1,14 @@
+{
+  "name": "Example Org",
+  "colors": {
+    "night": "#0B1020",
+    "signal": "#3A8BFF",
+    "paper": "#FFFFFF"
+  },
+  "fonts": {
+    "primary": "Example Sans",
+    "fallback": "Arial"
+  },
+  "voice": "Plain and precise.",
+  "theme": "slidev-theme-example-org"
+}

@@ -1,0 +1,17 @@
+{
+  "schema": "cairn.pack/2",
+  "name": "core",
+  "title": "Cairn core",
+  "description": "The coordinator, the brain keeper, the researcher and the coach, with the base rules and session skills. Always on.",
+  "version": "0.1.0",
+  "cairn": ">=0.1 <1",
+  "layer": "core",
+  "contributes": {
+    "agents": "agents.json",
+    "instructions": "instructions.md",
+    "skills": "skills/",
+    "builtins": "builtins.json",
+    "modes": "modes.json",
+    "presets": "presets/"
+  }
+}

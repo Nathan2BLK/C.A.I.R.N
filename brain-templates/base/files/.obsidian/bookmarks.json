@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "type": "group",
+      "title": "Start",
+      "items": [
+        { "type": "file", "title": "Home", "path": "Home.md" },
+        { "type": "file", "title": "Contract (AGENTS)", "path": "AGENTS.md" },
+        {
+          "type": "graph",
+          "title": "Graph",
+          "options": {
+            "search": "-path:Templates -path:Maps -path:_brain -path:Journal -path:docs/agent -file:AGENTS -file:log -file:Home"
+          }
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "title": "Daily",
+      "items": [
+        { "type": "folder", "title": "Inbox", "path": "Inbox" },
+        { "type": "file", "title": "Needs attention", "path": "Maps/Needs attention.base" },
+        { "type": "file", "title": "Orphans", "path": "Maps/Orphans.base" },
+        { "type": "folder", "title": "Journal", "path": "Journal" }
+      ]
+    },
+    {
+      "type": "group",
+      "title": "Maps",
+      "items": [
+        { "type": "file", "title": "Topics", "path": "Maps/Topics.base" },
+        { "type": "file", "title": "Sources", "path": "Maps/Sources.base" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "cairn.pack/2",
+  "name": "life",
+  "title": "Personal life",
+  "description": "Skills for organising a personal life in a brain made from the life template: file documents and facts in the right zone, review each month, list what is due. No agents.",
+  "version": "0.1.0",
+  "cairn": ">=0.1 <1",
+  "layer": "core",
+  "defaultEnabled": false,
+  "requires": {
+    "packs": {
+      "core": ">=0.1 <1",
+      "brain-skill": ">=0.1 <1"
+    }
+  },
+  "contributes": {
+    "skills": "skills/"
+  }
+}

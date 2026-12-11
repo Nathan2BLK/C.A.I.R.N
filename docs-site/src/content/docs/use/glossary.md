@@ -59,7 +59,7 @@ The AI product you use: GitHub Copilot app or CLI, VS Code, or Kiro.
 
 ### Pack
 
-A bundle of agents, rules and skills that you turn on or off (`cairn pack enable`). The `team` pack is the base.
+A bundle of agents, rules and skills that you turn on or off (`cairn pack enable`). The `core` pack is the base and is always on; `dev` adds the development team.
 
 ### Adapter
 

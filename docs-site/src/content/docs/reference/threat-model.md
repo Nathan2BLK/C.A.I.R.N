@@ -18,7 +18,7 @@ Scope: Cairn CLI, the MCP server, the installed adapters, and the share bridge. 
 | Ingested content | Prompt injection in Confluence/Jira pages | Treated as data (vault contract rule 10); cached, not executed | Agents may still follow injected text; human review stays the control |
 | Network | SSRF or redirect abuse in ingest | Configured hosts only, `redirect: 'error'`, tokens from env, never stored in the vault | No redirect-hop allow-list beyond refusing redirects |
 | Runtime | Vulnerable Node | Patched-version floor: doctor warns, install refuses | Floor must be updated by hand |
-| Supply chain | Dependencies | No runtime npm dependencies; CI on a self-hosted ephemeral Podman runner | Runner image must be rebuilt for updates |
+| Supply chain | Dependencies | No runtime npm dependencies; CI on GitHub-hosted runners (Ubuntu on Node 22 and 24, Windows before merge to main) | Actions are pinned by major version; review updates |
 
 ## Out of scope
 

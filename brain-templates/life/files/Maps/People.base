@@ -1,0 +1,23 @@
+filters:
+  and:
+    - type == "person"
+views:
+  - type: cards
+    name: Directory
+    order:
+      - file.name
+      - summary
+      - role
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: People
+    order:
+      - file.name
+      - file.folder
+      - summary
+      - role
+    sort:
+      - property: file.name
+        direction: ASC

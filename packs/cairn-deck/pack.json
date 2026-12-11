@@ -1,0 +1,23 @@
+{
+  "schema": "cairn.pack/2",
+  "name": "cairn-deck",
+  "title": "Cairn presentation system",
+  "description": "Cairn's \"night trail\" deck identity: a Slidev theme with 13 tested layouts, purposeful motion and an image test.",
+  "version": "0.2.0",
+  "cairn": ">=0.1 <1",
+  "layer": "core",
+  "defaultEnabled": false,
+  "requires": {
+    "packs": {
+      "creative": ">=0.1 <1"
+    },
+    "engines": {
+      "slidev": ">=53.2.1 <54",
+      "node": ">=22.22.0",
+      "playwright": { "optional": true }
+    }
+  },
+  "contributes": {
+    "branding": "branding/"
+  }
+}

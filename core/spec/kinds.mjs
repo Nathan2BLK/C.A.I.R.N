@@ -8,7 +8,7 @@ export const KINDS_VERSION = 1;
 //   always       every turn (counts against the always-loaded budget)
 //   on-dispatch  when the agent is dispatched; its roster line is always loaded
 //   on-demand    when the agent or a tool asks for it
-//   roster-line  only a one-line roster entry is always loaded
+//   roster-line  only short lines in the coordinator contract are always loaded (roster entry, mode route and rules)
 //   config       written into tool configuration, never into context
 //   never        read by the CLI, doctor and hub only
 // forms: how `contributes.<key>` points at the content.
@@ -38,12 +38,20 @@ export const KINDS = deepFreeze([
   { id: 'builtins', key: 'builtins', status: 'active', schema: 'cairn.builtins/1', schemaOn: 'file',
     load: 'roster-line', rendered: true, layers: ALL_PACK_LAYERS,
     forms: { file: { extension: '.json' }, folder: { entry: '*.json' } } },
+  // Coordinator modes: a name, a one-line route and a few one-line rules per mode, rendered into the
+  // coordinator contract like roster lines (always loaded, counted in the budgets).
+  { id: 'modes', key: 'modes', status: 'active', schema: 'cairn.modes/1', schemaOn: 'file',
+    load: 'roster-line', rendered: true, layers: SHIPPED_LAYERS,
+    forms: { file: { extension: '.json' } } },
   { id: 'template', key: 'templates', status: 'active', schema: 'cairn.template/1', schemaOn: 'file',
     load: 'on-demand', rendered: false, layers: ALL_PACK_LAYERS,
     forms: { folder: { entry: '<name>/template.json' } } },
-  // A pack's visual identity for presentation work: `branding/brand.json` ({ name, colors, fonts,
-  // logos, voice }), `sources.md`, and optional `theme/` and `assets/` (redistribution-cleared only).
-  { id: 'branding', key: 'branding', status: 'active', schema: 'cairn.branding/1', schemaOn: 'implicit',
+  // A pack's visual identity for presentation work: `branding/brand.json`, `sources.md`, and optional
+  // `theme/` and `assets/` (redistribution-cleared only). The current schema is `cairn.branding/2`
+  // (design tokens, musts, defaults, knobs, freedom, variety, engines: core/branding/model.mjs); a
+  // brand.json without a `schema` is `cairn.branding/1` ({ name, colors, fonts, logos, voice }) and is
+  // read unchanged, which is why the schema is implicit rather than required on the file.
+  { id: 'branding', key: 'branding', status: 'active', schema: 'cairn.branding/2', schemaOn: 'implicit',
     load: 'on-demand', rendered: false, layers: ALL_PACK_LAYERS,
     forms: { folder: { entry: 'brand.json' } } },
   { id: 'preset', key: 'presets', status: 'active', schema: 'cairn.preset/1', schemaOn: 'file',
@@ -58,9 +66,9 @@ export const KINDS = deepFreeze([
   // Reserved: names kept for planned kinds. Declaring one is reported and nothing is loaded.
   ...['agent-overlay', 'agent-declare', 'workflow', 'rule', 'check', 'note-template', 'note-type']
     .map((id) => ({ id, key: `${id}s`, status: 'reserved', reason: 'Reserved for a planned kind; not loaded yet.' })),
-  // Refused: executable kinds, never loaded from a pack until sources can be pinned.
+  // Refused: executable kinds, never loaded from a pack. A pin proves what was added, not that it is safe to run.
   ...['hook', 'connector']
-    .map((id) => ({ id, key: `${id}s`, status: 'refused', reason: 'Runs code; refused from packs until pack sources are pinned.' })),
+    .map((id) => ({ id, key: `${id}s`, status: 'refused', reason: 'Runs code; a pack never contributes executable content.' })),
 ]);
 
 export const ACTIVE_KINDS = Object.freeze(KINDS.filter((kind) => kind.status === 'active'));

@@ -104,7 +104,7 @@ function Roster({ m, days, harness, env }) {
   const packs = [...new Set(m.packAgents.map((a) => a.pack))];
   return html`<${Card} id="tm-roster" title="Specialists" count=${rows.length} flush
     generatedAt=${m.auditGenerated || undefined} staleAfter=${AUDIT_STALE_MIN} source="cairn pack list">
-    ${rows.length === 0 ? html`<div class="card-pad"><${EmptyState} compact icon="team" title="Only the coordinator is installed" body="Turn on the team pack in Setup to add the planner, developer, qa and the other specialists." action=${{ label: 'Open Setup', href: href('setup') }} /></div>` : html`
+    ${rows.length === 0 ? html`<div class="card-pad"><${EmptyState} compact icon="team" title="Only the coordinator is installed" body="Turn on the dev pack in Setup to add the planner, developer, qa and the other specialists." action=${{ label: 'Open Setup', href: href('setup') }} /></div>` : html`
     <div class="tm-table-wrap">
       <table class="tm-table">
         <caption class="sr-only">${`Specialists the coordinator dispatches, with tier, tools, who starts them and their use in the last ${days} days`}</caption>

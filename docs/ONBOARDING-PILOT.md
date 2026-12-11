@@ -2,7 +2,7 @@
 
 ## Before you start
 
-- Node 22.13 or later (`cairn doctor` names the patched minimum) and Git.
+- Node 22.23.4, 24.22.1 or 26.12.1 or later on its line (`cairn doctor` names the patched minimum) and Git.
 - A current Kiro installation.
 - A local or pilot-provided brain folder.
 - Never put passwords, tokens, customer data, or company secrets in test notes, screenshots, or issue reports.
@@ -12,7 +12,7 @@
 1. Clone Cairn and confirm the version:
    ```powershell
    git clone https://github.com/Nathan2BLK/cairn.git
-   cd Cairn
+   cd cairn
    node cli/bin/cairn.mjs --version
    ```
 2. Set a launcher on `PATH`, or use the full `node cli\bin\cairn.mjs` command below.

@@ -1,0 +1,247 @@
+{
+  "schema": "cairn.brain-template/1",
+  "id": "life",
+  "title": "Life brain",
+  "description": "A personal life brain in nine zones: administration, health, finances, housing, vehicles, family, personal projects, work and training, leisure.",
+  "version": "1.0.0",
+  "scope": "One person's private life: paperwork, health, money, home, vehicles, family, personal projects, career and training, leisure. Health, finances and family never leave this brain.",
+  "extends": "base",
+  "zones": [
+    {
+      "folder": "Admin",
+      "title": "Administration",
+      "purpose": "Paperwork: identity documents, contracts, insurance policies, subscriptions and dealings with public offices.",
+      "colour": "lavender",
+      "types": [
+        "reference",
+        "procedure",
+        "team",
+        "decision"
+      ],
+      "vocabulary": [
+        "paperwork",
+        "passport",
+        "identity card",
+        "contract",
+        "insurance",
+        "subscription",
+        "renewal",
+        "certificate",
+        "form",
+        "public office"
+      ],
+      "roles": [
+        "knowledge",
+        "procedures",
+        "teams"
+      ]
+    },
+    {
+      "folder": "Health",
+      "title": "Health",
+      "purpose": "Medical history, practitioners, treatments, vaccinations and appointments. Never leaves this brain.",
+      "colour": "green",
+      "defaults": {
+        "classification": "restricted",
+        "privacy": "orange"
+      },
+      "types": [
+        "reference",
+        "procedure",
+        "decision",
+        "gotcha"
+      ],
+      "vocabulary": [
+        "doctor",
+        "appointment",
+        "prescription",
+        "vaccination",
+        "medication",
+        "dentist",
+        "allergy",
+        "checkup",
+        "treatment",
+        "symptom"
+      ]
+    },
+    {
+      "folder": "Finances",
+      "title": "Finances",
+      "purpose": "Budget, accounts, savings, loans, investments and taxes. Never leaves this brain.",
+      "colour": "peach",
+      "defaults": {
+        "classification": "restricted",
+        "privacy": "orange"
+      },
+      "types": [
+        "reference",
+        "decision",
+        "procedure",
+        "system"
+      ],
+      "vocabulary": [
+        "budget",
+        "bank",
+        "account",
+        "savings",
+        "loan",
+        "investment",
+        "tax",
+        "invoice",
+        "pension",
+        "expense"
+      ]
+    },
+    {
+      "folder": "Housing",
+      "title": "Housing",
+      "purpose": "The home: lease or ownership, utilities, appliances, maintenance and works.",
+      "colour": "teal",
+      "types": [
+        "system",
+        "procedure",
+        "reference",
+        "gotcha"
+      ],
+      "vocabulary": [
+        "home",
+        "lease",
+        "rent",
+        "utilities",
+        "repair",
+        "appliance",
+        "maintenance",
+        "landlord",
+        "energy",
+        "moving"
+      ],
+      "roles": [
+        "systems"
+      ]
+    },
+    {
+      "folder": "Vehicles",
+      "title": "Vehicles",
+      "purpose": "Cars, bikes and other vehicles: papers, inspections, servicing, repairs and known weak points.",
+      "colour": "sapphire",
+      "types": [
+        "system",
+        "procedure",
+        "reference",
+        "gotcha"
+      ],
+      "vocabulary": [
+        "car",
+        "vehicle",
+        "inspection",
+        "servicing",
+        "tyres",
+        "registration",
+        "garage",
+        "mileage",
+        "recall",
+        "bike"
+      ]
+    },
+    {
+      "folder": "Family",
+      "title": "Family",
+      "purpose": "The people close to you: household, relatives, their important dates and what you handle for them. Never leaves this brain.",
+      "colour": "maroon",
+      "defaults": {
+        "classification": "restricted",
+        "privacy": "orange"
+      },
+      "types": [
+        "person",
+        "team",
+        "reference"
+      ],
+      "vocabulary": [
+        "family",
+        "child",
+        "parent",
+        "partner",
+        "birthday",
+        "school",
+        "childcare",
+        "relative",
+        "household"
+      ],
+      "roles": [
+        "people"
+      ]
+    },
+    {
+      "folder": "Projects",
+      "title": "Personal projects",
+      "purpose": "Things you are building or changing on your own time, each with an objective, a state and next steps.",
+      "colour": "pink",
+      "types": [
+        "workstream",
+        "work-item",
+        "decision"
+      ],
+      "vocabulary": [
+        "project",
+        "idea",
+        "plan",
+        "goal",
+        "milestone",
+        "side project",
+        "next step",
+        "to do"
+      ],
+      "roles": [
+        "work"
+      ]
+    },
+    {
+      "folder": "Career",
+      "title": "Work and training",
+      "purpose": "Your own side of working life: employment contracts, career steps, courses, certifications and skills.",
+      "colour": "mauve",
+      "types": [
+        "reference",
+        "concept",
+        "decision",
+        "source"
+      ],
+      "vocabulary": [
+        "job",
+        "career",
+        "employer",
+        "training",
+        "course",
+        "certification",
+        "resume",
+        "interview",
+        "skills",
+        "salary review"
+      ]
+    },
+    {
+      "folder": "Leisure",
+      "title": "Leisure",
+      "purpose": "Travel, hobbies, sport, culture and places worth remembering.",
+      "colour": "rosewater",
+      "types": [
+        "reference",
+        "concept",
+        "topic"
+      ],
+      "vocabulary": [
+        "travel",
+        "trip",
+        "holiday",
+        "hobby",
+        "sport",
+        "book",
+        "film",
+        "game",
+        "restaurant",
+        "music"
+      ]
+    }
+  ]
+}

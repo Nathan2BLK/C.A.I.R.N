@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { assessNodeVersion } from '../core/security/node-policy.mjs';
+import { NODE_VERSION_FLOORS, assessNodeVersion } from '../core/security/node-policy.mjs';
 import { runInstall } from '../core/install/install.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
@@ -18,6 +18,13 @@ test('Node policy enforces patched supported release floors', () => {
   assert.equal(assessNodeVersion('26.12.1').supported, true);
   assert.equal(assessNodeVersion('25.9.0').supported, false);
   assert.equal(assessNodeVersion('20.19.9').supported, false);
+});
+
+test('package engines declare the same patched floors as the Node policy', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const lines = Object.entries(NODE_VERSION_FLOORS).sort(([a], [b]) => Number(a) - Number(b));
+  const expected = lines.map(([, floor], index) => (index === lines.length - 1 ? `>=${floor}` : `^${floor}`)).join(' || ');
+  assert.equal(pkg.engines.node, expected);
 });
 
 test('install warns on previews and refuses apply below the patched Node floor', async (t) => {

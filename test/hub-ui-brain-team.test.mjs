@@ -171,11 +171,11 @@ test('team model: a shadowed skill (two packs ship the same name) is reported an
   const env = {
     notes: ['1 skill(s) not rendered because an earlier pack or core has the same name: example-org/review'],
     data: {
-      packs: ['team', 'example-org'],
+      packs: ['dev', 'example-org'],
       agents: [],
       skills: [
-        { name: 'review', pack: 'team', installed: true, description: 'Team review.' },
-        { name: 'review', pack: 'example-org', installed: false, description: 'Example Org review.' },
+        { name: 'review', pack: 'dev', installed: true, description: 'Team review.' },
+        { name: 'review', pack: 'example-org', installed: false, description: 'Example org review.' },
       ],
     },
   };

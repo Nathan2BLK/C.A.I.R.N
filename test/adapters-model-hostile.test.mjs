@@ -28,10 +28,10 @@ test('copilot frontmatter: a hostile model id stays on one line and round-trips 
   const root = temporary();
   try {
     const home = join(root, '.cairn');
-    const packs = new Set(['team']);
+    const packs = new Set(['core', 'dev']);
     const models = modelsFor({ light: HOSTILE.quotes, standard: HOSTILE.backslash, deep: HOSTILE.dashes });
     const entries = await copilotAdapter.render({ home, packs, models });
-    const byTier = { light: 'committer', standard: 'developer', deep: 'planner' }; // packs/team/agents.json tiers
+    const byTier = { light: 'committer', standard: 'developer', deep: 'planner' }; // packs/dev/agents.json tiers
     for (const [tier, agentName] of Object.entries(byTier)) {
       const entry = entries.find((e) => e.path.endsWith(`${agentName}.agent.md`));
       assert.ok(entry, `no rendered file for ${agentName}`);
@@ -55,7 +55,7 @@ test('kiro agent JSON: a hostile model id round-trips exactly through JSON.parse
   const root = temporary();
   try {
     const home = join(root, '.cairn');
-    const packs = new Set(['team']);
+    const packs = new Set(['core', 'dev']);
     const models = modelsFor({ standard: HOSTILE.quotes }); // the coordinator ships tier "standard"
     const entries = await kiroAdapter.render({ home, packs, models });
     const entry = entries.find((e) => e.path.endsWith(join('agents', 'cairn-coordinator.json')));
@@ -72,7 +72,7 @@ test('kiro: a model mapped only for a tier the coordinator does not use never re
   const root = temporary();
   try {
     const home = join(root, '.cairn');
-    const packs = new Set(['team']);
+    const packs = new Set(['core', 'dev']);
     const models = modelsFor({ light: HOSTILE.backslash }); // committer's tier, not the coordinator's
     const entries = await kiroAdapter.render({ home, packs, models });
     const entry = entries.find((e) => e.path.endsWith(join('agents', 'cairn-coordinator.json')));

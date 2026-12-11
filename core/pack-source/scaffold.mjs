@@ -1,0 +1,155 @@
+// `cairn pack new`: a pack repository ready to push, with a CI job that runs the pack contract.
+// Writes only into a folder that does not exist yet (or is empty); never overwrites.
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { MODES_SCHEMA } from '../agents/modes.mjs';
+import { packIdProblem } from '../spec/ids.mjs';
+import { PACK_SCHEMA } from '../spec/migrate/schema.mjs';
+import { parseVersion } from '../spec/semver.mjs';
+import { currentVersion } from '../version.mjs';
+import { PACK_CONTRACT } from './validate.mjs';
+
+// The repository `cairn pack new` tells CI to fetch Cairn from. A pack repository can override it
+// with the repository variable CAIRN_REPOSITORY (a fork, a mirror).
+export const CAIRN_REPOSITORY = 'Nathan2BLK/C.A.I.R.N';
+export const SCAFFOLD_KINDS = Object.freeze(['skills', 'agents', 'instructions', 'branding', 'modes']);
+
+const titleOf = (id) => id.split('-').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
+
+/** The Cairn range a new pack declares: this minor and later, below the next major (0.x: below 1). */
+export function cairnRangeFor(version = currentVersion()) {
+  const parsed = parseVersion(version);
+  if (!parsed) return '>=0.1 <1';
+  return `>=${parsed.major}.${parsed.minor} <${parsed.major + 1}`;
+}
+
+function workflow() {
+  return `name: Validate pack
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: pack
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Cairn has no dependencies: a checkout is an install. For a private Cairn repository, add a
+      # read-only token as the secret CAIRN_TOKEN.
+      - uses: actions/checkout@v4
+        with:
+          repository: \${{ vars.CAIRN_REPOSITORY || '${CAIRN_REPOSITORY}' }}
+          ref: \${{ vars.CAIRN_REF || 'main' }}
+          token: \${{ secrets.CAIRN_TOKEN || github.token }}
+          path: cairn
+      # The pack contract (${PACK_CONTRACT}): the same check \`cairn pack add\` runs before it installs anything.
+      - run: node cairn/cli/bin/cairn.mjs pack validate pack --strict
+`;
+}
+
+function files({ id, title, description, kinds, version }) {
+  const contributes = {};
+  const out = new Map();
+  if (kinds.includes('instructions')) {
+    contributes.instructions = 'instructions.md';
+    out.set('instructions.md', `## ${title}\n\n- Replace this line with a rule that must hold in every session. Keep this file short: it is loaded on every turn.\n`);
+  }
+  if (kinds.includes('agents')) {
+    contributes.agents = 'agents.json';
+    out.set('agents.json', `${JSON.stringify({
+      schemaVersion: 1,
+      agents: [{
+        name: `${id}-specialist`,
+        description: `Replace with when to dispatch this agent. Use when the task needs ${title} expertise in its own context.`,
+        tier: 'standard',
+        tools: ['read', 'search'],
+        roster: 'Replace with one line saying what this agent is for.',
+        contract: `You are the ${title} specialist.\n\n## Workflow\n\n1. Replace with the steps this agent follows.\n\n## Rules\n\n- Replace with what it must never do.\n\n## Output format\n\n1. Replace with what it returns to the coordinator.`,
+      }],
+    }, null, 1)}\n`);
+  }
+  if (kinds.includes('modes')) {
+    contributes.modes = 'modes.json';
+    // UPPER_SNAKE, at most 24 characters, and never the name of a mode Cairn ships.
+    const mode = `${id.toUpperCase().replaceAll('-', '_').slice(0, 19)}_TASK`;
+    out.set('modes.json', `${JSON.stringify({
+      schema: MODES_SCHEMA,
+      modes: [{
+        name: mode,
+        route: 'Replace with one line saying who handles this kind of request and in which order.',
+        rules: ['Replace with a short rule the coordinator must follow in this mode, or remove "rules".'],
+      }],
+    }, null, 2)}\n`);
+  }
+  if (kinds.includes('skills')) {
+    contributes.skills = 'skills/';
+    out.set(`skills/${id}-example/SKILL.md`, `---\nname: ${id}-example\ndescription: Replace with what this skill does and when to use it. Use when the user asks for the example task of the ${title} pack.\n---\n\n# ${title} example\n\nReplace this body with the procedure, in the order the work happens.\n\n## Steps\n\n1. First step.\n2. Second step.\n\n## Done when\n\n- The result can be checked by someone who did not do the work.\n`);
+  }
+  if (kinds.includes('branding')) {
+    contributes.branding = 'branding/';
+    out.set('branding/brand.json', `${JSON.stringify({
+      name: title,
+      colors: { primary: '#1F3A5F', accent: '#E07A2F', background: '#FFFFFF', text: '#14181F' },
+      fonts: { heading: 'system-ui', body: 'system-ui' },
+      logos: {},
+      voice: 'Replace with how this brand writes: tone, words it uses, words it avoids.',
+    }, null, 2)}\n`);
+    out.set('branding/sources.md', `# Sources\n\nWhere every colour, font, logo and rule of this branding comes from (a brand guide, a web page, a person), with the date. Ship only assets you are allowed to redistribute.\n`);
+  }
+  out.set('pack.json', `${JSON.stringify({
+    schema: PACK_SCHEMA,
+    name: id,
+    title,
+    description,
+    version: '0.1.0',
+    cairn: cairnRangeFor(version),
+    layer: 'contribution',
+    contributes,
+  }, null, 2)}\n`);
+  out.set('README.md', `# ${title}\n\n${description}\n\nA [Cairn](https://github.com/${CAIRN_REPOSITORY}) pack. It adds to Cairn and never replaces what Cairn ships.\n\n## Use it\n\n\`\`\`\ncairn pack add <the https URL of this repository> --ref v0.1.0\ncairn pack enable ${id}\ncairn install --apply\n\`\`\`\n\n\`cairn pack add\` validates the pack, copies it into your Cairn home and pins its version and content hash. Nothing is enabled until you ask.\n\n## Change it\n\n1. Edit the files, raise \`version\` in \`pack.json\` and add a line to \`CHANGELOG.md\`.\n2. Run \`cairn pack validate .\` until it passes. CI runs the same check on every push.\n3. Tag the release (\`git tag v<version>\`), push the tag, and tell users to run \`cairn pack update ${id} --ref v<version>\`.\n\n## What is inside\n\n${Object.entries(contributes).map(([kind, path]) => `- \`${path}\`: ${kind}`).join('\n')}\n`);
+  out.set('CHANGELOG.md', `# Changelog\n\n## 0.1.0\n\n- First version.\n`);
+  out.set('.gitignore', 'node_modules/\n.DS_Store\nThumbs.db\n*.log\n');
+  out.set('.gitattributes', '* text=auto eol=lf\n');
+  out.set('.github/workflows/validate.yml', workflow());
+  return out;
+}
+
+/**
+ * Creates the pack repository `id` in `dir` (default ./<id>).
+ * @returns {{id: string, path: string, files: string[], next: string[]}}
+ */
+export function scaffoldPack({ id, dir, title, description, kinds = ['skills'], version } = {}) {
+  const problem = packIdProblem(id);
+  if (problem) throw new Error(problem.message);
+  const wanted = [...new Set(kinds)];
+  const unknown = wanted.filter((kind) => !SCAFFOLD_KINDS.includes(kind));
+  if (unknown.length > 0 || wanted.length === 0) throw new Error(`--kinds takes a comma-separated list of ${SCAFFOLD_KINDS.join(', ')}${unknown.length ? ` (unknown: ${unknown.join(', ')})` : ''}`);
+  const path = resolve(dir ?? id);
+  if (existsSync(path) && readdirSync(path).length > 0) throw new Error(`Refused: ${path} already exists and is not empty.`);
+  const name = title ?? titleOf(id);
+  if (name.length > 60) throw new Error('--title is at most 60 characters');
+  const text = description ?? `${name} pack for Cairn.`;
+  if (text.length > 200) throw new Error('--description is at most 200 characters');
+  const written = files({ id, title: name, description: text, kinds: wanted, version });
+  for (const [file, content] of written) {
+    const target = join(path, file);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content, 'utf8');
+  }
+  return {
+    id,
+    path,
+    files: [...written.keys()].sort(),
+    next: [
+      `cairn pack validate ${path}`,
+      `git -C ${path} init && git -C ${path} add . && git -C ${path} commit -m "First version"`,
+      `cairn pack add ${path}   (try it locally; later: cairn pack add <https URL> --ref v0.1.0)`,
+    ],
+  };
+}

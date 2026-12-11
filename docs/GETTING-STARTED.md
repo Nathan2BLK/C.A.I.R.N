@@ -4,7 +4,7 @@ Cairn gives Copilot, VS Code agent mode, and Kiro a shared local knowledge brain
 
 ## 1. Prerequisites
 
-- Node 22.13 or later (`node --version`); `cairn doctor` names the patched minimum for your Node line
+- Node 22.23.4, 24.22.1 or 26.12.1 or later on its line (`node --version`); `cairn doctor` names the patched minimum for your Node line
 - Git
 - At least one supported agent host
 
@@ -12,7 +12,7 @@ Cairn gives Copilot, VS Code agent mode, and Kiro a shared local knowledge brain
 
 ```powershell
 git clone https://github.com/Nathan2BLK/cairn.git
-cd Cairn
+cd cairn
 node cli/bin/cairn.mjs doctor
 node cli/bin/cairn.mjs init --vault C:\path\brain --owner "Your Name" --git
 ```
@@ -30,8 +30,8 @@ For convenience, add a `cairn` launcher to `PATH`; otherwise use `node <clone>\c
 
 ```powershell
 cairn pack list
-cairn pack info team
-cairn pack enable team
+cairn pack info dev
+cairn pack enable creative
 cairn install --dry-run
 cairn install --apply
 ```

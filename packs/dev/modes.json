@@ -1,0 +1,22 @@
+{
+  "schema": "cairn.modes/1",
+  "modes": [
+    { "name": "DOCS_ONLY", "route": "direct edit for a trivial single-file note, otherwise one docs-keeper brief." },
+    {
+      "name": "IMPLEMENT",
+      "route": "planner if needed, then developer; add qa according to risk.",
+      "rules": [
+        "Limit the developer and qa repair loop to 2 iterations per slice, then go back to planner.",
+        "Do not change behavior without tests."
+      ]
+    },
+    { "name": "VALIDATE", "route": "qa, without reopening implementation unless a defect is found." },
+    {
+      "name": "RELEASE",
+      "route": "committer and only the release operations the user asked for.",
+      "rules": [
+        "Committer only after the quality gates pass or the user waives them; acknowledge the waiver and the residual risk."
+      ]
+    }
+  ]
+}

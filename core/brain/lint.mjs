@@ -1,0 +1,33 @@
+// The note lint behind `cairn brain lint`, as a function: the CLI prints its findings and the
+// brain template validation runs the same code on a vault composed from a template.
+import { readFileSync } from 'node:fs';
+import { relative } from 'node:path';
+import { parseNote } from './frontmatter.mjs';
+import { loadVaultZones, weakerThanZone, zoneOfPath } from './templates/zones.mjs';
+import { validateNote } from './validate.mjs';
+import { isRawLayerFile, listNotes } from './vault.mjs';
+
+/**
+ * @param {string} vault vault root
+ * @param {{includeRaw?: boolean}} [options] also lint raw working files, templates and the journal
+ * @returns {Array<{code: string, severity: string, field: string, path: string}>}
+ */
+export function lintVaultNotes(vault, { includeRaw = false } = {}) {
+  const findings = [];
+  const zones = loadVaultZones(vault);
+  for (const notePath of listNotes(vault)) {
+    const path = relative(vault, notePath).replaceAll('\\', '/');
+    const parsed = parseNote(readFileSync(notePath, 'utf8'));
+    if (!includeRaw && (isRawLayerFile(path, parsed.props) || /^(templates\/|journal\/|log\.md$)/i.test(path))) continue;
+    for (const error of parsed.errors ?? []) {
+      findings.push({ code: error, severity: 'error', field: 'frontmatter', path });
+    }
+    for (const finding of validateNote(parsed.props)) findings.push({ ...finding, path });
+    // Only vaults created from a template record zones. A note labelled below its zone's
+    // defaults could be read from another brain, which is what a restricted zone exists to prevent.
+    for (const field of weakerThanZone(zoneOfPath(zones, path), parsed.props)) {
+      findings.push({ code: 'ZONE_LABEL_WEAKER', severity: 'error', field, path });
+    }
+  }
+  return findings;
+}

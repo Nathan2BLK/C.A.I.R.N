@@ -18,7 +18,7 @@ Fail closed when provenance or sharing permission is unclear. Never publish or
 widen visibility without explicit approval.
 
 Access: agents read and write through the Cairn brain tools (MCP `brain_context`,
-`brain_search`, `brain_get`, `brain_new`, `brain_append`, `brain_link`,
-`brain_log`); from a shell, `cairn brain <command>`.
+`brain_search`, `brain_ask`, `brain_get`, `brain_new`, `brain_append`,
+`brain_link`, `brain_log`); from a shell, `cairn brain <command>`.
 
 When a tool, sign-in or MCP server fails, search the brain for the symptom first.

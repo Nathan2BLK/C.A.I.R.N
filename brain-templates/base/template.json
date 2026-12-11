@@ -1,0 +1,24 @@
+{
+  "schema": "cairn.brain-template/1",
+  "id": "base",
+  "title": "Base brain",
+  "description": "What every brain needs and nothing else: the vault contract, Inbox, Journal, Maps, Sources, note templates and the Obsidian baseline. Extend it to shape a brain of your own.",
+  "version": "1.0.0",
+  "scope": "A neutral brain with no subject of its own yet: captures, a daily log, topic hubs and the provenance of what was distilled.",
+  "extends": "work",
+  "omit": [
+    "Work",
+    "Knowledge",
+    "Procedures",
+    "Systems",
+    "Teams",
+    "People",
+    "Maps/Work.base",
+    "Maps/Knowledge.base",
+    "Maps/Procedures.base",
+    "Maps/Systems.base",
+    "Maps/Teams.base",
+    "Maps/People.base"
+  ],
+  "zones": []
+}

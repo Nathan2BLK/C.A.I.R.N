@@ -30,6 +30,7 @@ function expectedPaths(vault) {
 export async function evaluateBrain(vault, {
   set = 'evals/brain/queries.json',
   k = 5,
+  strategy,
 } = {}) {
   if (!Number.isInteger(k) || k < 1 || k > 100) {
     throw new Error('brain eval --k must be an integer from 1 to 100');
@@ -47,6 +48,9 @@ export async function evaluateBrain(vault, {
   const knownPaths = expectedPaths(vault);
   const latencies = [];
   const queries = [];
+  // Entries may carry a `kind` (for example same-language, cross-language, no-space script): recall is
+  // then also reported per kind, so one weak family of questions cannot hide behind a good average.
+  const kinds = new Map();
   let recallTotal = 0;
   let reciprocalRankTotal = 0;
 
@@ -60,7 +64,7 @@ export async function evaluateBrain(vault, {
       return knownPaths.get(label.toLocaleLowerCase()) ?? label.replaceAll('\\', '/');
     });
     const started = process.hrtime.bigint();
-    const hits = await searchBrain(vault, entry.query, { limit: k, mcp: true });
+    const hits = await searchBrain(vault, entry.query, { limit: k, mcp: true, ...(strategy ? { strategy } : {}) });
     latencies.push(Number(process.hrtime.bigint() - started) / 1e6);
     const hitPaths = hits.map(({ path }) => path);
     const found = expected.filter((path) => hitPaths.includes(path));
@@ -72,7 +76,15 @@ export async function evaluateBrain(vault, {
     const reciprocalRank = ranks.length ? 1 / Math.min(...ranks) : 0;
     recallTotal += recall;
     reciprocalRankTotal += reciprocalRank;
+    if (typeof entry.kind === 'string' && entry.kind) {
+      const kind = kinds.get(entry.kind) ?? { queries: 0, recall: 0, reciprocalRank: 0 };
+      kind.queries += 1;
+      kind.recall += recall;
+      kind.reciprocalRank += reciprocalRank;
+      kinds.set(entry.kind, kind);
+    }
     queries.push({
+      ...(typeof entry.kind === 'string' && entry.kind ? { kind: entry.kind } : {}),
       query: entry.query,
       expected,
       hits: hitPaths,
@@ -89,6 +101,13 @@ export async function evaluateBrain(vault, {
     k,
     recallAtK: round(recallTotal / entries.length),
     mrr: round(reciprocalRankTotal / entries.length),
+    ...(kinds.size ? {
+      byKind: Object.fromEntries([...kinds].sort(([a], [b]) => a.localeCompare(b)).map(([kind, value]) => [kind, {
+        queries: value.queries,
+        recallAtK: round(value.recall / value.queries),
+        mrr: round(value.reciprocalRank / value.queries),
+      }])),
+    } : {}),
     latencyMs: {
       p50: round(percentile(latencies, 0.5)),
       p95: round(percentile(latencies, 0.95)),

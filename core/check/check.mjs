@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { renderedSkills } from '../../adapters/skills.mjs';
 import { lintDefinitions } from '../lint/definitions.mjs';
-import { packFindings } from '../packs.mjs';
+import { packFindings, withPacksHome } from '../packs.mjs';
 import { personalRoot, personalProblems } from '../personal/pack.mjs';
 import { measureBudget } from './budget.mjs';
 
@@ -85,7 +85,7 @@ export function personalFindings({ home, packs }) {
       rule: 'coach-protected',
       severity: 'error',
       file: `packs/personal/skills/${name}/SKILL.md`,
-      message: `Personal skill "${name}" is not rendered: only the team pack may define that name (the coach's skills are protected).`,
+      message: `Personal skill "${name}" is not rendered: only the core pack may define that name (the coach's skills are protected).`,
     })),
     ...collisions.map(({ name, corePack }) => ({
       check: 'personal',
@@ -115,7 +115,11 @@ export function packCheckFindings({ home, packs }) {
   }));
 }
 
-export async function runChecks({ home, packs, adapters, root }) {
+export async function runChecks(options) {
+  return withPacksHome(resolve(options.home), () => runChecksIn(options));
+}
+
+async function runChecksIn({ home, packs, adapters, root }) {
   const lint = lintDefinitions({ root, personalRoot: personalRoot(resolve(home)) }).map((finding) => ({ check: 'lint', ...finding }));
   const budget = await measureBudget({ home, packs, adapters });
   const determinism = await checkDeterminism({ adapters, packs });

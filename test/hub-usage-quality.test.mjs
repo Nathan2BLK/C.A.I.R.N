@@ -183,7 +183,7 @@ test('quality model: audit grouped by check, warnings first, not-run listed, pro
   assert.equal(auditModel(null), null);
   const real = auditModel({ generated: '2026-12-08T09:00:00Z', days: 30, checks: [{ check: 'cost', status: 'ran' }, { check: 'unused', status: 'ran' }], findings: [
     { id: 'c1', check: 'cost', rule: 'cost-hot-spot', severity: 'info', subject: 'kiro:sess_b9:credit', message: 'raw', evidence: { rank: 1, tool: 'kiro', session: 'sess_b9', unit: 'credit', cost: 0.3172, share: 37, dispatches: 0, turns: 1 } },
-    { id: 'u1', check: 'unused', rule: 'skill-unused', severity: 'info', subject: 'skill:team/feature', message: 'Skill "feature" (pack team) was never loaded in 58 Copilot session(s) over 30 day(s).', evidence: { kind: 'skill', name: 'feature', days: 30 } } ] });
+    { id: 'u1', check: 'unused', rule: 'skill-unused', severity: 'info', subject: 'skill:dev/feature', message: 'Skill "feature" (pack dev) was never loaded in 58 Copilot session(s) over 30 day(s).', evidence: { kind: 'skill', name: 'feature', days: 30 } } ] });
   const hot = real.groups.find((g) => g.check === 'cost').findings[0];
   assert.equal(hot.title, 'One Kiro session used 37% of the Kiro credits (#1)');
   assert.match(hot.text, /^0\.3 Kiro credits, exact, 1 turn/);

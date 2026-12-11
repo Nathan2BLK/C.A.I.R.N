@@ -1,0 +1,21 @@
+{
+  "schema": "cairn.preset/1",
+  "name": "product",
+  "title": "Product",
+  "for": "You shape a product: research, decisions, briefs and presentations, with little code.",
+  "version": "0.1.0",
+  "packs": {
+    "enable": [
+      "core",
+      "creative",
+      "brain-skill"
+    ]
+  },
+  "agents": {
+    "highlight": [
+      "researcher",
+      "presenter",
+      "designer"
+    ]
+  }
+}

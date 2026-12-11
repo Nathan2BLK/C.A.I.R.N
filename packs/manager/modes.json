@@ -1,0 +1,9 @@
+{
+  "schema": "cairn.modes/1",
+  "modes": [
+    {
+      "name": "MANAGE",
+      "route": "direct answer with the matching manager skill (status report, one-to-one, decision memo, meeting notes); brain-keeper files what lasts."
+    }
+  ]
+}

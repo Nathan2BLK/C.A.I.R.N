@@ -4,6 +4,9 @@ import { requestedServers, serverEntry } from '../core/mcp/declarations.mjs';
 
 // Shared adapter rendering of pack data (managed MCP servers). Nothing here is hard-coded per pack.
 
+// What an adapter renders when no selection is given: the packs a fresh install enables.
+export const DEFAULT_PACKS = Object.freeze(['core', 'dev', 'brain-skill']);
+
 /** Names of the MCP servers available to the selected packs (core declarations plus enabled packs). */
 export function availableServers(packs) {
   return new Set(selectedMcpServers(packs).map(({ name }) => name));

@@ -1,0 +1,22 @@
+{
+  "schema": "cairn.preset/1",
+  "name": "manager",
+  "title": "People manager",
+  "for": "You manage people: status reports, one-to-ones, decision memos and meeting notes.",
+  "version": "0.1.0",
+  "packs": {
+    "enable": [
+      "core",
+      "creative",
+      "manager",
+      "brain-skill"
+    ]
+  },
+  "agents": {
+    "highlight": [
+      "researcher",
+      "presenter",
+      "brain-keeper"
+    ]
+  }
+}

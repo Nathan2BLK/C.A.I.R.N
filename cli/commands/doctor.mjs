@@ -6,8 +6,9 @@ import { doctorReport, previewWithoutUserLayer } from '../../core/doctor.mjs';
 const ADAPTERS = [copilotAdapter, vscodeAdapter, kiroAdapter];
 
 // `adapters` is a test seam; the CLI re-renders with the install adapters.
-export async function runDoctor({ json = false, home, vault, disableUserLayer = false, adapters = ADAPTERS } = {}) {
-  const report = doctorReport({ home, vault, disableUserLayer });
+// `detectEngine` is a test seam too: with it no engine process is started.
+export async function runDoctor({ json = false, home, vault, disableUserLayer = false, allEngines = false, detectEngine, platform, adapters = ADAPTERS } = {}) {
+  const report = doctorReport({ home, vault, disableUserLayer, allEngines, detectEngine, platform });
   const { drift } = report;
   // M4: the same render without the personal pack. Nothing is written; the pack's files stay as they are.
   if (disableUserLayer) report.packs.userLayer.preview = await previewWithoutUserLayer({ home, adapters });
@@ -47,6 +48,14 @@ export async function runDoctor({ json = false, home, vault, disableUserLayer = 
     if (report.mcp.servers.length > 0) {
       console.log('MCP servers requested by the enabled agents:');
       console.table(report.mcp.servers.map(({ server, agents, status }) => ({ Server: server, Agents: agents.join(', '), ...status })));
+    }
+    if (report.engines.checked) {
+      console.log(allEngines ? 'Engines (every engine Cairn knows; nothing is ever installed for you):' : 'Engines required by the enabled packs (nothing is ever installed for you):');
+      console.table(report.engines.engines.map(({ title, status, version, requiredBy }) => ({
+        Engine: title,
+        Status: status === 'ok' ? `ok${version ? ` ${version}` : ''}` : status === 'too-old' ? `too old (${version})` : ({ missing: 'not found', 'optional-missing': 'not found (optional)', 'version-unknown': 'found, version unknown', unchecked: 'not checked' })[status] ?? status,
+        'Needed by': requiredBy.map(({ pack, range, optional }) => `${pack}${range === '*' ? '' : ` ${range}`}${optional ? ' (optional)' : ''}`).join(', ') || '-',
+      })));
     }
     if (report.findings.length === 0) console.log('No findings.');
     for (const finding of report.findings) {

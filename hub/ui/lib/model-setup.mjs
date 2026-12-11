@@ -94,21 +94,25 @@ function toolModel(def, { doctor, harnesses, pending, drifted }) {
   };
 }
 
-// Plain words for each shipped pack; the API description is the fallback for packs the hub does not know.
+// Plain words for Cairn's own packs; any other pack shows its pack.json title and description from the API.
 export const PACK_INFO = {
-  team: {
-    title: 'Cairn team', base: true,
-    blurb: 'The agent team: a coordinator that plans the work and hands it to a planner, developer, qa, committer, docs-keeper, brain-keeper and coach.',
-    offWarning: 'Turning this off removes the coordinator and its helpers from your tools. Cairn would have no agents left.',
+  core: {
+    title: 'Cairn core', base: true,
+    blurb: 'The base of the agent team: a coordinator that plans the work and hands it to specialists, with a brain-keeper, a researcher and a coach. Always on: every other pack builds on it.',
+  },
+  dev: {
+    title: 'Software development',
+    blurb: 'Adds a planner, developer, qa, committer and docs-keeper, and teaches the coordinator how to implement, validate and release code.',
+    offWarning: 'Turning this off removes the development agents and the coordinator modes for writing, testing and releasing code.',
+  },
+  creative: {
+    title: 'Creative work',
+    blurb: 'Adds the presenter, for slides and decks, and the skill that builds a branding pack.',
   },
   'brain-skill': {
     title: 'Brain skill',
     blurb: 'Teaches the agents to search and read your brain (the Obsidian vault) through compact tools, so they reuse what the team already knows.',
     offWarning: 'Agents would stop using the brain tools, even when a vault is connected.',
-  },
-  example-org: {
-    title: 'Example Org team',
-    blurb: 'Optional Example Org agents and skills, such as Jira, Confluence and Azure helpers. Agents that call Jira or Confluence need those MCP servers in your tool.',
   },
   personal: {
     title: 'Your improvements',
@@ -132,13 +136,14 @@ function packsModel(packs = {}, budget) {
   const list = (packs.available || []).map((p) => {
     const info = PACK_INFO[p.name] || {};
     return {
-      name: p.name, title: info.title || p.name, layer: LAYER[p.layer] || p.layer || '', version: p.version || null,
-      enabled: !!p.enabled, defaultEnabled: p.defaultEnabled !== false, toggleable: true, base: !!info.base,
+      name: p.name, title: info.title || p.title || p.name, layer: LAYER[p.layer] || p.layer || '', version: p.version || null,
+      // The base pack has no switch: `cairn pack disable core` is refused.
+      enabled: !!p.enabled, defaultEnabled: p.defaultEnabled !== false, toggleable: !info.base, base: !!info.base,
       blurb: info.blurb || p.description || '', adds: packAdds(p), words: info.base ? null : packWords(p.name, budget),
       offWarning: info.offWarning || null, kind: 'shipped',
     };
   });
-  const order = ['team', 'brain-skill'];
+  const order = ['core', 'dev', 'creative', 'brain-skill'];
   list.sort((a, b) => ((order.indexOf(a.name) + 1 || 9) - (order.indexOf(b.name) + 1 || 9)) || a.name.localeCompare(b.name));
   list.push({
     name: 'personal', title: PACK_INFO.personal.title, layer: LAYER.personal, version: null, enabled: !!packs.personal, toggleable: false,

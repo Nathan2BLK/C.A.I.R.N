@@ -1,13 +1,17 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { allowList, builtinProblems } from './agents/builtins.mjs';
+import { readModes } from './agents/modes.mjs';
 import { rosterTextProblems } from './agents/roster-text.mjs';
 import { readUserConfig, writeUserConfig } from './config/user-config.mjs';
 import { cairnHome } from './install/state.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations } from './mcp/declarations.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from './personal/pack.mjs';
+import { hashDirectory } from './spec/hash.mjs';
 import { compareLayers, deriveLayer, resolveCollision } from './spec/layers.mjs';
+import { isExternalSource, lockPath, readLock } from './spec/lock.mjs';
 import { checkPackManifest } from './spec/manifest.mjs';
 import { NAME_GRAMMAR, PROTECTED_OWNER, canonicalName, protectedNames, skillFrontmatterName, skillIdentityProblem } from './spec/protected.mjs';
 import { disablePlan, enablePlan, resolveRequires } from './spec/requires.mjs';
@@ -30,6 +34,31 @@ export function usePacksRoot(root) {
   return () => { packsRoot = previous; };
 }
 
+// Packs added with `cairn pack add` live in the Cairn home (~/.cairn/packs/<id>), next to the personal
+// pack. Which home is read: the `home` option, else the home of the running command (`withPacksHome`),
+// else the test seam (`usePacksHome`), else CAIRN_HOME or ~/.cairn.
+const homeContext = new AsyncLocalStorage();
+let homeOverride = null;
+
+/** Runs `action` with `home` as the Cairn home external packs are read from (sync or async). */
+export function withPacksHome(home, action) {
+  return homeContext.run({ home: cairnHome(home) }, action);
+}
+
+/** Test seam: reads external packs from another Cairn home. Returns a function that restores the previous one. */
+export function usePacksHome(home) {
+  const previous = homeOverride;
+  homeOverride = home === null || home === undefined ? null : cairnHome(home);
+  return () => { homeOverride = previous; };
+}
+
+export const packsHome = (home) => (home !== undefined && home !== null
+  ? cairnHome(home)
+  : homeContext.getStore()?.home ?? homeOverride ?? cairnHome());
+
+/** The folder an external pack is installed in: <home>/packs/<id>. */
+export const externalPacksRoot = (home) => join(packsHome(home), 'packs');
+
 export class PackError extends Error {
   constructor(code, message, problems = []) {
     super(message);
@@ -44,7 +73,8 @@ const cairnVersion = () => (cachedVersion ??= currentVersion());
 
 const readJsonFile = (path) => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const readText = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
-const KINDS_WITH_NAMES = ['agent', 'skill', 'mcp'];
+// Kinds whose names are claimed across packs (collisions: an earlier layer wins, one layer refuses).
+const KINDS_WITH_NAMES = ['agent', 'skill', 'mcp', 'mode'];
 
 const frontmatterName = skillFrontmatterName;
 
@@ -122,13 +152,26 @@ function readBuiltins(dir, path) {
   }
 }
 
+// The coordinator modes a pack contributes (`contributes.modes`, one JSON file). An invalid file
+// refuses the pack: its texts would land in the coordinator's always-loaded contract.
+function readPackModes(dir, path) {
+  if (typeof path !== 'string') return { modes: [], problems: [] };
+  const file = join(dir, path);
+  if (!existsSync(file)) return { modes: [], problems: [`modes points at ${path}, which is missing`] };
+  let value;
+  try { value = readJsonFile(file); } catch (error) { return { modes: [], problems: [`${path} is not valid JSON: ${error.message}`] }; }
+  const { modes, problems } = readModes(value);
+  return { modes, problems: problems.map((problem) => `${path}: ${problem}`) };
+}
+
 // Everything a pack contributes that adapters render, read once per resolution. Problems skip the pack.
 function readArtifacts(record) {
   const entry = (kind) => record.contributes.find((item) => item.kind === kind)?.path;
   const agents = readAgents(record.dir, entry('agent'));
   const skills = readPackSkills(record.dir, entry('skill'));
   const builtins = readBuiltins(record.dir, entry('builtins'));
-  const problems = [...agents.problems, ...skills.problems, ...builtins.problems];
+  const modes = readPackModes(record.dir, entry('modes'));
+  const problems = [...agents.problems, ...skills.problems, ...builtins.problems, ...modes.problems];
   const servers = [];
   const seenServers = new Set();
   for (const item of readPackDeclarations(record.dir)) {
@@ -138,53 +181,156 @@ function readArtifacts(record) {
     seenServers.add(item.value.name);
     servers.push(item.value);
   }
-  return { agents: agents.agents, skills: skills.skills, builtins: builtins.entries, servers, problems };
+  return { agents: agents.agents, skills: skills.skills, builtins: builtins.entries, modes: modes.modes, servers, problems };
+}
+
+// One pack folder as a record. `dirName` is checked against the manifest name when given.
+// `grant` is a layer the user gave an external pack when adding it (`cairn pack add --org`); the
+// pack's own claim never decides its layer, but a claim that matches the grant is not an error.
+function recordFor({ id, dir, origin, version, checkName = true, grant = null }) {
+  const base = { id, dir, origin };
+  let manifest;
+  try {
+    manifest = readJsonFile(join(dir, 'pack.json'));
+  } catch (error) {
+    const message = error.code === 'ENOENT' ? 'pack.json is missing.' : `pack.json is not valid JSON: ${error.message}`;
+    return {
+      ...base, layer: deriveLayer({ id, origin }), claimed: null, manifest: null, version: null, requires: {}, contributes: [],
+      skip: true, skipRules: ['pack-manifest'], findings: [{ rule: 'pack-manifest', severity: 'error', pack: id, message, source: 'manifest' }],
+    };
+  }
+  const checked = checkPackManifest({ manifest, ...(checkName ? { dirName: id } : {}), origin, cairnVersion: version });
+  const findings = checked.findings
+    .filter((finding) => !(grant && finding.rule === 'pack-layer-claim' && checked.claimed === grant))
+    .map((finding) => ({ ...finding, pack: id, source: 'manifest' }));
+  return {
+    ...base,
+    ...(grant ? { granted: grant } : {}),
+    layer: grant ?? checked.layer ?? deriveLayer({ id, origin }),
+    claimed: checked.claimed,
+    manifest: checked.manifest ?? (manifest && typeof manifest === 'object' && !Array.isArray(manifest) ? manifest : null),
+    version: checked.manifest && parseVersion(checked.manifest.version) ? checked.manifest.version : null,
+    requires: checked.requires,
+    contributes: checked.contributes,
+    schema: checked.schema,
+    skip: checked.skip,
+    skipRules: [...new Set(findings.filter((item) => item.severity === 'error' && item.rule !== 'pack-layer-claim').map((item) => item.rule))],
+    findings,
+  };
+}
+
+/** A pack folder outside packs/ (a checkout, a download) as a record with its artifacts; nothing is installed. */
+export function readPackFolder(dir, { id, origin = 'external', grant = null } = {}) {
+  let name = id;
+  if (name === undefined) {
+    try { name = readJsonFile(join(dir, 'pack.json'))?.name; } catch { name = undefined; }
+  }
+  const record = recordFor({ id: typeof name === 'string' ? name : 'unknown', dir, origin, version: cairnVersion(), checkName: typeof name === 'string', grant });
+  if (!record.skip) record.artifacts = readArtifacts(record);
+  return record;
+}
+
+const refuseRecord = (record, rule, message) => ({
+  ...record,
+  skip: true,
+  skipRules: [...new Set([...record.skipRules, rule])],
+  findings: [...record.findings, { rule, severity: 'error', pack: record.id, message, source: 'pin' }],
+});
+
+// Content hashes of external packs, remembered while the folder's files keep their size and time.
+const pinCache = new Map();
+function folderSignature(dir) {
+  let count = 0;
+  let size = 0;
+  let latest = 0;
+  const visit = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      const stat = lstatSync(path);
+      count += 1;
+      if (stat.isDirectory() && !stat.isSymbolicLink()) visit(path);
+      else { size += stat.size; latest = Math.max(latest, stat.mtimeMs); }
+    }
+  };
+  visit(dir);
+  return `${count}:${size}:${latest}`;
+}
+function pinnedHash(dir) {
+  const signature = folderSignature(dir);
+  const cached = pinCache.get(dir);
+  if (cached?.signature === signature) return cached.sha256;
+  const { sha256 } = hashDirectory(dir);
+  pinCache.set(dir, { signature, sha256 });
+  return sha256;
 }
 
 /**
- * Every folder in packs/ as a record: id, layer (derived), manifest findings, and `skip` when the
- * manifest check says the pack cannot load. Unreadable manifests become skipped records, never throws.
+ * The packs added with `cairn pack add`: every folder of <home>/packs except the personal pack. An
+ * external pack loads only while the lock pins it: an entry for its id with an external source, the
+ * same version and the content hash of the folder as it is now. Anything else is skipped with a
+ * finding (fail closed), and so is an id that a pack of the Cairn repository already has.
  */
-export function readPackRecords({ root = packsRoot } = {}) {
+function readExternalRecords({ home, version, taken }) {
+  const root = externalPacksRoot(home);
   if (!existsSync(root)) return [];
-  const version = cairnVersion();
+  const lock = readLock(lockPath(packsHome(home)));
+  const locked = new Map((lock.ok ? lock.lock.packs : []).map((entry) => [entry.id, entry]));
   return readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
+    .filter((entry) => entry.isDirectory() && entry.name !== PERSONAL_PACK && !entry.name.startsWith('.'))
     .map(({ name }) => name)
     .sort((a, b) => a.localeCompare(b))
     .map((id) => {
       const dir = join(root, id);
-      const base = { id, dir, origin: 'repo' };
-      let manifest;
-      try {
-        manifest = readJsonFile(join(dir, 'pack.json'));
-      } catch (error) {
-        const message = error.code === 'ENOENT' ? 'pack.json is missing.' : `pack.json is not valid JSON: ${error.message}`;
-        return {
-          ...base, layer: deriveLayer({ id, origin: 'repo' }), claimed: null, manifest: null, version: null, requires: {}, contributes: [],
-          skip: true, skipRules: ['pack-manifest'], findings: [{ rule: 'pack-manifest', severity: 'error', pack: id, message, source: 'manifest' }],
-        };
+      const entry = locked.get(id);
+      // The org layer of an external pack is granted by its user at `cairn pack add --org` and kept in the lock.
+      const grant = entry && isExternalSource(entry) && entry.layer === 'org' ? 'org' : null;
+      const record = recordFor({ id, dir, origin: 'external', version, grant });
+      if (entry) record.source = entry.source;
+      if (taken.has(id)) return refuseRecord(record, 'pack-id-taken', `External pack ${id} has the id of a pack shipped with Cairn; the shipped pack is used. Remove it with \`cairn pack remove ${id}\`.`);
+      if (!lock.ok) return refuseRecord(record, 'pack-unpinned', `External pack ${id} is not loaded: packs.lock.json is not valid, so nothing pins it.`);
+      if (!entry || !isExternalSource(entry)) return refuseRecord(record, 'pack-unpinned', `External pack ${id} is not pinned in packs.lock.json; add it again with \`cairn pack add\`.`);
+      let sha256;
+      try { sha256 = pinnedHash(dir); } catch (error) {
+        return refuseRecord(record, 'pack-pin-mismatch', `External pack ${id} cannot be read to check its pin (${error.code ?? error.message}).`);
       }
-      const checked = checkPackManifest({ manifest, dirName: id, origin: 'repo', cairnVersion: version });
-      const findings = checked.findings.map((finding) => ({ ...finding, pack: id, source: 'manifest' }));
-      return {
-        ...base,
-        layer: checked.layer ?? deriveLayer({ id, origin: 'repo' }),
-        claimed: checked.claimed,
-        manifest: checked.manifest ?? (manifest && typeof manifest === 'object' && !Array.isArray(manifest) ? manifest : null),
-        version: checked.manifest && parseVersion(checked.manifest.version) ? checked.manifest.version : null,
-        requires: checked.requires,
-        contributes: checked.contributes,
-        schema: checked.schema,
-        skip: checked.skip,
-        skipRules: [...new Set(findings.filter((item) => item.severity === 'error' && item.rule !== 'pack-layer-claim').map((item) => item.rule))],
-        findings,
-      };
+      if (sha256 !== entry.sha256 || (record.version !== null && record.version !== entry.version)) {
+        return refuseRecord(record, 'pack-pin-mismatch', `External pack ${id} changed since it was added (pinned ${entry.version} ${entry.sha256.slice(0, 12)}, found ${record.version ?? '?'} ${sha256.slice(0, 12)}); run \`cairn pack update ${id}\` to validate and pin it again.`);
+      }
+      return record;
     });
 }
 
-// Layer first; within a layer the base pack first when `baseFirst` (agents, roster, MCP), else by id.
-export const BASE_PACK = 'team';
+/**
+ * Every pack as a record: the folders of packs/ in the Cairn repository, then the external packs of
+ * the Cairn home. Each has its id, layer (derived), manifest findings, and `skip` when the manifest
+ * check (or, for an external pack, the pin) says the pack cannot load. Unreadable manifests become
+ * skipped records, never throws.
+ */
+export function readPackRecords({ root = packsRoot, home, external = true } = {}) {
+  const version = cairnVersion();
+  const shipped = !existsSync(root) ? [] : readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => name)
+    .sort((a, b) => a.localeCompare(b))
+    .map((id) => recordFor({ id, dir: join(root, id), origin: 'repo', version }));
+  if (!external) return shipped;
+  return [...shipped, ...readExternalRecords({ home, version, taken: new Set(shipped.map(({ id }) => id)) })];
+}
+
+// Layer first; within a layer the base pack first when `baseFirst` (agents, roster, modes, MCP), else by id.
+// The base pack owns the coordinator, the base instructions and the protected names. It is always on.
+export const BASE_PACK = 'core';
+// Pack ids of earlier versions and the packs that took over their content. A config that still names
+// one is read as its successors, so nothing an existing user had disappears.
+export const RENAMED_PACKS = Object.freeze({ team: Object.freeze(['core', 'dev', 'creative']) });
+
+const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join(''));
+
+/** What to say when a command names a pack id that no longer exists, or null. */
+export function renamedPackMessage(name, installed = []) {
+  if (!Object.hasOwn(RENAMED_PACKS, name) || installed.includes(name)) return null;
+  return `Pack ${name} was split into ${listed(RENAMED_PACKS[name])}; use those names (\`cairn pack list\` shows them). A config that still lists ${name} is read as all of them.`;
+}
 export function orderRecords(records, { baseFirst = true } = {}) {
   return [...records].sort((a, b) => compareLayers(a.layer, b.layer)
     || (baseFirst ? Number(b.id === BASE_PACK) - Number(a.id === BASE_PACK) : 0)
@@ -196,14 +342,18 @@ export function orderRecords(records, { baseFirst = true } = {}) {
  * (typos) are listed in `findings`, never thrown; the personal pack is not a packs/ folder and is
  * ignored here. Rules, in order: the manifest check (schema, `cairn` range, refused kinds, layer),
  * readable artifacts, `requires`, then collisions (B3: an earlier layer wins a name with a warning;
- * two packs of one layer: the later id is skipped whole), protected names (coach) and harness
+ * two packs of one layer: the later id is skipped whole; checked for agents, skills, MCP servers
+ * and coordinator modes), protected names (coach) and harness
  * built-in entries. A skip can unblock or block another pack, so the rules repeat until stable.
  * @returns {{requested: string[], loaded: string[], skipped: Array<{pack, layer, rules}>, findings: object[],
  *   agents: object[], servers: object[], skills: Array<{pack, name, file, installed}>,
- *   builtins: Array<{pack, entries}>, records: Map<string, object>}}
+ *   builtins: Array<{pack, entries}>, modes: Array<{pack, name, route, rules}>, records: Map<string, object>}}
  */
-export function resolvePackSet(names, { root = packsRoot } = {}) {
-  const records = readPackRecords({ root });
+export function resolvePackSet(names, { root = packsRoot, home } = {}) {
+  const every = readPackRecords({ root, home });
+  // An external folder with the id of a shipped pack never replaces it; it is only reported.
+  const shadows = every.filter((record) => record.skipRules?.includes('pack-id-taken'));
+  const records = every.filter((record) => !shadows.includes(record));
   const byId = new Map(records.map((record) => [record.id, record]));
   const requested = [...new Set(names)].filter((name) => typeof name === 'string' && name !== PERSONAL_PACK).sort();
   const findings = [];
@@ -220,6 +370,9 @@ export function resolvePackSet(names, { root = packsRoot } = {}) {
     skipped.get(id).add(rule);
   };
   const active = new Set();
+  for (const shadow of shadows) {
+    if (requested.includes(shadow.id)) for (const finding of shadow.findings.filter(({ rule }) => rule === 'pack-id-taken')) report({ ...finding, severity: 'warn' });
+  }
   for (const id of requested) {
     const record = byId.get(id);
     if (!record) {
@@ -267,6 +420,7 @@ export function resolvePackSet(names, { root = packsRoot } = {}) {
         agent: record.artifacts.agents.map(({ name }) => name),
         skill: record.artifacts.skills.map(({ name }) => name),
         mcp: record.artifacts.servers.map(({ name }) => name),
+        mode: record.artifacts.modes.map(({ name }) => name),
       };
       if (record.id !== PROTECTED_OWNER) {
         const taken = [
@@ -336,12 +490,13 @@ export function resolvePackSet(names, { root = packsRoot } = {}) {
     servers: loaded.flatMap((record) => record.artifacts.servers.filter(({ name }) => kept(record.id, 'mcp', name)).map((server) => ({ ...server, pack: record.id }))),
     skills: skillOrder.flatMap((record) => record.artifacts.skills.map(({ name, file }) => ({ pack: record.id, name, file, installed: kept(record.id, 'skill', name) }))),
     builtins: loaded.map((record) => ({ pack: record.id, entries: record.artifacts.builtins })),
+    modes: loaded.flatMap((record) => record.artifacts.modes.filter(({ name }) => kept(record.id, 'mode', name)).map((mode) => ({ ...mode, pack: record.id }))),
     records: new Map(loaded.map((record) => [record.id, record])),
   };
 }
 
 // Packs with a readable version, shaped for the dependency functions of core/spec/requires.mjs.
-function dependencyView(records) {
+export function dependencyView(records) {
   return records.filter((record) => record.version !== null)
     .map(({ id, layer, version, requires }) => ({ id, layer, version, requires }));
 }
@@ -353,25 +508,29 @@ const definitionOf = (record) => {
     name: record.id,
     version: record.version ?? manifest.version ?? null,
     layer: record.layer,
+    ...(record.origin === 'external' ? { origin: 'external', defaultEnabled: false, ...(record.source ? { source: record.source } : {}) } : {}),
     ...(record.skip ? { skipped: true, problems: record.skipRules } : {}),
   };
 };
 
 /** Every pack folder as its manifest with the derived `layer`; a pack that cannot load has `skipped` and `problems`. */
-export function listPackDefinitions({ root = packsRoot } = {}) {
-  return readPackRecords({ root }).map(definitionOf);
+export function listPackDefinitions({ root = packsRoot, home } = {}) {
+  return readPackRecords({ root, home }).filter((record) => !record.skipRules?.includes('pack-id-taken')).map(definitionOf);
 }
 
 /**
  * The enabled pack names from the user config (`packs`), or the default-enabled packs. A config that
  * is not an array of names is reported in `problems` and the defaults apply: one bad setting must not
  * break every command. Unknown names stay in `names` (they are reported when packs resolve).
+ * Two rules keep an older or hand-edited config working: a renamed pack id (`team`) is read as its
+ * successors, with one `pack-renamed` info, and the base pack is part of every selection even when
+ * the list leaves it out (it cannot be disabled, and every other pack needs it).
  */
-export function packSelection({ home, definitions = listPackDefinitions() } = {}) {
+export function packSelection({ home, definitions = listPackDefinitions({ home }), config } = {}) {
   let configured;
   let problems = [];
   try {
-    configured = readUserConfig({ home }).packs;
+    configured = (config ?? readUserConfig({ home })).packs;
   } catch (error) {
     problems = [{ rule: 'config-invalid', severity: 'error', message: `Config unreadable (${error.message}); default packs apply.` }];
   }
@@ -384,7 +543,20 @@ export function packSelection({ home, definitions = listPackDefinitions() } = {}
       problems: [...problems, { rule: 'config-packs-invalid', severity: 'error', message: 'Config "packs" must be an array of pack names; default packs apply.' }],
     };
   }
-  return { names: [...new Set(configured)], configured: true, problems };
+  const installed = definitions.map(({ name }) => name);
+  // Both rules need the base pack to exist: a packs folder without it (a fixture) is read as written.
+  if (!installed.includes(BASE_PACK)) return { names: [...new Set(configured)], configured: true, problems };
+  const names = [];
+  for (const name of configured) {
+    if (renamedPackMessage(name, installed) === null) { names.push(name); continue; }
+    const successors = RENAMED_PACKS[name].filter((id) => installed.includes(id));
+    names.push(...successors);
+    problems = [...problems, {
+      rule: 'pack-renamed', severity: 'info',
+      message: `Config "packs" lists ${name}, a pack that was split: it is read as ${listed(successors)}. \`cairn pack enable\` or \`disable\` rewrites the list.`,
+    }];
+  }
+  return { names: [...new Set([BASE_PACK, ...names])], configured: true, problems };
 }
 
 export const enabledPackNames = ({ home, definitions } = {}) => packSelection({ home, definitions }).names;
@@ -399,10 +571,10 @@ export function userLayerEnabled({ home } = {}) {
 }
 
 export function packStatus({ home } = {}) {
-  const definitions = listPackDefinitions();
+  const definitions = listPackDefinitions({ home });
   const names = packSelection({ home, definitions }).names;
   const enabled = new Set(names);
-  const loaded = new Set(resolvePackSet(names).loaded);
+  const loaded = new Set(resolvePackSet(names, { home }).loaded);
   return definitions.map((pack) => ({ ...pack, enabled: enabled.has(pack.name), loaded: loaded.has(pack.name) }));
 }
 
@@ -422,7 +594,7 @@ export function installPackNames({ home, userLayer } = {}) {
  */
 export function packFindings({ home, packs, manifest = true } = {}) {
   const selection = packSelection({ home });
-  const resolved = resolvePackSet(packs ?? selection.names);
+  const resolved = resolvePackSet(packs ?? selection.names, { home });
   const skipped = resolved.skipped.filter(({ rules }) => !rules.includes('pack-unknown')).map(({ pack, rules }) => ({
     rule: 'pack-skipped', severity: 'warn', pack, message: `Pack ${pack} is not rendered: ${rules.join(', ')}. Its agents, skills and MCP servers are left out until this is fixed.`,
   }));
@@ -437,13 +609,14 @@ export function packFindings({ home, packs, manifest = true } = {}) {
  * the required packs enabling pulls in. Refuses with a PackError naming the packs and artifact
  * when enabling would collide within a layer, a requirement cannot be met, or a pack is skipped;
  * disabling is refused while an enabled pack requires the pack. `warnings` are cross-layer
- * collisions (the earlier layer wins).
+ * collisions (the earlier layer wins). `config` plans on top of that config instead of the file
+ * (`cairn preset apply` chains several enables before writing once).
  */
-export function packToggle({ home, name, enabled }) {
-  const records = readPackRecords();
-  const config = readUserConfig({ home });
+export function packToggle({ home, name, enabled, config: given }) {
+  const records = readPackRecords({ home }).filter((record) => !record.skipRules?.includes('pack-id-taken'));
+  const config = given ?? readUserConfig({ home });
   const ids = records.map(({ id }) => id);
-  const current = new Set(packSelection({ home, definitions: records.map(definitionOf) }).names);
+  const current = new Set(packSelection({ home, definitions: records.map(definitionOf), config }).names);
   const finish = (next, added, warnings = []) => {
     const packs = [...ids.filter((id) => next.has(id)), ...[...next].filter((id) => !ids.includes(id))];
     return {
@@ -458,10 +631,12 @@ export function packToggle({ home, name, enabled }) {
   if (!target) {
     // A name left in the config by hand (a typo) can be removed.
     if (!enabled && current.has(name)) { current.delete(name); return finish(current, []); }
+    const renamed = renamedPackMessage(name, ids);
+    if (renamed) throw new PackError('pack-renamed', renamed);
     throw new PackError('pack-unknown', `Unknown pack: ${name}`);
   }
   if (!enabled) {
-    if (name === PROTECTED_OWNER) throw new PackError('pack-core', `Refused: cannot disable ${name}: it owns the coordinator, the base instructions and the protected coach names, so every other pack depends on it.`);
+    if (name === BASE_PACK) throw new PackError('pack-core', `Refused: cannot disable ${name}: it is always on. It owns the coordinator, the base instructions and the protected coach names, so every other pack depends on it.`);
     const plan = disablePlan(name, dependencyView(records), current);
     if (plan.refuse) {
       const many = plan.dependents.length > 1;
@@ -479,7 +654,7 @@ export function packToggle({ home, name, enabled }) {
   const fresh = new Set(toAdd.filter((id) => !current.has(id)));
   const problems = [];
   for (const id of fresh) if (byId.get(id)?.skip) problems.push(...blockedMessages(byId.get(id)).map((message) => `${id}: ${message}`));
-  const resolved = resolvePackSet([...next]);
+  const resolved = resolvePackSet([...next], { home });
   for (const finding of resolved.findings) {
     if (finding.severity !== 'error') continue;
     if (finding.rule === 'collision-same-layer' ? finding.packs.some((id) => fresh.has(id)) : fresh.has(finding.pack)) problems.push(finding.message);
@@ -501,6 +676,12 @@ export function setPackEnabled({ home, name, enabled }) {
     ...(added.length > 0 ? { added } : {}),
     ...(warnings.length > 0 ? { warnings: warnings.map(({ rule, message }) => ({ rule, message })) } : {}),
   };
+}
+
+/** What a pack record contributes that adapters render (agents, skills, builtins, modes, servers, problems), read once. */
+export function packArtifacts(record) {
+  record.artifacts ??= readArtifacts(record);
+  return record.artifacts;
 }
 
 // The agents a pack defines (empty when it defines none or cannot be read).
@@ -530,16 +711,11 @@ export function readBranding(folderPath) {
 // logos, voice }`; `sources.md` records provenance; `theme/` and `assets/` are optional and must be
 // redistribution-cleared.
 export function packBranding(name) {
-  const packDir = join(packsRoot, name);
-  let manifest;
-  try {
-    manifest = JSON.parse(readFileSync(join(packDir, 'pack.json'), 'utf8'));
-  } catch {
-    return null;
-  }
-  const folder = manifest?.contributes?.branding;
+  const record = readPackRecords().find(({ id }) => id === name);
+  if (!record || (record.origin === 'external' && record.skip)) return null;
+  const folder = record.manifest?.contributes?.branding;
   if (typeof folder !== 'string') return null;
-  const branding = readBranding(join(packDir, folder));
+  const branding = readBranding(join(record.dir, folder));
   return branding ? { pack: name, ...branding } : null;
 }
 
@@ -563,6 +739,11 @@ export function shippedPackOrder(packs) {
  */
 export function selectedPackAgents(packs) {
   return resolvePackSet([...packs]).agents;
+}
+
+/** The coordinator modes of the selected packs, in pack order (base pack first), each with its `pack`. */
+export function selectedModes(packs) {
+  return resolvePackSet([...packs]).modes;
 }
 
 /**

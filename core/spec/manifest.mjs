@@ -1,6 +1,7 @@
 // One pack manifest checked against the spec (docs/SPEC.md). Pure: the caller reads the file.
 // Errors skip the pack (per-pack isolation) except `pack-layer-claim`, whose claim is simply
 // ignored; warnings and info load it. Every finding names the pack.
+import { parseEngineRequirements } from '../engines/requirements.mjs';
 import { packIdProblem } from './ids.mjs';
 import { classifyContributes, isExtensionKey } from './kinds.mjs';
 import { resolveLayer } from './layers.mjs';
@@ -22,6 +23,7 @@ const LIMITS = { title: 60, description: 200, term: 64, terms: 50 };
  * @returns {{id: string|null, skip: boolean, layer: string|null, claimed: string|null,
  *            manifest: object|null, schema: {from: number|null, to: number|null, changes: string[]},
  *            contributes: Array<{kind, key, path, form}>, requires: Record<string, string>,
+ *            engines: Record<string, {range: string, optional: boolean}>,
  *            findings: Array<{rule, severity, pack, message, key?}>, ignored: string[]}}
  */
 export function checkPackManifest({ manifest, dirName, origin, cairnVersion, corePacks, orgPacks }) {
@@ -30,7 +32,7 @@ export function checkPackManifest({ manifest, dirName, origin, cairnVersion, cor
   const add = (rule, severity, message, extra = {}) => findings.push({ rule, severity, pack: id, message, ...extra });
   const result = (fields) => {
     const skip = findings.some((item) => item.severity === 'error' && !NON_SKIPPING.has(item.rule));
-    return { id, skip, layer: null, claimed: null, manifest: null, schema: { from: null, to: null, changes: [] }, contributes: [], requires: {}, ignored: [], ...fields, findings };
+    return { id, skip, layer: null, claimed: null, manifest: null, schema: { from: null, to: null, changes: [] }, contributes: [], requires: {}, engines: {}, ignored: [], ...fields, findings };
   };
 
   const migrated = migratePackManifest(manifest);
@@ -44,7 +46,7 @@ export function checkPackManifest({ manifest, dirName, origin, cairnVersion, cor
 
   if (typeof value.name !== 'string') add('pack-manifest', 'error', 'pack.json needs a "name".');
   else {
-    const problem = packIdProblem(value.name, { system: origin === 'home' });
+    const problem = packIdProblem(value.name, { system: origin === 'home', shipped: origin === 'repo' });
     if (problem) add(problem.rule, 'error', problem.message);
     if (dirName !== undefined && dirName !== value.name) add('pack-manifest', 'error', `Pack folder ${dirName} declares name ${value.name}.`);
   }
@@ -81,15 +83,22 @@ export function checkPackManifest({ manifest, dirName, origin, cairnVersion, cor
   for (const item of classified.findings) add(item.rule, item.severity, item.message, { key: item.key });
 
   const requires = {};
+  // Engines (external tools, docs/SPEC.md "Engines") are validated here and checked by `cairn doctor`.
+  // Unlike `requires.packs` they never decide whether the pack loads.
+  let engines = {};
   if (value.requires !== undefined) {
     const packs = value.requires?.packs;
     const shapeOk = value.requires && typeof value.requires === 'object' && !Array.isArray(value.requires)
-      && Object.keys(value.requires).every((key) => key === 'packs' || isExtensionKey(key))
+      && Object.keys(value.requires).every((key) => key === 'packs' || key === 'engines' || isExtensionKey(key))
       && (packs === undefined || (packs && typeof packs === 'object' && !Array.isArray(packs)));
-    if (!shapeOk) add('requires-shape', 'error', '"requires" must be {"packs": {"<pack id>": "<version range>"}}.');
+    if (!shapeOk) add('requires-shape', 'error', '"requires" must be {"packs": {"<pack id>": "<version range>"}, "engines": {"<engine id>": "<version range>"}}.');
     else {
+      const parsed = parseEngineRequirements(value.requires.engines);
+      for (const problem of parsed.problems) add('requires-shape', 'error', problem);
+      ({ engines } = parsed);
       for (const [target, range] of Object.entries(packs ?? {})) {
-        if (packIdProblem(target)) add('requires-shape', 'error', `"requires.packs" names an invalid pack id ${JSON.stringify(target)}.`);
+        // Any pack may require the shipped base pack by its reserved id.
+        if (packIdProblem(target, { shipped: true })) add('requires-shape', 'error', `"requires.packs" names an invalid pack id ${JSON.stringify(target)}.`);
         else if (target === value.name) add('requires-shape', 'error', 'A pack cannot require itself.');
         else if (!isValidRange(range)) add('requires-shape', 'error', `"requires.packs.${target}" is not a valid version range.`);
         else requires[target] = range;
@@ -97,5 +106,5 @@ export function checkPackManifest({ manifest, dirName, origin, cairnVersion, cor
     }
   }
 
-  return result({ layer, claimed, manifest: value, schema, contributes: classified.entries, requires, ignored: classified.ignored });
+  return result({ layer, claimed, manifest: value, schema, contributes: classified.entries, requires, engines, ignored: classified.ignored });
 }

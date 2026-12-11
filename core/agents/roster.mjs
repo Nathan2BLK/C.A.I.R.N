@@ -1,10 +1,11 @@
-import { BASE_PACK, resolvePackSet, selectedPackAgents, shippedPackOrder } from '../packs.mjs';
+import { BASE_PACK, resolvePackSet, selectedModes, selectedPackAgents, shippedPackOrder } from '../packs.mjs';
 import { ROSTER_HARNESSES } from './builtins.mjs';
+import { withModes } from './modes.mjs';
 import { assertRosterText } from './roster-text.mjs';
 
 // The coordinator's team list is generated from pack data, so a new pack or agent never needs a
 // contract or adapter edit. The coordinator contract keeps one fixed anchor (`## Team` and its rule);
-// the roster is appended to that section. Pure function of the pack files (render determinism).
+// the roster is appended to that section. Its modes are generated the same way (./modes.mjs). Pure function of the pack files (render determinism).
 
 export const COORDINATOR = 'coordinator';
 export const TEAM_ANCHOR = /^## Team[ \t]*$/gm;
@@ -75,8 +76,12 @@ export function withRoster(contract, roster) {
   return `${section}\n\n${roster}${rest ? `\n\n${rest}` : ''}`;
 }
 
-/** The agent as the harness renders it: the coordinator gets its generated roster. */
+/**
+ * The agent as the harness renders it: the coordinator gets its generated roster and the modes the
+ * enabled packs contribute (its mode list and `## Mode routing` section).
+ */
 export function renderableAgent(agent, { packs, harness }) {
   if (agent.name !== COORDINATOR) return agent;
-  return { ...agent, contract: withRoster(agent.contract, rosterSection({ packs, harness })) };
+  const contract = withModes(agent.contract, selectedModes(packs));
+  return { ...agent, contract: withRoster(contract, rosterSection({ packs, harness })) };
 }

@@ -76,7 +76,7 @@ test('personal JSON kind: one file per proposal, accept, revert, only the propos
 });
 
 test('config root: accept records the previous value, revert restores it, parents accept created go away', () => {
-  const w = world({ vault: 'keep-me', packs: ['team'], test: { existing: { a: 1 } } });
+  const w = world({ vault: 'keep-me', packs: ['core'], test: { existing: { a: 1 } } });
   try {
     const before = readFileSync(w.configPath, 'utf8');
     const proposal = w.propose('test-config', { files: [], config: [{ key: 'flag', value: true }, { key: 'test.existing', value: { a: 2 } }, { key: 'test.fresh', value: ['x'] }] });
@@ -84,14 +84,14 @@ test('config root: accept records the previous value, revert restores it, parent
     assert.deepEqual(readFileSync(w.configPath, 'utf8'), before, 'intake writes nothing');
     const { proposal: accepted, root } = acceptProposal({ home: w.home, id: proposal.id });
     assert.equal(root, w.configPath);
-    assert.deepEqual(w.readConfig(), { vault: 'keep-me', packs: ['team'], test: { existing: { a: 2 }, fresh: ['x'] }, flag: true });
+    assert.deepEqual(w.readConfig(), { vault: 'keep-me', packs: ['core'], test: { existing: { a: 2 }, fresh: ['x'] }, flag: true });
     assert.deepEqual(accepted.written.map(({ key, operation, existed, previous, root: where }) => ({ key, operation, existed, previous, where })), [
       { key: 'flag', operation: 'set-key', existed: false, previous: null, where: 'config' },
       { key: 'test.existing', operation: 'set-key', existed: true, previous: { a: 1 }, where: 'config' },
       { key: 'test.fresh', operation: 'set-key', existed: false, previous: null, where: 'config' },
     ]);
     const { proposal: reverted } = revertProposal({ home: w.home, id: proposal.id });
-    assert.deepEqual(w.readConfig(), { vault: 'keep-me', packs: ['team'], test: { existing: { a: 1 } } });
+    assert.deepEqual(w.readConfig(), { vault: 'keep-me', packs: ['core'], test: { existing: { a: 1 } } });
     assert.deepEqual(reverted.restored.map(({ key, result }) => `${key}:${result}`), ['test.fresh:removed', 'test.existing:restored', 'flag:removed']);
     assert.deepEqual(reverted.history.map(({ status }) => status), ['proposed', 'accepted', 'reverted']);
   } finally { w.cleanup(); }
@@ -109,7 +109,7 @@ test('config root: parent objects accept created are removed; a missing config.j
 });
 
 test('config root: revert is refused, and nothing changes, when a key changed or vanished since accept', () => {
-  const w = world({ packs: ['team'] });
+  const w = world({ packs: ['core'] });
   try {
     const proposal = w.propose('test-config', { files: [], config: [{ key: 'flag', value: true }, { key: 'test.a', value: 'one' }] });
     acceptProposal({ home: w.home, id: proposal.id });

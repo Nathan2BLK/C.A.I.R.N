@@ -1,0 +1,13 @@
+{
+  "name": "example-gateway",
+  "purpose": "Issue tracker and wiki through the organisation's MCP gateway (OAuth sign-in).",
+  "managed": false,
+  "transport": "http",
+  "url": "https://gateway.example.com/mcp",
+  "configure": "Add this server to the tool's MCP config, then sign in when the first call returns a link.",
+  "harnesses": [
+    "copilot",
+    "vscode",
+    "kiro"
+  ]
+}

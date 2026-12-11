@@ -1,0 +1,19 @@
+{
+  "name": "com.microsoft/azure",
+  "purpose": "Azure resources, cost, quotas and diagnostics through the Azure MCP Server.",
+  "managed": false,
+  "transport": "stdio",
+  "command": "npx",
+  "args": [
+    "-y",
+    "@azure/mcp@latest",
+    "server",
+    "start"
+  ],
+  "configure": "Add the Azure MCP Server to the tool's MCP config (VS Code: install it from the MCP registry), then sign in with `az login`.",
+  "harnesses": [
+    "copilot",
+    "vscode",
+    "kiro"
+  ]
+}

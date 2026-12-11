@@ -1,46 +1,4 @@
 {
   "schema": "cairn.leak-allowlist/1",
-  "entries": [
-    {
-      "path": "core/spec/org-packs.json",
-      "term": "*",
-      "reason": "Protected list of organisation pack ids that derives the org layer; the public cut deletes it with the pack.",
-      "cut": "delete"
-    },
-    {
-      "path": "CHANGELOG.md",
-      "term": "example-org",
-      "reason": "Release history that names the organisation pack; rewritten for the public edition.",
-      "cut": "rewrite",
-      "max": 4
-    },
-    {
-      "path": "DESIGN.md",
-      "term": "example-org",
-      "reason": "Brand-inspiration and do-not-copy lines of the hub design system.",
-      "cut": "rewrite",
-      "max": 6
-    },
-    {
-      "path": "PRODUCT.md",
-      "term": "example-org",
-      "reason": "Pilot user description and brand-inspiration lines.",
-      "cut": "rewrite",
-      "max": 4
-    },
-    {
-      "path": "README.md",
-      "term": "example-org",
-      "reason": "Pointer to the organisation pack documentation; rewritten for the public edition.",
-      "cut": "rewrite",
-      "max": 2
-    },
-    {
-      "path": "docs/hub/UX-STUDY.md",
-      "term": "example-org",
-      "reason": "UX study notes: a pack-enable example and the brand-orange stand-in.",
-      "cut": "rewrite",
-      "max": 2
-    }
-  ]
+  "entries": []
 }

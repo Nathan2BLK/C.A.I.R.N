@@ -1,0 +1,165 @@
+import { readFileSync } from 'node:fs';
+import { relative } from 'node:path';
+import { loadBrains } from './brains.mjs';
+import { cardTerms, PRIVACY_LEVELS } from './cards.mjs';
+import { loadVaultConfig } from './config.mjs';
+import { parseNote } from './frontmatter.mjs';
+import { loadGlossary } from './glossary.mjs';
+import { enabledIndexProviders } from './providers.mjs';
+import { brainIndexStatus, isEligibleNote, SCAN_MAX_NOTES } from './retrieval.mjs';
+import { knownBrains } from './route.mjs';
+import { estimateTokens } from './text.mjs';
+import { listNotes } from './vault.mjs';
+
+const OVERLAP_SHARE = 0.6;
+
+function finding(severity, rule, message, extra = {}) {
+  return { severity, rule, message, ...extra };
+}
+
+/** Notes of a brain that are more private than the brain says it may hold. Paths are relative to the brain. */
+function aboveCeiling(path, ceiling) {
+  const limit = PRIVACY_LEVELS.indexOf(ceiling);
+  const paths = [];
+  let notes = 0;
+  for (const file of listNotes(path)) {
+    const note = relative(path, file).replaceAll('\\', '/');
+    let props;
+    try {
+      props = parseNote(readFileSync(file, 'utf8')).props;
+    } catch {
+      continue;
+    }
+    if (!isEligibleNote(note, props)) continue;
+    notes += 1;
+    if (PRIVACY_LEVELS.indexOf(props.privacy) > limit) paths.push(note);
+  }
+  return { notes, paths };
+}
+
+/**
+ * Health of everything retrieval depends on, checked by a script and not by a prompt: every registered
+ * brain (reachable, card, policy, location and encryption coherent with what it holds), the search index,
+ * the retrieval settings, the glossary and the optional index providers. Read-only: nothing is created,
+ * refreshed or repaired. Findings are `error` (wrong today), `warn` (will surprise you) or `info`.
+ */
+export async function brainDoctor(vault, { providerOptions } = {}) {
+  const findings = [];
+  const brains = knownBrains(vault);
+  const registry = new Map(loadBrains(vault).brains.map((brain) => [brain.id, brain]));
+  const report = [];
+  for (const brain of brains) {
+    const ceiling = brain.privacyCeiling ?? brain.card?.privacyCeiling ?? 'orange';
+    const encryption = brain.encryption ?? brain.card?.encryption ?? 'none';
+    const entry = {
+      id: brain.id,
+      kind: brain.kind,
+      access: brain.access,
+      location: brain.location,
+      encryption,
+      privacyCeiling: ceiling,
+      policy: brain.policy,
+      state: brain.state.state,
+      card: brain.cardSource,
+      vocabulary: brain.card ? brain.card.vocabulary.length : 0,
+      topics: brain.card ? brain.card.topics.length : 0,
+      languages: brain.card?.languages ?? [],
+      notes: null,
+    };
+    report.push(entry);
+    const where = { brain: brain.id };
+    if (!brain.state.reachable) {
+      findings.push(finding('warn', 'brain-unreachable', `Brain ${brain.id} cannot be read: ${brain.state.reason}.`, { ...where, fix: brain.state.fix }));
+    }
+    for (const problem of brain.cardProblems) findings.push(finding('warn', 'card-invalid', `Brain ${brain.id}: ${problem}.`, where));
+    if (!brain.card) {
+      findings.push(finding(brain.own ? 'info' : 'warn', 'card-missing',
+        brain.own ? 'Your own brain has no card. It is still opened by default, but a card tells Cairn when another brain is the better one.'
+          : `Brain ${brain.id} has no card: Cairn can only open it when it is named.`,
+        { ...where, fix: brain.own ? 'cairn brain card --suggest --write, then review _brain/card.json' : `add _brain/card.json to it (cairn brain card --brain ${brain.id} --suggest shows a proposal), then cairn brain card sync` }));
+    } else if (!brain.card.vocabulary.length && !brain.card.topics.length) {
+      findings.push(finding('warn', 'card-no-vocabulary', `Brain ${brain.id}: its card has no topics and no vocabulary, so no question is ever routed to it.`, where));
+    }
+    const stored = registry.get(brain.id);
+    if (stored && brain.cardSource === 'brain' && JSON.stringify(stored.card ?? null) !== JSON.stringify(brain.card)) {
+      findings.push(finding('info', 'card-copy-stale', `Brain ${brain.id}: the registry's copy of its card is out of date; it is what routing uses when the brain is offline.`, { ...where, fix: 'cairn brain card sync' }));
+    }
+    if (brain.location === 'git' && ceiling === 'red' && encryption === 'none') {
+      findings.push(finding('warn', 'red-unencrypted', `Brain ${brain.id} may hold privacy-red notes and lives in a git repository without encryption: those notes leave this machine in clear.`,
+        { ...where, fix: 'encrypt it (location encrypted-git) or lower what it may hold' }));
+    }
+    if (!brain.own && ceiling === 'red' && brain.policy === 'auto') {
+      findings.push(finding('info', 'red-needs-name', `Brain ${brain.id} may hold privacy-red notes: a model can only open it when it is named, whatever its policy.`, where));
+    }
+    if (brain.state.reachable) {
+      const { notes, paths } = aboveCeiling(brain.path, ceiling);
+      entry.notes = notes;
+      if (paths.length) {
+        findings.push(finding('error', 'privacy-above-ceiling',
+          `Brain ${brain.id} holds ${paths.length} note(s) more private than its ceiling (${ceiling}).`,
+          { ...where, count: paths.length, ...(brain.own ? { paths: paths.slice(0, 10) } : {}), fix: 'move them to a brain allowed to hold them, or raise the ceiling on purpose' }));
+      }
+    }
+  }
+  // Two cards answering to the same words: both brains are opened for the same questions.
+  const terms = brains.filter((brain) => brain.card).map((brain) => [brain.id, new Set(cardTerms(brain.card).keys())]);
+  for (let left = 0; left < terms.length; left += 1) {
+    for (let right = left + 1; right < terms.length; right += 1) {
+      const [a, b] = [terms[left], terms[right]];
+      const smaller = Math.min(a[1].size, b[1].size);
+      if (smaller < 3) continue;
+      const shared = [...a[1]].filter((term) => b[1].has(term)).length;
+      if (shared / smaller >= OVERLAP_SHARE) {
+        findings.push(finding('info', 'cards-overlap', `Brains ${a[0]} and ${b[0]} share ${shared} of ${smaller} card words: most questions for one also open the other.`,
+          { brains: [a[0], b[0]], fix: 'keep in each card the words that tell them apart' }));
+      }
+    }
+  }
+
+  let settings = { trigram: 'auto', strategy: 'auto', providers: [], budget: 2000, problems: [] };
+  try {
+    settings = loadVaultConfig(vault).retrieval;
+  } catch (error) {
+    findings.push(finding('error', 'config-unreadable', `The brain's config cannot be read: ${error.message}`));
+  }
+  for (const problem of settings.problems) findings.push(finding('warn', 'retrieval-setting', `_brain/config.json: ${problem}.`));
+  const glossary = loadGlossary(vault);
+  for (const problem of glossary.problems) findings.push(finding('warn', 'glossary', `_brain/glossary.json: ${problem}.`));
+  const { providers, problems } = await enabledIndexProviders(settings.providers, providerOptions);
+  for (const { id, reason } of problems) {
+    findings.push(finding('warn', 'index-provider', `Index provider ${id} is named by this brain but will not be used: ${reason}.`, { provider: id }));
+  }
+  const index = brainIndexStatus(vault);
+  if (!index.sqlite) findings.push(finding('info', 'index-json', 'SQLite is not available in this Node: search uses the slower JSON index and scores every note.'));
+  else if (!index.trigramSupported && settings.trigram !== 'off') {
+    findings.push(finding('warn', 'trigram-unsupported', 'This SQLite has no trigram tokenizer: above 2000 notes, text written without spaces (Chinese, Japanese) is not found.', { fix: 'use a newer Node' }));
+  }
+  if (!index.exists) findings.push(finding('info', 'index-missing', 'No search index yet: the first search builds it.'));
+  else if (index.current === false) findings.push(finding('info', 'index-outdated', `The search index will be rebuilt at the next search${index.problem ? ` (${index.problem})` : ' (another Cairn version or trigram setting wrote it)'}.`));
+  const strategy = settings.strategy !== 'auto' ? settings.strategy : (index.notes ?? 0) > SCAN_MAX_NOTES ? 'fts' : 'scan';
+  if (strategy === 'fts' && settings.trigram === 'auto') {
+    findings.push(finding('info', 'typos-reduced', `Above ${SCAN_MAX_NOTES} notes, candidates come from FTS5: a typo or a part of a word is no longer found.`, { fix: 'set "retrieval": { "trigram": "on" } in _brain/config.json (larger index)' }));
+  }
+  const cards = brains.filter((brain) => brain.card).map((brain) => ({ id: brain.id, ...brain.card }));
+  return {
+    schemaVersion: 1,
+    brains: report,
+    routing: {
+      brains: brains.length,
+      withCard: cards.length,
+      // Routing reads the cards from disk and compares words: it never sends them to a model.
+      modelTokens: 0,
+      cardTokens: estimateTokens(JSON.stringify(cards)),
+    },
+    retrieval: {
+      strategy,
+      trigram: settings.trigram,
+      budget: settings.budget,
+      glossaryGroups: glossary.groups,
+      providers: providers.map(({ id }) => id),
+      index,
+    },
+    findings,
+    ok: !findings.some(({ severity }) => severity === 'error'),
+  };
+}

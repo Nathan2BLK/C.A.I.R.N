@@ -65,9 +65,9 @@ async function world() {
   const root = mkdtempSync(join(tmpdir(), 'cairn-propose-'));
   const home = join(root, '.cairn');
   mkdirSync(home, { recursive: true });
-  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['team', 'brain-skill'] }));
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['core', 'dev', 'brain-skill'] }));
   const audit = await runAudit({
-    home, packs: ['team', 'brain-skill'], adapters: [copilotAdapter, kiroAdapter],
+    home, packs: ['core', 'dev', 'brain-skill'], adapters: [copilotAdapter, kiroAdapter],
     roots: { copilot: join(root, 'none'), kiro: join(root, 'none'), vscode: join(root, 'none') }, ledgerPath: join(root, 'none.jsonl'),
   });
   writeLatestAudit(home, audit);
@@ -113,7 +113,7 @@ test('proposal lifecycle: new -> accept -> render -> revert restores exactly; no
     assert.ok(readProposal(w.home, ruleId).decided);
 
     // Adapters render the personal pack after core.
-    assert.deepEqual(installPackNames({ home: w.home }), ['team', 'brain-skill', 'personal']);
+    assert.deepEqual(installPackNames({ home: w.home }), ['core', 'dev', 'brain-skill', 'personal']);
     const copilot = await render(copilotAdapter, w.home);
     const instructions = fileOf(copilot, '.copilot', 'copilot-instructions.md');
     assert.equal(instructions, `${coreCopilot}\n\n${PERSONAL_HEADING}\n\n${RULE}`);
@@ -212,7 +212,7 @@ test('intake and accept refuse secrets without echoing them', async () => {
 test('a skill-add that collides with a core skill is refused; a hand-made collision is not rendered and is reported', async () => {
   const w = await world();
   try {
-    for (const name of ['review', 'cairn', 'board-init']) {
+    for (const name of ['review', 'cairn']) {
       assert.throws(() => createProposal({ home: w.home, findingId: w.finding, kind: 'skill-add', content: SKILL.replace('flaky-triage', name) }),
         new RegExp(`skill "${name}" collides with a core skill`));
     }
@@ -232,7 +232,7 @@ test('a skill-add that collides with a core skill is refused; a hand-made collis
     const checks = await runChecks({ home: w.home, packs: installPackNames({ home: w.home }), adapters: [] });
     const collision = checks.findings.find(({ rule }) => rule === 'personal-skill-collision');
     assert.equal(collision.severity, 'warn');
-    assert.match(collision.message, /pack team/);
+    assert.match(collision.message, /pack dev/);
   } finally {
     w.cleanup();
   }

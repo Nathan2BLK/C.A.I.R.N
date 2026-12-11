@@ -1,10 +1,11 @@
 # Starts one ephemeral, isolated CI runner in Podman. It takes one job, then the container is deleted.
-# Usage: .\ci\runner\start-runner.ps1 [-Repo Nathan2BLK/cairn] [-Loop]
+# Usage: .\ci\runner\start-runner.ps1 [-Repo owner/name] [-Loop]   (default: $env:CAIRN_CI_REPO)
 param(
-  [string]$Repo = 'Nathan2BLK/cairn',
+  [string]$Repo = $env:CAIRN_CI_REPO,
   [switch]$Loop
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Repo) { throw 'Give -Repo owner/name or set CAIRN_CI_REPO.' }
 $image = 'cairn-ci-runner'
 podman build -t $image $PSScriptRoot
 

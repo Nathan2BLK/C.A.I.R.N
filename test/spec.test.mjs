@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { contentHash, hashDirectory, normalizeText } from '../core/spec/hash.mjs';
 import { RESERVED_PACK_IDS, formatQualifiedId, isValidPackId, packIdProblem, parseQualifiedId } from '../core/spec/ids.mjs';
 import { ACTIVE_KINDS, KINDS, REFUSED_KINDS, RESERVED_KINDS, SCHEMA_ID, classifyContributes, kindFor } from '../core/spec/kinds.mjs';
-import { CORE_PACKS, LAYERS, ORG_PACKS, deriveLayer, orderPacks, readOrgPacks, resolveCollision, resolveLayer } from '../core/spec/layers.mjs';
+import { CORE_PACKS, LAYERS, ORG_PACKS, ORG_PACKS_FILE, deriveLayer, orderPacks, readOrgPacks, resolveCollision, resolveLayer } from '../core/spec/layers.mjs';
 import { LOCK_SCHEMA, LockError, emptyLock, lockPath, readLock, removeLockEntry, serializeLock, upsertLockEntry, validateLock, writeLock } from '../core/spec/lock.mjs';
 import { checkPackManifest } from '../core/spec/manifest.mjs';
 import { PACK_SCHEMA, applyMigration, backupStamp, migrateArtifactFile, migratePackManifest, planMigration, revertMigration } from '../core/spec/migrate/index.mjs';
@@ -81,7 +81,8 @@ test('spec kinds: contributes accept file or folder per kind and list everything
 test('spec layers: derived from the protected lists and the origin, never from the claim', () => {
   assert.deepEqual(LAYERS, ['core', 'org', 'contribution', 'personal', 'project']);
   for (const id of CORE_PACKS) assert.equal(deriveLayer({ id, origin: 'repo' }), 'core');
-  assert.ok(ORG_PACKS.length > 0, 'the org pack list is readable');
+  // The public edition ships no org pack list; this repository does.
+  if (existsSync(ORG_PACKS_FILE)) assert.ok(ORG_PACKS.length > 0, 'the org pack list is readable');
   for (const id of ORG_PACKS) assert.equal(deriveLayer({ id, origin: 'repo' }), 'org');
   assert.equal(deriveLayer({ id: 'community-pack', origin: 'repo' }), 'contribution');
   // A pack named like a core pack but read from elsewhere is never core.
@@ -89,7 +90,7 @@ test('spec layers: derived from the protected lists and the origin, never from t
   assert.equal(deriveLayer({ id: CORE_PACKS[0], origin: 'external' }), 'contribution');
   assert.equal(deriveLayer({ id: 'personal', origin: 'home' }), 'personal');
   assert.equal(deriveLayer({ id: 'anything', origin: 'project' }), 'project');
-  assert.throws(() => deriveLayer({ id: 'team', origin: 'web' }), /Unknown pack origin/);
+  assert.throws(() => deriveLayer({ id: 'dev', origin: 'web' }), /Unknown pack origin/);
 });
 
 test('spec layers: a fixture pack claiming core gains nothing and is reported', (t) => {
@@ -103,26 +104,26 @@ test('spec layers: a fixture pack claiming core gains nothing and is reported', 
   assert.deepEqual(checked.findings.map(({ rule, severity }) => `${severity}:${rule}`), ['error:pack-layer-claim']);
   assert.equal(checked.skip, false, 'the claim is ignored, the pack still loads at its derived layer');
   // It loses a collision against a real core pack instead of winning it.
-  const collision = resolveCollision({ pack: 'sneaky-pack', layer: checked.layer }, { pack: 'team', layer: 'core' }, { kind: 'skill', name: 'review' });
-  assert.equal(collision.winner, 'team');
+  const collision = resolveCollision({ pack: 'sneaky-pack', layer: checked.layer }, { pack: 'dev', layer: 'core' }, { kind: 'skill', name: 'review' });
+  assert.equal(collision.winner, 'dev');
   assert.equal(collision.loser, 'sneaky-pack');
-  assert.equal(orderPacks([{ id: 'sneaky-pack', layer: checked.layer }, { id: 'team', layer: 'core' }])[0].id, 'team');
+  assert.equal(orderPacks([{ id: 'sneaky-pack', layer: checked.layer }, { id: 'dev', layer: 'core' }])[0].id, 'dev');
 });
 
 test('spec layers: claim aliases and legacy values', () => {
   assert.equal(resolveLayer({ id: 'x-org', origin: 'repo', claim: 'organization', orgPacks: ['x-org'] }).finding, null);
   assert.equal(resolveLayer({ id: 'x-org', origin: 'repo', claim: 'org', orgPacks: ['x-org'] }).finding, null);
-  assert.equal(resolveLayer({ id: 'team', origin: 'repo', claim: 'team', legacy: true }).finding, null);
-  assert.equal(resolveLayer({ id: 'team', origin: 'repo', claim: 'team' }).finding.rule, 'pack-layer-claim', 'legacy values only in v1 manifests');
-  assert.match(resolveLayer({ id: 'team', origin: 'repo', claim: 'galaxy' }).finding.message, /unknown layer/);
-  assert.equal(resolveLayer({ id: 'team', origin: 'repo' }).claimed, null);
+  assert.equal(resolveLayer({ id: 'dev', origin: 'repo', claim: 'team', legacy: true }).finding, null);
+  assert.equal(resolveLayer({ id: 'dev', origin: 'repo', claim: 'team' }).finding.rule, 'pack-layer-claim', 'legacy values only in v1 manifests');
+  assert.match(resolveLayer({ id: 'dev', origin: 'repo', claim: 'galaxy' }).finding.message, /unknown layer/);
+  assert.equal(resolveLayer({ id: 'dev', origin: 'repo' }).claimed, null);
 });
 
 test('spec layers: collisions, earlier layer wins with a warning, same layer is refused naming both', () => {
-  const cross = resolveCollision({ pack: 'mine', layer: 'personal' }, { pack: 'team', layer: 'core' }, { kind: 'skill', name: 'review' });
+  const cross = resolveCollision({ pack: 'mine', layer: 'personal' }, { pack: 'dev', layer: 'core' }, { kind: 'skill', name: 'review' });
   assert.equal(cross.outcome, 'earlier-wins');
   assert.equal(cross.severity, 'warn');
-  assert.match(cross.message, /from mine \(personal\) is skipped; team \(core\)/);
+  assert.match(cross.message, /from mine \(personal\) is skipped; dev \(core\)/);
   const same = resolveCollision({ pack: 'zeta-pack', layer: 'contribution' }, { pack: 'alpha-pack', layer: 'contribution' }, { kind: 'agent', name: 'qa' });
   assert.equal(same.outcome, 'refuse');
   assert.equal(same.severity, 'error');
@@ -139,15 +140,19 @@ test('spec layers: the org pack list file is validated', (t) => {
 // --- Ids ----------------------------------------------------------------------------------
 
 test('spec ids: pack id grammar and reserved names', () => {
-  for (const id of ['team', 'brain-skill', 'abc', 'a1b', 'example-org', `a${'b'.repeat(30)}c`]) assert.ok(isValidPackId(id), id);
+  for (const id of ['dev', 'brain-skill', 'abc', 'a1b', 'example-org', `a${'b'.repeat(30)}c`]) assert.ok(isValidPackId(id), id);
   for (const id of ['ab', 'Team', '-ab', 'ab-', 'a--b', '1ab', 'a_b', 'a.b', `a${'b'.repeat(31)}c`, '', 7, null]) {
     assert.equal(packIdProblem(id)?.rule, 'pack-id-grammar', String(id));
   }
   for (const id of RESERVED_PACK_IDS) assert.equal(packIdProblem(id)?.rule, 'pack-id-reserved', id);
-  for (const id of ['core', 'cairn', 'personal', 'draft', 'project', 'local', 'builtin', 'harness', 'all', 'none']) assert.ok(RESERVED_PACK_IDS.includes(id), id);
+  for (const id of ['core', 'team', 'cairn', 'personal', 'draft', 'project', 'local', 'builtin', 'harness', 'all', 'none']) assert.ok(RESERVED_PACK_IDS.includes(id), id);
   assert.equal(packIdProblem('x-anything')?.rule, 'pack-id-reserved');
   assert.equal(packIdProblem('personal', { system: true }), null);
   assert.equal(packIdProblem('core', { system: true })?.rule, 'pack-id-reserved');
+  // `core` is the base pack: the id is accepted only for a pack shipped in the Cairn repository.
+  assert.equal(packIdProblem('core', { shipped: true }), null);
+  assert.equal(packIdProblem('cairn', { shipped: true })?.rule, 'pack-id-reserved', 'no other reserved word becomes a pack');
+  assert.equal(packIdProblem('personal', { shipped: true })?.rule, 'pack-id-reserved');
 });
 
 test('spec ids: qualified artifact ids', () => {
@@ -155,9 +160,10 @@ test('spec ids: qualified artifact ids', () => {
   assert.deepEqual(parseQualifiedId('personal:my-deck'), { pack: 'personal', name: 'my-deck' });
   assert.equal(parseQualifiedId('creative:slides-base@^1'), null);
   assert.deepEqual(parseQualifiedId('creative:slides-base@^1', { allowRange: true }), { pack: 'creative', name: 'slides-base', range: '^1' });
-  for (const bad of ['slides', 'core:slides', 'Team:x', 'team:', ':x', 'team:Bad_Name', 'a:b:c', 'team:x y', `team:${'a'.repeat(65)}`]) assert.equal(parseQualifiedId(bad), null, bad);
-  assert.equal(formatQualifiedId('team', 'review'), 'team:review');
-  assert.throws(() => formatQualifiedId('core', 'review'), /Invalid qualified id/);
+  for (const bad of ['slides', 'cairn:slides', 'Team:x', 'dev:', ':x', 'dev:Bad_Name', 'a:b:c', 'dev:x y', `dev:${'a'.repeat(65)}`, 'team:review']) assert.equal(parseQualifiedId(bad), null, bad);
+  assert.equal(formatQualifiedId('dev', 'review'), 'dev:review');
+  assert.equal(formatQualifiedId('core', 'audit'), 'core:audit', 'the base pack qualifies its artifacts like any pack');
+  assert.throws(() => formatQualifiedId('cairn', 'review'), /Invalid qualified id/);
 });
 
 // --- Shipped packs ------------------------------------------------------------------------
@@ -185,11 +191,21 @@ test('spec manifest: version range, unknown fields, identity and requires', () =
   assert.deepEqual(extra.findings.map((item) => item.rule), ['manifest-field-unknown']);
   assert.equal(extra.skip, false);
   assert.equal(checkPackManifest({ manifest: { ...base, identity: { terms: ['ab'] } }, origin: 'repo' }).findings[0].rule, 'pack-identity');
-  const requires = checkPackManifest({ manifest: { ...base, requires: { packs: { team: '^0.1', 'demo-pack': '1' } } }, origin: 'repo' });
-  assert.deepEqual(requires.requires, { team: '^0.1' });
+  const requires = checkPackManifest({ manifest: { ...base, requires: { packs: { dev: '^0.1', 'demo-pack': '1' } } }, origin: 'repo' });
+  assert.deepEqual(requires.requires, { dev: '^0.1' });
   assert.deepEqual(requires.findings.map((item) => item.rule), ['requires-shape']);
-  assert.equal(checkPackManifest({ manifest: { ...base, requires: ['team'] }, origin: 'repo' }).findings[0].rule, 'requires-shape');
-  assert.equal(checkPackManifest({ manifest: { ...base, name: 'core' }, origin: 'repo' }).findings[0].rule, 'pack-id-reserved');
+  assert.equal(checkPackManifest({ manifest: { ...base, requires: ['dev'] }, origin: 'repo' }).findings[0].rule, 'requires-shape');
+  // The reserved id `core` names the base pack only when read from the Cairn repository.
+  const shippedCore = checkPackManifest({ manifest: { ...base, name: 'core' }, origin: 'repo' });
+  assert.deepEqual([shippedCore.findings, shippedCore.layer, shippedCore.skip], [[], 'core', false]);
+  for (const origin of ['external', 'home']) {
+    const impostor = checkPackManifest({ manifest: { ...base, name: 'core' }, origin });
+    assert.equal(impostor.findings[0].rule, 'pack-id-reserved', `${origin} pack named core`);
+    assert.equal(impostor.skip, true);
+  }
+  assert.equal(checkPackManifest({ manifest: { ...base, name: 'cairn' }, origin: 'repo' }).findings[0].rule, 'pack-id-reserved');
+  assert.deepEqual(checkPackManifest({ manifest: { ...base, requires: { packs: { core: '^0.1' } } }, origin: 'external' }).requires, { core: '^0.1' }, 'any pack may require the base pack');
+  assert.equal(checkPackManifest({ manifest: { ...base, requires: { packs: { cairn: '^0.1' } } }, origin: 'external' }).findings[0].rule, 'requires-shape');
   assert.equal(checkPackManifest({ manifest: { ...base, name: 'personal', version: '1.0.0' }, origin: 'home' }).layer, 'personal');
   assert.equal(checkPackManifest({ manifest: base, dirName: 'other-pack', origin: 'repo' }).findings[0].rule, 'pack-manifest');
   assert.equal(checkPackManifest({ manifest: { ...base, schema: 'cairn.pack/3' }, origin: 'repo' }).findings[0].rule, 'schema-unsupported');
@@ -212,7 +228,7 @@ test('spec semver: ranges used by cairn and requires', () => {
 
 test('spec requires: enforced at render, enable adds requirements, disable refuses dependents', () => {
   const packs = [
-    { id: 'team', layer: 'core', version: '1.0.0', requires: {} },
+    { id: 'core', layer: 'core', version: '1.0.0', requires: {} },
     { id: 'creative', layer: 'core', version: '1.2.0', requires: {} },
     { id: 'example-org', layer: 'org', version: '0.3.0', requires: { creative: '^1' } },
     { id: 'core-bad', layer: 'core', version: '1.0.0', requires: { 'example-org': '*' } },
@@ -222,17 +238,17 @@ test('spec requires: enforced at render, enable adds requirements, disable refus
     { id: 'loop-b', layer: 'contribution', version: '1.0.0', requires: { 'loop-a': '1' } },
   ];
   const all = resolveRequires(packs, packs.map((pack) => pack.id).concat('ghost-pack'));
-  assert.deepEqual(all.load, ['creative', 'example-org', 'team']);
+  assert.deepEqual(all.load, ['core', 'creative', 'example-org']);
   assert.deepEqual(all.skip, ['core-bad', 'ghost-pack', 'loop-a', 'loop-b', 'needs-old', 'old-dep']);
   const rules = all.findings.map((item) => `${item.pack}:${item.rule}`).sort();
   assert.deepEqual(rules, ['core-bad:core-depends-on-org', 'ghost-pack:pack-unknown', 'loop-a:requires-cycle', 'needs-old:requires-skipped', 'old-dep:requires-version']);
-  const disabled = resolveRequires(packs, ['team', 'example-org']);
+  const disabled = resolveRequires(packs, ['core', 'example-org']);
   assert.deepEqual(disabled.findings.map((item) => item.rule), ['requires-disabled']);
   assert.deepEqual(disabled.skip, ['example-org']);
 
-  assert.deepEqual(enablePlan('example-org', packs, ['team']), { add: ['creative', 'example-org'], problems: [] });
-  assert.deepEqual(enablePlan('needs-old', packs, ['team']).add, []);
-  assert.equal(enablePlan('needs-old', packs, ['team']).problems[0].rule, 'requires-version');
+  assert.deepEqual(enablePlan('example-org', packs, ['core']), { add: ['creative', 'example-org'], problems: [] });
+  assert.deepEqual(enablePlan('needs-old', packs, ['core']).add, []);
+  assert.equal(enablePlan('needs-old', packs, ['core']).problems[0].rule, 'requires-version');
   assert.deepEqual(disablePlan('creative', packs, ['creative', 'example-org']), { refuse: true, dependents: ['example-org'] });
   assert.deepEqual(disablePlan('example-org', packs, ['creative', 'example-org']), { refuse: false, dependents: [] });
 });
@@ -242,15 +258,15 @@ test('spec requires: enforced at render, enable adds requirements, disable refus
 test('spec lock: valid lock is normalised and serialised deterministically', () => {
   const lock = { schema: LOCK_SCHEMA, packs: [
     { version: '0.3.0', id: 'example-org', source: 'repo:packs/example-org', sha256: hex('b'), layer: 'org' },
-    { id: 'team', source: 'repo:packs/team', version: '0.1.0', sha256: hex('a'), 'x-note': 'kept' },
+    { id: 'workshop', source: 'repo:packs/workshop', version: '0.1.0', sha256: hex('a'), 'x-note': 'kept' },
   ], 'x-tool': { by: 'test' } };
   const result = validateLock(lock);
   assert.equal(result.ok, true, JSON.stringify(result.problems));
-  assert.deepEqual(result.lock.packs.map((entry) => entry.id), ['example-org', 'team']);
+  assert.deepEqual(result.lock.packs.map((entry) => entry.id), ['example-org', 'workshop']);
   const text = serializeLock(lock);
   assert.equal(text, serializeLock(JSON.parse(text)));
   assert.ok(text.endsWith('}\n') && !text.includes('\r'));
-  assert.ok(text.indexOf('"id": "example-org"') < text.indexOf('"id": "team"'));
+  assert.ok(text.indexOf('"id": "example-org"') < text.indexOf('"id": "workshop"'));
   assert.match(text, /"x-note": "kept"/);
   assert.match(text, /"x-tool"/);
 });
@@ -258,38 +274,45 @@ test('spec lock: valid lock is normalised and serialised deterministically', () 
 test('spec lock: one source per id, one id per source, and strict fields', () => {
   const entry = (id, source, extra = {}) => ({ id, source, version: '1.0.0', sha256: hex('c'), ...extra });
   const problems = (packs) => validateLock({ schema: LOCK_SCHEMA, packs }).problems.map((item) => `${item.path} ${item.message}`);
-  assert.match(problems([entry('team', 'repo:packs/team'), entry('team', 'repo:packs/other')]).join(), /locked twice.*one source per id/);
-  assert.match(problems([entry('team', 'repo:packs/team'), entry('other-pack', 'repo:packs/team')]).join(), /locked for two ids/);
-  assert.match(problems([entry('team', 'repo:packs/team', { colour: 1 })]).join(), /unknown field/);
-  assert.match(problems([entry('team', 'repo:../outside')]).join(), /stays inside/);
-  assert.match(problems([entry('team', 'ftp://example.test/x')]).join(), /must start with one of/);
-  assert.match(problems([entry('team', 'http://example.test/x')]).join(), /must start with one of/);
-  assert.match(problems([{ ...entry('team', 'repo:packs/team'), sha256: 'abc' }]).join(), /64 lowercase hex/);
-  assert.match(problems([{ ...entry('team', 'repo:packs/team'), version: 'v1' }]).join(), /semantic version/);
-  assert.match(problems([{ ...entry('team', 'repo:packs/team'), layer: 'galaxy' }]).join(), /must be one of/);
+  assert.match(problems([entry('dev', 'repo:packs/dev'), entry('dev', 'repo:packs/other')]).join(), /locked twice.*one source per id/);
+  assert.match(problems([entry('dev', 'repo:packs/dev'), entry('other-pack', 'repo:packs/dev')]).join(), /locked for two ids/);
+  assert.match(problems([entry('dev', 'repo:packs/dev', { colour: 1 })]).join(), /unknown field/);
+  assert.match(problems([entry('dev', 'repo:../outside')]).join(), /stays inside/);
+  // The base pack id is locked only from the Cairn repository; the id it replaced stays readable there
+  // (an older install wrote it) and nowhere else.
+  assert.deepEqual(problems([entry('core', 'repo:packs/core'), entry('team', 'repo:packs/team')]), []);
+  for (const id of ['core', 'team']) {
+    assert.match(problems([entry(id, 'home:packs/x')]).join(), /is reserved/, `${id} from the home`);
+    assert.match(problems([entry(id, 'git+https://example.test/x.git')]).join(), /is reserved/, `${id} from git`);
+  }
+  assert.match(problems([entry('dev', 'ftp://example.test/x')]).join(), /must start with one of/);
+  assert.match(problems([entry('dev', 'http://example.test/x')]).join(), /must start with one of/);
+  assert.match(problems([{ ...entry('dev', 'repo:packs/dev'), sha256: 'abc' }]).join(), /64 lowercase hex/);
+  assert.match(problems([{ ...entry('dev', 'repo:packs/dev'), version: 'v1' }]).join(), /semantic version/);
+  assert.match(problems([{ ...entry('dev', 'repo:packs/dev'), layer: 'galaxy' }]).join(), /must be one of/);
   assert.match(problems([entry('Bad', 'repo:packs/bad')]).join(), /kebab-case/);
   const credentialUrl = ['https://', 'someone', ':', 'not-a-real-secret', '@', 'example.test/pack.git'].join('');
-  const refused = problems([entry('team', credentialUrl)]).join();
+  const refused = problems([entry('dev', credentialUrl)]).join();
   assert.match(refused, /must not contain credentials/);
   assert.ok(!refused.includes('not-a-real-secret'), 'credentials are never echoed');
-  assert.throws(() => upsertLockEntry(emptyLock(), entry('team', credentialUrl)), (error) => !error.message.includes('not-a-real-secret'));
+  assert.throws(() => upsertLockEntry(emptyLock(), entry('dev', credentialUrl)), (error) => !error.message.includes('not-a-real-secret'));
   assert.equal(validateLock({ schema: 'cairn.packs-lock/9', packs: [] }).ok, false);
   assert.equal(validateLock([]).ok, false);
   assert.ok(validateLock({ schema: LOCK_SCHEMA, packs: [entry('ext-pack', 'git+https://example.test/ext-pack.git')] }).ok);
 });
 
 test('spec lock: upsert and remove keep one source per id unless replaced explicitly', () => {
-  const team = { id: 'team', source: 'repo:packs/team', version: '0.1.0', sha256: hex('a') };
+  const team = { id: 'dev', source: 'repo:packs/dev', version: '0.1.0', sha256: hex('a') };
   let { lock, change } = upsertLockEntry(emptyLock(), team);
   assert.equal(change, 'added');
   assert.equal(upsertLockEntry(lock, team).change, 'unchanged');
   ({ lock, change } = upsertLockEntry(lock, { ...team, version: '0.2.0' }));
   assert.equal(change, 'updated');
-  assert.throws(() => upsertLockEntry(lock, { ...team, source: 'home:packs/team' }), (error) => error instanceof LockError && /explicit source change/.test(error.message));
-  assert.equal(upsertLockEntry(lock, { ...team, source: 'home:packs/team' }, { replaceSource: true }).lock.packs[0].source, 'home:packs/team');
-  assert.throws(() => upsertLockEntry(lock, { ...team, id: 'other-pack' }), /already locked for pack team/);
+  assert.throws(() => upsertLockEntry(lock, { ...team, source: 'home:packs/dev' }), (error) => error instanceof LockError && /explicit source change/.test(error.message));
+  assert.equal(upsertLockEntry(lock, { ...team, source: 'home:packs/dev' }, { replaceSource: true }).lock.packs[0].source, 'home:packs/dev');
+  assert.throws(() => upsertLockEntry(lock, { ...team, id: 'other-pack' }), /already locked for pack dev/);
   assert.throws(() => upsertLockEntry(lock, { ...team, sha256: 'x' }), LockError);
-  assert.deepEqual(removeLockEntry(lock, 'team').lock.packs, []);
+  assert.deepEqual(removeLockEntry(lock, 'dev').lock.packs, []);
   assert.equal(removeLockEntry(lock, 'ghost-pack').removed, null);
 });
 
@@ -307,7 +330,7 @@ test('spec lock: read and write round-trip; missing and broken files are reporte
   assert.equal(broken.ok, false);
   assert.match(broken.problems[0].message, /not valid JSON/);
   assert.equal(readFileSync(path, 'utf8'), '{ broken', 'a broken lock is left as it is');
-  assert.throws(() => writeLock(path, { schema: LOCK_SCHEMA, packs: [{ id: 'team' }] }), LockError);
+  assert.throws(() => writeLock(path, { schema: LOCK_SCHEMA, packs: [{ id: 'dev' }] }), LockError);
   assert.equal(readFileSync(path, 'utf8'), '{ broken', 'an invalid lock is never written');
 });
 

@@ -44,7 +44,7 @@ function writeSession(root, id, lines, mtime = NOW) {
 }
 
 // A temp world: <root>/.cairn is the Cairn home, transcripts and ledger live beside it.
-function world({ packs = ['team', 'brain-skill'] } = {}) {
+function world({ packs = ['core', 'dev', 'brain-skill'] } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'cairn-audit-'));
   const home = join(root, '.cairn');
   mkdirSync(home, { recursive: true });
@@ -80,7 +80,7 @@ const byCheck = (result, check, harness) => result.checks.find((item) => item.ch
 test('audit: every check that cannot run is reported as not-run with a reason', async () => {
   const w = world();
   try {
-    const result = await runAudit({ home: w.home, packs: ['team', 'brain-skill'], adapters: [copilotAdapter, kiroAdapter], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const result = await runAudit({ home: w.home, packs: ['core', 'dev', 'brain-skill'], adapters: [copilotAdapter, kiroAdapter], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     const reasons = Object.fromEntries(result.notRun.map(({ check, harness, reason }) => [`${check}${harness ? `:${harness}` : ''}`, reason]));
     assert.match(reasons['unused:copilot'], /no Copilot transcripts/);
     assert.match(reasons['unused:kiro'], /no Kiro transcripts at /);
@@ -103,20 +103,20 @@ test('audit unused: dispatches, coordinator selection and skill loads count; old
   const w = world();
   try {
     writeTranscripts(w.roots);
-    const result = await runAudit({ home: w.home, packs: ['team', 'brain-skill'], adapters: [], days: 30, now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const result = await runAudit({ home: w.home, packs: ['core', 'dev', 'brain-skill'], adapters: [], days: 30, now: NOW, roots: w.roots, ledgerPath: w.ledger });
     const unused = byCheck(result, 'unused', 'copilot');
     assert.equal(unused.status, 'ran');
     assert.equal(unused.summary.sessions.read, 2);
     assert.equal(unused.summary.sessions.skippedBeforeSince, 1);
     const flagged = result.findings.filter(({ check }) => check === 'unused').map(({ subject }) => subject);
-    for (const used of ['agent:team/coordinator', 'agent:team/developer', 'agent:team/qa', 'agent:team/planner', 'skill:brain-skill/cairn']) {
+    for (const used of ['agent:core/coordinator', 'agent:dev/developer', 'agent:dev/qa', 'agent:dev/planner', 'skill:brain-skill/cairn']) {
       assert.ok(!flagged.includes(used), `${used} is used`);
     }
-    for (const idle of ['agent:team/committer', 'agent:team/coach', 'skill:team/feature']) assert.ok(flagged.includes(idle), `${idle} is unused`);
+    for (const idle of ['agent:dev/committer', 'agent:core/coach', 'skill:dev/feature']) assert.ok(flagged.includes(idle), `${idle} is unused`);
     assert.equal(unused.summary.usage.agents.coordinator.selected, 1);
     assert.equal(unused.summary.usage.agents.developer.dispatches, 1);
-    const item = result.findings.find(({ subject }) => subject === 'agent:team/committer');
-    assert.deepEqual(item.evidence, { kind: 'agent', name: 'committer', pack: 'team', harness: 'copilot', sessionsScanned: 2, days: 30 });
+    const item = result.findings.find(({ subject }) => subject === 'agent:dev/committer');
+    assert.deepEqual(item.evidence, { kind: 'agent', name: 'committer', pack: 'dev', harness: 'copilot', sessionsScanned: 2, days: 30 });
     const serialized = JSON.stringify(result);
     assert.ok(!serialized.includes(MESSAGE) && !serialized.includes(ARGUMENT), 'no message text or argument value');
     assert.ok(!serialized.includes(UNKNOWN_NAME), 'names outside the inventory are not reported');
@@ -124,7 +124,7 @@ test('audit unused: dispatches, coordinator selection and skill loads count; old
     // display name ("coordinator") and is never counted on its own (core/transcripts/copilot.mjs).
     assert.deepEqual(unused.summary.unrecognized, { agents: 1, skills: 1 });
 
-    const narrow = await runAudit({ home: w.home, packs: ['team'], adapters: [], days: 1, now: new Date('2027-03-01T00:00:00Z'), roots: w.roots, ledgerPath: w.ledger });
+    const narrow = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], days: 1, now: new Date('2027-03-01T00:00:00Z'), roots: w.roots, ledgerPath: w.ledger });
     assert.match(byCheck(narrow, 'unused', 'copilot').reason, /no Copilot session was written in the last 1 day/);
   } finally {
     w.cleanup();
@@ -148,7 +148,7 @@ test('audit budgets: over and within 10% of a limit are findings with word evide
       }),
       fake('kiro', {}),
     ];
-    const result = await runAudit({ home: w.home, packs: ['team'], adapters, now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const result = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters, now: NOW, roots: w.roots, ledgerPath: w.ledger });
     const budget = Object.fromEntries(result.findings.filter(({ check }) => check === 'budgets').map((item) => [item.subject, item]));
     assert.equal(budget['copilot:instructions'].rule, 'near-budget');
     assert.equal(budget['copilot:instructions'].evidence.words, BUDGETS.instructions - 10);
@@ -185,7 +185,7 @@ test('audit drift and replay: drifted files and failing scenarios of the latest 
           failures: [{ session: 's1', assert: 'no_tool', detail: 'x' }, { session: 's2', assert: 'no_tool', detail: 'y' }] },
       ],
     }));
-    const result = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const result = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     const drift = result.findings.filter(({ check }) => check === 'drift');
     assert.deepEqual(drift.map(({ rule }) => rule).sort(), ['drift-missing', 'drift-modified']);
     assert.ok(drift.find(({ rule }) => rule === 'drift-modified').message.includes(changed), 'the message names the file');
@@ -211,7 +211,7 @@ test('audit cost: top sessions per unit in the window, with dispatch counts from
       row('copilot', 'sess-a', 300), row('copilot', 'sess-a', 200), row('copilot', 'sess-b', 100),
       row('kiro', 'k1', 50), row('copilot', 'sess-old', 9999, '2026-01-01T00:00:00Z'), row('kiro', 'k1', 2, undefined, 'credits'),
     ].join('\n'));
-    const result = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const result = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     const cost = result.findings.filter(({ check }) => check === 'cost');
     const nano = cost.filter(({ evidence }) => evidence.unit === 'nano_aiu');
     assert.deepEqual(nano.map(({ evidence }) => evidence.session), ['sess-a', 'sess-b', 'k1']);
@@ -231,11 +231,11 @@ test('audit guardrails: an unreadable transcript root and an all-invalid ledger 
   const w = world();
   try {
     writeFileSync(w.ledger, ['{"tool":"copilot"', JSON.stringify({ tool: 'copilot', session_id: 's', ts: '2026-12-06T10:00:00Z', model: 'm' }), ''].join('\n'));
-    const invalid = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const invalid = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     assert.match(byCheck(invalid, 'cost').reason, /no valid rows .*\(2 malformed or invalid row\(s\) skipped\)/);
 
     writeFileSync(w.roots.copilot, 'a file, not a directory');
-    const result = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const result = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     for (const [check, harness] of [['unused', 'copilot'], ['cost', undefined]]) {
       const item = byCheck(result, check, harness);
       assert.equal(item.status, 'not-run');
@@ -250,22 +250,22 @@ test('audit guardrails: an unreadable transcript root and an all-invalid ledger 
 test('audit duplicates: similar descriptions, repeated paragraphs and shadowed names, within and across packs', () => {
   const shared = 'Always run the full test suite before handoff and report every failing command with its exit code and output tail.';
   const items = [
-    { kind: 'agent', name: 'alpha', pack: 'team', installed: true, description: 'Review pull requests for correctness and security issues before merge.', body: `Intro alpha only.\n\n${shared}` },
-    { kind: 'agent', name: 'beta', pack: 'team', installed: true, description: 'Review pull requests for correctness and security issues prior to merge.', body: 'Completely different words here.' },
+    { kind: 'agent', name: 'alpha', pack: 'core', installed: true, description: 'Review pull requests for correctness and security issues before merge.', body: `Intro alpha only.\n\n${shared}` },
+    { kind: 'agent', name: 'beta', pack: 'core', installed: true, description: 'Review pull requests for correctness and security issues prior to merge.', body: 'Completely different words here.' },
     { kind: 'agent', name: 'gamma', pack: 'example-org', installed: true, description: 'Draw architecture diagrams from repository evidence.', body: `Other start.\n\n${shared.replace('full', 'whole')}` },
-    { kind: 'skill', name: 'feature', pack: 'team', installed: true, description: 'Plan a feature.', body: 'Feature flow.' },
+    { kind: 'skill', name: 'feature', pack: 'dev', installed: true, description: 'Plan a feature.', body: 'Feature flow.' },
     { kind: 'skill', name: 'feature', pack: 'example-org', installed: false, description: 'Plan a feature end to end.', body: 'Feature flow.' },
   ];
   const result = auditDuplicates({ items });
   const rules = result.findings.map(({ rule, subject }) => `${rule} ${subject}`).sort();
   assert.deepEqual(rules, [
     'duplicate-name skill:feature',
-    'repeated-paragraphs agent:team/alpha|agent:example-org/gamma',
-    'similar-description agent:team/alpha|agent:team/beta',
+    'repeated-paragraphs agent:core/alpha|agent:example-org/gamma',
+    'similar-description agent:core/alpha|agent:core/beta',
   ].sort());
   const repeated = result.findings.find(({ rule }) => rule === 'repeated-paragraphs');
   assert.deepEqual(repeated.evidence.paragraphs.map(({ a, b }) => [a, b]), [[1, 1]]);
-  assert.equal(result.findings.find(({ rule }) => rule === 'duplicate-name').evidence.installed, 'team');
+  assert.equal(result.findings.find(({ rule }) => rule === 'duplicate-name').evidence.installed, 'dev');
   assert.ok(jaccard(tokens('a b c d'), tokens('a b c e')) < 0.61);
   assert.equal(jaccard(tokens('one two three'), tokens('three two one')), 1);
 });
@@ -282,7 +282,7 @@ test('audit: finding ids are stable, the CLI saves the latest audit under the Ca
     assert.deepEqual(a.findings.map(({ id }) => id), b.findings.map(({ id }) => id));
     assert.equal(a.file, latestAuditPath(w.home));
     assert.deepEqual(JSON.parse(readFileSync(a.file, 'utf8')).findings, b.findings);
-    assert.equal(findingId('unused', 'agent-unused', 'agent:team/coach'), a.findings.find(({ subject }) => subject === 'agent:team/coach').id);
+    assert.equal(findingId('unused', 'agent-unused', 'agent:core/coach'), a.findings.find(({ subject }) => subject === 'agent:core/coach').id);
     const text = await capture(() => runAuditCommand(['--home', w.home], seams));
     assert.match(text.output, /unused \(kiro\)\s+not-run/);
     assert.match(text.output, /Saved: /);
@@ -301,13 +301,13 @@ test('audit cost: transcript sessions without ledger rows are a ledger-stale war
   try {
     writeTranscripts(w.roots);
     // No ledger at all while sessions exist: the stale case itself, reported instead of a bare not-run.
-    const missing = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const missing = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     const none = missing.findings.find(({ rule }) => rule === 'ledger-stale');
     assert.equal(byCheck(missing, 'cost').status, 'ran');
     assert.deepEqual(none.evidence, { sessions: 2, withLedger: 0, withoutLedger: 2, byHarness: { copilot: 2 }, days: 30, zeroUsage: [] });
 
     writeFileSync(w.ledger, usageRow('copilot', 'sess-a'));
-    const result = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const result = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     const stale = result.findings.find(({ rule }) => rule === 'ledger-stale');
     assert.equal(stale.severity, 'warn');
     assert.equal(stale.check, 'cost');
@@ -315,7 +315,7 @@ test('audit cost: transcript sessions without ledger rows are a ledger-stale war
     assert.ok(!JSON.stringify(stale).includes(MESSAGE));
 
     writeFileSync(w.ledger, [usageRow('copilot', 'sess-a'), usageRow('copilot', 'sess-b')].join('\n'));
-    const covered = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const covered = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     assert.equal(covered.findings.find(({ rule }) => rule === 'ledger-stale'), undefined);
   } finally {
     w.cleanup();
@@ -330,7 +330,7 @@ test('audit cost: zero-usage sessions are out of ledger-stale but listed; sessio
     writeSession(w.roots.copilot, 'sess-zero', [event('user.message', { content: MESSAGE }), event('session.shutdown', { shutdownType: 'routine', ...zero }, 1)]);
     writeSession(w.roots.copilot, 'sess-used', [event('user.message', { content: MESSAGE }), event('session.shutdown', { shutdownType: 'routine', ...zero, totalPremiumRequests: 1 }, 1)]);
     writeFileSync(w.ledger, usageRow('copilot', 'sess-a'));
-    const result = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const result = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     const stale = result.findings.find(({ rule }) => rule === 'ledger-stale');
     // sess-b has no shutdown event and sess-used reports usage: both stay in; sess-zero is excluded.
     assert.deepEqual(stale.evidence, { sessions: 3, withLedger: 1, withoutLedger: 2, byHarness: { copilot: 2 }, days: 30, zeroUsage: ['copilot:sess-zero'] });
@@ -340,7 +340,7 @@ test('audit cost: zero-usage sessions are out of ledger-stale but listed; sessio
 
     // Only zero-usage sessions uncovered: no ledger-stale finding, still listed.
     writeFileSync(w.ledger, ['sess-a', 'sess-b', 'sess-used'].map((id) => usageRow('copilot', id)).join('\n'));
-    const clean = await runAudit({ home: w.home, packs: ['team'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    const clean = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [], now: NOW, roots: w.roots, ledgerPath: w.ledger });
     assert.equal(clean.findings.find(({ rule }) => rule === 'ledger-stale'), undefined);
     assert.deepEqual(byCheck(clean, 'cost').summary.zeroUsage, ['copilot:sess-zero']);
     assert.ok(!JSON.stringify(clean).includes(MESSAGE));

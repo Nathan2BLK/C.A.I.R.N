@@ -1,0 +1,68 @@
+filters:
+  or:
+    - file.inFolder("Admin")
+    - file.inFolder("Health")
+    - file.inFolder("Finances")
+    - file.inFolder("Housing")
+    - file.inFolder("Vehicles")
+    - file.inFolder("Family")
+    - file.inFolder("Projects")
+    - file.inFolder("Career")
+    - file.inFolder("Leisure")
+properties:
+  due:
+    displayName: Due
+views:
+  - type: table
+    name: Upcoming
+    filters:
+      and:
+        - due >= today()
+    order:
+      - file.name
+      - file.folder
+      - summary
+      - due
+    sort:
+      - property: due
+        direction: ASC
+    limit: 15
+  - type: table
+    name: Overdue
+    filters:
+      and:
+        - due < today()
+    order:
+      - file.name
+      - file.folder
+      - summary
+      - due
+    sort:
+      - property: due
+        direction: ASC
+  - type: table
+    name: Next 60 days
+    filters:
+      and:
+        - due >= today()
+        - due <= today() + "60d"
+    order:
+      - file.name
+      - file.folder
+      - summary
+      - due
+    sort:
+      - property: due
+        direction: ASC
+  - type: table
+    name: By zone
+    filters:
+      and:
+        - due >= today()
+    groupBy:
+      property: file.folder
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - due

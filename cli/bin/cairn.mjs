@@ -6,12 +6,16 @@ import { runMcp } from '../commands/mcp.mjs';
 import { initBackup, runBackup } from '../../core/install/backup.mjs';
 import { rollback, runInstall } from '../../core/install/install.mjs';
 import { applyUpdate, checkUpdate } from '../../core/install/update.mjs';
+import { cairnHome } from '../../core/install/state.mjs';
+import { withPacksHome } from '../../core/packs.mjs';
 import { currentVersion } from '../../core/version.mjs';
 import { runUsage } from '../commands/usage.mjs';
 import { runConfig } from '../commands/config.mjs';
 import { runInit } from '../commands/init.mjs';
 import { runHook } from '../commands/hook.mjs';
+import { runBrand } from '../commands/brand.mjs';
 import { runPack } from '../commands/pack.mjs';
+import { runPreset } from '../commands/preset.mjs';
 import { runTeam } from '../commands/team.mjs';
 import { runSecurity } from '../commands/security.mjs';
 import { runLint } from '../commands/lint.mjs';
@@ -31,9 +35,9 @@ function printHelp() {
 
 Usage:
   cairn --version
-  cairn init [--vault <dir>] [--owner <name>] [--git]
+  cairn init [--vault <dir>] [--owner <name>] [--template <id|folder>] [--git]
   cairn config <get|set|list|path> [key] [value] [--home <dir>]
-  cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer]
+  cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
   cairn security scan [--path <dir>] [--json]
   cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
   cairn budget [--json] [--home <dir>]
@@ -48,16 +52,26 @@ Usage:
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
+  cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
   cairn pack <list|enable|disable|info> [name] [--dry-run] [--home <dir>]
+  cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
+  cairn pack validate [<folder>] [--strict] [--json] [--org]
+  cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
+  cairn pack update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
+  cairn pack remove <name> [--dry-run] [--home <dir>]
+  cairn preset <list|show <id>> [--json] [--home <dir>]
+  cairn preset apply <id> [--apply] [--json] [--home <dir>]
+  cairn preset revert [--dry-run] [--json] [--home <dir>]
   cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn rollback [--to <timestamp>] [--home <dir>]
   cairn usage <collect|report> [options]
   cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
-  cairn brain <info|lint|migrate|index|search|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+  cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
   cairn help
 
 Commands:
-  doctor   Check Node and detected agent tools
+  doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine
   security Scan a directory for secret patterns
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
   budget   Show always-loaded word budgets per harness for the enabled packs
@@ -66,22 +80,31 @@ Commands:
   audit    Deterministic audit: budgets, unused agents/skills, duplicates, drift, replay, cost (no LLM)
   propose  Record, accept, reject or revert evidence-backed additions to your personal pack
   hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it
-  init     Create a new user-owned brain vault
+  init     Create a new user-owned brain vault (--template: work by default, life, base, or a template folder)
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
   update   Check or apply updates from the git clone
   backup   Configure or run a private brain backup
   rollback Restore an install backup
-  brain    Inspect, migrate, lint, retrieve from and exchange a brain vault
+  brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates
   usage    Collect and report local tool usage
   mcp      Serve the brain over MCP (cairn mcp serve)
-  pack     List and enable or disable install packs
+  brand    List, summarise and check the branding of packs; print a brand's design tokens as CSS variables
+  pack     List, enable or disable packs; create, validate, add, update or remove an external pack
+  preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
   team     Show or set each agent's model tier and each tool's tier model, and apply (render)
   hook     Process agent session lifecycle hooks
   help     Show this help`);
 }
 
+// External packs are read from the Cairn home of the running command: `--home <dir>` when given.
 export async function main(args) {
+  const at = args.indexOf('--home');
+  const home = at >= 0 && args[at + 1] && !args[at + 1].startsWith('--') ? args[at + 1] : undefined;
+  return home === undefined ? run(args) : withPacksHome(cairnHome(home), () => run(args));
+}
+
+async function run(args) {
   const [command, ...rest] = args;
 
   if (command === '--version' || command === '-v' || command === 'version') {
@@ -93,10 +116,12 @@ export async function main(args) {
     let home;
     let vault;
     let disableUserLayer = false;
+    let allEngines = false;
     for (let index = 0; index < rest.length; index += 1) {
       const argument = rest[index];
       if (argument === '--json') continue;
       if (argument === '--disable-user-layer') { disableUserLayer = true; continue; }
+      if (argument === '--engines') { allEngines = true; continue; }
       if (argument !== '--home' && argument !== '--vault') {
         console.error(`Unknown doctor option: ${argument}`);
         return 1;
@@ -109,7 +134,7 @@ export async function main(args) {
       if (argument === '--home') home = value;
       else vault = value;
     }
-    return await runDoctor({ json: rest.includes('--json'), home, vault, disableUserLayer });
+    return await runDoctor({ json: rest.includes('--json'), home, vault, disableUserLayer, allEngines });
   }
 
   if (command === 'brain') return await runBrain(rest);
@@ -117,7 +142,9 @@ export async function main(args) {
   if (command === 'config') return await runConfig(rest);
   if (command === 'usage') return await runUsage(rest);
   if (command === 'mcp') return await runMcp(rest);
+  if (command === 'brand') return runBrand(rest);
   if (command === 'pack') return await runPack(rest);
+  if (command === 'preset') return await runPreset(rest);
   if (command === 'team') return await runTeam(rest);
   if (command === 'hook') return await runHook(rest);
   if (command === 'lint') return runLint(rest);

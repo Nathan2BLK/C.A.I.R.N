@@ -23,6 +23,7 @@ Do not include credentials, tokens, private note bodies, or full private config 
 | Install reports an unowned conflict | Inspect the existing file. Only use `--force` if overwriting it is intentional. |
 | An install changed the wrong thing | Run `cairn rollback`, or target a known timestamp with `rollback --to <timestamp>`. |
 | `cairn doctor` shows a `Drift` row | An installed file was modified or removed since Cairn wrote it (warning only). Review the diff against the rendered copy under `rendered/`, then run `cairn install --apply` to restore it; the previous bytes are backed up. |
+| `cairn doctor` reports `engine-missing` or `engine-version` | A tool an enabled pack needs (Slidev, python-pptx, Pandoc, Playwright's Chromium) is absent or outside the required versions. Cairn installs nothing: run the commands on the `fix` line, then `cairn doctor` again. `cairn doctor --engines` lists every known engine. |
 | Update reports a dirty clone | Commit or stash Cairn clone changes. `cairn update --apply` never commits or discards them. |
 | Update cannot fast-forward | The local clone is ahead or diverged. Reconcile the branch manually, then rerun `cairn update --check`. |
 | Share apply is refused | Confirm the proposal still matches, the target is clean, the selected brain is registered with write access, and `--approve` names proposal IDs or `all`. |

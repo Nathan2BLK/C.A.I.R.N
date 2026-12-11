@@ -1,0 +1,11 @@
+{
+  "session_id": "00893aaf-19fa-41d2-8238-13269b9b3ca0",
+  "transcript_path": "/home/someone/.claude/projects/-work-repo/00893aaf-19fa-41d2-8238-13269b9b3ca0.jsonl",
+  "cwd": "/work/repo",
+  "hook_event_name": "SessionStart",
+  "source": "resume",
+  "seconds_since_last_response": 5400,
+  "context_tokens": 182340,
+  "prompt_cache_likely_expired": true,
+  "estimated_cache_write_usd": 1.1396
+}

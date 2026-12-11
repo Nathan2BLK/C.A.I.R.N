@@ -1,0 +1,19 @@
+{
+  "schema": "cairn.pack/2",
+  "name": "manager",
+  "title": "People manager",
+  "description": "Skills for managing people and a team's work: status reports, one-to-ones, decision memos and meeting notes, kept in the brain. No agents.",
+  "version": "0.1.0",
+  "cairn": ">=0.1 <1",
+  "layer": "core",
+  "defaultEnabled": false,
+  "requires": {
+    "packs": {
+      "core": ">=0.1 <1"
+    }
+  },
+  "contributes": {
+    "skills": "skills/",
+    "modes": "modes.json"
+  }
+}

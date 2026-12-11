@@ -1,0 +1,28 @@
+filters:
+  and:
+    - type == "procedure"
+properties:
+  confidence:
+    displayName: Confidence
+views:
+  - type: table
+    name: Procedures
+    groupBy:
+      property: file.folder
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - due
+      - confidence
+  - type: table
+    name: Recently updated
+    order:
+      - file.name
+      - file.folder
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+    limit: 12

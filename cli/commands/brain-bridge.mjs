@@ -14,6 +14,7 @@ import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import {
   findBrain, loadBrains, removeBrain, saveBrains, upsertBrain,
 } from '../../core/brain/brains.mjs';
+import { brainState, readCard } from '../../core/brain/cards.mjs';
 import {
   classificationGate, resolveVault, safeNamespace, selectShareable,
 } from './brain-exchange.mjs';
@@ -362,22 +363,47 @@ function runBrains(options) {
         const location = brain.path ?? brain.url;
         const reachable = brain.url
           ? 'offline unsupported'
-          : existsSync(brain.path) ? 'local' : 'missing';
-        process.stdout.write(`${brain.id} [${brain.kind}, ${brain.access}] ${location} (${reachable})${brain.id === active ? ' [active]' : ''}\n`);
+          : existsSync(brain.path) ? (brainState(brain).state === 'locked' ? 'locked' : 'local') : 'missing';
+        // Card fields are shown only when set, so a registry without them prints as it always did.
+        const extra = [
+          brain.location && brain.location !== 'local' ? brain.location : null,
+          brain.encryption && brain.encryption !== 'none' ? brain.encryption : null,
+          brain.policy && brain.policy !== 'auto' ? `policy ${brain.policy}` : null,
+          brain.privacyCeiling ? `up to ${brain.privacyCeiling}` : null,
+        ].filter(Boolean);
+        process.stdout.write(`${brain.id} [${brain.kind}, ${brain.access}] ${location} (${reachable})${extra.length ? ` {${extra.join(', ')}}` : ''}${brain.id === active ? ' [active]' : ''}\n`);
       }
       return 0;
     }
     if (command === 'add') {
       const id = rest.shift();
-      if (!id) throw new Error('Usage: cairn brain brains add <id> --kind <kind> --path <dir> --access <access>');
-      const parsed = parseOptions(rest, new Set(['--kind', '--path', '--url', '--access']));
-      const result = upsertBrain({
+      if (!id) throw new Error('Usage: cairn brain brains add <id> --kind <kind> --path <dir> --access <access> [--location local|git|encrypted-git|remote] [--encryption none|git-crypt|sops|age|other] [--policy auto|confirm|explicit] [--privacy-ceiling green|orange|red] [--repo <address>]');
+      const parsed = parseOptions(rest, new Set(['--kind', '--path', '--url', '--access', '--location', '--encryption', '--policy', '--privacy-ceiling', '--repo']));
+      // Adding an id that exists updates it: what is not given again keeps its value.
+      const previous = loadBrains(vault).brains.find((brain) => brain.id === id) ?? {};
+      const given = (option, key) => (parsed.values.has(option) ? { [key]: parsed.values.get(option) } : {});
+      const place = parsed.values.has('--path') || parsed.values.has('--url')
+        ? { ...given('--path', 'path'), ...given('--url', 'url') }
+        : { ...(previous.path ? { path: previous.path } : {}), ...(previous.url ? { url: previous.url } : {}) };
+      const { path: _path, url: _url, ...kept } = previous;
+      const entry = {
+        ...kept,
         id,
-        kind: parsed.values.get('--kind'),
-        access: parsed.values.get('--access'),
-        ...(parsed.values.has('--path') ? { path: parsed.values.get('--path') } : {}),
-        ...(parsed.values.has('--url') ? { url: parsed.values.get('--url') } : {}),
-      }, vault);
+        kind: parsed.values.get('--kind') ?? previous.kind,
+        access: parsed.values.get('--access') ?? previous.access,
+        ...place,
+        ...given('--location', 'location'),
+        ...given('--encryption', 'encryption'),
+        ...given('--policy', 'policy'),
+        ...given('--privacy-ceiling', 'privacyCeiling'),
+        ...given('--repo', 'repo'),
+      };
+      // Keep a copy of the brain's own card, so routing still knows it when it is offline.
+      if (entry.path && existsSync(entry.path)) {
+        const { card } = readCard(entry.path);
+        if (card) entry.card = card;
+      }
+      const result = upsertBrain(entry, vault);
       process.stdout.write(`Registered ${result.brain.id} in ${result.file}\n`);
       return 0;
     }

@@ -1,0 +1,13 @@
+{
+  "schema": "cairn.modes/1",
+  "modes": [
+    {
+      "name": "PRESENT",
+      "route": "one presenter brief for a deck or talk, with the audience, slot, the idea to keep and the output format."
+    },
+    {
+      "name": "DESIGN",
+      "route": "one designer brief for a layout, theme, brand pack or received PPTX edit, with the brand and the files."
+    }
+  ]
+}

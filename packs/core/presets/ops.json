@@ -1,0 +1,21 @@
+{
+  "schema": "cairn.preset/1",
+  "name": "ops",
+  "title": "Operations",
+  "for": "You run and fix systems: investigations, runbooks and changes you can repeat.",
+  "version": "0.1.0",
+  "packs": {
+    "enable": [
+      "core",
+      "dev",
+      "brain-skill"
+    ]
+  },
+  "agents": {
+    "highlight": [
+      "researcher",
+      "developer",
+      "brain-keeper"
+    ]
+  }
+}

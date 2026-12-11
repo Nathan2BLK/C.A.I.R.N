@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { ORG_PACKS } from '../core/spec/layers.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
 
@@ -30,24 +31,39 @@ test('pack commands persist enabled packs and install renders only their content
   const listed = run(['pack', 'list', '--home', home]);
   assert.equal(listed.status, 0, listed.stderr);
   const defaults = JSON.parse(listed.stdout);
-  assert.deepEqual(defaults.map(({ name }) => name), ['example-org', 'brain-skill', 'team']);
-  assert.equal(defaults.find(({ name }) => name === 'example-org').enabled, false);
-  assert.deepEqual(defaults.filter(({ enabled }) => enabled).map(({ name }) => name), ['brain-skill', 'team']);
+  // Organisation packs, when present, are listed too and always opt-in.
+  assert.deepEqual(defaults.map(({ name }) => name).filter((name) => !ORG_PACKS.includes(name)), ['brain-skill', 'cairn-deck', 'core', 'creative', 'dev', 'life', 'manager']);
+  for (const id of ORG_PACKS) assert.equal(defaults.find(({ name }) => name === id)?.enabled ?? false, false, id);
+  assert.equal(defaults.find(({ name }) => name === 'manager').enabled, false, 'the manager pack is opt-in');
+  assert.equal(defaults.find(({ name }) => name === 'life').enabled, false, 'the life pack is opt-in');
+  assert.equal(defaults.find(({ name }) => name === 'cairn-deck').enabled, false);
+  assert.equal(defaults.find(({ name }) => name === 'creative').enabled, false, 'the presenter is opt-in');
+  assert.deepEqual(defaults.filter(({ enabled }) => enabled).map(({ name }) => name), ['brain-skill', 'core', 'dev']);
 
-  // The team pack owns the coordinator and the protected names: `pack disable team` is refused.
-  const refused = run(['pack', 'disable', 'team', '--home', home]);
+  // The core pack owns the coordinator and the protected names: `pack disable core` is refused.
+  const refused = run(['pack', 'disable', 'core', '--home', home]);
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /Refused: cannot disable team/);
+  assert.match(refused.stderr, /Refused: cannot disable core: it is always on/);
   assert.equal(existsSync(join(home, 'config.json')), false, 'a refusal writes nothing');
-  // A hand-edited config without team still renders only what is enabled.
+  // The pack that was split answers with the names that replaced it, for every command that takes a name.
+  for (const command of ['enable', 'disable', 'info']) {
+    const renamed = run(['pack', command, 'team', '--home', home]);
+    assert.equal(renamed.status, 1);
+    assert.match(renamed.stderr, /Pack team was split into core, dev and creative/, `pack ${command} team`);
+  }
+  assert.equal(existsSync(join(home, 'config.json')), false);
+  // A hand-edited config without core still loads it (it is always on) and renders only what is enabled besides.
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['brain-skill'] }));
-  assert.equal(run(['pack', 'enable', 'team', '--home', home]).status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).packs, ['brain-skill', 'team']);
+  assert.deepEqual(JSON.parse(run(['pack', 'list', '--home', home]).stdout).filter(({ loaded }) => loaded).map(({ name }) => name), ['brain-skill', 'core']);
+  assert.equal(run(['pack', 'enable', 'dev', '--home', home]).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).packs, ['brain-skill', 'core', 'dev']);
   writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['brain-skill'] }));
   const installed = run(['install', '--apply', '--home', home]);
   assert.equal(installed.status, 0, installed.stderr);
-  assert.equal(existsSync(join(home, '.copilot', 'agents', 'coordinator.agent.md')), false);
+  assert.equal(existsSync(join(home, '.copilot', 'agents', 'coordinator.agent.md')), true, 'core is always on');
+  assert.equal(existsSync(join(home, '.copilot', 'agents', 'developer.agent.md')), false, 'dev is not enabled');
+  assert.doesNotMatch(readFileSync(join(home, '.copilot', 'agents', 'coordinator.agent.md'), 'utf8'), /IMPLEMENT|developer|presenter/);
   assert.equal(existsSync(join(home, '.copilot', 'skills', 'cairn', 'SKILL.md')), true);
   assert.equal(existsSync(join(home, '.copilot', 'mcp-config.json')), true);
 });

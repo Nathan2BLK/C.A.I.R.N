@@ -1,0 +1,26 @@
+filters:
+  and:
+    - type == "system"
+views:
+  - type: cards
+    name: Overview
+    groupBy:
+      property: file.folder
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - kind
+  - type: table
+    name: Assets
+    groupBy:
+      property: file.folder
+      direction: ASC
+    order:
+      - file.name
+      - summary
+      - kind
+      - due
+    sort:
+      - property: file.name
+        direction: ASC

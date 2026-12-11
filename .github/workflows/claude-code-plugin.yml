@@ -1,0 +1,38 @@
+name: Claude Code plugin
+
+# Safety net for the Claude Code adapter: the plugin Cairn generates must pass the official
+# validator of the newest Claude Code. The weekly run catches an upstream change even when
+# nothing changed here; when it fails, update adapters/claude-code/capabilities.json first.
+on:
+  pull_request:
+    paths:
+      - 'adapters/**'
+      - 'packs/**'
+      - 'core/agents/**'
+      - 'core/packs.mjs'
+      - 'test/claude-code-adapter.test.mjs'
+      - '.github/workflows/claude-code-plugin.yml'
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global @anthropic-ai/claude-code@latest
+      - run: claude --version
+      # No sign-in and no model call: the validator only reads the generated files.
+      - run: node --test test/claude-code-adapter.test.mjs
+        env:
+          CAIRN_REQUIRE_CLAUDE_VALIDATE: '1'

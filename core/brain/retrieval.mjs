@@ -3,14 +3,29 @@ import {
   existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { basename, extname, join, relative, resolve } from 'node:path';
+import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
+import { loadNodeSqlite } from '../node-sqlite.mjs';
+import { glossaryExpansions, loadGlossary } from './glossary.mjs';
 import { watchVaultChanges } from './index-watch.mjs';
+import { enabledIndexProviders, fuseRanks } from './providers.mjs';
+import {
+  contentTerms, fold, hasNoSpaceScript, noSpaceRuns, stem, tokenize, trigrams,
+} from './text.mjs';
 import { isListedNotePath, isRawLayerFile, listNotes } from './vault.mjs';
 
 const CACHE_DIRECTORY = join('_brain', 'cache');
 const SQLITE_INDEX = 'index.sqlite';
 const JSON_INDEX = 'index.json';
-const JSON_SCHEMA_VERSION = 2;
+const JSON_SCHEMA_VERSION = 3;
+// Bumped when the SQLite tables change shape; an index of another version is rebuilt, never migrated.
+const SQLITE_SCHEMA_VERSION = '2';
+// Up to this many notes every note is scored (exact, typo-tolerant, a few milliseconds). Above it, FTS5
+// picks the candidates by BM25 first and only those are scored, so a search stays fast on a large brain.
+export const SCAN_MAX_NOTES = 2_000;
+const FTS_CANDIDATES = 200;
+const BM25_WEIGHTS = '8.0, 6.0, 4.0, 1.0';
+const TRIGRAM_MODES = new Set(['auto', 'on', 'off']);
 const FIELD_WEIGHTS = { title: 8, summary: 6, tags: 4, body: 1 };
 // A file hashed this soon after its last modification may change again within the same mtime tick
 // (coarse clocks on FAT, SMB or sync clients): it is re-hashed on the next refresh instead of trusted.
@@ -34,10 +49,6 @@ function titleFor(path, body, props) {
 function listValue(value) {
   if (Array.isArray(value)) return value.map(String);
   return value ? [String(value)] : [];
-}
-
-function tokenize(value) {
-  return String(value).toLocaleLowerCase().match(/[\p{L}\p{N}_-]+/gu) ?? [];
 }
 
 export function isEligibleNote(path, props) {
@@ -78,10 +89,41 @@ function noteRecord(path, text, mtime, hash) {
     status: parsed.props.status ?? null,
     updated: parsed.props.updated ?? null,
     topics: listValue(parsed.props.topics).map((topic) => topic.replace(/^\[\[|\]\]$/g, '')),
+    ...structureOf(parsed.props, parsed.body),
     hash,
     mtime,
   };
   return { record, type };
+}
+
+const WIKILINK = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g;
+const STRUCTURE_SKIPPED = new Set(['summary', 'id']);
+const MAX_PROPERTY_VALUES = 50;
+
+/**
+ * What structure queries read: every front matter property as a list of folded strings, and typed links.
+ * A link's type is the property that holds it (`topics: [[Azure]]` is a `topics` link); a wikilink in the
+ * body is a `mentions` link. Targets are folded note names, so a query matches whatever the case or accents.
+ */
+function structureOf(props, body) {
+  const properties = {};
+  const links = [];
+  const seen = new Set();
+  const addLink = (rel, target) => {
+    const name = fold(target.trim());
+    if (!name || seen.has(`${rel}\u0000${name}`)) return;
+    seen.add(`${rel}\u0000${name}`);
+    links.push({ rel, target: name });
+  };
+  for (const [key, value] of Object.entries(props)) {
+    const name = key.toLowerCase();
+    if (STRUCTURE_SKIPPED.has(name)) continue;
+    const values = listValue(value).slice(0, MAX_PROPERTY_VALUES);
+    for (const item of values) for (const match of item.matchAll(WIKILINK)) addLink(name, match[1]);
+    properties[name] = values.map((item) => fold(item.replace(/^\[\[|\]\]$/g, '')).slice(0, 200));
+  }
+  for (const match of body.matchAll(WIKILINK)) addLink('mentions', match[1]);
+  return { props: properties, links: links.slice(0, 500) };
 }
 
 /** Read every note directly, without the index: used for other brains and when the index is unusable. */
@@ -110,15 +152,23 @@ function publicRecord(record, includePrivateLabels = false) {
 }
 
 let sqliteModule;
+let trigramSupported = false;
 
 function loadSqlite() {
   if (sqliteModule !== undefined) return sqliteModule;
   sqliteModule = null;
   try {
-    const module = process.getBuiltinModule?.('node:sqlite');
+    const module = loadNodeSqlite();
     if (module) {
       const probe = new module.DatabaseSync(':memory:');
       probe.exec("CREATE VIRTUAL TABLE probe USING fts5(value, tokenize='unicode61')");
+      try {
+        probe.exec("CREATE VIRTUAL TABLE probe_trigram USING fts5(value, tokenize='trigram')");
+        trigramSupported = true;
+      } catch {
+        // An older SQLite without the trigram tokenizer: lexical search still works, and `brain doctor` says so.
+        trigramSupported = false;
+      }
       probe.close();
       sqliteModule = module;
     }
@@ -162,22 +212,57 @@ function isCorruption(error) {
     || /malformed|not a database|no such (table|column)|has no column/i.test(String(error?.message ?? ''));
 }
 
+/** The trigram mode in force: the brain's setting, or 'off' when this SQLite has no trigram tokenizer. */
+function trigramMode(vault) {
+  loadSqlite();
+  if (!trigramSupported) return 'off';
+  try {
+    const mode = loadVaultConfig(vault).retrieval.trigram;
+    return TRIGRAM_MODES.has(mode) ? mode : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+function wantsTrigram(mode, record) {
+  if (mode === 'on') return true;
+  if (mode === 'off') return false;
+  return hasNoSpaceScript(`${record.title}\n${record.summary}\n${record.tags}\n${record.body}`);
+}
+
 function sqliteStore(vault) {
   const { DatabaseSync } = loadSqlite();
   const database = new DatabaseSync(cachePath(vault, SQLITE_INDEX));
+  const mode = trigramMode(vault);
   let generation;
   try {
     database.exec('PRAGMA busy_timeout=5000');
+    // An index written by another version of the tables, or under another trigram mode, is rebuilt whole.
+    const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('note_index', 'index_meta')").all();
+    if (tables.length) {
+      let meta = {};
+      try {
+        meta = Object.fromEntries(database.prepare('SELECT key, value FROM index_meta').all().map(({ key, value }) => [key, value]));
+      } catch {
+        meta = {};
+      }
+      if (meta.schema !== SQLITE_SCHEMA_VERSION) throw new CorruptIndexError('index.sqlite was written by another version of Cairn');
+      if (meta.trigram !== mode) throw new CorruptIndexError('the trigram setting changed since the index was built');
+    }
     database.exec(`
       PRAGMA journal_mode=WAL;
       CREATE TABLE IF NOT EXISTS note_index (
         path TEXT PRIMARY KEY, id TEXT, type TEXT, title TEXT, summary TEXT, tags TEXT, body TEXT,
         classification TEXT, privacy TEXT, visibility TEXT, sensitivity TEXT, status TEXT,
-        updated TEXT, topics TEXT, hash TEXT, mtime REAL, fts_rowid INTEGER
+        updated TEXT, topics TEXT, hash TEXT, mtime REAL, fts_rowid INTEGER,
+        trigram_rowid INTEGER, props TEXT, links TEXT
       );
       CREATE VIRTUAL TABLE IF NOT EXISTS note_search USING fts5(
-        title, summary, tags, body, tokenize='unicode61'
+        title, summary, tags, body, tokenize='unicode61 remove_diacritics 2'
       );
+      ${mode === 'off' ? '' : `CREATE VIRTUAL TABLE IF NOT EXISTS note_trigram USING fts5(
+        title, summary, tags, body, tokenize='trigram'
+      );`}
       CREATE TABLE IF NOT EXISTS file_state (
         path TEXT PRIMARY KEY, mtime REAL, size INTEGER, hash TEXT, indexed INTEGER, type TEXT, checked REAL
       );
@@ -189,6 +274,9 @@ function sqliteStore(vault) {
       database.prepare("INSERT OR IGNORE INTO index_meta(key, value) VALUES ('generation', ?)").run(randomUUID());
       generation = read.get().value;
     }
+    const setMeta = database.prepare('INSERT OR REPLACE INTO index_meta(key, value) VALUES (?, ?)');
+    setMeta.run('schema', SQLITE_SCHEMA_VERSION);
+    setMeta.run('trigram', mode);
   } catch (error) {
     database.close();
     throw error;
@@ -204,15 +292,18 @@ function sqliteStore(vault) {
       return new Map(database.prepare('SELECT path, hash FROM note_index').all().map(({ path, hash }) => [path, hash]));
     },
     apply(outcomes) {
-      const ftsRow = database.prepare('SELECT fts_rowid FROM note_index WHERE path = ?');
+      const ftsRow = database.prepare('SELECT fts_rowid, trigram_rowid FROM note_index WHERE path = ?');
+      const removeTrigram = mode === 'off' ? null : database.prepare('DELETE FROM note_trigram WHERE rowid = ?');
+      const insertTrigram = mode === 'off' ? null
+        : database.prepare('INSERT INTO note_trigram(title,summary,tags,body) VALUES (?,?,?,?)');
       const removeNote = database.prepare('DELETE FROM note_index WHERE path = ?');
       const removeFts = database.prepare('DELETE FROM note_search WHERE rowid = ?');
       const insertFts = database.prepare('INSERT INTO note_search(title,summary,tags,body) VALUES (?,?,?,?)');
       const insertNote = database.prepare(`
         INSERT INTO note_index (
           path,id,type,title,summary,tags,body,classification,privacy,visibility,sensitivity,status,
-          updated,topics,hash,mtime,fts_rowid
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          updated,topics,hash,mtime,fts_rowid,trigram_rowid,props,links
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       `);
       const removeFile = database.prepare('DELETE FROM file_state WHERE path = ?');
       const upsertFile = database.prepare(`
@@ -225,15 +316,21 @@ function sqliteStore(vault) {
             const previous = ftsRow.get(path);
             if (previous) {
               removeFts.run(previous.fts_rowid);
+              if (previous.trigram_rowid !== null && removeTrigram) removeTrigram.run(previous.trigram_rowid);
               removeNote.run(path);
             }
             if (record) {
-              const { lastInsertRowid } = insertFts.run(record.title, record.summary, record.tags, record.body);
+              // Both full-text tables hold folded text (lower case, no accents), like the query terms.
+              const folded = [record.title, record.summary, record.tags, record.body].map(fold);
+              const { lastInsertRowid } = insertFts.run(...folded);
+              const trigramRow = insertTrigram && wantsTrigram(mode, record)
+                ? Number(insertTrigram.run(...folded).lastInsertRowid) : null;
               insertNote.run(
                 record.path, String(record.id), record.type, record.title, record.summary, record.tags, record.body,
                 record.classification, record.privacy, record.visibility, record.sensitivity, record.status,
                 record.updated === null ? null : String(record.updated), JSON.stringify(record.topics), record.hash,
-                record.mtime, Number(lastInsertRowid),
+                record.mtime, Number(lastInsertRowid), trigramRow,
+                JSON.stringify(record.props), JSON.stringify(record.links),
               );
             }
           }
@@ -561,6 +658,39 @@ function ensureFresh(vault) {
   }
 }
 
+/**
+ * What the search index of a vault looks like right now, without refreshing or creating it: for
+ * `cairn brain doctor`. `current` is false when the next search will rebuild it (other version, other
+ * trigram setting).
+ */
+export function brainIndexStatus(vault) {
+  const backend = chosenBackend();
+  const status = { backend, sqlite: Boolean(loadSqlite()), trigramSupported, exists: indexExists(vault, backend), notes: null, current: null };
+  if (!status.exists) return status;
+  try {
+    if (backend === 'json') {
+      const index = JSON.parse(readFileSync(cachePath(vault, JSON_INDEX), 'utf8'));
+      return { ...status, notes: index.documents?.length ?? 0, current: index.schemaVersion === JSON_SCHEMA_VERSION };
+    }
+    const database = new (loadSqlite().DatabaseSync)(cachePath(vault, SQLITE_INDEX));
+    try {
+      const meta = Object.fromEntries(database.prepare('SELECT key, value FROM index_meta').all().map(({ key, value }) => [key, value]));
+      const wanted = trigramMode(vault);
+      return {
+        ...status,
+        notes: database.prepare('SELECT COUNT(*) AS count FROM note_index').get().count,
+        trigram: meta.trigram ?? null,
+        trigramNotes: meta.trigram && meta.trigram !== 'off' ? database.prepare('SELECT COUNT(*) AS count FROM note_trigram').get().count : 0,
+        current: meta.schema === SQLITE_SCHEMA_VERSION && meta.trigram === wanted,
+      };
+    } finally {
+      database.close();
+    }
+  } catch (error) {
+    return { ...status, current: false, problem: String(error.message).slice(0, 200) };
+  }
+}
+
 /** Compact freshness note for search answers, or null when the index was already current. */
 export function indexFreshnessNote(index) {
   if (!index) return null;
@@ -607,16 +737,6 @@ function searchableFields(record) {
   };
 }
 
-function stem(token) {
-  if (token.length <= 3) return token;
-  if (token.endsWith('ies') && token.length > 4) return `${token.slice(0, -3)}y`;
-  if (token.endsWith('ing') && token.length > 5) return token.slice(0, -3);
-  if (token.endsWith('ed') && token.length > 4) return token.slice(0, -2);
-  if (token.endsWith('es') && token.length > 4) return token.slice(0, -2);
-  if (token.endsWith('s') && token.length > 4) return token.slice(0, -1);
-  return token;
-}
-
 function editDistanceAtMostOne(left, right) {
   if (Math.abs(left.length - right.length) > 1) return false;
   if (left.length === right.length) {
@@ -634,77 +754,255 @@ function editDistanceAtMostOne(left, right) {
   return edits <= 1;
 }
 
+// An exact occurrence always beats an approximate one; more occurrences help a little, with a ceiling.
 function termScore(term, counts) {
   const exact = counts[term] ?? 0;
-  if (exact) return (exact / (1 + exact));
+  if (exact) return 0.85 + 0.15 * (1 - 1 / exact);
+  if (hasNoSpaceScript(term)) return 0;
   const root = stem(term);
   let best = 0;
   for (const candidate of Object.keys(counts)) {
     let similarity = 0;
-    if (term.length >= 3 && candidate.startsWith(term)) similarity = 0.72;
-    else if (root.length >= 3 && stem(candidate) === root) similarity = 0.82;
-    else if (term.length >= 5 && editDistanceAtMostOne(term, candidate)) similarity = 0.6;
+    if (root.length >= 3 && stem(candidate) === root) similarity = 0.75;
+    else if (term.length >= 3 && candidate.startsWith(term)) similarity = 0.65;
+    else if (term.length >= 5 && editDistanceAtMostOne(term, candidate)) similarity = 0.55;
     if (similarity > best) best = similarity;
   }
   return best;
 }
 
-function scoreRecord(record, query, fields = searchableFields(record)) {
-  const terms = [...new Set(tokenize(query))];
-  const score = terms.reduce((total, term) =>
-    total + Object.entries(fields).reduce((fieldTotal, [field, counts]) =>
-      fieldTotal + FIELD_WEIGHTS[field] * termScore(term, counts), 0), 0);
-  const title = tokenize(record.title).join(' ');
-  const phrase = tokenize(query).join(' ');
-  return score + (phrase && (title === phrase ? 20 : title.includes(phrase) ? 8 : 0));
+// A synonym from the brain's glossary counts a little less than the word the person typed.
+const SYNONYM_WEIGHT = 0.8;
+const STRONG_FIELDS = ['title', 'summary', 'tags'];
+
+/**
+ * What a query asks for, computed once per search: one group per content term, each with the term itself
+ * and its glossary synonyms. Deterministic: no model is involved.
+ */
+function queryPlan(query, glossary) {
+  const terms = contentTerms(query);
+  const expansions = glossaryExpansions(glossary, terms);
+  const groups = terms.map((term) => ({
+    term,
+    variants: [
+      { term, weight: 1 },
+      ...[...(expansions.get(term) ?? [])].flatMap((synonym) => tokenize(synonym))
+        .filter((synonym) => synonym !== term).map((synonym) => ({ term: synonym, weight: SYNONYM_WEIGHT })),
+    ],
+  }));
+  return { groups, phrase: tokenize(query).join(' '), expanded: groups.some(({ variants }) => variants.length > 1) };
 }
 
-function searchSqlite(vault, query, { type, limit = 10, mcp = false }) {
+function groupScore(group, counts) {
+  let best = 0;
+  for (const { term, weight } of group.variants) {
+    const score = weight * termScore(term, counts);
+    if (score > best) best = score;
+  }
+  return best;
+}
+
+/** Score of one note for a plan, with how many query terms it covers and whether a strong field matched. */
+function scoreDetail(record, plan, fields = searchableFields(record)) {
+  let score = 0;
+  let covered = 0;
+  let strong = false;
+  for (const group of plan.groups) {
+    let matched = false;
+    for (const [field, counts] of Object.entries(fields)) {
+      const value = groupScore(group, counts);
+      if (!value) continue;
+      score += FIELD_WEIGHTS[field] * value;
+      matched = true;
+      if (STRONG_FIELDS.includes(field)) strong = true;
+    }
+    if (matched) covered += 1;
+  }
+  const title = tokenize(record.title).join(' ');
+  if (plan.phrase && title === plan.phrase) score += 20;
+  else if (plan.phrase && title.includes(plan.phrase)) score += 8;
+  return { score, coverage: plan.groups.length ? covered / plan.groups.length : 0, strong };
+}
+
+function parsed(value, fallback) {
+  if (typeof value !== 'string') return value ?? fallback;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Structure filter (rung 2 of the ladder): `where` is { property: value | [values] } matched against the
+ * note's front matter (every listed property must hold one of the values), `linksTo` is a note name the
+ * note must link to, optionally through one link type (`rel`: the property holding the link, or `mentions`).
+ */
+export function normalizeStructure({ where, linksTo, rel } = {}) {
+  const conditions = Object.entries(where ?? {}).map(([key, value]) => ({
+    key: key.toLowerCase(),
+    values: (Array.isArray(value) ? value : [value]).map((item) => fold(String(item).replace(/^\[\[|\]\]$/g, ''))),
+  }));
+  const target = linksTo ? fold(String(linksTo).replace(/^\[\[|\]\]$/g, '').replace(/\.md$/i, '').split('/').at(-1)) : null;
+  if (rel && !target) throw new Error('A link type needs a link target.');
+  return conditions.length || target ? { conditions, target, rel: rel ? String(rel).toLowerCase() : null } : null;
+}
+
+function matchesStructure(row, structure) {
+  if (!structure) return true;
+  const props = parsed(row.props, {});
+  for (const { key, values } of structure.conditions) {
+    const own = key === 'type' ? [fold(row.type ?? '')] : props[key] ?? [];
+    if (!values.some((value) => own.includes(value))) return false;
+  }
+  if (structure.target) {
+    const links = parsed(row.links, []);
+    if (!links.some((link) => link.target === structure.target && (!structure.rel || link.rel === structure.rel))) return false;
+  }
+  return true;
+}
+
+function allowed(row, { type, mcp = false, audience = null, structure = null }) {
+  return (!type || row.type === type) && (!mcp || row.privacy !== 'red')
+    && classificationAllowed(row.classification, audience) && matchesStructure(row, structure);
+}
+
+function rank(rows, plan, options, fieldsOf = () => undefined) {
+  return rows.filter((row) => allowed(row, options))
+    .map((row) => ({ row, ...scoreDetail(row, plan, fieldsOf(row)) }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.row.path.localeCompare(b.row.path));
+}
+
+const ROW_COLUMNS = 'n.path,n.title,n.type,n.summary,n.classification,n.privacy,n.visibility,n.tags,n.body,n.status,n.updated,n.props,n.links';
+
+function quoted(term) {
+  return `"${term.replaceAll('"', '')}"`;
+}
+
+/** FTS5 query of the word table: any query term, its stem or a glossary synonym, as a prefix. */
+function lexicalMatch(plan) {
+  const parts = new Set();
+  for (const { variants } of plan.groups) {
+    for (const { term } of variants) {
+      if (hasNoSpaceScript(term)) continue;
+      parts.add(term.length >= 3 ? `${quoted(term)}*` : quoted(term));
+      const root = stem(term);
+      if (root !== term && root.length >= 3) parts.add(`${quoted(root)}*`);
+    }
+  }
+  return [...parts].join(' OR ');
+}
+
+/**
+ * Candidate notes for a large brain, best first by BM25 (title 8, summary 6, tags 4, body 1), from the word
+ * table and, for text written without spaces or when few words matched, from the trigram table.
+ */
+function ftsCandidates(database, query, plan, mode, limit) {
+  const ids = { fts: new Set(), trigram: new Set() };
+  const match = lexicalMatch(plan);
+  if (match) {
+    for (const { rowid } of database.prepare(
+      `SELECT rowid FROM note_search WHERE note_search MATCH ? ORDER BY bm25(note_search, ${BM25_WEIGHTS}) LIMIT ?`,
+    ).all(match, FTS_CANDIDATES)) ids.fts.add(rowid);
+  }
+  if (mode === 'off') return ids;
+  const runs = noSpaceRuns(query);
+  const grams = new Set();
+  const short = new Set();
+  for (const run of runs) {
+    if ([...run].length >= 3) for (const gram of trigrams(run)) grams.add(gram);
+    else short.add(run);
+  }
+  // With `trigram: on`, words that found few notes are also tried as trigrams: this is what finds a typo
+  // or a part of a word on a brain too large to score note by note.
+  if (mode === 'on' && ids.fts.size < limit) {
+    for (const { term } of plan.groups) {
+      if (!hasNoSpaceScript(term) && term.length >= 4) for (const gram of trigrams(term)) grams.add(gram);
+    }
+  }
+  if (grams.size) {
+    for (const { rowid } of database.prepare(
+      `SELECT rowid FROM note_trigram WHERE note_trigram MATCH ? ORDER BY bm25(note_trigram, ${BM25_WEIGHTS}) LIMIT ?`,
+    ).all([...grams].map(quoted).join(' OR '), FTS_CANDIDATES)) ids.trigram.add(rowid);
+  }
+  // One or two characters cannot be a trigram: they are looked up by substring, in the trigram table only.
+  for (const run of short) {
+    const pattern = `%${run.replace(/[%_\\]/g, '\\$&')}%`;
+    for (const { rowid } of database.prepare(`
+      SELECT rowid FROM note_trigram
+      WHERE title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\'
+      LIMIT ?
+    `).all(pattern, pattern, pattern, pattern, FTS_CANDIDATES)) ids.trigram.add(rowid);
+  }
+  return ids;
+}
+
+function rowsByIds(database, column, ids) {
+  if (!ids.size) return [];
+  const list = [...ids];
+  return database.prepare(
+    `SELECT ${ROW_COLUMNS} FROM note_index n WHERE n.${column} IN (${list.map(() => '?').join(',')})`,
+  ).all(...list);
+}
+
+function searchSqlite(vault, query, plan, options) {
   const { DatabaseSync } = loadSqlite();
   const database = new DatabaseSync(cachePath(vault, SQLITE_INDEX));
   try {
     database.exec('PRAGMA busy_timeout=5000');
-    const rows = database.prepare(`
-      SELECT n.path,n.title,n.type,n.summary,n.classification,n.privacy,n.visibility,
-             n.tags,n.body
-      FROM note_index n
-      WHERE 1=1 ${type ? 'AND n.type = ?' : ''}
-        ${mcp ? "AND n.privacy IS NOT 'red'" : ''}
-    `).all(...(type ? [type] : []));
-    return rankRows(rows, query, limit);
+    const notes = database.prepare('SELECT COUNT(*) AS count FROM note_index').get().count;
+    const strategy = options.strategy === 'scan' || options.strategy === 'fts'
+      ? options.strategy : notes > SCAN_MAX_NOTES ? 'fts' : 'scan';
+    if (strategy === 'scan') {
+      const rows = database.prepare(`SELECT ${ROW_COLUMNS} FROM note_index n ${options.type ? 'WHERE n.type = ?' : ''}`)
+        .all(...(options.type ? [options.type] : []));
+      return { ranked: rank(rows, plan, options), strategy, notes };
+    }
+    const mode = database.prepare("SELECT value FROM index_meta WHERE key = 'trigram'").get()?.value ?? 'off';
+    const ids = ftsCandidates(database, query, plan, mode, options.limit ?? 10);
+    const rows = new Map();
+    for (const row of rowsByIds(database, 'fts_rowid', ids.fts)) rows.set(row.path, row);
+    for (const row of rowsByIds(database, 'trigram_rowid', ids.trigram)) rows.set(row.path, row);
+    return { ranked: rank([...rows.values()], plan, options), strategy, notes, trigram: mode };
   } finally {
     database.close();
   }
 }
 
-function rankRows(rows, query, limit) {
-  return rows.map((row) => ({ ...publicRecord(row), score: scoreRecord(row, query) }))
-    .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
-    .slice(0, limit);
-}
-
-function searchJson(vault, query, { type, limit = 10, mcp = false }) {
+function searchJson(vault, plan, options) {
   const index = JSON.parse(readFileSync(cachePath(vault, JSON_INDEX), 'utf8'));
-  const candidates = mcp
-    ? index.documents.filter((document) => document.privacy !== 'red')
-    : index.documents;
-  return candidates
-    .map((document) => ({
-      ...publicRecord(document),
-      score: (!type || document.type === type) ? scoreRecord(document, query, document.fields) : 0,
-    }))
-    .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
-    .slice(0, limit);
+  return {
+    ranked: rank(index.documents, plan, options, (document) => document.fields),
+    strategy: 'scan',
+    notes: index.documents.length,
+  };
 }
 
-function searchIndex(vault, query, options, backend) {
+function searchIndex(vault, query, plan, options, backend) {
   const sqlite = existsSync(cachePath(vault, SQLITE_INDEX)) && loadSqlite();
   const json = existsSync(cachePath(vault, JSON_INDEX));
-  if (sqlite && (backend === 'sqlite' || !json)) return searchSqlite(vault, query, options);
-  if (json) return searchJson(vault, query, options);
+  if (sqlite && (backend === 'sqlite' || !json)) return searchSqlite(vault, query, plan, options);
+  if (json) return searchJson(vault, plan, options);
   throw new Error('no search index is available');
+}
+
+/** Rows by path from whichever index is present: used to place what an index provider returned. */
+function rowsByPaths(vault, paths, backend) {
+  if (!paths.length) return [];
+  const sqlite = existsSync(cachePath(vault, SQLITE_INDEX)) && loadSqlite();
+  if (sqlite && (backend === 'sqlite' || !existsSync(cachePath(vault, JSON_INDEX)))) {
+    const database = new (loadSqlite().DatabaseSync)(cachePath(vault, SQLITE_INDEX));
+    try {
+      return database.prepare(
+        `SELECT ${ROW_COLUMNS} FROM note_index n WHERE n.path IN (${paths.map(() => '?').join(',')})`,
+      ).all(...paths);
+    } finally {
+      database.close();
+    }
+  }
+  const wanted = new Set(paths);
+  return JSON.parse(readFileSync(cachePath(vault, JSON_INDEX), 'utf8')).documents.filter(({ path }) => wanted.has(path));
 }
 
 // Ranked low to high; a cross-brain `audience` ceiling only allows classifications at or below it,
@@ -722,45 +1020,183 @@ export function classificationAllowed(classification, audience) {
   return rank >= 0 && ceiling >= 0 && rank <= ceiling;
 }
 
-function searchRecords(records, query, {
-  type, limit = 10, mcp = false, audience = null,
-} = {}) {
-  return records.filter((record) => (!type || record.type === type) && (!mcp || record.privacy !== 'red')
-      && classificationAllowed(record.classification, audience))
-    .map((record) => ({ ...publicRecord(record), score: scoreRecord(record, query) }))
-    .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
-    .slice(0, limit);
+/**
+ * How far the best hit can be trusted, from what matched and where, in three plain bands:
+ *   high    at least three quarters of the query terms, one of them in the title, summary or tags
+ *   medium  at least half of the terms, or a match in the title, summary or tags
+ *   low     a thin match in a body only
+ *   none    nothing matched
+ */
+export function confidenceOf(ranked) {
+  const top = ranked[0];
+  if (!top) return { band: 'none', coverage: 0 };
+  const coverage = Number(top.coverage.toFixed(2));
+  if (top.coverage >= 0.75 && top.strong) return { band: 'high', coverage };
+  if (top.coverage >= 0.5 || top.strong) return { band: 'medium', coverage };
+  return { band: 'low', coverage };
+}
+
+function settingsOf(vault) {
+  try {
+    return loadVaultConfig(vault).retrieval;
+  } catch {
+    return { trigram: 'auto', strategy: 'auto', providers: [], budget: 2000, problems: [] };
+  }
+}
+
+/**
+ * Optional rung: when the built-in search is not confident, ask the index providers this brain enabled
+ * (none by default) and fuse their ranking with the lexical one. What a provider returns goes through the
+ * same privacy, classification, type and structure gates as any other result.
+ */
+async function semanticRung(vault, query, plan, ranked, options, settings, backend) {
+  const semantic = options.semantic ?? 'auto';
+  if (semantic === 'off' || !settings.providers.length || options.readOnly) return { ranked, used: [], problems: [] };
+  if (semantic !== 'always' && ['high', 'medium'].includes(confidenceOf(ranked).band)) {
+    return { ranked, used: [], problems: [] };
+  }
+  const { providers, problems } = await enabledIndexProviders(settings.providers, options.providerOptions);
+  const used = [];
+  const lists = [ranked.map(({ row }) => row.path)];
+  for (const provider of providers) {
+    try {
+      const hits = await provider.search({ vault, query, limit: Math.max(20, (options.limit ?? 10) * 2) });
+      const paths = (Array.isArray(hits) ? hits : []).filter((hit) => typeof hit?.path === 'string')
+        .map((hit) => hit.path.replaceAll('\\', '/'));
+      lists.push(paths);
+      used.push(provider.id);
+    } catch (error) {
+      problems.push({ id: provider.id, reason: String(error.message).slice(0, 200) });
+    }
+  }
+  if (!used.length) return { ranked, used, problems };
+  const known = new Map(ranked.map((entry) => [entry.row.path, entry]));
+  const missing = [...new Set(lists.slice(1).flat())].filter((path) => !known.has(path));
+  for (const row of rowsByPaths(vault, missing, backend)) {
+    if (allowed(row, options)) known.set(row.path, { row, ...scoreDetail(row, plan), semantic: true });
+  }
+  const fused = fuseRanks(lists).map((path) => known.get(path)).filter(Boolean);
+  return { ranked: fused, used, problems };
+}
+
+/**
+ * The retrieval ladder for one brain, without any model call:
+ *   1. lexical: every note scored up to SCAN_MAX_NOTES notes, FTS5 + BM25 candidates above (word table, plus
+ *      the trigram table for text written without spaces), with accent folding, light French and English
+ *      stemming and the brain's own glossary;
+ *   2. structure: `where` / `linksTo` filters on front matter properties and typed links;
+ *   3. optional index providers, only when the lexical answer is weak.
+ * Returns the ranked rows (with bodies, for the context pack), a confidence band and a freshness report.
+ * If the index refresh fails, the last index answers and `index.stale` says why; if no index is usable, the
+ * notes are searched directly and `index.fallback` says so.
+ */
+export async function retrieveFromBrain(vault, query, options = {}) {
+  const started = performance.now();
+  const glossary = loadGlossary(vault);
+  const plan = queryPlan(query, glossary);
+  const settings = settingsOf(vault);
+  const structure = options.structure ?? normalizeStructure(options);
+  const scoped = { ...options, structure, strategy: options.strategy ?? settings.strategy };
+  let index;
+  let found;
+  if (options.readOnly) {
+    const records = collectRecords(vault);
+    found = { ranked: rank(records, plan, scoped), strategy: 'scan', notes: records.length };
+    index = { mode: 'direct', changed: 0, unreadable: [] };
+  } else {
+    index = ensureFresh(vault);
+    try {
+      found = searchIndex(vault, query, plan, scoped, index.backend);
+    } catch (error) {
+      const records = collectRecords(vault);
+      found = { ranked: rank(records, plan, scoped), strategy: 'scan', notes: records.length };
+      index.fallback = 'direct-scan';
+      index.reason = index.stale ? index.reason : error.message;
+      index.stale = false;
+    }
+  }
+  const lexical = confidenceOf(found.ranked);
+  const rung = await semanticRung(vault, query, plan, found.ranked, scoped, settings, index.backend);
+  const semanticTop = Boolean(rung.used.length && rung.ranked[0]?.semantic);
+  // A note only an index provider found is never called "high": the words of the query are not in it.
+  const confidence = semanticTop ? { band: 'medium', coverage: lexical.coverage, basis: 'semantic' } : confidenceOf(rung.ranked);
+  index.ms = Math.round(performance.now() - started);
+  return {
+    ranked: rung.ranked,
+    confidence,
+    plan,
+    index,
+    ladder: {
+      strategy: found.strategy,
+      notes: found.notes,
+      ...(found.trigram ? { trigram: found.trigram } : {}),
+      ...(plan.expanded ? { glossary: true } : {}),
+      ...(structure ? { structure: true } : {}),
+      ...(rung.used.length ? { providers: rung.used } : {}),
+      ...(rung.problems.length ? { providerProblems: rung.problems } : {}),
+      ...(glossary.problems.length ? { glossaryProblems: glossary.problems } : {}),
+    },
+  };
 }
 
 /**
  * Search with a freshness report. The index is refreshed first (changed paths only when a watcher runs,
  * otherwise a size/mtime scan), so notes written by Cairn or edited elsewhere are found immediately.
- * If the refresh fails, the last index answers and `index.stale` says why; if no index is usable, the notes
- * are searched directly and `index.fallback` says so.
  */
 export async function searchBrainDetailed(vault, query, options = {}) {
-  const started = performance.now();
-  if (options.readOnly) {
-    const results = searchRecords(collectRecords(vault), query, options);
-    return { results, index: { mode: 'direct', changed: 0, unreadable: [], ms: Math.round(performance.now() - started) } };
-  }
-  const index = ensureFresh(vault);
-  let results;
-  try {
-    results = searchIndex(vault, query, options, index.backend);
-  } catch (error) {
-    results = searchRecords(collectRecords(vault), query, options);
-    index.fallback = 'direct-scan';
-    index.reason = index.stale ? index.reason : error.message;
-    index.stale = false;
-  }
-  index.ms = Math.round(performance.now() - started);
-  return { results, index };
+  const { ranked, confidence, index, ladder } = await retrieveFromBrain(vault, query, options);
+  const results = ranked.slice(0, options.limit ?? 10).map(({ row, score }) => ({ ...publicRecord(row), score }));
+  return { results, index, confidence, ladder };
 }
 
 export async function searchBrain(vault, query, options = {}) {
   return (await searchBrainDetailed(vault, query, options)).results;
+}
+
+/**
+ * Structure query alone (no words): notes whose properties and typed links match, most recently updated
+ * first. Reads note metadata only, never a body.
+ */
+export async function queryBrainStructure(vault, options = {}) {
+  const structure = normalizeStructure(options);
+  if (!structure && !options.type) throw new Error('A structure query needs at least one --where, --type or --links-to.');
+  const scoped = { ...options, structure };
+  let rows;
+  let index;
+  if (options.readOnly) {
+    rows = collectRecords(vault);
+    index = { mode: 'direct', changed: 0, unreadable: [] };
+  } else {
+    index = ensureFresh(vault);
+    try {
+      const sqlite = existsSync(cachePath(vault, SQLITE_INDEX)) && loadSqlite();
+      if (sqlite && (index.backend === 'sqlite' || !existsSync(cachePath(vault, JSON_INDEX)))) {
+        const database = new (loadSqlite().DatabaseSync)(cachePath(vault, SQLITE_INDEX));
+        try {
+          rows = database.prepare(
+            'SELECT n.path,n.title,n.type,n.summary,n.classification,n.privacy,n.visibility,n.status,n.updated,n.props,n.links FROM note_index n',
+          ).all();
+        } finally {
+          database.close();
+        }
+      } else rows = JSON.parse(readFileSync(cachePath(vault, JSON_INDEX), 'utf8')).documents;
+    } catch (error) {
+      rows = collectRecords(vault);
+      index.fallback = 'direct-scan';
+      index.reason = index.stale ? index.reason : error.message;
+      index.stale = false;
+    }
+  }
+  const matched = rows.filter((row) => allowed(row, scoped))
+    .sort((a, b) => String(b.updated ?? '').localeCompare(String(a.updated ?? '')) || a.path.localeCompare(b.path));
+  const limit = options.limit ?? 20;
+  return {
+    total: matched.length,
+    results: matched.slice(0, limit).map((row) => ({
+      ...publicRecord(row), status: row.status ?? null, updated: row.updated ?? null,
+    })),
+    index,
+  };
 }
 
 function matchingNote(vault, requested) {

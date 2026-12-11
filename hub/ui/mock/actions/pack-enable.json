@@ -13,7 +13,8 @@
         "packs": [
           "example-org",
           "brain-skill",
-          "team"
+          "core",
+          "dev"
         ],
         "install": {
           "changed": [
@@ -108,7 +109,8 @@
       "packs": [
         "example-org",
         "brain-skill",
-        "team"
+        "core",
+        "dev"
       ],
       "install": {
         "changed": [

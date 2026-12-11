@@ -37,11 +37,11 @@ function syntheticPacks() {
   return root;
 }
 
-test('definition lint: shipped definitions exit 0 and the team pack has no warnings', async () => {
+test('definition lint: shipped definitions exit 0 and the core, dev and creative packs have no warnings', async () => {
   const result = await run(['lint', 'definitions']);
   assert.equal(result.code, 0);
   assert.equal((await run(['lint'])).code, 0);
-  assert.deepEqual(lintDefinitions().filter((finding) => finding.file.startsWith('team/')), []);
+  assert.deepEqual(lintDefinitions().filter((finding) => /^(core|dev|creative)\//.test(finding.file)), []);
 });
 
 test('definition lint: synthetic bad definitions report the expected rules', () => {

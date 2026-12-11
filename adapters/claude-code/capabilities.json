@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "verified": "2026-12-10",
+  "verifiedWith": "Claude Code 2.1.341 (claude plugin validate --strict)",
+  "reviewAfterDays": 90,
+  "sources": [
+    "https://code.claude.com/docs/en/plugins/manifest-reference",
+    "https://code.claude.com/docs/en/plugins/components",
+    "https://code.claude.com/docs/en/plugins/loading",
+    "https://code.claude.com/docs/en/plugins/cli-reference",
+    "https://code.claude.com/docs/en/sub-agents",
+    "https://code.claude.com/docs/en/hooks",
+    "https://code.claude.com/docs/en/tools-reference"
+  ],
+  "plugin": {
+    "name": "cairn",
+    "delivery": "skills-directory plugin: a folder under ~/.claude/skills/ holding .claude-plugin/plugin.json loads in place at session start as cairn@skills-dir, with no marketplace and no install step",
+    "manifestFields": ["name", "displayName", "version", "description", "author", "license", "keywords", "metadata", "hooks", "mcpServers"],
+    "avoided": {
+      "engines": "manifests with this key are rejected by Claude Code 2.0.15 to 2.1.75",
+      "CLAUDE.md": "a CLAUDE.md at the plugin root is not loaded as context; operating rules go into each agent prompt instead",
+      "bin/": "claude.ai and Cowork refuse a plugin with a bin directory",
+      "hooks/hooks.json and .mcp.json": "declared inline in plugin.json so every generated file can carry the Cairn ownership marker"
+    }
+  },
+  "agents": {
+    "scopedName": "cairn:<agent>",
+    "frontmatter": ["name", "description", "tools", "disallowedTools", "model"],
+    "ignoredInPlugins": ["permissionMode", "hooks", "mcpServers", "initialPrompt"],
+    "dispatch": {
+      "tool": "Agent",
+      "allowlist": "Agent(<type>, <type>) in tools limits which agents the main-thread agent may start (claude --agent cairn:coordinator or the agent setting)",
+      "specialists": "an agent whose tools omit Agent cannot start any agent"
+    }
+  },
+  "modelTiers": {
+    "light": "haiku",
+    "standard": "sonnet",
+    "deep": "opus"
+  },
+  "modelAliases": ["haiku", "sonnet", "opus", "fable", "inherit"],
+  "tools": {
+    "read": ["Read"],
+    "search": ["Grep", "Glob"],
+    "edit": ["Edit", "Write"],
+    "edit-brain": ["Edit", "Write"],
+    "edit-docs": ["Edit", "Write"],
+    "run": ["Bash", "PowerShell"],
+    "execute": ["Bash", "PowerShell"],
+    "cairn": ["Bash", "PowerShell"],
+    "web": ["WebFetch", "WebSearch"],
+    "todo": ["TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]
+  },
+  "alwaysGranted": ["Skill"],
+  "mcpTools": {
+    "pluginServer": "mcp__plugin_<plugin>_<server>__*",
+    "userServer": "mcp__<server>__*"
+  },
+  "hooks": {
+    "form": "shell form (no args): npm installs cairn as a .cmd shim on Windows, which exec form cannot start",
+    "events": {
+      "SessionStart": "cairn hook session-start --harness claude-code",
+      "SessionEnd": "cairn hook session-stop --harness claude-code"
+    },
+    "timeoutSeconds": 10,
+    "sessionStartOutput": "one JSON object on stdout is read as the hook control object; context for the model goes in hookSpecificOutput.additionalContext (max 10,000 characters). Verified live on Claude Code 2.1.311 (Windows) on 2026-12-10"
+  }
+}

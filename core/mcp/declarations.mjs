@@ -12,7 +12,7 @@ export const MCP_HARNESSES = ['copilot', 'vscode', 'kiro'];
 export const MCP_TRANSPORTS = ['stdio', 'http'];
 // Core packs whose MCP declarations are always available, whether or not they are enabled; other
 // packs' declarations count only when the pack is enabled.
-export const CORE_MCP_PACKS = ['team', 'brain-skill'];
+export const CORE_MCP_PACKS = ['core', 'brain-skill'];
 const KEYS = new Set([
   'name', 'purpose', 'managed', 'transport', 'command', 'args', 'url', 'configure', 'harnesses', 'provided',
 ]);

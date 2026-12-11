@@ -14,7 +14,7 @@ before(() => {
   root = mkdtempSync(join(tmpdir(), 'cairn-hub-vault-'));
   home = join(root, '.cairn');
   mkdirSync(home, { recursive: true });
-  writeFileSync(join(home, 'config.json'), `${JSON.stringify({ packs: ['team'], preferences: { theme: 'dark' } }, null, 2)}\n`);
+  writeFileSync(join(home, 'config.json'), `${JSON.stringify({ packs: ['core'], preferences: { theme: 'dark' } }, null, 2)}\n`);
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -66,10 +66,10 @@ test('config-vault safe write: only vault changes, other keys and packs are kept
   assert.equal(plan.before, null);
   assert.equal(plan.after, target);
   assert.equal(plan.configFile, join(home, 'config.json'));
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { packs: ['team'], preferences: { theme: 'dark' } }, 'a plan writes nothing');
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { packs: ['core'], preferences: { theme: 'dark' } }, 'a plan writes nothing');
 
   const written = writeVaultConfig(plan.path, { home, env });
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { packs: ['team'], preferences: { theme: 'dark' }, vault: target });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { packs: ['core'], preferences: { theme: 'dark' }, vault: target });
   assert.equal(written.before, null);
   assert.deepEqual(readdirSync(home).filter((name) => name.includes('.tmp-')), [], 'no temporary file left');
   assert.equal(vaultPlan(target, { home, env }).unchanged, true);
@@ -79,7 +79,7 @@ test('config-vault safe write: only vault changes, other keys and packs are kept
   const broken = refusal(() => vaultPlan(target, { home, env }));
   assert.equal(broken.code, 'config_unreadable');
   assert.equal(readFileSync(join(home, 'config.json'), 'utf8'), '{ not json', 'an unreadable config is never overwritten');
-  writeFileSync(join(home, 'config.json'), `${JSON.stringify({ packs: ['team'], preferences: { theme: 'dark' } }, null, 2)}\n`);
+  writeFileSync(join(home, 'config.json'), `${JSON.stringify({ packs: ['core'], preferences: { theme: 'dark' } }, null, 2)}\n`);
 });
 
 function call(port, method, path, body, token) {
@@ -128,7 +128,7 @@ test('config-vault action: preview writes nothing, apply writes the config and t
     assert.equal(applied.status, 200);
     assert.equal(applied.json.data.result.live, true);
     assert.equal(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).vault, vault);
-    assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).packs, ['team'], 'packs kept');
+    assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).packs, ['core'], 'packs kept');
 
     const context = await call(port, 'GET', '/api/brain/context');
     assert.equal(context.status, 200, 'no restart needed');

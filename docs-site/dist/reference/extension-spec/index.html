@@ -1,0 +1,424 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Cairn extension model | Cairn</title><link rel="shortcut icon" href="/docs/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.14"/><meta name="generator" content="Starlight v0.43.2"/><meta property="og:title" content="Cairn extension model"/><meta property="og:type" content="article"/><meta property="og:locale" content="en"/><meta property="og:description" content="This is the contract for anyone who writes a pack: what a pack can contribute, how Cairn decides which pack wins, how packs are named, versioned and locked, and how…"/><meta property="og:site_name" content="Cairn"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="This is the contract for anyone who writes a pack: what a pack can contribute, how Cairn decides which pack wins, how packs are named, versioned and locked, and how…"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/docs/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/docs/_astro/common.CUgh1yBR.css"><link rel="stylesheet" href="/docs/_astro/Icon.DlNMTI6i.css"><script type="module" src="/docs/_astro/page.cNngjUgL.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>Skip to content</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/docs/" class="site-title sl-flex" data-astro-cid-6rvad3va><img alt src="/docs/_astro/cairn-mark.DHFFYBg5.svg" width="32" height="32" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>Cairn</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>Search</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>Cancel</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/docs/_astro/Search.astro_astro_type_script_index_0_lang.BMNgCeLw.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module" src="/docs/_astro/ThemeSelect.astro_astro_type_script_index_0_lang.C1_dPzJE.js"></script><script type="module" src="/docs/_astro/LanguageSelect.astro_astro_type_script_index_0_lang.DZJqHYaV.js"></script></div></div></header><nav class="sidebar print:hidden" aria-label="Main" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>Menu</span></button><script type="module" src="/docs/_astro/PageFrame.astro_astro_type_script_index_0_lang.DSDKmmqG.js"></script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="0zngm3r" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Use Cairn</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/docs/use/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>What Cairn is</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/use/what-it-enables/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>What it enables</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/use/quick-start/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Quick start</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/use/hub-tour/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Tour of the hub</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/use/model-tiers/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Model tiers and mappings</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/use/choose-your-tool/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Which tool do I use?</span></a></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>In your tool</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/docs/use/tools/copilot-app/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>GitHub Copilot app</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/use/tools/vscode/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VS Code</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/use/tools/kiro/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Kiro</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/use/tools/hub/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>The Cairn Hub</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/docs/use/faq/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FAQ</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/use/glossary/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Glossary</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Build with Cairn</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/docs/build/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Overview</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/build/architecture/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Architecture</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/build/brain/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>The brain</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/build/packs-and-adapters/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Packs and adapters</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/build/agent-team/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agent team and workflows</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/build/guardrails/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Guardrails</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/build/usage-and-cost/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Usage and cost</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/build/hub/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>The hub</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/build/contributing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Contributing</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/build/decisions/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Decisions</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Reference</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/docs/reference/cli/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>CLI</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/packs/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Pack and agent catalog</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/hub-api/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Hub API</span></a></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Guides</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/docs/reference/getting-started/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Getting started (terminal)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/user-guide/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>User guide</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/troubleshooting/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Troubleshooting</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/provider-notes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Provider notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/kiro-pilot/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Kiro pilot checklist</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Quality</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/docs/reference/definition-lint/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Definition lint</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/extension-spec/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Extension spec</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/checks/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Checks and budgets</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/replay/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Transcript replay</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/retrieval-eval/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Retrieval evaluation</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/audit/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Audit and proposals</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Usage</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/docs/reference/usage-sources/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Usage sources</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/usage-test-protocol/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Usage test protocol</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Project</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/docs/reference/architecture/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Architecture notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/threat-model/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Threat model</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/security/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Security policy</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/hub-ui-guide/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Hub UI guide</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/contributing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Contributing guide</span></a></li><li data-astro-cid-rmhv4bp6><a href="/docs/reference/changelog/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Changelog</span></a></li></ul></details></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module" src="/docs/_astro/Page.astro_astro_type_script_index_0_lang.DC4zszI0.js"></script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>On this page<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#packs" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Packs</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#kinds" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Kinds</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#layers" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Layers</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#precedence-and-collisions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Precedence and collisions</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#identifiers" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Identifiers</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#versioning" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Versioning</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#dependencies" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Dependencies</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#protected-names" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Protected names</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#personal-pack-and-the-user-layer" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Personal pack and the user layer</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#names-identity-and-protected-names" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Names, identity and protected names</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#finding-rules" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Finding rules</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#lock-file" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Lock file</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#content-hash" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Content hash</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#leak-guard" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Leak guard</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#contributing-a-pack" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Contributing a pack</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/docs/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#packs" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Packs</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#kinds" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Kinds</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#layers" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Layers</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#precedence-and-collisions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Precedence and collisions</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#identifiers" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Identifiers</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#versioning" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Versioning</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#dependencies" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Dependencies</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#protected-names" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Protected names</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#personal-pack-and-the-user-layer" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Personal pack and the user layer</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#names-identity-and-protected-names" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Names, identity and protected names</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#finding-rules" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Finding rules</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#lock-file" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Lock file</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#content-hash" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Content hash</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#leak-guard" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Leak guard</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#contributing-a-pack" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Contributing a pack</span></a></li></ul></nav></starlight-toc><script type="module" src="/docs/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="en" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>Cairn extension model</h1></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><!-- generated from docs/SPEC.md by scripts/gen-docs.mjs; do not edit -->
+<p>This is the contract for anyone who writes a pack: what a pack can contribute, how Cairn decides which pack wins, how packs are named, versioned and locked, and how organisation content stays removable. The rules are enforced by code in <code dir="auto">core/spec/</code>; this page explains them.</p>
+<p>Status: since 0.9.0 the spec modules are wired into <code dir="auto">cairn install</code>, <code dir="auto">cairn lint</code> and <code dir="auto">cairn doctor</code>. Kinds marked as reserved below are named for planned features and are not loaded yet.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="packs">Packs</h2><a class="sl-anchor-link" href="#packs"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Packs”</span></a></div>
+<p>A pack is a folder with a <code dir="auto">pack.json</code> and the files it contributes.</p>
+<div class="expressive-code"><link rel="stylesheet" href="/docs/_astro/ec.38g9e.css"><script type="module" src="/docs/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="json"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#24292E">{</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"schema"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">cairn.pack/2</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"name"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">example-org</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"version"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">0.3.0</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"cairn"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">&gt;=0.6 &lt;1</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"layer"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">org</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"title"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">Example organisation</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"description"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">Tools and templates for the Example organisation.</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"defaultEnabled"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--0:#FF5874;--1:#005CC5">false</span><span style="--0:#D6DEEB;--1:#24292E">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"distribution"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">internal</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"requires"</span><span style="--0:#D6DEEB;--1:#24292E">: { </span><span style="--0:#7FDBCA;--1:#005CC5">"packs"</span><span style="--0:#D6DEEB;--1:#24292E">: { </span><span style="--0:#7FDBCA;--1:#005CC5">"creative"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">^1</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E"> } },</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"identity"</span><span style="--0:#D6DEEB;--1:#24292E">: { </span><span style="--0:#7FDBCA;--1:#005CC5">"terms"</span><span style="--0:#D6DEEB;--1:#24292E">: [</span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">example-org</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">, </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">exampleworks</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">] },</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"contributes"</span><span style="--0:#D6DEEB;--1:#24292E">: { </span><span style="--0:#7FDBCA;--1:#005CC5">"agents"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">agents.json</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">, </span><span style="--0:#7FDBCA;--1:#005CC5">"skills"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">skills/</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">, </span><span style="--0:#7FDBCA;--1:#005CC5">"templates"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">templates/</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E"> }</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#24292E">}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="{  &quot;schema&quot;: &quot;cairn.pack/2&quot;,  &quot;name&quot;: &quot;example-org&quot;,  &quot;version&quot;: &quot;0.3.0&quot;,  &quot;cairn&quot;: &quot;>=0.6 <1&quot;,  &quot;layer&quot;: &quot;org&quot;,  &quot;title&quot;: &quot;Example organisation&quot;,  &quot;description&quot;: &quot;Tools and templates for the Example organisation.&quot;,  &quot;defaultEnabled&quot;: false,  &quot;distribution&quot;: &quot;internal&quot;,  &quot;requires&quot;: { &quot;packs&quot;: { &quot;creative&quot;: &quot;^1&quot; } },  &quot;identity&quot;: { &quot;terms&quot;: [&quot;example-org&quot;, &quot;exampleworks&quot;] },  &quot;contributes&quot;: { &quot;agents&quot;: &quot;agents.json&quot;, &quot;skills&quot;: &quot;skills/&quot;, &quot;templates&quot;: &quot;templates/&quot; }}"><div></div></button></div></figure></div>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">schema</code></td>
+<td>yes (<code dir="auto">cairn.pack/2</code>)</td>
+<td>Manifest version. A manifest without it is read as <code dir="auto">cairn.pack/1</code> and upgraded in memory.</td>
+</tr>
+<tr>
+<td><code dir="auto">name</code></td>
+<td>yes</td>
+<td>The pack id; must equal the folder name (see Identifiers).</td>
+</tr>
+<tr>
+<td><code dir="auto">version</code></td>
+<td>yes</td>
+<td>Semantic version <code dir="auto">x.y.z</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">cairn</code></td>
+<td>no</td>
+<td>Range of Cairn versions the pack works with. If this Cairn is outside it, the pack is skipped.</td>
+</tr>
+<tr>
+<td><code dir="auto">layer</code></td>
+<td>no</td>
+<td>A claim only, checked against the derived layer (see Layers).</td>
+</tr>
+<tr>
+<td><code dir="auto">title</code>, <code dir="auto">description</code></td>
+<td>no</td>
+<td>Shown in the hub; at most 60 and 200 characters.</td>
+</tr>
+<tr>
+<td><code dir="auto">defaultEnabled</code></td>
+<td>no</td>
+<td><code dir="auto">false</code> makes the pack opt-in.</td>
+</tr>
+<tr>
+<td><code dir="auto">distribution</code></td>
+<td>no</td>
+<td><code dir="auto">public</code> or <code dir="auto">internal</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">requires</code></td>
+<td>no</td>
+<td>Packs this pack needs (see Dependencies).</td>
+</tr>
+<tr>
+<td><code dir="auto">identity.terms</code></td>
+<td>org packs</td>
+<td>Words that identify the organisation, for the leak guard.</td>
+</tr>
+<tr>
+<td><code dir="auto">contributes</code></td>
+<td>no</td>
+<td>Kind to path (see Kinds).</td>
+</tr>
+<tr>
+<td><code dir="auto">x-*</code></td>
+<td>no</td>
+<td>Extension fields: kept and ignored everywhere.</td>
+</tr>
+</tbody>
+</table>
+<p>Other fields get a warning and are ignored.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="kinds">Kinds</h2><a class="sl-anchor-link" href="#kinds"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Kinds”</span></a></div>
+<p>Every <code dir="auto">contributes</code> key must name a kind from the protected registry (<code dir="auto">core/spec/kinds.mjs</code>). Each kind has a versioned schema, a load class and the layers that may contribute it.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Kind</th>
+<th>Schema</th>
+<th>Form</th>
+<th>Loaded</th>
+<th>Layers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">instructions</code></td>
+<td>instructions</td>
+<td><code dir="auto">cairn.instructions/1</code></td>
+<td>file <code dir="auto">*.md</code></td>
+<td>always</td>
+<td>core, org, contribution, personal</td>
+</tr>
+<tr>
+<td><code dir="auto">agents</code></td>
+<td>agent</td>
+<td><code dir="auto">cairn.agents/1</code></td>
+<td>file <code dir="auto">*.json</code> or folder of <code dir="auto">*.json</code></td>
+<td>on dispatch; roster line always</td>
+<td>core, org, contribution</td>
+</tr>
+<tr>
+<td><code dir="auto">skills</code></td>
+<td>skill</td>
+<td><code dir="auto">cairn.skill/1</code></td>
+<td>file <code dir="auto">SKILL.md</code> or folder of <code dir="auto">&lt;name&gt;/SKILL.md</code></td>
+<td>on demand</td>
+<td>core, org, contribution, personal</td>
+</tr>
+<tr>
+<td><code dir="auto">mcp</code></td>
+<td>mcp</td>
+<td><code dir="auto">cairn.mcp/1</code></td>
+<td>file or folder of <code dir="auto">*.json</code></td>
+<td>tool config only</td>
+<td>core, org, contribution, personal</td>
+</tr>
+<tr>
+<td><code dir="auto">builtins</code></td>
+<td>builtins</td>
+<td><code dir="auto">cairn.builtins/1</code></td>
+<td>file or folder of <code dir="auto">*.json</code></td>
+<td>roster line</td>
+<td>core, org, contribution, personal</td>
+</tr>
+<tr>
+<td><code dir="auto">templates</code></td>
+<td>template</td>
+<td><code dir="auto">cairn.template/1</code></td>
+<td>folder of <code dir="auto">&lt;name&gt;/template.json</code></td>
+<td>on demand, never rendered</td>
+<td>core, org, contribution, personal</td>
+</tr>
+<tr>
+<td><code dir="auto">branding</code></td>
+<td>branding</td>
+<td><code dir="auto">cairn.branding/1</code></td>
+<td>folder with <code dir="auto">brand.json</code></td>
+<td>on demand, never rendered</td>
+<td>core, org, contribution, personal</td>
+</tr>
+<tr>
+<td><code dir="auto">presets</code></td>
+<td>preset</td>
+<td><code dir="auto">cairn.preset/1</code></td>
+<td>file or folder of <code dir="auto">*.json</code></td>
+<td>never</td>
+<td>core, org, contribution</td>
+</tr>
+<tr>
+<td><code dir="auto">connections</code></td>
+<td>connection</td>
+<td><code dir="auto">cairn.connection/1</code></td>
+<td>file or folder of <code dir="auto">*.json</code></td>
+<td>never (CLI, doctor, hub)</td>
+<td>core, org, contribution</td>
+</tr>
+<tr>
+<td><code dir="auto">notes</code></td>
+<td>note</td>
+<td><code dir="auto">cairn.note/1</code></td>
+<td>folder of <code dir="auto">*.md</code></td>
+<td>never</td>
+<td>personal</td>
+</tr>
+</tbody>
+</table>
+<p>Rules:</p>
+<ul>
+<li>A folder path ends with <code dir="auto">/</code>; a file path does not. Paths are relative, use <code dir="auto">/</code>, and stay inside the pack.</li>
+<li>JSON files carry their schema in a <code dir="auto">schema</code> field on the file, not on each entry. Markdown kinds have an implicit schema.</li>
+<li>Templates, branding, presets, connections and notes are never rendered into tool files and never loaded into context by default.</li>
+<li>A <code dir="auto">branding</code> folder holds <code dir="auto">brand.json</code> (<code dir="auto">{ name, colors, fonts, logos, voice }</code>) and <code dir="auto">sources.md</code> (provenance), plus optional <code dir="auto">theme/</code> and <code dir="auto">assets/</code> for redistribution-cleared material only; <code dir="auto">core/packs.mjs</code> exposes it as <code dir="auto">packBranding</code>/<code dir="auto">selectedBranding</code> for an agent such as <code dir="auto">presenter</code> to load when the contributing pack is enabled.</li>
+<li><strong>Reserved kinds</strong> are named for planned features and are not loaded: <code dir="auto">agent-overlay</code>, <code dir="auto">agent-declare</code>, <code dir="auto">workflow</code>, <code dir="auto">rule</code>, <code dir="auto">check</code>, <code dir="auto">note-template</code>, <code dir="auto">note-type</code>. Declaring one gives a warning. <code dir="auto">note-template</code> is the brain’s note template; <code dir="auto">template</code> is the creative template above.</li>
+<li><strong>Refused kinds</strong> run code and are never loaded from a pack until pack sources can be pinned: <code dir="auto">hook</code>, <code dir="auto">connector</code>. Declaring one is an error and the pack is skipped.</li>
+<li>An unknown kind gives a warning and is not loaded.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="layers">Layers</h2><a class="sl-anchor-link" href="#layers"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Layers”</span></a></div>
+<p>Precedence order, earliest first:</p>
+<ol>
+<li><strong>core</strong>: packs shipped by Cairn (<code dir="auto">brain-skill</code>, <code dir="auto">cairn-deck</code>, <code dir="auto">team</code>; the id <code dir="auto">creative</code> is reserved for the planned creative pack).</li>
+<li><strong>org</strong>: organisation packs, listed in the protected <code dir="auto">core/spec/org-packs.json</code>.</li>
+<li><strong>contribution</strong>: any other pack (community packs, packs from other sources).</li>
+<li><strong>personal</strong>: your own pack in <code dir="auto">~/.cairn/packs/personal</code>, built from accepted improvements.</li>
+<li><strong>project</strong>: the project’s brain note; nothing is committed in work repositories.</li>
+</ol>
+<p><strong>The layer is derived, never declared.</strong> Cairn computes it from the protected lists and from where the pack was read: only a pack read from the Cairn repository can be core or org, and only <code dir="auto">~/.cairn/packs/personal</code> is personal. The <code dir="auto">layer</code> field in <code dir="auto">pack.json</code> is a claim: if it differs, lint reports <code dir="auto">pack-layer-claim</code> (an error for CI) and the claim is ignored. A pack that claims <code dir="auto">core</code> gains nothing. <code dir="auto">organization</code> is accepted as an alias of <code dir="auto">org</code>; the old values <code dir="auto">team</code> and <code dir="auto">skill</code> are read as <code dir="auto">core</code> in <code dir="auto">cairn.pack/1</code> manifests only.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="precedence-and-collisions">Precedence and collisions</h2><a class="sl-anchor-link" href="#precedence-and-collisions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Precedence and collisions”</span></a></div>
+<p>A later layer may add artifacts; it never replaces one shipped by an earlier layer.</p>
+<ul>
+<li><strong>Different layers, same kind and name</strong>: the earlier layer wins; the later copy is skipped with a warning naming both packs.</li>
+<li><strong>Same layer, same kind and name</strong>: refused. <code dir="auto">cairn pack enable</code> refuses and names both packs and the artifact. If both are already enabled (config edited by hand), the later pack id of the two is skipped whole at render and reported (<code dir="auto">collision-same-layer</code>, error); the other keeps loading. Collisions are checked for agent names, skill names (case-insensitive) and MCP server names.</li>
+<li>Templates, presets and connections use qualified ids (below), so they cannot collide.</li>
+<li>Variation of another layer’s artifact goes through template <code dir="auto">extends</code> (and, later, overlays), never by reusing its name.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="identifiers">Identifiers</h2><a class="sl-anchor-link" href="#identifiers"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Identifiers”</span></a></div>
+<ul>
+<li><strong>Pack id</strong>: kebab-case, 3 to 32 characters, matching <code dir="auto">^[a-z][a-z0-9-]{1,30}[a-z0-9]$</code>, no <code dir="auto">--</code>.</li>
+<li><strong>Reserved ids</strong>: <code dir="auto">all</code>, <code dir="auto">builtin</code>, <code dir="auto">cairn</code>, <code dir="auto">contribution</code>, <code dir="auto">core</code>, <code dir="auto">draft</code>, <code dir="auto">harness</code>, <code dir="auto">local</code>, <code dir="auto">none</code>, <code dir="auto">org</code>, <code dir="auto">organization</code>, <code dir="auto">personal</code>, <code dir="auto">project</code>, and anything starting with <code dir="auto">x-</code>. Only Cairn itself uses <code dir="auto">personal</code>, for the user layer.</li>
+<li><strong>Artifact names</strong>: kebab-case, at most 64 characters.</li>
+<li><strong>Qualified ids</strong>: <code dir="auto">&lt;pack&gt;:&lt;name&gt;</code>, for example <code dir="auto">example-org:slides</code> or <code dir="auto">personal:my-deck</code>. Template <code dir="auto">extends</code> may add a range: <code dir="auto">creative:slides-base@^1</code>. Moving a pack to another source never changes its id or its qualified ids.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="versioning">Versioning</h2><a class="sl-anchor-link" href="#versioning"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Versioning”</span></a></div>
+<ul>
+<li>Every file format has a schema id <code dir="auto">cairn.&lt;name&gt;/&lt;major&gt;</code>. A major changes only for a breaking change.</li>
+<li>Cairn reads the current major and the previous one, upgrading old files in memory (<code dir="auto">core/spec/migrate/</code>). <code dir="auto">cairn update</code> and <code dir="auto">cairn pack migrate --write</code> rewrite files after a byte-exact backup (<code dir="auto">&lt;file&gt;.backup-&lt;UTC stamp&gt;</code>); the writer refuses when the file changed since it was planned or the backup already exists.</li>
+<li>A pack with a newer schema than this Cairn reads, or whose <code dir="auto">cairn</code> range is not satisfied, is skipped with a finding (fail closed).</li>
+<li>Version ranges: comparators <code dir="auto">&gt;=</code>, <code dir="auto">&gt;</code>, <code dir="auto">&lt;=</code>, <code dir="auto">&lt;</code>, <code dir="auto">=</code>, <code dir="auto">^</code>, <code dir="auto">~</code>, partial versions (<code dir="auto">1</code>, <code dir="auto">0.3</code>), space for “and”, <code dir="auto">||</code> for “or”, <code dir="auto">*</code> for any.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="dependencies">Dependencies</h2><a class="sl-anchor-link" href="#dependencies"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Dependencies”</span></a></div>
+<p><code dir="auto">"requires": { "packs": { "&lt;pack id&gt;": "&lt;range&gt;" } }</code></p>
+<ul>
+<li>Enabling a pack previews and enables the packs it requires, requirements first.</li>
+<li>Disabling a pack is refused while an enabled pack requires it.</li>
+<li>At render, a pack is skipped (and reported) when a requirement is missing, disabled, of the wrong version, in a cycle, or itself skipped. Enabled pack names that do not exist are reported.</li>
+<li>A pack may require packs of its own layer or earlier layers. <strong>Core packs never require an org pack</strong> (<code dir="auto">core-depends-on-org</code>), nor any non-core pack.</li>
+<li>One bad pack never breaks the others: an unreadable manifest, an unreadable <code dir="auto">agents.json</code>, an invalid MCP declaration, a roster line that fails its scans, a built-in entry that fails its checks, a refused kind, an unsatisfied <code dir="auto">cairn</code> range, a collision within a layer and an unmet requirement each skip that pack with a finding. <code dir="auto">cairn check</code>, <code dir="auto">cairn doctor</code> and the <code dir="auto">warnings</code> of <code dir="auto">cairn install</code> list every skipped pack (<code dir="auto">pack-skipped</code>) and why.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="protected-names">Protected names</h2><a class="sl-anchor-link" href="#protected-names"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Protected names”</span></a></div>
+<p>Only the <code dir="auto">team</code> pack may define the agent <code dir="auto">coach</code> and the skill <code dir="auto">proposal-review</code>. Another pack that defines either is skipped at render (<code dir="auto">coach-protected</code>) and lint reports an error; so does a personal skill with that name, a personal agent <code dir="auto">coach</code>, or an overlay that targets the coach. The personal skill is not rendered; the check says so.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="personal-pack-and-the-user-layer">Personal pack and the user layer</h2><a class="sl-anchor-link" href="#personal-pack-and-the-user-layer"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Personal pack and the user layer”</span></a></div>
+<ul>
+<li><code dir="auto">~/.cairn/packs/personal</code> counts as present when it has content of any kind the personal layer allows (instructions, skills, MCP declarations, built-ins, templates, notes), not only the kinds adapters render today.</li>
+<li><code dir="auto">cairn install --apply</code> gives it a <code dir="auto">pack.json</code> (<code dir="auto">cairn.pack/2</code>, layer <code dir="auto">personal</code>) when it has none, and migrates a <code dir="auto">cairn.pack/1</code> one; both go through the install backup, so <code dir="auto">cairn rollback</code> restores them. An unusable <code dir="auto">pack.json</code> is left as it is, reported, and the pack is not locked.</li>
+<li>The user layer can be switched off: <code dir="auto">cairn config set personal.enabled false</code> (every render, check, budget and install then leaves the personal pack out), or <code dir="auto">cairn doctor --disable-user-layer</code> for a one-off re-render that lists the rendered files that would change. Neither touches the pack’s files.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="names-identity-and-protected-names">Names, identity and protected names</h2><a class="sl-anchor-link" href="#names-identity-and-protected-names"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Names, identity and protected names”</span></a></div>
+<ul>
+<li>Agent and skill names are kebab-case ASCII (<code dir="auto">^[a-z0-9]+(-[a-z0-9]+)*$</code>). A pack with an agent or skill folder that breaks the grammar (<code dir="auto">Developer</code>, <code dir="auto">coach.</code>, a Cyrillic look-alike, a zero-width character) is skipped with an error finding; nothing is compared loosely.</li>
+<li>Every collision and protected-name check uses a canonical key: NFKC, format, control and combining characters removed, Unicode hyphens read as <code dir="auto">-</code>, lower case, trailing dots and spaces dropped (Windows ignores them). It applies to agents, skills and MCP server names, in packs, in the personal pack and in lint.</li>
+<li>A skill’s identity is its folder: the frontmatter <code dir="auto">name</code> must equal the folder, in packs and in the personal pack. A mismatch skips the pack (personal: the skill is not rendered), so a skill cannot be installed under one name and called another.</li>
+<li><code dir="auto">cairn pack disable team</code> is refused: the team pack owns the coordinator, the base instructions and the protected names.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="finding-rules">Finding rules</h2><a class="sl-anchor-link" href="#finding-rules"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Finding rules”</span></a></div>
+<p>Pack findings appear in <code dir="auto">cairn check</code> (<code dir="auto">check: packs</code>), <code dir="auto">cairn doctor</code> and the <code dir="auto">warnings</code> of <code dir="auto">cairn install</code>. Severities are <code dir="auto">error</code>, <code dir="auto">warn</code> and <code dir="auto">info</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Severity</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">pack-layer-claim</code></td>
+<td>error</td>
+<td><code dir="auto">pack.json</code> claims a layer other than the derived one; the claim is ignored</td>
+</tr>
+<tr>
+<td><code dir="auto">pack-skipped</code></td>
+<td>warn</td>
+<td>The pack is not rendered; one summary per skipped pack, with the rules that caused it</td>
+</tr>
+<tr>
+<td><code dir="auto">pack-unknown</code></td>
+<td>warn</td>
+<td>The config enables a name that is not an installed pack; nothing loads for it</td>
+</tr>
+<tr>
+<td><code dir="auto">pack-artifact</code></td>
+<td>error</td>
+<td>An unreadable or invalid file in the pack (agents, skills, MCP declaration, roster line, agent or skill name); the pack is skipped</td>
+</tr>
+<tr>
+<td><code dir="auto">requires-disabled</code>, <code dir="auto">requires-missing</code>, <code dir="auto">requires-version</code>, <code dir="auto">requires-cycle</code>, <code dir="auto">requires-later-layer</code></td>
+<td>error</td>
+<td>A requirement is not met; the pack is skipped</td>
+</tr>
+<tr>
+<td><code dir="auto">requires-skipped</code></td>
+<td>error</td>
+<td>A required pack was itself skipped</td>
+</tr>
+<tr>
+<td><code dir="auto">collision-cross-layer</code></td>
+<td>warn</td>
+<td>Same name in two layers: the earlier layer wins, the later copy is skipped</td>
+</tr>
+<tr>
+<td><code dir="auto">collision-same-layer</code></td>
+<td>error</td>
+<td>Same name in one layer: the later pack id is skipped whole; <code dir="auto">pack enable</code> refuses</td>
+</tr>
+<tr>
+<td><code dir="auto">coach-protected</code></td>
+<td>error</td>
+<td>A pack, personal skill, personal agent or overlay uses a protected name; the pack is skipped</td>
+</tr>
+<tr>
+<td><code dir="auto">builtins-invalid</code></td>
+<td>error</td>
+<td>A built-in agent entry fails its checks; the pack is skipped</td>
+</tr>
+<tr>
+<td><code dir="auto">config-packs-invalid</code></td>
+<td>error</td>
+<td>The <code dir="auto">packs</code> setting is not an array of names; the defaults apply</td>
+</tr>
+<tr>
+<td><code dir="auto">personal-manifest-invalid</code></td>
+<td>warn</td>
+<td>The personal <code dir="auto">pack.json</code> is unusable (or could not be read); it is left as it is and the pack is not locked</td>
+</tr>
+<tr>
+<td><code dir="auto">personal-manifest-link-refused</code>, <code dir="auto">lock-link-refused</code></td>
+<td>warn</td>
+<td>The personal pack or the lock path is, or sits below, a link; nothing is written through it</td>
+</tr>
+<tr>
+<td><code dir="auto">personal-pack-unreadable</code></td>
+<td>warn</td>
+<td>A kind in the personal pack is the wrong type (a file where a folder belongs) or unreadable; that kind is left out</td>
+</tr>
+<tr>
+<td><code dir="auto">lock-conflict</code></td>
+<td>warn</td>
+<td>A locked id has another source; the existing entry is kept</td>
+</tr>
+<tr>
+<td><code dir="auto">lock-invalid</code></td>
+<td>error</td>
+<td><code dir="auto">packs.lock.json</code> is not valid; it is never overwritten</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="lock-file">Lock file</h2><a class="sl-anchor-link" href="#lock-file"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Lock file”</span></a></div>
+<p><code dir="auto">~/.cairn/packs.lock.json</code> records where each installed pack came from:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="json"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#24292E">{</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"schema"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">cairn.packs-lock/1</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#005CC5">"packs"</span><span style="--0:#D6DEEB;--1:#24292E">: [</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#24292E">    </span></span><span style="--0:#D6DEEB;--1:#24292E">{ </span><span style="--0:#7FDBCA;--1:#005CC5">"id"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">team</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">, </span><span style="--0:#7FDBCA;--1:#005CC5">"source"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">repo:packs/team</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">, </span><span style="--0:#7FDBCA;--1:#005CC5">"version"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">0.1.0</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">, </span><span style="--0:#7FDBCA;--1:#005CC5">"sha256"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">&lt;64 hex&gt;</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E">, </span><span style="--0:#7FDBCA;--1:#005CC5">"layer"</span><span style="--0:#D6DEEB;--1:#24292E">: </span><span style="--1:#032F62"><span style="--0:#D9F5DD">"</span><span style="--0:#C789D6">core</span><span style="--0:#D9F5DD">"</span></span><span style="--0:#D6DEEB;--1:#24292E"> }</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#24292E">  </span></span><span style="--0:#D6DEEB;--1:#24292E">]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#24292E">}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="{  &quot;schema&quot;: &quot;cairn.packs-lock/1&quot;,  &quot;packs&quot;: [    { &quot;id&quot;: &quot;team&quot;, &quot;source&quot;: &quot;repo:packs/team&quot;, &quot;version&quot;: &quot;0.1.0&quot;, &quot;sha256&quot;: &quot;<64 hex>&quot;, &quot;layer&quot;: &quot;core&quot; }  ]}"><div></div></button></div></figure></div>
+<ul>
+<li>One source per id and one id per source. Changing a pack’s source needs an explicit replacement.</li>
+<li>Sources: <code dir="auto">repo:&lt;path&gt;</code> (the Cairn repository), <code dir="auto">home:&lt;path&gt;</code> (the Cairn home). <code dir="auto">git+https:</code> and <code dir="auto">https:</code> are reserved for <code dir="auto">cairn pack add</code>; URLs with credentials are refused and never echoed.</li>
+<li><code dir="auto">sha256</code> is the pack’s content hash. Pinning external sources is not a guardrail yet: it arrives with <code dir="auto">cairn pack add</code>.</li>
+<li><code dir="auto">cairn install --apply</code> writes and refreshes the lock for the enabled packs that load (and the personal pack when it is on), through the install plan: a dry run lists it, the backup covers it and <code dir="auto">cairn rollback</code> undoes it. Entries for packs that are no longer enabled are removed; entries with another source are kept. The result’s <code dir="auto">lock</code> says <code dir="auto">created</code>, <code dir="auto">updated</code>, <code dir="auto">unchanged</code> or <code dir="auto">skipped</code> and lists <code dir="auto">drifted</code> packs (content changed since the last install). An invalid lock file is left as it is and reported (<code dir="auto">lock-invalid</code>); a different source for a locked id is refused and the entry kept (<code dir="auto">lock-conflict</code>). <code dir="auto">cairn doctor</code> reports <code dir="auto">pack-lock-drift</code> and <code dir="auto">pack-unlocked</code> (info) and <code dir="auto">lock-invalid</code> (error).</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="content-hash">Content hash</h2><a class="sl-anchor-link" href="#content-hash"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Content hash”</span></a></div>
+<p>The sha256 over the files sorted by path, each fed as <code dir="auto">path\0content\0</code>. Text is normalised first: BOM removed, line endings to LF, trailing spaces and tabs removed from each line, trailing blank lines removed, one final newline. Files containing a NUL byte are hashed as raw bytes. Symbolic links, <code dir="auto">.git</code> and <code dir="auto">node_modules</code> are not hashed and are listed.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="leak-guard">Leak guard</h2><a class="sl-anchor-link" href="#leak-guard"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Leak guard”</span></a></div>
+<p>Organisation content stays inside its org pack, so the public edition of Cairn is “delete the org pack”.</p>
+<ul>
+<li>Terms are each org pack’s id plus its <code dir="auto">identity.terms</code>; the guard itself names no organisation.</li>
+<li>Every tracked or new (not ignored) file outside the org packs is searched, case-insensitively, including file paths. Binary files are skipped and listed.</li>
+<li>Exceptions live in the protected <code dir="auto">leak-allowlist.json</code>: <code dir="auto">{path, term, reason, cut, max?}</code>. <code dir="auto">path</code> is a path or simple glob, <code dir="auto">term</code> a term or <code dir="auto">*</code>, <code dir="auto">cut</code> is what the public cut does with the file (<code dir="auto">rewrite</code> or <code dir="auto">delete</code>), and <code dir="auto">max</code> caps how many occurrences the entry covers. Entries that no longer match are reported as stale.</li>
+<li>Prefer a neutral example (<code dir="auto">example-org</code>) over an allowlist entry.</li>
+<li><code dir="auto">cairn lint</code> applies the rule <code dir="auto">org-term-outside-org-pack</code> to every non-org pack under <code dir="auto">packs/</code> (an error). <code dir="auto">cairn lint --leak-guard</code> scans the whole repository the same way, and <code dir="auto">npm test</code> fails on any finding (<code dir="auto">test/leak-guard.test.mjs</code>).</li>
+<li>An organisation pack carries its own <code dir="auto">README.md</code> and tests (<code dir="auto">packs/&lt;id&gt;/test/</code>, which reach Cairn through <code dir="auto">CAIRN_ROOT</code>), so the folder can move to its own repository unchanged. Core tests use the neutral fixture pack <code dir="auto">test/fixtures/packs/example-org</code>.</li>
+<li><strong>Public cut</strong>: <code dir="auto">npm run public-cut -- --out &lt;dir&gt;</code> copies the tracked files without the organisation packs and the <code dir="auto">cut: delete</code> files; <code dir="auto">--check</code> then runs, inside the copy, <code dir="auto">cairn lint</code>, <code dir="auto">cairn check --strict</code>, <code dir="auto">docs:check</code> and the leak guard with the organisation’s terms. <code dir="auto">test/public-cut.test.mjs</code> runs the same in <code dir="auto">npm test</code>.</li>
+<li><strong>Public history</strong>: <code dir="auto">node scripts/rebuild-public-history.mjs --out &lt;dir&gt;</code> (development repository only) writes a new repository with one commit per released version listed in <code dir="auto">scripts/public-history.json</code>, each made from that version’s snapshot, cleaned with the organisation pack’s <code dir="auto">cut-rewrites.json</code> (paths to drop, replacements, extra words to check), dated with its changelog date and tagged, then one commit with today’s public cut. Every snapshot must pass the leak guard and the secret scan; <code dir="auto">--dry-run</code> checks them all and writes nothing.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="contributing-a-pack">Contributing a pack</h2><a class="sl-anchor-link" href="#contributing-a-pack"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Contributing a pack”</span></a></div>
+<p>Community packs arrive by pull request to the Cairn repository until <code dir="auto">cairn pack add</code> exists.</p>
+<ol>
+<li>Create <code dir="auto">packs/&lt;id&gt;/pack.json</code> with <code dir="auto">"schema": "cairn.pack/2"</code> and only the kinds you need.</li>
+<li>Run <code dir="auto">npm test</code>, <code dir="auto">npm run lint</code> and <code dir="auto">node cli/bin/cairn.mjs check --strict</code>.</li>
+<li>Open a pull request. Code owners review everything under <code dir="auto">packs/</code>, <code dir="auto">adapters/</code>, <code dir="auto">core/spec/</code>, <code dir="auto">evals/</code>, <code dir="auto">ci/</code>, <code dir="auto">hub/</code>, <code dir="auto">.github/</code> and <code dir="auto">leak-allowlist.json</code>. Nothing merges automatically during the pilot.</li>
+</ol>
+<p>Your pack is a contribution-layer pack: it can add agents, skills, templates and the other kinds above, and it cannot replace what core or org packs ship.</p>
+<hr>
+<p><small>Source: <code dir="auto">docs/SPEC.md</code> in the Cairn repository. This page is generated from it.</small></p>
+</div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/docs/reference/definition-lint/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>Previous<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Definition lint</span></span></a><a href="/docs/reference/checks/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>Next<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Checks and budgets</span></span></a></div></footer><p class="c-built-for">Built for Cairn <span class="c-built-version">v0.9.0</span>. The Markdown in <code>docs/</code> is the source of these pages.</p></div></div></main></div></div></div></div></body></html>

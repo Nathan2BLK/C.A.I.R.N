@@ -10,12 +10,14 @@
     "packs": {
       "enabled": [
         "brain-skill",
-        "team"
+        "core",
+        "dev"
       ],
       "personal": false,
       "available": [
         {
           "name": "example-org",
+          "title": "Example org team",
           "version": "0.1.0",
           "layer": "organization",
           "enabled": false,
@@ -24,8 +26,8 @@
             "agents",
             "skills"
           ],
-          "description": "organization layer: 14 agent(s), skills",
-          "descriptionSource": "derived"
+          "description": "Optional organisation agents and skills, such as issue-tracker, wiki and cloud helpers.",
+          "descriptionSource": "pack.json"
         },
         {
           "name": "brain-skill",
@@ -40,18 +42,48 @@
           "descriptionSource": "derived"
         },
         {
-          "name": "team",
+          "name": "core",
           "version": "0.1.0",
-          "layer": "team",
+          "layer": "core",
           "enabled": true,
           "defaultEnabled": true,
           "contributes": [
             "agents",
             "instructions",
-            "skills"
+            "skills",
+            "builtins",
+            "modes"
           ],
-          "description": "team layer: 8 agent(s), instructions, skills",
-          "descriptionSource": "derived"
+          "description": "The coordinator, the brain keeper, the researcher and the coach, with the base rules and session skills. Always on.",
+          "descriptionSource": "pack.json"
+        },
+        {
+          "name": "creative",
+          "version": "0.1.0",
+          "layer": "core",
+          "enabled": false,
+          "defaultEnabled": false,
+          "contributes": [
+            "agents",
+            "skills",
+            "modes"
+          ],
+          "description": "The presenter agent for slides and decks, and the skill that builds a branding pack.",
+          "descriptionSource": "pack.json"
+        },
+        {
+          "name": "dev",
+          "version": "0.1.0",
+          "layer": "core",
+          "enabled": true,
+          "defaultEnabled": true,
+          "contributes": [
+            "agents",
+            "skills",
+            "modes"
+          ],
+          "description": "Planner, developer, qa, committer and docs keeper, with the coordinator modes and skills for building and shipping code.",
+          "descriptionSource": "pack.json"
         }
       ]
     },
@@ -280,7 +312,8 @@
     "budget": {
       "packs": [
         "brain-skill",
-        "team"
+        "core",
+        "dev"
       ],
       "budgets": {
         "alwaysLoaded": 1850,

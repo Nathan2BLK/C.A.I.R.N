@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "agents": [
+    {
+      "name": "azure-ops",
+      "description": "Looks up and troubleshoots Azure resources via the Azure MCP server. Use for any request naming an Azure resource.",
+      "tier": "light",
+      "tools": [
+        "read",
+        "search",
+        "mcp:com.microsoft/azure"
+      ],
+      "roster": "Azure resources, cost, quotas and diagnostics. Use for any request naming an Azure resource.",
+      "contract": "# Azure Ops\n\nGround every answer in a live MCP query. Confirm before any change.\n"
+    },
+    {
+      "name": "change-readiness",
+      "description": "Checks that a production change has the evidence a change board expects. Use before a change review.",
+      "tier": "deep",
+      "tools": [
+        "all"
+      ],
+      "roster": "Change readiness evidence for production changes. Use before a change review.",
+      "contract": "# Change Readiness\n\nAssess readiness; never approve a change.\n"
+    },
+    {
+      "name": "confluence-expert",
+      "description": "Searches and writes wiki pages with consistent formatting. Use for any wiki request.",
+      "tier": "light",
+      "tools": [
+        "read",
+        "search",
+        "mcp:example-gateway",
+        "mcp:cairn"
+      ],
+      "roster": "search, read and write wiki pages. Use for any wiki request.",
+      "contract": "# Confluence Expert\n\nShow the exact change and get consent before writing.\n\n## Sign-in and failures\n\n- If a call returns a sign-in or authorization link, return the link to the coordinator for the user; do not retry or work around it.\n"
+    },
+    {
+      "name": "drawio-diagrammer",
+      "description": "Generates clear architecture diagrams in draw.io XML and Mermaid. Use when you need a diagram.",
+      "tier": "standard",
+      "tools": [
+        "read",
+        "edit",
+        "search",
+        "run"
+      ],
+      "roster": false,
+      "contract": "# Diagrammer\n\nDraw only what the brief shows.\n"
+    },
+    {
+      "name": "jira-expert",
+      "description": "Manages issue-tracker tickets: searches, comments and transitions with consent. Use for any ticket request.",
+      "tier": "light",
+      "tools": [
+        "read",
+        "search",
+        "mcp:example-gateway",
+        "mcp:cairn"
+      ],
+      "roster": "search, comment on and transition tickets. Use for any ticket request.",
+      "contract": "# Jira Expert\n\nRead freely; write only with explicit consent.\n\n## Sign-in and failures\n\n- If a call returns a sign-in or authorization link, return the link to the coordinator for the user; do not retry or work around it.\n"
+    }
+  ]
+}

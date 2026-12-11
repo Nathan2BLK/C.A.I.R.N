@@ -20,12 +20,12 @@
       "check": "unused",
       "rule": "agent-unused",
       "severity": "info",
-      "subject": "agent:team/committer@kiro",
-      "message": "Agent \"committer\" (pack team) was never dispatched or selected in 5 Kiro session(s) over 30 day(s).",
+      "subject": "agent:dev/committer@kiro",
+      "message": "Agent \"committer\" (pack dev) was never dispatched or selected in 5 Kiro session(s) over 30 day(s).",
       "evidence": {
         "kind": "agent",
         "name": "committer",
-        "pack": "team",
+        "pack": "dev",
         "harness": "kiro",
         "sessionsScanned": 5,
         "days": 30

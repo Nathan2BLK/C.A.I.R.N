@@ -16,7 +16,7 @@ function run(home, ...args) {
 function tmpHome() {
   const home = mkdtempSync(join(tmpdir(), 'cairn-team-cli-'));
   mkdirSync(home, { recursive: true });
-  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['team'] }));
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: ['core', 'dev'] }));
   return home;
 }
 

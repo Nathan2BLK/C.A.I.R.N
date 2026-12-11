@@ -12,7 +12,7 @@ import { doctorReport } from '../doctor.mjs';
 import { checkDrift } from '../install/drift.mjs';
 import { runInstall } from '../install/install.mjs';
 import { MODEL_TOOLS, TIERS, allPresets, effectiveModel, effectiveTier, readModelsConfig } from '../config/models.mjs';
-import { installPackNames, packAgents, packFindings, packStatus } from '../packs.mjs';
+import { installPackNames, packAgents, packFindings, packStatus, withPacksHome } from '../packs.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from '../personal/pack.mjs';
 import { listProposals, readProposal } from '../proposals/store.mjs';
 import { previewProposal, viewProposal } from '../proposals/preview.mjs';
@@ -585,6 +585,10 @@ export class HubData {
   }
 
   async computeInstall() {
+    return withPacksHome(this.home, () => this.computeInstallIn());
+  }
+
+  async computeInstallIn() {
     const notes = [];
     const packs = installPackNames({ home: this.home });
     const status = packStatus({ home: this.home });
@@ -608,7 +612,7 @@ export class HubData {
     const skillPlan = renderedSkills(this.home, new Set(packs));
     for (const { name } of skillPlan.collisions ?? []) notes.push(`personal skill ${name} is not rendered: a core skill has that name`);
     for (const { name } of skillPlan.invalid ?? []) notes.push(`personal skill folder ${name} is not rendered: not kebab-case`);
-    for (const { name } of skillPlan.reserved ?? []) notes.push(`personal skill ${name} is not rendered: only the team pack may define that name`);
+    for (const { name } of skillPlan.reserved ?? []) notes.push(`personal skill ${name} is not rendered: only the core pack may define that name`);
     for (const { message } of packFindings({ home: this.home, packs }).findings.filter(({ severity }) => severity !== 'info')) notes.push(message);
     let budget = null;
     try {
@@ -636,7 +640,7 @@ export class HubData {
           available: status.map((pack) => {
             const agents = packAgents(pack.name).length;
             return {
-              name: pack.name, version: pack.version, layer: pack.layer, enabled: pack.enabled, defaultEnabled: pack.defaultEnabled !== false,
+              name: pack.name, ...(pack.title ? { title: pack.title } : {}), version: pack.version, layer: pack.layer, enabled: pack.enabled, defaultEnabled: pack.defaultEnabled !== false,
               contributes: Object.keys(pack.contributes ?? {}),
               description: pack.description ?? `${pack.layer} layer: ${[agents ? `${agents} agent(s)` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,
               descriptionSource: pack.description ? 'pack.json' : 'derived',

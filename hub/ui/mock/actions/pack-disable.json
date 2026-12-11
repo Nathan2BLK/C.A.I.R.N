@@ -11,7 +11,8 @@
         "pack": "brain-skill",
         "enabled": false,
         "packs": [
-          "team"
+          "core",
+          "dev"
         ],
         "install": {
           "changed": [
@@ -44,7 +45,8 @@
       "pack": "brain-skill",
       "enabled": false,
       "packs": [
-        "team"
+        "core",
+        "dev"
       ],
       "install": {
         "changed": [

@@ -8,6 +8,7 @@ import {
   ALLOWLIST_FILE, REPO_ROOT, areaOf, collectTerms, findTerms, formatLeakReport, globMatch, listRepoFiles,
   readAllowlist, runLeakGuard, scanLeaks, validateAllowlist,
 } from '../core/spec/leak-guard.mjs';
+import { ORG_PACKS } from '../core/spec/layers.mjs';
 
 // Fixture organisation: fictional names only.
 const ORG = ['acme-corp'];
@@ -147,12 +148,21 @@ test('leak guard: the shipped allowlist is valid and the spec itself names no or
   assert.equal(shipped.exists, true);
   assert.deepEqual(shipped.problems, []);
   const { terms } = collectTerms();
-  assert.ok(terms.length > 0);
+  // The public edition has no organisation pack, so no term; this repository has at least one.
+  assert.equal(terms.length > 0, ORG_PACKS.length > 0);
   const own = listRepoFiles(REPO_ROOT).files.filter((path) => path.startsWith('core/spec/') || path === 'docs/SPEC.md'
     || path === 'test/spec.test.mjs' || path === 'test/leak-guard.test.mjs');
   assert.ok(own.includes('core/spec/leak-guard.mjs') && own.includes('docs/SPEC.md'));
   const report = scanLeaks({ root: REPO_ROOT, files: own, terms, allowlist: shipped.entries });
   assert.deepEqual(report.findings, []);
-  assert.deepEqual(report.allowed.map(({ path }) => path), ['core/spec/org-packs.json'], 'only the protected org list, cut "delete"');
+  assert.deepEqual(report.allowed.map(({ path }) => path), ORG_PACKS.length ? ['core/spec/org-packs.json'] : [], 'only the protected org list, cut "delete"');
   assert.match(readFileSync(new URL('../.github/CODEOWNERS', import.meta.url), 'utf8'), /^\/leak-allowlist\.json /m);
+});
+
+test('leak guard: this repository names no organisation term outside its organisation packs (blocking)', () => {
+  const report = runLeakGuard();
+  const where = report.findings.slice(0, 10).map(({ path, line, term }) => `${path}:${line} ${term}`).join('\n');
+  assert.deepEqual(report.findings.length, 0, `run \`cairn lint --leak-guard\`; first findings:\n${where}`);
+  assert.deepEqual(report.stale, [], 'remove stale allowlist entries');
+  assert.deepEqual(report.allowlistProblems, []);
 });

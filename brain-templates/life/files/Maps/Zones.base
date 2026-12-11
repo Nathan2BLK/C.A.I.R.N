@@ -1,0 +1,172 @@
+filters:
+  or:
+    - file.inFolder("Admin")
+    - file.inFolder("Health")
+    - file.inFolder("Finances")
+    - file.inFolder("Housing")
+    - file.inFolder("Vehicles")
+    - file.inFolder("Family")
+    - file.inFolder("Projects")
+    - file.inFolder("Career")
+    - file.inFolder("Leisure")
+properties:
+  confidence:
+    displayName: Confidence
+views:
+  - type: table
+    name: Recent
+    order:
+      - file.name
+      - file.folder
+      - type
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+    limit: 12
+  - type: table
+    name: By zone
+    groupBy:
+      property: file.folder
+      direction: ASC
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+  - type: table
+    name: Admin
+    filters:
+      and:
+        - file.inFolder("Admin")
+        - file.name != "Admin"
+    order:
+      - file.name
+      - type
+      - summary
+      - due
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Health
+    filters:
+      and:
+        - file.inFolder("Health")
+        - file.name != "Health"
+    order:
+      - file.name
+      - type
+      - summary
+      - due
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Finances
+    filters:
+      and:
+        - file.inFolder("Finances")
+        - file.name != "Finances"
+    order:
+      - file.name
+      - type
+      - summary
+      - due
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Housing
+    filters:
+      and:
+        - file.inFolder("Housing")
+        - file.name != "Housing"
+    order:
+      - file.name
+      - type
+      - summary
+      - due
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Vehicles
+    filters:
+      and:
+        - file.inFolder("Vehicles")
+        - file.name != "Vehicles"
+    order:
+      - file.name
+      - type
+      - summary
+      - due
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Family
+    filters:
+      and:
+        - file.inFolder("Family")
+        - file.name != "Family"
+    order:
+      - file.name
+      - type
+      - summary
+      - due
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Projects
+    filters:
+      and:
+        - file.inFolder("Projects")
+        - file.name != "Projects"
+    order:
+      - file.name
+      - type
+      - summary
+      - due
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Career
+    filters:
+      and:
+        - file.inFolder("Career")
+        - file.name != "Career"
+    order:
+      - file.name
+      - type
+      - summary
+      - due
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Leisure
+    filters:
+      and:
+        - file.inFolder("Leisure")
+        - file.name != "Leisure"
+    order:
+      - file.name
+      - type
+      - summary
+      - due
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC

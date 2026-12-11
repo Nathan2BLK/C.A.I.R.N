@@ -8,9 +8,13 @@ Cairn is a dependency-free Node CLI that installs a provider-neutral agent harne
 
 ```powershell
 node cli/bin/cairn.mjs doctor
+node cli/bin/cairn.mjs init --vault C:\path\brain --owner "Your Name" --git
+node cli/bin/cairn.mjs config set vault C:\path\brain
 node cli/bin/cairn.mjs install --dry-run
 node cli/bin/cairn.mjs install --apply
 ```
+
+Without a brain (`init`, then `config set vault` or `CAIRN_BRAIN`), the brain tools have nothing to read. See [Getting started](docs/GETTING-STARTED.md).
 
 Use `npm test` and `npm run lint` for the project checks.
 
@@ -36,6 +40,13 @@ cairn hub
 - [Transcript replay evaluation](docs/REPLAY.md)
 - [Cairn Hub API](docs/hub/API.md) (`cairn hub`: local companion app on 127.0.0.1)
 - [Contributing](CONTRIBUTING.md)
+- [Cairn deck branding and Slidev theme](docs/PACK-CAIRN-DECK.md)
 - [Changelog](CHANGELOG.md)
 
-The detailed design lives in the author's vault. Licensed under the Apache License 2.0 (see LICENSE and NOTICE). See `SECURITY.md` and `docs/THREAT-MODEL.md`; the optional Example Org agents are in `docs/PACK-EXAMPLE-ORG.md`.
+## License
+
+Copyright 2026 Nathan Deblecker. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Contributions are accepted under the same licence with a Developer Certificate of Origin sign-off (see [Contributing](CONTRIBUTING.md#licence-and-sign-off)). Security reports: [SECURITY.md](SECURITY.md); threat model: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
+
+## History of this repository
+
+Cairn was first developed in a private repository. The public history was rebuilt from it: one commit per released version, made from a cleaned snapshot of that version and dated with the release date of the changelog. Organisation-specific packs were removed from every snapshot and live in their own repositories. Work after the first public release is ordinary history.

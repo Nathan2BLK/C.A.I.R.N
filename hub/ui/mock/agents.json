@@ -8,14 +8,15 @@
   "data": {
     "packs": [
       "brain-skill",
-      "team",
+      "core",
+      "dev",
       "example-org"
     ],
     "auditGenerated": "@now(-62m)",
     "agents": [
       {
         "name": "coordinator",
-        "pack": "team",
+        "pack": "core",
         "description": "Own the conversation, triage work, dispatch specialists, enforce gates and report outcomes. Use as the default entry point for any request.",
         "tier": "standard",
         "tools": [
@@ -45,7 +46,7 @@
       },
       {
         "name": "planner",
-        "pack": "team",
+        "pack": "dev",
         "description": "Turn a bounded brief into a small, testable plan, or map an unfamiliar repository in discovery mode, without editing files.",
         "tier": "deep",
         "tools": [
@@ -71,7 +72,7 @@
       },
       {
         "name": "developer",
-        "pack": "team",
+        "pack": "dev",
         "description": "Implement an approved slice and its tests in the assigned writable target.",
         "tier": "standard",
         "tools": [
@@ -99,7 +100,7 @@
       },
       {
         "name": "qa",
-        "pack": "team",
+        "pack": "dev",
         "description": "Review and test a slice independently with severity-ordered findings.",
         "tier": "standard",
         "tools": [
@@ -126,7 +127,7 @@
       },
       {
         "name": "committer",
-        "pack": "team",
+        "pack": "dev",
         "description": "Stage only an approved change set, commit it conventionally and verify the resulting revision.",
         "tier": "light",
         "tools": [
@@ -152,7 +153,7 @@
       },
       {
         "name": "docs-keeper",
-        "pack": "team",
+        "pack": "dev",
         "description": "Update only documentation affected by an approved implementation.",
         "tier": "light",
         "tools": [
@@ -179,7 +180,7 @@
       },
       {
         "name": "brain-keeper",
-        "pack": "team",
+        "pack": "core",
         "description": "Recall and curate durable knowledge through the Cairn brain interface.",
         "tier": "standard",
         "tools": [
@@ -207,7 +208,7 @@
       },
       {
         "name": "coach",
-        "pack": "team",
+        "pack": "core",
         "description": "Propose improvements to agent, skill and instruction definitions from observed evidence.",
         "tier": "deep",
         "tools": [
@@ -307,7 +308,7 @@
       },
       {
         "name": "session-start",
-        "pack": "team",
+        "pack": "core",
         "installed": true,
         "description": "Resume work from the shortest context: last resume point, open tasks and what changed.",
         "usage": {
@@ -327,7 +328,7 @@
       },
       {
         "name": "session-close",
-        "pack": "team",
+        "pack": "core",
         "installed": true,
         "description": "Close a work session with one resume point and the notes worth keeping.",
         "usage": {
@@ -347,7 +348,7 @@
       },
       {
         "name": "feature",
-        "pack": "team",
+        "pack": "dev",
         "installed": true,
         "description": "Deliver a feature end to end: plan, implement, test, document and commit, with a gate at each step.",
         "usage": {
@@ -367,7 +368,7 @@
       },
       {
         "name": "review",
-        "pack": "team",
+        "pack": "dev",
         "installed": true,
         "description": "Review a module or a commit range with severity-ordered findings.",
         "usage": {
@@ -389,7 +390,7 @@
         "name": "board-init",
         "pack": "example-org",
         "installed": true,
-        "description": "Bootstrap a sheriffing sidecar for a team board: tracker, ticket notes and changelog.",
+        "description": "Bootstrap a triage sidecar for a team board: tracker, ticket notes and changelog.",
         "usage": {
           "copilot": {
             "dispatches": 0,

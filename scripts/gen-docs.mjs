@@ -9,6 +9,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readOrgPacks } from '../core/spec/layers.mjs';
+
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const CONTENT_DIR = 'docs-site/src/content/docs';
@@ -31,7 +33,7 @@ export const PAGES = [
   { src: 'docs/EVAL.md', slug: 'reference/retrieval-eval' },
   { src: 'docs/AUDIT.md', slug: 'reference/audit' },
   { src: 'docs/THREAT-MODEL.md', slug: 'reference/threat-model' },
-  { src: 'docs/PACK-EXAMPLE-ORG.md', slug: 'reference/pack-example-org' },
+  { src: 'docs/PACK-CAIRN-DECK.md', slug: 'reference/pack-cairn-deck' },
   { src: 'docs/usage/SOURCES.md', slug: 'reference/usage-sources' },
   { src: 'docs/usage/TEST-PROTOCOL.md', slug: 'reference/usage-test-protocol' },
   { src: 'docs/hub/API.md', slug: 'reference/hub-api', index: 'endpoints' },
@@ -59,7 +61,7 @@ export const EXCLUDED = [
 
 // Where to read more about each CLI command (site slugs, optional anchor).
 const COMMAND_DOCS = {
-  doctor: ['reference/troubleshooting', 'use/quick-start'],
+  doctor: ['reference/troubleshooting', 'use/quick-start', 'reference/extension-spec#engines'],
   security: ['reference/threat-model'],
   lint: ['reference/definition-lint'],
   budget: ['reference/checks#budgets'],
@@ -77,6 +79,7 @@ const COMMAND_DOCS = {
   brain: ['reference/user-guide#daily-brain-use', 'build/brain'],
   usage: ['build/usage-and-cost', 'reference/usage-sources'],
   mcp: ['reference/user-guide#agent-and-mcp-tools'],
+  brand: ['reference/extension-spec#branding', 'reference/pack-cairn-deck'],
   pack: ['reference/packs', 'build/packs-and-adapters'],
   hook: ['reference/provider-notes'],
 };
@@ -267,7 +270,10 @@ function frontmatterOf(text) {
 export function readPacks(root, problems = []) {
   const dir = join(root, 'packs');
   const packs = [];
+  // Organisation packs document themselves (packs/<id>/README.md) and leave with the public cut.
+  const orgPacks = readOrgPacks(join(root, 'core', 'spec', 'org-packs.json'));
   for (const name of readdirSync(dir).sort()) {
+    if (orgPacks.includes(name)) continue;
     const manifestPath = join(dir, name, 'pack.json');
     if (!existsSync(manifestPath)) continue;
     let manifest;

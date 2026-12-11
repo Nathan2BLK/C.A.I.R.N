@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS } from './cards.mjs';
 import { findVault } from './config.mjs';
 
 const KINDS = new Set(['own', 'team', 'pod', 'provider']);
@@ -38,7 +39,30 @@ function validEntry(entry) {
   if (!KINDS.has(entry.kind)) throw new Error('Brain --kind must be own, team, pod, or provider.');
   if (!ACCESS.has(entry.access)) throw new Error('Brain --access must be read or write.');
   if (Boolean(entry.path) === Boolean(entry.url)) throw new Error('Brain requires exactly one of --path or --url.');
-  return { ...entry, ...(entry.path ? { path: resolve(entry.path) } : {}) };
+  // Optional fields, all absent on a registry written before brain cards existed (read as: a local brain,
+  // opened automatically, like before).
+  if (entry.location !== undefined && !LOCATIONS.includes(entry.location)) {
+    throw new Error(`Brain --location must be one of ${LOCATIONS.join(', ')}.`);
+  }
+  if (entry.location === 'remote' && !entry.url) throw new Error('Brain --location remote needs --url.');
+  if (entry.url && entry.location && entry.location !== 'remote') throw new Error('A URL-backed brain has --location remote.');
+  if (entry.policy !== undefined && !POLICIES.includes(entry.policy)) {
+    throw new Error(`Brain --policy must be one of ${POLICIES.join(', ')}.`);
+  }
+  if (entry.encryption !== undefined && !ENCRYPTIONS.includes(entry.encryption)) {
+    throw new Error(`Brain --encryption must be one of ${ENCRYPTIONS.join(', ')}.`);
+  }
+  if (entry.privacyCeiling !== undefined && !PRIVACY_LEVELS.includes(entry.privacyCeiling)) {
+    throw new Error('Brain --privacy-ceiling must be green, orange or red.');
+  }
+  if (entry.repo !== undefined && (typeof entry.repo !== 'string' || !entry.repo.trim() || /\s/.test(entry.repo))) {
+    throw new Error('Brain --repo must be a repository address without spaces.');
+  }
+  if (entry.location === 'encrypted-git' && (entry.encryption ?? 'none') === 'none') {
+    throw new Error('Brain --location encrypted-git needs --encryption (git-crypt, sops, age or other).');
+  }
+  const card = entry.card === undefined ? {} : { card: normalizeCard(entry.card).card };
+  return { ...entry, ...card, ...(entry.path ? { path: resolve(entry.path) } : {}) };
 }
 
 export function saveBrains(registry, vault = findVault()) {

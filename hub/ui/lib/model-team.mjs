@@ -33,7 +33,10 @@ export const TOOL_INFO = {
 export const HARNESS_LABEL = { copilot: 'Copilot', kiro: 'Kiro', vscode: 'VS Code' };
 export const harnessLabel = (h) => HARNESS_LABEL[h] || String(h || '').replace(/^./, (c) => c.toUpperCase());
 
-const CORE_PACK = 'team';
+// The packs that make up the shipped Cairn team (the former `team` pack): their agents are the
+// "core roles" of the Team screen; agents of any other pack are listed as pack agents.
+const TEAM_PACKS = ['core', 'dev', 'creative'];
+const isTeamPack = (pack) => TEAM_PACKS.includes(pack);
 
 /** Economic presets and tier/model defaults when the API has not sent a `models` block yet (never thrown). */
 export const DEFAULT_MODELS = Object.freeze({ tierOverrides: {}, modelMappings: {}, presets: {}, activePreset: null, tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null });
@@ -91,7 +94,7 @@ export function teamModel(env, { harness = 'all' } = {}) {
   const rank = (a) => {
     if (a.userInvocable && a.name === 'coordinator') return -1;
     const i = ROLE_ORDER.indexOf(a.name);
-    return a.pack === CORE_PACK && i !== -1 ? i : 100;
+    return isTeamPack(a.pack) && i !== -1 ? i : 100;
   };
   const models = { ...DEFAULT_MODELS, ...(d.models || {}) };
   const agents = (d.agents || []).map((a) => {
@@ -101,8 +104,8 @@ export function teamModel(env, { harness = 'all' } = {}) {
       name: a.name,
       label: roleLabel(a.name),
       pack: a.pack || null,
-      core: a.pack === CORE_PACK,
-      line: (a.pack === CORE_PACK && ROLE_INFO[a.name] ? ROLE_INFO[a.name].line : firstSentence(a.description)),
+      core: isTeamPack(a.pack),
+      line: (isTeamPack(a.pack) && ROLE_INFO[a.name] ? ROLE_INFO[a.name].line : firstSentence(a.description)),
       description: a.description || '',
       tier: TIER_INFO[a.tier] ? a.tier : null,
       tierInfo: TIER_INFO[a.tier] || null,

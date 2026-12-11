@@ -12,7 +12,7 @@ export const LAYER_ALIASES = Object.freeze({ organization: 'org' });
 export const LEGACY_LAYER_CLAIMS = Object.freeze({ team: 'core', skill: 'core' });
 
 // Packs shipped by Cairn itself. Only a pack read from the Cairn repository can be core.
-export const CORE_PACKS = Object.freeze(['brain-skill', 'creative', 'team']);
+export const CORE_PACKS = Object.freeze(['brain-skill', 'cairn-deck', 'core', 'creative', 'dev', 'life', 'manager']);
 
 // Organisation packs live in a separate protected list, so the public cut deletes the
 // organisation's name together with its pack (leak-allowlist.json, cut "delete").
@@ -29,6 +29,18 @@ export function readOrgPacks(path = ORG_PACKS_FILE) {
 
 export const ORG_PACKS = readOrgPacks();
 
+// The organisation pack ids that deriveLayer uses by default. Test seam only: a test that ships a
+// fixture organisation pack (test/fixtures/packs/example-org) adds its id here for its duration.
+let orgPackIds = ORG_PACKS;
+export const currentOrgPacks = () => orgPackIds;
+
+/** Test seam: treats `ids` as organisation packs. Returns a function that restores the previous list. */
+export function useOrgPacks(ids) {
+  const previous = orgPackIds;
+  orgPackIds = Object.freeze([...new Set(ids)].sort());
+  return () => { orgPackIds = previous; };
+}
+
 // Where a pack was read from. `repo`: packs/ in the Cairn repository; `home`: ~/.cairn/packs/;
 // `external`: any other source (reserved for `cairn pack add`); `project`: the project brain note.
 export const ORIGINS = Object.freeze(['repo', 'home', 'external', 'project']);
@@ -42,7 +54,7 @@ export const layerRank = (layer) => {
 export const compareLayers = (left, right) => layerRank(left) - layerRank(right);
 
 /** The layer Cairn gives a pack. Never reads the pack's own claim. */
-export function deriveLayer({ id, origin, corePacks = CORE_PACKS, orgPacks = ORG_PACKS }) {
+export function deriveLayer({ id, origin, corePacks = CORE_PACKS, orgPacks = currentOrgPacks() }) {
   if (!ORIGINS.includes(origin)) throw new Error(`Unknown pack origin: ${origin}`);
   if (origin === 'project') return 'project';
   if (origin === 'repo') {

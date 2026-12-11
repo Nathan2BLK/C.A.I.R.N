@@ -99,7 +99,7 @@ function PackRow({ p, onToggle }) {
             <span class="switch-word">${p.enabled ? 'On' : 'Off'}</span>
           </button>`
         : html`<span class="pack-fixed small">${p.enabled ? html`<${Badge} tone="ok">On</${Badge}>` : html`<${Badge} tone="neutral">Empty</${Badge}>`}
-            <a class="card-link" href=${href('improvements')}>Improvements<${Icon} name="arrowRight" size=${14} /></a></span>`}
+            ${p.kind === 'personal' ? html`<a class="card-link" href=${href('improvements')}>Improvements<${Icon} name="arrowRight" size=${14} /></a>` : html`<span class="faint">Always on</span>`}</span>`}
     </div>
   </li>`;
 }

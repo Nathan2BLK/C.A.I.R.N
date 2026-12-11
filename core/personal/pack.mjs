@@ -137,7 +137,7 @@ export function defaultPersonalManifest(home) {
 
 // Personal skills that do not collide with the given core skills. Names compare case-insensitively
 // (Windows folders do) and must be kebab-case; collisions, invalid names and protected names (the
-// coach's skills belong to the team pack) are returned, never dropped silently.
+// coach's skills belong to the core pack) are returned, never dropped silently.
 export function personalSkillPlan(home, coreSkills) {
   const taken = new Map(coreSkills.map(({ name, pack }) => [canonicalName(name), pack]));
   const skills = [];
