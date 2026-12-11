@@ -145,6 +145,54 @@ function externalFields(p) {
   };
 }
 
+const cap = (word) => (word ? word[0].toUpperCase() + word.slice(1) : word);
+
+/**
+ * What a pack holds, as groups for its drop-down in Packs: agents, skills, coordinator modes, MCP
+ * servers, base rules, presets, branding, and what it needs. `summary` is the closed line
+ * ("5 agents, 4 skills, 4 modes"); null when the API sent no contents (an older hub server).
+ */
+export function packContentsView(c) {
+  if (!c || typeof c !== 'object') return null;
+  const list = (value) => (Array.isArray(value) ? value : []);
+  const groups = [];
+  const agents = list(c.agents);
+  if (agents.length) groups.push({ id: 'agents', title: 'Agents', items: agents.map((a) => ({ name: a.name, badge: a.tier ? cap(a.tier) : null, text: a.description || '' })) });
+  const skills = list(c.skills);
+  if (skills.length) groups.push({ id: 'skills', title: 'Skills', items: skills.map((s) => ({ name: s.name, text: s.description || '' })) });
+  const modes = list(c.modes);
+  if (modes.length) groups.push({ id: 'modes', title: 'Coordinator modes', items: modes.map((m) => ({ name: m.name, text: m.route ? `Route: ${m.route}` : '' })) });
+  const mcp = list(c.mcp);
+  if (mcp.length) groups.push({ id: 'mcp', title: 'MCP servers', items: mcp.map((m) => ({ name: m.name, text: m.purpose || '' })) });
+  const other = [];
+  if (c.instructions) other.push({ name: 'Base rules', text: 'Instructions every tool loads with each message.' });
+  if (c.branding) other.push({ name: 'Branding', text: `The ${c.branding} identity for decks and documents.` });
+  if (c.templates) other.push({ name: 'Templates', text: plural(c.templates, 'template') });
+  const presets = list(c.presets);
+  if (presets.length) other.push({ name: 'Presets', text: presets.map((p) => p.title || p.name).join(', ') });
+  if (other.length) groups.push({ id: 'other', title: 'Also', items: other });
+  const needs = [];
+  const req = c.requires || {};
+  const packs = list(req.packs);
+  if (packs.length) needs.push({ name: 'Packs', text: packs.map((p) => (PACK_INFO[p.name] && PACK_INFO[p.name].title) || p.name).join(', ') });
+  const engines = list(req.engines);
+  const must = engines.filter((e) => !e.optional);
+  const opt = engines.filter((e) => e.optional);
+  if (must.length) needs.push({ name: 'Tools', text: must.map((e) => (e.range ? `${e.name} ${e.range}` : e.name)).join(', ') });
+  if (opt.length) needs.push({ name: 'Optional tools', text: opt.map((e) => e.name).join(', ') });
+  if (needs.length) groups.push({ id: 'needs', title: 'Needs', items: needs });
+  const parts = [
+    agents.length ? plural(agents.length, 'agent') : null,
+    skills.length ? plural(skills.length, 'skill') : null,
+    modes.length ? plural(modes.length, 'mode') : null,
+    mcp.length ? plural(mcp.length, 'MCP server') : null,
+    c.instructions ? 'base rules' : null,
+    c.branding ? 'a branding' : null,
+    presets.length ? plural(presets.length, 'preset') : null,
+  ].filter(Boolean);
+  return { groups, summary: parts.length ? parts.join(', ') : 'nothing to install', problems: list(c.problems), empty: groups.every((g) => g.id === 'needs') };
+}
+
 function packsModel(packs = {}, budget) {
   const list = (packs.available || []).map((p) => {
     const info = PACK_INFO[p.name] || {};
@@ -155,6 +203,7 @@ function packsModel(packs = {}, budget) {
       blurb: info.blurb || p.description || '', adds: packAdds(p), words: info.base ? null : packWords(p.name, budget),
       offWarning: info.offWarning || null, kind: p.origin === 'external' ? 'external' : 'shipped',
       ...(p.origin === 'external' ? externalFields(p) : {}),
+      contents: packContentsView(p.contents),
     };
   });
   const order = ['core', 'dev', 'creative', 'brain-skill'];
@@ -164,7 +213,7 @@ function packsModel(packs = {}, budget) {
   list.push({
     name: 'personal', title: PACK_INFO.personal.title, layer: LAYER.personal, version: null, enabled: !!packs.personal, toggleable: false,
     base: false, blurb: PACK_INFO.personal.blurb, adds: packs.personal ? ['your accepted rules and skills'] : [], words: packWords('personal', budget),
-    offWarning: null, kind: 'personal',
+    offWarning: null, kind: 'personal', contents: null,
   });
   return list;
 }
