@@ -10,7 +10,8 @@ import { auditAndSave, formatAudit } from '../audit/audit.mjs';
 import { buildBrainIndex } from '../brain/retrieval.mjs';
 import { blocking, runChecks } from '../check/check.mjs';
 import { doctorReport } from '../doctor.mjs';
-import { installPackNames } from '../packs.mjs';
+import { installPackNames, packSelection } from '../packs.mjs';
+import { applyPackUpdates, checkPackUpdates } from '../pack-source/updates.mjs';
 import { packSourceOperation } from './packs-source.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { splitWindows } from '../transcripts/baseline.mjs';
@@ -93,6 +94,35 @@ async function run({ kind, args, context }) {
     const result = { doctor: problems ? `${problems} problem(s)` : 'ok', drift: report.drift.count, findings: report.findings.length, warnings: blocking(checks.findings).length, checkFindings: checks.findings.length };
     log(`Doctor: ${result.doctor} (${report.drift.count} drifted file(s)); checks: ${result.warnings} warning(s).`);
     return result;
+  }
+  if (kind === 'packs-update') {
+    const result = checkPackUpdates({ home });
+    for (const row of result.packs) {
+      if (row.error) log(`${row.id}: could not check (${row.error.text})`);
+      else if (row.update) log(`${row.id}: ${row.version} -> ${row.latest.ref ?? row.latest.commit.slice(0, 12)}${row.major ? ' (major version)' : ''}`);
+    }
+    log(result.available ? `${result.available} pack update(s) available.` : 'Every pack is up to date.');
+    return { available: result.available, failed: result.failed, checkedAt: result.checkedAt };
+  }
+  if (kind === 'packs-apply') {
+    // A new major version is never installed unattended: it waits for the user in Setup › Packs.
+    const check = checkPackUpdates({ home });
+    const held = check.packs.filter((row) => row.update && row.major).map((row) => row.id);
+    const ids = check.packs.filter((row) => row.update && !row.major).map((row) => row.id);
+    if (ids.length === 0) {
+      log(held.length ? `Major updates left for you: ${held.join(', ')}.` : 'No pack update to install.');
+      return { updated: [], failed: [], held, reinstalled: false };
+    }
+    const result = applyPackUpdates({ home, ids, check });
+    for (const item of result.updated) log(`${item.id}: ${item.from.version} -> ${item.to.version}`);
+    for (const item of result.failed) log(`${item.id}: not updated (${item.message})`);
+    const enabled = packSelection({ home }).names;
+    const reinstall = result.updated.some((item) => item.changed && enabled.includes(item.id));
+    if (reinstall) {
+      const install = await runInstall({ home, adapters: [copilotAdapter, vscodeAdapter, kiroAdapter], apply: true });
+      log(`Reinstalled for your tools: ${install.changed.length} file(s) changed.`);
+    }
+    return { updated: result.updated.map(({ id, from, to }) => ({ id, from: from.version, to: to.version })), failed: result.failed.map(({ id, message }) => ({ id, message })), held, reinstalled: reinstall };
   }
   if (kind === 'update-check') {
     const result = checkUpdate({ fetch: true });

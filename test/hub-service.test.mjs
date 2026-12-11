@@ -18,6 +18,7 @@ import {
   MAINTENANCE_IDS, MaintenanceScheduler, readMaintenanceConfig, readMaintenanceState, writeMaintenanceJob,
 } from '../core/hub/maintenance.mjs';
 import { createHub } from '../core/hub/server.mjs';
+import { MAINTENANCE_KINDS, workerRunner } from '../core/hub/jobs.mjs';
 import { appBrowser } from '../core/service/app-window.mjs';
 import { autostartPlan, disableAutostart, enableAutostart, RUN_KEY, RUN_VALUE } from '../core/service/autostart.mjs';
 import { readServiceState, serviceStatePath } from '../core/service/state.mjs';
@@ -381,4 +382,33 @@ test('page: reloads on a new boot id, waits while the hub is away; job lines say
   assert.match(jobStatusLine({ enabled: true, lastRun: '2026-12-11T10:00:00Z', lastStatus: 'done', summary: '1 updated', nextRun: '2026-12-11T16:00:00Z' }, now), /^Last run .*: 1 updated · next /);
   assert.match(jobStatusLine({ enabled: true, lastRun: '2026-12-11T10:00:00Z', lastStatus: 'failed', error: 'offline' }, now), /failed: offline/);
   assert.equal(jobStatusLine({ enabled: true, lastStatus: 'running', lastRun: '2026-12-11T11:59:00Z' }, now), 'Running now');
+});
+
+test('maintenance: pack update jobs are off by default, run in a worker, and record a summary', (t) => {
+  const home = join(sandbox(t), '.cairn');
+  assert.ok(MAINTENANCE_IDS.includes('packs-update') && MAINTENANCE_IDS.includes('packs-apply'));
+  assert.ok(MAINTENANCE_KINDS.includes('packs-update') && MAINTENANCE_KINDS.includes('packs-apply'));
+  assert.deepEqual(readMaintenanceConfig(home).jobs['packs-apply'], { enabled: false, everyHours: 24 });
+  const clock = new Date('2026-12-11T10:00:00Z');
+  const jobs = fakeJobs();
+  const scheduler = new MaintenanceScheduler({ home, jobs, now: () => clock });
+  const check = scheduler.run('packs-update');
+  assert.equal(check.kind, 'packs-update');
+  scheduler.finished({ ...check, status: 'done', finishedAt: clock.toISOString(), result: { available: 2, failed: 0 } });
+  const apply = scheduler.run('packs-apply');
+  scheduler.finished({ ...apply, status: 'done', finishedAt: clock.toISOString(), result: { updated: [{ id: 'a' }], failed: [], held: ['b'], reinstalled: true } });
+  const state = readMaintenanceState(home).jobs;
+  assert.equal(state['packs-update'].summary, '2 update(s) available');
+  assert.equal(state['packs-apply'].summary, '1 pack(s) updated, 1 major update(s) left for you');
+});
+
+test('maintenance worker: packs-update and packs-apply run in a worker; with no pack from git, nothing is asked or changed', async (t) => {
+  const home = join(sandbox(t), '.cairn');
+  mkdirSync(home, { recursive: true });
+  const lines = [];
+  const checked = await workerRunner({ kind: 'packs-update', args: {}, context: { home }, log: (line) => lines.push(line) });
+  assert.deepEqual([checked.available, checked.failed], [0, 0]);
+  assert.match(lines.join('\n'), /Every pack is up to date/);
+  const applied = await workerRunner({ kind: 'packs-apply', args: {}, context: { home }, log: (line) => lines.push(line) });
+  assert.deepEqual(applied, { updated: [], failed: [], held: [], reinstalled: false });
 });

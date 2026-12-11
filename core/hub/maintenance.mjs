@@ -22,6 +22,10 @@ export const MAINTENANCE_JOBS = Object.freeze({
     detail: 'Reads new Copilot and Kiro session rows into the usage ledger, so Usage shows the latest consumption.' },
   'architecture-check': { kind: 'architecture-check', everyHours: 24, title: 'Check the setup',
     detail: 'Runs doctor and the definition checks, and keeps the result for the hub.' },
+  'packs-update': { kind: 'packs-update', everyHours: 24, title: 'Check for pack updates',
+    detail: 'Asks the repository of each pack you added what it holds now, so Setup › Packs shows which packs have a newer version. Downloads and changes nothing.' },
+  'packs-apply': { kind: 'packs-apply', everyHours: 24, title: 'Install pack updates',
+    detail: 'Moves each added pack to its newer version (a new major version waits for you), checked against the pack contract and pinned again, then reinstalls your tools with a backup when a pack that is on changed.' },
   'update-check': { kind: 'update-check', everyHours: 24, title: 'Check for Cairn updates',
     detail: 'Fetches the upstream of your Cairn clone and tells you when a newer version is there. Changes nothing.' },
   'update-apply': { kind: 'update-apply', everyHours: 24, title: 'Install Cairn updates',
@@ -94,6 +98,8 @@ function summarize(id, result) {
   if (id === 'brains-index') return `${result.brains ?? 0} brain(s), ${result.changed ?? 0} note(s) changed`;
   if (id === 'usage-collect') return `${result.added ?? 0} new usage row(s)`;
   if (id === 'architecture-check') return `doctor: ${result.doctor ?? 'unknown'}; checks: ${result.warnings ?? 0} warning(s)`;
+  if (id === 'packs-update') return result.failed ? `${result.available ?? 0} update(s) available, ${result.failed} pack repository(ies) not read` : result.available ? `${result.available} update(s) available` : 'every pack up to date';
+  if (id === 'packs-apply') return result.updated?.length ? `${result.updated.length} pack(s) updated${result.held?.length ? `, ${result.held.length} major update(s) left for you` : ''}${result.failed?.length ? `, ${result.failed.length} failed` : ''}` : result.held?.length ? `${result.held.length} major update(s) left for you` : 'nothing to install';
   if (id === 'update-check') return result.update ? `update available: ${result.available ?? `${result.behind} new commit(s)`}` : 'up to date';
   if (id === 'update-apply') return result.applied ? `updated to ${result.available ?? 'the newest commit'}` : (result.reason ?? 'nothing to install');
   return null;
