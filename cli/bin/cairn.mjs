@@ -24,6 +24,7 @@ import { runEval } from '../commands/eval.mjs';
 import { runAuditCommand } from '../commands/audit.mjs';
 import { runPropose } from '../commands/propose.mjs';
 import { runHub } from '../commands/hub.mjs';
+import { runService } from '../commands/service.mjs';
 import { copilotAdapter } from '../../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../../adapters/kiro/index.mjs';
 import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
@@ -48,7 +49,8 @@ Usage:
     cairn audit [--days N] [--json] [--home <dir>] [--no-collect]
   cairn propose new --from-audit <finding-id> --kind <instruction-add|skill-add|note> --file <draft.md> [--home <dir>]
   cairn propose <list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <id>> [--json] [--home <dir>]
-  cairn hub [--port 4777] [--no-open] [--home <dir>] [--vault <dir>]
+  cairn hub [--port 4777] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]
+  cairn service <install|uninstall|start|stop|restart|status|open|run> [--home <dir>] [--json]
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
@@ -82,7 +84,8 @@ Commands:
   eval     Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline
   audit    Deterministic audit: budgets, unused agents/skills, duplicates, drift, replay, cost (no LLM)
   propose  Record, accept, reject or revert evidence-backed additions to your personal pack
-  hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it
+  hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs)
+  service  Run the hub in the background: start at sign-in, restart after updates, maintenance jobs
   init     Create a new user-owned brain vault (--template: work by default, life, base, or a template folder)
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
@@ -157,6 +160,7 @@ async function run(args) {
   if (command === 'audit') return await runAuditCommand(rest);
   if (command === 'propose') return runPropose(rest);
   if (command === 'hub') return await runHub(rest);
+  if (command === 'service') return await runService(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);
@@ -243,4 +247,6 @@ async function run(args) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2));
+// The background hub (cairn service) reads the exit code to restart it: exit now, whatever handles remain.
+if (process.argv[2] === 'hub' && process.argv.includes('--supervised')) process.exit(process.exitCode);
 }

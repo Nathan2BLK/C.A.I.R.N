@@ -5,18 +5,24 @@ import { findVault } from '../../core/brain/config.mjs';
 import { readUserConfig } from '../../core/config/user-config.mjs';
 import { DEFAULT_PORT, HUB_HOST, createHub } from '../../core/hub/server.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
+import { probeService } from '../../core/service/client.mjs';
+import { updateServiceState } from '../../core/service/state.mjs';
+import { constants as osConstants, setPriority } from 'node:os';
 
-const USAGE = 'Usage: cairn hub [--port <n>] [--no-open] [--home <dir>] [--vault <dir>]';
+const USAGE = 'Usage: cairn hub [--port <n>] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]';
 
 function parse(args) {
   const options = { port: DEFAULT_PORT, open: true };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === '--no-open') options.open = false;
+    else if (argument === '--supervised') options.supervised = true; // started by `cairn service run`
+    else if (argument === '--foreground') options.foreground = true;
     else if (['--port', '--home', '--vault', '--host'].includes(argument)) {
       const value = args[++index];
       if (!value || value.startsWith('--')) throw new Error(`${argument} requires a value`);
       if (argument === '--port') {
+        options.portGiven = true;
         // 0 asks the OS for a free port.
         if (!/^\d+$/.test(value) || Number(value) > 65535) throw new Error(`--port must be an integer from 0 to 65535: ${value}`);
         options.port = Number(value);
@@ -54,19 +60,42 @@ export function openBrowser(url, platform = process.platform) {
   child.unref();
 }
 
-/** `cairn hub`: serves until Ctrl+C. `waitForStop` is a test seam (default: SIGINT/SIGTERM). */
-export async function runHub(args = [], { waitForStop, open = openBrowser, log = console.log, ...seams } = {}) {
+/**
+ * `cairn hub`: serves until Ctrl+C, or until the page asks it to stop. When the background hub
+ * (cairn service) already runs, opens that one instead, unless --port or --foreground asks for another.
+ * Under the service (--supervised) it returns 75 to be started again (after an update), else 0.
+ * Seams: waitForStop (default: SIGINT/SIGTERM), open, log, probe, and createHub's.
+ */
+export async function runHub(args = [], { waitForStop, open = openBrowser, log = console.log, probe = probeService, ...seams } = {}) {
   let options;
   let hub;
+  let requested = null;
+  let wake = () => {};
   try {
     options = parse(args);
     const home = cairnHome(options.home);
+    if (!options.supervised && !options.portGiven && !options.foreground) {
+      const running = await probe(home);
+      if (running?.health && running.state?.url) {
+        log(`Cairn Hub already runs in the background on ${running.state.url} (Cairn ${running.health.version}).${options.open ? ' Opening it.' : ''}`);
+        if (options.open) open(running.state.url);
+        return 0;
+      }
+    }
     const vault = hubVault(options.vault, home);
-    hub = createHub({ home, vault, ...seams });
+    const token = options.supervised && process.env.CAIRN_HUB_TOKEN ? process.env.CAIRN_HUB_TOKEN : undefined;
+    hub = createHub({ home, vault, ...(token ? { token } : {}), ...seams,
+      lifecycle: { supervised: Boolean(options.supervised), requestExit: (code) => { requested = code; wake(); } } });
+    if (options.supervised) {
+      // A background hub gives way to whatever the user is doing.
+      try { setPriority(osConstants.priority.PRIORITY_BELOW_NORMAL); } catch { /* not allowed here: keep the normal priority */ }
+    }
     const started = Date.now();
     await hub.warm();
     const { url, port } = await hub.listen(options.port, { onBusy: (busy) => log(`Port ${busy} is in use; trying ${busy + 1}.`) });
-    log(`Cairn Hub on ${url} (127.0.0.1 only; ready in ${Date.now() - started} ms). Press Ctrl+C to stop.`);
+    if (options.supervised) updateServiceState(home, { port, url, childPid: process.pid, bootId: hub.life.bootId, version: hub.life.version, status: 'running' });
+    hub.maintenance.start();
+    log(`Cairn Hub on ${url} (127.0.0.1 only; ready in ${Date.now() - started} ms). ${options.supervised ? 'Running in the background.' : 'Press Ctrl+C to stop.'}`);
     if (!vault) log('No brain vault found: connect one on the Setup screen, or set CAIRN_BRAIN or pass --vault <dir>.');
     if (options.port !== 0 && port !== options.port) log(`Note: port ${options.port} was busy; the hub uses ${port}.`);
     if (options.open) open(url);
@@ -75,16 +104,22 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
     await hub?.close();
     return 1;
   }
-  await (waitForStop ? waitForStop(hub) : new Promise((resolvePromise) => {
+  await new Promise((resolvePromise) => {
     const stop = () => {
       process.off('SIGINT', stop);
       process.off('SIGTERM', stop);
       resolvePromise();
     };
-    process.on('SIGINT', stop);
-    process.on('SIGTERM', stop);
-  }));
+    wake = stop;
+    if (requested !== null) stop();
+    if (waitForStop) Promise.resolve(waitForStop(hub)).then(stop);
+    else {
+      process.on('SIGINT', stop);
+      process.on('SIGTERM', stop);
+    }
+  });
   await hub.close();
-  log('Cairn Hub stopped.');
-  return 0;
+  const restart = requested === 75 && options.supervised;
+  log(restart ? 'Cairn Hub restarting.' : 'Cairn Hub stopped.');
+  return restart ? 75 : 0;
 }

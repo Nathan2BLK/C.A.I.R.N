@@ -3,6 +3,8 @@ import { Worker } from 'node:worker_threads';
 import { HubError } from './util.mjs';
 
 export const JOB_KINDS = ['audit', 'replay', 'baseline', 'collect', 'brain-index'];
+// Background maintenance kinds (maintenance.mjs); started by the scheduler or its run-now action only.
+export const MAINTENANCE_KINDS = ['brains-pull', 'brains-index', 'architecture-check', 'update-check', 'update-apply'];
 const LOG_TAIL = 50;
 const KEEP = 20;
 const WORKER = new URL('./job-worker.mjs', import.meta.url);
@@ -42,7 +44,7 @@ export class JobManager {
   }
 
   start(kind, args) {
-    if (!JOB_KINDS.includes(kind)) throw new HubError(400, 'unknown_job', `Unknown job kind: ${kind}`);
+    if (!JOB_KINDS.includes(kind) && !MAINTENANCE_KINDS.includes(kind)) throw new HubError(400, 'unknown_job', `Unknown job kind: ${kind}`);
     const running = [...this.jobs.values()].find((job) => job.kind === kind && job.status === 'running');
     if (running) throw new HubError(409, 'job_running', `A ${kind} job is already running (${running.id}); wait for it to finish.`, { jobId: running.id });
     const job = { id: randomUUID(), kind, args, status: 'running', startedAt: new Date().toISOString(), finishedAt: null, result: null, error: null, log: [], logLines: 0 };

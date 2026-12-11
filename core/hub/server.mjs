@@ -8,10 +8,12 @@ import { kiroAdapter } from '../../adapters/kiro/index.mjs';
 import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
 import { applyUpdate, checkUpdate } from '../install/update.mjs';
 import { defaultRoots } from '../transcripts/replay.mjs';
-import { ACTION_NAMES, runAction } from './actions.mjs';
+import { ACTION_NAMES, maintenanceView, runAction } from './actions.mjs';
 import { HubData } from './data.mjs';
 import { createDocsHandler, DEFAULT_DOCS_DIR, DOCS_PREFIX } from './docs.mjs';
 import { JobManager } from './jobs.mjs';
+import { MaintenanceScheduler } from './maintenance.mjs';
+import { currentVersion } from '../version.mjs';
 import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
 
 export const HUB_HOST = '127.0.0.1';
@@ -95,6 +97,7 @@ export function createHub({
   home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, roots = defaultRoots(), ledgerPath, scenariosDir,
   adapters = [copilotAdapter, vscodeAdapter, kiroAdapter], budgetAdapters = [copilotAdapter, kiroAdapter],
   runners, checkUpdate: update = checkUpdate, applyUpdate: applyGitUpdate = applyUpdate, now, token: givenToken, githubQuota,
+  lifecycle = {}, maintenance: maintenanceOptions = {}, autostart,
 } = {}) {
   const token = givenToken ?? randomBytes(32).toString('base64url');
   if (host !== HUB_HOST) throw new Error(`Refused: the hub binds ${HUB_HOST} only (asked for ${host})`);
@@ -103,11 +106,29 @@ export function createHub({
     // Doctor and checks run in a worker thread with the shipped adapters; custom adapters (tests) run inline.
     workers: adapters.map((adapter) => adapter.id).join(',') === 'copilot,vscode,kiro',
     ...(githubQuota ? { githubQuota } : {}) });
+  // How this hub was started: `supervised` (the background service restarts it on exit code 75) and
+  // `requestExit(code)`, which stops it (0) or asks for a restart (75). Plain `cairn hub` has no restart.
+  const life = {
+    supervised: Boolean(lifecycle.supervised),
+    requestExit: lifecycle.requestExit ?? null,
+    bootId: randomBytes(8).toString('hex'),
+    startedAt: new Date().toISOString(),
+    version: currentVersion(),
+  };
+  let maintenance = null;
   const jobs = new JobManager({
     context: { home, vault, roots, ledgerPath: data.ledgerPath, scenariosDir, now: now ? now().toISOString() : null },
     runners,
+    onDone: (job) => maintenance?.finished(job),
   });
-  const context = { home, data, jobs, adapters, checkUpdate: update, applyUpdate: applyGitUpdate };
+  maintenance = new MaintenanceScheduler({
+    home, jobs, ...maintenanceOptions,
+    onUpdateApplied: () => {
+      data.invalidate('installSnapshot', 'doctor', 'checks');
+      if (life.supervised && life.requestExit) setTimeout(() => life.requestExit(75), 500).unref?.();
+    },
+  });
+  const context = { home, data, jobs, adapters, checkUpdate: update, applyUpdate: applyGitUpdate, life, maintenance, autostart };
   const handleDocs = createDocsHandler({ docsDir, mime: MIME, HubError });
   let port = null;
 
@@ -216,6 +237,10 @@ export function createHub({
     if (path === '/api/brain/health') return get('brain/health', () => data.brainHealth());
     if (path === '/api/brain/brains') return get('brain/brains', () => data.brains());
     if (path === '/api/brain/templates') return get('brain/templates', () => data.brainTemplates());
+    if (path === '/api/health') {
+      return get('health', () => ({ notes: [], data: { version: life.version, installedVersion: currentVersion(), bootId: life.bootId, startedAt: life.startedAt, pid: process.pid, supervised: life.supervised } }));
+    }
+    if (path === '/api/maintenance') return get('maintenance', () => maintenanceView(context));
     if (path === '/api/jobs') return get('jobs', () => ({ notes: [], data: { jobs: jobs.list() } }));
     if (path.startsWith('/api/jobs/')) return get('job', () => ({ notes: [], data: jobs.get(path.slice('/api/jobs/'.length)) }));
     if (path === '/api/settings') {
@@ -309,6 +334,7 @@ export function createHub({
   }
 
   async function close() {
+    maintenance.stop();
     jobs.stop();
     await new Promise((resolvePromise) => {
       server.close(() => resolvePromise());
@@ -316,5 +342,5 @@ export function createHub({
     });
   }
 
-  return { server, data, jobs, token, listen, close, warm: () => data.warm(), address: () => server.address() };
+  return { server, data, jobs, maintenance, life, token, listen, close, warm: () => data.warm(), address: () => server.address() };
 }

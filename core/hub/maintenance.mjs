@@ -1,0 +1,196 @@
+// Background maintenance: small jobs the hub runs on its own while it is up, each one opt-in.
+// Config (what is on, how often) is ~/.cairn/hub/maintenance.json; what happened last is
+// ~/.cairn/hub/maintenance-state.json, so a restart does not run everything again.
+// Light by design: one job at a time, never while another hub job runs, a quiet delay after start,
+// each job in a worker thread, at most once per interval (one hour minimum).
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { safeHomePath } from '../security/home-path.mjs';
+import { HubError } from './util.mjs';
+
+export const MAINTENANCE_SCHEMA = 'cairn.hub-maintenance/1';
+export const INTERVALS = [1, 3, 6, 12, 24, 72, 168];
+const HOUR = 3_600_000;
+
+// id -> worker job kind, default interval, and what it does (shown in the hub).
+export const MAINTENANCE_JOBS = Object.freeze({
+  'brains-pull': { kind: 'brains-pull', everyHours: 6, title: 'Pull connected brains',
+    detail: 'Brings each git brain to its newest version: Cairn clones are updated, your own brain folders only fast-forward, and never when they have local changes.' },
+  'brains-index': { kind: 'brains-index', everyHours: 6, title: 'Reindex brains',
+    detail: 'Refreshes the search index of your brain and of the brains you can write to (only changed notes are read again).' },
+  'usage-collect': { kind: 'collect', everyHours: 6, title: 'Collect usage stats',
+    detail: 'Reads new Copilot and Kiro session rows into the usage ledger, so Usage shows the latest consumption.' },
+  'architecture-check': { kind: 'architecture-check', everyHours: 24, title: 'Check the setup',
+    detail: 'Runs doctor and the definition checks, and keeps the result for the hub.' },
+  'update-check': { kind: 'update-check', everyHours: 24, title: 'Check for Cairn updates',
+    detail: 'Fetches the upstream of your Cairn clone and tells you when a newer version is there. Changes nothing.' },
+  'update-apply': { kind: 'update-apply', everyHours: 24, title: 'Install Cairn updates',
+    detail: 'Fast-forwards your Cairn clone, reinstalls your tools with a backup, then restarts the hub on the new version.' },
+});
+export const MAINTENANCE_IDS = Object.keys(MAINTENANCE_JOBS);
+
+export const maintenanceConfigPath = (home) => join(resolve(home), 'hub', 'maintenance.json');
+export const maintenanceStatePath = (home) => join(resolve(home), 'hub', 'maintenance-state.json');
+
+const defaults = () => Object.fromEntries(MAINTENANCE_IDS.map((id) => [id, { enabled: false, everyHours: MAINTENANCE_JOBS[id].everyHours }]));
+
+function readJsonFile(path) {
+  if (!existsSync(path)) return null;
+  try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return undefined; }
+}
+
+function writeJsonFile(home, path, value) {
+  const target = safeHomePath(home, path);
+  mkdirSync(dirname(target), { recursive: true });
+  const temporary = `${target}.tmp-${process.pid}`;
+  try {
+    writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`);
+    renameSync(temporary, target);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+/** The stored config merged over the defaults (everything off); unknown ids and bad values are dropped with a note. */
+export function readMaintenanceConfig(home) {
+  const stored = readJsonFile(maintenanceConfigPath(home));
+  const jobs = defaults();
+  const notes = [];
+  if (stored === undefined) notes.push('maintenance.json is not valid JSON; every background job is off until it is saved again');
+  else if (stored?.jobs && typeof stored.jobs === 'object') {
+    for (const [id, value] of Object.entries(stored.jobs)) {
+      if (!jobs[id] || !value || typeof value !== 'object') continue;
+      if (typeof value.enabled === 'boolean') jobs[id].enabled = value.enabled;
+      if (INTERVALS.includes(value.everyHours)) jobs[id].everyHours = value.everyHours;
+    }
+  }
+  return { jobs, notes };
+}
+
+export function writeMaintenanceJob(home, id, patch) {
+  if (!MAINTENANCE_JOBS[id]) throw new HubError(400, 'invalid_arguments', `Unknown maintenance job: ${id}. Known: ${MAINTENANCE_IDS.join(', ')}`);
+  const { jobs } = readMaintenanceConfig(home);
+  if (patch.enabled !== undefined) {
+    if (typeof patch.enabled !== 'boolean') throw new HubError(400, 'invalid_arguments', 'enabled must be true or false');
+    jobs[id].enabled = patch.enabled;
+  }
+  if (patch.everyHours !== undefined) {
+    if (!INTERVALS.includes(patch.everyHours)) throw new HubError(400, 'invalid_arguments', `everyHours must be one of ${INTERVALS.join(', ')}`);
+    jobs[id].everyHours = patch.everyHours;
+  }
+  writeJsonFile(home, maintenanceConfigPath(home), { schema: MAINTENANCE_SCHEMA, jobs });
+  return jobs[id];
+}
+
+export function readMaintenanceState(home) {
+  const stored = readJsonFile(maintenanceStatePath(home));
+  return stored && typeof stored === 'object' && stored.jobs && typeof stored.jobs === 'object' ? stored : { jobs: {} };
+}
+
+function summarize(id, result) {
+  if (!result || typeof result !== 'object') return null;
+  if (id === 'brains-pull') return `${result.updated ?? 0} updated, ${result.unchanged ?? 0} up to date, ${result.skipped?.length ?? 0} skipped`;
+  if (id === 'brains-index') return `${result.brains ?? 0} brain(s), ${result.changed ?? 0} note(s) changed`;
+  if (id === 'usage-collect') return `${result.added ?? 0} new usage row(s)`;
+  if (id === 'architecture-check') return `doctor: ${result.doctor ?? 'unknown'}; checks: ${result.warnings ?? 0} warning(s)`;
+  if (id === 'update-check') return result.update ? `update available: ${result.available ?? `${result.behind} new commit(s)`}` : 'up to date';
+  if (id === 'update-apply') return result.applied ? `updated to ${result.available ?? 'the newest commit'}` : (result.reason ?? 'nothing to install');
+  return null;
+}
+
+/**
+ * Starts due jobs through the hub's JobManager. `jobs` must call `scheduler.finished(job)` when a job ends
+ * (createHub wires it). `onUpdateApplied` runs after update-apply brought a new version (the hub restarts).
+ */
+export class MaintenanceScheduler {
+  constructor({ home, jobs, now = () => new Date(), tickMs = 60_000, startDelayMs = 120_000, onUpdateApplied = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    Object.assign(this, { home, jobs, now, tickMs, startDelayMs, onUpdateApplied, setTimer, clearTimer });
+    this.timer = null;
+    this.running = new Map(); // job id (JobManager) -> maintenance id
+  }
+
+  start() {
+    if (this.timer) return;
+    this.schedule(this.startDelayMs);
+  }
+
+  schedule(ms) {
+    this.timer = this.setTimer(() => { this.timer = null; this.tick(); this.schedule(this.tickMs); }, ms);
+    this.timer?.unref?.();
+  }
+
+  stop() {
+    if (this.timer) this.clearTimer(this.timer);
+    this.timer = null;
+  }
+
+  /** The maintenance job that is most overdue, or null. */
+  due() {
+    const { jobs } = readMaintenanceConfig(this.home);
+    const state = readMaintenanceState(this.home).jobs;
+    const at = this.now().getTime();
+    let best = null;
+    for (const id of MAINTENANCE_IDS) {
+      const job = jobs[id];
+      if (!job.enabled) continue;
+      const last = state[id]?.lastRun ? new Date(state[id].lastRun).getTime() : 0;
+      const late = at - (last + job.everyHours * HOUR);
+      if (late >= 0 && (!best || late > best.late)) best = { id, late };
+    }
+    return best?.id ?? null;
+  }
+
+  tick() {
+    if (this.jobs.list().some((job) => job.status === 'running')) return null;
+    const id = this.due();
+    if (!id) return null;
+    try {
+      return this.run(id, { trigger: 'schedule' });
+    } catch {
+      return null; // a refusal (another job started meanwhile) waits for the next tick
+    }
+  }
+
+  run(id, { trigger = 'manual' } = {}) {
+    const spec = MAINTENANCE_JOBS[id];
+    if (!spec) throw new HubError(400, 'invalid_arguments', `Unknown maintenance job: ${id}`);
+    const job = this.jobs.start(spec.kind, { maintenance: id });
+    this.running.set(job.id, id);
+    this.record(id, { lastRun: this.now().toISOString(), lastStatus: 'running', trigger, jobId: job.id });
+    return job;
+  }
+
+  finished(job) {
+    const id = this.running.get(job.id);
+    if (!id) return;
+    this.running.delete(job.id);
+    this.record(id, { lastStatus: job.status, finishedAt: job.finishedAt, summary: job.status === 'done' ? summarize(id, job.result) : null, error: job.error ?? null,
+      ...(id === 'update-check' && job.status === 'done' ? { update: job.result ? { update: Boolean(job.result.update), available: job.result.available ?? null, behind: job.result.behind ?? 0 } : null } : {}) });
+    if (id === 'update-apply' && job.status === 'done' && job.result?.applied) this.onUpdateApplied(job.result);
+  }
+
+  record(id, patch) {
+    const state = readMaintenanceState(this.home);
+    state.jobs[id] = { ...(state.jobs[id] ?? {}), ...patch };
+    try { writeJsonFile(this.home, maintenanceStatePath(this.home), { schema: MAINTENANCE_SCHEMA, jobs: state.jobs }); } catch { /* state is best effort */ }
+  }
+
+  view() {
+    const { jobs, notes } = readMaintenanceConfig(this.home);
+    const state = readMaintenanceState(this.home).jobs;
+    return {
+      notes,
+      jobs: MAINTENANCE_IDS.map((id) => {
+        const last = { ...(state[id] ?? {}) };
+        // A job that was running when the hub stopped never reported back.
+        if (last.lastStatus === 'running' && ![...this.running.values()].includes(id)) last.lastStatus = 'interrupted';
+        const next = jobs[id].enabled ? new Date((last.lastRun ? new Date(last.lastRun).getTime() : this.now().getTime()) + (last.lastRun ? jobs[id].everyHours * HOUR : this.startDelayMs)).toISOString() : null;
+        return { id, title: MAINTENANCE_JOBS[id].title, detail: MAINTENANCE_JOBS[id].detail, enabled: jobs[id].enabled, everyHours: jobs[id].everyHours,
+          lastRun: last.lastRun ?? null, lastStatus: last.lastStatus ?? null, summary: last.summary ?? null, error: last.error ?? null, nextRun: next,
+          ...(last.update !== undefined ? { update: last.update } : {}) };
+      }),
+      intervals: INTERVALS,
+    };
+  }
+}

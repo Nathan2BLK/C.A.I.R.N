@@ -19,7 +19,8 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`eval`](#cairn-eval) | Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline |
 | [`audit`](#cairn-audit) | Deterministic audit: budgets, unused agents/skills, duplicates, drift, replay, cost (no LLM) |
 | [`propose`](#cairn-propose) | Record, accept, reject or revert evidence-backed additions to your personal pack |
-| [`hub`](#cairn-hub) | Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it |
+| [`hub`](#cairn-hub) | Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs) |
+| [`service`](#cairn-service) | Run the hub in the background: start at sign-in, restart after updates, maintenance jobs |
 | [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install |
@@ -121,13 +122,21 @@ Read more: [audit](/docs/reference/audit/#proposal-lifecycle)
 
 ## cairn hub
 
-Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it.
+Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs).
 
 ```text
-cairn hub [--port 4777] [--no-open] [--home <dir>] [--vault <dir>]
+cairn hub [--port 4777] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]
 ```
 
 Read more: [hub](/docs/use/tools/hub/) · [hub api](/docs/reference/hub-api/)
+
+## cairn service
+
+Run the hub in the background: start at sign-in, restart after updates, maintenance jobs.
+
+```text
+cairn service <install|uninstall|start|stop|restart|status|open|run> [--home <dir>] [--json]
+```
 
 ## cairn init
 

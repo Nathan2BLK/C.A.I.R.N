@@ -1,0 +1,17 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/hub-stop",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "the hub stops in a moment"
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn service stop",
+      "writes": []
+    },
+    "result": {
+      "stopping": true
+    }
+  }
+}

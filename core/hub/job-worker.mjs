@@ -19,6 +19,9 @@ import { baselineWithCollect, replayAndSave, resultsDir, writeResult } from '../
 import { collectUsage } from '../usage/collect.mjs';
 import { summarizeSessions, writeSessionsSummary } from './usage.mjs';
 import { scanBrain } from './brain.mjs';
+import { indexBrains, pullBrains } from './maintenance-work.mjs';
+import { runInstall } from '../install/install.mjs';
+import { applyUpdate, checkUpdate } from '../install/update.mjs';
 
 const DAY = 86400000;
 const SUMMARY_DAYS = 90;
@@ -80,6 +83,27 @@ async function run({ kind, args, context }) {
     log(`Indexed ${result.notes} note(s): ${result.added} added, ${result.updated} updated, ${result.removed} removed, ${result.unchanged} unchanged (${result.backend}).`);
     if (result.skipped.length) log(`Not indexed: ${result.skipped.length} typed note(s) in the raw layer (working files); Brain health lists them.`);
     return { notes: result.notes, added: result.added, updated: result.updated, removed: result.removed, unchanged: result.unchanged, backend: result.backend, skipped: result.skipped.length };
+  }
+  if (kind === 'brains-pull') return pullBrains({ vault: context.vault, log });
+  if (kind === 'brains-index') return indexBrains({ vault: context.vault, log });
+  if (kind === 'architecture-check') {
+    const report = doctorReport({ home, vault: context.vault ?? undefined });
+    const checks = await runChecks({ home, packs: installPackNames({ home }), adapters: [copilotAdapter, vscodeAdapter, kiroAdapter] });
+    const problems = report.drift.count + (report.installedBlocks.intact ? 0 : 1) + report.findings.filter((finding) => finding.severity === 'error').length;
+    const result = { doctor: problems ? `${problems} problem(s)` : 'ok', drift: report.drift.count, findings: report.findings.length, warnings: blocking(checks.findings).length, checkFindings: checks.findings.length };
+    log(`Doctor: ${result.doctor} (${report.drift.count} drifted file(s)); checks: ${result.warnings} warning(s).`);
+    return result;
+  }
+  if (kind === 'update-check') {
+    const result = checkUpdate({ fetch: true });
+    log(result.update ? `Update available: ${result.available ?? ''} (${result.behind ?? 0} new commit(s)).` : 'Cairn is up to date.');
+    const { current, available, update, behind = 0, ahead = 0, upstream = null } = result;
+    return { current, available, update, behind, ahead, upstream };
+  }
+  if (kind === 'update-apply') {
+    const result = await applyUpdate({ fetch: true, install: () => runInstall({ home, adapters: [copilotAdapter, vscodeAdapter, kiroAdapter], apply: true }) });
+    log(result.applied ? `Updated from ${result.current} to ${result.available ?? 'the newest commit'}; the hub restarts.` : `Nothing installed: ${result.reason}.`);
+    return { applied: result.applied, current: result.current, available: result.available, reason: result.reason ?? null, behind: result.behind };
   }
   if (kind === 'pack-source') return packSourceOperation({ home, ...args });
   if (kind === 'doctor') return doctorReport({ home, vault: args.vault ?? undefined });

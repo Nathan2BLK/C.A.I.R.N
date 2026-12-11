@@ -18,6 +18,34 @@ import { HubError } from './util.mjs';
 import { vaultPlan, writeVaultConfig } from './vault.mjs';
 import { writeSettings } from './settings.mjs';
 import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
+import { MAINTENANCE_IDS, writeMaintenanceJob } from './maintenance.mjs';
+import { autostartEnabled, autostartPlan, disableAutostart, enableAutostart } from '../service/autostart.mjs';
+
+// Sign-in start of the background hub (core/service/autostart.mjs); `hub.autostart` replaces it in tests.
+function autostartOf(hub) {
+  if (hub.autostart) return hub.autostart;
+  let plan = null;
+  const current = () => { plan ??= autostartPlan({ home: hub.home }); return plan; };
+  return {
+    status: () => ({ kind: current().kind, enabled: autostartEnabled(current()) }),
+    enable: () => enableAutostart(current()),
+    disable: () => disableAutostart(current()),
+  };
+}
+
+/** GET /api/maintenance: the background jobs, and how this hub runs (supervised, sign-in start). */
+export function maintenanceView(hub) {
+  const { notes, ...view } = hub.maintenance.view();
+  let autostart;
+  try {
+    autostart = { available: true, ...autostartOf(hub).status() };
+  } catch (error) {
+    autostart = { available: false, enabled: false, reason: error.message };
+  }
+  return { notes, data: { ...view, service: { supervised: hub.life.supervised, version: hub.life.version, startedAt: hub.life.startedAt, autostart } } };
+}
+
+const exitSoon = (hub, code) => setTimeout(() => hub.life.requestExit?.(code), 300).unref?.();
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const bad = (message) => { throw new HubError(400, 'invalid_arguments', message); };
@@ -102,7 +130,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'usage-quota-access', 'usage-quota-refresh', 'team-model'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -371,8 +399,51 @@ export async function runAction(name, body, hub) {
     }
     data.invalidate('installSnapshot', 'doctor', 'checks');
     const install = result.install ? { changed: result.install.changed, skipped: result.install.skipped, backup: result.install.backup } : null;
-    return { status: 200, notes: ['restart the hub (Ctrl+C, then cairn hub) to run the new version: this window still runs the old one'],
-      data: { action: name, preview: false, result: { applied: result.applied, from: check.current, available: check.available, target, incoming: check.incoming ?? [], install, restart: true } } };
+    // The background hub restarts itself on the new version; a hub started by hand is restarted by hand.
+    const automatic = Boolean(hub.life?.supervised && hub.life.requestExit);
+    if (automatic) exitSoon(hub, 75);
+    return { status: 200, notes: [automatic ? 'the hub restarts on the new version in a few seconds; this page reloads by itself'
+      : 'restart the hub (Ctrl+C, then cairn hub) to run the new version: this window still runs the old one'],
+    data: { action: name, preview: false, result: { applied: result.applied, from: check.current, available: check.available, target, incoming: check.incoming ?? [], install, restart: automatic ? 'automatic' : true } } };
+  }
+  if (name === 'hub-stop' || name === 'hub-restart') {
+    checkKeys(name, body, []);
+    const restart = name === 'hub-restart';
+    if (restart && !hub.life?.supervised) throw new HubError(409, 'not_supervised', 'Refused: this hub was started by hand (cairn hub), so nothing would start it again. Stop it with Ctrl+C and run cairn hub, or run it in the background with cairn service start.');
+    if (!hub.life?.requestExit) throw new HubError(409, 'not_supported', 'This hub cannot be stopped from the page.');
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command: restart ? 'cairn service restart' : 'cairn service stop', writes: [] } };
+    exitSoon(hub, restart ? 75 : 0);
+    return { status: 200, notes: [restart ? 'the hub restarts in a few seconds; this page reloads by itself' : 'the hub stops in a moment'], data: { action: name, preview: false, result: { [restart ? 'restarting' : 'stopping']: true } } };
+  }
+  if (name === 'maintenance-set') {
+    checkKeys(name, body, ['job', 'enabled', 'everyHours']);
+    const job = requireString(body, 'job');
+    if (!MAINTENANCE_IDS.includes(job)) bad(`job must be one of ${MAINTENANCE_IDS.join(', ')}`);
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, writes: ['~/.cairn/hub/maintenance.json'] } };
+    const saved = writeMaintenanceJob(home, job, { enabled: body.enabled, everyHours: body.everyHours });
+    return { status: 200, notes: [], data: { action: name, preview: false, result: { job, ...saved } } };
+  }
+  if (name === 'maintenance-run') {
+    checkKeys(name, body, ['job']);
+    const job = requireString(body, 'job');
+    if (!MAINTENANCE_IDS.includes(job)) bad(`job must be one of ${MAINTENANCE_IDS.join(', ')}`);
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, writes: ['~/.cairn/hub/maintenance-state.json'] } };
+    const started = hub.maintenance.run(job);
+    return { status: 202, notes: [], data: { action: name, preview: false, jobId: started.id, kind: started.kind, maintenance: job, status: started.status, poll: `/api/jobs/${started.id}` } };
+  }
+  if (name === 'service-autostart') {
+    checkKeys(name, body, ['enabled']);
+    if (typeof body.enabled !== 'boolean') bad('enabled must be true or false');
+    const control = autostartOf(hub);
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command: body.enabled ? 'cairn service install' : 'cairn service uninstall', writes: [control.status().kind] } };
+    let done;
+    try {
+      done = body.enabled ? control.enable() : control.disable();
+    } catch (error) {
+      throw new HubError(409, 'autostart_failed', `Sign-in start was not changed: ${error.message}`);
+    }
+    return { status: 200, notes: body.enabled && !hub.life?.supervised ? ['from your next sign-in Cairn runs in the background; run cairn service start to switch now'] : [],
+      data: { action: name, preview: false, result: { enabled: body.enabled, changed: done } } };
   }
   if (name === 'config-vault') {
     checkKeys(name, body, ['path']);

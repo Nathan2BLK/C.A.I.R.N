@@ -25,6 +25,22 @@ Prerequisite: Cairn is cloned and Node is installed (see [Getting started](/docs
 
 Useful options: `--no-open` (do not open the browser), `--vault C:\path\brain` (read this brain folder), `--port 4800` (another port).
 
+## Keep it running in the background (like an app)
+
+Instead of a terminal window, let Cairn run the hub for you:
+
+```powershell
+cairn service install
+```
+
+- The hub now runs in the background, without a window, and starts again each time you sign in (no admin rights: on Windows a value under `HKCU\...\CurrentVersion\Run`, on macOS a LaunchAgent, on Linux a systemd user unit).
+- On Windows a **Cairn** shortcut appears in the Start menu: it opens the hub as an app window (Edge or Chrome without tabs or address bar), and starts the hub first if needed.
+- After an update (Setup, or the maintenance job), the hub restarts on the new version by itself and the open page reloads. No Ctrl+C, no relaunch.
+- `cairn hub` now simply opens the background hub when it runs.
+- In the hub: **Settings > Background and maintenance** turns start at sign-in on or off, and each maintenance job (pull connected brains, reindex, check the setup, collect usage stats, check for and install Cairn updates) with how often it runs. All are off until you turn them on. They run one at a time, at low priority, and only while the hub runs.
+
+Other commands: `cairn service status` (running? which version? sign-in start on?), `cairn service open`, `cairn service restart`, `cairn service stop`, `cairn service start` (background now, without sign-in start), and `cairn service uninstall` (stop and remove sign-in start; your settings stay). The log is `~/.cairn/hub/service.log`.
+
 ## What you find there
 
 | Screen | What you do there |
@@ -36,7 +52,7 @@ Useful options: `--no-open` (do not open the browser), `--vault C:\path\brain` (
 | **Usage** | What your sessions cost, per day, model, tool and session, and how much of each tool's monthly quota you use, with a projection to the reset date. Copilot and Kiro numbers are exact, each in its own unit. |
 | **Quality** | The cost goal (30% fewer credits per session than before Cairn) and the quality goal (the team behaves at least as well), the 12 behaviour checks and the audit findings. Running the checks costs no credits. |
 | **Setup** | Install Cairn into Copilot, VS Code and Kiro, turn packs on or off, check this laptop and see if an update exists. |
-| **Settings** | Theme, density, accent colour, which cards Home shows, and whether private notes are shown. |
+| **Settings** | Theme, density, accent colour, which cards Home shows, whether private notes are shown, start at sign-in and the background maintenance jobs. |
 
 Press **Ctrl+K** anywhere to jump to a screen, run an action or search your notes. Press **?** to see all shortcuts.
 

@@ -1,0 +1,66 @@
+// Settings > "Background and maintenance": how the hub runs (in the background or started by hand),
+// start at sign-in, and the opt-in maintenance jobs (GET /api/maintenance; actions maintenance-set,
+// maintenance-run, service-autostart, hub-restart).
+import { html, useState } from '../vendor/preact-htm.mjs';
+import { useResource, invalidate } from '../lib/hooks.mjs';
+import { action } from '../lib/api.mjs';
+import { trackJob } from '../lib/ui.mjs';
+import { every, jobStatusLine } from '../lib/model-maintenance.mjs';
+import { Card } from './card.mjs';
+import { Segmented, Button } from './controls.mjs';
+import { toast } from './toast.mjs';
+
+function Row({ title, body, status, children }) {
+  return html`<div class="setting">
+    <div class="setting-text"><h3>${title}</h3><p class="muted">${body}</p>${status ? html`<p class="small setting-status">${status}</p>` : null}</div>
+    <div class="setting-control setting-stack">${children}</div>
+  </div>`;
+}
+
+export function BackgroundCard() {
+  const res = useResource('/api/maintenance');
+  const [busy, setBusy] = useState(null);
+  const data = res.data;
+  const run = async (key, name, body, { ok, job } = {}) => {
+    setBusy(key);
+    try {
+      const env = await action(name, body);
+      if (job && env.data.jobId) trackJob(env.data.jobId, job, { invalidates: ['/api/maintenance', '/api/'] });
+      else if (ok) toast({ tone: 'ok', title: ok, body: (env.notes || [])[0] });
+      invalidate('/api/maintenance');
+    } catch (error) {
+      toast({ tone: 'error', title: 'Not changed', body: error.message, timeout: 9000 });
+    } finally { setBusy(null); }
+  };
+  const service = data?.service;
+  const autostart = service?.autostart;
+  return html`<${Card} id="background" title="Background and maintenance" status=${res.status} error=${res.error} onRetry=${res.reload}
+    source="cairn service status">
+    ${data ? html`<div class="settings-rows">
+      <${Row} title="How Cairn runs"
+        body=${service.supervised ? `In the background (Cairn ${service.version}). It restarts by itself after an update; this page reloads on its own.`
+          : 'Started by hand with cairn hub: it stops when that terminal closes. Run cairn service install to keep it in the background.'}>
+        ${service.supervised ? html`<${Button} size="sm" variant="ghost" icon="refresh" busy=${busy === 'restart'}
+          onClick=${() => run('restart', 'hub-restart', {}, { ok: 'Restarting the hub' })}>Restart hub</${Button}>` : null}
+      </${Row}>
+      <${Row} title="Start when I sign in"
+        body=${autostart?.available ? 'Runs the hub in the background from sign-in, without a window and without admin rights. Turn it off at any time.' : `Not available here: ${autostart?.reason || 'unknown platform'}.`}>
+        ${autostart?.available ? html`<${Segmented} label="Start when I sign in" value=${autostart.enabled ? 'on' : 'off'} size="sm"
+          onChange=${(v) => run('autostart', 'service-autostart', { enabled: v === 'on' }, { ok: v === 'on' ? 'Cairn starts when you sign in' : 'Sign-in start is off' })}
+          options=${[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} />` : null}
+      </${Row}>
+      ${data.jobs.map((job) => html`<${Row} key=${job.id} title=${job.title} body=${job.detail} status=${jobStatusLine(job)}>
+        <${Segmented} label=${job.title} value=${job.enabled ? 'on' : 'off'} size="sm"
+          onChange=${(v) => run(`${job.id}-on`, 'maintenance-set', { job: job.id, enabled: v === 'on' })}
+          options=${[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} />
+        <select class="field-input field-select" aria-label=${`${job.title}: how often`} value=${job.everyHours} disabled=${!job.enabled}
+          onChange=${(e) => run(`${job.id}-every`, 'maintenance-set', { job: job.id, everyHours: Number(e.currentTarget.value) })}>
+          ${data.intervals.map((hours) => html`<option value=${hours} selected=${hours === job.everyHours}>${every(hours)}</option>`)}
+        </select>
+        <${Button} size="sm" variant="ghost" icon="play" busy=${busy === `${job.id}-run`} disabled=${job.lastStatus === 'running'}
+          onClick=${() => run(`${job.id}-run`, 'maintenance-run', { job: job.id }, { job: job.title })}>Run now</${Button}>
+      </${Row}>`)}
+      <p class="muted small">Jobs run one at a time, at low priority, never while another hub job runs, and only while the hub runs. Everything is off until you turn it on.</p>
+    </div>` : null}
+  </${Card}>`;
+}

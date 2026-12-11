@@ -1,0 +1,103 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "maintenance",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "jobs": [
+      {
+        "id": "brains-pull",
+        "title": "Pull connected brains",
+        "detail": "Brings each git brain to its newest version: Cairn clones are updated, your own brain folders only fast-forward, and never when they have local changes.",
+        "enabled": true,
+        "everyHours": 6,
+        "lastRun": "@now(-2h)",
+        "lastStatus": "done",
+        "summary": "1 updated, 2 up to date, 0 skipped",
+        "error": null,
+        "nextRun": "@now(4h)"
+      },
+      {
+        "id": "brains-index",
+        "title": "Reindex brains",
+        "detail": "Refreshes the search index of your brain and of the brains you can write to (only changed notes are read again).",
+        "enabled": true,
+        "everyHours": 6,
+        "lastRun": "@now(-2h)",
+        "lastStatus": "done",
+        "summary": "1 brain(s), 4 note(s) changed",
+        "error": null,
+        "nextRun": "@now(4h)"
+      },
+      {
+        "id": "usage-collect",
+        "title": "Collect usage stats",
+        "detail": "Reads new Copilot and Kiro session rows into the usage ledger, so Usage shows the latest consumption.",
+        "enabled": false,
+        "everyHours": 6,
+        "lastRun": null,
+        "lastStatus": null,
+        "summary": null,
+        "error": null,
+        "nextRun": null
+      },
+      {
+        "id": "architecture-check",
+        "title": "Check the setup",
+        "detail": "Runs doctor and the definition checks, and keeps the result for the hub.",
+        "enabled": true,
+        "everyHours": 24,
+        "lastRun": "@now(-20h)",
+        "lastStatus": "done",
+        "summary": "doctor: ok; checks: 0 warning(s)",
+        "error": null,
+        "nextRun": "@now(4h)"
+      },
+      {
+        "id": "update-check",
+        "title": "Check for Cairn updates",
+        "detail": "Fetches the upstream of your Cairn clone and tells you when a newer version is there. Changes nothing.",
+        "enabled": true,
+        "everyHours": 24,
+        "lastRun": "@now(-5h)",
+        "lastStatus": "done",
+        "summary": "up to date",
+        "error": null,
+        "nextRun": "@now(4h)"
+      },
+      {
+        "id": "update-apply",
+        "title": "Install Cairn updates",
+        "detail": "Fast-forwards your Cairn clone, reinstalls your tools with a backup, then restarts the hub on the new version.",
+        "enabled": false,
+        "everyHours": 24,
+        "lastRun": null,
+        "lastStatus": null,
+        "summary": null,
+        "error": null,
+        "nextRun": null
+      }
+    ],
+    "intervals": [
+      1,
+      3,
+      6,
+      12,
+      24,
+      72,
+      168
+    ],
+    "service": {
+      "supervised": true,
+      "version": "0.10.0",
+      "startedAt": "@now(-3h)",
+      "autostart": {
+        "available": true,
+        "kind": "registry-run",
+        "enabled": true
+      }
+    }
+  }
+}
