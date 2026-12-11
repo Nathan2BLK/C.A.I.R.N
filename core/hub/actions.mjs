@@ -8,7 +8,7 @@ import { readProposal } from '../proposals/store.mjs';
 import { runInstall } from '../install/install.mjs';
 import { installPackNames, listPackDefinitions, packSelection, packToggle, selectedPackModels, setPackEnabled, withPacksHome } from '../packs.mjs';
 import { packPresetTiers } from '../config/pack-models.mjs';
-import { packSourceArgs, packSourceError } from './packs-source.mjs';
+import { packCheckArgs, packSourceArgs, packSourceError } from './packs-source.mjs';
 import { readUserConfig, writeUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
 import {
@@ -102,7 +102,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'usage-quota-access', 'usage-quota-refresh', 'team-model'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'usage-quota-access', 'usage-quota-refresh', 'team-model'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -272,6 +272,20 @@ export async function runAction(name, body, hub) {
     }
     data.invalidate('installSnapshot', 'doctor', 'checks');
     return { status: 200, notes, data: { action: name, preview: false, command, result: { ...outcome, ...(install ? { install } : {}) } } };
+  }
+  if (name === 'pack-check') {
+    // Read-only: asks each pack repository what it holds (git ls-remote) and keeps the answer for Setup › Packs.
+    const args = packCheckArgs(body);
+    const command = `cairn pack outdated${args.id ? ` ${args.id}` : ''}`;
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, writes: ['~/.cairn/packs-updates.json'] } };
+    let outcome;
+    try {
+      outcome = await data.packSource(args);
+    } catch (error) {
+      throw packSourceError(error);
+    }
+    data.invalidate('installSnapshot');
+    return { status: 200, notes: outcome.failed ? [`pack repositories not read: ${outcome.failed}`] : [], data: { action: name, preview: false, command, result: outcome } };
   }
   if (name === 'install') {
     checkKeys(name, body, []);

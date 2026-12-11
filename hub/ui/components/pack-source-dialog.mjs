@@ -79,7 +79,8 @@ export function PackSourceDialog({ request, onClose, onApplied }) {
   useEffect(() => {
     if (!open) return;
     setSource(''); setOrg(false); setApplying(false); setApplyError(null);
-    setRef(kind === 'pack-update' && pack && pack.ref ? pack.ref : '');
+    // An update the last check found is proposed as is: its newer version tag, or the pinned branch.
+    setRef(kind === 'pack-update' && pack ? (pack.update && pack.update.available && pack.update.latestRef) || pack.ref || '' : '');
     setCheck({ status: 'idle' });
     if (kind === 'pack-remove') runCheck();
   }, [open, request && request.key]);

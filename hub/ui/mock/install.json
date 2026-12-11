@@ -70,6 +70,13 @@
           "source": "git+https://github.com/example/river-tools.git",
           "ref": "v0.1.0",
           "commit": "3f5c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
+          "update": {
+            "available": true,
+            "checkedAt": "@now(-2h)",
+            "latestRef": "v0.2.0",
+            "latestCommit": "8a1d0c3b5e7f9a2c4e6b8d0f1a3c5e7b9d1f3a5c",
+            "track": "version-tag"
+          },
           "name": "river-tools",
           "title": "River tools",
           "version": "0.1.0",

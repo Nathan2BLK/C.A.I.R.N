@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   setupModel, previewSetup, resultSetup, doctorSummary, updateModel, groupChanges, toolOfPath,
-  mockAfterInstall, mockAfterPack, healthChecks, packSourcePreview, packSourceResult,
+  mockAfterInstall, mockAfterPack, healthChecks, packSourcePreview, packSourceResult, packUpdateView,
 } from '../hub/ui/lib/model-setup.mjs';
 import { ONBOARDING_STEPS, onboarding, onboardingFacts, overviewModel, previewModel } from '../hub/ui/lib/model.mjs';
 
@@ -206,4 +206,15 @@ test('setup model: an update can be applied from the hub only as a fast-forward,
   assert.ok(preview.changes[0].lines.some((l) => /Hub: add, update and remove a pack/.test(l.text)), 'the incoming commits are the change shown');
   assert.match(preview.followUp.note, /restart the hub/);
   assert.match(previewModel('update-apply', { plan: { blocked: 'already up to date' } }).blocked, /already up to date/);
+});
+
+test('packUpdateView: what the last update check found, for a pack row', () => {
+  assert.equal(packUpdateView(null), null);
+  assert.deepEqual(packUpdateView({ available: true, latestRef: 'v0.2.0', latestCommit: 'b'.repeat(40), track: 'version-tag', checkedAt: 'x' }),
+    { available: true, label: 'v0.2.0', major: false, error: null, checkedAt: 'x', latestRef: 'v0.2.0' });
+  assert.equal(packUpdateView({ available: true, latestRef: 'main', latestCommit: 'c'.repeat(40), track: 'branch' }).label, `commit ${'c'.repeat(12)}`);
+  assert.equal(packUpdateView({ available: false, error: 'Git could not sign in' }).error, 'Git could not sign in');
+  const m = setupModel(mock('install.json').data);
+  const river = m.packs.find((p) => p.name === 'river-tools');
+  assert.deepEqual([river.update.available, river.update.label], [true, 'v0.2.0']);
 });

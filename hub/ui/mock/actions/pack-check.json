@@ -1,0 +1,37 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/pack-check",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn pack outdated",
+      "writes": [
+        "~/.cairn/packs-updates.json"
+      ]
+    },
+    "result": {
+      "schema": "cairn.pack-updates/1",
+      "checkedAt": "@now(0m)",
+      "available": 1,
+      "failed": 0,
+      "packs": [
+        {
+          "id": "river-tools",
+          "source": "git+https://github.com/example/river-tools.git",
+          "ref": "v0.1.0",
+          "commit": "3f5c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
+          "version": "0.1.0",
+          "track": "version-tag",
+          "latest": {
+            "ref": "v0.2.0",
+            "commit": "8a1d0c3b5e7f9a2c4e6b8d0f1a3c5e7b9d1f3a5c"
+          },
+          "update": true
+        }
+      ]
+    }
+  }
+}

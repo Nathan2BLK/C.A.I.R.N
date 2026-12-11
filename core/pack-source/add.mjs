@@ -52,7 +52,7 @@ export const gitEnv = (env = process.env) => {
   const { GIT_CONFIG_NOSYSTEM: _ignored, ...rest } = env;
   return { ...rest, GIT_TERMINAL_PROMPT: '0' };
 };
-const defaultGit = (args, options = {}) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv(), timeout: 120_000, ...options });
+export const defaultGit = (args, options = {}) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv(), timeout: 120_000, ...options });
 
 /**
  * What a failed fetch most likely means, from git's own words: `auth` (not signed in to the host, or
@@ -118,7 +118,7 @@ const inside = (root, path) => {
 };
 
 // Fetch or copy the source into a temporary folder; the caller removes `work`.
-function stage({ parsed, ref, git }) {
+export function stage({ parsed, ref, git }) {
   const work = mkdtempSync(join(tmpdir(), 'cairn-pack-'));
   const staged = join(work, 'pack');
   try {
@@ -139,7 +139,7 @@ function stage({ parsed, ref, git }) {
   }
 }
 
-function checked({ staged, sha256, strict, layer = 'contribution' }) {
+export function checked({ staged, sha256, strict, layer = 'contribution' }) {
   const report = validatePack(staged, { strict, layer });
   if (!report.ok) {
     const blocking = report.findings.filter(({ severity }) => severity === 'error' || (strict && severity === 'warn'));
@@ -152,7 +152,7 @@ function checked({ staged, sha256, strict, layer = 'contribution' }) {
   return report;
 }
 
-function currentLock(root) {
+export function currentLock(root) {
   const path = safeHomePath(root, 'packs.lock.json');
   const lock = readLock(path);
   if (!lock.ok) refuse('lock-invalid', `${path} is not valid (${lock.problems.map((item) => `${item.path} ${item.message}`).join('; ')}); fix or delete it first.`);
@@ -160,7 +160,7 @@ function currentLock(root) {
 }
 
 // Put `staged` at <home>/packs/<id>, replacing what is there only once the new copy is complete.
-function place(root, id, staged) {
+export function place(root, id, staged) {
   const target = safeHomePath(root, join('packs', id));
   mkdirSync(join(root, 'packs'), { recursive: true });
   const incoming = safeHomePath(root, join('packs', `.incoming-${id}-${process.pid}`));
