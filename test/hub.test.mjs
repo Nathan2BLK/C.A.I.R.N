@@ -12,6 +12,7 @@ import { runHub } from '../cli/commands/hub.mjs';
 import { runAudit, writeLatestAudit } from '../core/audit/audit.mjs';
 import { createHub, SECURITY_HEADERS } from '../core/hub/server.mjs';
 import { redactHome } from '../core/hub/util.mjs';
+import { scaffoldPack } from '../core/pack-source/scaffold.mjs';
 import { createProposal } from '../core/proposals/intake.mjs';
 import { readProposal } from '../core/proposals/store.mjs';
 import { useExamplePacks } from './support/example-packs.mjs';
@@ -533,6 +534,66 @@ test('pack toggle and install: preview leaves config and files alone; apply inst
   assert.equal(JSON.parse(config()).packs.includes('example-org'), false);
   const again = await s.post('/api/actions/install', { preview: true });
   assert.deepEqual(again.json.data.result.changed, [], 'nothing left to install');
+});
+
+test('packs from a repository: add, update and remove through the hub, preview first, refusals explained', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'cairn-hub-pack-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const dir = scaffoldPack({ id: 'river-tools', dir: join(folder, 'river-tools'), kinds: ['skills', 'agents'] }).path;
+  const lockFile = join(w.home, 'packs.lock.json');
+  const lockText = () => (existsSync(lockFile) ? readFileSync(lockFile, 'utf8') : '');
+  const before = lockText();
+  t.after(async () => { await s.post('/api/actions/pack-remove', { id: 'river-tools' }); });
+
+  const bad = await s.post('/api/actions/pack-add', { preview: true });
+  assert.equal(bad.status, 400);
+  assert.match(bad.json.error.message, /source is required/);
+  assert.equal((await s.post('/api/actions/pack-add', { source: dir, sha256: 'nope', preview: true })).status, 400);
+  assert.equal((await s.post('/api/actions/pack-add', { source: dir, extra: 1, preview: true })).status, 400);
+  const folderRef = await s.post('/api/actions/pack-add', { source: dir, ref: 'v1', preview: true });
+  assert.equal(folderRef.status, 400);
+  assert.equal(folderRef.json.error.reason, 'ref-invalid');
+  const ssh = await s.post('/api/actions/pack-add', { source: 'ssh://host/owner/pack.git', preview: true });
+  assert.equal(ssh.status, 400, 'only https is read');
+
+  const preview = await s.post('/api/actions/pack-add', { source: dir, preview: true });
+  assert.equal(preview.status, 200, preview.text);
+  assert.equal(preview.json.data.plan.added.id, 'river-tools');
+  assert.equal(preview.json.data.plan.dryRun, true);
+  assert.match(preview.json.data.command, /^cairn pack add /);
+  assert.equal(lockText(), before, 'preview writes no pin');
+  assert.equal(existsSync(join(w.home, 'packs', 'river-tools')), false, 'preview copies nothing');
+
+  const wrongHash = await s.post('/api/actions/pack-add', { source: dir, sha256: '0'.repeat(64) });
+  assert.equal(wrongHash.status, 422);
+  assert.equal(wrongHash.json.error.reason, 'hash-mismatch');
+
+  const added = await s.post('/api/actions/pack-add', { source: dir, sha256: preview.json.data.plan.added.sha256 });
+  assert.equal(added.status, 200, added.text);
+  assert.equal(added.json.data.result.enabled, false, 'an added pack starts off');
+  assert.ok(existsSync(join(w.home, 'packs', 'river-tools', 'pack.json')));
+  const listed = (await s.get('/api/install')).json.data.packs.available.find(({ name }) => name === 'river-tools');
+  assert.equal(listed.origin, 'external');
+  assert.equal(listed.source, 'home:packs/river-tools');
+  assert.equal(listed.enabled, false);
+
+  const again = await s.post('/api/actions/pack-add', { source: dir, preview: true });
+  assert.equal(again.status, 409);
+  assert.equal(again.json.error.reason, 'pack-exists');
+  const update = await s.post('/api/actions/pack-update', { id: 'river-tools', preview: true });
+  assert.equal(update.status, 400, 'a pack added from a folder is updated from the CLI with its folder');
+  assert.equal((await s.post('/api/actions/pack-update', { id: 'Bad Id', preview: true })).status, 400);
+
+  const enabled = await s.post('/api/actions/pack-enable', { name: 'river-tools', preview: true });
+  assert.equal(enabled.status, 200, `an added pack can be turned on from the hub: ${enabled.text}`);
+
+  const removePreview = await s.post('/api/actions/pack-remove', { id: 'river-tools', preview: true });
+  assert.equal(removePreview.status, 200, removePreview.text);
+  assert.ok(existsSync(join(w.home, 'packs', 'river-tools')), 'remove preview deletes nothing');
+  const removed = await s.post('/api/actions/pack-remove', { id: 'river-tools' });
+  assert.equal(removed.status, 200, removed.text);
+  assert.equal(existsSync(join(w.home, 'packs', 'river-tools')), false);
+  assert.equal((await s.post('/api/actions/pack-remove', { id: 'river-tools' })).status, 404);
 });
 
 test('no outbound network: update-check never fetches, hub sources import no client APIs, sockets stay on loopback', async () => {

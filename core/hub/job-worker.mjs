@@ -1,4 +1,4 @@
-// Worker thread entry for long hub actions (audit, replay, baseline, collect, brain-index) and for the
+// Worker thread entry for long hub actions (audit, replay, baseline, collect, brain-index, pack add/update) and for the
 // synchronous reads the server keeps off its main thread (doctor, checks).
 // Calls the same core functions as the CLI; posts { type: 'log' | 'result' | 'error' }.
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { buildBrainIndex } from '../brain/retrieval.mjs';
 import { blocking, runChecks } from '../check/check.mjs';
 import { doctorReport } from '../doctor.mjs';
 import { installPackNames } from '../packs.mjs';
+import { packSourceOperation } from './packs-source.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { splitWindows } from '../transcripts/baseline.mjs';
 import { readTranscripts } from '../transcripts/replay.mjs';
@@ -80,6 +81,7 @@ async function run({ kind, args, context }) {
     if (result.skipped.length) log(`Not indexed: ${result.skipped.length} typed note(s) in the raw layer (working files); Brain health lists them.`);
     return { notes: result.notes, added: result.added, updated: result.updated, removed: result.removed, unchanged: result.unchanged, backend: result.backend, skipped: result.skipped.length };
   }
+  if (kind === 'pack-source') return packSourceOperation({ home, ...args });
   if (kind === 'doctor') return doctorReport({ home, vault: args.vault ?? undefined });
   if (kind === 'brain-scan') return scanBrain(args.vault, { audience: args.audience ?? null });
   if (kind === 'checks') {
@@ -92,5 +94,7 @@ async function run({ kind, args, context }) {
 try {
   parentPort.postMessage({ type: 'result', result: await run(workerData) });
 } catch (error) {
-  parentPort.postMessage({ type: 'error', message: error.message });
+  // A refusal keeps its code and what the hub shows with it (sign-in hint, contract findings).
+  const details = error.code ? { code: error.code, ...(error.hint ? { hint: error.hint } : {}), ...(error.report?.findings ? { findings: error.report.findings } : {}) } : null;
+  parentPort.postMessage({ type: 'error', message: error.message, ...(details ? { details } : {}) });
 }

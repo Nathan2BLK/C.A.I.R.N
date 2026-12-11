@@ -132,6 +132,19 @@ function packWords(name, budget) {
   return values.length ? Math.max(...values) : null;
 }
 
+/** Where an added pack comes from, for its row: source shown without git+, ref, short commit, problems. */
+function externalFields(p) {
+  const source = String(p.source || '');
+  const fromGit = /^git\+/.test(source);
+  return {
+    source: fromGit ? source.replace(/^git\+/, '') : source.startsWith('home:') ? 'a local folder' : source || null,
+    fromGit, ref: p.ref || null, commit: p.commit ? String(p.commit).slice(0, 12) : null,
+    problems: p.skipped ? (p.problems || []) : [],
+    // A pack Cairn cannot load (changed since it was pinned, invalid lock) has no switch until it is updated or removed.
+    toggleable: !p.skipped,
+  };
+}
+
 function packsModel(packs = {}, budget) {
   const list = (packs.available || []).map((p) => {
     const info = PACK_INFO[p.name] || {};
@@ -140,11 +153,14 @@ function packsModel(packs = {}, budget) {
       // The base pack has no switch: `cairn pack disable core` is refused.
       enabled: !!p.enabled, defaultEnabled: p.defaultEnabled !== false, toggleable: !info.base, base: !!info.base,
       blurb: info.blurb || p.description || '', adds: packAdds(p), words: info.base ? null : packWords(p.name, budget),
-      offWarning: info.offWarning || null, kind: 'shipped',
+      offWarning: info.offWarning || null, kind: p.origin === 'external' ? 'external' : 'shipped',
+      ...(p.origin === 'external' ? externalFields(p) : {}),
     };
   });
   const order = ['core', 'dev', 'creative', 'brain-skill'];
   list.sort((a, b) => ((order.indexOf(a.name) + 1 || 9) - (order.indexOf(b.name) + 1 || 9)) || a.name.localeCompare(b.name));
+  // Packs you added come after Cairn's own; the personal pack stays last.
+  list.sort((a, b) => (a.kind === 'external') - (b.kind === 'external'));
   list.push({
     name: 'personal', title: PACK_INFO.personal.title, layer: LAYER.personal, version: null, enabled: !!packs.personal, toggleable: false,
     base: false, blurb: PACK_INFO.personal.blurb, adds: packs.personal ? ['your accepted rules and skills'] : [], words: packWords('personal', budget),
@@ -437,4 +453,60 @@ export function mockAfterPack(env, name, enabled) {
   d.packs.available = d.packs.available.map((p) => (p.name === name ? { ...p, enabled } : p));
   d.packs.enabled = d.packs.available.filter((p) => p.enabled).map((p) => p.name);
   return { ...env, data: d };
+}
+
+/* ---------- Packs you add from a repository (pack-add, pack-update, pack-remove) ---------- */
+
+const KINDS = { agents: 'agents', skills: 'skills', instructions: 'rules', mcp: 'MCP servers', branding: 'branding', modes: 'coordinator modes', hooks: 'hooks' };
+
+/**
+ * packSourcePreview(action, data) -> { summary, facts[], warnings[], pin, command, id }
+ * `data` is the preview envelope data ({ plan, command }). Pure: the dialog draws it as is.
+ */
+export function packSourcePreview(action, data = {}) {
+  const plan = data.plan || {};
+  const command = data.command || null;
+  const warnings = (plan.findings || []).filter((f) => f.severity === 'warn').map((f) => f.message);
+  if (action === 'pack-remove') {
+    return { id: plan.removed, command, warnings: [], pin: null,
+      summary: `Removes ${plan.removed}${plan.version ? ` ${plan.version}` : ''} and its pin. Nothing else changes: the pack is already off.`,
+      facts: [{ icon: 'minus', text: `Deletes ~/.cairn/packs/${plan.removed} and its line in ~/.cairn/packs.lock.json.` },
+        { icon: 'undo', text: 'To get it back, add it again from its repository.' }] };
+  }
+  const pack = (action === 'pack-add' ? plan.added : plan.updated) || {};
+  const counts = [
+    pack.agents && pack.agents.length ? plural(pack.agents.length, 'agent') : null,
+    pack.skills && pack.skills.length ? plural(pack.skills.length, 'skill') : null,
+    ...Object.keys(pack.contributes || {}).filter((k) => k !== 'agents' && k !== 'skills').map((k) => KINDS[k] || k),
+  ].filter(Boolean);
+  const pin = { id: pack.id, version: pack.version, sha256: pack.sha256, ref: (plan.to && plan.to.ref) || plan.ref || null, commit: (plan.to && plan.to.commit) || plan.commit || null };
+  const facts = [
+    { icon: 'shield', text: 'Checked against the pack contract: nothing in it replaces Cairn’s rules, and nothing from it is run.' },
+    { icon: 'pack', text: `Pinned by version and content hash in ~/.cairn/packs.lock.json${pin.commit ? ` (commit ${pin.commit.slice(0, 12)})` : ''}. If the files change later, Cairn stops loading it until you update it.` },
+  ];
+  if (action === 'pack-add') {
+    if (plan.layer === 'org') facts.push({ icon: 'info', text: 'Added as an organization pack: its rules sit above community packs and below Cairn core.' });
+    facts.push({ icon: 'arrowRight', text: 'It is added turned off. Turn it on with its switch: you see the files it writes first.' });
+    return { id: pack.id, command, warnings, pin, facts,
+      summary: `${pack.title || pack.id} ${pack.version || ''} meets the pack contract${counts.length ? `: ${counts.join(', ')}` : ''}.`.replace(/\s+/g, ' ') };
+  }
+  const from = plan.from || {};
+  const to = plan.to || {};
+  facts.push({ icon: 'arrowRight', text: plan.changed ? 'If the pack is on, Cairn installs it again for your tools, with a backup.' : 'The content is the same: only the pin is refreshed.' });
+  return { id: pack.id, command, warnings, pin, facts,
+    summary: plan.changed ? `Moves ${pack.id} from ${from.version}${from.ref ? ` (${from.ref})` : ''} to ${to.version}${to.ref ? ` (${to.ref})` : ''}.` : `${pack.id} is already at ${to.version}${to.ref ? ` (${to.ref})` : ''}: nothing new.` };
+}
+
+/** Toast after pack-add, pack-update or pack-remove: { tone, title, body }. */
+export function packSourceResult(action, data = {}) {
+  const r = data.result || {};
+  if (action === 'pack-remove') return { tone: 'ok', title: `${r.removed} removed`, body: 'Its folder and its pin are gone.' };
+  if (action === 'pack-add') {
+    const p = r.added || {};
+    return { tone: 'ok', title: `${p.title || p.id} added`, body: `Pinned at ${p.version}${r.ref ? ` (${r.ref})` : ''}. It is off: turn it on in Packs to install it for your tools.` };
+  }
+  const p = r.updated || {};
+  const n = r.install ? (r.install.changed || []).length : 0;
+  return { tone: 'ok', title: r.changed ? `${p.id} updated to ${p.version}` : `${p.id} already up to date`,
+    body: r.install ? `${plural(n, 'file')} installed again; start a new session in your tool.` : r.changed ? 'Turn it on in Packs to install it.' : 'Nothing changed.' };
 }

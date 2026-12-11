@@ -226,3 +226,19 @@
 @media (max-width: 1100px) {
   .setting-stack { align-items: flex-start; }
 }
+
+/* Packs added from a repository: origin line, pin, update and remove. */
+.pack-source { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; color: var(--text-2); }
+.pack-origin, .pack-problem { display: flex; align-items: flex-start; gap: 6px; }
+.pack-origin .icon { flex: none; margin-top: 4px; color: var(--text-3); }
+.pack-origin code, .pack-problem code { word-break: break-all; }
+.pack-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.pack-source-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--p-space-4); }
+.pack-source-form .field-label:not(:first-child) { margin-top: var(--p-space-2); }
+.pack-ref-input { max-width: 22ch; }
+.pack-org { display: flex; align-items: flex-start; gap: 8px; margin-top: var(--p-space-2); color: var(--text-2); }
+.pack-org input { margin-top: 3px; }
+.pack-pin { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; color: var(--text-2); }
+.pack-pin dt { color: var(--text-3); }
+.pack-pin code { word-break: break-all; }
+.pack-findings { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }

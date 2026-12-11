@@ -6,7 +6,8 @@ import { acceptProposal, rejectProposal, revertProposal } from '../proposals/app
 import { previewProposal } from '../proposals/preview.mjs';
 import { readProposal } from '../proposals/store.mjs';
 import { runInstall } from '../install/install.mjs';
-import { listPackDefinitions, packToggle, setPackEnabled } from '../packs.mjs';
+import { listPackDefinitions, packSelection, packToggle, setPackEnabled } from '../packs.mjs';
+import { packSourceArgs, packSourceError } from './packs-source.mjs';
 import { readUserConfig, writeUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
 import { HubError } from './util.mjs';
@@ -97,7 +98,16 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'install', 'update-check', 'config-vault', 'brain-use', 'usage-quota-access', 'usage-quota-refresh', 'team-model'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'install', 'update-check', 'config-vault', 'brain-use', 'usage-quota-access', 'usage-quota-refresh', 'team-model'];
+
+// The CLI line that does the same, shown beside the preview.
+function packCommand({ op, source, id, ref, sha256, org }) {
+  const quote = (value) => (/^[\w@%+=:,./~-]+$/.test(value) ? value : `"${value.replaceAll('"', '\\"')}"`);
+  const flags = [ref ? `--ref ${quote(ref)}` : null, sha256 ? `--sha256 ${sha256}` : null, org ? '--org' : null].filter(Boolean);
+  if (op === 'add') return ['cairn pack add', quote(source), ...flags].join(' ');
+  if (op === 'update') return ['cairn pack update', id, ...flags].join(' ');
+  return `cairn pack remove ${id}`;
+}
 
 function teamModelPlan(body) {
   checkKeys('team-model', body, ['tierOverrides', 'modelMappings', 'preset', 'savePreset', 'deletePreset']);
@@ -204,7 +214,7 @@ export async function runAction(name, body, hub) {
   if (name === 'pack-enable' || name === 'pack-disable') {
     checkKeys(name, body, ['name']);
     const pack = requireString(body, 'name');
-    if (!listPackDefinitions().some((entry) => entry.name === pack)) throw new HubError(404, 'not_found', `Unknown pack: ${pack}`);
+    if (!listPackDefinitions({ home }).some((entry) => entry.name === pack)) throw new HubError(404, 'not_found', `Unknown pack: ${pack}`);
     const enabled = name === 'pack-enable';
     const toggle = packToggle({ home, name: pack, enabled });
     if (preview) {
@@ -217,6 +227,27 @@ export async function runAction(name, body, hub) {
     data.invalidate('installSnapshot', 'doctor', 'checks');
     return { status: 200, notes: install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`),
       data: { action: name, preview: false, result: { pack, enabled, added: toggle.added, packs: toggle.config.packs, install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } } };
+  }
+  if (name === 'pack-add' || name === 'pack-update' || name === 'pack-remove') {
+    const args = packSourceArgs(name, body);
+    let outcome;
+    try {
+      outcome = await data.packSource({ ...args, dryRun: preview });
+    } catch (error) {
+      throw packSourceError(error);
+    }
+    const command = packCommand(args);
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, plan: outcome } };
+    const notes = [];
+    let install = null;
+    // An enabled pack that changed is installed again at once, as a pack switch does; an added pack waits to be turned on.
+    if (args.op === 'update' && outcome.changed && packSelection({ home }).names.includes(args.id)) {
+      const applied = await runInstall({ home, adapters: hub.adapters, apply: true });
+      install = { changed: applied.changed, skipped: applied.skipped, backup: applied.backup };
+      notes.push(...applied.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`));
+    }
+    data.invalidate('installSnapshot', 'doctor', 'checks');
+    return { status: 200, notes, data: { action: name, preview: false, command, result: { ...outcome, ...(install ? { install } : {}) } } };
   }
   if (name === 'install') {
     checkKeys(name, body, []);

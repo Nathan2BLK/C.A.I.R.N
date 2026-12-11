@@ -1,0 +1,85 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/pack-update",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn pack update river-tools --ref v0.2.0",
+      "plan": {
+        "updated": {
+          "id": "river-tools",
+          "version": "0.2.0",
+          "sha256": "4d6125d5c5aa5ac1d209d838269d0cf67d69db73abbe8d761a15958289a8abc2",
+          "title": "River tools",
+          "contributes": {
+            "agents": "agents.json",
+            "skills": "skills/"
+          },
+          "agents": [
+            "river-tools-specialist"
+          ],
+          "skills": [
+            "river-tools-example"
+          ],
+          "mcp": []
+        },
+        "changed": true,
+        "dryRun": true,
+        "from": {
+          "version": "0.1.0",
+          "sha256": "4d6125d5c5aa5ac1d209d838269d0cf67d69db73abbe8d761a15958289a8abc2",
+          "ref": "v0.1.0"
+        },
+        "to": {
+          "version": "0.2.0",
+          "sha256": "4d6125d5c5aa5ac1d209d838269d0cf67d69db73abbe8d761a15958289a8abc2",
+          "ref": "v0.2.0",
+          "commit": "3f5c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39"
+        },
+        "findings": [],
+        "next": [
+          "cairn install --apply"
+        ]
+      }
+    },
+    "result": {
+      "updated": {
+        "id": "river-tools",
+        "version": "0.2.0",
+        "sha256": "4d6125d5c5aa5ac1d209d838269d0cf67d69db73abbe8d761a15958289a8abc2",
+        "title": "River tools",
+        "contributes": {
+          "agents": "agents.json",
+          "skills": "skills/"
+        },
+        "agents": [
+          "river-tools-specialist"
+        ],
+        "skills": [
+          "river-tools-example"
+        ],
+        "mcp": []
+      },
+      "changed": true,
+      "dryRun": false,
+      "from": {
+        "version": "0.1.0",
+        "sha256": "4d6125d5c5aa5ac1d209d838269d0cf67d69db73abbe8d761a15958289a8abc2",
+        "ref": "v0.1.0"
+      },
+      "to": {
+        "version": "0.2.0",
+        "sha256": "4d6125d5c5aa5ac1d209d838269d0cf67d69db73abbe8d761a15958289a8abc2",
+        "ref": "v0.2.0",
+        "commit": "3f5c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39"
+      },
+      "findings": [],
+      "next": [
+        "cairn install --apply"
+      ]
+    }
+  }
+}

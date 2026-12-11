@@ -15,7 +15,19 @@ cairn hub [--port 4777] [--no-open] [--home <dir>] [--vault <dir>]
 - Paths without an extension that are not files return `index.html`, so client-side routes work. A missing asset returns 404. Dot segments, backslashes, NUL bytes and links leading outside `hub/ui/` are refused.
 - Opens the default browser unless you pass `--no-open`. Ctrl+C stops the server and any running jobs.
 - The vault is resolved in this order: `--vault`, then `CAIRN_BRAIN`, then `vault` in the Cairn config, then the current directory.
-- The server makes no outbound network call, with one opt-in exception: once you allow it (`usage-quota-access`), it reads the Copilot quota from `https://api.github.com/copilot_internal/user` on an explicit refresh or at most every 15 minutes. Off by default; see [Copilot quota from GitHub](#copilot-quota-from-github-opt-in). `update-check` compares with the upstream as last fetched.
+- The server makes no outbound network call of its own, with two exceptions you trigger yourself: once you allow it (`usage-quota-access`), it reads the Copilot quota from `https://api.github.com/copilot_internal/user` on an explicit refresh or at most every 15 minutes (off by default; see [Copilot quota from GitHub](#copilot-quota-from-github-opt-in)); and `pack-add` or `pack-update` with a git source runs `git fetch` on the https address you typed, only when you press **Check the pack** or confirm (see [Packs from a repository](#packs-from-a-repository)). `update-check` compares with the upstream as last fetched.
+
+## Packs from a repository
+
+Setup › Packs › **Add a pack…** does what `cairn pack add <url> --ref <tag> [--org]` does, with the same checks (core/pack-source/add.mjs, run in a worker so the hub keeps answering during the fetch):
+
+1. You paste the https address of the pack repository, a tag or full commit id (recommended; empty takes the default branch), and tick **Organization pack** only for your organization's pack (`--org`).
+2. **Check the pack** previews: git fetches the pack shallowly (no hooks, submodules or links), Cairn runs the pack contract and shows the id, version, agents, skills, the commit read and the content hash. Nothing is written.
+3. **Add the pack** fetches again with the previewed content hash as `sha256`: if the repository changed in between, it is refused (`hash-mismatch`) and nothing is installed. The pack is added turned off; its switch then previews the files it writes, like any pack.
+
+A private repository is read with your git credential manager: the hub never asks for, receives or stores a password, and URLs with credentials are refused. Refusals keep their reason: `error.reason` is the core code (`fetch-failed`, `pack-invalid`, `hash-mismatch`, `pack-exists`, `pack-enabled`...), `error.hint` says why a fetch failed (`auth`: not signed in, or no access; `ref`: no such tag or commit; `network`: host, VPN or proxy), and `error.findings` lists the contract errors. HTTP status: 400 bad arguments, 404 unknown pack, 409 refused, 422 contract or hash, 502 fetch.
+
+`GET /api/install` marks each added pack in `packs.available` with `origin: "external"`, `source`, `ref`, `commit`, and `skipped` with `problems` when Cairn does not load it (changed since it was pinned): the row offers **Update…** (git sources) and **Remove…** (when off).
 
 ## Security
 
@@ -429,6 +441,9 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `proposal-reject` | `id`, `reason` (500 characters at most) | reject | plan |
 | `proposal-revert` | `id` | revert what accept wrote | plan: files to remove |
 | `pack-enable`, `pack-disable` | `name` | write the config, then `cairn install --apply` (with backup) | the next `packs` list and the install changes it implies |
+| `pack-add` | `source` (git https URL or folder, 1024 characters at most), `ref`, `sha256`, `org` (boolean) | `cairn pack add`: fetch, check against the pack contract, copy to `~/.cairn/packs/<id>` and pin in `packs.lock.json`. The pack starts off | `cairn pack add --dry-run` result: `added` (id, version, content hash, agents, skills), `ref`, `commit`, `layer`, warnings |
+| `pack-update` | `id`, `ref`, `sha256` | `cairn pack update` from the pinned git source; when the pack is on and changed, `cairn install --apply` (with backup) | `from`, `to`, `changed` |
+| `pack-remove` | `id` | `cairn pack remove` (refused while the pack is on) | what is removed |
 | `install` | none | `cairn install --apply` (with backup) | `cairn install --dry-run` result |
 | `update-check` | none | offline `cairn update --check` (no fetch) | command |
 | `config-vault` | `path` (absolute, 1024 characters at most) | connect the brain: write `vault` in `~/.cairn/config.json` (every other key kept; temporary file, then rename; refused if the file changed meanwhile). The running hub reads the new brain at once, no restart | plan: `path`, `kind` (`cairn`, `obsidian` or `empty`), `configFile`, `before`, `after`, `unchanged`, `notes` (for example a `CAIRN_BRAIN` override) |
@@ -478,6 +493,7 @@ Example: start a job.
 - search `updated` and `privacy`, the note `obsidianUri` and the greeting name;
 - that pack and install previews change nothing;
 - that no outbound network call is made (socket stub and source scan; `core/usage/github-quota.mjs` is the only module allowed a client API, pinned to `api.github.com`);
+- pack add, update and remove from a local folder: preview writes nothing, apply pins the previewed hash, refusals keep their reason;
 - the busy-port fallback;
 - that the CLI starts and stops cleanly.
 
