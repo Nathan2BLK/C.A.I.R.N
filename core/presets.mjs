@@ -25,9 +25,9 @@ export const PRESET_FIELDS = Object.freeze(['schema', 'name', 'title', 'for', 'v
 export const PRESET_FIELDS_NOT_READ = Object.freeze(['templates', 'hub', 'onboarding', 'connections', 'mcp']);
 
 // Brain templates: read from `brain-templates/<id>/template.json` when this checkout ships them,
-// else the ids Cairn's templates use (base, work, life). Only displayed: a preset never creates a brain.
+// else the ids Cairn's templates use (base, work, life, product). Only displayed: a preset never creates a brain.
 const BRAIN_TEMPLATES_ROOT = fileURLToPath(new URL('../brain-templates/', import.meta.url));
-const KNOWN_BRAIN_TEMPLATES = Object.freeze(['base', 'life', 'work']);
+const KNOWN_BRAIN_TEMPLATES = Object.freeze(['base', 'life', 'product', 'work']);
 export function brainTemplateIds(root = BRAIN_TEMPLATES_ROOT) {
   if (!existsSync(root)) return [...KNOWN_BRAIN_TEMPLATES];
   return readdirSync(root, { withFileTypes: true })

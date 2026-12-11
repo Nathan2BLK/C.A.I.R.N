@@ -1,0 +1,193 @@
+filters:
+  or:
+    - file.inFolder("Product")
+    - file.inFolder("Architecture")
+    - file.inFolder("Components")
+    - file.inFolder("Decisions")
+    - file.inFolder("Roadmap")
+    - file.inFolder("Releases")
+    - file.inFolder("Research")
+    - file.inFolder("Gotchas")
+    - file.inFolder("Procedures")
+    - file.inFolder("Glossary")
+    - file.inFolder("Governance")
+properties:
+  confidence:
+    displayName: Confidence
+views:
+  - type: table
+    name: Recent
+    order:
+      - file.name
+      - file.folder
+      - type
+      - summary
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+    limit: 15
+  - type: table
+    name: By zone
+    groupBy:
+      property: file.folder
+      direction: ASC
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+  - type: table
+    name: Product
+    filters:
+      and:
+        - file.inFolder("Product")
+        - file.name != "Product"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Architecture
+    filters:
+      and:
+        - file.inFolder("Architecture")
+        - file.name != "Architecture"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Components
+    filters:
+      and:
+        - file.inFolder("Components")
+        - file.name != "Components"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Decisions
+    filters:
+      and:
+        - file.inFolder("Decisions")
+        - file.name != "Decisions"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Roadmap
+    filters:
+      and:
+        - file.inFolder("Roadmap")
+        - file.name != "Roadmap"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Releases
+    filters:
+      and:
+        - file.inFolder("Releases")
+        - file.name != "Releases"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Research
+    filters:
+      and:
+        - file.inFolder("Research")
+        - file.name != "Research"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Gotchas
+    filters:
+      and:
+        - file.inFolder("Gotchas")
+        - file.name != "Gotchas"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Procedures
+    filters:
+      and:
+        - file.inFolder("Procedures")
+        - file.name != "Procedures"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Glossary
+    filters:
+      and:
+        - file.inFolder("Glossary")
+        - file.name != "Glossary"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Governance
+    filters:
+      and:
+        - file.inFolder("Governance")
+        - file.name != "Governance"
+    order:
+      - file.name
+      - type
+      - summary
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC

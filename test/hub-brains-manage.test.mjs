@@ -175,7 +175,7 @@ test('hub brains UI models: the sample list, templates and add preview read as t
   assert.equal(m.others, 3);
 
   const templates = brainTemplatesModel(mock('brain-templates.json'));
-  assert.deepEqual(templates.map((tpl) => tpl.id), ['base', 'life', 'work']);
+  assert.deepEqual(templates.map((tpl) => tpl.id), ['base', 'life', 'product', 'work']);
 
   const add = mock('actions/brain-add.json');
   const p = brainAddPreview({ ...add.data.preview }, ['a note']);

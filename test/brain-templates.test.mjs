@@ -37,6 +37,7 @@ const cli = join(root, 'cli', 'bin', 'cairn.mjs');
 const vaultTemplate = join(root, 'vault-template');
 const LIFE_ZONES = ['Admin', 'Health', 'Finances', 'Housing', 'Vehicles', 'Family', 'Projects', 'Career', 'Leisure'];
 const RESTRICTED_ZONES = ['Health', 'Finances', 'Family'];
+const PRODUCT_ZONES = ['Product', 'Architecture', 'Components', 'Decisions', 'Roadmap', 'Releases', 'Research', 'Gotchas', 'Procedures', 'Glossary', 'Governance'];
 
 function run(args, options = {}) {
   return spawnSync(process.execPath, [cli, ...args], {
@@ -172,13 +173,14 @@ test('brain templates: the work manifest describes vault-template (folders, role
 });
 
 test('brain templates: list, show and validate describe the shipped templates', () => {
-  assert.deepEqual(shippedTemplateIds(), ['base', 'life', 'work']);
+  assert.deepEqual(shippedTemplateIds(), ['base', 'life', 'product', 'work']);
   const list = run(['brain', 'template', 'list', '--json']);
   assert.equal(list.status, 0, list.stderr);
   const { templates } = JSON.parse(list.stdout);
   assert.deepEqual(templates.map(({ id, zones, ownZones, extends: base }) => ({ id, zones, ownZones, base })), [
     { id: 'base', zones: 6, ownZones: 0, base: 'work' },
     { id: 'life', zones: 15, ownZones: 9, base: 'base' },
+    { id: 'product', zones: 17, ownZones: 11, base: 'base' },
     { id: 'work', zones: 12, ownZones: 12, base: null },
   ]);
   for (const template of templates) assert.ok(template.title && template.description && template.files > 0, template.id);
@@ -212,7 +214,7 @@ test('brain templates: CLI exit codes: 1 for usage and unknown templates, 2 for 
   assert.equal(run(['brain', 'template']).status, 1);
   const unknown = run(['brain', 'template', 'show', 'nope']);
   assert.equal(unknown.status, 1);
-  assert.match(unknown.stderr, /Unknown brain template: nope\. Available: base, life, work\./);
+  assert.match(unknown.stderr, /Unknown brain template: nope\. Available: base, life, product, work\./);
   assert.equal(run(['brain', 'template', 'validate']).status, 1);
   assert.equal(run(['brain', 'template', 'list', '--bogus']).status, 1);
   assert.equal(run(['brain', 'template', 'new', 'x', '--dir']).status, 1);
@@ -230,7 +232,7 @@ test('brain templates: CLI exit codes: 1 for usage and unknown templates, 2 for 
     assert.ok(!existsSync(join(directory, 'vault')), 'fail closed: no vault from a refused template');
     const missing = run(['init', '--template', 'nope', '--vault', join(directory, 'vault')]);
     assert.equal(missing.status, 1);
-    assert.match(missing.stderr, /Unknown brain template: nope\. Available: base, life, work\./);
+    assert.match(missing.stderr, /Unknown brain template: nope\. Available: base, life, product, work\./);
     assert.equal(run(['init', '--template']).status, 1);
   });
 });
@@ -430,7 +432,7 @@ test('brain templates: new scaffolds a template that validates, and never writes
     for (const [args, message] of [
       [['Bad Id'], /lowercase letters/],
       [['life'], /shipped with Cairn/],
-      [['x', '--extends', 'nope'], /--extends must be one of base, life, work/],
+      [['x', '--extends', 'nope'], /--extends must be one of base, life, product, work/],
       [['x', '--zones', 'Inbox'], /already exists in the base template/],
       [['x', '--zones', 'A,a'], /listed twice/],
       [['x', '--zones', 'a/b'], /not a folder name/],
@@ -675,5 +677,84 @@ test('a life brain created from its template routes as orange: over MCP it is pr
     }
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('brain templates: init --template product creates eleven product zones that lint clean, route by their vocabulary and file each record type where it belongs', () => {
+  sandbox('product', (directory) => {
+    const vault = join(directory, 'product');
+    const init = run(['init', '--template', 'product', '--vault', vault, '--owner', 'Ada', '--git']);
+    assert.equal(init.status, 0, init.stderr);
+    assert.match(init.stdout, /^Template: product 1\.0\.0 \(17 zones\)$/m);
+    for (const zone of PRODUCT_ZONES) {
+      const index = readFileSync(join(vault, zone, `${zone}.md`), 'utf8');
+      for (const heading of ['What goes here', 'What does not', 'Writing it well', 'Notes']) assert.match(index, new RegExp(`^## ${heading}$`, 'm'), `${zone}: ${heading}`);
+      assert.ok(index.includes(`![[Maps/Zones.base#${zone}]]`), `${zone} lists its notes`);
+      assert.match(index, /^owner: "Ada"$/m);
+    }
+    for (const gone of ['Work', 'Knowledge', 'Systems', 'Teams', 'People']) assert.ok(!existsSync(join(vault, gone)), gone);
+
+    const lint = run(['brain', 'lint', '--json'], { env: { CAIRN_BRAIN: vault } });
+    assert.equal(lint.status, 0, lint.stdout);
+    assert.deepEqual(JSON.parse(lint.stdout).findings, []);
+    assert.deepEqual(scanDirectory(vault).findings, []);
+
+    // Roles: a decision, a component, a milestone, a runbook and a maintainer land in their zone by default.
+    const config = JSON.parse(readFileSync(join(vault, '_brain', 'config.json'), 'utf8'));
+    assert.deepEqual(config.template, { id: 'product', version: '1.0.0' });
+    assert.deepEqual(config.roles, {
+      ...DEFAULT_ROLES, work: 'Roadmap', knowledge: 'Decisions', procedures: 'Procedures', systems: 'Components', people: 'Governance', teams: 'Governance',
+    });
+    assert.ok(config.zones.every((zone) => zone.classification === undefined), 'no zone lowers or raises the note defaults');
+
+    // The card: every zone is routable, a routing word names one zone only, the ceiling is the note default.
+    const card = JSON.parse(readFileSync(join(vault, '_brain', 'card.json'), 'utf8'));
+    assert.deepEqual(normalizeCard(card).problems, []);
+    assert.equal(card.privacyCeiling, 'orange');
+    assert.deepEqual(card.zones.map((zone) => zone.folder), [...PRODUCT_ZONES, 'Inbox', 'Maps', 'Sources', 'Journal']);
+    for (const zone of card.zones) assert.ok(zone.vocabulary.some((word) => card.vocabulary.includes(word)), `${zone.folder} is represented in the card vocabulary`);
+    const words = card.zones.flatMap((zone) => zone.vocabulary);
+    assert.equal(new Set(words.map((word) => word.toLowerCase())).size, words.length, 'a routing word names one zone only');
+
+    // Obsidian: release and roadmap properties are typed; every Base names known properties and note types.
+    const types = JSON.parse(readFileSync(join(vault, '.obsidian', 'types.json'), 'utf8'));
+    assert.deepEqual(types, { types: { ...generateTypes().types, due: 'date', version: 'text', released: 'date' } });
+    const known = new Set(Object.keys(types.types));
+    for (const base of readdirSync(join(vault, 'Maps')).filter((file) => file.endsWith('.base'))) {
+      const text = readFileSync(join(vault, 'Maps', base), 'utf8');
+      for (const [, type] of text.matchAll(/\btype == "([^"]+)"/g)) assert.ok(NOTE_TYPES.includes(type), `${base}: ${type}`);
+      for (const [, name] of text.matchAll(/^\s+(?:- |property: )([a-z_][a-z0-9_.]*)\s*$/gm)) {
+        assert.ok(name.startsWith('file.') || known.has(name) || ['ASC', 'DESC'].includes(name), `${base}: property ${name}`);
+      }
+      for (const view of text.split(/^ {2}- type: /m).slice(1)) assert.match(view, /\n {4}(sort|groupBy):/, `${base}: sorted or grouped`);
+    }
+    const home = readFileSync(join(vault, 'Home.md'), 'utf8');
+    for (const zone of PRODUCT_ZONES) assert.ok(home.includes(`[[${zone}/${zone}|`), `Home links the ${zone} index`);
+    assert.doesNotMatch(home, /[^\x00-\x7f]/);
+
+    // The example release is found by the Releases Base filter, and a decision filed without a zone lands in Decisions.
+    const release = parseNote(readFileSync(join(vault, 'Releases', 'Example release 0.1.0.md'), 'utf8')).props;
+    assert.equal(release.kind, 'release');
+    assert.equal(release.version, '0.1.0');
+    const note = createBrainNote(vault, { source: ['test'], type: 'decision', title: 'Use one record per decision', summary: 'Every product decision is one note with context, options, choice and consequences, superseded and never rewritten.' });
+    assert.match(note.rel.replaceAll('\\', '/'), /^Decisions\//);
+  });
+});
+
+test('brain templates: the product contract carries the recording rules and keeps third-party confidential content out', () => {
+  const contract = readFileSync(join(TEMPLATES_ROOT, 'product', 'files', 'AGENTS.md'), 'utf8').replace(/\s+/g, ' ');
+  for (const rule of ['Search before writing', 'Never rewrite an active decision', '`supersedes`', '`kind: release`', 'symptom, cause and verified fix', 'cairn brain log', 'Private packs and their content stay in their own repositories']) {
+    assert.ok(contract.includes(rule), rule);
+  }
+  for (const zone of PRODUCT_ZONES) assert.ok(contract.includes(`\`${zone}/\``), zone);
+  const files = walk(join(TEMPLATES_ROOT, 'product', 'files')).filter((file) => file.endsWith('.md'));
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    assert.doesNotMatch(text, /[^\x00-\x7f]/, relative(TEMPLATES_ROOT, file));
+    const zone = relative(join(TEMPLATES_ROOT, 'product', 'files'), file).replaceAll('\\', '/').split('/');
+    if (zone.length === 2 && PRODUCT_ZONES.includes(zone[0]) && zone[1] !== `${zone[0]}.md`) {
+      assert.match(text, /^tags:\n {2}- example$/m, `${zone.join('/')} is marked as an example`);
+      assert.match(text, /Placeholder content/);
+    }
   }
 });

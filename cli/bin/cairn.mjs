@@ -80,7 +80,7 @@ Commands:
   audit    Deterministic audit: budgets, unused agents/skills, duplicates, drift, replay, cost (no LLM)
   propose  Record, accept, reject or revert evidence-backed additions to your personal pack
   hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it
-  init     Create a new user-owned brain vault (--template: work by default, life, base, or a template folder)
+  init     Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder)
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
   update   Check or apply updates from the git clone
