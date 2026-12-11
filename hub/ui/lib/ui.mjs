@@ -35,6 +35,7 @@ export const ACTION_META = {
   'config-vault': { title: 'Connect your brain', verb: 'Connect' },
   'team-model': { title: 'Apply model tiers and mappings', verb: 'Apply' },
   'brain-use': { title: 'Switch the active brain', verb: 'Switch' },
+  'brain-remove': { title: 'Remove a brain from the list', verb: 'Remove', tone: 'danger' },
 };
 
 const JOB_NOUN = { audit: 'Audit', replay: 'Behaviour checks', collect: 'Usage collection', baseline: 'Before and after comparison', 'brain-index': 'Brain index rebuild' };

@@ -10,6 +10,9 @@ import { listPackDefinitions, packSelection, packToggle, setPackEnabled } from '
 import { packSourceArgs, packSourceError } from './packs-source.mjs';
 import { readUserConfig, writeUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
+import {
+  applyBrainAdd, applyBrainRemove, brainAddPlan, brainRemovePlan,
+} from './brains.mjs';
 import { HubError } from './util.mjs';
 import { vaultPlan, writeVaultConfig } from './vault.mjs';
 import { writeSettings } from './settings.mjs';
@@ -98,7 +101,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'usage-quota-access', 'usage-quota-refresh', 'team-model'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'usage-quota-access', 'usage-quota-refresh', 'team-model'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -373,6 +376,28 @@ export async function runAction(name, body, hub) {
     writeUserConfig({ ...readUserConfig({ home }), activeBrain }, { home });
     data.invalidate('brain');
     return { status: 200, notes: [], data: { action: name, preview: false, result: { activeBrain: data.activeBrainInfo() } } };
+  }
+  if (name === 'brain-add') {
+    checkKeys(name, body, ['id', 'path', 'template', 'owner', 'kind', 'access', 'policy', 'privacyCeiling', 'location', 'encryption', 'repo', 'git']);
+    if (body.git !== undefined && typeof body.git !== 'boolean') bad('git must be true or false');
+    data.requireVault();
+    const plan = brainAddPlan(body, { vault: data.vault, home });
+    if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
+    const { result, notes } = applyBrainAdd(plan, { vault: data.vault });
+    data.invalidate('brain');
+    return { status: 200, notes, data: { action: name, preview: false, command: plan.command, result } };
+  }
+  if (name === 'brain-remove') {
+    checkKeys(name, body, ['id']);
+    const id = requireString(body, 'id', BRAIN_ID_PATTERN);
+    data.requireVault();
+    const activeId = data.activeBrainInfo().id;
+    const plan = brainRemovePlan(id, { vault: data.vault, activeId });
+    if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
+    const result = applyBrainRemove(plan, { vault: data.vault });
+    if (plan.active) writeUserConfig({ ...readUserConfig({ home }), activeBrain: null }, { home });
+    data.invalidate('brain');
+    return { status: 200, notes: plan.notes, data: { action: name, preview: false, command: plan.command, result } };
   }
   if (name === 'usage-quota-access') {
     const plan = githubAccessAction(body, hub, preview);

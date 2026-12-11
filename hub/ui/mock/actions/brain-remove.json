@@ -1,0 +1,27 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/brain-remove",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "preview": {
+      "command": "cairn brain brains remove team-docs",
+      "writes": [
+        "C:/Users/alex/Documents/team-brain/_brain/brains.json (the line for team-docs)"
+      ],
+      "plan": {
+        "id": "team-docs",
+        "path": "C:/Users/alex/src/team-docs",
+        "active": false,
+        "notes": [
+          "Only the registration goes: the brain folder and its notes stay where they are. Add it again at any time."
+        ]
+      }
+    },
+    "result": {
+      "id": "team-docs",
+      "removed": true,
+      "activeReset": false
+    }
+  }
+}

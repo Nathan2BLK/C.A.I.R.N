@@ -19,6 +19,7 @@ editUrl: false
 - [GET /api/brain/note?path=&mode=summary|outline|section&section=](#get-apibrainnotepathmodesummaryoutlinesectionsection)
 - [GET /api/brain/health](#get-apibrainhealth)
 - [GET /api/brain/brains](#get-apibrainbrains)
+- [GET /api/brain/templates](#get-apibraintemplates)
 - [GET /api/settings and PUT /api/settings](#get-apisettings-and-put-apisettings)
 - [GET /api/jobs and GET /api/jobs/:id](#get-apijobs-and-get-apijobsid)
 - [Actions: POST /api/actions/<name>](#actions-post-apiactionsname)
@@ -386,15 +387,24 @@ Returns lint counts and the first 100 findings (findings on hidden notes are lef
 
 ### `GET /api/brain/brains`
 
-Lists every brain the hub can read: the own vault (`id: "own"`, always `active: true` when no other brain is active) and every brain in the registry (`cairn brain brains add`, or the CLI), with `kind`, `access`, `reachable` (`false` for a missing folder), `urlBacked` and whether it is the active one. Without a vault it returns 404 `no_vault`.
+Lists every brain the hub knows, own vault first (`id: "own"`, `own: true`), then every brain in the registry (added with the `brain-add` action or `cairn brain brains add`), personal first then shared, as `cairn brain doctor` orders them. Each brain carries `kind`, `access`, `location`, `encryption`, `privacyCeiling`, `policy`, `repo`, `path` (or `url`), `state` (`ok`, `missing`, `locked`, `remote`) with `reachable`, `reason` and `fix` when it cannot be read, `files` (Markdown files counted without reading them; `null` when it cannot be read), whether it is the `active` one, and its `card` (from the brain itself when readable, else the registry's copy; `cardSource` says which): `scope`, `topics`, `languages`, `vocabulary` (a count), `template`, and `zones` (`folder`, `title`, `purpose`, default `privacy`, `files` in that zone). Paths are shown because the hub is local to the owner; nothing here goes to a model. Without a vault it returns 404 `no_vault`.
 
 ```json
 { "data": { "active": { "id": null, "kind": "own", "access": "write" },
     "brains": [
-      { "id": "own", "kind": "own", "access": "write", "active": true },
-      { "id": "team-docs", "kind": "team", "access": "read", "reachable": true, "urlBacked": false, "active": false }
+      { "id": "own", "own": true, "kind": "own", "access": "write", "location": "local", "state": "ok", "reachable": true, "files": 438, "card": null, "cardSource": "none", "active": true },
+      { "id": "life", "own": false, "kind": "own", "access": "write", "location": "git", "policy": "confirm", "privacyCeiling": "orange",
+        "repo": "https://github.com/example/life-brain.git", "path": "C:/Users/alex/Documents/life-brain", "state": "ok", "reachable": true, "files": 96,
+        "cardSource": "brain", "card": { "scope": "One person's private life…", "template": { "id": "life", "version": "1.0.0" },
+          "zones": [ { "folder": "Health", "title": "Health", "privacy": "orange", "files": 8 } ] }, "active": false }
     ] }, "notes": [] }
 ```
+
+A brain of kind `own` (yours: a life brain, a finance brain) is read like the own vault once it is active: every classification, with privacy red still behind `showRestricted`. Shared kinds (`team`, `pod`, `provider`) keep the cross-brain ceiling (`public` and `internal` only).
+
+### `GET /api/brain/templates`
+
+The shipped brain templates a new brain can start from (`brain-add` with `template`): `id`, `title`, `description`, `version`, `extends`, `privacyCeiling` (of the card it makes), routable `zones` (`folder`, `title`, `purpose`, default `privacy`) and `usable`.
 
 ### `GET /api/settings` and `PUT /api/settings`
 
@@ -473,10 +483,14 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `update-apply` | `target` (the `upstreamCommit` that was checked; required to apply) | fast-forward the Cairn clone to `target` with `git merge --ff-only` (no fetch; refused if the upstream moved since the check, the clone has local changes or commits of its own), then `cairn install --apply` (with backup). The running hub keeps the old code: the result says `restart: true` | plan: `current`, `available`, `upstream`, `behind`, `ahead`, `target`, `incoming`, `changelog`, `blocked` |
 | `config-vault` | `path` (absolute, 1024 characters at most) | connect the brain: write `vault` in `~/.cairn/config.json` (every other key kept; temporary file, then rename; refused if the file changed meanwhile). The running hub reads the new brain at once, no restart | plan: `path`, `kind` (`cairn`, `obsidian` or `empty`), `configFile`, `before`, `after`, `unchanged`, `notes` (for example a `CAIRN_BRAIN` override) |
 | `brain-use` | `id` (a registered brain id, or `own`) | switch the active brain: write `activeBrain` in `~/.cairn/config.json` (0600, every other key kept; `own` writes `null`). Every brain read (`GET /api/brain/context`, `/search`, `/note`, `/health`) uses it at once, no restart | `result.activeBrain`: `id`, `kind`, `access` |
+| `brain-add` | `id`, `path` (absolute), `template` (a shipped brain template: create the brain), `kind` (default `own`), `access` (default `write` for a new brain, `read` for an existing folder), `policy`, `privacyCeiling`, `location`, `encryption`, `repo` (no credentials in it), `git` (boolean, with `template`: `git init`, plus `remote add origin <repo>` when given), `owner` | with `template`: `cairn init --template <id> --vault <path>` into an empty or new folder; without: the folder must be a Cairn brain or an Obsidian vault. Then `cairn brain brains add` with a copy of the brain's card. Nothing is pushed: `next` lists the git commands to run yourself | plan: `mode` (`create` or `register`), `folderKind`, `template`, `card`, `entry` (the registry line), `git`, `next`, `notes` |
+| `brain-remove` | `id` (not `own`) | `cairn brain brains remove <id>`; when it was the active brain, `activeBrain` goes back to `null`. The folder and its notes are never touched | plan: `path`, `active`, files written |
 | `usage-quota-access` | `grant` true or false | allow (then fetch once) or revoke reading the Copilot quota from GitHub; revoke deletes the cache | the plan: URL called, undocumented API, token handling, frequency, proxy, what is stored, fallback, how to revoke, files written |
 | `usage-quota-refresh` | none | fetch the Copilot quota from GitHub now; 409 `refused` while access is off. A failure answers 200 with the reason in `notes` and `result.lastAttempt` | command and file written |
 
 `config-vault` refuses with 400 and a plain message: no path (`invalid_arguments`), a relative path (`not_absolute`), a missing folder (`not_found`), a file (`not_a_folder`), the Cairn home or a folder around it (`refused`), and a non-empty folder with neither `.obsidian` nor `_brain/config.json` (`not_a_vault`). An unreadable config answers 409 `config_unreadable` and is never overwritten.
+
+`brain-add` refuses with 400 and a plain message: an invalid id or `own`, a relative path, a folder that is the own vault or inside or around it (or around the Cairn home), a non-empty folder for a new brain, an empty folder or one that is not a brain to register, an unknown template, an address with a password, or `git` without `template`. An id or a folder already registered answers 409 `exists`. `brain-remove` refuses `own` with 400 and an unknown id with 404.
 
 `brain-use` refuses with 404 `not_found` for an id not in the registry, and 400 `url_unsupported` for a URL-backed brain (not reachable in this release); `id` must match the same pattern every registered brain id does, or it is refused with 400 before the registry is even checked.
 

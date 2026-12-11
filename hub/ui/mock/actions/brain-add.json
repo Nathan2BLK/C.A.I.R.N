@@ -1,0 +1,130 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/brain-add",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "preview": {
+      "command": "cairn init --template life --vault \"C:/Users/alex/Documents/finance-brain\" --owner \"alex\" --git && cairn brain brains add finance --kind own --path \"C:/Users/alex/Documents/finance-brain\" --access write --location git --policy confirm --privacy-ceiling orange",
+      "writes": [
+        "C:/Users/alex/Documents/finance-brain (63 files from the life template, and git init)",
+        "C:/Users/alex/Documents/team-brain/_brain/brains.json (a line for finance)"
+      ],
+      "plan": {
+        "id": "finance",
+        "path": "C:/Users/alex/Documents/finance-brain",
+        "mode": "create",
+        "folderKind": "new",
+        "owner": "alex",
+        "template": {
+          "id": "life",
+          "title": "Life brain",
+          "version": "1.0.0",
+          "files": 63,
+          "zones": 13
+        },
+        "card": {
+          "scope": "One person's private life: paperwork, health, money, home, vehicles, family, personal projects, career and training, leisure.",
+          "topics": [],
+          "languages": [],
+          "vocabulary": 80,
+          "privacyCeiling": "orange",
+          "encryption": "none",
+          "template": {
+            "id": "life",
+            "version": "1.0.0"
+          },
+          "zones": [
+            {
+              "folder": "Admin",
+              "title": "Administration",
+              "purpose": "",
+              "privacy": null,
+              "files": null
+            },
+            {
+              "folder": "Health",
+              "title": "Health",
+              "purpose": "",
+              "privacy": "orange",
+              "files": null
+            },
+            {
+              "folder": "Finances",
+              "title": "Finances",
+              "purpose": "",
+              "privacy": "orange",
+              "files": null
+            },
+            {
+              "folder": "Housing",
+              "title": "Housing",
+              "purpose": "",
+              "privacy": null,
+              "files": null
+            },
+            {
+              "folder": "Vehicles",
+              "title": "Vehicles",
+              "purpose": "",
+              "privacy": null,
+              "files": null
+            },
+            {
+              "folder": "Family",
+              "title": "Family",
+              "purpose": "",
+              "privacy": "orange",
+              "files": null
+            },
+            {
+              "folder": "Projects",
+              "title": "Personal projects",
+              "purpose": "",
+              "privacy": null,
+              "files": null
+            },
+            {
+              "folder": "Career",
+              "title": "Work and training",
+              "purpose": "",
+              "privacy": null,
+              "files": null
+            },
+            {
+              "folder": "Leisure",
+              "title": "Leisure",
+              "purpose": "",
+              "privacy": null,
+              "files": null
+            }
+          ]
+        },
+        "entry": {
+          "id": "finance",
+          "kind": "own",
+          "access": "write",
+          "path": "C:/Users/alex/Documents/finance-brain",
+          "location": "git",
+          "policy": "confirm",
+          "privacyCeiling": "orange",
+          "encryption": "none"
+        },
+        "git": true,
+        "next": [
+          "git -C \"C:/Users/alex/Documents/finance-brain\" add -A",
+          "git -C \"C:/Users/alex/Documents/finance-brain\" commit -m \"Start the finance brain\"",
+          "gh repo create <name> --private --source \"C:/Users/alex/Documents/finance-brain\" --push"
+        ],
+        "notes": []
+      }
+    },
+    "result": {
+      "id": "finance",
+      "path": "C:/Users/alex/Documents/finance-brain",
+      "created": true,
+      "registry": "C:/Users/alex/Documents/team-brain/_brain/brains.json",
+      "next": []
+    }
+  }
+}

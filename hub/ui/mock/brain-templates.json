@@ -1,0 +1,108 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/templates",
+  "generatedAt": "@now(-1m)",
+  "notes": [],
+  "data": {
+    "templates": [
+      {
+        "id": "base",
+        "title": "Base brain",
+        "description": "A neutral brain: captures, a daily log, topic hubs and sources.",
+        "version": "1.0.0",
+        "extends": null,
+        "privacyCeiling": "orange",
+        "zones": [
+          {
+            "folder": "Inbox",
+            "title": "Inbox",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Journal",
+            "title": "Journal",
+            "purpose": "",
+            "privacy": null
+          }
+        ],
+        "usable": true
+      },
+      {
+        "id": "life",
+        "title": "Life brain",
+        "description": "A personal life brain in nine zones: administration, health, finances, housing, vehicles, family, personal projects, work and training, leisure.",
+        "version": "1.0.0",
+        "extends": "base",
+        "privacyCeiling": "orange",
+        "zones": [
+          {
+            "folder": "Admin",
+            "title": "Administration",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Health",
+            "title": "Health",
+            "purpose": "",
+            "privacy": "orange"
+          },
+          {
+            "folder": "Finances",
+            "title": "Finances",
+            "purpose": "",
+            "privacy": "orange"
+          },
+          {
+            "folder": "Housing",
+            "title": "Housing",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Vehicles",
+            "title": "Vehicles",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Family",
+            "title": "Family",
+            "purpose": "",
+            "privacy": "orange"
+          },
+          {
+            "folder": "Projects",
+            "title": "Personal projects",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Career",
+            "title": "Work and training",
+            "purpose": "",
+            "privacy": null
+          },
+          {
+            "folder": "Leisure",
+            "title": "Leisure",
+            "purpose": "",
+            "privacy": null
+          }
+        ],
+        "usable": true
+      },
+      {
+        "id": "work",
+        "title": "Work brain",
+        "description": "The team brain: decisions, gotchas, procedures and systems.",
+        "version": "1.0.0",
+        "extends": "base",
+        "privacyCeiling": "orange",
+        "zones": [],
+        "usable": true
+      }
+    ]
+  }
+}

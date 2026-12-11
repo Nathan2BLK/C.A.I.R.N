@@ -1,55 +1,106 @@
-// Brain switcher: which registered brain (own vault, or one registered with `cairn brain brains add`)
-// a search, get and context call reads by default. Reads GET /api/brain/brains; switches with the
-// brain-use action (preview, then confirm, same as every other mutating action in the hub).
+// Your brains: every brain the hub knows (the main vault first, then the ones registered with
+// "Add a brain…" or `cairn brain brains add`), each with its card: what it holds, its zones and how
+// many files each has, where it lives, how private it may be and when Cairn opens it. From here you
+// read one (switch the Brain screen to it), add one, or remove one from the list (its folder stays).
+// Reads GET /api/brain/brains; every change goes through a preview (brain-use, brain-add, brain-remove).
 import { html, useState } from '../vendor/preact-htm.mjs';
-import { useResource } from '../lib/hooks.mjs';
+import { invalidate, useResource } from '../lib/hooks.mjs';
+import { brainsModel } from '../lib/model-brain.mjs';
 import { confirmAction } from '../lib/ui.mjs';
-import { Button } from './controls.mjs';
+import { Button, CommandHint } from './controls.mjs';
 import { Badge } from './badge.mjs';
 import { ErrorState } from './states.mjs';
 import { Icon } from './icons.mjs';
+import { BrainAddDialog } from './brain-add-dialog.mjs';
+import { toast } from './toast.mjs';
 
-const KIND_TONE = { own: 'ok', team: 'neutral', pod: 'neutral', provider: 'warn' };
+function Zones({ zones }) {
+  return html`<ul class="brain-zones" aria-label="Zones">
+    ${zones.map((z) => html`<li class="brain-zone" title=${z.purpose}>
+      <span class="brain-zone-title">${z.title}</span>
+      ${z.files !== null ? html`<span class="num faint">${z.files}</span>` : null}
+      ${z.privacy ? html`<${Badge} tone=${z.privacyTone} icon=${null}>${z.privacy}</${Badge}>` : null}
+    </li>`)}
+  </ul>`;
+}
 
-/** <BrainSwitcher /> a compact list of brains with kind/access, and a Switch button on each. */
+function BrainCard({ b, onRead, onRemove }) {
+  const [open, setOpen] = useState(false);
+  return html`<li class=${`brain-card ${b.active ? 'is-active' : ''}`}>
+    <div class="brain-card-head">
+      <div class="brain-card-title">
+        <${Icon} name="brain" size=${16} />
+        <strong class="brain-card-name">${b.title}</strong>
+        ${b.subtitle ? html`<span class="faint small">${b.subtitle}</span>` : null}
+        ${b.active ? html`<${Badge} tone="accent" icon="eye">Shown on this screen</${Badge}>` : null}
+      </div>
+      <div class="brain-card-actions">
+        ${b.canRead ? html`<${Button} size="sm" variant="secondary" icon="eye" onClick=${() => onRead(b)}>Read this brain</${Button}>` : null}
+        ${b.canRemove ? html`<${Button} size="sm" variant="ghost" icon="minus" onClick=${() => onRemove(b)}>Remove…</${Button}>` : null}
+      </div>
+    </div>
+    <div class="brain-card-badges">${b.badges.map((x) => html`<${Badge} tone=${x.tone} title=${x.title}>${x.text}</${Badge}>`)}
+      ${b.filesText ? html`<span class="faint small">${b.filesText}</span>` : null}</div>
+    ${b.scope ? html`<p class="brain-card-scope small">${b.scope}</p>` : null}
+    ${b.noCard ? html`<p class="small muted">No card yet: Cairn opens this brain only when you name it or read it here. <code>cairn brain card${b.own ? '' : ` --brain ${b.id}`} --suggest</code> proposes one.</p>` : null}
+    ${b.problem ? html`<p class="preview-blocked small" role="note"><${Icon} name="alert" size=${14} /><span>${b.problem.text}${b.problem.fix ? html`. <strong>Fix:</strong> ${b.problem.fix}` : null}</span></p>` : null}
+    ${b.zones.length ? html`<${Zones} zones=${b.zones} />` : null}
+    ${b.topics.length ? html`<p class="small muted">Topics: ${b.topics.join(', ')}</p>` : null}
+    <button type="button" class="brain-card-more small" aria-expanded=${String(open)} onClick=${() => setOpen(!open)}>
+      <${Icon} name=${open ? 'chevronDown' : 'chevronRight'} size=${12} /> ${open ? 'Fewer details' : 'Details'}
+    </button>
+    ${open ? html`<dl class="brain-card-facts small">
+      ${b.facts.map((f) => html`<dt>${f.label}</dt><dd title=${f.hint || ''}>${f.code ? html`<code>${f.value}</code>` : f.value}</dd>`)}
+      ${b.cardProblems.length ? html`<dt>Card problems</dt><dd>${b.cardProblems.join('; ')}</dd>` : null}
+    </dl>` : null}
+  </li>`;
+}
+
+/** <BrainSwitcher /> the list of brains with Read, Remove and Add (lives in the Brain screen's drawer). */
 export function BrainSwitcher() {
   const res = useResource('/api/brain/brains');
-  const [pending, setPending] = useState(null);
+  const [adding, setAdding] = useState(false);
 
   if (res.status === 'loading' && !res.env) return html`<p class="muted small">Loading brains…</p>`;
   if (!res.env) return html`<${ErrorState} compact error=${res.error} onRetry=${res.reload} what="the brains list" />`;
 
-  const { brains } = res.data;
-  const switchTo = (brain) => {
-    if (brain.active) return;
-    setPending(brain.id);
+  const m = brainsModel(res.env);
+  const read = (brain) => {
     confirmAction({
       action: 'brain-use',
       params: { id: brain.id },
-      title: 'Switch the active brain',
-      verb: 'Switch',
+      title: brain.own ? 'Read your main vault' : `Read the ${brain.id} brain`,
+      verb: 'Read it',
       tone: 'primary',
       invalidates: ['/api/brain/'],
-      done: () => setPending(null),
     });
   };
+  const remove = (brain) => confirmAction({
+    action: 'brain-remove',
+    params: { id: brain.id },
+    title: `Remove ${brain.id} from your brains`,
+    verb: 'Remove',
+    tone: 'danger',
+    invalidates: ['/api/brain/'],
+  });
 
-  return html`<ul class="brain-switcher" aria-label="Registered brains">
-    ${brains.map((brain) => html`<li class=${`brain-switcher-row ${brain.active ? 'is-active' : ''}`} key=${brain.id}>
-      <div class="brain-switcher-id">
-        <${Icon} name="brain" size=${15} />
-        <span>${brain.id}</span>
-        <${Badge} tone=${KIND_TONE[brain.kind] || 'neutral'}>${brain.kind || 'unknown'}</${Badge}>
-        <${Badge} tone=${brain.access === 'write' ? 'ok' : 'neutral'}>${brain.access || 'unknown access'}</${Badge}>
-        ${brain.urlBacked ? html`<${Badge} tone="warn">url (unsupported)</${Badge}>` : null}
-        ${brain.reachable === false ? html`<${Badge} tone="warn">unreachable</${Badge}>` : null}
-      </div>
-      ${brain.active
-        ? html`<${Badge} tone="ok">Active</${Badge}>`
-        : html`<${Button} size="sm" variant="secondary" busy=${pending === brain.id}
-            disabled=${brain.urlBacked} onClick=${() => switchTo(brain)}>
-            Switch
-          </${Button}>`}
-    </li>`)}
-  </ul>`;
+  return html`<div class="brain-manager">
+    <div class="brain-manager-head">
+      <p class="small muted">${m.others === 0
+        ? 'Only your main vault so far. Add a brain for another part of your life or work (a life brain, a finance brain, a team brain): Cairn picks the right one from each brain’s card.'
+        : 'Cairn picks which brain to open from each card. Read one here to browse and search it on this screen.'}</p>
+      <${Button} variant="primary" icon="plus" onClick=${() => setAdding(true)}>Add a brain…</${Button}>
+    </div>
+    <ul class="brain-cards" aria-label="Your brains">
+      ${m.brains.map((b) => html`<${BrainCard} key=${b.id} b=${b} onRead=${read} onRemove=${remove} />`)}
+    </ul>
+    <p class="faint small">Same list in a terminal: <${CommandHint} cmd="cairn brain doctor" /></p>
+    <${BrainAddDialog} open=${adding} onClose=${() => setAdding(false)} onAdded=${(result, notes) => {
+      setAdding(false);
+      invalidate('/api/brain/');
+      res.reload();
+      toast({ tone: 'ok', title: `${result && result.created ? 'Created and added' : 'Added'} ${result ? result.id : 'the brain'}`,
+        body: notes.length ? notes.join(' ') : 'It is in the list. Use “Read this brain” to browse it here.' });
+    }} />
+  </div>`;
 }

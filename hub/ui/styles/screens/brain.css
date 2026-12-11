@@ -14,15 +14,45 @@
 .bn-scanned { display: inline-flex; align-items: center; gap: 6px; }
 .bn-stale { margin-bottom: var(--p-space-3); }
 
-/* ---------- Brain switcher (drawer) ---------- */
-.brain-switcher { display: flex; flex-direction: column; gap: var(--p-space-2); list-style: none; margin: 0; padding: 0; }
-.brain-switcher-row {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--p-space-3);
-  padding: var(--p-space-2) var(--p-space-3); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1);
+/* ---------- Your brains (drawer) and the add dialog ---------- */
+.brain-manager { display: flex; flex-direction: column; gap: var(--p-space-3); }
+.brain-manager-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--p-space-3); }
+.brain-manager-head p { margin: 0; max-width: 60ch; }
+.brain-cards { display: flex; flex-direction: column; gap: var(--p-space-3); list-style: none; margin: 0; padding: 0; }
+.brain-card {
+  display: flex; flex-direction: column; gap: var(--p-space-2);
+  padding: var(--p-space-3); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1);
 }
-.brain-switcher-row.is-active { border-color: var(--accent, var(--line)); }
-.brain-switcher-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--p-text-sm); }
-.brain-switcher-id span:first-of-type { font-family: var(--font-data); }
+.brain-card.is-active { border-color: var(--accent); }
+.brain-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--p-space-3); flex-wrap: wrap; }
+.brain-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.brain-card-name { font-family: var(--font-data); font-weight: 600; }
+.brain-card-actions { display: flex; gap: var(--p-space-2); }
+.brain-card-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.brain-card-scope { margin: 0; color: var(--text-2); }
+.brain-zones { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.brain-zone {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--p-space-2);
+  border: 1px solid var(--line); border-radius: var(--p-radius-sm); font-size: var(--p-text-xs); background: var(--surface-2);
+}
+.brain-zones.is-compact .brain-zone { background: transparent; }
+.brain-card-more {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 0;
+  border: 0; background: none; color: var(--text-2); cursor: pointer;
+}
+.brain-card-more:hover { color: var(--text); }
+.brain-card-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.brain-card-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--p-space-3); margin: 0; }
+.brain-card-facts dt { color: var(--text-3); }
+.brain-card-facts dd { margin: 0; overflow-wrap: anywhere; }
+.brain-add-form .segmented { align-self: flex-start; margin-bottom: var(--p-space-2); }
+.brain-add-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-space-3); margin-top: var(--p-space-2); }
+.brain-add-grid > div { display: flex; flex-direction: column; gap: 6px; }
+.brain-add-grid p { margin: 0; }
+.brain-id-input { max-width: 24ch; }
+.brain-add-next { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: var(--p-space-2); }
+.brain-add-next p { margin: 0; }
+@media (max-width: 700px) { .brain-add-grid { grid-template-columns: 1fr; } .brain-manager-head { flex-direction: column; } }
 
 /* ---------- Health strip: the shared StatStrip, five readings ---------- */
 .bh-strip.kpi-strip { margin-bottom: 0; }

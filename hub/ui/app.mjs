@@ -100,6 +100,7 @@ function App() {
       { id: 'a:collect', label: 'Collect usage…', keywords: 'usage ledger cost credits', icon: 'usage', run: () => runAction('collect') },
       { id: 'a:install', label: 'Apply Cairn to my tools…', keywords: 'install render copilot kiro vscode', icon: 'pack', run: () => runAction('install') },
       { id: 'a:vault', label: 'Connect my brain…', keywords: 'vault obsidian folder brain config', icon: 'brain', run: () => navigate('setup', 'brain') },
+      { id: 'a:brains', label: 'Your brains: add, read or remove one…', keywords: 'brain brains add life vault switch registry multiple', icon: 'brain', run: () => { location.hash = '/brain?brains=1'; } },
       { id: 'a:update', label: 'Check for updates', keywords: 'update version', icon: 'refresh', run: () => runAction('update-check', { label: 'Update check' }) },
       { id: 'a:theme', label: theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme', keywords: 'theme dark light', icon: theme === 'light' ? 'moon' : 'sun', run: toggleTheme },
       { id: 'a:density', label: s.density === 'compact' ? 'Comfortable density' : 'Compact density', keywords: 'density compact', icon: 'layout', run: () => updateSettings({ density: s.density === 'compact' ? 'comfortable' : 'compact' }) },
