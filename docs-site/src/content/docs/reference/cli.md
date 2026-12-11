@@ -20,7 +20,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`audit`](#cairn-audit) | Deterministic audit: budgets, unused agents/skills, duplicates, drift, replay, cost (no LLM) |
 | [`propose`](#cairn-propose) | Record, accept, reject or revert evidence-backed additions to your personal pack |
 | [`hub`](#cairn-hub) | Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it |
-| [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, base, or a template folder) |
+| [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install |
 | [`update`](#cairn-update) | Check or apply updates from the git clone |
@@ -131,7 +131,7 @@ Read more: [hub](/docs/use/tools/hub/) · [hub api](/docs/reference/hub-api/)
 
 ## cairn init
 
-Create a new user-owned brain vault (--template: work by default, life, base, or a template folder).
+Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder).
 
 ```text
 cairn init [--vault <dir>] [--owner <name>] [--template <id|folder>] [--git]
