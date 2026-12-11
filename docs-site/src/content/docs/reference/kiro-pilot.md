@@ -17,8 +17,8 @@ editUrl: false
 
 1. Clone Cairn and confirm the version:
    ```powershell
-   git clone https://github.com/Nathan2BLK/cairn.git
-   cd cairn
+   git clone https://github.com/Nathan2BLK/C.A.I.R.N.git
+   cd C.A.I.R.N
    node cli/bin/cairn.mjs --version
    ```
 2. Set a launcher on `PATH`, or use the full `node cli\bin\cairn.mjs` command below.

@@ -77,8 +77,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
   guard is at zero and blocking (`npm test`). The hub shows a pack's `pack.json` title.
 - Licence: Apache License 2.0 with `NOTICE` (copyright Nathan Deblecker); contributions under a
   Developer Certificate of Origin sign-off; vulnerabilities reported through GitHub private reporting.
-- `scripts/public-cut.mjs` and `scripts/rebuild-public-history.mjs`: export and check the public
-  edition, and rebuild its history (one cleaned, dated commit per released version).
+- `scripts/public-cut.mjs` (`npm run public-cut`): exports and checks the repository without its
+  organisation packs. The history before the first public release was rebuilt once, one cleaned,
+  dated commit per released version (see "History of this repository" in the README).
 - Documentation fixes: clone URL, `brain new --type procedure`, what MCP hides, the VS Code adapter,
   the brain note defaults, the extension spec status and core packs, and the README quick start.
 

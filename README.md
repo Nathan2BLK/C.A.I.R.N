@@ -49,4 +49,4 @@ Copyright 2026 Nathan Deblecker. Licensed under the [Apache License 2.0](LICENSE
 
 ## History of this repository
 
-Cairn was first developed in a private repository. The public history was rebuilt from it: one commit per released version, made from a cleaned snapshot of that version and dated with the release date of the changelog. Organisation-specific packs were removed from every snapshot and live in their own repositories. Work after the first public release is ordinary history.
+Cairn was first developed in a private repository, since deleted; this repository is now the only one. Its history up to the first public release was rebuilt from that repository: one commit per released version (tagged `v0.1.0` to `v0.9.0`), made from a cleaned snapshot of that version and dated with the release date of the changelog. Organisation-specific packs were removed from every snapshot and live in their own repositories. Everything after the first public release is ordinary history.
