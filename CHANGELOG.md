@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Fixed
+- `cairn pack add` and `update` (CLI and hub) read a private repository with the credential manager declared in the **system** git config, as Git for Windows does (`credential.helper=manager`). Cairn used to skip that file, so the fetch failed with "could not read Username… terminal prompts disabled" although `git ls-remote` worked.
+
 ### Changed
 - **Life brain: Health, Finances and Family default to `privacy: orange`** (still `classification: restricted`), by the owner's decision: the owner's own agents may read them (the MCP tools on the owner's brain return them), and the life brain's card ceiling is `orange`, so over MCP it is routed by its vocabulary instead of only when named. They still never cross: a read from another brain returns only `public` and `internal` notes, and `cairn brain export` and `cairn brain share` skip `restricted` notes. A note that no agent may read can still be labelled `privacy: red` (a zone default is a floor).
 - The `core` pack's shared operating rules and its `session-start` and `session-close` skills no longer assume code work: evidence means tests for code and sources for facts, the baseline test runs for code work only, and the `docs-keeper`, `qa` and `committer` dispatches apply when the `dev` pack is enabled. The rules' heading is now "Cairn operating rules".
