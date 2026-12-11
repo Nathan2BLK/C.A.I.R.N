@@ -4,7 +4,7 @@
   "generatedAt": "@now(0m)",
   "notes": [
     "Sample data.",
-    "offline check: compared with the upstream as last fetched (the hub makes no network call); run `cairn update --check` in a terminal to fetch"
+    "offline check: compared with the upstream as last fetched (no network call); check online to fetch first"
   ],
   "data": {
     "preview": {
@@ -30,7 +30,18 @@
       "clean": true,
       "checked": true,
       "offline": false,
-      "fetched": false
+      "fetched": false,
+      "upstreamCommit": "9c1e5b7a2d4f6e8c0b1a3d5f7e9c2b4a6d8f0e1c",
+      "incoming": [
+        {
+          "id": "9c1e5b7",
+          "subject": "Hub: add, update and remove a pack from its repository"
+        },
+        {
+          "id": "4b2d8e1",
+          "subject": "Docs: getting started on Windows"
+        }
+      ]
     }
   }
 }

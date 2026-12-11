@@ -7,7 +7,7 @@ export const G1_TARGET = -30; // product goal: credits per session down 30% or m
 
 export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
-  install: 'Apply to my tools', 'update-check': 'Check for updates', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index',
+  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
   'brain-use': 'Switch the active brain',
 };
@@ -309,6 +309,19 @@ export function previewModel(name, data = {}, context = {}) {
       changes, command: `cairn propose ${verb} ${p.id}`, reversible: verb === 'accept', undo: verb === 'accept' ? UNDO.proposal : null,
       // Accepting writes the personal pack; the tools see it after an apply (its own preview).
       followUp: p.followUp && verb !== 'reject' ? { note: 'Next: apply it to your tools afterwards; you’ll see a preview first.', action: 'install', label: verb === 'accept' ? 'Accept, then apply…' : 'Revert, then apply…' } : null,
+      blocked: p.blocked || null, job: false,
+    };
+  }
+  if (data.plan && name === 'update-apply') {
+    const p = data.plan;
+    const n = p.behind || 0;
+    const commits = (p.incoming || []).map((c) => `${c.id} ${c.subject}`);
+    return {
+      summary: p.blocked ? 'Cairn cannot be updated now.' : `Fast-forwards your Cairn clone ${p.current ? `from ${p.current} ` : ''}to ${p.upstream || 'its upstream'}${p.available ? ` (${p.available})` : ''}: ${n === 1 ? '1 new commit' : `${n} new commits`}. Then reinstalls Cairn in your tools, with a backup.`,
+      changes: [], command: data.command || 'cairn update --apply', reversible: false,
+      undo: 'The install keeps a backup: cairn rollback restores your tools. The clone itself can go back with git reset in a terminal.',
+      followUp: { note: 'Afterwards, restart the hub (Ctrl+C, then cairn hub): this window keeps running the old version.' },
+      notes: [...commits.slice(0, 12), ...(commits.length > 12 ? [`and ${commits.length - 12} more`] : [])],
       blocked: p.blocked || null, job: false,
     };
   }

@@ -5,7 +5,7 @@ import {
   setupModel, previewSetup, resultSetup, doctorSummary, updateModel, groupChanges, toolOfPath,
   mockAfterInstall, mockAfterPack, healthChecks, packSourcePreview, packSourceResult,
 } from '../hub/ui/lib/model-setup.mjs';
-import { ONBOARDING_STEPS, onboarding, onboardingFacts, overviewModel } from '../hub/ui/lib/model.mjs';
+import { ONBOARDING_STEPS, onboarding, onboardingFacts, overviewModel, previewModel } from '../hub/ui/lib/model.mjs';
 
 const mock = (path) => JSON.parse(readFileSync(new URL(`../hub/ui/mock/${path}`, import.meta.url), 'utf8'));
 
@@ -188,4 +188,22 @@ test('setup model: a pack added from a repository shows its source, pin and the 
   assert.match(packSourceResult('pack-add', mock('actions/pack-add.json').data).body, /It is off: turn it on/);
   assert.match(packSourceResult('pack-update', mock('actions/pack-update.json').data).title, /river-tools updated to 0\.2\.0/);
   assert.equal(packSourceResult('pack-remove', mock('actions/pack-remove.json').data).title, 'river-tools removed');
+});
+
+test('setup model: an update can be applied from the hub only as a fast-forward, and says to restart after', () => {
+  const r = mock('actions/update-check.json').data.result;
+  const u = updateModel({ status: 'done', result: r });
+  assert.equal(u.canApply, true);
+  assert.equal(u.target, r.upstreamCommit);
+  assert.equal(updateModel({ status: 'done', result: { ...r, ahead: 2 } }).canApply, false, 'never with local commits');
+  assert.match(updateModel({ status: 'done', result: { ...r, ahead: 2 } }).body, /push or move them/);
+  assert.equal(updateModel({ status: 'done', result: { ...r, upstreamCommit: undefined } }).canApply, false);
+  const done = updateModel({ status: 'done', result: mock('actions/update-apply.json').data.result });
+  assert.match(done.title, /restart the hub/);
+  assert.equal(done.canApply, false);
+  const preview = previewModel('update-apply', mock('actions/update-apply.json').data.preview);
+  assert.match(preview.summary, /^Fast-forwards your Cairn clone from 0\.7\.0 to origin\/main \(0\.8\.0\): 6 new commits/);
+  assert.ok(preview.notes.some((n) => /Hub: add, update and remove a pack/.test(n)));
+  assert.match(preview.followUp.note, /restart the hub/);
+  assert.match(previewModel('update-apply', { plan: { blocked: 'already up to date' } }).blocked, /already up to date/);
 });

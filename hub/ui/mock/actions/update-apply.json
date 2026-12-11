@@ -1,0 +1,66 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/update-apply",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn update --apply",
+      "writes": [
+        "the Cairn clone (fast-forward)",
+        "~/.cairn and your tools (cairn install --apply, with backup)"
+      ],
+      "plan": {
+        "current": "0.7.0",
+        "available": "0.8.0",
+        "upstream": "origin/main",
+        "branch": "main",
+        "behind": 6,
+        "ahead": 0,
+        "target": "9c1e5b7a2d4f6e8c0b1a3d5f7e9c2b4a6d8f0e1c",
+        "incoming": [
+          {
+            "id": "9c1e5b7",
+            "subject": "Hub: add, update and remove a pack from its repository"
+          },
+          {
+            "id": "4b2d8e1",
+            "subject": "Docs: getting started on Windows"
+          }
+        ],
+        "changelog": [
+          {
+            "version": "0.8.0",
+            "date": "2026-12-07",
+            "changes": "- Cairn Hub: Setup, Brain, Team, Usage and Quality screens.\n- Doctor names the one-line fix for each check.\n- Pack previews list the files per tool."
+          }
+        ],
+        "blocked": null
+      }
+    },
+    "result": {
+      "applied": true,
+      "from": "0.7.0",
+      "available": "0.8.0",
+      "target": "9c1e5b7a2d4f6e8c0b1a3d5f7e9c2b4a6d8f0e1c",
+      "incoming": [
+        {
+          "id": "9c1e5b7",
+          "subject": "Hub: add, update and remove a pack from its repository"
+        },
+        {
+          "id": "4b2d8e1",
+          "subject": "Docs: getting started on Windows"
+        }
+      ],
+      "install": {
+        "changed": [],
+        "skipped": [],
+        "backup": null
+      },
+      "restart": true
+    }
+  }
+}

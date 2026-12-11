@@ -242,3 +242,5 @@
 .pack-pin dt { color: var(--text-3); }
 .pack-pin code { word-break: break-all; }
 .pack-findings { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.update-commits { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+.update-commits code { font-size: var(--p-text-xs); color: var(--text-3); }

@@ -2,15 +2,40 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { currentVersion } from '../version.mjs';
 import { readJson } from './state.mjs';
+import { fetchHint } from '../pack-source/add.mjs';
 
 const sourceRepository = fileURLToPath(new URL('../..', import.meta.url));
 
-function git(cwd, args) {
+function git(cwd, args, options = {}) {
   return execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    ...options,
   }).trim();
+}
+
+const SHA = /^[0-9a-f]{40}$/;
+const INCOMING_MAX = 30;
+
+// The network step: never waits on a password prompt; a failure says why in plain words.
+function fetchUpstream(repository, remote) {
+  try {
+    git(repository, ['fetch', '--tags', '--prune', remote], { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, timeout: 120_000 });
+  } catch (error) {
+    const stderr = String(error.stderr ?? error.message ?? '').replace(/https:\/\/[^/@\s]+@/g, 'https://');
+    let url = '';
+    try { url = git(repository, ['remote', 'get-url', remote]).replace(/https:\/\/[^/@\s]+@/g, 'https://'); } catch { /* no url */ }
+    const hint = fetchHint(stderr, { url });
+    const detail = stderr.trim().split('\n').at(-1) ?? '';
+    throw Object.assign(new Error(`Could not fetch the Cairn upstream (${remote})${detail ? `: ${detail}` : ''}.${hint ? ` ${hint.text}` : ''}`), { code: 'fetch-failed', ...(hint ? { hint: hint.kind } : {}) });
+  }
+}
+
+// The commits a fast-forward would bring, newest first: short id and subject.
+function incomingCommits(repository, target) {
+  const text = git(repository, ['log', '--format=%h%x09%s', `-n${INCOMING_MAX}`, `HEAD..${target}`]);
+  return text ? text.split(/\r?\n/).map((line) => { const [id, ...subject] = line.split('\t'); return { id, subject: subject.join('\t') }; }) : [];
 }
 
 function compare(left, right) {
@@ -95,7 +120,7 @@ export function checkUpdate({ manifest, repository = sourceRepository, env = pro
 
   requireClean(repository);
   const tracking = upstream(repository);
-  if (fetch) git(repository, ['fetch', '--tags', '--prune', tracking.remote]);
+  if (fetch) fetchUpstream(repository, tracking.remote);
   const counts = git(repository, ['rev-list', '--left-right', '--count', `HEAD...${tracking.full}`])
     .split(/\s+/).map(Number);
   const latestTag = git(repository, [
@@ -111,6 +136,8 @@ export function checkUpdate({ manifest, repository = sourceRepository, env = pro
     ahead: counts[0],
     behind: counts[1],
     latestTag: latestTag ?? null,
+    upstreamCommit: git(repository, ['rev-parse', tracking.full]),
+    incoming: incomingCommits(repository, tracking.full),
     changelog: changelogBetween(repository, latestTag, current),
     clean: true,
     checked: true,
@@ -126,8 +153,16 @@ export async function applyUpdate(options = {}) {
   }
   if (result.ahead > 0) throw new Error('Cairn clone is ahead of its upstream; refusing to update without fast-forwarding.');
   if (result.behind === 0) return { ...result, applied: false, install: null, reason: 'already up to date' };
-  const tracking = upstream(options.repository ?? sourceRepository);
-  git(options.repository ?? sourceRepository, ['pull', '--ff-only', tracking.remote, tracking.branch]);
+  const repository = options.repository ?? sourceRepository;
+  const tracking = upstream(repository);
+  if (options.target !== undefined) {
+    // Bring exactly the commit that was shown (the hub's preview), never what the upstream moved to since.
+    if (!SHA.test(options.target)) throw new Error('target must be a full commit id.');
+    if (options.target !== result.upstreamCommit) throw new Error(`The upstream moved since the preview (now ${result.upstreamCommit.slice(0, 12)}); check again before updating.`);
+    git(repository, ['merge', '--ff-only', options.target]);
+  } else {
+    git(repository, ['pull', '--ff-only', tracking.remote, tracking.branch]);
+  }
   const install = options.install ? await options.install() : null;
   return { ...result, applied: true, install };
 }
