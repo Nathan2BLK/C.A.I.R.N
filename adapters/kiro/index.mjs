@@ -27,6 +27,8 @@ const kiroCoordinatorNote = `## Kiro note
 
 Each role of your team is a Kiro agent named \`cairn-<role>\` (the role name with a \`cairn-\` prefix). Start it as a sub-agent by that name and put everything it needs in the brief: it does not see this conversation. When a role is not available, apply its contract yourself for that step.`;
 
+export const SPECIALIST_WELCOME = 'This is a Cairn specialist that cairn-coordinator starts as a sub-agent. For everyday work, pick cairn-coordinator instead.';
+
 function kiroAgentFile(agent, { model, tools }) {
   const coordinator = agent.name === 'coordinator';
   return `${JSON.stringify({
@@ -37,6 +39,9 @@ function kiroAgentFile(agent, { model, tools }) {
     includeMcpJson: true,
     ...(coordinator ? { resources: ['file://~/.kiro/steering/cairn.md'] } : {}),
     permissions: { rules: [{ capability: 'subagent', effect: coordinator ? 'allow' : 'deny' }] },
+    // Kiro has no flag to keep an agent out of the picker (checked 2026-12-11); a specialist picked
+    // there by mistake says so at once and points back to the coordinator.
+    ...(coordinator ? {} : { welcomeMessage: SPECIALIST_WELCOME }),
     ...(model ? { model } : {}),
   }, null, 2)}\n`;
 }

@@ -45,7 +45,9 @@ test('kiro: only the coordinator starts sub-agents, and only the roster roles; s
   for (const [role, agent] of Object.entries(agents).filter(([role]) => role !== 'coordinator')) {
     assert.ok(!agent.tools.some((tool) => tool.startsWith('subagent')), `${role} cannot start agents`);
     assert.deepEqual(agent.permissions, { rules: [{ capability: 'subagent', effect: 'deny' }] }, role);
+    assert.match(agent.welcomeMessage, /pick cairn-coordinator instead/, `${role} points back to the coordinator when picked by hand`);
   }
+  assert.equal(agents.coordinator.welcomeMessage, undefined);
   assert.deepEqual(agents.planner.tools, ['read']);
   assert.deepEqual(agents.developer.tools, ['read', 'write', 'shell']);
   assert.deepEqual(agents['brain-keeper'].tools, ['read', 'write', 'shell', '@cairn']);
