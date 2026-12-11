@@ -3,8 +3,9 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderableAgent } from '../../core/agents/roster.mjs';
 import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
+import { withPackModels } from '../../core/config/pack-models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
-import { selectedPackAgents } from '../../core/packs.mjs';
+import { selectedPackAgents, selectedPackModels } from '../../core/packs.mjs';
 import { copilotTools } from '../capabilities.mjs';
 import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
@@ -45,7 +46,8 @@ export const copilotAdapter = Object.freeze({
     const user = userHome(root);
     const rendered = join(root, 'rendered', 'copilot');
     const servers = availableServers(packs);
-    const modelConfig = models ?? readModelsConfig({ home: root });
+    // The user's tiers layered on the tier set and catalogues the enabled packs contribute.
+    const modelConfig = withPackModels(models ?? readModelsConfig({ home: root }), selectedPackModels(packs));
     const generated = selectedPackAgents(packs).map((agent) => ({
       relative: join('agents', `${agent.name}.agent.md`),
       target: join(user, '.copilot', 'agents', `${agent.name}.agent.md`),

@@ -5,17 +5,26 @@ import {
   TIERS, allPresets, mergeModelsPatch, readModelsConfig, writeModelsConfig,
 } from '../../core/config/models.mjs';
 import { runInstall } from '../../core/install/install.mjs';
+import { packPresetTiers } from '../../core/config/pack-models.mjs';
+import { installPackNames, selectedPackModels, withPacksHome } from '../../core/packs.mjs';
 
-const USAGE = `Usage: cairn team model <list|set-tier|set-model|set-available|set-agent-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
+const USAGE = `Usage: cairn team model <list|set-tier|set-model|set-available|set-agent-model|use-tiers|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn team model list [--json]
   cairn team model set-tier <agent> <tier|clear>
   cairn team model set-model <tool> <tier> <model-id[,fallback...]|clear>
   cairn team model set-available <tool> <model-id[=cost] ...|clear>
   cairn team model set-agent-model <agent> <tool> <model-id|clear>
+  cairn team model use-tiers <pack:name|none>
   cairn team model preset <name>
   cairn team model save-preset <name> [agent=tier ...]
   cairn team model delete-preset <name>
   cairn team model apply [--dry-run]`;
+
+// What the enabled packs (external ones included, from the Cairn home) contribute: catalogues, tier sets, presets.
+function packModelsFor(home) {
+  const run = () => selectedPackModels(installPackNames({ home }));
+  return home ? withPacksHome(home, run) : run();
+}
 
 function options(args) {
   let home;
@@ -42,7 +51,11 @@ async function runTeamModel(args) {
     if (sub === 'list') {
       if (rest.length > 0) throw new Error(USAGE);
       const models = readModelsConfig({ home });
-      console.log(JSON.stringify({ ...models, presets: allPresets(models), tiers: [...TIERS] }, null, 2));
+      const packModels = packModelsFor(home);
+      console.log(JSON.stringify({
+        ...models, presets: allPresets(models, packPresetTiers(packModels)), tiers: [...TIERS],
+        packTierSets: packModels.tierSets, packCatalogs: packModels.catalogs,
+      }, null, 2));
       return 0;
     }
     if (sub === 'set-tier') {
@@ -86,10 +99,19 @@ async function runTeamModel(args) {
       console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
       return 0;
     }
+    if (sub === 'use-tiers') {
+      const [name] = rest;
+      if (!name || rest.length !== 1) throw new Error(USAGE);
+      const packModels = packModelsFor(home);
+      const next = mergeModelsPatch(readModelsConfig({ home }), { tierSet: name === 'none' ? null : name }, { packTierSets: Object.keys(packModels.tierSets) });
+      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
+      return 0;
+    }
     if (sub === 'preset') {
       const [name] = rest;
       if (!name || rest.length !== 1) throw new Error(USAGE);
-      const next = mergeModelsPatch(readModelsConfig({ home }), { preset: name });
+      const next = mergeModelsPatch(readModelsConfig({ home }), { preset: name }, { packPresets: packPresetTiers(packModelsFor(home)) });
       console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
       console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
       return 0;

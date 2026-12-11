@@ -6,7 +6,8 @@ import { acceptProposal, rejectProposal, revertProposal } from '../proposals/app
 import { previewProposal } from '../proposals/preview.mjs';
 import { readProposal } from '../proposals/store.mjs';
 import { runInstall } from '../install/install.mjs';
-import { listPackDefinitions, packSelection, packToggle, setPackEnabled } from '../packs.mjs';
+import { installPackNames, listPackDefinitions, packSelection, packToggle, selectedPackModels, setPackEnabled, withPacksHome } from '../packs.mjs';
+import { packPresetTiers } from '../config/pack-models.mjs';
 import { packSourceArgs, packSourceError } from './packs-source.mjs';
 import { readUserConfig, writeUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
@@ -121,7 +122,7 @@ function updateError(error, code) {
 }
 
 function teamModelPlan(body) {
-  checkKeys('team-model', body, ['tierOverrides', 'modelMappings', 'agentModels', 'available', 'preset', 'savePreset', 'deletePreset']);
+  checkKeys('team-model', body, ['tierOverrides', 'modelMappings', 'agentModels', 'available', 'tierSet', 'preset', 'savePreset', 'deletePreset']);
   const patch = {};
   if (body.tierOverrides !== undefined) {
     if (typeof body.tierOverrides !== 'object' || body.tierOverrides === null || Array.isArray(body.tierOverrides)) bad('tierOverrides must be an object of agent -> tier (or null to clear)');
@@ -140,6 +141,10 @@ function teamModelPlan(body) {
     if (typeof body.available !== 'object' || body.available === null || Array.isArray(body.available)) bad('available must be an object of tool -> [model | { id, cost }] (or null to clear the tool)');
     patch.available = body.available;
   }
+  if (body.tierSet !== undefined) {
+    if (body.tierSet !== null && (typeof body.tierSet !== 'string' || !body.tierSet)) bad('tierSet must be a pack tier set name (<pack>:<name>) or null');
+    patch.tierSet = body.tierSet;
+  }
   if (body.preset !== undefined) {
     if (typeof body.preset !== 'string' || !body.preset) bad('preset must be a non-empty string');
     patch.preset = body.preset;
@@ -155,7 +160,7 @@ function teamModelPlan(body) {
     if (typeof body.deletePreset !== 'string' || !body.deletePreset) bad('deletePreset must be a non-empty string');
     patch.deletePreset = body.deletePreset;
   }
-  if (Object.keys(patch).length === 0) bad('team-model needs at least one of tierOverrides, modelMappings, agentModels, available, preset, savePreset, deletePreset');
+  if (Object.keys(patch).length === 0) bad('team-model needs at least one of tierOverrides, modelMappings, agentModels, available, tierSet, preset, savePreset, deletePreset');
   return patch;
 }
 
@@ -277,9 +282,10 @@ export async function runAction(name, body, hub) {
   if (name === 'team-model') {
     const patch = teamModelPlan(body);
     const current = readModelsConfig({ home });
+    const packModels = withPacksHome(home, () => selectedPackModels(installPackNames({ home })));
     let next;
     try {
-      next = mergeModelsPatch(current, patch);
+      next = mergeModelsPatch(current, patch, { packPresets: packPresetTiers(packModels), packTierSets: Object.keys(packModels.tierSets) });
     } catch (error) {
       throw new HubError(400, 'invalid_arguments', error.message);
     }
@@ -298,11 +304,12 @@ export async function runAction(name, body, hub) {
     }
     const availableChanges = [...new Set([...Object.keys(current.available), ...Object.keys(next.available)])]
       .filter((tool) => !same(current.available[tool], next.available[tool])).length;
-    const counts = { tierChanges, mappingChanges, agentModelChanges, availableChanges };
+    const tierSetChanged = (current.tierSet ?? null) !== (next.tierSet ?? null);
+    const counts = { tierChanges, mappingChanges, agentModelChanges, availableChanges, tierSetChanged };
     if (preview) {
       const install = await runInstall({ home, adapters: hub.adapters, models: next });
       return { status: 200, notes: install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`),
-        data: { action: name, preview: true, plan: { ...counts, presets: Object.keys(allPresets(next)), models: next, install: { changed: install.changed, skipped: install.skipped } } } };
+        data: { action: name, preview: true, plan: { ...counts, presets: Object.keys(allPresets(next, packPresetTiers(packModels))), models: next, install: { changed: install.changed, skipped: install.skipped } } } };
     }
     writeModelsConfig(next, { home });
     const install = await runInstall({ home, adapters: hub.adapters, apply: true });

@@ -353,6 +353,7 @@ export function previewModel(name, data = {}, context = {}) {
       p.mappingChanges ? plural(p.mappingChanges, 'tier mapping') : null,
       p.availableChanges ? plural(p.availableChanges, 'list of offered models', 'lists of offered models') : null,
       p.agentModelChanges ? plural(p.agentModelChanges, 'agent model') : null,
+      p.tierSetChanged ? 'the tier set' : null,
     ].filter(Boolean);
     return {
       summary: parts.length

@@ -170,6 +170,15 @@ export function packContentsView(c) {
   if (c.templates) other.push({ name: 'Templates', text: plural(c.templates, 'template') });
   const presets = list(c.presets);
   if (presets.length) other.push({ name: 'Presets', text: presets.map((p) => p.title || p.name).join(', ') });
+  const models = c.models && typeof c.models === 'object' ? c.models : null;
+  if (models) {
+    const catalogs = list(models.tools).filter((t) => t.count > 0);
+    if (catalogs.length) other.push({ name: 'Model catalogue', text: catalogs.map((t) => `${t.tool}: ${plural(t.count, 'model')}`).join(', ') });
+    const sets = list(models.tierSets);
+    if (sets.length) other.push({ name: 'Tier sets', text: sets.map((t) => t.title || t.name).join(', ') });
+    const tierPresets = list(models.presets);
+    if (tierPresets.length) other.push({ name: 'Tier presets', text: tierPresets.map((t) => t.title || t.name).join(', ') });
+  }
   if (other.length) groups.push({ id: 'other', title: 'Also', items: other });
   const needs = [];
   const req = c.requires || {};
@@ -189,6 +198,7 @@ export function packContentsView(c) {
     c.instructions ? 'base rules' : null,
     c.branding ? 'a branding' : null,
     presets.length ? plural(presets.length, 'preset') : null,
+    models && list(models.tierSets).length ? plural(list(models.tierSets).length, 'tier set') : null,
   ].filter(Boolean);
   return { groups, summary: parts.length ? parts.join(', ') : 'nothing to install', problems: list(c.problems), empty: groups.every((g) => g.id === 'needs') };
 }

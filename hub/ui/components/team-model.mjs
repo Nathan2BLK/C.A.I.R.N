@@ -8,7 +8,7 @@
 import { html, useMemo, useState } from '../vendor/preact-htm.mjs';
 import { confirmAction } from '../lib/ui.mjs';
 import {
-  TIER_INFO, availableList, formatAvailable, formatModelList, harnessLabel, parseAvailable, parseModelList, resolveModel,
+  TIER_INFO, availableList, formatAvailable, formatModelList, harnessLabel, layeredModels, parseAvailable, parseModelList, resolveModel,
 } from '../lib/model-team.mjs';
 import { Card } from './card.mjs';
 import { Button, IconButton } from './controls.mjs';
@@ -26,6 +26,13 @@ export function TeamModelCard({ m }) {
   const [availablePatch, setAvailablePatch] = useState({}); // tool -> text
   const [ownPatch, setOwnPatch] = useState({}); // "agent/tool" -> text
   const [presetName, setPresetName] = useState('');
+  const [tierSetPatch, setTierSetPatch] = useState(undefined); // undefined: unchanged; '' : none
+  const packTierSets = m.models.packTierSets || [];
+  const tierSet = tierSetPatch === undefined ? (m.models.tierSet || '') : tierSetPatch;
+  const packSet = packTierSets.find((item) => item.id === tierSet) || null;
+  // What the chosen pack tier set (or the packs' catalogue) says, shown where the user's own cell is empty.
+  const packMapping = (tool, tier) => formatModelList(packSet && packSet.mappings && packSet.mappings[tool] && packSet.mappings[tool][tier]);
+  const packCatalog = (tool) => formatAvailable(availableList(tool, { available: m.models.packCatalogs || {} }));
 
   const tierFor = (name) => (name in tierPatch ? tierPatch[name] : agents.find((a) => a.name === name)?.effectiveTier ?? null);
   const mappingText = (tool, tier) => {
@@ -60,11 +67,11 @@ export function TeamModelCard({ m }) {
         if (own) agentModels[a.name] = { ...(agentModels[a.name] || {}), [tool]: own };
       }
     }
-    return { ...m.models, modelMappings, available, agentModels };
-  }, [m.models, tools, agents, mappingPatch, availablePatch, ownPatch]);
+    return layeredModels({ ...m.models, tierSet: tierSet || null, modelMappings, available, agentModels });
+  }, [m.models, tools, agents, mappingPatch, availablePatch, ownPatch, tierSet]);
 
   const setTier = (name, tier) => setTierPatch((p) => ({ ...p, [name]: tier }));
-  const dirty = [tierPatch, mappingPatch, availablePatch, ownPatch].some((p) => Object.keys(p).length > 0);
+  const dirty = [tierPatch, mappingPatch, availablePatch, ownPatch].some((p) => Object.keys(p).length > 0) || tierSetPatch !== undefined;
 
   const buildTierOverrides = () => {
     const tierOverrides = {};
@@ -95,10 +102,11 @@ export function TeamModelCard({ m }) {
       agentModels[agent] = { ...(agentModels[agent] || {}), [tool]: text.trim() || null };
     }
     if (Object.keys(agentModels).length) patch.agentModels = agentModels;
+    if (tierSetPatch !== undefined) patch.tierSet = tierSetPatch || null;
     return patch;
   };
 
-  const reset = () => { setTierPatch({}); setMappingPatch({}); setAvailablePatch({}); setOwnPatch({}); };
+  const reset = () => { setTierPatch({}); setMappingPatch({}); setAvailablePatch({}); setOwnPatch({}); setTierSetPatch(undefined); };
 
   const apply = () => confirmAction({
     action: 'team-model', params: buildPatch(),
@@ -147,7 +155,15 @@ export function TeamModelCard({ m }) {
 
       <section class="tm-models-section" aria-labelledby="tm-tiers-title">
         <h3 class="tm-models-h" id="tm-tiers-title">1. What each tier means, per tool</h3>
-        <p class="faint small">First choice, then fallbacks, separated by commas.</p>
+        <p class="faint small">First choice, then fallbacks, separated by commas.${packTierSets.length ? ' A cell you leave empty takes the tier set\'s models.' : ''}</p>
+        ${packTierSets.length ? html`<label class="field tm-models-tierset">
+          <span class="field-label">Start from a tier set shipped by a pack</span>
+          <select class="input" value=${tierSet} onChange=${(e) => setTierSetPatch(e.currentTarget.value)}>
+            <option value="">None: only my own tiers</option>
+            ${packTierSets.map((item) => html`<option key=${item.id} value=${item.id}>${item.title} (${item.id})</option>`)}
+          </select>
+        </label>` : null}
+        ${m.models.tierSetMissing ? html`<p class="tm-warn small"><${Icon} name="alert" size=${12} /> The tier set ${m.models.tierSet} comes from a pack that is not enabled: it is ignored.</p>` : null}
         <div class="tm-table-wrap">
           <table class="tm-table tm-models-table">
             <thead><tr>
@@ -158,7 +174,7 @@ export function TeamModelCard({ m }) {
               ${tools.map((tool) => html`<tr key=${tool}>
                 <th scope="row">${harnessLabel(tool)}</th>
                 ${TIER_OPTIONS.map((tier) => html`<td key=${tier}>
-                  <input class="input" type="text" list=${datalistId(tool)} placeholder="tool default"
+                  <input class="input" type="text" list=${datalistId(tool)} placeholder=${packMapping(tool, tier) || 'tool default'}
                     aria-label=${`${harnessLabel(tool)} ${TIER_INFO[tier].label} models`}
                     value=${mappingText(tool, tier)}
                     onInput=${(e) => { const value = e.currentTarget.value; setMappingPatch((p) => ({ ...p, [`${tool}/${tier}`]: value })); }} />
@@ -172,11 +188,11 @@ export function TeamModelCard({ m }) {
 
       <details class="tm-models-section tm-models-available">
         <summary class="tm-models-h">2. Models each tool offers (optional)</summary>
-        <p class="faint small">One model per line, as the tool names it, with an optional cost note after a space (for example <code>claude-sonnet-5.5 1.3x</code>). When a tool's list is empty, Cairn does not filter: the first model of each tier is used as is.</p>
+        <p class="faint small">One model per line, as the tool names it, with an optional cost note after a space (for example <code>claude-sonnet-5.5 1.3x</code>). An empty list uses the catalogue your enabled packs ship, if any; with neither, Cairn does not filter and the first model of each tier is used as is.</p>
         <div class="tm-models-available-grid">
           ${tools.map((tool) => html`<label class="field" key=${tool}>
             <span class="field-label">${harnessLabel(tool)}</span>
-            <textarea class="input" rows="6" spellcheck="false" value=${availableText(tool)}
+            <textarea class="input" rows="6" spellcheck="false" value=${availableText(tool)} placeholder=${packCatalog(tool) ? `From the enabled packs:\n${packCatalog(tool)}` : ''}
               onInput=${(e) => { const value = e.currentTarget.value; setAvailablePatch((p) => ({ ...p, [tool]: value })); }}></textarea>
           </label>`)}
         </div>
@@ -190,7 +206,7 @@ export function TeamModelCard({ m }) {
         <div class="tm-models-presets" role="group" aria-label="Presets">
           ${Object.keys(m.models.presets).map((name) => html`<span class="tm-preset-chip" key=${name}>
             <${Button} size="sm" variant=${m.models.activePreset === name ? 'primary' : 'secondary'} aria-pressed=${m.models.activePreset === name ? 'true' : 'false'} onClick=${() => applyPreset(name)}>${name}</${Button}>
-            ${!BUILTIN_PRESET_NAMES.has(name) ? html`<${IconButton} icon="close" size="sm" label=${`Delete the "${name}" preset`} onClick=${() => deletePreset(name)} />` : null}
+            ${!BUILTIN_PRESET_NAMES.has(name) && !name.includes(':') ? html`<${IconButton} icon="close" size="sm" label=${`Delete the "${name}" preset`} onClick=${() => deletePreset(name)} />` : null}
           </span>`)}
         </div>
         <div class="tm-models-save">

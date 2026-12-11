@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { allowList, builtinProblems } from './agents/builtins.mjs';
 import { readModes } from './agents/modes.mjs';
+import { mergePackModels, readModelsContribution } from './config/pack-models.mjs';
 import { rosterTextProblems } from './agents/roster-text.mjs';
 import { readUserConfig, writeUserConfig } from './config/user-config.mjs';
 import { cairnHome } from './install/state.mjs';
@@ -164,6 +165,18 @@ function readPackModes(dir, path) {
   return { modes, problems: problems.map((problem) => `${path}: ${problem}`) };
 }
 
+// The model catalogues, tier sets and tier presets a pack contributes (`contributes.models`, one JSON
+// file, core/config/pack-models.mjs). An invalid file refuses the pack, like any rendered artifact.
+function readPackModels(dir, path) {
+  if (typeof path !== 'string') return { models: null, problems: [] };
+  const file = join(dir, path);
+  if (!existsSync(file)) return { models: null, problems: [`models points at ${path}, which is missing`] };
+  let value;
+  try { value = readJsonFile(file); } catch (error) { return { models: null, problems: [`${path} is not valid JSON: ${error.message}`] }; }
+  const { models, problems } = readModelsContribution(value);
+  return { models, problems: problems.map((problem) => `${path}: ${problem}`) };
+}
+
 // Everything a pack contributes that adapters render, read once per resolution. Problems skip the pack.
 function readArtifacts(record) {
   const entry = (kind) => record.contributes.find((item) => item.kind === kind)?.path;
@@ -171,7 +184,8 @@ function readArtifacts(record) {
   const skills = readPackSkills(record.dir, entry('skill'));
   const builtins = readBuiltins(record.dir, entry('builtins'));
   const modes = readPackModes(record.dir, entry('modes'));
-  const problems = [...agents.problems, ...skills.problems, ...builtins.problems, ...modes.problems];
+  const models = readPackModels(record.dir, entry('models'));
+  const problems = [...agents.problems, ...skills.problems, ...builtins.problems, ...modes.problems, ...models.problems];
   const servers = [];
   const seenServers = new Set();
   for (const item of readPackDeclarations(record.dir)) {
@@ -181,7 +195,7 @@ function readArtifacts(record) {
     seenServers.add(item.value.name);
     servers.push(item.value);
   }
-  return { agents: agents.agents, skills: skills.skills, builtins: builtins.entries, modes: modes.modes, servers, problems };
+  return { agents: agents.agents, skills: skills.skills, builtins: builtins.entries, modes: modes.modes, models: models.models, servers, problems };
 }
 
 // One pack folder as a record. `dirName` is checked against the manifest name when given.
@@ -491,6 +505,7 @@ export function resolvePackSet(names, { root = packsRoot, home } = {}) {
     skills: skillOrder.flatMap((record) => record.artifacts.skills.map(({ name, file }) => ({ pack: record.id, name, file, installed: kept(record.id, 'skill', name) }))),
     builtins: loaded.map((record) => ({ pack: record.id, entries: record.artifacts.builtins })),
     modes: loaded.flatMap((record) => record.artifacts.modes.filter(({ name }) => kept(record.id, 'mode', name)).map((mode) => ({ ...mode, pack: record.id }))),
+    models: loaded.filter((record) => record.artifacts.models).map((record) => ({ pack: record.id, models: record.artifacts.models })),
     records: new Map(loaded.map((record) => [record.id, record])),
   };
 }
@@ -712,7 +727,7 @@ const oneLine = (value, max = 240) => {
  * out and named in `problems`, so the preview never hides a pack that would not load.
  */
 export function packContents(record) {
-  const empty = { agents: [], skills: [], modes: [], mcp: [], instructions: false, presets: [], branding: null, templates: 0, requires: { packs: [], engines: [] }, problems: [] };
+  const empty = { agents: [], skills: [], modes: [], mcp: [], instructions: false, presets: [], branding: null, templates: 0, models: null, requires: { packs: [], engines: [] }, problems: [] };
   if (!record) return empty;
   const manifest = record.manifest ?? {};
   const requiresPacks = Object.entries(record.requires ?? {}).map(([name, range]) => ({ name, range: String(range) }));
@@ -749,6 +764,14 @@ export function packContents(record) {
   const branding = entry('branding');
   if (typeof branding === 'string') {
     try { const brand = readBranding(join(record.dir, branding)); if (brand) contents.branding = oneLine(brand.brand?.name || record.id); } catch { contents.problems.push('branding/brand.json cannot be read'); }
+  }
+  if (artifacts.models) {
+    const { catalogs, tierSets, presets: tierPresets } = artifacts.models;
+    contents.models = {
+      tools: Object.entries(catalogs).map(([tool, list]) => ({ tool, count: list.length })),
+      tierSets: Object.entries(tierSets).map(([name, set]) => ({ name, title: oneLine(set.title) })),
+      presets: Object.entries(tierPresets).map(([name, preset]) => ({ name, title: oneLine(preset.title) })),
+    };
   }
   const templates = entry('template');
   if (typeof templates === 'string' && existsSync(join(record.dir, templates))) {
@@ -812,6 +835,11 @@ export function shippedPackOrder(packs) {
  */
 export function selectedPackAgents(packs) {
   return resolvePackSet([...packs]).agents;
+}
+
+/** The model catalogues, tier sets (`pack:name`) and tier presets (`pack:name`) of the selected packs. */
+export function selectedPackModels(packs) {
+  return mergePackModels(resolvePackSet([...packs]).models);
 }
 
 /** The coordinator modes of the selected packs, in pack order (base pack first), each with its `pack`. */

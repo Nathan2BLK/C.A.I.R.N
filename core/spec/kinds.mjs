@@ -43,6 +43,11 @@ export const KINDS = deepFreeze([
   { id: 'modes', key: 'modes', status: 'active', schema: 'cairn.modes/1', schemaOn: 'file',
     load: 'roster-line', rendered: true, layers: SHIPPED_LAYERS,
     forms: { file: { extension: '.json' } } },
+  // Model catalogues, tier sets and tier presets (core/config/pack-models.mjs): they only decide the
+  // `model` key adapters write, never text in a model's context.
+  { id: 'models', key: 'models', status: 'active', schema: 'cairn.models/1', schemaOn: 'file',
+    load: 'config', rendered: true, layers: SHIPPED_LAYERS,
+    forms: { file: { extension: '.json' } } },
   { id: 'template', key: 'templates', status: 'active', schema: 'cairn.template/1', schemaOn: 'file',
     load: 'on-demand', rendered: false, layers: ALL_PACK_LAYERS,
     forms: { folder: { entry: '<name>/template.json' } } },

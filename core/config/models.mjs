@@ -31,7 +31,9 @@ const MAX_FALLBACKS = 5;
 const MAX_AVAILABLE = 100;
 const MAX_COST_LEN = 24;
 const BAD_CHARS = /[\u0000-\u001f\u2028\u2029]/;
-const KEYS = ['tierOverrides', 'modelMappings', 'agentModels', 'available', 'presets', 'activePreset'];
+const KEYS = ['tierOverrides', 'modelMappings', 'agentModels', 'available', 'presets', 'activePreset', 'tierSet'];
+// A pack's tier set or preset is named `<pack>:<name>` (core/config/pack-models.mjs).
+export const PACK_QUALIFIED = /^[a-z][a-z0-9-]{0,63}:[a-z][a-z0-9-]{0,63}$/;
 
 // Economic presets: a tier per core role. Values are deliberately conservative (never pushed above
 // what the pack ships by default); a user can add their own presets, which are kept alongside these.
@@ -51,13 +53,13 @@ export const BUILTIN_PRESETS = Object.freeze({
 });
 
 export function defaultModelsConfig() {
-  return { tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null };
+  return { tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null, tierSet: null };
 }
 
 const isPlainObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const invalid = (message) => { throw new Error(`models: ${message}`); };
 
-function validTierMap(value, label) {
+export function validTierMap(value, label) {
   if (!isPlainObject(value)) invalid(`${label} must be an object`);
   const out = {};
   for (const [agent, tier] of Object.entries(value)) {
@@ -90,7 +92,7 @@ function validModelList(value, label) {
   return unique.length === 1 ? unique[0] : unique;
 }
 
-function validModelMappings(value) {
+export function validModelMappings(value) {
   if (!isPlainObject(value)) invalid('modelMappings must be an object');
   const out = {};
   for (const [tool, byTier] of Object.entries(value)) {
@@ -126,7 +128,7 @@ function validAgentModels(value) {
 }
 
 // A declared model: a bare id, or { id, cost } where cost is a short free note ("1.3x", "0.06x <100K").
-function validAvailable(value) {
+export function validAvailable(value) {
   if (!isPlainObject(value)) invalid('available must be an object of tool -> list of models');
   const out = {};
   for (const [tool, list] of Object.entries(value)) {
@@ -184,16 +186,21 @@ export function validateModelsConfig(value) {
   const presets = validPresets(value.presets ?? {});
   const activePreset = value.activePreset ?? null;
   if (activePreset !== null) {
-    if (typeof activePreset !== 'string' || (!(activePreset in BUILTIN_PRESETS) && !(activePreset in presets))) {
+    // A pack preset (`pack:name`) is checked against the enabled packs where it is applied, not here.
+    if (typeof activePreset !== 'string' || (!(activePreset in BUILTIN_PRESETS) && !(activePreset in presets) && !PACK_QUALIFIED.test(activePreset))) {
       invalid(`activePreset "${activePreset}" is neither a built-in nor a saved preset`);
     }
   }
-  return { tierOverrides, modelMappings, agentModels, available, presets, activePreset };
+  const tierSet = value.tierSet ?? null;
+  if (tierSet !== null && (typeof tierSet !== 'string' || !PACK_QUALIFIED.test(tierSet))) {
+    invalid(`tierSet "${tierSet}" must name a pack's tier set as <pack>:<name>, or be null`);
+  }
+  return { tierOverrides, modelMappings, agentModels, available, presets, activePreset, tierSet };
 }
 
 /** Built-in presets plus whatever the user saved, by name (a saved preset with a built-in name replaces it). */
-export function allPresets(models) {
-  return { ...BUILTIN_PRESETS, ...(models?.presets ?? {}) };
+export function allPresets(models, packPresets = {}) {
+  return { ...BUILTIN_PRESETS, ...packPresets, ...(models?.presets ?? {}) };
 }
 
 /** `models` as stored in ~/.cairn/config.json, merged with the defaults; never throws (a bad file falls back quietly, same as other user-config readers). */
@@ -214,7 +221,8 @@ export function writeModelsConfig(models, { home, env } = {}) {
 }
 
 /**
- * Merge a partial change onto a models config: `tierOverrides`/`modelMappings`/`agentModels`
+ * Merge a partial change onto a models config: `tierSet` picks a pack's tier set (`pack:name`, null
+ * for none; checked against `packTierSets` when given), `preset` may name a pack preset from `packPresets`. `tierOverrides`/`modelMappings`/`agentModels`
  * entries set to `null` clear that override (`agentModels: { agent: null }` clears all of that
  * agent's), `available: { tool: [...] | null }` replaces or removes a tool's declared list.
  * A cleared override falls back to the pack default / the tool's own default. `preset` replaces
@@ -225,12 +233,17 @@ export function writeModelsConfig(models, { home, env } = {}) {
  * preset; a built-in preset can only be "deleted" when the user had saved an override of the same
  * name (that override is removed, the built-in itself is never deletable).
  */
-export function mergeModelsPatch(current, patch = {}) {
+export function mergeModelsPatch(current, patch = {}, { packPresets = {}, packTierSets = null } = {}) {
   let tierOverrides = { ...current.tierOverrides };
   let activePreset = current.activePreset;
+  let tierSet = current.tierSet ?? null;
+  if (patch.tierSet !== undefined) {
+    if (patch.tierSet !== null && packTierSets && !packTierSets.includes(patch.tierSet)) invalid(`unknown tier set "${patch.tierSet}" (no enabled pack ships it)`);
+    tierSet = patch.tierSet;
+  }
 
   if (patch.preset !== undefined && patch.preset !== null) {
-    const available = allPresets(current);
+    const available = allPresets(current, packPresets);
     if (!(patch.preset in available)) invalid(`unknown preset "${patch.preset}"`);
     tierOverrides = { ...available[patch.preset] };
     activePreset = patch.preset;
@@ -294,7 +307,7 @@ export function mergeModelsPatch(current, patch = {}) {
     if (activePreset === name) activePreset = null;
   }
 
-  return validateModelsConfig({ tierOverrides, modelMappings, agentModels, available, presets, activePreset });
+  return validateModelsConfig({ tierOverrides, modelMappings, agentModels, available, presets, activePreset, tierSet });
 }
 
 /** The tier an agent effectively uses: the user's override, else the pack default (may be null). */

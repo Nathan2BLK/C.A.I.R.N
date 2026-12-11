@@ -428,7 +428,7 @@
       }
     ],
     "models": {
-      "tierOverrides": {},
+      "tierSet": "example-org:balanced", "packTierSets": [{ "id": "example-org:balanced", "title": "Balanced (org list)", "pack": "example-org", "mappings": { "copilot": { "standard": "example-standard-model" } } }], "packPresets": [], "packCatalogs": {}, "tierSetMissing": false, "tierOverrides": {},
       "modelMappings": {
         "copilot": { "light": "example-fast-model", "deep": ["example-strong-model", "example-standard-model"] },
         "kiro": { "standard": "example-standard-model", "deep": ["example-strong-model", "example-standard-model"] }

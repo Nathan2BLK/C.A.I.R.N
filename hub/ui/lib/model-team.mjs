@@ -39,7 +39,20 @@ const TEAM_PACKS = ['core', 'dev', 'creative'];
 const isTeamPack = (pack) => TEAM_PACKS.includes(pack);
 
 /** Economic presets and tier/model defaults when the API has not sent a `models` block yet (never thrown). */
-export const DEFAULT_MODELS = Object.freeze({ tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null, tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null });
+export const DEFAULT_MODELS = Object.freeze({ tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null, tierSet: null, packTierSets: [], packPresets: [], packCatalogs: {}, tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null });
+
+/**
+ * The config the adapters render from: the user's mappings layered on the chosen pack tier set, and
+ * their offered lists on the packs' catalogues. Mirrors core/config/pack-models.mjs withPackModels.
+ */
+export function layeredModels(models) {
+  const m = models || {};
+  const set = m.tierSet ? (m.packTierSets || []).find((item) => item.id === m.tierSet) : null;
+  const modelMappings = {};
+  for (const [tool, byTier] of Object.entries((set && set.mappings) || {})) modelMappings[tool] = { ...byTier };
+  for (const [tool, byTier] of Object.entries(m.modelMappings || {})) modelMappings[tool] = { ...(modelMappings[tool] || {}), ...byTier };
+  return { ...m, modelMappings, available: { ...(m.packCatalogs || {}), ...(m.available || {}) } };
+}
 
 // Copilot writes one .agent.md per agent and Kiro one agent JSON per role (adapters/copilot,
 // adapters/kiro), so every role has a model slot in every tool. Kept as a helper so a future tool
@@ -141,6 +154,7 @@ export function teamModel(env, { harness = 'all' } = {}) {
     return isTeamPack(a.pack) && i !== -1 ? i : 100;
   };
   const models = { ...DEFAULT_MODELS, ...(d.models || {}) };
+  const rendered = layeredModels(models);
   const agents = (d.agents || []).map((a) => {
     const usage = usageModel(a.usage, harness);
     const agentTier = effectiveTier(a.name, a.tier, models);
@@ -158,7 +172,7 @@ export function teamModel(env, { harness = 'all' } = {}) {
       effectiveTierInfo: TIER_INFO[agentTier] || null,
       overridden: !!(models.tierOverrides && models.tierOverrides[a.name]),
       toolModels: models.tools.map((tool) => {
-        const resolved = resolveModel(tool, a.name, agentTier, models);
+        const resolved = resolveModel(tool, a.name, agentTier, rendered);
         return { tool, label: harnessLabel(tool), model: resolved.model, source: resolved.source, skipped: resolved.skipped, own: (models.agentModels && models.agentModels[a.name] && models.agentModels[a.name][tool]) || null, applies: toolAppliesTo(tool, a.name) };
       }),
       tools: (a.tools || []).map((t) => ({ id: t, label: TOOL_INFO[t] || t })),
