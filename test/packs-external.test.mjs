@@ -6,7 +6,7 @@ import test from 'node:test';
 import { copilotAdapter } from '../adapters/copilot/index.mjs';
 import { main } from '../cli/bin/cairn.mjs';
 import { planInstall } from '../core/install/install.mjs';
-import { PackSourceError, addPack, fetchGitPack, fetchHint, parsePackSource, removePack, updatePack } from '../core/pack-source/add.mjs';
+import { PackSourceError, addPack, fetchGitPack, fetchHint, gitEnv, parsePackSource, removePack, updatePack } from '../core/pack-source/add.mjs';
 import { cairnRangeFor, scaffoldPack } from '../core/pack-source/scaffold.mjs';
 import { PACK_CONTRACT, validatePack } from '../core/pack-source/validate.mjs';
 import { listPackDefinitions, packFindings, packSelection, packStatus, resolvePackSet, setPackEnabled, withPacksHome } from '../core/packs.mjs';
@@ -390,4 +390,11 @@ test('pack add: a failed fetch says why in plain words (sign-in, unknown tag, ne
   };
   assert.throws(() => fetchGitPack({ url, ref: 'v0.1.0', target: '/nowhere', git: failing(`fatal: Authentication failed for '${['https://user', 'token@git.example.com/team/pack.git/'].join(':')}'`) }),
     (error) => error instanceof PackSourceError && error.code === 'fetch-failed' && error.hint === 'auth' && !/token/.test(error.message));
+});
+
+test('pack add: git keeps the system config, where Git for Windows declares the credential manager', () => {
+  const env = gitEnv({ PATH: '/bin', GIT_CONFIG_NOSYSTEM: '1' });
+  assert.equal(env.GIT_TERMINAL_PROMPT, '0', 'never waits on a password prompt');
+  assert.equal('GIT_CONFIG_NOSYSTEM' in env, false, 'the system gitconfig (credential.helper=manager) is read');
+  assert.equal(env.PATH, '/bin');
 });

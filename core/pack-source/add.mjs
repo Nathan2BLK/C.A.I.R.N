@@ -45,7 +45,13 @@ export function parsePackSource(text) {
   return { kind: 'folder', path: resolve(text) };
 }
 
-const gitEnv = () => ({ ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1' });
+// No password prompt, but the user's whole git config: the system file is kept because Git for Windows
+// declares the credential manager there (credential.helper=manager), and without it a private
+// repository that `git ls-remote` reads fine is refused. Hooks, links, submodules and ext:: stay off below.
+export const gitEnv = (env = process.env) => {
+  const { GIT_CONFIG_NOSYSTEM: _ignored, ...rest } = env;
+  return { ...rest, GIT_TERMINAL_PROMPT: '0' };
+};
 const defaultGit = (args, options = {}) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv(), timeout: 120_000, ...options });
 
 /**

@@ -522,6 +522,8 @@ test('pack toggle and install: preview leaves config and files alone; apply inst
   assert.ok(applied.json.data.result.install.backup);
   const install = await s.get('/api/install');
   assert.ok(install.json.data.packs.enabled.includes('example-org'));
+  const coreContents = install.json.data.packs.available.find(({ name }) => name === 'core').contents;
+  assert.ok(coreContents.agents.some(({ name }) => name === 'coordinator'), 'each pack lists what it holds');
   assert.ok(install.json.data.harnesses.find(({ harness }) => harness === 'copilot').counts.agents > 0);
   assert.equal(install.json.data.drift.drifted.length, 0);
   const agents = await s.get('/api/agents');
@@ -623,6 +625,7 @@ test('packs from a repository: add, update and remove through the hub, preview f
   assert.equal(listed.origin, 'external');
   assert.equal(listed.source, 'home:packs/river-tools');
   assert.equal(listed.enabled, false);
+  assert.ok(listed.contents.agents.length > 0 && listed.contents.skills.length > 0, 'an added pack shows its agents and skills before it is turned on');
 
   const again = await s.post('/api/actions/pack-add', { source: dir, preview: true });
   assert.equal(again.status, 409);
