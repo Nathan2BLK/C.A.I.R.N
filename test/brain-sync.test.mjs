@@ -44,7 +44,8 @@ test('parseStatus reads new, changed, deleted, renamed and conflicting files', (
 });
 
 test('redactUrl drops a login from an https remote and keeps an ssh one', () => {
-  assert.equal(redactUrl('https://user:pw@example.invalid/brain.git'), 'https://example.invalid/brain.git');
+  const withLogin = ['https://user', 'pw@example.invalid/brain.git'].join(':');
+  assert.equal(redactUrl(withLogin), 'https://example.invalid/brain.git');
   assert.equal(redactUrl('git@example.invalid:me/brain.git'), 'git@example.invalid:me/brain.git');
 });
 
