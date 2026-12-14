@@ -63,3 +63,6 @@
   .set-sticky > .save-status, .set-sticky > .set-nav, .set-sticky > p { grid-column: 1; }
   .set-sticky > .set-preview { grid-column: 2; grid-row: 1 / span 3; height: 150px; }
 }
+/* A background job's controls sit on one line: switch, how often, run now. */
+#set-background .setting-stack { flex-direction: row; align-items: center; flex-wrap: wrap; gap: var(--p-space-3); }
+#set-background .field-select { width: auto; min-width: 120px; }

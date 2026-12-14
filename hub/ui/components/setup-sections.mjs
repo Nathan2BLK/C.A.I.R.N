@@ -301,7 +301,8 @@ export function BudgetCard({ m, env }) {
         <${Meter} words=${r.words} limit=${r.limit} label=${`${r.tool}: ${fmtInt(r.words)} of ${fmtInt(r.limit)} always-loaded words`} />
         <p class="budget-parts faint small">${r.status === 'ok' ? null : html`<${Badge} tone="warn">Over the limit</${Badge}> `}${r.parts.map((p) => `${p.label} ${fmtInt(p.words)} of ${fmtInt(p.limit)}`).join(' · ')}</p>
       </li>`)}</ul>
-      <p class="faint small">The tick marks the limit. VS Code loads the Copilot files, so it shares the first row.</p>`}
+      ${!b.rows.length ? html`<p class="faint small">Nothing measured yet: the words are counted once Cairn is installed in a tool.</p>` : null}
+      <p class="faint small">The tick marks the limit.${b.rows.some((r) => r.harness === 'copilot') ? ' VS Code loads the Copilot files, so it shares their row.' : ''}</p>`}
   </${Card}>`;
 }
 

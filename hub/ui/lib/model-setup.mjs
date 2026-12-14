@@ -326,7 +326,7 @@ export function healthChecks(doctor, { pending = [], tools = [] } = {}) {
 
   const vault = doctor.vault || {};
   if (!vault.found) {
-    checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: 'No brain (Obsidian vault) found. The agents work, but cannot search your notes.', fix: 'Paste the folder path under “Connect your brain” on this screen. No restart needed.', command: 'cairn config set vault C:\\path\\brain', action: 'vault' });
+    checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: 'No brain (Obsidian vault) found. The agents work, but cannot search your notes.', fix: 'Connect it in Setup › Brain, from GitHub or a folder on this laptop. No restart needed.', command: 'cairn config set vault C:\\path\\brain', action: 'vault' });
   } else if (vault.schemaVersion !== 2) {
     checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: `${normPath(vault.path)} uses schema ${vault.schemaVersion ?? 'unknown'}; Cairn expects 2.`, fix: 'Preview the migration, then apply it on a clean git tree.', command: 'cairn brain migrate --to 2' });
   } else {
@@ -414,7 +414,7 @@ export function setupModel(d = {}, { notes = [], version = null } = {}) {
   const headline = facts.known && !shown.length
     ? { tone: 'warn', text: lead('Install Claude Code, the GitHub Copilot app, VS Code or Kiro, then check again.') }
     : !installed
-      ? { tone: 'info', text: lead('Cairn is not installed in them yet: about five minutes, every file shown first.') }
+      ? { tone: 'info', text: lead(`Cairn is not installed in ${shown.length === 1 ? 'it' : 'them'} yet: about five minutes, every file shown first.`) }
       : counts.error
         ? { tone: 'error', text: lead(`Something blocks Cairn: ${checks.find((c) => c.status === 'error').title}. See Health.`) }
         : toFix
