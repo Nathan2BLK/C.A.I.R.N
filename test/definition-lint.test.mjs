@@ -30,6 +30,7 @@ function syntheticPacks() {
       { name: 'Bad_Name', description: 'x'.repeat(300), tools: ['read', 'teleport'], contract: `Key ${token}` },
       { name: 'planner', description: 'Plan work. Use when asked.', tools: ['read', 'edit'], contract: 'Plan.' },
       { name: 'planner', description: 'Plan work. Use when asked.', tools: ['read'], contract: 'Plan.' },
+      { name: 'lead', description: 'Lead a workstream. Use when asked.', tools: ['read', 'dispatch'], roster: 'Leads a workstream.', contract: 'Lead.' },
     ],
   }));
   writeFileSync(join(pack, 'skills', 'folder-name', 'SKILL.md'),
@@ -50,7 +51,7 @@ test('definition lint: synthetic bad definitions report the expected rules', () 
     const rules = new Set(lintDefinitions({ root }).map((finding) => finding.rule));
     for (const rule of [
       'agent-name', 'agent-description-length', 'agent-tools-unknown', 'agent-readonly-edit',
-      'contract-secret', 'skill-name', 'absolute-user-path', 'agent-name-unique',
+      'contract-secret', 'skill-name', 'absolute-user-path', 'agent-name-unique', 'agent-dispatch-specialist',
     ]) assert.ok(rules.has(rule), `missing ${rule}`);
     const first = lintDefinitions({ root })[0];
     assert.deepEqual(Object.keys(first).sort(), ['file', 'message', 'rule', 'severity']);

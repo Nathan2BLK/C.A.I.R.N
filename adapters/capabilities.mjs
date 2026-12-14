@@ -49,8 +49,10 @@ export function assertCapabilities(agent, { servers } = {}) {
  * first in request order, then one `<server>/*` entry per MCP server.
  */
 export function copilotTools(agent, options) {
-  const tools = assertCapabilities(agent, options);
-  if (tools.length === 0 || tools.includes(ALL_TOOLS)) return null;
+  const asked = assertCapabilities(agent, options);
+  if (asked.length === 0 || asked.includes(ALL_TOOLS)) return null;
+  // Only the coordinator starts agents: a specialist's `dispatch` is left out (agent-dispatch-specialist).
+  const tools = agent.name === 'coordinator' ? asked : asked.filter((tool) => tool !== 'dispatch');
   const builtIn = tools.filter((tool) => !isMcpCapability(tool)).flatMap((tool) => COPILOT[tool]);
   const servers = requestedServers(tools).map((server) => `${server}/*`);
   return [...new Set(builtIn), ...servers];
@@ -76,14 +78,16 @@ const KIRO = Object.freeze({
 /**
  * The Kiro `tools` list of one agent. `dispatch` becomes one `subagent/<name>` entry per role the
  * coordinator may start (`dispatchable`, already prefixed), so it can start those and nothing else;
- * every other agent gets no subagent entry. An agent asking for every tool gets `*`.
+ * every other agent gets no subagent entry, even when it asks for `dispatch`. An agent asking for every tool gets `*`.
  */
 export function kiroTools(agent, { servers, dispatchable = [] }) {
   const tools = assertCapabilities(agent, { servers });
-  if (tools.includes('dispatch') && agent.name !== 'coordinator') throw new Error(`Agent ${agent.name} requests "dispatch": only the coordinator dispatches`);
+  // Only the coordinator starts agents. A specialist that asks for `dispatch` (often an agent of an
+  // added pack) still renders, without it: `cairn lint` reports `agent-dispatch-specialist`.
+  const coordinator = agent.name === 'coordinator';
   if (tools.length === 0 || tools.includes(ALL_TOOLS)) return ['*'];
   const builtIn = tools.filter((tool) => !isMcpCapability(tool)).flatMap((tool) => KIRO[tool]);
   const mcp = requestedServers(tools).map((server) => `@${server}`);
-  const subagents = tools.includes('dispatch') ? dispatchable.map((name) => `subagent/${name}`) : [];
+  const subagents = coordinator && tools.includes('dispatch') ? dispatchable.map((name) => `subagent/${name}`) : [];
   return [...new Set([...builtIn, ...mcp, ...subagents])];
 }

@@ -45,6 +45,7 @@ Limits are constants in `core/lint/definitions.mjs` and are project conventions,
 | `agent-tools-all` (info) | The agent is unrestricted on purpose (`["all"]`) |
 | `agent-mcp-undeclared` | Every `mcp:<server>` (and `cairn`, which implies `mcp:cairn`) is declared by the agent's own pack or by `core`/`brain-skill`. Rendering also refuses (`render-failed`) a server that no available pack declares, so an unknown server can never narrow or widen an allowlist |
 | `agent-run-dispatch` | An agent with run/execute and dispatch has a "Run note" section in its contract |
+| `agent-dispatch-specialist` | Only the coordinator asks for `dispatch`; for any other agent it is left out of the rendered tools (the install still runs) |
 | `agent-readonly-edit` | planner, qa, review, committer and researcher roles do not request edit, edit-brain or edit-docs |
 | `agent-roster` | Every agent except the coordinator has a `roster` line or `"roster": false`; the coordinator has none |
 | `agent-roster-length` | A roster line is one line of at most 250 characters (also enforced at render) |

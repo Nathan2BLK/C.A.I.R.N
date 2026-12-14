@@ -43,12 +43,11 @@ export function capabilityAge(now = new Date()) {
  * those the plugin ships, `dispatchable` the scoped agent names the coordinator may start.
  */
 export function claudeCodeTools(agent, { servers, managed = new Set(), bundled = new Set(), dispatchable = [] }) {
-  const requested = assertCapabilities(agent, { servers });
   const isCoordinator = agent.name === COORDINATOR;
-  if (requested.includes(DISPATCH) && !isCoordinator) {
-    throw new Error(`Agent ${agent.name} requests "dispatch": only the coordinator dispatches`);
-  }
-  if (requested.length === 0 || requested.includes(ALL_TOOLS)) {
+  // A specialist asking for `dispatch` renders without it (`cairn lint`: agent-dispatch-specialist).
+  const asked = assertCapabilities(agent, { servers });
+  const requested = asked.filter((tool) => isCoordinator || tool !== DISPATCH);
+  if (asked.length === 0 || asked.includes(ALL_TOOLS)) {
     return { tools: null, disallowedTools: isCoordinator ? null : [DISPATCH_TOOL] };
   }
   const builtIn = requested

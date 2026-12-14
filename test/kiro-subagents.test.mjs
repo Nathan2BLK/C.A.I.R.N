@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { kiroAdapter } from '../adapters/kiro/index.mjs';
+import { copilotTools, kiroTools } from '../adapters/capabilities.mjs';
 import { selectedPackAgents } from '../core/packs.mjs';
 import { validateModelsConfig } from '../core/config/models.mjs';
 
@@ -66,4 +67,15 @@ test('kiro: each role gets the model of its own tier, its own model, or none', a
   assert.equal(agents.qa.model, 'medium-x', 'tier override reaches Kiro');
   assert.equal(agents.committer.model, 'own-x', 'own model beats the light tier');
   assert.equal(agents.developer.model, undefined, 'standard is not mapped: Kiro default');
+});
+
+test('a pack agent asking for dispatch still renders, without starting agents (Kiro and Copilot)', () => {
+  const servers = new Set(['cairn']);
+  const agent = { name: 'lead', tools: ['read', 'dispatch'] };
+  assert.deepEqual(kiroTools(agent, { servers, dispatchable: ['cairn-reviewer'] }), ['read']);
+  assert.deepEqual(kiroTools({ name: 'lead', tools: ['dispatch'] }, { servers, dispatchable: ['cairn-reviewer'] }), []);
+  assert.ok(!copilotTools(agent, { servers }).includes('task'));
+  assert.deepEqual(copilotTools({ name: 'lead', tools: ['dispatch'] }, { servers }), []);
+  assert.ok(kiroTools({ name: 'coordinator', tools: ['read', 'dispatch'] }, { servers, dispatchable: ['cairn-reviewer'] }).includes('subagent/cairn-reviewer'));
+  assert.ok(copilotTools({ name: 'coordinator', tools: ['read', 'dispatch'] }, { servers }).includes('task'));
 });
