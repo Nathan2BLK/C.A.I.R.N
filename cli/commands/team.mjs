@@ -1,6 +1,4 @@
-import { copilotAdapter } from '../../adapters/copilot/index.mjs';
-import { kiroAdapter } from '../../adapters/kiro/index.mjs';
-import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
+import { INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import {
   TIERS, allPresets, mergeModelsPatch, readModelsConfig, writeModelsConfig,
 } from '../../core/config/models.mjs';
@@ -141,7 +139,7 @@ async function runTeamModel(args) {
     }
     if (sub === 'apply') {
       if (rest.length > 0) throw new Error(USAGE);
-      const adapters = [copilotAdapter, vscodeAdapter, kiroAdapter];
+      const adapters = [...INSTALL_ADAPTERS];
       const result = await runInstall({ home, adapters, apply: !dryRun });
       if (json) console.log(JSON.stringify(result, null, 2));
       else {

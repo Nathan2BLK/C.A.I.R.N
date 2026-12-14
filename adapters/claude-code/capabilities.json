@@ -57,7 +57,7 @@
     "userServer": "mcp__<server>__*"
   },
   "hooks": {
-    "form": "shell form (no args): npm installs cairn as a .cmd shim on Windows, which exec form cannot start",
+    "form": "shell form (no args), with `cairn` replaced by the quoted absolute Node and CLI paths of the install: on Windows hooks run in Git Bash, which cannot start the cairn.cmd shim by name, and MCP servers start without a shell (verified on Claude Code 2.1.341, Windows, 2026-12-14)",
     "events": {
       "SessionStart": "cairn hook session-start --harness claude-code",
       "SessionEnd": "cairn hook session-stop --harness claude-code"

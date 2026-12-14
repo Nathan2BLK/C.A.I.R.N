@@ -1,11 +1,9 @@
 // Worker thread entry for long hub actions (audit, replay, baseline, collect, brain-index, pack add/update) and for the
 // synchronous reads the server keeps off its main thread (doctor, checks).
 // Calls the same core functions as the CLI; posts { type: 'log' | 'result' | 'error' }.
+import { BUDGET_ADAPTERS, INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
-import { copilotAdapter } from '../../adapters/copilot/index.mjs';
-import { kiroAdapter } from '../../adapters/kiro/index.mjs';
-import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
 import { auditAndSave, formatAudit } from '../audit/audit.mjs';
 import { buildBrainIndex } from '../brain/retrieval.mjs';
 import { blocking, runChecks } from '../check/check.mjs';
@@ -26,7 +24,6 @@ import { applyUpdate, checkUpdate } from '../install/update.mjs';
 
 const DAY = 86400000;
 const SUMMARY_DAYS = 90;
-const BUDGET_ADAPTERS = [copilotAdapter, kiroAdapter];
 const log = (line) => parentPort.postMessage({ type: 'log', line });
 
 async function run({ kind, args, context }) {
@@ -89,7 +86,7 @@ async function run({ kind, args, context }) {
   if (kind === 'brains-index') return indexBrains({ vault: context.vault, log });
   if (kind === 'architecture-check') {
     const report = doctorReport({ home, vault: context.vault ?? undefined });
-    const checks = await runChecks({ home, packs: installPackNames({ home }), adapters: [copilotAdapter, vscodeAdapter, kiroAdapter] });
+    const checks = await runChecks({ home, packs: installPackNames({ home }), adapters: [...INSTALL_ADAPTERS] });
     const problems = report.drift.count + (report.installedBlocks.intact ? 0 : 1) + report.findings.filter((finding) => finding.severity === 'error').length;
     const result = { doctor: problems ? `${problems} problem(s)` : 'ok', drift: report.drift.count, findings: report.findings.length, warnings: blocking(checks.findings).length, checkFindings: checks.findings.length };
     log(`Doctor: ${result.doctor} (${report.drift.count} drifted file(s)); checks: ${result.warnings} warning(s).`);
@@ -119,7 +116,7 @@ async function run({ kind, args, context }) {
     const enabled = packSelection({ home }).names;
     const reinstall = result.updated.some((item) => item.changed && enabled.includes(item.id));
     if (reinstall) {
-      const install = await runInstall({ home, adapters: [copilotAdapter, vscodeAdapter, kiroAdapter], apply: true });
+      const install = await runInstall({ home, adapters: [...INSTALL_ADAPTERS], apply: true });
       log(`Reinstalled for your tools: ${install.changed.length} file(s) changed.`);
     }
     return { updated: result.updated.map(({ id, from, to }) => ({ id, from: from.version, to: to.version })), failed: result.failed.map(({ id, message }) => ({ id, message })), held, reinstalled: reinstall };
@@ -131,7 +128,7 @@ async function run({ kind, args, context }) {
     return { current, available, update, behind, ahead, upstream };
   }
   if (kind === 'update-apply') {
-    const result = await applyUpdate({ fetch: true, install: () => runInstall({ home, adapters: [copilotAdapter, vscodeAdapter, kiroAdapter], apply: true }) });
+    const result = await applyUpdate({ fetch: true, install: () => runInstall({ home, adapters: [...INSTALL_ADAPTERS], apply: true }) });
     log(result.applied ? `Updated from ${result.current} to ${result.available ?? 'the newest commit'}; the hub restarts.` : `Nothing installed: ${result.reason}.`);
     return { applied: result.applied, current: result.current, available: result.available, reason: result.reason ?? null, behind: result.behind };
   }
@@ -139,7 +136,7 @@ async function run({ kind, args, context }) {
   if (kind === 'doctor') return doctorReport({ home, vault: args.vault ?? undefined });
   if (kind === 'brain-scan') return scanBrain(args.vault, { audience: args.audience ?? null, foreign: args.foreign ?? null });
   if (kind === 'checks') {
-    const result = await runChecks({ home, packs: installPackNames({ home }), adapters: [copilotAdapter, vscodeAdapter, kiroAdapter] });
+    const result = await runChecks({ home, packs: installPackNames({ home }), adapters: [...INSTALL_ADAPTERS] });
     return { warnings: blocking(result.findings).length, findings: result.findings.length };
   }
   throw new Error(`Unknown job kind: ${kind}`);

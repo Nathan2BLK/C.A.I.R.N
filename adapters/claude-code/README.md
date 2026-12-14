@@ -40,12 +40,8 @@ claude plugin validate /tmp/cairn-plugin --strict
 claude --plugin-dir /tmp/cairn-plugin --agent cairn:coordinator
 ```
 
-## Not wired yet
+## Wiring
 
-This folder is self-contained so it can land before the pack split. The follow-up connects it to the rest of Cairn:
+`cairn install` renders this adapter with the others (adapters/index.mjs). Only `~/.claude/skills/cairn` is an install root; Cairn never edits `~/.claude/settings.json` or `CLAUDE.md` files. `claude-code` is a harness for MCP declarations (the `cairn` server is written inline in plugin.json; servers the user adds in `~/.claude.json` count as configured), for the roster (packs may allow built-in agents such as `Explore`) and for model mappings (`modelMappings["claude-code"]`; without one the tier alias is used). User guide: [docs/howto/claude-code.md](../../docs/howto/claude-code.md).
 
-- add the adapter to the install, check, doctor, audit and hub adapter lists, and `~/.claude` to the allowed install roots;
-- add `claude-code` to the harness lists (MCP declarations, roster, model tools) so packs can declare the `cairn` MCP server and allowed built-in agents for it;
-- read Claude Code transcripts for `cairn eval replay` and the usage ledger.
-
-Not verified here: a live session. The plugin was validated and loaded by Claude Code 2.1.341 (`plugin validate --strict`, `plugin list`, `plugin details`), without a model call.
+Not wired yet: reading Claude Code transcripts for `cairn eval replay`, the usage ledger and the context budget.

@@ -8,12 +8,13 @@ export const ALWAYS_LOADED_LIMIT = 1850;
 /** "~\.copilot\agents\x.md" -> "~/.copilot/agents/x.md" */
 export const normPath = (p) => String(p ?? '').replace(/\\/g, '/');
 
-/** Which tool reads a path: copilot (also VS Code), kiro, vscode, cairn (internal copies) or other. */
+/** Which tool reads a path: copilot (also VS Code), kiro, claude-code, vscode, cairn (internal copies) or other. */
 export function toolOfPath(path) {
   const p = normPath(path).toLowerCase();
   if (/(^|\/)\.cairn(\/|$)/.test(p)) return 'cairn';
   if (/(^|\/)\.copilot(\/|$)/.test(p)) return 'copilot';
   if (/(^|\/)\.kiro(\/|$)/.test(p)) return 'kiro';
+  if (/(^|\/)\.claude(\/|$)/.test(p)) return 'claude-code';
   if (/(^|\/)code\/user(\/|$)/.test(p) || /(^|\/)\.vscode(\/|$)/.test(p)) return 'vscode';
   return 'other';
 }
@@ -48,6 +49,16 @@ export const TOOLS = [
       'Ask “search my brain for <a topic you know>”. You should see the skill cairn and a @cairn/brain_search call.',
     ],
     tip: 'Kiro does not report token usage, so Usage shows zero credits for it.',
+  },
+  {
+    id: 'claude-code', name: 'Claude Code', also: 'Terminal and the Code tab of the Claude desktop app', home: '~/.claude/skills/cairn', files: 'claude-code', agent: 'cairn:coordinator',
+    start: [
+      'Start a new Claude Code session. A session that is already open does not load the new plugin.',
+      'Run /plugin: the plugin cairn@skills-dir is listed and enabled.',
+      'In a terminal, start the coordinator with `claude --agent cairn:coordinator`.',
+      'Ask “search my brain for <a topic you know>”. You should see a brain_search call from the cairn MCP server.',
+    ],
+    tip: 'Cairn writes only the plugin folder ~/.claude/skills/cairn; your own settings and CLAUDE.md files stay untouched.',
   },
 ];
 

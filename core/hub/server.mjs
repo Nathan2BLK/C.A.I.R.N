@@ -1,11 +1,9 @@
+import { BUDGET_ADAPTERS, INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { copilotAdapter } from '../../adapters/copilot/index.mjs';
-import { kiroAdapter } from '../../adapters/kiro/index.mjs';
-import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
 import { applyUpdate, checkUpdate } from '../install/update.mjs';
 import { defaultRoots } from '../transcripts/replay.mjs';
 import { ACTION_NAMES, maintenanceView, runAction } from './actions.mjs';
@@ -95,7 +93,7 @@ function intParam(value, name, { min, max, fallback }) {
  */
 export function createHub({
   home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, roots = defaultRoots(), ledgerPath, scenariosDir,
-  adapters = [copilotAdapter, vscodeAdapter, kiroAdapter], budgetAdapters = [copilotAdapter, kiroAdapter],
+  adapters = [...INSTALL_ADAPTERS], budgetAdapters = [...BUDGET_ADAPTERS],
   runners, checkUpdate: update = checkUpdate, applyUpdate: applyGitUpdate = applyUpdate, now, token: givenToken, githubQuota,
   lifecycle = {}, maintenance: maintenanceOptions = {}, autostart,
 } = {}) {

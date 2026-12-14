@@ -37,6 +37,12 @@ function toolChecks(root) {
       path: join(home, '.kiro'),
       artifacts: [join(home, '.kiro', 'steering', 'cairn.md'), join(home, '.kiro', 'settings', 'mcp.json')],
     },
+    {
+      id: 'claude-code',
+      name: 'Claude Code',
+      path: join(home, '.claude'),
+      artifacts: [join(home, '.claude', 'skills', 'cairn', '.claude-plugin', 'plugin.json')],
+    },
   ].map(({ artifacts, ...tool }) => {
     const configured = artifacts.every((path) => existsSync(path));
     return { ...tool, detected: existsSync(tool.path), configured, status: configured ? 'installed' : 'not installed' };
