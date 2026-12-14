@@ -44,7 +44,7 @@ Cairn measures and improves itself without spending credits: replay evaluations 
 - Personalization inside a fixed brand envelope: theme (dark, light, system), density (comfortable, compact), one accent hue from an approved set, layout presets (Focus, Overview, Ops), card order and size, saved through `/api/settings`.
 - Not in the pilot: desktop shell, cloud hosting, sharing usage, editing notes, chat inside the hub.
 - **Assumption:** the hub cannot start a Copilot or Kiro session; a skill card copies its slash command.
-- **Undecided:** source of the Today brief (`cairn brief --json` does not exist yet), Jira or calendar data, PI strip, connector probes.
+- **Undecided:** how Home shows the Today brief (the deterministic source exists: `cairn brief --json`, `GET /api/brief`), Jira or calendar data, PI strip, connector probes.
 
 ## Brand Commitments
 

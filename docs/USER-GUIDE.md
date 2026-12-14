@@ -115,6 +115,29 @@ Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/us
 
 Search is always current: every write through Cairn updates the index, and each search first picks up notes added, edited, renamed or deleted elsewhere (Obsidian, git, sync). When that happened, `cairn brain search` says so on stderr; if the index cannot be refreshed it answers from the last index and prints `Index may be stale: <reason>`. `cairn brain index` is only needed to re-hash every note on purpose.
 
+## Today brief
+
+`cairn brief` says what to look at today, in one line per section, each with the command that shows more. It reads only what Cairn already saved: no model, no network.
+
+```powershell
+cairn brief
+cairn brief --json        # schema cairn.brief/1; the hub serves the same as GET /api/brief
+```
+
+| Section | Read from | Attention when |
+|---|---|---|
+| Setup health | `cairn doctor` | Node unsupported, installed files changed, an instruction block edited, no brain, no full-text search, no AI tool, or an AI tool without Cairn |
+| Brain changes | the own brain's note dates (`created`, `updated`) since yesterday: counts per type, no titles | a note file could not be read |
+| Pending proposals | `cairn propose list` | a proposal waits for review, or a proposal file is unreadable |
+| Last audit | `~/.cairn/audit/latest.json` | warnings, or older than 7 days |
+| Last replay | the latest `replay-*.json` | a failing scenario, or older than 7 days |
+| Last baseline | the latest `baseline-*.json` | a gate `not met`, a check that got worse, or older than 30 days |
+| Usage this week | the usage ledger, last 7 days, per tool in its own unit (never added, never money) | the ledger was not collected for a day, or has unreadable rows |
+| Updates | the last cached update check of the hub's background job (and the pack update check); never fetched by the brief | a Cairn or pack update is available |
+| Background jobs | the hub's maintenance state | a job failed on its last run |
+
+Each section has a `status`: `ok`, `attention` or `none`. `none` means there is nothing to read yet, and its text starts with *No data* and says why; no section is ever left out. Under the desktop app, Cairn updates come with the app, and the Updates section says so.
+
 ## Brain templates
 
 A brain template decides the shape of a new vault: its top-level folders (zones), the starting notes, the Home dashboard and the Obsidian views. Cairn ships three:
