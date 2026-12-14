@@ -57,7 +57,13 @@ Release (direct commits on `main` are not allowed, so the release commit goes th
 1. Once per clone, install the documentation build tool: `npm ci --prefix docs-site` (needs the npm registry; it stays in `docs-site/node_modules` and is never a Cairn runtime dependency). Without it the release stops before changing anything.
 2. On a clean, up-to-date `main`: `npm run release -- patch|minor`. It runs tests and lint, moves `Unreleased` to a dated version, bumps `package.json`, rebuilds the documentation site for that version (`npm run docs:build`, then `npm run docs:check:release`: dist built from the current sources and version, every built link and anchor resolves), commits `chore: release vX.Y.Z` with `docs-site/` and creates a local tag.
 3. Delete the local tag (`git tag -d vX.Y.Z`), move the commit to a `release/X.Y.Z` branch, reset `main` to `origin/main`, push the branch and open a PR.
-4. After the squash-merge, tag the merged commit on `main` with `vX.Y.Z` and push the tag.
+4. After the squash-merge, tag the merged commit on `main` with `vX.Y.Z` and push the tag. The **Desktop app** workflow then publishes the Windows installer on the GitHub release.
+
+Release notes: updates are proposed, never imposed. The desktop app shows each version's notes and people decide from them, and they can stay on or go back to any older version. So the `Unreleased` section must have, besides `Added`/`Changed`/`Fixed`:
+- `### Why update`: what this version brings to the person using it, in a few plain lines.
+- `### Compatibility`: what it means for their brains, packs and settings (kept as they are, migrated, or what to check), and whether going back to the previous version is safe.
+
+`npm run release` refuses without them; `node scripts/release-notes.mjs X.Y.Z` prints the notes as the app and the release page show them.
 Schema and manifest formats carry their own version fields; changing them is a minor bump at least and needs a migration note.
 
 ## Licence and sign-off

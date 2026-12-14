@@ -20,6 +20,7 @@ on:
       - '.github/workflows/desktop.yml'
       - 'scripts/release.mjs'
       - 'scripts/desktop-stage.mjs'
+      - 'scripts/release-notes.mjs'
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -127,7 +128,7 @@ jobs:
             $manifest = @{
               version  = $version
               pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-              notes    = "Cairn $version"
+              notes    = ((node ../scripts/release-notes.mjs $version) -join "`n")
               platforms = @{ 'windows-x86_64' = @{
                 signature = $sig.Trim()
                 url = "https://github.com/${{ github.repository }}/releases/download/v$version/$($setup.Name)"
@@ -153,10 +154,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           $version = $env:TAG.TrimStart('v')
-          $changelog = Get-Content -Raw ../CHANGELOG.md
-          $match = [regex]::Match($changelog, "(?ms)^## \[$([regex]::Escape($version))\][^\n]*\n(.*?)(?=^## \[)")
-          $notes = if ($match.Success) { $match.Groups[1].Value.Trim() } else { 'See CHANGELOG.md.' }
-          $notes += "`n`n**Install**: download ``Cairn-setup-x64.exe`` below and run it (no admin rights). Installed apps update themselves."
+          $notes = (node ../scripts/release-notes.mjs $version) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "CHANGELOG.md has no notes for $version" }
+          $notes += "`n`n**Install**: download ``Cairn-setup-x64.exe`` below and run it (no admin rights). Installed apps propose this version with these notes; nothing installs without your OK. Every older version stays on this page if you prefer to stay on one or go back."
           Set-Content -Encoding utf8 "$env:RUNNER_TEMP/notes.md" $notes
           gh release view $env:TAG --repo ${{ github.repository }} *> $null
           if ($LASTEXITCODE -ne 0) {

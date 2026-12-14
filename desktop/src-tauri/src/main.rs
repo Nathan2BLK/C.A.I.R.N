@@ -3,11 +3,12 @@
 //! The installer ships Cairn and its Node runtime. On start the app runs Cairn's engine in the
 //! background (`cairn service start`) and shows its screens in the window. It lives in the tray:
 //! closing the window hides it, Quit stops the engine too. Sign-in start launches this app with
-//! `--background` (CAIRN_APP_EXE is passed to the CLI). Signed app updates bring new versions of
-//! Cairn with them; they install on their own unless the user turns that off.
+//! `--background` (CAIRN_APP_EXE is passed to the CLI). New versions (Cairn included) are proposed
+//! with their release notes and installed only when the user says so (updates.rs).
 //!
 //! Security: Cairn's screens (http://127.0.0.1:<port>) get no Tauri API at all; only the bundled
-//! start page may call `get_state` and `retry` (capabilities/default.json). Every program runs
+//! start page may call `get_state` and `retry` (capabilities/default.json), and the bundled update
+//! page its six update commands (capabilities/update.json). Every program runs
 //! without a shell. The window only ever shows the start page or Cairn on loopback: any other
 //! address opens in the default browser, and pages cannot open new windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -16,6 +17,8 @@
 
 mod cairn;
 mod cli_shim;
+#[cfg(feature = "updater")]
+mod updates;
 
 use cairn::Cairn;
 use serde::Serialize;
@@ -55,10 +58,6 @@ struct Shared {
     busy: Mutex<bool>,
     cairn: Mutex<Option<Cairn>>,
     autostart_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
-    #[allow(dead_code)] // used by the updater build
-    auto_update_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
-    #[allow(dead_code)]
-    update_item: Mutex<Option<MenuItem<tauri::Wry>>>,
     /// Cairn's loopback port once it runs: the only http address the window may show.
     port: Arc<Mutex<Option<u16>>>,
 }
@@ -241,6 +240,8 @@ fn show_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+    #[cfg(feature = "updater")]
+    updates::offer(app);
 }
 
 fn window_visible(app: &AppHandle) -> bool {
@@ -306,108 +307,6 @@ fn quit(app: &AppHandle) {
     });
 }
 
-/// Signed app updates (feature `updater`). The signature is checked against the public key built
-/// into the app, and its signed version must match the announced one (no downgrade to an old signed
-/// build). Cairn's engine is stopped before the installer replaces its files.
-#[cfg(feature = "updater")]
-mod app_update {
-    use super::*;
-    use std::time::Duration;
-    use tauri_plugin_updater::UpdaterExt;
-
-    const FIRST_CHECK: Duration = Duration::from_secs(120);
-    const EVERY: Duration = Duration::from_secs(6 * 3600);
-
-    fn set_item(app: &AppHandle, text: &str) {
-        if let Some(item) = shared(app).update_item.lock().unwrap().as_ref() {
-            let _ = item.set_text(text);
-        }
-    }
-
-    /// `install`: install what is found now (the user asked, or automatic updates allow it).
-    async fn check(app: &AppHandle, install: bool) {
-        let updater = match app.updater() {
-            Ok(updater) => updater,
-            Err(e) => return note(app, format!("Update check unavailable: {e}")),
-        };
-        let found = match updater.check().await {
-            Ok(Some(found)) => found,
-            Ok(None) => {
-                set_item(app, "Check for updates (up to date)");
-                return;
-            }
-            Err(e) => {
-                set_item(app, "Check for updates (last check failed)");
-                return note(app, format!("Update check failed: {e}"));
-            }
-        };
-        let version = found.version.clone();
-        if !install {
-            set_item(app, &format!("Install Cairn {version} (restarts Cairn)"));
-            return note(app, format!("Cairn {version} is available."));
-        }
-        set_item(app, &format!("Installing Cairn {version}…"));
-        update(app, |s| {
-            s.phase = Phase::Updating;
-            s.update = Some(version.clone());
-        });
-        show_start_page(app);
-        let bytes = match found.download(|_, _| {}, || {}).await {
-            Ok(bytes) => bytes,
-            Err(e) => {
-                update(app, |s| s.update = None);
-                set_item(app, "Check for updates (last download failed)");
-                return fail(app, format!("The update could not be downloaded: {e}"));
-            }
-        };
-        if let Some(cairn) = current_cairn(app) {
-            let _ = cairn.call(&["service", "stop"]);
-        }
-        // On Windows the installer takes over and starts the new version when it is done.
-        if let Err(e) = found.install(bytes) {
-            update(app, |s| s.update = None);
-            fail(app, format!("The update could not be installed: {e}"));
-            return background(app, |app| start_cairn(&app));
-        }
-        app.restart();
-    }
-
-    fn auto_enabled() -> bool {
-        cairn::read_config().auto_update
-    }
-
-    /// Checks two minutes after start, then every six hours. With automatic updates on, an update
-    /// installs at once while the window is hidden; otherwise the tray offers it.
-    pub fn schedule(app: &AppHandle) {
-        let app = app.clone();
-        thread::spawn(move || {
-            thread::sleep(FIRST_CHECK);
-            loop {
-                let install = auto_enabled() && !window_visible(&app);
-                tauri::async_runtime::block_on(check(&app, install));
-                thread::sleep(EVERY);
-            }
-        });
-    }
-
-    pub fn check_now(app: &AppHandle) {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move { check(&app, true).await });
-    }
-
-    pub fn set_auto(app: &AppHandle, on: bool) {
-        let mut config = cairn::read_config();
-        config.auto_update = on;
-        let saved = cairn::write_config(&config);
-        if let Some(item) = shared(app).auto_update_item.lock().unwrap().as_ref() {
-            let _ = item.set_checked(if saved.is_ok() { on } else { !on });
-        }
-        if let Err(e) = saved {
-            note(app, format!("Setting not saved: {e}"));
-        }
-    }
-}
-
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Cairn", true, None::<&str>)?;
     let restart = MenuItem::with_id(app, "restart", "Restart Cairn", true, None::<&str>)?;
@@ -426,23 +325,27 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
         vec![&open, &restart, &separator, &autostart];
     #[cfg(feature = "updater")]
-    let auto_update = CheckMenuItem::with_id(
+    let notify = CheckMenuItem::with_id(
         app,
-        "auto-update",
-        "Install updates automatically",
+        "notify-updates",
+        "Tell me about new versions",
         true,
-        cairn::read_config().auto_update,
+        cairn::read_config().notify_updates,
         None::<&str>,
     )?;
     #[cfg(feature = "updater")]
     let check_update =
-        MenuItem::with_id(app, "app-update", "Check for updates", true, None::<&str>)?;
+        MenuItem::with_id(app, "app-update", "Check for updates…", true, None::<&str>)?;
+    #[cfg(feature = "updater")]
+    let older = MenuItem::with_id(app, "older-versions", "Older versions…", true, None::<&str>)?;
     #[cfg(feature = "updater")]
     {
-        items.push(&auto_update);
         items.push(&check_update);
-        *shared(app).auto_update_item.lock().unwrap() = Some(auto_update.clone());
-        *shared(app).update_item.lock().unwrap() = Some(check_update.clone());
+        items.push(&notify);
+        items.push(&older);
+        let updates = app.state::<updates::Updates>();
+        *updates.notify_item.lock().unwrap() = Some(notify.clone());
+        *updates.check_item.lock().unwrap() = Some(check_update.clone());
     }
     items.push(&separator2);
     items.push(&quit_item);
@@ -469,17 +372,20 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "quit" => quit(app),
             #[cfg(feature = "updater")]
-            "app-update" => app_update::check_now(app),
+            "app-update" => updates::check_now(app),
             #[cfg(feature = "updater")]
-            "auto-update" => {
-                let on = shared(app)
-                    .auto_update_item
+            "older-versions" => updates::open_releases_url(app),
+            #[cfg(feature = "updater")]
+            "notify-updates" => {
+                let on = app
+                    .state::<updates::Updates>()
+                    .notify_item
                     .lock()
                     .unwrap()
                     .as_ref()
                     .and_then(|i| i.is_checked().ok())
                     .unwrap_or(true);
-                app_update::set_auto(app, on);
+                updates::set_notify(app, on);
             }
             _ => {}
         })
@@ -534,6 +440,25 @@ fn uninstall_cleanup() {
     let _ = cli_shim::remove();
 }
 
+#[cfg(not(feature = "updater"))]
+fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![get_state, retry]
+}
+
+#[cfg(feature = "updater")]
+fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        get_state,
+        retry,
+        updates::get_update,
+        updates::check_update,
+        updates::install_update,
+        updates::later_update,
+        updates::skip_update,
+        updates::open_releases
+    ]
+}
+
 fn main() {
     if std::env::args().any(|arg| arg == "--uninstall-cleanup") {
         return uninstall_cleanup();
@@ -545,7 +470,9 @@ fn main() {
         }))
         .plugin(tauri_plugin_opener::init());
     #[cfg(feature = "updater")]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Updates::new());
     builder
         .manage(Shared {
             state: Mutex::new(AppState {
@@ -560,11 +487,9 @@ fn main() {
             busy: Mutex::new(false),
             cairn: Mutex::new(None),
             autostart_item: Mutex::new(None),
-            auto_update_item: Mutex::new(None),
-            update_item: Mutex::new(None),
             port: Arc::new(Mutex::new(None)),
         })
-        .invoke_handler(tauri::generate_handler![get_state, retry])
+        .invoke_handler(handlers())
         .setup(move |app| {
             build_window(app.handle())?;
             build_tray(app.handle())?;
@@ -573,7 +498,7 @@ fn main() {
             }
             background(app.handle(), boot);
             #[cfg(feature = "updater")]
-            app_update::schedule(app.handle());
+            updates::schedule(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

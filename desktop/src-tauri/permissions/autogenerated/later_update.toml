@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-later-update"
+description = "Enables the later_update command without any pre-configured scope."
+commands.allow = ["later_update"]
+
+[[permission]]
+identifier = "deny-later-update"
+description = "Denies the later_update command without any pre-configured scope."
+commands.deny = ["later_update"]

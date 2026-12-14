@@ -43,7 +43,7 @@ test('the desktop app installs per user and ships no updater key or endpoint in 
 test('only the bundled start page gets app commands, and only two of them', () => {
   const dir = join(tauriDir, 'capabilities');
   const files = readdirSync(dir).filter((name) => name.endsWith('.json'));
-  assert.deepEqual(files, ['default.json']);
+  assert.deepEqual(files.sort(), ['default.json', 'update.json']);
   const capability = JSON.parse(read(dir, 'default.json'));
   assert.deepEqual(capability.windows, ['main']);
   assert.equal(capability.remote, undefined, 'no remote origin (the hub page) may call the app');
@@ -57,13 +57,30 @@ test('only the bundled start page gets app commands, and only two of them', () =
   assert.doesNotMatch(cargo, /tauri-plugin-shell|tauri-plugin-fs|tauri-plugin-http|tauri-plugin-dialog/, 'no plugin that hands the page a shell, files or network');
 });
 
-test('the start page never builds markup from strings', () => {
-  const script = read(root, 'desktop', 'ui', 'start.js');
-  assert.doesNotMatch(script, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
-  const html = read(root, 'desktop', 'ui', 'index.html');
-  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'no inline script');
-  assert.doesNotMatch(html, /\son[a-z]+=/i, 'no inline event handler');
-  assert.doesNotMatch(html, /\sstyle=/i, 'no inline style');
+test('the app pages never build markup from strings', () => {
+  for (const [page, script] of [['index.html', 'start.js'], ['update.html', 'update.js']]) {
+    assert.doesNotMatch(read(root, 'desktop', 'ui', script), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/, script);
+    const html = read(root, 'desktop', 'ui', page);
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, `${page}: no inline script`);
+    assert.doesNotMatch(html, /\son[a-z]+=/i, `${page}: no inline event handler`);
+    assert.doesNotMatch(html, /\sstyle=/i, `${page}: no inline style`);
+  }
+});
+
+test('updates are proposed, never imposed: the update window only reads, installs on a click, puts off or skips', () => {
+  const capability = JSON.parse(read(tauriDir, 'capabilities', 'update.json'));
+  assert.deepEqual(capability.windows, ['update']);
+  assert.equal(capability.remote, undefined);
+  assert.deepEqual(capability.permissions.sort(), [
+    'allow-check-update', 'allow-get-update', 'allow-install-update', 'allow-later-update', 'allow-open-releases', 'allow-skip-update',
+    'core:event:allow-listen', 'core:event:allow-unlisten',
+  ]);
+  const updates = read(tauriDir, 'src', 'updates.rs');
+  // The only call that installs is behind the install_update command (the user's click).
+  assert.equal((updates.match(/\binstall\(&/g) ?? []).length, 1);
+  assert.match(updates, /pub fn install_update[\s\S]*?install\(&app\)/);
+  assert.doesNotMatch(updates, /download_and_install/);
+  assert.equal(conf.bundle.windows.allowDowngrades, true, 'an older installer may replace a newer version');
 });
 
 test('the installer ships Cairn without its tests and tooling, and a pinned, supported Node.js', () => {

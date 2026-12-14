@@ -21,13 +21,18 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AppConfig {
-    /// Install app updates (Cairn included) on their own; on unless the user turns it off.
-    pub auto_update: bool,
+    /// Tell me when a new version is out (never installs anything by itself). On by default.
+    pub notify_updates: bool,
+    /// A version the user chose to skip: it is not proposed again.
+    pub skipped_version: Option<String>,
 }
 
 impl Default for AppConfig {
     fn default() -> Self {
-        AppConfig { auto_update: true }
+        AppConfig {
+            notify_updates: true,
+            skipped_version: None,
+        }
     }
 }
 

@@ -102,7 +102,7 @@ function upstream(repository) {
 // updates). It sets CAIRN_DISTRIBUTION=desktop-app for everything it starts, the `cairn`
 // command included, so git updates are never attempted on the bundled copy.
 export const DESKTOP_APP = 'desktop-app';
-export const APP_MANAGED_MESSAGE = 'The Cairn app keeps itself up to date: it checks for new versions and installs them on its own (tray menu, Check for updates).';
+export const APP_MANAGED_MESSAGE = 'The Cairn app updates Cairn: it tells you when a new version is out, with its release notes, and installs it only when you choose (tray menu, Check for updates). Older versions stay on the releases page.';
 export const appManaged = (env = process.env) => env.CAIRN_DISTRIBUTION === DESKTOP_APP;
 
 // `fetch: false` compares with the upstream ref as last fetched and makes no network call (the hub uses it).

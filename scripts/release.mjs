@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { missingSections } from './release-notes.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const kind = process.argv[2];
@@ -56,6 +57,9 @@ const changelog = readFileSync(changelogPath, 'utf8');
 const unreleased = changelog.match(/^## \[Unreleased\]\r?\n([\s\S]*?)(?=^## \[)/m);
 if (!unreleased) throw new Error('CHANGELOG.md must contain an Unreleased section');
 if (!unreleased[1].trim()) throw new Error('CHANGELOG.md Unreleased section is empty');
+// The desktop app proposes each version with these notes; people decide from them whether to update.
+const missing = missingSections(unreleased[1]);
+if (missing.length) throw new Error(`CHANGELOG.md Unreleased section needs ${missing.map((title) => `"### ${title}"`).join(' and ')}: why this version is worth installing, and what it means for brains, packs and settings (see CONTRIBUTING.md, Releases)`);
 const date = new Date().toISOString().slice(0, 10);
 const released = changelog.replace(
   /^## \[Unreleased\]\r?\n[\s\S]*?(?=^## \[)/m,
