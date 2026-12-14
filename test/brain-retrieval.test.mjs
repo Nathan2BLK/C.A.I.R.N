@@ -231,3 +231,26 @@ test('bootstrap interval brackets the mean and narrows with more questions', asy
   assert.ok(many[1] - many[0] < few[1] - few[0]);
   assert.deepEqual(bootstrapInterval([]), [0, 0]);
 });
+
+test('brain doctor names near-duplicate notes, ignores retired copies and short notes', async () => {
+  const { findNearDuplicates, shingles } = await import('../core/brain/duplicates.mjs');
+  const vault = sandboxVault();
+  try {
+    const original = readFileSync(join(vault, 'Knowledge', 'SQL failover.md'), 'utf8');
+    const body = '\n\n## Runbook\n\nWhen the failover group switches regions, the listener moves, and every application server keeps the old address in its DNS cache until it expires or someone flushes it by hand, which is why the runbook flushes caches before traffic returns.\n';
+    writeFileSync(join(vault, 'Knowledge', 'SQL failover.md'), original + body);
+    writeFileSync(join(vault, 'Knowledge', 'SQL failover copy.md'), original + body.replace('by hand', 'manually'));
+    writeFileSync(join(vault, 'Knowledge', 'SQL failover old.md'), original.replace('updated:', 'status: superseded\nupdated:') + body);
+    const found = findNearDuplicates(vault);
+    assert.deepEqual(found.pairs.map(({ paths }) => paths), [['Knowledge/SQL failover copy.md', 'Knowledge/SQL failover.md']]);
+    assert.ok(found.pairs[0].similarity >= 0.8 && found.pairs[0].similarity < 1);
+    assert.ok(shingles('a b c d').size === 0);
+    const doctor = cairn(vault, 'doctor', '--json');
+    const report = JSON.parse(doctor.stdout);
+    const warning = report.findings.find(({ rule }) => rule === 'near-duplicate');
+    assert.deepEqual(warning.paths, ['Knowledge/SQL failover copy.md', 'Knowledge/SQL failover.md']);
+    assert.match(warning.fix, /superseded_by/);
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
