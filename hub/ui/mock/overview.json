@@ -254,7 +254,7 @@
       {
         "id": "connectors",
         "time": "@at(18:30)",
-        "name": "Confluence sync",
+        "name": "Wiki sync",
         "runner": "laptop",
         "status": "paused",
         "remark": "Sign-in expired",

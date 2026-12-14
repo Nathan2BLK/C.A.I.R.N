@@ -99,7 +99,8 @@ export function UsageScreen() {
 | `Bars` | `components/charts.mjs` | `items: [{label, value, display?, tone?, title?}], max?, label` |
 | `ArcGauge` | `components/charts.mjs` | `value, min?, max?, target?, tone?, display?, caption?, label, size?` |
 | `WeekRoute` | `components/charts.mjs` | `days: [{day, value}] (Mon..Sun), now?, unitLabel?, exact?, format?` |
-| `DeparturesBoard` / `Flap` (to be replaced by the waylog, DESIGN.md) | `components/board.mjs` | `rows: [{id, time, name, runner, status, remark?, command?}], summary?, onSelect?, compact?`; `BOARD_STATUS` maps status → word and tone |
+| `Waylog` | `components/board.mjs` | `rows` from `lib/model-home.mjs` `waylog()` (`{id, time, name, runner, state, word, kind, remark, ahead}`), `label`, `onSelect?`: routines as a vertical trail, solid behind, dashed ahead |
+| `Trail` | `components/trail.mjs` | `days, ground, summary` from `lib/model-home.mjs`, `toolNames?, loading?, crop?`: the Home fortnight trail |
 | `DiffView` | `components/diff.mjs` | `changes: [{path, op, lines: [{type: add\|del\|ctx, text}]}], empty?` |
 | `Skeleton`, `EmptyState`, `ErrorState`, `StaleNotice` | `components/states.mjs` | `lines?/block?`; `icon, title, body, action?: {label, onClick\|href}, compact?`; `error, onRetry?, what?`; `text, onRefresh?, busy?` |
 | `Dialog`, `Drawer`, `ConfirmDialog` | `components/overlay.mjs` | Use the services in `lib/ui.mjs` rather than mounting these yourself |

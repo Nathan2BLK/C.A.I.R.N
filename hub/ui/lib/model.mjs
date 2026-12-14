@@ -44,6 +44,7 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
   const issues = Array.isArray(h.issues) ? h.issues : null;
   const facts = {
     laptopOk: doctor === undefined || doctor === null ? null : doctor !== 'error',
+    toolsKnown: false,
     installed: typeof h.installed === 'boolean' ? h.installed : null,
     upToDate: true,
     vaultFound: issues ? !issues.includes('vault') : overview ? !!overview.brain : null,
@@ -58,6 +59,7 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
     facts.upToDate = !m.pending.length;
     facts.vaultFound = m.vaultFound;
     facts.tools = m.tools.filter((t) => t.detected).map((t) => ({ name: t.name, agent: t.agent }));
+    facts.toolsKnown = true;
   }
   return facts;
 }
@@ -69,7 +71,8 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
  */
 export function onboarding(facts = {}, ticks = {}) {
   const status = {
-    check: facts.laptopOk ? 'done' : 'todo',
+    // The laptop check is done only when it found an AI tool (once the tools are known).
+    check: facts.laptopOk && !(facts.toolsKnown && !(facts.tools || []).length) ? 'done' : 'todo',
     install: facts.installed && facts.upToDate !== false ? 'done' : 'todo',
     brain: facts.vaultFound ? 'done' : ticks.brainSkip ? 'skipped' : 'todo',
     open: ticks.open ? 'done' : 'todo',
@@ -250,6 +253,7 @@ export function overviewModel(d, { install = null, now = new Date(), ticks = {},
     harnesses,
     firstRun,
     journey,
+    foundTools: facts.tools,
     steps: journey.steps,
   };
 }
