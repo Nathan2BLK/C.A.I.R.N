@@ -48,8 +48,9 @@ Cairn measures and improves itself without spending credits: replay evaluations 
 
 ## Brand Commitments
 
-- Name: **Cairn** (C.A.I.R.N). The hub is "Cairn Hub". **Assumption:** no logo exists; a simple stacked-stones mark drawn for the hub is acceptable until one is made.
-- Own night-travel palette: Dark Sky `#000835` as base, Vivid Sky `#3A8BFF` as primary accent, Light Sky `#C5D5F9` for secondary text, an orange only for "needs you" states. Arcs, a departures board for routines, route arcs between topics. No third-party wordmark or licensed font is redrawn or embedded; system fonts only.
+- Name: **Cairn**, and "Cairn Hub" for the app, in sentence case in copy (C.A.I.R.N only in the docs). Identity **Waymark** (`DESIGN.md`): the mark is four flat split stones with a lichen capstone; the wordmark is lowercase "cairn" lettered from Geologica, its i dotted with the capstone.
+- Own trail-and-survey-map world: slate (dark) and survey paper (light), lichen `#C9D66B` as the one accent (moss `#4E6212` on paper), blaze orange only for "needs you", painted waymarks as status glyphs, stones as sessions, contour lines and strata as texture. The rail is slate in both themes.
+- Type: Geologica and IBM Plex Mono, both SIL OFL 1.1, self-hosted in `hub/ui/fonts/` with their licences (never a CDN). No third-party wordmark or tool logo is redrawn or embedded.
 - Calm by default: six to eight cards on first open, effects off, details on demand.
 - Fixed by the product: name, mark, type family, status colours, card anatomy, spacing scale, navigation. Chosen by the user: theme, density, accent, card visibility, order and size.
 
