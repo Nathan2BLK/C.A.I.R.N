@@ -9,7 +9,7 @@ export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
   install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
-  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain',
+  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-settings': 'Change a brain’s settings',
 };
 
 /* ---------- Onboarding: one step list for Home (short form) and Setup (full form) ---------- */
@@ -304,6 +304,18 @@ export function previewModel(name, data = {}, context = {}) {
       followUp: null, notes: [], blocked: null, job: false,
     };
   }
+  if (name === 'brain-settings' && data.plan) {
+    const p = data.plan;
+    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', access: 'Access' };
+    const show = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : '(empty)') : v === null || v === undefined || v === '' ? '(empty)' : String(v));
+    const lines = (p.diff || []).flatMap((d) => [{ type: 'del', text: `${NAME[d.field] || d.field}: ${show(d.before)}` }, { type: 'add', text: `${NAME[d.field] || d.field}: ${show(d.after)}` }]);
+    return {
+      summary: p.unchanged ? 'Nothing would change.' : `Changes ${(p.diff || []).length === 1 ? '1 setting' : `${(p.diff || []).length} settings`} of ${p.own ? 'your main vault' : p.id}. Notes are not touched.`,
+      changes: (data.writes || []).map((w, i) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify', lines: i === 0 ? lines : [] })),
+      command: data.command || null, reversible: true, undo: 'Change it back the same way at any time.',
+      followUp: null, notes: (data.notes || p.notes || []).map(plainNote), blocked: null, job: false,
+    };
+  }
   if (name === 'brain-sync' && data.plan) {
     const p = data.plan;
     const st = p.state || {};
@@ -442,6 +454,9 @@ export function resultToast(name, data = {}) {
   }
   if (name === 'brain-use' && r && r.activeBrain) {
     return { tone: 'ok', title: r.activeBrain.id ? `Reading the ${r.activeBrain.id} brain` : 'Reading your main vault' };
+  }
+  if (name === 'brain-settings' && r && r.id) {
+    return { tone: 'ok', title: r.changed && r.changed.length ? `${r.id}: settings saved` : `${r.id}: nothing changed` };
   }
   if (name === 'brain-sync' && r && r.id) {
     if ('pulled' in r) return { tone: 'ok', title: r.pulled ? `${r.id}: ${r.pulled} new commit${r.pulled === 1 ? '' : 's'} pulled` : `${r.id} was already up to date` };

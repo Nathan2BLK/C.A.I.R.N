@@ -30,7 +30,7 @@ import { foreignProfile } from '../brain/foreign.mjs';
 import {
   brainContextView, brainHealthView, brainNoteView, brainSearchView, hiddenNote, obsidianUri, recentNotes, scanBrain, visibleNotes,
 } from './brain.mjs';
-import { brainsView, brainTemplatesView } from './brains.mjs';
+import { brainRouteView, brainsView, brainTemplatesView } from './brains.mjs';
 import { readSettings, writeSettings } from './settings.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { HubError, Snapshot, ageMs, ageText, fileCache } from './util.mjs';
@@ -332,6 +332,12 @@ export class HubData {
     this.requireVault();
     const active = this.activeBrainInfo();
     return { notes: [], data: { active, brains: brainsView(this.vault, active.id) } };
+  }
+
+  // GET /api/brain/route?q=: which brains an agent would open for a question, and why the others stay closed.
+  brainRoute(q) {
+    this.requireVault();
+    return { notes: [], data: brainRouteView(this.vault, q) };
   }
 
   // GET /api/brain/templates: the shipped brain templates a new brain can start from.

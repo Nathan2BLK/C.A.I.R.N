@@ -12,7 +12,7 @@ import { packCheckArgs, packSourceArgs, packSourceError } from './packs-source.m
 import { readUserConfig, writeUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
 import {
-  applyBrainAdd, applyBrainRemove, brainAddPlan, brainRemovePlan,
+  applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan,
 } from './brains.mjs';
 import { HubError } from './util.mjs';
 import { knownBrains } from '../brain/route.mjs';
@@ -133,7 +133,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brain-sync', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brain-sync', 'brain-settings', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -512,6 +512,18 @@ export async function runAction(name, body, hub) {
     if (plan.active) writeUserConfig({ ...readUserConfig({ home }), activeBrain: null }, { home });
     data.invalidate('brain');
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, command: plan.command, result } };
+  }
+  if (name === 'brain-settings') {
+    // What a brain is about (its card: scope, topics, vocabulary, languages) and how Cairn treats it
+    // (policy, privacy ceiling, encryption, access). Previewed first, as every change.
+    checkKeys(name, body, ['id', 'scope', 'topics', 'vocabulary', 'languages', 'policy', 'privacyCeiling', 'encryption', 'access']);
+    requireString(body, 'id', BRAIN_ID_PATTERN);
+    data.requireVault();
+    const plan = brainSettingsPlan(body, { vault: data.vault });
+    if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
+    const result = plan.unchanged ? { id: plan.id, changed: [], cardTarget: plan.cardTarget } : applyBrainSettings(plan, { vault: data.vault });
+    data.invalidate('brain');
+    return { status: 200, notes: plan.notes, data: { action: name, preview: false, result } };
   }
   if (name === 'brain-sync') {
     // Save a brain to its git remote (push), bring the remote's commits (pull), or only check it (fetch).

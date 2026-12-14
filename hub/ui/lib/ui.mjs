@@ -37,6 +37,7 @@ export const ACTION_META = {
   'brain-use': { title: 'Switch the active brain', verb: 'Switch' },
   'brain-remove': { title: 'Remove a brain from the list', verb: 'Remove', tone: 'danger' },
   'brain-sync': { title: 'Save a brain to its remote', verb: 'Commit and push' },
+  'brain-settings': { title: 'Change a brain’s settings', verb: 'Save' },
 };
 
 const JOB_NOUN = { audit: 'Audit', replay: 'Behaviour checks', collect: 'Usage collection', baseline: 'Before and after comparison', 'brain-index': 'Brain index rebuild' };

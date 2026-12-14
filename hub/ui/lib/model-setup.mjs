@@ -256,11 +256,11 @@ function backupCheck(backup) {
     if (typeof git.behind === 'number' && git.behind > 0) bits.push(`${plural(git.behind, 'commit')} behind ${git.remoteName || 'the remote'}.`);
     const detail = `Your brain folder is already a git repo with a remote (${git.remote || git.remoteName}).${bits.length ? ` ${bits.join(' ')}` : ''}`;
     return bits.length
-      ? { id: 'backup', title: 'Brain backup', status: 'info', detail, fix: 'Open Your brains to see which notes are not saved yet, then Commit and push from there (checked for secrets first).', command: 'cairn brain sync --push', link: { href: '#/brain?brains=1', label: 'Open Your brains' } }
+      ? { id: 'backup', title: 'Brain backup', status: 'info', detail, fix: 'Open your main vault’s Backup tab to see which notes are not saved yet, then Commit and push from there (checked for secrets first).', command: 'cairn brain sync --push', link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } }
       : { id: 'backup', title: 'Brain backup', status: 'ok', detail };
   }
   if (git.isRepo) {
-    return { id: 'backup', title: 'Brain backup', status: 'info', detail: 'Your brain folder is a git repo but has no remote. Optional.', fix: 'Add a private remote to that repo to back up your notes; Your brains then shows what is saved and pushes it.', command: 'git -C <brain> remote add origin <url>', link: { href: '#/brain?brains=1', label: 'Open Your brains' } };
+    return { id: 'backup', title: 'Brain backup', status: 'info', detail: 'Your brain folder is a git repo but has no remote. Optional.', fix: 'Add a private remote to that repo to back up your notes; its Backup tab then shows what is saved and pushes it.', command: 'git -C <brain> remote add origin <url>', link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } };
   }
   return { id: 'backup', title: 'Brain backup', status: 'info', detail: 'No backup remote for the brain. Optional.', fix: 'Set a private git remote to back up your notes.', command: 'cairn backup init --remote <url>' };
 }

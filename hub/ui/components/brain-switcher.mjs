@@ -15,7 +15,7 @@ import { Icon } from './icons.mjs';
 import { BrainAddDialog } from './brain-add-dialog.mjs';
 import { toast } from './toast.mjs';
 
-function Zones({ zones }) {
+export function Zones({ zones }) {
   return html`<ul class="brain-zones" aria-label="Zones">
     ${zones.map((z) => html`<li class="brain-zone" title=${z.purpose}>
       <span class="brain-zone-title">${z.title}</span>
@@ -26,7 +26,7 @@ function Zones({ zones }) {
 }
 
 // The brain's backup: where it is saved, what is not saved yet, and Commit and push / Pull / Check.
-function BrainSync({ b, onSync }) {
+export function BrainSync({ b, onSync }) {
   const m = b.sync;
   const [open, setOpen] = useState(false);
   if (!m) return null;
@@ -93,6 +93,25 @@ function BrainCard({ b, onRead, onRemove, onSync }) {
   </li>`;
 }
 
+/** Start a backup step for a brain: fetch runs at once, push and pull open their preview first. */
+export function startSync(brain, op, onDone) {
+  if (op === 'fetch') {
+    action('brain-sync', { id: brain.id, op })
+      .then((env) => { handleApplied('brain-sync', env.data, { invalidates: ['/api/brain/'] }); if (onDone) onDone(); })
+      .catch((err) => toast({ tone: 'error', title: `Could not check ${brain.id} with its remote`, body: err.message, timeout: 9000 }));
+    return;
+  }
+  confirmAction({
+    action: 'brain-sync',
+    params: { id: brain.id, op },
+    title: op === 'push' ? `Save ${brain.own ? 'your main vault' : brain.id} to its remote` : `Pull ${brain.own ? 'your main vault' : brain.id}`,
+    verb: op === 'push' ? 'Commit and push' : 'Pull',
+    tone: 'primary',
+    ...(op === 'push' ? { reason: { label: 'Commit message', required: false, placeholder: 'What changed (a default message is used when empty)' } } : {}),
+    invalidates: ['/api/brain/'],
+  });
+}
+
 /** <BrainSwitcher /> the list of brains with Read, Remove and Add (lives in the Brain screen's drawer). */
 export function BrainSwitcher() {
   const res = useResource('/api/brain/brains');
@@ -121,23 +140,7 @@ export function BrainSwitcher() {
     invalidates: ['/api/brain/'],
   });
 
-  const sync = (brain, op) => {
-    if (op === 'fetch') {
-      action('brain-sync', { id: brain.id, op })
-        .then((env) => { handleApplied('brain-sync', env.data, { invalidates: ['/api/brain/'] }); res.reload(); })
-        .catch((err) => toast({ tone: 'error', title: `Could not check ${brain.id} with its remote`, body: err.message, timeout: 9000 }));
-      return;
-    }
-    confirmAction({
-      action: 'brain-sync',
-      params: { id: brain.id, op },
-      title: op === 'push' ? `Save ${brain.own ? 'your main vault' : brain.id} to its remote` : `Pull ${brain.own ? 'your main vault' : brain.id}`,
-      verb: op === 'push' ? 'Commit and push' : 'Pull',
-      tone: 'primary',
-      ...(op === 'push' ? { reason: { label: 'Commit message', required: false, placeholder: 'What changed (a default message is used when empty)' } } : {}),
-      invalidates: ['/api/brain/'],
-    });
-  };
+  const sync = (brain, op) => startSync(brain, op, () => res.reload());
 
   return html`<div class="brain-manager">
     <div class="brain-manager-head">

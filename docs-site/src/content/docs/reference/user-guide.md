@@ -283,9 +283,25 @@ cairn brain ask "month-end closing" --require finance
 
 Exit code 3 means "a required brain cannot be read": the message names the brain, why, and what to do (clone it, unlock it, register it). Over MCP, `brain_ask` takes `require: [...]` and fails the same way. Requiring a brain counts as naming it, so `confirm` and `explicit` brains are opened.
 
+### The Brains screen
+
+**Brain** in the hub and the app opens every brain Cairn knows, one tile each: what it holds, how private it may be, when Cairn opens it, and whether its backup is up to date (a tile says when one needs a look). Below the tiles, **Which brain answers?** shows, as you type a question, which brains an agent would open, which would ask you first and which stay closed, with the reason, the same way `cairn brain route` does. **How brains work** explains the words used here (card, zones, privacy, opening policy, backup).
+
+A tile opens the brain's own page, with five tabs:
+
+| Tab | What you do there |
+|---|---|
+| Overview | What the brain holds (scope, zones with their note counts and default privacy, topics) and how Cairn uses it (when it opens, privacy, access, encryption, where it lives) |
+| Notes | Search and read its notes. Cairn shows one brain's notes at a time: another brain's tab offers to show its notes here |
+| Settings | Edit its card (a sentence on what it holds, topics, the words that point to it in every language you write in, languages) and how Cairn treats it (when it opens, most private note it may hold, encryption, whether agents may write). **Save…** previews the change. The card is written into the brain (`_brain/card.json`) when Cairn may write there, else kept in Cairn's list of brains. **Remove…** forgets the brain; its folder stays |
+| Backup | Its git state and **Commit and push…**, **Pull…**, **Check the remote** (below), with the checks every push runs |
+| Health | Whether Cairn can read it, card problems, and for the brain shown in Notes, its index and note checks |
+
+Old links (`#/brain?q=…`, `?note=…`) still open the notes of the brain shown.
+
 ### `cairn brain sync`: save a brain to its remote
 
-A brain kept in a git repository is backed up only once it is pushed. *Your brains* (Brain screen, **Your brains**) shows each brain's backup: its remote, its branch, the notes not saved yet, the commits to push or pull, and the newest commit the remote has. **Commit and push…** previews the files, the earlier commits and the target, then commits and pushes; **Pull…** brings the remote's commits; **Check the remote** only fetches. The same in a terminal:
+A brain kept in a git repository is backed up only once it is pushed. The **Backup** tab of each brain's page (Brain screen, then the brain's tile) shows its backup: its remote, its branch, the notes not saved yet, the commits to push or pull, and the newest commit the remote has. **Commit and push…** previews the files, the earlier commits and the target, then commits and pushes; **Pull…** brings the remote's commits; **Check the remote** only fetches. The same in a terminal:
 
 ```powershell
 cairn brain sync --all                       # the state of every brain, no network
