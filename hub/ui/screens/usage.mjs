@@ -78,7 +78,7 @@ function ToolTiles({ tools }) {
   if (!tools.length) return html`<p class="faint small">No tool recorded usage in this window.</p>`;
   return html`<ul class="tool-tiles">
     ${tools.map((t) => html`<li class=${`tool-tile ${t.lead ? 'is-lead' : ''}`}>
-      <p class="tool-name">${t.label}${t.lead ? html` <${Badge} tone="info">Main tool</${Badge}>` : null}</p>
+      <p class="tool-name">${t.label}${t.lead ? html` <${Badge} tone="info" title="The tool with the most sessions in this range">Most used</${Badge}>` : null}</p>
       ${t.values.map((v) => html`<p class="tool-value"><span class="num">${fmtUnit(v.unit, v.value)}</span> <span class="tool-unit">${v.meta.label}</span> <${Precision} exact=${v.meta.exact} compact /></p>`)}
       ${t.note ? html`<p class="faint small">${t.note}</p>` : html`<p class="faint small num">${plural(t.sessions, 'session')} listed · ${fmtInt(t.rows)} rows</p>`}
     </li>`)}

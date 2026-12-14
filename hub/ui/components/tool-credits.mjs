@@ -1,7 +1,7 @@
 // Several AI tools side by side, never in one total: each tool keeps its own unit (AIU, Kiro credits...).
 // <ToolMix credits> draws who did the work this week as one bar split by sessions (the one measure all
 // tools share); <ToolCreditLines credits> lists each tool's own number under it. Both take
-// lib/model-tools.mjs creditSources() entries. The lead tool comes first.
+// lib/model-tools.mjs creditSources() entries. A tool comes first only when it did most sessions.
 import { html } from '../vendor/preact-htm.mjs';
 import { fmtUnit, fmtInt, plural } from '../lib/format.mjs';
 import { unitLabel } from '../lib/model.mjs';
@@ -45,8 +45,17 @@ export function ToolCreditLines({ credits = [], skipFirst = false }) {
 export function creditsKpi(m, { fallback }) {
   const credits = m.credits || [];
   if (!credits.length) return fallback;
-  const lead = credits[0];
   const several = credits.length > 1;
+  // Several tools and no usage that puts one forward: no tool is first, they sit side by side.
+  if (several && !credits.some((c) => c.lead)) {
+    return {
+      id: 'credits', label: 'Credits by tool, last 7 days', href: fallback.href,
+      value: fmtInt(credits.length), unit: 'tools, each in its own unit',
+      visual: html`<${ToolMix} credits=${credits} />`,
+      hint: html`<${ToolCreditLines} credits=${credits} />`,
+    };
+  }
+  const lead = credits[0];
   const base = { id: 'credits', label: several ? 'Credits by tool, last 7 days' : 'Credits, last 7 days', href: fallback.href };
   const value = !lead.measured ? '–' : lead.empty ? '0' : fmtUnit(lead.unit, lead.total);
   const unit = lead.measured && lead.unit ? `${lead.name} · ${unitLabel(lead.unit)}` : lead.name;

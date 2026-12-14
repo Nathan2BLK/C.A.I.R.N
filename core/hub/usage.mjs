@@ -79,12 +79,12 @@ function unitTotals(rows) {
   return units;
 }
 
-// The unit a trend is drawn in: Copilot's nano_aiu when present, else an exact unit, else the unit with most rows.
+// The unit a trend is drawn in when no tool leads: an exact unit before an estimated one, then the
+// unit with most rows (no tool's unit is preferred by name).
 function primaryUnit(units) {
   const names = Object.keys(units);
   if (names.length === 0) return null;
-  if (names.includes('nano_aiu')) return 'nano_aiu';
-  return names.find((unit) => EXACT_UNITS.has(unit)) ?? names.sort((a, b) => units[b].rows - units[a].rows || a.localeCompare(b))[0];
+  return names.sort((a, b) => (EXACT_UNITS.has(b) - EXACT_UNITS.has(a)) || units[b].rows - units[a].rows || a.localeCompare(b))[0];
 }
 
 function sessionRows(rows, summary) {
