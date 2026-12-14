@@ -2,6 +2,7 @@
 // pack-enable, pack-disable and update-check actions -> what the Setup screen draws (docs/hub/API.md).
 // Pure functions, no DOM: the Setup screen and test/hub-setup-model.test.mjs both import this file.
 import { fmtInt, plural } from './format.mjs';
+import { toolsFacts, leadSort, listPhrase } from './model-tools.mjs';
 
 export const ALWAYS_LOADED_LIMIT = 1850;
 
@@ -92,14 +93,24 @@ function toolModel(def, { doctor, harnesses, pending, drifted }) {
   const files = Object.entries(artifacts).flatMap(([kind, list]) => (list || []).map((a) => ({ kind, path: normPath(a.path), name: a.name })));
   const toolPending = pending.filter((c) => toolOfPath(c.path) === def.files);
   const toolDrift = drifted.filter((f) => toolOfPath(f.path) === def.files);
-  const detected = doc ? !!doc.detected : null;
+  // detected = the tool itself is on this laptop (core/tools/presence.mjs), never Cairn's own files.
+  const detected = doc ? !!(doc.present ?? doc.detected) : null;
   const configured = doc ? !!doc.configured : null;
   let state = 'unknown';
-  if (configured) state = toolDrift.length ? 'changed' : toolPending.length ? 'outdated' : 'ready';
+  if (detected === false) state = 'absent';
+  else if (configured) state = toolDrift.length ? 'changed' : toolPending.length ? 'outdated' : 'ready';
   else if (detected) state = 'not-installed';
-  else if (detected === false) state = 'absent';
+  // The Copilot row is named after what was found: the desktop app, the CLI or both.
+  const surfaces = (doc && doc.surfaces) || [];
+  const also = def.id === 'copilot' && surfaces.length
+    ? (surfaces.includes('app') && surfaces.includes('cli') ? 'Desktop app and Copilot CLI' : surfaces.includes('app') ? 'Desktop app' : 'Command line')
+    : def.id === 'claude-code' && surfaces.length
+      ? (surfaces.includes('app') && surfaces.includes('cli') ? 'Terminal and the Code tab of the Claude desktop app' : surfaces.includes('app') ? 'The Code tab of the Claude desktop app' : 'Terminal')
+      : def.also;
   return {
-    ...def, detected, configured, path: doc ? normPath(doc.path) : null, state, ...STATE[state],
+    ...def, name: (doc && doc.name) || def.name, also, via: (doc && doc.via) || null, evidence: (doc && doc.evidence) || [],
+    leftover: detected === false && !!configured,
+    detected, configured, path: doc ? normPath(doc.path) : null, state, ...STATE[state],
     items, files, renderError: harness && harness.error ? harness.error : null,
     pending: toolPending.map((c) => normPath(c.path)), drifted: toolDrift,
   };
@@ -286,12 +297,12 @@ export function healthChecks(doctor, { pending = [], tools = [] } = {}) {
     : { id: 'node', title: 'Node.js', status: 'ok', detail: `Version ${node.version || 'unknown'}${node.minimum ? ` (needs ${node.minimum} or later)` : ''}.` });
 
   const waiting = tools.filter((t) => t.state === 'not-installed');
-  const ready = tools.filter((t) => t.configured);
+  const ready = tools.filter((t) => t.configured && t.detected !== false);
   checks.push(waiting.length
     ? { id: 'tools', title: 'Your AI tools', status: 'warn', detail: `${waiting.map((t) => t.name).join(' and ')} ${waiting.length === 1 ? 'is' : 'are'} on this laptop without Cairn.`, fix: 'Apply Cairn to your tools. You see every file first.', action: 'install' }
     : ready.length
       ? { id: 'tools', title: 'Your AI tools', status: 'ok', detail: `${ready.map((t) => t.name).join(', ')} set up.` }
-      : { id: 'tools', title: 'Your AI tools', status: 'info', word: 'To do', detail: 'No AI tool found on this laptop yet.', fix: 'Install the GitHub Copilot app, VS Code or Kiro, then check again.' });
+      : { id: 'tools', title: 'Your AI tools', status: 'info', word: 'To do', detail: 'No AI tool found on this laptop yet.', fix: 'Install Claude Code, the GitHub Copilot app, VS Code or Kiro, then check again.' });
 
   const drift = doctor.drift || { count: 0, files: [], checked: 0 };
   const blocks = doctor.installedBlocks || {};
@@ -340,12 +351,20 @@ function budgetModel(budget) {
     const a = h.alwaysLoaded;
     const lim = a.limit || limit;
     return {
-      harness: h.harness, tool: h.harness === 'copilot' ? 'Copilot app and VS Code' : h.harness === 'kiro' ? 'Kiro' : h.harness,
+      harness: h.harness, tool: h.harness === 'copilot' ? 'Copilot app and VS Code' : h.harness === 'kiro' ? 'Kiro' : h.harness === 'claude-code' ? 'Claude Code' : h.harness,
       words: a.words, limit: lim, ratio: lim ? a.words / lim : 0, status: a.status === 'ok' && a.words <= lim ? 'ok' : 'warn',
       parts: [h.instructions && { label: 'instructions', words: h.instructions.words, limit: h.instructions.limit }, h.coordinator && { label: 'coordinator', words: h.coordinator.words, limit: h.coordinator.limit }].filter(Boolean),
     };
   });
   return { available: true, rows, limit, findings: (budget.findings || []).length };
+}
+
+// Only the tools on this laptop: Kiro's always-loaded words mean nothing without Kiro.
+function presentBudget(b, facts) {
+  if (!b || !b.available || !facts.known || !Array.isArray(b.rows)) return b;
+  const readers = { copilot: ['copilot', 'vscode'], kiro: ['kiro'], 'claude-code': ['claude-code'] };
+  const copilotName = facts.present.includes('copilot') && facts.present.includes('vscode') ? 'Copilot app and VS Code' : facts.present.includes('vscode') ? 'VS Code' : 'Copilot app';
+  return { ...b, rows: b.rows.filter((r) => (readers[r.harness] || [r.harness]).some((id) => facts.present.includes(id))).map((r) => (r.harness === 'copilot' ? { ...r, tool: copilotName } : r)) };
 }
 
 const KNOWN_NOTE = /^(Sample data|vscode renders no files of its own)/i;
@@ -361,7 +380,19 @@ export function setupModel(d = {}, { notes = [], version = null } = {}) {
   const pending = ((d.pending && d.pending.changed) || []).map((c) => (typeof c === 'string' ? { path: c, action: 'update' } : c));
   const skipped = ((d.pending && d.pending.skipped) || []).map((s) => ({ path: normPath(s.path), reason: s.reason || s.action || 'skipped' }));
   const driftFiles = ((doctor && doctor.drift && doctor.drift.files) || (d.drift && d.drift.drifted) || []).map((f) => ({ path: normPath(f.path || f), status: f.status || 'changed' }));
-  const tools = TOOLS.map((def) => toolModel(def, { doctor, harnesses, pending, drifted: driftFiles }));
+  const facts = toolsFacts(doctor);
+  const byId = Object.fromEntries(TOOLS.map((def) => [def.id, toolModel(def, { doctor, harnesses, pending, drifted: driftFiles })]));
+  // Present tools first, the lead tool on top; tools not on this laptop after them (Setup folds those away).
+  const listed = facts.known ? [...facts.present, ...leadSort(facts.absent)] : [];
+  // A tool an older doctor report does not list stays, as "not checked".
+  const order = [...listed, ...TOOLS.map((def) => def.id).filter((id) => !listed.includes(id))];
+  const tools = order.filter((id) => byId[id]).map((id) => {
+    const t = byId[id];
+    // VS Code reads the Copilot files; when the Copilot app is not here, VS Code is their only reader.
+    const shares = t.shares && facts.known && !facts.present.includes(t.shares) ? null : t.shares;
+    const items = t.shares && !shares ? byId[t.shares].items : t.items;
+    return { ...t, shares, items, lead: facts.lead === id };
+  });
   const checks = healthChecks(doctor, { pending, tools });
   const checked = (d.drift && d.drift.checked) || (doctor && doctor.drift && doctor.drift.checked) || 0;
   const installed = checked > 0 || tools.some((t) => t.configured);
@@ -370,7 +401,8 @@ export function setupModel(d = {}, { notes = [], version = null } = {}) {
   const counts = { ok: 0, warn: 0, error: 0, info: 0 };
   checks.forEach((c) => { counts[c.status] += 1; });
   const toFix = counts.error + counts.warn;
-  const ready = tools.filter((t) => t.state === 'ready').length;
+  const shown = facts.known ? tools.filter((t) => t.detected !== false) : tools;
+  const ready = shown.filter((t) => t.state === 'ready').length;
   const headline = !installed
     ? { tone: 'info', text: 'Cairn is not installed in your tools yet. The checklist below takes about five minutes.' }
     : counts.error
@@ -380,9 +412,12 @@ export function setupModel(d = {}, { notes = [], version = null } = {}) {
         : { tone: 'ok', text: `Everything is set up and healthy. ${ready === 1 ? '1 tool' : `${ready} tools`} ready.` };
   return {
     version, tools, packs: packsModel(d.packs, d.budget), checks, status, counts,
+    toolFacts: facts, lead: tools.find((t) => t.lead) || null,
+    shownTools: shown, absentTools: facts.known ? tools.filter((t) => t.detected === false) : [],
+    absentText: facts.known && facts.absent.length ? `Not on this laptop: ${listPhrase(tools.filter((t) => t.detected === false).map((t) => t.name))}.` : null,
     drift: { count: driftFiles.length, checked, files: driftFiles },
     pending: pending.map((c) => ({ path: normPath(c.path), action: c.action || 'update' })), skipped,
-    budget: budgetModel(d.budget), installed, vaultFound, firstRun: !installed || !vaultFound, headline,
+    budget: presentBudget(budgetModel(d.budget), facts), installed, vaultFound, firstRun: !installed || !vaultFound, headline,
     notes: notes.filter((n) => !KNOWN_NOTE.test(n)),
   };
 }

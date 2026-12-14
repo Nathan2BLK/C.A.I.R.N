@@ -119,7 +119,7 @@ export function readLatestAudit(home) {
 export async function auditAndSave({ home, adapters, days = 30, now = new Date(), roots = defaultRoots(), ledgerPath, collect = true }) {
   const root = resolve(home);
   const ledger = ledgerPath ?? defaultLedgerPath(root);
-  const usageCollect = collectBeforeReport({ skip: !collect, copilotRoot: roots.copilot, kiroRoot: roots.kiro, ledgerPath: ledger,
+  const usageCollect = collectBeforeReport({ skip: !collect, copilotRoot: roots.copilot, kiroRoot: roots.kiro, claudeRoot: roots.claudeCode ?? null, ledgerPath: ledger,
     since: new Date(now.getTime() - days * DAY) });
   const result = await runAudit({ home: root, packs: installPackNames({ home: root }), adapters, days, now, ledgerPath: ledger, roots, usageCollect });
   return { result, file: writeLatestAudit(root, result) };

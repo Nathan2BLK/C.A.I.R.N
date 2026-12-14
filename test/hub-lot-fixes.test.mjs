@@ -287,7 +287,7 @@ test('Fix 5: unitMeta carries the tool name for explicit labelling', () => {
 test('Fix 5: toolUnitLabel only names a tool that is actually configured locally', () => {
   assert.equal(toolUnitLabel('nano_aiu', new Set(['copilot'])), 'Copilot · AIU');
   assert.equal(toolUnitLabel('credit', new Set(['copilot'])), 'Kiro credits', 'Kiro is not configured: unit-only label');
-  assert.equal(toolUnitLabel('credit', new Set(['copilot', 'kiro'])), 'Kiro · Kiro credits');
+  assert.equal(toolUnitLabel('credit', new Set(['copilot', 'kiro'])), 'Kiro credits', 'the unit already names Kiro: no "Kiro · Kiro credits"');
   assert.equal(toolUnitLabel('nano_aiu', undefined), 'AIU', 'no configured-tools set at all: unit-only label');
   assert.equal(toolUnitLabel('nano_aiu', new Set()), 'AIU');
 });

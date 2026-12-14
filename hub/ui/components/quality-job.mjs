@@ -13,7 +13,7 @@ export const JOB_META = {
   replay: { label: 'Behaviour checks', running: 'Replaying your recorded sessions against the behaviour checks', invalidates: ['/api/quality', '/api/overview', '/api/audit'] },
   audit: { label: 'Audit', running: 'Collecting usage, then auditing your install and sessions', invalidates: ['/api/audit', '/api/proposals', '/api/overview', '/api/usage'] },
   baseline: { label: 'Before and after comparison', running: 'Comparing the window before Cairn with the window after', invalidates: ['/api/quality', '/api/overview', '/api/usage'] },
-  collect: { label: 'Usage collection', running: 'Reading usage from your Copilot and Kiro session files', invalidates: ['/api/usage', '/api/overview', '/api/audit'] },
+  collect: { label: 'Usage collection', running: 'Reading usage from your tools’ session files', invalidates: ['/api/usage', '/api/overview', '/api/audit'] },
 };
 
 const jobs = createStore({}); // kind -> { id, status, startedAt, log[], error }
