@@ -84,6 +84,17 @@ In the first two days of a cycle the card says **Too early to project**: a pace 
 
 When you see **Sample data** in the top bar, Cairn shows invented examples instead of your data. This happens when Cairn stopped in the background (for example, the terminal running `cairn hub` was closed): start it again and reload the page. You can also look at the samples on purpose by adding `?mock` to the address (`?mock=firstrun` shows a new laptop).
 
+## Try Cairn on a sample setup
+
+To explore the hub, or present Cairn, without touching your own setup, make a demo:
+
+```powershell
+cairn demo                 # a new temporary folder
+cairn demo --dir C:\cairn-demo --open
+```
+
+`cairn demo` creates, in one folder and nowhere else, a Cairn home (`home/`, with its config and a usage ledger of invented sessions for Claude Code, Copilot and Kiro), a sample brain (`brain/`, from the `work` template, with a dozen invented notes about an imaginary photo app: systems, decisions, gotchas, procedures and two topic hubs, all linked and each labelled *sample data*; it passes `cairn brain lint`) and empty tool session folders (`sources/`). It prints the command to run the hub on it, `cairn hub --home <dir>/home --vault <dir>/brain --port <a free port>`, and the same command with the variables that keep the hub off your own tool sessions, for bash and PowerShell. `--open` starts that hub right away (Ctrl+C stops it); `--json` prints the paths and commands for scripts. `--dir` must be a new or empty folder. Delete the folder when you are done.
+
 ## Privacy
 
 - Cairn listens on `127.0.0.1` only: other computers cannot reach it, and it makes no call to the internet. The one exception is reading your Copilot quota from GitHub, which you can allow, and revoke, on the Usage screen.

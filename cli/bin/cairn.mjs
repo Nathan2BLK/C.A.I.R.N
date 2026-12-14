@@ -31,6 +31,7 @@ import { runVerify } from '../commands/verify.mjs';
 import { runBackupCommand } from '../commands/backup.mjs';
 import { runBrief } from '../commands/brief.mjs';
 import { runStatusline } from '../commands/statusline.mjs';
+import { runDemo } from '../commands/demo.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
@@ -56,6 +57,7 @@ Usage:
   cairn hub [--port 4777] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]
   cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
   cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
+  cairn demo [--dir <folder>] [--open] [--json]
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
@@ -103,6 +105,7 @@ Commands:
   hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs)
   service  Run the hub in the background: start at sign-in, restart after updates, maintenance jobs
   statusline One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting
+  demo     Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it
   init     Create a new user-owned brain vault (--template: work by default, life, base, or a template folder)
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
@@ -194,6 +197,7 @@ async function run(args) {
   if (command === 'uninstall') return await runUninstallCommand(rest);
   if (command === 'verify') return await runVerify(rest);
   if (command === 'statusline') return await runStatusline(rest);
+  if (command === 'demo') return await runDemo(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);
