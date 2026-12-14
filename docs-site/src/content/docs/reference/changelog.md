@@ -10,6 +10,15 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Why update
+- An added pack whose agent asks to start other agents no longer stops Cairn from preparing the files of every tool (Copilot, VS Code, Kiro, Claude Code): that agent is installed without that right, and `cairn lint` tells the pack author.
+
+### Compatibility
+- Nothing to migrate; brains, packs and settings are kept. Only the coordinator could start agents before, and that stays true.
+
+### Fixed
+- **A pack agent asking for `dispatch` no longer blocks the install.** Only the coordinator starts agents; another agent that lists `dispatch` used to stop every tool with *Agent … requests "dispatch": only the coordinator dispatches*. It now renders without the right to start agents (no Kiro `subagent/` entry, no Copilot `task`, no Claude Code `Agent`), and the definition lint reports `agent-dispatch-specialist`.
+
 ## [0.11.0] - 2026-12-14
 
 ### Why update

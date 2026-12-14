@@ -187,13 +187,19 @@ test('only the coordinator dispatches: it may start the listed roles, a role may
   }
 });
 
-test('a role that asks for every tool inherits them all except Agent; a role cannot ask to dispatch', () => {
+test('a role that asks for every tool inherits them all except Agent; a role asking to dispatch gets no Agent tool', () => {
   const servers = new Set(['cairn']);
   const open = claudeCodeTools({ name: 'helper', tools: ['all'] }, { servers });
   assert.deepEqual(open, { tools: null, disallowedTools: ['Agent'] });
   assert.deepEqual(claudeCodeTools({ name: 'helper', tools: [] }, { servers }), { tools: null, disallowedTools: ['Agent'] });
   assert.deepEqual(claudeCodeTools({ name: 'coordinator', tools: ['all'] }, { servers }), { tools: null, disallowedTools: null });
-  assert.throws(() => claudeCodeTools({ name: 'helper', tools: ['read', 'dispatch'] }, { servers }), /only the coordinator dispatches/);
+  // A pack agent asking for dispatch still renders (one bad agent must not stop every tool's install), without Agent.
+  const asking = claudeCodeTools({ name: 'helper', tools: ['read', 'dispatch'] }, { servers, dispatchable: ['cairn:reviewer'] });
+  assert.ok(Array.isArray(asking.tools) && asking.tools.length > 0);
+  assert.ok(!asking.tools.some((tool) => tool.startsWith('Agent')), 'no Agent tool for a specialist');
+  // Asking for dispatch alone never widens to every tool.
+  const only = claudeCodeTools({ name: 'helper', tools: ['dispatch'] }, { servers, dispatchable: ['cairn:reviewer'] });
+  assert.ok(Array.isArray(only.tools) && !only.tools.some((tool) => tool.startsWith('Agent')));
   assert.throws(() => claudeCodeTools({ name: 'helper', tools: ['teleport'] }, { servers }), /unknown capability/);
   assert.throws(() => claudeCodeTools({ name: 'helper', tools: ['mcp:ghost'] }, { servers }), /no available pack declares/);
   // A coordinator with nobody to dispatch gets no Agent entry at all.

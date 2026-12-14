@@ -122,7 +122,7 @@ const available = new Set(['cairn', 'example-gateway', 'com.microsoft/azure']);
 const tools = (agent) => copilotTools(agent, { servers: available });
 
 test('capabilities: mcp:<server> renders <server>/*, all and empty mean no allowlist, unknown throws', () => {
-  assert.deepEqual(tools({ name: 'c', tools: ['read', 'search', 'edit', 'run', 'cairn', 'dispatch'] }),
+  assert.deepEqual(tools({ name: 'coordinator', tools: ['read', 'search', 'edit', 'run', 'cairn', 'dispatch'] }),
     ['read', 'search', 'edit', 'execute', 'task', 'cairn/*'], 'coordinator line is unchanged');
   assert.deepEqual(tools({ name: 'j', tools: ['read', 'search', 'mcp:example-gateway', 'mcp:cairn'] }),
     ['read', 'search', 'example-gateway/*', 'cairn/*']);

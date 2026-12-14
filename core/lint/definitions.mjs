@@ -39,7 +39,7 @@ export const RULES = [
   'pack-manifest', 'agent-name', 'agent-name-unique', 'agent-description',
   'agent-description-length', 'agent-description-when', 'agent-tools-unknown',
   'agent-tools-empty', 'agent-tools-all', 'agent-mcp-undeclared',
-  'agent-run-dispatch', 'agent-readonly-edit', 'agent-roster', 'agent-roster-length', 'roster-suspicious',
+  'agent-run-dispatch', 'agent-dispatch-specialist', 'agent-readonly-edit', 'agent-roster', 'agent-roster-length', 'roster-suspicious',
   'coordinator-roster-anchor', 'coordinator-modes-anchor', 'pack-modes', 'builtin-allowlist', 'mcp-manifest', 'mcp-unused',
   'contract-secret', 'contract-size',
   'skill-name', 'skill-description', 'absolute-user-path', 'managed-marker',
@@ -307,6 +307,9 @@ export function lintDefinitions({
       const contract = typeof agent?.contract === 'string' ? agent.contract : '';
       if (tools.some((tool) => RUN_TOOLS.includes(tool)) && tools.includes('dispatch') && !RUN_NOTE.test(contract)) {
         warn('agent-run-dispatch', label, 'Agent combines run/execute with dispatch but its contract has no "Run note" section.');
+      }
+      if (tools.includes('dispatch') && name !== 'coordinator') {
+        warn('agent-dispatch-specialist', label, 'Only the coordinator starts agents: "dispatch" is left out of this agent\'s rendered tools. Remove it, or let the coordinator dispatch the roles this agent needs.');
       }
       if (READ_ONLY_ROLE.test(String(name)) && tools.some((tool) => WRITE_TOOLS.includes(tool))) {
         warn('agent-readonly-edit', label, `Read-only role "${name}" requests an edit tool.`);
