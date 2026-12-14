@@ -196,8 +196,12 @@ async function runRetrieval(subcommand, options) {
       const result = await evaluateBrain(vault, { set, k, strategy });
       if (json) printJson(result);
       else {
-        process.stdout.write(`Recall@${k}: ${(result.recallAtK * 100).toFixed(1)}%\n`);
-        process.stdout.write(`MRR: ${result.mrr.toFixed(4)}\n`);
+        const range = ([low, high], percent = false) => (percent
+          ? `${(low * 100).toFixed(1)}-${(high * 100).toFixed(1)}%` : `${low.toFixed(4)}-${high.toFixed(4)}`);
+        process.stdout.write(`Recall@${k}: ${(result.recallAtK * 100).toFixed(1)}% (95% interval ${range(result.interval.recallAtK, true)})\n`);
+        process.stdout.write(`MRR: ${result.mrr.toFixed(4)} (95% interval ${range(result.interval.mrr)})\n`);
+        process.stdout.write(`nDCG@${k}: ${result.ndcgAtK.toFixed(4)} (95% interval ${range(result.interval.ndcgAtK)})\n`);
+        if (result.interval.note) process.stdout.write(`Note: ${result.interval.note}\n`);
         process.stdout.write(`Latency: p50 ${result.latencyMs.p50}ms, p95 ${result.latencyMs.p95}ms\n`);
         for (const [kind, value] of Object.entries(result.byKind ?? {})) {
           process.stdout.write(`  ${kind}: recall ${(value.recallAtK * 100).toFixed(1)}% over ${value.queries} question(s)\n`);

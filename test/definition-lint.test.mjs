@@ -85,3 +85,33 @@ test('definition lint: rendered files need the managed marker', () => {
     rmSync(rendered, { recursive: true, force: true });
   }
 });
+
+test('definition lint: skill descriptions say when, stay under the limits and do not look alike', () => {
+  const root = mkdtempSync(join(tmpdir(), 'cairn-skills-'));
+  try {
+    const pack = join(root, 'skilly');
+    const skill = (name, description, extra = '', body = 'Do it.\n') => {
+      mkdirSync(join(pack, 'skills', name), { recursive: true });
+      writeFileSync(join(pack, 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n${extra}---\n${body}`);
+    };
+    mkdirSync(pack, { recursive: true });
+    writeFileSync(join(pack, 'pack.json'), JSON.stringify({
+      schema: 'cairn.pack/2', name: 'skilly', version: '1.0.0', contributes: { skills: 'skills/' },
+    }));
+    skill('no-cue', 'Summarise invoices from a folder into a table.');
+    skill('manual-only', 'Summarise receipts into a ledger.', 'disable-model-invocation: true\n');
+    skill('too-long', `Use when needed. ${'word '.repeat(220)}`);
+    skill('huge', 'Plan the garden. Use when spring starts.', '', 'line\n'.repeat(520));
+    skill('meeting-a', 'Turn meeting notes into decisions, actions and owners in the brain. Use after a meeting.');
+    skill('meeting-b', 'Turn meeting notes into decisions, actions and owners for the brain. Use after any meeting.');
+    const findings = lintDefinitions({ root });
+    const of = (rule) => findings.filter((finding) => finding.rule === rule).map((finding) => finding.file);
+    assert.deepEqual(of('skill-description-when'), ['skilly/skills/no-cue/SKILL.md']);
+    assert.deepEqual(of('skill-description-length'), ['skilly/skills/too-long/SKILL.md']);
+    assert.deepEqual(of('skill-size'), ['skilly/skills/huge/SKILL.md']);
+    assert.deepEqual(of('skill-overlap'), ['skilly/skills/meeting-b/SKILL.md']);
+    assert.match(findings.find((finding) => finding.rule === 'skill-overlap').message, /meeting-a/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

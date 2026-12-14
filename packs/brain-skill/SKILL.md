@@ -1,6 +1,6 @@
 ---
 name: cairn
-description: Read and update the user's personal knowledge brain with compact, guarded tools.
+description: Read and update the user's personal knowledge brain with compact, guarded tools. Use when a task needs prior notes, decisions or procedures, or ends with a fact worth keeping.
 ---
 
 # Brain contract
