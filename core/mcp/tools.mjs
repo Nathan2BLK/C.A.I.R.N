@@ -160,13 +160,14 @@ function compactContext(result) {
 }
 
 function compactSearch(results) {
-  return results.map(({ title, type, summary, path, classification, score }) => ({
+  return results.map(({ title, type, summary, path, classification, score, status }) => ({
     title: string(title, 120),
     type,
     summary: string(summary, 240),
     path: string(path, 240),
     classification,
     score: Number(score.toFixed(3)),
+    ...(status ? { status } : {}),
   }));
 }
 
@@ -184,6 +185,11 @@ function compactGet(result, mode) {
     summary: string(result.summary, 240),
     path: string(result.path, 240),
     classification: result.classification,
+    ...(result.notice ? {
+      status: result.status,
+      ...(result.supersededBy ? { supersededBy: string(result.supersededBy, 240) } : {}),
+      notice: string(result.notice, 400),
+    } : {}),
   };
   if (mode === 'outline') {
     return {

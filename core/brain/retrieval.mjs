@@ -28,6 +28,11 @@ const FTS_CANDIDATES = 200;
 const BM25_WEIGHTS = '8.0, 6.0, 4.0, 1.0';
 const TRIGRAM_MODES = new Set(['auto', 'on', 'off']);
 const FIELD_WEIGHTS = { title: 8, summary: 6, tags: 4, body: 1 };
+// A note whose status says it no longer holds is still found, but ranked below current notes on the same
+// words: an outdated passage misleads more than no passage at all (HoH benchmark, ACL 2025: one outdated
+// passage made a 70B model answer wrongly 83 % of the time against 29 % with no retrieval).
+export const RETIRED_STATUSES = new Set(['superseded', 'deprecated', 'archived', 'obsolete']);
+const RETIRED_FACTOR = 0.35;
 // A file hashed this soon after its last modification may change again within the same mtime tick
 // (coarse clocks on FAT, SMB or sync clients): it is re-hashed on the next refresh instead of trusted.
 const RACY_WINDOW_MS = 2_000;
@@ -871,9 +876,15 @@ function allowed(row, { type, mcp = false, audience = null, structure = null }) 
     && classificationAllowed(row.classification, audience) && matchesStructure(row, structure);
 }
 
+/** Whether a note's `status` says it was replaced or retired (case and spacing ignored). */
+export function isRetired(status) {
+  return typeof status === 'string' && RETIRED_STATUSES.has(status.trim().toLocaleLowerCase());
+}
+
 function rank(rows, plan, options, fieldsOf = () => undefined) {
   return rows.filter((row) => allowed(row, options))
     .map((row) => ({ row, ...scoreDetail(row, plan, fieldsOf(row)) }))
+    .map((item) => (isRetired(item.row.status) ? { ...item, score: item.score * RETIRED_FACTOR, retired: true } : item))
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || a.row.path.localeCompare(b.row.path));
 }
@@ -1151,7 +1162,9 @@ export async function retrieveFromBrain(vault, query, options = {}) {
  */
 export async function searchBrainDetailed(vault, query, options = {}) {
   const { ranked, confidence, index, ladder } = await retrieveFromBrain(vault, query, options);
-  const results = ranked.slice(0, options.limit ?? 10).map(({ row, score }) => ({ ...publicRecord(row), score }));
+  const results = ranked.slice(0, options.limit ?? 10).map(({ row, score, retired }) => ({
+    ...publicRecord(row), score, ...(retired ? { status: String(row.status).trim().toLocaleLowerCase() } : {}),
+  }));
   return { results, index, confidence, ladder };
 }
 
@@ -1237,6 +1250,19 @@ function headings(body) {
   }));
 }
 
+/** A visible warning on a note that no longer holds, with where its replacement is when the note says. */
+function retiredNotice(props) {
+  if (!isRetired(props.status)) return {};
+  const status = String(props.status).trim().toLocaleLowerCase();
+  const target = [props.superseded_by, props.supersededBy].flat().find((value) => typeof value === 'string' && value.trim());
+  const replacement = target ? target.trim().replace(/^\[\[|\]\]$/g, '') : null;
+  return {
+    status,
+    ...(replacement ? { supersededBy: replacement } : {}),
+    notice: `This note is ${status}${replacement ? `; read ${replacement} instead` : ''}. Do not rely on it for current facts.`,
+  };
+}
+
 export function getBrainNote(vault, requested, mode = 'summary', section = '', { mcp = false, audience = null, foreign = null } = {}) {
   const note = matchingNote(vault, requested, foreign);
   if (!note) throw new Error(`Note not found: ${requested}`);
@@ -1252,6 +1278,7 @@ export function getBrainNote(vault, requested, mode = 'summary', section = '', {
     summary: note.parsed.props.summary ?? '',
     path: note.path,
     classification: note.parsed.props.classification ?? null,
+    ...retiredNotice(note.parsed.props),
   };
   if (mode === 'summary') return metadata;
   const outline = headings(note.parsed.body);
