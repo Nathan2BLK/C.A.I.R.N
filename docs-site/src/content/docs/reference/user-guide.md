@@ -21,6 +21,26 @@ cairn install --apply
 
 `CAIRN_BRAIN` also selects a vault. `init` refuses a non-empty directory. Install is user-level and backs up changed files; `rollback` restores the latest backup or `--to <timestamp>`. Review conflicts before using `install --force`.
 
+### Verify the install
+
+```powershell
+cairn verify              # every installed tool
+cairn verify kiro --json  # one tool: copilot, vscode, kiro or claude-code
+```
+
+`cairn verify` proves, without starting any tool or calling any model, that each tool where Cairn is installed sees what Cairn installed. Per tool it prints one row per check, `ok`, `warn` or `fail`, with a fix:
+
+| Check | What it proves |
+|---|---|
+| `agents` | Every enabled agent (pack agents included) is rendered where the tool reads it (`~/.copilot/agents`, `~/.kiro/agents/cairn-<role>.json`, `~/.claude/skills/cairn/agents`) and parses, with the right name. |
+| `stale-agents` | No Cairn agent file (marked `cairn:managed-file`) is left over from a pack that is no longer enabled (warn). |
+| `dispatch` | The coordinator's dispatch list matches the rendered roster: the `## Team` list (Copilot, VS Code), the `subagent/<name>` tools (Kiro), the `Agent(...)` tool (Claude Code); each role it names has its file. |
+| `mcp` | The MCP servers the enabled packs need (the `cairn` brain server) are in the tool's config, and their command exists: an absolute path must exist, a bare `cairn` must be on PATH (warn otherwise). |
+| `models` | Each rendered agent's model is the one its tier resolves to for that tool (warn: the tiers changed since install). |
+| `drift` | The installed files and entries are unchanged since install (from the install manifest hashes): edited is warn, missing is fail. |
+
+VS Code reads what Cairn writes in `~/.copilot`, so its rows check those files. A tool Cairn is not installed for is listed as such; naming it (`cairn verify kiro`) fails. Exit code 1 when any check fails, 0 with warnings only; `--json` gives every row. `cairn doctor` shows one summary line (field `verify` in `--json`).
+
 ## Daily brain use
 
 ```powershell

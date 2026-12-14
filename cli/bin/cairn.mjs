@@ -27,6 +27,7 @@ import { runPropose } from '../commands/propose.mjs';
 import { runHub } from '../commands/hub.mjs';
 import { runService } from '../commands/service.mjs';
 import { runUninstallCommand } from '../commands/uninstall.mjs';
+import { runVerify } from '../commands/verify.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
@@ -50,6 +51,7 @@ Usage:
   cairn hub [--port 4777] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]
   cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
   cairn install [--dry-run|--apply] [--home <dir>]
+  cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
   cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
@@ -88,6 +90,7 @@ Commands:
   init     Create a new user-owned brain vault (--template: work by default, life, base, or a template folder)
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
+  verify   Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail)
   update   Check or apply updates from the git clone
   backup   Configure or run a private brain backup
   rollback Restore an install backup
@@ -162,6 +165,7 @@ async function run(args) {
   if (command === 'hub') return await runHub(rest);
   if (command === 'service') return await runService(rest);
   if (command === 'uninstall') return await runUninstallCommand(rest);
+  if (command === 'verify') return await runVerify(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);

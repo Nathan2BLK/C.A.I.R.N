@@ -24,6 +24,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install |
+| [`verify`](#cairn-verify) | Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail) |
 | [`update`](#cairn-update) | Check or apply updates from the git clone |
 | [`backup`](#cairn-backup) | Configure or run a private brain backup |
 | [`rollback`](#cairn-rollback) | Restore an install backup |
@@ -168,6 +169,14 @@ cairn install [--dry-run|--apply] [--home <dir>]
 ```
 
 Read more: [getting started](/docs/reference/getting-started/) · [architecture](/docs/reference/architecture/#files-and-state)
+
+## cairn verify
+
+Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail).
+
+```text
+cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
+```
 
 ## cairn update
 
