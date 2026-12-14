@@ -232,7 +232,7 @@ test('security headers on every response; /api is never cached', async () => {
     const response = await s.get(path);
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) assert.equal(response.headers[name.toLowerCase()], value, `${name} on ${path}`);
   }
-  assert.equal(SECURITY_HEADERS['Content-Security-Policy'], "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  assert.equal(SECURITY_HEADERS['Content-Security-Policy'], "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   assert.equal((await s.get('/api/overview')).headers['cache-control'], 'no-store');
   assert.equal((await s.get('/api/nope')).headers['cache-control'], 'no-store');
 });
