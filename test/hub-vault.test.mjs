@@ -109,6 +109,9 @@ test('config-vault action: preview writes nothing, apply writes the config and t
     const before = await call(port, 'GET', '/api/brain/context');
     assert.equal(before.status, 404);
     assert.equal(before.json.error.code, 'no_vault');
+    const noBrains = await call(port, 'GET', '/api/brain/brains');
+    assert.equal(noBrains.status, 200, 'no vault yet: the brains list is empty, not a 404 (no console error on first run)');
+    assert.deepEqual(noBrains.json.data.brains, []);
 
     assert.equal((await call(port, 'POST', '/api/actions/config-vault', { path: vault, preview: true })).status, 403, 'the run token is required');
     const bad = await call(port, 'POST', '/api/actions/config-vault', { path: join(root, 'nope'), preview: true }, hub.token);

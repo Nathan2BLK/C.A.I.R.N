@@ -330,8 +330,9 @@ export class HubData {
   }
 
   // GET /api/brain/brains: own vault first, then every registered brain, with its card and file counts.
+  // No main vault yet (a fresh laptop): an empty list, not a 404, so a first-run hub logs no error.
   brains() {
-    this.requireVault();
+    if (!this.vault) return { notes: ['No brain vault yet: connect one in Setup.'], data: { active: this.activeBrainInfo(), brains: [] } };
     const active = this.activeBrainInfo();
     return { notes: [], data: { active, brains: brainsView(this.vault, active.id) } };
   }
