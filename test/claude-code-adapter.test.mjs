@@ -358,3 +358,26 @@ test('official validation: claude plugin validate --strict accepts the generated
     assert.deepEqual((report.provides.hooks ?? []).map(({ event }) => event).sort(), Object.keys(CLAUDE_CODE.hooks.events).sort());
   }
 });
+
+test('wiring: cairn install renders the plugin, the brain server rides in plugin.json and rollback leaves ~/.claude as it was', async (t) => {
+  const { INSTALL_ADAPTERS } = await import('../adapters/index.mjs');
+  const { runInstall, rollback } = await import('../core/install/install.mjs');
+  const { toolPresent, mcpConfigFiles } = await import('../core/mcp/status.mjs');
+  assert.ok(INSTALL_ADAPTERS.includes(claudeCodeAdapter), 'the install renders the Claude Code plugin');
+  const root = temporary('install');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, '.cairn');
+  mkdirSync(home, { recursive: true });
+  assert.equal(toolPresent(home, HARNESS), false);
+  const applied = await runInstall({ home, adapters: [claudeCodeAdapter], packs: DEFAULT_PACKS, models: NO_MODELS, apply: true });
+  const plugin = pluginDirectory(home);
+  assert.ok(applied.changed.some((path) => path === join(plugin, '.claude-plugin', 'plugin.json')));
+  assert.ok(applied.changed.every((path) => !relative(join(root, '.claude'), path).startsWith('..') || !relative(home, path).startsWith('..')),
+    'nothing outside the plugin folder and the Cairn home');
+  assert.equal(toolPresent(home, HARNESS), true);
+  const manifest = JSON.parse(readFileSync(join(plugin, '.claude-plugin', 'plugin.json'), 'utf8'));
+  assert.deepEqual(manifest.mcpServers.cairn, { type: 'stdio', command: 'cairn', args: ['mcp', 'serve'] });
+  assert.equal(mcpConfigFiles(home)[HARNESS][0].path, join(plugin, '.claude-plugin', 'plugin.json'));
+  rollback({ home });
+  assert.deepEqual(readdirSync(root).sort(), ['.cairn'], 'rollback removed ~/.claude it had created');
+});

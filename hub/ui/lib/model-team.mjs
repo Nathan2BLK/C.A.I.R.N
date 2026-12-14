@@ -30,7 +30,7 @@ export const TOOL_INFO = {
   'edit-brain': 'Edit brain notes', 'edit-docs': 'Edit docs only', web: 'Browse the web',
 };
 
-export const HARNESS_LABEL = { copilot: 'Copilot', kiro: 'Kiro', vscode: 'VS Code' };
+export const HARNESS_LABEL = { copilot: 'Copilot', kiro: 'Kiro', vscode: 'VS Code', 'claude-code': 'Claude Code' };
 export const harnessLabel = (h) => HARNESS_LABEL[h] || String(h || '').replace(/^./, (c) => c.toUpperCase());
 
 // The packs that make up the shipped Cairn team (the former `team` pack): their agents are the
@@ -39,7 +39,7 @@ const TEAM_PACKS = ['core', 'dev', 'creative'];
 const isTeamPack = (pack) => TEAM_PACKS.includes(pack);
 
 /** Economic presets and tier/model defaults when the API has not sent a `models` block yet (never thrown). */
-export const DEFAULT_MODELS = Object.freeze({ tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null, tierSet: null, packTierSets: [], packPresets: [], packCatalogs: {}, packSources: [], tools: ['copilot', 'kiro'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null });
+export const DEFAULT_MODELS = Object.freeze({ tierOverrides: {}, modelMappings: {}, agentModels: {}, available: {}, presets: {}, activePreset: null, tierSet: null, packTierSets: [], packPresets: [], packCatalogs: {}, packSources: [], tools: ['copilot', 'kiro', 'claude-code'], tiers: ['light', 'standard', 'deep'], quotaSuggestion: null });
 
 /**
  * The config the adapters render from: the user's mappings layered on the chosen pack tier set, and
@@ -54,10 +54,10 @@ export function layeredModels(models) {
   return { ...m, modelMappings, available: { ...(m.packCatalogs || {}), ...(m.available || {}) } };
 }
 
-// Copilot writes one .agent.md per agent and Kiro one agent JSON per role (adapters/copilot,
-// adapters/kiro), so every role has a model slot in every tool. Kept as a helper so a future tool
+// Copilot writes one .agent.md per agent, Kiro one agent JSON per role and Claude Code one agent file
+// per role in the Cairn plugin (adapters/copilot, adapters/kiro, adapters/claude-code), so every role has a model slot in every tool. Kept as a helper so a future tool
 // with a narrower scope only changes this table.
-export const TOOL_SCOPE = { copilot: 'all', kiro: 'all' };
+export const TOOL_SCOPE = { copilot: 'all', kiro: 'all', 'claude-code': 'all' };
 export const toolAppliesTo = (tool, agentName) => (TOOL_SCOPE[tool] ?? 'all') === 'all' || agentName === 'coordinator';
 
 /** The ordered model list of a mapping value (a string is one model). Mirrors core/config/models.mjs modelCandidates. */

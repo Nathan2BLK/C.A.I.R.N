@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withModes } from '../../core/agents/modes.mjs';
-import { dispatchableRoles, rosterSection, withRoster } from '../../core/agents/roster.mjs';
+import { dispatchableRoles, rosterNames, rosterSection, withRoster } from '../../core/agents/roster.mjs';
 import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { withPackModels } from '../../core/config/pack-models.mjs';
 import { sha256 } from '../../core/install/state.mjs';
-import { requestedServers } from '../../core/mcp/declarations.mjs';
+import { requestedServers, serverEntry } from '../../core/mcp/declarations.mjs';
 import { selectedMcpServers, selectedModes, selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '../../core/packs.mjs';
 import { currentVersion } from '../../core/version.mjs';
 import { availableServers, renderAndInstallEntries } from '../pack-data.mjs';
@@ -95,7 +95,7 @@ function pluginManifest({ packs, servers }) {
   if (servers.length > 0) {
     manifest.mcpServers = Object.fromEntries(servers.map((server) => [
       server.name,
-      { type: 'stdio', command: server.command, args: server.args ?? [] },
+      serverEntry(server, HARNESS),
     ]));
   }
   return `${JSON.stringify(manifest, null, 2)}\n`;
@@ -130,9 +130,10 @@ export const claudeCodeAdapter = Object.freeze({
     const bundled = new Set(shipped.map(({ name }) => name));
     const managed = new Set(selectedMcpServers(packs).filter((server) => server.managed).map(({ name }) => name));
     const rules = renderedInstructions(root, packs, instructions);
-    // Harness built-in agents join the roster once the core lists this harness; until then none.
-    const roster = { packs, harness: HARNESS, builtins: [], agents };
-    const dispatchable = dispatchableRoles(roster).map(scopedAgent);
+    // Harness built-in agents (Explore, Plan...) join the roster only when an enabled pack allows them here.
+    const roster = { packs, harness: HARNESS, agents };
+    // Cairn roles by their plugin-scoped name; allowed harness agents by their own name.
+    const dispatchable = [...dispatchableRoles(roster).map(scopedAgent), ...rosterNames(roster).builtins];
 
     const generated = [{
       relative: join('.claude-plugin', 'plugin.json'),

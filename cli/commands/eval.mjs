@@ -1,7 +1,6 @@
+import { BUDGET_ADAPTERS } from '../../adapters/index.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { copilotAdapter } from '../../adapters/copilot/index.mjs';
-import { kiroAdapter } from '../../adapters/kiro/index.mjs';
 import { defaultLedgerPath } from '../../core/audit/audit.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
 import { formatCollect } from '../../core/usage/collect.mjs';
@@ -9,7 +8,6 @@ import { MIN_SESSIONS, formatBaseline, parseRange, splitWindows } from '../../co
 import { compareResults, defaultRoots } from '../../core/transcripts/replay.mjs';
 import { SCENARIOS_DIR, baselineWithCollect, replayAndSave, writeResult } from '../../core/transcripts/run.mjs';
 
-const BUDGET_ADAPTERS = [copilotAdapter, kiroAdapter];
 
 function parse(args, values, flags) {
   const options = { positional: [] };

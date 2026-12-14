@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { runDoctor } from '../commands/doctor.mjs';
 import { runBrain } from '../commands/brain.mjs';
 import { runMcp } from '../commands/mcp.mjs';
@@ -25,9 +26,6 @@ import { runAuditCommand } from '../commands/audit.mjs';
 import { runPropose } from '../commands/propose.mjs';
 import { runHub } from '../commands/hub.mjs';
 import { runService } from '../commands/service.mjs';
-import { copilotAdapter } from '../../adapters/copilot/index.mjs';
-import { kiroAdapter } from '../../adapters/kiro/index.mjs';
-import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -215,7 +213,7 @@ async function run(args) {
       let result;
       if (command === 'install') {
         if (apply && dryRun) throw new Error('install cannot use --apply and --dry-run together');
-        result = runInstall({ home, apply, force, adapters: [copilotAdapter, vscodeAdapter, kiroAdapter] });
+        result = runInstall({ home, apply, force, adapters: [...INSTALL_ADAPTERS] });
       } else if (command === 'rollback') {
         result = rollback({ home, to });
       } else if (command === 'update') {
@@ -225,7 +223,7 @@ async function run(args) {
           ? applyUpdate({
             manifest,
             install: () => runInstall({
-              home, apply: true, adapters: [copilotAdapter, vscodeAdapter, kiroAdapter],
+              home, apply: true, adapters: [...INSTALL_ADAPTERS],
             }),
           })
           : checkUpdate({ manifest });

@@ -30,7 +30,7 @@ On Windows, [install the Cairn app](#download): Cairn in its own window, with a 
 cairn hub
 ```
 
-(or `node cli/bin/cairn.mjs hub` without the launcher). It shows your week of AI work, the improvements waiting for you, your brain notes, the agent team, usage and the quality goals, and setup for Copilot, VS Code and Kiro. Every change shows a preview first. It runs on `127.0.0.1` only, makes no network call and needs no build. See [How to use Cairn](docs/howto/hub.md).
+(or `node cli/bin/cairn.mjs hub` without the launcher). It shows your week of AI work, the improvements waiting for you, your brain notes, the agent team, usage and the quality goals, and setup for Copilot, VS Code, Kiro and Claude Code. Every change shows a preview first. It runs on `127.0.0.1` only, makes no network call and needs no build. See [How to use Cairn](docs/howto/hub.md).
 
 ## Documentation
 
@@ -39,7 +39,7 @@ cairn hub
 - [Architecture](docs/ARCHITECTURE.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Provider notes](docs/PROVIDER-NOTES.md)
-- How-to per tool: [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md); [Cairn (the app and `cairn hub`)](docs/howto/hub.md), [desktop app](docs/howto/desktop.md)
+- How-to per tool: [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md), [Claude Code](docs/howto/claude-code.md); [Cairn (the app and `cairn hub`)](docs/howto/hub.md), [desktop app](docs/howto/desktop.md)
 - [Kiro pilot onboarding](docs/ONBOARDING-PILOT.md)
 - [Definition lint](docs/DEFINITION-LINT.md)
 - [Checks and budgets](docs/CHECKS.md)

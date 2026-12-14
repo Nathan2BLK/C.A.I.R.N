@@ -1,9 +1,7 @@
-import { copilotAdapter } from '../../adapters/copilot/index.mjs';
-import { kiroAdapter } from '../../adapters/kiro/index.mjs';
-import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
+import { INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { doctorReport, previewWithoutUserLayer } from '../../core/doctor.mjs';
 
-const ADAPTERS = [copilotAdapter, vscodeAdapter, kiroAdapter];
+const ADAPTERS = INSTALL_ADAPTERS;
 
 // `adapters` is a test seam; the CLI re-renders with the install adapters.
 // `detectEngine` is a test seam too: with it no engine process is started.

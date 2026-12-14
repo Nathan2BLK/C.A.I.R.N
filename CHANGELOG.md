@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Added
+- **Claude Code.** `cairn install --apply` now also writes the Claude Code plugin in `~/.claude/skills/cairn` (agents with their tier's model, pack skills, session hooks and the `cairn` brain server), for the terminal and the Code tab of the Claude desktop app. `cairn doctor`, `cairn check`, the hub's Setup and Team screens and pack MCP declarations (`harnesses: ["claude-code"]`) know the tool; packs may allow Claude Code built-in agents for the coordinator. How-to: [Claude Code](docs/howto/claude-code.md).
+
+### Fixed
+- `cairn rollback` can now restore an install that created a tool folder above an install root (it removes only empty folders it created).
+
 ## [0.11.1] - 2026-12-14
 
 ### Why update
