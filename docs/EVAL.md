@@ -1,6 +1,6 @@
 # Retrieval evaluation
 
-For behavior evaluation over recorded agent sessions (`cairn eval replay`, `cairn eval compare`, `cairn eval baseline`), see [REPLAY.md](REPLAY.md).
+For behavior evaluation over recorded agent sessions (`cairn eval replay`, `cairn eval compare`, `cairn eval baseline`), see [REPLAY.md](REPLAY.md). For speed and answer size on 10 000 and 50 000 notes, see the [big-brain benchmark](BENCHMARK.md).
 
 `cairn brain eval` measures the vault retrieval index with a JSON query set:
 

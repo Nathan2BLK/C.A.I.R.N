@@ -96,6 +96,7 @@ export default defineConfig({
                 { label: 'Checks and budgets', slug: 'reference/checks' },
                 { label: 'Transcript replay', slug: 'reference/replay' },
                 { label: 'Retrieval evaluation', slug: 'reference/retrieval-eval' },
+                { label: 'Big-brain benchmark', slug: 'reference/brain-benchmark' },
                 { label: 'Audit and proposals', slug: 'reference/audit' },
               ],
             },
