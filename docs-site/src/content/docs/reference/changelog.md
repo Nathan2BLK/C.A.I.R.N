@@ -24,6 +24,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Claude Code usage.** Collecting usage now also reads the token counts Claude Code writes in its transcripts (`~/.claude/projects`, sub-agents included; `CAIRN_CLAUDE_PROJECTS` overrides the folder). One ledger row per reply, unit `token` = input + cache writes + output (cache reads kept apart in `cached`), exact, never converted to money; message text is never kept. Home, Usage and the reports show Claude Code in tokens beside Copilot AIU and Kiro credits, never added together.
 
 ### Changed
+- **`brain_ask` sends less text that is not the answer.** A hit scoring under 30 % of the best one keeps its title, summary and path but no excerpt. On the shipped eval sets this removes 55 of 80 excerpts from notes that were not expected and 1 of 67 from expected ones; published measurements show each distractor passage lowers accuracy (Chroma context rot, 18 models).
 - **brain-keeper** names one operation per curation candidate (ADD, UPDATE, SUPERSEDE or NOOP, preferring UPDATE or NOOP when a note on the subject exists) and supersedes with `status: superseded` plus `superseded_by`.
 - **qa** checks the objective, not only the tests: each acceptance criterion maps to a test, and tests written by the same author after the code are weak proof on their own.
 - **developer** stops after two failing fix-and-rerun rounds and reports the output: later rounds rarely help.
