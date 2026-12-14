@@ -389,6 +389,21 @@ cairn brain sync --brain life --pull
 
 Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated), is a key or `.env` file, or is a privacy-red note while the brain is not encrypted. Commits not pushed yet are checked too, and a first push checks every tracked file. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet. Git signs in with your credential manager; Cairn never asks for a password.
 
+### `cairn brain guard`: stop a secret before it is committed
+
+A secret committed once stays in the brain's history, even after the line is deleted. `cairn brain guard` installs a git pre-commit hook in the repository that holds the brain:
+
+```powershell
+cairn brain guard install [--vault <dir>] [--strict] [--no-chain]
+cairn brain guard status [--vault <dir>] [--json]
+cairn brain guard uninstall [--vault <dir>]
+cairn brain guard run [--vault <dir>] [--strict] [--json]   # what the hook runs
+```
+
+At each commit the hook reads only the staged files, from the index (what is committed, not what is on disk), in two git calls, so the commit stays fast. It blocks the commit when a staged line looks like a secret (the same rules as `cairn security scan`; the file and line are named, the text never) or a key, `.env` or credentials file is staged. Staged notes of the brain are checked by `cairn brain lint`: findings are printed as warnings, and block the commit only when the guard was installed with `--strict`. Binary files and files over 5 MB are listed as not scanned. `git commit --no-verify` skips the hook once, on purpose.
+
+The hook is a small `sh` script that calls the Node that runs Cairn and Cairn's CLI by absolute paths with forward slashes, so Git for Windows runs it as it is (a bare `cairn` would not start from Git's shell). If Cairn moves, the hook stops commits and says to run `install` again. A pre-commit hook another tool installed is never overwritten: it is kept as `pre-commit.before-cairn` and run first (its failure still stops the commit), and `uninstall` puts it back. `--no-chain` refuses instead and changes nothing. The hook goes where git looks for hooks (`core.hooksPath` included).
+
 ### `cairn brain doctor`
 
 One read-only check of everything retrieval depends on; it creates and repairs nothing. Exit code 2 when it finds an error.

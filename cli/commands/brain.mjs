@@ -15,6 +15,7 @@ import { foreignProfile } from '../../core/brain/foreign.mjs';
 import { reachableBrain, runBrainBridge } from './brain-bridge.mjs';
 import { runBrainExchange } from './brain-exchange.mjs';
 import { runBrainGarden } from './brain-garden.mjs';
+import { runBrainGuard } from './brain-guard.mjs';
 import { runBrainIngest } from './brain-ingest.mjs';
 import { runBrainLinkRaw } from './brain-link-raw.mjs';
 import { runBrainTemplate } from './brain-template.mjs';
@@ -121,6 +122,7 @@ export async function runBrain(args = []) {
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);
   if (subcommand === 'map') return runBrainMap(options);
   if (subcommand === 'garden') return runBrainGarden(options);
+  if (subcommand === 'guard') return runBrainGuard(options);
   if (['index', 'search', 'get', 'context', 'eval', 'ask', 'query', 'usage'].includes(subcommand)) {
     return runRetrieval(subcommand, options);
   }

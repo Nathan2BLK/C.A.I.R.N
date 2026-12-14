@@ -140,6 +140,11 @@ export function syncSummary(state) {
 const RISKY_FILE = /(^|\/)(\.env(\..+)?|id_(rsa|dsa|ecdsa|ed25519)|.+\.(pem|key|p12|pfx|kdbx|age)|credentials(\..+)?\.json|secrets?\.(json|ya?ml|env))$/i;
 const ENCRYPTED_FILE = /\.sops\.(json|ya?ml|env)$/i;
 
+/** A key, .env or credentials file that must not enter a brain's history (sops-encrypted files excepted). */
+export function isRiskyFile(file) {
+  return RISKY_FILE.test(file) && !ENCRYPTED_FILE.test(file);
+}
+
 /** Is the brain one the person may push from Cairn? { ok, reason } */
 export function pushAllowed(brain) {
   if (!brain) return { ok: false, reason: 'unknown brain' };
@@ -171,7 +176,7 @@ export function checkOutgoing(path, files, { encrypted = false } = {}) {
   const problems = [];
   for (const file of files) {
     const full = join(path, file);
-    if (RISKY_FILE.test(file) && !ENCRYPTED_FILE.test(file)) {
+    if (isRiskyFile(file)) {
       problems.push({ file, rule: 'risky-file', message: `${file} is a key, password or .env file: keep it out of the brain (or add it to .gitignore)` });
       continue;
     }
