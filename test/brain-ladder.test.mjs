@@ -521,3 +521,23 @@ test('injection: instruction-like text is flagged, never blocked, and note text 
     assert.equal(summary.dataNotice, undefined);
   });
 });
+
+test('brain_ask lists weak hits without their excerpt: less distractor text, same notes', async () => {
+  const { EXCERPT_FLOOR } = await import('../core/brain/pack.mjs');
+  await within({}, async (vault) => {
+    let skipped = 0;
+    for (const query of ['assurance habitation dégât des eaux', 'budget mensuel finances', 'chaudière entretien']) {
+      const answer = await callBrainTool(vault, 'brain_ask', { query, budget: 1200 });
+      const top = answer.results[0];
+      assert.ok(top.excerpt, 'the best hit always keeps its excerpt');
+      for (const hit of answer.results.slice(1)) {
+        if (hit.score < EXCERPT_FLOOR * top.score) {
+          assert.equal(hit.excerpt, undefined, `${hit.path} is listed without text`);
+          assert.ok(hit.title && hit.path, 'but still listed');
+          skipped += 1;
+        }
+      }
+    }
+    assert.ok(skipped > 0, 'the fixture has weak hits to skip');
+  });
+});

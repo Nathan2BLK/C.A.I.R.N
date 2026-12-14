@@ -16,6 +16,11 @@ const DEFAULT_RESULTS = 6;
 const TOP_SHARE = 0.45;
 const OTHER_SHARE = 0.2;
 const ENVELOPE_TOKENS = 80;
+// A hit scoring under this share of the top hit is listed without its excerpt. Text that is not the answer
+// costs accuracy (one distractor passage already lowers it, several lower it more: Chroma "context rot",
+// 18 models; arXiv 2505.06914) and budget. On the shipped eval sets this drops 55 of 80 excerpts from
+// notes that were not expected and 1 of 67 from expected ones, whose title and summary stay listed.
+export const EXCERPT_FLOOR = 0.3;
 
 function clip(text, tokens) {
   if (estimateTokens(text) <= tokens) return text;
@@ -123,6 +128,7 @@ function assemblePack({ query, entries, confidence, hint, budget, limit, excerpt
     for (const [position, head] of results.entries()) {
       const room = Math.min(remaining - 12, Math.floor(budget * (position === 0 ? TOP_SHARE : OTHER_SHARE)));
       if (room < 30) break;
+      if (position > 0 && top[position].score < EXCERPT_FLOOR * top[0].score) continue;
       const passage = bestPassage(bodyOf(top[position].vault, top[position].row), top[position].plan);
       if (!passage) continue;
       const excerpt = clip(passage.text, room - (passage.section ? estimateTokens(passage.section) + 6 : 0));
