@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Changed
+- **Cairn detects the AI tools themselves.** A tool counts as present only when its own program is found: on PATH, in its install folder, as a Start menu shortcut, an app package or an installed-programs entry. Cairn's own `~/.copilot`, `~/.kiro` and `~/.claude` files no longer prove anything, and the `copilot` shim VS Code ships in its own folder no longer passes for the Copilot app or CLI. `cairn doctor --json` tools gain `present`, `surfaces`, `via`, `evidence` and the report gains `leadTool`.
+- **Only the tools you have.** Setup's *Your tools* lists the tools found on this laptop (*2 of 2 ready*), the main tool first; the others fold into one line (*Not on this laptop: ...*), with a note when Cairn's files from an earlier install remain. Health, onboarding, Usage and the always-loaded words name only those tools.
+- **Claude Code leads when it is there.** Home's credits, Usage's *By tool* and the onboarding steps start with the main tool: Claude Code when present, then the Copilot app or CLI, VS Code, Kiro; a present tool that did most sessions this week leads instead. With several tools, Home's credits tile shows each tool in its own unit with a bar of who did the sessions; units are never added together.
+
 ## [0.11.3] - 2026-12-14
 
 ### Why update
