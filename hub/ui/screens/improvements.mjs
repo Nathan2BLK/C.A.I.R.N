@@ -1,6 +1,7 @@
 // Improvements: the proposals inbox. Evidence first, then exactly what would change, then a decision with preview.
 import { html, useEffect, useMemo } from '../vendor/preact-htm.mjs';
-import { useResource } from '../lib/hooks.mjs';
+import { useResource, useToolFacts } from '../lib/hooks.mjs';
+import { toolNames } from '../lib/model-tools.mjs';
 import { confirmAction, runAction } from '../lib/ui.mjs';
 import { href } from '../lib/router.mjs';
 import { explainFinding, fmtInt, fmtPct, fmtDayTime, relTime, KIND_LABEL, STATUS_LABEL } from '../lib/format.mjs';
@@ -16,7 +17,7 @@ import { Term } from '../components/term.mjs';
 
 const CHECK_LABEL = { replay: 'Behaviour check', budgets: 'Size budget', unused: 'Unused part', cost: 'Cost', duplicates: 'Duplicate text', drift: 'Changed install', steering: 'Kiro loading' };
 const TARGET = {
-  'instruction-add': (p) => ({ path: '~/.cairn/packs/personal/instructions.md', effect: 'Loaded by every agent in Copilot and Kiro, under “Personal rules”.', alwaysLoaded: true }),
+  'instruction-add': (p, where) => ({ path: '~/.cairn/packs/personal/instructions.md', effect: `Loaded by every agent in ${where}, under “Personal rules”.`, alwaysLoaded: true }),
   'skill-add': (p) => ({ path: `~/.cairn/packs/personal/skills/${p.target?.skill || 'new-skill'}/SKILL.md`, effect: 'A skill: loaded only when a task needs it, so it costs nothing on other turns.', alwaysLoaded: false }),
   note: (p) => ({ path: `~/.cairn/packs/personal/notes/${p.id}.md`, effect: 'Kept for reference. Agents do not load notes.', alwaysLoaded: false }),
 };
@@ -72,7 +73,9 @@ function Evidence({ p }) {
 }
 
 function Changes({ p }) {
-  const t = (TARGET[p.kind] || TARGET.note)(p);
+  const facts = useToolFacts();
+  const ids = facts && facts.known ? (facts.configured.length ? facts.configured : facts.present) : [];
+  const t = (TARGET[p.kind] || TARGET.note)(p, ids.length ? toolNames(ids, facts.names) : 'your AI tools');
   const install = useResource('/api/install');
   const budgets = install.data && install.data.budget ? install.data.budget.harnesses.map((h) => h.alwaysLoaded) : [];
   const loaded = budgets.length ? budgets.reduce((a, b) => (b.words > a.words ? b : a)) : null;
@@ -249,9 +252,9 @@ export function ImprovementsScreen({ route }) {
           <${Segmented} size="sm" label="Show" value=${filter} onChange=${setFilter} options=${FILTERS.map((f) => ({ ...f, label: f.value === 'waiting' ? `Waiting · ${waiting}` : f.label }))} />
         </div>
         ${list.length === 0 ? html`<${EmptyState} compact icon="check" title="You are all caught up" body="Nothing waits for a decision. Decided proposals are under Decided." />` : html`<ul class="inbox-items">
-          ${list.map((p) => html`<li><a class=${`inbox-item status-${p.status} ${p.id === selected ? 'is-selected' : ''}`} href=${itemHref(p.id)} aria-current=${p.id === selected ? 'true' : undefined}>
+          ${list.map((p) => html`<li><a class=${`inbox-item kind-${p.kind} status-${p.status} ${p.id === selected ? 'is-selected' : ''}`} href=${itemHref(p.id)} aria-current=${p.id === selected ? 'true' : undefined}>
             <span class="inbox-item-top">
-              <span class="kind-tag">${KIND_LABEL[p.kind] || p.kind}</span>
+              <span class=${`inbox-kind kind-${p.kind}`}>${KIND_LABEL[p.kind] || p.kind}</span>
               ${p.status !== 'proposed' ? html`<span class="inbox-status">${STATUS_LABEL[p.status]}</span>` : html`<span class="inbox-dot" aria-hidden="true"></span><span class="sr-only">Waiting for you</span>`}
             </span>
             <span class="inbox-title">${proposalTitle(p)}</span>
