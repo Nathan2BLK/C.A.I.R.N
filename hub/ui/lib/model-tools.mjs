@@ -3,9 +3,10 @@
 // doctor.tools[], present = the tool itself was found, see core/tools/presence.mjs) and, on Home, from
 // GET /api/overview `tools` (present, lead, configured, names) and `usage.week.tools`.
 
-// Lead order when no usage decides: Claude Code, then the Copilot app or CLI, then VS Code, then Kiro.
-// Same list as core/tools/presence.mjs LEAD_ORDER (the hub imports nothing from core/).
-export const LEAD_ORDER = ['claude-code', 'copilot', 'vscode', 'kiro'];
+// No tool comes first by default (Nate, 2026-12-15): a tool is put forward only when usage says so
+// (the one present tool, or strictly the most sessions this week). Otherwise tools sit side by side
+// in a neutral order, by name. Mirror of core/tools/presence.mjs (the hub imports nothing from core/).
+const NEUTRAL_NAME = { 'claude-code': 'Claude Code', copilot: 'GitHub Copilot', kiro: 'Kiro', vscode: 'VS Code' };
 
 const DEFAULT_NAME = { copilot: 'GitHub Copilot app', vscode: 'VS Code', kiro: 'Kiro', 'claude-code': 'Claude Code' };
 // Which usage record a tool's sessions land in. VS Code spends Copilot credits, in Copilot's own record.
@@ -21,19 +22,22 @@ export function listPhrase(items) {
   return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
 }
 
-/** The ids in lead order, the lead first. */
+/** The ids by name (a neutral order), the lead first when there is one. */
 export function leadSort(ids, lead = null) {
-  const sorted = LEAD_ORDER.filter((id) => ids.includes(id)).concat(ids.filter((id) => !LEAD_ORDER.includes(id)));
+  const sorted = [...ids].sort((a, b) => (NEUTRAL_NAME[a] || a).localeCompare(NEUTRAL_NAME[b] || b));
   return lead && sorted.includes(lead) ? [lead, ...sorted.filter((id) => id !== lead)] : sorted;
 }
 
-/** leadOf(presentIds, sessionsByRecord) -> the id Cairn leads with (mirror of core/tools/presence.mjs leadTool). */
+/** leadOf(presentIds, sessionsByRecord) -> the tool usage puts forward, or null (mirror of core leadTool). */
 export function leadOf(present, sessions = {}) {
-  const have = LEAD_ORDER.filter((id) => present.includes(id));
-  if (!have.length) return null;
-  const busy = have.map((id) => ({ id, n: Number(sessions[USAGE_SOURCE[id]]) || 0 })).filter((x) => x.n > 0);
-  if (busy.length) { const top = Math.max(...busy.map((x) => x.n)); return busy.find((x) => x.n === top).id; }
-  return have[0];
+  if (!present.length) return null;
+  if (present.length === 1) return present[0];
+  const records = [...new Set(present.map((id) => USAGE_SOURCE[id] || id))];
+  const pick = (r) => (r === 'copilot' ? (present.includes('copilot') ? 'copilot' : 'vscode') : r);
+  if (records.length === 1) return pick(records[0]);
+  const counts = records.map((r) => ({ r, n: Number(sessions[r]) || 0 })).sort((a, b) => b.n - a.n);
+  if (counts[0].n === 0 || counts[0].n === counts[1].n) return null;
+  return pick(counts[0].r);
 }
 
 /**
@@ -46,7 +50,7 @@ export function toolsFacts(doctor) {
   if (!tools) return { known: false, present: [], absent: [], leftover: [], configured: [], lead: null, names: { ...DEFAULT_NAME } };
   const isPresent = (t) => !!(t.present ?? t.detected);
   const present = leadSort(tools.filter(isPresent).map((t) => t.id));
-  const lead = (doctor.leadTool && present.includes(doctor.leadTool)) ? doctor.leadTool : leadOf(present);
+  const lead = doctor.leadTool === undefined ? leadOf(present) : (present.includes(doctor.leadTool) ? doctor.leadTool : null);
   return {
     known: true,
     present: leadSort(present, lead),

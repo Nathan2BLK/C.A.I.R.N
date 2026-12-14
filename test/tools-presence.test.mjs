@@ -50,7 +50,8 @@ test('presence: Nate\'s personal PC (VS Code + Claude Code CLI) reads as exactly
   assert.deepEqual(found['claude-code'].surfaces, ['cli']);
   assert.equal(found.copilot.present, false, 'bin\\copilot-shim belongs to VS Code');
   assert.equal(found.kiro.present, false);
-  assert.equal(leadTool(['vscode', 'claude-code']), 'claude-code', 'Claude Code leads when it is there');
+  assert.equal(leadTool(['vscode', 'claude-code']), null, 'no tool comes first without usage');
+  assert.equal(leadTool(['claude-code']), 'claude-code', 'the only tool present');
 });
 
 test('presence: the Copilot app, Kiro and the Claude desktop app are found by Start menu, uninstall entry and app package', () => {
@@ -100,13 +101,15 @@ test('presence: doctor rows say present only for the tool itself, with the Copil
   assert.equal(byId.copilot.name, 'Copilot CLI');
   assert.equal(byId.kiro.detected, false);
   assert.equal(byId.vscode.present, false);
-  assert.equal(report.leadTool, 'claude-code');
+  assert.equal(report.leadTool, null, 'two tools and no usage: no lead');
 });
 
 test('tools model: lead order, usage override, plain phrases', () => {
-  assert.equal(leadOf(['kiro', 'copilot', 'claude-code']), 'claude-code');
-  assert.equal(leadOf(['kiro', 'claude-code'], { kiro: 5 }), 'kiro', 'the tool doing the work leads');
+  assert.equal(leadOf(['kiro', 'copilot', 'claude-code']), null, 'no fixed hierarchy');
+  assert.equal(leadOf(['kiro', 'claude-code'], { kiro: 5 }), 'kiro', 'the tool doing the work is put forward');
+  assert.equal(leadOf(['kiro', 'claude-code'], { kiro: 2, 'claude-code': 2 }), null, 'a tie puts no tool forward');
   assert.equal(leadTool(['vscode', 'kiro'], { copilot: 3, kiro: 1 }), 'vscode', 'VS Code sessions count under Copilot');
+  assert.equal(leadTool(['vscode', 'copilot']), 'copilot', 'one shared record: the Copilot app');
   const facts = toolsFacts({ tools: [
     { id: 'copilot', name: 'Copilot CLI', detected: false, configured: true },
     { id: 'vscode', name: 'VS Code', detected: true, configured: true },
@@ -114,16 +117,18 @@ test('tools model: lead order, usage override, plain phrases', () => {
     { id: 'claude-code', name: 'Claude Code', present: true, configured: true },
   ] });
   assert.deepEqual(facts.present, ['claude-code', 'vscode']);
-  assert.equal(facts.lead, 'claude-code');
+  assert.equal(facts.lead, null, 'two tools and no usage: none is put forward');
   assert.deepEqual(facts.leftover, ['copilot']);
   assert.equal(usageToolsPhrase(facts), 'Claude Code and VS Code');
   const credits = creditSources(facts, { copilot: { sessions: 3, unit: 'nano_aiu', units: { nano_aiu: { total: 2e9, exact: true } } } });
-  assert.deepEqual(credits.map((c) => [c.source, c.name, c.lead, c.measured, c.empty]), [['claude-code', 'Claude Code', true, true, true], ['copilot', 'VS Code', false, true, false]]);
+  assert.deepEqual(credits.map((c) => [c.source, c.name, c.lead, c.measured, c.empty]), [['claude-code', 'Claude Code', false, true, true], ['copilot', 'VS Code', false, true, false]]);
+  const busy = creditSources({ ...facts, lead: 'vscode' }, { copilot: { sessions: 3, unit: 'nano_aiu', units: { nano_aiu: { total: 2e9, exact: true } } } });
+  assert.deepEqual(busy.map((c) => [c.source, c.lead]), [['copilot', true], ['claude-code', false]], 'the most used tool comes first');
   const tiles = usageToolTiles([{ key: 'copilot', label: 'Copilot', rows: 4, sessions: 3, values: [] }, { key: 'kiro', label: 'Kiro', rows: 1, sessions: 1, values: [] }], facts);
-  assert.deepEqual(tiles.map((t) => [t.key, t.lead, t.note]), [['claude-code', true, 'No session in this range'], ['copilot', false, null], ['kiro', false, null]], 'usage that happened stays, even for a tool not found');
+  assert.deepEqual(tiles.map((t) => [t.key, t.lead, t.note]), [['claude-code', false, 'No session in this range'], ['copilot', false, null], ['kiro', false, null]], 'usage that happened stays, even for a tool not found');
 });
 
-test('setup model: only present tools are shown, the lead first, the rest folded with a plain line', () => {
+test('setup model: only present tools are shown, by name, the rest folded with a plain line', () => {
   const doctor = {
     node: { version: '24.24.0', minimum: '24.22.1', supported: true }, drift: { count: 0, files: [], checked: 120 },
     vault: { found: false }, installedBlocks: { manifest: true, intact: true },

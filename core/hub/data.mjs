@@ -380,7 +380,7 @@ export class HubData {
     const summary = this.sessionsSummary();
     if (!summary) notes.push('no session summary yet (agent and dispatch counts); run the collect action');
     // The AI tools really on this computer (doctor, core/tools/presence.mjs) and the one Cairn leads
-    // with: Claude Code first when present, unless another present tool did most sessions this week.
+    // forward: only when usage says so (strictly most sessions this week), never by a fixed order.
     const presentTools = doctor.value ? doctor.value.tools.filter((tool) => tool.present ?? tool.detected).map(({ id }) => id) : null;
     const firstWeek = weekView({ ledger, now, summary });
     const sessionsByTool = Object.fromEntries(Object.entries(firstWeek.week.tools ?? {}).map(([id, item]) => [id, item.sessions]));

@@ -391,7 +391,7 @@ export function setupModel(d = {}, { notes = [], version = null } = {}) {
     // VS Code reads the Copilot files; when the Copilot app is not here, VS Code is their only reader.
     const shares = t.shares && facts.known && !facts.present.includes(t.shares) ? null : t.shares;
     const items = t.shares && !shares ? byId[t.shares].items : t.items;
-    return { ...t, shares, items, lead: facts.lead === id };
+    return { ...t, shares, items, lead: facts.lead === id && facts.present.length > 1 };
   });
   const checks = healthChecks(doctor, { pending, tools });
   const checked = (d.drift && d.drift.checked) || (doctor && doctor.drift && doctor.drift.checked) || 0;

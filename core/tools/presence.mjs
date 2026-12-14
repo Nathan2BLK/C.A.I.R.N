@@ -241,26 +241,28 @@ export function detectTools({
   return result;
 }
 
-// Which tool the hub and onboarding lead with. Claude Code first when it is there (Nate,
-// 2026-12-14: "si j'ai Claude sur mon PC, ça doit être Claude"), then the Copilot app or CLI,
-// then VS Code (which spends Copilot credits too), then Kiro. Usage can override the order:
-// the tool with the most sessions in the window leads, so a person who lives in Kiro sees Kiro.
-export const LEAD_ORDER = Object.freeze(['claude-code', 'copilot', 'vscode', 'kiro']);
+// No tool comes before another by default (Nate, 2026-12-15: users have no hierarchy between their
+// tools, so Cairn must not invent one). A tool is put forward only when the usage says so: the one
+// present tool, or the present tool that did strictly the most sessions in the window. Otherwise
+// there is no lead and every view shows the tools side by side, in a neutral order (by name).
+const RECORD = (id) => (id === 'vscode' ? 'copilot' : id); // VS Code sessions land in Copilot's record
+
+/** The display order when nothing decides: alphabetical by the tool's usual name. */
+export const NEUTRAL_NAME = Object.freeze({ 'claude-code': 'Claude Code', copilot: 'GitHub Copilot', kiro: 'Kiro', vscode: 'VS Code' });
+export const neutralSort = (ids) => [...ids].sort((a, b) => (NEUTRAL_NAME[a] ?? a).localeCompare(NEUTRAL_NAME[b] ?? b));
 
 /**
- * leadTool(present: string[], sessionsByTool?: {[id]: number}) -> id | null
- * `present` is the ids found on this computer; `sessionsByTool` the sessions each tool recorded in
- * the window (VS Code and the Copilot app share one record, under 'copilot').
+ * leadTool(present: string[], sessionsByTool?: {[record]: number}) -> id | null
+ * `present` is the ids found on this computer; `sessionsByTool` the sessions each usage record holds
+ * in the window (VS Code and the Copilot app share one record, under 'copilot'). null = no lead.
  */
 export function leadTool(present, sessionsByTool = {}) {
-  const have = LEAD_ORDER.filter((id) => present.includes(id));
-  if (!have.length) return null;
-  const busy = have
-    .map((id) => ({ id, n: Number(sessionsByTool[id === 'vscode' ? 'copilot' : id]) || 0 }))
-    .filter((x) => x.n > 0);
-  if (busy.length) {
-    const top = Math.max(...busy.map((x) => x.n));
-    return busy.find((x) => x.n === top).id;
-  }
-  return have[0];
+  if (!present.length) return null;
+  if (present.length === 1) return present[0];
+  const records = [...new Set(present.map(RECORD))];
+  const pick = (record) => (record === 'copilot' ? (present.includes('copilot') ? 'copilot' : 'vscode') : record);
+  if (records.length === 1) return pick(records[0]);
+  const counts = records.map((record) => ({ record, n: Number(sessionsByTool[record]) || 0 })).sort((a, b) => b.n - a.n);
+  if (counts[0].n === 0 || counts[0].n === counts[1].n) return null;
+  return pick(counts[0].record);
 }

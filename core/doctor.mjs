@@ -331,7 +331,7 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     backup: { configured: Boolean(config.backup?.remote), vaultGit: vaultGitStatus(vault) },
     installedBlocks: { manifest: Boolean(manifest.files), intact: blocks.every(({ intact }) => intact), files: blocks },
     tools,
-    // The tool Cairn leads with on this computer (Claude Code first when present; core/tools/presence.mjs).
+    // The tool put forward: only when it is the one tool present (no usage here); null otherwise (core/tools/presence.mjs).
     leadTool: leadTool(tools.filter(({ present }) => present).map(({ id }) => id)),
     mcp: { servers: mcp.servers },
     packs: packInfo.packs,
