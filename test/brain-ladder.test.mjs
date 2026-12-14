@@ -439,3 +439,41 @@ test('a brain above the scan limit switches to FTS5 candidates by itself and sti
     assert.ok(performance.now() - started < 2_000, 'a warm search on 2000+ notes stays interactive');
   });
 });
+
+test('multilingual set: a phrasing in the other language (also) repairs cross-language recall without a glossary', async () => {
+  const alsoSet = join(root, 'evals', 'brain', 'queries-multilingual-also.json');
+  const scan = await within({}, (vault) => evaluateBrain(vault, { set: alsoSet, k: 5, strategy: 'scan' }));
+  const fts = await within({}, (vault) => evaluateBrain(vault, { set: alsoSet, k: 5, strategy: 'fts' }));
+  assert.ok(scan.recallAtK >= 0.9, JSON.stringify(scan.misses));
+  assert.ok(fts.recallAtK >= 0.9, JSON.stringify(fts.misses));
+  // The same questions without their phrasing stay weak: the gain comes from `also`, not from the set.
+  const plain = join(tmpdir(), `cairn-also-plain-${process.pid}.json`);
+  writeFileSync(plain, JSON.stringify(JSON.parse(readFileSync(alsoSet, 'utf8')).map(({ also, ...entry }) => entry)));
+  try {
+    const bare = await within({}, (vault) => evaluateBrain(vault, { set: plain, k: 5 }));
+    assert.ok(bare.recallAtK < 0.7);
+  } finally {
+    rmSync(plain, { force: true });
+  }
+});
+
+test('also: fused results, passages from the matching phrasing, validated input', async () => {
+  await within({}, async (vault) => {
+    const { ranked, ladder } = await retrieveFromBrain(vault, 'boiler pressure', { also: ['pression de la chaudière'] });
+    assert.equal(ranked[0].row.path, 'Logement/Chaudiere.md');
+    assert.equal(ladder.also, 1);
+    const { pack } = await buildContextPack(vault, 'boiler pressure', { also: ['pression de la chaudière'] });
+    assert.equal(pack.results[0].path, 'Logement/Chaudiere.md');
+    assert.ok(pack.results[0].excerpt, 'the excerpt comes from the French phrasing that found the note');
+    const tool = await callBrainTool(vault, 'brain_search', { query: 'boiler pressure', also: ['pression de la chaudière'] });
+    assert.equal(tool.results[0].path, 'Logement/Chaudiere.md');
+    await assert.rejects(callBrainTool(vault, 'brain_search', { query: 'x', also: ['a', 'b', 'c', 'd'] }), /also takes at most 3/);
+    await assert.rejects(callBrainTool(vault, 'brain_ask', { query: 'x', also: 'not a list' }), /also/);
+    await assert.rejects(retrieveFromBrain(vault, 'x', { also: [1] }), /also must be a list/);
+    const search = spawnSync(process.execPath, [cli, 'brain', 'search', 'boiler pressure', '--also', 'pression de la chaudière', '--json'], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, CAIRN_BRAIN: vault },
+    });
+    assert.equal(search.status, 0, search.stderr);
+    assert.equal(JSON.parse(search.stdout)[0].path, 'Logement/Chaudiere.md');
+  });
+});

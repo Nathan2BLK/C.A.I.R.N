@@ -105,7 +105,9 @@ export async function evaluateBrain(vault, {
       return knownPaths.get(label.toLocaleLowerCase()) ?? label.replaceAll('\\', '/');
     });
     const started = process.hrtime.bigint();
-    const hits = await searchBrain(vault, entry.query, { limit: k, mcp: true, ...(strategy ? { strategy } : {}) });
+    const hits = await searchBrain(vault, entry.query, {
+      limit: k, mcp: true, ...(strategy ? { strategy } : {}), ...(Array.isArray(entry.also) && entry.also.length ? { also: entry.also } : {}),
+    });
     latencies.push(Number(process.hrtime.bigint() - started) / 1e6);
     const hitPaths = hits.map(({ path }) => path);
     const found = expected.filter((path) => hitPaths.includes(path));

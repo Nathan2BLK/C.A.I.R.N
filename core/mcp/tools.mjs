@@ -53,10 +53,11 @@ export const brainTools = [
       where: { ...STRUCTURE_WHERE },
       links_to: { type: 'string', minLength: 1, description: 'Only notes linking to this note (by name).' },
       rel: { type: 'string', minLength: 1, description: 'Link type for links_to: the property holding the link (topics, related, ...) or mentions.' },
+      also: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 300 }, maxItems: 3, description: 'Up to 3 other phrasings of the query, searched too and fused with it: write the question in the other language of the notes (French or English), or with the words a note would use.' },
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to search instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
     },
   }),
-  tool('brain_ask', 'Answer a question from the brain in one call: the best notes, ranked, with the passages that match, inside a token budget, plus a confidence band (high, medium, low, none). Prefer it to brain_search followed by several brain_get. Use the words and language the notes are likely written in.', {
+  tool('brain_ask', 'Answer a question from the brain in one call: the best notes, ranked, with the passages that match, inside a token budget, plus a confidence band (high, medium, low, none). Prefer it to brain_search followed by several brain_get. Use the words and language the notes are likely written in; give the question in their other language in also.', {
     type: 'object',
     additionalProperties: false,
     required: ['query'],
@@ -68,6 +69,7 @@ export const brainTools = [
       where: { ...STRUCTURE_WHERE },
       links_to: { type: 'string', minLength: 1, description: 'Only notes linking to this note (by name).' },
       rel: { type: 'string', minLength: 1, description: 'Link type for links_to: the property holding the link (topics, related, ...) or mentions.' },
+      also: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 300 }, maxItems: 3, description: 'Up to 3 other phrasings of the query, searched too and fused with it: write the question in the other language of the notes (French or English), or with the words a note would use.' },
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
       route: { type: 'boolean', description: 'Let Cairn choose among all registered brains from their cards (no model involved) and answer from the best ones in one budget. The answer lists the brains read, those needing the user\'s confirmation and those offline.' },
       require: { type: 'array', items: { type: 'string', minLength: 1 }, maxItems: 10, description: 'Brain ids this task cannot do without. If one cannot be read, the call fails and says which, instead of answering without it.' },
@@ -258,6 +260,16 @@ function structureArguments(args) {
   return { where, ...(linksTo ? { linksTo: linksTo.slice(0, 200) } : {}), ...(rel ? { rel: rel.slice(0, 80) } : {}) };
 }
 
+// Other phrasings of a query (brain_search, brain_ask): validated here, fused by the retrieval ladder.
+function alsoArgument(args) {
+  if (args.also === undefined) return {};
+  const value = args.also;
+  if (!Array.isArray(value) || value.length > 3 || value.some((item) => typeof item !== 'string' || !item.trim() || item.length > 300)) {
+    throw new Error('Invalid argument: also takes at most 3 phrasings of up to 300 characters');
+  }
+  return { also: value };
+}
+
 function ladderNote(ladder) {
   const problems = (ladder.providerProblems ?? []).map(({ id, reason }) => `index provider ${string(id, 60)} not used: ${string(reason, 120)}`);
   return problems.length ? { skipped: problems } : {};
@@ -284,6 +296,7 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       readOnly: crossBrain,
       foreign,
       ...structureArguments(args),
+      ...alsoArgument(args),
     });
     // The note appears only when the index changed, is stale or fell back, to keep answers small.
     const note = indexFreshnessNote(index);
@@ -314,7 +327,7 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       // A brain that cannot be read stops the call (BrainUnavailableError): its message names brain ids
       // and what to do, never a path.
       const { pack, read } = await buildRoutedPack(vault, query.slice(0, 1_000), {
-        budget, limit, type: typeof args.type === 'string' ? args.type : null, mcp: true, require: required, ...structureArguments(args),
+        budget, limit, type: typeof args.type === 'string' ? args.type : null, mcp: true, require: required, ...structureArguments(args), ...alsoArgument(args),
       });
       recordRetrieval({
         op: 'ask', surface: 'mcp', brain: pack.brains.join('+') || 'none', answer: pack.tokens, results: pack.results.length,
@@ -332,6 +345,7 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       readOnly: crossBrain,
       foreign,
       ...structureArguments(args),
+      ...alsoArgument(args),
     });
     const note = indexFreshnessNote(index);
     const answer = { ...pack, ...(brainId ? { brain: brainId } : {}), ...(note ? { index: note } : {}), ...ladderNote(ladder) };

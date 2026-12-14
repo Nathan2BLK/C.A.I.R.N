@@ -1094,6 +1094,67 @@ async function semanticRung(vault, query, plan, ranked, options, settings, backe
   return { ranked: fused, used, problems };
 }
 
+export const MAX_QUERY_VARIANTS = 3;
+const VARIANT_MAX_CHARS = 300;
+const BAND_ORDER = ['none', 'low', 'medium', 'high'];
+
+/** Up to three other phrasings of the question (trimmed, distinct from it and from one another). */
+export function queryVariants(also, query = '') {
+  if (also === undefined || also === null) return [];
+  if (!Array.isArray(also)) throw new Error('also must be a list of other phrasings');
+  const seen = new Set([String(query).trim().toLocaleLowerCase()]);
+  const variants = [];
+  for (const value of also) {
+    if (typeof value !== 'string') throw new Error('also must be a list of other phrasings');
+    const text = value.trim().slice(0, VARIANT_MAX_CHARS);
+    if (!text || seen.has(text.toLocaleLowerCase())) continue;
+    seen.add(text.toLocaleLowerCase());
+    variants.push(text);
+  }
+  if (variants.length > MAX_QUERY_VARIANTS) throw new Error(`also takes at most ${MAX_QUERY_VARIANTS} other phrasings`);
+  return variants;
+}
+
+/**
+ * Other phrasings of the question, searched on the same path and fused with the question's own ranking by
+ * reciprocal rank (k = 60). The caller writes them (for example the question in the other language of the
+ * notes): query rewriting and expansion lift BM25 by 3 to 15 % (query2doc, arXiv 2303.07678), and Cairn's
+ * lexical search otherwise misses a question asked in another language than the note. Each note keeps the
+ * plan of the phrasing that scored it best, so its passages match; a retired note keeps its penalty.
+ */
+function fuseVariants(vault, found, variants, glossary, scoped, index) {
+  const runs = [found.ranked.map((entry) => ({ ...entry, plan: entry.plan }))];
+  let best = confidenceOf(found.ranked);
+  for (const variant of variants) {
+    const variantPlan = queryPlan(variant, glossary);
+    let ranked;
+    if (scoped.readOnly || scoped.foreign || index.fallback) {
+      ranked = rank(collectRecords(vault, scoped.foreign ?? null), variantPlan, scoped);
+    } else {
+      ranked = searchIndex(vault, variant, variantPlan, scoped, index.backend).ranked;
+    }
+    const band = confidenceOf(ranked);
+    if (BAND_ORDER.indexOf(band.band) > BAND_ORDER.indexOf(best.band)
+      || (band.band === best.band && band.coverage > best.coverage)) best = band;
+    runs.push(ranked.map((entry) => ({ ...entry, plan: variantPlan })));
+  }
+  const entries = new Map();
+  const fused = new Map();
+  for (const run of runs) {
+    run.forEach((entry, position) => {
+      const path = entry.row.path;
+      const known = entries.get(path);
+      if (!known || entry.score > known.score) entries.set(path, entry);
+      fused.set(path, (fused.get(path) ?? 0) + 1 / (60 + position + 1));
+    });
+  }
+  const ranked = [...fused]
+    .map(([path, score]) => [path, entries.get(path).retired ? score * RETIRED_FACTOR : score])
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([path]) => entries.get(path));
+  return { ...found, ranked, confidence: best };
+}
+
 /**
  * The retrieval ladder for one brain, without any model call:
  *   1. lexical: every note scored up to SCAN_MAX_NOTES notes, FTS5 + BM25 candidates above (word table, plus
@@ -1131,11 +1192,14 @@ export async function retrieveFromBrain(vault, query, options = {}) {
       index.stale = false;
     }
   }
-  const lexical = confidenceOf(found.ranked);
+  const variants = queryVariants(options.also, query);
+  if (variants.length) found = fuseVariants(vault, found, variants, glossary, scoped, index);
+  const lexical = found.confidence ?? confidenceOf(found.ranked);
   const rung = await semanticRung(vault, query, plan, found.ranked, scoped, settings, index.backend);
   const semanticTop = Boolean(rung.used.length && rung.ranked[0]?.semantic);
   // A note only an index provider found is never called "high": the words of the query are not in it.
-  const confidence = semanticTop ? { band: 'medium', coverage: lexical.coverage, basis: 'semantic' } : confidenceOf(rung.ranked);
+  const confidence = semanticTop ? { band: 'medium', coverage: lexical.coverage, basis: 'semantic' }
+    : rung.used.length ? confidenceOf(rung.ranked) : lexical;
   index.ms = Math.round(performance.now() - started);
   return {
     ranked: rung.ranked,
@@ -1147,6 +1211,7 @@ export async function retrieveFromBrain(vault, query, options = {}) {
       notes: found.notes,
       ...(found.trigram ? { trigram: found.trigram } : {}),
       ...(plan.expanded ? { glossary: true } : {}),
+      ...(variants.length ? { also: variants.length } : {}),
       ...(structure ? { structure: true } : {}),
       ...(options.foreign ? { foreign: true } : {}),
       ...(rung.used.length ? { providers: rung.used } : {}),

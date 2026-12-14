@@ -33,6 +33,8 @@ An entry may carry a `kind`. The report then adds `byKind` (recall and MRR per k
 { "query": "tax return", "expect": ["fr-impots"], "kind": "cross-language" }
 ```
 
+An entry may also carry `also`, the other phrasings an agent would pass (`brain search --also`): `evals/brain/queries-multilingual-also.json` is the cross-language family with the question added in the other language (recall at 5: 100 %, against 42 % for the same questions alone).
+
 `evals/brain/queries-multilingual.json` (50 questions) targets `test/fixtures/eval-vault-multilingual` (28 invented notes in French, English, Chinese and Japanese). Its kinds: `fr-same`, `en-same`, `fr-no-accents`, `fr-morphology`, `no-space` (Chinese and Japanese) and `cross-language` (a question in one language, the note in another). `--strategy scan|fts` runs the set on one retrieval path. Measured on this set, recall at 5:
 
 | Kind | Lexical only | With `glossary.sample.json` as `_brain/glossary.json` |
