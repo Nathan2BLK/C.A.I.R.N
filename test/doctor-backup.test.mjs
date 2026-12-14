@@ -129,7 +129,7 @@ test('doctor: vaultGitStatus reports unpushed (ahead) commits, remote-ahead (beh
   const aheadCheck = healthChecks(aheadReport).find((c) => c.id === 'backup');
   assert.equal(aheadCheck.status, 'info');
   assert.match(aheadCheck.detail, /1 commit not pushed to origin/);
-  assert.match(aheadCheck.command, /push origin/);
+  assert.match(aheadCheck.command, /cairn brain sync --push/);
 
   // --- behind: a second clone pushes a commit the vault has not fetched/merged yet.
   const bareB = mkdtempSync(join(tmpdir(), 'cairn-bare-'));

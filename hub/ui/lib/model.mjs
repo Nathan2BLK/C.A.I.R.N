@@ -9,7 +9,7 @@ export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
   install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
-  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brain-remove': 'Remove a brain',
+  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-settings': 'Change a brain’s settings',
 };
 
 /* ---------- Onboarding: one step list for Home (short form) and Setup (full form) ---------- */
@@ -304,6 +304,51 @@ export function previewModel(name, data = {}, context = {}) {
       followUp: null, notes: [], blocked: null, job: false,
     };
   }
+  if (name === 'brain-settings' && data.plan) {
+    const p = data.plan;
+    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', access: 'Access' };
+    const show = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : '(empty)') : v === null || v === undefined || v === '' ? '(empty)' : String(v));
+    const lines = (p.diff || []).flatMap((d) => [{ type: 'del', text: `${NAME[d.field] || d.field}: ${show(d.before)}` }, { type: 'add', text: `${NAME[d.field] || d.field}: ${show(d.after)}` }]);
+    return {
+      summary: p.unchanged ? 'Nothing would change.' : `Changes ${(p.diff || []).length === 1 ? '1 setting' : `${(p.diff || []).length} settings`} of ${p.own ? 'your main vault' : p.id}. Notes are not touched.`,
+      changes: (data.writes || []).map((w, i) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify', lines: i === 0 ? lines : [] })),
+      command: data.command || null, reversible: true, undo: 'Change it back the same way at any time.',
+      followUp: null, notes: (data.notes || p.notes || []).map(plainNote), blocked: null, job: false,
+    };
+  }
+  if (name === 'brain-sync' && data.plan) {
+    const p = data.plan;
+    const st = p.state || {};
+    const where = String(p.path || '').replace(/\\/g, '/');
+    if (p.op === 'fetch') {
+      return { summary: 'Asks the remote what it has. No file of the brain changes.', changes: [], command: data.command || null, reversible: true, undo: null, followUp: null, notes: [], blocked: null, job: false };
+    }
+    if (p.op === 'pull') {
+      return {
+        summary: p.blocked ? `${p.id} cannot be updated now.` : `Brings the commits from ${st.upstream || 'the remote'} into ${where}, only if nothing diverged. Your notes are never overwritten.`,
+        changes: [], command: data.command || null, reversible: false, undo: null, followUp: null,
+        notes: (data.notes || p.notes || []).map(plainNote), blocked: p.blocked || null, job: false,
+      };
+    }
+    const files = p.files || [];
+    const commits = p.commits || [];
+    const OPW = { add: 'create', modify: 'modify', delete: 'delete', rename: 'modify', conflict: 'modify' };
+    const changes = [
+      ...files.slice(0, 40).map((f) => ({ path: f.from ? `${f.from} → ${f.path}` : f.path, op: OPW[f.op] || 'modify', lines: [] })),
+      ...(commits.length ? [{ path: `Commits not pushed yet (${commits.length})`, op: 'modify', lines: commits.slice(0, 12).map((c) => ({ type: 'add', text: `${c.id} ${c.subject}` })) }] : []),
+    ];
+    const problems = (p.problems || []).map((x) => x.message);
+    return {
+      summary: p.blocked
+        ? `${p.id} cannot be saved now.`
+        : `Saves ${files.length ? `${files.length === 1 ? '1 changed file' : `${files.length} changed files`} in one commit (“${p.message}”)` : 'nothing new locally'}${commits.length ? ` and ${commits.length === 1 ? '1 earlier commit' : `${commits.length} earlier commits`}` : ''}, then pushes to ${p.target || st.remoteName || 'the remote'}${st.remote ? ` (${st.remote})` : ''}. Checked first: ${p.checked === 1 ? '1 file' : `${p.checked || 0} files`} for secrets, key files and privacy-red notes.`,
+      changes, more: files.length > 40 ? files.length - 40 : 0,
+      command: data.command || null, reversible: false,
+      undo: 'A push cannot be taken back from here: once on the remote, the notes are there. Their history stays in git.',
+      followUp: null,
+      notes: [...problems, ...(data.notes || p.notes || []).map(plainNote)], blocked: p.blocked || null, job: false,
+    };
+  }
   if (name === 'brain-use' && data.plan) {
     const id = data.plan.activeBrain;
     return {
@@ -409,6 +454,15 @@ export function resultToast(name, data = {}) {
   }
   if (name === 'brain-use' && r && r.activeBrain) {
     return { tone: 'ok', title: r.activeBrain.id ? `Reading the ${r.activeBrain.id} brain` : 'Reading your main vault' };
+  }
+  if (name === 'brain-settings' && r && r.id) {
+    return { tone: 'ok', title: r.changed && r.changed.length ? `${r.id}: settings saved` : `${r.id}: nothing changed` };
+  }
+  if (name === 'brain-sync' && r && r.id) {
+    if ('pulled' in r) return { tone: 'ok', title: r.pulled ? `${r.id}: ${r.pulled} new commit${r.pulled === 1 ? '' : 's'} pulled` : `${r.id} was already up to date` };
+    if ('committed' in r) return { tone: 'ok', title: `${r.id} saved to ${r.target}`, body: `${r.files ? `${r.files} file${r.files === 1 ? '' : 's'} committed. ` : ''}${r.commits} commit${r.commits === 1 ? '' : 's'} pushed.` };
+    const st = r.state || {};
+    return { tone: 'ok', title: `${r.id} checked with its remote`, body: st.behind ? `The remote has ${st.behind} new commit${st.behind === 1 ? '' : 's'}: pull them.` : 'The remote has nothing new.' };
   }
   if (name === 'brain-remove' && r && r.id) {
     return { tone: 'ok', title: `Removed ${r.id} from your brains`, body: `Its folder is untouched.${r.activeReset ? ' The Brain screen reads your main vault again.' : ''}` };

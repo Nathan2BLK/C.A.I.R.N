@@ -15,7 +15,8 @@ import { EmptyState, ErrorState, Skeleton, StaleNotice } from '../components/sta
 import { Icon } from '../components/icons.mjs';
 import { BrainReader, NoteBadges } from '../components/brain-reader.mjs';
 import { BrainHealthStrip, BrainHealthDetails } from '../components/brain-health.mjs';
-import { BrainSwitcher } from '../components/brain-switcher.mjs';
+import { BrainsHome } from '../components/brains-home.mjs';
+import { BrainDetail } from '../components/brain-detail.mjs';
 import { PageHeader } from '../components/page.mjs';
 import { VaultConnect } from '../components/vault-connect.mjs';
 
@@ -28,13 +29,15 @@ const enc = encodeURIComponent;
 /* ---------- URL: #/brain?q=…&type=…&note=… (read on arrival, rewritten in place, never a navigation) ---------- */
 function readHashQuery() { return new URLSearchParams(location.hash.split('?')[1] || ''); }
 function writeHashQuery({ q, type, note }) {
-  if (!/^#\/brain(\?|$)/.test(location.hash || '')) return;
+  const m = /^(#\/brain(?:\/[^?]*)?)(\?|$)/.exec(location.hash || '');
+  if (!m) return;
   const p = new URLSearchParams();
+  if (readHashQuery().get('tab')) p.set('tab', readHashQuery().get('tab'));
   if (q) p.set('q', q);
   if (type) p.set('type', type);
   if (note) p.set('note', note);
   const s = p.toString();
-  const next = `#/brain${s ? `?${s}` : ''}`;
+  const next = `${m[1]}${s ? `?${s}` : ''}`;
   if (location.hash !== next) history.replaceState(history.state, '', next);
 }
 
@@ -153,8 +156,8 @@ function Head({ ctx, onHealth, onSwitchBrain }) {
       ${onHealth ? html`<${Button} size="sm" variant="ghost" icon="info" onClick=${onHealth}>Health details</${Button}>` : null}` : null} />`;
 }
 
-/* ---------- Screen ---------- */
-export function BrainScreen() {
+/* ---------- Notes of the brain shown (a tab of its page) ---------- */
+function BrainNotes({ embedded = false }) {
   const init = useMemo(readHashQuery, []);
   const [q, setQ] = useState(init.get('q') || '');
   const [type, setType] = useState(init.get('type') || null);
@@ -168,16 +171,15 @@ export function BrainScreen() {
   const input = useRef(null);
   const list = useRef(null);
 
-  useEffect(() => { document.title = 'Brain · Cairn'; }, []);
+  useEffect(() => { if (!embedded) document.title = 'Brain · Cairn'; }, []);
   useEffect(() => { setShowAll(false); }, [q.trim(), type]);
   useEffect(() => { writeHashQuery({ q: q.trim(), type, note: selected && selected.path }); }, [q, type, selected && selected.path]);
 
   // A link pasted while this screen is open (same route, new query) updates the search and the open note.
   useEffect(() => {
     const onHash = () => {
-      if (!/^#\/brain(\?|$)/.test(location.hash)) return;
+      if (!/^#\/brain(\/[^?]*)?(\?|$)/.test(location.hash)) return;
       const p = readHashQuery();
-      if (p.get('brains')) { openSwitcher(); return; }
       setQ(p.get('q') || '');
       setType(p.get('type') || null);
       setSelected(p.get('note') ? { path: p.get('note'), title: '' } : null);
@@ -187,8 +189,6 @@ export function BrainScreen() {
     return () => removeEventListener('hashchange', onHash);
   }, []);
 
-  // #/brain?brains=1 (palette, the health drawer) opens the list of brains.
-  useEffect(() => { if (init.get('brains')) openSwitcher(); }, []);
   // A note given in the address (palette, pasted link) opens in the drawer when the window is too narrow for the reader pane.
   useEffect(() => { if (narrow && init.get('note')) openInDrawer({ path: init.get('note'), title: '' }); }, []);
 
@@ -225,13 +225,7 @@ export function BrainScreen() {
     if (part) setTimeout(() => { const el = document.getElementById(`bh-${part}`); if (el) el.scrollIntoView({ block: 'start' }); }, 80);
   }
 
-  function openSwitcher() {
-    openDrawer({
-      title: 'Your brains',
-      subtitle: ctx && ctx.activeBrain && ctx.activeBrain.id ? `This screen reads ${ctx.activeBrain.id}` : 'This screen reads your main vault',
-      render: () => html`<${BrainSwitcher} />`,
-    });
-  }
+  function openSwitcher() { location.hash = '/brain'; }
 
   function openInDrawer(card) {
     openDrawer({
@@ -296,8 +290,11 @@ export function BrainScreen() {
     </div>`;
   }
 
-  return html`<div class="page page-brain">
-    <${Head} ctx=${ctx} onHealth=${() => openHealth(null)} onSwitchBrain=${openSwitcher} />
+  return html`<div class=${embedded ? 'page-brain is-embedded' : 'page page-brain'}>
+    ${embedded ? html`<div class="bn-embedded-bar">
+      ${ctx ? html`<span class="bn-scanned"><${Freshness} at=${ctx.scannedAt} staleAfter=${1440} prefix="Scanned" /></span>` : null}
+      <${Button} size="sm" variant="ghost" icon="info" onClick=${() => openHealth(null)}>Health details</${Button}>
+    </div>` : html`<${Head} ctx=${ctx} onHealth=${() => openHealth(null)} onSwitchBrain=${openSwitcher} />`}
 
     ${ctxRes.error && ctxRes.env ? html`<div class="bn-stale"><${StaleNotice} text="Showing the notes loaded earlier: Cairn did not answer the last refresh." onRefresh=${refresh} /></div>` : null}
 
@@ -369,4 +366,15 @@ export function BrainScreen() {
       </div>` : null}
     </div>
   </div>`;
+}
+
+/* ---------- Screen: #/brain is every brain; #/brain/<id>?tab=… is one brain's page ---------- */
+export function BrainScreen({ route }) {
+  const id = route && route.params ? route.params.id : null;
+  const query = (route && route.query) || {};
+  // Links made before brains had their own page (#/brain?q=…, ?note=…, ?type=…) open the notes of the brain shown.
+  const notesLink = !id && (query.q || query.note || query.type);
+  if (!id && !notesLink) return html`<${BrainsHome} />`;
+  const tab = query.tab || (notesLink ? 'notes' : 'overview');
+  return html`<${BrainDetail} key=${id || 'shown'} id=${id ? decodeURIComponent(id) : null} tab=${tab} notes=${() => html`<${BrainNotes} embedded />`} />`;
 }

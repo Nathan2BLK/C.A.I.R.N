@@ -1,0 +1,13 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/route",
+  "generatedAt": "@now(-0m)",
+  "notes": [],
+  "data": {
+    "question": "car insurance",
+    "selected": [{ "id": "life", "kind": "own", "score": 3, "why": "matched 2 words of its card" }],
+    "confirm": [],
+    "unreachable": [],
+    "skipped": [{ "id": "own", "kind": "own", "reason": "no word of the question is in its card" }]
+  }
+}

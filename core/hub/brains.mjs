@@ -7,19 +7,20 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, removeBrain, upsertBrain,
 } from '../brain/brains.mjs';
-import { ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, readCard, suggestCard } from '../brain/cards.mjs';
+import { ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
 import {
   CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile,
 } from '../brain/foreign.mjs';
 import { cloneBrain, managedBrainPath, parseBrainRepo } from '../brain/git-import.mjs';
 import { loadVaultConfig } from '../brain/config.mjs';
-import { knownBrains, OWN_BRAIN } from '../brain/route.mjs';
+import { knownBrains, OWN_BRAIN, routeQuestion } from '../brain/route.mjs';
 import { composeTemplate } from '../brain/templates/compose.mjs';
 import { buildCard } from '../brain/templates/card.mjs';
 import { materializeTemplate } from '../brain/templates/materialize.mjs';
 import { shippedTemplateIds } from '../brain/templates/registry.mjs';
 import { describeTemplate } from '../brain/templates/validate.mjs';
 import { SKIPPED_DIRECTORIES } from '../brain/vault.mjs';
+import { brainGitState, pushAllowed, syncSummary } from '../brain/sync.mjs';
 import { HubError } from './util.mjs';
 
 const KINDS = ['own', 'team', 'pod', 'provider'];
@@ -70,6 +71,7 @@ function cardSummary(card, counts) {
     topics: card.topics,
     languages: card.languages,
     vocabulary: card.vocabulary.length,
+    vocabularyWords: card.vocabulary.slice(0, 200),
     privacyCeiling: card.privacyCeiling,
     encryption: card.encryption,
     template: card.template ?? null,
@@ -90,6 +92,18 @@ function vaultName(path) {
   } catch {
     return null;
   }
+}
+
+// The brain's git state for the list (local only, no network), with what the person may do from here.
+function gitView(brain) {
+  let state;
+  try {
+    state = brainGitState(brain.path);
+  } catch (error) {
+    return { isRepo: false, summary: 'not-repo', error: String(error.message).split('\n')[0] };
+  }
+  const push = pushAllowed({ ...brain, encryption: brain.encryption ?? brain.card?.encryption });
+  return { ...state, summary: syncSummary(state), canPush: push.ok && state.isRepo && state.hasRemote, pushRefusal: push.reason, canPull: !brain.managed && state.isRepo && Boolean(state.upstream) };
 }
 
 /**
@@ -131,6 +145,7 @@ export function brainsView(vault, activeId) {
       cardSource: brain.cardSource,
       cardProblems: brain.cardProblems ?? [],
       card: cardSummary(brain.card, counts),
+      git: reachable && brain.path && !brain.url ? gitView(brain) : null,
       active: brain.own ? activeId === null : brain.id === activeId,
     };
   });
@@ -458,4 +473,122 @@ export function brainRemovePlan(id, { vault, activeId }) {
 export function applyBrainRemove(plan, { vault }) {
   removeBrain(plan.id, vault);
   return { id: plan.id, removed: true, activeReset: plan.active };
+}
+
+/* ---------- Brain settings: what a brain is about (its card) and how Cairn treats it (its registry line) ---------- */
+
+const CARD_FIELDS = ['scope', 'topics', 'vocabulary', 'languages'];
+const REGISTRY_FIELDS = ['policy', 'privacyCeiling', 'encryption', 'access'];
+const MAX_WORDS = 200;
+
+function wordsOf(value, key) {
+  const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,\n]/) : null;
+  if (!list) bad('invalid_arguments', `${key} must be a list of words or a comma-separated text`);
+  const words = [...new Set(list.map((word) => String(word).trim()).filter(Boolean))];
+  if (words.length > MAX_WORDS) bad('invalid_arguments', `${key} holds ${words.length} entries; ${MAX_WORDS} at most`);
+  if (words.some((word) => word.length > 80)) bad('invalid_arguments', `each entry of ${key} is 80 characters at most`);
+  return words;
+}
+
+/**
+ * Check a brain-settings request and say what it would change, without writing anything.
+ *   scope, topics, vocabulary, languages      the card: written into the brain (_brain/card.json) when Cairn may
+ *                                             write there, else kept in the registry's copy (foreign, cloned, read-only)
+ *   policy, privacyCeiling, encryption, access  the registry line (not for your main vault: it is always opened first)
+ */
+export function brainSettingsPlan(body, { vault }) {
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  const brain = knownBrains(vault).find((entry) => entry.id === id);
+  if (!brain) throw new HubError(404, 'not_found', `No brain named ${id || '(none)'}.`);
+  const given = Object.keys(body).filter((key) => [...CARD_FIELDS, ...REGISTRY_FIELDS].includes(key) && body[key] !== undefined && body[key] !== null);
+  if (!given.length) bad('invalid_arguments', `nothing to change: give one of ${[...CARD_FIELDS, ...REGISTRY_FIELDS].join(', ')}`);
+
+  const registryChange = {};
+  for (const key of REGISTRY_FIELDS.filter((k) => given.includes(k))) {
+    if (brain.own && (key === 'policy' || key === 'access')) bad('refused', `Your main vault has no ${key} to set: Cairn always reads it first, with every note it holds.`);
+    const list = { policy: POLICIES, privacyCeiling: PRIVACY_LEVELS, encryption: ENCRYPTIONS, access: ACCESS }[key];
+    registryChange[key] = choice(body, key, list, brain[key]);
+  }
+  if (registryChange.access === 'write' && (brain.managed || brain.format === 'foreign')) {
+    bad('refused', brain.managed ? 'A brain cloned by Cairn is read-only: edit it in its own repository.' : 'A foreign brain (not Cairn-native) is read-only: Cairn never writes to it.');
+  }
+
+  const cardChange = {};
+  if (given.includes('scope')) {
+    if (typeof body.scope !== 'string' || body.scope.length > 400) bad('invalid_arguments', 'scope must be one or two sentences (400 characters at most)');
+    cardChange.scope = body.scope.trim();
+  }
+  for (const key of ['topics', 'vocabulary', 'languages'].filter((k) => given.includes(k))) cardChange[key] = wordsOf(body[key], key);
+  if (cardChange.languages && cardChange.languages.some((code) => !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/i.test(code))) bad('invalid_arguments', 'languages are codes such as fr, en or zh');
+
+  const reachable = brain.state?.reachable && brain.path;
+  const writable = brain.own || (reachable && brain.access === 'write' && !brain.managed && brain.format !== 'foreign');
+  const before = brain.card ?? null;
+  let cardTarget = null;
+  let nextCard = null;
+  const notes = [];
+  if (Object.keys(cardChange).length || registryChange.privacyCeiling || registryChange.encryption) {
+    const base = before ?? (reachable ? suggestCard(brain.path, { foreign: brain.format === 'foreign' ? foreignProfile(brain) : null, name: brain.id }).card : { scope: '', topics: [], vocabulary: [], languages: [] });
+    nextCard = {
+      ...base, ...cardChange,
+      ...(registryChange.privacyCeiling ? { privacyCeiling: registryChange.privacyCeiling } : {}),
+      ...(registryChange.encryption ? { encryption: registryChange.encryption } : {}),
+    };
+    cardTarget = writable && reachable ? 'brain' : 'registry';
+    if (!before) notes.push('This brain had no card: the one written starts from what Cairn found in its notes, with your changes on top.');
+    if (cardTarget === 'registry') notes.push(brain.managed || brain.format === 'foreign' ? 'Cairn never writes into this brain: its card is kept in the registry.' : 'This brain is read-only for Cairn: its card is kept in the registry, not written into the brain.');
+  }
+  if (registryChange.policy === 'auto' && (registryChange.privacyCeiling ?? brain.privacyCeiling) === 'red') notes.push('A brain that may hold privacy-red notes is opened by an agent only when named, whatever its policy.');
+  if ((registryChange.privacyCeiling ?? brain.privacyCeiling) === 'red' && (registryChange.encryption ?? brain.encryption ?? 'none') === 'none' && ['git', 'encrypted-git'].includes(brain.location)) {
+    notes.push('Privacy-red notes in a git brain without encryption are refused at push time: Commit and push will stop on them.');
+  }
+  const diff = [];
+  for (const key of Object.keys(registryChange)) {
+    const was = brain[key] ?? before?.[key] ?? null;
+    if (registryChange[key] !== was) diff.push({ field: key, before: was, after: registryChange[key] });
+  }
+  for (const key of Object.keys(cardChange)) {
+    const was = before ? before[key] : null;
+    if (JSON.stringify(was) !== JSON.stringify(cardChange[key])) diff.push({ field: key, before: was ?? null, after: cardChange[key] });
+  }
+  const cardFile = cardTarget === 'brain' ? join(brain.path, '_brain', 'card.json') : null;
+  const writes = [
+    ...(cardFile && nextCard ? [cardFile] : []),
+    ...(!brain.own && (Object.keys(registryChange).length || nextCard) ? [`${brainsRegistryPath(vault)} (the line for ${id})`] : []),
+  ];
+  return {
+    id, own: Boolean(brain.own), path: brain.path ?? null, diff, unchanged: diff.length === 0,
+    registry: registryChange, card: nextCard, cardTarget, cardFile, writes, notes,
+    command: brain.own ? `cairn brain card --write (edit _brain/card.json)` : `cairn brain card --brain ${id} --write`,
+  };
+}
+
+/** Do what brainSettingsPlan said. */
+export function applyBrainSettings(plan, { vault }) {
+  let card = plan.card;
+  if (card && plan.cardTarget === 'brain') {
+    try {
+      card = writeCard(plan.path, card);
+    } catch (error) {
+      throw new HubError(409, 'refused', `The card was not written: ${error.message}`);
+    }
+  }
+  if (!plan.own) {
+    const entry = loadBrains(vault).brains.find((brain) => brain.id === plan.id);
+    if (!entry) throw new HubError(409, 'refused', `Refused: ${plan.id} was removed meanwhile; preview again.`);
+    try {
+      upsertBrain({ ...entry, ...plan.registry, ...(card ? { card } : {}) }, vault);
+    } catch (error) {
+      throw new HubError(409, 'refused', `Refused: ${error.message}`);
+    }
+  }
+  return { id: plan.id, changed: plan.diff.map((change) => change.field), cardTarget: plan.cardTarget };
+}
+
+/** GET /api/brain/route?q=: which brains an agent would open for this question, and why the others stay closed. */
+export function brainRouteView(vault, question) {
+  const q = String(question ?? '').trim().slice(0, 300);
+  if (!q) return { question: '', selected: [], confirm: [], skipped: [], unreachable: [] };
+  const { brains, missingRequired, unknown, ok, ...route } = routeQuestion(vault, q, { surface: 'mcp' });
+  return { question: q, ...route };
 }

@@ -168,6 +168,7 @@ function CheckRow({ c, onAction, vaultSlot, showAction = true }) {
     </div>
     <div class="check-act">
       ${c.action === 'vault' || !showAction ? null : c.action ? html`<${Button} size="sm" variant="secondary" onClick=${() => onAction(c)}>${c.actionLabel || 'Apply to my tools…'}</${Button}>` : null}
+      ${c.link ? html`<a class="btn btn-sm btn-secondary" href=${c.link.href}>${c.link.label}</a>` : null}
       ${c.command ? html`<${CommandHint} cmd=${c.command} />` : null}
     </div>
   </li>`;

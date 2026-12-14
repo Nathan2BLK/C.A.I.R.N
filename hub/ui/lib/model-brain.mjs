@@ -452,6 +452,55 @@ const STATE = {
 };
 const plainCount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+const SYNC = {
+  clean: { label: 'Saved', tone: 'ok', text: 'Everything is on the remote.' },
+  changes: { label: 'Changes not saved', tone: 'warn', text: 'Notes changed on this computer are not on the remote yet.' },
+  ahead: { label: 'Commits not pushed', tone: 'warn', text: 'Commits made here are not on the remote yet.' },
+  behind: { label: 'Remote is ahead', tone: 'info', text: 'The remote has commits this computer does not have yet: pull them.' },
+  diverged: { label: 'Diverged', tone: 'error', text: 'This computer and the remote both have new commits: merge them in a terminal.' },
+  'no-upstream': { label: 'Never pushed', tone: 'warn', text: 'This branch was never pushed: the first push sends its whole history.' },
+  'no-remote': { label: 'No backup', tone: 'neutral', text: 'This brain is a git repository without a remote: it lives on this computer only.' },
+  'not-repo': { label: 'Not versioned', tone: 'neutral', text: 'This brain is a plain folder: no history and no backup.' },
+};
+const OP_WORD = { add: 'new', modify: 'changed', delete: 'deleted', rename: 'renamed', conflict: 'conflict' };
+
+/**
+ * syncModel(git, now) -> what the brain card shows about its backup: a status badge, plain facts
+ * (remote, branch, last saved), the changed files, and which buttons apply (push, pull, check).
+ */
+export function syncModel(git, now = new Date()) {
+  if (!git) return null;
+  const s = SYNC[git.summary] || SYNC['not-repo'];
+  const changes = (git.changes || []).map((c) => ({ path: c.from ? `${c.from} → ${c.path}` : c.path, op: c.op, word: OP_WORD[c.op] || c.op }));
+  const ago = (iso) => { if (!iso) return null; const d = Math.round((now.getTime() - new Date(iso).getTime()) / 60000); return d < 1 ? 'just now' : d < 60 ? `${d} min ago` : d < 1440 ? `${Math.round(d / 60)} h ago` : `${Math.round(d / 1440)} d ago`; };
+  const counts = [
+    git.changeCount ? `${git.changeCount} file${git.changeCount === 1 ? '' : 's'} not saved` : null,
+    git.ahead ? `${git.ahead} commit${git.ahead === 1 ? '' : 's'} to push` : null,
+    git.behind ? `${git.behind} commit${git.behind === 1 ? '' : 's'} to pull` : null,
+  ].filter(Boolean);
+  return {
+    summary: git.summary,
+    label: s.label,
+    tone: s.tone,
+    text: counts.length ? `${counts.join(', ')}.` : s.text,
+    isRepo: !!git.isRepo,
+    remote: git.remote || null,
+    remoteName: git.remoteName || null,
+    branch: git.branch || (git.detached ? 'detached HEAD' : null),
+    upstream: git.upstream || null,
+    lastSaved: git.upstreamCommit ? { when: ago(git.upstreamCommit.date), date: git.upstreamCommit.date, subject: git.upstreamCommit.subject } : null,
+    lastCommit: git.lastCommit ? { when: ago(git.lastCommit.date), subject: git.lastCommit.subject } : null,
+    checked: git.fetchedAt ? ago(git.fetchedAt) : 'never',
+    changes,
+    more: git.truncated ? git.changeCount - changes.length : 0,
+    unpushed: git.unpushed || [],
+    canPush: !!git.canPush && (git.changeCount > 0 || git.ahead > 0 || !git.upstream) && !git.behind,
+    pushRefusal: git.pushRefusal || null,
+    canPull: !!git.canPull && git.behind > 0 && !git.changeCount,
+    canCheck: !!git.isRepo && !!git.remoteName,
+  };
+}
+
 /**
  * brainsModel(env) -> { active, brains[] } where each brain is ready to draw: title, badges, scope,
  * zones with counts, facts (location, path, repo, policy), and what can be done (canRead, canRemove).
@@ -505,6 +554,29 @@ export function brainsModel(env) {
       facts,
       problem: state !== STATE.ok ? { text: b.reason || state.label, fix: b.fix || null } : null,
       cardProblems: b.cardProblems || [],
+      sync: syncModel(b.git),
+      kind: b.kind || 'own',
+      kindLabel: b.own ? 'Main vault' : kind.label,
+      access: b.access || 'read',
+      policy: b.policy || 'auto',
+      policyLabel: (BRAIN_POLICY[b.policy] || BRAIN_POLICY.auto).label,
+      privacyCeiling: ceiling,
+      privacyTone: PRIVACY_TONE[ceiling] || 'neutral',
+      encryption: b.encryption || 'none',
+      location: b.location || 'local',
+      managed: !!b.managed,
+      foreign: !!b.foreign,
+      path: b.path || null,
+      stateLabel: state.label,
+      stateTone: state.tone,
+      card: card ? {
+        scope: card.scope || '', topics: card.topics || [], vocabulary: card.vocabularyWords || [], languages: card.languages || [],
+        template: card.template || null, source: b.cardSource || null,
+      } : null,
+      editable: {
+        card: !!b.own || (b.reachable !== false && b.access === 'write' && !b.managed && !b.foreign),
+        registry: !b.own,
+      },
       canRead: !b.active && !b.urlBacked && b.reachable !== false,
       canRemove: !b.own,
     };
@@ -548,4 +620,89 @@ export function brainAddPreview(data = {}, notes = []) {
     next: p.next || [],
     command: data.command || p.command || null,
   };
+}
+
+
+/* ---------- The Brains screen: tiles, one page per brain, routing, settings ---------- */
+
+/** The tabs of a brain's page, in order. */
+export const BRAIN_TABS = [
+  { id: 'overview', label: 'Overview', icon: 'brain' },
+  { id: 'notes', label: 'Notes', icon: 'note' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
+  { id: 'backup', label: 'Backup', icon: 'route' },
+  { id: 'health', label: 'Health', icon: 'shield' },
+];
+
+/** tileModel(b) -> one line of plain words per tile: role, size, and the one thing to look at. */
+export function tileModel(b) {
+  const attention = !b.reachable ? { tone: 'warn', text: b.problem ? b.problem.text : 'Not on this computer' }
+    : b.sync && ['changes', 'ahead', 'diverged', 'no-upstream'].includes(b.sync.summary) ? { tone: b.sync.tone, text: b.sync.text }
+      : b.noCard && !b.own ? { tone: 'info', text: 'No card yet: Cairn opens it only when you name it.' }
+        : null;
+  return {
+    id: b.id,
+    title: b.title,
+    role: b.scope || (b.own ? 'Your main vault: Cairn reads it first.' : 'No description yet.'),
+    size: b.filesText || (b.reachable ? null : 'Not readable here'),
+    zones: b.zones.length,
+    badges: [
+      { tone: b.own ? 'accent' : 'neutral', text: b.kindLabel },
+      { tone: b.privacyTone, text: `Up to ${PRIVACY_WORD[b.privacyCeiling] || b.privacyCeiling}` },
+      ...(b.sync ? [{ tone: b.sync.tone, text: b.sync.label }] : []),
+      ...(b.active ? [{ tone: 'accent', text: 'Notes shown' }] : []),
+    ],
+    opens: b.own ? 'Read first, for every question' : b.policyLabel,
+    attention,
+  };
+}
+
+const VERDICT = {
+  selected: { label: 'Opens', tone: 'ok' },
+  confirm: { label: 'Asks you first', tone: 'warn' },
+  unreachable: { label: 'Not reachable', tone: 'warn' },
+  skipped: { label: 'Stays closed', tone: 'neutral' },
+};
+
+/** routeModel(env) -> { question, rows: [{ id, verdict, tone, why }] } every brain, in the order an agent sees them. */
+export function routeModel(env) {
+  const d = (env && env.data) || {};
+  const rows = [
+    ...(d.selected || []).map((r) => ({ id: r.id, kind: 'selected', why: r.why === 'named' ? 'named in the question' : r.why })),
+    ...(d.confirm || []).map((r) => ({ id: r.id, kind: 'confirm', why: r.reason })),
+    ...(d.unreachable || []).map((r) => ({ id: r.id, kind: 'unreachable', why: r.fix ? `${r.reason}. ${r.fix}` : r.reason })),
+    ...(d.skipped || []).map((r) => ({ id: r.id, kind: 'skipped', why: r.reason })),
+  ].map((r) => ({ ...r, verdict: VERDICT[r.kind].label, tone: VERDICT[r.kind].tone, why: String(r.why || '').replace(/word\(s\)/g, 'words').replace(/brain\(s\)/g, 'brains') }));
+  return { question: d.question || '', rows, opened: rows.filter((r) => r.kind === 'selected').map((r) => r.id) };
+}
+
+const words = (list) => (list || []).join(', ');
+
+/** settingsForm(b) -> the values the Settings tab starts from, and which fields can be changed. */
+export function settingsForm(b) {
+  const card = b.card || { scope: '', topics: [], vocabulary: [], languages: [] };
+  return {
+    values: {
+      scope: card.scope, topics: words(card.topics), vocabulary: words(card.vocabulary), languages: words(card.languages),
+      policy: b.policy, privacyCeiling: b.privacyCeiling, encryption: b.encryption, access: b.access,
+    },
+    cardWhere: b.editable.card ? 'Written into the brain (_brain/card.json), so it travels with it.' : 'Kept in Cairn’s list of brains: Cairn never writes into this brain.',
+    registry: b.editable.registry,
+    accessLocked: b.managed || b.foreign,
+  };
+}
+
+const splitWords = (text) => String(text || '').split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
+
+/** settingsChanges(form, values) -> only what changed, ready for the brain-settings action. */
+export function settingsChanges(form, values) {
+  const out = {};
+  const start = form.values;
+  if (values.scope.trim() !== start.scope.trim()) out.scope = values.scope.trim();
+  for (const key of ['topics', 'vocabulary', 'languages']) {
+    if (words(splitWords(values[key])) !== words(splitWords(start[key]))) out[key] = splitWords(values[key]);
+  }
+  for (const key of ['privacyCeiling', 'encryption']) if (values[key] !== start[key]) out[key] = values[key];
+  if (form.registry) for (const key of ['policy', 'access']) if (values[key] !== start[key]) out[key] = values[key];
+  return out;
 }

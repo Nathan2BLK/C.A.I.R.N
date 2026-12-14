@@ -17,6 +17,12 @@ export const GLOSSARY = {
   tier: { term: 'Tier', text: 'How much reasoning a role asks for: light, standard or deep. Your tool picks the actual model.' },
   quota: { term: 'Quota', text: 'The credits your plan allows in one monthly cycle, and when it resets. Kiro reports its own; for Copilot you enter it, or let Cairn read it from GitHub with your permission.' },
   audit: { term: 'Audit', text: 'A local scan for heavy, unused or duplicated parts of your install and for sessions missing from the usage records. Reads names and counts only.' },
+  brain: { term: 'Brain', text: 'A folder of Markdown notes (an Obsidian vault) that agents read and write: decisions, gotchas, procedures. You can have several: your main vault, a life brain, a team brain.' },
+  card: { term: 'Card', text: 'What a brain is about, in a few lines: its scope, topics and the words that point to it. Cairn reads cards, without a model, to pick which brain answers a question.' },
+  zone: { term: 'Zone', text: 'A top folder of a brain with a purpose (Health, Finance, Projects…) and a default privacy for the notes written there.' },
+  privacy: { term: 'Privacy', text: 'Each note is green (shareable), orange (personal, stays with you) or red (sensitive). A brain’s ceiling is the most private note it may hold; a red brain opens only when you name it.' },
+  policy: { term: 'Opening policy', text: 'When Cairn opens a brain for an agent: automatically when a question fits its card, only after you confirm, or only when you name it.' },
+  backup: { term: 'Backup', text: 'A brain kept in git is safe once pushed to its remote. Cairn shows what is not saved yet and pushes on request, after checking for secrets and red notes.' },
 };
 
 export const glossary = (id) => GLOSSARY[id] || null;

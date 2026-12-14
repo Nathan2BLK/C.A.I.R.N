@@ -6,7 +6,8 @@
 import { html, useState } from '../vendor/preact-htm.mjs';
 import { invalidate, useResource } from '../lib/hooks.mjs';
 import { brainsModel } from '../lib/model-brain.mjs';
-import { confirmAction } from '../lib/ui.mjs';
+import { action } from '../lib/api.mjs';
+import { confirmAction, handleApplied } from '../lib/ui.mjs';
 import { Button, CommandHint } from './controls.mjs';
 import { Badge } from './badge.mjs';
 import { ErrorState } from './states.mjs';
@@ -14,7 +15,7 @@ import { Icon } from './icons.mjs';
 import { BrainAddDialog } from './brain-add-dialog.mjs';
 import { toast } from './toast.mjs';
 
-function Zones({ zones }) {
+export function Zones({ zones }) {
   return html`<ul class="brain-zones" aria-label="Zones">
     ${zones.map((z) => html`<li class="brain-zone" title=${z.purpose}>
       <span class="brain-zone-title">${z.title}</span>
@@ -24,7 +25,42 @@ function Zones({ zones }) {
   </ul>`;
 }
 
-function BrainCard({ b, onRead, onRemove }) {
+// The brain's backup: where it is saved, what is not saved yet, and Commit and push / Pull / Check.
+export function BrainSync({ b, onSync }) {
+  const m = b.sync;
+  const [open, setOpen] = useState(false);
+  if (!m) return null;
+  return html`<section class="brain-sync" aria-label=${`Backup of ${b.title}`}>
+    <div class="brain-sync-head">
+      <span class="brain-sync-title small"><${Icon} name="route" size=${14} /> Backup</span>
+      <${Badge} tone=${m.tone}>${m.label}</${Badge}>
+      <span class="small muted">${m.text}</span>
+    </div>
+    ${m.isRepo ? html`<dl class="brain-card-facts small">
+      ${m.remote ? html`<dt>Remote</dt><dd><code>${m.remote}</code></dd>` : null}
+      ${m.branch ? html`<dt>Branch</dt><dd><code>${m.branch}</code>${m.upstream ? html` <span class="faint">→ ${m.upstream}</span>` : null}</dd>` : null}
+      ${m.lastSaved ? html`<dt>On the remote</dt><dd title=${m.lastSaved.date}>${m.lastSaved.subject} <span class="faint">(${m.lastSaved.when})</span></dd>` : null}
+      ${m.canCheck ? html`<dt>Last checked</dt><dd>${m.checked}</dd>` : null}
+    </dl>` : null}
+    ${m.changes.length ? html`<button type="button" class="brain-card-more small" aria-expanded=${String(open)} onClick=${() => setOpen(!open)}>
+      <${Icon} name=${open ? 'chevronDown' : 'chevronRight'} size=${12} /> ${open ? 'Hide the files' : `Show the ${m.changes.length + m.more} file${m.changes.length + m.more === 1 ? '' : 's'} not saved`}
+    </button>` : null}
+    ${open ? html`<ul class="brain-sync-files small">
+      ${m.changes.map((c) => html`<li class=${`is-${c.op}`}><span class="brain-sync-op">${c.word}</span><code>${c.path}</code></li>`)}
+      ${m.more ? html`<li class="faint">and ${m.more} more</li>` : null}
+    </ul>` : null}
+    ${m.unpushed.length ? html`<p class="small muted">Commits not pushed: ${m.unpushed.slice(0, 3).map((c) => c.subject).join(' · ')}${m.unpushed.length > 3 ? ' …' : ''}</p>` : null}
+    ${m.pushRefusal && m.isRepo ? html`<p class="small faint">${m.pushRefusal}.</p>` : null}
+    ${!m.isRepo ? html`<p class="small faint">To back it up: <code>git init</code> in its folder, then add a private remote. Cairn never pushes on its own.</p>` : null}
+    <div class="brain-sync-actions">
+      ${m.canPush ? html`<${Button} size="sm" variant="primary" icon="arrowUp" onClick=${() => onSync(b, 'push')}>Commit and push…</${Button}>` : null}
+      ${m.canPull ? html`<${Button} size="sm" variant="secondary" icon="arrowDown" onClick=${() => onSync(b, 'pull')}>Pull…</${Button}>` : null}
+      ${m.canCheck ? html`<${Button} size="sm" variant="ghost" icon="refresh" onClick=${() => onSync(b, 'fetch')}>Check the remote</${Button}>` : null}
+    </div>
+  </section>`;
+}
+
+function BrainCard({ b, onRead, onRemove, onSync }) {
   const [open, setOpen] = useState(false);
   return html`<li class=${`brain-card ${b.active ? 'is-active' : ''}`}>
     <div class="brain-card-head">
@@ -45,6 +81,7 @@ function BrainCard({ b, onRead, onRemove }) {
     ${b.noCard ? html`<p class="small muted">No card yet: Cairn opens this brain only when you name it or read it here. <code>cairn brain card${b.own ? '' : ` --brain ${b.id}`} --suggest</code> proposes one.</p>` : null}
     ${b.problem ? html`<p class="preview-blocked small" role="note"><${Icon} name="alert" size=${14} /><span>${b.problem.text}${b.problem.fix ? html`. <strong>Fix:</strong> ${b.problem.fix}` : null}</span></p>` : null}
     ${b.zones.length ? html`<${Zones} zones=${b.zones} />` : null}
+    <${BrainSync} b=${b} onSync=${onSync} />
     ${b.topics.length ? html`<p class="small muted">Topics: ${b.topics.join(', ')}</p>` : null}
     <button type="button" class="brain-card-more small" aria-expanded=${String(open)} onClick=${() => setOpen(!open)}>
       <${Icon} name=${open ? 'chevronDown' : 'chevronRight'} size=${12} /> ${open ? 'Fewer details' : 'Details'}
@@ -54,6 +91,25 @@ function BrainCard({ b, onRead, onRemove }) {
       ${b.cardProblems.length ? html`<dt>Card problems</dt><dd>${b.cardProblems.join('; ')}</dd>` : null}
     </dl>` : null}
   </li>`;
+}
+
+/** Start a backup step for a brain: fetch runs at once, push and pull open their preview first. */
+export function startSync(brain, op, onDone) {
+  if (op === 'fetch') {
+    action('brain-sync', { id: brain.id, op })
+      .then((env) => { handleApplied('brain-sync', env.data, { invalidates: ['/api/brain/'] }); if (onDone) onDone(); })
+      .catch((err) => toast({ tone: 'error', title: `Could not check ${brain.id} with its remote`, body: err.message, timeout: 9000 }));
+    return;
+  }
+  confirmAction({
+    action: 'brain-sync',
+    params: { id: brain.id, op },
+    title: op === 'push' ? `Save ${brain.own ? 'your main vault' : brain.id} to its remote` : `Pull ${brain.own ? 'your main vault' : brain.id}`,
+    verb: op === 'push' ? 'Commit and push' : 'Pull',
+    tone: 'primary',
+    ...(op === 'push' ? { reason: { label: 'Commit message', required: false, placeholder: 'What changed (a default message is used when empty)' } } : {}),
+    invalidates: ['/api/brain/'],
+  });
 }
 
 /** <BrainSwitcher /> the list of brains with Read, Remove and Add (lives in the Brain screen's drawer). */
@@ -84,6 +140,8 @@ export function BrainSwitcher() {
     invalidates: ['/api/brain/'],
   });
 
+  const sync = (brain, op) => startSync(brain, op, () => res.reload());
+
   return html`<div class="brain-manager">
     <div class="brain-manager-head">
       <p class="small muted">${m.others === 0
@@ -92,7 +150,7 @@ export function BrainSwitcher() {
       <${Button} variant="primary" icon="plus" onClick=${() => setAdding(true)}>Add a brain…</${Button}>
     </div>
     <ul class="brain-cards" aria-label="Your brains">
-      ${m.brains.map((b) => html`<${BrainCard} key=${b.id} b=${b} onRead=${read} onRemove=${remove} />`)}
+      ${m.brains.map((b) => html`<${BrainCard} key=${b.id} b=${b} onRead=${read} onRemove=${remove} onSync=${sync} />`)}
     </ul>
     <p class="faint small">Same list in a terminal: <${CommandHint} cmd="cairn brain doctor" /></p>
     <${BrainAddDialog} open=${adding} onClose=${() => setAdding(false)} onAdded=${(result, notes) => {
