@@ -144,6 +144,7 @@ const UNIT_TOOL_ID = { Copilot: 'copilot', Kiro: 'kiro' };
 export function toolUnitLabel(unit, configuredTools, exactHint) {
   const meta = unitMeta(unit, exactHint);
   const id = meta.tool && UNIT_TOOL_ID[meta.tool];
+  if (meta.label.startsWith(meta.tool || '\u0000')) return meta.label; // "Kiro credits" already names Kiro
   return id && configuredTools && configuredTools.has(id) ? `${meta.tool} · ${meta.label}` : meta.label;
 }
 

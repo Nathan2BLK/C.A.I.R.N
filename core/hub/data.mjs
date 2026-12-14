@@ -36,6 +36,7 @@ import { readSettings, writeSettings } from './settings.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { HubError, Snapshot, ageMs, ageText, fileCache } from './util.mjs';
 import { workerRunner } from './jobs.mjs';
+import { leadTool } from '../tools/presence.mjs';
 import { packPins, packSourceOperation, packUpdateRows } from './packs-source.mjs';
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 
@@ -378,7 +379,13 @@ export class HubData {
     this.stale(notes, 'the usage ledger', ledger.mtime, STALE.ledger);
     const summary = this.sessionsSummary();
     if (!summary) notes.push('no session summary yet (agent and dispatch counts); run the collect action');
-    const usage = weekView({ ledger, now, summary });
+    // The AI tools really on this computer (doctor, core/tools/presence.mjs) and the one Cairn leads
+    // with: Claude Code first when present, unless another present tool did most sessions this week.
+    const presentTools = doctor.value ? doctor.value.tools.filter((tool) => tool.present ?? tool.detected).map(({ id }) => id) : null;
+    const firstWeek = weekView({ ledger, now, summary });
+    const sessionsByTool = Object.fromEntries(Object.entries(firstWeek.week.tools ?? {}).map(([id, item]) => [id, item.sessions]));
+    const lead = presentTools ? leadTool(presentTools, sessionsByTool) : null;
+    const usage = lead ? weekView({ ledger, now, summary, preferTool: lead }) : firstWeek;
 
     const replay = this.latestResult('replay');
     const baseline = this.latestResult('baseline');
@@ -440,6 +447,12 @@ export class HubData {
     displayName = settingsName ? settingsName.split(/\s+/)[0] : await resolveGreetingName(displayName);
 
     const report = doctor.value;
+    const toolsView = report ? {
+      present: presentTools,
+      lead,
+      configured: report.tools.filter((tool) => tool.configured && (tool.present ?? tool.detected)).map(({ id }) => id),
+      names: Object.fromEntries(report.tools.map(({ id, name }) => [id, name])),
+    } : null;
     const health = {
       doctor: doctorStatus(report),
       drift: report?.drift.count ?? null,
@@ -477,6 +490,7 @@ export class HubData {
         owner: vaultOwner ?? loginId(),
         displayName,
         health,
+        tools: toolsView,
         usage,
         quality: { replay: replayView, gates },
         proposals: { pending },

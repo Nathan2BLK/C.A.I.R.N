@@ -1,5 +1,6 @@
 // View models: turn cairn.hub/1 API data (docs/hub/API.md) into what the screens draw.
 // Screens never read raw API fields directly; when the contract moves, only this file changes.
+import { listPhrase, creditSources, leadSort, usageToolsPhrase } from './model-tools.mjs';
 import { explainFinding, scenarioTitle, plainNote, plural, KIND_LABEL } from './format.mjs';
 import { doctorSummary, updateModel, setupModel } from './model-setup.mjs';
 
@@ -22,11 +23,11 @@ export const ONBOARDING_STEPS = [
   { id: 'check', title: 'Check this laptop', short: 'Node.js, git, your AI tools and a brain folder. Reads only.',
     body: 'Looks for Node.js, git, your AI tools and a brain folder. Reads only; nothing changes.' },
   { id: 'install', title: 'Install the team in your tools', short: 'You see every file first, and a backup is kept.',
-    body: 'Adds the coordinator and its specialists to Copilot, VS Code or Kiro. You see every file before anything is written, and a backup is kept.' },
+    body: 'Adds the coordinator and its specialists to the AI tools on this laptop (Claude Code, Copilot, VS Code or Kiro). You see every file before anything is written, and a backup is kept.' },
   { id: 'brain', title: 'Connect your brain', optional: true, short: 'Your Obsidian vault, or an empty folder. Optional.',
     body: 'Paste the path of your Obsidian vault, or of an empty folder, so the team can search and keep notes. Skip it if you only want the agents.' },
   { id: 'open', title: 'Start a session with the coordinator', manual: true, short: 'In your tool, pick the coordinator and ask it something.',
-    body: 'In Copilot or VS Code pick “coordinator”; in Kiro pick “cairn-coordinator”. Always in a new session. Ask it to “search my brain for” a topic you know.' },
+    body: 'In Claude Code pick “cairn:coordinator”; in Copilot or VS Code pick “coordinator”; in Kiro pick “cairn-coordinator”. Always in a new session. Ask it to “search my brain for” a topic you know.' },
   { id: 'collect', title: 'Collect your usage', short: 'Counts credits from your session files. Free.',
     body: 'Reads the session files your tools already write, to count credits per session. Message text is never read or stored, and it costs nothing.' },
   { id: 'replay', title: 'Run the behaviour checks', short: 'Replays your sessions against 12 rules. Free.',
@@ -79,7 +80,8 @@ export function onboarding(facts = {}, ticks = {}) {
   const steps = ONBOARDING_STEPS.map((s) => ({
     ...s,
     status: status[s.id],
-    body: s.id === 'check' && tools.length ? `Found ${tools.map((t) => t.name).join(', ')}. Reads only; nothing changes.`
+    body: s.id === 'check' && tools.length ? `Found ${listPhrase(tools.map((t) => t.name))} on this laptop. Reads only; nothing changes.`
+      : s.id === 'install' && tools.length ? `Adds the coordinator and its specialists to ${listPhrase(tools.map((t) => t.name))}. You see every file before anything is written, and a backup is kept.`
       : s.id === 'open' && tools.length ? `${tools.map((t) => `${t.name}: new session, agent “${t.agent}”.`).join(' ')} Then ask it to “search my brain for” a topic you know.`
         : s.body,
   }));
@@ -99,7 +101,7 @@ export function healthChips(h = {}) {
   const issues = Array.isArray(h.issues) ? h.issues : null;
   const chips = [];
   if (h.installed === false) {
-    chips.push({ id: 'setup', tone: 'attention', icon: 'pack', label: 'Setup', value: 'Not installed', href: '#/setup', title: 'Cairn is not installed in Copilot, VS Code or Kiro yet. Open Setup to install it.' });
+    chips.push({ id: 'setup', tone: 'attention', icon: 'pack', label: 'Setup', value: 'Not installed', href: '#/setup', title: 'Cairn is not installed in your AI tools yet. Open Setup to install it.' });
   } else {
     const setup = h.doctor === null || h.doctor === undefined
       ? { tone: 'neutral', icon: 'clock', value: 'Not run', title: 'The setup check has not run yet. Open Setup to run it.' }
@@ -217,6 +219,12 @@ export function overviewModel(d, { install = null, now = new Date(), ticks = {},
 
   const harnesses = install ? install.harnesses || [] : [];
   const sources = d.sources || {};
+  // The AI tools really on this laptop and the one Cairn leads with (GET /api/overview `tools`).
+  const t = d.tools && Array.isArray(d.tools.present) ? d.tools : null;
+  const toolFacts = t
+    ? { known: true, present: leadSort(t.present, t.lead), lead: t.lead || null, names: t.names || {}, configured: t.configured || [] }
+    : { known: false, present: [], lead: null, names: {}, configured: [] };
+  const credits = creditSources(toolFacts, week.tools || {});
   const facts = onboardingFacts({ overview: d, install });
   const journey = onboarding(facts, ticks);
   const installed = facts.installed;
@@ -230,6 +238,7 @@ export function overviewModel(d, { install = null, now = new Date(), ticks = {},
     health,
     week: { days, weekTotal, windowTotal: main.total, unit, unitLabel: unitLabel(unit), exact: !!main.exact, others },
     sessions: week.sessions ?? 0,
+    toolFacts, credits, usageTools: usageToolsPhrase(toolFacts),
     g1, g2, replay, pending, alerts,
     automations: d.automations || [],
     brain: d.brain || { notes: 0, recent: [], lint: { errors: 0, warnings: 0 } },
@@ -402,7 +411,7 @@ export function previewModel(name, data = {}, context = {}) {
     ].filter(Boolean);
     return {
       summary: parts.length
-        ? `Changes ${parts.join(', ')}, then re-renders ${plural(changed.length, 'file')} for Copilot and Kiro. A backup is kept.`
+        ? `Changes ${parts.join(', ')}, then re-renders ${plural(changed.length, 'file')} for your tools. A backup is kept.`
         : 'No tier or model actually changes.',
       changes: changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
       more: Math.max(0, changed.length - 40), command: 'cairn team model apply', reversible: true,
