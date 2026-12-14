@@ -412,6 +412,37 @@ One read-only check of everything retrieval depends on; it creates and repairs n
 
 It also prints what routing costs (0 model tokens; the size of the cards on disk) and how search runs (strategy, index, trigram mode, token budget, glossary, providers).
 
+### `cairn brain garden`
+
+What to tend so a brain stays useful over months: a read-only report, no model, nothing written. Each finding has a severity, why it matters, the note's path, what to do and the exact command to run. Exit code 2 when a `warn` finding is listed, 0 otherwise.
+
+```powershell
+cairn brain garden                 # your brain (or the active one)
+cairn brain garden --brain team    # another brain: only its public and internal notes are read
+cairn brain garden --json
+```
+
+| Finding | Severity | Meaning |
+|---|---|---|
+| `stale` | info, warn past twice the limit | Not reviewed for longer than its type allows. The review date is the latest of `reviewed`, `verified` and `updated` (else `created`, else the date in its id). Fix: re-read it, then `cairn brain set <note> verified=<today>`, or update or supersede it. |
+| `inbox-waiting` | warn | An Inbox note waiting longer than the Inbox limit: file it into a typed note or delete it. |
+| `orphan` | info | No link to or from any other note (topics and daily notes are never orphans). |
+| `summary-weak` | info | A placeholder summary (`TODO`, `TBD`...), one that repeats the title, or fewer than 5 meaningful words. |
+| `duplicate-title`, `similar-notes` | warn | Current notes with the same title, or sharing 80 % or more of their title and summary words. |
+| `superseded-linked` | warn | A current note links to a superseded (or deprecated, archived, obsolete) note; the replacement's own links do not count. |
+| `broken-link` | warn | A wikilink, embed or Markdown link to no file, note title or alias of the brain (links in code are not read). |
+| `stale-undated`, `inbox-undated` | info | No date to tell the age from. |
+
+It does not repeat what other checks report, it counts them and names the command: a missing summary or one outside 40-200 characters is a `cairn brain lint` finding, and two notes whose bodies are 80 % the same text are a `cairn brain doctor` finding (`near-duplicate`). At most 50 findings per kind are listed; the rest are counted (`omitted` in `--json`). Unreadable files and notes hidden by classification are counted too (`skipped`).
+
+The limits are set in `_brain/config.json`; an invalid value falls back to its default and is printed:
+
+```json
+{ "garden": { "staleDays": { "decision": 180, "gotcha": 365, "procedure": 120, "topic": null, "reference": 365 }, "inboxDays": 14 } }
+```
+
+`staleDays` is merged over the defaults (decision 180 days, gotcha 365, procedure 120, topic never; other types never unless set; `null` turns a type off). There is no `--propose`: Cairn proposals write only the personal pack and its config, never brain notes, so the garden prints the commands instead and refuses the flag with that explanation. The commands act on the brain `CAIRN_BRAIN` points to.
+
 ## Start from a profile
 
 A preset turns on the packs a role needs in one step. Each one shows what it changes before it writes:
