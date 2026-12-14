@@ -147,6 +147,11 @@ test('setup results: toasts, doctor summary and the offline update check', () =>
   assert.equal(available.title, 'Version 0.8.0 is available');
   assert.equal(available.how, 'cairn update --apply');
   assert.equal(available.changelog[0].lines.length, 3);
+  assert.equal(available.canApply, true);
+  const dirty = updateModel({ status: 'done', result: { ...mock('actions/update-check.json').data.result, clean: false } }, '0.7.0');
+  assert.equal(dirty.title, 'Version 0.8.0 is available', 'a clone with local changes still sees the new version');
+  assert.equal(dirty.canApply, false, 'but cannot apply it from the card');
+  assert.match(dirty.body, /uncommitted changes: commit or stash them/);
   assert.equal(updateModel({ status: 'done', result: { current: '0.7.0', available: '0.7.0', update: false, offline: false } }).title, 'You have the latest version');
   const failed = updateModel({ status: 'error', error: new Error('Cairn clone has uncommitted changes.') }, '0.7.0');
   assert.equal(failed.tone, 'neutral', 'an offline or refused check is not an error wall');
