@@ -129,6 +129,31 @@ jobs:
           Write-Host "Authenticode signing: $(if ($ready -and $tag) { 'on' } elseif ($ready) { 'configured (runs on version tags)' } else { 'off (no SignPath settings)' })"
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      - name: Smoke test the installer (silent install, start the hub, stop it)
+        timeout-minutes: 8
+        # What a user does: install, open the app. Cairn.exe --smoke-test runs the window's start
+        # sequence without a window (bundled Cairn found through the long-path prefix, status read,
+        # background hub started by the app and answering on loopback). A release never ships an app
+        # that cannot start.
+        run: |
+          $setup = Get-Item "unsigned/${{ steps.built.outputs.name }}"
+          $root = Join-Path $env:RUNNER_TEMP 'cairn-smoke'
+          $app = Join-Path $root 'app'
+          $profile = Join-Path $root 'profile'
+          New-Item -ItemType Directory -Force $app, $profile | Out-Null
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$app" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent install failed with code $($install.ExitCode)" }
+          if (-not (Test-Path (Join-Path $app 'Cairn.exe'))) { throw "Cairn.exe is not in $app" }
+          $env:USERPROFILE = $profile
+          $env:HOME = $profile
+          $report = Join-Path $root 'report.txt'
+          # WaitForExit, not -Wait: -Wait also waits for the background hub if a failure leaves it running.
+          $run = Start-Process -FilePath (Join-Path $app 'Cairn.exe') -ArgumentList '--smoke-test', $report -PassThru
+          if (-not $run.WaitForExit(180000)) { $run.Kill(); throw 'The installed app did not finish its start within 3 minutes' }
+          if (Test-Path $report) { Get-Content $report }
+          $log = Join-Path $profile '.cairn/hub/service.log'
+          if (Test-Path $log) { Write-Host '--- service.log'; Get-Content $log -Tail 60 }
+          if ($run.ExitCode -ne 0) { throw "The installed app did not start Cairn (code $($run.ExitCode))" }
       - name: Upload the unsigned installer for signing
         id: unsigned
         if: steps.built.outputs.authenticode == 'true'

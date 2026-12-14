@@ -176,6 +176,30 @@ fn boot(app: AppHandle) {
     start_cairn(&app);
 }
 
+/// Starts the background supervisor unless it already runs, then waits until the hub answers.
+fn ensure_running(cairn: &cairn::Cairn) -> Result<(), String> {
+    let first = cairn::status(cairn)?;
+    if first.running {
+        return Ok(());
+    }
+    // A supervisor that is alive is already starting the hub (sign-in start, a second click): wait for it.
+    if first.supervisor != Some(true) {
+        cairn.spawn_supervisor()?;
+    }
+    // The first start builds the brain index and can take a while on a large brain.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if cairn::status(cairn)?.running {
+            return Ok(());
+        }
+    }
+    Err(format!(
+        "The background hub did not answer within a minute. See {}, or run cairn service run in a terminal to see it.",
+        first.log.as_deref().unwrap_or("~/.cairn/hub/service.log")
+    ))
+}
+
 fn start_cairn(app: &AppHandle) {
     let Some(cairn) = current_cairn(app) else {
         return;
@@ -184,7 +208,7 @@ fn start_cairn(app: &AppHandle) {
         s.phase = Phase::Starting;
         s.log.push("Starting Cairn in the background…".into());
     });
-    if let Err(error) = cairn.call(&["service", "start"]) {
+    if let Err(error) = ensure_running(&cairn) {
         return fail(app, format!("Cairn did not start: {error}"));
     }
     match cairn::status(&cairn) {
@@ -459,9 +483,64 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     ]
 }
 
+/// `Cairn.exe --smoke-test <report file>`: what the window does at start, without a window. Used by
+/// CI on the installed app: find the bundled Cairn the way the window does (with the Windows long-path
+/// prefix it gets from Tauri), read its status, start the background hub, check it answers on
+/// loopback, stop it. Writes one line per step to the report file; exit code 0 only when all pass.
+fn smoke_test(report: &str) -> i32 {
+    let mut lines = Vec::new();
+    let result = (|| -> Result<(), String> {
+        let dir = std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .parent()
+            .ok_or("no app folder")?
+            .to_path_buf();
+        let prefixed = if cfg!(windows) {
+            std::path::PathBuf::from(format!(r"\\?\{}", dir.display()))
+        } else {
+            dir.clone()
+        };
+        let cairn = cairn::locate(Some(&prefixed))?;
+        lines.push(format!("locate: ok ({})", cairn.repo.display()));
+        let before = cairn::status(&cairn)?;
+        lines.push(format!("status: ok (running: {})", before.running));
+        ensure_running(&cairn)?;
+        let after = cairn::status(&cairn)?;
+        let url = after
+            .url
+            .as_deref()
+            .and_then(cairn::safe_hub_url)
+            .ok_or("the hub runs but gave no loopback address")?;
+        lines.push(format!(
+            "hub: ok ({url}, Cairn {})",
+            after.version.unwrap_or_default()
+        ));
+        cairn.call(&["service", "stop"])?;
+        lines.push("stop: ok".into());
+        Ok(())
+    })();
+    let code = match result {
+        Ok(()) => 0,
+        Err(error) => {
+            lines.push(format!("FAILED: {error}"));
+            1
+        }
+    };
+    let _ = std::fs::write(report, lines.join("\n") + "\n");
+    code
+}
+
 fn main() {
     if std::env::args().any(|arg| arg == "--uninstall-cleanup") {
         return uninstall_cleanup();
+    }
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(at) = args.iter().position(|arg| arg == "--smoke-test") {
+        let report = args
+            .get(at + 1)
+            .cloned()
+            .unwrap_or_else(|| "cairn-smoke.txt".into());
+        std::process::exit(smoke_test(&report));
     }
     let background_start = std::env::args().any(|arg| arg == "--background");
     let builder = tauri::Builder::default()

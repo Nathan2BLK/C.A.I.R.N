@@ -4,6 +4,19 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Why update
+- **The Windows app 0.11.2 did not start its background hub** (*The background hub did not answer*, after a long wait). This version fixes it: install it over 0.11.2.
+
+### Compatibility
+- Nothing changes on your computer; brains, packs and settings are kept.
+
+### Added
+- **Installer smoke test.** The Windows CI installs the built installer silently and runs `Cairn.exe --smoke-test`, which goes through the window's start sequence (bundled Cairn found through the long-path prefix, status read, background hub started and answering on loopback, then stopped). An installer that cannot start Cairn no longer passes CI.
+- `cairn service status --json` gains `supervisor` (the supervisor process is alive, even while the hub is still starting).
+
+### Fixed
+- **The Windows app starts its background hub again.** The app ran `cairn service start`, which relays through `conhost --headless`; on recent Windows builds that relay does not start its child when the caller has no interactive console, so the hub never started and the app gave up after 20 s. The app now starts the supervisor itself (hidden console, so git and the hub open no window), waits up to a minute for the first start, and waits for a supervisor that is already starting instead of launching a second one. `cairn service start` in a terminal is unchanged.
+
 ## [0.11.2] - 2026-12-14
 
 ### Why update
