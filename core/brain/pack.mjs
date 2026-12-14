@@ -102,7 +102,7 @@ function assemblePack({ query, entries, confidence, hint, budget, limit, excerpt
   let remaining = budget - ENVELOPE_TOKENS - estimateTokens(query) - (hint ? estimateTokens(hint) : 0)
     - estimateTokens(JSON.stringify(extra));
   const results = [];
-  for (const { row, score, brain } of top) {
+  for (const { row, score, brain, retired } of top) {
     const head = {
       ...(brain ? { brain } : {}),
       path: row.path,
@@ -111,6 +111,7 @@ function assemblePack({ query, entries, confidence, hint, budget, limit, excerpt
       summary: String(row.summary ?? '').slice(0, 240),
       classification: row.classification ?? null,
       score: Number(score.toFixed(2)),
+      ...(retired ? { status: String(row.status).trim().toLocaleLowerCase() } : {}),
     };
     const cost = estimateTokens(JSON.stringify(head)) + 4;
     if (cost > remaining) break;
@@ -169,7 +170,7 @@ export async function buildContextPack(vault, query, options = {}) {
   const { ranked, confidence, plan, index, ladder } = await retrieveFromBrain(vault, query, { ...options, limit });
   const pack = assemblePack({
     query,
-    entries: ranked.map((entry) => ({ ...entry, vault, plan })),
+    entries: ranked.map((entry) => ({ ...entry, vault, plan: entry.plan ?? plan })),
     confidence,
     hint: hintFor(confidence, ladder),
     budget,
@@ -218,7 +219,7 @@ export async function buildRoutedPack(vault, query, options = {}) {
       ...(own ? {} : { mcp: true, audience: CROSS_BRAIN_AUDIENCE, readOnly: true, foreign: foreignProfile(brain) }),
     });
     read.push({ id, results: found.ranked.length, strategy: found.ladder.strategy, index: own ? found.index : null, ladder: found.ladder });
-    for (const entry of found.ranked.slice(0, limit)) entries.push({ ...entry, vault: brain.path, plan: found.plan, brain: id });
+    for (const entry of found.ranked.slice(0, limit)) entries.push({ ...entry, vault: brain.path, plan: entry.plan ?? found.plan, brain: id });
     if (BANDS.indexOf(found.confidence.band) > BANDS.indexOf(confidence.band)) {
       confidence = found.confidence;
       hintLadder = found.ladder;

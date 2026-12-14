@@ -78,7 +78,10 @@ cairn brain usage --days 30                                        # what retrie
 
 How the words are matched:
 
-1. **Lexical, always.** Text and questions are lower-cased and stripped of accents (`declaration impots` finds `Déclaration d'impôts`), French and English function words are ignored, plurals and common endings meet (`factures` and `facture`, `journaux` and `journal`). Up to 2000 notes, every note is scored (exact and typo-tolerant, a few milliseconds). Above, SQLite FTS5 picks up to 200 candidates by BM25 (title 8, summary 6, tags 4, body 1) and only those are scored, so a large brain stays fast. `--strategy scan|fts` forces one path; `retrieval.strategy` sets it per brain.
+1. **Lexical, always.** Text and questions are lower-cased and stripped of accents (`declaration impots` finds `Déclaration d'impôts`), French and English function words are ignored, plurals and common endings meet (`factures` and `facture`, `journaux` and `journal`). Up to 2000 notes, every note is scored (exact and typo-tolerant, a few milliseconds). Above, SQLite FTS5 picks up to 200 candidates by BM25 (title 8, summary 6, tags 4, body 1) and only those are scored, so a large brain stays fast. `--strategy scan|fts` forces one path; `retrieval.strategy` sets it per brain. A note whose `status` is `superseded`, `deprecated`, `archived` or `obsolete` is still found but its score is multiplied by 0.35, so the current note on the same words comes first; search and `brain_ask` results show its `status`, and `brain get` adds a `notice` (with `supersededBy` when the note has `superseded_by: "[[New note]]"`). An outdated passage misleads an agent more than no passage at all, so retiring a note is the way to keep it without it winning.
+
+   **Other phrasings (`also`).** `brain search` and `brain ask` take `--also "<phrasing>"` (repeatable, up to 3; MCP: `also: [...]`): each phrasing is searched on the same path and the rankings are fused by reciprocal rank, each note keeping the passages of the phrasing that found it. Its use is a question asked in one language about notes written in another: on the multilingual eval set, cross-language recall at 5 goes from 42 % to 100 % when the agent adds the question in the other language (`evals/brain/queries-multilingual-also.json`), without a glossary or embeddings. Agents are told to do so in the brain skill and the brain-keeper contract.
+
 2. **Scripts written without spaces** (Chinese, Japanese, Thai, Lao, Khmer, Burmese) are matched by overlapping character groups, in a second FTS5 table using the trigram tokenizer. `retrieval.trigram` is `auto` by default: only notes containing such a script are stored there, so a French or English brain pays nothing. `on` stores every note, which adds typo and part-of-word matching on brains above 2000 notes at the price of a larger index; `off` disables it. Changing the setting rebuilds the index at the next search, and says so.
 3. **Structure.** The `--where`, `--links-to` and `--rel` filters above.
 4. **Your own glossary** (optional): `_brain/glossary.json` lists groups of words that mean the same thing in this brain, across languages or jargon:
@@ -323,6 +326,7 @@ One read-only check of everything retrieval depends on; it creates and repairs n
 | `card-missing`, `card-invalid`, `card-no-vocabulary` | warn (info for your own brain) | The brain cannot be routed to, or its card has unknown fields. |
 | `red-unencrypted` | warn | May hold `red` notes and lives in a git repository without encryption. |
 | `retrieval-setting`, `glossary`, `index-provider`, `trigram-unsupported` | warn | A setting that is ignored, and why. |
+| `near-duplicate` | warn | Two current notes of your brain share 80 % or more of their text (word 5-gram shingles, Jaccard): each is a distractor for the other in every answer. Merge them, or mark the older one `status: superseded` with `superseded_by`. Retired notes and notes under about a dozen words are not compared; at most 20 pairs are listed (`near-duplicate-more` counts the rest). |
 | `card-copy-stale`, `cards-overlap`, `red-needs-name`, `index-missing`, `index-outdated`, `typos-reduced`, `index-json` | info | Worth knowing; each comes with its fix. |
 
 It also prints what routing costs (0 model tokens; the size of the cards on disk) and how search runs (strategy, index, trigram mode, token budget, glossary, providers).
@@ -353,7 +357,7 @@ cairn usage collect --since 30d
 cairn usage report --by day
 ```
 
-Usage is local. Reports group by `day`, `model`, or `tool` and do not convert native cost units.
+Usage is local. Reports group by `day`, `model`, or `tool` and do not convert native cost units. For Claude Code, which records cache reads and writes apart, each group also gets `cache_hit_rate`: the share of input tokens read from the prompt cache. Caching saves 41 to 80 % of an agent loop's cost in published measurements, so a rate that drops means something keeps changing the start of the prompt (a date, a reordered tool list, a model switch mid-session).
 
 A pack can also come from its own git repository, yours or someone else's, public or private:
 
@@ -489,7 +493,7 @@ All three agent integrations expose the same local `cairn` MCP server:
 | `brain_context` | Returns note counts, top topics, and recent eligible notes. |
 | `brain_search` | Searches metadata and summaries without returning note bodies. |
 | `brain_ask` | Answers a question in one call: ranked notes with matching passages inside a token budget, plus a confidence band. Takes the same `where`, `links_to` and `rel` filters as `brain_search`. With `route: true` Cairn chooses among the registered brains from their cards; `require: [...]` fails the call when a needed brain cannot be read. |
-| `brain_get` | Reads a summary, outline, or selected section. |
+| `brain_get` | Reads a summary, outline, or selected section. A superseded or retired note carries a `notice` naming its replacement. |
 | `brain_new` | Creates a validated, deduplicated, secret-checked note. |
 | `brain_append` | Appends secret-checked text to a note section. |
 | `brain_link` | Links two existing notes. |

@@ -1,6 +1,6 @@
 ---
 name: cairn
-description: Read and update the user's personal knowledge brain with compact, guarded tools.
+description: Read and update the user's personal knowledge brain with compact, guarded tools. Use when a task needs prior notes, decisions or procedures, or ends with a fact worth keeping.
 ---
 
 # Brain contract
@@ -9,7 +9,7 @@ Use the brain as the durable knowledge layer for the user's work. Keep this skil
 
 ## Read cheaply
 
-For a question, call `brain_ask` first: one call returns the best notes with the matching passages inside a token budget, and a confidence band. On `high` or `medium`, answer from it and cite the note paths. On `low` or `none`, retry once with the words and language the notes would use, then say the brain has nothing.
+For a question, call `brain_ask` first: one call returns the best notes with the matching passages inside a token budget, and a confidence band. On `high` or `medium`, answer from it and cite the note paths. When the notes may be in another language than the question (French and English), put the question in that language in `also` (up to 3 phrasings, fused with the query). On `low` or `none`, retry once with the words and language the notes would use, then say the brain has nothing.
 
 To explore, or when `brain_ask` is not enough, read in this order:
 

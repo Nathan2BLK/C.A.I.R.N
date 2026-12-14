@@ -7,6 +7,7 @@ import { CLASSIFY_ANCHOR, MODES_ANCHOR, readModes } from '../agents/modes.mjs';
 import { rosterTextProblems } from '../agents/roster-text.mjs';
 import { readBrand } from '../branding/read.mjs';
 import { findSecretCategory } from '../brain/secrets.mjs';
+import { tokenize } from '../brain/text.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations, requestedServers } from '../mcp/declarations.mjs';
 import { ORG_PACKS } from '../spec/layers.mjs';
 import { ALLOWLIST_FILE, collectTerms, findTerms, globMatch, readAllowlist, runLeakGuard } from '../spec/leak-guard.mjs';
@@ -22,6 +23,14 @@ const DEFAULT_REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 // Limits are project conventions, not platform guarantees; tune here only.
 export const MAX_DESCRIPTION_CHARS = 250;
 export const MAX_CONTRACT_BYTES = 16 * 1024;
+// Agent Skills specification: a description is at most 1024 characters, and the SKILL.md body should stay
+// under about 500 lines (longer material goes to referenced files the agent opens on demand).
+export const MAX_SKILL_DESCRIPTION_CHARS = 1024;
+export const MAX_SKILL_LINES = 500;
+// Two model-invoked skills whose descriptions share this share of their words (Jaccard) are easy to confuse.
+// Selection collapses with look-alike skills more than with their number (arXiv 2601.04748); the threshold is
+// a Cairn convention, set above the closest pair the shipped packs had on 2026-12-15 (0.35).
+export const SKILL_OVERLAP_THRESHOLD = 0.5;
 export const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // The neutral vocabulary is owned by the adapters (adapters/capabilities.mjs); `mcp:<server>` and a lone `all` are also valid.
 export const KNOWN_TOOLS = new Set(CAPABILITIES);
@@ -42,7 +51,8 @@ export const RULES = [
   'agent-run-dispatch', 'agent-dispatch-specialist', 'agent-readonly-edit', 'agent-roster', 'agent-roster-length', 'roster-suspicious',
   'coordinator-roster-anchor', 'coordinator-modes-anchor', 'pack-modes', 'builtin-allowlist', 'mcp-manifest', 'mcp-unused',
   'contract-secret', 'contract-size',
-  'skill-name', 'skill-description', 'absolute-user-path', 'managed-marker',
+  'skill-name', 'skill-description', 'skill-description-length', 'skill-description-when', 'skill-size', 'skill-overlap',
+  'absolute-user-path', 'managed-marker',
   // Pack identity and the extension model (docs/SPEC.md); the manifest rules come from core/spec/manifest.mjs.
   'pack-layer-claim', 'core-depends-on-org', 'org-term-outside-org-pack', 'coach-protected',
   'schema-migrate', 'schema-unsupported', 'schema-invalid', 'pack-id-grammar', 'pack-id-reserved', 'pack-version',
@@ -68,6 +78,24 @@ function parseFrontmatter(text) {
     data[pair[1]] = value;
   }
   return data;
+}
+
+/** Pairs of skill descriptions whose content words overlap (Jaccard) at or above the threshold. */
+export function overlappingSkills(skills, threshold = SKILL_OVERLAP_THRESHOLD) {
+  const words = [...skills].sort((a, b) => a.file.localeCompare(b.file)).map(({ file, description }) => ({ file, set: new Set(tokenize(description)) }));
+  const pairs = [];
+  for (let first = 0; first < words.length; first += 1) {
+    for (let second = first + 1; second < words.length; second += 1) {
+      const a = words[first].set;
+      const b = words[second].set;
+      if (!a.size || !b.size) continue;
+      let shared = 0;
+      for (const word of a) if (b.has(word)) shared += 1;
+      const share = shared / (a.size + b.size - shared);
+      if (share >= threshold) pairs.push({ file: words[second].file, other: words[first].file, share });
+    }
+  }
+  return pairs;
 }
 
 function readJson(path) {
@@ -114,6 +142,7 @@ export function lintDefinitions({
   const fail = (rule, file, message) => findings.push({ rule, severity: 'error', file, message });
   const info = (rule, file, message) => findings.push({ rule, severity: 'info', file, message });
   const seenAgents = new Map();
+  const skillDescriptions = [];
   let presetRecords = null;
   const packDirs = existsSync(root)
     ? readdirSync(root, { withFileTypes: true }).filter((item) => item.isDirectory())
@@ -242,7 +271,20 @@ export function lintDefinitions({
     if (pack !== PROTECTED_OWNER && protectedNames('skill', [meta.name, folder].filter(Boolean)).length > 0) {
       fail('coach-protected', file, `Skill "${meta.name ?? folder}" is a name only the ${PROTECTED_OWNER} pack may define.`);
     }
+    const manual = /^true$/i.test(String(meta['disable-model-invocation'] ?? ''));
     if (!meta.description) warn('skill-description', file, 'SKILL.md frontmatter has no description.');
+    else {
+      if (meta.description.length > MAX_SKILL_DESCRIPTION_CHARS) {
+        warn('skill-description-length', file, `Description is ${meta.description.length} chars; the Agent Skills limit is ${MAX_SKILL_DESCRIPTION_CHARS}.`);
+      }
+      // A model picks a skill from its description alone: without a "when" cue it cannot tell when to load it.
+      if (!manual && !WHEN_CUE.test(meta.description)) {
+        warn('skill-description-when', file, 'Description does not say when to use the skill (for example "Use when ...").');
+      }
+      if (!manual) skillDescriptions.push({ file, description: meta.description });
+    }
+    const lines = text.split(/\r?\n/).length;
+    if (lines > MAX_SKILL_LINES) warn('skill-size', file, `SKILL.md is ${lines} lines; keep it under ${MAX_SKILL_LINES} and move details to files it references.`);
     const secret = secretIn(text);
     if (secret) warn('contract-secret', file, `Skill text looks like it contains a ${secret}.`);
     scanText(file, text);
@@ -402,6 +444,9 @@ export function lintDefinitions({
   };
 
   for (const dir of packDirs) lintPack(dir);
+  for (const pair of overlappingSkills(skillDescriptions)) {
+    warn('skill-overlap', pair.file, `Description shares ${Math.round(pair.share * 100)} % of its words with ${pair.other}; an agent may load the wrong one. Say what sets them apart.`);
+  }
   if (repoRoot) lintRepoLeaks();
   else lintOrgTerms();
   try { lintPersonalRoot(); } catch (error) { warn('pack-manifest', 'personal', `The personal pack could not be checked: ${error.message}`); }

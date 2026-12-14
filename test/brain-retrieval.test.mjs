@@ -164,6 +164,14 @@ function evalChecks(vault) {
   assert.ok(report.recallAtK >= 0.85, JSON.stringify(report.misses, null, 2));
   assert.ok(report.latencyMs.p50 >= 0);
   assert.ok(report.latencyMs.p95 >= report.latencyMs.p50);
+  for (const metric of ['recallAtK', 'mrr', 'ndcgAtK']) {
+    const [low, high] = report.interval[metric];
+    assert.ok(low <= report[metric] && report[metric] <= high && low >= 0 && high <= 1, `${metric} interval`);
+  }
+  assert.equal(report.interval.level, 0.95);
+  assert.match(report.interval.note, /about 40 labelled questions/);
+  const again = JSON.parse(cairn(vault, 'eval', '--set', set, '--k', '5', '--json').stdout);
+  assert.deepEqual(again.interval, report.interval, 'the interval is reproducible');
   for (const query of report.results) {
     assert.ok(!query.hits.includes('Knowledge/Production Passwords.md'), query.query);
     assert.ok(!query.hits.includes('Tickets/RAW-123.md'), query.query);
@@ -172,3 +180,77 @@ function evalChecks(vault) {
     '--min', String(report.recallAtK + 0.01), '--json');
   assert.equal(belowThreshold.status, 1, belowThreshold.stderr);
 }
+
+test('a superseded note is still found but ranked below the current one, and get says so', () => {
+  const vault = sandboxVault();
+  try {
+    writeFileSync(join(vault, 'Knowledge', 'SQL failover old.md'), [
+      '---',
+      'type: gotcha',
+      'summary: Azure SQL failover groups needed a manual DNS cache refresh after every regional failover.',
+      'classification: restricted',
+      'status: Superseded',
+      'superseded_by: "[[SQL failover]]"',
+      'tags: [azure, sql, failover, dns, regional]',
+      'updated: 2026-01-10',
+      '---',
+      '# SQL failover old',
+      '',
+      '## DNS cache',
+      '',
+      'Azure SQL failover regional DNS cache refresh, done by hand after every regional failover.',
+      '',
+    ].join('\n'));
+    const found = cairn(vault, 'search', 'Azure SQL regional failover DNS cache', '--json');
+    assert.equal(found.status, 0, found.stderr);
+    const hits = JSON.parse(found.stdout);
+    const current = hits.findIndex((hit) => hit.path === 'Knowledge/SQL failover.md');
+    const old = hits.findIndex((hit) => hit.path === 'Knowledge/SQL failover old.md');
+    assert.ok(current >= 0 && old >= 0, 'both notes are still found');
+    assert.ok(current < old, 'the current note ranks first');
+    assert.equal(hits[old].status, 'superseded');
+    assert.equal(hits[current].status, undefined);
+
+    const got = JSON.parse(cairn(vault, 'get', 'SQL failover old', '--json').stdout);
+    assert.equal(got.status, 'superseded');
+    assert.equal(got.supersededBy, 'SQL failover');
+    assert.match(got.notice, /superseded; read SQL failover instead/);
+    const fresh = JSON.parse(cairn(vault, 'get', 'SQL failover', '--json').stdout);
+    assert.equal(fresh.notice, undefined);
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
+test('bootstrap interval brackets the mean and narrows with more questions', async () => {
+  const { bootstrapInterval } = await import('../core/brain/eval.mjs');
+  const few = bootstrapInterval([1, 0, 1, 1, 0, 1, 1, 1, 0, 1]);
+  const many = bootstrapInterval(Array.from({ length: 200 }, (_, index) => (index % 10 < 7 ? 1 : 0)));
+  assert.ok(few[0] < 0.7 && few[1] > 0.7);
+  assert.ok(many[0] < 0.7 && many[1] > 0.7);
+  assert.ok(many[1] - many[0] < few[1] - few[0]);
+  assert.deepEqual(bootstrapInterval([]), [0, 0]);
+});
+
+test('brain doctor names near-duplicate notes, ignores retired copies and short notes', async () => {
+  const { findNearDuplicates, shingles } = await import('../core/brain/duplicates.mjs');
+  const vault = sandboxVault();
+  try {
+    const original = readFileSync(join(vault, 'Knowledge', 'SQL failover.md'), 'utf8');
+    const body = '\n\n## Runbook\n\nWhen the failover group switches regions, the listener moves, and every application server keeps the old address in its DNS cache until it expires or someone flushes it by hand, which is why the runbook flushes caches before traffic returns.\n';
+    writeFileSync(join(vault, 'Knowledge', 'SQL failover.md'), original + body);
+    writeFileSync(join(vault, 'Knowledge', 'SQL failover copy.md'), original + body.replace('by hand', 'manually'));
+    writeFileSync(join(vault, 'Knowledge', 'SQL failover old.md'), original.replace('updated:', 'status: superseded\nupdated:') + body);
+    const found = findNearDuplicates(vault);
+    assert.deepEqual(found.pairs.map(({ paths }) => paths), [['Knowledge/SQL failover copy.md', 'Knowledge/SQL failover.md']]);
+    assert.ok(found.pairs[0].similarity >= 0.8 && found.pairs[0].similarity < 1);
+    assert.ok(shingles('a b c d').size === 0);
+    const doctor = cairn(vault, 'doctor', '--json');
+    const report = JSON.parse(doctor.stdout);
+    const warning = report.findings.find(({ rule }) => rule === 'near-duplicate');
+    assert.deepEqual(warning.paths, ['Knowledge/SQL failover copy.md', 'Knowledge/SQL failover.md']);
+    assert.match(warning.fix, /superseded_by/);
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});

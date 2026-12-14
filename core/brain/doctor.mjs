@@ -5,6 +5,7 @@ import { cardTerms, PRIVACY_LEVELS } from './cards.mjs';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { FOREIGN_NOTICE, foreignIsClosed, foreignProfile, listForeignNotes } from './foreign.mjs';
+import { findNearDuplicates } from './duplicates.mjs';
 import { loadGlossary } from './glossary.mjs';
 import { enabledIndexProviders } from './providers.mjs';
 import { brainIndexStatus, isEligibleNote, SCAN_MAX_NOTES } from './retrieval.mjs';
@@ -155,6 +156,18 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
   if (strategy === 'fts' && settings.trigram === 'auto') {
     findings.push(finding('info', 'typos-reduced', `Above ${SCAN_MAX_NOTES} notes, candidates come from FTS5: a typo or a part of a word is no longer found.`, { fix: 'set "retrieval": { "trigram": "on" } in _brain/config.json (larger index)' }));
   }
+  // Near-duplicate notes in this brain: each one is a distractor for the other in every answer.
+  let duplicates = { notes: 0, pairs: [], more: 0 };
+  try {
+    duplicates = findNearDuplicates(vault);
+  } catch (error) {
+    findings.push(finding('info', 'duplicates-unchecked', `Near-duplicate notes were not checked: ${error.message}`));
+  }
+  for (const { paths, similarity } of duplicates.pairs) {
+    findings.push(finding('warn', 'near-duplicate', `${paths[0]} and ${paths[1]} are ${Math.round(similarity * 100)} % the same text: each one is a distractor for the other.`,
+      { paths, similarity, fix: 'merge them into one note, or mark the older one status: superseded with superseded_by' }));
+  }
+  if (duplicates.more) findings.push(finding('info', 'near-duplicate-more', `${duplicates.more} more near-duplicate pair(s) not listed.`));
   const cards = brains.filter((brain) => brain.card).map((brain) => ({ id: brain.id, ...brain.card }));
   return {
     schemaVersion: 1,
