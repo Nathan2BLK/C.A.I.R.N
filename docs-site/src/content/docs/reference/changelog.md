@@ -11,16 +11,22 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ## [Unreleased]
 
 ### Why update
+- **The Windows app 0.11.1 could not start** (*Cairn could not start — Unexpected status from the Cairn CLI*), and the `cairn` command it installed printed nothing. This version fixes both: install it over 0.11.1.
+- The installer now looks like Cairn (its own side panel, header and icon) instead of the plain Windows setup pages.
 - Releases are now guarded so they cannot lose their signatures, and the Windows installer is ready for free code signing (SignPath Foundation), which removes the SmartScreen warning once granted.
 
 ### Compatibility
-- Nothing changes on your computer; brains, packs and settings are kept.
+- Nothing changes on your computer; brains, packs and settings are kept. Installing over 0.11.1 rewrites the `cairn` and `brain` launchers.
 
 ### Added
 - **Code signing policy** (`docs/CODE-SIGNING.md`, linked from the README): what is signed, by whom, team roles, and the privacy statement. The **Desktop app** workflow sends the installer to SignPath on version tags once the repository holds its settings (`SIGNPATH_*` variables and token), waits for the manual approval, then makes the updater signature on the final, signed file.
 
 ### Changed
 - **Release gate**: a version tag fails when signed self-updates are off, and, once Authenticode signing is set up (or `CAIRN_REQUIRE_AUTHENTICODE=true`), when the installer's Authenticode signature is not valid.
+- **Installer look**: the Windows setup shows a Cairn side panel, a header with the Cairn mark and the Cairn icon.
+
+### Fixed
+- **The Windows app starts again.** It passed its own folder to Node with the `\\?\` long-path prefix, so the CLI did not recognise itself as the script to run, printed nothing and exited 0; the app then failed with *Unexpected status from the Cairn CLI: EOF while parsing a value*. The app now uses plain paths (for the CLI, its launchers and `CAIRN_APP_EXE`), and the CLI's own check (`core/entry.mjs`) ignores that prefix and letter case on Windows. When the CLI prints nothing, the app says so and names the files it ran.
 
 ## [0.11.1] - 2026-12-14
 

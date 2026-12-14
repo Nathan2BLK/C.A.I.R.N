@@ -17,6 +17,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALLOWLIST_FILE, collectTerms, globMatch, readAllowlist, runLeakGuard } from '../core/spec/leak-guard.mjs';
 import { ORG_PACKS } from '../core/spec/layers.mjs';
+import { isEntry } from '../core/entry.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -111,4 +112,4 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (isEntry(import.meta.url)) process.exitCode = main(process.argv.slice(2));

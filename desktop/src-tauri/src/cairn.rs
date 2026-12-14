@@ -159,6 +159,21 @@ fn node_exe_name() -> &'static str {
     }
 }
 
+/// A Windows path without the `\\?\` extended-length prefix (`\\?\UNC\server\share` becomes
+/// `\\server\share`). Tauri's resource folder comes back with that prefix, and Node's own check that a
+/// script is the main module then fails: the CLI exits 0 printing nothing. Other paths are unchanged.
+pub fn plain_path(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    match text.strip_prefix(r"\\?\") {
+        // Only drive paths (C:\...): other \\?\ forms (volume GUIDs) have no plain spelling.
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => path.to_path_buf(),
+    }
+}
+
 /// The Cairn the app runs: the copy shipped in its resources, or a developer's clone.
 pub fn locate(resources: Option<&Path>) -> Result<Cairn, String> {
     if let Some(repo) = env::var_os("CAIRN_REPO").map(PathBuf::from) {
@@ -176,7 +191,7 @@ pub fn locate(resources: Option<&Path>) -> Result<Cairn, String> {
             bundled: false,
         });
     }
-    let resources = resources.ok_or("The app cannot find its own files.")?;
+    let resources = plain_path(resources.ok_or("The app cannot find its own files.")?);
     let repo = resources.join("cairn");
     let node = resources.join("node").join(node_exe_name());
     if !is_cairn_repo(&repo) || !node.is_file() {
@@ -253,7 +268,7 @@ impl Cairn {
             .args(args)
             .current_dir(&self.repo);
         if let Ok(exe) = env::current_exe() {
-            command.env("CAIRN_APP_EXE", exe);
+            command.env("CAIRN_APP_EXE", plain_path(&exe));
         }
         if self.bundled {
             command.env("CAIRN_DISTRIBUTION", DISTRIBUTION);
@@ -289,6 +304,13 @@ pub struct ServiceStatus {
 
 pub fn status(cairn: &Cairn) -> Result<ServiceStatus, String> {
     let out = cairn.call(&["service", "status", "--json"])?;
+    if out.trim().is_empty() {
+        return Err(format!(
+            "The Cairn CLI printed nothing for its status ({} {}). Install Cairn again from its download page.",
+            cairn.node.display(),
+            cli_path(&cairn.repo).display()
+        ));
+    }
     serde_json::from_str(&out).map_err(|e| format!("Unexpected status from the Cairn CLI: {e}"))
 }
 
@@ -302,6 +324,19 @@ pub fn safe_hub_url(url: &str) -> Option<tauri::Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_paths() {
+        let plain = |s: &str| plain_path(Path::new(s)).to_string_lossy().into_owned();
+        assert_eq!(plain(r"\\?\E:\Code\Cairn"), r"E:\Code\Cairn");
+        assert_eq!(
+            plain(r"\\?\UNC\server\share\Cairn"),
+            r"\\server\share\Cairn"
+        );
+        assert_eq!(plain(r"C:\Users\me\Cairn"), r"C:\Users\me\Cairn");
+        assert_eq!(plain(r"\\?\Volume{abc}\Cairn"), r"\\?\Volume{abc}\Cairn");
+        assert_eq!(plain("/opt/cairn"), "/opt/cairn");
+    }
 
     #[test]
     fn node_lines() {
