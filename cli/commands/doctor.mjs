@@ -2,12 +2,16 @@ import { INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { doctorReport, previewWithoutUserLayer } from '../../core/doctor.mjs';
 import { verifyInstall } from '../../core/verify/verify.mjs';
 import { writeSupportReport } from '../../core/support/report.mjs';
+import { applyDoctorFixes, collectFindings, planDoctorFixes } from '../../core/doctor-fix.mjs';
+import { brainDoctor } from '../../core/brain/doctor.mjs';
+import { findVault } from '../../core/brain/config.mjs';
 
 const ADAPTERS = INSTALL_ADAPTERS;
 
 // `adapters` is a test seam; the CLI re-renders with the install adapters.
 // `detectEngine` is a test seam too: with it no engine process is started.
-export async function runDoctor({ json = false, home, vault, disableUserLayer = false, allEngines = false, detectEngine, platform, adapters = ADAPTERS } = {}) {
+export async function runDoctor({ json = false, home, vault, disableUserLayer = false, allEngines = false, detectEngine, platform, adapters = ADAPTERS, fix = false, apply = false, runStep } = {}) {
+  if (fix) return runDoctorFix({ json, home, vault, apply, allEngines, detectEngine, platform, runStep });
   const report = doctorReport({ home, vault, disableUserLayer, allEngines, detectEngine, platform });
   const { drift } = report;
   // M4: the same render without the personal pack. Nothing is written; the pack's files stay as they are.
@@ -104,4 +108,54 @@ export function runDoctorReport({ json = false, home, vault, out, ...seams } = {
     console.log(reminder);
   }
   return 0;
+// Every finding of doctor and, when a brain is found, of the brain doctor. A brain doctor that cannot run
+// becomes a finding itself, so a fix plan never looks clean because a check was skipped.
+async function fixFindings({ home, vault, allEngines, detectEngine, platform }) {
+  const report = doctorReport({ home, vault, allEngines, detectEngine, platform });
+  const brainPath = report.vault.v2 ? report.vault.path : null;
+  let brain = null;
+  if (brainPath) {
+    try {
+      brain = await brainDoctor(brainPath);
+    } catch (error) {
+      brain = { findings: [{ rule: 'brain-doctor-failed', severity: 'warn', message: `The brain doctor could not run: ${error.message}` }] };
+    }
+  }
+  return { findings: collectFindings(report, brain), brainPath };
+}
+
+async function runDoctorFix({ json, home, vault, apply, allEngines, detectEngine, platform, runStep }) {
+  const before = await fixFindings({ home, vault, allEngines, detectEngine, platform });
+  const plan = planDoctorFixes(before.findings, { brainAvailable: Boolean(before.brainPath) });
+  const output = { dryRun: !apply, findings: before.findings.length, steps: plan.steps, manual: plan.manual };
+  if (apply) {
+    output.results = applyDoctorFixes(plan, { home, vault: before.brainPath ?? vault ?? findVault() ?? undefined, ...(runStep ? { run: runStep } : {}) });
+    const after = await fixFindings({ home, vault, allEngines, detectEngine, platform });
+    const left = planDoctorFixes(after.findings, { brainAvailable: Boolean(after.brainPath) });
+    output.after = { findings: after.findings.length, fixable: left.steps.reduce((sum, step) => sum + step.fixes.length, 0), steps: left.steps.map(({ id }) => id) };
+  }
+  const failed = (output.results ?? []).filter(({ status }) => status === 'failed').length;
+  if (json) {
+    console.log(JSON.stringify(output, null, 2));
+    return failed ? 1 : 0;
+  }
+  if (!plan.steps.length) console.log('No finding has a safe automatic fix.');
+  else console.log(apply ? `Running ${plan.steps.length} safe fix(es), one by one:` : `Safe fixes (dry run, nothing was changed; add --apply to run them):`);
+  for (const [position, step] of plan.steps.entries()) {
+    const result = output.results?.[position];
+    console.log(`${position + 1}. ${step.title}: ${step.command}${result ? `  [${result.status}${result.status === 'failed' ? `, exit ${result.exitCode}` : ''}]` : ''}`);
+    console.log(`   fixes: ${step.fixes.map(({ rule }) => rule).join(', ')}`);
+    console.log(`   writes: ${step.writes}`);
+    console.log(`   network: ${step.network ? `yes, ${step.networkNote}` : 'no'}`);
+    if (result?.output) console.log(result.output.split('\n').map((line) => `   | ${line}`).join('\n'));
+  }
+  if (plan.manual.length) {
+    console.log(`Manual (${plan.manual.length}): Cairn does not run these for you.`);
+    for (const item of plan.manual) {
+      console.log(`  ${item.severity.padEnd(4)}  ${item.rule}  ${item.message}`);
+      console.log(`        ${item.fix ? `fix: ${item.fix}` : item.why}`);
+    }
+  }
+  if (output.after) console.log(`After: ${output.after.findings} finding(s) left, ${output.after.fixable} still with a safe fix${failed ? `; ${failed} step(s) failed` : ''}.`);
+  return failed ? 1 : 0;
 }

@@ -44,6 +44,7 @@ Usage:
   cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
   cairn doctor --report [--out <file>] [--json] [--home <dir>] [--vault <dir>]
   cairn brief [--json] [--home <dir>] [--vault <dir>]
+  cairn doctor --fix [--apply] [--json] [--home <dir>] [--vault <dir>]
   cairn security scan [--path <dir>] [--json]
   cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
   cairn budget [--json] [--home <dir>]
@@ -94,6 +95,7 @@ Usage:
 Commands:
   doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle
   brief    Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network)
+  doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --fix plans the safe fixes, --fix --apply runs them
   security Scan a directory for secret patterns
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
   budget   Show always-loaded word budgets per harness for the enabled packs
@@ -147,9 +149,13 @@ async function run(args) {
     let allEngines = false;
     let report = false;
     let out;
+    let fix = false;
+    let apply = false;
     for (let index = 0; index < rest.length; index += 1) {
       const argument = rest[index];
       if (argument === '--json') continue;
+      if (argument === '--fix') { fix = true; continue; }
+      if (argument === '--apply') { apply = true; continue; }
       if (argument === '--disable-user-layer') { disableUserLayer = true; continue; }
       if (argument === '--engines') { allEngines = true; continue; }
       if (argument === '--report') { report = true; continue; }
@@ -172,6 +178,11 @@ async function run(args) {
     }
     if (report) return runDoctorReport({ json: rest.includes('--json'), home, vault, out });
     return await runDoctor({ json: rest.includes('--json'), home, vault, disableUserLayer, allEngines });
+    if (apply && !fix) {
+      console.error('doctor --apply goes with --fix: cairn doctor --fix shows the plan, --fix --apply runs it');
+      return 1;
+    }
+    return await runDoctor({ json: rest.includes('--json'), home, vault, disableUserLayer, allEngines, fix, apply });
   }
 
   if (command === 'brain') return await runBrain(rest);
