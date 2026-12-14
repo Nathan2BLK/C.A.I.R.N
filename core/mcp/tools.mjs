@@ -9,7 +9,7 @@ import {
   indexFreshnessNote,
   searchBrainDetailed,
 } from '../brain/retrieval.mjs';
-import { recordRetrieval } from '../brain/retrieval-usage.mjs';
+import { recordRetrieval, sourceSizes } from '../brain/retrieval-usage.mjs';
 import {
   appendBrainNote,
   createBrainNote,
@@ -310,7 +310,7 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
     const answer = { results: compacted, ...(note ? { index: note } : {}), ...ladderNote(ladder) };
     recordRetrieval({
       op: 'search', surface: 'mcp', brain: brainId ?? 'own', answer, results: compacted.length,
-      confidence: confidence.band, strategy: ladder.strategy, ms: index.ms,
+      confidence: confidence.band, strategy: ladder.strategy, ms: index.ms, sources: sourceSizes(results, () => root),
     });
     return answer;
   }
@@ -333,10 +333,13 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       // and what to do, never a path.
       const { pack, read } = await buildRoutedPack(vault, query.slice(0, 1_000), {
         budget, limit, type: typeof args.type === 'string' ? args.type : null, mcp: true, require: required, ...structureArguments(args), ...alsoArgument(args),
+      const { pack, read, route } = await buildRoutedPack(vault, query.slice(0, 1_000), {
+        budget, limit, type: typeof args.type === 'string' ? args.type : null, mcp: true, require: required, ...structureArguments(args),
       });
       recordRetrieval({
         op: 'ask', surface: 'mcp', brain: pack.brains.join('+') || 'none', answer: pack.tokens, results: pack.results.length,
         confidence: pack.confidence, strategy: read.map(({ strategy }) => strategy).join('+'),
+        sources: sourceSizes(pack.results, (result) => route.brains[result.brain]?.path),
       });
       return pack;
     }
@@ -356,7 +359,7 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
     const answer = { ...pack, ...(brainId ? { brain: brainId } : {}), ...(note ? { index: note } : {}), ...ladderNote(ladder) };
     recordRetrieval({
       op: 'ask', surface: 'mcp', brain: brainId ?? 'own', answer: pack.tokens, results: pack.results.length,
-      confidence: pack.confidence, strategy: ladder.strategy, ms: index.ms,
+      confidence: pack.confidence, strategy: ladder.strategy, ms: index.ms, sources: sourceSizes(pack.results, () => root),
     });
     return answer;
   }

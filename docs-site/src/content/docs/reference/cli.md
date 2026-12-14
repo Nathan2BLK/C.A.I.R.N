@@ -236,6 +236,7 @@ Collect and report local tool usage.
 
 ```text
 cairn usage <collect|report> [options]
+cairn usage savings [--days N] [--json]
 cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
 ```
 

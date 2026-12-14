@@ -310,6 +310,8 @@ test('CLI: card, add with card fields, route, require, routed ask and doctor', (
     assert.match(run('ask', 'x', '--route', '--brain', 'team').stderr, /not both/);
     const ledger = readFileSync(join(home, 'usage', 'retrieval.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
     assert.deepEqual(ledger.map(({ brain: id }) => id), ['team', 'own']);
+    // Routed answers record the size of the notes they came from, read in each brain's own folder.
+    assert.ok(ledger.every((row) => row.source_notes >= 1 && row.source_tokens > 0 && !row.source_missing), JSON.stringify(ledger));
 
     const doctor = run('doctor');
     assert.equal(doctor.status, 0, doctor.stdout + doctor.stderr);

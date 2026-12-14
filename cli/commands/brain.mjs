@@ -9,7 +9,7 @@ import {
   brainContext, buildBrainIndex, CROSS_BRAIN_AUDIENCE, describeFreshness, getBrainNote, indexFreshnessNote,
   queryBrainStructure, searchBrainDetailed,
 } from '../../core/brain/retrieval.mjs';
-import { recordRetrieval, retrievalUsage } from '../../core/brain/retrieval-usage.mjs';
+import { recordRetrieval, retrievalUsage, sourceSizes } from '../../core/brain/retrieval-usage.mjs';
 import { resolveActiveBrain } from '../../core/brain/brains.mjs';
 import { foreignProfile } from '../../core/brain/foreign.mjs';
 import { reachableBrain, runBrainBridge } from './brain-bridge.mjs';
@@ -269,7 +269,7 @@ async function runRetrieval(subcommand, options) {
       });
       recordRetrieval({
         op: 'search', surface: 'cli', brain: brain ?? 'own', answer: results, results: results.length,
-        confidence: confidence.band, strategy: ladder.strategy, ms: index.ms,
+        confidence: confidence.band, strategy: ladder.strategy, ms: index.ms, sources: sourceSizes(results, () => reachable?.path ?? vault),
       });
       // stdout stays the result list (stable for scripts); how fresh the index was goes to stderr.
       const freshness = describeFreshness(indexFreshnessNote(index));
@@ -429,7 +429,7 @@ async function runAsk(vault, options, json) {
   if (brain) pack.brain = brain;
   recordRetrieval({
     op: 'ask', surface: 'cli', brain: brain ?? 'own', answer: pack.tokens, results: pack.results.length,
-    confidence: pack.confidence, strategy: ladder.strategy, ms: index.ms,
+    confidence: pack.confidence, strategy: ladder.strategy, ms: index.ms, sources: sourceSizes(pack.results, () => reachable?.path ?? vault),
   });
   const freshness = describeFreshness(indexFreshnessNote(index));
   for (const line of [freshness, ...describeLadder(ladder)]) if (line) process.stderr.write(`${line}\n`);
@@ -460,6 +460,7 @@ async function runRoutedAsk(vault, query, options, json) {
   recordRetrieval({
     op: 'ask', surface: 'cli', brain: pack.brains.join('+') || 'none', answer: pack.tokens, results: pack.results.length,
     confidence: pack.confidence, strategy: read.map(({ strategy }) => strategy).join('+'),
+    sources: sourceSizes(pack.results, (result) => route.brains[result.brain]?.path),
   });
   for (const { index, ladder } of read) {
     const freshness = index ? describeFreshness(indexFreshnessNote(index)) : null;

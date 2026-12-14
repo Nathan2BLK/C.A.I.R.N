@@ -1,11 +1,13 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { estimateTokens } from './text.mjs';
 
 // The retrieval stream of the usage ledger: one line per brain search, next to `ledger.jsonl` (the model
 // usage rows), so "what does the brain cost me in context" has a measured answer. It records how many tokens
-// an answer put in front of the model, never the question or the notes.
+// an answer put in front of the model, never the question or the notes. Ask and search rows now
+// also carry the size of the notes the answer came from (`source_tokens`, `source_notes`), so
+// `cairn usage savings` can compare the two; older rows lack them and are reported as not measurable.
 export const RETRIEVAL_LEDGER = 'retrieval.jsonl';
 
 export function retrievalLedgerPath(env = process.env) {
@@ -22,11 +24,40 @@ function enabled(env) {
 }
 
 /**
+ * sourceSizes(results, vaultFor) -> { notes, tokens, missing }: the estimated tokens of the full notes
+ * a set of results came from (each distinct note once, the whole file, with the estimator the budgets
+ * use). `vaultFor(result)` gives the folder a result's `path` is relative to. A note that cannot be read
+ * (or whose path leaves its folder) is counted in `missing`, never guessed. Never throws.
+ */
+export function sourceSizes(results, vaultFor) {
+  const seen = new Set();
+  let notes = 0;
+  let tokens = 0;
+  let missing = 0;
+  for (const result of Array.isArray(results) ? results : []) {
+    let root = null;
+    try { root = vaultFor(result); } catch { root = null; }
+    const path = typeof result?.path === 'string' ? result.path : null;
+    if (!root || !path) { missing += 1; continue; }
+    const file = resolve(root, path);
+    const rel = relative(resolve(root), file);
+    if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) { missing += 1; continue; }
+    if (seen.has(file)) continue;
+    seen.add(file);
+    try {
+      tokens += estimateTokens(readFileSync(file, 'utf8'));
+      notes += 1;
+    } catch { missing += 1; }
+  }
+  return { notes, tokens, missing };
+}
+
+/**
  * Append one retrieval row. Never throws: a search that answered must not fail because its accounting
  * could not be written; the reason is returned for the caller to show.
  */
 export function recordRetrieval({
-  op, surface, brain = 'own', answer, results = 0, confidence = null, strategy = null, ms = null,
+  op, surface, brain = 'own', answer, results = 0, confidence = null, strategy = null, ms = null, sources = null,
 }, { env = process.env, now = new Date() } = {}) {
   if (!enabled(env)) return { status: 'off' };
   const row = {
@@ -39,6 +70,11 @@ export function recordRetrieval({
     ...(confidence ? { confidence } : {}),
     ...(strategy ? { strategy } : {}),
     ...(Number.isFinite(ms) ? { ms } : {}),
+    ...(sources && Number.isFinite(sources.tokens) ? {
+      source_tokens: sources.tokens,
+      source_notes: sources.notes,
+      ...(sources.missing ? { source_missing: sources.missing } : {}),
+    } : {}),
   };
   const path = retrievalLedgerPath(env);
   try {
@@ -68,10 +104,8 @@ function summarize(rows) {
   };
 }
 
-/** Totals of the retrieval ledger over the last `days` days, by operation, brain and confidence band. */
-export function retrievalUsage({ days = 30, env = process.env, now = new Date() } = {}) {
-  const path = retrievalLedgerPath(env);
-  const since = new Date(now.getTime() - days * 86_400_000);
+/** Valid rows of the retrieval ledger at `path` since `since`, and a count of invalid lines. */
+export function readRetrievalRows(path, since = new Date(0)) {
   const rows = [];
   let invalid = 0;
   if (existsSync(path)) {
@@ -88,6 +122,14 @@ export function retrievalUsage({ days = 30, env = process.env, now = new Date() 
       }
     }
   }
+  return { rows, invalid, exists: existsSync(path) };
+}
+
+/** Totals of the retrieval ledger over the last `days` days, by operation, brain and confidence band. */
+export function retrievalUsage({ days = 30, env = process.env, now = new Date() } = {}) {
+  const path = retrievalLedgerPath(env);
+  const since = new Date(now.getTime() - days * 86_400_000);
+  const { rows, invalid, exists } = readRetrievalRows(path, since);
   const group = (key) => {
     const groups = {};
     for (const row of rows) (groups[row[key] ?? 'unknown'] ??= []).push(row);
@@ -96,13 +138,66 @@ export function retrievalUsage({ days = 30, env = process.env, now = new Date() 
   return {
     schemaVersion: 1,
     ledger: path,
-    exists: existsSync(path),
+    exists,
     days,
     unit: 'estimated tokens returned to the model',
     ...summarize(rows),
     byOperation: group('op'),
     byBrain: group('brain'),
     byConfidence: group('confidence'),
+    invalidRows: invalid,
+  };
+}
+
+export const SAVINGS_SCHEMA = 'cairn.usage-savings/1';
+export const SAVINGS_METHOD = 'Estimate: for each brain ask or search, tokens of the full source notes (whole files, the same ~4 characters per token estimator as the budgets) minus the tokens the answer returned; not billed tokens.';
+const SAVINGS_OPS = new Set(['ask', 'search']);
+
+/**
+ * retrievalSavings({ days, path, env, now }) -> what the brain saved, as an estimate.
+ * Questions are the ask and search rows of the window; `answered` the ones that returned results.
+ * A row is measurable when it records `source_tokens`; rows written before that field existed are counted in
+ * `notMeasurable` and never estimated. Avoided tokens per row: max(0, source - served).
+ */
+export function retrievalSavings({ days = 30, path, env = process.env, now = new Date() } = {}) {
+  const ledger = path ?? retrievalLedgerPath(env);
+  const since = new Date(now.getTime() - days * 86_400_000);
+  const { rows: all, invalid, exists } = readRetrievalRows(ledger, since);
+  const rows = all.filter((row) => SAVINGS_OPS.has(row.op));
+  const measured = rows.filter((row) => Number.isFinite(row.source_tokens));
+  const old = rows.filter((row) => !Number.isFinite(row.source_tokens));
+  const sum = (list, pick) => list.reduce((total, row) => total + (Number(pick(row)) || 0), 0);
+  const served = sum(measured, (row) => row.tokens);
+  const sources = sum(measured, (row) => row.source_tokens);
+  const avoided = sum(measured, (row) => Math.max(0, row.source_tokens - row.tokens));
+  const otherOps = {};
+  for (const row of all) if (!SAVINGS_OPS.has(row.op)) otherOps[row.op] = (otherOps[row.op] ?? 0) + 1;
+  return {
+    schema: SAVINGS_SCHEMA,
+    estimate: true,
+    method: SAVINGS_METHOD,
+    ledger,
+    exists,
+    days,
+    since: since.toISOString(),
+    questions: rows.length,
+    answered: rows.filter((row) => (Number(row.results) || 0) > 0).length,
+    measured: {
+      questions: measured.length,
+      tokensServed: served,
+      tokensOfSources: sources,
+      tokensAvoided: avoided,
+      // How many times smaller the answers were than their full sources; null when nothing is measurable.
+      ratio: served > 0 && sources > 0 ? Math.round((sources / served) * 10) / 10 : null,
+      sourceNotes: sum(measured, (row) => row.source_notes),
+      sourcesUnreadable: sum(measured, (row) => row.source_missing),
+    },
+    notMeasurable: {
+      questions: old.length,
+      tokensServed: sum(old, (row) => row.tokens),
+      reason: old.length ? 'rows written before Cairn recorded source note sizes' : null,
+    },
+    otherOperations: otherOps,
     invalidRows: invalid,
   };
 }

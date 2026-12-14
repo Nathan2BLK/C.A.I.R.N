@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { claudeTotals, summarizeClaudeSessions } from '../../core/usage/claude-code.mjs';
+import { retrievalSavings } from '../../core/brain/retrieval-usage.mjs';
 import { collectUsage } from '../../core/usage/collect.mjs';
 import { aggregateUsage, readLedger } from '../../core/usage/ledger.mjs';
 import {
@@ -104,6 +105,29 @@ function report(options) {
   return 0;
 }
 
+function savings(options) {
+  const parsed = parseOptions(options, { '--days': 'days' });
+  const days = parsed.days === undefined ? 30 : Number(parsed.days);
+  if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error('usage savings --days must be an integer from 1 to 3650');
+  const result = retrievalSavings({ days });
+  if (parsed.json) {
+    printJson(result);
+    return 0;
+  }
+  const { measured, notMeasurable } = result;
+  const lines = [`Brain savings, last ${days} day(s), estimate: ${result.questions} question(s) to the brain, ${result.answered} answered from it.`];
+  if (!result.exists) lines.push(`No retrieval ledger yet (${result.ledger}). Brain ask and search write it.`);
+  if (measured.questions > 0) {
+    lines.push(`Measured on ${measured.questions} question(s): ${measured.tokensServed} tokens served, ${measured.tokensOfSources} tokens in the full source notes, about ${measured.tokensAvoided} tokens avoided${measured.ratio ? ` (answers ${measured.ratio}x smaller)` : ''}.`);
+    if (measured.sourcesUnreadable > 0) lines.push(`${measured.sourcesUnreadable} source note(s) could not be read and count as 0 (the estimate is low).`);
+  }
+  if (notMeasurable.questions > 0) lines.push(`Not measurable: ${notMeasurable.questions} question(s) (${notMeasurable.tokensServed} tokens served) recorded before source note sizes were kept.`);
+  if (result.invalidRows > 0) lines.push(`${result.invalidRows} invalid ledger line(s) skipped.`);
+  lines.push(`Method: ${result.method}`);
+  process.stdout.write(`${lines.join('\n')}\n`);
+  return 0;
+}
+
 const PROBE_HELP = 'cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface copilot-app|vscode-chat|vscode-agent|copilot-cli|kiro|all] [--days N] [--json]';
 
 function probeRoots(env = process.env) {
@@ -177,6 +201,7 @@ export function runUsage(args = []) {
     if (subcommand === 'collect') return collect(options);
     if (subcommand === 'report') return report(options);
     if (subcommand === 'probe') return probe(options);
+    if (subcommand === 'savings') return savings(options);
     throw new Error(`Unknown usage command: ${subcommand ?? ''}`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

@@ -117,6 +117,8 @@ Across languages, be honest about the limit: without a glossary or a provider, o
 
 Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/usage/retrieval.jsonl` (next to the model usage ledger; `CAIRN_USAGE_DIR` moves both, `CAIRN_RETRIEVAL_LEDGER=off` disables it): time, operation, brain id, estimated tokens returned, number of results, confidence. Never the question, never note content. `cairn brain usage` sums it.
 
+`cairn usage savings [--days N] [--json]` turns that ledger into an estimate of what the brain saved, for a presentation or the hub (`GET /api/usage/savings`): the questions asked to the brain (`ask` and `search`) and how many it answered, the tokens the answers returned, the tokens of the full notes they came from (whole files, with the same estimator as the budgets), the tokens avoided and the ratio. It is labelled an estimate, with its method in one line. `ask` and `search` rows record the size of their source notes (`source_tokens`, `source_notes`, `source_missing`) since this version; older rows are reported as *not measurable*, never guessed.
+
 Search is always current: every write through Cairn updates the index, and each search first picks up notes added, edited, renamed or deleted elsewhere (Obsidian, git, sync). When that happened, `cairn brain search` says so on stderr; if the index cannot be refreshed it answers from the last index and prints `Index may be stale: <reason>`. `cairn brain index` is only needed to re-hash every note on purpose.
 
 ## Brain templates

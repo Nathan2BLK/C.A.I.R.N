@@ -221,6 +221,7 @@ export function createHub({
     };
     if (path === '/api/overview') return get('overview', () => data.overview());
     if (path === '/api/usage') return get('usage', () => data.usage(intParam(params.get('days'), 'days', { min: 7, max: 90, fallback: 7 })));
+    if (path === '/api/usage/savings') return get('usage/savings', () => data.usageSavings(intParam(params.get('days'), 'days', { min: 1, max: 365, fallback: 30 })));
     if (path === '/api/quality') return get('quality', () => data.quality());
     if (path === '/api/audit') return get('audit', () => data.audit());
     if (path === '/api/proposals') return get('proposals', () => data.proposals());
