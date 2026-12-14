@@ -1,0 +1,266 @@
+// Which AI tools are really on this computer. Cairn writes its own files into ~/.copilot, ~/.kiro,
+// ~/.claude and ~/.claude.json, so those folders prove nothing: a tool counts as present only when
+// the tool itself is found. The probes look for the tool's own program, never for Cairn's output:
+//   - a program on PATH (copilot, claude, kiro, code...), skipping the `copilot` shim VS Code ships
+//     inside its own install folder (that is VS Code, not the Copilot app or CLI);
+//   - the tool's install folder or app bundle (%LOCALAPPDATA%\Programs\..., /Applications/....app);
+//   - a Start menu shortcut, an MSIX/appx package folder, or (Windows, real profile only) an entry
+//     of the installed-programs list in the registry ("uninstall entry").
+// Detection only reads folders (and runs `reg query` once on Windows); it never installs or changes
+// anything and it never throws. Every probe goes through seams so tests never touch the machine.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+import { delimiter as hostDelimiter, join } from 'node:path';
+
+/** The four tools Cairn installs into, in the order Setup lists them. */
+export const TOOL_IDS = Object.freeze(['copilot', 'vscode', 'kiro', 'claude-code']);
+
+const listDir = (dir) => { try { return readdirSync(dir); } catch { return []; } };
+
+// PATH entries that belong to VS Code's own install: its `bin/copilot-shim` folder (VS Code 1.11x+
+// ships `copilot.exe` there) and the Copilot Chat extension's global storage copy of the CLI.
+const VSCODE_SHIM = /(copilot-shim|github\.copilot-chat|[\\/]microsoft vs code( insiders)?[\\/]|[\\/]visual studio code[^\\/]*\.app[\\/]|[\\/]share[\\/]code[\\/]|[\\/]\.vscode(-server)?[\\/])/i;
+
+/** The executable names one command can have on this platform (Windows: PATHEXT). */
+function commandNames(command, platform, env) {
+  if (platform !== 'win32') return [command];
+  const exts = String(env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return exts.map((ext) => `${command}${ext}`);
+}
+
+/** First PATH folder holding `command`, minus folders `skip` matches, or null. */
+export function findOnPath(command, { env = process.env, platform = process.platform, exists = existsSync, skip = null } = {}) {
+  const raw = env.PATH ?? env.Path ?? env.path ?? '';
+  const sep = platform === 'win32' ? ';' : platform === process.platform ? hostDelimiter : ':';
+  for (const dir of String(raw).split(sep).map((d) => d.trim().replace(/^"|"$/g, '')).filter(Boolean)) {
+    if (skip && skip.test(`${dir}/`)) continue;
+    for (const name of commandNames(command, platform, env)) {
+      const full = join(dir, name);
+      if (exists(full)) return full;
+    }
+  }
+  return null;
+}
+
+/** Windows installed-programs list (HKCU + HKLM + WOW6432Node), as DisplayName strings. One `reg` per hive. */
+export function readUninstallNames({ run = spawnSync } = {}) {
+  const keys = [
+    'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+    'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+    'HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+  ];
+  const names = [];
+  for (const key of keys) {
+    try {
+      const out = run('reg', ['query', key, '/s', '/v', 'DisplayName'], { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 8 * 1024 * 1024 });
+      const text = out && typeof out.stdout === 'string' ? out.stdout : '';
+      for (const line of text.split(/\r?\n/)) {
+        const match = /^\s*DisplayName\s+REG_\w+\s+(.+?)\s*$/.exec(line);
+        if (match) names.push(match[1]);
+      }
+    } catch { /* no registry: not Windows or reg is blocked */ }
+  }
+  return names;
+}
+
+// What each tool's own program looks like. `surface` says which way of using the tool was found.
+// `paths(ctx)` are files or folders whose existence proves the tool; `menu` matches Start menu
+// shortcut names; `appx` matches MSIX package folder names; `uninstall` matches registry DisplayNames.
+const SPECS = {
+  copilot: {
+    path: [{ command: 'copilot', surface: 'cli', skip: VSCODE_SHIM }],
+    paths: ({ home, local, appData, platform }) => (platform === 'win32' ? [
+      { path: join(local, 'Programs', 'GitHub Copilot', 'GitHub Copilot.exe'), surface: 'app' },
+      { path: join(local, 'Programs', 'github-copilot', 'GitHub Copilot.exe'), surface: 'app' },
+      { path: join(local, 'GitHubCopilot'), surface: 'app' },
+      { path: join(appData, 'npm', 'copilot.cmd'), surface: 'cli' },
+      { path: join(local, 'Microsoft', 'WinGet', 'Links', 'copilot.exe'), surface: 'cli' },
+    ] : platform === 'darwin' ? [
+      { path: '/Applications/GitHub Copilot.app', surface: 'app' },
+      { path: join(home, 'Applications', 'GitHub Copilot.app'), surface: 'app' },
+      { path: '/opt/homebrew/bin/copilot', surface: 'cli' },
+      { path: '/usr/local/bin/copilot', surface: 'cli' },
+    ] : [
+      { path: join(home, '.local', 'bin', 'copilot'), surface: 'cli' },
+    ]),
+    dirs: ({ home, platform }) => (platform === 'linux' ? [{ dir: join(home, 'Applications'), match: /^GitHub-Copilot.*\.AppImage$/i, surface: 'app' }] : []),
+    menu: /^GitHub Copilot(?! for)(\.lnk)?$/i,
+    appx: /^GitHub\.Copilot(App)?_/i,
+    uninstall: /^GitHub Copilot( app)?(\s|$)(?!for)/i,
+    menuSurface: 'app',
+  },
+  vscode: {
+    path: [{ command: 'code', surface: 'app' }],
+    paths: ({ home, local, programFiles, platform }) => (platform === 'win32' ? [
+      { path: join(local, 'Programs', 'Microsoft VS Code', 'Code.exe'), surface: 'app' },
+      { path: join(programFiles, 'Microsoft VS Code', 'Code.exe'), surface: 'app' },
+      { path: join(local, 'Programs', 'Microsoft VS Code Insiders', 'Code - Insiders.exe'), surface: 'app' },
+    ] : platform === 'darwin' ? [
+      { path: '/Applications/Visual Studio Code.app', surface: 'app' },
+      { path: join(home, 'Applications', 'Visual Studio Code.app'), surface: 'app' },
+      { path: '/Applications/Visual Studio Code - Insiders.app', surface: 'app' },
+    ] : [
+      { path: '/usr/share/code/code', surface: 'app' },
+      { path: '/snap/bin/code', surface: 'app' },
+      { path: '/usr/bin/code', surface: 'app' },
+    ]),
+    menu: /^Visual Studio Code( - Insiders)?(\.lnk)?$/i,
+    appx: null,
+    uninstall: /^Microsoft Visual Studio Code/i,
+    menuSurface: 'app',
+  },
+  kiro: {
+    path: [{ command: 'kiro-cli', surface: 'cli' }, { command: 'kiro', surface: 'app' }],
+    paths: ({ home, local, programFiles, platform }) => (platform === 'win32' ? [
+      { path: join(local, 'Programs', 'Kiro', 'Kiro.exe'), surface: 'app' },
+      { path: join(programFiles, 'Kiro', 'Kiro.exe'), surface: 'app' },
+      { path: join(home, '.local', 'bin', 'kiro-cli.exe'), surface: 'cli' },
+    ] : platform === 'darwin' ? [
+      { path: '/Applications/Kiro.app', surface: 'app' },
+      { path: join(home, 'Applications', 'Kiro.app'), surface: 'app' },
+      { path: join(home, '.local', 'bin', 'kiro-cli'), surface: 'cli' },
+    ] : [
+      { path: join(home, '.local', 'bin', 'kiro-cli'), surface: 'cli' },
+      { path: '/usr/share/kiro/kiro', surface: 'app' },
+      { path: '/usr/bin/kiro', surface: 'app' },
+    ]),
+    menu: /^Kiro(\.lnk)?$/i,
+    appx: null,
+    uninstall: /^Kiro(\s|$)/i,
+    menuSurface: 'app',
+  },
+  'claude-code': {
+    path: [{ command: 'claude', surface: 'cli' }],
+    paths: ({ home, local, appData, platform }) => (platform === 'win32' ? [
+      { path: join(home, '.local', 'bin', 'claude.exe'), surface: 'cli' },
+      { path: join(appData, 'npm', 'claude.cmd'), surface: 'cli' },
+      { path: join(home, '.claude', 'local', 'claude.exe'), surface: 'cli' },
+      // The Claude desktop app: its Code tab runs Claude Code.
+      { path: join(local, 'AnthropicClaude', 'claude.exe'), surface: 'app' },
+      { path: join(local, 'Programs', 'Claude', 'Claude.exe'), surface: 'app' },
+    ] : platform === 'darwin' ? [
+      { path: join(home, '.local', 'bin', 'claude'), surface: 'cli' },
+      { path: join(home, '.claude', 'local', 'claude'), surface: 'cli' },
+      { path: '/opt/homebrew/bin/claude', surface: 'cli' },
+      { path: '/usr/local/bin/claude', surface: 'cli' },
+      { path: '/Applications/Claude.app', surface: 'app' },
+    ] : [
+      { path: join(home, '.local', 'bin', 'claude'), surface: 'cli' },
+      { path: join(home, '.claude', 'local', 'claude'), surface: 'cli' },
+    ]),
+    menu: /^Claude(\.lnk)?$/i,
+    appx: /^(AnthropicPBC\.)?Claude_/i,
+    uninstall: /^Claude(\s|$)/i,
+    menuSurface: 'app',
+  },
+};
+
+const SURFACE_WORD = { cli: 'command line', app: 'desktop app' };
+
+/**
+ * detectTools({ home, env, platform, exists, list, uninstallNames, realProfile }) ->
+ *   { [id]: { present, surfaces: ['app'|'cli'], via: string|null, evidence: string[] } }
+ * `home` is the user's home folder. `realProfile` false (a test or sandbox home) ignores PATH, the
+ * registry and every folder outside `home`, so the result depends only on what is under `home`.
+ * `uninstallNames` is a seam: a list of DisplayNames, or a function returning one (called lazily).
+ */
+export function detectTools({
+  home, env = process.env, platform = process.platform, exists = existsSync, list = listDir,
+  uninstallNames = null, realProfile = true,
+} = {}) {
+  const inHome = (p) => realProfile || (typeof p === 'string' && home && p.startsWith(home));
+  const local = realProfile && env.LOCALAPPDATA ? env.LOCALAPPDATA : join(home, 'AppData', 'Local');
+  const appData = realProfile && env.APPDATA ? env.APPDATA : join(home, 'AppData', 'Roaming');
+  const programData = realProfile && env.ProgramData ? env.ProgramData : join(home, 'ProgramData');
+  const programFiles = realProfile && env.ProgramFiles ? env.ProgramFiles : join(home, 'Program Files');
+  const ctx = { home, local, appData, programFiles, platform };
+  const safeExists = (p) => { try { return inHome(p) && exists(p); } catch { return false; } };
+
+  // Start menu shortcuts (two levels: "Programs/<name>.lnk" and "Programs/<folder>/<name>.lnk").
+  let menuNames = null;
+  const menu = () => {
+    if (menuNames) return menuNames;
+    menuNames = [];
+    if (platform !== 'win32') return menuNames;
+    for (const base of [join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), join(programData, 'Microsoft', 'Windows', 'Start Menu', 'Programs')]) {
+      if (!inHome(base)) continue;
+      for (const name of list(base)) {
+        menuNames.push(name);
+        if (!/\.lnk$/i.test(name)) for (const inner of list(join(base, name))) menuNames.push(inner);
+      }
+    }
+    return menuNames;
+  };
+  let appxNames = null;
+  const appx = () => (appxNames ??= platform === 'win32' ? list(join(local, 'Packages')) : []);
+  let registry = null;
+  const reg = () => {
+    if (registry) return registry;
+    if (Array.isArray(uninstallNames)) registry = uninstallNames;
+    else if (typeof uninstallNames === 'function') { try { registry = uninstallNames() || []; } catch { registry = []; } }
+    else registry = platform === 'win32' && realProfile ? readUninstallNames() : [];
+    return registry;
+  };
+
+  const result = {};
+  for (const id of TOOL_IDS) {
+    const spec = SPECS[id];
+    const evidence = [];
+    const surfaces = new Set();
+    const add = (surface, text) => { surfaces.add(surface); evidence.push(text); };
+    if (realProfile) {
+      for (const probe of spec.path) {
+        const hit = findOnPath(probe.command, { env, platform, exists, skip: probe.skip || null });
+        if (hit) add(probe.surface, `${probe.command} on PATH (${hit})`);
+      }
+    }
+    for (const probe of spec.paths(ctx)) if (safeExists(probe.path)) add(probe.surface, probe.path);
+    for (const probe of (spec.dirs ? spec.dirs(ctx) : [])) {
+      if (!inHome(probe.dir)) continue;
+      const name = list(probe.dir).find((n) => probe.match.test(n));
+      if (name) add(probe.surface, join(probe.dir, name));
+    }
+    if (!surfaces.size || !surfaces.has(spec.menuSurface)) {
+      const shortcut = spec.menu && menu().find((n) => spec.menu.test(n));
+      if (shortcut) add(spec.menuSurface, `Start menu shortcut "${shortcut.replace(/\.lnk$/i, '')}"`);
+      const pkg = spec.appx && appx().find((n) => spec.appx.test(n));
+      if (pkg) add(spec.menuSurface, `app package ${pkg}`);
+    }
+    if (!surfaces.size && spec.uninstall) {
+      const entry = reg().find((n) => spec.uninstall.test(n));
+      if (entry) add(spec.menuSurface, `installed programs: ${entry}`);
+    }
+    const kinds = [...surfaces].sort();
+    result[id] = {
+      present: kinds.length > 0,
+      surfaces: kinds,
+      via: kinds.length ? kinds.map((s) => SURFACE_WORD[s]).join(' and ') : null,
+      evidence,
+    };
+  }
+  return result;
+}
+
+// Which tool the hub and onboarding lead with. Claude Code first when it is there (Nate,
+// 2026-12-14: "si j'ai Claude sur mon PC, ça doit être Claude"), then the Copilot app or CLI,
+// then VS Code (which spends Copilot credits too), then Kiro. Usage can override the order:
+// the tool with the most sessions in the window leads, so a person who lives in Kiro sees Kiro.
+export const LEAD_ORDER = Object.freeze(['claude-code', 'copilot', 'vscode', 'kiro']);
+
+/**
+ * leadTool(present: string[], sessionsByTool?: {[id]: number}) -> id | null
+ * `present` is the ids found on this computer; `sessionsByTool` the sessions each tool recorded in
+ * the window (VS Code and the Copilot app share one record, under 'copilot').
+ */
+export function leadTool(present, sessionsByTool = {}) {
+  const have = LEAD_ORDER.filter((id) => present.includes(id));
+  if (!have.length) return null;
+  const busy = have
+    .map((id) => ({ id, n: Number(sessionsByTool[id === 'vscode' ? 'copilot' : id]) || 0 }))
+    .filter((x) => x.n > 0);
+  if (busy.length) {
+    const top = Math.max(...busy.map((x) => x.n));
+    return busy.find((x) => x.n === top).id;
+  }
+  return have[0];
+}

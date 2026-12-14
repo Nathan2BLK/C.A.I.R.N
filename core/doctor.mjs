@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { loadNodeSqlite } from './node-sqlite.mjs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { detectTools, leadTool } from './tools/presence.mjs';
 import { findVault, loadVaultConfig } from './brain/config.mjs';
 import { brainOnPath, brainOnPathFindings, vaultContractFindings, vaultContractLegacyLines } from './brain/legacy.mjs';
 import { checkEngines, packEngineRequirements } from './engines/check.mjs';
@@ -15,9 +17,29 @@ import { installPackNames, packFindings, readPackRecords, userLayerEnabled, with
 import { PERSONAL_PACK, personalKinds, personalProblems } from './personal/pack.mjs';
 import { assessNodeVersion } from './security/node-policy.mjs';
 
-function toolChecks(root) {
+// Is `root` the real Cairn home of this profile (not a test or sandbox home)? Same rule as
+// core/install/paths.mjs vscodeAppData: only then are PATH, %LOCALAPPDATA% and the registry read.
+function isRealProfile(root, env) {
+  return resolve(root) === resolve(env.CAIRN_HOME ?? join(homedir(), '.cairn'));
+}
+
+const COPILOT_NAME = { app: 'GitHub Copilot app', cli: 'Copilot CLI', 'app,cli': 'GitHub Copilot app and CLI' };
+
+/**
+ * One row per tool Cairn installs into. `detected` (alias `present`) means the tool ITSELF was found
+ * (core/tools/presence.mjs): Cairn's own ~/.copilot, ~/.kiro and ~/.claude files never count, since
+ * Cairn writes them. `configured` means Cairn's files for the tool are in place. `via` says how the
+ * tool was found ("desktop app", "command line and desktop app"), `evidence` lists the paths.
+ */
+function toolChecks(root, { env = process.env, platform = process.platform, detectTools: detect = detectTools } = {}) {
   const home = userHome(root);
-  const vscodeUser = vscodeUserDirectory(root);
+  const vscodeUser = vscodeUserDirectory(root, env);
+  let presence = {};
+  try {
+    presence = detect({ home, env, platform, realProfile: isRealProfile(root, env) }) || {};
+  } catch {
+    presence = {};
+  }
   return [
     {
       id: 'copilot',
@@ -45,7 +67,19 @@ function toolChecks(root) {
     },
   ].map(({ artifacts, ...tool }) => {
     const configured = artifacts.every((path) => existsSync(path));
-    return { ...tool, detected: existsSync(tool.path), configured, status: configured ? 'installed' : 'not installed' };
+    const found = presence[tool.id] || { present: false, surfaces: [], via: null, evidence: [] };
+    const name = tool.id === 'copilot' && found.surfaces?.length ? COPILOT_NAME[found.surfaces.join(',')] ?? tool.name : tool.name;
+    return {
+      ...tool,
+      name,
+      detected: Boolean(found.present),
+      present: Boolean(found.present),
+      surfaces: found.surfaces ?? [],
+      via: found.via ?? null,
+      evidence: found.evidence ?? [],
+      configured,
+      status: configured ? 'installed' : 'not installed',
+    };
   });
 }
 
@@ -224,7 +258,7 @@ export function doctorReport(options = {}) {
   return withPacksHome(cairnHome(options.home), () => doctorReportIn(options));
 }
 
-function doctorReportIn({ home, vault: explicitVault, env = process.env, disableUserLayer = false, allEngines = false, detectEngine, platform = process.platform } = {}) {
+function doctorReportIn({ home, vault: explicitVault, env = process.env, disableUserLayer = false, allEngines = false, detectEngine, detectTools: detectToolsSeam, platform = process.platform } = {}) {
   const node = assessNodeVersion();
   const root = cairnHome(home);
   const vault = explicitVault ? (existsSync(explicitVault) ? explicitVault : null) : findVault();
@@ -260,7 +294,7 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
   } catch {
     drift = { count: 0, files: [], checked: 0 };
   }
-  const tools = toolChecks(root);
+  const tools = toolChecks(root, { env, platform, ...(detectToolsSeam ? { detectTools: detectToolsSeam } : {}) });
   const packInfo = packReport({ root, disableUserLayer });
   // MCP access is checked where Cairn is installed: that is where its agents run.
   let mcp;
@@ -297,6 +331,8 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     backup: { configured: Boolean(config.backup?.remote), vaultGit: vaultGitStatus(vault) },
     installedBlocks: { manifest: Boolean(manifest.files), intact: blocks.every(({ intact }) => intact), files: blocks },
     tools,
+    // The tool Cairn leads with on this computer (Claude Code first when present; core/tools/presence.mjs).
+    leadTool: leadTool(tools.filter(({ present }) => present).map(({ id }) => id)),
     mcp: { servers: mcp.servers },
     packs: packInfo.packs,
     engines: { checked: engines.checked, platform: engines.platform, engines: engines.engines },

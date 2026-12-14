@@ -1,4 +1,4 @@
-// Setup: install, check and update Cairn for the Copilot app, VS Code and Kiro without the CLI.
+// Setup: install, check and update Cairn for the AI tools on this laptop without the CLI.
 // Reads /api/install (+ /api/overview for the version) through lib/model-setup.mjs. Every change previews first
 // (components/setup-preview.mjs), then applies, toasts and refreshes. Read-only checks (doctor, update) run at once.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
@@ -145,7 +145,7 @@ export function SetupScreen({ route }) {
   if (res.status === 'loading' || res.status === 'idle') return html`<${Loading} />`;
   if (res.status === 'error') {
     return html`<div class="page page-setup">
-      <${PageHeader} title="Setup" lede="Install, check and update Cairn for the Copilot app, VS Code and Kiro." />
+      <${PageHeader} title="Setup" lede="Install, check and update Cairn for the AI tools on this laptop." />
       <${ErrorState} error=${res.error} onRetry=${res.reload} what="your setup" />
       <p class="faint small setup-fallback">Until it loads, the same facts are in a terminal: <${CommandHint} cmd="cairn doctor" /></p>
     </div>`;

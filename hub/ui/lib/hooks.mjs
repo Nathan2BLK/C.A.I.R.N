@@ -1,4 +1,5 @@
 // Shared hooks and a tiny store. No framework beyond Preact hooks.
+import { toolsFacts } from './model-tools.mjs';
 import { useState, useEffect, useCallback, useRef, useMemo } from '../vendor/preact-htm.mjs';
 import { get } from './api.mjs';
 
@@ -149,17 +150,21 @@ export function useResource(path, { skip = false } = {}) {
 }
 
 /**
- * useConfiguredTools() -> Set of tool ids ('copilot', 'kiro', 'vscode') that doctor found both detected
- * and configured on this laptop: the same facts the Setup screen's "Your AI tools" check reads
- * (GET /api/install, doctor.tools[].configured; see lib/model-setup.mjs healthChecks). Used to decide
- * whether a unit label may say "Copilot" or "Kiro" by name, instead of naming a tool nobody has set up.
+ * useConfiguredTools() -> Set of tool ids ('copilot', 'kiro', 'vscode', 'claude-code') that are on this
+ * laptop (the tool itself was found, core/tools/presence.mjs) and have Cairn's files: the same facts the
+ * Setup screen's "Your AI tools" check reads (GET /api/install, doctor.tools[]; lib/model-setup.mjs).
+ * Used to decide whether a unit label may say "Copilot" or "Kiro" by name, instead of naming a tool
+ * nobody has.
  */
 export function useConfiguredTools() {
   const { data } = useResource('/api/install');
-  return useMemo(() => {
-    const tools = (data && data.doctor && data.doctor.tools) || [];
-    return new Set(tools.filter((t) => t && t.configured).map((t) => t.id));
-  }, [data]);
+  return useMemo(() => new Set(toolsFacts(data && data.doctor).configured), [data]);
+}
+
+/** useToolFacts() -> lib/model-tools.mjs toolsFacts(): present tools (lead first), lead, names. */
+export function useToolFacts() {
+  const { data } = useResource('/api/install');
+  return useMemo(() => toolsFacts(data && data.doctor), [data]);
 }
 
 // Ticking clock; one interval shared by every subscriber.

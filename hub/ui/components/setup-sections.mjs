@@ -43,13 +43,13 @@ function ToolRow({ t, onInstall }) {
   // Installing is one action for every tool (the page header or the checklist); a row offers only what is specific to it.
   const action = t.state === 'changed' ? { label: 'Repair…' } : t.state === 'outdated' ? { label: 'Update…' } : null;
   const inventory = t.shares
-    ? html`<span class="muted">Uses the Copilot app’s files</span>`
+    ? html`<span class="muted">Uses the same files as the Copilot app</span>`
     : t.items.length ? html`<span class="tool-items">${t.items.map((x) => html`<span class="tool-item"><span class="num">${fmtInt(x.count)}</span> ${x.label}</span>`)}</span>` : html`<span class="faint">Nothing to install for this tool</span>`;
   return html`<li class=${`tool-row state-${t.state}`}>
     <span class="tool-node" aria-hidden="true">${t.state === 'ready' ? html`<${Icon} name="check" size=${14} />` : null}</span>
     <div class="tool-id">
-      <h3>${t.name}</h3>
-      <p class="faint small">${t.also} · <code>${t.shares ? '~/.copilot' : t.home}</code></p>
+      <h3>${t.name}${t.lead ? html` <${Badge} tone="info" title="Cairn leads with this tool: its credits come first on Home and Usage">Main tool</${Badge}>` : null}</h3>
+      <p class="faint small">${t.also} · <code>${t.shares ? '~/.copilot (shared)' : t.files === 'copilot' ? '~/.copilot' : t.home}</code></p>
     </div>
     <div class="tool-status"><${Badge} tone=${t.tone}>${t.word}</${Badge}></div>
     <div class="tool-what">
@@ -69,12 +69,22 @@ function ToolRow({ t, onInstall }) {
 }
 
 export function ToolsCard({ m, env, onInstall }) {
-  const ready = m.tools.filter((t) => t.state === 'ready').length;
-  const none = m.tools.every((t) => t.state === 'absent');
-  return html`<${Card} id="setup-tools" title="Your tools" count=${`${ready} of ${m.tools.length} ready`} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn doctor --json">
+  // Only the tools really on this laptop (the tool itself was found, not Cairn's files); the others
+  // fold into one line, so nobody is told to start a tool they do not have.
+  const shown = m.shownTools || m.tools;
+  const absent = m.absentTools || [];
+  const ready = shown.filter((t) => t.state === 'ready').length;
+  const none = shown.length === 0;
+  const leftover = absent.filter((t) => t.leftover);
+  return html`<${Card} id="setup-tools" title="Your tools" count=${none ? null : `${ready} of ${shown.length} ready`} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn doctor --json">
     ${none ? html`<${EmptyState} compact icon="search" title="No AI tool found on this laptop"
-      body="Cairn works inside the GitHub Copilot app, VS Code or Kiro. Install one of them, then check your setup again." />` : null}
-    <ul class="tool-list">${m.tools.map((t) => html`<${ToolRow} key=${t.id} t=${t} onInstall=${onInstall} />`)}</ul>
+      body="Cairn works inside Claude Code, the GitHub Copilot app, VS Code or Kiro. Install one of them, then check your setup again." />` : null}
+    ${shown.length ? html`<ul class="tool-list">${shown.map((t) => html`<${ToolRow} key=${t.id} t=${t} onInstall=${onInstall} />`)}</ul>` : null}
+    ${absent.length ? html`<details class="tool-kind tools-absent">
+      <summary class="faint small"><${Icon} name="chevronRight" size=${14} /><span>${m.absentText || `${plural(absent.length, 'tool')} not on this laptop`}</span></summary>
+      <p class="faint small">Cairn looks for each tool's own program (on PATH, in its install folder, the Start menu or the installed programs), not for the files Cairn writes. Install one and choose Check again: it shows up here.</p>
+      ${leftover.length ? html`<p class="faint small">Cairn's files for ${leftover.map((t) => t.name).join(' and ')} are still in your profile from an earlier install. They do nothing without the tool; <code>cairn rollback</code> removes them.</p>` : null}
+    </details>` : null}
   </${Card}>`;
 }
 

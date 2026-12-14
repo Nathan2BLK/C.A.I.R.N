@@ -14,6 +14,11 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Connect a brain straight from GitHub, no local clone needed.** Setup step 3, the empty Brain screen and **Brains › Add** take a repository instead of a folder: `owner/name`, a browser link, an https or SSH address. Cairn checks access first (`git ls-remote`), clones it over https into `~/Cairn/brains/<name>` as a normal git clone you edit, keeps it pulled (fast-forward only, never over your changes) and pushes only when you ask. In a terminal: `cairn brain connect you/life-brain` for the main brain, `cairn brain add --git you/finance --access write` for another one. Git signs in with the credential manager already set up; Cairn never asks for, reads or stores a password or token, and a missing sign-in is explained with the fix.
 - `cairn brain add --git` takes `owner/name` and an SSH address too (cloned over https), and the id defaults to the repository name.
 
+### Changed
+- **Cairn detects the AI tools themselves.** A tool counts as present only when its own program is found: on PATH, in its install folder, as a Start menu shortcut, an app package or an installed-programs entry. Cairn's own `~/.copilot`, `~/.kiro` and `~/.claude` files no longer prove anything, and the `copilot` shim VS Code ships in its own folder no longer passes for the Copilot app or CLI. `cairn doctor --json` tools gain `present`, `surfaces`, `via`, `evidence` and the report gains `leadTool`.
+- **Only the tools you have.** Setup's *Your tools* lists the tools found on this laptop (*2 of 2 ready*), the main tool first; the others fold into one line (*Not on this laptop: ...*), with a note when Cairn's files from an earlier install remain. Health, onboarding, Usage and the always-loaded words name only those tools.
+- **Claude Code leads when it is there.** Home's credits, Usage's *By tool* and the onboarding steps start with the main tool: Claude Code when present, then the Copilot app or CLI, VS Code, Kiro; a present tool that did most sessions this week leads instead. With several tools, Home's credits tile shows each tool in its own unit with a bar of who did the sessions; units are never added together.
+
 ## [0.11.3] - 2026-12-14
 
 ### Why update

@@ -19,6 +19,7 @@ import { DeparturesBoard, BOARD_STATUS } from '../components/board.mjs';
 import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
 import { Icon } from '../components/icons.mjs';
 import { Term } from '../components/term.mjs';
+import { creditsKpi } from '../components/tool-credits.mjs';
 import { BrainReader } from '../components/brain-reader.mjs';
 import { DataRefresh } from '../components/data-refresh.mjs';
 import { journey } from '../components/setup-journey.mjs';
@@ -64,9 +65,11 @@ function kpis(m, configured) {
   const w = m.week;
   const g2Tone = VERDICT[m.g2.status] ? VERDICT[m.g2.status].tone : 'neutral';
   return [
-    { id: 'credits', label: 'Credits, last 7 days', value: fmtUnit(w.unit, w.windowTotal), unit: toolUnitLabel(w.unit, configured, w.exact), precision: w.exact, href: href('usage'),
-      hint: w.others.length ? w.others.map((o) => `+ ${fmtUnit(o.unit, o.total)} ${toolUnitLabel(o.unit, configured)} (${o.exact ? 'exact' : 'est.'})`).join(' · ') : 'AIU are Copilot credits' },
-    { id: 'sessions', label: 'Sessions, last 7 days', value: fmtInt(m.sessions), href: href('usage'), hint: 'Copilot and Kiro' },
+    // One tool or several, lead tool first (Claude Code when it is on this laptop): components/tool-credits.mjs.
+    creditsKpi(m, { fallback: { id: 'credits', label: 'Credits, last 7 days', value: fmtUnit(w.unit, w.windowTotal), unit: toolUnitLabel(w.unit, configured, w.exact), precision: w.exact, href: href('usage'),
+      hint: w.others.length ? w.others.map((o) => `+ ${fmtUnit(o.unit, o.total)} ${toolUnitLabel(o.unit, configured)} (${o.exact ? 'exact' : 'est.'})`).join(' · ') : 'Each tool counts its own credits' } }),
+    { id: 'sessions', label: 'Sessions, last 7 days', value: fmtInt(m.sessions), href: href('usage'),
+      hint: m.credits.length > 1 ? m.credits.filter((c) => c.sessions > 0).map((c) => `${fmtInt(c.sessions)} ${c.name}`).join(' · ') || `In ${m.usageTools}` : `In ${m.usageTools}` },
     { id: 'g1', label: 'Cost goal', value: m.g1.pct !== null ? fmtSignedPct(m.g1.pct, 1) : '–', unit: m.g1.pct !== null ? 'per session' : null, href: href('quality'),
       status: html`<${StatusBadge} status=${m.g1.status} />`, hint: `Goal ${fmtSignedPct(m.g1.target)} vs before` },
     // The reason, not only the verdict: "97.5% · 2 checks got worse".
@@ -212,7 +215,7 @@ function SessionsCard({ m, env, configured }) {
     footer=${html`<a class="card-link" href=${href('usage')}>All usage<${Icon} name="arrowRight" size=${14} /></a>`}>
     ${s.length === 0 ? html`<${EmptyState} compact icon="usage" title="No sessions yet" body="Collect usage on the Usage screen to see which sessions cost the most." action=${{ label: 'Open Usage', href: href('usage') }} />`
       : html`<${Bars} label="Credits per session" items=${s.map((x) => ({ label: `${x.agent ? roleLabel(x.agent) : 'Session'} · ${x.harness} · ${relTime(x.start)}`, value: x.unit === 'nano_aiu' ? x.cost : 0, display: `${fmtUnit(x.unit, x.cost)} ${toolUnitLabel(x.unit, configured)}${x.exact ? '' : ' est.'}`, title: x.dispatches === null || x.dispatches === undefined ? 'Hand-offs unknown' : plural(x.dispatches, 'hand-off') }))} />
-        <p class="faint small">Copilot in <${Term} id="aiu">AIU</${Term}>, Kiro in Kiro credits, both exact. Units are never added together.</p>`}
+        <p class="faint small">Each tool in its own unit (Copilot in <${Term} id="aiu">AIU</${Term}>, Kiro in Kiro credits), read exactly. Units are never added together.</p>`}
   </${Card}>`;
 }
 
