@@ -52,8 +52,9 @@ function useLastVisit() {
 /* ---------- Hero: greeting, the day in one line, the fortnight trail ---------- */
 function Hero({ m, now, days, ground, summary, loadingTrail, digest, onSeen, onArrange, editing, refresh }) {
   const needs = m.alerts.filter((a) => a.level !== 'info');
+  const notes = m.alerts.length - needs.length;
   const status = needs.length === 0
-    ? html`<strong>Nothing needs you.</strong> Everything is on track.`
+    ? notes ? html`<strong>Nothing urgent.</strong> ${notes === 1 ? 'One thing to start with' : `${fmtInt(notes)} things to start with`}, below.` : html`<strong>Nothing needs you.</strong> Everything is on track.`
     : html`<strong>${needs.length === 1 ? 'One thing needs you.' : `${fmtInt(needs.length)} things need you.`}</strong> Everything else is on track.`;
   const top = m.alerts.find((a) => a.action && a.level !== 'info');
   const narrow = useMediaQuery('(max-width: 1100px)');
@@ -66,7 +67,7 @@ function Hero({ m, now, days, ground, summary, loadingTrail, digest, onSeen, onA
         ${line ? html`<p class="hm-dayline">${line}</p>` : null}
       </${PageHeader}>
       ${digest ? html`<p class="hm-digest fade-in">
-        <span class="hm-digest-lead">Since ${relTime(digest.since.toISOString(), now)}:</span>
+        <span class="hm-digest-lead">Since your last visit, ${relTime(digest.since.toISOString(), now)}:</span>
         ${digest.items.map((it, i) => html`${i ? ', ' : ' '}<a href=${href(it.route)}><span class="num">${fmtInt(it.n)}</span> ${it.label}</a>`)}.
         <button type="button" class="hm-digest-seen" onClick=${onSeen}>Mark as seen</button>
       </p>` : null}
@@ -169,7 +170,7 @@ function routineDrawer(r) {
         <div><dt>When</dt><dd class="num">${r.time || '–'}</dd></div>
         <div><dt>Runs on</dt><dd>${r.runner === 'CI' ? 'CI pipeline' : 'This laptop'}</dd></div>
         ${r.streak !== null && r.streak !== undefined ? html`<div><dt>Streak</dt><dd class="num">${r.streak ? `${plural(r.streak, 'run')} in a row` : 'No recent success'}</dd></div>` : null}
-        ${r.remark ? html`<div><dt>Last result</dt><dd>${r.remark}</dd></div>` : null}
+        ${r.remark ? html`<div><dt>${r.ahead ? 'Note' : 'Last result'}</dt><dd>${r.remark}</dd></div>` : null}
       </dl>
       <p class="muted">Routines run on their own; Home shows their last result and what comes next. ${r.state === 'paused' ? 'This one is paused until you sign in again.' : ''}${r.job ? html` Turn jobs on or off, or change how often they run, in <a href=${href('settings')}>Settings</a>.` : ''}</p>
       ${r.command ? html`<${CommandHint} cmd=${r.command} />` : null}
