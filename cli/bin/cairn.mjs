@@ -74,6 +74,7 @@ Usage:
   cairn preset apply <id> [--apply] [--json] [--home <dir>]
   cairn preset revert [--dry-run] [--json] [--home <dir>]
   cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
+  cairn team graph [--format mermaid|dot|json] [--home <dir>]
   cairn rollback [--to <timestamp>] [--home <dir>]
   cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <dir>]
   cairn usage <collect|report> [options]
@@ -82,6 +83,8 @@ Usage:
   cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
   cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
   cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
+  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+  cairn brain map [--brain <id>] [--format mermaid|dot|json] [--max N]
   cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
   cairn help
 
@@ -106,12 +109,13 @@ Commands:
   rollback Restore an install backup
   uninstall List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay
   brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates
+  brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates
   usage    Collect and report local tool usage
   mcp      Serve the brain over MCP (cairn mcp serve)
   brand    List, summarise and check the branding of packs; print a brand's design tokens as CSS variables
   pack     List, enable or disable packs; create, validate, add, update or remove an external pack
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
-  team     Show or set each agent's model tier and each tool's tier model, and apply (render)
+  team     Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram
   hook     Process agent session lifecycle hooks
   help     Show this help`);
 }

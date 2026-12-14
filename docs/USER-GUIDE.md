@@ -479,6 +479,20 @@ cairn doctor --engines  # every engine Cairn knows, required or not
 
 See [the extension model](SPEC.md#branding) for the brand format and [Engines](SPEC.md#engines) for the list.
 
+## Diagrams of your team and your brain
+
+Two read-only commands draw what Cairn has set up, for slides or a document. Both print [Mermaid](https://mermaid.js.org) by default (paste it in a ```` ```mermaid ```` block: GitHub, Obsidian, Slidev and most Markdown tools draw it), `--format dot` for Graphviz, or `--format json` for your own tools:
+
+```powershell
+cairn team graph                         # coordinator -> the roles it may dispatch to
+cairn team graph --format dot > team.dot
+cairn brain map                          # the active brain: zones, topic hubs, strongest links
+cairn brain map --brain work --max 25 --format json
+```
+
+- `cairn team graph` shows the coordinator, every role it may start (roles hidden from the roster are marked *by name only*), the harness agents each tool allows (dashed), and for each role its effective tier and the model each tool resolves for it (`default` means the tool's own default), grouped by the pack that brought it. It reads the same settings `cairn install` renders from. A pack that is enabled but not loaded is named on stderr.
+- `cairn brain map` reads the notes straight from the brain (no index is built), groups them by zone (or top folder), draws topic notes as hubs and keeps the most linked notes (`--max`, 40 by default, at most 500) with their strongest links (a link in a property such as `topics` counts double a mention in the text; at most twice `--max` links). Only notes labelled `public` or `internal` are drawn, whatever brain you map, since a map is made to be shown. What is left out (notes over `--max`, links cut, notes withheld by their label, links to no note) is in the title of the diagram, on stderr and in the JSON (`cut`, `withheld`, `unresolved`).
+
 ## Share
 
 Register another brain, then propose and review a share:

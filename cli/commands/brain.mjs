@@ -24,6 +24,8 @@ import { runBrainAddGit, runBrainConnect } from './brain-connect.mjs';
 import { runBrainDigest } from './brain-digest.mjs';
 import { runBrainCapture } from './brain-capture.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
+import { brainDiagram, brainMap, DEFAULT_MAP_MAX, mapOmissions } from '../../core/brain/map.mjs';
+import { DIAGRAM_FORMATS, toDot, toMermaid } from '../../core/diagram/render.mjs';
 
 function resolveVault(explicitVault) {
   const vault = explicitVault ?? findVault();
@@ -116,6 +118,7 @@ export async function runBrain(args = []) {
   }
   if (subcommand === 'capture') return runBrainCapture(options);
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);
+  if (subcommand === 'map') return runBrainMap(options);
   if (['index', 'search', 'get', 'context', 'eval', 'ask', 'query', 'usage'].includes(subcommand)) {
     return runRetrieval(subcommand, options);
   }
@@ -181,6 +184,42 @@ export async function runBrain(args = []) {
     }
   }
   return findings.length === 0 ? 0 : 2;
+}
+
+const MAP_USAGE = `Usage: cairn brain map [--brain <id>] [--format ${DIAGRAM_FORMATS.join('|')}] [--max N] [--json]`;
+
+// `cairn brain map`: zones, topic hubs and the strongest links, as Mermaid, DOT or JSON.
+function runBrainMap(options) {
+  try {
+    let explicitBrain = null;
+    let format = 'mermaid';
+    let max = DEFAULT_MAP_MAX;
+    for (let index = 0; index < options.length; index += 1) {
+      const option = options[index];
+      if (option === '--json') { format = 'json'; continue; }
+      if (!['--brain', '--format', '--max'].includes(option)) throw new Error(`Unknown brain map option: ${option}\n${MAP_USAGE}`);
+      const value = options[++index];
+      if (!value || value.startsWith('--')) throw new Error(`brain map ${option} requires a value`);
+      if (option === '--brain') explicitBrain = value;
+      else if (option === '--format') format = value;
+      else max = Number(value);
+    }
+    if (!DIAGRAM_FORMATS.includes(format)) throw new Error(`--format must be ${DIAGRAM_FORMATS.join(', ')} (${format})`);
+    if (!Number.isInteger(max) || max < 1 || max > 500) throw new Error('brain map --max must be a whole number from 1 to 500');
+    const vault = resolveVault();
+    const { id, reachable, foreign } = resolveBrainOption(vault, explicitBrain);
+    if (foreign) throw new Error(`Brain ${id} is not in Cairn's format; brain map reads Cairn brains only.`);
+    const map = brainMap(reachable?.path ?? vault, { max, id: id ?? 'own' });
+    if (format === 'json') printJson(map);
+    else process.stdout.write((format === 'dot' ? toDot : toMermaid)(brainDiagram(map)));
+    // What the map leaves out goes to stderr too, so a diagram pasted into slides is never mistaken for the whole brain.
+    const omissions = mapOmissions(map);
+    if (omissions && format !== 'json') process.stderr.write(`note: ${omissions}.\n`);
+    return 0;
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    return 1;
+  }
 }
 
 async function runRetrieval(subcommand, options) {
