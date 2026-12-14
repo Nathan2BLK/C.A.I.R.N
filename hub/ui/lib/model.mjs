@@ -35,13 +35,16 @@ export const ONBOARDING_STEPS = [
 ];
 
 /**
- * onboardingFacts({ overview, install }) -> { laptopOk, installed, upToDate, vaultFound, ledger, replay, tools[] }
+ * onboardingFacts({ overview, install }) -> { laptopOk, installed, upToDate, vaultFound, ledger, replay, tools[], toolsKnown }
  * From GET /api/overview alone (Home) or with GET /api/install (Setup, more precise). Unknown facts are null.
+ * `tools` are the AI tools really found on this laptop; `toolsKnown` false means nobody looked yet.
  */
 export function onboardingFacts({ overview = null, install = null } = {}) {
   const h = (overview && overview.health) || {};
   const doctor = typeof h.doctor === 'object' && h.doctor !== null ? h.doctor.status : h.doctor;
   const issues = Array.isArray(h.issues) ? h.issues : null;
+  const ot = overview && overview.tools && Array.isArray(overview.tools.present) ? overview.tools : null;
+  const NAMES = { 'claude-code': 'Claude Code', copilot: 'GitHub Copilot app', vscode: 'VS Code', kiro: 'Kiro' };
   const facts = {
     laptopOk: doctor === undefined || doctor === null ? null : doctor !== 'error',
     installed: typeof h.installed === 'boolean' ? h.installed : null,
@@ -49,7 +52,8 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
     vaultFound: issues ? !issues.includes('vault') : overview ? !!overview.brain : null,
     ledger: overview ? !!(overview.sources && overview.sources.ledger) : null,
     replay: overview ? !!(overview.quality && overview.quality.replay) : null,
-    tools: [],
+    tools: ot ? ot.present.map((id) => ({ id, name: (ot.names && ot.names[id]) || NAMES[id] || id, agent: null })) : [],
+    toolsKnown: !!ot,
   };
   if (install) {
     const m = install.tools ? install : setupModel(install);
@@ -57,37 +61,48 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
     facts.installed = m.installed;
     facts.upToDate = !m.pending.length;
     facts.vaultFound = m.vaultFound;
-    facts.tools = m.tools.filter((t) => t.detected).map((t) => ({ name: t.name, agent: t.agent }));
+    facts.tools = m.tools.filter((t) => t.detected).map((t) => ({ id: t.id, name: t.name, agent: t.agent }));
+    facts.toolsKnown = !!(m.toolFacts && m.toolFacts.known);
   }
   return facts;
 }
 
+export const NO_TOOL_TEXT = 'No AI tool found on this laptop. Install Claude Code, the GitHub Copilot app, VS Code or Kiro, then check again.';
+
 /**
- * onboarding(facts, ticks) -> { steps[], next, doneCount, total, complete }
+ * onboarding(facts, ticks) -> { steps[], next, doneCount, total, complete, noTool }
  * steps: ONBOARDING_STEPS with status done|todo|skipped. `ticks` holds what only the person can confirm
  * ({ open, brainSkip }), saved in this browser. A skipped optional step counts as done.
+ * The steps adapt to the tools found: "Check this laptop" is never ticked while no AI tool is found
+ * (the check ran, but there is nothing to install into), and the bodies name the tools that are here.
  */
 export function onboarding(facts = {}, ticks = {}) {
+  const tools = facts.tools || [];
+  const noTool = !!facts.toolsKnown && tools.length === 0;
   const status = {
-    check: facts.laptopOk ? 'done' : 'todo',
+    check: facts.laptopOk && !noTool ? 'done' : 'todo',
     install: facts.installed && facts.upToDate !== false ? 'done' : 'todo',
     brain: facts.vaultFound ? 'done' : ticks.brainSkip ? 'skipped' : 'todo',
     open: ticks.open ? 'done' : 'todo',
     collect: facts.ledger ? 'done' : 'todo',
     replay: facts.replay ? 'done' : 'todo',
   };
-  const tools = facts.tools || [];
-  const steps = ONBOARDING_STEPS.map((s) => ({
-    ...s,
-    status: status[s.id],
-    body: s.id === 'check' && tools.length ? `Found ${listPhrase(tools.map((t) => t.name))} on this laptop. Reads only; nothing changes.`
-      : s.id === 'install' && tools.length ? `Adds the coordinator and its specialists to ${listPhrase(tools.map((t) => t.name))}. You see every file before anything is written, and a backup is kept.`
-      : s.id === 'open' && tools.length ? `${tools.map((t) => `${t.name}: new session, agent “${t.agent}”.`).join(' ')} Then ask it to “search my brain for” a topic you know.`
-        : s.body,
-  }));
+  const names = listPhrase(tools.map((t) => t.name));
+  const body = (s) => {
+    if (noTool) {
+      if (s.id === 'check') return NO_TOOL_TEXT;
+      if (s.id === 'install') return 'Waits for an AI tool: once one is found, Cairn adds the coordinator and its specialists to it. You see every file first.';
+    }
+    if (!tools.length) return s.body;
+    if (s.id === 'check') return `Found ${names} on this laptop. Reads only; nothing changes.`;
+    if (s.id === 'install') return `Adds the coordinator and its specialists to ${names}. You see every file before anything is written, and a backup is kept.`;
+    if (s.id === 'open' && tools.every((t) => t.agent)) return `${tools.map((t) => `${t.name}: new session, agent “${t.agent}”.`).join(' ')} Then ask it to “search my brain for” a topic you know.`;
+    return s.body;
+  };
+  const steps = ONBOARDING_STEPS.map((s) => ({ ...s, status: status[s.id], body: body(s), short: noTool && s.id === 'check' ? 'No AI tool found yet: install one, then check again.' : s.short }));
   const next = steps.findIndex((s) => s.status === 'todo');
   const doneCount = steps.filter((s) => s.status !== 'todo').length;
-  return { steps, next, doneCount, total: steps.length, complete: doneCount === steps.length };
+  return { steps, next, doneCount, total: steps.length, complete: doneCount === steps.length, noTool };
 }
 
 /* ---------- Top bar status chips ---------- */

@@ -1,4 +1,4 @@
-// Setup sections: Your tools, Packs, Health, Always-loaded budget, Updates. Each takes the setupModel()
+// Setup sections: Your tools, Brain, Packs, Health, Always-loaded budget, Updates. Each takes the setupModel()
 // slice it draws (lib/model-setup.mjs) and callbacks; none reads raw API fields.
 import { html } from '../vendor/preact-htm.mjs';
 import { fmtInt, plural, plainNote } from '../lib/format.mjs';
@@ -8,7 +8,8 @@ import { Card } from './card.mjs';
 import { Badge } from './badge.mjs';
 import { Button, CommandHint } from './controls.mjs';
 import { EmptyState } from './states.mjs';
-import { Icon } from './icons.mjs';
+import { Icon, Waymark, Stones } from './icons.mjs';
+import { VaultConnect } from './vault-connect.mjs';
 
 const CHECK = {
   ok: { tone: 'ok', word: 'OK' }, warn: { tone: 'warn', word: 'Check' }, error: { tone: 'error', word: 'Problem' }, info: { tone: 'info', word: 'Optional' },
@@ -39,53 +40,119 @@ export function toolDrawer(t) {
   });
 }
 
-function ToolRow({ t, onInstall }) {
-  // Installing is one action for every tool (the page header or the checklist); a row offers only what is specific to it.
-  const action = t.state === 'changed' ? { label: 'Repair…' } : t.state === 'outdated' ? { label: 'Update…' } : null;
+// Cairn has no per-tool remove: the honest way out is rollback (the last install) or deleting the folder it wrote.
+function removeDrawer(t) {
+  openDrawer({
+    title: `Take Cairn out of ${t.name}`,
+    subtitle: `${t.name} itself stays as it is`,
+    render: () => html`<div class="stack tool-drawer">
+      <p>Every install keeps a backup of the files it replaced, in <code>~/.cairn/backups</code>. To undo the last install for all your tools, run:</p>
+      <${CommandHint} cmd="cairn rollback" />
+      <p class="muted small">${t.shares ? `${t.name} reads the Copilot files in ~/.copilot: removing them takes Cairn out of the Copilot app too.`
+        : html`Cairn wrote only under <code>${t.home}</code> for ${t.name}. Deleting what it lists there removes Cairn from ${t.name}; your own settings are not touched.`}</p>
+      <p class="faint small">A one-click remove per tool is not in the hub yet.</p>
+    </div>`,
+  });
+}
+
+const TOOL_GLYPH = { 'claude-code': 'terminal', copilot: 'terminalCmd', vscode: 'editor', kiro: 'editor' };
+const ACT = {
+  install: { label: 'Preview install…', title: 'Apply Cairn to your tools', verb: 'Install' },
+  repair: { label: 'Repair…', title: 'Repair the installed files', verb: 'Repair' },
+  update: { label: 'Update…', title: 'Bring your tools up to date', verb: 'Install' },
+};
+
+function ToolRow({ t, onInstall, primary }) {
+  const act = t.act ? ACT[t.act] : null;
   const inventory = t.shares
-    ? html`<span class="muted">Uses the same files as the Copilot app</span>`
+    ? html`<span>Uses the Copilot app’s files</span>`
     : t.items.length ? html`<span class="tool-items">${t.items.map((x) => html`<span class="tool-item"><span class="num">${fmtInt(x.count)}</span> ${x.label}</span>`)}</span>` : html`<span class="faint">Nothing to install for this tool</span>`;
-  return html`<li class=${`tool-row state-${t.state}`}>
-    <span class="tool-node" aria-hidden="true">${t.state === 'ready' ? html`<${Icon} name="check" size=${14} />` : null}</span>
-    <div class="tool-id">
-      <h3>${t.name}${t.lead ? html` <${Badge} tone="info" title="The tool you used most this week">Most used</${Badge}>` : null}</h3>
-      <p class="faint small">${t.also} · <code>${t.shares ? '~/.copilot (shared)' : t.files === 'copilot' ? '~/.copilot' : t.home}</code></p>
+  return html`<li class=${`tool-row state-${t.state} lift-in`}>
+    <div class="tool-head">
+      <span class="tool-glyph" aria-hidden="true"><${Icon} name=${TOOL_GLYPH[t.id] || 'terminal'} size=${18} /></span>
+      <div class="tool-id">
+        <h3>${t.name}</h3>
+        <p class="faint small">${t.also}</p>
+      </div>
+      <span class=${`tool-state tone-${t.tone}`}><${Waymark} kind=${t.kind} size=${14} /><span>${t.word}</span></span>
     </div>
-    <div class="tool-status"><${Badge} tone=${t.tone}>${t.word}</${Badge}></div>
-    <div class="tool-what">
-      <p class="tool-what-label faint small">${t.state === 'absent' ? 'Not found' : t.configured ? 'Installed' : 'Install adds'}</p>
-      ${t.state === 'absent' ? html`<span class="muted">Install ${t.name}, then check again.</span>` : inventory}
-      ${t.renderError ? html`<p class="small tone-warn">Could not prepare its files: ${t.renderError}</p>` : null}
-    </div>
-    <div class="tool-start">
-      <p class="tool-what-label faint small">Start</p>
-      <p class="small">New session, pick <code class="tool-agent">${t.agent}</code></p>
-    </div>
+    <dl class="tool-facts">
+      <div><dt>${t.configured ? 'Installed' : 'Install adds'}</dt><dd>${inventory}</dd></div>
+      ${!t.shares && t.files.length ? html`<div><dt>Files</dt><dd><span class="num">${fmtInt(t.files.length)}</span> ${t.files.length === 1 ? 'file' : 'files'} ${t.configured ? 'written by Cairn' : 'to write'}${t.pending.length && t.configured ? html`<span class="faint">, ${plural(t.pending.length, 'change')} waiting</span>` : null}</dd></div>` : null}
+      <div><dt>Folder</dt><dd><code>${t.shares ? '~/.copilot (shared)' : t.home}</code></dd></div>
+      <div><dt>Start with</dt><dd>New session, agent <code class="tool-agent">${t.agent}</code></dd></div>
+      ${t.renderError ? html`<div><dt>Problem</dt><dd class="tone-warn">Could not prepare its files: ${t.renderError}</dd></div>` : null}
+      ${t.drifted.length ? html`<div><dt>Changed</dt><dd>${plural(t.drifted.length, 'file')} edited or missing since the install</dd></div>` : null}
+    </dl>
     <div class="tool-actions">
-      ${action ? html`<${Button} size="sm" variant="secondary" onClick=${onInstall}>${action.label}</${Button}>` : null}
+      ${act ? html`<${Button} size="sm" variant=${primary ? 'primary' : 'secondary'} icon=${t.act === 'repair' ? 'undo' : 'pack'} onClick=${() => onInstall(act.title, act.verb)}>${act.label}</${Button}>` : null}
       <${Button} size="sm" variant="ghost" iconRight="arrowRight" onClick=${() => toolDrawer(t)} aria-label=${`How to start with ${t.name}`}>How to start</${Button}>
+      ${t.configured ? html`<${Button} size="sm" variant="ghost" icon="minus" onClick=${() => removeDrawer(t)} aria-label=${`Remove Cairn from ${t.name}`}>Remove…</${Button}>` : null}
     </div>
   </li>`;
 }
 
-export function ToolsCard({ m, env, onInstall }) {
-  // Only the tools really on this laptop (the tool itself was found, not Cairn's files); the others
+export function ToolsCard({ m, env, onInstall, onDoctor, doctorBusy }) {
+  // Only the tools really found on this laptop get a row, side by side in a neutral order; the others
   // fold into one line, so nobody is told to start a tool they do not have.
   const shown = m.shownTools || m.tools;
   const absent = m.absentTools || [];
+  const known = !!(m.toolFacts && m.toolFacts.known);
   const ready = shown.filter((t) => t.state === 'ready').length;
-  const none = shown.length === 0;
+  const none = known && shown.length === 0;
   const leftover = absent.filter((t) => t.leftover);
-  return html`<${Card} id="setup-tools" title="Your tools" count=${none ? null : `${ready} of ${shown.length} ready`} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn doctor --json">
-    ${none ? html`<${EmptyState} compact icon="search" title="No AI tool found on this laptop"
-      body="Cairn works inside Claude Code, the GitHub Copilot app, VS Code or Kiro. Install one of them, then check your setup again." />` : null}
-    ${shown.length ? html`<ul class="tool-list">${shown.map((t) => html`<${ToolRow} key=${t.id} t=${t} onInstall=${onInstall} />`)}</ul>` : null}
-    ${absent.length ? html`<details class="tool-kind tools-absent">
-      <summary class="faint small"><${Icon} name="chevronRight" size=${14} /><span>${m.absentText || `${plural(absent.length, 'tool')} not on this laptop`}</span></summary>
-      <p class="faint small">Cairn looks for each tool's own program (on PATH, in its install folder, the Start menu or the installed programs), not for the files Cairn writes. Install one and choose Check again: it shows up here.</p>
-      ${leftover.length ? html`<p class="faint small">Cairn's files for ${leftover.map((t) => t.name).join(' and ')} are still in your profile from an earlier install. They do nothing without the tool; <code>cairn rollback</code> removes them.</p>` : null}
+  const firstAct = (shown.find((t) => t.act) || {}).id;
+  return html`<${Card} id="setup-tools" title="Your tools" count=${none ? 'none found' : known ? `${shown.length} found, ${ready} set up` : null} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn doctor --json"
+    actions=${onDoctor ? html`<${Button} size="sm" variant="ghost" icon="refresh" busy=${doctorBusy} onClick=${onDoctor}>Check again</${Button}>` : null}>
+    ${none ? html`<div class="tools-none">
+      <${Stones} placed=${0} size=${64} />
+      <div>
+        <h3>No AI tool found on this laptop</h3>
+        <p class="muted small">Cairn works inside an AI tool you already use. Install one of these, open it once, then choose Check again.</p>
+        <ul class="tools-none-list">${absent.map((t) => html`<li key=${t.id}><span class="tool-glyph is-sm" aria-hidden="true"><${Icon} name=${TOOL_GLYPH[t.id] || 'terminal'} size=${14} /></span><strong>${t.name}</strong><span class="faint small">${t.also}</span></li>`)}</ul>
+      </div>
+    </div>` : null}
+    ${shown.length ? html`<ul class="tool-list">${shown.map((t) => html`<${ToolRow} key=${t.id} t=${t} onInstall=${onInstall} primary=${t.id === firstAct} />`)}</ul>` : null}
+    ${absent.length && !none ? html`<details class="tools-absent">
+      <summary><${Waymark} kind="pending" size=${14} /><span>${m.absentText}</span><span class="faint small tools-absent-how">How to add one</span></summary>
+      <p class="faint small">Cairn looks for each tool’s own program (on PATH, in its install folder, the Start menu or the installed programs), not for the files Cairn writes. Install the tool, open it once, then choose Check again: it gets its own row here.</p>
+      ${leftover.length ? html`<p class="faint small">Cairn’s files for ${leftover.map((t) => t.name).join(' and ')} are still in your profile from an earlier install. They do nothing without the tool; <code>cairn rollback</code> removes them.</p>` : null}
     </details>` : null}
   </${Card}>`;
+}
+
+/* ---------- Brain ---------- */
+
+export function BrainCard({ m, env }) {
+  const vault = m.checks.find((c) => c.id === 'vault') || null;
+  const backup = m.checks.find((c) => c.id === 'backup') || null;
+  return html`<div class="setup-grid">
+    <div class="span-main setup-col">
+      <${Card} id="setup-brain" title=${m.vaultFound ? 'Your brain' : 'Connect your brain'} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn config get vault">
+        ${m.vaultFound && vault ? html`<div class=${`brain-now status-${vault.status}`}>
+          <${Waymark} kind=${vault.status === 'ok' ? 'ok' : 'check'} size=${16} />
+          <div><h3>Connected</h3><p class="muted small">${vault.detail}</p>${vault.fix ? html`<p class="check-fix small"><${Icon} name="arrowRight" size=${12} /><span>${vault.fix}</span></p>` : null}</div>
+          <a class="btn btn-sm btn-secondary" href=${href('brain')}>Open Brain</a>
+        </div>
+        <details class="brain-other"><summary class="small"><${Icon} name="chevronRight" size=${14} /><span>Use a different main brain</span></summary>
+          <${VaultConnect} id="setup-vault" />
+        </details>`
+        : html`<p class="card-lede muted">Your notes, where the team searches and keeps what it learns. Give its GitHub repository and Cairn clones it, or point at a folder already on this laptop. Optional: the agents work without one.</p>
+          <${VaultConnect} id="setup-vault" primary />`}
+      </${Card}>
+    </div>
+    <aside class="span-side setup-aside">
+      <h2 class="sub-head">What connecting does</h2>
+      <ul class="brain-facts small">
+        <li><${Waymark} kind="info" size=${14} /><span>Cairn reads the notes; it never edits a note you wrote.</span></li>
+        <li><${Waymark} kind="info" size=${14} /><span>From GitHub: cloned into <code>~/Cairn/brains</code>, pulled fast-forward only, pushed only when you ask.</span></li>
+        <li><${Waymark} kind="info" size=${14} /><span>Private repositories work through git’s own sign-in. Cairn keeps no password or token.</span></li>
+        <li><${Waymark} kind="info" size=${14} /><span>You see the change before it is saved; no restart needed.</span></li>
+      </ul>
+      ${backup ? html`<h2 class="sub-head">Backup</h2><p class="small muted">${backup.detail}</p>${backup.link ? html`<a class="card-link" href=${backup.link.href}>${backup.link.label}<${Icon} name="arrowRight" size=${14} /></a>` : null}` : null}
+      <p class="small muted">More brains (team, personal) are added on the <a href=${href('brain')}>Brain</a> screen.</p>
+    </aside>
+  </div>`;
 }
 
 /* ---------- Packs ---------- */

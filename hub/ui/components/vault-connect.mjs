@@ -10,15 +10,16 @@ import { Button, Kbd, Segmented } from './controls.mjs';
 
 let seq = 0;
 
+// GitHub first: most brains live in a repository; a folder already on this laptop is the other way in.
 const SOURCES = [
-  { value: 'folder', label: 'A folder on this computer', icon: 'note' },
-  { value: 'repo', label: 'A git repository', icon: 'external' },
+  { value: 'repo', label: 'From GitHub', icon: 'external', title: 'owner/name on GitHub, or any https git address' },
+  { value: 'folder', label: 'A folder on this laptop', icon: 'note', title: 'An Obsidian vault or an empty folder' },
 ];
 
 /** <VaultConnect id? compact? primary? onDone? /> primary when it is the one action of the view (Brain without a brain). */
 export function VaultConnect({ id, compact = false, primary = false, onDone }) {
   const [base] = useState(() => id || `vault-${(seq += 1)}`);
-  const [source, setSource] = useState('folder');
+  const [source, setSource] = useState('repo');
   const [path, setPath] = useState('');
   const [repo, setRepo] = useState({ repo: '', ref: '', into: '', keepPulled: true });
   const [more, setMore] = useState(false);
@@ -70,7 +71,7 @@ export function VaultConnect({ id, compact = false, primary = false, onDone }) {
   return html`<form class=${`vault-connect ${compact ? 'is-compact' : ''}`} onSubmit=${submit} noValidate>
     <${Segmented} label="Where your brain is" value=${source} options=${SOURCES} onChange=${(v) => { setSource(v); setError(null); }} size="sm" />
     ${isRepo ? html`
-      <label class="field-label" for=${`${base}-repo`}>Repository</label>
+      <label class="field-label" for=${`${base}-repo`}>GitHub repository</label>
       <div class="vault-row">
         <input id=${`${base}-repo`} class="input vault-input" type="text" value=${repo.repo} spellcheck="false" autocomplete="off" maxlength="1024"
           placeholder="you/life-brain  or  https://github.com/you/life-brain" aria-invalid=${error ? 'true' : undefined}
@@ -80,7 +81,7 @@ export function VaultConnect({ id, compact = false, primary = false, onDone }) {
       </div>
       ${error ? html`<p id=${`${base}-err`} class="field-error small" role="alert">${error}</p>` : null}
       <p id=${`${base}-help`} class="faint small">
-        owner/name for GitHub, or the https address for another host. Cairn clones it into <code>~/Cairn/brains</code> and keeps it pulled; you edit it, and it is pushed only when you ask (Brains › Backup). A private repository works when git on this computer is signed in (your git credential manager): Cairn never asks for a password or token and keeps none.
+        <strong>owner/name</strong> for GitHub, or the https address for another host. Cairn clones it into <code>~/Cairn/brains</code> and keeps it pulled; you edit it, and it is pushed only when you ask (Brains › Backup). A private repository works when git on this computer is signed in (your git credential manager): Cairn never asks for a password or token and keeps none.
       </p>
       <button type="button" class="link-btn small" aria-expanded=${more ? 'true' : 'false'} onClick=${() => setMore(!more)}>${more ? 'Fewer options' : 'More options'}</button>
       ${more ? html`<div class="brain-add-grid">
@@ -107,7 +108,7 @@ export function VaultConnect({ id, compact = false, primary = false, onDone }) {
       ${error ? html`<p id=${`${base}-err`} class="field-error small" role="alert">${error}</p>` : null}
       <p id=${`${base}-help`} class="faint small">
         ${pasteHint ? html`The browser blocked reading the clipboard: click the field and press <${Kbd}>Ctrl</${Kbd}> <${Kbd}>V</${Kbd}>. ` : null}
-        In File Explorer, open your vault (or an empty folder), press <${Kbd}>Alt</${Kbd}> <${Kbd}>D</${Kbd}> then <${Kbd}>Ctrl</${Kbd}> <${Kbd}>C</${Kbd}> to copy its path. You see the change before it is saved; the folder itself is never modified. Not cloned yet? Choose <strong>A git repository</strong>.
+        In File Explorer, open your vault (or an empty folder), press <${Kbd}>Alt</${Kbd}> <${Kbd}>D</${Kbd}> then <${Kbd}>Ctrl</${Kbd}> <${Kbd}>C</${Kbd}> to copy its path. You see the change before it is saved; the folder itself is never modified. In a repository? Choose <strong>From GitHub</strong> and Cairn clones it.
       </p>`}
   </form>`;
 }
