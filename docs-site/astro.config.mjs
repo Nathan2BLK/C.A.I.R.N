@@ -112,6 +112,7 @@ export default defineConfig({
                 { label: 'Architecture notes', slug: 'reference/architecture' },
                 { label: 'Threat model', slug: 'reference/threat-model' },
                 { label: 'Security policy', slug: 'reference/security' },
+                { label: 'Code signing policy', slug: 'reference/code-signing' },
                 { label: 'Hub UI guide', slug: 'reference/hub-ui-guide' },
                 { label: 'Contributing guide', slug: 'reference/contributing' },
                 { label: 'Changelog', slug: 'reference/changelog' },

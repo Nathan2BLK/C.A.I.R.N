@@ -26,8 +26,7 @@ import { runAuditCommand } from '../commands/audit.mjs';
 import { runPropose } from '../commands/propose.mjs';
 import { runHub } from '../commands/hub.mjs';
 import { runService } from '../commands/service.mjs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
   console.log(`Cairn ${currentVersion()}
@@ -243,7 +242,7 @@ async function run(args) {
   return 1;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntry(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2));
 // The background hub (cairn service) reads the exit code to restart it: exit now, whatever handles remain.
 if (process.argv[2] === 'hub' && process.argv.includes('--supervised')) process.exit(process.exitCode);

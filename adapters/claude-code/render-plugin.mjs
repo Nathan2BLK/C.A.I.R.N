@@ -2,8 +2,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { claudeCodeAdapter, pluginDirectory } from './index.mjs';
+import { isEntry } from '../../core/entry.mjs';
 
 // Writes the generated plugin into a folder, without touching ~/.claude or ~/.cairn. Used to hand
 // the plugin to the official validator (`claude plugin validate <dir> --strict`) and to try it for
@@ -42,7 +42,7 @@ function option(args, name) {
   return index === -1 ? null : args[index + 1] ?? null;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntry(import.meta.url)) {
   const args = process.argv.slice(2);
   const out = option(args, '--out');
   if (!out) {

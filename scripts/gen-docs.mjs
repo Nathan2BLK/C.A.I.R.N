@@ -46,6 +46,7 @@ export const PAGES = [
   { src: 'hub/ui/CONTRIBUTING-UI.md', slug: 'reference/hub-ui-guide' },
   { src: 'CONTRIBUTING.md', slug: 'reference/contributing' },
   { src: 'SECURITY.md', slug: 'reference/security' },
+  { src: 'docs/CODE-SIGNING.md', slug: 'reference/code-signing' },
   { src: 'CHANGELOG.md', slug: 'reference/changelog' },
 ];
 
