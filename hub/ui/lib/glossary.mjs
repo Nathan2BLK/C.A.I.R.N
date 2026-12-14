@@ -3,7 +3,7 @@
 
 export const GLOSSARY = {
   aiu: { term: 'AIU', text: 'AI units: the credits GitHub Copilot counts for each request. Cairn reads the exact number from your session files.' },
-  credits: { term: 'Credits', text: 'What your AI work costs, in each tool’s own unit: AIU for Copilot and Kiro credits, both read exactly from the tools’ own records. They are never added together.' },
+  credits: { term: 'Credits', text: 'What your AI work costs, in each tool’s own unit: AIU for Copilot, Kiro credits for Kiro, tokens for Claude Code, all read exactly from the tools’ own records. They are never added together.' },
   checks: { term: 'Behaviour checks', text: 'Twelve rules of good teamwork (for example “stop means stop”). Cairn replays your recorded sessions against them on this laptop; no model is called and it costs nothing.' },
   replay: { term: 'Replay', text: 'Reading your recorded sessions again to test the behaviour checks. Local, free, nothing is sent anywhere.' },
   g1: { term: 'Cost goal (G1)', text: 'Credits per session should drop by at least 30% compared with the weeks before Cairn. Alert only: missing it never blocks anything.' },

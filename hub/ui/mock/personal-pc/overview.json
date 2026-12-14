@@ -22,22 +22,26 @@
           "nano_aiu": {
             "total": 182400000000,
             "exact": true
+          },
+          "token": {
+            "total": 3140000,
+            "exact": true
           }
         },
-        "sessions": 6,
-        "trendUnit": "nano_aiu",
+        "sessions": 17,
+        "trendUnit": "token",
         "trend": [
           {
             "day": "@day(-6)",
-            "value": 88300000000
+            "value": 420000
           },
           {
             "day": "@day(-5)",
-            "value": 104700000000
+            "value": 610000
           },
           {
             "day": "@day(-4)",
-            "value": 93200000000
+            "value": 0
           },
           {
             "day": "@day(-3)",
@@ -45,18 +49,28 @@
           },
           {
             "day": "@day(-2)",
-            "value": 0
+            "value": 880000
           },
           {
             "day": "@day(-1)",
-            "value": 142600000000
+            "value": 730000
           },
           {
             "day": "@day(0)",
-            "value": 61300000000
+            "value": 500000
           }
         ],
         "tools": {
+          "claude-code": {
+            "sessions": 11,
+            "unit": "token",
+            "units": {
+              "token": {
+                "total": 3140000,
+                "exact": true
+              }
+            }
+          },
           "copilot": {
             "sessions": 6,
             "unit": "nano_aiu",

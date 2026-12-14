@@ -39,6 +39,7 @@ function paths(env = process.env) {
   return {
     copilot: env.CAIRN_COPILOT_SESSIONS ?? join(homedir(), '.copilot', 'session-state'),
     kiro: env.CAIRN_KIRO_SESSIONS ?? join(homedir(), '.kiro', 'sessions'),
+    claudeCode: env.CAIRN_CLAUDE_PROJECTS ?? join(homedir(), '.claude', 'projects'),
     ledger: env.CAIRN_USAGE_LEDGER ?? join(usageDir, 'ledger.jsonl'),
   };
 }
@@ -47,7 +48,7 @@ function collect(options) {
   const parsed = parseOptions(options, { '--since': 'since' });
   const sourcePaths = paths();
   const since = sinceDate(parsed.since);
-  const result = collectUsage({ copilotRoot: sourcePaths.copilot, kiroRoot: sourcePaths.kiro, ledgerPath: sourcePaths.ledger, since });
+  const result = collectUsage({ copilotRoot: sourcePaths.copilot, kiroRoot: sourcePaths.kiro, claudeRoot: sourcePaths.claudeCode, ledgerPath: sourcePaths.ledger, since });
   const report = {
     scanned: result.scanned,
     added: result.added,

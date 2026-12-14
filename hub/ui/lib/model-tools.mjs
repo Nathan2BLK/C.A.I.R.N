@@ -11,7 +11,8 @@ const DEFAULT_NAME = { copilot: 'GitHub Copilot app', vscode: 'VS Code', kiro: '
 // Which usage record a tool's sessions land in. VS Code spends Copilot credits, in Copilot's own record.
 export const USAGE_SOURCE = { copilot: 'copilot', vscode: 'copilot', kiro: 'kiro', 'claude-code': 'claude-code' };
 // What each usage record is counted in, in words (units are never added together).
-export const SOURCE_UNIT = { copilot: 'nano_aiu', kiro: 'credit', 'claude-code': null };
+// Claude Code: tokens it processed fresh (input + cache writes + output), read from its transcripts.
+export const SOURCE_UNIT = { copilot: 'nano_aiu', kiro: 'credit', 'claude-code': 'token' };
 
 /** "A", "A and B", "A, B and C". */
 export function listPhrase(items) {

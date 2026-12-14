@@ -12,7 +12,7 @@ export const SPLIT_DAYS = 30;
 // Units whose ledger value is the harness's own billed figure; every other unit is an estimate.
 // Units read from the tool's own totals. Copilot nano_aiu; Kiro credit (per-turn usage_summary and its
 // quota matched the Kiro UI by test, docs/usage/SOURCES.md).
-export const EXACT_UNITS = new Set(['nano_aiu', 'credit']);
+export const EXACT_UNITS = new Set(['nano_aiu', 'credit', 'token']);
 const DAY = 86400000;
 const EPSILON = 1e-9;
 

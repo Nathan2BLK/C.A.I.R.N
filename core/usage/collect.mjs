@@ -1,6 +1,7 @@
 import { collectCopilot } from './copilot.mjs';
 import { readSessionStore, sessionInfo, sessionStorePathFor, SESSION_STORE_SOURCE } from './copilot-store.mjs';
 import { collectKiro } from './kiro.mjs';
+import { collectClaudeCode } from './claude-code.mjs';
 import { appendLedger, readLedger, removeLedgerRows } from './ledger.mjs';
 
 // A copy of a store call: same model and cost, written within this window.
@@ -50,7 +51,7 @@ function owners(rows, created) {
  * their call, when they copy a store call, or when they copy another events.jsonl row: a call is never
  * counted twice. A null root is not read. One writer at a time: run collects one after the other.
  */
-export function collectUsage({ copilotRoot, kiroRoot, ledgerPath, since = new Date(0), copilotStore, now = new Date() }) {
+export function collectUsage({ copilotRoot, kiroRoot, claudeRoot = null, ledgerPath, since = new Date(0), copilotStore, now = new Date() }) {
   const notes = [];
   const storePath = copilotStore ?? (copilotRoot ? sessionStorePathFor(copilotRoot) : null);
   let store = { exists: false, path: storePath, rows: [], sessions: new Map(), skipped: 0 };
@@ -127,7 +128,8 @@ export function collectUsage({ copilotRoot, kiroRoot, ledgerPath, since = new Da
   const sinceTime = since.getTime();
   const fresh = (row) => new Date(row.ts).getTime() >= sinceTime;
   const kiro = kiroRoot ? collectKiro({ root: kiroRoot, since }) : [];
-  const incoming = [...store.rows.filter(fresh), ...fallback.filter(fresh), ...kiro];
+  const claude = claudeRoot ? collectClaudeCode({ root: claudeRoot, since }) : [];
+  const incoming = [...store.rows.filter(fresh), ...fallback.filter(fresh), ...kiro, ...claude];
   const result = appendLedger(ledgerPath, incoming);
   return {
     scanned: incoming.length,
@@ -137,6 +139,7 @@ export function collectUsage({ copilotRoot, kiroRoot, ledgerPath, since = new Da
       sessionStore: { path: store.path ?? null, exists: store.exists, rows: store.rows.length, sessions: store.sessions.size, coveredFromLedger: fromLedgerOnly, skippedRows: store.skipped ?? 0, error: store.error ?? null },
       eventsFallback: { rows: fallback.length, sessions: fallbackSessions.size, copiesSkipped: dropped },
       kiro: { rows: kiro.length },
+      claudeCode: { path: claudeRoot ?? null, rows: claude.length },
     },
     migration,
     notes,
@@ -148,11 +151,11 @@ export function collectUsage({ copilotRoot, kiroRoot, ledgerPath, since = new Da
  * computed on a stale ledger. Never throws: a failure is returned as a warning and the
  * report goes on with the ledger as it is. `skip` is the command's --no-collect.
  */
-export function collectBeforeReport({ skip = false, copilotRoot, kiroRoot, ledgerPath, since }) {
-  const base = { ledger: ledgerPath, since: since.toISOString(), roots: { copilot: copilotRoot ?? null, kiro: kiroRoot ?? null } };
+export function collectBeforeReport({ skip = false, copilotRoot, kiroRoot, claudeRoot = null, ledgerPath, since }) {
+  const base = { ledger: ledgerPath, since: since.toISOString(), roots: { copilot: copilotRoot ?? null, kiro: kiroRoot ?? null, claudeCode: claudeRoot ?? null } };
   if (skip) return { status: 'skipped', ...base, reason: '--no-collect' };
   try {
-    return { status: 'collected', ...base, ...collectUsage({ copilotRoot, kiroRoot, ledgerPath, since }) };
+    return { status: 'collected', ...base, ...collectUsage({ copilotRoot, kiroRoot, claudeRoot, ledgerPath, since }) };
   } catch (error) {
     return { status: 'failed', ...base, error: error.message };
   }
