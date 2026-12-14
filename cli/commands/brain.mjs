@@ -19,6 +19,7 @@ import { runBrainGuard } from './brain-guard.mjs';
 import { runBrainIngest } from './brain-ingest.mjs';
 import { runBrainLinkRaw } from './brain-link-raw.mjs';
 import { runBrainTemplate } from './brain-template.mjs';
+import { runBrainTimeline } from './brain-timeline.mjs';
 import { EXIT_BRAIN_UNAVAILABLE, idList, runBrainRoute } from './brain-route.mjs';
 import { runBrainWrite } from './brain-write.mjs';
 import { runBrainSync } from './brain-sync.mjs';
@@ -123,6 +124,7 @@ export async function runBrain(args = []) {
   if (subcommand === 'map') return runBrainMap(options);
   if (subcommand === 'garden') return runBrainGarden(options);
   if (subcommand === 'guard') return runBrainGuard(options);
+  if (subcommand === 'timeline') return runBrainTimeline(options);
   if (['index', 'search', 'get', 'context', 'eval', 'ask', 'query', 'usage'].includes(subcommand)) {
     return runRetrieval(subcommand, options);
   }

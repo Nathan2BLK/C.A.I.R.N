@@ -90,6 +90,7 @@ Usage:
   cairn brain map [--brain <id>] [--format mermaid|dot|json] [--max N]
   cairn brain <info|lint|doctor|garden|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|connect|sync> [options]
   cairn brain <info|lint|doctor|guard|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|connect|sync> [options]
+  cairn brain <info|lint|doctor|timeline|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|connect|sync> [options]
   cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
   cairn help
 
