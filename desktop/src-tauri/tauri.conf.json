@@ -34,7 +34,10 @@
       "nsis": {
         "installMode": "currentUser",
         "displayLanguageSelector": false,
-        "installerHooks": "windows/hooks.nsh"
+        "installerHooks": "windows/hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "sidebarImage": "windows/installer/sidebar.bmp",
+        "headerImage": "windows/installer/header.bmp"
       },
       "webviewInstallMode": {
         "type": "downloadBootstrapper",
