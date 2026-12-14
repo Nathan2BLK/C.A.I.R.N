@@ -151,3 +151,39 @@ details.tm-models-section > summary { cursor: pointer; }
 .tm-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
 .tm-models-save-box > summary { cursor: pointer; }
 .tm-models-save-box[open] > summary { margin-bottom: var(--p-space-2); }
+
+/* ---------- Team map (components/team-graph.mjs): the coordinator and its specialists on tier ledges ---------- */
+.tm-map { padding: var(--card-pad); }
+.tm-map-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px var(--p-space-4); }
+.tm-map-title { font-size: var(--p-text-lg); font-weight: 600; }
+.tm-map-head .tag { margin-left: 4px; }
+.tg { margin: var(--p-space-3) 0 0; }
+.tg-svg { display: block; width: 100%; height: auto; max-height: 520px; overflow: visible; }
+.tg-ledge-line { stroke: var(--contour, var(--line)); stroke-width: 1; stroke-dasharray: 2 5; fill: none; }
+.tg-ledge-label { font-size: 15px; font-weight: 600; fill: var(--text-2); }
+.tg-ledge-sub { font-size: 12px; fill: var(--text-3); }
+.tg-trail { fill: none; stroke: var(--line-route); stroke-linecap: round; }
+.tg-trail.is-idle { stroke-dasharray: 0.01 0.02; stroke: var(--line-strong); }
+.tg-node { cursor: pointer; outline: none; }
+.tg-stone { fill: var(--stone, var(--surface-3)); stroke: var(--line-strong); stroke-width: 1; transition: fill var(--dur-shift) var(--ease-shift); }
+.tg-node.tier-deep .tg-stone { fill: color-mix(in srgb, var(--series-3) 38%, var(--surface-2)); }
+.tg-node.tier-standard .tg-stone { fill: color-mix(in srgb, var(--series-2) 34%, var(--surface-2)); }
+.tg-node.tier-light .tg-stone { fill: color-mix(in srgb, var(--series-4) 30%, var(--surface-2)); }
+.tg-node.is-unused .tg-stone { fill: transparent; stroke-dasharray: 3 3; stroke: var(--text-3); }
+.tg-node.is-lead .tg-stone { fill: var(--surface-3); stroke: var(--line-route); }
+.tg-cap { fill: var(--accent); }
+.tg-node:hover .tg-stone, .tg-node:focus-visible .tg-stone { stroke: var(--accent); stroke-width: 2; }
+.tg-node:focus-visible .tg-name { text-decoration: underline; }
+.tg-name { font-size: 14px; font-weight: 550; fill: var(--text); text-anchor: middle; }
+.tg-name.is-lead { text-anchor: start; font-size: 18px; font-weight: 600; }
+.tg-node.is-lead .tg-meta { text-anchor: start; }
+.tg-meta { font-size: 12px; fill: var(--text-3); text-anchor: middle; }
+.tg-count { font-size: 13px; font-weight: 600; fill: var(--text); text-anchor: middle; font-variant-numeric: tabular-nums; pointer-events: none; }
+.tg-caption { display: flex; flex-wrap: wrap; gap: 6px var(--p-space-5); color: var(--text-2); margin-top: var(--p-space-2); }
+.tg-caption > span { display: inline-flex; align-items: center; gap: 6px; }
+.tg-key-trail { width: 22px; height: 4px; border-radius: 2px; background: var(--line-route); }
+.tg-key-stone { width: 12px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--series-2) 34%, var(--surface-2)); border: 1px solid var(--line-strong); }
+.tg-key-idle { width: 12px; height: 10px; border-radius: 3px; border: 1px dashed var(--text-3); }
+.tm-installed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tm-installed li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tm-lead.is-solo { grid-template-columns: 1fr; }

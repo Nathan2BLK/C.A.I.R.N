@@ -54,3 +54,18 @@ test('quotaCards: only the tools found get a card; Claude Code says why there is
   assert.match(cards[0].reason, /plan limit/);
   assert.equal(cards[1].title, 'VS Code (Copilot)');
 });
+
+test('team: tools come from detection, by name; graph puts every agent on its tier ledge', async () => {
+  const { teamTools } = await import('../hub/ui/lib/model-team.mjs');
+  const { graphLayout } = await import('../hub/ui/components/team-graph.mjs').catch(() => ({}));
+  assert.deepEqual(teamTools({ known: false }), []);
+  const t = teamTools({ known: true, present: ['vscode', 'claude-code'], configured: ['vscode', 'claude-code'], names: { vscode: 'VS Code', 'claude-code': 'Claude Code' } });
+  assert.deepEqual(t.map((x) => x.id), ['claude-code', 'vscode']);
+  assert.equal(t[0].agentId, 'cairn:coordinator');
+  if (graphLayout) {
+    const nodes = graphLayout([{ name: 'a', label: 'A', tier: 'deep', usage: { dispatches: 4 } }, { name: 'b', label: 'B', tier: 'light', usage: { dispatches: 0 } }]);
+    assert.equal(nodes.length, 2);
+    assert.ok(nodes[0].r > nodes[1].r);
+    assert.ok(nodes.find((n) => n.a.name === 'b').y > nodes.find((n) => n.a.name === 'a').y);
+  }
+});

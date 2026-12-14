@@ -1,5 +1,5 @@
 // Skills deck: one tile per skill with what it does, how often it loaded, its pack, and a copy of its slash command.
-// The hub cannot start a Copilot or Kiro session, so the action copies the command to paste in chat.
+// The hub cannot start a chat session, so the action copies the command to paste in chat.
 import { html } from '../vendor/preact-htm.mjs';
 import { fmtInt } from '../lib/format.mjs';
 import { harnessLabel } from '../lib/model-team.mjs';
@@ -10,9 +10,9 @@ import { toast } from './toast.mjs';
 async function copyCommand(cmd) {
   try {
     await navigator.clipboard.writeText(cmd);
-    toast({ tone: 'ok', title: `Copied ${cmd}`, body: 'Paste it in Copilot or Kiro chat to use the skill.', timeout: 4000 });
+    toast({ tone: 'ok', title: `Copied ${cmd}`, body: 'Paste it in your AI tool’s chat to use the skill.', timeout: 4000 });
   } catch {
-    toast({ tone: 'warn', title: 'The browser blocked the clipboard', body: `Type ${cmd} in Copilot or Kiro chat.`, timeout: 8000 });
+    toast({ tone: 'warn', title: 'The browser blocked the clipboard', body: `Type ${cmd} in your AI tool’s chat.`, timeout: 8000 });
   }
 }
 
