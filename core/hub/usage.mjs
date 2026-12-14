@@ -153,11 +153,26 @@ export function usageView({ ledger, days, now = new Date(), summary }) {
 }
 
 /** The overview usage block: 7-day totals per unit, sessions, a daily trend and the top sessions. */
-export function weekView({ ledger, now = new Date(), summary, top = 5 }) {
+export function weekView({ ledger, now = new Date(), summary, top = 5, preferTool = null }) {
   const since = new Date(now.getTime() - 7 * DAY);
   const rows = ledger.rows.filter((row) => new Date(row.ts) >= since);
   const units = unitTotals(rows);
-  const unit = primaryUnit(units);
+  // Per tool: its sessions and its own units (never added across tools). VS Code and the Copilot
+  // app share one record, under 'copilot'.
+  const tools = {};
+  for (const row of rows) {
+    const id = row.tool ?? 'copilot';
+    tools[id] ??= { sessions: new Set(), rows: [] };
+    tools[id].sessions.add(row.session_id);
+    tools[id].rows.push(row);
+  }
+  const perTool = Object.fromEntries(Object.entries(tools).map(([id, { sessions, rows: toolRows }]) => {
+    const toolUnits = unitTotals(toolRows);
+    return [id, { sessions: sessions.size, unit: primaryUnit(toolUnits), units: Object.fromEntries(Object.entries(toolUnits).map(([name, { total, exact }]) => [name, { total, exact }])) }];
+  }));
+  // The trend follows the tool Cairn leads with when that tool recorded usage; else the usual unit.
+  const preferred = preferTool && perTool[preferTool === 'vscode' ? 'copilot' : preferTool]?.unit;
+  const unit = preferred ?? primaryUnit(units);
   const trend = [];
   for (let offset = 6; offset >= 0; offset -= 1) {
     const day = dayKey(new Date(now.getTime() - offset * DAY));
@@ -171,6 +186,7 @@ export function weekView({ ledger, now = new Date(), summary, top = 5 }) {
     week: {
       units: Object.fromEntries(Object.entries(units).map(([name, { total, exact }]) => [name, { total, exact }])),
       sessions: sessions.length,
+      tools: perTool,
       trendUnit: unit,
       trend,
     },
