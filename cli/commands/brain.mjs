@@ -20,6 +20,7 @@ import { runBrainTemplate } from './brain-template.mjs';
 import { EXIT_BRAIN_UNAVAILABLE, idList, runBrainRoute } from './brain-route.mjs';
 import { runBrainWrite } from './brain-write.mjs';
 import { runBrainSync } from './brain-sync.mjs';
+import { runBrainAddGit, runBrainConnect } from './brain-connect.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
 
 function resolveVault(explicitVault) {
@@ -77,13 +78,18 @@ export async function runBrain(args = []) {
   if (subcommand === 'export' || subcommand === 'import' || subcommand === 'catalog') {
     return runBrainExchange(subcommand, options);
   }
-  if (subcommand === 'share' || subcommand === 'brains' || subcommand === 'use') {
-    return runBrainBridge(subcommand, options);
-  }
   // `add`/`list` are aliases of `brains add`/`brains list`, so registering and listing brains
   // reads naturally next to `brain use`.
+  if (subcommand === 'add' || (subcommand === 'brains' && options[0] === 'add')) {
+    const rest = subcommand === 'add' ? options : options.slice(1);
+    const done = await runBrainAddGit(rest, { bridge: (args) => runBrainBridge('brains', ['add', ...args]) });
+    if (done !== null) return done;
+  }
   if (subcommand === 'add' || subcommand === 'list' || subcommand === 'update') {
     return runBrainBridge('brains', [subcommand, ...options]);
+  }
+  if (subcommand === 'share' || subcommand === 'brains' || subcommand === 'use') {
+    return runBrainBridge(subcommand, options);
   }
   if (subcommand === 'ingest') {
     try {
@@ -95,6 +101,7 @@ export async function runBrain(args = []) {
   }
   if (subcommand === 'template') return runBrainTemplate(options);
   if (subcommand === 'sync') return runBrainSync(options);
+  if (subcommand === 'connect') return runBrainConnect(options);
   if (['card', 'route', 'require', 'doctor'].includes(subcommand)) return runBrainRoute(subcommand, options);
   if (subcommand === 'migrate') return runMigration(options);
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);

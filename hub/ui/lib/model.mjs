@@ -24,7 +24,7 @@ export const ONBOARDING_STEPS = [
   { id: 'install', title: 'Install the team in your tools', short: 'You see every file first, and a backup is kept.',
     body: 'Adds the coordinator and its specialists to Copilot, VS Code or Kiro. You see every file before anything is written, and a backup is kept.' },
   { id: 'brain', title: 'Connect your brain', optional: true, short: 'Your Obsidian vault, or an empty folder. Optional.',
-    body: 'Paste the path of your Obsidian vault, or of an empty folder, so the team can search and keep notes. Skip it if you only want the agents.' },
+    body: 'Paste the path of your Obsidian vault or an empty folder, or give its GitHub repository (owner/name) and Cairn clones it for you, so the team can search and keep notes. Skip it if you only want the agents.' },
   { id: 'open', title: 'Start a session with the coordinator', manual: true, short: 'In your tool, pick the coordinator and ask it something.',
     body: 'In Copilot or VS Code pick “coordinator”; in Kiro pick “cairn-coordinator”. Always in a new session. Ask it to “search my brain for” a topic you know.' },
   { id: 'collect', title: 'Collect your usage', short: 'Counts credits from your session files. Free.',
@@ -279,6 +279,28 @@ const OP = { 'append-block': 'append', append: 'append', create: 'create', write
  */
 export function previewModel(name, data = {}, context = {}) {
   const contentLines = (context.content ? String(context.content).split('\n') : []);
+  if (name === 'config-vault' && data.plan && data.plan.mode === 'clone') {
+    const p = data.plan;
+    const where = String(p.path).replace(/\\/g, '/');
+    const lines = [
+      ...(p.before ? [{ type: 'del', text: `"vault": ${JSON.stringify(p.before)}` }] : []),
+      { type: 'add', text: `"vault": ${JSON.stringify(p.after)}` },
+    ];
+    return {
+      summary: p.reuse
+        ? `${p.repo.path} is already cloned in ${where}: Cairn connects it as your brain and brings it up to date.`
+        : `Clones ${p.repo.path}${p.ref || p.defaultBranch ? ` (${p.ref || p.defaultBranch})` : ''} into ${where} and connects it as your brain.${p.keepPulled ? ' Cairn keeps it pulled; it pushes only when you ask.' : ''}`,
+      changes: [
+        ...(p.reuse ? [] : [{ path: where, op: 'create', lines: [{ type: 'add', text: `git clone ${p.repo.url}` }] }]),
+        { path: String(p.configFile).replace(/\\/g, '/'), op: p.before ? 'modify' : 'append', lines },
+        ...(p.keepPulled ? [{ path: '~/.cairn/hub/maintenance.json', op: 'modify', lines: [{ type: 'add', text: '"brains-pull": { "enabled": true }' }] }] : []),
+      ],
+      command: data.command || null, reversible: true,
+      undo: p.before ? `To go back, connect ${p.before} again. The clone stays in ${where}: delete it yourself if you no longer need it.` : `To disconnect, run cairn config set vault null. The clone stays in ${where}.`,
+      followUp: { note: 'Cairn reads the new brain at once; no restart needed. Agents pick it up in their next session.' },
+      notes: (p.notes || []).map(plainNote), blocked: null, job: false,
+    };
+  }
   if (name === 'config-vault' && data.plan) {
     const p = data.plan;
     const kind = { cairn: 'a Cairn brain', obsidian: 'an Obsidian vault', empty: 'an empty folder' }[p.kind] || 'a folder';
@@ -448,6 +470,9 @@ export function resultToast(name, data = {}) {
   }
   if (name === 'brain-index' && r && typeof r.notes === 'number') {
     return { tone: 'ok', title: `Search index rebuilt: ${r.notes} note${r.notes === 1 ? '' : 's'} (${r.added || 0} added, ${r.updated || 0} updated, ${r.removed || 0} removed)` };
+  }
+  if (name === 'config-vault' && r && r.after && r.repo) {
+    return { tone: 'ok', title: r.cloned ? 'Brain cloned and connected' : 'Brain connected', body: `${String(r.after).replace(/\\/g, '/')}${r.branch ? ` (${r.branch})` : ''}. Cairn reads it now${r.keepPulled ? ' and keeps it pulled' : ''}; start a new session in your tool so the agents use it too.` };
   }
   if (name === 'config-vault' && r && r.after) {
     return { tone: 'ok', title: 'Brain connected', body: `${String(r.after).replace(/\\/g, '/')}. Cairn reads it now; start a new session in your tool so the agents use it too.` };

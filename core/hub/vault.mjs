@@ -79,3 +79,102 @@ export function writeVaultConfig(path, { home, env = process.env } = {}) {
   }
   return { configFile, before, after: path };
 }
+
+// ---- The main brain from a git repository (Setup step 3 with "owner/name" or a URL instead of a folder) ----
+
+const repoHubError = (error) => {
+  if (error instanceof HubError) return error;
+  const code = String(error.code ?? 'repo-failed').replace(/-/g, '_');
+  const status = ['repo_auth', 'repo_network', 'repo_failed'].includes(code) ? 502 : code === 'ref_missing' ? 404 : 400;
+  return new HubError(status, code, String(error.message ?? error), error.hint ? { hint: error.hint } : {});
+};
+
+/**
+ * What connecting the brain kept in `body.repo` changes, without writing anything: where it is cloned
+ * (`body.into`, default ~/Cairn/brains/<name>), whether this account can read it (git ls-remote, nothing
+ * downloaded), the config line, and the "Pull connected brains" job when `keepPulled` (default true).
+ * Refusals are HubErrors in plain words: a missing sign-in is repo_auth (502) with what to do.
+ */
+export async function vaultRepoPlan(body, { home, env = process.env, git, userHome, checkAccess = true } = {}) {
+  const { checkRef, checkRepoAccess, cloneTarget, parseRepoInput } = await import('../brain/github-brain.mjs');
+  if (body.keepPulled !== undefined && typeof body.keepPulled !== 'boolean') bad('invalid_arguments', 'keepPulled must be true or false');
+  const keepPulled = body.keepPulled !== false;
+  let repo;
+  let ref;
+  let target;
+  let access = null;
+  const seam = git ? { git } : {};
+  try {
+    repo = parseRepoInput(body.repo);
+    ref = checkRef(body.ref) ?? repo.ref;
+    target = await cloneTarget(repo, { ...(body.into ? { into: body.into } : {}), ...seam, ...(userHome ? { home: userHome } : {}) });
+  } catch (error) {
+    throw repoHubError(error);
+  }
+  if (home && (inside(resolve(home), target.path) || inside(target.path, resolve(home)))) bad('refused', 'The brain cannot live inside the Cairn home (~/.cairn), nor contain it. Pick another folder to clone into.');
+  if (checkAccess && !target.reuse) {
+    try {
+      access = await checkRepoAccess({ url: repo.url, ref, ...seam });
+    } catch (error) {
+      throw repoHubError(error);
+    }
+  }
+  const configFile = userConfigPath(home, env);
+  const config = readConfig(home, env);
+  const before = typeof config.vault === 'string' ? config.vault : null;
+  const notes = [];
+  if (target.reuse) notes.push(`${target.path} is already a clone of ${repo.path}: Cairn connects it and brings it up to date (fast-forward only, never over your changes).`);
+  else notes.push(`Cairn clones ${repo.path}${ref ? ` (branch ${ref})` : access?.defaultBranch ? ` (branch ${access.defaultBranch})` : ''} into ${target.path}. It is a normal git clone: open it in Obsidian, edit it, and push from Brains › Backup when you choose. Cairn never pushes on its own.`);
+  if (access?.empty) notes.push('The repository is empty: the team writes the first notes, and you push them when you choose.');
+  if (repo.fromSsh) notes.push('The SSH address was turned into its https form: git signs in with your credential manager, not an SSH key.');
+  notes.push('Git signs in with the account already set up on this computer (your git credential manager). Cairn never asks for, reads or stores a password or token.');
+  if (keepPulled) notes.push('"Pull connected brains" is turned on (every 6 hours): it fast-forwards the brain, never when it has changes you have not pushed. Turn it off in Settings › Background jobs.');
+  if (env.CAIRN_BRAIN) notes.push(`CAIRN_BRAIN is set (${env.CAIRN_BRAIN}); it wins over the config when the hub or the CLI starts. Remove it to use this brain everywhere.`);
+  const writes = [
+    ...(target.reuse ? [] : [`${target.path} (a git clone of ${repo.url})`]),
+    `${configFile} (vault = ${target.path})`,
+    ...(keepPulled ? [`${home ? join(home, 'hub', 'maintenance.json') : '~/.cairn/hub/maintenance.json'} (Pull connected brains on)`] : []),
+  ];
+  const quote = (value) => (/^[\w@%+=:,./~-]+$/.test(value) ? value : `"${value}"`);
+  return {
+    mode: 'clone', repo: { url: repo.url, path: repo.path, host: repo.host }, ref: ref ?? null, defaultBranch: access?.defaultBranch ?? null,
+    path: target.path, reuse: target.reuse, kind: 'clone', keepPulled,
+    configFile, before, after: target.path, unchanged: before !== null && resolve(before) === target.path,
+    command: `cairn brain connect ${repo.host === 'github.com' ? repo.path : repo.url}${ref ? ` --ref ${quote(ref)}` : ''}${body.into ? ` --into ${quote(String(body.into))}` : ''}${keepPulled ? '' : ' --no-pull'}`,
+    writes, notes,
+  };
+}
+
+/** Do what vaultRepoPlan said: clone (or reuse and fast-forward), check it holds notes, connect it, keep it pulled. */
+export async function applyVaultRepo(plan, { home, env = process.env, git } = {}) {
+  const { brainContent, cloneWorkingCopy } = await import('../brain/github-brain.mjs');
+  const notes = [];
+  let commit = null;
+  let branch = null;
+  let cloned = false;
+  if (!plan.reuse) {
+    try {
+      ({ commit, branch } = await cloneWorkingCopy({ url: plan.repo.url, ref: plan.ref, path: plan.path, ...(git ? { git } : {}) }));
+      cloned = true;
+    } catch (error) {
+      throw repoHubError(error);
+    }
+  } else {
+    const { fastForward } = await import('./maintenance-work.mjs');
+    const pulled = fastForward(plan.path);
+    notes.push(pulled.status === 'updated' ? 'Brought up to date from its repository.' : pulled.status === 'unchanged' ? 'Already up to date.' : `Not updated now: ${pulled.reason}.`);
+  }
+  const content = brainContent(plan.path);
+  if (!content) {
+    if (cloned) rmSync(plan.path, { recursive: true, force: true });
+    throw new HubError(409, 'not_a_vault', `${plan.repo.path} holds no notes (no Markdown page, no _brain or .obsidian folder), so it is not a brain. Check the repository, or add it as a team brain in Brains › Add.`);
+  }
+  if (content === 'obsidian') notes.push('This Obsidian vault has no Cairn layout yet: the team adds _brain/ and its folders when it writes its first note.');
+  if (content === 'markdown') notes.push('These Markdown pages have no Cairn layout yet: the team adds _brain/ when it writes its first note. `cairn brain lint` shows what to fix.');
+  const written = writeVaultConfig(plan.path, { home, env });
+  if (plan.keepPulled && home) {
+    const { writeMaintenanceJob } = await import('./maintenance.mjs');
+    writeMaintenanceJob(home, 'brains-pull', { enabled: true });
+  }
+  return { result: { ...written, kind: content, cloned, repo: plan.repo.url, ...(commit ? { commit } : {}), ...(branch ? { branch } : {}), keepPulled: plan.keepPulled }, notes };
+}
