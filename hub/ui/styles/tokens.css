@@ -1,89 +1,180 @@
 /*
-  Cairn Hub design tokens. Three layers:
-  1. Primitive: raw values (palette ramps, type, space, radius, motion). Never used by components directly.
-  2. Semantic: roles (surface, text, line, accent, status). Switch with data-theme and data-accent.
-  3. Component: per-component knobs (card, rail, board, chip). Switch with data-density.
-  Rules: components read layer 3 or 2 only; screens read layer 2 only. See hub/ui/CONTRIBUTING-UI.md.
+  Cairn Hub design tokens — identity "Waymark" (slate, survey paper, lichen, blaze).
+  Drop-in replacement for hub/ui/styles/tokens.css: every custom property the old file defined is still defined
+  (primitive names such as --p-night-*, --p-sky-* are kept as aliases of the new mineral ramps), plus new tokens.
+
+  Three layers:
+  1. Primitive: raw values (mineral ramps, type, space, radius, motion). Never used by components directly
+     (the old aliases stay because existing CSS reads some of them).
+  2. Semantic: roles (surface, text, line, accent, status, series, texture). Switch with data-theme and data-accent.
+  3. Component: per-component knobs (card, rail, board, chip, control). Switch with data-density.
+
+  Fonts: copy fonts/*.woff2 to hub/ui/fonts/ (SIL OFL 1.1; licences in vendor/LICENSES.md). CSP already allows font-src 'self'.
 */
+
+@font-face {
+  font-family: "Geologica";
+  src: url("../fonts/geologica-latin-full-normal.woff2") format("woff2-variations"), url("../fonts/geologica-latin-full-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: oblique 0deg 12deg;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Geologica";
+  src: url("../fonts/geologica-latin-ext-full-normal.woff2") format("woff2-variations"), url("../fonts/geologica-latin-ext-full-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: oblique 0deg 12deg;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
 
 /* ---------- 1. Primitive ---------- */
 :root {
-  /* Night sky ramp built around Dark Sky #000835 */
-  --p-night-1000: #00031a;
-  --p-night-950: #000528;
-  --p-night-900: #000835;
-  --p-night-850: #050f43;
-  --p-night-800: #0a1752;
-  --p-night-750: #102063;
-  --p-night-700: #182b75;
-  --p-night-600: #2a3d8a;
-  --p-night-500: #4a5a9e;
-  --p-night-400: #7482b8;
-  --p-night-300: #a3aed4;
+  /* Slate: wet schist, blue-green grey. The dark ground and the rail in both themes. */
+  --p-slate-1000: #0f1416;
+  --p-slate-950: #151b1e;
+  --p-slate-900: #1c2428;
+  --p-slate-850: #232c31;
+  --p-slate-800: #2b363c;
+  --p-slate-750: #2f3b41;
+  --p-slate-700: #3a474e;
+  --p-slate-600: #4d5b61;
+  --p-slate-500: #66746f;
+  --p-slate-400: #9da8a4;
+  --p-slate-300: #bcc3c0;
 
-  /* Light Sky and porcelain */
-  --p-mist-400: #8fa6e4;
-  --p-mist-300: #c5d5f9;
-  --p-mist-200: #dbe5fb;
-  --p-mist-100: #edf2fd;
-  --p-porcelain: #f6f8fe;
+  /* Survey paper: cool grey-green map paper (not cream). The light ground. */
+  --p-paper-400: #cdd4cd;
+  --p-paper-300: #dbe1db;
+  --p-paper-200: #e1e6e0;
+  --p-paper-150: #e6eae6;
+  --p-paper-100: #eef1ec;
+  --p-paper-50: #f7f8f4;
+  --p-quartz: #e9e7e0; /* light ink on slate */
+  --p-ink: #172024;    /* dark ink on paper */
   --p-white: #ffffff;
 
-  /* Accent hues (approved set) */
-  --p-sky-300: #8ab8ff;
-  --p-sky-400: #5c9dff;
-  --p-sky-500: #3a8bff;
-  --p-sky-600: #1f6fe5;
-  --p-sky-700: #1557c0;
+  /* Accent hues (approved set; mineral). Lichen is the signature. */
+  --p-lichen-300: #e0e9a6;
+  --p-lichen-400: #d5e08a;
+  --p-lichen-500: #c9d66b;
+  --p-lichen-600: #4e6212;
+  --p-lichen-700: #45580c;
 
-  --p-lagoon-300: #7fe3e0;
-  --p-lagoon-400: #3fd0cc;
-  --p-lagoon-500: #1fb8b4;
-  --p-lagoon-600: #0f8b8a;
-  --p-lagoon-700: #0b6d6c;
+  --p-tarn-300: #a9d4e1;  /* mountain lake */
+  --p-tarn-400: #8fc6d7;
+  --p-tarn-500: #79b8cc;
+  --p-tarn-600: #1f6479;
+  --p-tarn-700: #17536a;
 
-  --p-twilight-300: #c4b8ff;
-  --p-twilight-400: #a594ff;
-  --p-twilight-500: #8b78ff;
-  --p-twilight-600: #6a55e6;
-  --p-twilight-700: #5440c4;
+  --p-heather-300: #e2c4de;
+  --p-heather-400: #d6b2d1;
+  --p-heather-500: #c9a0c4;
+  --p-heather-600: #7d4a77;
+  --p-heather-700: #6a3c65;
 
-  --p-sunrise-300: #ffc59b;
-  --p-sunrise-400: #ffa064;
-  --p-sunrise-500: #ff8a3d;
-  --p-sunrise-600: #d9661b;
-  --p-sunrise-700: #b25012;
+  --p-ochre-300: #ecc79a;  /* iron-stained sandstone */
+  --p-ochre-400: #e3b37f;
+  --p-ochre-500: #d9a066;
+  --p-ochre-600: #8a5414;
+  --p-ochre-700: #74450e;
 
   /* Status (fixed by the product, never user-chosen) */
-  --p-green-300: #8ff0c4;
-  --p-green-400: #4fdc9e;
-  --p-green-600: #108a58;
-  --p-green-700: #0b6e46;
-  --p-amber-300: #ffe08f;
-  --p-amber-400: #f5c451;
+  --p-jade-300: #a3e0c2;
+  --p-jade-400: #6ccb9e;
+  --p-jade-600: #23805a;
+  --p-jade-700: #1d6b48;
+  --p-amber-300: #f3d08e;
+  --p-amber-400: #e8b04a;
   --p-amber-600: #996600;
-  --p-amber-700: #7a5200;
-  --p-coral-300: #ffb0b7;
-  --p-coral-400: #ff7882;
-  --p-coral-600: #c9303f;
-  --p-coral-700: #a52331;
-  --p-gate-400: #ff9152; /* "needs you" orange: the only warm accent of the palette */
-  --p-gate-700: #b4460c;
+  --p-amber-700: #7d5300;
+  --p-rose-300: #f9b9b5;
+  --p-rose-400: #f68a86;
+  --p-rose-600: #c03a3f;
+  --p-rose-700: #a8292f;
+  --p-blaze-400: #ff8a4c; /* trail-paint orange: "needs you", the waymark you must not miss */
+  --p-blaze-700: #a63b0a;
 
-  /* Type */
-  --p-font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --p-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --p-font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, Menlo, monospace;
+  /* Legacy primitive names, kept so existing CSS keeps working. Map: night→slate, mist→paper, sky→lichen,
+     lagoon→tarn, twilight→heather, sunrise→ochre, green→jade, coral→rose, gate→blaze. */
+  --p-night-1000: var(--p-slate-1000);
+  --p-night-950: var(--p-slate-950);
+  --p-night-900: var(--p-slate-900);
+  --p-night-850: var(--p-slate-850);
+  --p-night-800: var(--p-slate-800);
+  --p-night-750: var(--p-slate-750);
+  --p-night-700: var(--p-slate-700);
+  --p-night-600: var(--p-slate-600);
+  --p-night-500: var(--p-slate-500);
+  --p-night-400: var(--p-slate-400);
+  --p-night-300: var(--p-slate-300);
+  --p-mist-400: var(--p-paper-400);
+  --p-mist-300: var(--p-paper-300);
+  --p-mist-200: var(--p-paper-200);
+  --p-mist-100: var(--p-paper-150);
+  --p-porcelain: var(--p-paper-50);
+  --p-sky-300: var(--p-lichen-300);
+  --p-sky-400: var(--p-lichen-400);
+  --p-sky-500: var(--p-lichen-500);
+  --p-sky-600: var(--p-lichen-600);
+  --p-sky-700: var(--p-lichen-700);
+  --p-lagoon-300: var(--p-tarn-300);
+  --p-lagoon-400: var(--p-tarn-400);
+  --p-lagoon-500: var(--p-tarn-500);
+  --p-lagoon-600: var(--p-tarn-600);
+  --p-lagoon-700: var(--p-tarn-700);
+  --p-twilight-300: var(--p-heather-300);
+  --p-twilight-400: var(--p-heather-400);
+  --p-twilight-500: var(--p-heather-500);
+  --p-twilight-600: var(--p-heather-600);
+  --p-twilight-700: var(--p-heather-700);
+  --p-sunrise-300: var(--p-ochre-300);
+  --p-sunrise-400: var(--p-ochre-400);
+  --p-sunrise-500: var(--p-ochre-500);
+  --p-sunrise-600: var(--p-ochre-600);
+  --p-sunrise-700: var(--p-ochre-700);
+  --p-green-300: var(--p-jade-300);
+  --p-green-400: var(--p-jade-400);
+  --p-green-600: var(--p-jade-600);
+  --p-green-700: var(--p-jade-700);
+  --p-coral-300: var(--p-rose-300);
+  --p-coral-400: var(--p-rose-400);
+  --p-coral-600: var(--p-rose-600);
+  --p-coral-700: var(--p-rose-700);
+  --p-gate-400: var(--p-blaze-400);
+  --p-gate-700: var(--p-blaze-700);
 
-  /* Type scale (fixed rem, ratio ~1.2) */
+  /* Type: one family (Geologica, variable wght + SHRP) for everything including numbers (tabular figures);
+     IBM Plex Mono only for code, paths and commands. System stacks follow as fallbacks. */
+  --p-font-sans: "Geologica", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --p-font-display: "Geologica", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --p-font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, "SF Mono", ui-monospace, Menlo, monospace;
+
+  /* Type scale (rem; 4:5 steps under 16, then a perfect fourth) */
   --p-text-2xs: 0.6875rem; /* 11 */
   --p-text-xs: 0.75rem;    /* 12 */
   --p-text-sm: 0.8125rem;  /* 13 */
-  --p-text-md: 0.9375rem;  /* 15 */
-  --p-text-lg: 1.125rem;   /* 18 */
+  --p-text-md: 0.875rem;   /* 14: body. Geologica runs wide; 14 reads like 15 of Segoe */
+  --p-text-lg: 1.0625rem;  /* 17 */
   --p-text-xl: 1.375rem;   /* 22 */
   --p-text-2xl: 1.75rem;   /* 28 */
-  --p-text-3xl: 2.25rem;   /* 36 */
+  --p-text-3xl: 2.5rem;    /* 40: greeting and hero numbers */
+  --p-text-4xl: 3.5rem;    /* 56: one hero number per screen at most */
 
   /* Space (4px base) */
   --p-space-0: 0;
@@ -98,223 +189,294 @@
   --p-space-12: 3rem;
   --p-space-16: 4rem;
 
-  /* Radius: generous, from the arc language */
-  --p-radius-xs: 4px;
-  --p-radius-sm: 8px;
-  --p-radius-md: 12px;
-  --p-radius-lg: 18px;
+  /* Radius: split stone. Small and firm; nothing is pill-shaped except toggles and counts. */
+  --p-radius-xs: 2px;
+  --p-radius-sm: 4px;
+  --p-radius-md: 6px;
+  --p-radius-lg: 10px;
   --p-radius-pill: 999px;
 
-  /* Motion */
-  --p-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --p-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --p-dur-1: 120ms;
-  --p-dur-2: 200ms;
-  --p-dur-3: 320ms;
-  --p-dur-flap: 260ms;
+  /* Motion: named curves */
+  --p-ease-out: cubic-bezier(0.22, 1, 0.36, 1);      /* "shift": state changes */
+  --p-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);   /* "trail": a line drawing itself */
+  --p-ease-settle: cubic-bezier(0.3, 1.25, 0.5, 1);  /* "settle": a stone set down, 4% overshoot, no bounce back */
+  --p-ease-lift: cubic-bezier(0.2, 0.8, 0.2, 1);     /* "lift": overlays rising off the page */
+  --p-dur-1: 90ms;    /* tap: press, hover, toggle knob */
+  --p-dur-2: 180ms;   /* shift: tabs, segmented, row expand */
+  --p-dur-3: 280ms;   /* lift: drawers, dialogs, toasts */
+  --p-dur-flap: 420ms;/* settle: one stone placed (was the split-flap flip) */
+  --p-dur-trail: 900ms; /* trail: the week profile drawing once on arrival */
 }
 
-/* ---------- 2. Semantic: dark (default) ---------- */
+/* ---------- 2. Semantic: dark "slate" (default) ---------- */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: var(--p-night-950);
-  --bg-rail: var(--p-night-1000);
-  --surface-1: var(--p-night-900);
-  --surface-2: var(--p-night-850);
-  --surface-3: var(--p-night-800);
-  --surface-raised: var(--p-night-750);
-  --surface-sunk: #000425;
-  --surface-flap: #020a3b;
-  --surface-flap-edge: #000420;
+  --bg: var(--p-slate-950);
+  --bg-rail: var(--p-slate-1000);
+  --surface-1: var(--p-slate-900);
+  --surface-2: var(--p-slate-850);
+  --surface-3: var(--p-slate-800);
+  --surface-raised: var(--p-slate-750);
+  --surface-sunk: #11171a;
+  --surface-flap: #11171a;
+  --surface-flap-edge: #0b0f11;
 
-  --line: rgba(197, 213, 249, 0.12);
-  --line-strong: rgba(197, 213, 249, 0.22);
-  --line-route: rgba(197, 213, 249, 0.28);
+  --line: rgba(233, 231, 224, 0.09);
+  --line-strong: rgba(233, 231, 224, 0.17);
+  --line-route: rgba(233, 231, 224, 0.26);
 
-  --text: #eef2fd;
-  --text-2: #c5d5f9;   /* Light Sky: secondary text, 11.9:1 on --surface-1 */
-  --text-3: #8f9fcf;   /* tertiary, 6.6:1 on --surface-1 */
-  --text-on-accent: #00092e;
+  --text: var(--p-quartz);
+  --text-2: var(--p-slate-300);  /* 10.1:1 on surface-1 */
+  --text-3: var(--p-slate-400);  /* 6.5:1 on surface-1, 4.6:1 on raised */
+  --text-on-accent: #1a2006;
 
-  --ok: var(--p-green-400);
-  --ok-soft: rgba(79, 220, 158, 0.14);
+  --ok: var(--p-jade-400);
+  --ok-soft: rgba(108, 203, 158, 0.13);
   --warn: var(--p-amber-400);
-  --warn-soft: rgba(245, 196, 81, 0.14);
+  --warn-soft: rgba(232, 176, 74, 0.13);
   --warn-fill: var(--p-amber-400);
-  --error: var(--p-coral-400);
-  --error-soft: rgba(255, 120, 130, 0.15);
-  --attention: var(--p-gate-400);
-  --attention-soft: rgba(255, 145, 82, 0.16);
-  --neutral-soft: rgba(197, 213, 249, 0.08);
+  --error: var(--p-rose-400);
+  --error-soft: rgba(246, 138, 134, 0.14);
+  --attention: var(--p-blaze-400);
+  --attention-soft: rgba(255, 138, 76, 0.15);
+  --neutral-soft: rgba(233, 231, 224, 0.06);
 
-  --diff-add: rgba(79, 220, 158, 0.12);
-  --diff-add-ink: var(--p-green-300);
-  --diff-del: rgba(255, 120, 130, 0.12);
-  --diff-del-ink: var(--p-coral-300);
+  --diff-add: rgba(108, 203, 158, 0.11);
+  --diff-add-ink: var(--p-jade-300);
+  --diff-del: rgba(246, 138, 134, 0.11);
+  --diff-del-ink: var(--p-rose-300);
 
-  --shadow-1: 0 1px 2px rgba(0, 2, 20, 0.5), 0 2px 8px rgba(0, 2, 20, 0.25);
-  --shadow-2: 0 8px 24px rgba(0, 2, 20, 0.55), 0 2px 6px rgba(0, 2, 20, 0.4);
-  --shadow-3: 0 24px 64px rgba(0, 2, 20, 0.7), 0 4px 12px rgba(0, 2, 20, 0.5);
-  --scrim: rgba(0, 3, 26, 0.72);
+  /* Stone sits on stone: shadows are short and dark, never coloured. */
+  --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 1px 0 rgba(0, 0, 0, 0.4), 0 6px 16px -4px rgba(0, 0, 0, 0.5);
+  --shadow-3: 0 1px 0 rgba(0, 0, 0, 0.4), 0 22px 48px -12px rgba(0, 0, 0, 0.7);
+  --scrim: rgba(11, 15, 17, 0.7);
 
-  /* accent defaults (sky) */
-  --accent: var(--p-sky-500);
-  --accent-strong: var(--p-sky-400);
-  --accent-ink: var(--p-sky-300);
-  --accent-soft: rgba(58, 139, 255, 0.16);
-  --accent-line: rgba(58, 139, 255, 0.45);
+  /* accent default: lichen */
+  --accent: var(--p-lichen-500);
+  --accent-strong: var(--p-lichen-400);
+  --accent-ink: var(--p-lichen-400);
+  --accent-soft: rgba(201, 214, 107, 0.14);
+  --accent-line: rgba(201, 214, 107, 0.5);
+
+  /* New: data series (one per tool or source; never status colours) */
+  --series-1: var(--accent);
+  --series-2: var(--p-tarn-500);
+  --series-3: var(--p-heather-500);
+  --series-4: var(--p-ochre-500);
+  --series-muted: rgba(233, 231, 224, 0.22);
+
+  /* New: texture (contour lines, strata, stone fills) */
+  --contour: rgba(233, 231, 224, 0.06);
+  --contour-strong: rgba(233, 231, 224, 0.12);
+  --strata-1: #1f282c;
+  --strata-2: #222c31;
+  --stone: #8e9a97;      /* this week's stones */
+  --stone-edge: #a9b3b0;
+  --stone-past: #4f5c60; /* older stones fade into the ground */
+  --stone-today: var(--accent);
 }
 
 [data-theme="dark"][data-accent="lagoon"], :root[data-accent="lagoon"]:not([data-theme="light"]) {
-  --accent: var(--p-lagoon-500);
-  --accent-strong: var(--p-lagoon-400);
-  --accent-ink: var(--p-lagoon-300);
-  --accent-soft: rgba(31, 184, 180, 0.16);
-  --accent-line: rgba(31, 184, 180, 0.45);
+  --accent: var(--p-tarn-500);
+  --accent-strong: var(--p-tarn-400);
+  --accent-ink: var(--p-tarn-300);
+  --accent-soft: rgba(121, 184, 204, 0.15);
+  --accent-line: rgba(121, 184, 204, 0.5);
+  --text-on-accent: #0c2129;
+  --series-2: var(--p-lichen-500);
 }
 [data-theme="dark"][data-accent="twilight"], :root[data-accent="twilight"]:not([data-theme="light"]) {
-  --accent: var(--p-twilight-500);
-  --accent-strong: var(--p-twilight-400);
-  --accent-ink: var(--p-twilight-300);
-  --accent-soft: rgba(139, 120, 255, 0.18);
-  --accent-line: rgba(139, 120, 255, 0.5);
+  --accent: var(--p-heather-500);
+  --accent-strong: var(--p-heather-400);
+  --accent-ink: var(--p-heather-300);
+  --accent-soft: rgba(201, 160, 196, 0.16);
+  --accent-line: rgba(201, 160, 196, 0.5);
+  --text-on-accent: #2a1228;
+  --series-3: var(--p-lichen-500);
 }
 [data-theme="dark"][data-accent="sunrise"], :root[data-accent="sunrise"]:not([data-theme="light"]) {
-  --accent: var(--p-sunrise-500);
-  --accent-strong: var(--p-sunrise-400);
-  --accent-ink: var(--p-sunrise-300);
-  --accent-soft: rgba(255, 138, 61, 0.16);
-  --accent-line: rgba(255, 138, 61, 0.45);
-  /* keep "needs you" distinct from an orange accent */
-  --attention: var(--p-coral-300);
-  --attention-soft: rgba(255, 176, 183, 0.16);
+  --accent: var(--p-ochre-500);
+  --accent-strong: var(--p-ochre-400);
+  --accent-ink: var(--p-ochre-300);
+  --accent-soft: rgba(217, 160, 102, 0.15);
+  --accent-line: rgba(217, 160, 102, 0.5);
+  --text-on-accent: #2a1806;
+  --series-4: var(--p-lichen-500);
+  /* keep "needs you" distinct from a warm accent */
+  --attention: var(--p-rose-300);
+  --attention-soft: rgba(249, 185, 181, 0.16);
 }
 
-/* ---------- 2. Semantic: light ---------- */
+/* ---------- 2. Semantic: light "survey paper" ---------- */
 [data-theme="light"] {
   color-scheme: light;
-  --bg: var(--p-mist-100);
-  --bg-rail: var(--p-night-900);
-  --surface-1: var(--p-white);
-  --surface-2: var(--p-porcelain);
-  --surface-3: var(--p-mist-200);
+  --bg: var(--p-paper-150);
+  --bg-rail: var(--p-slate-900);
+  --surface-1: var(--p-paper-50);
+  --surface-2: var(--p-paper-100);
+  --surface-3: var(--p-paper-200);
   --surface-raised: var(--p-white);
-  --surface-sunk: var(--p-mist-200);
-  --surface-flap: var(--p-night-900);
-  --surface-flap-edge: #000420;
+  --surface-sunk: #e3e8e2;
+  --surface-flap: var(--p-paper-100);
+  --surface-flap-edge: var(--p-paper-300);
 
-  --line: rgba(0, 8, 53, 0.1);
-  --line-strong: rgba(0, 8, 53, 0.2);
-  --line-route: rgba(0, 8, 53, 0.3);
+  --line: rgba(23, 32, 36, 0.1);
+  --line-strong: rgba(23, 32, 36, 0.2);
+  --line-route: rgba(23, 32, 36, 0.32);
 
-  --text: var(--p-night-900);
-  --text-2: #2b386b;   /* 10.6:1 on white */
-  --text-3: #5463a0;   /* 5.9:1 on white */
+  --text: var(--p-ink);
+  --text-2: #3b484d;   /* 9.4:1 on surface-1 */
+  --text-3: #59676b;   /* 5.5:1 on surface-1 */
   --text-on-accent: #ffffff;
 
-  --ok: var(--p-green-700);
-  --ok-soft: rgba(16, 138, 88, 0.12);
+  --ok: var(--p-jade-700);
+  --ok-soft: rgba(35, 128, 90, 0.11);
   --warn: var(--p-amber-700);
-  --warn-soft: rgba(245, 196, 81, 0.28);
-  --warn-fill: #c98a00;
-  --error: var(--p-coral-700);
-  --error-soft: rgba(201, 48, 63, 0.1);
-  --attention: var(--p-gate-700);
-  --attention-soft: rgba(255, 145, 82, 0.18);
-  --neutral-soft: rgba(0, 8, 53, 0.05);
+  --warn-soft: rgba(232, 176, 74, 0.24);
+  --warn-fill: #c58a14;
+  --error: var(--p-rose-700);
+  --error-soft: rgba(192, 58, 63, 0.09);
+  --attention: var(--p-blaze-700);
+  --attention-soft: rgba(255, 138, 76, 0.16);
+  --neutral-soft: rgba(23, 32, 36, 0.05);
 
-  --diff-add: rgba(16, 138, 88, 0.1);
-  --diff-add-ink: var(--p-green-700);
-  --diff-del: rgba(201, 48, 63, 0.08);
-  --diff-del-ink: var(--p-coral-700);
+  --diff-add: rgba(35, 128, 90, 0.09);
+  --diff-add-ink: var(--p-jade-700);
+  --diff-del: rgba(192, 58, 63, 0.08);
+  --diff-del-ink: var(--p-rose-700);
 
-  --shadow-1: 0 1px 2px rgba(0, 8, 53, 0.08), 0 2px 8px rgba(0, 8, 53, 0.05);
-  --shadow-2: 0 8px 24px rgba(0, 8, 53, 0.12), 0 2px 6px rgba(0, 8, 53, 0.06);
-  --shadow-3: 0 24px 64px rgba(0, 8, 53, 0.22), 0 4px 12px rgba(0, 8, 53, 0.1);
-  --scrim: rgba(0, 8, 53, 0.4);
+  --shadow-1: 0 1px 0 rgba(23, 32, 36, 0.06);
+  --shadow-2: 0 1px 0 rgba(23, 32, 36, 0.08), 0 6px 16px -6px rgba(23, 32, 36, 0.18);
+  --shadow-3: 0 1px 0 rgba(23, 32, 36, 0.08), 0 24px 48px -16px rgba(23, 32, 36, 0.32);
+  --scrim: rgba(23, 32, 36, 0.36);
 
-  --accent: var(--p-sky-600);
-  --accent-strong: var(--p-sky-700);
-  --accent-ink: var(--p-sky-700);
-  --accent-soft: rgba(31, 111, 229, 0.1);
-  --accent-line: rgba(31, 111, 229, 0.4);
+  --accent: var(--p-lichen-600);
+  --accent-strong: var(--p-lichen-700);
+  --accent-ink: var(--p-lichen-700);
+  --accent-soft: rgba(78, 98, 18, 0.1);
+  --accent-line: rgba(78, 98, 18, 0.42);
+
+  --series-1: var(--accent);
+  --series-2: var(--p-tarn-600);
+  --series-3: var(--p-heather-600);
+  --series-4: var(--p-ochre-600);
+  --series-muted: rgba(23, 32, 36, 0.2);
+
+  --contour: rgba(23, 32, 36, 0.07);
+  --contour-strong: rgba(23, 32, 36, 0.13);
+  --strata-1: #eceee8;
+  --strata-2: #e6e9e3;
+  --stone: #6f7c77;
+  --stone-edge: #59666a;
+  --stone-past: #aab4ae;
+  --stone-today: var(--accent);
 }
 [data-theme="light"][data-accent="lagoon"] {
-  --accent: var(--p-lagoon-600);
-  --accent-strong: var(--p-lagoon-700);
-  --accent-ink: var(--p-lagoon-700);
-  --accent-soft: rgba(15, 139, 138, 0.1);
-  --accent-line: rgba(15, 139, 138, 0.4);
+  --accent: var(--p-tarn-600);
+  --accent-strong: var(--p-tarn-700);
+  --accent-ink: var(--p-tarn-700);
+  --accent-soft: rgba(31, 100, 121, 0.1);
+  --accent-line: rgba(31, 100, 121, 0.42);
+  --series-2: var(--p-lichen-600);
 }
 [data-theme="light"][data-accent="twilight"] {
-  --accent: var(--p-twilight-600);
-  --accent-strong: var(--p-twilight-700);
-  --accent-ink: var(--p-twilight-700);
-  --accent-soft: rgba(106, 85, 230, 0.1);
-  --accent-line: rgba(106, 85, 230, 0.4);
+  --accent: var(--p-heather-600);
+  --accent-strong: var(--p-heather-700);
+  --accent-ink: var(--p-heather-700);
+  --accent-soft: rgba(125, 74, 119, 0.1);
+  --accent-line: rgba(125, 74, 119, 0.42);
+  --series-3: var(--p-lichen-600);
 }
 [data-theme="light"][data-accent="sunrise"] {
-  --accent: var(--p-sunrise-700);
-  --accent-strong: var(--p-sunrise-700);
-  --accent-ink: var(--p-sunrise-700);
-  --accent-soft: rgba(217, 102, 27, 0.1);
-  --accent-line: rgba(217, 102, 27, 0.4);
-  --attention: var(--p-coral-700);
-  --attention-soft: rgba(201, 48, 63, 0.1);
+  --accent: var(--p-ochre-600);
+  --accent-strong: var(--p-ochre-700);
+  --accent-ink: var(--p-ochre-700);
+  --accent-soft: rgba(138, 84, 20, 0.1);
+  --accent-line: rgba(138, 84, 20, 0.42);
+  --series-4: var(--p-lichen-600);
+  --attention: var(--p-rose-700);
+  --attention-soft: rgba(192, 58, 63, 0.1);
 }
 
 /* ---------- 3. Component ---------- */
-:root[data-accent="lagoon"] { --flap-accent: var(--p-lagoon-300); }
-:root[data-accent="twilight"] { --flap-accent: var(--p-twilight-300); }
-:root[data-accent="sunrise"] { --flap-accent: var(--p-sunrise-300); }
+:root[data-accent="lagoon"] { --flap-accent: var(--p-tarn-300); --rail-accent: var(--p-tarn-500); }
+:root[data-accent="twilight"] { --flap-accent: var(--p-heather-300); --rail-accent: var(--p-heather-500); }
+:root[data-accent="sunrise"] { --flap-accent: var(--p-ochre-300); --rail-accent: var(--p-ochre-500); }
 
 :root {
   --rail-w: 76px;
-  --topbar-h: 60px;
+  --topbar-h: 56px;
   --page-pad-x: var(--p-space-8);
   --page-pad-y: var(--p-space-6);
   --page-max: 1680px;
-  --grid-gap: var(--p-space-5);
+  --grid-gap: var(--p-space-4);
 
   --card-pad: var(--p-space-5);
   --card-radius: var(--p-radius-lg);
   --card-gap: var(--p-space-4);
   --card-head-gap: var(--p-space-3);
 
-  --row-h: 44px;
-  --board-row-h: 46px;
-  --chip-h: 30px;
-  --control-h: 36px;
-  --control-h-sm: 28px;
+  --row-h: 40px;
+  --board-row-h: 40px;
+  --chip-h: 28px;
+  --control-h: 34px;
+  --control-h-sm: 26px;
 
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-strong);
 
-  /* Rail: night in both themes */
-  --rail-ink: #eef2fd;
-  --rail-ink-2: #8f9fcf;
-  --rail-line: rgba(197, 213, 249, 0.1);
-  --rail-hover: rgba(197, 213, 249, 0.06);
+  /* Rail: slate in both themes (the stone the paper is pinned to) */
+  --rail-ink: var(--p-quartz);
+  --rail-ink-2: #9aa5a2;
+  --rail-line: rgba(233, 231, 224, 0.09);
+  --rail-hover: rgba(233, 231, 224, 0.06);
+  --rail-accent: var(--p-lichen-500); /* the accent as it reads on slate, whatever the theme */
+  --rail-current: color-mix(in srgb, var(--rail-accent) 12%, transparent);
 
-  /* Departures board: a dark object in both themes, like the real thing */
-  --board-bg: var(--p-night-1000);
-  --board-row-line: rgba(197, 213, 249, 0.09);
-  --board-ink: #eef2fd;
-  --board-ink-2: #a3b3e0;
-  --flap-bg-top: #0b1650;
-  --flap-bg-bottom: #061042;
-  --flap-hinge: rgba(0, 2, 20, 0.85);
-  --flap-ok: var(--p-green-400);
-  --flap-warn: var(--p-amber-400);
-  --flap-error: var(--p-coral-400);
-  --flap-accent: var(--p-sky-300);
-  --text-on-gate: var(--p-night-900);
+  /* Routines log ("waymarks"): follows the theme now, no longer a night object.
+     The legacy --board-* and --flap-* names map onto it. */
+  --board-bg: var(--surface-sunk);
+  --board-row-line: var(--line);
+  --board-ink: var(--text);
+  --board-ink-2: var(--text-2);
+  --flap-bg-top: var(--surface-2);
+  --flap-bg-bottom: var(--surface-2);
+  --flap-hinge: transparent;
+  --flap-ok: var(--ok);
+  --flap-warn: var(--warn);
+  --flap-error: var(--error);
+  --flap-accent: var(--accent-ink);
+  --text-on-gate: var(--p-ink);
 
   --font-body: var(--p-font-sans);
   --font-display: var(--p-font-display);
-  --font-data: var(--p-font-mono);
+  --font-data: var(--p-font-sans);  /* numbers: Geologica with tabular figures, not mono */
+  --font-code: var(--p-font-mono);  /* new: commands, paths, ids */
+  --font-numeric: tabular-nums lining-nums; /* new: use as font-variant-numeric */
   --text-body: var(--p-text-md);
-  --leading-body: 1.5;
+  --leading-body: 1.55;
+
+  /* New: control-panel knobs */
+  --switch-w: 34px;
+  --switch-h: 20px;
+  --meter-h: 8px;
+  --tick: 1px;
+  --waymark-size: 10px;
+  --shrp-display: 100; /* font-variation-settings "SHRP" for display sizes */
+  --shrp-text: 0;
+
+  /* New: motion roles */
+  --ease-shift: var(--p-ease-out);
+  --ease-trail: var(--p-ease-in-out);
+  --ease-settle: var(--p-ease-settle);
+  --ease-lift: var(--p-ease-lift);
+  --dur-tap: var(--p-dur-1);
+  --dur-shift: var(--p-dur-2);
+  --dur-lift: var(--p-dur-3);
+  --dur-settle: var(--p-dur-flap);
+  --dur-trail: var(--p-dur-trail);
+  --stagger: 60ms;
 }
 
 [data-density="compact"] {
@@ -324,10 +486,10 @@
   --card-pad: var(--p-space-4);
   --card-gap: var(--p-space-3);
   --card-head-gap: var(--p-space-2);
-  --row-h: 36px;
-  --board-row-h: 38px;
-  --chip-h: 26px;
-  --control-h: 32px;
+  --row-h: 32px;
+  --board-row-h: 32px;
+  --chip-h: 24px;
+  --control-h: 30px;
   --text-body: var(--p-text-sm);
 }
 
@@ -341,5 +503,7 @@
     --p-dur-2: 0ms;
     --p-dur-3: 0ms;
     --p-dur-flap: 0ms;
+    --p-dur-trail: 0ms;
+    --stagger: 0ms;
   }
 }
