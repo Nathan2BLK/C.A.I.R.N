@@ -3,9 +3,10 @@ import { PackSourceError, addPack, removePack, updatePack } from '../../core/pac
 import { SCAFFOLD_KINDS, scaffoldPack } from '../../core/pack-source/scaffold.mjs';
 import { applyPackUpdates, checkPackUpdates, syncPacks } from '../../core/pack-source/updates.mjs';
 import { validatePack } from '../../core/pack-source/validate.mjs';
+import { currentVersion } from '../../core/version.mjs';
 
 const USAGE = `pack requires one of:
-  list | info <name> | enable <name> | disable <name>      [--dry-run] [--home <dir>]
+  list | info <name> | enable <name> [--force] | disable <name>      [--dry-run] [--home <dir>]
   new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds ${SCAFFOLD_KINDS.join(',')}]
   validate [<folder>] [--strict] [--json] [--org]
   add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
@@ -15,9 +16,9 @@ const USAGE = `pack requires one of:
   sync [--dry-run] [--home <dir>]
   remove <name> [--dry-run] [--home <dir>]`;
 const VALUE_OPTIONS = new Set(['--home', '--dir', '--title', '--description', '--kinds', '--ref', '--sha256']);
-const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all']);
+const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all', '--force']);
 const ALLOWED = {
-  list: ['--home'], info: ['--home'], enable: ['--home', '--dry-run'], disable: ['--home', '--dry-run'],
+  list: ['--home'], info: ['--home'], enable: ['--home', '--dry-run', '--force'], disable: ['--home', '--dry-run'],
   new: ['--dir', '--title', '--description', '--kinds'],
   validate: ['--strict', '--json', '--org'],
   add: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--org'],
@@ -133,7 +134,14 @@ export async function runPack(args) {
 
     const definitions = listPackDefinitions({ home });
     if (command === 'list') {
-      print(packStatus({ home }));
+      const status = packStatus({ home });
+      print(status);
+      // Enabled packs whose `cairn` range leaves out this Cairn: skipped at render unless forced.
+      for (const item of status.filter((entry) => entry.enabled && entry.incompatible)) {
+        console.error(item.forced
+          ? `warning: ${item.name} ${item.version ?? ''} needs Cairn ${item.cairn}; this is ${currentVersion()}. Loaded anyway (enabled with --force).`
+          : `warning: ${item.name} ${item.version ?? ''} needs Cairn ${item.cairn}; this is ${currentVersion()}. It is not loaded: run \`cairn pack update ${item.name}\`, disable it, or \`cairn pack enable ${item.name} --force\`.`);
+      }
       return 0;
     }
     const pack = definitions.find((entry) => entry.name === name);
@@ -147,17 +155,19 @@ export async function runPack(args) {
     }
 
     const enabled = command === 'enable';
+    const force = Boolean(values['--force']);
     if (dryRun) {
       // The same checks and the same plan as the real command, without writing the config.
-      const plan = packToggle({ home, name, enabled });
+      const plan = packToggle({ home, name, enabled, force });
       print({
-        name, enabled, dryRun: true, added: plan.added, packs: plan.config.packs,
+        name, enabled, dryRun: true, ...(plan.forced ? { forced: plan.forced } : {}), added: plan.added, packs: plan.config.packs,
         ...(plan.warnings.length > 0 ? { warnings: plan.warnings.map(({ rule, message }) => ({ rule, message })) } : {}),
       });
       return 0;
     }
-    const result = setPackEnabled({ home, name, enabled });
+    const result = setPackEnabled({ home, name, enabled, force });
     print(result);
+    if (result.forced) console.error(`Forced: ${name} ${result.forced.version} declares Cairn ${result.forced.cairn}; this is ${result.forced.running}. It loads anyway until it changes version or is disabled.`);
     if (result.added) console.error(`Also enabled ${result.added.join(', ')}: ${name} requires ${result.added.length > 1 ? 'them' : 'it'}.`);
     return 0;
   } catch (error) {

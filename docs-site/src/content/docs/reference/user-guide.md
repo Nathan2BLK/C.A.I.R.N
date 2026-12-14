@@ -450,6 +450,8 @@ cairn install --apply
 cairn pack update river-tools --ref v0.2.0
 ```
 
+A pack declares the Cairn versions it works with (`"cairn": ">=0.11 <0.13"` in its `pack.json`). Outside that range `cairn pack add`, `update`, `validate` and `enable` refuse it and `cairn pack list` and `cairn doctor` flag it; `cairn pack enable <name> --force` loads that version anyway (see [Versioning](/docs/reference/extension-spec/#versioning)).
+
 `cairn pack add` checks the pack against the pack contract before it installs anything, never enables it for you, and pins its version and content: if the files change afterwards the pack stops loading until `cairn pack update` validates it again. `cairn pack new <id>` creates a pack repository of your own and `cairn pack validate` checks it. See [the extension model](/docs/reference/extension-spec/#external-packs).
 
 There is no need to clone a pack repository yourself, next to Cairn or anywhere else: `cairn pack add` fetches it (your git credential manager signs in to a private repository) and keeps it in one place, `~/.cairn/packs/<id>`, outside every repository, so it is never committed and a Cairn update never touches it. `~/.cairn/packs.lock.json` records where each pack comes from (address, tag or branch, commit, content hash).

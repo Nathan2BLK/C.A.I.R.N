@@ -6,7 +6,8 @@ const TOP_LEVEL_KEYS = new Set(['vault', 'enabledPacks', 'preferences', 'activeB
 // `packs` (the enabled pack names, written by `cairn pack enable|disable`) and `personal` (the user layer switch)
 // are stored but not set through `cairn config set`, except `personal.enabled`. `models` (written by
 // `cairn team model`) and `preset` (the preset `cairn preset apply` recorded) are kept the same way.
-const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup', 'packs', 'personal', 'models', 'preset']);
+// `packCompat` (written by `cairn pack enable --force`) maps a pack id to the pack version enabled outside its `cairn` range.
+const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup', 'packs', 'personal', 'models', 'preset', 'packCompat']);
 const PERSONAL_KEY = 'personal.enabled';
 
 function emptyConfig() {
@@ -87,6 +88,10 @@ export function validateConfig(value) {
   if (value.models !== undefined && (!value.models || typeof value.models !== 'object' || Array.isArray(value.models))) {
     throw new Error('Config key models must be an object');
   }
+  if (value.packCompat !== undefined && (!value.packCompat || typeof value.packCompat !== 'object' || Array.isArray(value.packCompat)
+    || Object.values(value.packCompat).some((version) => typeof version !== 'string'))) {
+    throw new Error('Config key packCompat must map pack ids to pack versions');
+  }
   if (value.preset !== undefined && value.preset !== null && (typeof value.preset !== 'object' || Array.isArray(value.preset) || typeof value.preset.id !== 'string')) {
     throw new Error('Config key preset must be an object with an id');
   }
@@ -138,6 +143,7 @@ function normalizeConfig(value) {
   if (value.personal !== undefined) normalized.personal = value.personal;
   if (value.models !== undefined) normalized.models = value.models;
   if (value.preset !== undefined) normalized.preset = value.preset;
+  if (value.packCompat !== undefined) normalized.packCompat = value.packCompat;
   return normalized;
 }
 
