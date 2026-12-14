@@ -53,6 +53,21 @@ Agent hosts start `cairn mcp serve` (the VS Code adapter points directly at the 
 
 `cairn install --dry-run` computes changes without writing them. `--apply` plans, backs up every change, then replaces files. Marked blocks and MCP entries preserve unrelated user content. Cairn-marked files are updated idempotently; unowned file conflicts require `--force`.
 
+## Concurrent writes
+
+The CLI, the MCP server and the hub are separate processes that write the same files. Every write of shared state goes through `core/fs/atomic.mjs`:
+
+| What | How it is written |
+|---|---|
+| `~/.cairn/config.json` (`cairn config set`, `brain use`, `pack enable`, `team model`, presets, the hub's Setup and actions, proposals, `backup init`) | Under `config.json.lock`, read then rewritten through a temporary file renamed over the old one. |
+| Brains registry `_brain/brains.json` (`brain add`/`remove`, `brain card sync`, hub Brains) | Under `brains.json.lock`, same atomic rewrite. |
+| Notes, `log.md` and the journal of a brain (`brain new`/`set`/`append`/`link`/`log`, MCP writes, hub) | Under `_brain/cache/writes.lock` (git-ignored), one brain at a time; each file staged and renamed. |
+| Hub settings, usage ledger rewrite and dedupe-append | Under their own lock file, atomic rewrite. |
+| `_brain/card.json`, other JSON state (service state, audit, quota, proposals, pack updates) | Temporary file and rename (one writer each). |
+| JSONL logs (`retrieval-usage.jsonl`, `share-log.jsonl`) | One `appendFileSync` of one line under 4 KB: a single append-mode write, not interleaved on local disks (NTFS included). |
+
+A lock file holds its owner's pid, host and a token. A lock whose process is gone (same machine), or older than 5 minutes, is stale and taken over; a writer that waits more than 30 s stops with the lock's path and owner. On Windows, a rename over a file another process has open (a reader, the antivirus, the search indexer) fails for a moment with `EPERM`/`EBUSY`: it is retried for up to 2 s. `test/concurrency.test.mjs` runs CLI processes in parallel on the same config, registry and brain and checks that no change is lost and no file is torn.
+
 ---
 
 <small>Source: `docs/ARCHITECTURE.md` in the Cairn repository. This page is generated from it.</small>

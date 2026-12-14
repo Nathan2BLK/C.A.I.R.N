@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { loadBrains, saveBrains } from '../../core/brain/brains.mjs';
+import { loadBrains, saveBrains, withBrainsLock } from '../../core/brain/brains.mjs';
 import { cardPath, readCard, suggestCard, writeCard } from '../../core/brain/cards.mjs';
 import { findVault } from '../../core/brain/config.mjs';
 import { foreignProfile } from '../../core/brain/foreign.mjs';
@@ -49,21 +49,25 @@ function runCard(options, json) {
   if (sync) {
     if (suggest || write || brainId) throw new Error('Usage: cairn brain card sync');
     // Copy each reachable brain's own card into the registry, so routing still knows the brain offline.
-    const registry = loadBrains(vault);
-    const known = new Map(knownBrains(vault).map((brain) => [brain.id, brain]));
-    const report = [];
-    for (const entry of registry.brains) {
-      const brain = known.get(entry.id);
-      if (!brain.state.reachable) report.push({ id: entry.id, status: 'unreachable, copy kept' });
-      else if (entry.format === 'foreign') report.push({ id: entry.id, status: 'foreign: its card lives in the registry, kept' });
-      else if (brain.cardSource !== 'brain') report.push({ id: entry.id, status: 'has no card' });
-      else {
-        const changed = JSON.stringify(entry.card ?? null) !== JSON.stringify(brain.card);
-        entry.card = brain.card;
-        report.push({ id: entry.id, status: changed ? 'copied' : 'already current' });
+    // Under the registry's lock: a brain added by the hub or another command meanwhile is kept.
+    const report = withBrainsLock(vault, () => {
+      const registry = loadBrains(vault);
+      const known = new Map(knownBrains(vault).map((brain) => [brain.id, brain]));
+      const rows = [];
+      for (const entry of registry.brains) {
+        const brain = known.get(entry.id);
+        if (!brain.state.reachable) rows.push({ id: entry.id, status: 'unreachable, copy kept' });
+        else if (entry.format === 'foreign') rows.push({ id: entry.id, status: 'foreign: its card lives in the registry, kept' });
+        else if (brain.cardSource !== 'brain') rows.push({ id: entry.id, status: 'has no card' });
+        else {
+          const changed = JSON.stringify(entry.card ?? null) !== JSON.stringify(brain.card);
+          entry.card = brain.card;
+          rows.push({ id: entry.id, status: changed ? 'copied' : 'already current' });
+        }
       }
-    }
-    saveBrains(registry, vault);
+      saveBrains(registry, vault);
+      return rows;
+    });
     if (json) printJson(report);
     else for (const { id, status } of report) process.stdout.write(`${id}: ${status}\n`);
     if (!report.length && !json) process.stdout.write('No registered brain.\n');

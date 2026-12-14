@@ -1,5 +1,6 @@
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 
 export const KEEP_BACKUPS = 3;
 
@@ -14,10 +15,14 @@ export function usageKey(row) {
  * Removes the valid rows for which `drop(row)` is true, keeping every other line (malformed ones
  * included) in order. The ledger is copied to `<path>.bak-<time>` first and rewritten atomically;
  * the oldest backup (before the first migration) and the last KEEP_BACKUPS are kept. Returns { removed, backup, pruned }. Nothing is written
- * when no row matches. One writer at a time: a collect running at the same moment could append rows
- * between the read and the rename, and those rows would be lost (run collects one after the other).
+ * when no row matches. Runs under the ledger's lock (core/fs/atomic.mjs), like appendLedger, so a collect
+ * running at the same moment waits instead of appending rows that the rename would then drop.
  */
 export function removeLedgerRows(path, drop, now = new Date()) {
+  return withFileLock(path, () => removeRowsLocked(path, drop, now));
+}
+
+function removeRowsLocked(path, drop, now) {
   if (!existsSync(path)) return { removed: 0, backup: null, pruned: [] };
   const kept = [];
   let removed = 0;
@@ -35,14 +40,7 @@ export function removeLedgerRows(path, drop, now = new Date()) {
   if (removed === 0) return { removed: 0, backup: null, pruned: [] };
   const backup = `${path}.bak-${now.toISOString().replace(/[:.]/g, '-')}`;
   copyFileSync(path, backup);
-  const temporary = `${path}.tmp-${process.pid}`;
-  try {
-    writeFileSync(temporary, kept.length ? `${kept.join('\n')}\n` : '');
-    renameSync(temporary, path);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
+  writeFileAtomic(path, kept.length ? `${kept.join('\n')}\n` : '');
   const prefix = `${basename(path)}.bak-`;
   const backups = readdirSync(dirname(path)).filter((name) => name.startsWith(prefix)).sort();
   // The oldest backup is the ledger as it was before the first migration: always kept, plus the last KEEP_BACKUPS.
@@ -81,7 +79,14 @@ export function readLedger(path) {
   return readLedgerReport(path).rows;
 }
 
+// Under the ledger's lock: two collects at once would both read the ledger before either appends, and
+// append the same rows twice. Readers never take the lock; a half-written last line reads as one invalid row.
 export function appendLedger(path, incoming) {
+  mkdirSync(dirname(path), { recursive: true });
+  return withFileLock(path, () => appendLocked(path, incoming));
+}
+
+function appendLocked(path, incoming) {
   const existing = readLedger(path);
   const seen = new Set(existing.map(usageKey));
   const added = [];

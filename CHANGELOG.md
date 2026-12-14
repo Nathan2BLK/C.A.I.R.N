@@ -66,6 +66,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Logging no longer turns a brain red.** `brain_log` created each daily journal with `privacy: red`, above the default orange ceiling of a brain, so `brain doctor` reported `privacy-above-ceiling` after the first log entry. A new journal now takes the brain's own ceiling (orange by default, red only where the brain's card allows red). Existing red journals keep their label; `brain doctor` now says when the only notes above the ceiling are such journals, and gives the fix.
 - Review fixes for this cycle: the post-edit hook ignores files under `_brain/`, `.git/` and `.obsidian/` and reads a large Write payload whole; `brain_ask` keeps its budget with a very long question (the echoed question is shortened) and never sends an over-long excerpt when a section heading fills the room; skill lint reads YAML block-scalar descriptions (`description: >-`); the hidden-character flag no longer fires on the zero-width joiners of ordinary Persian, Arabic, Hebrew, Indic text and emoji.
 
+### Fixed
+- **No lost or half-written settings when the CLI, the hub and the MCP server write at the same time.** `~/.cairn/config.json`, the brains registry, hub settings and the usage ledger are now changed under a lock file (stale locks of a closed process are taken over; a writer gives up after 30 s naming the lock), and notes, `log.md` and the journal of a brain are written one writer at a time. Every rewrite goes through a temporary file and one rename, retried for a moment on Windows when another program has the file open. Before, two writers at once could each drop the other's change (a brain added from the hub while `cairn config set` ran, two notes created together losing a log line). See [Concurrent writes](docs/ARCHITECTURE.md#concurrent-writes).
+
 ## [0.11.3] - 2026-12-14
 
 ### Why update

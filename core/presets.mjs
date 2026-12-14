@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findSecretCategory } from './brain/secrets.mjs';
 import { BUILTIN_PRESETS, mergeModelsPatch, validateModelsConfig } from './config/models.mjs';
-import { readUserConfig, writeUserConfig } from './config/user-config.mjs';
+import { readUserConfig, withUserConfigLock, writeUserConfig } from './config/user-config.mjs';
 import {
   BASE_PACK, PackError, dependencyView, getPacksRoot, packArtifacts, packSelection, packToggle, readPackRecords,
 } from './packs.mjs';
@@ -258,9 +258,11 @@ export function planPreset(reference, { home } = {}) {
 
 /** Applies a preset: writes the planned config (packs, models, `preset`). Returns the plan without `config`. */
 export function applyPreset(reference, { home } = {}) {
-  const { config, ...plan } = planPreset(reference, { home });
-  writeUserConfig(config, { home });
-  return plan;
+  return withUserConfigLock({ home }, () => {
+    const { config, ...plan } = planPreset(reference, { home });
+    writeUserConfig(config, { home });
+    return plan;
+  });
 }
 
 const sameList = (left, right) => left.length === right.length && [...left].sort().every((item, index) => item === [...right].sort()[index]);
@@ -271,6 +273,10 @@ const sameList = (left, right) => left.length === right.length && [...left].sort
  * still the preset's, and removes `config.preset`. `dryRun` returns the plan without writing.
  */
 export function revertPreset({ home, dryRun = false } = {}) {
+  return dryRun ? revertPresetPlan({ home, dryRun }) : withUserConfigLock({ home }, () => revertPresetPlan({ home, dryRun }));
+}
+
+function revertPresetPlan({ home, dryRun }) {
   const original = readUserConfig({ home });
   const recorded = original.preset;
   if (!isObject(recorded) || typeof recorded.id !== 'string') throw new PackError('preset-none', 'No preset is applied: nothing to revert.');

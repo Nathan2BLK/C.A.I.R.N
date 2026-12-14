@@ -4,7 +4,7 @@ import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import { personalRoot, PROPOSAL_MARKER } from '../personal/pack.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import {
-  CONFIG_FILE, assertJsonValue, deleteKey, getKey, keyAllowed, parseKey, readConfig, setKey, writeConfig,
+  CONFIG_FILE, assertJsonValue, deleteKey, getKey, keyAllowed, parseKey, readConfig, setKey, withConfigLock, writeConfig,
 } from './config-root.mjs';
 import { assertNoSecret, refuse } from './guards.mjs';
 import { canonicalJson, redactValue, textHash } from './store.mjs';
@@ -122,13 +122,16 @@ export function createContext({ home, mod, proposal = null, phase = 'accept', no
       const segments = parseKey(key);
       if (!keyAllowed(patterns, key)) refuse(`config key "${key}" is not in the allowlist of kind ${mod.kind} (${patterns.join(', ') || 'none'})`);
       assertJsonValue(value, `the value for config key ${key}`);
-      const state = readConfig(home);
-      const before = getKey(state.data, segments);
-      if (before.exists) assertNoSecret(JSON.stringify(before.value, null, 2), `the current value of config key ${key}`);
-      if (before.exists && canonicalJson(before.value) === canonicalJson(value)) refuse(`config key "${key}" already holds that value`);
-      const previous = before.exists ? structuredClone(before.value) : null;
-      const createdParents = setKey(state.data, segments, structuredClone(value));
-      writeConfig(home, state.data, state);
+      const { before, previous, createdParents } = withConfigLock(home, () => {
+        const state = readConfig(home);
+        const found = getKey(state.data, segments);
+        if (found.exists) assertNoSecret(JSON.stringify(found.value, null, 2), `the current value of config key ${key}`);
+        if (found.exists && canonicalJson(found.value) === canonicalJson(value)) refuse(`config key "${key}" already holds that value`);
+        const kept = found.exists ? structuredClone(found.value) : null;
+        const parents = setKey(state.data, segments, structuredClone(value));
+        writeConfig(home, state.data, state);
+        return { before: found, previous: kept, createdParents: parents };
+      });
       const entry = { file: CONFIG_FILE, root: 'config', operation: 'set-key', key, existed: before.exists, previous, value, hash: textHash(canonicalJson(value)), createdParents };
       journal.push(entry);
       return entry;
@@ -138,12 +141,15 @@ export function createContext({ home, mod, proposal = null, phase = 'accept', no
       claim(`config key ${key}`);
       const segments = parseKey(key);
       if (!keyAllowed(patterns, key)) refuse(`config key "${key}" is not in the allowlist of kind ${mod.kind} (${patterns.join(', ') || 'none'})`);
-      const state = readConfig(home);
-      const before = getKey(state.data, segments);
-      if (!before.exists) refuse(`config key "${key}" is not set`);
-      assertNoSecret(JSON.stringify(before.value, null, 2), `the current value of config key ${key}`);
-      deleteKey(state.data, segments);
-      writeConfig(home, state.data, state);
+      const before = withConfigLock(home, () => {
+        const state = readConfig(home);
+        const found = getKey(state.data, segments);
+        if (!found.exists) refuse(`config key "${key}" is not set`);
+        assertNoSecret(JSON.stringify(found.value, null, 2), `the current value of config key ${key}`);
+        deleteKey(state.data, segments);
+        writeConfig(home, state.data, state);
+        return found;
+      });
       const entry = { file: CONFIG_FILE, root: 'config', operation: 'unset-key', key, existed: true, previous: structuredClone(before.value), value: null, hash: null, createdParents: [] };
       journal.push(entry);
       return entry;
@@ -276,11 +282,13 @@ export function createContext({ home, mod, proposal = null, phase = 'accept', no
       const { entry } = step;
       if (entry.root === 'config') {
         if (step.missing) { restored.push({ file: entry.file, key: entry.key, result: 'already-absent' }); continue; }
-        const state = readConfig(home);
-        const segments = parseKey(entry.key);
-        if (entry.existed) setKey(state.data, segments, structuredClone(entry.previous));
-        else deleteKey(state.data, segments, entry.createdParents);
-        writeConfig(home, state.data, state);
+        withConfigLock(home, () => {
+          const state = readConfig(home);
+          const segments = parseKey(entry.key);
+          if (entry.existed) setKey(state.data, segments, structuredClone(entry.previous));
+          else deleteKey(state.data, segments, entry.createdParents);
+          writeConfig(home, state.data, state);
+        });
         restored.push({ file: entry.file, key: entry.key, result: entry.existed ? 'restored' : 'removed' });
         continue;
       }

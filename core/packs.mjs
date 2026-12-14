@@ -6,7 +6,7 @@ import { allowList, builtinProblems } from './agents/builtins.mjs';
 import { readModes } from './agents/modes.mjs';
 import { mergePackModels, readModelsContribution } from './config/pack-models.mjs';
 import { rosterTextProblems } from './agents/roster-text.mjs';
-import { readUserConfig, writeUserConfig } from './config/user-config.mjs';
+import { readUserConfig, withUserConfigLock, writeUserConfig } from './config/user-config.mjs';
 import { cairnHome } from './install/state.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations } from './mcp/declarations.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from './personal/pack.mjs';
@@ -748,8 +748,11 @@ export function packToggle({ home, name, enabled, config: given, force = false }
 }
 
 export function setPackEnabled({ home, name, enabled, force = false }) {
-  const { config, added, warnings, forced } = packToggle({ home, name, enabled, force });
-  writeUserConfig(config, { home });
+  const { config, added, warnings, forced } = withUserConfigLock({ home }, () => {
+    const toggled = packToggle({ home, name, enabled, force });
+    writeUserConfig(toggled.config, { home });
+    return toggled;
+  });
   return {
     name,
     enabled,
