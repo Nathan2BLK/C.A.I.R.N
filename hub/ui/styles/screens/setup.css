@@ -103,27 +103,7 @@
 .pack-item-text { font-size: var(--p-text-xs); line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) { .pack-contents > summary::before { transition: none; } }
 
-.switch {
-  display: inline-flex; align-items: center; gap: 10px; padding: 4px 6px 4px 4px;
-  border: 0; border-radius: var(--p-radius-pill); background: transparent; color: var(--text-2);
-}
-.switch-track {
-  position: relative; display: block; width: 42px; height: 24px; border-radius: var(--p-radius-pill);
-  background: var(--surface-sunk); border: 1px solid var(--line-strong);
-  transition: background-color var(--p-dur-2) var(--p-ease-out), border-color var(--p-dur-2) var(--p-ease-out);
-}
-.switch-thumb {
-  position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
-  background: var(--text-3); box-shadow: var(--shadow-1);
-  transition: transform var(--p-dur-2) var(--p-ease-out), background-color var(--p-dur-2) var(--p-ease-out);
-}
-.switch[aria-checked="true"] .switch-track { background: var(--accent); border-color: var(--accent); }
-.switch[aria-checked="true"] .switch-thumb { transform: translateX(18px); background: var(--text-on-accent); }
-.switch:hover .switch-track { border-color: var(--text-3); }
-.switch:hover[aria-checked="true"] .switch-track { background: var(--accent-strong); }
-.switch-word { min-width: 2.2em; text-align: left; font-size: var(--p-text-sm); font-weight: 600; }
-.switch[aria-checked="true"] .switch-word { color: var(--text); }
-.switch:focus-visible { border-radius: var(--p-radius-pill); }
+/* The switch is the shared control (components.css, Switch in components/controls.mjs). */
 
 /* ---------- Health ---------- */
 .check-rows { display: flex; flex-direction: column; }

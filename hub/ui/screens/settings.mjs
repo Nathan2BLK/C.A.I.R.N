@@ -3,18 +3,18 @@
 // brain data once the private-notes choice is stored on the server.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useStore, invalidate } from '../lib/hooks.mjs';
-import { settings, ACCENTS, PRESETS, presetLayout, toApi } from '../lib/settings.mjs';
+import { settings, ACCENTS, THEMES, PRESETS, presetLayout, toApi } from '../lib/settings.mjs';
 import { apiMode, putSettings } from '../lib/api.mjs';
 import { ui } from '../lib/ui.mjs';
 import { navigate } from '../lib/router.mjs';
 import { relTime } from '../lib/format.mjs';
 import { Card } from '../components/card.mjs';
 import { PageHeader } from '../components/page.mjs';
-import { Segmented, Button } from '../components/controls.mjs';
+import { Segmented, Button, Switch } from '../components/controls.mjs';
 import { Icon } from '../components/icons.mjs';
 import { BackgroundCard } from '../components/background.mjs';
 
-const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false };
+const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false };
 
 // One debounced save for the whole screen; resources to refresh accumulate until the save lands.
 let timer = null;
@@ -88,9 +88,9 @@ export function SettingsScreen() {
       <div class="settings-main">
         <${Card} id="appearance" title="Appearance">
           <div class="settings-rows">
-            <${Setting} title="Theme" body="Dark suits a dim room and long sessions; light suits daylight and screen sharing. System follows Windows.">
+            <${Setting} title="Theme" body="Slate is dark and suits a dim room and long sessions; Paper is light and suits daylight and screen sharing. System follows Windows.">
               <${Segmented} label="Theme" value=${s.theme} onChange=${(v) => save({ theme: v })}
-                options=${[{ value: 'dark', label: 'Dark', icon: 'moon' }, { value: 'light', label: 'Light', icon: 'sun' }, { value: 'system', label: 'System' }]} />
+                options=${THEMES.map((t) => ({ ...t, icon: t.value === 'dark' ? 'moon' : t.value === 'light' ? 'sun' : undefined }))} />
             </${Setting}>
             <${Setting} title="Density" body="Compact fits more rows on a laptop screen. The hierarchy stays the same.">
               <${Segmented} label="Density" value=${s.density} onChange=${(v) => save({ density: v })}
@@ -98,6 +98,9 @@ export function SettingsScreen() {
             </${Setting}>
             <${Setting} title="Accent" body="One hue for actions, selection and the week route. Status colours never change.">
               <${Segmented} label="Accent colour" value=${s.accent} onChange=${(v) => save({ accent: v })} options=${ACCENTS.map((a) => ({ ...a, swatch: true }))} />
+            </${Setting}>
+            <${Setting} title="Show commands" body="Each card can show the terminal command that gives the same answer, to copy. Off keeps the hub quiet.">
+              <${Switch} label="Show commands" checked=${!!s.showCommands} onChange=${(v) => save({ showCommands: v })} />
             </${Setting}>
           </div>
         </${Card}>
@@ -128,7 +131,7 @@ export function SettingsScreen() {
             ? 'In sample data mode nothing is sent to a server.'
             : html`Stored in <code>~/.cairn/hub/settings.json</code> (<code>hub-settings/1</code>), apart from the Cairn configuration, so these settings never change how your agents behave.`}</p>
           <div class="settings-reset">
-            ${confirmReset ? html`<p class="small">Reset theme, density, accent, Home layout and private notes to the defaults?</p>
+            ${confirmReset ? html`<p class="small">Reset theme, density, accent, commands, Home layout and private notes to the defaults?</p>
               <div class="row">
                 <${Button} size="sm" variant="danger" icon="undo" onClick=${() => { save(DEFAULTS, ['/api/brain', '/api/overview']); setConfirmReset(false); }}>Reset</${Button}>
                 <${Button} size="sm" variant="ghost" onClick=${() => setConfirmReset(false)}>Cancel</${Button}>

@@ -6,11 +6,20 @@ import { get, putSettings } from './api.mjs';
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 
 // The approved accent set. Stored as null (brand default) or the hex value.
+// The stored values (sky, lagoon, twilight, sunrise and their hex) are kept so saved settings keep working;
+// since the Waymark identity they mean the mineral colours named in `label`.
 export const ACCENTS = [
-  { value: 'sky', label: 'Sky', hex: null, title: 'Vivid Sky (brand default)' },
-  { value: 'lagoon', label: 'Lagoon', hex: '#1fb8b4' },
-  { value: 'twilight', label: 'Twilight', hex: '#8b78ff' },
-  { value: 'sunrise', label: 'Sunrise', hex: '#ff8a3d' },
+  { value: 'sky', label: 'Lichen', hex: null, title: 'Lichen (Cairn default)' },
+  { value: 'lagoon', label: 'Tarn', hex: '#1fb8b4', title: 'Tarn, a mountain lake blue' },
+  { value: 'twilight', label: 'Heather', hex: '#8b78ff', title: 'Heather, a moorland mauve' },
+  { value: 'sunrise', label: 'Ochre', hex: '#ff8a3d', title: 'Ochre, iron-stained sandstone' },
+];
+
+// Theme labels: the stored values stay dark, light and system.
+export const THEMES = [
+  { value: 'dark', label: 'Slate', title: 'Dark: wet slate with quartz-white ink' },
+  { value: 'light', label: 'Paper', title: 'Light: survey-map paper with slate ink' },
+  { value: 'system', label: 'System', title: 'Follow the system setting' },
 ];
 
 // Home cards. size: s = 4 of 12 columns, m = 6, l = 8 (under 1280 px: s = 6, l = 12).
@@ -32,7 +41,7 @@ export const PRESETS = {
 
 export const presetLayout = (name) => (PRESETS[name] || PRESETS.overview).cards.map(([id, size]) => ({ id, size }));
 
-const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, displayName: null };
+const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false, displayName: null };
 export const settings = createStore({ ...DEFAULTS, loaded: false });
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -46,6 +55,8 @@ function apply(s) {
   root.dataset.theme = resolvedTheme(s);
   root.dataset.density = s.density === 'compact' ? 'compact' : 'comfortable';
   root.dataset.accent = ACCENTS.some((a) => a.value === s.accent) ? s.accent : 'sky';
+  // Terminal commands behind cards (card footers) show only when asked for (components.css).
+  root.dataset.commands = s.showCommands ? 'on' : 'off';
 }
 settings.subscribe(apply);
 systemDark.addEventListener('change', () => apply(settings.get()));
@@ -72,6 +83,7 @@ export function fromApi(raw = {}) {
     preset,
     home: layout.length ? layout : presetLayout(preset === 'custom' ? 'overview' : preset),
     showRestricted: !!raw.showRestricted,
+    showCommands: raw.showCommands === true,
     displayName: typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName.trim() : null,
   };
 }
@@ -86,6 +98,7 @@ export function toApi(s) {
     layoutPreset: s.preset,
     layout: s.home.map((c) => ({ card: c.id, size: c.size.toUpperCase(), ...(c.hidden ? { hidden: true } : {}) })),
     showRestricted: !!s.showRestricted,
+    showCommands: !!s.showCommands,
     displayName: s.displayName || null,
   };
 }

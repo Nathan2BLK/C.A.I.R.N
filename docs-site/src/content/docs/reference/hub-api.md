@@ -434,6 +434,7 @@ Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/se
 | `layoutPreset` | `focus`, `overview`, `ops`, `custom` | `overview` |
 | `layout` | at most 50 `{ "card": "<kebab-id>", "size": "S"\|"M"\|"L", "hidden"?: bool }`, order = display order, no duplicate card | `[]` |
 | `showRestricted` | boolean | `false` |
+| `showCommands` | boolean; shows the terminal command behind each hub card (card footers). Optional: a file without it reads as `false` | `false` |
 | `displayName` | `null`, or a string trimmed and capped at 80 characters (an empty or whitespace-only string stores as `null`); overrides the greeting's first name (see `GET /api/overview` `displayName`) | `null` |
 | `usage.copilot.entitlement` | `null` or the monthly Copilot quota in credits (above 0, at most 10,000,000) | `null` |
 | `usage.copilot.resetDay` | `null` or 1..31 (clamped to short months; 00:00 UTC). `resetDate: "YYYY-MM-DD"` is accepted and stored as its day | `null` (calendar month) |

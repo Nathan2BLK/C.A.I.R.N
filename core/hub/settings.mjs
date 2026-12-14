@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   layoutPreset: 'overview',
   layout: [],
   showRestricted: false,
+  showCommands: false,
   displayName: null,
   usage: DEFAULT_USAGE,
 });
@@ -124,6 +125,7 @@ export function validateSettings(value) {
     invalid('accent must be null or a #rrggbb colour');
   }
   if (typeof value.showRestricted !== 'boolean') invalid('showRestricted must be true or false');
+  if (value.showCommands !== undefined && typeof value.showCommands !== 'boolean') invalid('showCommands must be true or false');
   const displayName = validateDisplayName(value.displayName);
   if (!Array.isArray(value.layout) || value.layout.length > MAX_LAYOUT_CARDS) invalid(`layout must be an array of at most ${MAX_LAYOUT_CARDS} cards`);
   const seen = new Set();
@@ -145,6 +147,7 @@ export function validateSettings(value) {
     layoutPreset: value.layoutPreset,
     layout,
     showRestricted: value.showRestricted,
+    showCommands: value.showCommands === true,
     displayName,
     usage: validateUsage(value.usage),
   };

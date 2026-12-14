@@ -8,7 +8,8 @@ import { Skeleton, ErrorState } from './states.mjs';
  * <Card title="Needs attention" count={2} generatedAt staleAfter source="cairn doctor --json"
  *       actions={vnode} status="loading|ready|error" error onRetry className>children</Card>
  * - status drives the built-in loading and error states so screens do not repeat them.
- * - source is the CLI command behind the card (shown in the footer, copyable).
+ * - source is the CLI command behind the card (in the footer, copyable). It shows only when Settings >
+ *   "Show commands" is on (html[data-commands="on"]); a footer holding nothing else is hidden with it.
  */
 export function Card({ id, title, count, generatedAt, staleAfter, source, actions, status = 'ready', error, onRetry, children, className = '', flush = false, headingLevel = 2, footer }) {
   const H = `h${headingLevel}`;
@@ -24,7 +25,7 @@ export function Card({ id, title, count, generatedAt, staleAfter, source, action
     <div class="card-body">
       ${status === 'loading' ? html`<${Skeleton} lines=${4} />` : status === 'error' ? html`<${ErrorState} error=${error} onRetry=${onRetry} compact what=${title.toLowerCase()} />` : children}
     </div>
-    ${source || footer ? html`<footer class="card-foot">${footer}${source ? html`<${CommandHint} cmd=${source} />` : null}</footer>` : null}
+    ${source || footer ? html`<footer class=${`card-foot ${footer ? '' : 'is-source-only'}`}>${footer}${source ? html`<${CommandHint} cmd=${source} source />` : null}</footer>` : null}
   </section>`;
 }
 
