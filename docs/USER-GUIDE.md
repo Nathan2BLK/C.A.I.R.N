@@ -478,6 +478,19 @@ cairn rollback
 
 The clone must be clean. `--apply` only fast-forwards and runs `install --apply`; it never forces or rebases. `update --check --manifest <file>` remains an offline manifest check and cannot be applied.
 
+## Uninstall
+
+```powershell
+cairn uninstall                    # dry run: lists what would go, and what would stay and why
+cairn uninstall --apply            # backs up, then removes
+cairn uninstall --apply --tool kiro
+cairn rollback                     # puts back what the last uninstall removed
+```
+
+`cairn uninstall` removes what `cairn install --apply` wrote in every tool, and only that, from the install manifest (`~/.cairn/rendered/install/manifest.json`): agents, skills, instructions, steering and hooks files, the Claude Code plugin folder `~/.claude/skills/cairn`, the `cairn` entry of each MCP config file (the other servers and settings stay; the file is re-indented, as install does), the Cairn block of a shared instructions file (the rest of the file stays), the rendered copies under `~/.cairn/rendered`, the pack lock entries install wrote, and the empty folders an install created. A file or block whose content changed since install was edited by someone: it is listed and kept unless `--force`. `--tool <copilot|vscode|kiro|claude-code>` removes one tool's entries; the next `cairn install --apply` writes them again.
+
+It is a dry run unless `--apply`. `--apply` first takes the same backup as install, so `cairn rollback` restores everything it removed. It never touches brains, `~/.cairn/config.json`, packs (the personal pack included), backups, or files Cairn did not write; the background hub service has its own `cairn service uninstall`. The output (and `--json`) lists what was removed, what was left and why, and what was already absent.
+
 ## Agent and MCP tools
 
 All three agent integrations expose the same local `cairn` MCP server:

@@ -27,6 +27,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`update`](#cairn-update) | Check or apply updates from the git clone |
 | [`backup`](#cairn-backup) | Configure or run a private brain backup |
 | [`rollback`](#cairn-rollback) | Restore an install backup |
+| [`uninstall`](#cairn-uninstall) | List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay |
 | [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates |
 | [`usage`](#cairn-usage) | Collect and report local tool usage |
 | [`mcp`](#cairn-mcp) | Serve the brain over MCP (cairn mcp serve) |
@@ -197,6 +198,14 @@ cairn rollback [--to <timestamp>] [--home <dir>]
 ```
 
 Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
+
+## cairn uninstall
+
+List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay.
+
+```text
+cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <dir>]
+```
 
 ## cairn brain
 

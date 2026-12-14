@@ -49,3 +49,18 @@ export function findMarkedBlocks(text) {
   }
   return blocks;
 }
+
+/**
+ * Removes the marked block `name` (and the line break that ends it) from `text`, leaving every other
+ * byte as it is. Returns { text, found, intact }: `intact` is false when the block's content no
+ * longer hashes to `hash` (edited after install); the block is removed either way, the caller decides.
+ */
+export function removeMarkedBlock(text, name, { style = 'html', hash } = {}) {
+  const pattern = style === 'hash'
+    ? new RegExp(`# cairn:begin ${escape(name)}\\r?\\n([\\s\\S]*?)# cairn:end ${escape(name)}(\\r?\\n)?`)
+    : new RegExp(`<!-- cairn:begin ${escape(name)} -->([\\s\\S]*?)<!-- cairn:end ${escape(name)} -->(\\r?\\n)?`);
+  const match = text.match(pattern);
+  if (!match) return { text, found: false, intact: false };
+  const intact = hash === undefined || blockHash(match[1].replace(/^\r?\n|\r?\n$/g, '')) === hash;
+  return { text: text.slice(0, match.index) + text.slice(match.index + match[0].length), found: true, intact };
+}

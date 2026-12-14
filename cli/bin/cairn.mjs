@@ -26,6 +26,7 @@ import { runAuditCommand } from '../commands/audit.mjs';
 import { runPropose } from '../commands/propose.mjs';
 import { runHub } from '../commands/hub.mjs';
 import { runService } from '../commands/service.mjs';
+import { runUninstallCommand } from '../commands/uninstall.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
@@ -66,6 +67,7 @@ Usage:
   cairn preset revert [--dry-run] [--json] [--home <dir>]
   cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn rollback [--to <timestamp>] [--home <dir>]
+  cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <dir>]
   cairn usage <collect|report> [options]
   cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
   cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|connect|sync> [options]
@@ -89,6 +91,7 @@ Commands:
   update   Check or apply updates from the git clone
   backup   Configure or run a private brain backup
   rollback Restore an install backup
+  uninstall List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay
   brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates
   usage    Collect and report local tool usage
   mcp      Serve the brain over MCP (cairn mcp serve)
@@ -158,6 +161,7 @@ async function run(args) {
   if (command === 'propose') return runPropose(rest);
   if (command === 'hub') return await runHub(rest);
   if (command === 'service') return await runService(rest);
+  if (command === 'uninstall') return await runUninstallCommand(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);

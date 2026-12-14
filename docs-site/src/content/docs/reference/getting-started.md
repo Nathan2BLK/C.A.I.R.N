@@ -42,7 +42,7 @@ cairn install --dry-run
 cairn install --apply
 ```
 
-Cairn writes only beneath `~/.cairn`, `~/.copilot`, `~/.kiro`, and the VS Code user directory. Apply creates a backup before changing files. `cairn rollback` restores the latest one; unowned file conflicts require review and, only if intended, `--force`.
+Cairn writes only beneath `~/.cairn`, `~/.copilot`, `~/.kiro`, and the VS Code user directory. Apply creates a backup before changing files. `cairn rollback` restores the latest one, and `cairn uninstall` lists (then, with `--apply`, removes after a backup) everything Cairn wrote in your tools; unowned file conflicts require review and, only if intended, `--force`.
 
 ## 4. Verify an agent
 
