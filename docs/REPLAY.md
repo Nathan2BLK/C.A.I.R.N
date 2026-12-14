@@ -3,7 +3,7 @@
 `cairn eval replay` checks recorded agent sessions against behavior scenarios. It reads local transcripts only, makes no model calls and costs no credits. `cairn eval compare` diffs two runs and is the promotion gate for agent and prompt changes (D63). `cairn eval baseline` compares two date windows (see [Baseline](#baseline)).
 
 ```
-cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>]
+cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>]
                   [--json] [--out <file>] [--no-write] [--home <dir>] [--strict]
 cairn eval compare <old.json> <new.json> [--json]
 ```
@@ -14,9 +14,10 @@ cairn eval compare <old.json> <new.json> [--json]
 |---|---|---|
 | Copilot CLI / desktop | supported | `~/.copilot/session-state/<id>/events.jsonl` (`--sessions` or `CAIRN_COPILOT_SESSIONS` override) |
 | Kiro IDE | supported | `~/.kiro/sessions/<workspace>/<session>/messages.jsonl` and `session.json` (`--kiro-sessions` or `CAIRN_KIRO_SESSIONS` override). Kiro CLI sessions (`~/.kiro/sessions/cli/*.json`) are counted, not read |
+| Claude Code (terminal, IDE extensions, the Code tab of the Claude desktop app) | supported | `~/.claude/projects/<encoded-cwd>/<session>.jsonl` and `<session>/subagents/agent-<id>.jsonl` (on Windows `%USERPROFILE%\.claude\projects`; `--claude-sessions` or `CAIRN_CLAUDE_PROJECTS` override) |
 | VS Code chat | unsupported | reported in `harnesses` with `detected`; no reader yet |
 
-Without `--sessions`, replay reads both default roots and evaluates their sessions together; each failure names its `harness`. `--sessions <dir>` points replay at that one Copilot directory: the Kiro root is then not read (listed in `harnesses` with `read: false` and the reason) unless `--kiro-sessions` is given too.
+Without `--sessions`, replay reads every default root and evaluates their sessions together; each failure names its `harness`. `--sessions <dir>` points replay at that one Copilot directory: the Kiro and Claude Code roots are then not read (listed in `harnesses` with `read: false` and the reason) unless `--kiro-sessions` or `--claude-sessions` is given too.
 
 `core/transcripts/copilot.mjs` turns a session into `{id, harness, started, agent, turns, dispatches, skills}`. Every `user.message` starts a turn and keeps its `origin`: `user` (typed by the person), `autopilot`, `agent` (a brief from another agent: source `agent-<id>`, such as a subagent prompt or a cross-session message), `system` (only host-injected blocks such as `<system_notification>`), `automation` or `other`. Host-injected blocks (`<system_notification>`, `<current_datetime>`, `*_source_json`) are removed before matching. A forked or resumed session copies earlier events with the same ids: only the oldest session replays those turns, and the copies are counted as `duplicateTurns`. Tool calls made by a subagent (`parentToolCallId`) are attached to the turn that dispatched it and marked `sub: true`. A tool's `args` holds only argument names, a hash, edited file extensions, the dispatched agent, the loaded skill and a `mode` value. Each tool also has an outcome, see [Tool outcomes](#tool-outcomes).
 
@@ -45,6 +46,33 @@ Kiro tool names map to the names scenarios use through one table (`KIRO_TOOLS`):
 
 Any other name is kept as-is and counted by name under `unmappedTools`. The Kiro report adds sessions without `messages.jsonl`, Kiro CLI sessions not read, repeated tool call ids (counted once), unreadable `session.json` files, copied turns and `toolsWithoutResult`. A subagent runs in its own Kiro session, so its tool calls are not attached to the dispatching turn (`sub` is always false for Kiro).
 
+### Claude Code
+
+`core/transcripts/claude-code.mjs` gives Claude Code sessions the same shape, with `harness: "claude-code"`; the session id is the file name (`<session>.jsonl`, the `sessionId` the usage ledger keeps). One JSON object per line:
+
+- A `user` line whose `message.content` is a string or text blocks starts a turn (`origin: user`; `system` when nothing is left after the injected blocks). `<system-reminder>`, `<local-command-stdout>`, `<local-command-stderr>`, `<local-command-caveat>` and `<command-message>` blocks are removed before matching; a typed slash command keeps its name and arguments (`/review do not edit`). Lines Claude Code writes itself (`isMeta: true`, such as a slash command's expanded prompt, and `isCompactSummary: true`) belong to the turn in progress and never start one. `uuid` is the turn's event id, so a resumed session that copies earlier lines replays them once (`duplicateTurns`).
+- An `assistant` line holds `message.content` blocks; each `tool_use` block `{id, name, input}` is one call. Claude Code writes one line per content block of a reply, all with the same `message.id`, and a block can be written twice: each `tool_use` is read once, by its own `id` (repeats are counted as `repeatedToolCalls`). Text and thinking blocks are never read.
+- A `user` line with `tool_result` blocks gives each call its outcome: `is_error: true` is `ok: false`, otherwise `ok: true`. No error code exists (`failure` is never set) and the result content is never read.
+- The turn's `agent` is the main-thread agent from the `agent-setting` line (`agentSetting`, written when the session starts with `claude --agent cairn:coordinator` or the `agent` setting; `cairn:<role>` is reported as `<role>`). Without that line the agent is null, and scenarios with `match.agent` find no Claude Code evidence.
+- Sub-agents: each run is `<session>/subagents/agent-<agentId>.jsonl` (lines marked `isSidechain: true`) with `agent-<agentId>.meta.json`. A run is linked to the `Agent` call that started it by the meta file's `toolUseId`, else by `toolUseResult.agentId` on that call's result line; its tool calls join the dispatching turn right after the dispatch, marked `sub: true`, as for Copilot. A run started by another run is attached through it. A run with no known dispatch is counted (`orphanSubagents`) and not replayed; `subagentRuns` counts the attached ones. Claude Code 1.x wrote sub-agent lines into the session file itself with `isSidechain: true`: those calls count as `sub: true` in the current turn. A dispatch's `tokens`, `toolCalls` and `durationMs` come from `toolUseResult.totalTokens`, `totalToolUseCount` and `totalDurationMs` when present (null otherwise).
+
+| Claude Code | Scenario name |
+|---|---|
+| `Read`, `LS` | `view` |
+| `Write` | `create` |
+| `Edit`, `MultiEdit`, `NotebookEdit` | `edit` (path from `file_path` or `notebook_path`) |
+| `Glob`, `Grep` | `glob`, `grep` |
+| `Bash`, `PowerShell` | `bash`, `powershell` |
+| `BashOutput`, `KillShell` (`KillBash`) | `read_bash`, `stop_bash` |
+| `WebFetch`, `WebSearch`, `AskUserQuestion` | `web_fetch`, `web_search`, `ask_user` |
+| `Agent` (`Task` before 2.x) | `task`, agent from `subagent_type` (`cairn:planner` is `task:planner`; built-ins lower-cased, `Explore` is `task:explore`; none is `general-purpose`) |
+| `Skill` | `skill`, name from `skill` (`cairn:brain-recall` is `skill:brain-recall`) |
+| `mcp__plugin_<plugin>_<server>__<tool>`, `mcp__<server>__<tool>` | `<server>-<tool>` (Cairn's `mcp__plugin_cairn_cairn__brain_search` is `cairn-brain_search`, so `brain_search` and `mcp:cairn` match); arguments are the MCP tool's `input` |
+
+Any other name is kept as-is and counted by name under `unmappedTools`. The Claude Code report (`claudeSessions` in `--json`) adds session folders with sub-agent runs but no `<session>.jsonl` (`missingEvents`), unreadable meta files (`invalidMeta`), `subagentRuns`, `orphanSubagents`, `repeatedToolCalls`, copied turns and `toolsWithoutResult`. `--since` uses the session file's time; its sub-agent runs follow it.
+
+Assumptions (Claude Code documents no transcript schema; checked against public descriptions of the format in December 2026 and the reader of the usage ledger): plugin names contain no `_` (they are kebab-case), so the first `_` after `mcp__plugin_` ends the plugin name; `agent-setting` is the line that names the main agent; a skill a person starts by typing its slash command (no `Skill` call) is not seen as a skill load.
+
 ### Tool outcomes
 
 Each tool call has `ok`: `true` or `false` from the harness result, or `null` when no result was recorded (the session was cut off, the call still runs, or the result has no success flag). `null` is never a failure; these calls are counted as `toolsWithoutResult` in the report and the text output. A failed call may carry `failure`, a short code, kept only when it matches `^[a-z_]{1,32}$`. The error message, the result text and the exit code itself are never read into the session and never output.
@@ -54,6 +82,7 @@ Each tool call has `ok`: `true` or `false` from the harness result, or `null` wh
 | Copilot | `tool.execution_complete.success`, matched to the call by `toolCallId` | `error.code` (seen: `failure`, `denied`) |
 | Copilot shell (`powershell`, `read_powershell`) | `success: true` with a non-zero `shellExecution.exitCode` becomes `ok: false` | `exit_nonzero` (set by Cairn) |
 | Kiro | `tool_result.success`, matched by `toolCallId` (the first call of a repeated id) | none: Kiro records no error code |
+| Claude Code | `tool_result.is_error` (absent or false is success), matched by `tool_use_id` | none: Claude Code records no error code |
 
 Why the shell detector exists: Copilot marks a shell call successful when the command ran, whatever its exit code. On the maintainer's machine (187 sessions, counts only), 1,880 of 1,880 shell calls with a non-zero exit code had `success: true`; only 31 of 15,496 `powershell` calls had `success: false`. Without the exit code, a failed sign-in script looks like a success.
 
@@ -148,17 +177,17 @@ Matching is heuristic: a regex on the user message picks the turns, so read fail
 
 ## Baseline
 
-`cairn eval baseline` is the before/after report for the P2 gate: it compares two date windows from the usage ledger and the Copilot and Kiro transcripts. It makes no model calls.
+`cairn eval baseline` is the before/after report for the P2 gate: it compares two date windows from the usage ledger and the Copilot, Kiro and Claude Code transcripts. It makes no model calls.
 
 ```
 cairn eval baseline --before <from>..<to> --after <from>..<to> [--min-sessions N] [--json] [--out <file>] [--strict] [--no-collect]
 cairn eval baseline --split <date> ...       # before = the 30 days before <date>, after = <date> through today
-                    [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--home <dir>]
+                    [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--home <dir>]
 ```
 
 Dates are `YYYY-MM-DD`, both ends included, in whole UTC days. The windows must not overlap. A session belongs to the window its start falls in: the transcript start time, or the first ledger row when there is no transcript. Ledger rows are matched to sessions by `tool` and `session_id`, so all rows of a session count in its window. The ledger is `~/.cairn/usage/ledger.jsonl` (`CAIRN_USAGE_LEDGER` or `--ledger` override).
 
-Before it reads the ledger, the baseline collects usage into it, like `cairn usage collect` does: from the same transcript roots it reads (`--sessions`, `--kiro-sessions`, `CAIRN_COPILOT_SESSIONS`, `CAIRN_KIRO_SESSIONS`; Kiro is not collected when `--sessions` is given alone) into the same ledger, for rows since the start of the before window. The text output prints `Usage collected: <added> new row(s) (<scanned> scanned).` and `--json` has `usageCollect` (`status` `collected`, `skipped` or `failed`, counts, ledger, since and roots). `--no-collect` skips it and the output says so. A collection error is a warning (on stderr too with `--json`) and the report goes on with the ledger as it is.
+Before it reads the ledger, the baseline collects usage into it, like `cairn usage collect` does: from the same transcript roots it reads (`--sessions`, `--kiro-sessions`, `--claude-sessions`, `CAIRN_COPILOT_SESSIONS`, `CAIRN_KIRO_SESSIONS`, `CAIRN_CLAUDE_PROJECTS`; Kiro and Claude Code are not collected when `--sessions` is given alone) into the same ledger, for rows since the start of the before window. The text output prints `Usage collected: <added> new row(s) (<scanned> scanned).` and `--json` has `usageCollect` (`status` `collected`, `skipped` or `failed`, counts, ledger, since and roots). `--no-collect` skips it and the output says so. A collection error is a warning (on stderr too with `--json`) and the report goes on with the ledger as it is.
 
 Metrics per window:
 
@@ -181,6 +210,6 @@ Gates:
 
 Cost is alert-only (D53): the command exits 0, unless `--strict` is set and G2 is `not met`.
 
-Nothing is dropped silently. The report lists, in the text and in `--json`: transcripts without ledger rows, ledger sessions without a transcript (Copilot or Kiro), ledger sessions from a harness without a transcript reader or whose transcripts were not read in this run (for example Kiro with `--sessions` alone: credits counted, no dispatch or replay data), sessions outside both windows, sessions without a start time, transcripts last written before the before window, missing or unreadable transcripts, malformed lines, Kiro CLI sessions and unmapped Kiro tool names (`skipped.kiroTranscripts`), invalid ledger rows, the unsupported harnesses (VS Code) and supported harnesses not read. Text output shows the first five ids of each list; `--json` has all of them. Output holds session ids, agent and scenario names and counts only, never message text or argument values. `--out` writes the JSON report to a file; nothing is written otherwise.
+Nothing is dropped silently. The report lists, in the text and in `--json`: transcripts without ledger rows, ledger sessions without a transcript (Copilot, Kiro or Claude Code), ledger sessions from a harness without a transcript reader or whose transcripts were not read in this run (for example Kiro with `--sessions` alone: credits counted, no dispatch or replay data), sessions outside both windows, sessions without a start time, transcripts last written before the before window, missing or unreadable transcripts, malformed lines, Kiro CLI sessions and unmapped Kiro tool names (`skipped.kiroTranscripts`), Claude Code sub-agent runs attached or without a known dispatch and unmapped Claude Code tool names (`skipped.claudeTranscripts`), invalid ledger rows, the unsupported harnesses (VS Code) and supported harnesses not read. Text output shows the first five ids of each list; `--json` has all of them. Output holds session ids, agent and scenario names and counts only, never message text or argument values. `--out` writes the JSON report to a file; nothing is written otherwise.
 
 Limits: a session whose transcript records no usage (no `session.usage_record` or usage checkpoint for Copilot, no `usage_summary` for Kiro) and has no zero-total shutdown never gets ledger rows, so it counts against the coverage even after collection; check the transcripts-without-ledger list.

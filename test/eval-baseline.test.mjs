@@ -167,7 +167,7 @@ test('baseline lists every skipped or excluded session instead of dropping it', 
   assert.equal(result.skipped.transcripts.missingEvents, 1);
   assert.equal(result.skipped.ledger.invalidRows, 1);
   assert.deepEqual(result.skipped.harnesses.filter((item) => item.status === 'unsupported').map((item) => item.harness), ['vscode']);
-  assert.deepEqual(result.skipped.harnesses.filter((item) => item.read === false).map((item) => item.harness), ['kiro']);
+  assert.deepEqual(result.skipped.harnesses.filter((item) => item.read === false).map((item) => item.harness), ['kiro', 'claude-code']);
   assert.equal(result.skipped.kiroTranscripts, null);
 });
 

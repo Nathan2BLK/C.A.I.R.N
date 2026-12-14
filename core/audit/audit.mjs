@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { readCopilotSessions } from '../transcripts/copilot.mjs';
+import { readClaudeSessions } from '../transcripts/claude-code.mjs';
 import { readKiroSessions } from '../transcripts/kiro.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { installPackNames } from '../packs.mjs';
@@ -57,6 +58,14 @@ export async function runAudit({ home, packs, adapters, days = 30, now = new Dat
   } catch (error) {
     kiroError = `Kiro transcripts at ${roots.kiro} could not be read: ${error.code ?? error.message}`;
   }
+  // Claude Code transcripts feed the cost check only (dispatch counts beside each hot spot); an
+  // unreadable root leaves Claude Code sessions without transcript data, as when no root is set.
+  let claude = null;
+  try {
+    claude = roots.claudeCode ? readClaudeSessions({ root: roots.claudeCode, since }) : null;
+  } catch {
+    claude = null;
+  }
   // Installed Kiro steering lives beside the sessions root: ~/.kiro/steering.
   const steeringDir = roots.kiroSteering ?? join(dirname(roots.kiro), 'steering');
   const checks = [
@@ -76,7 +85,10 @@ export async function runAudit({ home, packs, adapters, days = 30, now = new Dat
     transcriptError
       ? notRun('cost', transcriptError)
       : await guarded('cost', () => auditCost({ ledgerPath: ledgerPath ?? defaultLedgerPath(root), since, days,
-        transcripts: { sessions: [...transcripts.sessions, ...(kiro?.sessions ?? [])], read: kiro ? ['copilot', 'kiro'] : ['copilot'] } })),
+        transcripts: {
+          sessions: [...transcripts.sessions, ...(kiro?.sessions ?? []), ...(claude?.sessions ?? [])],
+          read: ['copilot', ...(kiro ? ['kiro'] : []), ...(claude ? ['claude-code'] : [])],
+        } })),
   ];
   const findings = checks.flatMap((check) => check.findings);
   return {

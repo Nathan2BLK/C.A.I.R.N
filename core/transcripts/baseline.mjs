@@ -236,14 +236,14 @@ function gateG2(before, after, minSessions) {
  * by start time (transcript start, else the first ledger row). Output holds session ids,
  * agent and scenario names and counts only; message text never leaves the transcript reader.
  */
-export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, scenariosDir, ledgerPath, roots, minSessions = MIN_SESSIONS, budget = null, usageCollect = null, now = new Date() }) {
+export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, claudeSessionsDir, scenariosDir, ledgerPath, roots, minSessions = MIN_SESSIONS, budget = null, usageCollect = null, now = new Date() }) {
   checkWindows(before, after);
   const scenarios = loadScenarios(scenariosDir);
   // A transcript last written before the before window cannot have started in a window.
-  const transcripts = readTranscripts({ sessionsDir, kiroSessionsDir, since: before.start, roots });
+  const transcripts = readTranscripts({ sessionsDir, kiroSessionsDir, claudeSessionsDir, since: before.start, roots });
   const { sessions } = transcripts;
   // Harnesses whose transcripts were read in this run.
-  const read = new Set(['copilot', ...(transcripts.kiro ? ['kiro'] : [])]);
+  const read = new Set(transcripts.read);
   const ledger = readLedgerReport(ledgerPath);
 
   const entries = new Map();
@@ -304,6 +304,7 @@ export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, scena
     skipped: {
       transcripts: transcriptGaps(transcripts.copilot),
       kiroTranscripts: transcripts.kiro ? { ...transcriptGaps(transcripts.kiro), cliSessionsSkipped: transcripts.kiro.cliSessionsSkipped, unmappedTools: transcripts.kiro.unmappedTools } : null,
+      claudeTranscripts: transcripts.claude ? { ...transcriptGaps(transcripts.claude), subagentRuns: transcripts.claude.subagentRuns, orphanSubagents: transcripts.claude.orphanSubagents, unmappedTools: transcripts.claude.unmappedTools } : null,
       ledger: { path: ledgerPath, exists: existsSync(ledgerPath), rows: ledger.rows.length, invalidRows: ledger.invalid },
       excludedByWindow: { count: excluded.length, sessions: excluded },
       noStartTime: noStart,
@@ -398,6 +399,12 @@ export function formatBaseline(result, file) {
   if (skipped.kiroTranscripts) {
     const unmapped = Object.entries(skipped.kiroTranscripts.unmappedTools).map(([name, count]) => `${name} ${count}`);
     lines.push(`${transcriptLine('kiro transcripts', skipped.kiroTranscripts, 'messages.jsonl')}, ${skipped.kiroTranscripts.cliSessionsSkipped} Kiro CLI session(s) not read, `
+      + `${unmapped.length} unmapped tool name(s)${unmapped.length ? `: ${unmapped.join(', ')}` : ''}`);
+  }
+  if (skipped.claudeTranscripts) {
+    const item = skipped.claudeTranscripts;
+    const unmapped = Object.entries(item.unmappedTools).map(([name, count]) => `${name} ${count}`);
+    lines.push(`${transcriptLine('claude code transcripts', item, '<session>.jsonl')}, ${item.subagentRuns} sub-agent run(s) attached, ${item.orphanSubagents} sub-agent run(s) without a known dispatch (not replayed), `
       + `${unmapped.length} unmapped tool name(s)${unmapped.length ? `: ${unmapped.join(', ')}` : ''}`);
   }
   lines.push(`  ledger: ${skipped.ledger.exists ? `${skipped.ledger.rows} row(s), ${skipped.ledger.invalidRows} invalid` : `not found at ${skipped.ledger.path}`}`);

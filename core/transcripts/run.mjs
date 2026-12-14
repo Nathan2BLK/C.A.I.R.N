@@ -27,8 +27,8 @@ export function latestResultFile(home, prefix) {
 }
 
 /** What `cairn eval replay` does; `out: false` skips the results file. */
-export function replayAndSave({ home, sessionsDir, kiroSessionsDir, scenariosDir = SCENARIOS_DIR, only, since, roots = defaultRoots(), out }) {
-  const result = runReplay({ sessionsDir, kiroSessionsDir, scenariosDir, only, since, roots });
+export function replayAndSave({ home, sessionsDir, kiroSessionsDir, claudeSessionsDir, scenariosDir = SCENARIOS_DIR, only, since, roots = defaultRoots(), out }) {
+  const result = runReplay({ sessionsDir, kiroSessionsDir, claudeSessionsDir, scenariosDir, only, since, roots });
   if (out === false) return { result, file: null };
   const file = out ? resolve(out) : join(resultsDir(home), `replay-${result.generated.slice(0, 10)}.json`);
   return { result, file: writeResult(file, result) };
@@ -43,17 +43,18 @@ async function measureCurrentWords(home, adapters) {
 }
 
 /** What `cairn eval baseline` computes: usage collection first (unless `collect` is false), then the report. */
-export async function baselineWithCollect({ home, windows, sessionsDir, kiroSessionsDir, scenariosDir = SCENARIOS_DIR, ledgerPath, roots = defaultRoots(),
+export async function baselineWithCollect({ home, windows, sessionsDir, kiroSessionsDir, claudeSessionsDir, scenariosDir = SCENARIOS_DIR, ledgerPath, roots = defaultRoots(),
   minSessions = MIN_SESSIONS, adapters, collect = true, now = new Date() }) {
   checkWindows(windows.before, windows.after);
   const ledger = ledgerPath ?? defaultLedgerPath(home);
   // Collect into the ledger this report reads, from the roots it reads, since the earliest window start.
-  const sources = transcriptRoots({ sessionsDir, kiroSessionsDir, roots });
-  const usageCollect = collectBeforeReport({ skip: !collect, copilotRoot: sources.copilot, kiroRoot: sources.kiro, claudeRoot: sessionsDir ? null : roots.claudeCode ?? null, ledgerPath: ledger, since: windows.before.start });
+  const sources = transcriptRoots({ sessionsDir, kiroSessionsDir, claudeSessionsDir, roots });
+  const usageCollect = collectBeforeReport({ skip: !collect, copilotRoot: sources.copilot, kiroRoot: sources.kiro, claudeRoot: sources.claude, ledgerPath: ledger, since: windows.before.start });
   return runBaseline({
     ...windows,
     sessionsDir,
     kiroSessionsDir,
+    claudeSessionsDir,
     scenariosDir,
     ledgerPath: ledger,
     roots,

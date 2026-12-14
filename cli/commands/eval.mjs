@@ -53,6 +53,16 @@ function formatReplay(result, file) {
       + `${kiro.duplicateTurns ?? 0} copied turn(s), ${kiro.cliSessionsSkipped ?? 0} Kiro CLI session(s) not read, `
       + `${unmapped.length} unmapped tool name(s)${unmapped.length ? `: ${unmapped.join(', ')}` : ''}.`);
   }
+  if (result.claudeSessions) {
+    const claude = result.claudeSessions;
+    const unmapped = Object.entries(claude.unmappedTools ?? {}).map(([name, count]) => `${name} ${count}`);
+    lines.push(`Claude Code: ${claude.read} session(s) read from ${claude.root}; ${claude.skippedBeforeSince} older skipped, ${claude.missingEvents} sub-agent folder(s) without <session>.jsonl, `
+      + `${claude.unreadable.length} unreadable, ${claude.malformedLines} malformed line(s), ${claude.unattributedTools} tool call(s) before any user message, `
+      + `${claude.toolsWithoutResult ?? 0} tool call(s) without a recorded result (outcome unknown), `
+      + `${claude.duplicateTurns ?? 0} copied turn(s), ${claude.subagentRuns ?? 0} sub-agent run(s) attached to their dispatch, `
+      + `${claude.orphanSubagents ?? 0} sub-agent run(s) without a known dispatch (not replayed), `
+      + `${unmapped.length} unmapped tool name(s)${unmapped.length ? `: ${unmapped.join(', ')}` : ''}.`);
+  }
   lines.push(
     '',
     `${'scenario'.padEnd(32)}${'sessions'.padStart(9)}${'matched'.padStart(9)}${'pass'.padStart(6)}${'fail'.padStart(6)}${'rate'.padStart(8)}  status`,
@@ -80,12 +90,13 @@ function formatReplay(result, file) {
 }
 
 function replay(args) {
-  const options = parse(args, ['--scenario', '--since', '--sessions', '--kiro-sessions', '--scenarios', '--out', '--home'], ['--json', '--strict', '--no-write']);
+  const options = parse(args, ['--scenario', '--since', '--sessions', '--kiro-sessions', '--claude-sessions', '--scenarios', '--out', '--home'], ['--json', '--strict', '--no-write']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
   const { result, file } = replayAndSave({
     home: cairnHome(options.home),
     sessionsDir: options.sessions ? resolve(options.sessions) : undefined,
     kiroSessionsDir: options['kiro-sessions'] ? resolve(options['kiro-sessions']) : undefined,
+    claudeSessionsDir: options['claude-sessions'] ? resolve(options['claude-sessions']) : undefined,
     scenariosDir: options.scenarios ? resolve(options.scenarios) : SCENARIOS_DIR,
     only: options.scenario,
     since: parseSince(options.since),
@@ -118,7 +129,7 @@ function formatChange(item) {
 
 // `adapters`, `roots` and `now` are test seams.
 async function baseline(args, { adapters = BUDGET_ADAPTERS, roots = defaultRoots(), now = new Date() } = {}) {
-  const options = parse(args, ['--before', '--after', '--split', '--min-sessions', '--sessions', '--kiro-sessions', '--scenarios', '--ledger', '--out', '--home'], ['--json', '--strict', '--no-collect']);
+  const options = parse(args, ['--before', '--after', '--split', '--min-sessions', '--sessions', '--kiro-sessions', '--claude-sessions', '--scenarios', '--ledger', '--out', '--home'], ['--json', '--strict', '--no-collect']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
   let windows;
   if (options.split !== undefined) {
@@ -138,6 +149,7 @@ async function baseline(args, { adapters = BUDGET_ADAPTERS, roots = defaultRoots
     windows,
     sessionsDir: options.sessions ? resolve(options.sessions) : undefined,
     kiroSessionsDir: options['kiro-sessions'] ? resolve(options['kiro-sessions']) : undefined,
+    claudeSessionsDir: options['claude-sessions'] ? resolve(options['claude-sessions']) : undefined,
     scenariosDir: options.scenarios ? resolve(options.scenarios) : SCENARIOS_DIR,
     ledgerPath: options.ledger ? resolve(options.ledger) : defaultLedgerPath(home),
     roots,
