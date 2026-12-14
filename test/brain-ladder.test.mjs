@@ -477,3 +477,14 @@ test('also: fused results, passages from the matching phrasing, validated input'
     assert.equal(JSON.parse(search.stdout)[0].path, 'Logement/Chaudiere.md');
   });
 });
+
+test('aliases in the other language (what brain-keeper writes on ADD) make a note findable across languages', async () => {
+  await within({}, async (vault) => {
+    const file = join(vault, 'Logement', 'Chaudiere.md');
+    const before = await searchBrain(vault, 'boiler', { limit: 5 });
+    assert.ok(!before.some(({ path }) => path === 'Logement/Chaudiere.md'), 'not found by the English word alone');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('aliases: [chauffage, pression]', 'aliases: [chauffage, pression, boiler, heating]'));
+    const after = await searchBrain(vault, 'boiler', { limit: 5 });
+    assert.equal(after[0]?.path, 'Logement/Chaudiere.md');
+  });
+});
