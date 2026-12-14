@@ -144,11 +144,13 @@ The shipped scenarios: 01 analysis does not implement, 02 docs-only stays bounde
 
 Per scenario: sessions matched, units matched, pass, fail, pass rate and status: `pass`, `fail` (with harness, session id, turn index, assertion and short evidence), `no-evidence` (nothing matched), `manual` or `invalid`. The summary gives the pass rate over all evaluated units. Exit code 0, unless `--strict` is set and any scenario fails.
 
+How far to trust a rate: each evaluated scenario also carries `interval` (95 % Wilson interval of its pass rate), `consistency` (`stable` when every unit passed, `flaky` when some passed and some failed, `always-fails` when none passed) and `evidence: "thin"` under 3 units. The summary lists `flaky`, `alwaysFails` and `thinEvidence`, and the text report prints them. Agent runs vary a lot between identical runs (2 to 6 points of pass rate on SWE-bench Verified, arXiv 2602.07150), so a flaky scenario needs more recordings before a fix, and a scenario that always fails is checked first: its regex or assertion may be wrong rather than the agent.
+
 Matching is heuristic: a regex on the user message picks the turns, so read failures as leads to review, not verdicts.
 
 ## Compare
 
-`cairn eval compare old.json new.json` reports each scenario as `regression`, `improved`, `lost-evidence`, `removed`, `added` or `unchanged`. A regression is a pass rate drop, a pass-to-fail change, or a scenario with evidence that is missing or invalid in the new file. It exits 1 on any regression. Compare runs over the same `--since` window, or the session set differs.
+`cairn eval compare old.json new.json` reports each scenario as `regression`, `improved`, `lost-evidence`, `removed`, `added` or `unchanged`. A regression is a pass rate drop, a pass-to-fail change, or a scenario with evidence that is missing or invalid in the new file. It exits 1 on any regression. A pass-rate drop whose 95 % intervals still overlap stays a regression (the gate does not loosen) but is marked `significant: false`, counted in `withinNoise` and said so in the text: more sessions can still show it to be noise. `cairn eval baseline` adds the same note to G2 when every scenario drop is within noise. Compare runs over the same `--since` window, or the session set differs.
 
 ## Baseline
 
