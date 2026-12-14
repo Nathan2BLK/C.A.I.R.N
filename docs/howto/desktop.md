@@ -53,4 +53,4 @@ To turn on signed updates (once):
 2. In the repository settings (**Secrets and variables > Actions**): secret `TAURI_SIGNING_PRIVATE_KEY` (the content of `cairn.key`), secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and variable `CAIRN_UPDATER_PUBKEY` (the content of `cairn.key.pub`).
 3. Every installer built after that carries the updater and the public key. Installers built before have no updater: install the first signed version by hand once.
 
-Code-signing the installer (Authenticode) removes the SmartScreen warning. It needs a certificate (for example through the SignPath Foundation's free programme for open source projects) and is not set up yet.
+Code-signing the installer (Authenticode) removes the SmartScreen warning. Cairn applies to the SignPath Foundation's free programme for open source projects; the workflow is ready for it (SignPath variables and token, then `CAIRN_REQUIRE_AUTHENTICODE=true`). See the [code signing policy](../CODE-SIGNING.md). A version tag already fails when signed self-updates are off, so a release cannot silently ship without them.

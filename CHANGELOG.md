@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Why update
+- Releases are now guarded so they cannot lose their signatures, and the Windows installer is ready for free code signing (SignPath Foundation), which removes the SmartScreen warning once granted.
+
+### Compatibility
+- Nothing changes on your computer; brains, packs and settings are kept.
+
+### Added
+- **Code signing policy** (`docs/CODE-SIGNING.md`, linked from the README): what is signed, by whom, team roles, and the privacy statement. The **Desktop app** workflow sends the installer to SignPath on version tags once the repository holds its settings (`SIGNPATH_*` variables and token), waits for the manual approval, then makes the updater signature on the final, signed file.
+
+### Changed
+- **Release gate**: a version tag fails when signed self-updates are off, and, once Authenticode signing is set up (or `CAIRN_REQUIRE_AUTHENTICODE=true`), when the installer's Authenticode signature is not valid.
+
 ## [0.11.1] - 2026-12-14
 
 ### Why update

@@ -11,6 +11,10 @@ name: Desktop app
 # the public key (variable CAIRN_UPDATER_PUBKEY) and the private key (secret
 # TAURI_SIGNING_PRIVATE_KEY, with TAURI_SIGNING_PRIVATE_KEY_PASSWORD). Neither key is ever in
 # the repository: without them the app builds without its updater (people install new versions by hand).
+#
+# Releases are gated: a version tag fails without signed self-updates, and, once Authenticode signing
+# is set up (SignPath variables and token, or CAIRN_REQUIRE_AUTHENTICODE=true), without a valid
+# Authenticode signature on the installer. See docs/CODE-SIGNING.md.
 
 on:
   pull_request:
@@ -109,21 +113,63 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Staging failed' }
       - name: Build the installer
         run: npx --yes @tauri-apps/cli@2.13.0 build --bundles nsis --config src-tauri/bundle-stage/tauri.bundle.json ${{ steps.stage.outputs.features }}
+      - name: Find the installer
+        id: built
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'No installer was built' }
+          New-Item -ItemType Directory -Force unsigned | Out-Null
+          Copy-Item $setup.FullName unsigned/
+          "name=$($setup.Name)" >> $env:GITHUB_OUTPUT
+          # Authenticode signing through SignPath (free for open source, SignPath Foundation certificate)
+          # runs on version tags once the repository holds its settings; see docs/CODE-SIGNING.md.
+          $ready = '${{ vars.SIGNPATH_ORGANIZATION_ID }}' -and '${{ vars.SIGNPATH_PROJECT_SLUG }}' -and '${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}' -and $env:SIGNPATH_API_TOKEN
+          $tag = '${{ github.ref }}'.StartsWith('refs/tags/v')
+          "authenticode=$(if ($ready -and $tag) { 'true' } else { 'false' })" >> $env:GITHUB_OUTPUT
+          Write-Host "Authenticode signing: $(if ($ready -and $tag) { 'on' } elseif ($ready) { 'configured (runs on version tags)' } else { 'off (no SignPath settings)' })"
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      - name: Upload the unsigned installer for signing
+        id: unsigned
+        if: steps.built.outputs.authenticode == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cairn-desktop-windows-unsigned
+          path: desktop/unsigned/*
+          if-no-files-found: error
+          retention-days: 1
+      - name: Sign the installer (SignPath, approved by hand)
+        if: steps.built.outputs.authenticode == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: desktop/signed
       - name: Collect
         id: collect
         run: |
-          $nsis = 'src-tauri/target/release/bundle/nsis'
-          $setup = Get-ChildItem $nsis -Filter '*-setup.exe' | Select-Object -First 1
-          if (-not $setup) { throw 'No installer was built' }
+          $name = '${{ steps.built.outputs.name }}'
+          $file = "unsigned/$name"
+          if ('${{ steps.built.outputs.authenticode }}' -eq 'true') { $file = "signed/$name" }
+          if (-not (Test-Path $file)) { throw "Missing $file" }
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item $setup.FullName out/
+          Copy-Item $file "out/$name"
           # A stable name too, so releases/latest/download/Cairn-setup-x64.exe always is the newest installer.
-          Copy-Item $setup.FullName out/Cairn-setup-x64.exe
-          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
-          "$hash  $($setup.Name)" | Set-Content -Encoding ascii "out/$($setup.Name).sha256"
+          Copy-Item $file out/Cairn-setup-x64.exe
+          $hash = (Get-FileHash "out/$name" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Set-Content -Encoding ascii "out/$name.sha256"
+          $authenticode = (Get-AuthenticodeSignature "out/$name").Status
+          Write-Host "Authenticode signature of the installer: $authenticode"
           if ('${{ steps.stage.outputs.updater }}' -eq 'true') {
-            $sig = Get-Content -Raw "$($setup.FullName).sig"
-            Copy-Item "$($setup.FullName).sig" out/
+            # The updater signature is made on the final file (after Authenticode signing, which changes its bytes).
+            npx --yes @tauri-apps/cli@2.13.0 signer sign "out/$name"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not sign the installer for the updater' }
+            $sig = Get-Content -Raw "out/$name.sig"
             $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
             $manifest = @{
               version  = $version
@@ -131,14 +177,20 @@ jobs:
               notes    = ((node ../scripts/release-notes.mjs $version) -join "`n")
               platforms = @{ 'windows-x86_64' = @{
                 signature = $sig.Trim()
-                url = "https://github.com/${{ github.repository }}/releases/download/v$version/$($setup.Name)"
+                url = "https://github.com/${{ github.repository }}/releases/download/v$version/$name"
               } }
             }
             $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 out/latest.json
           }
-          $appVersion = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
-          if ('${{ github.ref }}'.StartsWith('refs/tags/v') -and "v$appVersion" -ne '${{ github.ref_name }}') {
-            throw "The app says $appVersion but the tag is ${{ github.ref_name }}"
+          if ('${{ github.ref }}'.StartsWith('refs/tags/v')) {
+            $appVersion = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+            if ("v$appVersion" -ne '${{ github.ref_name }}') { throw "The app says $appVersion but the tag is ${{ github.ref_name }}" }
+            # Release gate: a release never loses a signature it had before.
+            if ('${{ steps.stage.outputs.updater }}' -ne 'true') { throw 'Release refused: signed self-updates are off (CAIRN_UPDATER_PUBKEY variable or TAURI_SIGNING_PRIVATE_KEY secret missing)' }
+            $required = '${{ vars.CAIRN_REQUIRE_AUTHENTICODE }}' -eq 'true'
+            if (($required -or '${{ steps.built.outputs.authenticode }}' -eq 'true') -and $authenticode -ne 'Valid') {
+              throw "Release refused: the installer's Authenticode signature is $authenticode (CAIRN_REQUIRE_AUTHENTICODE or SignPath is set)"
+            }
           }
           Get-ChildItem out | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
