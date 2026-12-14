@@ -24,6 +24,10 @@ const FORMATS = [
   { value: 'foreign', label: 'Another format (read-only, limited support)' },
 ];
 const CLASSIFICATIONS = ['confidential', 'internal', 'public'];
+const CLONE_USES = [
+  { value: 'edit', label: 'My brain: I edit it', icon: 'edit' },
+  { value: 'read', label: 'Read only (team, reference)', icon: 'eye' },
+];
 
 function Problem({ error }) {
   return html`<div class="state state-error is-compact" role="alert">
@@ -63,7 +67,7 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
   useEffect(() => {
     if (!open) return;
     setMode('create');
-    setForm({ id: 'life', path: '', template: 'life', kind: 'own', policy: 'confirm', git: false, repo: '', url: '', ref: '', format: 'auto', privacyCeiling: '', classification: '' });
+    setForm({ id: 'life', path: '', template: 'life', kind: 'own', policy: 'confirm', git: false, repo: '', url: '', ref: '', use: 'edit', format: 'auto', privacyCeiling: '', classification: '' });
     setCheck({ status: 'idle' }); setApplying(false); setApplyError(null);
   }, [open]);
 
@@ -76,14 +80,14 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
     setMode(value);
     setForm((f) => ({
       ...f, policy: value === 'create' && f.template === 'life' ? 'confirm' : 'auto', git: false,
-      ...(value === 'clone' ? { kind: 'team', id: f.id === 'life' ? '' : f.id } : {}),
+      ...(value === 'clone' ? { kind: f.use === 'read' ? 'team' : 'own', id: f.id === 'life' ? '' : f.id } : {}),
     }));
     setCheck({ status: 'idle' });
   };
 
   const params = () => ({
     id: (form.id || '').trim(),
-    ...(mode === 'clone' ? { source: 'git', url: (form.url || '').trim(), ...((form.ref || '').trim() ? { ref: form.ref.trim() } : {}) } : { path: (form.path || '').trim() }),
+    ...(mode === 'clone' ? { source: 'git', url: (form.url || '').trim(), ...((form.ref || '').trim() ? { ref: form.ref.trim() } : {}), ...(form.use === 'edit' ? { access: 'write' } : {}) } : { path: (form.path || '').trim() }),
     kind: form.kind || 'own',
     policy: form.policy || 'auto',
     ...(mode === 'create' ? { template: form.template, ...(form.git ? { git: true } : {}) } : {}),
@@ -96,7 +100,8 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
   const runCheck = async (e) => {
     if (e) e.preventDefault();
     const asked = params();
-    if (!asked.id || (mode === 'clone' ? !asked.url : !asked.path)) { setCheck({ status: 'error', error: { message: mode === 'clone' ? 'Give the brain a short name and the https address of its repository first.' : 'Give the brain a short name and the full path of its folder first.' } }); return; }
+    // From git, the short name may stay empty: the server takes the repository name.
+    if ((mode !== 'clone' && !asked.id) || (mode === 'clone' ? !asked.url : !asked.path)) { setCheck({ status: 'error', error: { message: mode === 'clone' ? 'Give the repository first: owner/name on GitHub, or its https address.' : 'Give the brain a short name and the full path of its folder first.' } }); return; }
     setCheck({ status: 'loading' }); setApplyError(null);
     try {
       const env = await postAction('brain-add', { ...asked, preview: true });
@@ -138,14 +143,18 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
       <label class="field-label" for="brain-add-id">Short name</label>
       <input id="brain-add-id" class="input brain-id-input" type="text" value=${form.id} spellcheck="false" autocomplete="off" maxlength="64"
         placeholder=${mode === 'clone' ? 'team-docs' : 'life'} onInput=${set('id')} aria-describedby="brain-add-id-help" />
-      <p id="brain-add-id-help" class="faint small">How you and your agents name it: letters, numbers, dots, dashes (life, finance, team-docs).</p>
+      <p id="brain-add-id-help" class="faint small">How you and your agents name it: letters, numbers, dots, dashes (life, finance, team-docs).${mode === 'clone' ? ' Leave it empty to use the repository name.' : ''}</p>
 
       ${mode === 'clone' ? html`
-        <label class="field-label" for="brain-add-url">Repository address</label>
+        <label class="field-label" for="brain-add-url">Repository</label>
         <input id="brain-add-url" class="input" type="text" value=${form.url} spellcheck="false" autocomplete="off" maxlength="1024"
-          placeholder="https://github.com/your-team/team-brain.git" onInput=${set('url')} aria-describedby="brain-add-url-help" />
-        <p id="brain-add-url-help" class="faint small">An https address. Git signs in with your credential manager; never put a password in the address. Cairn clones it into its home, read-only, and never pushes.</p>
-        <label class="field-label" for="brain-add-ref">Tag, branch or commit <span class="faint">(optional)</span></label>
+          placeholder="you/life-brain  or  https://github.com/your-team/team-brain" onInput=${set('url')} aria-describedby="brain-add-url-help" />
+        <p id="brain-add-url-help" class="faint small">owner/name for GitHub, or the https address for another host. A private repository works when git on this computer is signed in (your git credential manager): Cairn checks access first, never asks for a password or token and keeps none.</p>
+        <${Segmented} label="How you use it" value=${form.use} options=${CLONE_USES} onChange=${(v) => { setForm((f) => ({ ...f, use: v, kind: v === 'read' ? 'team' : 'own' })); setCheck({ status: 'idle' }); }} size="sm" />
+        <p class="faint small">${form.use === 'edit'
+          ? 'A normal git clone in ~/Cairn/brains that you and your agents write to. Cairn keeps it pulled (fast-forward only, never over your changes) and pushes only when you ask, from its Backup tab.'
+          : 'Cairn keeps a pinned copy in its home, read-only: it never edits or pushes it, and updates it when you ask (or with "Pull connected brains").'}</p>
+        <label class="field-label" for="brain-add-ref">${form.use === 'edit' ? 'Branch' : 'Tag, branch or commit'} <span class="faint">(optional)</span></label>
         <input id="brain-add-ref" class="input" type="text" value=${form.ref} spellcheck="false" autocomplete="off" maxlength="200"
           placeholder="main" onInput=${set('ref')} />` : html`
       <label class="field-label" for="brain-add-path">Folder</label>

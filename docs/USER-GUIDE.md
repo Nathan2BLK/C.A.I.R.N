@@ -411,7 +411,27 @@ cairn brain share apply <proposal.json> --approve all
 
 ## Brains from a repository, and brains in another format
 
-Register a brain straight from its git repository: Cairn clones it into its home (`~/.cairn/brains/<id>`), read-only, pinned at the commit it read, and never pushes. Git signs in with your credential manager, as for `cairn pack add`; the address is https, without a password in it.
+### Your brain straight from GitHub (no local clone needed)
+
+Your main brain, or any brain you edit, can be connected from its repository instead of a folder. Give `owner/name` (GitHub), a browser link, the https address, or even an SSH address: Cairn clones it over https into `~/Cairn/brains/<name>` as a normal git clone, after git confirms it can read it.
+
+```powershell
+cairn brain connect you/life-brain                 # your main brain, from GitHub
+cairn brain connect https://gitlab.com/you/brain --ref notes --into D:\Brains
+cairn brain connect C:\Users\you\Documents\Brain  # a folder works too, as before
+cairn brain add --git you/finance-brain --access write   # another brain you edit (id = finance-brain)
+```
+
+- **Setup step 3** and the empty Brain screen take the same: choose **A git repository** (or paste `owner/name` in the folder field and it switches). **Preview…** checks access first (`git ls-remote`, nothing downloaded) and shows the clone folder, the config line and the background job; **Clone and connect** does it.
+- **Brains › Add › From a git repository** asks how you use it: **My brain: I edit it** (the clone above, read and write, `own`) or **Read only** (Cairn's pinned copy, below). The short name defaults to the repository name.
+- **Kept pulled**: "Pull connected brains" is turned on (every 6 hours, `--no-pull` to skip). It only fast-forwards, and never when you have changes or commits not pushed yet.
+- **Pushed only when you ask**: the brain's **Backup** tab, or `cairn brain sync --push`.
+- **Sign-in**: git uses the account already set up on this computer (Git Credential Manager on Windows signs you in to GitHub once, in the browser). Cairn never asks for, reads or stores a password or token, and refuses an address that holds one. When git cannot sign in, the preview says so and how to fix it (run `git ls-remote <address>` once in a terminal and complete the sign-in).
+- An existing clone of the same repository in the target folder is reused (and fast-forwarded); anything else there is refused. A repository without notes (no Markdown page, no `_brain` or `.obsidian`) is refused and its clone removed.
+
+### Read-only copies
+
+Register a brain straight from its git repository: Cairn clones it into its home (`~/.cairn/brains/<id>`), read-only, pinned at the commit it read, and never pushes. Git signs in with your credential manager, as for `cairn pack add`; the address is https (`owner/name` works for GitHub), without a password in it.
 
 ```powershell
 cairn brain add pod --git https://github.com/your-team/pod-brain.git --ref main --kind pod

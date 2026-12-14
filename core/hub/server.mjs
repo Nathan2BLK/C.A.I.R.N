@@ -95,7 +95,7 @@ export function createHub({
   home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, roots = defaultRoots(), ledgerPath, scenariosDir,
   adapters = [...INSTALL_ADAPTERS], budgetAdapters = [...BUDGET_ADAPTERS],
   runners, checkUpdate: update = checkUpdate, applyUpdate: applyGitUpdate = applyUpdate, now, token: givenToken, githubQuota,
-  lifecycle = {}, maintenance: maintenanceOptions = {}, autostart,
+  lifecycle = {}, maintenance: maintenanceOptions = {}, autostart, brainRepos,
 } = {}) {
   const token = givenToken ?? randomBytes(32).toString('base64url');
   if (host !== HUB_HOST) throw new Error(`Refused: the hub binds ${HUB_HOST} only (asked for ${host})`);
@@ -126,7 +126,7 @@ export function createHub({
       if (life.supervised && life.requestExit) setTimeout(() => life.requestExit(75), 500).unref?.();
     },
   });
-  const context = { home, data, jobs, adapters, checkUpdate: update, applyUpdate: applyGitUpdate, life, maintenance, autostart };
+  const context = { home, data, jobs, adapters, checkUpdate: update, applyUpdate: applyGitUpdate, life, maintenance, autostart, brainRepos };
   const handleDocs = createDocsHandler({ docsDir, mime: MIME, HubError });
   let port = null;
 

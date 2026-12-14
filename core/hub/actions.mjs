@@ -17,7 +17,8 @@ import {
 import { HubError } from './util.mjs';
 import { knownBrains } from '../brain/route.mjs';
 import { applyPull, applyPush, fetchBrain, pullPlan, pushPlan } from '../brain/sync.mjs';
-import { vaultPlan, writeVaultConfig } from './vault.mjs';
+import { applyVaultRepo, vaultPlan, vaultRepoPlan, writeVaultConfig } from './vault.mjs';
+import { looksLikeRepo } from '../brain/github-brain.mjs';
 import { writeSettings } from './settings.mjs';
 import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
 import { MAINTENANCE_IDS, maintenanceManaged, writeMaintenanceJob } from './maintenance.mjs';
@@ -452,7 +453,21 @@ export async function runAction(name, body, hub) {
       data: { action: name, preview: false, result: { enabled: body.enabled, changed: done } } };
   }
   if (name === 'config-vault') {
-    checkKeys(name, body, ['path']);
+    checkKeys(name, body, ['path', 'repo', 'ref', 'into', 'keepPulled']);
+    // A repository (owner/name, a URL) instead of a folder: cloned into ~/Cairn/brains/<name> (or `into`),
+    // checked for access first (git ls-remote), then connected. The same field may hold either.
+    const repoAsked = typeof body.repo === 'string' && body.repo.trim() ? body.repo : (!body.repo && looksLikeRepo(body.path) ? body.path : null);
+    if (repoAsked) {
+      if (body.repo && body.path) bad('give path or repo, not both');
+      const seams = hub.brainRepos ?? {};
+      const plan = await vaultRepoPlan({ ...body, repo: repoAsked }, { home, ...seams, checkAccess: preview || seams.checkAccess === true });
+      if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
+      const { result, notes } = await applyVaultRepo(plan, { home, ...(seams.git ? { git: seams.git } : {}) });
+      data.setVault(plan.path);
+      hub.jobs.context.vault = plan.path;
+      return { status: 200, notes: [...plan.notes.filter((note) => !/^Cairn clones|^Git signs in/.test(note)), ...notes], data: { action: name, preview: false, command: plan.command, result: { ...result, live: true } } };
+    }
+    if (body.ref !== undefined || body.into !== undefined || body.keepPulled !== undefined) bad('ref, into and keepPulled apply to a repository (repo), not to a folder');
     // Validates the folder (exists, is a vault or empty) before anything else; refusals are 400 with a plain message.
     const plan = vaultPlan(body.path, { home });
     if (preview) {
@@ -492,12 +507,22 @@ export async function runAction(name, body, hub) {
     return { status: 200, notes: [], data: { action: name, preview: false, result: { activeBrain: data.activeBrainInfo() } } };
   }
   if (name === 'brain-add') {
-    checkKeys(name, body, ['id', 'path', 'template', 'owner', 'kind', 'access', 'policy', 'privacyCeiling', 'location', 'encryption', 'repo', 'git', 'source', 'url', 'ref', 'format', 'classification']);
+    checkKeys(name, body, ['id', 'path', 'template', 'owner', 'kind', 'access', 'policy', 'privacyCeiling', 'location', 'encryption', 'repo', 'git', 'source', 'url', 'ref', 'format', 'classification', 'into']);
     if (body.git !== undefined && typeof body.git !== 'boolean') bad('git must be true or false');
     data.requireVault();
-    const plan = brainAddPlan(body, { vault: data.vault, home });
+    const seams = hub.brainRepos ?? {};
+    const plan = brainAddPlan(body, { vault: data.vault, home, ...(seams.userHome ? { userHome: seams.userHome } : {}) });
+    // A clone is checked for access first (git ls-remote, nothing downloaded): a missing sign-in is said here.
+    if (preview && body.source === 'git' && seams.checkAccess !== false) {
+      const { checkRepoAccess } = await import('../brain/github-brain.mjs');
+      try {
+        await checkRepoAccess({ url: plan.url, ref: plan.ref ?? null, ...(seams.git ? { git: seams.git } : {}) });
+      } catch (error) {
+        throw new HubError(error.code === 'ref-missing' ? 404 : 502, String(error.code ?? 'repo_failed').replace(/-/g, '_'), String(error.message), error.hint ? { hint: error.hint } : {});
+      }
+    }
     if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
-    const { result, notes } = applyBrainAdd(plan, { vault: data.vault, home });
+    const { result, notes } = await applyBrainAdd(plan, { vault: data.vault, home, ...(seams.git ? { git: seams.git } : {}) });
     data.invalidate('brain');
     return { status: 200, notes, data: { action: name, preview: false, command: plan.command, result } };
   }

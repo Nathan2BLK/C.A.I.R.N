@@ -203,7 +203,7 @@ Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
 Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates.
 
 ```text
-cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|connect|sync> [options]
 cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
 ```
 
