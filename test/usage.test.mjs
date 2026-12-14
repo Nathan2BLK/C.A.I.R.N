@@ -127,3 +127,16 @@ test('usage CLI rejects invalid options', () => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Unknown report group: session/);
 });
+
+test('report aggregation gives a prompt-cache hit rate only where reads and writes are told apart', () => {
+  const claude = (cached, write, input) => ({
+    tool: 'claude-code', session_id: 's', ts: '2026-12-02T10:00:00.000Z', model: 'm',
+    input_tokens: input, output_tokens: 1, cached, cache_write_tokens: write, cost_native: input + write + 1, unit: 'claude_tokens',
+  });
+  const groups = aggregateUsage([
+    claude(900, 50, 50), claude(700, 200, 100),
+    { tool: 'kiro', session_id: 'k', ts: '2026-12-02T11:00:00.000Z', model: 'm', input_tokens: 0, output_tokens: 0, cached: 0, cost_native: 1, unit: 'credit' },
+  ], 'tool');
+  assert.equal(groups.find(({ key }) => key === 'claude-code').cache_hit_rate, 0.8);
+  assert.equal('cache_hit_rate' in groups.find(({ key }) => key === 'kiro'), false);
+});

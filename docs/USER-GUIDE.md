@@ -351,7 +351,7 @@ cairn usage collect --since 30d
 cairn usage report --by day
 ```
 
-Usage is local. Reports group by `day`, `model`, or `tool` and do not convert native cost units.
+Usage is local. Reports group by `day`, `model`, or `tool` and do not convert native cost units. For Claude Code, which records cache reads and writes apart, each group also gets `cache_hit_rate`: the share of input tokens read from the prompt cache. Caching saves 41 to 80 % of an agent loop's cost in published measurements, so a rate that drops means something keeps changing the start of the prompt (a date, a reordered tool list, a model switch mid-session).
 
 A pack can also come from its own git repository, yours or someone else's, public or private:
 

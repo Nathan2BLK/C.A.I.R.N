@@ -118,6 +118,16 @@ export function aggregateUsage(rows, by) {
     group.output_tokens += Number(row.output_tokens) || 0;
     group.cached += Number(row.cached) || 0;
     group.cost[row.unit] = (group.cost[row.unit] ?? 0) + (Number(row.cost_native) || 0);
+    // Prompt-cache hit rate, only from rows that tell cache reads and writes apart (Claude Code): the share
+    // of input tokens read from the cache. Caching saves 41 to 80 % of an agent loop's cost (arXiv
+    // 2601.06007), so a falling rate is the first sign that something keeps changing the prompt prefix.
+    if (row.cache_write_tokens !== undefined) {
+      const read = Number(row.cached) || 0;
+      group.cacheReadInput = (group.cacheReadInput ?? 0) + read;
+      group.cacheInput = (group.cacheInput ?? 0) + read + (Number(row.cache_write_tokens) || 0) + (Number(row.input_tokens) || 0);
+    }
   }
-  return [...groups.values()].sort((left, right) => left.key.localeCompare(right.key));
+  return [...groups.values()].map(({ cacheReadInput, cacheInput, ...group }) => (cacheInput
+    ? { ...group, cache_hit_rate: Number((cacheReadInput / cacheInput).toFixed(4)) } : group))
+    .sort((left, right) => left.key.localeCompare(right.key));
 }
