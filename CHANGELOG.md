@@ -4,7 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-14
+
 ### Why update
+- This is the first version published with the Windows app: it carries everything listed under 0.11.0 (the installer, updates proposed with their notes, background maintenance), which had no release of its own.
 - A Cairn clone with local changes now shows which version is available instead of *Could not compare versions*.
 - An added pack whose agent asks to start other agents no longer stops Cairn from preparing the files of every tool (Copilot, VS Code, Kiro, Claude Code): that agent is installed without that right, and `cairn lint` tells the pack author.
 
