@@ -124,12 +124,28 @@ test('git update apply with a target brings exactly the checked commit, and a fa
   assert.throws(() => checkUpdate({ repository: clone }), (error) => error.code === 'fetch-failed' && /Could not fetch the Cairn upstream \(origin\)/.test(error.message));
 });
 
-test('git update refuses a dirty clone before fetching', (t) => {
+test('git update reports the available version of a dirty clone but refuses to apply it', async (t) => {
   const root = temporary('update-dirty');
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  execFileSync('git', ['init', root]);
-  writeFileSync(join(root, 'dirty.txt'), 'dirty\n');
-  assert.throws(() => checkUpdate({ repository: root }), /uncommitted changes/);
+  const remote = join(root, 'origin.git');
+  const source = join(root, 'source');
+  const clone = join(root, 'clone');
+  execFileSync('git', ['init', '--bare', remote]);
+  execFileSync('git', ['clone', remote, source]);
+  execFileSync('git', ['config', 'user.name', 'Cairn Test'], { cwd: source });
+  execFileSync('git', ['config', 'user.email', 'cairn@example.invalid'], { cwd: source });
+  writeFileSync(join(source, 'package.json'), '{"version":"0.0.1"}\n');
+  execFileSync('git', ['add', '.'], { cwd: source });
+  execFileSync('git', ['commit', '-m', 'initial'], { cwd: source });
+  execFileSync('git', ['tag', 'v0.0.1'], { cwd: source });
+  execFileSync('git', ['push', 'origin', 'HEAD:main', '--tags'], { cwd: source });
+  execFileSync('git', ['--git-dir', remote, 'symbolic-ref', 'HEAD', 'refs/heads/main']);
+  execFileSync('git', ['clone', remote, clone]);
+  writeFileSync(join(clone, 'dirty.txt'), 'dirty\n');
+  const checked = checkUpdate({ repository: clone });
+  assert.equal(checked.clean, false);
+  assert.equal(checked.latestTag, 'v0.0.1');
+  await assert.rejects(applyUpdate({ repository: clone, fetch: false }), /uncommitted changes/);
 });
 
 test('install apply is idempotent and rollback restores exact bytes', async (t) => {
