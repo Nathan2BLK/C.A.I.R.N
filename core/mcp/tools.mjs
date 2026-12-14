@@ -1,5 +1,8 @@
 import { DATA_NOTICE, instructionSignals } from '../brain/injection.mjs';
 import { BRAIN_ID_PATTERN, resolveRegisteredBrain } from '../brain/brains.mjs';
+import {
+  brainDigest, DEFAULT_DIGEST_DAYS, fitDigest, localDay, parseSince, sinceDays,
+} from '../brain/digest.mjs';
 import { foreignProfile } from '../brain/foreign.mjs';
 import { buildContextPack, buildRoutedPack } from '../brain/pack.mjs';
 import {
@@ -84,6 +87,16 @@ export const brainTools = [
       note: { type: 'string', minLength: 1 },
       mode: { type: 'string', enum: ['summary', 'outline', 'section'], default: 'summary' },
       section: { type: 'string' },
+      brain: { type: 'string', minLength: 1, description: 'Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
+    },
+  }),
+  tool('brain_digest', 'Catch up on what changed in the brain: notes created and updated since a date (decisions, gotchas, releases and procedures first), state changes (superseded, archived...), titles, summaries and paths only, inside a token budget. The answer says what was cut and what was not shown.', {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      days: { type: 'integer', minimum: 1, maximum: 365, default: DEFAULT_DIGEST_DAYS, description: 'Window in days, today included.' },
+      since: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'First day of the window (YYYY-MM-DD), instead of days.' },
+      budget: { type: 'integer', minimum: 200, maximum: 4000, default: 1500, description: 'Largest answer, in estimated tokens.' },
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
     },
   }),
@@ -371,6 +384,24 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
     const { root, audience, brainId, foreign } = readTarget(vault, args);
     const compacted = compactGet(getBrainNote(root, note, mode, args.section ?? '', { mcp: true, audience, foreign }), mode);
     return brainId ? { ...compacted, brain: brainId } : compacted;
+  }
+  if (name === 'brain_digest') {
+    const days = args.days ?? DEFAULT_DIGEST_DAYS;
+    if (!Number.isInteger(days) || days < 1 || days > 365) throw new Error('Invalid argument: days must be from 1 to 365');
+    const budget = args.budget ?? 1_500;
+    if (!Number.isInteger(budget) || budget < 200 || budget > 4000) throw new Error('Invalid argument: budget must be from 200 to 4000');
+    if (args.since !== undefined && args.days !== undefined) throw new Error('Invalid argument: use since or days, not both');
+    const since = args.since !== undefined ? parseSince(typeof args.since === 'string' ? args.since : '') : sinceDays(days);
+    const until = localDay();
+    if (since > until) throw new Error('Invalid argument: since is in the future');
+    const { root, audience, brainId, foreign } = readTarget(vault, args);
+    const digest = brainDigest(root, { since, until, mcp: true, audience, foreign, brain: brainId ?? 'own' });
+    for (const entry of digest.groups.flatMap((group) => [...group.created, ...group.updated])) {
+      entry.title = string(entry.title, 120);
+      entry.summary = string(entry.summary, 240);
+      entry.path = string(entry.path, 240);
+    }
+    return fitDigest(digest, budget);
   }
   if (name === 'brain_new') {
     const result = createBrainNote(writeTarget(vault, args), {

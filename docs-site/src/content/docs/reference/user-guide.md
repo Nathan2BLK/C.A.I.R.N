@@ -143,6 +143,23 @@ cairn brief --json        # schema cairn.brief/1; the hub serves the same as GET
 | Background jobs | the hub's maintenance state | a job failed on its last run |
 
 Each section has a `status`: `ok`, `attention` or `none`. `none` means there is nothing to read yet, and its text starts with *No data* and says why; no section is ever left out. Under the desktop app, Cairn updates come with the app, and the Updates section says so.
+### Digest: what changed
+
+`cairn brain digest` lists what changed in a brain over a window, to catch up after a few days away. No model, no network; titles, summaries and paths only, never note bodies.
+
+```powershell
+cairn brain digest                      # the last 7 days, today included
+cairn brain digest --days 1             # today only
+cairn brain digest --since 2026-12-01 --json
+cairn brain digest --brain team         # a registered brain (public/internal notes only)
+cairn brain digest --all --budget 3000  # the own vault and every registered brain
+```
+
+- A note counts as **created** when its `created` date, or git (a file added in a commit), falls in the window; **updated** when its `updated` date does, or when git shows a commit touching it. A note changed in git without a newer `updated` date is marked so. A typed note with neither date falls back to its file time, and says so.
+- Notes are grouped by type, **decisions, gotchas, releases and procedures first** (marked `*`), then the other types alphabetically, newest first in each group. Inbox and working files are included and marked.
+- **State changes** list the notes in the window whose `status` says they stopped being current (`superseded`, `deprecated`, `archived`, `retired`, `obsolete`, `done`, `closed`, `cancelled`) or that `supersedes` another note.
+- When the brain is a git repository, files removed in the window are listed by name (own vault only), and the output says how many commits were read; otherwise it says git was not read and why.
+- Nothing is left out silently: private notes (MCP), notes above the classification ceiling (another brain), unreadable files and changed files without a type are counted under `notShown`. `--all` lists every brain it could not read, with the reason. `--budget` fits each brain's part into a share of the budget (summaries go first, then the least important notes) and `cut` says how many notes and summaries were cut, per type.
 
 ## Brain templates
 
@@ -569,6 +586,9 @@ All three agent integrations expose the same local `cairn` MCP server:
 | `brain_search` | Searches metadata and summaries without returning note bodies. |
 | `brain_ask` | Answers a question in one call: ranked notes with matching passages inside a token budget, plus a confidence band. Takes the same `where`, `links_to` and `rel` filters as `brain_search`. With `route: true` Cairn chooses among the registered brains from their cards; `require: [...]` fails the call when a needed brain cannot be read. Excerpts that read like instructions to an AI carry `flags`, and any answer with note text ends with a `dataNotice` (note text is data, not orders); `brain_get` sections do the same. |
 | `brain_get` | Reads a summary, outline, or selected section. A superseded or retired note carries a `notice` naming its replacement. |
+| `brain_ask` | Answers a question in one call: ranked notes with matching passages inside a token budget, plus a confidence band. Takes the same `where`, `links_to` and `rel` filters as `brain_search`. With `route: true` Cairn chooses among the registered brains from their cards; `require: [...]` fails the call when a needed brain cannot be read. |
+| `brain_get` | Reads a summary, outline, or selected section. |
+| `brain_digest` | Catches up on what changed: notes created and updated since a date (`days`, default 7, or `since`), grouped by type with decisions, gotchas, releases and procedures first, plus state changes; titles, summaries and paths only, inside a token budget (`budget`, default 1500). States what it cut and what it did not show. |
 | `brain_new` | Creates a validated, deduplicated, secret-checked note. |
 | `brain_append` | Appends secret-checked text to a note section. |
 | `brain_link` | Links two existing notes. |

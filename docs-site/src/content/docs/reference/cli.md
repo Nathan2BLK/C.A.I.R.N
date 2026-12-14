@@ -248,6 +248,8 @@ Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, va
 
 ```text
 cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|connect|sync> [options]
+cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|digest|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
 cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
 ```
 
