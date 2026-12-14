@@ -142,7 +142,7 @@ export function weekDays(trend = [], now = new Date()) {
   });
 }
 
-const UNIT_LABEL = { nano_aiu: 'AIU', credit: 'Kiro credits' };
+const UNIT_LABEL = { nano_aiu: 'AIU', credit: 'Kiro credits', token: 'tokens' };
 export const unitLabel = (u) => UNIT_LABEL[u] || u;
 
 // Server alert messages in the hub's words (the server keeps its CLI wording; the hub never shows "(s)" or jargon).

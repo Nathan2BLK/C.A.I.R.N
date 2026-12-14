@@ -49,7 +49,7 @@ export async function baselineWithCollect({ home, windows, sessionsDir, kiroSess
   const ledger = ledgerPath ?? defaultLedgerPath(home);
   // Collect into the ledger this report reads, from the roots it reads, since the earliest window start.
   const sources = transcriptRoots({ sessionsDir, kiroSessionsDir, roots });
-  const usageCollect = collectBeforeReport({ skip: !collect, copilotRoot: sources.copilot, kiroRoot: sources.kiro, ledgerPath: ledger, since: windows.before.start });
+  const usageCollect = collectBeforeReport({ skip: !collect, copilotRoot: sources.copilot, kiroRoot: sources.kiro, claudeRoot: sessionsDir ? null : roots.claudeCode ?? null, ledgerPath: ledger, since: windows.before.start });
   return runBaseline({
     ...windows,
     sessionsDir,

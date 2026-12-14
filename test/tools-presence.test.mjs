@@ -118,9 +118,9 @@ test('tools model: lead order, usage override, plain phrases', () => {
   assert.deepEqual(facts.leftover, ['copilot']);
   assert.equal(usageToolsPhrase(facts), 'Claude Code and VS Code');
   const credits = creditSources(facts, { copilot: { sessions: 3, unit: 'nano_aiu', units: { nano_aiu: { total: 2e9, exact: true } } } });
-  assert.deepEqual(credits.map((c) => [c.source, c.name, c.lead, c.measured, c.empty]), [['claude-code', 'Claude Code', true, false, true], ['copilot', 'VS Code', false, true, false]]);
+  assert.deepEqual(credits.map((c) => [c.source, c.name, c.lead, c.measured, c.empty]), [['claude-code', 'Claude Code', true, true, true], ['copilot', 'VS Code', false, true, false]]);
   const tiles = usageToolTiles([{ key: 'copilot', label: 'Copilot', rows: 4, sessions: 3, values: [] }, { key: 'kiro', label: 'Kiro', rows: 1, sessions: 1, values: [] }], facts);
-  assert.deepEqual(tiles.map((t) => [t.key, t.lead, !!t.note]), [['claude-code', true, true], ['copilot', false, false], ['kiro', false, false]], 'usage that happened stays, even for a tool not found');
+  assert.deepEqual(tiles.map((t) => [t.key, t.lead, t.note]), [['claude-code', true, 'No session in this range'], ['copilot', false, null], ['kiro', false, null]], 'usage that happened stays, even for a tool not found');
 });
 
 test('setup model: only present tools are shown, the lead first, the rest folded with a plain line', () => {
