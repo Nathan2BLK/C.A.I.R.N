@@ -74,7 +74,7 @@ export function BrainReader({ note, onOpenNote, onClose, inDrawer = false }) {
   const toggle = (title) => setOpen((cur) => (cur === title ? null : title));
   const cmd = `cairn brain get "${n.title}" --summary`;
 
-  return html`<article class=${`reader ${inDrawer ? 'is-drawer' : ''}`} aria-labelledby=${inDrawer ? undefined : 'reader-title'} aria-label=${inDrawer ? n.title : undefined} aria-busy=${loading ? 'true' : undefined}>
+  return html`<article tabindex="-1" class=${`reader ${inDrawer ? 'is-drawer' : ''}`} aria-labelledby=${inDrawer ? undefined : 'reader-title'} aria-label=${inDrawer ? n.title : undefined} aria-busy=${loading ? 'true' : undefined}>
     <header class="reader-head">
       <div class="reader-meta">
         ${n.type ? html`<span class="kind-tag" title=${n.typeHint}>${n.typeLabel}</span>` : null}

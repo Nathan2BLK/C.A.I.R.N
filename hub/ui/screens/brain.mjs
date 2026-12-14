@@ -86,10 +86,10 @@ function Highlight({ text, terms }) {
   return String(text).split(re).map((part, i) => (i % 2 ? html`<mark class="bn-hl">${part}</mark>` : part));
 }
 
-function ResultItem({ r, terms, current, onOpen, onKey, index }) {
+function ResultItem({ r, terms, current, onOpen, onKey, onPreview, index }) {
   return html`<li>
     <button type="button" class=${`bn-result ${current ? 'is-current' : ''}`} aria-current=${current ? 'true' : undefined}
-      onClick=${() => onOpen(r)} onKeyDown=${(e) => onKey(e, index)}>
+      onClick=${() => onOpen(r)} onKeyDown=${(e) => onKey(e, index)} onFocus=${() => onPreview && onPreview(r)}>
       <span class="bn-result-top">
         <span class="kind-tag" title=${r.typeHint}>${r.typeLabel}</span>
         <${NoteBadges} n=${r} />
@@ -243,6 +243,19 @@ function BrainNotes({ embedded = false }) {
       if (slot) slot.scrollTop = 0;
     }
   }
+  // Arrow keys move through the results and the pane previews the focused one (summary and outline);
+  // Enter or a click opens it: the focus moves into the reader.
+  const previewTimer = useRef(0);
+  function preview(card) {
+    if (narrow) return;
+    clearTimeout(previewTimer.current);
+    previewTimer.current = setTimeout(() => setSelected((cur) => (cur && cur.path === card.path ? cur : card)), 140);
+  }
+  function openAndFocus(card) {
+    clearTimeout(previewTimer.current);
+    openNote(card);
+    if (!narrow) setTimeout(() => { const el = document.querySelector('.bn-reader-slot .reader'); if (el) el.focus(); }, 60);
+  }
   function openTarget(target) { openNote({ path: target, title: target, typeLabel: 'Linked note' }); }
 
   // Keyboard: arrows move between the search field and the results; Escape goes back, then clears.
@@ -253,7 +266,8 @@ function BrainNotes({ embedded = false }) {
     btns[Math.min(btns.length - 1, i)].focus();
   };
   const onItemKey = (e, i) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); focusItem(i + 1); }
+    if (e.key === 'Enter') { e.preventDefault(); openAndFocus(items[i]); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); focusItem(i + 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); focusItem(i - 1); }
     else if (e.key === 'Home') { e.preventDefault(); focusItem(0); }
     else if (e.key === 'End') { e.preventDefault(); focusItem(9999); }
@@ -261,7 +275,7 @@ function BrainNotes({ embedded = false }) {
   };
   const onInputKey = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); focusItem(0); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (items[0]) openNote(items[0]); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (items[0]) openAndFocus(items[0]); }
     else if (e.key === 'Escape' && q) { e.preventDefault(); setQ(''); }
   };
   const pickTopic = (topic) => { setQ(topic); setType(null); if (input.current) input.current.focus(); };
@@ -298,7 +312,7 @@ function BrainNotes({ embedded = false }) {
 
     ${ctxRes.error && ctxRes.env ? html`<div class="bn-stale"><${StaleNotice} text="Showing the notes loaded earlier: Cairn did not answer the last refresh." onRefresh=${refresh} /></div>` : null}
 
-    <${BrainHealthStrip} res=${healthRes} h=${health} hidden=${hidden} showRestricted=${s.showRestricted} onDetails=${openHealth} />
+    ${embedded ? null : html`<${BrainHealthStrip} res=${healthRes} h=${health} hidden=${hidden} showRestricted=${s.showRestricted} onDetails=${openHealth} />`}
 
     <div class="bn-search" role="search">
       <label class="sr-only" for="bn-q">Search the brain</label>
@@ -309,9 +323,9 @@ function BrainNotes({ embedded = false }) {
       ${q ? html`<${IconButton} icon="close" size="sm" label="Clear the search" onClick=${() => { setQ(''); input.current.focus(); }} />` : html`<span class="bn-search-key" aria-hidden="true"><${Kbd}>/</${Kbd}></span>`}
     </div>
     <p id="bn-q-hint" class="bn-hint faint small">
-      ${searching ? html`Searches titles, summaries, topics and text. <${Kbd}>↓</${Kbd}> moves through the results, <${Kbd}>Enter</${Kbd}> opens the first, <${Kbd}>Esc</${Kbd}> clears.`
+      ${searching ? html`<${Kbd}>↑</${Kbd}><${Kbd}>↓</${Kbd}> preview, <${Kbd}>Enter</${Kbd}> read, <${Kbd}>Esc</${Kbd}> back to the search.`
         : q.trim().length === 1 ? 'Keep typing: search starts at two letters.'
-          : html`Type two letters or more to search. Press <${Kbd}>/</${Kbd}> anywhere on this screen to come back here.`}
+          : html`Titles, summaries, topics and text. <${Kbd}>/</${Kbd}> comes back here.`}
     </p>
 
     ${loadingCtx && !searching ? html`<div class="bn-chips is-loading" aria-hidden="true">${[1, 2, 3, 4, 5, 6].map(() => html`<span class="bn-chip-skel"></span>`)}</div>` : html`<${TypeChips}
@@ -344,7 +358,7 @@ function BrainNotes({ embedded = false }) {
           body=${`Your vault has ${fmtInt(ctx.counts[type] || 0)} ${typePlural(type)}, but none is among the ten most recent notes. Type a word to search them.`} />` : null}
 
         ${items.length ? html`<ul class=${`bn-results ${searching && search.status === 'loading' ? 'is-refreshing' : ''}`}>
-          ${(showAll ? items : items.slice(0, PAGE)).map((r, i) => html`<${ResultItem} key=${r.path} r=${r} index=${i} terms=${terms} current=${!!selected && selected.path === r.path} onOpen=${openNote} onKey=${onItemKey} />`)}
+          ${(showAll ? items : items.slice(0, PAGE)).map((r, i) => html`<${ResultItem} key=${r.path} r=${r} index=${i} terms=${terms} current=${!!selected && selected.path === r.path} onOpen=${openAndFocus} onPreview=${preview} onKey=${onItemKey} />`)}
         </ul>` : null}
         ${items.length > PAGE && !showAll ? html`<div class="bn-more"><${Button} size="sm" variant="secondary" onClick=${() => setShowAll(true)}>Show all ${fmtInt(items.length)} results</${Button}><span class="faint small">Showing the best ${fmtInt(PAGE)}</span></div>` : null}
 

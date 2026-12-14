@@ -330,8 +330,9 @@ export class HubData {
   }
 
   // GET /api/brain/brains: own vault first, then every registered brain, with its card and file counts.
+  // Without a vault it answers an empty list (200), so the Brains screen can invite the first brain without an error.
   brains() {
-    this.requireVault();
+    if (!this.vault) return { notes: ['no brain connected yet'], data: { active: null, brains: [], connected: false } };
     const active = this.activeBrainInfo();
     return { notes: [], data: { active, brains: brainsView(this.vault, active.id) } };
   }

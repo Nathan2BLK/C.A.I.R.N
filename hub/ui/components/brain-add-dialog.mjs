@@ -12,10 +12,11 @@ import { Badge } from './badge.mjs';
 import { Button, CommandHint, Segmented } from './controls.mjs';
 import { Icon } from './icons.mjs';
 
+// GitHub (any git address) first: most brains already live in a repository.
 const MODES = [
-  { value: 'create', label: 'A new brain from a template', icon: 'plus' },
-  { value: 'register', label: 'An existing folder', icon: 'brain' },
-  { value: 'clone', label: 'From a git repository', icon: 'external' },
+  { value: 'clone', label: 'From GitHub or git', icon: 'arrowDown' },
+  { value: 'create', label: 'A new one from a template', icon: 'plus' },
+  { value: 'register', label: 'A folder on this computer', icon: 'note' },
 ];
 
 const FORMATS = [
@@ -54,8 +55,8 @@ function Preview({ p }) {
   </div>`;
 }
 
-/** <BrainAddDialog open onClose onAdded={(result) => …} /> */
-export function BrainAddDialog({ open, onClose, onAdded }) {
+/** <BrainAddDialog open mode? url? onClose onAdded={(result) => …} /> mode: clone (default), create or register; url prefills the repository. */
+export function BrainAddDialog({ open, mode: startMode = 'clone', url: startUrl = '', onClose, onAdded }) {
   const templatesRes = useResource(open ? '/api/brain/templates' : null);
   const templates = templatesRes.env ? brainTemplatesModel(templatesRes.env) : [];
   const [mode, setMode] = useState('create');
@@ -66,8 +67,9 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
 
   useEffect(() => {
     if (!open) return;
-    setMode('create');
-    setForm({ id: 'life', path: '', template: 'life', kind: 'own', policy: 'confirm', git: false, repo: '', url: '', ref: '', use: 'edit', format: 'auto', privacyCeiling: '', classification: '' });
+    const m0 = MODES.some((x) => x.value === startMode) ? startMode : 'clone';
+    setMode(m0);
+    setForm({ id: m0 === 'create' ? 'life' : '', path: '', template: 'life', kind: 'own', policy: m0 === 'create' ? 'confirm' : 'auto', git: false, repo: '', url: startUrl || '', ref: '', use: 'edit', format: 'auto', privacyCeiling: '', classification: '' });
     setCheck({ status: 'idle' }); setApplying(false); setApplyError(null);
   }, [open]);
 
@@ -118,6 +120,11 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
     } catch (error) { setApplying(false); setApplyError(error); }
   };
 
+  const idField = html`
+      <label class="field-label" for="brain-add-id">Short name</label>
+      <input id="brain-add-id" class="input brain-id-input" type="text" value=${form.id} spellcheck="false" autocomplete="off" maxlength="64"
+        placeholder=${mode === 'clone' ? 'team-docs' : 'life'} onInput=${set('id')} aria-describedby="brain-add-id-help" />
+      <p id="brain-add-id-help" class="faint small">How you and your agents name it: letters, numbers, dots, dashes (life, finance, team-docs).${mode === 'clone' ? ' Leave it empty to use the repository name.' : ''}</p>`;
   const ready = check.status === 'ready';
   const chosen = templates.find((t) => t.id === form.template);
   return html`<${Dialog} open=${open} title="Add a brain" onClose=${applying ? undefined : onClose} size="lg" className="setup-dialog brain-add-dialog"
@@ -140,14 +147,10 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
         </select>
         ${chosen ? html`<p class="faint small">${chosen.description}</p>` : null}` : null}
 
-      <label class="field-label" for="brain-add-id">Short name</label>
-      <input id="brain-add-id" class="input brain-id-input" type="text" value=${form.id} spellcheck="false" autocomplete="off" maxlength="64"
-        placeholder=${mode === 'clone' ? 'team-docs' : 'life'} onInput=${set('id')} aria-describedby="brain-add-id-help" />
-      <p id="brain-add-id-help" class="faint small">How you and your agents name it: letters, numbers, dots, dashes (life, finance, team-docs).${mode === 'clone' ? ' Leave it empty to use the repository name.' : ''}</p>
-
+      ${mode !== 'clone' ? idField : null}
       ${mode === 'clone' ? html`
         <label class="field-label" for="brain-add-url">Repository</label>
-        <input id="brain-add-url" class="input" type="text" value=${form.url} spellcheck="false" autocomplete="off" maxlength="1024"
+        <input id="brain-add-url" class="input code" type="text" value=${form.url} spellcheck="false" autocomplete="off" maxlength="1024"
           placeholder="you/life-brain  or  https://github.com/your-team/team-brain" onInput=${set('url')} aria-describedby="brain-add-url-help" />
         <p id="brain-add-url-help" class="faint small">owner/name for GitHub, or the https address for another host. A private repository works when git on this computer is signed in (your git credential manager): Cairn checks access first, never asks for a password or token and keeps none.</p>
         <${Segmented} label="How you use it" value=${form.use} options=${CLONE_USES} onChange=${(v) => { setForm((f) => ({ ...f, use: v, kind: v === 'read' ? 'team' : 'own' })); setCheck({ status: 'idle' }); }} size="sm" />
@@ -156,9 +159,10 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
           : 'Cairn keeps a pinned copy in its home, read-only: it never edits or pushes it, and updates it when you ask (or with "Pull connected brains").'}</p>
         <label class="field-label" for="brain-add-ref">${form.use === 'edit' ? 'Branch' : 'Tag, branch or commit'} <span class="faint">(optional)</span></label>
         <input id="brain-add-ref" class="input" type="text" value=${form.ref} spellcheck="false" autocomplete="off" maxlength="200"
-          placeholder="main" onInput=${set('ref')} />` : html`
+          placeholder="main" onInput=${set('ref')} />
+        ${idField}` : html`
       <label class="field-label" for="brain-add-path">Folder</label>
-      <input id="brain-add-path" class="input" type="text" value=${form.path} spellcheck="false" autocomplete="off" maxlength="1024"
+      <input id="brain-add-path" class="input code" type="text" value=${form.path} spellcheck="false" autocomplete="off" maxlength="1024"
         placeholder=${mode === 'create' ? 'C:\\Users\\you\\Documents\\life-brain' : 'C:\\Users\\you\\Documents\\team-brain'} onInput=${set('path')} aria-describedby="brain-add-path-help" />
       <p id="brain-add-path-help" class="faint small">${mode === 'create'
         ? 'The full path of an empty folder, or of one to create (its parent must exist). Not inside your main vault.'
@@ -173,13 +177,14 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
           <p class="faint small">A brain that does not follow Cairn's format is still read and searched, read-only, with best-effort parsing and no index. Cairn marks it "Not Cairn-native".</p>
         </div>
         <div>
-          <label class="field-label" for="brain-add-privacy">Pages without labels count as</label>
+          <label class="field-label" for="brain-add-privacy">Privacy of pages without labels</label>
           <select id="brain-add-privacy" class="input" value=${form.privacyCeiling} onChange=${set('privacyCeiling')}>
             <option value="">Red, until you know (safest)</option>
             <option value="orange">Orange</option>
             <option value="green">Green</option>
           </select>
-          <select id="brain-add-classification" class="input" aria-label="Classification of pages without labels" value=${form.classification} onChange=${set('classification')}>
+          <label class="field-label" for="brain-add-classification">Sensitivity of pages without labels</label>
+          <select id="brain-add-classification" class="input" value=${form.classification} onChange=${set('classification')}>
             <option value="">Confidential, until you know (safest)</option>
             ${CLASSIFICATIONS.filter((c) => c !== 'confidential').map((c) => html`<option value=${c}>${c[0].toUpperCase()}${c.slice(1)}</option>`)}
           </select>
@@ -208,7 +213,7 @@ export function BrainAddDialog({ open, onClose, onAdded }) {
         <span><strong>Keep it in git</strong>: start a git repository in the new folder, so you can push it to a private repository of yours.</span></label>` : null}
       ${(mode === 'register' && form.format !== 'foreign') || form.git ? html`
         <label class="field-label" for="brain-add-repo">Private repository address <span class="faint">(optional)</span></label>
-        <input id="brain-add-repo" class="input" type="text" value=${form.repo} spellcheck="false" autocomplete="off" maxlength="1024"
+        <input id="brain-add-repo" class="input code" type="text" value=${form.repo} spellcheck="false" autocomplete="off" maxlength="1024"
           placeholder="https://github.com/you/life-brain.git" onInput=${set('repo')} aria-describedby="brain-add-repo-help" />
         <p id="brain-add-repo-help" class="faint small">Recorded on the brain so Cairn can tell you where to clone it on another computer. Create the repository as private first; never put a password in the address.</p>` : null}
       <button type="submit" hidden></button>
