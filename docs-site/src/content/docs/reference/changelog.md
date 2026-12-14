@@ -10,6 +10,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-14
+
 ### Why update
 - **The Windows app 0.11.1 could not start** (*Cairn could not start — Unexpected status from the Cairn CLI*), and the `cairn` command it installed printed nothing. This version fixes both: install it over 0.11.1.
 - The installer now looks like Cairn (its own side panel, header and icon) instead of the plain Windows setup pages.
