@@ -510,6 +510,20 @@ cairn rollback                     # puts back what the last uninstall removed
 `cairn uninstall` removes what `cairn install --apply` wrote in every tool, and only that, from the install manifest (`~/.cairn/rendered/install/manifest.json`): agents, skills, instructions, steering and hooks files, the Claude Code plugin folder `~/.claude/skills/cairn`, the `cairn` entry of each MCP config file (the other servers and settings stay; the file is re-indented, as install does), the Cairn block of a shared instructions file (the rest of the file stays), the rendered copies under `~/.cairn/rendered`, the pack lock entries install wrote, and the empty folders an install created. A file or block whose content changed since install was edited by someone: it is listed and kept unless `--force`. `--tool <copilot|vscode|kiro|claude-code>` removes one tool's entries; the next `cairn install --apply` writes them again.
 
 It is a dry run unless `--apply`. `--apply` first takes the same backup as install, so `cairn rollback` restores everything it removed. It never touches brains, `~/.cairn/config.json`, packs (the personal pack included), backups, or files Cairn did not write; the background hub service has its own `cairn service uninstall`. The output (and `--json`) lists what was removed, what was left and why, and what was already absent.
+### Private brain backup
+
+```powershell
+cairn backup init --remote https://example.com/you/brain-backup.git
+cairn backup run --vault C:\path\brain        # copy, check for secrets, push
+cairn backup status --vault C:\path\brain     # last backup, what is not backed up yet
+cairn backup restore --to C:\path\restored    # rebuild the brain from the backup
+```
+
+`run` copies the brain (without its `.git`; files its own `.gitignore` excludes stay out) and your `~/.cairn/config.json` into one commit, refuses when a file looks like a secret, and force-pushes it to the `cairn-backup` branch of the remote: the remote keeps the latest backup only. When the brain is a git repository, the commit records the brain commit it copied.
+
+`status` reads the remote (one shallow fetch, nothing written outside a temporary folder) and prints the time and commit of the last backup, then what the brain has that the backup does not: files added, modified or deleted, and, for a brain kept in git, the commits made since. Its `state` (in `--json`) is `not-configured`, `never` (no backup yet), `up-to-date`, `changes`, `unknown-local` (no `--vault` or `CAIRN_BRAIN`, so the brain was not compared) or `unreachable` (exit 1).
+
+`restore` copies the brain of the last backup on the configured remote (or `--from <remote>`) into `--to`, which must be missing or empty: a folder with anything in it is refused and nothing is written. It then runs the same checks as `cairn brain lint` and prints the findings (exit 2 when there are any; the brain is restored anyway, exit 1 when nothing was restored). The config.json the backup also holds is not restored, your current settings stay, and the brain's git history is not in the backup. Point Cairn at the restored brain with `cairn config set vault <folder>`.
 
 ## Agent and MCP tools
 

@@ -26,7 +26,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`install`](#cairn-install) | Preview or apply the user-level install |
 | [`verify`](#cairn-verify) | Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail) |
 | [`update`](#cairn-update) | Check or apply updates from the git clone |
-| [`backup`](#cairn-backup) | Configure or run a private brain backup |
+| [`backup`](#cairn-backup) | Configure, run, check (status) or restore (into an empty folder) a private brain backup |
 | [`rollback`](#cairn-rollback) | Restore an install backup |
 | [`uninstall`](#cairn-uninstall) | List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay |
 | [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates |
@@ -190,10 +190,12 @@ Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
 
 ## cairn backup
 
-Configure or run a private brain backup.
+Configure, run, check (status) or restore (into an empty folder) a private brain backup.
 
 ```text
 cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
+cairn backup status [--vault <dir>] [--json] [--home <dir>]
+cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
 ```
 
 Read more: [user guide](/docs/reference/user-guide/)

@@ -28,6 +28,7 @@ import { runHub } from '../commands/hub.mjs';
 import { runService } from '../commands/service.mjs';
 import { runUninstallCommand } from '../commands/uninstall.mjs';
 import { runVerify } from '../commands/verify.mjs';
+import { runBackupCommand } from '../commands/backup.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
@@ -54,6 +55,8 @@ Usage:
   cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
+  cairn backup status [--vault <dir>] [--json] [--home <dir>]
+  cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
   cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
   cairn pack <list|enable|disable|info> [name] [--dry-run] [--home <dir>]
   cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
@@ -92,7 +95,7 @@ Commands:
   install  Preview or apply the user-level install
   verify   Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail)
   update   Check or apply updates from the git clone
-  backup   Configure or run a private brain backup
+  backup   Configure, run, check (status) or restore (into an empty folder) a private brain backup
   rollback Restore an install backup
   uninstall List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay
   brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates
@@ -174,6 +177,7 @@ async function run(args) {
       return 1;
     }
   }
+  if (command === 'backup' && (rest[0] === 'status' || rest[0] === 'restore')) return await runBackupCommand(rest[0], rest.slice(1));
   if (command === 'install' || command === 'rollback' || command === 'backup' || command === 'update') {
     return await runInstallCommand(command, rest);
   }
@@ -236,7 +240,7 @@ async function run(args) {
           : checkUpdate({ manifest });
       } else if (subcommand === 'init') result = initBackup({ home, remote });
       else if (subcommand === 'run') result = runBackup({ home, vault });
-      else throw new Error('backup requires init or run');
+      else throw new Error('backup requires init, run, status or restore');
       console.log(JSON.stringify(await result, null, 2));
       return 0;
     } catch (error) {
