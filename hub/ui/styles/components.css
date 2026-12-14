@@ -229,7 +229,7 @@ a.chip:hover .chip-value, button.chip:hover .chip-value { text-decoration: under
 .check input:focus-visible + .check-box { box-shadow: var(--focus-ring); }
 .check.is-disabled { cursor: not-allowed; }
 .check.is-disabled .check-box { opacity: 0.55; }
-.check-text { display: flex; flex-direction: column; min-width: 0; }
+.check > .check-text { display: flex; flex-direction: column; min-width: 0; }
 .check-label { font-size: var(--p-text-sm); font-weight: 550; }
 .check-hint { font-size: var(--p-text-xs); color: var(--text-3); }
 /* Plain checkboxes elsewhere follow the accent. */
