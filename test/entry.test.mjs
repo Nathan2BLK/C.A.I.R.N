@@ -24,8 +24,9 @@ test('isEntry accepts the app launcher spelling of the script path', () => {
   } else {
     assert.ok(isEntry('file:///opt/cairn/cli/bin/cairn.mjs', '/opt/cairn/cli/bin/cairn.mjs', 'linux'));
   }
-  assert.ok(!isEntry('file:///opt/cairn/cli/bin/cairn.mjs', '/opt/cairn/cli/bin/brain.mjs', 'linux'));
-  assert.ok(!isEntry('file:///opt/cairn/cli/bin/cairn.mjs', undefined));
+  const cairnUrl = new URL('../cli/bin/cairn.mjs', import.meta.url).href;
+  assert.ok(!isEntry(cairnUrl, fileURLToPath(new URL('../cli/bin/brain.mjs', import.meta.url))));
+  assert.ok(!isEntry(cairnUrl, undefined));
 });
 
 test('the CLI prints its version when run as a script', () => {
