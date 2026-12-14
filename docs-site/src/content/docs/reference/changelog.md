@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Added
+- **Claude Code usage.** Collecting usage now also reads the token counts Claude Code writes in its transcripts (`~/.claude/projects`, sub-agents included; `CAIRN_CLAUDE_PROJECTS` overrides the folder). One ledger row per reply, unit `token` = input + cache writes + output (cache reads kept apart in `cached`), exact, never converted to money; message text is never kept. Home, Usage and the reports show Claude Code in tokens beside Copilot AIU and Kiro credits, never added together.
+
 ### Changed
 - **Cairn detects the AI tools themselves.** A tool counts as present only when its own program is found: on PATH, in its install folder, as a Start menu shortcut, an app package or an installed-programs entry. Cairn's own `~/.copilot`, `~/.kiro` and `~/.claude` files no longer prove anything, and the `copilot` shim VS Code ships in its own folder no longer passes for the Copilot app or CLI. `cairn doctor --json` tools gain `present`, `surfaces`, `via`, `evidence` and the report gains `leadTool`.
 - **Only the tools you have.** Setup's *Your tools* lists the tools found on this laptop (*2 of 2 ready*), the main tool first; the others fold into one line (*Not on this laptop: ...*), with a note when Cairn's files from an earlier install remain. Health, onboarding, Usage and the always-loaded words name only those tools.

@@ -17,8 +17,19 @@ export function fmtCredits(nano) {
   return v >= 100 ? nf0.format(v) : nf1.format(v);
 }
 
-// Any native unit: nano_aiu shown as AIU, others as they are (one decimal).
-export const fmtUnit = (unit, v) => (unit === 'nano_aiu' ? fmtCredits(v) : fmt1(v));
+// Claude Code tokens, compact: 842, 12.4k, 500k, 3.1M.
+const nfUpTo1 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+export function fmtTokens(n) {
+  if (n === null || n === undefined || Number.isNaN(n)) return '–';
+  const a = Math.abs(n);
+  if (a >= 1e9) return `${nfUpTo1.format(n / 1e9)}B`;
+  if (a >= 1e6) return `${nfUpTo1.format(n / 1e6)}M`;
+  if (a >= 1e4) return `${nfUpTo1.format(n / 1e3)}k`;
+  return nf0.format(n);
+}
+
+// Any native unit: nano_aiu shown as AIU, Claude Code tokens compact, others as they are (one decimal).
+export const fmtUnit = (unit, v) => (unit === 'nano_aiu' ? fmtCredits(v) : unit === 'token' ? fmtTokens(v) : fmt1(v));
 
 export const fmtPct = (ratio, digits = 0) => (ratio === null || ratio === undefined ? '–' : `${(ratio * 100).toFixed(digits)}%`);
 export const fmtSignedPct = (pct, digits = 0) => (pct === null || pct === undefined ? '–' : `${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct).toFixed(digits)}%`);
@@ -126,6 +137,7 @@ export const STATUS_LABEL = {
 const UNIT_META = {
   nano_aiu: { label: 'AIU', name: 'Copilot credits', tool: 'Copilot', exact: true },
   credit: { label: 'Kiro credits', name: 'Kiro credits', tool: 'Kiro', exact: true },
+  token: { label: 'tokens', name: 'Claude Code tokens', tool: 'Claude Code', exact: true },
 };
 const HARNESS_LABEL = { copilot: 'Copilot', kiro: 'Kiro', vscode: 'VS Code', 'claude-code': 'Claude Code' };
 
@@ -140,7 +152,7 @@ export function unitMeta(unit, exactHint) {
 // A unit's tool name ("Copilot", "Kiro") only names a tool that is actually set up on this laptop:
 // the same detection the Setup screen's "Your AI tools" check uses (doctor.tools[].configured, see
 // lib/hooks.mjs useConfiguredTools). Otherwise the label stays unit-only. Units are never summed.
-const UNIT_TOOL_ID = { Copilot: 'copilot', Kiro: 'kiro' };
+const UNIT_TOOL_ID = { Copilot: 'copilot', Kiro: 'kiro', 'Claude Code': 'claude-code' };
 export function toolUnitLabel(unit, configuredTools, exactHint) {
   const meta = unitMeta(unit, exactHint);
   const id = meta.tool && UNIT_TOOL_ID[meta.tool];
