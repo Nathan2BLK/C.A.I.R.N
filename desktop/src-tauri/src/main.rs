@@ -431,7 +431,18 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
     let port = shared(app).port.clone();
     let nav_app = app.clone();
     let new_app = app.clone();
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+    // CI only: CAIRN_WEBVIEW_DEBUG_PORT opens the window's DevTools port on loopback so the installer
+    // smoke test can check that the Home screen shows (scripts/desktop-ui-smoke.mjs). Unset for users.
+    if let Some(port) = std::env::var("CAIRN_WEBVIEW_DEBUG_PORT")
+        .ok()
+        .and_then(|value| value.trim().parse::<u16>().ok())
+    {
+        builder = builder.additional_browser_args(&format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
+        ));
+    }
+    builder
         .title("Cairn")
         .inner_size(1360.0, 900.0)
         .min_inner_size(900.0, 600.0)

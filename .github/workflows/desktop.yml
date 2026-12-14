@@ -166,7 +166,7 @@ jobs:
           npm install --no-save --no-package-lock --prefix .. playwright-core@1 | Out-Null
           $env:USERPROFILE = $profile
           $env:HOME = $profile
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+          $env:CAIRN_WEBVIEW_DEBUG_PORT = '9333'
           $window = Start-Process -FilePath (Join-Path $app 'Cairn.exe') -PassThru
           try {
             node ../scripts/desktop-ui-smoke.mjs --cdp 9333 --shot smoke/home.png --timeout 120
