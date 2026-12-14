@@ -1,3 +1,4 @@
+import { DATA_NOTICE, instructionSignals } from '../brain/injection.mjs';
 import { BRAIN_ID_PATTERN, resolveRegisteredBrain } from '../brain/brains.mjs';
 import { foreignProfile } from '../brain/foreign.mjs';
 import { buildContextPack, buildRoutedPack } from '../brain/pack.mjs';
@@ -202,10 +203,14 @@ function compactGet(result, mode) {
     };
   }
   if (mode === 'section') {
+    const text = string(result.text, MAX_SECTION_LENGTH);
+    const flags = instructionSignals(text);
     return {
       ...metadata,
       section: string(result.section, 160),
-      text: string(result.text, MAX_SECTION_LENGTH),
+      text,
+      ...(flags.length ? { flags } : {}),
+      dataNotice: DATA_NOTICE,
     };
   }
   return metadata;

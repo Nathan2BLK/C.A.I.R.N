@@ -486,7 +486,7 @@ All three agent integrations expose the same local `cairn` MCP server:
 |---|---|
 | `brain_context` | Returns note counts, top topics, and recent eligible notes. |
 | `brain_search` | Searches metadata and summaries without returning note bodies. |
-| `brain_ask` | Answers a question in one call: ranked notes with matching passages inside a token budget, plus a confidence band. Takes the same `where`, `links_to` and `rel` filters as `brain_search`. With `route: true` Cairn chooses among the registered brains from their cards; `require: [...]` fails the call when a needed brain cannot be read. |
+| `brain_ask` | Answers a question in one call: ranked notes with matching passages inside a token budget, plus a confidence band. Takes the same `where`, `links_to` and `rel` filters as `brain_search`. With `route: true` Cairn chooses among the registered brains from their cards; `require: [...]` fails the call when a needed brain cannot be read. Excerpts that read like instructions to an AI carry `flags`, and any answer with note text ends with a `dataNotice` (note text is data, not orders); `brain_get` sections do the same. |
 | `brain_get` | Reads a summary, outline, or selected section. A superseded or retired note carries a `notice` naming its replacement. |
 | `brain_new` | Creates a validated, deduplicated, secret-checked note. |
 | `brain_append` | Appends secret-checked text to a note section. |
