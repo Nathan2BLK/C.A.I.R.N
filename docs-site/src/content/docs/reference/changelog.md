@@ -11,7 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ## [Unreleased]
 
 ### Why update
-- **The Windows app 0.11.2 did not start its background hub** (*The background hub did not answer*, after a long wait). This version fixes it: install it over 0.11.2.
+- **The Windows app 0.11.2 did not start its background hub** (*The background hub did not answer*, after a long wait), and once started its window stayed on grey placeholders. This version fixes both: install it over 0.11.2.
 
 ### Compatibility
 - Nothing changes on your computer; brains, packs and settings are kept.
@@ -23,6 +23,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Fixed
 - **The Windows app starts its background hub again.** The app ran `cairn service start`, which relays through `conhost --headless`; on recent Windows builds that relay does not start its child when the caller has no interactive console, so the hub never started and the app gave up after 20 s. The app now starts the supervisor itself (hidden console, so git and the hub open no window), waits up to a minute for the first start, and waits for a supervisor that is already starting instead of launching a second one. `cairn service start` in a terminal is unchanged.
+- **The app window shows the hub again.** Tauri's `freezePrototype` froze `Object.prototype` in every page of the window, including the hub on 127.0.0.1; the hub UI's Preact then failed (*Cannot assign to read only property 'constructor'*) and the screens stayed on grey placeholders, while the same page worked in a browser. The option is off.
 - `cairn rollback` can now restore an install that created a tool folder above an install root (it removes only empty folders it created).
 
 ## [0.11.2] - 2026-12-14
