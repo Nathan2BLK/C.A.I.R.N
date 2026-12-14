@@ -64,6 +64,9 @@ function formatReplay(result, file) {
   const { summary } = result;
   lines.push('', `Summary: ${summary.scenarios} scenario(s): ${summary.pass} pass, ${summary.fail} fail, ${summary.noEvidence} no-evidence, `
     + `${summary.manual} manual, ${summary.invalid} invalid; pass rate ${percent(summary.passRate)} (${summary.unitsPassed}/${summary.units}).`);
+  if (summary.flaky?.length) lines.push(`  flaky (passes in some recordings, fails in others): ${summary.flaky.join(', ')}`);
+  if (summary.alwaysFails?.length) lines.push(`  always fails (check the scenario before the agent): ${summary.alwaysFails.join(', ')}`);
+  if (summary.thinEvidence?.length) lines.push(`  thin evidence (under 3 recorded units, the rate is not reliable): ${summary.thinEvidence.join(', ')}`);
   for (const item of result.scenarios) {
     if (item.status === 'manual') lines.push(`  manual   ${item.id}: ${item.reason}`);
     if (item.status === 'invalid') lines.push(`  invalid  ${item.id}: ${item.errors.join('; ')}`);
@@ -101,7 +104,8 @@ function compare(args) {
   if (options.json) console.log(JSON.stringify(result, null, 2));
   else {
     for (const item of result.changes.filter((change) => change.change !== 'unchanged')) console.log(formatChange(item));
-    console.log(result.ok ? `No regression (${result.changes.length} scenario(s) compared).` : `${result.regressions} regression(s).`);
+    console.log(result.ok ? `No regression (${result.changes.length} scenario(s) compared).`
+      : `${result.regressions} regression(s)${result.withinNoise ? `, ${result.withinNoise} of them within noise (record more sessions to tell)` : ''}.`);
   }
   return result.ok ? 0 : 1;
 }

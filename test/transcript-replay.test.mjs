@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { TOOL_PATHS, normalizeCopilotEvents, readCopilotSession, readCopilotSessions, userText } from '../core/transcripts/copilot.mjs';
-import { ASSERTIONS, compareResults, evaluateScenario, loadScenarios, matchesToken, runReplay, SCHEMA, validateScenario } from '../core/transcripts/replay.mjs';
+import { ASSERTIONS, MIN_UNITS, compareResults, summarize, wilsonInterval, evaluateScenario, loadScenarios, matchesToken, runReplay, SCHEMA, validateScenario } from '../core/transcripts/replay.mjs';
 
 const fixtures = fileURLToPath(new URL('./fixtures/transcripts', import.meta.url));
 const sessionsDir = join(fixtures, 'sessions');
@@ -463,6 +463,11 @@ test('cli replay prints the table and summary, writes results and never outputs 
   const json = run(['eval', 'replay', '--sessions', sessionsDir, '--scenarios', scenariosDir, '--out', out, '--json']);
   assert.equal(json.status, 0, json.stderr);
   assert.equal(JSON.parse(json.stdout).schema, SCHEMA);
+  const noTool = JSON.parse(json.stdout).scenarios.find(({ id }) => id === 'dsl-no-tool');
+  assert.equal(noTool.consistency, 'flaky');
+  assert.equal(noTool.evidence, 'thin');
+  assert.ok(noTool.interval[0] < 0.5 && noTool.interval[1] > 0.5);
+  assert.match(text.stdout, /flaky \(passes in some recordings, fails in others\): .*dsl-no-tool/);
   const file = readFileSync(out, 'utf8');
   assert.equal(JSON.parse(file).summary.fail, 12);
   for (const output of [text.stdout, text.stderr, json.stdout, file]) assert.doesNotMatch(output, PRIVATE);
@@ -517,4 +522,35 @@ test('cli compare exits 1 on regression and 0 otherwise', (t) => {
   assert.equal(run(['eval', 'compare', worse, good]).status, 0);
   assert.equal(JSON.parse(run(['eval', 'compare', good, good, '--json']).stdout).ok, true);
   assert.equal(run(['eval', 'compare', good]).status, 1);
+});
+
+test('replay results say how far to trust a rate: interval, flaky, always-fails, thin evidence, drops within noise', () => {
+  assert.deepEqual(wilsonInterval(0, 0), null);
+  const [low, high] = wilsonInterval(8, 10);
+  assert.ok(low > 0.4 && low < 0.8 && high > 0.8 && high <= 1);
+  assert.equal(wilsonInterval(5, 5)[1], 1);
+  assert.equal(MIN_UNITS, 3);
+  const scenario = (id, outcomes) => {
+    const unitFor = (pass) => ({ pass });
+    const units = outcomes.map(unitFor);
+    const pass = units.filter((unit) => unit.pass).length;
+    const matched = units.length;
+    const evaluated = { id, status: pass === matched ? 'pass' : 'fail', matched, pass, fail: matched - pass, passRate: pass / matched };
+    evaluated.interval = wilsonInterval(pass, matched);
+    evaluated.consistency = evaluated.fail === 0 ? 'stable' : pass === 0 ? 'always-fails' : 'flaky';
+    if (matched < MIN_UNITS) evaluated.evidence = 'thin';
+    return evaluated;
+  };
+  const summary = summarize([scenario('ok', [1, 1, 1]), scenario('mixed', [1, 0, 1, 1]), scenario('never', [0, 0, 0]), scenario('one', [1])]);
+  assert.deepEqual(summary.flaky, ['mixed']);
+  assert.deepEqual(summary.alwaysFails, ['never']);
+  assert.deepEqual(summary.thinEvidence, ['one']);
+  // One more failure out of 10 is noise; 9 of 30 down to 2 of 30 is not.
+  const small = compareResults(results(item('s', 'fail', 9, 1)), results(item('s', 'fail', 8, 2)));
+  assert.equal(small.regressions, 1);
+  assert.equal(small.withinNoise, 1);
+  assert.equal(small.changes[0].significant, false);
+  const large = compareResults(results(item('l', 'fail', 28, 2)), results(item('l', 'fail', 10, 20)));
+  assert.equal(large.changes[0].significant, true);
+  assert.equal(large.withinNoise, 0);
 });

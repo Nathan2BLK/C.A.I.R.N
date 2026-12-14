@@ -391,8 +391,35 @@ export function evaluateScenario(scenario, sessions, { since } = {}) {
   if (result.matched > 0) {
     result.passRate = result.pass / result.matched;
     result.status = result.fail > 0 ? 'fail' : 'pass';
+    // How far to trust the rate: agent runs vary a lot from one run to the next (2 to 6 points of pass rate
+    // across identical runs, arXiv 2602.07150), so a rate comes with its 95 % interval, mixed results are
+    // called flaky, and a scenario that never passes is suspect before the agent is (Anthropic, Demystifying
+    // evals for AI agents, 2026: 0 % over many trials usually means a broken task or grader).
+    result.interval = wilsonInterval(result.pass, result.matched);
+    result.consistency = result.fail === 0 ? 'stable' : result.pass === 0 ? 'always-fails' : 'flaky';
+    if (result.matched < MIN_UNITS) result.evidence = 'thin';
   }
   return result;
+}
+
+// Below this many recorded units a scenario's rate is shown, but called thin evidence.
+export const MIN_UNITS = 3;
+
+/** 95 % Wilson score interval of a pass rate (stays inside 0..1 and behaves at 0 or n passes). */
+export function wilsonInterval(pass, total, z = 1.96) {
+  if (!total) return null;
+  const p = pass / total;
+  const denominator = 1 + (z * z) / total;
+  const centre = (p + (z * z) / (2 * total)) / denominator;
+  const half = (z * Math.sqrt((p * (1 - p)) / total + (z * z) / (4 * total * total))) / denominator;
+  return [Number(Math.max(0, centre - half).toFixed(4)), Number(Math.min(1, centre + half).toFixed(4))];
+}
+
+// A drop is significant when the two 95 % intervals do not overlap.
+function significantDrop(old, current) {
+  const before = wilsonInterval(old.pass ?? 0, old.matched ?? 0);
+  const after = wilsonInterval(current.pass ?? 0, current.matched ?? 0);
+  return Boolean(before && after && after[1] < before[0]);
 }
 
 export function summarize(scenarios) {
@@ -409,6 +436,9 @@ export function summarize(scenarios) {
     units,
     unitsPassed: passed,
     passRate: units > 0 ? passed / units : null,
+    flaky: scenarios.filter((item) => item.consistency === 'flaky').map((item) => item.id),
+    alwaysFails: scenarios.filter((item) => item.consistency === 'always-fails').map((item) => item.id),
+    thinEvidence: scenarios.filter((item) => item.evidence === 'thin').map((item) => item.id),
   };
 }
 
@@ -500,7 +530,10 @@ export function compareResults(before, after) {
     if (!current) changes.push({ ...entry, change: evaluated ? 'regression' : 'removed', reason: 'scenario missing from new results' });
     else if (evaluated && current.status === 'invalid') changes.push({ ...entry, change: 'regression', reason: 'scenario became invalid' });
     else if (old.status === 'pass' && current.status === 'fail') changes.push({ ...entry, change: 'regression', reason: 'pass to fail' });
-    else if (rate(old) !== null && rate(current) !== null && rate(current) < rate(old) - 1e-9) changes.push({ ...entry, change: 'regression', reason: 'pass rate dropped' });
+    else if (rate(old) !== null && rate(current) !== null && rate(current) < rate(old) - 1e-9) {
+      const significant = significantDrop(old, current);
+      changes.push({ ...entry, change: 'regression', reason: significant ? 'pass rate dropped' : 'pass rate dropped (within noise: the 95 % intervals overlap)', significant });
+    }
     else if (rate(old) !== null && rate(current) === null) changes.push({ ...entry, change: 'lost-evidence', reason: `now ${current.status}` });
     else if (rate(old) !== null && rate(current) > rate(old) + 1e-9) changes.push({ ...entry, change: 'improved', reason: 'pass rate rose' });
     else if (old.status === 'fail' && current.status === 'pass') changes.push({ ...entry, change: 'improved', reason: 'fail to pass' });
@@ -510,5 +543,8 @@ export function compareResults(before, after) {
     if (!previous.has(scenario.id)) changes.push({ id: scenario.id, old: null, new: { status: scenario.status, passRate: rate(scenario) }, change: 'added' });
   }
   const regressions = changes.filter((item) => item.change === 'regression');
-  return { ok: regressions.length === 0, regressions: regressions.length, changes };
+  // A drop inside overlapping intervals still counts as a regression (the gate stays strict); this count
+  // says how many of them more recorded sessions could still turn out to be noise.
+  const withinNoise = regressions.filter((item) => item.significant === false).length;
+  return { ok: regressions.length === 0, regressions: regressions.length, withinNoise, changes };
 }
