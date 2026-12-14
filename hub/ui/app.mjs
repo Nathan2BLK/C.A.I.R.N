@@ -134,7 +134,9 @@ function App() {
     <${TopBar} chips=${statusChips(overview.data)} theme=${theme} dataMode=${mode}
       onPalette=${() => ui.set({ palette: true })} onHelp=${() => ui.set({ shortcuts: true })} onTheme=${toggleTheme} />
     <main id="main" ref=${main} tabindex="-1">
-      ${Screen ? Screen(route) : html`<div class="page"><${EmptyState} icon="route" title="This page does not exist" body="The address may be from an older version of Cairn." action=${{ label: 'Go home', href: '#/' }} /></div>`}
+      <div class="route-enter" key=${route.name}>
+        ${Screen ? Screen(route) : html`<div class="page"><${EmptyState} icon="route" title="This page does not exist" body="The address may be from an older version of Cairn." action=${{ label: 'Go home', href: '#/' }} /></div>`}
+      </div>
     </main>
     <${CommandPalette} open=${u.palette} onClose=${() => ui.set({ palette: false })} commands=${commands}
       onOpenNote=${(n) => { location.hash = brainNoteHash(n.path); }} />

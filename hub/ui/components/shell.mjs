@@ -1,6 +1,6 @@
 // App shell: rail navigation, top bar (palette trigger, status chips, clock), shortcuts sheet.
 import { html } from '../vendor/preact-htm.mjs';
-import { Icon, CairnMark } from './icons.mjs';
+import { Icon, CairnMark, Wordmark, Waymark } from './icons.mjs';
 import { Kbd } from './controls.mjs';
 import { Dialog } from './overlay.mjs';
 import { ROUTES, href } from '../lib/router.mjs';
@@ -11,7 +11,7 @@ import { clock, weekdayDate } from '../lib/format.mjs';
 export function Rail({ current, badges = {} }) {
   const groups = [null, 'observe', 'system'];
   return html`<nav class="rail" aria-label="Main">
-    <a class="rail-mark" href="#/" aria-label="Cairn, home"><${CairnMark} size=${30} /></a>
+    <a class="rail-mark" href="#/" aria-label="Cairn, home"><${CairnMark} size=${32} /></a>
     ${groups.map((g) => html`<ul class=${`rail-group ${g === 'system' ? 'is-bottom' : ''}`} aria-label=${g ? g[0].toUpperCase() + g.slice(1) : 'Work'}>
       ${ROUTES.filter((r) => r.group === g).map((r) => {
         const on = current === r.name;
@@ -27,11 +27,15 @@ export function Rail({ current, badges = {} }) {
   </nav>`;
 }
 
-/** <StatusChip tone="ok|warn|error|neutral|info|attention" icon label value href|onClick title className /> */
-export function StatusChip({ tone = 'neutral', icon, label, value, href: to, onClick, title, className = '' }) {
+/**
+ * <StatusChip tone="ok|warn|error|neutral|info|attention" label value href|onClick title className />
+ * A top-bar signal: waymark glyph (shape = meaning), a quiet label and a strong value. No pill.
+ * `icon` is still accepted for older callers but the glyph always follows the tone.
+ */
+export function StatusChip({ tone = 'neutral', label, value, href: to, onClick, title, className = '' }) {
   const Tag = to ? 'a' : 'button';
   return html`<${Tag} class=${`chip tone-${tone} ${className}`} href=${to} type=${to ? undefined : 'button'} onClick=${onClick} title=${title}>
-    <span class="chip-glyph" aria-hidden="true">${icon ? html`<${Icon} name=${icon} size=${13} />` : html`<span class="chip-dot"></span>`}</span>
+    <span class="chip-glyph" aria-hidden="true"><${Waymark} tone=${tone} size=${14} /></span>
     <span class="chip-label">${label}</span>${value ? html`<span class="chip-value">${value}</span>` : null}
   </${Tag}>`;
 }
@@ -49,13 +53,14 @@ export function Clock({ zones = [] }) {
 /** <TopBar chips={vnode[]} onPalette onHelp onTheme theme dataMode /> */
 export function TopBar({ chips, onPalette, onHelp, onTheme, theme, dataMode }) {
   return html`<header class="topbar">
+    <a class="brand" href="#/" aria-label="Cairn Hub, home"><${Wordmark} height=${19} label="Cairn" /><span class="brand-hub" aria-hidden="true">Hub</span></a>
     <button type="button" class="palette-trigger" onClick=${onPalette} aria-label="Open command palette">
       <${Icon} name="search" size=${16} /><span class="palette-trigger-text">Search or jump to…</span><span class="palette-trigger-keys"><${Kbd}>Ctrl</${Kbd}><${Kbd}>K</${Kbd}></span>
     </button>
     <div class="topbar-chips" role="group" aria-label="System status">${chips}</div>
     <div class="topbar-end">
       ${dataMode && dataMode.mode === 'mock' ? html`<span class="sample-flag" title=${dataMode.reason === 'unreachable' ? 'Cairn could not load your data, so it shows sample data.' : 'Sample data mode (?mock in the address).'}>
-        <${Icon} name="info" size=${13} />Sample data</span>` : null}
+        Sample data</span>` : null}
       <${Clock} />
       <button type="button" class="icon-btn" onClick=${onTheme} aria-label=${theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} title="Theme"><${Icon} name=${theme === 'light' ? 'moon' : 'sun'} size=${18} /></button>
       <a class="icon-btn" href="/docs/" target="_blank" rel="noopener" aria-label="Documentation (opens in a new tab)" title="Documentation"><${Icon} name="book" size=${18} /></a>

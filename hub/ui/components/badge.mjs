@@ -1,15 +1,19 @@
 // Badges: status words, precision (exact or estimated), freshness. Never colour alone: every badge has a word and a glyph.
 import { html } from '../vendor/preact-htm.mjs';
-import { Icon } from './icons.mjs';
+import { Icon, Waymark, TONE_WAYMARK } from './icons.mjs';
 import { freshness, fmtDateTime } from '../lib/format.mjs';
 import { useNow } from '../lib/hooks.mjs';
 
-const TONE_ICON = { ok: 'check', warn: 'alert', error: 'cross', attention: 'pulse', info: 'info', neutral: null, accent: null };
+// The glyph of a badge is a waymark (shape = meaning): ok two bars, warn bent bar, error cross,
+// attention filled blaze, info ring. Neutral and accent badges carry no glyph unless an icon is given.
+const TONE_GLYPH = { ok: true, warn: true, error: true, attention: true, info: true, neutral: false, accent: false };
 
-/** <Badge tone="ok|warn|error|attention|info|neutral|accent" icon? title?>text</Badge> */
+/** <Badge tone="ok|warn|error|attention|info|neutral|accent" icon? (line icon name, or null for none) title?>text</Badge> */
 export function Badge({ tone = 'neutral', icon, title, children, className = '' }) {
-  const glyph = icon === undefined ? TONE_ICON[tone] : icon;
-  return html`<span class=${`badge badge-${tone} ${className}`} title=${title}>${glyph ? html`<${Icon} name=${glyph} size=${12} />` : null}<span>${children}</span></span>`;
+  const glyph = icon === undefined
+    ? (TONE_GLYPH[tone] ? html`<${Waymark} kind=${TONE_WAYMARK[tone]} size=${12} />` : null)
+    : (icon ? html`<${Icon} name=${icon} size=${12} />` : null);
+  return html`<span class=${`badge badge-${tone} ${className}`} title=${title}>${glyph}<span>${children}</span></span>`;
 }
 
 /** <Precision exact={true|false} /> renders "exact" or "estimated" with a definition in the title. */
@@ -29,7 +33,7 @@ export function Freshness({ at, staleAfter = 1440, prefix = 'Updated' }) {
   const abs = at ? fmtDateTime(at) : 'never';
   return html`<span class=${`freshness ${f.stale ? 'is-stale' : ''}`} title=${`${prefix} ${abs}`}>
     ${f.stale ? html`<${Icon} name="clock" size=${12} />` : html`<span class="freshness-dot" aria-hidden="true"></span>`}
-    <span>${f.stale ? (at ? `Stale · ${f.label}` : 'No data yet') : f.label}</span>
+    <span>${f.stale ? (at ? `Stale, ${f.label}` : 'No data yet') : f.label}</span>
   </span>`;
 }
 

@@ -48,6 +48,8 @@ const P = {
   terminal: 'M4 5h16v14H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4',
   spark: 'M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4M7 7l1.8 1.8M15.2 15.2 17 17M7 17l1.8-1.8M15.2 8.8 17 7',
   book: 'M12 6.5C10.5 5.2 8.2 4.5 4.5 4.5v13c3.7 0 6 .7 7.5 2 1.5-1.3 3.8-2 7.5-2v-13c-3.7 0-6 .7-7.5 2ZM12 6.5v13',
+  editor: 'M4 5h16v14H4zM4 9h16M9.5 12.5 7.5 14.5l2 2M14.5 12.5l2 2-2 2',
+  terminalCmd: 'M6 9l3 3-3 3M11 15h5',
 };
 
 export function Icon({ name, size = 18, label, className = '' }) {
@@ -55,12 +57,65 @@ export function Icon({ name, size = 18, label, className = '' }) {
   return html`<svg class=${`icon ${className}`} width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden=${label ? undefined : 'true'} role=${label ? 'img' : undefined} aria-label=${label}><path d=${d} /></svg>`;
 }
 
-// The Cairn mark: three stacked stones resting on an arc horizon. Drawn for the hub; not a third-party asset.
-export function CairnMark({ size = 28, className = '' }) {
-  return html`<svg class=${`cairn-mark ${className}`} width=${size} height=${size} viewBox="0 0 32 32" aria-hidden="true">
-    <path d="M3 27.5c4-2.2 8.3-3.3 13-3.3s9 1.1 13 3.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.55" />
-    <ellipse cx="16" cy="20.6" rx="8.2" ry="3.4" fill="currentColor" />
-    <ellipse cx="15.2" cy="14.4" rx="5.9" ry="2.8" fill="currentColor" opacity="0.82" />
-    <ellipse cx="16.4" cy="9.2" rx="3.7" ry="2.2" fill="currentColor" opacity="0.64" />
+// The Cairn mark: four flat split stones, each set a little off the one below (a trail cairn built by hand).
+// One colour (currentColor); the capstone takes the accent through `.mark-cap`. Works down to 16 px.
+export function CairnMark({ size = 28, className = '', label }) {
+  return html`<svg class=${`cairn-mark ${className}`} width=${size} height=${size} viewBox="0 0 48 48" aria-hidden=${label ? undefined : 'true'} role=${label ? 'img' : undefined} aria-label=${label}>
+    <g fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+      <path d="M6.4 41.6 9.2 36.6 20 34.9 35.8 35.6 41.8 38.6 40.9 42.7 26 44 11 43.8Z" />
+      <path d="M10.8 31.2 13.9 27.6 27 26.5 33.9 27.9 34.9 30.9 29.9 32.4 15.2 32.8Z" />
+      <path d="M17.1 24.2 19.2 19.9 28 18.5 32.2 20.5 31.6 23.6 24 25Z" />
+      <path class="mark-cap" d="M20.9 15.6 22.5 11.9 27.6 11.1 29.6 13.3 27.9 16.1Z" />
+    </g>
+  </svg>`;
+}
+
+// The wordmark: lowercase "cairn" lettered from Geologica (wght 600, SHRP 100), outlined, so it needs no font.
+// The tittle of the i is a split capstone (`.wordmark-cap`, accent). Height sets the size; width follows.
+const WORDMARK_LETTERS = 'M615.875 30.0Q455.5 30.0 329.8125 -39.9375Q204.125 -109.875 131.75 -230.8125Q59.375 -351.75 59.375 -505.0Q59.375 -620.125 102.125 -717.5Q144.875 -814.875 222.3125 -887.4375Q299.75 -960.0 403.625 -1000.0Q507.5 -1040.0 629.375 -1040.0Q705.25 -1040.0 773.75 -1025.6875Q842.25 -1011.375 904.125 -981.25V-703.0Q849.375 -746.5 782.875 -766.75Q716.375 -787.0 643.875 -787.0Q552.75 -787.0 487.125 -753.875Q421.5 -720.75 386.0625 -657.8125Q350.625 -594.875 350.625 -505.75Q350.625 -373.0 429.25 -298.0Q507.875 -223.0 644.375 -223.0Q724.625 -223.0 796.6875 -249.125Q868.75 -275.25 925.625 -322.75V-46.25Q854.5 -9.125 775.5625 10.4375Q696.625 30.0 615.875 30.0Z M1382.25 30.0Q1280.375 30.0 1200.375 -9.0625Q1120.375 -48.125 1074.3125 -120.625Q1028.25 -193.125 1028.25 -293.75Q1028.25 -379.625 1071.125 -446.5Q1114.0 -513.375 1201.5 -556.9375Q1289.0 -600.5 1423.3125 -616.0625Q1557.625 -631.625 1740.5 -614.25L1744 -428Q1635.125 -445.625 1551.5625 -445.0Q1468.0 -444.375 1411.375 -428.0625Q1354.75 -411.75 1325.625 -381.375Q1296.5 -351.0 1296.5 -308.125Q1296.5 -248.75 1340.75 -217.125Q1385.0 -185.5 1460.125 -185.5Q1525.375 -185.5 1577.375 -208.8125Q1629.375 -232.125 1660.0625 -276.125Q1690.75 -320.125 1690.75 -382.5V-625.25Q1690.75 -684.125 1666.125 -728.375Q1641.5 -772.625 1588.3125 -797.3125Q1535.125 -822.0 1448.625 -822.0Q1365.875 -822.0 1280.5 -798.75Q1195.125 -775.5 1122.25 -727.0V-955.0Q1212 -1005 1309.4375 -1027.5Q1406.875 -1050.0 1498.75 -1050.0Q1641 -1050 1746.9375 -1004.9375Q1852.875 -959.875 1911.5625 -866.625Q1970.25 -773.375 1970.25 -629.0V0.0H1715.75V-111.0Q1666.25 -43.125 1579.4375 -6.5625Q1492.625 30.0 1382.25 30.0Z M2200.875 0.0V-893.0L2492.875 -1062.5V0.0Z M2736.875 0.0V-893.75L3028.875 -1062.5V-884.75Q3078.0 -968.5 3154.5 -1004.875Q3231.0 -1041.25 3316.875 -1041.25Q3337.5 -1041.25 3358.5625 -1039.4375Q3379.625 -1037.625 3399.125 -1034.0V-728.25Q3366.625 -739.875 3330.875 -746.3125Q3295.125 -752.75 3259.875 -752.75Q3159.375 -752.75 3094.125 -693.6875Q3028.875 -634.625 3028.875 -525.5V0.0Z M3561.875 0.0V-893.75L3853.875 -1062.5V-896.0Q3912.375 -971.5 3991.5625 -1005.75Q4070.75 -1040.0 4157.625 -1040.0Q4299 -1040 4390.5625 -984.25Q4482.125 -928.5 4526.5 -840.5625Q4570.875 -752.625 4570.875 -656.0V0.0H4278.875V-564.5Q4278.875 -661.375 4225.1875 -717.9375Q4171.5 -774.5 4071.375 -774.5Q4006.625 -774.5 3957.6875 -746.125Q3908.75 -717.75 3881.3125 -666.625Q3853.875 -615.5 3853.875 -548.75V0.0Z';
+export function Wordmark({ height = 20, className = '', label = 'Cairn' }) {
+  return html`<svg class=${`wordmark ${className}`} height=${height} width=${Math.round((height * 4572) / 1540)} viewBox="29 -1480 4572 1540" role="img" aria-label=${label}>
+    <path fill="currentColor" d=${WORDMARK_LETTERS} />
+    <path class="wordmark-cap" transform="translate(6 -40)" fill="currentColor" stroke="currentColor" stroke-width="23" stroke-linejoin="round" d="M2139 -1133 L2193 -1360 L2392 -1410 L2555 -1285 L2519 -1119 Z" />
+  </svg>`;
+}
+
+// Waymarks: status glyphs from painted trail blazes. The shape carries the meaning, the colour confirms it,
+// and a word always follows. 16 px grid, sits on the text baseline.
+//   ok = two bars ("carry on")   check = bent bar ("turn")   problem = cross ("wrong way")
+//   needs = filled blaze ("needs you")   info = ring   pending = hollow bar (scheduled, not found, not yet)
+const WAYMARKS = {
+  ok: html`<rect x="2.5" y="3" width="11" height="4" rx="1" opacity=".4" /><rect x="2.5" y="9" width="11" height="4" rx="1" />`,
+  check: html`<path d="M2 11.5h6.5V4.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round" />`,
+  problem: html`<path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" />`,
+  needs: html`<rect x="3" y="3" width="10" height="10" rx="1.5" />`,
+  info: html`<circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="2" />`,
+  pending: html`<rect x="2.8" y="6.3" width="10.4" height="3.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.6" />`,
+};
+export const WAYMARK_KINDS = Object.keys(WAYMARKS);
+
+/** Tone (ok, warn, error, attention, info, neutral) -> waymark kind. */
+export const TONE_WAYMARK = { ok: 'ok', warn: 'check', error: 'problem', attention: 'needs', info: 'info', neutral: 'pending', accent: 'info' };
+
+/** <Waymark kind="ok|check|problem|needs|info|pending" | tone="ok|warn|…" size? label? /> decorative unless labelled. */
+export function Waymark({ kind, tone, size = 16, label, className = '' }) {
+  const k = WAYMARKS[kind] ? kind : (TONE_WAYMARK[tone] || 'info');
+  return html`<svg class=${`wm wm-${k} ${className}`} width=${size} height=${size} viewBox="0 0 16 16" fill="currentColor" aria-hidden=${label ? undefined : 'true'} role=${label ? 'img' : undefined} aria-label=${label}>${WAYMARKS[k]}</svg>`;
+}
+
+// Stones: a small stacked-stone motif for empty states and loading (n of total stones placed; the rest dashed).
+const STONE_PATHS = [
+  'M6.4 41.6 9.2 36.6 20 34.9 35.8 35.6 41.8 38.6 40.9 42.7 26 44 11 43.8Z',
+  'M10.8 31.2 13.9 27.6 27 26.5 33.9 27.9 34.9 30.9 29.9 32.4 15.2 32.8Z',
+  'M17.1 24.2 19.2 19.9 28 18.5 32.2 20.5 31.6 23.6 24 25Z',
+  'M20.9 15.6 22.5 11.9 27.6 11.1 29.6 13.3 27.9 16.1Z',
+];
+/** <Stones placed={0..4} size? settle? /> placed stones are solid, the rest dashed outlines ("not yet"). */
+export function Stones({ placed = 1, size = 48, settle = true, className = '' }) {
+  return html`<svg class=${`stones ${className}`} width=${size} height=${size} viewBox="0 0 48 48" aria-hidden="true">
+    <path class="stones-ground" d="M2 45.5h44" />
+    ${STONE_PATHS.map((d, i) => (i < placed
+      ? html`<path class=${`stone-solid ${i === placed - 1 ? 'is-top' : ''} ${settle ? 'settle-in' : ''}`} data-k=${String(i)} d=${d} />`
+      : html`<path class="stone-ghost" d=${d} />`))}
   </svg>`;
 }
