@@ -13,6 +13,8 @@ import {
   searchBrainDetailed,
 } from '../brain/retrieval.mjs';
 import { recordRetrieval, sourceSizes } from '../brain/retrieval-usage.mjs';
+import { recordRetrieval } from '../brain/retrieval-usage.mjs';
+import { captureBrainNote } from '../brain/capture.mjs';
 import {
   appendBrainNote,
   createBrainNote,
@@ -116,6 +118,19 @@ export const brainTools = [
       body: { type: 'string' },
       force: { type: 'boolean' },
       set: { type: 'array', items: { type: 'string' } },
+      brain: { type: 'string', minLength: 1, description: 'Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.' },
+    },
+  }),
+  tool('brain_capture', 'Capture a quick thought into the brain\'s Inbox in one call: the title is the first line, the summary the text, and a type is set only from an explicit prefix ("Decision:", "Gotcha:", "TODO" ...; the answer names the rule). With type, the note is filed in that type\'s folder and validated like brain_new. Secret-checked. Use brain_new when you already have a typed, sourced note.', {
+    type: 'object',
+    additionalProperties: false,
+    required: ['text'],
+    properties: {
+      text: { type: 'string', minLength: 1, maxLength: 4000 },
+      title: { type: 'string', minLength: 1 },
+      type: { type: 'string', description: 'File the note as this type, in its folder (needs a 40 to 200 character summary, and a source for knowledge types).' },
+      summary: { type: 'string' },
+      source: { type: 'array', items: { type: 'string' } },
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.' },
     },
   }),
@@ -418,6 +433,24 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       set: args.set ?? [],
     });
     return { created: result.rel, id: result.displayId, ...indexStatus(result.index) };
+  }
+  if (name === 'brain_capture') {
+    const text = requireString(args, 'text');
+    if (text.length > 4_000) throw new Error('Invalid argument: text is longer than 4000 characters');
+    if (args.source !== undefined && (!Array.isArray(args.source) || args.source.some((item) => typeof item !== 'string'))) {
+      throw new Error('Invalid argument: source');
+    }
+    const result = captureBrainNote(writeTarget(vault, args), {
+      text,
+      title: optionalString(args, 'title') ?? undefined,
+      type: optionalString(args, 'type') ?? undefined,
+      summary: optionalString(args, 'summary') ?? undefined,
+      source: args.source ?? [],
+    });
+    return {
+      captured: result.path, id: result.id, type: result.type, rule: result.rule.label, inbox: result.inbox,
+      ...(result.relaxed.length ? { relaxed: result.relaxed } : {}), ...indexStatus(result.index),
+    };
   }
   if (name === 'brain_append') {
     const result = appendBrainNote(writeTarget(vault, args), requireString(args, 'note'), {

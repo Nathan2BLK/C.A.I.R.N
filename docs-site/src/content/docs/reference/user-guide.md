@@ -65,6 +65,24 @@ cairn brain log "..."
 
 Writes validate notes and refuse secret-like content. Use `--json` on supported read commands when a script needs structured output.
 
+### Capture a thought
+
+`cairn brain capture` puts a thought into the brain in one command, through the same safe write path as `brain new` (UUIDv7 id, front matter, zone labels, secret guard, log entries, index refresh). No model.
+
+```powershell
+cairn brain capture "Call the insurer about the windscreen"           # into the Inbox
+cairn brain capture "Decision: we keep Postgres for the ledger"         # typed decision, still in the Inbox
+Get-Clipboard | cairn brain capture --from-stdin --title "Meeting notes"
+cairn brain capture "..." --type procedure --summary "..." --source "[[Runbook]]"   # filed in Procedures
+cairn brain capture "..." --dry-run                                      # prints the exact file, writes nothing
+cairn brain capture "..." --brain team --json                            # a registered brain with access: write
+```
+
+- **Title**: `--title`, or the first line of the text (heading mark removed, first letter capitalised, at most 80 characters). **Summary**: `--summary`, or the whole text on one line, cut at a word to 200 characters. The note body is the full text you gave.
+- **Type**: only from `--type`, or from an explicit prefix at the start of the text: `TODO` makes a `work-item`, and `<Type>:` (for example `Decision:`, `Gotcha:`, `Procedure:`, `Reference:`, `Person:`, `Work-item:`) makes that type; the prefix is then left out of the title and summary. The output names the rule that matched (`starts with "Decision:"`), or says that none did and the note stays untyped. Nothing else is guessed.
+- **Where**: without `--type`, always the Inbox (`roles.inbox`, `Inbox` by default), even when a prefix gave the type: the Inbox is the raw layer, sorted later, never linted or indexed. There a note may have no type yet, a summary shorter than 40 characters or no source; each of these is listed (`relaxed`), never hidden. A name already taken in the Inbox gets a number (`Buy milk 2.md`). With `--type`, the note is filed in its type's folder and validated like `brain new`: a 40 to 200 character summary, a `--source` for decisions, gotchas, concepts, references, procedures and systems, and the duplicate check.
+- **Labels**: the zone's labels when the vault has zones, otherwise `restricted` / `orange`, `personal`. Text that looks like a secret is refused before anything is written or previewed.
+
 ### Link raw working files into the graph
 
 Ticket and workstream folders collect raw working files (drafts, analysis, notes) that nothing links to; they show as loose dots in the Obsidian graph. `cairn brain link-raw` lists them in the folder's hub note:
@@ -590,11 +608,12 @@ All three agent integrations expose the same local `cairn` MCP server:
 | `brain_get` | Reads a summary, outline, or selected section. |
 | `brain_digest` | Catches up on what changed: notes created and updated since a date (`days`, default 7, or `since`), grouped by type with decisions, gotchas, releases and procedures first, plus state changes; titles, summaries and paths only, inside a token budget (`budget`, default 1500). States what it cut and what it did not show. |
 | `brain_new` | Creates a validated, deduplicated, secret-checked note. |
+| `brain_capture` | Captures a quick thought into the Inbox: title from the first line, type only from an explicit prefix (the answer names the rule), or filed in its type's folder when `type` is given. `brain_new` needs a type, a title, a 40-character summary and, for knowledge types, a source, and never writes to the Inbox, so it does not cover this. |
 | `brain_append` | Appends secret-checked text to a note section. |
 | `brain_link` | Links two existing notes. |
 | `brain_log` | Adds a compact activity log entry. |
 
-Every tool takes an optional `brain: "<id>"` argument naming a registered brain (see Multiple brains above) instead of the vault the server was started on. Reading another brain applies the same public/internal classification ceiling as the CLI and never writes a search-index cache into it; writing to another brain (`brain_new`, `brain_append`, `brain_link`, `brain_log`) additionally requires that brain to be registered with `access: write` — a read-only brain refuses every write. A URL-backed brain is refused with "is URL-backed and is not supported"; an unregistered or unreachable brain id is refused without ever naming its filesystem path back to the model.
+Every tool takes an optional `brain: "<id>"` argument naming a registered brain (see Multiple brains above) instead of the vault the server was started on. Reading another brain applies the same public/internal classification ceiling as the CLI and never writes a search-index cache into it; writing to another brain (`brain_new`, `brain_capture`, `brain_append`, `brain_link`, `brain_log`) additionally requires that brain to be registered with `access: write` — a read-only brain refuses every write. A URL-backed brain is refused with "is URL-backed and is not supported"; an unregistered or unreachable brain id is refused without ever naming its filesystem path back to the model.
 
 | Host | Installed integration | Practical use |
 |---|---|---|

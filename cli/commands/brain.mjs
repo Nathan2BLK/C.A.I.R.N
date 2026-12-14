@@ -22,6 +22,7 @@ import { runBrainWrite } from './brain-write.mjs';
 import { runBrainSync } from './brain-sync.mjs';
 import { runBrainAddGit, runBrainConnect } from './brain-connect.mjs';
 import { runBrainDigest } from './brain-digest.mjs';
+import { runBrainCapture } from './brain-capture.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
 
 function resolveVault(explicitVault) {
@@ -113,6 +114,7 @@ export async function runBrain(args = []) {
       return 1;
     }
   }
+  if (subcommand === 'capture') return runBrainCapture(options);
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);
   if (['index', 'search', 'get', 'context', 'eval', 'ask', 'query', 'usage'].includes(subcommand)) {
     return runRetrieval(subcommand, options);
