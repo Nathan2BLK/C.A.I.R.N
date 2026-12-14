@@ -446,6 +446,6 @@ Every tool takes an optional `brain: "<id>"` argument naming a registered brain 
 |---|---|---|
 | Copilot | User agents, instructions, brain skill, and MCP config | Use a Cairn agent or ask Copilot to search/read/write the brain. |
 | VS Code agent mode | Nothing of its own: VS Code reads the agents, instructions, skills and MCP config the Copilot adapter writes in `~/.copilot` | Select a Cairn agent and enable the `cairn` tools in Agent mode. |
-| Kiro | Always-on steering, Cairn steering files, brain skill, MCP config, and session hooks | Ask Kiro to use the brain tools; hooks provide a compact vault/session digest. |
+| Kiro | Always-on steering, one custom agent per enabled role, brain skill, MCP config, and session hooks | Prefer the `cairn-coordinator` agent; direct specialist selection is also available. |
 
 MCP never returns notes with `privacy: red`; notes with `visibility: personal` are returned to the local owner's agent. It never provides the broader ingest, sharing, update, or install command surface.
