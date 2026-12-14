@@ -31,7 +31,8 @@ function realDoctor(overrides = {}) {
 test('setup model: sample data reads as installed, Kiro waiting, nothing dropped', () => {
   const env = mock('install.json');
   const m = setupModel(env.data, { notes: env.notes, version: '0.7.0' });
-  assert.deepEqual(m.tools.map((t) => [t.id, t.state]), [['copilot', 'ready'], ['vscode', 'ready'], ['kiro', 'not-installed']]);
+  assert.deepEqual(m.tools.map((t) => [t.id, t.state]), [['copilot', 'ready'], ['vscode', 'ready'], ['kiro', 'not-installed'], ['claude-code', 'unknown']],
+    'a doctor report without Claude Code (an older Cairn) reads as not checked');
   assert.equal(m.tools[1].shares, 'copilot', 'VS Code reads the Copilot files');
   assert.equal(m.installed, true);
   assert.equal(m.firstRun, false);

@@ -12,6 +12,7 @@
   "harnesses": [
     "copilot",
     "vscode",
-    "kiro"
+    "kiro",
+    "claude-code"
   ]
 }

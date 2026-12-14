@@ -141,8 +141,10 @@ test('conformance: hooks only call the cairn CLI, on recorded events, in shell f
     for (const hook of groups[0].hooks) {
       assert.equal(hook.type, 'command');
       assert.equal(hook.args, undefined, 'shell form: the npm shim on Windows cannot be started in exec form');
-      assert.match(hook.command, /^cairn hook [a-z-]+ --harness claude-code$/);
+      assert.match(hook.command, /^"[^"$`]+" "[^"$`]+\/cli\/bin\/cairn\.mjs" hook [a-z-]+ --harness claude-code$/,
+        'the Node and CLI of this install, quoted: Git Bash on Windows cannot start the cairn.cmd shim by name');
       assert.ok(!hook.command.includes('$'), 'no variable or path placeholder to quote');
+      assert.ok(!hook.command.includes('\\'), 'forward slashes, read the same by Windows and Git Bash');
       assert.equal(hook.timeout, CLAUDE_CODE.hooks.timeoutSeconds);
     }
   }
@@ -309,9 +311,8 @@ test('replay: recorded Claude Code hook payloads run through the generated hook 
   for (const name of payloads) {
     const payload = { ...JSON.parse(readFileSync(join(hookFixtures, name), 'utf8')), cwd };
     const command = hooks[payload.hook_event_name][0].hooks[0].command;
-    const [binary, ...args] = command.split(' ');
-    assert.equal(binary, 'cairn');
-    const result = spawnSync(process.execPath, [cli, ...args], {
+    const [, node, script, rest] = /^"([^"]+)" "([^"]+)" (.+)$/.exec(command);
+    const result = spawnSync(node, [script, ...rest.split(' ')], {
       input: JSON.stringify(payload), encoding: 'utf8', cwd, env: { ...process.env, CAIRN_HOME: join(cwd, '.cairn') },
     });
     assert.equal(result.status, 0, `${name}: the hook never fails a session (${result.stderr})`);
@@ -357,4 +358,38 @@ test('official validation: claude plugin validate --strict accepts the generated
     assert.deepEqual(provided, agents, 'Claude Code sees every agent under its scoped name');
     assert.deepEqual((report.provides.hooks ?? []).map(({ event }) => event).sort(), Object.keys(CLAUDE_CODE.hooks.events).sort());
   }
+});
+
+test('wiring: cairn install renders the plugin, the brain server rides in plugin.json and rollback leaves ~/.claude as it was', async (t) => {
+  const { INSTALL_ADAPTERS } = await import('../adapters/index.mjs');
+  const { runInstall, rollback } = await import('../core/install/install.mjs');
+  const { toolPresent, mcpConfigFiles } = await import('../core/mcp/status.mjs');
+  assert.ok(INSTALL_ADAPTERS.includes(claudeCodeAdapter), 'the install renders the Claude Code plugin');
+  const root = temporary('install');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, '.cairn');
+  mkdirSync(home, { recursive: true });
+  assert.equal(toolPresent(home, HARNESS), false);
+  const applied = await runInstall({ home, adapters: [claudeCodeAdapter], packs: DEFAULT_PACKS, models: NO_MODELS, apply: true });
+  const plugin = pluginDirectory(home);
+  assert.ok(applied.changed.some((path) => path === join(plugin, '.claude-plugin', 'plugin.json')));
+  assert.ok(applied.changed.every((path) => !relative(join(root, '.claude'), path).startsWith('..') || !relative(home, path).startsWith('..')),
+    'nothing outside the plugin folder and the Cairn home');
+  assert.equal(toolPresent(home, HARNESS), true);
+  const manifest = JSON.parse(readFileSync(join(plugin, '.claude-plugin', 'plugin.json'), 'utf8'));
+  assert.deepEqual(manifest.mcpServers.cairn, {
+    type: 'stdio', command: process.execPath.replaceAll('\\', '/'), args: [cli.replaceAll('\\', '/'), 'mcp', 'serve'],
+  }, 'Claude Code starts MCP servers without a shell: the Node and CLI of this install, not the cairn.cmd shim');
+  assert.equal(mcpConfigFiles(home)[HARNESS][0].path, join(plugin, '.claude-plugin', 'plugin.json'));
+  rollback({ home });
+  assert.deepEqual(readdirSync(root).sort(), ['.cairn'], 'rollback removed ~/.claude it had created');
+});
+
+test('launcher: a path a shell could expand falls back to the cairn command', async () => {
+  const { cairnLauncher } = await import('../adapters/claude-code/index.mjs');
+  assert.deepEqual(cairnLauncher({ node: 'C:\\Program Files\\nodejs\\node.exe', cli: 'E:\\Cairn\\cli\\bin\\cairn.mjs' }), {
+    command: 'C:/Program Files/nodejs/node.exe', args: ['E:/Cairn/cli/bin/cairn.mjs'],
+    shell: '"C:/Program Files/nodejs/node.exe" "E:/Cairn/cli/bin/cairn.mjs"',
+  });
+  assert.equal(cairnLauncher({ node: '/home/a$b/node', cli: '/x/cairn.mjs' }).shell, 'cairn');
 });

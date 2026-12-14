@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename, join } from 'node:path';
+import { claudeCodeModel } from '../../adapters/claude-code/tools.mjs';
 import { renderedSkills } from '../../adapters/skills.mjs';
 import { isUserInvocable } from '../../adapters/copilot/index.mjs';
 import { defaultLedgerPath, latestAuditPath } from '../audit/audit.mjs';
@@ -747,6 +748,10 @@ export class HubData {
     for (const agent of agents) {
       agent.effectiveTier = effectiveTier(agent.name, agent.tier, models);
       const resolved = MODEL_TOOLS.map((tool) => [tool, resolveModel(tool, agent.name, agent.effectiveTier, rendered)]);
+      // Claude Code has no "tool default" per agent: without a mapping the adapter renders the tier's alias.
+      for (const [tool, result] of resolved) {
+        if (tool === 'claude-code' && !result.model) result.model = claudeCodeModel(agent.effectiveTier, null);
+      }
       agent.models = Object.fromEntries(resolved.map(([tool, { model }]) => [tool, model]));
       agent.modelSources = Object.fromEntries(resolved.map(([tool, { source, skipped }]) => [tool, { source, skipped }]));
     }

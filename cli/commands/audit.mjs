@@ -1,11 +1,9 @@
-import { copilotAdapter } from '../../adapters/copilot/index.mjs';
-import { kiroAdapter } from '../../adapters/kiro/index.mjs';
+import { BUDGET_ADAPTERS } from '../../adapters/index.mjs';
 import { auditAndSave, formatAudit } from '../../core/audit/audit.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
 import { defaultRoots } from '../../core/transcripts/replay.mjs';
 import { formatCollect } from '../../core/usage/collect.mjs';
 
-const BUDGET_ADAPTERS = [copilotAdapter, kiroAdapter];
 
 function parse(args) {
   const options = { days: 30, json: false, collect: true };

@@ -1,12 +1,9 @@
-import { copilotAdapter } from '../../adapters/copilot/index.mjs';
-import { kiroAdapter } from '../../adapters/kiro/index.mjs';
-import { vscodeAdapter } from '../../adapters/vscode/index.mjs';
+import { INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { formatBudget, measureBudget } from '../../core/check/budget.mjs';
 import { blocking, errors, runChecks } from '../../core/check/check.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
 import { installPackNames } from '../../core/packs.mjs';
 
-const INSTALL_ADAPTERS = [copilotAdapter, vscodeAdapter, kiroAdapter];
 
 function parse(command, args, flags) {
   const options = {};

@@ -127,7 +127,7 @@ const UNIT_META = {
   nano_aiu: { label: 'AIU', name: 'Copilot credits', tool: 'Copilot', exact: true },
   credit: { label: 'Kiro credits', name: 'Kiro credits', tool: 'Kiro', exact: true },
 };
-const HARNESS_LABEL = { copilot: 'Copilot', kiro: 'Kiro', vscode: 'VS Code' };
+const HARNESS_LABEL = { copilot: 'Copilot', kiro: 'Kiro', vscode: 'VS Code', 'claude-code': 'Claude Code' };
 
 export const harnessLabel = (h) => HARNESS_LABEL[String(h || '').toLowerCase()] || (h ? String(h) : 'Unknown tool');
 /** Unit facts: short label for numbers, plain name, tool name, exact flag (only nano_aiu is exact). */

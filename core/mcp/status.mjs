@@ -16,6 +16,10 @@ export function mcpConfigFiles(root, env = process.env) {
     copilot: [copilot],
     vscode: [copilot, { path: join(vscodeUserDirectory(root, env), 'mcp.json'), collection: 'servers' }],
     kiro: [{ path: join(home, '.kiro', 'settings', 'mcp.json'), collection: 'mcpServers' }],
+    'claude-code': [
+      { path: join(home, '.claude', 'skills', 'cairn', '.claude-plugin', 'plugin.json'), collection: 'mcpServers' },
+      { path: join(home, '.claude.json'), collection: 'mcpServers' },
+    ],
   };
 }
 
@@ -24,6 +28,7 @@ export function toolPresent(root, harness, env = process.env) {
   const home = userHome(root);
   if (harness === 'copilot') return existsSync(join(home, '.copilot'));
   if (harness === 'kiro') return existsSync(join(home, '.kiro'));
+  if (harness === 'claude-code') return existsSync(join(home, '.claude'));
   if (harness === 'vscode') return existsSync(dirname(vscodeUserDirectory(root, env)));
   return false;
 }

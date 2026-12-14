@@ -6,7 +6,7 @@ import { rosterTextProblems } from './roster-text.mjs';
 // (`builtinAgents` in adapters/<id>/manifest.json); which ones the coordinator may use is policy,
 // kept in pack data (`contributes.builtins`, `{ "allow": [{ name, harnesses, purpose }] }`).
 // Only harnesses that render a coordinator get a roster; VS Code shares the Copilot rendering.
-export const ROSTER_HARNESSES = ['copilot', 'kiro'];
+export const ROSTER_HARNESSES = ['copilot', 'kiro', 'claude-code'];
 const WHEN_CUE = /\b(when|use|after|before|once|if|whenever|during)\b/i;
 
 const adaptersRoot = new URL('../../adapters/', import.meta.url);

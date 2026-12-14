@@ -35,8 +35,16 @@ function allowedInstallRoots(home) {
     root,
     join(user, '.copilot'),
     join(user, '.kiro'),
+    // Only the generated plugin folder: the rest of ~/.claude (settings, memory, sessions) is the user's.
+    join(user, '.claude', 'skills', 'cairn'),
     vscodeUserDirectory(root),
   ].map((path) => resolve(path));
+}
+
+function existingAncestor(path) {
+  let candidate = resolve(path);
+  while (!existsSync(candidate) && dirname(candidate) !== candidate) candidate = dirname(candidate);
+  return candidate;
 }
 
 function realExistingPath(path) {
@@ -293,13 +301,25 @@ export function rollback({ home, to } = {}) {
     if (!roots.some((allowed) => within(allowed, path))) {
       throw new Error(`Refusing rollback path outside allowed install roots: ${value}`);
     }
+    // A root that does not exist yet (the Claude Code plugin folder before its first install, or after
+    // a rollback removed it) stands for its nearest existing parent, by name: a symlink there still fails.
     const existing = realExistingPath(path);
-    if (!roots.some((allowed) => within(allowed, existing))) {
+    if (!roots.some((allowed) => within(existingAncestor(allowed), existing))) {
       throw new Error(`Refusing rollback path outside allowed install roots: ${value}`);
     }
   };
   for (const record of manifest.files) validatePath(record.path);
-  for (const path of manifest.createdDirectories ?? []) validatePath(path);
+  // A folder the install created may also be a parent of a root (~/.claude and ~/.claude/skills above
+  // the plugin folder) inside the user's home; it is only ever removed when empty.
+  const user = resolve(userHome(root));
+  for (const path of manifest.createdDirectories ?? []) {
+    const folder = resolve(path);
+    if (within(user, folder) && folder !== user && roots.some((allowed) => within(folder, allowed))) {
+      if (!within(existingAncestor(folder), realExistingPath(folder))) throw new Error(`Refusing rollback path outside allowed install roots: ${path}`);
+      continue;
+    }
+    validatePath(path);
+  }
   for (const record of manifest.files) {
     if (record.existed) {
       mkdirSync(dirname(record.path), { recursive: true });
