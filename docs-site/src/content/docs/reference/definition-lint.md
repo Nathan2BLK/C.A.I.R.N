@@ -60,6 +60,10 @@ Limits are constants in `core/lint/definitions.mjs` and are project conventions,
 | `contract-size` | Contract is at most 16 KB |
 | `skill-name` | SKILL.md `name` is kebab-case and equals its folder name |
 | `skill-description` | SKILL.md has a `description` |
+| `skill-description-length` | A skill description is at most 1024 characters (the Agent Skills limit) |
+| `skill-description-when` | A skill the model may load on its own (no `disable-model-invocation: true`) says when to use it ("Use when ..."): the model chooses a skill from its description alone |
+| `skill-size` | SKILL.md is under 500 lines; longer material goes to files it references, read on demand |
+| `skill-overlap` | Two model-invoked skills (any packs) do not share half or more of their description words (Jaccard over the brain's tokenizer, threshold 0.5). Skill selection degrades with look-alike skills more than with their number (arXiv 2601.04748); the threshold is a Cairn convention set above the closest shipped pair (0.35 on 2026-12-15) |
 | `absolute-user-path` | No absolute user paths such as `C:\Users\...`, `/Users/...` or `/home/...` |
 | `managed-marker` | Rendered files (with `--rendered`) contain `<!-- cairn:managed-file -->` |
 

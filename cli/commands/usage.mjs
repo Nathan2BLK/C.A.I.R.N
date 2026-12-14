@@ -80,7 +80,7 @@ function report(options) {
     process.stdout.write(`${note}\n`);
     for (const group of groups) {
       const costs = Object.entries(group.cost).map(([unit, cost]) => `${cost} ${unit}`).join(', ');
-      process.stdout.write(`${group.key}: ${costs || '0'}\n`);
+      process.stdout.write(`${group.key}: ${costs || '0'}${group.cache_hit_rate !== undefined ? ` (prompt cache hit ${Math.round(group.cache_hit_rate * 100)} %)` : ''}\n`);
     }
     if (groups.length === 0) process.stdout.write('No usage collected.\n');
   }

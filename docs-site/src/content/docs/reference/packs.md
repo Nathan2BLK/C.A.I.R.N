@@ -29,7 +29,7 @@ Layer `core`, version `0.1.0`, enabled by default.
 
 | Skill | What it does |
 |---|---|
-| `cairn` | Read and update the user's personal knowledge brain with compact, guarded tools. |
+| `cairn` | Read and update the user's personal knowledge brain with compact, guarded tools. Use when a task needs prior notes, decisions or procedures, or ends with a fact worth keeping. |
 
 ## cairn-deck
 

@@ -28,6 +28,11 @@ const FTS_CANDIDATES = 200;
 const BM25_WEIGHTS = '8.0, 6.0, 4.0, 1.0';
 const TRIGRAM_MODES = new Set(['auto', 'on', 'off']);
 const FIELD_WEIGHTS = { title: 8, summary: 6, tags: 4, body: 1 };
+// A note whose status says it no longer holds is still found, but ranked below current notes on the same
+// words: an outdated passage misleads more than no passage at all (HoH benchmark, ACL 2025: one outdated
+// passage made a 70B model answer wrongly 83 % of the time against 29 % with no retrieval).
+export const RETIRED_STATUSES = new Set(['superseded', 'deprecated', 'archived', 'obsolete']);
+const RETIRED_FACTOR = 0.35;
 // A file hashed this soon after its last modification may change again within the same mtime tick
 // (coarse clocks on FAT, SMB or sync clients): it is re-hashed on the next refresh instead of trusted.
 const RACY_WINDOW_MS = 2_000;
@@ -871,9 +876,15 @@ function allowed(row, { type, mcp = false, audience = null, structure = null }) 
     && classificationAllowed(row.classification, audience) && matchesStructure(row, structure);
 }
 
+/** Whether a note's `status` says it was replaced or retired (case and spacing ignored). */
+export function isRetired(status) {
+  return typeof status === 'string' && RETIRED_STATUSES.has(status.trim().toLocaleLowerCase());
+}
+
 function rank(rows, plan, options, fieldsOf = () => undefined) {
   return rows.filter((row) => allowed(row, options))
     .map((row) => ({ row, ...scoreDetail(row, plan, fieldsOf(row)) }))
+    .map((item) => (isRetired(item.row.status) ? { ...item, score: item.score * RETIRED_FACTOR, retired: true } : item))
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || a.row.path.localeCompare(b.row.path));
 }
@@ -1083,6 +1094,67 @@ async function semanticRung(vault, query, plan, ranked, options, settings, backe
   return { ranked: fused, used, problems };
 }
 
+export const MAX_QUERY_VARIANTS = 3;
+const VARIANT_MAX_CHARS = 300;
+const BAND_ORDER = ['none', 'low', 'medium', 'high'];
+
+/** Up to three other phrasings of the question (trimmed, distinct from it and from one another). */
+export function queryVariants(also, query = '') {
+  if (also === undefined || also === null) return [];
+  if (!Array.isArray(also)) throw new Error('also must be a list of other phrasings');
+  const seen = new Set([String(query).trim().toLocaleLowerCase()]);
+  const variants = [];
+  for (const value of also) {
+    if (typeof value !== 'string') throw new Error('also must be a list of other phrasings');
+    const text = value.trim().slice(0, VARIANT_MAX_CHARS);
+    if (!text || seen.has(text.toLocaleLowerCase())) continue;
+    seen.add(text.toLocaleLowerCase());
+    variants.push(text);
+  }
+  if (variants.length > MAX_QUERY_VARIANTS) throw new Error(`also takes at most ${MAX_QUERY_VARIANTS} other phrasings`);
+  return variants;
+}
+
+/**
+ * Other phrasings of the question, searched on the same path and fused with the question's own ranking by
+ * reciprocal rank (k = 60). The caller writes them (for example the question in the other language of the
+ * notes): query rewriting and expansion lift BM25 by 3 to 15 % (query2doc, arXiv 2303.07678), and Cairn's
+ * lexical search otherwise misses a question asked in another language than the note. Each note keeps the
+ * plan of the phrasing that scored it best, so its passages match; a retired note keeps its penalty.
+ */
+function fuseVariants(vault, found, variants, glossary, scoped, index) {
+  const runs = [found.ranked.map((entry) => ({ ...entry, plan: entry.plan }))];
+  let best = confidenceOf(found.ranked);
+  for (const variant of variants) {
+    const variantPlan = queryPlan(variant, glossary);
+    let ranked;
+    if (scoped.readOnly || scoped.foreign || index.fallback) {
+      ranked = rank(collectRecords(vault, scoped.foreign ?? null), variantPlan, scoped);
+    } else {
+      ranked = searchIndex(vault, variant, variantPlan, scoped, index.backend).ranked;
+    }
+    const band = confidenceOf(ranked);
+    if (BAND_ORDER.indexOf(band.band) > BAND_ORDER.indexOf(best.band)
+      || (band.band === best.band && band.coverage > best.coverage)) best = band;
+    runs.push(ranked.map((entry) => ({ ...entry, plan: variantPlan })));
+  }
+  const entries = new Map();
+  const fused = new Map();
+  for (const run of runs) {
+    run.forEach((entry, position) => {
+      const path = entry.row.path;
+      const known = entries.get(path);
+      if (!known || entry.score > known.score) entries.set(path, entry);
+      fused.set(path, (fused.get(path) ?? 0) + 1 / (60 + position + 1));
+    });
+  }
+  const ranked = [...fused]
+    .map(([path, score]) => [path, entries.get(path).retired ? score * RETIRED_FACTOR : score])
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([path]) => entries.get(path));
+  return { ...found, ranked, confidence: best };
+}
+
 /**
  * The retrieval ladder for one brain, without any model call:
  *   1. lexical: every note scored up to SCAN_MAX_NOTES notes, FTS5 + BM25 candidates above (word table, plus
@@ -1120,11 +1192,14 @@ export async function retrieveFromBrain(vault, query, options = {}) {
       index.stale = false;
     }
   }
-  const lexical = confidenceOf(found.ranked);
+  const variants = queryVariants(options.also, query);
+  if (variants.length) found = fuseVariants(vault, found, variants, glossary, scoped, index);
+  const lexical = found.confidence ?? confidenceOf(found.ranked);
   const rung = await semanticRung(vault, query, plan, found.ranked, scoped, settings, index.backend);
   const semanticTop = Boolean(rung.used.length && rung.ranked[0]?.semantic);
   // A note only an index provider found is never called "high": the words of the query are not in it.
-  const confidence = semanticTop ? { band: 'medium', coverage: lexical.coverage, basis: 'semantic' } : confidenceOf(rung.ranked);
+  const confidence = semanticTop ? { band: 'medium', coverage: lexical.coverage, basis: 'semantic' }
+    : rung.used.length ? confidenceOf(rung.ranked) : lexical;
   index.ms = Math.round(performance.now() - started);
   return {
     ranked: rung.ranked,
@@ -1136,6 +1211,7 @@ export async function retrieveFromBrain(vault, query, options = {}) {
       notes: found.notes,
       ...(found.trigram ? { trigram: found.trigram } : {}),
       ...(plan.expanded ? { glossary: true } : {}),
+      ...(variants.length ? { also: variants.length } : {}),
       ...(structure ? { structure: true } : {}),
       ...(options.foreign ? { foreign: true } : {}),
       ...(rung.used.length ? { providers: rung.used } : {}),
@@ -1151,7 +1227,9 @@ export async function retrieveFromBrain(vault, query, options = {}) {
  */
 export async function searchBrainDetailed(vault, query, options = {}) {
   const { ranked, confidence, index, ladder } = await retrieveFromBrain(vault, query, options);
-  const results = ranked.slice(0, options.limit ?? 10).map(({ row, score }) => ({ ...publicRecord(row), score }));
+  const results = ranked.slice(0, options.limit ?? 10).map(({ row, score, retired }) => ({
+    ...publicRecord(row), score, ...(retired ? { status: String(row.status).trim().toLocaleLowerCase() } : {}),
+  }));
   return { results, index, confidence, ladder };
 }
 
@@ -1237,6 +1315,19 @@ function headings(body) {
   }));
 }
 
+/** A visible warning on a note that no longer holds, with where its replacement is when the note says. */
+function retiredNotice(props) {
+  if (!isRetired(props.status)) return {};
+  const status = String(props.status).trim().toLocaleLowerCase();
+  const target = [props.superseded_by, props.supersededBy].flat().find((value) => typeof value === 'string' && value.trim());
+  const replacement = target ? target.trim().replace(/^\[\[|\]\]$/g, '') : null;
+  return {
+    status,
+    ...(replacement ? { supersededBy: replacement } : {}),
+    notice: `This note is ${status}${replacement ? `; read ${replacement} instead` : ''}. Do not rely on it for current facts.`,
+  };
+}
+
 export function getBrainNote(vault, requested, mode = 'summary', section = '', { mcp = false, audience = null, foreign = null } = {}) {
   const note = matchingNote(vault, requested, foreign);
   if (!note) throw new Error(`Note not found: ${requested}`);
@@ -1252,6 +1343,7 @@ export function getBrainNote(vault, requested, mode = 'summary', section = '', {
     summary: note.parsed.props.summary ?? '',
     path: note.path,
     classification: note.parsed.props.classification ?? null,
+    ...retiredNotice(note.parsed.props),
   };
   if (mode === 'summary') return metadata;
   const outline = headings(note.parsed.body);

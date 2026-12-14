@@ -1,0 +1,122 @@
+[
+  {
+    "query": "factures fournisseurs",
+    "also": [
+      "supplier invoices"
+    ],
+    "expect": [
+      "en-invoices"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "assurance voiture accident",
+    "also": [
+      "car insurance accident"
+    ],
+    "expect": [
+      "en-car-insurance"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "réseau de la maison sauvegarde",
+    "also": [
+      "home network backup"
+    ],
+    "expect": [
+      "en-network"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "gestionnaire de mots de passe",
+    "also": [
+      "password manager"
+    ],
+    "expect": [
+      "en-passwords"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "check-list de déploiement",
+    "also": [
+      "deployment checklist"
+    ],
+    "expect": [
+      "en-deploy"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "voyage au Japon",
+    "also": [
+      "trip to Japan"
+    ],
+    "expect": [
+      "en-japan"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "tax return",
+    "also": [
+      "déclaration d'impôts"
+    ],
+    "expect": [
+      "fr-impots"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "car maintenance oil change",
+    "also": [
+      "entretien voiture vidange"
+    ],
+    "expect": [
+      "fr-entretien"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "home insurance water damage",
+    "also": [
+      "assurance habitation dégât des eaux"
+    ],
+    "expect": [
+      "fr-assurance"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "boiler pressure",
+    "also": [
+      "pression de la chaudière"
+    ],
+    "expect": [
+      "fr-chaudiere"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "family vaccine dates",
+    "also": [
+      "dates des vaccins de la famille"
+    ],
+    "expect": [
+      "fr-vaccins"
+    ],
+    "kind": "cross-language-also"
+  },
+  {
+    "query": "genealogy research",
+    "also": [
+      "recherche généalogique"
+    ],
+    "expect": [
+      "fr-genealogie"
+    ],
+    "kind": "cross-language-also"
+  }
+]

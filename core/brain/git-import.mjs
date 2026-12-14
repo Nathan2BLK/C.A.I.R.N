@@ -6,23 +6,23 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { cairnHome } from '../install/state.mjs';
-import { fetchGitPack, gitEnv, parsePackSource } from '../pack-source/add.mjs';
+import { fetchGitPack, gitEnv } from '../pack-source/add.mjs';
+import { parseRepoInput } from './github-brain.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 
 const defaultGit = (args, options = {}) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv(), timeout: 300_000, ...options });
 
-/** The https address of a brain repository, or a thrown "Refused: ..." that says why not. */
+/**
+ * The https address of a brain repository, or a thrown "Refused: ..." that says why not. Takes what a
+ * person copies: owner/name (GitHub), github.com/owner/name, a browser link, a clone URL, or an SSH
+ * address (cloned over https all the same: git and the credential manager sign in).
+ */
 export function parseBrainRepo(text) {
-  if (typeof text !== 'string' || !/^([a-z][a-z0-9+.-]*:\/\/|git@)/i.test(text.trim())) {
-    throw new Error('Refused: --git needs a repository address over https (https://host/owner/repository).');
-  }
-  if (/^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i.test(text.trim())) {
-    throw new Error('Refused: the repository address holds credentials. Give it without them; git signs in with your credential manager.');
-  }
+  if (typeof text !== 'string' || !text.trim()) throw new Error('Refused: --git needs a repository: owner/name (GitHub), or its https address.');
   try {
-    return parsePackSource(text.trim()).url;
+    return parseRepoInput(text).url;
   } catch (error) {
-    throw new Error(String(error.message).replace(/a pack is added over https/, 'a brain is cloned over https').replace(/the pack source/g, 'the repository address').replace(/pack add/, 'brain add --git'));
+    throw new Error(String(error.message));
   }
 }
 

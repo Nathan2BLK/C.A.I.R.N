@@ -121,6 +121,18 @@ function applyProposalDetailOverride(env) {
 // then the plan and the result; afterwards the sample install and overview show the brain as connected.
 let mockVault = null;
 function mockVaultAction(body) {
+  const asked = String(body.repo || '').trim();
+  if (asked) {
+    const m = /^(?:https:\/\/github\.com\/|github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(asked);
+    if (!m) throw new ApiError(`Refused: ${asked} is not a repository: give owner/name (GitHub) or its https address.`, { status: 400, resource: 'actions/config-vault' });
+    const path = `C:\\Users\\you\\Cairn\\brains\\${m[2]}`;
+    const plan = { mode: 'clone', repo: { url: `https://github.com/${m[1]}/${m[2]}.git`, path: `${m[1]}/${m[2]}`, host: 'github.com' }, ref: body.ref || null, defaultBranch: 'main', path, reuse: false, kind: 'clone',
+      keepPulled: body.keepPulled !== false, configFile: '~/.cairn/config.json', before: mockVault, after: path, unchanged: mockVault === path,
+      notes: ['Sample data: nothing is cloned; on your own data Cairn checks that git can read the repository first.'] };
+    if (body.preview) return envelope('actions/config-vault', { action: 'config-vault', preview: true, plan, command: `cairn brain connect ${plan.repo.path}`, writes: [path, plan.configFile] }, plan.notes);
+    mockVault = path;
+    return envelope('actions/config-vault', { action: 'config-vault', preview: false, result: { configFile: plan.configFile, before: plan.before, after: path, kind: 'cairn', cloned: true, repo: plan.repo.url, branch: 'main', keepPulled: plan.keepPulled, live: true } });
+  }
   const path = String(body.path || '').trim().replace(/^"(.*)"$/, '$1');
   if (!path) throw new ApiError('path is required: the full path of your Obsidian vault or of an empty folder', { status: 400, resource: 'actions/config-vault' });
   if (!/^([a-zA-Z]:[\\/]|\\\\|\/)/.test(path)) throw new ApiError(`Use the full path, for example C:\\Users\\you\\Documents\\brain (got "${path}")`, { status: 400, resource: 'actions/config-vault' });

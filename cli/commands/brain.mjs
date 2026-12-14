@@ -20,6 +20,7 @@ import { runBrainTemplate } from './brain-template.mjs';
 import { EXIT_BRAIN_UNAVAILABLE, idList, runBrainRoute } from './brain-route.mjs';
 import { runBrainWrite } from './brain-write.mjs';
 import { runBrainSync } from './brain-sync.mjs';
+import { runBrainAddGit, runBrainConnect } from './brain-connect.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
 
 function resolveVault(explicitVault) {
@@ -77,13 +78,18 @@ export async function runBrain(args = []) {
   if (subcommand === 'export' || subcommand === 'import' || subcommand === 'catalog') {
     return runBrainExchange(subcommand, options);
   }
-  if (subcommand === 'share' || subcommand === 'brains' || subcommand === 'use') {
-    return runBrainBridge(subcommand, options);
-  }
   // `add`/`list` are aliases of `brains add`/`brains list`, so registering and listing brains
   // reads naturally next to `brain use`.
+  if (subcommand === 'add' || (subcommand === 'brains' && options[0] === 'add')) {
+    const rest = subcommand === 'add' ? options : options.slice(1);
+    const done = await runBrainAddGit(rest, { bridge: (args) => runBrainBridge('brains', ['add', ...args]) });
+    if (done !== null) return done;
+  }
   if (subcommand === 'add' || subcommand === 'list' || subcommand === 'update') {
     return runBrainBridge('brains', [subcommand, ...options]);
+  }
+  if (subcommand === 'share' || subcommand === 'brains' || subcommand === 'use') {
+    return runBrainBridge(subcommand, options);
   }
   if (subcommand === 'ingest') {
     try {
@@ -95,6 +101,7 @@ export async function runBrain(args = []) {
   }
   if (subcommand === 'template') return runBrainTemplate(options);
   if (subcommand === 'sync') return runBrainSync(options);
+  if (subcommand === 'connect') return runBrainConnect(options);
   if (['card', 'route', 'require', 'doctor'].includes(subcommand)) return runBrainRoute(subcommand, options);
   if (subcommand === 'migrate') return runMigration(options);
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);
@@ -196,8 +203,12 @@ async function runRetrieval(subcommand, options) {
       const result = await evaluateBrain(vault, { set, k, strategy });
       if (json) printJson(result);
       else {
-        process.stdout.write(`Recall@${k}: ${(result.recallAtK * 100).toFixed(1)}%\n`);
-        process.stdout.write(`MRR: ${result.mrr.toFixed(4)}\n`);
+        const range = ([low, high], percent = false) => (percent
+          ? `${(low * 100).toFixed(1)}-${(high * 100).toFixed(1)}%` : `${low.toFixed(4)}-${high.toFixed(4)}`);
+        process.stdout.write(`Recall@${k}: ${(result.recallAtK * 100).toFixed(1)}% (95% interval ${range(result.interval.recallAtK, true)})\n`);
+        process.stdout.write(`MRR: ${result.mrr.toFixed(4)} (95% interval ${range(result.interval.mrr)})\n`);
+        process.stdout.write(`nDCG@${k}: ${result.ndcgAtK.toFixed(4)} (95% interval ${range(result.interval.ndcgAtK)})\n`);
+        if (result.interval.note) process.stdout.write(`Note: ${result.interval.note}\n`);
         process.stdout.write(`Latency: p50 ${result.latencyMs.p50}ms, p95 ${result.latencyMs.p95}ms\n`);
         for (const [kind, value] of Object.entries(result.byKind ?? {})) {
           process.stdout.write(`  ${kind}: recall ${(value.recallAtK * 100).toFixed(1)}% over ${value.queries} question(s)\n`);
@@ -233,6 +244,7 @@ async function runRetrieval(subcommand, options) {
       let explicitBrain = null;
       let strategy;
       const structure = { where: {} };
+      const also = [];
       const positional = [];
       for (let index = 0; index < options.length; index += 1) {
         const option = options[index];
@@ -241,17 +253,19 @@ async function runRetrieval(subcommand, options) {
         else if (option === '--limit') limit = Number(options[++index]);
         else if (option === '--brain') explicitBrain = options[++index];
         else if (option === '--strategy') strategy = strategyOption(options[++index]);
+        else if (option === '--also') also.push(alsoOption(options[++index]));
         else if (structureOption(structure, option, options[index + 1])) index += 1;
         else if (option.startsWith('--')) throw new Error(`Unknown brain search option: ${option}`);
         else positional.push(option);
       }
       const query = positional.join(' ').trim();
-      if (!query) throw new Error('Usage: cairn brain search <query> [--brain ID] [--type T] [--where key=value] [--links-to NOTE [--rel TYPE]] [--limit N] [--json]');
+      if (!query) throw new Error('Usage: cairn brain search <query> [--also PHRASING]... [--brain ID] [--type T] [--where key=value] [--links-to NOTE [--rel TYPE]] [--limit N] [--json]');
       if (options.includes('--brain') && !explicitBrain) throw new Error('brain search --brain requires an id');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('brain search --limit must be an integer from 1 to 100');
       const { id: brain, reachable, audience, foreign } = resolveBrainOption(vault, explicitBrain);
       const { results, index, confidence, ladder } = await searchBrainDetailed(reachable?.path ?? vault, query, {
         type, limit, readOnly: Boolean(reachable), audience, foreign, mcp: Boolean(brain), strategy, ...structure,
+        ...(also.length ? { also } : {}),
       });
       recordRetrieval({
         op: 'search', surface: 'cli', brain: brain ?? 'own', answer: results, results: results.length,
@@ -358,6 +372,12 @@ function describeLadder(ladder) {
   return lines;
 }
 
+// One other phrasing of the question (`--also`, repeatable up to 3): searched too, then fused.
+function alsoOption(value) {
+  if (typeof value !== 'string' || !value.trim() || value.startsWith('--')) throw new Error('--also requires a phrasing');
+  return value;
+}
+
 async function runAsk(vault, options, json) {
   let budget;
   let limit;
@@ -369,6 +389,7 @@ async function runAsk(vault, options, json) {
   let maxBrains;
   const brains = [];
   const require = [];
+  const also = [];
   const structure = { where: {} };
   const positional = [];
   for (let index = 0; index < options.length; index += 1) {
@@ -384,17 +405,18 @@ async function runAsk(vault, options, json) {
     else if (option === '--brains') brains.push(...idList(options[++index], '--brains'));
     else if (option === '--require') require.push(...idList(options[++index], '--require'));
     else if (option === '--max-brains') maxBrains = Number(options[++index]);
+    else if (option === '--also') also.push(alsoOption(options[++index]));
     else if (structureOption(structure, option, options[index + 1])) index += 1;
     else if (option.startsWith('--')) throw new Error(`Unknown brain ask option: ${option}`);
     else positional.push(option);
   }
   const query = positional.join(' ').trim();
-  if (!query) throw new Error('Usage: cairn brain ask <question> [--budget TOKENS] [--limit N] [--brain ID | --route [--brains ID,ID] [--require ID,ID] [--max-brains N]] [--type T] [--where key=value] [--links-to NOTE [--rel TYPE]] [--no-excerpts] [--json]');
+  if (!query) throw new Error('Usage: cairn brain ask <question> [--also PHRASING]... [--budget TOKENS] [--limit N] [--brain ID | --route [--brains ID,ID] [--require ID,ID] [--max-brains N]] [--type T] [--where key=value] [--links-to NOTE [--rel TYPE]] [--no-excerpts] [--json]');
   if (maxBrains !== undefined && (!Number.isInteger(maxBrains) || maxBrains < 1 || maxBrains > 20)) throw new Error('brain ask --max-brains must be an integer from 1 to 20');
   if (route || brains.length || require.length) {
     if (explicitBrain) throw new Error('Use either --brain (one brain) or --route / --brains / --require (Cairn chooses), not both.');
     return runRoutedAsk(vault, query, {
-      budget, limit, type, strategy, excerpts, brains, require, maxBrains, ...structure,
+      budget, limit, type, strategy, excerpts, brains, require, maxBrains, ...structure, ...(also.length ? { also } : {}),
     }, json);
   }
   if (options.includes('--brain') && !explicitBrain) throw new Error('brain ask --brain requires an id');
@@ -402,6 +424,7 @@ async function runAsk(vault, options, json) {
   const { id: brain, reachable, audience, foreign } = resolveBrainOption(vault, explicitBrain);
   const { pack, index, ladder } = await buildContextPack(reachable?.path ?? vault, query, {
     budget, limit, type, strategy, excerpts, readOnly: Boolean(reachable), audience, foreign, mcp: Boolean(brain), ...structure,
+    ...(also.length ? { also } : {}),
   });
   if (brain) pack.brain = brain;
   recordRetrieval({

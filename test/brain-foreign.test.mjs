@@ -189,7 +189,8 @@ function repository(t, sandbox) {
 test('git brains: cloned into the Cairn home at a pinned commit, updated, never overwritten', (t) => {
   const { sandbox, vault, home } = world(t);
   const { url, seam, commit } = repository(t, sandbox);
-  assert.throws(() => parseBrainRepo('git@example.invalid:team/x.git'), /https/);
+  assert.equal(parseBrainRepo('git@example.invalid:team/x.git'), 'https://example.invalid/team/x.git', 'an SSH address is cloned over https');
+  assert.throws(() => parseBrainRepo('http://example.invalid/team/x.git'), /https/);
   assert.throws(() => parseBrainRepo(['https://user', 'secret@example.invalid/x.git'].join(':')), /credentials/);
   assert.equal(parseBrainRepo(url), url);
 
@@ -212,7 +213,7 @@ test('git brains: cloned into the Cairn home at a pinned commit, updated, never 
   assert.throws(() => updateBrainClone({ brain: { ...brain, managed: false }, git: seam }), /not cloned by Cairn/);
 });
 
-test('hub: add a brain from a git repository or a foreign folder, preview first, read-only', (t) => {
+test('hub: add a brain from a git repository or a foreign folder, preview first, read-only', async (t) => {
   const { sandbox, vault, pod, home } = world(t);
   const { url, seam } = repository(t, sandbox);
 
@@ -222,10 +223,10 @@ test('hub: add a brain from a git repository or a foreign folder, preview first,
   assert.equal(plan.path, join(home, 'brains', 'pod'));
   assert.match(plan.command, /cairn brain brains add pod --git https:\/\/example\.invalid\/team\/pod-wiki\.git --ref v1/);
   assert.equal(existsSync(plan.path), false, 'a preview clones nothing');
-  assert.throws(() => brainAddPlan({ id: 'w', source: 'git', url, access: 'write' }, { vault, home }), /read-only/);
-  assert.throws(() => brainAddPlan({ id: 'w', source: 'git', url: 'git@example.invalid:x.git' }, { vault, home }), /https/);
+  assert.equal(brainAddPlan({ id: 'w', source: 'git', url, access: 'write' }, { vault, home, userHome: sandbox }).mode, 'clone-edit', 'access write makes a clone you edit, outside the Cairn home');
+  assert.throws(() => brainAddPlan({ id: 'w', source: 'git', url: 'http://example.invalid/x.git' }, { vault, home }), /https/);
 
-  const { result, notes } = applyBrainAdd(plan, { vault, home, git: seam });
+  const { result, notes } = await applyBrainAdd(plan, { vault, home, git: seam });
   assert.equal(result.cloned, true);
   assert.equal(result.format, 'foreign');
   assert.ok(notes.some((note) => /foreign brain/.test(note)));
@@ -242,7 +243,7 @@ test('hub: add a brain from a git repository or a foreign folder, preview first,
   assert.match(folder.command, /--format foreign --classification internal/);
   assert.throws(() => brainAddPlan({ id: 'wiki', path: pod, access: 'write' }, { vault, home }), /read-only/);
   assert.throws(() => brainAddPlan({ id: 'wiki', path: pod, format: 'cairn' }, { vault, home }), /format foreign/);
-  applyBrainAdd(folder, { vault, home });
+  await applyBrainAdd(folder, { vault, home });
   const view = brainsView(vault, null).find(({ id }) => id === 'wiki');
   assert.equal(view.foreign, true);
   assert.match(view.foreignNotice, /Not Cairn-native/);

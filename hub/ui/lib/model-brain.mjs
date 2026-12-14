@@ -599,15 +599,17 @@ export function brainAddPreview(data = {}, notes = []) {
   const p = data.plan || {};
   const entry = p.entry || {};
   const create = p.mode === 'create';
-  const clone = p.mode === 'clone';
+  const editable = p.mode === 'clone-edit';
+  const clone = p.mode === 'clone' || editable;
   const facts = [];
   const what = { cairn: 'Cairn brain', obsidian: 'Obsidian vault', foreign: 'foreign brain (not Cairn-native, read-only, limited support)' }[p.folderKind] || 'brain';
   if (create) facts.push({ icon: 'plus', text: `Creates ${p.template ? `${p.template.files} files from the ${p.template.title} template` : 'the brain'} in ${p.path}.` });
+  else if (editable) facts.push({ icon: 'external', text: `Clones ${p.url}${p.ref ? ` (branch ${p.ref})` : ''} into ${p.path} as a git clone you edit. Kept pulled, fast-forward only; pushed only when you ask.` });
   else if (clone) facts.push({ icon: 'external', text: `Clones ${p.url}${p.ref ? ` at ${p.ref}` : ''} into ${p.path}, read-only; nothing is pushed.` });
   else facts.push({ icon: 'brain', text: `Registers the ${what} in ${p.path}; nothing in it is changed.` });
   if (p.git) facts.push({ icon: 'terminal', text: `Starts a git repository in it${entry.repo ? ` with ${entry.repo} as its remote` : ''}. Nothing is pushed.` });
   facts.push({ icon: 'shield', text: `${(BRAIN_KIND[entry.kind] || { label: entry.kind }).label}, ${entry.access === 'write' ? 'read and write' : 'read only'}, may hold notes up to ${PRIVACY_WORD[entry.privacyCeiling] || entry.privacyCeiling}. ${(BRAIN_POLICY[entry.policy] || BRAIN_POLICY.auto).hint}` });
-  facts.push({ icon: 'undo', text: 'To undo, remove it from the list: the registration goes, the folder stays.' });
+  facts.push({ icon: 'undo', text: clone ? `To undo, remove it from the list: the registration goes, the clone stays in ${p.path} (delete it yourself if you no longer need it).` : 'To undo, remove it from the list: the registration goes, the folder stays.' });
   const card = p.card || null;
   return {
     id: p.id,
@@ -705,4 +707,36 @@ export function settingsChanges(form, values) {
   for (const key of ['privacyCeiling', 'encryption']) if (values[key] !== start[key]) out[key] = values[key];
   if (form.registry) for (const key of ['policy', 'access']) if (values[key] !== start[key]) out[key] = values[key];
   return out;
+}
+
+// ---- Connecting the brain from a folder or from its git repository (VaultConnect) ----
+
+/**
+ * True when the text reads as a repository rather than a folder path: owner/name, host.tld/owner/name,
+ * an https or ssh URL, git@host:owner/name. A full path (C:\..., /home/..., \\server\...) never does.
+ * The server decides for good (core/brain/github-brain.mjs); this only switches the field as you type.
+ */
+export function looksLikeRepoText(text) {
+  const value = String(text ?? '').trim().replace(/^"(.*)"$/, '$1');
+  if (!value || /\s/.test(value)) return false;
+  if (/^https?:\/\//i.test(value) || /^ssh:\/\//i.test(value)) return true;
+  if (/^[A-Za-z0-9_.-]+@[A-Za-z0-9.-]+:/.test(value)) return true;
+  if (/^([A-Za-z]:|[\\/~.])/.test(value) || value.includes('\\')) return false;
+  const parts = value.replace(/\/+$/, '').split('/');
+  if (parts.length === 2) return /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(parts[0]) && /^[A-Za-z0-9._-]{1,100}$/.test(parts[1]);
+  return parts.length >= 3 && /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(parts[0]);
+}
+
+/** The config-vault parameters for what the person typed, or { error } to show next to the field. */
+export function vaultConnectRequest({ source = 'folder', path = '', repo = '', ref = '', into = '', keepPulled = true } = {}) {
+  if (source === 'repo') {
+    const r = String(repo).trim();
+    if (!r) return { error: 'Type the repository first: owner/name on GitHub, or its https address.' };
+    if (!looksLikeRepoText(r)) return { error: `${r} does not look like a repository. Give owner/name (GitHub) or the https address, for example https://gitlab.com/you/brain.` };
+    if (/^https?:\/\/[^/@\s]+@/i.test(r)) return { error: 'Remove the user name or token from the address: git signs in with your credential manager, and Cairn never keeps a password.' };
+    return { params: { repo: r, ...(String(ref).trim() ? { ref: String(ref).trim() } : {}), ...(String(into).trim() ? { into: String(into).trim() } : {}), ...(keepPulled === false ? { keepPulled: false } : {}) } };
+  }
+  const p = String(path).trim();
+  if (!p) return { error: 'Paste the full path of the folder first.' };
+  return { params: { path: p } };
 }

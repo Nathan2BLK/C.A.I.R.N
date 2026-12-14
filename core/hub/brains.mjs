@@ -12,6 +12,7 @@ import {
   CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile,
 } from '../brain/foreign.mjs';
 import { cloneBrain, managedBrainPath, parseBrainRepo } from '../brain/git-import.mjs';
+import { cloneWorkingCopy, defaultCloneParent, parseRepoInput } from '../brain/github-brain.mjs';
 import { loadVaultConfig } from '../brain/config.mjs';
 import { knownBrains, OWN_BRAIN, routeQuestion } from '../brain/route.mjs';
 import { composeTemplate } from '../brain/templates/compose.mjs';
@@ -218,7 +219,11 @@ function foreignNotes(id, profile) {
  *   id                          required, as every registered id
  *   source                      folder (default) or git
  *   path                        with source folder: absolute; ignored for git (Cairn clones into ~/.cairn/brains/<id>)
- *   url, ref                    with source git: https address (no credentials) and optional tag, branch or commit
+ *   url, ref                    with source git: owner/name (GitHub), an https address (no credentials) or an SSH
+ *                               address (cloned over https), and an optional tag, branch or commit. id defaults to
+ *                               the repository name. access read (default): a pinned read-only clone in
+ *                               ~/.cairn/brains/<id>. access write: a working copy you edit, in ~/Cairn/brains/<id>
+ *                               (or `into`/<id>), pulled fast-forward only and pushed only when you ask
  *   template                    optional: create the brain from this shipped template (empty or new folder)
  *   format                      auto (default), cairn or foreign: a foreign brain is read-only, best effort
  *   classification              a foreign brain's default classification (default confidential: fail closed)
@@ -226,8 +231,11 @@ function foreignNotes(id, profile) {
  *   policy, privacyCeiling, location, encryption, repo   the registry's optional fields
  *   git                         with template: start a git repository in the new folder (git init)
  */
-export function brainAddPlan(body, { vault, home }) {
-  const id = typeof body.id === 'string' ? body.id.trim() : '';
+export function brainAddPlan(body, { vault, home, userHome } = {}) {
+  let id = typeof body.id === 'string' ? body.id.trim() : '';
+  if (!id && body.source === 'git' && typeof body.url === 'string' && body.url.trim()) {
+    try { id = parseRepoInput(body.url).id; } catch { /* the url check below says why */ }
+  }
   if (!id || !BRAIN_ID_PATTERN.test(id) || id.length > 64) bad('invalid_arguments', 'id is required: letters, numbers, dots, underscores and dashes (64 at most), for example life or finance');
   if (id === OWN_BRAIN) bad('invalid_arguments', '"own" names your main vault; pick another id');
   if (loadBrains(vault).brains.some((brain) => brain.id === id)) {
@@ -239,6 +247,8 @@ export function brainAddPlan(body, { vault, home }) {
   const templateId = body.template === undefined || body.template === null || body.template === '' ? null : String(body.template);
   const create = templateId !== null;
   const clone = source === 'git';
+  // A git brain you edit: a normal working copy outside the Cairn home, not Cairn's pinned read-only clone.
+  const editable = clone && body.access === 'write';
   const notes = [];
   let template = null;
   let card = null;
@@ -261,14 +271,28 @@ export function brainAddPlan(body, { vault, home }) {
       if (typeof body.ref !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/+-]{0,199}$/.test(body.ref) || body.ref.includes('..')) bad('invalid_arguments', 'ref must be a tag, branch or commit name');
       ref = body.ref;
     }
-    try {
-      path = managedBrainPath(id, { home: home ?? undefined });
-    } catch (error) {
-      bad('refused', error.message);
+    if (body.into !== undefined && body.into !== null && body.into !== '' && !editable) bad('invalid_arguments', 'into applies to a brain you edit (access write); a read-only clone lives in the Cairn home');
+    if (editable) {
+      const into = typeof body.into === 'string' && body.into.trim() ? body.into.trim().replace(/^"(.*)"$/, '$1') : null;
+      if (into && !isAbsolute(into)) bad('not_absolute', `Use a full path for the folder to clone into (got "${into}")`);
+      path = resolve(into ?? defaultCloneParent(userHome ? { home: userHome } : {}), id);
+      if (inside(resolve(vault), path) || inside(path, resolve(vault))) bad('refused', 'This folder is your main vault, inside it or around it: a second brain needs its own folder.');
+      if (home && (inside(resolve(home), path) || inside(path, resolve(home)))) bad('refused', 'A brain you edit cannot live inside the Cairn home (~/.cairn). Pick another folder to clone into.');
+      if (existsSync(path) && (!statSync(path).isDirectory() || readdirSync(path).length > 0)) throw new HubError(409, 'exists', `${path} already exists. If it is already a clone, choose "An existing folder" instead; else pick another name or folder.`);
+      const other = loadBrains(vault).brains.find((brain) => brain.path && resolve(brain.path) === path);
+      if (other) throw new HubError(409, 'exists', `This folder is already registered as ${other.id}.`);
+      folderKind = 'working-copy';
+      notes.push(`Cairn clones ${url}${ref ? ` (branch ${ref})` : ''} into ${path} as a normal git clone you edit. It is pulled fast-forward only ("Pull connected brains"), never over your changes, and pushed only when you ask (its Backup tab). Git signs in with your credential manager; Cairn never asks for or stores a password or token.`);
+    } else {
+      try {
+        path = managedBrainPath(id, { home: home ?? undefined });
+      } catch (error) {
+        bad('refused', error.message);
+      }
+      if (existsSync(path)) throw new HubError(409, 'exists', `${path} already exists (an earlier clone). Remove that folder or pick another id.`);
+      folderKind = 'clone';
+      notes.push(`Cairn clones ${url}${ref ? ` at ${ref}` : ''} into ${path}, read-only: it never pushes and never edits it. Git signs in with your credential manager; Cairn never asks for or stores a password.`);
     }
-    if (existsSync(path)) throw new HubError(409, 'exists', `${path} already exists (an earlier clone). Remove that folder or pick another id.`);
-    folderKind = 'clone';
-    notes.push(`Cairn clones ${url}${ref ? ` at ${ref}` : ''} into ${path}, read-only: it never pushes and never edits it. Git signs in with your credential manager; Cairn never asks for or stores a password.`);
     if (format === 'auto') notes.push('Its format is checked after the clone: a repository that does not follow Cairn\'s format is registered as a foreign brain (read-only, limited support).');
   } else {
     path = folderPath(body.path);
@@ -319,9 +343,9 @@ export function brainAddPlan(body, { vault, home }) {
 
   const foreign = format === 'foreign';
   if (format !== 'foreign' && classificationAsked) bad('invalid_arguments', 'classification applies to a foreign brain only: a Cairn brain labels each note');
-  const kind = choice(body, 'kind', KINDS, clone ? 'team' : 'own');
+  const kind = choice(body, 'kind', KINDS, clone && !editable ? 'team' : 'own');
   const access = choice(body, 'access', ACCESS, create ? 'write' : 'read');
-  if (access === 'write' && (foreign || clone)) bad('refused', foreign ? 'A foreign brain (not Cairn-native) is read-only: Cairn never writes to it.' : 'A brain cloned by Cairn is read-only: edit it in its own repository.');
+  if (access === 'write' && (foreign || (clone && !editable))) bad('refused', foreign ? 'A foreign brain (not Cairn-native) is read-only: Cairn never writes to it.' : 'A brain cloned by Cairn is read-only: edit it in its own repository.');
   const policy = choice(body, 'policy', POLICIES, 'auto');
   const privacyAsked = body.privacyCeiling === undefined || body.privacyCeiling === null || body.privacyCeiling === '' ? null : choice(body, 'privacyCeiling', PRIVACY_LEVELS, null);
   const privacyCeiling = privacyAsked ?? (foreign ? FOREIGN_DEFAULTS.privacy : card?.privacyCeiling ?? 'orange');
@@ -340,14 +364,14 @@ export function brainAddPlan(body, { vault, home }) {
   const entry = {
     id, kind, access, path, location, policy, privacyCeiling, encryption, ...(repo ? { repo } : {}),
     ...(foreign ? { format: 'foreign', classification: classificationAsked ?? FOREIGN_DEFAULTS.classification } : {}),
-    ...(clone ? { managed: true, ...(ref ? { ref } : {}) } : {}),
+    ...(clone && !editable ? { managed: true, ...(ref ? { ref } : {}) } : {}),
   };
   if (foreign) {
     notes.push(...foreignNotes(id, foreignProfile(entry)));
     if (!clone) card = suggestCard(path, { foreign: foreignProfile(entry), name: id }).card;
   }
   if (privacyCeiling === 'red' && policy === 'auto' && !foreign) notes.push('This brain may hold privacy-red notes: a model opens it only when it is named, whatever its policy.');
-  if (location === 'git' && privacyCeiling === 'red' && encryption === 'none' && !foreign && !clone) notes.push('Privacy-red notes in a git repository without encryption leave this machine in clear when you push.');
+  if (location === 'git' && privacyCeiling === 'red' && encryption === 'none' && !foreign && (!clone || editable)) notes.push('Privacy-red notes in a git repository without encryption leave this machine in clear when you push.');
 
   let owner = typeof body.owner === 'string' && body.owner.trim() ? body.owner.trim().slice(0, 80) : null;
   if (!owner) {
@@ -363,13 +387,13 @@ export function brainAddPlan(body, { vault, home }) {
   const labels = `--kind ${kind} --access ${access} --policy ${policy}${privacyAsked || !clone ? ` --privacy-ceiling ${privacyCeiling}` : ''}${encryption !== 'none' ? ` --encryption ${encryption}` : ''}`;
   const formatFlags = foreign ? ` --format foreign --classification ${entry.classification}` : clone && askedFormat !== 'auto' ? ` --format ${askedFormat}` : '';
   const commands = clone
-    ? [`cairn brain brains add ${id} --git ${url}${ref ? ` --ref ${ref}` : ''} ${labels}${formatFlags}`]
+    ? [`cairn brain brains add ${id} --git ${url}${ref ? ` --ref ${ref}` : ''}${editable && body.into ? ` --into ${q(path.slice(0, -id.length - 1))}` : ''} ${labels}${formatFlags}`]
     : [
       ...(create ? [`cairn init --template ${templateId} --vault ${q(path)} --owner ${q(owner)}${git ? ' --git' : ''}`] : []),
       `cairn brain brains add ${id} --path ${q(path)} ${labels} --location ${location}${repo ? ` --repo ${repo}` : ''}${formatFlags}`,
     ];
   const writes = [
-    ...(clone ? [`${path} (a read-only clone of ${url}${ref ? ` at ${ref}` : ''})`] : []),
+    ...(clone ? [`${path} (${editable ? 'a git clone you edit' : 'a read-only clone'} of ${url}${ref ? ` at ${ref}` : ''})`] : []),
     ...(create ? [`${path} (${template.files.size} files from the ${templateId} template${git ? ', and git init' : ''})`] : []),
     ...(git && repo ? [`${path}/.git/config (remote origin = ${repo})`] : []),
     `${brainsRegistryPath(vault)} (a line for ${id}${foreign ? ', with its card' : ''})`,
@@ -383,7 +407,7 @@ export function brainAddPlan(body, { vault, home }) {
   return {
     id,
     path,
-    mode: create ? 'create' : clone ? 'clone' : 'register',
+    mode: create ? 'create' : editable ? 'clone-edit' : clone ? 'clone' : 'register',
     folderKind,
     format: clone && askedFormat === 'auto' ? 'auto' : format,
     foreign,
@@ -402,9 +426,27 @@ export function brainAddPlan(body, { vault, home }) {
 }
 
 /** Do what brainAddPlan said: clone or create when asked, then register. */
-export function applyBrainAdd(plan, { vault, home, git: gitSeam } = {}) {
+export async function applyBrainAdd(plan, { vault, home, git: gitSeam } = {}) {
   const notes = [...plan.notes];
   const entry = { ...plan.entry };
+  if (plan.mode === 'clone-edit') {
+    let cloned;
+    try {
+      cloned = await cloneWorkingCopy({ url: plan.url, ref: plan.ref ?? null, path: plan.path, ...(gitSeam ? { git: gitSeam } : {}) });
+    } catch (error) {
+      throw new HubError(error.code === 'repo-auth' || error.code === 'repo-network' ? 502 : 409, 'clone_failed', String(error.message), error.hint ? { hint: error.hint } : {});
+    }
+    if (plan.format === 'auto') {
+      const detected = formatOf(cloned.path, 'auto');
+      if (detected.format === 'foreign') {
+        // Pages Cairn does not know how to label: read-only and fail closed, like any foreign brain.
+        Object.assign(entry, { format: 'foreign', access: 'read', classification: plan.classificationAsked ?? FOREIGN_DEFAULTS.classification, privacyCeiling: plan.privacyAsked ?? FOREIGN_DEFAULTS.privacy });
+        notes.push(`Registered as foreign, read-only, because ${detected.reason}. The clone stays a normal git clone you can edit yourself.`, ...foreignNotes(plan.id, foreignProfile(entry)));
+      } else if (!plan.privacyAsked) {
+        entry.privacyCeiling = readCard(cloned.path).card?.privacyCeiling ?? entry.privacyCeiling;
+      }
+    }
+  }
   if (plan.mode === 'clone') {
     let cloned;
     try {
@@ -447,7 +489,7 @@ export function applyBrainAdd(plan, { vault, home, git: gitSeam } = {}) {
   const { brain, file } = upsertBrain(entry, vault);
   return {
     result: {
-      id: brain.id, path: brain.path, created: plan.mode === 'create', cloned: plan.mode === 'clone', ...(brain.commit ? { commit: brain.commit } : {}),
+      id: brain.id, path: brain.path, created: plan.mode === 'create', cloned: plan.mode === 'clone' || plan.mode === 'clone-edit', editable: plan.mode === 'clone-edit' && brain.access === 'write', ...(brain.commit ? { commit: brain.commit } : {}),
       format: brain.format ?? 'cairn', registry: file, next: plan.next,
     },
     notes,

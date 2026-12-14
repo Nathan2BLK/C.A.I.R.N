@@ -48,7 +48,7 @@ function ToolRow({ t, onInstall }) {
   return html`<li class=${`tool-row state-${t.state}`}>
     <span class="tool-node" aria-hidden="true">${t.state === 'ready' ? html`<${Icon} name="check" size=${14} />` : null}</span>
     <div class="tool-id">
-      <h3>${t.name}${t.lead ? html` <${Badge} tone="info" title="Cairn leads with this tool: its credits come first on Home and Usage">Main tool</${Badge}>` : null}</h3>
+      <h3>${t.name}${t.lead ? html` <${Badge} tone="info" title="The tool you used most this week">Most used</${Badge}>` : null}</h3>
       <p class="faint small">${t.also} · <code>${t.shares ? '~/.copilot (shared)' : t.files === 'copilot' ? '~/.copilot' : t.home}</code></p>
     </div>
     <div class="tool-status"><${Badge} tone=${t.tone}>${t.word}</${Badge}></div>

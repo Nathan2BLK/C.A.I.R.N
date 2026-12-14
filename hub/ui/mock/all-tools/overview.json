@@ -32,7 +32,7 @@
             "exact": true
           }
         },
-        "sessions": 21,
+        "sessions": 15,
         "trendUnit": "token",
         "trend": [
           {
@@ -66,7 +66,7 @@
         ],
         "tools": {
           "claude-code": {
-            "sessions": 7,
+            "sessions": 5,
             "unit": "token",
             "units": {
               "token": {
@@ -76,7 +76,7 @@
             }
           },
           "copilot": {
-            "sessions": 9,
+            "sessions": 5,
             "unit": "nano_aiu",
             "units": {
               "nano_aiu": {
@@ -308,7 +308,7 @@
         "kiro",
         "claude-code"
       ],
-      "lead": "claude-code",
+      "lead": null,
       "configured": [
         "copilot",
         "vscode",
