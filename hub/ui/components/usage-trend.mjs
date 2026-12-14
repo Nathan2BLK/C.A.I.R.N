@@ -18,8 +18,9 @@ function niceMax(v) {
 }
 
 /** <UsageTrend series={[{day, weekend, rows, cost:{unit:value}}]} units={[{unit,label,exact}]} /> */
-export function UsageTrend({ series, units }) {
-  const withDaily = units.filter((u) => series.some((d) => d.cost[u.unit] !== undefined));
+export function UsageTrend({ series, units, only = null, tone = null, name = null }) {
+  // `only`: one unit, no unit switch (the small multiples, one chart per tool, each in its own unit).
+  const withDaily = units.filter((u) => (only ? u.unit === only : true) && series.some((d) => d.cost[u.unit] !== undefined));
   const [unit, setUnit] = useState(withDaily[0] ? withDaily[0].unit : null);
   const active = withDaily.find((u) => u.unit === unit) || withDaily[0];
   const u = active ? active.unit : null;
@@ -59,7 +60,8 @@ export function UsageTrend({ series, units }) {
     if (i >= 0 && i < n && i !== sel) setCursor(i);
   };
 
-  return html`<div class="trend">
+  return html`<div class=${`trend ${tone ? `series-${tone}` : ''} ${only ? 'is-single' : ''}`}>
+    ${name ? html`<p class="trend-name"><span class=${`swatch series-${tone}`} aria-hidden="true"></span>${name}</p>` : null}
     <div class="trend-top">
       <p class="trend-readout" aria-live="polite">
         <span class="trend-day">${dayLabel(d.day)}${d.weekend ? html` <span class="faint">· weekend</span>` : null}</span>
@@ -69,7 +71,7 @@ export function UsageTrend({ series, units }) {
         <span class="faint small num">${d.rows ? `${fmtInt(d.rows)} usage records` : d.recorded ? 'no usage' : 'no usage recorded'}</span>
       </p>
       ${stats.avg > 0 ? html`<span class="trend-avg-key small"><span class="trend-avg-swatch" aria-hidden="true"></span>Average <span class="num">${fmt(stats.avg)}</span> ${meta.label}/day</span>` : null}
-      ${withDaily.length > 1 ? html`<${Segmented} size="sm" label="Unit of the chart" value=${u} onChange=${(v) => { setUnit(v); setCursor(null); }}
+      ${withDaily.length > 1 && !only ? html`<${Segmented} size="sm" label="Unit of the chart" value=${u} onChange=${(v) => { setUnit(v); setCursor(null); }}
         options=${withDaily.map((x) => ({ value: x.unit, label: `${x.label}${x.exact ? '' : ' (est.)'}` }))} />` : null}
     </div>
     <div class="trend-frame">
@@ -95,7 +97,7 @@ export function UsageTrend({ series, units }) {
         ${series.map((s, i) => html`<span class=${`${i === sel ? 'is-on' : ''} ${s.weekend ? 'is-weekend' : ''}`}>${(n - 1 - i) % every === 0 ? tickLabel(s.day, n) : ''}</span>`)}
       </div>
     </div>
-    <details class="trend-table">
+    ${only ? null : html`<details class="trend-table">
       <summary>Show every day as a table</summary>
       <div class="table-scroll">
         <table class="data-table">
@@ -110,6 +112,6 @@ export function UsageTrend({ series, units }) {
           </tbody>
         </table>
       </div>
-    </details>
+    </details>`}
   </div>`;
 }

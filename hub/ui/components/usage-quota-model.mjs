@@ -51,15 +51,27 @@ export function nextResetDate(q) {
   return q && q.reset ? String(q.reset).slice(0, 10) : '';
 }
 
-/** One card model per tool, Copilot first. `quota` may be missing (older hub server). */
-export function quotaCards(quota, now = new Date()) {
+/**
+ * One card model per tool. `quota` may be missing (older hub server). `sources` (optional) = the usage
+ * records of the tools found on this laptop, in screen order: only those get a card, so a laptop without
+ * Kiro never sees a Kiro card. A tool without a quota block (Claude Code) gets a card that says so.
+ */
+export function quotaCards(quota, now = new Date(), { sources = null, names = {} } = {}) {
   if (!quota) return [];
-  return ['copilot', 'kiro'].map((tool) => cardModel(quota[tool], tool, now)).filter(Boolean);
+  const list = sources || ['copilot', 'kiro'];
+  return list.map((tool) => (quota[tool] ? cardModel(quota[tool], tool, now, names[tool]) : noQuotaCard(tool, names[tool]))).filter(Boolean);
 }
 
-export function cardModel(q, tool, now = new Date()) {
+const NO_QUOTA = {
+  'claude-code': 'Claude Code does not write its plan limit on this computer, so Cairn shows the tokens it read from the session files and no percentage. Check your plan’s limits in Claude Code with /usage.',
+};
+function noQuotaCard(tool, name) {
+  return { tool, title: name || tool, available: false, reason: NO_QUOTA[tool] || `Cairn cannot read a quota for ${name || tool} yet.` };
+}
+
+export function cardModel(q, tool, now = new Date(), name = null) {
   if (!q) return null;
-  const title = tool === 'copilot' ? 'GitHub Copilot quota' : 'Kiro quota';
+  const title = name ? `${name}` : tool === 'copilot' ? 'GitHub Copilot quota' : 'Kiro quota';
   if (!q.available) {
     return { tool, title, available: false, reason: tool === 'kiro'
       ? 'Kiro has not recorded any usage on this laptop yet. Open Kiro once: it records its limit and reset date, and Cairn reads them from there.'
