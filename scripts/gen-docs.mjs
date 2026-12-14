@@ -10,7 +10,6 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readOrgPacks } from '../core/spec/layers.mjs';
-import { isEntry } from '../core/entry.mjs';
 
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -461,4 +460,4 @@ function main(argv) {
   return 0;
 }
 
-if (isEntry(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));

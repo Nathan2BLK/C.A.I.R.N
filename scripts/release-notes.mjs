@@ -8,7 +8,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isEntry } from '../core/entry.mjs';
 
 export const REQUIRED_SECTIONS = ['Why update', 'Compatibility'];
 
@@ -44,7 +43,7 @@ export function releaseNotes(changelog, version) {
   return [intro, ...ordered.map(({ title, body }) => `### ${title}\n\n${body}`)].filter(Boolean).join('\n\n');
 }
 
-if (isEntry(import.meta.url)) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [version, ...rest] = process.argv.slice(2);
   const at = rest.indexOf('--changelog');
   const path = at === -1 ? fileURLToPath(new URL('../CHANGELOG.md', import.meta.url)) : resolve(rest[at + 1]);

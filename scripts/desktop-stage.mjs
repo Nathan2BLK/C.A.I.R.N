@@ -15,7 +15,6 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assessNodeVersion } from '../core/security/node-policy.mjs';
-import { isEntry } from '../core/entry.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tauriDir = join(root, 'desktop', 'src-tauri');
@@ -83,6 +82,6 @@ async function main(argv) {
   console.log(`Staged ${files.length} Cairn files and Node.js ${localNode ? '(local)' : runtime.version} for ${platform} in ${stage}`);
 }
 
-if (isEntry(import.meta.url)) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).catch((error) => { console.error(error.message); process.exit(1); });
 }
