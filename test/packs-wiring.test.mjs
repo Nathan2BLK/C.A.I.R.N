@@ -37,7 +37,7 @@ const write = (path, value) => {
 const agent = (name, extra = {}) => ({
   name, description: 'Use when the fixture needs it.', tools: ['read'], roster: 'Does one fixture job.', contract: `You are ${name}.`, ...extra,
 });
-const skill = (name) => `---\nname: ${name}\ndescription: Fixture skill ${name}.\n---\n\n# ${name}\n`;
+const skill = (name) => `---\nname: ${name}\ndescription: Fixture skill ${name}. Use when a test needs it.\n---\n\n# ${name}\n`;
 
 // A packs/ folder for a test: the shipped core, dev and brain-skill packs plus whatever the test adds.
 function fixtureRoot(t, { shipped = ['core', 'dev', 'brain-skill'] } = {}) {

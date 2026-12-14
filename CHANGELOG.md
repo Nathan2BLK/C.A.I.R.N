@@ -4,6 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Added
+- **Outdated notes no longer win a search.** A note whose `status` is `superseded`, `deprecated`, `archived` or `obsolete` is still found, but ranked below the current note on the same words; search and `brain_ask` results show its status, and `brain get` adds a notice naming the replacement from `superseded_by`. Measured elsewhere: one outdated passage made a large model answer wrongly far more often than no passage at all (HoH, ACL 2025).
+- **`cairn brain eval` reports nDCG@k and 95 % confidence intervals** for recall, MRR and nDCG (bootstrap over questions, fixed seed), with a note when the set has fewer than about 40 questions. Two runs whose intervals overlap are not shown to differ.
+- **Skill lint from the evidence.** New warnings: a model-invoked skill whose description does not say when to use it (`skill-description-when`), a description over the 1024-character Agent Skills limit, a SKILL.md over 500 lines, and two skills whose descriptions share half their words (`skill-overlap`): agents pick a skill from its description, and look-alike skills confuse selection more than their number does.
+
+### Changed
+- **brain-keeper** names one operation per curation candidate (ADD, UPDATE, SUPERSEDE or NOOP, preferring UPDATE or NOOP when a note on the subject exists) and supersedes with `status: superseded` plus `superseded_by`.
+- **qa** checks the objective, not only the tests: each acceptance criterion maps to a test, and tests written by the same author after the code are weak proof on their own.
+- **developer** stops after two failing fix-and-rerun rounds and reports the output: later rounds rarely help.
+- The `cairn` brain skill's description says when to use it.
+
 ## [0.11.3] - 2026-12-14
 
 ### Why update
