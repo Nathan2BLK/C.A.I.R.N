@@ -22,6 +22,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`propose`](#cairn-propose) | Record, accept, reject or revert evidence-backed additions to your personal pack |
 | [`hub`](#cairn-hub) | Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs) |
 | [`service`](#cairn-service) | Run the hub in the background: start at sign-in, restart after updates, maintenance jobs |
+| [`statusline`](#cairn-statusline) | One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting |
 | [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install |
@@ -151,6 +152,14 @@ Run the hub in the background: start at sign-in, restart after updates, maintena
 
 ```text
 cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
+```
+
+## cairn statusline
+
+One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting.
+
+```text
+cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
 ```
 
 ## cairn init

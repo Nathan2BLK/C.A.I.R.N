@@ -30,6 +30,7 @@ import { runUninstallCommand } from '../commands/uninstall.mjs';
 import { runVerify } from '../commands/verify.mjs';
 import { runBackupCommand } from '../commands/backup.mjs';
 import { runBrief } from '../commands/brief.mjs';
+import { runStatusline } from '../commands/statusline.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
@@ -54,6 +55,7 @@ Usage:
   cairn propose <list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <id>> [--json] [--home <dir>]
   cairn hub [--port 4777] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]
   cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
+  cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
@@ -100,6 +102,7 @@ Commands:
   propose  Record, accept, reject or revert evidence-backed additions to your personal pack
   hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs)
   service  Run the hub in the background: start at sign-in, restart after updates, maintenance jobs
+  statusline One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting
   init     Create a new user-owned brain vault (--template: work by default, life, base, or a template folder)
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
@@ -190,6 +193,7 @@ async function run(args) {
   if (command === 'service') return await runService(rest);
   if (command === 'uninstall') return await runUninstallCommand(rest);
   if (command === 'verify') return await runVerify(rest);
+  if (command === 'statusline') return await runStatusline(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);
