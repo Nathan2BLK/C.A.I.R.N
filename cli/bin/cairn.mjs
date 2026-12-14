@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { INSTALL_ADAPTERS } from '../../adapters/index.mjs';
-import { runDoctor } from '../commands/doctor.mjs';
+import { runDoctor, runDoctorReport } from '../commands/doctor.mjs';
 import { runBrain } from '../commands/brain.mjs';
 import { runMcp } from '../commands/mcp.mjs';
 import { initBackup, runBackup } from '../../core/install/backup.mjs';
@@ -39,6 +39,7 @@ Usage:
   cairn init [--vault <dir>] [--owner <name>] [--template <id|folder>] [--git]
   cairn config <get|set|list|path> [key] [value] [--home <dir>]
   cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
+  cairn doctor --report [--out <file>] [--json] [--home <dir>] [--vault <dir>]
   cairn security scan [--path <dir>] [--json]
   cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
   cairn budget [--json] [--home <dir>]
@@ -80,7 +81,7 @@ Usage:
   cairn help
 
 Commands:
-  doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine
+  doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle
   security Scan a directory for secret patterns
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
   budget   Show always-loaded word budgets per harness for the enabled packs
@@ -129,12 +130,15 @@ async function run(args) {
     let vault;
     let disableUserLayer = false;
     let allEngines = false;
+    let report = false;
+    let out;
     for (let index = 0; index < rest.length; index += 1) {
       const argument = rest[index];
       if (argument === '--json') continue;
       if (argument === '--disable-user-layer') { disableUserLayer = true; continue; }
       if (argument === '--engines') { allEngines = true; continue; }
-      if (argument !== '--home' && argument !== '--vault') {
+      if (argument === '--report') { report = true; continue; }
+      if (argument !== '--home' && argument !== '--vault' && argument !== '--out') {
         console.error(`Unknown doctor option: ${argument}`);
         return 1;
       }
@@ -144,8 +148,14 @@ async function run(args) {
         return 1;
       }
       if (argument === '--home') home = value;
+      else if (argument === '--out') out = value;
       else vault = value;
     }
+    if (out !== undefined && !report) {
+      console.error('--out goes with --report');
+      return 1;
+    }
+    if (report) return runDoctorReport({ json: rest.includes('--json'), home, vault, out });
     return await runDoctor({ json: rest.includes('--json'), home, vault, disableUserLayer, allEngines });
   }
 

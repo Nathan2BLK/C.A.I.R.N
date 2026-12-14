@@ -11,7 +11,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 
 | Command | What it does |
 |---|---|
-| [`doctor`](#cairn-doctor) | Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine |
+| [`doctor`](#cairn-doctor) | Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle |
 | [`security`](#cairn-security) | Scan a directory for secret patterns |
 | [`lint`](#cairn-lint) | Check shipped agent, skill and pack definitions (warnings; --strict fails) |
 | [`budget`](#cairn-budget) | Show always-loaded word budgets per harness for the enabled packs |
@@ -41,10 +41,11 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 
 ## cairn doctor
 
-Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine.
+Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle.
 
 ```text
 cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
+cairn doctor --report [--out <file>] [--json] [--home <dir>] [--vault <dir>]
 ```
 
 Read more: [troubleshooting](/docs/reference/troubleshooting/) · [quick start](/docs/use/quick-start/) · [extension spec](/docs/reference/extension-spec/#engines)
