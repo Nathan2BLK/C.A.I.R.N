@@ -6,7 +6,7 @@ Cairn is a dependency-free Node CLI that installs a provider-neutral agent harne
 
 ## Download
 
-**Windows**: [download Cairn](https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/Cairn-setup-x64.exe) and run the installer. It installs for your user only (no admin rights), brings everything it needs (Cairn and its Node.js runtime) and keeps itself up to date. See [the desktop app](docs/howto/desktop.md).
+**Windows**: [download Cairn](https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/Cairn-setup-x64.exe) and run the installer. It installs for your user only (no admin rights), brings everything it needs (Cairn and its Node.js runtime) and tells you when a new version is out, with its release notes: you choose whether and when to install it, and every older version stays available. See [the desktop app](docs/howto/desktop.md).
 
 ## Quick start (from a clone, any platform)
 

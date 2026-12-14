@@ -198,7 +198,7 @@ export class MaintenanceScheduler {
         if (last.lastStatus === 'running' && ![...this.running.values()].includes(id)) last.lastStatus = 'interrupted';
         const next = jobs[id].enabled ? new Date((last.lastRun ? new Date(last.lastRun).getTime() : this.now().getTime()) + (last.lastRun ? jobs[id].everyHours * HOUR : this.startDelayMs)).toISOString() : null;
         if (maintenanceManaged(id)) {
-          return { id, title: MAINTENANCE_JOBS[id].title, detail: 'The Cairn app does this itself: it checks for new versions and installs them, Cairn included.', managedBy: 'app',
+          return { id, title: MAINTENANCE_JOBS[id].title, detail: 'The Cairn app does this: it tells you when a new version is out, with its release notes, and installs it only when you choose.', managedBy: 'app',
             enabled: false, everyHours: jobs[id].everyHours, lastRun: null, lastStatus: null, summary: null, error: null, nextRun: null };
         }
         return { id, title: MAINTENANCE_JOBS[id].title, detail: MAINTENANCE_JOBS[id].detail, enabled: jobs[id].enabled, everyHours: jobs[id].everyHours,

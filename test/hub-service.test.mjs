@@ -405,8 +405,8 @@ test('desktop app: Cairn is updated with the app, so git updates and their jobs 
   const check = checkUpdate({ env, repository: '/nonexistent' });
   assert.equal(check.managed, 'desktop-app');
   assert.equal(check.update, false);
-  assert.match(check.message, /Cairn app keeps itself up to date/);
-  await assert.rejects(applyUpdate({ env, repository: '/nonexistent' }), /Refused: The Cairn app/);
+  assert.match(check.message, /installs it only when you choose/);
+  await assert.rejects(applyUpdate({ env, repository: '/nonexistent' }), /Refused: The Cairn app updates Cairn/);
   assert.equal(maintenanceManaged('update-apply', env), true);
   assert.equal(maintenanceManaged('update-check', env), true);
   assert.equal(maintenanceManaged('brains-pull', env), false);

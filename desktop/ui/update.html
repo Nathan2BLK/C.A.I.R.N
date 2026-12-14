@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Cairn update</title>
+<!-- start.css brings the Cairn tokens, the stones logo, buttons and motion; update.css only adds what this window needs. -->
+<link rel="stylesheet" href="start.css">
+<link rel="stylesheet" href="update.css">
+<script src="update.js" defer></script>
+</head>
+<body class="update" data-phase="checking">
+
+<div class="sky" aria-hidden="true">
+  <div class="sky-glow"></div>
+  <div class="sky-arc"></div>
+</div>
+
+<main class="win" id="win">
+
+  <header class="head">
+    <div class="logo is-arriving" id="logo" data-mood="working" aria-hidden="true">
+      <span class="logo-ring"></span>
+      <span class="logo-ring logo-ring-late"></span>
+      <span class="logo-glow"></span>
+      <span class="logo-tile">
+        <svg class="stones" viewBox="0 0 32 32" focusable="false">
+          <ellipse class="stone-shadow" cx="16" cy="24.6" rx="8.6" ry="1.5"/>
+          <ellipse class="stone stone-1" cx="16" cy="21.2" rx="8.2" ry="3.4"/>
+          <ellipse class="stone stone-2" cx="15.2" cy="15" rx="5.9" ry="2.8"/>
+          <ellipse class="stone stone-3" cx="16.4" cy="9.8" rx="3.7" ry="2.2"/>
+        </svg>
+      </span>
+      <span class="logo-badge logo-badge-ok">
+        <svg viewBox="0 0 20 20" focusable="false"><path class="badge-stroke" d="M5.6 10.5l3 3 5.8-6.2"/></svg>
+      </span>
+      <span class="logo-badge logo-badge-error">
+        <svg viewBox="0 0 20 20" focusable="false"><path class="badge-stroke" d="M6.5 6.5l7 7M13.5 6.5l-7 7"/></svg>
+      </span>
+    </div>
+    <div class="head-text">
+      <h1 class="title" id="title" tabindex="-1">Checking for a new version…</h1>
+      <p class="sub" id="sub">This takes a moment.</p>
+      <p class="meta" id="meta" data-show="available" hidden>
+        <span class="meta-chip" id="meta-current"></span>
+        <span class="meta-date" id="meta-date"></span>
+      </p>
+    </div>
+  </header>
+
+  <!-- available: the release notes scroll here, the buttons below stay in view -->
+  <section class="notes" id="notes" data-show="available" aria-label="What is new in this version" tabindex="0" hidden>
+    <div class="notes-body" id="notes-body"></div>
+  </section>
+
+  <!-- downloading, installing -->
+  <div class="status" data-show="downloading installing" hidden>
+    <div class="progress" id="progress" role="progressbar" aria-labelledby="title">
+      <span class="progress-fill" id="progress-fill"></span>
+      <span class="progress-comet"></span>
+    </div>
+    <p class="progress-text" id="progress-text"></p>
+    <p class="status-note">Cairn restarts on its own when it is installed.</p>
+  </div>
+
+  <!-- error -->
+  <div class="card card-single card-error" data-show="error" hidden>
+    <p class="error-message" id="error-message"></p>
+  </div>
+
+  <footer class="bar" id="bar">
+    <p class="assure" data-show="available" hidden>
+      <svg class="assure-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 2.6l5.6 2v4.6c0 3.5-2.3 6.5-5.6 7.9-3.3-1.4-5.6-4.4-5.6-7.9V4.6z"/><path d="M7.4 10.1l1.9 1.9 3.4-3.7"/></svg>
+      <span>Installing keeps your brains, packs and settings. You can go back to any older version later.</span>
+    </p>
+
+    <div class="actions" id="actions">
+      <button type="button" class="btn btn-primary" data-action="install" data-show="available" hidden><span>Install now</span></button>
+      <button type="button" class="btn btn-secondary" data-action="later" data-show="available" hidden><span>Later</span></button>
+      <button type="button" class="btn btn-quiet btn-end" data-action="skip" data-show="available" hidden><span>Skip this version</span></button>
+
+      <button type="button" class="btn btn-primary" data-action="retry" data-show="error" hidden><span>Try again</span></button>
+      <button type="button" class="btn btn-primary" data-action="later" data-show="none" hidden><span>Close</span></button>
+      <button type="button" class="btn btn-secondary" data-action="later" data-show="error" hidden><span>Close</span></button>
+      <button type="button" class="btn btn-secondary" data-action="releases" data-show="none" hidden><span>Older versions…</span></button>
+    </div>
+
+    <p class="older" data-show="available" hidden>
+      <span>Prefer an older version? All versions stay available.</span>
+      <button type="button" class="link" data-action="releases">See all versions</button>
+    </p>
+
+    <p class="action-error" id="action-error" role="alert" hidden></p>
+  </footer>
+
+</main>
+
+<span class="preview-tag" id="preview-tag" hidden>Preview</span>
+
+<div class="sr-only" id="live" role="status" aria-live="polite"></div>
+
+<!-- Icons for the two highlighted notes; update.js clones them (no markup is ever built from strings). -->
+<template id="icon-why">
+  <svg class="callout-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 2.5l1.9 4.6 4.6 1.9-4.6 1.9L10 15.5l-1.9-4.6L3.5 9l4.6-1.9z"/><path d="M15.6 13.6v3.2M14 15.2h3.2"/></svg>
+</template>
+<template id="icon-compat">
+  <svg class="callout-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 2.6l5.6 2v4.6c0 3.5-2.3 6.5-5.6 7.9-3.3-1.4-5.6-4.4-5.6-7.9V4.6z"/><path d="M7.4 10.1l1.9 1.9 3.4-3.7"/></svg>
+</template>
+
+</body>
+</html>

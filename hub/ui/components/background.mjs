@@ -38,7 +38,7 @@ export function BackgroundCard() {
     source="cairn service status">
     ${data ? html`<div class="settings-rows">
       <${Row} title="How Cairn runs"
-        body=${service.app ? `In the Cairn app (version ${service.version}). It keeps itself up to date and restarts on its own after an update.`
+        body=${service.app ? `In the Cairn app (version ${service.version}). The app tells you when a new version is out; you choose when to install it.`
           : service.supervised ? `In the background (Cairn ${service.version}). It restarts by itself after an update; this page reloads on its own.`
           : 'Started by hand with cairn hub: it stops when that terminal closes. Run cairn service install to keep it in the background.'}>
         ${service.supervised ? html`<${Button} size="sm" variant="ghost" icon="refresh" busy=${busy === 'restart'}

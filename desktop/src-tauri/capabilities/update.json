@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "update",
+  "description": "The bundled update page only (no remote origin): it reads the proposed version and its notes, and the user installs it, puts it off or skips it. Nothing installs without that click.",
+  "windows": ["update"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-update",
+    "allow-check-update",
+    "allow-install-update",
+    "allow-later-update",
+    "allow-skip-update",
+    "allow-open-releases"
+  ]
+}

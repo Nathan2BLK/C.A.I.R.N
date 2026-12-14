@@ -39,7 +39,8 @@
       "webviewInstallMode": {
         "type": "downloadBootstrapper",
         "silent": true
-      }
+      },
+      "allowDowngrades": true
     },
     "copyright": "Copyright Nathan Deblecker. Licensed under the Apache License 2.0.",
     "homepage": "https://github.com/Nathan2BLK/C.A.I.R.N"

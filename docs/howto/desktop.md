@@ -1,6 +1,6 @@
 # How to install the Cairn desktop app
 
-The Cairn app installs Cairn like any other application on Windows. It puts **Cairn** in the Start menu and in the system tray, runs Cairn in the background and shows it in its own window. It brings everything it needs: Cairn itself and its Node.js runtime. There is nothing else to install, no repository to clone and no command to type, and it keeps itself up to date.
+The Cairn app installs Cairn like any other application on Windows. It puts **Cairn** in the Start menu and in the system tray, runs Cairn in the background and shows it in its own window. It brings everything it needs: Cairn itself and its Node.js runtime. There is nothing else to install, no repository to clone and no command to type. It tells you when a new version is out; you choose whether and when to install it.
 
 The screens are the ones described in [How to use Cairn](hub.md). `cairn hub` still opens them in a browser from a clone, as a fallback and on macOS and Linux.
 
@@ -17,9 +17,10 @@ Until the installer is code-signed, Windows may show *Windows protected your PC*
 - **First start**: Cairn starts in the background and opens in the window. The first steps (install the team in your tools, connect your brain) are on the Home screen.
 - **The `cairn` command**: the app adds `cairn` and `brain` to your user PATH (`%LOCALAPPDATA%\Cairn\bin`), for your terminal and for the tool configurations Cairn writes (the brain tools of Copilot, VS Code and Kiro run `cairn mcp serve`). Open a new terminal after the first start.
 - **Close the window**: Cairn keeps running in the tray. Click the tray icon or the Start menu entry to open it again. A second launch never starts a second Cairn.
-- **Tray menu**: *Open Cairn*, *Restart Cairn*, *Start when I sign in*, *Install updates automatically*, *Check for updates*, *Quit Cairn* (stops Cairn, then the app).
+- **Tray menu**: *Open Cairn*, *Restart Cairn*, *Start when I sign in*, *Check for updates…*, *Tell me about new versions*, *Older versions…*, *Quit Cairn* (stops Cairn, then the app).
 - **Start when I sign in**: the app registers itself under your sign-in programs and starts hidden in the tray. The same switch is in **Settings > Background and maintenance**.
-- **Updates**: the app checks the latest release two minutes after it starts and every six hours. An update brings the new Cairn with it. With *Install updates automatically* on (the default) it installs while the window is closed, and Cairn restarts on its own; otherwise the tray offers it. Every update is signature-checked against the key built into the app. The git update jobs of **Settings > Background and maintenance** show *Done by the Cairn app*.
+- **New versions, never imposed**: the app looks for a new release two minutes after it starts and every six hours (turn *Tell me about new versions* off to stop that; *Check for updates…* still works). When one is out, a window proposes it as soon as you open Cairn, with its release notes: what it brings, why it is worth installing, and what it means for your brains, packs and settings. You choose **Install now**, **Later** (asked again next time the app starts) or **Skip this version**. Nothing installs without that click. Every update is signature-checked against the key built into the app. The git update jobs of **Settings > Background and maintenance** show *Done by the Cairn app*.
+- **Stay on or go back to a version**: every version stays on the [releases page](https://github.com/Nathan2BLK/C.A.I.R.N/releases) (*Older versions…* in the tray). Run an older installer over the installed app to go back; read that version's *Compatibility* notes first.
 
 Your Cairn home (`%USERPROFILE%\.cairn`), your brains and your tool configurations live outside the app: updating or reinstalling it keeps them.
 
@@ -33,13 +34,14 @@ Remove **Cairn** from Windows **Settings > Apps**. The uninstaller stops Cairn, 
 - Cairn's screens cannot call the app. The start page may call two commands (`get_state`, `retry`), each granted by name, under a strict content security policy. The app has no shell, file, dialog or network plugin for pages.
 - Programs run without a shell, by absolute path. The installer asks for no administrator rights.
 - The Node.js runtime is pinned in `desktop/node-runtime.json` and checked against both its pinned SHA-256 and the one nodejs.org publishes before it is packed.
-- App updates are signed; the app refuses an update whose signature does not match its built-in key, or one signed for another version (no downgrade to an old signed build).
+- App updates are signed; the app refuses an update whose signature does not match its built-in key, or one signed for another version (an attacker cannot push an old signed build as "new"). Going back to an older version is your choice, through its installer.
+- The update window is the app's own page: it may read the proposed version and its notes, install, put off or skip it, and open the releases page, nothing else. Links in the notes do not open other sites.
 
 ## For maintainers: build and release
 
 The **Desktop app** workflow (`.github/workflows/desktop.yml`) checks the Rust side on every pull request that touches the app, and builds the installer on ready pull requests, manual runs and version tags. `scripts/desktop-stage.mjs` stages what ships: the tracked Cairn files that run (no tests, docs site or build tooling) and the pinned Node.js.
 
-On a tag `v<version>` it publishes the installer on the GitHub release (created and marked latest if it does not exist), under its versioned name and as `Cairn-setup-x64.exe`, with its `.sha256`, and, when signing is on, the signature and `latest.json` that installed apps read. The release script keeps `tauri.conf.json`, `Cargo.toml` and `Cargo.lock` at the package version; the workflow refuses a tag that does not match.
+On a tag `v<version>` it publishes the installer on the GitHub release (created and marked latest if it does not exist), under its versioned name and as `Cairn-setup-x64.exe`, with its `.sha256`, and, when signing is on, the signature and `latest.json` that installed apps read. The release body and the notes in `latest.json` come from the version's CHANGELOG section (`scripts/release-notes.mjs`), *Why update* and *Compatibility* first; `npm run release` refuses a version without them (see CONTRIBUTING.md). The release script keeps `tauri.conf.json`, `Cargo.toml` and `Cargo.lock` at the package version; the workflow refuses a tag that does not match.
 
 Build locally on Windows (Rust stable, Node 24): `node scripts/desktop-stage.mjs`, then from `desktop/`: `npx @tauri-apps/cli@2.13.0 build --bundles nsis --config src-tauri/bundle-stage/tauri.bundle.json`. A developer run against a clone: set `CAIRN_REPO` (and `CAIRN_NODE` if Node is not on PATH). Tests: `cargo test` and `cargo clippy --all-targets -- -D warnings` in `desktop/src-tauri`.
 
