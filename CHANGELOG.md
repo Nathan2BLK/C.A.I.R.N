@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-14
+
 ### Why update
 - Cairn installs on Windows like any app, from one download, with nothing else to set up; it then tells you about new versions with their notes and lets you choose.
 - Background maintenance can keep your brains and packs pulled, indexed and checked while you work.
