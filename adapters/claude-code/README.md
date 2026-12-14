@@ -1,6 +1,6 @@
 # Claude Code adapter
 
-Cairn generates one Claude Code plugin from the enabled packs and regenerates it whenever the packs or the model tiers change. The plugin holds no logic: agents and skills are pack data, and the two session hooks call the `cairn` command. Nothing in this folder names a pack, an agent or a skill.
+Cairn generates one Claude Code plugin from the enabled packs and regenerates it whenever the packs or the model tiers change. The plugin holds no logic: agents and skills are pack data, and its hooks (session start and end, after an edit) call the `cairn` command. Nothing in this folder names a pack, an agent or a skill.
 
 ## What is generated
 
@@ -20,7 +20,7 @@ The install target is `~/.claude/skills/cairn/`. A folder there that holds `.cla
 | Only the coordinator dispatches | The coordinator's `tools` holds `Agent(cairn:<role>, ...)` built from the roster, so a session started with `claude --agent cairn:coordinator` can start the listed roles and nothing else. No other agent has the `Agent` tool; an agent that asks for every tool gets `disallowedTools: Agent` |
 | A model tier per agent | `light`, `standard` and `deep` become the aliases `haiku`, `sonnet` and `opus`. Aliases follow Claude Code's own catalogue, so a new model generation needs no change here. A user mapping in `models.modelMappings["claude-code"]` wins and may be an alias, a full model id or `inherit` |
 | Neutral tool vocabulary | `capabilities.json` maps each capability (`read`, `search`, `edit`, `run`, `web`, ...) to Claude Code tool names. `Bash` and `PowerShell` are both listed so the same file works on Windows with or without Git Bash |
-| Hooks only call the CLI | `SessionStart` runs `cairn hook session-start --harness claude-code`, whose output (the brain digest) is added to the session context. `SessionEnd` runs `cairn hook session-stop --harness claude-code` |
+| Hooks only call the CLI | `SessionStart` runs `cairn hook session-start --harness claude-code`, whose output (the brain digest) is added to the session context. `SessionEnd` runs `cairn hook session-stop --harness claude-code`. `PostToolUse` on `Edit`, `Write` and `MultiEdit` runs `cairn hook post-edit --harness claude-code`: when the edited file is a brain note and the edit touched its front matter, the note is linted and its errors go back to Claude (`decision: block`, the edit stays); any other file prints nothing |
 | Zero footprint elsewhere | Everything is inside the plugin folder. A plugin cannot ship a `CLAUDE.md`, so the operating rules are appended to every agent prompt instead of being written into the user's `~/.claude/CLAUDE.md` |
 
 ## Staying correct when Claude Code changes

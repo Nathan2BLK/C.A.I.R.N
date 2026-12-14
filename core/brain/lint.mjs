@@ -15,19 +15,28 @@ import { isRawLayerFile, listNotes } from './vault.mjs';
 export function lintVaultNotes(vault, { includeRaw = false } = {}) {
   const findings = [];
   const zones = loadVaultZones(vault);
-  for (const notePath of listNotes(vault)) {
-    const path = relative(vault, notePath).replaceAll('\\', '/');
-    const parsed = parseNote(readFileSync(notePath, 'utf8'));
-    if (!includeRaw && (isRawLayerFile(path, parsed.props) || /^(templates\/|journal\/|log\.md$)/i.test(path))) continue;
-    for (const error of parsed.errors ?? []) {
-      findings.push({ code: error, severity: 'error', field: 'frontmatter', path });
-    }
-    for (const finding of validateNote(parsed.props)) findings.push({ ...finding, path });
-    // Only vaults created from a template record zones. A note labelled below its zone's
-    // defaults could be read from another brain, which is what a restricted zone exists to prevent.
-    for (const field of weakerThanZone(zoneOfPath(zones, path), parsed.props)) {
-      findings.push({ code: 'ZONE_LABEL_WEAKER', severity: 'error', field, path });
-    }
+  for (const notePath of listNotes(vault)) findings.push(...lintOne(vault, notePath, zones, includeRaw));
+  return findings;
+}
+
+function lintOne(vault, notePath, zones, includeRaw) {
+  const findings = [];
+  const path = relative(vault, notePath).replaceAll('\\', '/');
+  const parsed = parseNote(readFileSync(notePath, 'utf8'));
+  if (!includeRaw && (isRawLayerFile(path, parsed.props) || /^(templates\/|journal\/|log\.md$)/i.test(path))) return findings;
+  for (const error of parsed.errors ?? []) {
+    findings.push({ code: error, severity: 'error', field: 'frontmatter', path });
+  }
+  for (const finding of validateNote(parsed.props)) findings.push({ ...finding, path });
+  // Only vaults created from a template record zones. A note labelled below its zone's
+  // defaults could be read from another brain, which is what a restricted zone exists to prevent.
+  for (const field of weakerThanZone(zoneOfPath(zones, path), parsed.props)) {
+    findings.push({ code: 'ZONE_LABEL_WEAKER', severity: 'error', field, path });
   }
   return findings;
+}
+
+/** The same lint for one note file of the vault (used after an agent edits a note directly). */
+export function lintNoteFile(vault, notePath) {
+  return lintOne(vault, notePath, loadVaultZones(vault), false);
 }

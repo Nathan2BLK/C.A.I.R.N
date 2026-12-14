@@ -1,7 +1,8 @@
 import { readFileSync, statSync } from 'node:fs';
-import { basename, extname, isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import { parseNote } from '../../core/brain/frontmatter.mjs';
+import { lintNoteFile } from '../../core/brain/lint.mjs';
 import { findSecretCategory } from '../../core/brain/secrets.mjs';
 import { isEligibleNote } from '../../core/brain/retrieval.mjs';
 import { listNotes } from '../../core/brain/vault.mjs';
@@ -112,6 +113,7 @@ export async function runHook(args) {
   const [command] = args;
   const harness = harnessOption(args);
   if (command === 'session-stop') return 0;
+  if (command === 'post-edit') return postEdit(harness);
   if (command !== 'session-start') return 0;
   let payload = {};
   try {
@@ -127,6 +129,49 @@ export async function runHook(args) {
     console.log(harnessOutput(harness, output));
   } catch {
     console.log(harnessOutput(harness, { vault: null, notes: 0, recent: [] }));
+  }
+  return 0;
+}
+
+const MAX_EDIT_FINDINGS = 5;
+const FRONT_MATTER_LINE = /^(---\s*$|[A-Za-z_][\w-]*\s*:)/m;
+
+// A body edit on an older note must not be answered with errors that were already there: only a whole
+// file write, or an edit whose text holds a front matter line, is checked.
+function touchesFrontMatter(tool, input) {
+  if (tool === 'Write' || typeof input.content === 'string') return true;
+  const edits = Array.isArray(input.edits) ? input.edits : [input];
+  return edits.some((edit) => [edit?.old_string, edit?.new_string].some((text) => typeof text === 'string' && FRONT_MATTER_LINE.test(text)));
+}
+
+/**
+ * After an agent edits a file with its own file tools: when the file is a note of a brain, lint that
+ * note and hand the errors back to the agent so it fixes them in its next step (rejecting malformed
+ * edits raised SWE-agent's resolve rate by 3 points, arXiv 2405.15793). Any other file, any error of
+ * the hook itself, and a clean note print nothing: the hook never blocks work outside a brain.
+ */
+async function postEdit(harness) {
+  try {
+    const input = await readInput();
+    const payload = input.trim() ? JSON.parse(input) : {};
+    const toolInput = payload.tool_input ?? {};
+    const given = toolInput.file_path ?? toolInput.path;
+    if (typeof given !== 'string' || extname(given).toLowerCase() !== '.md') return 0;
+    if (!touchesFrontMatter(payload.tool_name, toolInput)) return 0;
+    const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
+    const file = resolve(cwd, given);
+    const vault = findVault(dirname(file), { ...process.env, CAIRN_BRAIN: '' });
+    if (!vault || !containsPath(vault, file) || resolve(vault) === resolve(file)) return 0;
+    const errors = lintNoteFile(vault, file).filter((finding) => finding.severity === 'error');
+    if (!errors.length) return 0;
+    const path = relative(vault, file).replaceAll('\\', '/');
+    const list = errors.slice(0, MAX_EDIT_FINDINGS).map(({ code, field }) => `${code} (${field})`).join('; ');
+    const more = errors.length > MAX_EDIT_FINDINGS ? ` and ${errors.length - MAX_EDIT_FINDINGS} more` : '';
+    const reason = `Cairn brain lint: ${path} now has ${errors.length} error(s): ${list}${more}. `
+      + 'Fix the front matter, or write the note with the brain_new or brain_append tools, then run `cairn brain lint`.';
+    console.log(JSON.stringify(harness === 'claude-code' ? { decision: 'block', reason } : { findings: errors.slice(0, MAX_EDIT_FINDINGS), reason }));
+  } catch {
+    // A hook that fails must not stop the agent's work.
   }
   return 0;
 }
