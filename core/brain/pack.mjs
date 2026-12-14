@@ -1,3 +1,4 @@
+import { DATA_NOTICE, instructionSignals } from './injection.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadVaultConfig } from './config.mjs';
@@ -127,6 +128,8 @@ function assemblePack({ query, entries, confidence, hint, budget, limit, excerpt
       const excerpt = clip(passage.text, room - (passage.section ? estimateTokens(passage.section) + 6 : 0));
       if (passage.section) head.section = passage.section.slice(0, 120);
       head.excerpt = excerpt;
+      const signals = instructionSignals(excerpt);
+      if (signals.length) head.flags = signals;
       // JSON escaping (quotes, line breaks) costs characters too: count what will really be sent.
       remaining -= estimateTokens(JSON.stringify({ section: head.section, excerpt })) + 4;
     }
@@ -141,6 +144,7 @@ function assemblePack({ query, entries, confidence, hint, budget, limit, excerpt
     results,
     more: entries.length - results.length,
   };
+  if (results.some((result) => result.excerpt !== undefined)) pack.dataNotice = DATA_NOTICE;
   const measure = () => estimateTokens(JSON.stringify(pack)) + 4;
   // The estimate above is per piece; the whole answer is measured once more and trimmed from the end
   // (last excerpt first, then last hit) until it fits, so the budget is a guarantee and not a target.
@@ -149,6 +153,8 @@ function assemblePack({ query, entries, confidence, hint, budget, limit, excerpt
     if (last) {
       delete last.excerpt;
       delete last.section;
+      delete last.flags;
+      if (!results.some((result) => result.excerpt !== undefined)) delete pack.dataNotice;
     } else {
       results.pop();
       pack.more += 1;
