@@ -7,9 +7,13 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ### Why update
 - A Cairn clone with local changes now shows which version is available instead of *Could not compare versions*.
 - An added pack whose agent asks to start other agents no longer stops Cairn from preparing the files of every tool (Copilot, VS Code, Kiro, Claude Code): that agent is installed without that right, and `cairn lint` tells the pack author.
+- Each brain now shows its backup in *Your brains*: remote, branch, what is not saved yet, and when the remote last got it. You can commit and push, pull or check a brain from there, after a preview and a check for secrets.
 
 ### Compatibility
 - Nothing to migrate; brains, packs and settings are kept. Only the coordinator could start agents before, and that stays true.
+
+### Added
+- **Save a brain from Cairn.** *Your brains* shows, for every brain on this computer, its git state read locally (remote without any login, branch, files not saved with new / changed / deleted, commits to push or pull, the newest commit on the remote, when it was last checked) and offers **Commit and push…**, **Pull…** and **Check the remote**. A push is previewed (files, earlier commits, target, message) and refused, before anything is committed, when a file it would send looks like a secret, is a key or `.env` file, or is a privacy-red note from a brain that is not encrypted; commits not pushed yet are checked too, and the first push checks every tracked file. A pull only fast-forwards and never touches unsaved notes. Read-only clones made by Cairn, foreign brains and read-only team brains are never pushed. Same in a terminal: `cairn brain sync [--brain <id>|--all]`, `--push [-m <message>] [--yes]`, `--pull`, `--fetch`. Hub action `brain-sync`; `GET /api/brain/brains` gains `git`. The Setup *Brain backup* row now links to *Your brains*.
 
 ### Fixed
 - **A clone with local changes still sees its update.** `cairn update --check` and the Updates card used to stop at *Could not compare versions: Cairn clone has uncommitted changes*; they now show the available version with `clean: false`, and the card explains what to do. Applying the update still refuses a clone with local changes (the Update button stays off).

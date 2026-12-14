@@ -1,0 +1,110 @@
+// `cairn brain sync`: a brain's git backup state, and push / pull / fetch it on request.
+//   cairn brain sync [--brain <id>|--all] [--json]          state only, no network
+//   cairn brain sync --push [-m <message>] [--yes]          preview, then commit and push with --yes
+//   cairn brain sync --pull | --fetch                        fast-forward from the remote | refresh only
+// Without --yes a push only prints what it would send; the checks (secrets, key files, privacy-red
+// notes in an unencrypted brain) run in both cases and a finding refuses it.
+import { findVault } from '../../core/brain/config.mjs';
+import { knownBrains, OWN_BRAIN } from '../../core/brain/route.mjs';
+import { applyPull, applyPush, brainGitState, fetchBrain, pullPlan, pushPlan, syncSummary } from '../../core/brain/sync.mjs';
+
+const WORD = {
+  clean: 'saved', changes: 'changes not saved', ahead: 'commits not pushed', behind: 'remote is ahead', diverged: 'diverged',
+  'no-upstream': 'never pushed', 'no-remote': 'no remote (this computer only)', 'not-repo': 'not a git repository',
+};
+
+function parse(options) {
+  const parsed = { brain: null, all: false, op: null, message: undefined, yes: false, json: false };
+  for (let index = 0; index < options.length; index += 1) {
+    const option = options[index];
+    if (option === '--json') parsed.json = true;
+    else if (option === '--all') parsed.all = true;
+    else if (option === '--yes' || option === '-y') parsed.yes = true;
+    else if (option === '--push' || option === '--pull' || option === '--fetch') {
+      if (parsed.op) throw new Error('Use one of --push, --pull or --fetch');
+      parsed.op = option.slice(2);
+    } else if (option === '--brain') {
+      parsed.brain = options[++index];
+      if (!parsed.brain || parsed.brain.startsWith('--')) throw new Error('--brain requires a brain id');
+    } else if (option === '-m' || option === '--message') {
+      parsed.message = options[++index];
+      if (parsed.message === undefined) throw new Error(`${option} requires a message`);
+    } else throw new Error(`Unknown brain sync option: ${option}`);
+  }
+  if (parsed.all && (parsed.op || parsed.brain)) throw new Error('--all only lists the state of every brain');
+  return parsed;
+}
+
+function brainFor(vault, id) {
+  const found = knownBrains(vault).find((brain) => brain.id === (id ?? OWN_BRAIN));
+  if (!found) throw new Error(`No brain named ${id}. See cairn brain list.`);
+  if (!found.state?.reachable || !found.path) throw new Error(`${found.id} is not on this computer (${found.state?.reason ?? found.state?.state}).`);
+  return { ...found, encryption: found.encryption ?? found.card?.encryption ?? 'none' };
+}
+
+function describe(id, state) {
+  const lines = [`${id}: ${WORD[syncSummary(state)]}`];
+  if (!state.isRepo) return lines;
+  if (state.remote) lines.push(`  remote   ${state.remoteName} ${state.remote}`);
+  if (state.branch) lines.push(`  branch   ${state.branch}${state.upstream ? ` -> ${state.upstream}` : ''}`);
+  if (state.upstreamCommit) lines.push(`  remote has  ${state.upstreamCommit.subject} (${state.upstreamCommit.date})`);
+  if (state.ahead) lines.push(`  ${state.ahead} commit(s) to push`);
+  if (state.behind) lines.push(`  ${state.behind} commit(s) to pull`);
+  if (state.changeCount) {
+    lines.push(`  ${state.changeCount} file(s) not saved:`);
+    for (const change of state.changes.slice(0, 30)) lines.push(`    ${change.op.padEnd(8)} ${change.from ? `${change.from} -> ` : ''}${change.path}`);
+    if (state.changeCount > 30) lines.push(`    … and ${state.changeCount - 30} more`);
+  }
+  lines.push(`  last checked with the remote: ${state.fetchedAt ?? 'never'} (cairn brain sync --fetch)`);
+  return lines;
+}
+
+export function runBrainSync(options) {
+  try {
+    return syncCommand(options);
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    return 1;
+  }
+}
+
+function syncCommand(options) {
+  const parsed = parse(options);
+  const vault = findVault();
+  if (!vault) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
+  const out = (value) => { process.stdout.write(parsed.json ? `${JSON.stringify(value, null, 2)}\n` : `${value.join('\n')}\n`); return 0; };
+
+  if (!parsed.op) {
+    const brains = parsed.all ? knownBrains(vault).filter((brain) => brain.state?.reachable && brain.path && !brain.url) : [brainFor(vault, parsed.brain)];
+    const states = brains.map((brain) => ({ id: brain.id, ...brainGitState(brain.path), summary: undefined }))
+      .map((state) => ({ ...state, summary: syncSummary(state) }));
+    if (parsed.json) return out({ brains: states });
+    return out(states.flatMap((state) => describe(state.id, state)));
+  }
+
+  const brain = brainFor(vault, parsed.brain);
+  if (parsed.op === 'fetch') {
+    const result = fetchBrain(brain);
+    return parsed.json ? out(result) : out(describe(brain.id, result.state));
+  }
+  if (parsed.op === 'pull') {
+    const plan = pullPlan(brain);
+    if (plan.blocked) throw new Error(`Refused: ${plan.blocked}.`);
+    const result = applyPull(brain);
+    return parsed.json ? out(result) : out([`${brain.id}: ${result.pulled ? `${result.pulled} commit(s) pulled` : 'already up to date'}.`]);
+  }
+  const plan = pushPlan(brain, { message: parsed.message });
+  if (!parsed.yes || plan.blocked) {
+    if (parsed.json) out({ preview: true, ...plan });
+    else {
+      out([
+        ...describe(brain.id, plan.state),
+        ...(plan.problems.length ? ['', 'Must not leave this computer:', ...plan.problems.map((p) => `  ${p.message}`)] : []),
+        ...(plan.blocked ? ['', `Refused: ${plan.blocked}.`] : ['', `Would commit ${plan.files.length} file(s) as "${plan.message}" and push to ${plan.target}.`, `Checked ${plan.checked} file(s). Run again with --yes to do it.`]),
+      ]);
+    }
+    return plan.blocked ? 2 : 0;
+  }
+  const result = applyPush(brain, { message: parsed.message });
+  return parsed.json ? out(result) : out([`${brain.id}: ${result.commits} commit(s) pushed to ${result.target}.`]);
+}

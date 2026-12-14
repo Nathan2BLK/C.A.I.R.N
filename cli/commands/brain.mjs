@@ -19,6 +19,7 @@ import { runBrainLinkRaw } from './brain-link-raw.mjs';
 import { runBrainTemplate } from './brain-template.mjs';
 import { EXIT_BRAIN_UNAVAILABLE, idList, runBrainRoute } from './brain-route.mjs';
 import { runBrainWrite } from './brain-write.mjs';
+import { runBrainSync } from './brain-sync.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
 
 function resolveVault(explicitVault) {
@@ -93,6 +94,7 @@ export async function runBrain(args = []) {
     }
   }
   if (subcommand === 'template') return runBrainTemplate(options);
+  if (subcommand === 'sync') return runBrainSync(options);
   if (['card', 'route', 'require', 'doctor'].includes(subcommand)) return runBrainRoute(subcommand, options);
   if (subcommand === 'migrate') return runMigration(options);
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);

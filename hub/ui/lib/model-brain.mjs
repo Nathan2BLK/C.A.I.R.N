@@ -452,6 +452,55 @@ const STATE = {
 };
 const plainCount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+const SYNC = {
+  clean: { label: 'Saved', tone: 'ok', text: 'Everything is on the remote.' },
+  changes: { label: 'Changes not saved', tone: 'warn', text: 'Notes changed on this computer are not on the remote yet.' },
+  ahead: { label: 'Commits not pushed', tone: 'warn', text: 'Commits made here are not on the remote yet.' },
+  behind: { label: 'Remote is ahead', tone: 'info', text: 'The remote has commits this computer does not have yet: pull them.' },
+  diverged: { label: 'Diverged', tone: 'error', text: 'This computer and the remote both have new commits: merge them in a terminal.' },
+  'no-upstream': { label: 'Never pushed', tone: 'warn', text: 'This branch was never pushed: the first push sends its whole history.' },
+  'no-remote': { label: 'No backup', tone: 'neutral', text: 'This brain is a git repository without a remote: it lives on this computer only.' },
+  'not-repo': { label: 'Not versioned', tone: 'neutral', text: 'This brain is a plain folder: no history and no backup.' },
+};
+const OP_WORD = { add: 'new', modify: 'changed', delete: 'deleted', rename: 'renamed', conflict: 'conflict' };
+
+/**
+ * syncModel(git, now) -> what the brain card shows about its backup: a status badge, plain facts
+ * (remote, branch, last saved), the changed files, and which buttons apply (push, pull, check).
+ */
+export function syncModel(git, now = new Date()) {
+  if (!git) return null;
+  const s = SYNC[git.summary] || SYNC['not-repo'];
+  const changes = (git.changes || []).map((c) => ({ path: c.from ? `${c.from} → ${c.path}` : c.path, op: c.op, word: OP_WORD[c.op] || c.op }));
+  const ago = (iso) => { if (!iso) return null; const d = Math.round((now.getTime() - new Date(iso).getTime()) / 60000); return d < 1 ? 'just now' : d < 60 ? `${d} min ago` : d < 1440 ? `${Math.round(d / 60)} h ago` : `${Math.round(d / 1440)} d ago`; };
+  const counts = [
+    git.changeCount ? `${git.changeCount} file${git.changeCount === 1 ? '' : 's'} not saved` : null,
+    git.ahead ? `${git.ahead} commit${git.ahead === 1 ? '' : 's'} to push` : null,
+    git.behind ? `${git.behind} commit${git.behind === 1 ? '' : 's'} to pull` : null,
+  ].filter(Boolean);
+  return {
+    summary: git.summary,
+    label: s.label,
+    tone: s.tone,
+    text: counts.length ? `${counts.join(', ')}.` : s.text,
+    isRepo: !!git.isRepo,
+    remote: git.remote || null,
+    remoteName: git.remoteName || null,
+    branch: git.branch || (git.detached ? 'detached HEAD' : null),
+    upstream: git.upstream || null,
+    lastSaved: git.upstreamCommit ? { when: ago(git.upstreamCommit.date), date: git.upstreamCommit.date, subject: git.upstreamCommit.subject } : null,
+    lastCommit: git.lastCommit ? { when: ago(git.lastCommit.date), subject: git.lastCommit.subject } : null,
+    checked: git.fetchedAt ? ago(git.fetchedAt) : 'never',
+    changes,
+    more: git.truncated ? git.changeCount - changes.length : 0,
+    unpushed: git.unpushed || [],
+    canPush: !!git.canPush && (git.changeCount > 0 || git.ahead > 0 || !git.upstream) && !git.behind,
+    pushRefusal: git.pushRefusal || null,
+    canPull: !!git.canPull && git.behind > 0 && !git.changeCount,
+    canCheck: !!git.isRepo && !!git.remoteName,
+  };
+}
+
 /**
  * brainsModel(env) -> { active, brains[] } where each brain is ready to draw: title, badges, scope,
  * zones with counts, facts (location, path, repo, policy), and what can be done (canRead, canRemove).
@@ -505,6 +554,7 @@ export function brainsModel(env) {
       facts,
       problem: state !== STATE.ok ? { text: b.reason || state.label, fix: b.fix || null } : null,
       cardProblems: b.cardProblems || [],
+      sync: syncModel(b.git),
       canRead: !b.active && !b.urlBacked && b.reachable !== false,
       canRemove: !b.own,
     };

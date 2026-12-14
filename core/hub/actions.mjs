@@ -15,6 +15,8 @@ import {
   applyBrainAdd, applyBrainRemove, brainAddPlan, brainRemovePlan,
 } from './brains.mjs';
 import { HubError } from './util.mjs';
+import { knownBrains } from '../brain/route.mjs';
+import { applyPull, applyPush, fetchBrain, pullPlan, pushPlan } from '../brain/sync.mjs';
 import { vaultPlan, writeVaultConfig } from './vault.mjs';
 import { writeSettings } from './settings.mjs';
 import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
@@ -131,7 +133,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brain-sync', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -510,6 +512,39 @@ export async function runAction(name, body, hub) {
     if (plan.active) writeUserConfig({ ...readUserConfig({ home }), activeBrain: null }, { home });
     data.invalidate('brain');
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, command: plan.command, result } };
+  }
+  if (name === 'brain-sync') {
+    // Save a brain to its git remote (push), bring the remote's commits (pull), or only check it (fetch).
+    // `reason` is the commit message (the confirm dialog's optional text field).
+    checkKeys(name, body, ['id', 'op', 'reason']);
+    const id = requireString(body, 'id', BRAIN_ID_PATTERN);
+    const op = body.op ?? 'push';
+    if (!['push', 'pull', 'fetch'].includes(op)) bad('op must be push, pull or fetch');
+    if (body.reason !== undefined && body.reason !== null && (typeof body.reason !== 'string' || body.reason.length > 500)) bad('reason must be a short text');
+    data.requireVault();
+    const found = knownBrains(data.vault).find((brain) => brain.id === id);
+    if (!found) throw new HubError(404, 'not_found', `No brain named ${id}.`);
+    if (!found.state?.reachable || !found.path) throw new HubError(409, 'refused', `Refused: ${id} is not on this computer.`);
+    const brain = { ...found, encryption: found.encryption ?? found.card?.encryption ?? 'none' };
+    const fail = (error) => {
+      throw new HubError(409, error.code === 'refused' ? 'refused' : error.code || 'git_failed', error.message);
+    };
+    if (op === 'fetch') {
+      if (preview) return { status: 200, notes: [], data: { action: name, preview: true, plan: { op, id }, command: `git -C "${brain.path}" fetch`, writes: ['nothing: only the remote-tracking refs'] } };
+      let result;
+      try { result = fetchBrain(brain); } catch (error) { fail(error); }
+      data.invalidate('brain');
+      return { status: 200, notes: [], data: { action: name, preview: false, result } };
+    }
+    const planOf = op === 'push' ? pushPlan : pullPlan;
+    if (preview) {
+      const plan = planOf(brain, { message: body.reason });
+      return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command ?? null, writes: plan.blocked ? [] : [op === 'push' ? `${plan.target} (the remote)` : brain.path] } };
+    }
+    let result;
+    try { result = op === 'push' ? applyPush(brain, { message: body.reason }) : applyPull(brain); } catch (error) { fail(error); }
+    data.invalidate('brain');
+    return { status: 200, notes: [], data: { action: name, preview: false, result } };
   }
   if (name === 'usage-quota-access') {
     const plan = githubAccessAction(body, hub, preview);

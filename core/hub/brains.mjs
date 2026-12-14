@@ -20,6 +20,7 @@ import { materializeTemplate } from '../brain/templates/materialize.mjs';
 import { shippedTemplateIds } from '../brain/templates/registry.mjs';
 import { describeTemplate } from '../brain/templates/validate.mjs';
 import { SKIPPED_DIRECTORIES } from '../brain/vault.mjs';
+import { brainGitState, pushAllowed, syncSummary } from '../brain/sync.mjs';
 import { HubError } from './util.mjs';
 
 const KINDS = ['own', 'team', 'pod', 'provider'];
@@ -92,6 +93,18 @@ function vaultName(path) {
   }
 }
 
+// The brain's git state for the list (local only, no network), with what the person may do from here.
+function gitView(brain) {
+  let state;
+  try {
+    state = brainGitState(brain.path);
+  } catch (error) {
+    return { isRepo: false, summary: 'not-repo', error: String(error.message).split('\n')[0] };
+  }
+  const push = pushAllowed({ ...brain, encryption: brain.encryption ?? brain.card?.encryption });
+  return { ...state, summary: syncSummary(state), canPush: push.ok && state.isRepo && state.hasRemote, pushRefusal: push.reason, canPull: !brain.managed && state.isRepo && Boolean(state.upstream) };
+}
+
 /**
  * Every brain the hub knows, own vault first, with its card (from the brain itself when it can be
  * read, else the registry's copy) and a file count per zone. Paths are shown: the hub is local and
@@ -131,6 +144,7 @@ export function brainsView(vault, activeId) {
       cardSource: brain.cardSource,
       cardProblems: brain.cardProblems ?? [],
       card: cardSummary(brain.card, counts),
+      git: reachable && brain.path && !brain.url ? gitView(brain) : null,
       active: brain.own ? activeId === null : brain.id === activeId,
     };
   });

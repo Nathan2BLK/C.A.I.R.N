@@ -283,6 +283,19 @@ cairn brain ask "month-end closing" --require finance
 
 Exit code 3 means "a required brain cannot be read": the message names the brain, why, and what to do (clone it, unlock it, register it). Over MCP, `brain_ask` takes `require: [...]` and fails the same way. Requiring a brain counts as naming it, so `confirm` and `explicit` brains are opened.
 
+### `cairn brain sync`: save a brain to its remote
+
+A brain kept in a git repository is backed up only once it is pushed. *Your brains* (Brain screen, **Your brains**) shows each brain's backup: its remote, its branch, the notes not saved yet, the commits to push or pull, and the newest commit the remote has. **Commit and push…** previews the files, the earlier commits and the target, then commits and pushes; **Pull…** brings the remote's commits; **Check the remote** only fetches. The same in a terminal:
+
+```powershell
+cairn brain sync --all                       # the state of every brain, no network
+cairn brain sync --push -m "Notes of the day"  # preview only
+cairn brain sync --push -m "Notes of the day" --yes
+cairn brain sync --brain life --pull
+```
+
+Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated), is a key or `.env` file, or is a privacy-red note while the brain is not encrypted. Commits not pushed yet are checked too, and a first push checks every tracked file. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet. Git signs in with your credential manager; Cairn never asks for a password.
+
 ### `cairn brain doctor`
 
 One read-only check of everything retrieval depends on; it creates and repairs nothing. Exit code 2 when it finds an error.
