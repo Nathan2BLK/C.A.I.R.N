@@ -52,11 +52,24 @@ Words are whitespace-separated tokens of the rendered file (frontmatter and the 
 
 | Budget | Words | Severity | Measured on |
 |---|---|---|---|
-| Always-loaded total | 1,850 | warn | instructions + coordinator |
-| Compiled instructions | 600 | warn | Copilot `copilot-instructions.md`, Kiro `steering/cairn.md` |
-| Coordinator | 1,000 | warn | Copilot `agents/coordinator.agent.md`, Kiro `agents/cairn-coordinator.json` |
-| Other agent | 700 each | warn | Copilot `agents/*.agent.md`, Kiro `agents/cairn-*.json` (description and prompt) |
+| Always-loaded total | 1,850 (Claude Code: 3,050 = 1,850 + agent list 400 + skill list 800) | warn | instructions + coordinator; Claude Code also the agent list and the skill list |
+| Compiled instructions | 600 | warn | Copilot `copilot-instructions.md`, Kiro `steering/cairn.md`, Claude Code the operating rules at the end of `agents/coordinator.md` |
+| Coordinator | 1,000 | warn | Copilot `agents/coordinator.agent.md`, Kiro `agents/cairn-coordinator.json`, Claude Code `agents/coordinator.md` without the operating rules |
+| Other agent | 700 each | warn | Copilot `agents/*.agent.md`, Kiro `agents/cairn-*.json` (description and prompt), Claude Code `agents/*.md` without the operating rules |
+| Agent list (Claude Code) | 400 | warn | `cairn:<name>: <description>` of every plugin agent |
+| Skill list (Claude Code) | 800 | warn | `cairn:<name>: <description> <when_to_use>` of every skill the model may invoke |
 | SKILL.md body | 1,500 | info (advisory) | `skills/*/SKILL.md` without frontmatter |
-| Pack addition | 200 per pack | info (advisory) | always-loaded words that disappear when the pack is left out; the `core` pack is the base and is covered by the instructions and coordinator budgets |
+| Pack addition | 200 per pack | info (advisory) | instruction and coordinator words that disappear when the pack is left out (on Claude Code too: what a pack adds to the agent and skill lists is held by their own limits); the `core` pack is the base and is covered by the instructions and coordinator budgets |
+
+### Claude Code
+
+Claude Code has no instructions file: a plugin cannot ship a `CLAUDE.md`, so the adapter appends the operating rules to every agent prompt (`adapters/claude-code`). The budget reads the plugin as Claude Code loads it for a session led by `claude --agent cairn:coordinator`, where every turn holds:
+
+- **instructions**: the operating rules, split out of `agents/coordinator.md` at their heading (`# Cairn operating rules`, or `## Personal rules` without the core pack). They are counted once; each agent's own figure (`coordinator`, `agent`) leaves them out, as Copilot and Kiro count their instructions file apart from the agent files. Every agent file must end with the same rules: one that does not is a `budget-claude-code-rules` warning, since its own figure would then include or miss them.
+- **coordinator**: the rest of `agents/coordinator.md` (frontmatter, contract, roster, modes, the Claude Code note).
+- **agent list** (`agentList`): Claude Code shows the main thread every agent it can start, by name and description, to choose a delegate. Every plugin agent is counted (an upper bound: the coordinator itself and roles outside its `Agent(...)` allowlist may not be shown).
+- **skill list** (`skillList`): Claude Code lists every skill's name and description (`when_to_use` appended) on every turn; the body loads only when the skill is used. A skill with `disable-model-invocation: true` is not listed (its description is not in context, per the Claude Code skills documentation); it is reported in `notListed`, not counted.
+
+In `--json`, the Claude Code harness has `agentList`, `skillList` and `notListed`, and its artifacts include `agents/coordinator.md#operating-rules` and the two lists beside the rendered files. Each list counts words of `cairn:<name>: <text>`; Claude Code's own cut of a long description (1,536 characters) is not applied. Hooks (the session-start digest) and MCP tool definitions are not counted, as on the other harnesses.
 
 Kiro loads steering files without an `inclusion` header on every turn. Only `steering/cairn.md` is always included; roles are Kiro custom agents (`agents/cairn-<role>.json`), loaded only when the coordinator starts one. A role steering file that would load every turn (an older render) is a `budget-unbudgeted-always-loaded` warning, so `--strict` fails.

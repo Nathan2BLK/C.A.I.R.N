@@ -1,4 +1,5 @@
 import { join, relative, resolve, sep } from 'node:path';
+import { agentFileParts } from '../../adapters/claude-code/index.mjs';
 import { withPacksHome } from '../packs.mjs';
 
 // Word budgets from design PH-10 §2. Advisory limits report as info and never block.
@@ -9,10 +10,26 @@ export const BUDGETS = Object.freeze({
   agent: 700,
   skill: 1500,
   packAddition: 200,
+  // Claude Code lists every plugin agent (name and description) and every model-invocable skill (name,
+  // description, when_to_use) in the main thread's context on every turn: Cairn budgets those lists.
+  // About 12 agents and 20 skills of 33 and 40 words.
+  agentList: 400,
+  skillList: 800,
 });
+
+/** The always-loaded limit of a harness: the shared one, plus the list limits where lists are loaded. */
+export function alwaysLoadedLimit(harness) {
+  return harness === 'claude-code' ? BUDGETS.alwaysLoaded + BUDGETS.agentList + BUDGETS.skillList : BUDGETS.alwaysLoaded;
+}
 // The base pack owns the instructions and coordinator; other packs get the per-pack addition budget.
 export const BASE_PACK = 'core';
-export const BUDGET_HARNESSES = ['copilot', 'kiro'];
+export const BUDGET_HARNESSES = ['copilot', 'kiro', 'claude-code'];
+// The parts every turn of the main thread loads. Copilot and Kiro: the instructions and the coordinator.
+// Claude Code adds the agent and skill lists it builds from the plugin (see measureClaudeCode).
+const ALWAYS_KINDS = ['instructions', 'coordinator', 'agentList', 'skillList'];
+// A pack addition is measured on the parts every harness has, so the same pack gets the same kind
+// of figure everywhere; what a pack adds to the Claude Code lists is held by their own limits.
+const PACK_KINDS = ['instructions', 'coordinator'];
 
 // Which rendered file plays which role, per harness. Paths are relative to rendered/<harness>/.
 const LAYOUT = {
@@ -26,6 +43,13 @@ const LAYOUT = {
     instructions: /^steering\/cairn\.md$/,
     coordinator: /^agents\/cairn-coordinator\.json$/,
     agent: /^agents\/cairn-(.+)\.json$/,
+    skill: /^skills\/(.+)\/SKILL\.md$/,
+  },
+  // Claude Code has no instructions file: the operating rules are appended to every agent prompt
+  // (adapters/claude-code). measureClaudeCode splits them out of the coordinator file.
+  'claude-code': {
+    coordinator: /^agents\/coordinator\.md$/,
+    agent: /^agents\/(.+)\.md$/,
     skill: /^skills\/(.+)\/SKILL\.md$/,
   },
 };
@@ -69,7 +93,7 @@ async function renderHarness(adapter, root, packs) {
 function classify(harness, file, content) {
   const layout = LAYOUT[harness];
   const words = countWords(loadedText(file, content));
-  if (layout.instructions.test(file)) return { kind: 'instructions', words, limit: BUDGETS.instructions };
+  if (layout.instructions?.test(file)) return { kind: 'instructions', words, limit: BUDGETS.instructions };
   if (layout.coordinator.test(file)) return { kind: 'coordinator', words, limit: BUDGETS.coordinator };
   const agent = layout.agent.exec(file);
   if (agent) return { kind: 'agent', words, limit: agent[1] === 'coordinator' ? BUDGETS.coordinator : BUDGETS.agent };
@@ -79,16 +103,84 @@ function classify(harness, file, content) {
 
 const status = (words, limit) => (limit === null ? 'unbudgeted' : words > limit ? 'over' : 'ok');
 
+// Flat YAML frontmatter (key: value per line); quoted values are unquoted. Enough for skill headers.
+function frontmatterFields(text) {
+  const header = FRONTMATTER.exec(text);
+  const fields = {};
+  for (const line of header ? header[1].split(/\r?\n/) : []) {
+    const pair = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+    if (!pair) continue;
+    let value = pair[2].trim();
+    if (/^".*"$/.test(value)) {
+      try { value = JSON.parse(value); } catch { value = value.slice(1, -1); }
+    } else if (/^'.*'$/.test(value)) value = value.slice(1, -1);
+    fields[pair[1]] = value;
+  }
+  return fields;
+}
+
+/**
+ * Claude Code, main thread led by cairn:coordinator. Every turn loads:
+ * - instructions: the operating rules at the end of the coordinator prompt (the same rules end every
+ *   agent prompt; they are counted here once, and taken out of each agent's own figure);
+ * - coordinator: the coordinator prompt without the rules;
+ * - agentList: "cairn:<name>: <description>" of every plugin agent (the Agent tool's list);
+ * - skillList: "cairn:<name>: <description> <when_to_use>" of every skill the model may invoke
+ *   (a skill with disable-model-invocation: true is not listed; it is reported in `notListed`).
+ * Each agent file is also measured on its own (prompt without the rules, frontmatter included).
+ */
+function measureClaudeCode(rendered) {
+  const artifacts = [];
+  const agents = [];
+  const skills = [];
+  const notListed = [];
+  const mismatched = [];
+  let rules = null;
+  const layout = LAYOUT['claude-code'];
+  const coordinatorFile = rendered.find(({ file }) => layout.coordinator.test(file));
+  if (coordinatorFile) rules = agentFileParts(coordinatorFile.content).rules;
+  for (const { file, content } of rendered) {
+    const agent = layout.agent.exec(file);
+    if (agent) {
+      const parts = agentFileParts(content);
+      if ((parts.rules ?? null) !== (rules ?? null)) mismatched.push(file);
+      const own = countWords(`${parts.frontmatter}${parts.prompt}`);
+      const kind = layout.coordinator.test(file) ? 'coordinator' : 'agent';
+      artifacts.push({ file, kind, words: own, limit: kind === 'coordinator' || agent[1] === 'coordinator' ? BUDGETS.coordinator : BUDGETS.agent });
+      agents.push({ file, words: countWords(`cairn:${parts.name ?? agent[1]}: ${parts.description ?? ''}`) });
+      continue;
+    }
+    if (layout.skill.test(file)) {
+      const fields = frontmatterFields(content);
+      artifacts.push({ file, kind: 'skill', words: countWords(body(content)), limit: BUDGETS.skill, advisory: true });
+      if (String(fields['disable-model-invocation']) === 'true') notListed.push(file);
+      else skills.push({ file, words: countWords(`cairn:${fields.name ?? layout.skill.exec(file)[1]}: ${fields.description ?? ''} ${fields.when_to_use ?? ''}`) });
+      continue;
+    }
+    artifacts.push({ file, kind: 'other', words: countWords(content), limit: null });
+  }
+  const list = (items) => items.reduce((sum, item) => sum + item.words, 0);
+  if (coordinatorFile && rules) artifacts.push({ file: `${coordinatorFile.file}#operating-rules`, kind: 'instructions', words: countWords(rules), limit: BUDGETS.instructions });
+  if (agents.length > 0) artifacts.push({ file: 'agents/*.md (name and description)', kind: 'agentList', words: list(agents), limit: BUDGETS.agentList });
+  if (skills.length > 0) artifacts.push({ file: 'skills/*/SKILL.md (name and description)', kind: 'skillList', words: list(skills), limit: BUDGETS.skillList });
+  return {
+    artifacts: artifacts.map((item) => ({ ...item, status: status(item.words, item.limit) })),
+    lists: { agents, skills, notListed },
+    mismatched,
+  };
+}
+
 function measureRendered(harness, rendered) {
+  if (harness === 'claude-code') return measureClaudeCode(rendered).artifacts;
   return rendered.map(({ file, content }) => {
     const item = { file, ...classify(harness, file, content) };
     return { ...item, status: status(item.words, item.limit) };
   });
 }
 
-function alwaysLoadedWords(artifacts) {
+function wordsOf(artifacts, kinds) {
   return artifacts
-    .filter(({ kind }) => kind === 'instructions' || kind === 'coordinator')
+    .filter(({ kind }) => kinds.includes(kind))
     .reduce((sum, { words }) => sum + words, 0);
 }
 
@@ -121,14 +213,17 @@ async function measureBudgetIn({ home, packs, adapters }) {
     };
     const instructions = pick('instructions');
     const coordinator = pick('coordinator');
-    const total = instructions.words + coordinator.words;
+    const claude = id === 'claude-code' ? measureClaudeCode(rendered) : null;
+    const lists = claude ? { agentList: pick('agentList'), skillList: pick('skillList') } : {};
+    const total = wordsOf(artifacts, ALWAYS_KINDS);
+    const packBase = wordsOf(artifacts, PACK_KINDS);
 
-    // A pack's addition is how many always-loaded words disappear when it is left out.
+    // A pack's addition is how many instruction and coordinator words disappear when it is left out.
     const packAdditions = [];
     for (const pack of selection.filter((name) => name !== BASE_PACK)) {
       try {
         const without = await renderHarness(adapter, root, selection.filter((name) => name !== pack));
-        const words = total - alwaysLoadedWords(measureRendered(id, without));
+        const words = packBase - wordsOf(measureRendered(id, without), PACK_KINDS);
         packAdditions.push({ pack, words, limit: BUDGETS.packAddition, status: status(words, BUDGETS.packAddition) });
       } catch (error) {
         finding('warn', 'render-failed', `${id}:${pack}`, `Pack addition not measured: ${error.message}`);
@@ -141,8 +236,13 @@ async function measureBudgetIn({ home, packs, adapters }) {
         && kiroAlwaysIncluded(rendered.find(({ file }) => file === item.file).content))
       : [];
 
-    if (total > BUDGETS.alwaysLoaded) {
-      finding('warn', 'budget-always-loaded', id, `Always-loaded total is ${total} words; budget ${BUDGETS.alwaysLoaded}.`);
+    if (claude && claude.mismatched.length > 0) {
+      finding('warn', 'budget-claude-code-rules', id,
+        `${claude.mismatched.length} agent file(s) do not end with the coordinator's operating rules (${claude.mismatched.join(', ')}); their own figure may include rules or miss them.`);
+    }
+    const limit = alwaysLoadedLimit(id);
+    if (total > limit) {
+      finding('warn', 'budget-always-loaded', id, `Always-loaded total is ${total} words; budget ${limit}.`);
     }
     for (const item of artifacts.filter((artifact) => artifact.status === 'over')) {
       finding(item.advisory ? 'info' : 'warn', `budget-${item.kind}`, `${id}:${item.file}`,
@@ -159,9 +259,11 @@ async function measureBudgetIn({ home, packs, adapters }) {
     }
     harnesses.push({
       harness: id,
-      alwaysLoaded: { words: total, limit: BUDGETS.alwaysLoaded, status: status(total, BUDGETS.alwaysLoaded) },
+      alwaysLoaded: { words: total, limit, status: status(total, limit) },
       instructions,
       coordinator,
+      ...lists,
+      ...(claude ? { notListed: claude.lists.notListed } : {}),
       packAdditions,
       unbudgetedAlwaysLoaded: unbudgeted.map(({ file, words }) => ({ file, words })),
       artifacts,
@@ -184,6 +286,8 @@ export function formatBudget(result) {
     row('always-loaded', harness.alwaysLoaded);
     row('  instructions', harness.instructions, harness.instructions.files.join(', ') || '(not rendered)');
     row('  coordinator', harness.coordinator, harness.coordinator.files.join(', ') || '(not rendered)');
+    if (harness.agentList) row('  agent list', harness.agentList, 'name and description of every agent');
+    if (harness.skillList) row('  skill list', harness.skillList, `name and description of every model-invocable skill${harness.notListed?.length ? `; ${harness.notListed.length} not listed (disable-model-invocation)` : ''}`);
     for (const pack of harness.packAdditions) {
       if (pack.error) lines.push(`    pack ${pack.pack}: not measured (${pack.error})`);
       else row(`  pack ${pack.pack} (advisory)`, pack);

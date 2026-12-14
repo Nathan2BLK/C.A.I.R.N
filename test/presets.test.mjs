@@ -14,6 +14,7 @@ import {
 } from '../core/presets.mjs';
 import { kindFor } from '../core/spec/kinds.mjs';
 import { copilotAdapter } from '../adapters/copilot/index.mjs';
+import { claudeCodeAdapter } from '../adapters/claude-code/index.mjs';
 import { kiroAdapter } from '../adapters/kiro/index.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
@@ -290,7 +291,7 @@ test('manager pack: opt-in core pack of skills only (no agent), with one MANAGE 
   assert.match(skillText('manager', 'status-report'), /## Wins[\s\S]*## Risks[\s\S]*## Asks/);
   assert.match(skillText('manager', 'meeting-notes'), /owner <name>, due <date>/);
   const home = temporary(t, 'manager-budget');
-  const budget = await measureBudget({ home, packs: ['core', 'dev', 'brain-skill', 'creative', 'manager'], adapters: [copilotAdapter, kiroAdapter] });
+  const budget = await measureBudget({ home, packs: ['core', 'dev', 'brain-skill', 'creative', 'manager'], adapters: [copilotAdapter, kiroAdapter, claudeCodeAdapter] });
   for (const harness of budget.harnesses) {
     const addition = harness.packAdditions.find(({ pack }) => pack === 'manager');
     assert.ok(addition.words > 0 && addition.words <= 40, `${harness.harness}: the mode adds ${addition.words} words`);
