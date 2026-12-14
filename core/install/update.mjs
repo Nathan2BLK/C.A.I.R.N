@@ -76,12 +76,6 @@ function changelogBetween(repository, tag, current) {
     }));
 }
 
-function requireClean(repository) {
-  if (git(repository, ['status', '--porcelain'])) {
-    throw new Error('Cairn clone has uncommitted changes. Commit or stash them before updating.');
-  }
-}
-
 function upstream(repository) {
   let full;
   try {
@@ -128,7 +122,8 @@ export function checkUpdate({ manifest, repository = sourceRepository, env = pro
     };
   }
 
-  requireClean(repository);
+  // A dirty clone still reports what is available; only applying it is refused.
+  const clean = git(repository, ['status', '--porcelain']) === '';
   const tracking = upstream(repository);
   if (fetch) fetchUpstream(repository, tracking.remote);
   const counts = git(repository, ['rev-list', '--left-right', '--count', `HEAD...${tracking.full}`])
@@ -149,7 +144,7 @@ export function checkUpdate({ manifest, repository = sourceRepository, env = pro
     upstreamCommit: git(repository, ['rev-parse', tracking.full]),
     incoming: incomingCommits(repository, tracking.full),
     changelog: changelogBetween(repository, latestTag, current),
-    clean: true,
+    clean,
     checked: true,
     offline: false,
     fetched: fetch,
@@ -162,6 +157,7 @@ export async function applyUpdate(options = {}) {
   if (result.offline) {
     throw new Error('Applying a local update manifest is not supported. Use a git-clone install.');
   }
+  if (!result.clean) throw new Error('Cairn clone has uncommitted changes. Commit or stash them before updating.');
   if (result.ahead > 0) throw new Error('Cairn clone is ahead of its upstream; refusing to update without fast-forwarding.');
   if (result.behind === 0) return { ...result, applied: false, install: null, reason: 'already up to date' };
   const repository = options.repository ?? sourceRepository;

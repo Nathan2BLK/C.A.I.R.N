@@ -496,12 +496,13 @@ export function updateModel(state = { status: 'idle' }, version = null) {
   const incoming = (r.incoming || []).map((c) => ({ id: c.id, subject: c.subject }));
   if (r.update) {
     const behind = r.behind ? ` ${plural(r.behind, 'change')} behind ${r.upstream || 'upstream'}.` : '';
-    const blocked = r.ahead > 0 ? ` Your clone also has ${plural(r.ahead, 'commit')} the upstream does not: push or move them before updating.` : '';
+    const blocked = (r.ahead > 0 ? ` Your clone also has ${plural(r.ahead, 'commit')} the upstream does not: push or move them before updating.` : '')
+      + (r.clean === false ? ' Your clone also has uncommitted changes: commit or stash them (git stash push -u) before updating.' : '');
     return {
       tone: 'info', title: r.available && r.available !== r.current ? `Version ${r.available} is available` : 'Newer changes are available',
       body: `You run ${r.current}.${behind} Updating fast-forwards your Cairn copy (only a fast-forward, never a merge), then reinstalls with a backup.${blocked}`,
       current: r.current, available: r.available, changelog, how: 'cairn update --apply', incoming,
-      canApply: !!(r.behind > 0 && !(r.ahead > 0) && r.upstreamCommit), target: r.upstreamCommit || null,
+      canApply: !!(r.behind > 0 && !(r.ahead > 0) && r.clean !== false && r.upstreamCommit), target: r.upstreamCommit || null,
     };
   }
   return {
