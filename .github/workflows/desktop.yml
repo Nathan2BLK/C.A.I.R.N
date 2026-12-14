@@ -129,6 +129,64 @@ jobs:
           Write-Host "Authenticode signing: $(if ($ready -and $tag) { 'on' } elseif ($ready) { 'configured (runs on version tags)' } else { 'off (no SignPath settings)' })"
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      - name: Smoke test the installer (silent install, start the hub, stop it)
+        timeout-minutes: 8
+        # What a user does: install, open the app. Cairn.exe --smoke-test runs the window's start
+        # sequence without a window (bundled Cairn found through the long-path prefix, status read,
+        # background hub started by the app and answering on loopback). A release never ships an app
+        # that cannot start.
+        run: |
+          $setup = Get-Item "unsigned/${{ steps.built.outputs.name }}"
+          $root = Join-Path $env:RUNNER_TEMP 'cairn-smoke'
+          $app = Join-Path $root 'app'
+          $profile = Join-Path $root 'profile'
+          New-Item -ItemType Directory -Force $app, $profile | Out-Null
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$app" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent install failed with code $($install.ExitCode)" }
+          if (-not (Test-Path (Join-Path $app 'Cairn.exe'))) { throw "Cairn.exe is not in $app" }
+          $env:USERPROFILE = $profile
+          $env:HOME = $profile
+          $report = Join-Path $root 'report.txt'
+          # WaitForExit, not -Wait: -Wait also waits for the background hub if a failure leaves it running.
+          $run = Start-Process -FilePath (Join-Path $app 'Cairn.exe') -ArgumentList '--smoke-test', $report -PassThru
+          if (-not $run.WaitForExit(180000)) { $run.Kill(); throw 'The installed app did not finish its start within 3 minutes' }
+          if (Test-Path $report) { Get-Content $report }
+          $log = Join-Path $profile '.cairn/hub/service.log'
+          if (Test-Path $log) { Write-Host '--- service.log'; Get-Content $log -Tail 60 }
+          if ($run.ExitCode -ne 0) { throw "The installed app did not start Cairn (code $($run.ExitCode))" }
+      - name: Smoke test the app window (opens like a person opens it, shows the Home screen)
+        # The real window (WebView2, like on every Windows PC) is opened with a debugging port; the
+        # script waits for "Welcome to Cairn", saves a screenshot and fails on a blank screen or page errors.
+        timeout-minutes: 8
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'cairn-smoke'
+          $app = Join-Path $root 'app'
+          $profile = Join-Path $root 'profile'
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          npm install --no-save --no-package-lock --prefix .. playwright-core@1 | Out-Null
+          $env:USERPROFILE = $profile
+          $env:HOME = $profile
+          $env:CAIRN_WEBVIEW_DEBUG_PORT = '9333'
+          $window = Start-Process -FilePath (Join-Path $app 'Cairn.exe') -PassThru
+          try {
+            node ../scripts/desktop-ui-smoke.mjs --cdp 9333 --shot smoke/home.png --timeout 120
+            $code = $LASTEXITCODE
+          } finally {
+            Stop-Process -Id $window.Id -Force -ErrorAction SilentlyContinue
+            $env:CAIRN_DISTRIBUTION = 'desktop-app'
+            & (Join-Path $app 'node/node.exe') (Join-Path $app 'cairn/cli/bin/cairn.mjs') service stop | Out-Null
+            $log = Join-Path $profile '.cairn/hub/service.log'
+            if (Test-Path $log) { Write-Host '--- service.log'; Get-Content $log -Tail 40 }
+          }
+          if ($code -ne 0) { throw 'The installed app window did not show the Home screen' }
+      - name: Keep the app screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cairn-desktop-screenshot
+          path: desktop/smoke/*
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload the unsigned installer for signing
         id: unsigned
         if: steps.built.outputs.authenticode == 'true'
@@ -199,6 +257,26 @@ jobs:
           path: desktop/out/*
           if-no-files-found: error
           retention-days: 14
+      - name: Publish a test build for this pull request (pre-release, never latest)
+        # One link to try the app from any computer before anything is tagged: a pre-release
+        # "Test build PR #N" on tag test-pr-N (replaced on every push), with the installer as a plain
+        # .exe and the CI screenshot. Never marked latest and without latest.json, so installed apps
+        # never propose it as an update. Same-repository pull requests only.
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $tag = "test-pr-$env:PR"
+          gh release delete $tag --repo ${{ github.repository }} --cleanup-tag --yes 2>$null
+          $notes = "Test build of pull request #$env:PR (commit $($env:SHA.Substring(0,7))), built and checked by CI: installed silently, the background hub started, and the app window showed the Home screen (screenshot below).`n`n**Not a release.** Install ``Cairn-setup-x64.exe`` over your current Cairn to try it; installed apps never propose test builds as updates. Replaced on every push to the pull request."
+          Set-Content -Encoding utf8 "$env:RUNNER_TEMP/test-notes.md" $notes
+          $files = @((Get-Item out/Cairn-setup-x64.exe).FullName)
+          if (Test-Path smoke/home.png) { $files += (Get-Item smoke/home.png).FullName }
+          gh release create $tag @files --repo ${{ github.repository }} --target $env:SHA --prerelease --latest=false --title "Test build PR #$env:PR" --notes-file "$env:RUNNER_TEMP/test-notes.md"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the test build' }
+          Write-Host "Test build: https://github.com/${{ github.repository }}/releases/tag/$tag"
       - name: Publish on the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:

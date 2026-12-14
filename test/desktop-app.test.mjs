@@ -29,7 +29,7 @@ test('the desktop window keeps a strict content security policy', () => {
   assert.match(csp, /object-src 'none'/);
   assert.match(csp, /frame-ancestors 'none'/);
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/);
-  assert.equal(conf.app.security.freezePrototype, true);
+  // freezePrototype stays off: it would also freeze the hub page (see the test below).
   assert.notEqual(conf.app.security.dangerousDisableAssetCspModification, true);
   assert.deepEqual(conf.app.windows, [], 'the window is built in Rust, where navigation is locked');
 });
@@ -97,4 +97,8 @@ test('uninstalling cleans up after the app, but an update does not', () => {
   const hooks = read(tauriDir, 'windows', 'hooks.nsh');
   assert.match(hooks, /NSIS_HOOK_PREUNINSTALL[\s\S]*\$UpdateMode <> 1[\s\S]*--uninstall-cleanup/);
   assert.match(hooks, /NSIS_HOOK_PREINSTALL[\s\S]*service stop/);
+});
+
+test('the app window does not freeze Object.prototype: the hub UI (Preact) assigns constructor and stays on placeholders when it is frozen', () => {
+  assert.equal(conf.app.security.freezePrototype, false);
 });

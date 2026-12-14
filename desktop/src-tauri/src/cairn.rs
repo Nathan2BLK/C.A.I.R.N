@@ -299,7 +299,31 @@ pub struct ServiceStatus {
     pub version: Option<String>,
     pub installed_version: Option<String>,
     pub state: Option<String>,
+    /// The supervisor process is alive (it may still be starting the hub).
+    pub supervisor: Option<bool>,
     pub autostart: Option<bool>,
+    /// The service log (~/.cairn/hub/service.log).
+    pub log: Option<String>,
+}
+
+impl Cairn {
+    /// Starts the background supervisor (`cairn service run`) from the app itself, without waiting.
+    ///
+    /// `cairn service start` relays through `conhost --headless`, which on recent Windows builds does
+    /// not start its child when the caller has no interactive console (the app's case): the hub never
+    /// started. Here the app starts Node itself with CREATE_NO_WINDOW, so the supervisor gets a hidden
+    /// console that the git and hub processes it starts inherit: no window flashes.
+    pub fn spawn_supervisor(&self) -> Result<(), String> {
+        let mut command = self.command(&["service", "run"]);
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        quiet(&mut command)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Cannot start {}: {e}", self.node.display()))
+    }
 }
 
 pub fn status(cairn: &Cairn) -> Result<ServiceStatus, String> {

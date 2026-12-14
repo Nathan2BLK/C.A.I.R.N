@@ -4,10 +4,22 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Why update
+- **The Windows app 0.11.2 did not start its background hub** (*The background hub did not answer*, after a long wait), and once started its window stayed on grey placeholders. This version fixes both: install it over 0.11.2.
+
+### Compatibility
+- Nothing changes on your computer; brains, packs and settings are kept.
+
 ### Added
+- **Installer smoke test.** The Windows CI installs the built installer silently and runs `Cairn.exe --smoke-test`, which goes through the window's start sequence (bundled Cairn found through the long-path prefix, status read, background hub started and answering on loopback, then stopped). An installer that cannot start Cairn no longer passes CI.
+- **The CI opens the real app window.** After the silent install, the Windows job starts `Cairn.exe` like a person does (WebView2 window, debugging port), waits for the Home screen (*Welcome to Cairn*), keeps a screenshot and fails on a blank screen or page errors (`scripts/desktop-ui-smoke.mjs`).
+- **A test build for every app pull request.** The Desktop app workflow publishes a pre-release *Test build PR #N* (tag `test-pr-N`, replaced on every push) with the installer as a plain `.exe` and the CI screenshot, so an app change can be tried from any computer before anything is tagged. It is never marked latest and has no `latest.json`: installed apps never propose it.
+- `cairn service status --json` gains `supervisor` (the supervisor process is alive, even while the hub is still starting).
 - **Claude Code.** `cairn install --apply` now also writes the Claude Code plugin in `~/.claude/skills/cairn` (agents with their tier's model, pack skills, session hooks and the `cairn` brain server), for the terminal and the Code tab of the Claude desktop app. `cairn doctor`, `cairn check`, the hub's Setup and Team screens and pack MCP declarations (`harnesses: ["claude-code"]`) know the tool; packs may allow Claude Code built-in agents for the coordinator. Hooks and the brain server start Cairn by the absolute paths of its Node and CLI, because Claude Code on Windows cannot start the `cairn.cmd` shim by name. How-to: [Claude Code](docs/howto/claude-code.md).
 
 ### Fixed
+- **The Windows app starts its background hub again.** The app ran `cairn service start`, which relays through `conhost --headless`; on recent Windows builds that relay does not start its child when the caller has no interactive console, so the hub never started and the app gave up after 20 s. The app now starts the supervisor itself (hidden console, so git and the hub open no window), waits up to a minute for the first start, and waits for a supervisor that is already starting instead of launching a second one. `cairn service start` in a terminal is unchanged.
+- **The app window shows the hub again.** Tauri's `freezePrototype` froze `Object.prototype` in every page of the window, including the hub on 127.0.0.1; the hub UI's Preact then failed (*Cannot assign to read only property 'constructor'*) and the screens stayed on grey placeholders, while the same page worked in a browser. The option is off.
 - `cairn rollback` can now restore an install that created a tool folder above an install root (it removes only empty folders it created).
 
 ## [0.11.2] - 2026-12-14

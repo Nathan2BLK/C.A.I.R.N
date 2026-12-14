@@ -126,6 +126,7 @@ export async function runService(args = [], {
         installedVersion: running?.health?.installedVersion ?? null,
         since: running?.health?.startedAt ?? null,
         state: running?.state?.status ?? null,
+        supervisor: Boolean(running?.state?.supervisorPid && processAlive(running.state.supervisorPid)),
         autostart,
         log: serviceLogPath(home),
       };

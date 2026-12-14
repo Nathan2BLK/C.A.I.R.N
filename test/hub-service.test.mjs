@@ -452,3 +452,17 @@ test('maintenance worker: packs-update and packs-apply run in a worker; with no 
   const applied = await workerRunner({ kind: 'packs-apply', args: {}, context: { home }, log: (line) => lines.push(line) });
   assert.deepEqual(applied, { updated: [], failed: [], held: [], reinstalled: false });
 });
+
+test('cairn service status --json says whether a supervisor is alive (the desktop app waits for it instead of starting a second one)', async (t) => {
+  const home = join(sandbox(t), '.cairn');
+  const lines = [];
+  const base = { log: (line) => lines.push(line), plan: () => ({ kind: 'test' }), enabled: () => false };
+  await runService(['status', '--json', '--home', home], { ...base, probe: async () => ({ state: { status: 'starting', supervisorPid: process.pid }, health: null }) });
+  let status = JSON.parse(lines.at(-1));
+  assert.equal(status.running, false);
+  assert.equal(status.supervisor, true);
+  await runService(['status', '--json', '--home', home], { ...base, probe: async () => null });
+  status = JSON.parse(lines.at(-1));
+  assert.equal(status.supervisor, false);
+  assert.match(status.log, /service\.log$/);
+});
