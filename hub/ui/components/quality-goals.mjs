@@ -36,7 +36,7 @@ function CostGoal({ g, onCompare, onUsage, configured }) {
       display=${has ? fmtSignedPct(g.pct, 1) : '–'} caption=${has ? `credits per session${label ? `, ${label}` : ''}` : 'not measured yet'}
       label=${`Cost goal: ${(VERDICT_META[g.verdict] || { word: g.verdict }).word}.${has ? ` Credits per session changed ${fmtSignedPct(g.pct, 1)}${label ? ` in ${label}, ${meta.exact ? 'exact' : 'estimated'}` : ''}.` : ''} Goal: 30 percent fewer.`} />
     <div class="goal-text">
-      <h3 id="goal-g1" class="goal-title"><${Term} id="g1">Cost goal</${Term}> <span class="goal-code num">G1</span> <${StatusBadge} status=${g.verdict} /></h3>
+      <h3 id="goal-g1" class="goal-title"><${Term} id="g1">Cost goal</${Term}> <${StatusBadge} status=${g.verdict} /></h3>
       <p class="goal-sentence">${G1_SENTENCE}</p>
       ${headline ? html`<p class="goal-headline">${headline} ${meta ? html`<${Precision} exact=${meta.exact} compact />` : null}</p>` : null}
       <${Reason} verdict=${g.verdict} text=${g.reason} />
@@ -66,7 +66,7 @@ function QualityGoal({ g, onCompare, onJump }) {
       display=${after !== null ? pct1(after) : '–'} caption=${after !== null ? `checked cases passed, ${source}` : 'not measured yet'}
       label=${`Quality goal: ${(VERDICT_META[g.verdict] || { word: g.verdict }).word}. ${after !== null ? `${pct1(after)} of checked cases passed ${source}` : 'No pass rate yet'}${g.before !== null ? `, ${pct1(g.before)} before` : ''}.`} />
     <div class="goal-text">
-      <h3 id="goal-g2" class="goal-title"><${Term} id="g2">Quality goal</${Term}> <span class="goal-code num">G2</span> <${StatusBadge} status=${g.verdict} /></h3>
+      <h3 id="goal-g2" class="goal-title"><${Term} id="g2">Quality goal</${Term}> <${StatusBadge} status=${g.verdict} /></h3>
       <p class="goal-sentence">${G2_SENTENCE}</p>
       <${Reason} verdict=${g.verdict} text=${g.reason} />
       ${g.regressions.length ? html`<ul class="goal-units">
