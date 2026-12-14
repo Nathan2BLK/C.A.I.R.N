@@ -557,3 +557,5 @@
 .md-pre { font-family: var(--font-code); font-size: 13px; line-height: 1.6; }
 .md-quote { border-left: 3px solid var(--accent-line); padding-left: var(--p-space-4); font-style: normal; }
 .reader-path-text { font-family: var(--font-code); }
+.bhw-row.wm-word { color: var(--text); }
+.bn-result:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: none; }
