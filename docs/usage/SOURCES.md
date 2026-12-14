@@ -6,7 +6,8 @@ Status: **confirmed by test on Nathan's machine, 2026-12-08** (method in [TEST-P
 
 - Copilot: 1 credit = 1 AIU = `nano_aiu / 1e9` (about 0.01 USD, unofficial, R8). GitHub shows a monthly quota in credits (Copilot Business: 50,000, reset on the 1st at 00:00 UTC).
 - Kiro: credits (Kiro's own unit). Over the limit Kiro charges `overageRate` (0.04 USD per credit).
-- Copilot and Kiro credits are **never added together**.
+- Claude Code: tokens (`token`), read from its transcripts: input + cache writes + output per reply; cache reads are kept apart (`cached`). Claude subscriptions have no per-call credit, so Cairn shows tokens and never converts them to money.
+- Copilot credits, Kiro credits and Claude Code tokens are **never added together**.
 
 ## Evidence
 
@@ -32,6 +33,7 @@ GitHub billing page during the tests: 17,354 → 17,522 → 17,659 → 18,025 cr
 | VS Code Agent view | same store; `client_name: vscode-agent-host` | `turn_usage` quota snapshot exists but did not move with new turns | yes | live | good; do not use its quota |
 | Copilot CLI | same store; `client_name` or `last_client_name: github/cli` | none | yes | live | good |
 | Kiro IDE | `~/.kiro/sessions/<ws>/sess_<id>/messages.jsonl` `usage_summary` `promptTurnSummaries[].usage` | `%APPDATA%/Kiro/User/globalStorage/state.vscdb`, key `kiro.kiroAgent` → `kiro.resourceNotifications.usageState.usageBreakdowns[0]`: `currentUsage`, `usageLimit`, `resetDate`, `overageRate`, `overageCap`; `timestamp` | yes (quota rounded to 0.01) | per turn at turn end; quota when Kiro refreshes its limits | good |
+| Claude Code (terminal and the Code tab of the Claude desktop app) | `~/.claude/projects/<project>/<session>.jsonl` and `<session>/subagents/*.jsonl`, `type: assistant` lines: `message.usage` (`input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `output_tokens`), `message.model`, `message.id` + `requestId` (one reply is written once per content block: counted once) | none on disk | tokens exactly as Claude Code reports them | live (each reply) | good (not yet confirmed by the test protocol) |
 
 **Recommendation.** All Copilot surfaces are equally good for Cairn now: one exact source, written live, labelled per surface. No surface needs to be avoided. Two things to know:
 

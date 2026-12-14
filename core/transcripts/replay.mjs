@@ -416,6 +416,8 @@ export function defaultRoots(env = process.env) {
   return {
     copilot: env.CAIRN_COPILOT_SESSIONS ?? join(homedir(), '.copilot', 'session-state'),
     kiro: env.CAIRN_KIRO_SESSIONS ?? join(homedir(), '.kiro', 'sessions'),
+    // Claude Code transcripts (usage only; no replay reader yet).
+    claudeCode: env.CAIRN_CLAUDE_PROJECTS ?? join(homedir(), '.claude', 'projects'),
     vscode: join(env.APPDATA ?? join(homedir(), '.config'), 'Code', 'User', 'workspaceStorage'),
     // Kiro's own usage and quota state (read for the hub's quota block only).
     kiroState: join(env.APPDATA ?? join(homedir(), '.config'), 'Kiro', 'User', 'globalStorage', 'state.vscdb'),

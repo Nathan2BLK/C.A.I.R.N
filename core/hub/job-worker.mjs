@@ -30,8 +30,8 @@ async function run({ kind, args, context }) {
   const now = context.now ? new Date(context.now) : new Date();
   const { home, roots, ledgerPath, scenariosDir } = context;
   if (kind === 'collect') {
-    log('Collecting usage rows from the Copilot and Kiro session roots.');
-    const collected = collectUsage({ copilotRoot: roots.copilot, kiroRoot: roots.kiro, ledgerPath, since: new Date(0) });
+    log('Collecting usage rows from the Copilot, Kiro and Claude Code session files.');
+    const collected = collectUsage({ copilotRoot: roots.copilot, kiroRoot: roots.kiro, claudeRoot: roots.claudeCode ?? null, ledgerPath, since: new Date(0) });
     log(`Usage collected: ${collected.added} new row(s) (${collected.scanned} scanned); the ledger has ${collected.total} row(s).`);
     for (const note of collected.notes) log(note);
     log(`Summarizing transcript sessions of the last ${SUMMARY_DAYS} day(s) (agent names and counts only).`);
