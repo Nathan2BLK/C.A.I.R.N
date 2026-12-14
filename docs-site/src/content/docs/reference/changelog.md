@@ -10,6 +10,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-14
+
 ### Why update
 - **The Windows app 0.11.2 did not start its background hub** (*The background hub did not answer*, after a long wait), and once started its window stayed on grey placeholders. This version fixes both: install it over 0.11.2.
 
