@@ -282,7 +282,19 @@ async function run(args) {
   return 1;
 }
 
+/**
+ * `cairn brain search … | head -1` closes the pipe while Cairn is still writing: stop quietly, as Unix
+ * tools do, instead of printing an EPIPE stack trace. Any other stream error is still thrown.
+ */
+export function quietOnBrokenPipe(stream, exit = (code) => process.exit(code)) {
+  stream.on('error', (error) => {
+    if (error?.code === 'EPIPE') exit(process.exitCode ?? 0);
+    else throw error;
+  });
+}
+
 if (isEntry(import.meta.url)) {
+  quietOnBrokenPipe(process.stdout);
   process.exitCode = await main(process.argv.slice(2));
 // The background hub (cairn service) reads the exit code to restart it: exit now, whatever handles remain.
 if (process.argv[2] === 'hub' && process.argv.includes('--supervised')) process.exit(process.exitCode);
