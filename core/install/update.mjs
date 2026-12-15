@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { currentVersion } from '../version.mjs';
-import { readJson } from './state.mjs';
+import { cairnHome, readJson } from './state.mjs';
 import { fetchHint } from '../pack-source/add.mjs';
 
 const sourceRepository = fileURLToPath(new URL('../..', import.meta.url));
@@ -98,6 +100,21 @@ function upstream(repository) {
 export const DESKTOP_APP = 'desktop-app';
 export const APP_MANAGED_MESSAGE = 'The Cairn app updates Cairn: it tells you when a new version is out, with its release notes, and installs it only when you choose (tray menu, Check for updates). Older versions stay on the releases page.';
 export const appManaged = (env = process.env) => env.CAIRN_DISTRIBUTION === DESKTOP_APP;
+
+// The hub page cannot reach the app (no IPC for 127.0.0.1): Setup › Updates › Check for updates leaves this
+// file, and the app (0.12.1 and later, desktop/src-tauri/src/updates.rs `watch_requests`) takes it within a
+// few seconds, checks and opens its update window, as the tray menu's Check for updates does.
+export const APP_UPDATE_REQUEST = join('state', 'app-update-request.json');
+export function requestAppUpdateCheck({ home, now = new Date() } = {}) {
+  const path = join(cairnHome(home), APP_UPDATE_REQUEST);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify({ requestedAt: now.toISOString() })}\n`);
+  return path;
+}
+export const APP_CHECK_REQUESTED = {
+  message: 'Asked the Cairn app to check: its update window opens in a few seconds, with the release notes of any new version. Nothing installs without your click.',
+  hint: 'No window after a few seconds? Use the Cairn icon in the taskbar tray: right-click, Check for updates. Apps before 0.12.1 only check there, two minutes after they start and every six hours.',
+};
 
 // `fetch: false` compares with the upstream ref as last fetched and makes no network call (the hub uses it).
 export function checkUpdate({ manifest, repository = sourceRepository, env = process.env, fetch = true } = {}) {

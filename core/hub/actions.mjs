@@ -24,7 +24,7 @@ import { looksLikeRepo } from '../brain/github-brain.mjs';
 import { writeSettings } from './settings.mjs';
 import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
 import { MAINTENANCE_IDS, maintenanceManaged, writeMaintenanceJob } from './maintenance.mjs';
-import { APP_MANAGED_MESSAGE, appManaged } from '../install/update.mjs';
+import { APP_CHECK_REQUESTED, APP_MANAGED_MESSAGE, appManaged, requestAppUpdateCheck } from '../install/update.mjs';
 import { autostartEnabled, autostartPlan, disableAutostart, enableAutostart } from '../service/autostart.mjs';
 import { plural } from '../plural.mjs';
 import { runUninstall } from '../install/uninstall.mjs';
@@ -507,6 +507,11 @@ export async function runAction(name, body, hub) {
       ? ['online check: git fetched the upstream of your Cairn clone (nothing in it changed)']
       : ['offline check: compared with the upstream as last fetched (no network call); check online to fetch first'];
     if (preview) return { status: 200, notes, data: { action: name, preview: true, command: fetch ? 'cairn update --check' : 'cairn update --check (without fetch)', writes: [] } };
+    if (fetch && appManaged()) {
+      // Under the desktop app the app checks and installs (signed updates): ask it, it opens its update window.
+      requestAppUpdateCheck({ home });
+      return { status: 200, notes: ['asked the Cairn app to check for a new version'], data: { action: name, preview: false, result: { current: hub.checkUpdate({ fetch: false }).current, managed: 'desktop-app', requested: true, update: false, tone: 'info', ...APP_CHECK_REQUESTED } } };
+    }
     try {
       return { status: 200, notes, data: { action: name, preview: false, result: hub.checkUpdate({ fetch }) } };
     } catch (error) {

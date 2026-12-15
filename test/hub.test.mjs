@@ -684,6 +684,29 @@ test('pack-check: arguments checked, a preview writes nothing; the last check sh
   assert.deepEqual(packUpdateRows(w.home).get('river-tools'), { available: true, checkedAt: '2026-12-11T20:00:00.000Z', latestRef: 'v0.2.0', latestCommit: 'b'.repeat(40), track: 'version-tag' });
 });
 
+test('update from the hub under the Cairn app: checking asks the app through a request file, without fetching', async (t) => {
+  const previous = process.env.CAIRN_DISTRIBUTION;
+  process.env.CAIRN_DISTRIBUTION = 'desktop-app';
+  t.after(() => { if (previous === undefined) delete process.env.CAIRN_DISTRIBUTION; else process.env.CAIRN_DISTRIBUTION = previous; });
+  const checks = [];
+  const hub = await startHub(w, { checkUpdate: (options) => { checks.push(options); return { current: '0.12.0', update: false, managed: 'desktop-app' }; } });
+  const request = join(w.home, 'state', 'app-update-request.json');
+  rmSync(request, { force: true });
+  try {
+    const asked = await hub.post('/api/actions/update-check', { fetch: true });
+    assert.equal(asked.status, 200, asked.text);
+    assert.equal(asked.json.data.result.requested, true);
+    assert.equal(asked.json.data.result.current, '0.12.0');
+    assert.match(asked.json.data.result.hint, /tray/);
+    assert.ok(checks.every((options) => options.fetch === false), 'the hub never fetches for the app');
+    assert.ok(existsSync(request), 'the app watches this file');
+    assert.ok(Date.parse(JSON.parse(readFileSync(request, 'utf8')).requestedAt));
+  } finally {
+    rmSync(request, { force: true });
+    await hub.hub.close();
+  }
+});
+
 test('no outbound network: update-check never fetches, hub sources import no client APIs, sockets stay on loopback', async () => {
   const response = await s.post('/api/actions/update-check', {});
   assert.equal(response.status, 200, response.text);

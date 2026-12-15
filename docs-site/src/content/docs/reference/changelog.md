@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Fixed
+- **Setup › Updates › Check for updates now asks the Cairn app.** In the desktop app the button only showed a message and the app checked on its own two minutes after it started and every six hours. The hub now leaves a request in `~/.cairn/state/app-update-request.json`; the app (0.12.1 and later) sees it within seconds, checks and opens its update window with the release notes. Nothing installs without your click. Older apps: tray icon › Check for updates.
+
 ## [0.12.0] - 2026-12-15
 
 ### Why update

@@ -23,6 +23,8 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 pub const RELEASES_URL: &str = "https://github.com/Nathan2BLK/C.A.I.R.N/releases";
 const FIRST_CHECK: Duration = Duration::from_secs(120);
 const EVERY: Duration = Duration::from_secs(6 * 3600);
+/// How often the app looks for a check asked from the hub (Setup › Updates › Check for updates).
+const REQUEST_POLL: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
@@ -282,6 +284,19 @@ pub fn schedule(app: &AppHandle) {
                 tauri::async_runtime::block_on(check(&app, false));
             }
             thread::sleep(EVERY);
+        }
+    });
+}
+
+/// The hub's Setup › Updates › Check for updates writes a request file (the hub page has no access to
+/// the app): the app takes it, removes it and checks as if Check for updates was chosen in the tray menu.
+pub fn watch_requests(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || loop {
+        thread::sleep(REQUEST_POLL);
+        let request = cairn::update_request_path();
+        if request.exists() && std::fs::remove_file(&request).is_ok() {
+            tauri::async_runtime::block_on(check(&app, true));
         }
     });
 }

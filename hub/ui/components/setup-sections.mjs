@@ -354,6 +354,6 @@ export function UpdatesCard({ u, version, onCheck, busy, onUpdate }) {
       ${u.canApply && onUpdate ? html`<p><${Button} size="sm" variant="primary" icon="arrowUp" onClick=${onUpdate}>Update now…</${Button}></p>`
         : u.how ? html`<p class="small">In a terminal: <${CommandHint} cmd=${u.how} /></p>` : null}
     </div>
-    <p class="faint small">Checking runs git fetch on the upstream of your Cairn clone; nothing changes until you update. Updating only fast-forwards (never merges), refuses a clone with local changes, and reinstalls with a backup: undo the install with <code>cairn rollback</code>.</p>
+    <p class="faint small">In the Cairn app, checking asks the app, which shows any new version with its notes and installs it only when you choose. In a Cairn clone, checking runs git fetch on its upstream; nothing changes until you update. Updating only fast-forwards (never merges), refuses a clone with local changes, and reinstalls with a backup: undo the install with <code>cairn rollback</code>.</p>
   </${Card}>`;
 }
