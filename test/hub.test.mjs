@@ -232,7 +232,7 @@ test('security headers on every response; /api is never cached', async () => {
     const response = await s.get(path);
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) assert.equal(response.headers[name.toLowerCase()], value, `${name} on ${path}`);
   }
-  assert.equal(SECURITY_HEADERS['Content-Security-Policy'], "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  assert.equal(SECURITY_HEADERS['Content-Security-Policy'], "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   assert.equal((await s.get('/api/overview')).headers['cache-control'], 'no-store');
   assert.equal((await s.get('/api/nope')).headers['cache-control'], 'no-store');
 });
@@ -306,7 +306,7 @@ test('overview follows the shared contract, lists what it lacks in notes and ans
 test('red notes are hidden by default, counted in notes, and shown with showRestricted', async () => {
   const overview = await s.get('/api/overview');
   assert.equal(overview.text.includes('Red falcon'), false);
-  assert.match(overview.json.notes.join('\n'), /1 restricted note\(s\) \(privacy: red\) hidden/);
+  assert.match(overview.json.notes.join('\n'), /1 restricted note \(privacy: red\) hidden/);
   const context = await s.get('/api/brain/context');
   assert.equal(context.json.data.notes, 1);
   assert.equal(context.text.includes('Red falcon'), false);
@@ -344,7 +344,9 @@ test('brain search carries updated and privacy, a note carries its Obsidian link
   assert.equal(note.json.data.obsidianUri, 'obsidian://open?vault=vault&file=Knowledge%2FGreen%20harbor');
   const overview = (await s.get('/api/overview')).json.data;
   assert.equal(overview.owner, 'test-owner');
-  assert.match(overview.displayName, /^\S+$/, 'no display_name in the vault config: a single first-name token from git config or the cleaned OS login id (never null-looking)');
+  // A single first-name token from git config or the cleaned OS login id; null when the login is a system or
+  // service account (root, runner, Administrator…): the hub then greets without a name.
+  if (overview.displayName !== null) assert.match(overview.displayName, /^\S+$/, 'no display_name in the vault config: a single first-name token, never null-looking text');
 });
 
 test('brain-index: preview names the command and the cache, the job rebuilds the index the health card reads', async () => {

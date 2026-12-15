@@ -1,4 +1,5 @@
 // View models for the Brain screen: /api/brain/context, /search, /note and /health (docs/hub/API.md).
+import { plainNote } from './format.mjs';
 // Screens never read raw API fields; when the brain contract moves, only this file changes.
 // Pure functions only (no DOM), so test/hub-ui-brain-team.test.mjs can run them under Node.
 
@@ -54,7 +55,7 @@ export function classificationInfo(c) {
 }
 export const privacyInfo = (p) => (p && PRIVACY[p]) || null;
 
-const HIDDEN_RE = /(\d+) restricted (?:note|result)\(s\) \(privacy: red\) hidden/;
+const HIDDEN_RE = /(\d+) restricted (?:note|result)(?:\(s\)|s)? \(privacy: red\) hidden/;
 
 /** Count of private notes the server hid, read from the envelope notes ("3 restricted note(s) … hidden"). */
 export function hiddenCount(notes = []) {
@@ -442,14 +443,24 @@ export const BRAIN_POLICY = {
   confirm: { label: 'Proposed, opened on confirm', hint: 'Cairn proposes it and opens it only once you say so.' },
   explicit: { label: 'Only when named', hint: 'Cairn never opens it on its own: name it, or switch to it here.' },
 };
-export const PRIVACY_WORD = { green: 'Green', orange: 'Orange', red: 'Red' };
-const PRIVACY_TONE = { green: 'ok', orange: 'warn', red: 'error' };
+// B1: privacy says what it means, not a policy colour (the colour word stays in the tooltip for policy users).
+export const PRIVACY_WORD = { green: 'Shareable', orange: 'Personal', red: 'Private' };
+export const PRIVACY_POLICY = { green: 'privacy green', orange: 'privacy orange', red: 'privacy red' };
+const PRIVACY_TONE = { green: 'neutral', orange: 'neutral', red: 'neutral' };
 const STATE = {
   ok: { label: 'Ready', tone: 'ok' },
   missing: { label: 'Not on this computer', tone: 'warn' },
   locked: { label: 'Locked (encrypted)', tone: 'warn' },
   remote: { label: 'Remote', tone: 'neutral' },
 };
+/** "team-docs" -> "Team docs"; a name that already has capitals or spaces is kept. */
+export function humanName(text) {
+  const t = String(text || '').trim();
+  if (!t) return 'Unnamed brain';
+  if (/[A-Z ]/.test(t)) return t;
+  const words = t.replace(/[-_.]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 const plainCount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 const SYNC = {
@@ -489,7 +500,7 @@ export function syncModel(git, now = new Date()) {
     branch: git.branch || (git.detached ? 'detached HEAD' : null),
     upstream: git.upstream || null,
     lastSaved: git.upstreamCommit ? { when: ago(git.upstreamCommit.date), date: git.upstreamCommit.date, subject: git.upstreamCommit.subject } : null,
-    lastCommit: git.lastCommit ? { when: ago(git.lastCommit.date), subject: git.lastCommit.subject } : null,
+    lastCommit: git.lastCommit ? { when: ago(git.lastCommit.date), date: git.lastCommit.date || null, subject: git.lastCommit.subject } : null,
     checked: git.fetchedAt ? ago(git.fetchedAt) : 'never',
     changes,
     more: git.truncated ? git.changeCount - changes.length : 0,
@@ -519,7 +530,7 @@ export function brainsModel(env) {
     const badges = [
       { tone: b.own ? 'accent' : 'neutral', text: b.own ? 'Main vault' : kind.label, title: b.own ? 'Your main vault: Cairn writes here.' : kind.hint },
       { tone: b.access === 'write' ? 'ok' : 'neutral', text: b.access === 'write' ? 'Read and write' : 'Read only' },
-      { tone: PRIVACY_TONE[ceiling] || 'neutral', text: `Up to ${PRIVACY_WORD[ceiling] || ceiling}`, title: 'The most private kind of note this brain may hold.' },
+      { tone: PRIVACY_TONE[ceiling] || 'neutral', text: `Up to ${PRIVACY_WORD[ceiling] || ceiling}`, title: `The most private kind of note this brain may hold (${PRIVACY_POLICY[ceiling] || ceiling}).` },
       ...(b.encryption && b.encryption !== 'none' ? [{ tone: 'ok', text: `Encrypted (${b.encryption})` }] : []),
       ...(b.foreign ? [{ tone: 'warn', text: 'Not Cairn-native', title: b.foreignNotice || 'Read-only, best-effort parsing, no index, limited support.' }] : []),
       ...(state !== STATE.ok ? [{ tone: state.tone, text: state.label, title: b.reason || '' }] : []),
@@ -540,12 +551,16 @@ export function brainsModel(env) {
       id: b.id,
       title: b.own ? (b.name ? `${b.name}` : 'Main vault') : b.id,
       subtitle: b.own ? 'own' : (b.name && b.name !== b.id ? b.name : null),
+      // The human name first, the id as a secondary tag (agents and the terminal use the id).
+      displayName: b.own ? 'Main vault' : humanName(b.name && b.name !== b.id ? b.name : b.id),
+      tag: b.own ? (b.name || 'own') : b.id,
+      repo: b.repo || null,
       own: !!b.own,
       active: !!b.active,
       reachable: b.reachable !== false,
       urlBacked: !!b.urlBacked,
       badges,
-      scope: card && card.scope ? card.scope : null,
+      scope: card && card.scope ? plainNote(card.scope) : null, // X10
       noCard: !card,
       topics: card && !zones.length ? (card.topics || []).slice(0, 12) : [],
       zones,
@@ -581,7 +596,7 @@ export function brainsModel(env) {
       canRemove: !b.own,
     };
   });
-  return { active: data.active || null, brains, count: brains.length, others: brains.filter((b) => !b.own).length };
+  return { active: data.active || null, brains, count: brains.length, others: brains.filter((b) => !b.own).length, connected: data.connected !== false && brains.length > 0 };
 }
 
 /** brainTemplatesModel(env) -> [{ id, title, description, zones[], ceiling }] usable templates only. */
@@ -739,4 +754,152 @@ export function vaultConnectRequest({ source = 'folder', path = '', repo = '', r
   const p = String(path).trim();
   if (!p) return { error: 'Paste the full path of the folder first.' };
   return { params: { path: p } };
+}
+
+/* ---------- Waymark brain views: cairns, strata, waymarks (pure, tested in test/hub-brain-waymark.test.mjs) ---------- */
+
+/** How many stones a brain's cairn has: 1 per order of magnitude-ish of its notes, 1..6; 0 when unknown. */
+export function cairnStones(files) {
+  if (typeof files !== 'number' || !Number.isFinite(files) || files < 0) return 0;
+  return Math.max(1, Math.min(6, Math.round(Math.log10(files + 1) * 2)));
+}
+
+/** A small seeded random (Park-Miller): the same brain id always draws the same stones. */
+export function seeded(text) {
+  let s = 7;
+  for (const c of String(text || '')) s = (s * 31 + c.charCodeAt(0)) % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
+}
+
+/**
+ * cairnPaths(id, n, { cx, base, w, h }) -> [{ d, top }] n split-slab stones stacked on a ground line at `base`,
+ * each a little narrower and set a little off the one below (a hand-built trail cairn, not a spa stack).
+ */
+export function cairnPaths(id, n, { cx = 40, base = 60, w = 46, h = 11 } = {}) {
+  const rnd = seeded(id);
+  const out = [];
+  let y = base;
+  for (let i = 0; i < n; i += 1) {
+    const sw = w * (1 - i * 0.12) * (0.92 + rnd() * 0.12);
+    const sh = h * (0.9 + rnd() * 0.2);
+    const x = cx + (rnd() - 0.5) * w * 0.14;
+    const cy = y - sh / 2;
+    const j = () => (rnd() - 0.5);
+    const pts = [
+      [-0.5 + j() * 0.06, 0.15 + j() * 0.2], [-0.36 + j() * 0.08, -0.5], [0.12 + j() * 0.2, -0.56 + j() * 0.1],
+      [0.5 + j() * 0.05, -0.12 + j() * 0.2], [0.42 + j() * 0.06, 0.5], [-0.2 + j() * 0.2, 0.55],
+    ];
+    out.push({ d: `M${pts.map(([px, py]) => `${(x + px * sw).toFixed(1)} ${(cy + py * sh).toFixed(1)}`).join(' L')}Z`, top: i === n - 1 });
+    y -= sh + 1.6;
+  }
+  return out;
+}
+
+/** Waymark kind and short word for a brain's backup state (git, read locally). */
+export const SYNC_WAYMARK = {
+  clean: { kind: 'ok', word: 'Backed up' },
+  changes: { kind: 'check', word: 'Not saved yet' },
+  ahead: { kind: 'check', word: 'To push' },
+  behind: { kind: 'info', word: 'To pull' },
+  diverged: { kind: 'problem', word: 'Diverged' },
+  'no-upstream': { kind: 'check', word: 'Never pushed' },
+  'no-remote': { kind: 'pending', word: 'This computer only' },
+  'not-repo': { kind: 'pending', word: 'No history' },
+};
+
+/** "owner/name" (and the host) from a git remote address, for GitHub and the like; null when it is not one. */
+export function repoLabel(url) {
+  const m = /^(?:https?:\/\/|ssh:\/\/)?(?:[^@/\s]+@)?([A-Za-z0-9.-]+)[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(String(url || '').trim());
+  if (!m) return null;
+  return { host: m[1], path: `${m[2]}/${m[3]}`, github: /(^|\.)github\.com$/i.test(m[1]) };
+}
+
+/**
+ * characterModel(b) -> what a brain's tile shows at a glance: its cairn (stones), notes figure, last change,
+ * backup waymark, health waymark, privacy level, where it is kept (GitHub repo or folder) and its strata.
+ */
+export function characterModel(b, now = new Date(), counts = null) {
+  const s = b.sync;
+  const syncMark = !s ? { kind: 'pending', word: b.reachable ? 'Not a folder here' : 'Not on this computer', detail: null }
+    : { ...(SYNC_WAYMARK[s.summary] || SYNC_WAYMARK['not-repo']), detail: s.text };
+  const counted = s ? [s.changes.length + s.more, s.unpushed.length] : [0, 0];
+  if (s && s.summary === 'changes' && counted[0]) syncMark.word = `${counted[0]} not saved`;
+  const health = !b.reachable ? { kind: 'problem', word: b.stateLabel || 'Cannot be read', detail: b.problem ? `${b.problem.text}${b.problem.fix ? `. Fix: ${b.problem.fix}` : ''}` : null }
+    : b.cardProblems.length ? { kind: 'check', word: 'Card needs a fix' }
+      : b.noCard && !b.own ? { kind: 'check', word: 'No card yet' }
+        : { kind: 'ok', word: 'Ready' };
+  const remote = (s && s.remote) || b.repo || null;
+  const repo = repoLabel(remote);
+  const lastIso = s && s.lastCommit && s.lastCommit.date ? s.lastCommit.date : null;
+  return {
+    stones: cairnStones(b.files),
+    notes: b.files,
+    lastChange: s && s.lastCommit ? s.lastCommit.when : null,
+    lastChangeAt: lastIso,
+    sync: syncMark,
+    health,
+    privacy: { level: b.privacyCeiling, word: PRIVACY_WORD[b.privacyCeiling] || b.privacyCeiling },
+    kept: repo ? { kind: repo.github ? 'github' : 'git', label: repo.path, host: repo.host } : b.path ? { kind: 'folder', label: b.path.split(/[\\/]/).filter(Boolean).slice(-2).join('/'), host: null } : null,
+    strata: strataModel(b, counts),
+  };
+}
+
+/**
+ * strataModel(b, counts?) -> { bands: [{ label, count, share, series, privacy }], total, source } one band per
+ * zone (notes in it), in the zones' order; without zones, one band per note type from `counts` (the active brain's
+ * /api/brain/context). Bands under 3 % are folded into "Other". Series 1..4 cycle (never a status colour).
+ */
+export function strataModel(b, counts = null) {
+  let raw = [];
+  let source = 'none';
+  if (b.zones && b.zones.some((z) => typeof z.files === 'number')) {
+    raw = b.zones.map((z) => ({ label: z.title, count: z.files || 0, privacy: z.privacy || null, folder: z.folder }));
+    source = 'zones';
+  } else if (counts && Object.keys(counts).length) {
+    raw = Object.entries(counts).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]).map(([t, n]) => ({ label: typeLabel(t), count: n, privacy: null, type: t }));
+    source = 'types';
+  }
+  const total = raw.reduce((a, r) => a + r.count, 0);
+  if (!total) return { bands: [], total: 0, source };
+  const kept = [];
+  let other = 0;
+  for (const r of raw) { if (r.count / total < 0.03 && raw.length > 4) other += r.count; else kept.push(r); }
+  if (other) kept.push({ label: 'Other', count: other, privacy: null, other: true });
+  return { bands: kept.map((r, i) => ({ ...r, share: r.count / total, series: i < 4 ? i + 1 : 0 })), total, source };
+}
+
+/** Questions to try in "Which brain answers?", picked from the brains' own topics when they have some. */
+export function routeExamples(brains = []) {
+  const out = [];
+  for (const b of brains) {
+    const t = (b.card && b.card.topics) || [];
+    if (t.length) out.push(`Where are my notes about ${String(t[0]).toLowerCase()}?`);
+    if (out.length >= 2) break;
+  }
+  return [...out, 'When is the car insurance due?', 'How do we cut a release?', 'What did we decide about retries?'].slice(0, 4);
+}
+
+/**
+ * brainAddProblem(error, asked?) -> { kind, title, body, help?, raw }
+ * B3: a failed clone or add said in one plain line (auth missing / not found / network / branch), with the
+ * raw git output kept for a "Details" disclosure. `asked` is the repository text the person typed.
+ */
+export function brainAddProblem(error, asked = '') {
+  const raw = String((error && error.message) || 'Unknown error.').replace(/^Refused: /, '').trim();
+  const code = String((error && (error.code || (error.detail && error.detail.error && error.detail.error.code))) || '');
+  const repo = String(asked || '').trim().replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/, '') || 'this repository';
+  const text = raw.toLowerCase();
+  if (code === 'exists' || /already (registered|exists)/.test(text)) return { kind: 'exists', title: 'Already added', body: raw, raw: null };
+  if (code === 'ref_missing' || /no branch or tag named/.test(text)) return { kind: 'ref', title: 'That branch does not exist', body: `${repo} has no branch or tag with that name. Leave the branch empty to use its default one.`, raw };
+  if (code === 'repo_network' || /could not resolve host|failed to connect|unable to access|network|timed out|took too long/.test(text)) {
+    return { kind: 'network', title: 'GitHub cannot be reached', body: 'This computer could not reach the repository host. Check the internet connection (or the proxy), then try again.', raw };
+  }
+  if (code === 'repo_auth' || /could not read username|authentication failed|terminal prompts disabled|permission denied|sign in|sign-in/.test(text)) {
+    return { kind: 'auth', title: `Cairn cannot open ${repo}`, body: 'It does not exist, or this computer is not signed in to GitHub with an account that can read it.',
+      help: { label: 'How to sign in', cmd: 'gh auth login', text: 'Sign git in once (GitHub CLI, or Git Credential Manager on Windows), then check again. Cairn never asks for a password or keeps one.' }, raw };
+  }
+  if (/not found|does not exist|repository .* not/.test(text)) return { kind: 'missing', title: `Cairn cannot find ${repo}`, body: 'Check the owner and the name (owner/name, as in the address on GitHub).', raw };
+  if (/not a repository|give owner\/name/.test(text)) return { kind: 'input', title: 'That is not a repository address', body: raw, raw: null };
+  return { kind: 'other', title: 'This brain cannot be added yet', body: raw, raw: null };
 }

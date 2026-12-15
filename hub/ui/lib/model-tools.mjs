@@ -5,14 +5,72 @@
 
 // No tool comes first by default (Nate, 2026-12-15): a tool is put forward only when usage says so
 // (the one present tool, or strictly the most sessions this week). Otherwise tools sit side by side
-// in a neutral order, by name. Mirror of core/tools/presence.mjs (the hub imports nothing from core/).
-const NEUTRAL_NAME = { 'claude-code': 'Claude Code', copilot: 'GitHub Copilot', kiro: 'Kiro', vscode: 'VS Code' };
+// in a neutral order, by name. Ids mirror core/tools/presence.mjs TOOL_IDS (the hub imports nothing from core/).
 
-const DEFAULT_NAME = { copilot: 'GitHub Copilot app', vscode: 'VS Code', kiro: 'Kiro', 'claude-code': 'Claude Code' };
+/* ---------- The one tool registry: name, unit and colour of every tool, on every screen ---------- */
+
+/**
+ * TOOLS[id] -> { id, name, short, surface, record, unit, unitWord, series }
+ * - name: the one name shown everywhere ("GitHub Copilot", "VS Code"). short: where room is tight.
+ * - surface: where you open it, for help text only.
+ * - record: the usage record its sessions land in. VS Code spends AIU in GitHub Copilot's record.
+ * - unit / unitWord: the native unit and its one word (core/usage: Copilot nano_aiu shown as AIU, and its
+ *   quota "credit" is the same AIU; Kiro credits; Claude Code tokens). Units are never added together.
+ * - series: a FIXED colour slot (--series-n) per tool id, so a tool has the same colour in every scenario.
+ *   It says nothing about rank.
+ */
+export const TOOLS = Object.freeze({
+  'claude-code': Object.freeze({ id: 'claude-code', name: 'Claude Code', short: 'Claude Code', surface: 'Terminal and the Code tab of the Claude desktop app', record: 'claude-code', unit: 'token', unitWord: 'tokens', series: 1 }),
+  copilot: Object.freeze({ id: 'copilot', name: 'GitHub Copilot', short: 'Copilot', surface: 'Copilot app and Copilot CLI', record: 'copilot', unit: 'nano_aiu', unitWord: 'AIU', series: 2 }),
+  kiro: Object.freeze({ id: 'kiro', name: 'Kiro', short: 'Kiro', surface: 'Kiro', record: 'kiro', unit: 'credit', unitWord: 'Kiro credits', series: 3 }),
+  vscode: Object.freeze({ id: 'vscode', name: 'VS Code', short: 'VS Code', surface: 'VS Code chat, with GitHub Copilot', record: 'copilot', unit: 'nano_aiu', unitWord: 'AIU', series: 4 }),
+});
+
+/** toolIdentity(id) -> the registry entry, or a plain stand-in for an unknown id (series 4, its id as name). */
+export function toolIdentity(id) {
+  const key = String(id || '').toLowerCase();
+  return TOOLS[key] || { id: key, name: id ? String(id) : 'Unknown tool', short: id ? String(id) : 'Unknown tool', surface: '', record: key, unit: null, unitWord: '', series: 4 };
+}
+export const toolName = (id) => toolIdentity(id).name;
+export const toolSeries = (id) => toolIdentity(id).series;
+
+/** The word for a native unit ("AIU", "Kiro credits", "tokens"); the quota's "credit" for Copilot is AIU. */
+const UNIT_WORD = { nano_aiu: 'AIU', credit: 'Kiro credits', token: 'tokens' };
+export function unitWord(unit, source = null) {
+  if (source === 'copilot' && (unit === 'credit' || unit === 'nano_aiu')) return 'AIU';
+  return UNIT_WORD[unit] || (unit ? String(unit) : '');
+}
+
+/**
+ * recordIdentity(source, present) -> { source, id, name, series, unit, unitWord } for a usage record.
+ * The Copilot record is named after the tool that is really here: "GitHub Copilot" when the Copilot app
+ * or CLI is found, else "VS Code" (which spends the same AIU). Never "X (Y)", never both glued together.
+ */
+export function recordIdentity(source, present = null) {
+  const ids = Array.isArray(present) ? present : null;
+  const owner = source === 'copilot' && ids && !ids.includes('copilot') && ids.includes('vscode') ? 'vscode' : source;
+  const t = toolIdentity(owner);
+  return { source, id: t.id, name: t.name, series: t.series, unit: TOOLS[source] ? TOOLS[source].unit : t.unit, unitWord: TOOLS[source] ? TOOLS[source].unitWord : t.unitWord };
+}
+
+/**
+ * toolOrder(ids, usage) -> the ids in a neutral order: by usage (higher first) when usage is known for
+ * them, ties and unknown by name. No tool is ever first because of who it is.
+ * usage: { id: number } (sessions, hand-offs...) or null.
+ */
+export function toolOrder(ids, usage = null) {
+  const n = (id) => (usage && Number.isFinite(Number(usage[id])) ? Number(usage[id]) : 0);
+  return [...new Set(ids || [])].sort((a, b) => (n(b) - n(a)) || toolName(a).localeCompare(toolName(b)));
+}
+
+/** joinTools(ids) -> "Claude Code and VS Code", in the neutral name order. */
+export const joinTools = (ids) => listPhrase(toolOrder(ids).map(toolName));
+
+const NEUTRAL_NAME = Object.fromEntries(Object.values(TOOLS).map((t) => [t.id, t.name]));
+const DEFAULT_NAME = NEUTRAL_NAME;
 // Which usage record a tool's sessions land in. VS Code spends Copilot credits, in Copilot's own record.
-export const USAGE_SOURCE = { copilot: 'copilot', vscode: 'copilot', kiro: 'kiro', 'claude-code': 'claude-code' };
-// What each usage record is counted in, in words (units are never added together).
-// Claude Code: tokens it processed fresh (input + cache writes + output), read from its transcripts.
+export const USAGE_SOURCE = Object.fromEntries(Object.values(TOOLS).map((t) => [t.id, t.record]));
+// What each usage record is counted in (units are never added together).
 export const SOURCE_UNIT = { copilot: 'nano_aiu', kiro: 'credit', 'claude-code': 'token' };
 
 /** "A", "A and B", "A, B and C". */
@@ -58,12 +116,12 @@ export function toolsFacts(doctor) {
     leftover: tools.filter((t) => !isPresent(t) && t.configured).map((t) => t.id),
     configured: tools.filter((t) => isPresent(t) && t.configured).map((t) => t.id),
     lead,
-    names: { ...DEFAULT_NAME, ...Object.fromEntries(tools.map((t) => [t.id, t.name])) },
+    names: { ...Object.fromEntries(tools.map((t) => [t.id, t.name])), ...DEFAULT_NAME }, // the registry name wins: one name everywhere
   };
 }
 
 /** The names of some tool ids: "Claude Code and VS Code". */
-export const toolNames = (ids, names = DEFAULT_NAME) => listPhrase((ids || []).map((id) => names[id] || DEFAULT_NAME[id] || id));
+export const toolNames = (ids, names = DEFAULT_NAME) => listPhrase(toolOrder(ids).map((id) => DEFAULT_NAME[id] || names[id] || id));
 
 /**
  * Plain words for "the tools that write session files": the present tools that have a usage reader.
@@ -72,8 +130,7 @@ export const toolNames = (ids, names = DEFAULT_NAME) => listPhrase((ids || []).m
 export function usageToolsPhrase(facts) {
   if (!facts || !facts.known || !facts.present.length) return 'your AI tools';
   const sources = [...new Set(facts.present.map((id) => USAGE_SOURCE[id]))];
-  const named = sources.map((s) => (s === 'copilot' ? (facts.present.includes('copilot') ? 'Copilot' : 'VS Code') : facts.names[s] || DEFAULT_NAME[s]));
-  return listPhrase(named);
+  return listPhrase(sources.map((s) => recordIdentity(s, facts.present).name).sort((a, b) => a.localeCompare(b)));
 }
 
 /**
@@ -92,11 +149,9 @@ export function creditSources(facts, weekTools = {}) {
     const w = (weekTools || {})[source] || null;
     const unit = (w && w.unit) || SOURCE_UNIT[source] || null;
     const u = w && unit && w.units ? w.units[unit] : null;
-    const name = source === 'copilot' && facts && facts.known
-      ? (facts.present.includes('copilot') && facts.present.includes('vscode') ? 'Copilot and VS Code' : facts.present.includes('copilot') ? 'Copilot' : 'VS Code')
-      : (facts && facts.names && facts.names[source]) || DEFAULT_NAME[source] || source;
+    const ident = recordIdentity(source, facts && facts.known ? facts.present : null);
     return {
-      source, name, lead: source === lead, unit,
+      source, name: ident.name, series: ident.series, lead: source === lead, unit,
       total: u ? u.total : 0, exact: u ? !!u.exact : true,
       sessions: w ? w.sessions || 0 : 0,
       measured: !!w || SOURCE_UNIT[source] !== null,
@@ -125,14 +180,12 @@ export function usageToolTiles(byTool = [], facts = null) {
   const order = [];
   for (const id of facts.present) { const s = USAGE_SOURCE[id] || id; if (!order.includes(s)) order.push(s); }
   for (const key of rows.keys()) if (!order.includes(key)) order.push(key);
-  const nameOf = (s) => (s === 'copilot'
-    ? (facts.present.includes('copilot') && facts.present.includes('vscode') ? 'Copilot and VS Code' : facts.present.includes('vscode') && !facts.present.includes('copilot') ? 'VS Code (Copilot)' : 'Copilot')
-    : facts.names[s] || DEFAULT_NAME[s] || s);
+  const nameOf = (s) => recordIdentity(s, facts.present).name;
   return order.map((key) => {
     const t = rows.get(key);
     const readable = SOURCE_UNIT[key] !== null;
     return {
-      key, label: nameOf(key), lead: key === lead,
+      key, label: nameOf(key), series: recordIdentity(key, facts.present).series, lead: key === lead,
       values: t ? t.values : [], sessions: t ? t.sessions : 0, rows: t ? t.rows : 0,
       note: t ? null : readable ? 'No session in this range' : `Cairn does not read ${nameOf(key)} usage yet`,
     };

@@ -10,6 +10,7 @@ import { FOREIGN_NOTICE, listForeignNotes, readForeignNote } from '../brain/fore
 import { validateNote } from '../brain/validate.mjs';
 import { isRawLayerFile, listNotes } from '../brain/vault.mjs';
 import { HubError } from './util.mjs';
+import { plural } from '../plural.mjs';
 
 const MAX_LISTED = 100;
 const listValue = (value) => (Array.isArray(value) ? value.map(String) : value ? [String(value)] : []);
@@ -135,7 +136,7 @@ export function visibleNotes(scan, showRestricted) {
   return { notes, hidden: scan.notes.length - notes.length };
 }
 
-export const hiddenNote = (count) => `${count} restricted note(s) (privacy: red) hidden; set showRestricted in the hub settings to show them`;
+export const hiddenNote = (count) => `${plural(count, 'restricted note')} (privacy: red) hidden; set showRestricted in the hub settings to show them`;
 
 export function brainContextView(scan, showRestricted) {
   const { notes, hidden } = visibleNotes(scan, showRestricted);
@@ -204,8 +205,8 @@ export function brainHealthView(scan, vault, showRestricted) {
   if (hidden) messages.push(hiddenNote(hidden));
   const red = new Set(scan.notes.filter(isRed).map(({ path }) => path));
   const findings = showRestricted ? scan.lint.findings : scan.lint.findings.filter((item) => !red.has(item.path));
-  if (findings.length > MAX_LISTED) messages.push(`lint lists the first ${MAX_LISTED} of ${findings.length} finding(s); run \`cairn brain lint --json\` for all`);
-  if (scan.skipped.length > MAX_LISTED) messages.push(`skipped lists the first ${MAX_LISTED} of ${scan.skipped.length} raw-layer note(s); run \`cairn brain index\` for all`);
+  if (findings.length > MAX_LISTED) messages.push(`lint lists the first ${MAX_LISTED} of ${plural(findings.length, 'finding')}; run \`cairn brain lint --json\` for all`);
+  if (scan.skipped.length > MAX_LISTED) messages.push(`skipped lists the first ${MAX_LISTED} of ${plural(scan.skipped.length, 'raw-layer note')}; run \`cairn brain index\` for all`);
   const index = indexStats(vault);
   if (index.indexedNotes === null) messages.push('the index cache exists but its note count could not be read');
   if (scan.vault?.foreign) messages.push(`this brain is foreign. ${FOREIGN_NOTICE} Each search reads every page.`);

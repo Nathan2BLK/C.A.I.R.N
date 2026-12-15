@@ -15,11 +15,13 @@
       ]
     },
     "job": {
+      "durationMs": 4000,
       "status": "done",
       "log": [
         "Rebuilding the brain search index (notes are read, only _brain/cache is written).",
-        "Indexed 644 note(s): 3 added, 5 updated, 0 removed, 636 unchanged (sqlite).",
-        "Not indexed: 6 typed note(s) in the raw layer (working files); Brain health lists them."
+        "Reading 644 notes.",
+        "Indexed 644 notes: 3 added, 5 updated, 0 removed, 636 unchanged (sqlite).",
+        "Not indexed: 6 typed notes in the raw layer (working files); Brain health lists them."
       ],
       "result": {
         "notes": 644,

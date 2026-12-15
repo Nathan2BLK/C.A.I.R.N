@@ -4,6 +4,7 @@ import { safeHomePath } from '../security/home-path.mjs';
 import { shortName } from '../transcripts/copilot.mjs';
 import { EXACT_UNITS } from '../transcripts/baseline.mjs';
 import { aggregateUsage } from '../usage/ledger.mjs';
+import { plural } from '../plural.mjs';
 
 const DAY = 86400000;
 export const SESSIONS_SCHEMA = 'cairn.hub-sessions/1';
@@ -130,11 +131,11 @@ export function usageView({ ledger, days, now = new Date(), summary }) {
   const rows = ledger.rows.filter((row) => new Date(row.ts) >= since);
   const notes = [];
   if (!ledger.exists) notes.push('no usage ledger yet; run the collect action (or `cairn usage collect`)');
-  if (ledger.invalid > 0) notes.push(`${ledger.invalid} malformed or invalid ledger row(s) skipped`);
+  if (ledger.invalid > 0) notes.push(`${plural(ledger.invalid, 'malformed or invalid ledger row')} skipped`);
   const sessions = sessionRows(rows, summary).sort((a, b) => b.start.localeCompare(a.start) || a.session.localeCompare(b.session));
   const withoutTranscript = sessions.filter(({ transcript }) => !transcript).length;
   if (!summary) notes.push('agent and dispatch counts need a session summary: run the collect action');
-  else if (withoutTranscript > 0) notes.push(`${withoutTranscript} session(s) have no transcript summary (agent and dispatches unknown); run the collect action to refresh it`);
+  else if (withoutTranscript > 0) notes.push(`${plural(withoutTranscript, 'session')} ${withoutTranscript === 1 ? 'has' : 'have'} no transcript summary (agent and dispatches unknown); run the collect action to refresh it`);
   if (sessions.length > MAX_SESSIONS) notes.push(`sessions lists the ${MAX_SESSIONS} most recent of ${sessions.length}`);
   notes.push('native units are kept separate; no currency conversion is inferred');
   return {

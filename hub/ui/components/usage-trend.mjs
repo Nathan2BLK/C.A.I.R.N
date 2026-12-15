@@ -18,15 +18,20 @@ function niceMax(v) {
 }
 
 /** <UsageTrend series={[{day, weekend, rows, cost:{unit:value}}]} units={[{unit,label,exact}]} /> */
-export function UsageTrend({ series, units }) {
-  const withDaily = units.filter((u) => series.some((d) => d.cost[u.unit] !== undefined));
+// `shared` = { cursor, setCursor, fallback }: small multiples read the same day together (hover one, all follow).
+export function UsageTrend({ series, units, only = null, tone = null, name = null, shared = null }) {
+  // `only`: one unit, no unit switch (the small multiples, one chart per tool, each in its own unit).
+  const withDaily = units.filter((u) => (only ? u.unit === only : true) && series.some((d) => d.cost[u.unit] !== undefined));
   const [unit, setUnit] = useState(withDaily[0] ? withDaily[0].unit : null);
   const active = withDaily.find((u) => u.unit === unit) || withDaily[0];
   const u = active ? active.unit : null;
   const values = series.map((d) => (u && typeof d.cost[u] === 'number' ? d.cost[u] : 0));
   const lastWithData = values.reduce((acc, v, i) => (v > 0 ? i : acc), series.length - 1);
-  const [cursor, setCursor] = useState(null);
-  const sel = cursor === null ? lastWithData : Math.min(cursor, series.length - 1);
+  const [ownCursor, setOwnCursor] = useState(null);
+  const cursor = shared ? shared.cursor : ownCursor;
+  const setCursor = shared ? shared.setCursor : setOwnCursor;
+  const fallback = shared && Number.isInteger(shared.fallback) ? shared.fallback : lastWithData;
+  const sel = cursor === null ? fallback : Math.min(cursor, series.length - 1);
 
   const stats = useMemo(() => {
     const total = values.reduce((s, v) => s + v, 0);
@@ -42,6 +47,8 @@ export function UsageTrend({ series, units }) {
   const bw = slot * (n > 45 ? 0.72 : n > 14 ? 0.66 : 0.52);
   const y = (v) => 100 - (v / stats.top) * 100;
   const fmt = (v) => fmtUnit(u, v);
+  // Axis labels share one look: no lone ".0" next to a whole number ("100" and "50", not "50.0").
+  const axis = (v) => String(fmt(v)).replace(/\.0(?=\D*$)/, '');
   const every = n <= 14 ? 1 : n <= 31 ? 5 : 15;
   const d = series[sel];
   const summary = `${meta.name} per day over ${n} days: ${fmt(stats.total)} ${meta.label} in total, ${active.exact ? 'exact' : 'estimated'}. Busiest day ${dayLabel(series[stats.maxI].day)} with ${fmt(values[stats.maxI])}. ${stats.active} of ${n} days had usage.`;
@@ -59,7 +66,8 @@ export function UsageTrend({ series, units }) {
     if (i >= 0 && i < n && i !== sel) setCursor(i);
   };
 
-  return html`<div class="trend">
+  return html`<div class=${`trend ${tone ? `series-${tone}` : ''} ${only ? 'is-single' : ''}`}>
+    ${name ? html`<p class="trend-name"><span class=${`swatch series-${tone}`} aria-hidden="true"></span>${name}</p>` : null}
     <div class="trend-top">
       <p class="trend-readout" aria-live="polite">
         <span class="trend-day">${dayLabel(d.day)}${d.weekend ? html` <span class="faint">· weekend</span>` : null}</span>
@@ -69,11 +77,11 @@ export function UsageTrend({ series, units }) {
         <span class="faint small num">${d.rows ? `${fmtInt(d.rows)} usage records` : d.recorded ? 'no usage' : 'no usage recorded'}</span>
       </p>
       ${stats.avg > 0 ? html`<span class="trend-avg-key small"><span class="trend-avg-swatch" aria-hidden="true"></span>Average <span class="num">${fmt(stats.avg)}</span> ${meta.label}/day</span>` : null}
-      ${withDaily.length > 1 ? html`<${Segmented} size="sm" label="Unit of the chart" value=${u} onChange=${(v) => { setUnit(v); setCursor(null); }}
+      ${withDaily.length > 1 && !only ? html`<${Segmented} size="sm" label="Unit of the chart" value=${u} onChange=${(v) => { setUnit(v); setCursor(null); }}
         options=${withDaily.map((x) => ({ value: x.unit, label: `${x.label}${x.exact ? '' : ' (est.)'}` }))} />` : null}
     </div>
     <div class="trend-frame">
-      <div class="trend-axis num" aria-hidden="true"><span>${fmt(stats.top)}</span><span>${fmt(stats.top / 2)}</span><span>0</span></div>
+      <div class="trend-axis num" aria-hidden="true"><span>${axis(stats.top)}</span><span>${axis(stats.top / 2)}</span><span>0</span></div>
       <div class="trend-plot" tabindex="0" role="group" aria-label=${`${summary} Use the left and right arrow keys to read each day.`}
         onKeyDown=${onKey} onPointerMove=${onMove} onPointerLeave=${() => setCursor(null)}>
         <svg class="trend-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -95,7 +103,7 @@ export function UsageTrend({ series, units }) {
         ${series.map((s, i) => html`<span class=${`${i === sel ? 'is-on' : ''} ${s.weekend ? 'is-weekend' : ''}`}>${(n - 1 - i) % every === 0 ? tickLabel(s.day, n) : ''}</span>`)}
       </div>
     </div>
-    <details class="trend-table">
+    ${only ? null : html`<details class="trend-table">
       <summary>Show every day as a table</summary>
       <div class="table-scroll">
         <table class="data-table">
@@ -110,6 +118,6 @@ export function UsageTrend({ series, units }) {
           </tbody>
         </table>
       </div>
-    </details>
+    </details>`}
   </div>`;
 }

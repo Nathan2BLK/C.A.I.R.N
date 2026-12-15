@@ -1,55 +1,26 @@
-// Departures board: routines (automations) as a split-flap board. Time, routine, runner, status, remark.
+// The waylog (Home): today's routines as a vertical trail. Solid behind you, dashed ahead; a waymark per
+// stop and a state word; "Next" is the blaze. Rows come from lib/model-home.mjs waylog(). It replaces the
+// split-flap departures board (identity v2, "Waymark"): nothing flips, a changed row settles.
 import { html } from '../vendor/preact-htm.mjs';
-import { useNow } from '../lib/hooks.mjs';
-import { clock } from '../lib/format.mjs';
-
-// status -> board word and tone. Words are what the board shows; tone is never the only signal.
-export const BOARD_STATUS = {
-  done: { word: 'DEPARTED', tone: 'ok' },
-  ok: { word: 'DEPARTED', tone: 'ok' },
-  running: { word: 'BOARDING', tone: 'accent' },
-  next: { word: 'ON TIME', tone: 'neutral' },
-  scheduled: { word: 'SCHEDULED', tone: 'neutral' },
-  late: { word: 'DELAYED', tone: 'warn' },
-  failed: { word: 'FAILED', tone: 'error' },
-  skipped: { word: 'CANCELLED', tone: 'neutral' },
-  paused: { word: 'PAUSED', tone: 'neutral' },
-};
-
-/** <Flap text="ON TIME" tone /> a split-flap tile. Animates once when text changes (not under reduced motion). */
-export function Flap({ text, tone = 'neutral', wide = false }) {
-  return html`<span class=${`flap tone-${tone} ${wide ? 'is-wide' : ''}`} key=${text}><span class="flap-text">${text}</span></span>`;
-}
+import { Waymark } from './icons.mjs';
 
 /**
- * <DeparturesBoard rows={[{id, time:'07:30'|ISO, name, runner:'laptop'|'CI', status, remark, onSelect?}]}
- *                  caption="Routines" summary="4 of 6 departed today" />
- * A real <table> for screen readers; the flap look is CSS only.
+ * <Waylog rows={[{ id, time, name, runner, state, word, kind, remark, ahead }]} label="Today's routines" onSelect? />
+ * An ordered list: the order is the trail. Each name is a button when onSelect is given (details in a drawer).
  */
-export function DeparturesBoard({ rows = [], caption = 'Routines', summary, onSelect, compact = false }) {
-  const now = useNow(30000);
-  return html`<div class=${`board ${compact ? 'is-compact' : ''}`}>
-    <div class="board-head">
-      <span class="board-title">Departures</span>
-      ${summary ? html`<span class="board-summary">${summary}</span>` : null}
-      <span class="board-clock num" aria-label=${`Local time ${clock(now)}`}>${clock(now)}</span>
-    </div>
-    <table class="board-table">
-      <caption class="sr-only">${caption}${summary ? `, ${summary}` : ''}</caption>
-      <thead><tr><th scope="col">Time</th><th scope="col">Routine</th><th scope="col" class="col-runner">Runner</th><th scope="col">Status</th><th scope="col" class="col-remark">Remark</th></tr></thead>
-      <tbody>
-        ${rows.map((r) => {
-          const st = BOARD_STATUS[r.status] || { word: String(r.status || '').toUpperCase(), tone: 'neutral' };
-          const time = /T/.test(r.time || '') ? clock(new Date(r.time)) : r.time;
-          return html`<tr class=${`tone-row-${st.tone} ${onSelect ? 'is-clickable' : ''}`} onClick=${onSelect ? () => onSelect(r) : undefined}>
-            <td><${Flap} text=${time || '--:--'} /></td>
-            <td class="board-name">${onSelect ? html`<button type="button" class="board-link" onClick=${(e) => { e.stopPropagation(); onSelect(r); }}>${r.name}</button>` : r.name}</td>
-            <td class="col-runner"><span class="board-runner">${r.runner}</span></td>
-            <td><${Flap} text=${st.word} tone=${st.tone} wide /></td>
-            <td class="col-remark board-remark">${r.remark || ''}</td>
-          </tr>`;
-        })}
-      </tbody>
-    </table>
-  </div>`;
+export function Waylog({ rows = [], label = 'Routines', onSelect }) {
+  return html`<ol class="waylog" aria-label=${label}>
+    ${rows.map((r, i) => html`<li class=${`way way-${r.state} ${r.ahead ? 'is-ahead' : 'is-behind'} ${rows[i + 1] && rows[i + 1].ahead ? 'leads-ahead' : ''}`} key=${`${r.id}-${r.state}`}>
+      <time class="way-time num">${r.time || '–'}</time>
+      <span class="way-node"><${Waymark} kind=${r.kind} /></span>
+      <span class="way-body">
+        <span class="way-title">
+          ${onSelect ? html`<button type="button" class="way-name" onClick=${() => onSelect(r)}>${r.name}</button>` : html`<span class="way-name">${r.name}</span>`}
+          ${r.runner ? html`<span class="tag way-runner">${r.runner === 'CI' ? 'CI' : r.runner}</span>` : null}
+        </span>
+        ${r.remark ? html`<span class="way-remark">${r.remark}</span>` : null}
+      </span>
+      <span class="way-state">${r.word}</span>
+    </li>`)}
+  </ol>`;
 }

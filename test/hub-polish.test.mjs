@@ -20,10 +20,11 @@ test('status chips tell the truth: not installed, not run, never an endless "Run
   const notInstalled = healthChips({ installed: false, doctor: 'warn', drift: 0, check: null, issues: ['vault'] });
   assert.equal(notInstalled.chips[0].value, 'Not installed');
   assert.equal(notInstalled.summary.value, 'Not installed', 'the narrow-window chip says it too');
+  assert.equal(notInstalled.chips.find((c) => c.id === 'checks').value, 'Not installed', 'K1: no agent files to call Clean before anything is installed');
   const fresh = healthChips({ installed: true, doctor: null, drift: null, check: null });
   assert.deepEqual(fresh.chips.map((c) => c.value), ['Not run', 'Not run', 'Not run']);
   const warn = healthChips({ installed: true, doctor: 'warn', drift: 2, check: 'warn', issues: ['drift', 'search'] });
-  assert.deepEqual(warn.chips.map((c) => c.value), ['2 to fix', '2 changed', 'Warnings']);
+  assert.deepEqual(warn.chips.map((c) => c.value), ['2 to check', '2 changed', 'Warnings'] /* K2: one verb in the wide and narrow top bar */);
   assert.equal(warn.summary.value, '3 to check');
   assert.equal(healthChips({ installed: true, doctor: 'warn', drift: 0, check: 'ok', issues: ['vault'] }).chips[0].value, 'Connect brain');
   assert.equal(healthChips({ installed: true, doctor: 'ok', drift: 0, check: 'ok', issues: [] }).summary.value, 'All good');
@@ -86,9 +87,10 @@ test('the quality tile says why: pass rate and how many checks got worse', () =>
 
 test('accept dialog says the next step and offers the apply; the brain connection previews one config line', () => {
   const accept = previewModel('proposal-accept', { plan: { id: 'x', files: [{ file: 'instructions.md', operation: 'append-block' }], followUp: 'run the install action' } }, {});
-  assert.equal(accept.followUp.note, 'Next: apply it to your tools afterwards; you’ll see a preview first.');
+  // Two clearly different actions (critique I2): Accept (pack only) and Accept and install (pack + tools).
+  assert.equal(accept.followUp.note, 'Accept writes the change to your personal pack. Accept and install also updates your AI tools, after a preview.');
   assert.equal(accept.followUp.action, 'install');
-  assert.match(accept.followUp.label, /apply/i);
+  assert.match(accept.followUp.label, /install in my tools/i);
   assert.equal(previewModel('proposal-reject', { plan: { id: 'x', files: [] } }, {}).followUp, null);
   const vault = previewModel('config-vault', { plan: { path: 'C:/Brain', kind: 'obsidian', configFile: '~/.cairn/config.json', before: null, after: 'C:/Brain', notes: ['2 file(s)'] }, command: 'cairn config set vault "C:/Brain"' });
   assert.equal(vault.changes.length, 1);

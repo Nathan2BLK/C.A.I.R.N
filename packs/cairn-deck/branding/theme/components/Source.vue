@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// Small source chip under a claim: where the number or fact comes from, in plain words.
+// Where a number or fact comes from, in plain words, under the claim.
+import Waymark from './Waymark.vue'
+
 defineProps<{ text: string }>()
 </script>
 
 <template>
-  <span class="cairn-label cairn-source">Source · {{ text }}</span>
+  <span class="cairn-source"><Waymark kind="info" :size="12" /><span>Source: {{ text }}</span></span>
 </template>

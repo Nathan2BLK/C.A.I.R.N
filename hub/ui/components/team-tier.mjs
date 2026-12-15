@@ -16,6 +16,6 @@ export function TierBadge({ tier, info }) {
 /** <StartedBy you /> "You" (listed in the agent picker) or "Coordinator" (dispatched). */
 export function StartedBy({ you }) {
   return you
-    ? html`<span class="tm-starter is-you" title="Listed in the agent picker of Copilot, VS Code and Kiro: you start it"><${Icon} name="team" size=${14} /><span>You</span></span>`
+    ? html`<span class="tm-starter is-you" title="Listed in the agent picker of your tools: you start it"><${Icon} name="team" size=${14} /><span>You</span></span>`
     : html`<span class="tm-starter" title="Not listed in the agent picker: the coordinator dispatches it when a task needs it"><${Icon} name="arrowRight" size=${14} /><span>Coordinator</span></span>`;
 }

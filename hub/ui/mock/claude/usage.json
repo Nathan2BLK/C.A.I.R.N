@@ -1,0 +1,948 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "usage",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md. Scenario \"claude\": Claude Code tokens only."
+  ],
+  "data": {
+    "days": 30,
+    "since": "@now(-30d)",
+    "ledger": {
+      "path": "~/.cairn/usage/ledger.jsonl",
+      "exists": true,
+      "rows": 679,
+      "invalidRows": 0,
+      "updated": "@now(-2h)"
+    },
+    "units": {
+      "token": {
+        "total": 29746990,
+        "exact": true
+      }
+    },
+    "byDay": [
+      {
+        "key": "@day(-25)",
+        "rows": 25,
+        "input_tokens": 1030000,
+        "output_tokens": 65250,
+        "cached": 752500,
+        "cost": {
+          "token": 1095250
+        }
+      },
+      {
+        "key": "@day(-24)",
+        "rows": 34,
+        "input_tokens": 1400800,
+        "output_tokens": 88740,
+        "cached": 1023400,
+        "cost": {
+          "token": 1489540
+        }
+      },
+      {
+        "key": "@day(-23)",
+        "rows": 10,
+        "input_tokens": 412000,
+        "output_tokens": 26100,
+        "cached": 301000,
+        "cost": {
+          "token": 438100
+        }
+      },
+      {
+        "key": "@day(-22)",
+        "rows": 26,
+        "input_tokens": 1071200,
+        "output_tokens": 67860,
+        "cached": 782600,
+        "cost": {
+          "token": 1139060
+        }
+      },
+      {
+        "key": "@day(-20)",
+        "rows": 6,
+        "input_tokens": 247200,
+        "output_tokens": 15660,
+        "cached": 180600,
+        "cost": {
+          "token": 262860
+        }
+      },
+      {
+        "key": "@day(-19)",
+        "rows": 49,
+        "input_tokens": 2018800,
+        "output_tokens": 127890,
+        "cached": 1474900,
+        "cost": {
+          "token": 2146690
+        }
+      },
+      {
+        "key": "@day(-18)",
+        "rows": 20,
+        "input_tokens": 824000,
+        "output_tokens": 52200,
+        "cached": 602000,
+        "cost": {
+          "token": 876200
+        }
+      },
+      {
+        "key": "@day(-17)",
+        "rows": 23,
+        "input_tokens": 947600,
+        "output_tokens": 60030,
+        "cached": 692300,
+        "cost": {
+          "token": 1007630
+        }
+      },
+      {
+        "key": "@day(-16)",
+        "rows": 25,
+        "input_tokens": 1030000,
+        "output_tokens": 65250,
+        "cached": 752500,
+        "cost": {
+          "token": 1095250
+        }
+      },
+      {
+        "key": "@day(-15)",
+        "rows": 28,
+        "input_tokens": 1153600,
+        "output_tokens": 73080,
+        "cached": 842800,
+        "cost": {
+          "token": 1226680
+        }
+      },
+      {
+        "key": "@day(-14)",
+        "rows": 43,
+        "input_tokens": 1771600,
+        "output_tokens": 112230,
+        "cached": 1294300,
+        "cost": {
+          "token": 1883830
+        }
+      },
+      {
+        "key": "@day(-13)",
+        "rows": 13,
+        "input_tokens": 535600,
+        "output_tokens": 33930,
+        "cached": 391300,
+        "cost": {
+          "token": 569530
+        }
+      },
+      {
+        "key": "@day(-12)",
+        "rows": 14,
+        "input_tokens": 576800,
+        "output_tokens": 36540,
+        "cached": 421400,
+        "cost": {
+          "token": 613340
+        }
+      },
+      {
+        "key": "@day(-11)",
+        "rows": 30,
+        "input_tokens": 1236000,
+        "output_tokens": 78300,
+        "cached": 903000,
+        "cost": {
+          "token": 1314300
+        }
+      },
+      {
+        "key": "@day(-10)",
+        "rows": 27,
+        "input_tokens": 1112400,
+        "output_tokens": 70470,
+        "cached": 812700,
+        "cost": {
+          "token": 1182870
+        }
+      },
+      {
+        "key": "@day(-9)",
+        "rows": 36,
+        "input_tokens": 1483200,
+        "output_tokens": 93960,
+        "cached": 1083600,
+        "cost": {
+          "token": 1577160
+        }
+      },
+      {
+        "key": "@day(-8)",
+        "rows": 56,
+        "input_tokens": 2307200,
+        "output_tokens": 146160,
+        "cached": 1685600,
+        "cost": {
+          "token": 2453360
+        }
+      },
+      {
+        "key": "@day(-7)",
+        "rows": 30,
+        "input_tokens": 1236000,
+        "output_tokens": 78300,
+        "cached": 903000,
+        "cost": {
+          "token": 1314300
+        }
+      },
+      {
+        "key": "@day(-6)",
+        "rows": 2,
+        "input_tokens": 82400,
+        "output_tokens": 5220,
+        "cached": 60200,
+        "cost": {
+          "token": 87620
+        }
+      },
+      {
+        "key": "@day(-5)",
+        "rows": 24,
+        "input_tokens": 988800,
+        "output_tokens": 62640,
+        "cached": 722400,
+        "cost": {
+          "token": 1051440
+        }
+      },
+      {
+        "key": "@day(-4)",
+        "rows": 25,
+        "input_tokens": 1030000,
+        "output_tokens": 65250,
+        "cached": 752500,
+        "cost": {
+          "token": 1095250
+        }
+      },
+      {
+        "key": "@day(-3)",
+        "rows": 31,
+        "input_tokens": 1277200,
+        "output_tokens": 80910,
+        "cached": 933100,
+        "cost": {
+          "token": 1358110
+        }
+      },
+      {
+        "key": "@day(-2)",
+        "rows": 38,
+        "input_tokens": 1565600,
+        "output_tokens": 99180,
+        "cached": 1143800,
+        "cost": {
+          "token": 1664780
+        }
+      },
+      {
+        "key": "@day(-1)",
+        "rows": 44,
+        "input_tokens": 1812800,
+        "output_tokens": 114840,
+        "cached": 1324400,
+        "cost": {
+          "token": 1927640
+        }
+      },
+      {
+        "key": "@day(-0)",
+        "rows": 20,
+        "input_tokens": 824000,
+        "output_tokens": 52200,
+        "cached": 602000,
+        "cost": {
+          "token": 876200
+        }
+      }
+    ],
+    "byModel": [
+      {
+        "key": "claude-sonnet",
+        "rows": 412,
+        "input_tokens": 16420000,
+        "output_tokens": 1012000,
+        "cached": 11800000,
+        "cost": {
+          "token": 17432000
+        }
+      },
+      {
+        "key": "claude-opus",
+        "rows": 140,
+        "input_tokens": 5630000,
+        "output_tokens": 402000,
+        "cached": 3900000,
+        "cost": {
+          "token": 6032000
+        }
+      }
+    ],
+    "byTool": [
+      {
+        "key": "claude-code",
+        "rows": 679,
+        "input_tokens": 27974800,
+        "output_tokens": 1772190,
+        "cached": 20437900,
+        "cost": {
+          "token": 29746990
+        }
+      }
+    ],
+    "sessions": [
+      {
+        "harness": "claude-code",
+        "session": "d687743b-269d",
+        "start": "@now(-7h)",
+        "lastActivity": "@now(-6h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "coordinator",
+        "dispatches": 5,
+        "turns": 20,
+        "cost": {
+          "token": 579300
+        },
+        "precision": "exact",
+        "rows": 20
+      },
+      {
+        "harness": "claude-code",
+        "session": "039b06e8-19f5",
+        "start": "@now(-24h)",
+        "lastActivity": "@now(-23h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "coordinator",
+        "dispatches": 8,
+        "turns": 12,
+        "cost": {
+          "token": 409500
+        },
+        "precision": "exact",
+        "rows": 12
+      },
+      {
+        "harness": "claude-code",
+        "session": "fc6490fd-5d0a",
+        "start": "@now(-33h)",
+        "lastActivity": "@now(-32h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "coordinator",
+        "dispatches": 7,
+        "turns": 17,
+        "cost": {
+          "token": 768300
+        },
+        "precision": "exact",
+        "rows": 32
+      },
+      {
+        "harness": "claude-code",
+        "session": "8300d158-6716",
+        "start": "@now(-62h)",
+        "lastActivity": "@now(-61h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "developer",
+        "dispatches": 1,
+        "turns": 33,
+        "cost": {
+          "token": 897300
+        },
+        "precision": "exact",
+        "rows": 38
+      },
+      {
+        "harness": "claude-code",
+        "session": "sess_5da848",
+        "start": "@now(-92h)",
+        "lastActivity": "@now(-91h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "coordinator",
+        "dispatches": 5,
+        "turns": 31,
+        "cost": {
+          "token": 651000
+        },
+        "precision": "exact",
+        "rows": 31
+      },
+      {
+        "harness": "claude-code",
+        "session": "4d5e7831-cd4c",
+        "start": "@now(-100h)",
+        "lastActivity": "@now(-99h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "coordinator",
+        "dispatches": 1,
+        "turns": 4,
+        "cost": {
+          "token": 500700
+        },
+        "precision": "exact",
+        "rows": 10
+      },
+      {
+        "harness": "claude-code",
+        "session": "af7c2a73-4797",
+        "start": "@now(-119h)",
+        "lastActivity": "@now(-118h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "qa",
+        "dispatches": 6,
+        "turns": 28,
+        "cost": {
+          "token": 944400
+        },
+        "precision": "exact",
+        "rows": 15
+      },
+      {
+        "harness": "claude-code",
+        "session": "519638e6-2ddb",
+        "start": "@now(-136h)",
+        "lastActivity": "@now(-135h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "coordinator",
+        "dispatches": 8,
+        "turns": 24,
+        "cost": {
+          "token": 624600
+        },
+        "precision": "exact",
+        "rows": 24
+      },
+      {
+        "harness": "claude-code",
+        "session": "87b0cc0c-790d",
+        "start": "@now(-155h)",
+        "lastActivity": "@now(-154h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "docs-keeper",
+        "dispatches": 0,
+        "turns": 1,
+        "cost": {
+          "token": 21000
+        },
+        "precision": "exact",
+        "rows": 2
+      },
+      {
+        "harness": "claude-code",
+        "session": "7299f517-fd19",
+        "start": "@now(-169h)",
+        "lastActivity": "@now(-168h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "coordinator",
+        "dispatches": 2,
+        "turns": 31,
+        "cost": {
+          "token": 1082100
+        },
+        "precision": "exact",
+        "rows": 21
+      },
+      {
+        "harness": "claude-code",
+        "session": "ad08dcc2-3bc1",
+        "start": "@now(-191h)",
+        "lastActivity": "@now(-190h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "brain-keeper",
+        "dispatches": 5,
+        "turns": 9,
+        "cost": {
+          "token": 444600
+        },
+        "precision": "exact",
+        "rows": 9
+      },
+      {
+        "harness": "claude-code",
+        "session": "sess_f8fe5e",
+        "start": "@now(-198h)",
+        "lastActivity": "@now(-197h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "planner",
+        "dispatches": 6,
+        "turns": 29,
+        "cost": {
+          "token": 609000
+        },
+        "precision": "exact",
+        "rows": 22
+      },
+      {
+        "harness": "claude-code",
+        "session": "fbec0080-8987",
+        "start": "@now(-206h)",
+        "lastActivity": "@now(-205h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "developer",
+        "dispatches": 1,
+        "turns": 30,
+        "cost": {
+          "token": 672300
+        },
+        "precision": "exact",
+        "rows": 34
+      },
+      {
+        "harness": "claude-code",
+        "session": "e4764f91-89a1",
+        "start": "@now(-221h)",
+        "lastActivity": "@now(-220h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": null,
+        "dispatches": null,
+        "turns": null,
+        "cost": {
+          "token": 196500
+        },
+        "precision": "exact",
+        "rows": 36
+      },
+      {
+        "harness": "claude-code",
+        "session": "9f1bdd91-6fab",
+        "start": "@now(-243h)",
+        "lastActivity": "@now(-242h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "coordinator",
+        "dispatches": 5,
+        "turns": 21,
+        "cost": {
+          "token": 675000
+        },
+        "precision": "exact",
+        "rows": 5
+      },
+      {
+        "harness": "claude-code",
+        "session": "6c17ab9c-57f2",
+        "start": "@now(-260h)",
+        "lastActivity": "@now(-259h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "coordinator",
+        "dispatches": 4,
+        "turns": 18,
+        "cost": {
+          "token": 690300
+        },
+        "precision": "exact",
+        "rows": 22
+      },
+      {
+        "harness": "claude-code",
+        "session": "5e341d1c-67a0",
+        "start": "@now(-283h)",
+        "lastActivity": "@now(-282h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "developer",
+        "dispatches": 5,
+        "turns": 5,
+        "cost": {
+          "token": 476700
+        },
+        "precision": "exact",
+        "rows": 30
+      },
+      {
+        "harness": "claude-code",
+        "session": "da5cfc12-0101",
+        "start": "@now(-305h)",
+        "lastActivity": "@now(-304h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "planner",
+        "dispatches": 6,
+        "turns": 4,
+        "cost": {
+          "token": 286500
+        },
+        "precision": "exact",
+        "rows": 14
+      },
+      {
+        "harness": "claude-code",
+        "session": "sess_ccc64e",
+        "start": "@now(-335h)",
+        "lastActivity": "@now(-334h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "developer",
+        "dispatches": 3,
+        "turns": 30,
+        "cost": {
+          "token": 630000
+        },
+        "precision": "exact",
+        "rows": 13
+      },
+      {
+        "harness": "claude-code",
+        "session": "e93c16bb-f453",
+        "start": "@now(-341h)",
+        "lastActivity": "@now(-340h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "qa",
+        "dispatches": 1,
+        "turns": 33,
+        "cost": {
+          "token": 1077300
+        },
+        "precision": "exact",
+        "rows": 20
+      },
+      {
+        "harness": "claude-code",
+        "session": "2b869ccf-4840",
+        "start": "@now(-348h)",
+        "lastActivity": "@now(-347h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "coordinator",
+        "dispatches": 2,
+        "turns": 23,
+        "cost": {
+          "token": 681900
+        },
+        "precision": "exact",
+        "rows": 23
+      },
+      {
+        "harness": "claude-code",
+        "session": "df065265-27e6",
+        "start": "@now(-362h)",
+        "lastActivity": "@now(-361h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "docs-keeper",
+        "dispatches": 7,
+        "turns": 24,
+        "cost": {
+          "token": 794700
+        },
+        "precision": "exact",
+        "rows": 21
+      },
+      {
+        "harness": "claude-code",
+        "session": "3bdcafeb-5afe",
+        "start": "@now(-377h)",
+        "lastActivity": "@now(-376h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "coordinator",
+        "dispatches": 1,
+        "turns": 6,
+        "cost": {
+          "token": 357300
+        },
+        "precision": "exact",
+        "rows": 7
+      },
+      {
+        "harness": "claude-code",
+        "session": "8235b5e6-74cf",
+        "start": "@now(-406h)",
+        "lastActivity": "@now(-405h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "brain-keeper",
+        "dispatches": 4,
+        "turns": 13,
+        "cost": {
+          "token": 606000
+        },
+        "precision": "exact",
+        "rows": 25
+      },
+      {
+        "harness": "claude-code",
+        "session": "2c1792d2-c845",
+        "start": "@now(-421h)",
+        "lastActivity": "@now(-420h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "coordinator",
+        "dispatches": 2,
+        "turns": 19,
+        "cost": {
+          "token": 608700
+        },
+        "precision": "exact",
+        "rows": 23
+      },
+      {
+        "harness": "claude-code",
+        "session": "sess_db7bdb",
+        "start": "@now(-450h)",
+        "lastActivity": "@now(-449h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "coordinator",
+        "dispatches": 8,
+        "turns": 9,
+        "cost": {
+          "token": 189000
+        },
+        "precision": "exact",
+        "rows": 20
+      },
+      {
+        "harness": "claude-code",
+        "session": "9cc5ccb2-40a9",
+        "start": "@now(-461h)",
+        "lastActivity": "@now(-460h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "coordinator",
+        "dispatches": 2,
+        "turns": 24,
+        "cost": {
+          "token": 578700
+        },
+        "precision": "exact",
+        "rows": 35
+      },
+      {
+        "harness": "claude-code",
+        "session": "e06aea32-26dc",
+        "start": "@now(-473h)",
+        "lastActivity": "@now(-472h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "coordinator",
+        "dispatches": 8,
+        "turns": 10,
+        "cost": {
+          "token": 507900
+        },
+        "precision": "exact",
+        "rows": 14
+      },
+      {
+        "harness": "claude-code",
+        "session": "60e4a097-c6ea",
+        "start": "@now(-501h)",
+        "lastActivity": "@now(-500h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "coordinator",
+        "dispatches": 1,
+        "turns": 9,
+        "cost": {
+          "token": 447300
+        },
+        "precision": "exact",
+        "rows": 6
+      },
+      {
+        "harness": "claude-code",
+        "session": "77a7ab36-4fbc",
+        "start": "@now(-531h)",
+        "lastActivity": "@now(-530h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "developer",
+        "dispatches": 2,
+        "turns": 20,
+        "cost": {
+          "token": 781800
+        },
+        "precision": "exact",
+        "rows": 26
+      },
+      {
+        "harness": "claude-code",
+        "session": "e6c5480a-8eb7",
+        "start": "@now(-556h)",
+        "lastActivity": "@now(-555h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "planner",
+        "dispatches": 4,
+        "turns": 22,
+        "cost": {
+          "token": 685200
+        },
+        "precision": "exact",
+        "rows": 10
+      },
+      {
+        "harness": "claude-code",
+        "session": "9ff4c60b-7c30",
+        "start": "@now(-586h)",
+        "lastActivity": "@now(-585h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "coordinator",
+        "dispatches": 6,
+        "turns": 16,
+        "cost": {
+          "token": 430500
+        },
+        "precision": "exact",
+        "rows": 6
+      },
+      {
+        "harness": "claude-code",
+        "session": "sess_16cb82",
+        "start": "@now(-593h)",
+        "lastActivity": "@now(-592h)",
+        "models": [
+          "claude-sonnet"
+        ],
+        "agent": "planner",
+        "dispatches": 4,
+        "turns": 29,
+        "cost": {
+          "token": 609000
+        },
+        "precision": "exact",
+        "rows": 28
+      },
+      {
+        "harness": "claude-code",
+        "session": "d723b921-9fb6",
+        "start": "@now(-605h)",
+        "lastActivity": "@now(-604h)",
+        "models": [
+          "claude-opus"
+        ],
+        "agent": "coordinator",
+        "dispatches": 7,
+        "turns": 24,
+        "cost": {
+          "token": 693000
+        },
+        "precision": "exact",
+        "rows": 25
+      }
+    ],
+    "sessionCount": 34,
+    "summaryGenerated": "@now(-2h)",
+    "quota": {
+      "copilot": {
+        "tool": "copilot",
+        "label": "GitHub Copilot",
+        "available": false,
+        "reason": "GitHub Copilot is not on this laptop",
+        "unit": "credit",
+        "used": null,
+        "usedReported": null,
+        "recent": null,
+        "limit": null,
+        "needsQuota": false,
+        "cycleStart": null,
+        "reset": null,
+        "pacePerDay": null,
+        "projection": null,
+        "pct": null,
+        "projectionPct": null,
+        "level": "unknown",
+        "daysLeft": null,
+        "source": {},
+        "freshness": {},
+        "rate": null,
+        "money": null
+      },
+      "kiro": {
+        "tool": "kiro",
+        "label": "Kiro",
+        "available": false,
+        "reason": "Kiro is not on this laptop",
+        "unit": "credit",
+        "used": null,
+        "usedReported": null,
+        "recent": null,
+        "limit": null,
+        "needsQuota": false,
+        "cycleStart": null,
+        "reset": null,
+        "pacePerDay": null,
+        "projection": null,
+        "pct": null,
+        "projectionPct": null,
+        "level": "unknown",
+        "daysLeft": null,
+        "source": {},
+        "freshness": {},
+        "rate": null,
+        "money": null
+      },
+      "thresholds": {
+        "orange": 0.8,
+        "red": 1
+      },
+      "note": "Copilot and Kiro credits are different units and are never added together"
+    }
+  }
+}

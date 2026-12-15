@@ -21,7 +21,7 @@ export const MAX_BODY = 64 * 1024;
 export const DEFAULT_UI_DIR = fileURLToPath(new URL('../../hub/ui/', import.meta.url));
 
 export const SECURITY_HEADERS = Object.freeze({
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Cross-Origin-Resource-Policy': 'same-origin',
@@ -233,7 +233,10 @@ export function createHub({
     if (path === '/api/brain/search') {
       return get('brain/search', () => data.brainSearch({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback: 10 }) }));
     }
-    if (path === '/api/brain/note') return get('brain/note', () => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '' }));
+    if (path === '/api/brain/search/all') {
+      return get('brain/search/all', () => data.brainSearchAll({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback: 20 }) }));
+    }
+    if (path === '/api/brain/note') return get('brain/note', () => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '', brain: params.get('brain') ?? '' }));
     if (path === '/api/brain/health') return get('brain/health', () => data.brainHealth());
     if (path === '/api/brain/brains') return get('brain/brains', () => data.brains());
     if (path === '/api/brain/templates') return get('brain/templates', () => data.brainTemplates());

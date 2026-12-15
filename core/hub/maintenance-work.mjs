@@ -6,6 +6,7 @@ import { loadBrains, upsertBrain } from '../brain/brains.mjs';
 import { readCard } from '../brain/cards.mjs';
 import { updateBrainClone } from '../brain/git-import.mjs';
 import { buildBrainIndex } from '../brain/retrieval.mjs';
+import { plural } from '../plural.mjs';
 
 const runGit = (cwd, args, timeout = 120_000) => execFileSync('git', ['-C', cwd, ...args], {
   encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout,
@@ -26,7 +27,7 @@ export function fastForward(path, { git = runGit } = {}) {
     git(path, ['fetch', '--quiet']);
     const [ahead, behind] = git(path, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}']).split(/\s+/).map(Number);
     if (!behind) return { status: 'unchanged' };
-    if (ahead) return { status: 'skipped', reason: `diverged from its upstream (${ahead} local commit(s) not pushed)` };
+    if (ahead) return { status: 'skipped', reason: `diverged from its upstream (${plural(ahead, 'local commit')} not pushed)` };
     const from = git(path, ['rev-parse', 'HEAD']);
     git(path, ['merge', '--ff-only', '--quiet', '@{upstream}']);
     return { status: 'updated', from, to: git(path, ['rev-parse', 'HEAD']) };
@@ -86,7 +87,7 @@ export async function indexBrains({ vault, log = () => {}, build = buildBrainInd
       const index = await build(brain.path);
       result.brains += 1;
       result.changed += (index.added ?? 0) + (index.updated ?? 0) + (index.removed ?? 0);
-      log(`${brain.id}: ${index.notes} note(s), ${(index.added ?? 0) + (index.updated ?? 0) + (index.removed ?? 0)} changed.`);
+      log(`${brain.id}: ${plural(index.notes, 'note')}, ${(index.added ?? 0) + (index.updated ?? 0) + (index.removed ?? 0)} changed.`);
     } catch (error) {
       result.skipped.push({ id: brain.id, reason: firstLine(error) });
       log(`${brain.id}: not indexed (${firstLine(error)})`);

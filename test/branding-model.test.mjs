@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -403,7 +403,9 @@ test('pack contract: cairn pack validate fails on an invalid /2 brand and passes
     [['brand-engine', 'branding/brand.json'], ['brand-knob', 'branding/brand.json']]);
 });
 
-test('cairn-deck: the reference /2 brand keeps every /1 value, its tokens match its palette and it is valid', () => {
+test('cairn-deck: the reference /2 brand carries the Waymark identity, its tokens match its palette and it is valid', () => {
+  // Identity v2 ("Waymark", December 2026) replaced the night-trail palette and system fonts on purpose:
+  // slate and survey paper, lichen and blaze, Geologica and IBM Plex Mono shipped under the OFL, named motion.
   const found = packBrand('cairn-deck');
   assert.ok(found);
   assert.equal(found.ok, true, JSON.stringify(found.findings));
@@ -411,26 +413,41 @@ test('cairn-deck: the reference /2 brand keeps every /1 value, its tokens match 
   const { brand, raw } = found;
   assert.equal(brand.schema, 'cairn.branding/2');
   assert.equal(brand.tokensFile, 'cairn.tokens.json');
-  // every colour and font the /1 file had is still there, unchanged, and equal to its token
-  assert.equal(Object.keys(raw.colors).length, 13);
-  assert.equal(raw.colors.nightGround, '#000528');
-  assert.equal(raw.colors.gateOrange, '#FF9152');
+  // the hub's identity values, and every colour equal to its token
+  assert.equal(raw.colors.slate, '#151B1E');
+  assert.equal(raw.colors.paper, '#E6EAE6');
+  assert.equal(raw.colors.lichen, '#C9D66B');
+  assert.equal(raw.colors.blaze, '#FF8A4C');
   for (const [name, hex] of Object.entries(raw.colors)) assert.equal(colorToHex(brand.tokens.get(`color.${name}`).value), hex.toLowerCase(), name);
   assert.deepEqual(brand.colors, raw.colors);
   assert.deepEqual(brand.fonts, raw.fonts);
-  assert.match(raw.voice, /^Calm and operational by default/);
-  assert.match(raw.logos.wordmark, /^TBD/);
-  // the theme's own variables carry the same values as the tokens: the upgrade changed no visual output
+  assert.match(raw.fonts.primary, /^Geologica, /);
+  assert.match(raw.fonts.mono, /^"IBM Plex Mono", /);
+  // named motion from the identity, as tokens
+  assert.equal(brand.tokens.get('duration.settle').type, 'duration');
+  assert.deepEqual(brand.tokens.get('easing.settle').value, [0.3, 1.25, 0.5, 1]);
+  assert.match(raw.identity.motion, /settle/);
+  // the logos are files of the pack, and the fonts ship with their licences
+  for (const file of ['mark.svg', 'mark-duotone.svg', 'wordmark.svg', 'app-icon.svg']) assert.ok(existsSync(join(ROOT, 'packs/cairn-deck/branding/logos', file)), file);
+  for (const logo of Object.values(raw.logos)) assert.ok(existsSync(join(ROOT, 'packs/cairn-deck/branding', logo.split(':')[0])), logo);
+  for (const file of ['OFL-Geologica.txt', 'OFL-IBM-Plex-Mono.txt', 'geologica-latin-full-normal.woff2', 'ibm-plex-mono-latin-400-normal.woff2']) {
+    assert.ok(existsSync(join(ROOT, 'packs/cairn-deck/branding/theme/fonts', file)), file);
+  }
+  // the theme's stylesheet opens with the tokens as CSS: the theme cannot drift from the brand
   const themeCss = readFileSync(join(ROOT, 'packs/cairn-deck/branding/theme/styles/index.css'), 'utf8');
   for (const [, value] of tokensToCss(brand.tokens).matchAll(/: (.+);/g)) assert.ok(themeCss.includes(`: ${value};`), `theme has ${value}`);
+  assert.ok(themeCss.includes(tokensToCss(brand.tokens).trim()), 'the generated --brand-* block is in the theme as printed');
   // the owner's deck rule is a must, in words
   const rule = brand.musts.find(({ id }) => id === 'no-back-references');
   assert.match(rule.rule, /refer back/);
   assert.match(rule.rule, /Acronyms and abbreviations the audience already shares are fine/);
   assert.ok(brand.musts.every(({ source }) => typeof source === 'string'), 'every must names where it comes from');
-  assert.ok(brand.musts.find(({ id }) => id === 'readable-contrast').check.pairs.every(({ ratio }) => ratio >= 4.5));
+  const contrast = brand.musts.find(({ id }) => id === 'readable-contrast').check.pairs;
+  assert.ok(contrast.every(({ ratio }) => ratio >= 4.5));
+  assert.ok(contrast.some(({ background }) => background === '{color.paper}'), 'checked on survey paper too');
+  assert.deepEqual(brand.musts.find(({ id }) => id === 'mark-on-cover').check, { type: 'logo', layouts: ['cover', 'closing'], logo: 'mark' });
   assert.deepEqual(brand.engines, { slidev: { theme: 'theme/', requires: 'slidev' } });
-  assert.deepEqual(brand.defaults.layouts, ['cover', 'default', 'section', 'architecture', 'evidence']);
+  for (const layout of brand.defaults.layouts) assert.ok(existsSync(join(ROOT, 'packs/cairn-deck/branding/theme/layouts', `${layout}.vue`)), layout);
   // nothing the repository does not state: no knobs, freedom or variety are invented
   assert.deepEqual(brand.knobs, {});
   assert.deepEqual(brand.variety.moods, {});
@@ -458,12 +475,12 @@ test('cairn brand list|show|check|tokens --css', (t) => {
   assert.ok(countWords(show.stdout) <= SUMMARY_WORD_LIMIT);
   const shown = JSON.parse(cli('brand', 'show', 'cairn-deck', '--json').stdout);
   assert.equal(shown.summary, show.stdout);
-  assert.equal(shown.brand.tokens['color.vividSky'].type, 'color');
+  assert.equal(shown.brand.tokens['color.lichen'].type, 'color');
 
   const css = cli('brand', 'tokens', 'cairn-deck', '--css');
   assert.equal(css.status, 0, css.stderr);
-  assert.match(css.stdout, /^:root \{\n {2}--brand-color-night-ground: #000528;/);
-  assert.match(cli('brand', 'tokens', 'cairn-deck', '--css', '--prefix', 'cairn').stdout, /--cairn-color-vivid-sky: #3a8bff;/);
+  assert.match(css.stdout, /^:root \{\n {2}--brand-color-slate: #151b1e;/);
+  assert.match(cli('brand', 'tokens', 'cairn-deck', '--css', '--prefix', 'cairn').stdout, /--cairn-color-lichen: #c9d66b;/);
   assert.equal(cli('brand', 'tokens', 'cairn-deck').status, 1);
 
   assert.equal(cli('brand', 'check', 'cairn-deck').status, 0);

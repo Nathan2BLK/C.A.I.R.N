@@ -1,9 +1,11 @@
 <script setup lang="ts">
-// A real story told as a trail of steps, one per click; the line advances with the voice.
+// A real story told as a trail of steps, one per click; the line advances with the voice. Past
+// steps are stones, the current one is lichen, later ones wait dashed ("not yet").
 // frontmatter: steps: [{ time?, title, detail? }] (3-6), outcome? (shown after the last step).
 import { computed } from 'vue'
 import { useSlideContext } from '@slidev/client'
 import Trail from '../components/Trail.vue'
+import { stonePath } from '../utils/shapes'
 
 const { $frontmatter, $clicks, $renderContext } = useSlideContext()
 const steps = computed(() => ($frontmatter.steps || []) as { time?: string, title: string, detail?: string }[])
@@ -23,7 +25,7 @@ const line = computed(() => {
     <div class="track">
       <div class="line" :style="{ width: line }" />
       <div v-for="(step, index) in steps" :key="index" v-click="index + 1" class="step" :class="state(index)">
-        <span class="dot" />
+        <svg class="node" viewBox="0 0 36 22" aria-hidden="true"><path :d="stonePath(2, 3, 32, 16, index + 5)" /></svg>
         <div v-if="step.time" class="time">{{ step.time }}</div>
         <b>{{ step.title }}</b>
         <span v-if="step.detail">{{ step.detail }}</span>

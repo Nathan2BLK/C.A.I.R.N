@@ -1,13 +1,15 @@
 {
   "name": "slidev-theme-cairn-deck",
-  "version": "0.2.0",
-  "description": "First-party Cairn Slidev theme for source-backed technical presentations.",
+  "version": "0.3.0",
+  "description": "First-party Cairn Slidev theme, identity Waymark, for source-backed presentations.",
   "license": "Apache-2.0",
   "type": "module",
   "files": [
     "components",
     "layouts",
     "styles",
+    "utils",
+    "fonts",
     "example.md",
     "gallery.md",
     "LAYOUTS.md",
@@ -19,13 +21,14 @@
     "cairn"
   ],
   "slidev": {
-    "colorSchema": "dark",
+    "colorSchema": "both",
     "aspectRatio": "16/9",
     "canvasWidth": 960,
     "defaults": {
       "aspectRatio": "16/9",
       "canvasWidth": 960,
-      "transition": "fade"
+      "transition": "fade",
+      "colorSchema": "dark"
     },
     "highlighter": "shiki"
   }

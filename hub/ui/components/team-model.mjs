@@ -191,7 +191,7 @@ export function TeamModelCard({ m }) {
   }, [agents]);
 
   return html`<${Card} id="tm-models" title="Models" count=${agents.length}
-    footer=${html`<span class="faint small">Cairn writes one model per agent file (Kiro and Copilot do not fall back on their own): of a tier's list, the first model the tool offers wins. A model id must match the tool's own name for it (Kiro /model, Copilot's model picker).</span>`}>
+    footer=${html`<span class="faint small">Cairn writes one model per agent file (tools do not fall back on their own): of a tier's list, the first model the tool offers wins. A model id must match the tool's own name for it, as its model picker shows it.</span>`}>
     <div class="card-pad tm-models-pad">
       <p class="tm-models-summary">
         <span>Lineup <strong>${lineupTitle ? tierSet : 'your own models'}</strong></span>
@@ -305,13 +305,13 @@ export function TeamModelCard({ m }) {
                         aria-label=${`${a.label} own ${harnessLabel(tool)} model`}
                         value=${own}
                         onInput=${(e) => { const value = e.currentTarget.value; setOwnPatch((p) => ({ ...p, [`${a.name}/${tool}`]: value })); }} />`
-                        : html`<code class=${`tm-agent-model${r.source === 'agent' ? ' is-own' : ''}`} title=${r.source === 'agent' ? 'Own model: ignores the tier in this tool' : 'From the tier'}>${r.model || 'tool default'}</code>`}
+                        : html`<code class=${`tm-agent-model${r.source === 'agent' ? ' is-own' : ''}`} title=${r.source === 'agent' ? 'Own model: ignores the tier in this tool' : 'From the tier'}>${r.model || 'tool default'}</code>${r.source === 'agent' ? html` <span class="tag is-dashed">yours</span>` : null}`}
                     </td>`;
                   })}
                   <td>
                     <button type="button" class=${`tm-link small${hasOwn ? ' is-on' : ''}`} aria-expanded=${open ? 'true' : 'false'}
                       title="Give this agent its own model in one tool (an exception to its tier)"
-                      onClick=${() => setOwnOpen((o) => ({ ...o, [a.name]: !open }))}>${open ? 'done' : hasOwn ? 'own model' : 'own model…'}</button>
+                      onClick=${() => setOwnOpen((o) => ({ ...o, [a.name]: !open }))}>${open ? 'Done' : hasOwn ? 'Change own model…' : 'Own model…'}</button>
                   </td>
                 </tr>`;
               })}

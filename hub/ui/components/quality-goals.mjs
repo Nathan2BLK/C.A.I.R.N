@@ -3,7 +3,7 @@
 import { html, useState } from '../vendor/preact-htm.mjs';
 import { splitWindows, changeTone, VERDICT_META } from '../lib/model-quality.mjs';
 import { unitMeta, toolUnitLabel } from '../lib/model-usage.mjs';
-import { fmtUnit, fmtSignedPct, fmt1, fmtInt, plural, fmtDate } from '../lib/format.mjs';
+import { fmtUnit, fmtSignedPct, fmt1, fmtInt, plural, fmtDate, dateWords } from '../lib/format.mjs';
 import { ArcGauge } from './charts.mjs';
 import { StatusBadge, Precision } from './badge.mjs';
 import { Button } from './controls.mjs';
@@ -32,11 +32,11 @@ function CostGoal({ g, onCompare, onUsage, configured }) {
     ? (g.pct <= 0 ? `Sessions use ${Math.abs(g.pct).toFixed(1)}% fewer credits than before.` : `Sessions use ${g.pct.toFixed(1)}% more credits than before.`)
     : null;
   return html`<section class="goal" aria-labelledby="goal-g1">
-    <${ArcGauge} size=${208} value=${has ? Math.max(0, reduced) : null} max=${100} target=${-g.targetPct} tone=${tone}
-      display=${has ? fmtSignedPct(g.pct, 1) : '–'} caption=${has ? `credits per session${label ? `, ${label}` : ''}` : 'not measured yet'}
+    <${ArcGauge} size=${208} value=${has ? Math.max(0, reduced) : null} max=${100} target=${has ? -g.targetPct : undefined} tone=${tone}
+      display=${has ? fmtSignedPct(g.pct, 1) : undefined} caption=${has ? `credits per session${label ? `, ${label}` : ''}` : 'Not measured yet'}
       label=${`Cost goal: ${(VERDICT_META[g.verdict] || { word: g.verdict }).word}.${has ? ` Credits per session changed ${fmtSignedPct(g.pct, 1)}${label ? ` in ${label}, ${meta.exact ? 'exact' : 'estimated'}` : ''}.` : ''} Goal: 30 percent fewer.`} />
     <div class="goal-text">
-      <h3 id="goal-g1" class="goal-title"><${Term} id="g1">Cost goal</${Term}> <span class="goal-code num">G1</span> <${StatusBadge} status=${g.verdict} /></h3>
+      <h3 id="goal-g1" class="goal-title"><${Term} id="g1">Cost goal</${Term}> <${StatusBadge} status=${g.verdict} /></h3>
       <p class="goal-sentence">${G1_SENTENCE}</p>
       ${headline ? html`<p class="goal-headline">${headline} ${meta ? html`<${Precision} exact=${meta.exact} compact />` : null}</p>` : null}
       <${Reason} verdict=${g.verdict} text=${g.reason} />
@@ -62,11 +62,11 @@ function QualityGoal({ g, onCompare, onJump }) {
   const tone = (VERDICT_META[g.verdict] || {}).tone || 'neutral';
   const source = g.after !== null ? 'after Cairn' : 'latest run';
   return html`<section class="goal" aria-labelledby="goal-g2">
-    <${ArcGauge} size=${208} value=${after !== null ? after * 100 : null} min=${min} max=${100} target=${g.before !== null ? g.before * 100 : undefined} tone=${tone}
-      display=${after !== null ? pct1(after) : '–'} caption=${after !== null ? `checked cases passed, ${source}` : 'not measured yet'}
+    <${ArcGauge} size=${208} value=${after !== null ? after * 100 : null} min=${min} max=${100} target=${g.before !== null && after !== null ? g.before * 100 : undefined} tone=${tone}
+      display=${after !== null ? pct1(after) : undefined} caption=${after !== null ? `checked cases passed, ${source}` : 'Not measured yet'}
       label=${`Quality goal: ${(VERDICT_META[g.verdict] || { word: g.verdict }).word}. ${after !== null ? `${pct1(after)} of checked cases passed ${source}` : 'No pass rate yet'}${g.before !== null ? `, ${pct1(g.before)} before` : ''}.`} />
     <div class="goal-text">
-      <h3 id="goal-g2" class="goal-title"><${Term} id="g2">Quality goal</${Term}> <span class="goal-code num">G2</span> <${StatusBadge} status=${g.verdict} /></h3>
+      <h3 id="goal-g2" class="goal-title"><${Term} id="g2">Quality goal</${Term}> <${StatusBadge} status=${g.verdict} /></h3>
       <p class="goal-sentence">${G2_SENTENCE}</p>
       <${Reason} verdict=${g.verdict} text=${g.reason} />
       ${g.regressions.length ? html`<ul class="goal-units">
@@ -132,7 +132,9 @@ export function SplitForm({ initial, onSubmit, busy, onCancel }) {
     <label class="field split-field">
       <span class="field-label">The day you started using Cairn</span>
       <input id="split-date" class="input split-input num" type="date" value=${split} max=${new Date().toISOString().slice(0, 10)} required
-        aria-describedby="split-help" onInput=${(e) => setSplit(e.currentTarget.value)} />
+        lang="en-GB"
+        aria-describedby="split-words split-help" onInput=${(e) => setSplit(e.currentTarget.value)} />
+      <span class="field-hint date-words" id="split-words">${dateWords(split) || 'Pick a day.'}</span>
     </label>
     <div id="split-help" class="split-help" aria-live="polite">
       ${w.valid ? html`<p><span class="window-name">Before</span> the 30 days up to <span class="num">${shortYmd(w.before.to)}</span> (from <span class="num">${shortYmd(w.before.from)}</span>). <span class="window-name">After</span> <span class="num">${shortYmd(w.after.from)}</span> to today, <span class="num">${plural(w.afterDays, 'day')}</span>.</p>

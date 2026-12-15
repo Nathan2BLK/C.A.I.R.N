@@ -122,7 +122,7 @@ test('quality model: goals from the baseline, pct as percent, plain reasons, neu
   assert.equal(none.g1.verdict, 'insufficient data'); assert.equal(none.g2.verdict, 'insufficient data');
   assert.match(none.g1.reason, /Compare before and after/);
   const few = goalsModel({ baseline: { gates: { g1: { verdict: 'insufficient data', minSessions: 5, units: [{ unit: 'nano_aiu', verdict: 'insufficient data', beforeSessions: 2, afterSessions: 9, pct: null, reason: 'needs 5 session(s) with nano_aiu rows in each window' }] }, g2: { verdict: 'insufficient data', reason: 'needs 5 transcript session(s) and at least one evaluated replay unit in each window' } } } });
-  assert.match(few.g1.reason, /at least 5 sessions with Copilot credits in each window; there are 2 before and 9 after/);
+  assert.match(few.g1.reason, /at least 5 sessions with GitHub Copilot AIU in each window; there are 2 before and 9 after/);
   assert.match(few.g2.reason, /normal in the first weeks/);
   const low = goalsModel({ baseline: { gates: { g1: { verdict: 'insufficient data', coverage: { before: { sessions: 10, withLedger: 5, ratio: 0.5, zeroUsage: [] }, after: { sessions: 10, withLedger: 10, ratio: 1, zeroUsage: [] } }, units: [] } } } });
   assert.match(low.g1.reason, /too few sessions before Cairn \(needs 80%\)/);

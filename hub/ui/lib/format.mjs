@@ -1,6 +1,7 @@
 // Formatting and plain-language helpers. Every number, date and time shown in the hub goes through here,
 // in one locale (en-GB).
 import { SCENARIO_CATALOG, checkTitle } from './scenarios.mjs';
+import { TOOLS, toolName } from './model-tools.mjs';
 
 export const LOCALE = 'en-GB';
 const nf0 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
@@ -43,9 +44,10 @@ export function relTime(iso, now = new Date()) {
   const future = diff < 0;
   let s;
   if (abs < 45000 || (future && abs < 300000)) return 'just now'; // small clock skew reads as now
-  if (abs < 3600000) s = `${Math.round(abs / 60000)} min`;
-  else if (abs < DAY) s = `${Math.round(abs / 3600000)} h`;
-  else if (abs < 30 * DAY) s = `${Math.round(abs / DAY)} d`;
+  // X11: number and unit never split across lines ("14 h" stays whole).
+  if (abs < 3600000) s = `${Math.round(abs / 60000)}\u00a0min`;
+  else if (abs < DAY) s = `${Math.round(abs / 3600000)}\u00a0h`;
+  else if (abs < 30 * DAY) s = `${Math.round(abs / DAY)}\u00a0d`;
   else return new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
   return future ? `in ${s}` : `${s} ago`;
 }
@@ -88,6 +90,8 @@ export const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE) 
 export const fmtTime = (iso) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 export const fmtDayTime = (iso) => new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const fmtDate = (iso, opts = { day: 'numeric', month: 'short', year: 'numeric' }) => new Date(iso).toLocaleDateString(LOCALE, opts);
+// A YYYY-MM-DD value in words ("Sunday 29 November 2026"), shown beside native date inputs, which follow the browser locale.
+export const dateWords = (ymd) => (/^\d{4}-\d{2}-\d{2}$/.test(ymd || '') ? new Date(`${ymd}T12:00:00`).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '');
 export const weekdayDate = (d) => d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
 
 // A duration in whole seconds or minutes ("2.3s", "4m 05s"); null when unknown. Never guessed:
@@ -135,13 +139,13 @@ export const STATUS_LABEL = {
 /* ---------- Units, tools and behaviour checks in plain words (shared by every screen) ---------- */
 
 const UNIT_META = {
-  nano_aiu: { label: 'AIU', name: 'Copilot credits', tool: 'Copilot', exact: true },
-  credit: { label: 'Kiro credits', name: 'Kiro credits', tool: 'Kiro', exact: true },
-  token: { label: 'tokens', name: 'Claude Code tokens', tool: 'Claude Code', exact: true },
+  // Labels come from the tool registry (lib/model-tools.mjs): one word per unit on every screen.
+  nano_aiu: { label: TOOLS.copilot.unitWord, name: 'GitHub Copilot AIU', tool: TOOLS.copilot.name, exact: true },
+  credit: { label: TOOLS.kiro.unitWord, name: 'Kiro credits', tool: TOOLS.kiro.name, exact: true },
+  token: { label: TOOLS['claude-code'].unitWord, name: 'Claude Code tokens', tool: TOOLS['claude-code'].name, exact: true },
 };
-const HARNESS_LABEL = { copilot: 'Copilot', kiro: 'Kiro', vscode: 'VS Code', 'claude-code': 'Claude Code' };
 
-export const harnessLabel = (h) => HARNESS_LABEL[String(h || '').toLowerCase()] || (h ? String(h) : 'Unknown tool');
+export const harnessLabel = (h) => (h ? toolName(h) : 'Unknown tool');
 /** Unit facts: short label for numbers, plain name, tool name, exact flag (only nano_aiu is exact). */
 export function unitMeta(unit, exactHint) {
   const m = UNIT_META[unit];
@@ -152,12 +156,9 @@ export function unitMeta(unit, exactHint) {
 // A unit's tool name ("Copilot", "Kiro") only names a tool that is actually set up on this laptop:
 // the same detection the Setup screen's "Your AI tools" check uses (doctor.tools[].configured, see
 // lib/hooks.mjs useConfiguredTools). Otherwise the label stays unit-only. Units are never summed.
-const UNIT_TOOL_ID = { Copilot: 'copilot', Kiro: 'kiro', 'Claude Code': 'claude-code' };
+// Each unit word belongs to one tool (AIU, Kiro credits, tokens), so the label never needs the tool glued on.
 export function toolUnitLabel(unit, configuredTools, exactHint) {
-  const meta = unitMeta(unit, exactHint);
-  const id = meta.tool && UNIT_TOOL_ID[meta.tool];
-  if (meta.label.startsWith(meta.tool || '\u0000')) return meta.label; // "Kiro credits" already names Kiro
-  return id && configuredTools && configuredTools.has(id) ? `${meta.tool} · ${meta.label}` : meta.label;
+  return unitMeta(unit, exactHint).label;
 }
 
 // The behaviour checks in plain words live in lib/scenarios.mjs (shared with the hub server).

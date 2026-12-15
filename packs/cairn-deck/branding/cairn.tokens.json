@@ -1,199 +1,515 @@
 {
-  "$description": "Cairn deck design tokens (Design Tokens Format Module 2025.10). Values are transcribed from brand.json; provenance is in sources.md.",
+  "$description": "Cairn deck design tokens, identity \"Waymark\" (Design Tokens Format Module 2025.10). Values are transcribed from the hub tokens (hub/ui/styles/tokens.css); provenance is in sources.md. The theme reads them as the --brand-* variables at the top of theme/styles/index.css.",
   "color": {
     "$type": "color",
-    "nightGround": {
+    "slate": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0,
-          0.0196,
+          0.0824,
+          0.1059,
+          0.1176
+        ],
+        "hex": "#151b1e"
+      },
+      "$description": "Slide ground, dark theme: wet slate."
+    },
+    "slateSurface": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1098,
+          0.1412,
           0.1569
         ],
-        "hex": "#000528"
+        "hex": "#1c2428"
       },
-      "$description": "Slide ground."
+      "$description": "Panels and cards on slate."
     },
-    "darkSky": {
+    "slateRaised": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0,
-          0.0314,
-          0.2078
+          0.1686,
+          0.2118,
+          0.2353
         ],
-        "hex": "#000835"
+        "hex": "#2b363c"
       },
-      "$description": "Surface."
+      "$description": "Raised surface on slate (a stone set on the ground)."
     },
-    "nightSurface": {
+    "slateSunk": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.0196,
-          0.0588,
-          0.2627
+          0.0667,
+          0.0902,
+          0.102
         ],
-        "hex": "#050f43"
+        "hex": "#11171a"
       },
-      "$description": "Raised surface."
+      "$description": "Sunk surface on slate: code, logs, source cards."
     },
-    "porcelain": {
+    "quartz": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.9333,
-          0.949,
-          0.9922
+          0.9137,
+          0.9059,
+          0.8784
         ],
-        "hex": "#eef2fd"
+        "hex": "#e9e7e0"
       },
-      "$description": "Primary text."
+      "$description": "Primary text on slate."
     },
-    "lightSky": {
+    "quartzSoft": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.7725,
-          0.8353,
-          0.9765
+          0.7373,
+          0.7647,
+          0.7529
         ],
-        "hex": "#c5d5f9"
+        "hex": "#bcc3c0"
       },
-      "$description": "Secondary text; never an accent."
+      "$description": "Secondary text on slate."
     },
-    "tertiarySky": {
+    "quartzMuted": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.5608,
-          0.6235,
-          0.8118
-        ],
-        "hex": "#8f9fcf"
-      },
-      "$description": "Tertiary text."
-    },
-    "vividSky": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.2275,
-          0.5451,
-          1
-        ],
-        "hex": "#3a8bff"
-      },
-      "$description": "The one accent."
-    },
-    "vividSkyStrong": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.3608,
           0.6157,
-          1
+          0.6588,
+          0.6431
         ],
-        "hex": "#5c9dff"
+        "hex": "#9da8a4"
       },
-      "$description": "Accent, strong variant."
+      "$description": "Tertiary text on slate: axes, captions, sources."
     },
-    "vividSkyInk": {
+    "paper": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.5412,
-          0.7216,
-          1
+          0.902,
+          0.9176,
+          0.902
         ],
-        "hex": "#8ab8ff"
+        "hex": "#e6eae6"
       },
-      "$description": "Text in the accent colour."
+      "$description": "Slide ground, light theme: survey paper (cool grey-green, never cream)."
     },
-    "gateOrange": {
+    "paperSurface": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9686,
+          0.9725,
+          0.9569
+        ],
+        "hex": "#f7f8f4"
+      },
+      "$description": "Panels and cards on paper."
+    },
+    "paperSunk": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8902,
+          0.9098,
+          0.8863
+        ],
+        "hex": "#e3e8e2"
+      },
+      "$description": "Sunk surface on paper."
+    },
+    "ink": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0902,
+          0.1255,
+          0.1412
+        ],
+        "hex": "#172024"
+      },
+      "$description": "Primary text on paper."
+    },
+    "inkSoft": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2314,
+          0.2824,
+          0.302
+        ],
+        "hex": "#3b484d"
+      },
+      "$description": "Secondary text on paper."
+    },
+    "inkMuted": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.349,
+          0.4039,
+          0.4196
+        ],
+        "hex": "#59676b"
+      },
+      "$description": "Tertiary text on paper."
+    },
+    "lichen": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7882,
+          0.8392,
+          0.4196
+        ],
+        "hex": "#c9d66b"
+      },
+      "$description": "The one accent on slate: where you are, what is new. Map lichen on cairn stones."
+    },
+    "lichenInk": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8353,
+          0.8784,
+          0.5412
+        ],
+        "hex": "#d5e08a"
+      },
+      "$description": "Accent text and links on slate."
+    },
+    "lichenOnInk": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.102,
+          0.1255,
+          0.0235
+        ],
+        "hex": "#1a2006"
+      },
+      "$description": "Text set on a lichen fill."
+    },
+    "moss": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3059,
+          0.3843,
+          0.0706
+        ],
+        "hex": "#4e6212"
+      },
+      "$description": "The one accent on paper (lichen, deepened for contrast)."
+    },
+    "blaze": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
           1,
-          0.5686,
-          0.3216
+          0.5412,
+          0.298
         ],
-        "hex": "#ff9152"
+        "hex": "#ff8a4c"
       },
-      "$description": "Only for what needs attention."
+      "$description": "Trail-paint orange on slate: the one thing to remember, at most once per slide."
     },
-    "okGreen": {
+    "blazeDeep": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.651,
+          0.2314,
+          0.0392
+        ],
+        "hex": "#a63b0a"
+      },
+      "$description": "Blaze on paper."
+    },
+    "jade": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4235,
+          0.7961,
+          0.6196
+        ],
+        "hex": "#6ccb9e"
+      },
+      "$description": "Status ok on slate."
+    },
+    "jadeDeep": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1137,
+          0.4196,
+          0.2824
+        ],
+        "hex": "#1d6b48"
+      },
+      "$description": "Status ok on paper."
+    },
+    "amber": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9098,
+          0.6902,
+          0.2902
+        ],
+        "hex": "#e8b04a"
+      },
+      "$description": "Status check on slate."
+    },
+    "amberDeep": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4902,
+          0.3255,
+          0
+        ],
+        "hex": "#7d5300"
+      },
+      "$description": "Status check on paper."
+    },
+    "rose": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9647,
+          0.5412,
+          0.5255
+        ],
+        "hex": "#f68a86"
+      },
+      "$description": "Status problem on slate."
+    },
+    "roseDeep": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6588,
+          0.1608,
+          0.1843
+        ],
+        "hex": "#a8292f"
+      },
+      "$description": "Status problem on paper."
+    },
+    "tarn": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4745,
+          0.7216,
+          0.8
+        ],
+        "hex": "#79b8cc"
+      },
+      "$description": "Data series 2 (mountain lake); never a status."
+    },
+    "heather": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7882,
+          0.6275,
+          0.7686
+        ],
+        "hex": "#c9a0c4"
+      },
+      "$description": "Data series 3; never a status."
+    },
+    "ochre": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.851,
+          0.6275,
+          0.4
+        ],
+        "hex": "#d9a066"
+      },
+      "$description": "Data series 4 (iron-stained sandstone); never a status."
+    },
+    "stone": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5569,
+          0.6039,
+          0.5922
+        ],
+        "hex": "#8e9a97"
+      },
+      "$description": "Stones of the current section or period."
+    },
+    "stonePast": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
           0.3098,
-          0.8627,
-          0.6196
+          0.3608,
+          0.3765
         ],
-        "hex": "#4fdc9e"
+        "hex": "#4f5c60"
       },
-      "$description": "Status: ok."
-    },
-    "warnAmber": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.9608,
-          0.7686,
-          0.3176
-        ],
-        "hex": "#f5c451"
-      },
-      "$description": "Status: warning."
-    },
-    "errorCoral": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          1,
-          0.4706,
-          0.5098
-        ],
-        "hex": "#ff7882"
-      },
-      "$description": "Status: error."
+      "$description": "Older stones: they fade into the slate."
     }
   },
   "font": {
     "$type": "fontFamily",
     "primary": {
       "$value": [
+        "Geologica",
         "Segoe UI Variable Text",
-        "Segoe UI Variable",
         "Segoe UI",
         "system-ui",
         "-apple-system",
         "Helvetica Neue",
         "Arial",
         "sans-serif"
-      ]
+      ],
+      "$description": "Geologica (SIL OFL 1.1, shipped in theme/fonts/) for all text and every number (tabular figures). Body at sharpness 0."
     },
     "display": {
       "$value": [
+        "Geologica",
         "Segoe UI Variable Display",
-        "Segoe UI Variable",
         "Segoe UI",
         "system-ui",
         "-apple-system",
         "Helvetica Neue",
         "Arial",
         "sans-serif"
-      ]
+      ],
+      "$description": "Geologica at sharpness 100 for headlines and big figures: the split-stone cut."
     },
     "mono": {
       "$value": [
+        "IBM Plex Mono",
         "Cascadia Mono",
-        "Cascadia Code",
         "Consolas",
         "SF Mono",
         "ui-monospace",
         "Menlo",
         "monospace"
+      ],
+      "$description": "IBM Plex Mono (SIL OFL 1.1, shipped) only for code, paths and commands. Mono never means number."
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "xs": {
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      }
+    },
+    "sm": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      }
+    },
+    "md": {
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    },
+    "lg": {
+      "$value": {
+        "value": 10,
+        "unit": "px"
+      },
+      "$description": "Panels. Split stone: small and firm; nothing is pill-shaped."
+    }
+  },
+  "duration": {
+    "$type": "duration",
+    "tap": {
+      "$value": {
+        "value": 90,
+        "unit": "ms"
+      },
+      "$description": "Press and toggle feedback."
+    },
+    "shift": {
+      "$value": {
+        "value": 180,
+        "unit": "ms"
+      },
+      "$description": "State changes: a past step stepping back, a tint."
+    },
+    "lift": {
+      "$value": {
+        "value": 280,
+        "unit": "ms"
+      },
+      "$description": "A reveal: rise 8 px and fade in."
+    },
+    "settle": {
+      "$value": {
+        "value": 420,
+        "unit": "ms"
+      },
+      "$description": "A stone set down: 7 px drop, 4 % overshoot, no bounce back."
+    },
+    "trail": {
+      "$value": {
+        "value": 900,
+        "unit": "ms"
+      },
+      "$description": "A line drawing itself, once."
+    },
+    "stagger": {
+      "$value": {
+        "value": 60,
+        "unit": "ms"
+      },
+      "$description": "Between stones landing one after another."
+    }
+  },
+  "easing": {
+    "$type": "cubicBezier",
+    "shift": {
+      "$value": [
+        0.22,
+        1,
+        0.36,
+        1
+      ]
+    },
+    "lift": {
+      "$value": [
+        0.2,
+        0.8,
+        0.2,
+        1
+      ]
+    },
+    "settle": {
+      "$value": [
+        0.3,
+        1.25,
+        0.5,
+        1
+      ],
+      "$description": "The only curve that overshoots, and only for stones."
+    },
+    "trail": {
+      "$value": [
+        0.65,
+        0,
+        0.35,
+        1
       ]
     }
   }

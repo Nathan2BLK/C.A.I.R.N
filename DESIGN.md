@@ -1,82 +1,84 @@
 ---
 name: Cairn Hub
-description: A calm night-departures cockpit for one person's AI work, local to the laptop.
+description: Waymark. A trail-and-survey-map control panel for one person's AI work, local to the laptop.
 colors:
-  night-ground: "#000528"
-  dark-sky: "#000835"
-  night-surface-2: "#050f43"
-  night-surface-3: "#0a1752"
-  night-raised: "#102063"
-  rail-night: "#00031a"
-  porcelain-ink: "#eef2fd"
-  light-sky: "#c5d5f9"
-  sky-tertiary: "#8f9fcf"
-  vivid-sky: "#3a8bff"
-  vivid-sky-strong: "#5c9dff"
-  vivid-sky-ink: "#8ab8ff"
-  lagoon: "#1fb8b4"
-  twilight: "#8b78ff"
-  sunrise: "#ff8a3d"
-  gate-orange: "#ff9152"
-  ok-green: "#4fdc9e"
-  warn-amber: "#f5c451"
-  error-coral: "#ff7882"
-  mist-ground: "#edf2fd"
-  porcelain-surface: "#f6f8fe"
-  white-surface: "#ffffff"
-  light-text-2: "#2b386b"
-  light-text-3: "#5463a0"
-  light-accent: "#1f6fe5"
+  slate-ground: "#151b1e"
+  slate-surface-1: "#1c2428"
+  slate-surface-2: "#232c31"
+  slate-surface-3: "#2b363c"
+  slate-raised: "#2f3b41"
+  slate-sunk: "#11171a"
+  rail-slate: "#0f1416"
+  quartz-ink: "#e9e7e0"
+  slate-text-2: "#bcc3c0"
+  slate-text-3: "#9da8a4"
+  lichen: "#c9d66b"
+  lichen-strong: "#d5e08a"
+  moss: "#4e6212"
+  tarn: "#79b8cc"
+  heather: "#c9a0c4"
+  ochre: "#d9a066"
+  blaze: "#ff8a4c"
+  blaze-light: "#a63b0a"
+  ok-jade: "#6ccb9e"
+  warn-amber: "#e8b04a"
+  error-rose: "#f68a86"
+  paper-ground: "#e6eae6"
+  paper-surface-1: "#f7f8f4"
+  paper-surface-2: "#eef1ec"
+  paper-raised: "#ffffff"
+  paper-sunk: "#e3e8e2"
+  slate-ink: "#172024"
+  paper-text-2: "#3b484d"
+  paper-text-3: "#59676b"
 typography:
   display:
-    fontFamily: "Segoe UI Variable Display, Segoe UI, system-ui, -apple-system, Helvetica Neue, Arial, sans-serif"
-    fontSize: "2.25rem"
+    fontFamily: "Geologica, Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
+    fontSize: "2.5rem"
     fontWeight: 600
-    lineHeight: 1.15
-    letterSpacing: "-0.02em"
+    lineHeight: 1.05
+    letterSpacing: "-0.025em"
+    fontVariationSettings: "SHRP 100"
   title:
-    fontFamily: "Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Geologica, Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
     fontSize: "1.75rem"
     fontWeight: 600
-    lineHeight: 1.2
-    letterSpacing: "-0.015em"
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
+    fontVariationSettings: "SHRP 100"
   heading:
-    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "0.9375rem"
+    fontFamily: "Geologica, Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+    fontSize: "1.0625rem"
     fontWeight: 600
-    lineHeight: 1.3
+    lineHeight: 1.25
   body:
-    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "0.9375rem"
+    fontFamily: "Geologica, Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.875rem"
     fontWeight: 400
-    lineHeight: 1.5
+    lineHeight: 1.55
+    fontVariationSettings: "SHRP 0"
   small:
-    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+    fontFamily: "Geologica, Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: 1.45
-  data-xl:
-    fontFamily: "Cascadia Mono, Cascadia Code, Consolas, SF Mono, ui-monospace, monospace"
+  figure:
+    fontFamily: "Geologica, Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
     fontSize: "2.25rem"
     fontWeight: 500
-    lineHeight: 1
-    letterSpacing: "-0.02em"
-  data:
-    fontFamily: "Cascadia Mono, Cascadia Code, Consolas, SF Mono, ui-monospace, monospace"
-    fontSize: "0.75rem"
-    fontWeight: 500
-    lineHeight: 1.4
-  board-label:
-    fontFamily: "Cascadia Mono, Cascadia Code, Consolas, ui-monospace, monospace"
-    fontSize: "0.65625rem"
-    fontWeight: 500
-    lineHeight: 1.2
-    letterSpacing: "0.12em"
+    lineHeight: 1.05
+    letterSpacing: "-0.03em"
+    fontFeature: "tnum, lnum"
+  code:
+    fontFamily: "IBM Plex Mono, Cascadia Mono, Consolas, ui-monospace, monospace"
+    fontSize: "0.9em"
+    fontWeight: 400
 rounded:
-  xs: "4px"
-  sm: "8px"
-  md: "12px"
-  lg: "18px"
+  xs: "2px"
+  sm: "4px"
+  md: "6px"
+  lg: "10px"
+  tag: "3px"
   pill: "999px"
 spacing:
   "1": "4px"
@@ -90,187 +92,171 @@ spacing:
   "16": "64px"
 components:
   button-primary:
-    backgroundColor: "{colors.vivid-sky}"
-    textColor: "#00092e"
+    backgroundColor: "{colors.lichen}"
+    textColor: "#1a2006"
     rounded: "{rounded.md}"
-    height: "36px"
-    padding: "0 16px"
-  button-primary-hover:
-    backgroundColor: "{colors.vivid-sky-strong}"
+    height: "34px"
+    padding: "0 14px"
   button-secondary:
-    backgroundColor: "{colors.night-surface-2}"
-    textColor: "{colors.porcelain-ink}"
+    backgroundColor: "{colors.slate-surface-2}"
+    textColor: "{colors.quartz-ink}"
     rounded: "{rounded.md}"
-    height: "36px"
+    height: "34px"
   button-ghost:
-    textColor: "{colors.light-sky}"
+    textColor: "{colors.slate-text-2}"
     rounded: "{rounded.md}"
-    height: "36px"
+    height: "34px"
   card:
-    backgroundColor: "{colors.dark-sky}"
+    backgroundColor: "{colors.slate-surface-1}"
     rounded: "{rounded.lg}"
     padding: "20px"
-  chip-status:
-    backgroundColor: "{colors.dark-sky}"
-    textColor: "{colors.light-sky}"
-    rounded: "{rounded.pill}"
-    height: "30px"
-  flap:
-    backgroundColor: "#0b1650"
-    textColor: "{colors.porcelain-ink}"
-    typography: "{typography.data}"
-    rounded: "{rounded.xs}"
-    height: "26px"
-  board:
-    backgroundColor: "{colors.rail-night}"
-    textColor: "{colors.porcelain-ink}"
+  badge:
+    rounded: "{rounded.tag}"
+    height: "20px"
   rail:
-    backgroundColor: "{colors.rail-night}"
-    textColor: "{colors.sky-tertiary}"
+    backgroundColor: "{colors.rail-slate}"
+    textColor: "#9aa5a2"
     width: "76px"
-  rail-item-current:
-    textColor: "{colors.porcelain-ink}"
-    rounded: "{rounded.md}"
+  switch:
+    width: "34px"
+    height: "20px"
+    rounded: "{rounded.pill}"
 ---
 
-# Design System: Cairn Hub
+# Design System: Cairn Hub ("Waymark")
 
 The source of truth is `hub/ui/styles/tokens.css` (three layers: primitive, semantic, component). This file describes the world those tokens build and the rules for using them. Product facts live in `PRODUCT.md`; the UX study is `docs/hub/UX-STUDY.md`; the developer guide is `hub/ui/CONTRIBUTING-UI.md`.
 
 ## Overview
 
-**Night departures.** The hub is the departures hall of one person's AI work at dusk: the week is a flight route, routines are departures on a split-flap board, and the hall says "on time" until something needs you. It borrows the field of night travel (deep navy, a vivid sky blue, a pale sky, the arc, travel wayfinding) without copying any brand asset or any of the reference dashboards.
+**Waymark.** A cairn is a pile of stones that walkers leave on a mountain trail. Each walker adds one, the pile grows, and the next person can see which way to go. That is what Cairn does: every session leaves a stone (notes, usage, evidence), the brain grows, and the agent team follows the marks. The hub borrows from **trail and survey maps**: paper, contour lines, painted trail blazes, lichen on the stones, slate under them.
 
-- **Physical scene.** An engineer at a Windows laptop, often in an open office or at home in the evening, glancing at the hub between sessions or first thing in the morning. Long sessions and mixed light make a dark navy ground the default; a light theme serves daylight and screen sharing.
-- **Mode.** Operate. The task, state and familiar affordances always win over expression. Brand lives in precise details: the route, the board, the arc, the mono figures.
-- **Calm by default.** Six blocks on first open (hero, numbers, four cards). Motion happens once, on arrival. Only "needs you" is orange.
-- **Signature moments.** The **week route** (hero): Monday departs, Sunday arrives, stations are days sized by credits, the travelled part is solid, an aircraft marks now. The **departures board**: routines as split-flap tiles (DEPARTED, BOARDING, ON TIME, DELAYED, FAILED, PAUSED). The **arc gauge**: goals G1 and G2 as 180° arcs with a target tick.
+- **Dark = slate.** Wet blue-green schist with quartz-white ink. **Light = survey paper.** Cool grey-green map paper (not cream) with slate ink. Two materials, not an inversion.
+- **The rail is slate in both themes**, like a stone the paper is pinned to.
+- **One accent: lichen** (map lichen grows on cairn stones and dates how long a stone has stood). **One alarm: blaze**, the orange of trail paint, only for "needs you".
+- **A control panel, not a dashboard of cards.** Dense, calm, many precise inputs; one instrument strip instead of five cards; details on demand.
+- **Signature moments.** The Home **trail** (each day a cairn, each stone a session, the ground rising as the brain grows); the **waylog** for routines (a vertical trail: solid behind you, dashed ahead); **waymark** glyphs for status; meters per tool in each tool's own unit.
+- **Avoid:** neon, glass, glow, gradients, purple, navy with electric blue, identical icon cards, cream with terracotta, black with an acid accent.
 
 ## Colors
 
-Restrained strategy: neutrals of the night sky plus one accent. Status colours are fixed by the product and never user-chosen.
+| Role | Slate (dark) | Paper (light) |
+|---|---|---|
+| ground `--bg` | `#151b1e` | `#e6eae6` |
+| surface-1 (panels) | `#1c2428` | `#f7f8f4` |
+| surface-2 / -3 | `#232c31` / `#2b363c` | `#eef1ec` / `#e1e6e0` |
+| raised (dialogs, drawers, toasts) | `#2f3b41` | `#ffffff` |
+| sunk (inputs, logs, routines) | `#11171a` | `#e3e8e2` |
+| text / -2 / -3 | `#e9e7e0` / `#bcc3c0` / `#9da8a4` | `#172024` / `#3b484d` / `#59676b` |
+| accent (lichen) | `#c9d66b`, ink on it `#1a2006` | moss `#4e6212`, white on it |
+| ok (jade) / check (amber) / problem (rose) | `#6ccb9e` / `#e8b04a` / `#f68a86` | `#1d6b48` / `#7d5300` / `#a8292f` |
+| needs you (blaze) | `#ff8a4c` | `#a63b0a` |
+| rail | `#0f1416` | `#1c2428` |
 
-### Primary
-- **Vivid Sky** `#3a8bff` (`--accent`): primary actions, current selection, the travelled route, focus ring (`--accent-strong` `#5c9dff`). Text in accent uses `--accent-ink` `#8ab8ff` for AA on navy. In light theme the accent darkens to `#1f6fe5` so white text on it passes AA.
+Every text and status colour passes WCAG AA on every surface of both themes (lowest: text-3 on raised, 4.7:1).
 
-### Secondary
-- **Light Sky** `#c5d5f9` (`--text-2`): secondary text on navy (11.9:1 on Dark Sky). Never used as an accent.
+### User accents
+The stored values stay `sky`, `lagoon`, `twilight`, `sunrise` (so saved settings keep working); they now mean **Lichen** (default), **Tarn** `#79b8cc`, **Heather** `#c9a0c4`, **Ochre** `#d9a066` (light: `#4e6212`, `#1f6479`, `#7d4a77`, `#8a5414`). With Ochre, "needs you" switches to rose. `--rail-accent` keeps the accent readable on the slate rail in both themes. Users never change status colours, grounds, type or radii.
 
-### Tertiary
-- **Gate orange** `#ff9152` (`--attention`): only for "needs you" (waiting proposals, the rail badge, the attention marker). It is the palette's only warm accent. When the user picks the Sunrise accent, attention switches to coral so the two never collide.
-
-### Neutral
-- Ground `#000528`, card surface Dark Sky `#000835`, second surface `#050f43`, third `#0a1752`, raised (dialogs, toasts) `#102063`, rail and board night `#00031a`.
-- Text: porcelain `#eef2fd`, Light Sky `#c5d5f9`, tertiary `#8f9fcf` (6.6:1).
-- Lines: Light Sky at 12% (`--line`), 22% (`--line-strong`), 28% for routes (`--line-route`).
-- Light theme: ground mist `#edf2fd`, cards white, text Dark Sky, secondary `#2b386b`, tertiary `#5463a0`. The rail and the departures board stay night in both themes: they are objects, not paper.
-
-### User accents (brand envelope)
-Sky (default), Lagoon `#1fb8b4`, Twilight `#8b78ff`, Sunrise `#ff8a3d`. Each has dark and light values and an on-board value for the flap (`--flap-accent`). Users cannot change status colours, the ground, type or radii.
+### Data series
+`--series-1..4` = accent, tarn, heather, ochre: one per tool or source. Never the status colours, never added across tools.
 
 ### Named Rules
-- **One accent, one alarm.** Accent marks what you can act on or where you are; orange marks what needs you. Nothing else is coloured.
-- **Never colour alone.** Every status carries a word and a glyph shape: check (ok), triangle (check), cross (problem), filled dot (needs you), ring (info). Fail pips are hollow, pass pips are filled.
-- **Status set.** ok `#4fdc9e` / light `#0b6e46`; warn `#f5c451` / light `#7a5200` (fills `#c98a00`); error `#ff7882` / light `#a52331`.
+- **One accent, one alarm.** The accent marks where you are and what you can do; blaze marks what needs you. Nothing else is coloured.
+- **Never colour alone.** Every status carries a word and a waymark shape.
+- **Separation order:** tone first, then hairline (`--line` 9 %, `--line-strong` 17 %, `--line-route` 26 %), then shadow.
 
 ## Typography
 
-Two system stacks, no web fonts (local only, strict CSP). No licensed or private font is ever embedded.
-
-- **Sans** (Segoe UI Variable on Windows): headings, body, buttons, labels.
-- **Mono** (Cascadia Mono, then Consolas): every number, unit label, time, id, path, command and the departures board. Tabular figures always (`.num`).
-
-### Hierarchy
-- Display 36/1.15, 600, −0.02em: the Home greeting only.
-- Title 28/1.2, 600: screen titles (`h1`) and the proposal title.
-- Heading 15/1.3, 600: card titles; 18 for dialog and drawer titles.
-- Body 15/1.5 (13 in compact density); small 12–13 for meta.
-- Data XL 36 mono 500: KPI values. Data 12–17 mono: route labels, chips, freshness.
-- Board labels 10.5 mono uppercase, 0.12em tracking: the board's own grammar, used nowhere else.
+- **Geologica** (self-hosted, SIL OFL 1.1, `hub/ui/fonts/`): every word and every number. Tabular lining figures everywhere (`--font-numeric` on body), so numbers no longer need a mono font. Variable axes: weight, and **SHRP** (sharpness): 0 for body text, 100 for display sizes and big figures (the split-stone character).
+- **IBM Plex Mono** 400/500 (self-hosted, OFL): only code, paths, commands and ids (`--font-code`, `code`, `.code`). **Mono no longer means "number".**
+- Fallbacks: Segoe UI Variable then system-ui; Cascadia Mono then Consolas.
+- Scale (`--p-text-*`): 11, 12, 13, **14 body**, 17, 22, 28, 40 (greeting, hero figures), 56 (at most once per screen).
+- Weights: 400 body, 500 figures, 550 labels and buttons, 600 headings.
 
 ### Named Rules
-- **No eyebrows.** No small label above a heading. The heading speaks.
-- **Mono means measurement.** Mono is for data, time, code and the board, never decoration.
-- **Prose measure 62–70ch.** Long text never runs the full card width.
+- **Sentence case everywhere.** No all-caps labels, no tracked eyebrows, no label above a heading.
+- **Numbers carry their unit in words.** "61 % of this week's limit", "212 of 300 premium requests".
+- **Prose up to 62ch.** Body line-height 1.55.
 
 ## Layout
 
-- Shell: a fixed night rail (76 px, 64 px under 1100 px with labels hidden) and a sticky top bar (60 px) with the palette trigger, status chips, sample-data flag, clock, theme and shortcuts.
+- Shell: the slate rail (76 px; 64 px under 1100 px), a sticky top bar (56 px): wordmark and "Hub", search, status signals, the dashed "Sample data" tag, clock, theme, shortcuts.
 - Page: max 1680 px, padding 32 px (24 compact). Target 1280–1920 px; degrades cleanly to 900 px.
-- Home: hero (greeting left, route right, max 1040 px) → KPI strip (one connected instrument, 5 cells → 3 → 2) → 12-column card grid. Card sizes S 4, M 6, L 8 columns (hub-settings/1 allows S, M, L); under 1280 S becomes 6 and L 12; under 1100 everything is 12.
-- Improvements: two panes, list 360 px (300 under 1280) and detail; stacked under 1100.
-- Rhythm: 4 px base; grid gap 20 (12 compact); more space above a section head than below.
-- Density: `data-density="compact"` tightens padding, rows and body size; never changes hierarchy.
+- Grid gap 16 (12 compact). Rows 40 (32 compact). Controls 34 (30 compact).
+- Each screen owns `hub/ui/styles/screens/<screen>.css`; shared pieces live in `components.css`.
 
 ## Elevation & Depth
 
-Night surfaces separate by tone first, hairline second, shadow third.
-
-### Shadow Vocabulary
-- `--shadow-1` cards: 0 1px 2px and 0 2px 8px of deep navy.
-- `--shadow-2` edit bars, raised controls.
-- `--shadow-3` dialogs, drawer, palette, toasts.
-- Scrim: Dark Sky at 72% (light: 40%). No backdrop blur, no glow, no coloured halos.
-
-### Named Rules
-- **Flat in the hall, lifted when held.** Only things you are holding (dialogs, drawers, toasts, a card being arranged) get the large shadow.
+- Stone sits on stone: shadows are short and dark (a 1 px contact line plus one soft drop), never coloured, never a glow.
+- `--shadow-1` panels, `--shadow-2` lifted controls, `--shadow-3` only what you hold (dialog, drawer, toast, palette).
+- **One bordered level.** A card never contains another framed card (nested `.card` loses its frame). Group inside a card with hairlines, the sunk surface (`.sunk`) or space.
 
 ## Shapes
 
-- The **arc** is the brand form: route, gauges, generous radii. Cards 18 px, controls 12 px (8 small), flaps 4 px, chips and badges pills.
-- Icons: 24 px grid, 1.6 stroke, round caps and joins, drawn for the hub in one line style (`components/icons.mjs`). The Cairn mark is three stacked stones on an arc horizon, drawn for the hub; replace when an official mark exists.
-- Dashed lines mean "not yet" (the route ahead, blocked checklist steps, estimated precision badges).
+Split stone: small, firm radii (2, 4, 6, and 10 for panels). Counts, badges and tags are 3 px rectangles, not pills. Only switches are fully round. **Dashed means "not yet"**: projections, scheduled routines, tools not found, estimated values, sample data.
+
+## Iconography and waymarks
+
+- Line icons (`Icon`): 24 grid, 1.6 stroke, round caps. No tool brand logos.
+- **Mark** (`CairnMark`): four flat split stones, each set a little off the one below; the capstone (`.mark-cap`) takes the accent. **Wordmark** (`Wordmark`): lowercase "cairn" outlined from Geologica 600/SHRP 100, the tittle of the i is the capstone.
+- **Waymarks** (`Waymark`, 16 px, always followed by a word):
+
+| Glyph | Meaning | Kind | Tone |
+|---|---|---|---|
+| two stacked bars | carry on | `ok` | ok |
+| bent bar | turn, have a look | `check` | warn |
+| cross | wrong way | `problem` | error |
+| filled square blaze | needs you | `needs` | attention |
+| ring | information | `info` | info |
+| hollow bar | scheduled, not found, not yet | `pending` | neutral |
+
+- **Stones** (`Stones`): the stacked-stone motif for empty and loading states; placed stones solid, the top one in the accent, the rest dashed.
 
 ## Components
 
-### Buttons
-Primary (accent fill), secondary (surface with strong line), ghost (text), danger (soft coral). 36 px (28 small). Every action button names its action ("Accept and write", "Collect usage"), never "OK". Busy shows a spinner in place of the icon and keeps the label. Mutating actions end with "…" when a preview dialog follows.
+- **Buttons:** primary = lichen slab (one per screen); secondary = raised stone with a hairline; ghost = text until hovered; danger = outlined in rose, filled on hover. Press moves 1 px down. Labels are verbs; the result uses the same verb ("Apply" → "Applied").
+- **Status signals (top bar):** waymark, quiet label, strong value. No pill, no box.
+- **Badges and tags:** 3 px tags with a waymark and a word; `.tag.is-dashed` for "not yet"; `Precision` = exact (solid) or estimated (dashed).
+- **Card:** surface-1, hairline, 10 px radius, display-font title with an optional count and freshness. The terminal command behind a card (`source`) shows in a dashed footer only when Settings › "Show commands" is on.
+- **StatStrip:** one instrument with hairline dividers between cells, a route-weight rule on top; figures in Geologica 500 at 36 px with SHRP 100.
+- **Meter** (`.meter-bar`): solid fill = use so far; dashed outline = projection; ticks at 25/50/75 % cut in the ground colour; one meter per tool in its own unit, coloured `--series-n`. Never a combined bar.
+- **Inputs:** `.input`, `.field-input`, `.field-select`, `textarea.input`: a sunk well with a hairline, accent ring on focus. **Switch:** sunk track, the knob a small split stone that settles. **Segmented:** sunk track, raised selection. **Checkbox:** 3 px square. **Slider:** accent fill, slab thumb.
+- **Overlays:** dialog, drawer, palette, toast lift in 8 px and fade (`lift`), on `--surface-raised` with `--shadow-3`. The palette's active row and the rail's current page carry a 3 px accent (lichen) bar: blaze stays the one alarm, for "needs you" only.
+- **States:** skeletons in stone tones that breathe slowly; empty states with the stones motif and one action; errors say what happened and how to fix it, with the "wrong way" waymark.
+- **Term:** a dotted underline; the definition in the shared tooltip (`.term-tip`, `.has-tip > .tip`).
 
-### Chips
-Top-bar status chips: glyph in a tinted circle, quiet label, strong value ("Setup · 1 to check"). They link to the screen that explains them.
+## Motion
 
-### Cards / Containers
-Fixed anatomy: header (title, optional count, freshness, actions), body, footer (link and the CLI command behind the card, copyable). Built-in loading (skeleton shaped like content) and error states. Cards are never nested; inner groups use `--surface-2` tiles without borders.
+| Name | Curve | Duration | Use |
+|---|---|---|---|
+| shift | `cubic-bezier(.22,1,.36,1)` | 180 ms | tabs, segmented, row expand, hover tints |
+| tap | | 90 ms | press, switch tint |
+| lift | `cubic-bezier(.2,.8,.2,1)` | 280 ms | dialog, drawer, toast, palette |
+| settle | `cubic-bezier(.3,1.25,.5,1)` | 420 ms | a stone set down: 7 px drop, small overshoot, no bounce back |
+| trail | `cubic-bezier(.65,0,.35,1)` | 900 ms | a line drawing itself |
 
-### Inputs / Fields
-Sunk surface, strong hairline, accent focus with a soft accent halo. Segmented controls for small exclusive choices (theme, density, accent, preset, size, filter).
+- Utilities in `base.css`: `.settle-in`, `.lift-in`, `.fade-in`, `.trail-draw` (SVG path with `pathLength="1"`), `.grow-x`; stagger with `data-k="0..7"` (60 ms).
+- A screen arrives with a short settle (`.route-enter`, keyed by route). The rail's current-page bar settles in.
+- One authored arrival per session; nothing loops, nothing animates on a timer (spinners and skeletons excepted).
+- `prefers-reduced-motion`: every duration is 0 and charts render in their final state.
 
-### Navigation
-Rail with icon and label, grouped Work / Observe / System; current item tinted with the accent; badge in gate orange for waiting proposals. Command palette (Ctrl+K) for everything; `g` + letter jumps; `?` lists shortcuts.
+## Accessibility
 
-### Week route (signature)
-SVG quadratic arc; stations at days, radius from √credits; values above, day names below; travelled part solid accent and drawn once on arrival (1.1 s ease-out); remainder dashed; aircraft at now. Has a full text alternative.
-
-### Departures board (signature)
-A real table on a night panel in both themes. Columns Time, Routine, Runner, Status, Remark (Runner hides under 960, Remark under compact). Flaps: two-tone halves with a hinge line; status words in board colours; a three-step flip once when a value appears or changes.
-
-### Arc gauge
-180° arc with a target tick, value and caption in text below. Tone from the verdict (met ok, not met warn, not enough data neutral).
-
-### Diff view
-Per file: verb ("Adds to", "Creates", "Removes from"), path, +/− counts; lines with a mark column, tinted add and remove rows, and screen-reader prefixes.
-
-### Overlays
-Confirm-with-preview dialog (modal: protects a change), drawer (details on demand, from the right), palette (top), toasts (bottom right, with an optional follow-up such as "Apply now").
-
-### Motion
-150–320 ms, exponential ease-out. One authored arrival: the route draws, the aircraft fades in, the flaps flip. Everything else is state feedback (hover, press, dialog entrance). `prefers-reduced-motion` sets every duration to 0 and removes the arrival.
-
-### Accessibility
-WCAG 2.2 AA in both themes (body ≥ 4.5:1, large and graphics ≥ 3:1); visible focus ring (2 px ground gap + 2 px accent); skip link; focus moves to the page on navigation; every chart has a text alternative; tables are real tables; dialogs use native `<dialog>`; no information by colour alone.
+- AA contrast on every surface in both themes; focus ring 2 px accent off a ground-coloured gap.
+- Status never by colour alone (waymark shape and word). Every chart has a `<title>` and `<desc>`.
+- Keyboard first: skip link, `g` + key navigation, `Ctrl K`, `?` for the shortcuts sheet, focus moves to the page on navigation.
 
 ## Do's and Don'ts
 
 ### Do:
-- Read semantic tokens (`--text-2`, `--accent`, `--surface-2`) in screens; primitives only inside `tokens.css`.
-- Label every number with its unit and `exact` or `estimated`, and every card with its freshness.
-- Show the CLI command behind a view.
-- Preview every change and say how to undo it.
-- Keep the first screen to six blocks; put details in a drawer.
+- Use semantic tokens (`--surface-1`, `--text-2`, `--accent`, `--attention`) and component tokens; primitives only in `tokens.css`.
+- Name the tools the person has ("Claude Code", "VS Code with Copilot"), each with its own unit.
+- Use dashed for "not yet" and waymarks for status, always with a word.
+- Keep one primary action per screen and one bordered level per card.
 
 ### Don't:
-- Don't add a second accent, gradients on text, glass, glows or decorative motion.
-- Don't use orange for anything but "needs you".
-- Don't put a label above a heading, or numbers in sans.
-- Don't nest cards or use same-size icon cards as page structure.
-- Don't copy any company's wordmark, any licensed font or any reference dashboard.
+- Add a second accent, gradients, glass, glow, noise or coloured shadows.
+- Use mono for numbers or labels, all caps, tracked eyebrows, middle-dot meta strings, or `→` appended to links.
+- Nest framed cards, sum units across tools, or animate on a timer.
+- Load anything remote: fonts and icons ship with the hub.

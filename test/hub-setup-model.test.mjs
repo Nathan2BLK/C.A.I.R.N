@@ -224,3 +224,60 @@ test('packUpdateView: what the last update check found, for a pack row', () => {
   const river = m.packs.find((p) => p.name === 'river-tools');
   assert.deepEqual([river.update.available, river.update.label], [true, 'v0.2.0']);
 });
+
+test('Setup sections: a sticky nav with one entry per section, Get started only while the steps show', async () => {
+  const { setupSections, setupSection } = await import('../hub/ui/lib/model-setup.mjs');
+  const m = setupModel(mock('install.json').data, { version: '0.7.0' });
+  const plain = setupSections(m, {});
+  assert.deepEqual(plain.map((s) => s.id), ['tools', 'brain', 'packs', 'health', 'updates']);
+  assert.equal(setupSection(null, plain), 'tools');
+  assert.equal(setupSection('brain', plain), 'brain');
+  assert.equal(setupSection('nope', plain), 'tools');
+  const first = setupModel(mock('firstrun/install.json').data);
+  const j = onboarding(onboardingFacts({ install: first }), {});
+  const withStart = setupSections(first, { journey: j, showJourney: true });
+  assert.equal(withStart[0].id, 'start');
+  assert.equal(withStart[0].meta, `${j.doneCount} of ${j.total} done`); // S2: "1 of 6" read as the step you are on
+  assert.ok(plain.filter((s) => s.kind === 'needs').length <= 1, 'S1: only the blocking section carries the blaze');
+  assert.equal(setupSection(null, withStart), 'start');
+});
+
+test('Setup tools: only detected tools get a row, never "Installed" for a tool not found, no tool hierarchy word', () => {
+  const d = structuredClone(mock('install.json').data);
+  d.doctor.tools = d.doctor.tools.map((t) => (t.id === 'kiro' ? { ...t, detected: false, present: false, configured: true } : t));
+  const m = setupModel(d);
+  assert.ok(m.shownTools.every((t) => t.detected === true));
+  assert.ok(!m.shownTools.some((t) => t.id === 'kiro'));
+  assert.ok(m.absentTools.some((t) => t.id === 'kiro' && t.leftover), 'Kiro files left behind are reported, not shown as ready');
+  assert.ok(m.absentTools.some((t) => t.id === 'claude-code'), 'a tool the report does not list is folded away, not "Not checked" in the list');
+  assert.ok(m.tools.filter((t) => t.state === 'ready').every((t) => t.detected === true));
+});
+
+test('Setup health on a fresh laptop: no "All 0 files match" beside "N files would change"', () => {
+  const d = structuredClone(mock('firstrun/install.json').data);
+  d.doctor.installedBlocks = {};
+  d.doctor.drift = { count: 0, files: [], checked: 0 };
+  d.pending = { changed: [{ path: '~/.copilot/agents/coordinator.agent.md', action: 'create' }], skipped: [] };
+  const m = setupModel(d);
+  const files = m.checks.find((c) => c.id === 'files');
+  assert.equal(files.status, 'info');
+  assert.match(files.detail, /Nothing installed yet/);
+  assert.ok(!m.checks.some((c) => c.id === 'pending'), 'no "would change" row while nothing is installed');
+});
+
+test('Onboarding: "Check this laptop" is not ticked when no AI tool is found, and the steps say so', () => {
+  const d = structuredClone(mock('firstrun/install.json').data);
+  d.doctor.tools = d.doctor.tools.map((t) => ({ ...t, detected: false, present: false }));
+  const m = setupModel(d);
+  const j = onboarding(onboardingFacts({ install: m }), {});
+  assert.equal(j.noTool, true);
+  assert.equal(j.steps[0].status, 'todo');
+  assert.match(j.steps[0].body, /No AI tool found/);
+  assert.match(m.headline.text, /no AI tool/);
+  // From the overview alone (Home): the same rule when overview.tools says nothing is present.
+  const home = onboarding(onboardingFacts({ overview: { health: { doctor: 'warn' }, tools: { present: [] } } }), {});
+  assert.equal(home.steps[0].status, 'todo');
+  const found = onboarding(onboardingFacts({ overview: { health: { doctor: 'warn' }, tools: { present: ['claude-code'] } } }), {});
+  assert.equal(found.steps[0].status, 'done');
+  assert.match(found.steps[0].body, /Claude Code/);
+});

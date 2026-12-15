@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { safeHomePath } from '../security/home-path.mjs';
 import { HubError } from './util.mjs';
 import { appManaged } from '../install/update.mjs';
+import { plural } from '../plural.mjs';
 
 export const MAINTENANCE_SCHEMA = 'cairn.hub-maintenance/1';
 export const INTERVALS = [1, 3, 6, 12, 24, 72, 168];
@@ -100,12 +101,12 @@ export function readMaintenanceState(home) {
 function summarize(id, result) {
   if (!result || typeof result !== 'object') return null;
   if (id === 'brains-pull') return `${result.updated ?? 0} updated, ${result.unchanged ?? 0} up to date, ${result.skipped?.length ?? 0} skipped`;
-  if (id === 'brains-index') return `${result.brains ?? 0} brain(s), ${result.changed ?? 0} note(s) changed`;
-  if (id === 'usage-collect') return `${result.added ?? 0} new usage row(s)`;
-  if (id === 'architecture-check') return `doctor: ${result.doctor ?? 'unknown'}; checks: ${result.warnings ?? 0} warning(s)`;
-  if (id === 'packs-update') return result.failed ? `${result.available ?? 0} update(s) available, ${result.failed} pack repository(ies) not read` : result.available ? `${result.available} update(s) available` : 'every pack up to date';
-  if (id === 'packs-apply') return result.updated?.length ? `${result.updated.length} pack(s) updated${result.held?.length ? `, ${result.held.length} major update(s) left for you` : ''}${result.failed?.length ? `, ${result.failed.length} failed` : ''}` : result.held?.length ? `${result.held.length} major update(s) left for you` : 'nothing to install';
-  if (id === 'update-check') return result.update ? `update available: ${result.available ?? `${result.behind} new commit(s)`}` : 'up to date';
+  if (id === 'brains-index') return `${plural(result.brains ?? 0, 'brain')}, ${plural(result.changed ?? 0, 'note')} changed`;
+  if (id === 'usage-collect') return `${plural(result.added ?? 0, 'new usage row')}`;
+  if (id === 'architecture-check') return `doctor: ${result.doctor ?? 'unknown'}; checks: ${plural(result.warnings ?? 0, 'warning')}`;
+  if (id === 'packs-update') return result.failed ? `${plural(result.available ?? 0, 'update')} available, ${plural(result.failed, 'pack repository', 'pack repositories')} not read` : result.available ? `${plural(result.available, 'update')} available` : 'every pack up to date';
+  if (id === 'packs-apply') return result.updated?.length ? `${plural(result.updated.length, 'pack')} updated${result.held?.length ? `, ${plural(result.held.length, 'major update')} left for you` : ''}${result.failed?.length ? `, ${result.failed.length} failed` : ''}` : result.held?.length ? `${plural(result.held.length, 'major update')} left for you` : 'nothing to install';
+  if (id === 'update-check') return result.update ? `update available: ${result.available ?? `${plural(result.behind, 'new commit')}`}` : 'up to date';
   if (id === 'update-apply') return result.applied ? `updated to ${result.available ?? 'the newest commit'}` : (result.reason ?? 'nothing to install');
   return null;
 }

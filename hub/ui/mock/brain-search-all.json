@@ -1,0 +1,234 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/search/all",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md.",
+    "1 restricted result hidden across brains (privacy: red, or above a shared brain's ceiling)",
+    "1 brain not searched: data-pod"
+  ],
+  "data": {
+    "query": "",
+    "type": null,
+    "limit": 20,
+    "active": null,
+    "brains": [
+      {
+        "id": null,
+        "kind": "own",
+        "hits": 10,
+        "hidden": 1,
+        "active": true
+      },
+      {
+        "id": "life",
+        "kind": "own",
+        "hits": 2,
+        "hidden": 0,
+        "active": false
+      },
+      {
+        "id": "team-docs",
+        "kind": "team",
+        "hits": 2,
+        "hidden": 0,
+        "active": false
+      },
+      {
+        "id": "pod-wiki",
+        "kind": "pod",
+        "hits": 1,
+        "hidden": 0,
+        "active": false
+      }
+    ],
+    "skipped": [
+      {
+        "id": "data-pod",
+        "reason": "Brain data-pod is not reachable."
+      }
+    ],
+    "results": [
+      {
+        "title": "Retry budget for flaky pipeline steps",
+        "type": "gotcha",
+        "summary": "Unbounded retries hid a real timeout; cap retries at two and log the step that consumed the budget.",
+        "path": "Knowledge/Retry budget for flaky pipeline steps.md",
+        "score": 20,
+        "classification": "internal",
+        "updated": "@day(0)",
+        "privacy": "green",
+        "brain": null,
+        "activeBrain": true
+      },
+      {
+        "title": "Bike service before spring",
+        "type": "procedure",
+        "summary": "Book the spring service in March; ask for a chain and brake-pad check, keep the receipt in Admin.",
+        "path": "Home/Bike service.md",
+        "score": 19.1,
+        "classification": "confidential",
+        "updated": "@day(-3)",
+        "privacy": "orange",
+        "brain": "life",
+        "activeBrain": false
+      },
+      {
+        "title": "Release train cut-off",
+        "type": "procedure",
+        "summary": "How to freeze a release branch on Thursday, who signs off, and how to reopen it for a hotfix.",
+        "path": "Procedures/Release train cut-off.md",
+        "score": 18.6,
+        "classification": "internal",
+        "updated": "@day(-1)",
+        "privacy": "green",
+        "brain": null,
+        "activeBrain": true
+      },
+      {
+        "title": "Feature flags over long-lived branches",
+        "type": "decision",
+        "summary": "Ship unfinished work behind flags rather than keeping branches open for weeks; flags expire after one release.",
+        "path": "Knowledge/Feature flags over long-lived branches.md",
+        "score": 17.2,
+        "classification": "internal",
+        "updated": "@day(-1)",
+        "privacy": "green",
+        "brain": null,
+        "activeBrain": true
+      },
+      {
+        "title": "Release notes template",
+        "type": "procedure",
+        "summary": "The shared template for weekly release notes: what shipped, what changed for users, known issues.",
+        "path": "Templates/Release notes.md",
+        "score": 16.4,
+        "classification": "internal",
+        "updated": "@day(-6)",
+        "privacy": "green",
+        "brain": "team-docs",
+        "activeBrain": false
+      },
+      {
+        "title": "Artifact cache",
+        "type": "system",
+        "summary": "Shared build cache for CI runners: where it lives, eviction rules and how to purge one key safely.",
+        "path": "Systems/Artifact cache.md",
+        "score": 15.8,
+        "classification": "internal",
+        "updated": "@day(-3)",
+        "privacy": "green",
+        "brain": null,
+        "activeBrain": true
+      },
+      {
+        "title": "Pipeline runner sizes",
+        "type": "concept",
+        "summary": "Which runner size each pipeline uses and why; bigger runners cost more credits per minute.",
+        "path": "Knowledge/Pipeline runner sizes.md",
+        "score": 15.2,
+        "classification": "public",
+        "updated": "@day(-12)",
+        "privacy": "green",
+        "brain": "pod-wiki",
+        "activeBrain": false
+      },
+      {
+        "title": "Cache warm-up before a release",
+        "type": "gotcha",
+        "summary": "A cold artifact cache doubles the first build after a release cut-off; warm it the evening before.",
+        "path": "Gotchas/Cache warm-up.md",
+        "score": 14.8,
+        "classification": "internal",
+        "updated": "@day(-2)",
+        "privacy": "green",
+        "brain": "team-docs",
+        "activeBrain": false
+      },
+      {
+        "title": "Rollback a failed deployment",
+        "type": "procedure",
+        "summary": "Steps to roll back a service deployment, verify health checks and tell the on-call channel.",
+        "path": "Procedures/Rollback a failed deployment.md",
+        "score": 14.4,
+        "classification": "internal",
+        "updated": "@day(-21)",
+        "privacy": "green",
+        "brain": null,
+        "activeBrain": true
+      },
+      {
+        "title": "Pipeline secrets live in the vault, not in YAML",
+        "type": "gotcha",
+        "summary": "A token pasted in pipeline YAML leaked to logs; reference the secret store instead.",
+        "path": "Knowledge/Pipeline secrets live in the vault, not in YAML.md",
+        "score": 13,
+        "classification": "restricted",
+        "updated": "@day(-34)",
+        "privacy": "orange",
+        "brain": null,
+        "activeBrain": true
+      },
+      {
+        "title": "Build pipelines",
+        "type": "topic",
+        "summary": "Map of notes about CI pipelines, caches, retries and release gates.",
+        "path": "Maps/Build pipelines.md",
+        "score": 11.6,
+        "classification": "internal",
+        "updated": "@day(-48)",
+        "privacy": "green",
+        "brain": null,
+        "activeBrain": true
+      },
+      {
+        "title": "Data platform",
+        "type": "topic",
+        "summary": "Map of notes about ingestion, schemas and the warehouse.",
+        "path": "Maps/Data platform.md",
+        "score": 10.2,
+        "classification": "internal",
+        "updated": "@day(-63)",
+        "privacy": "green",
+        "brain": null,
+        "activeBrain": true
+      },
+      {
+        "title": "Garden watering schedule",
+        "type": "procedure",
+        "summary": "Water the vegetable beds every second evening in summer; skip after rain.",
+        "path": "Home/Garden.md",
+        "score": 9.0,
+        "classification": "confidential",
+        "updated": "@day(-30)",
+        "privacy": "green",
+        "brain": "life",
+        "activeBrain": false
+      },
+      {
+        "title": "Schema migration checklist",
+        "type": "procedure",
+        "summary": "Before running a schema migration: backup, dry run, lock window, rollback script.",
+        "path": "Procedures/Schema migration checklist.md",
+        "score": 8.8,
+        "classification": "internal",
+        "updated": "@day(-90)",
+        "privacy": "green",
+        "brain": null,
+        "activeBrain": true
+      },
+      {
+        "title": "Why the coordinator never edits code",
+        "type": "concept",
+        "summary": "The coordinator dispatches; specialists edit. This keeps briefs bounded and reviews independent.",
+        "path": "Knowledge/Why the coordinator never edits code.md",
+        "score": 7.4,
+        "classification": "internal",
+        "updated": "@day(-120)",
+        "privacy": "green",
+        "brain": null,
+        "activeBrain": true
+      }
+    ]
+  }
+}

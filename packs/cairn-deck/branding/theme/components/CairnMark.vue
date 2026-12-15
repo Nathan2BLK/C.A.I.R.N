@@ -1,36 +1,36 @@
 <script setup lang="ts">
-// `build` stacks the stones bottom-up when the slide opens (cover only); static renders show the mark.
+// Exact geometry from hub/ui/components/icons.mjs:CairnMark and branding/logos/mark.svg (Waymark
+// identity): four split stones, the capstone in the accent. `build` sets the stones down bottom-up
+// with the settle curve when the slide opens (cover and closing); static renders show the mark.
+// No comment at the template root: the component must keep one root so class and style fall through.
 withDefaults(defineProps<{ size?: number, build?: boolean }>(), { size: 48, build: false })
 </script>
 
 <template>
-  <!-- Exact geometry from hub/ui/components/icons.mjs:CairnMark. -->
   <svg
     class="cairn-mark"
     :class="{ 'is-building': build }"
     :width="size"
     :height="size"
-    viewBox="0 0 32 32"
+    viewBox="0 0 48 48"
     aria-hidden="true"
   >
-    <path
-      d="M3 27.5c4-2.2 8.3-3.3 13-3.3s9 1.1 13 3.3"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.6"
-      stroke-linecap="round"
-      opacity="0.55"
-    />
-    <ellipse class="s1" cx="16" cy="20.6" rx="8.2" ry="3.4" fill="currentColor" />
-    <ellipse class="s2" cx="15.2" cy="14.4" rx="5.9" ry="2.8" fill="currentColor" opacity="0.82" />
-    <ellipse class="s3" cx="16.4" cy="9.2" rx="3.7" ry="2.2" fill="currentColor" opacity="0.64" />
+    <g fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+      <path class="s1" d="M6.4 41.6 9.2 36.6 20 34.9 35.8 35.6 41.8 38.6 40.9 42.7 26 44 11 43.8Z" />
+      <path class="s2" d="M10.8 31.2 13.9 27.6 27 26.5 33.9 27.9 34.9 30.9 29.9 32.4 15.2 32.8Z" />
+      <path class="s3" d="M17.1 24.2 19.2 19.9 28 18.5 32.2 20.5 31.6 23.6 24 25Z" />
+      <path class="s4 mark-cap" d="M20.9 15.6 22.5 11.9 27.6 11.1 29.6 13.3 27.9 16.1Z" />
+    </g>
   </svg>
 </template>
 
 <style scoped>
-.is-building ellipse { animation: cairn-stone 520ms var(--cairn-ease) both; }
-.is-building .s2 { animation-delay: 220ms; }
-.is-building .s3 { animation-delay: 440ms; }
-@keyframes cairn-stone { from { opacity: 0; transform: translateY(-6px); } }
-@media (prefers-reduced-motion: reduce) { .is-building ellipse { animation: none; } }
+.mark-cap { fill: var(--cairn-accent, currentColor); stroke: var(--cairn-accent, currentColor); }
+.is-building path { animation: cairn-stone var(--cairn-dur-settle, 420ms) var(--cairn-ease-settle, cubic-bezier(.3, 1.25, .5, 1)) both; transform-box: fill-box; transform-origin: 50% 100%; }
+.is-building .s1 { animation-delay: 300ms; }
+.is-building .s2 { animation-delay: 460ms; }
+.is-building .s3 { animation-delay: 620ms; }
+.is-building .s4 { animation-delay: 860ms; }
+@keyframes cairn-stone { from { opacity: 0; transform: translateY(-7px); } }
+@media (prefers-reduced-motion: reduce) { .is-building path { animation: none; } }
 </style>

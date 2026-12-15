@@ -33,7 +33,7 @@ const captionStyle = computed(() => {
             <rect class="hole" :x="zone.x" :y="zone.y" :width="zone.w" :height="zone.h" rx="1.5" fill="black" />
           </mask>
         </defs>
-        <rect x="0" y="0" width="100" height="100" fill="rgba(0, 5, 40, 0.78)" mask="url(#cairn-spot)" />
+        <rect class="shade" x="0" y="0" width="100" height="100" mask="url(#cairn-spot)" />
       </svg>
       <div v-if="zone && zone.note" class="caption" :style="captionStyle">{{ zone.note }}</div>
       <span v-for="n in zones.length" :key="n" v-click="n" style="display:none" />

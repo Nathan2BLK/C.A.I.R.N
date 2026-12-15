@@ -6,45 +6,26 @@ import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useToolFacts } from '../lib/hooks.mjs';
 import { usageToolTiles, usageToolsPhrase } from '../lib/model-tools.mjs';
 import { apiMode } from '../lib/api.mjs';
-import { usageModel, RANGES, LEDGER_STALE_MIN } from '../lib/model-usage.mjs';
+import { usageModel, RANGES, LEDGER_STALE_MIN, toolGauges, sessionFilters } from '../lib/model-usage.mjs';
 import { fmtUnit, fmtInt, fmtPct, relTime, plural, plainNote } from '../lib/format.mjs';
 import { Card } from '../components/card.mjs';
-import { PageHeader, StatStrip } from '../components/page.mjs';
+import { PageHeader } from '../components/page.mjs';
 import { Badge, Precision } from '../components/badge.mjs';
 import { Button, Segmented, CommandHint } from '../components/controls.mjs';
 import { Bars } from '../components/charts.mjs';
 import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
-import { Icon } from '../components/icons.mjs';
+import { Icon, Waymark } from '../components/icons.mjs';
 import { Term } from '../components/term.mjs';
 import { UsageTrend } from '../components/usage-trend.mjs';
 import { SessionsTable } from '../components/usage-sessions.mjs';
 import { UsageQuota } from '../components/usage-quota.mjs';
 import { JobProgress, JobConfirm, useJob } from '../components/quality-job.mjs';
+import { FuelGauges } from '../components/usage-gauges.mjs';
+import { SubNav, replaceQuery } from '../components/subnav.mjs';
+
+const VIEWS = ['overview', 'sessions', 'budgets'];
 
 const LEVEL = { warn: { icon: 'alert', word: 'Check' }, info: { icon: 'info', word: 'Note' } };
-
-function kpis(m) {
-  const items = m.units.map((u) => ({
-    id: `u-${u.unit}`, label: `${u.name}, ${m.days} days`, value: fmtUnit(u.unit, u.total), unit: u.label, precision: u.exact,
-    hint: u.unit === 'nano_aiu' ? 'Reported by Copilot itself' : u.unit === 'credit' ? 'Reported by Kiro itself' : u.exact ? 'Reported by the tool itself' : 'Estimated from tokens',
-  }));
-  const harnesses = [...new Set(m.sessions.map((s) => s.harness))];
-  const byHarness = harnesses.map((h) => `${m.sessions.filter((s) => s.harness === h).length} ${m.sessions.find((s) => s.harness === h).harnessLabel}`);
-  items.push({ id: 'sessions', label: `Sessions, ${m.days} days`, value: fmtInt(m.sessionCount), hint: m.truncated ? `${fmtInt(m.sessions.length)} most recent listed below` : byHarness.join(' · ') || 'None yet' });
-  const main = m.units[0];
-  if (main) {
-    const others = m.units.slice(1).filter((u) => u.perSession !== null).map((u) => `+ ${fmtUnit(u.unit, u.perSession)} ${u.label}${u.exact ? '' : ' (est.)'}`);
-    items.push({
-      id: 'per-session', label: 'Credits per session', value: main.perSession === null ? '–' : fmtUnit(main.unit, main.perSession), unit: `${main.label} / session`, precision: main.exact,
-      hint: [...others, main.perSessionBasis === 'recent' ? `average of the ${m.sessions.length} most recent` : `over ${plural(main.sessions, 'session')} with ${main.label}`].join(' · '),
-    });
-  }
-  items.push({
-    id: 'dispatches', label: 'Hand-offs to specialists', value: m.dispatches.known ? fmtInt(m.dispatches.total) : '–',
-    hint: m.dispatches.known ? `${(m.dispatches.total / m.dispatches.known).toFixed(1)} per session${m.dispatches.unknown ? ` · ${m.dispatches.unknown} without a count` : ''}` : 'Needs a session summary: collect usage',
-  });
-  return items;
-}
 
 function Alerts({ alerts }) {
   if (!alerts.length) return null;
@@ -59,30 +40,26 @@ function Alerts({ alerts }) {
   </ul>`;
 }
 
-function UnitBars({ groups, label, empty }) {
+// One track for every bar (CSS grid columns in usage.css), each filled with its tool's colour. When a breakdown
+// covers only part of the tool's total (sessions with an agent name, rows with a model), the head says "X of Y".
+function UnitBars({ groups, label, empty, byUnit = {}, partWord }) {
   if (!groups.length) return html`<p class="faint small">${empty}</p>`;
   return html`<div class="unit-bars">
-    ${groups.map((g) => html`<div class="unit-group">
-      <p class="unit-head"><span>${g.meta.label}</span><${Precision} exact=${g.meta.exact} compact /><span class="faint num">${fmtUnit(g.unit, g.total)} total</span></p>
+    ${groups.map((g) => {
+      const tool = byUnit[g.unit] || null;
+      const whole = tool && tool.total > g.total * 1.005 ? tool.total : null;
+      return html`<div class="unit-group">
+      <p class="unit-head"><span class=${`swatch series-${tool ? tool.series : 4}`} aria-hidden="true"></span><span>${tool ? tool.label : g.meta.tool || ''} · ${g.meta.label}</span><${Precision} exact=${g.meta.exact} compact />
+        <span class="faint num" title=${whole ? `The rest has no ${partWord}` : ''}>${whole ? `${fmtUnit(g.unit, g.total)} of ${fmtUnit(g.unit, whole)}, ${partWord ? `sessions with ${partWord}` : 'part'}` : `${fmtUnit(g.unit, g.total)} total`}</span></p>
       <${Bars} label=${`${label}, ${g.meta.label}`} items=${g.items.slice(0, 6).map((i) => ({
-        label: i.label, value: i.value, tone: 'accent',
+        label: i.label, value: i.value, tone: `series-${tool ? tool.series : 4}`,
         display: `${fmtUnit(g.unit, i.value)} · ${fmtPct(i.share)}`,
         title: `${i.label}: ${fmtUnit(g.unit, i.value)} ${g.meta.label}${i.sessions ? `, ${plural(i.sessions, 'session')}` : ''}`,
       }))} />
       ${g.items.length > 6 ? html`<p class="faint small">and ${g.items.length - 6} more, ${fmtUnit(g.unit, g.items.slice(6).reduce((s, i) => s + i.value, 0))} ${g.meta.label} together</p>` : null}
-    </div>`)}
+    </div>`;
+    })}
   </div>`;
-}
-
-function ToolTiles({ tools }) {
-  if (!tools.length) return html`<p class="faint small">No tool recorded usage in this window.</p>`;
-  return html`<ul class="tool-tiles">
-    ${tools.map((t) => html`<li class=${`tool-tile ${t.lead ? 'is-lead' : ''}`}>
-      <p class="tool-name">${t.label}${t.lead ? html` <${Badge} tone="info" title="The tool with the most sessions in this range">Most used</${Badge}>` : null}</p>
-      ${t.values.map((v) => html`<p class="tool-value"><span class="num">${fmtUnit(v.unit, v.value)}</span> <span class="tool-unit">${v.meta.label}</span> <${Precision} exact=${v.meta.exact} compact /></p>`)}
-      ${t.note ? html`<p class="faint small">${t.note}</p>` : html`<p class="faint small num">${plural(t.sessions, 'session')} listed · ${fmtInt(t.rows)} rows</p>`}
-    </li>`)}
-  </ul>`;
 }
 
 function Coverage({ m, toolsWord = 'your AI tools' }) {
@@ -124,89 +101,118 @@ function Loading() {
   </div>`;
 }
 
+function DataNotes({ alerts }) {
+  if (!alerts.length) return null;
+  return html`<details class="uq-notes" open=${alerts.some((a) => a.level === 'warn')}>
+    <summary><${Waymark} kind=${alerts.some((a) => a.level === 'warn') ? 'check' : 'info'} size=${14} /> ${plural(alerts.length, 'note')} about the data</summary>
+    <${Alerts} alerts=${alerts} />
+  </details>`;
+}
+
 export function UsageScreen({ route }) {
-  // The range lives in the address (#/usage?days=30), so a link or a reload keeps it.
-  const asked = Number(route && route.query && route.query.days);
+  // Range, tab and session filters live in the address (#/usage?days=30&view=sessions&tool=kiro),
+  // so a link or a reload keeps them.
+  const query = (route && route.query) || {};
+  const asked = Number(query.days);
   const days = RANGES.includes(asked) ? asked : 7;
+  const view = VIEWS.includes(query.view) ? query.view : 'overview';
   const res = useResource(`/api/usage?days=${days}`);
   const audit = useResource('/api/audit');
+  const [dayCursor, setDayCursor] = useState(null);
   const job = useJob('collect');
   const toolFacts = useToolFacts();
   const toolsWord = usageToolsPhrase(toolFacts);
   const [confirm, setConfirm] = useState(null);
   useEffect(() => { document.title = 'Usage · Cairn'; }, []);
 
-  const pick = (v) => { const n = Number(v); const next = n === 7 ? '#/usage' : `#/usage?days=${n}`; if (location.hash !== next) history.replaceState(history.state, '', next); dispatchEvent(new HashChangeEvent('hashchange')); };
+  const setQ = (patch) => replaceQuery('usage', { ...query, ...patch, days: (patch.days ?? days) === 7 ? undefined : (patch.days ?? days) });
+  const pick = (v) => setQ({ days: Number(v) });
   const collect = () => setConfirm({ key: Date.now(), kind: 'collect', params: {}, title: 'Collect usage from your sessions', verb: 'Collect' });
   const collecting = !!job;
   const mock = apiMode().mode === 'mock';
   const m = res.data ? usageModel(res.data, { requestedDays: days, audit: audit.data || null, notes: (res.env && res.env.notes) || [], mock }) : null;
   const empty = m && m.empty === 'no-ledger';
+  const tiles = m ? usageToolTiles(m.byTool, toolFacts) : [];
+  const gauges = m ? toolGauges(m, { tiles, quota: res.data.quota }) : [];
+  const sources = gauges.map((g) => g.source);
+  const names = Object.fromEntries(gauges.map((g) => [g.source, g.label]));
+  const filters = m ? sessionFilters(query, m.sessions) : null;
 
   // One primary action: "Collect usage…" in the header (the empty state carries it when there is nothing yet).
   const head = html`<${PageHeader} title="Usage"
-    lede=${html`What your AI work costs in ${toolsWord}, in each tool’s own unit (Copilot <${Term} id="aiu">AIU</${Term}>, Kiro credits), each with its own <${Term} id="quota">quota</${Term}>. Units are never added together.`}
+    lede=${html`What your AI work costs in ${toolsWord}, each tool in its own unit and against its own <${Term} id="quota">quota</${Term}>. Units are never added together.`}
     actions=${html`
       <${Segmented} label="Range" value=${String(days)} onChange=${pick} options=${RANGES.map((r) => ({ value: String(r), label: `${r} days` }))} />
       <${Button} className=${empty ? 'is-reserved' : ''} variant=${m && (m.ledger.stale || m.alerts.some((a) => a.action === 'collect')) ? 'primary' : 'secondary'} icon="refresh" busy=${collecting} onClick=${collect}>Collect usage…</${Button}>`} />`;
 
+  const nav = m && !m.empty ? html`<${SubNav} label="Usage sections" base="usage" current=${view} query=${{ days: days === 7 ? undefined : days }}
+    tabs=${[{ id: 'overview', label: 'Overview' }, { id: 'sessions', label: 'Sessions', count: fmtInt(m.sessionCount) }, { id: 'budgets', label: 'Budgets and records', count: m.alerts.length ? m.alerts.length : null }]} />` : null;
+
   let body;
   if (res.status === 'error') body = html`<${ErrorState} error=${res.error} onRetry=${res.reload} what="usage" />`;
   else if (!m || (audit.status === 'loading' && !audit.data)) body = html`<${Loading} />`;
-  else {
-    if (m.empty === 'no-ledger') {
-      body = html`<${EmptyState} icon="usage" title="No usage collected yet"
-        body=${`Cairn counts credits from the session files ${toolsWord} already write on this laptop. Collecting reads them locally, keeps agent names and counts only, and costs no credits. Afterwards this page shows your credits per day, per model, per tool and per agent.`}
+  else if (m.empty === 'no-ledger') {
+    body = html`<div class="usage-first">
+      <${EmptyState} icon="usage" stones=${1} title="No usage collected yet"
+        body=${`Cairn counts what ${toolsWord} spent from the session files they already write on this computer. Collecting reads them locally, keeps agent names and counts only, and costs nothing. Then this page shows one gauge per tool, each in its own unit.`}
         action=${{ label: 'Collect usage…', icon: 'refresh', onClick: collect }} />
-        <div class="uq-cli"><${CommandHint} cmd="cairn usage collect" /></div>
-        <${UsageQuota} quota=${res.data.quota} onChanged=${res.reload} />`;
-    } else if (m.empty === 'no-rows') {
-      body = html`<${EmptyState} icon="usage" title=${`No sessions in the last ${m.days} days`}
-        body=${`The usage records have nothing in this range. Pick a longer range, or collect usage if you worked with ${toolsWord} since ${m.ledger.updated ? relTime(m.ledger.updated) : 'the last collection'}.`}
-        action=${m.days < 90 ? { label: 'Show 90 days', onClick: () => pick(90) } : null} />
-        <${UsageQuota} quota=${res.data.quota} onChanged=${res.reload} />`;
-    } else {
-      body = html`
-        <${Alerts} alerts=${m.alerts} />
-        <div class="usage-kpis" data-cells=${Math.min(6, m.units.length + 3)}><${StatStrip} label="Usage numbers" items=${kpis(m)} /></div>
-        <${UsageQuota} quota=${res.data.quota} onChanged=${res.reload} />
-        <div class="usage-grid">
-          <div class="span-8">
-            <${Card} id="trend" title="Credits per day" generatedAt=${m.ledger.updated || undefined} staleAfter=${LEDGER_STALE_MIN} source=${`cairn usage report --by day --since ${m.days}d --json`}>
-              ${m.units.length ? html`<${UsageTrend} series=${m.series} units=${m.units} />` : html`<p class="faint">No credits recorded in this range.</p>`}
-            </${Card}>
-          </div>
-          <div class="span-4"><${Coverage} m=${m} toolsWord=${toolsWord} /></div>
-          <div class="span-4">
-            <${Card} id="by-tool" title="By tool" source="cairn usage report --by tool --json">
-              <${ToolTiles} tools=${usageToolTiles(m.byTool, toolFacts)} />
-              <p class="faint small uq-foot-note">Each tool has its own unit, so they sit side by side, never in one total.</p>
-            </${Card}>
-          </div>
-          <div class="span-4">
-            <${Card} id="by-model" title="By model" count=${m.byModel.reduce((s, g) => s + g.items.length, 0) || null} source="cairn usage report --by model --json">
-              <${UnitBars} groups=${m.byModel} label="Credits by model" empty="No model recorded usage in this window." />
-            </${Card}>
-          </div>
-          <div class="span-4">
-            <${Card} id="by-agent" title="By agent" count=${m.coverage.withSummary ? m.agentCount : null}>
-              <${UnitBars} groups=${m.coverage.withSummary ? m.byAgent : []} label="Credits by agent" empty="No session in this window has an agent name yet. Agent names come from the session summary that collecting writes: collect usage to add it." />
-              <p class="faint small uq-foot-note">The first agent of each session, over the ${plural(m.sessions.length, 'session')} listed below.</p>
-            </${Card}>
-          </div>
-          <div class="span-12">
-            <${Card} id="sessions" title="Sessions" count=${fmtInt(m.sessionCount)} generatedAt=${m.ledger.updated || undefined} staleAfter=${LEDGER_STALE_MIN} source="cairn usage report --json">
-              ${m.sessions.length
-                ? html`<${SessionsTable} sessions=${m.sessions} unitOrder=${m.unitOrder} total=${m.sessionCount} truncated=${m.truncated} />`
-                : html`<${EmptyState} compact icon="usage" title="No sessions listed" body="The usage records have rows but no session ids in this range." />`}
-            </${Card}>
-          </div>
-        </div>`;
-    }
+      <div class="uq-cli"><${CommandHint} cmd="cairn usage collect" /></div>
+      <${UsageQuota} quota=${res.data.quota} onChanged=${res.reload} sources=${sources.length ? sources : null} names=${names} />
+    </div>`;
+  } else if (m.empty === 'no-rows') {
+    body = html`<${EmptyState} icon="usage" title=${`No sessions in the last ${m.days} days`}
+      body=${`The usage records have nothing in this range. Pick a longer range, or collect usage if you worked with ${toolsWord} since ${m.ledger.updated ? relTime(m.ledger.updated) : 'the last collection'}.`}
+      action=${m.days < 90 ? { label: 'Show 90 days', onClick: () => pick(90) } : null} />
+      <${UsageQuota} quota=${res.data.quota} onChanged=${res.reload} sources=${sources.length ? sources : null} names=${names} />`;
+  } else if (view === 'sessions') {
+    body = html`<${Card} id="sessions" title="Sessions" count=${fmtInt(m.sessionCount)} generatedAt=${m.ledger.updated || undefined} staleAfter=${LEDGER_STALE_MIN} source="cairn usage report --json">
+      ${m.sessions.length
+        ? html`<${SessionsTable} sessions=${m.sessions} unitOrder=${m.unitOrder} total=${m.sessionCount} truncated=${m.truncated}
+            filters=${filters} onFilter=${(patch) => setQ(patch)} toolNames=${names} />`
+        : html`<${EmptyState} compact icon="usage" title="No sessions listed" body="The usage records have rows but no session ids in this range." />`}
+    </${Card}>`;
+  } else if (view === 'budgets') {
+    body = html`
+      <${DataNotes} alerts=${m.alerts} />
+      <${UsageQuota} quota=${res.data.quota} onChanged=${res.reload} sources=${sources} names=${names} />
+      <div class="usage-grid">
+        <div class="span-12"><${Coverage} m=${m} toolsWord=${toolsWord} /></div>
+      </div>`;
+  } else {
+    const multi = gauges.filter((g) => g.total > 0);
+    // One day cursor for every per-day chart: by default the last day any tool recorded something.
+    const lastAny = (m.series || []).reduce((acc, d, i) => (multi.some((g) => (d.cost[g.unit] || 0) > 0) ? i : acc), (m.series || []).length - 1);
+    const shared = { cursor: dayCursor, setCursor: setDayCursor, fallback: lastAny };
+    const byUnit = Object.fromEntries(gauges.filter((g) => g.unit).map((g) => [g.unit, { label: g.label, series: g.series, total: g.total }]));
+    body = html`
+      <${FuelGauges} gauges=${gauges} days=${m.days} />
+      ${m.alerts.length ? html`<p class="uq-notes-link small"><${Waymark} kind=${m.alerts.some((a) => a.level === 'warn') ? 'check' : 'info'} size=${14} />
+        <a href=${`#/usage?${days === 7 ? '' : `days=${days}&`}view=budgets`}>${plural(m.alerts.length, 'note')} about the data</a></p>` : null}
+      <div class="usage-grid">
+        <div class="span-12">
+          <${Card} id="trend" title=${multi.length > 1 ? 'Per day, one chart per tool' : 'Per day'} generatedAt=${m.ledger.updated || undefined} staleAfter=${LEDGER_STALE_MIN} source=${`cairn usage report --by day --since ${m.days}d --json`}>
+            ${multi.length
+              ? html`<div class=${`trend-multiples n-${multi.length}`}>${multi.map((g) => html`<${UsageTrend} key=${g.source} series=${m.series} units=${m.units} only=${g.unit} tone=${g.series} name=${multi.length > 1 ? g.label : null} shared=${multi.length > 1 ? shared : null} />`)}</div>`
+              : html`<p class="faint">Nothing recorded in this range.</p>`}
+          </${Card}>
+        </div>
+        <div class="span-6">
+          <${Card} id="by-agent" title="By agent" count=${m.coverage.withSummary ? m.agentCount : null}>
+            <${UnitBars} groups=${m.coverage.withSummary ? m.byAgent : []} byUnit=${byUnit} partWord="an agent name" label="Cost by agent" empty="No session in this window has an agent name yet. Agent names come from the session summary that collecting writes: collect usage to add it." />
+            <p class="faint small uq-foot-note">The first agent of each session. <a href=${`#/usage?${days === 7 ? '' : `days=${days}&`}view=sessions`}>See the sessions</a></p>
+          </${Card}>
+        </div>
+        <div class="span-6">
+          <${Card} id="by-model" title="By model" count=${m.byModel.reduce((s, g) => s + g.items.length, 0) || null} source="cairn usage report --by model --json">
+            <${UnitBars} groups=${m.byModel} byUnit=${byUnit} partWord="a model name" label="Cost by model" empty="No model recorded usage in this window." />
+          </${Card}>
+        </div>
+      </div>`;
   }
 
   return html`<div class="page page-usage">
     ${head}
+    ${nav}
     <${JobProgress} kinds=${['collect']} />
     ${body}
     <${JobConfirm} request=${confirm} onClose=${() => setConfirm(null)} />

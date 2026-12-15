@@ -116,7 +116,7 @@ test('cairn-deck theme has the Slidev layout contract and exact internal mark ge
   assert.equal(pkg.slidev.defaults.aspectRatio, '16/9');
   assert.equal(pkg.slidev.defaults.canvasWidth, 960);
   assert.equal(pkg.slidev.canvasWidth / 16 * 9, 540);
-  for (const layout of ['cover', 'default', 'section', 'architecture', 'evidence', 'statement', 'big-number', 'before-after', 'stack', 'journey', 'waterfall', 'spotlight', 'closing']) {
+  for (const layout of ['cover', 'default', 'section', 'architecture', 'evidence', 'statement', 'big-number', 'before-after', 'stack', 'journey', 'waterfall', 'spotlight', 'closing', 'trail-map', 'trail-number', 'cost-compare', 'quote']) {
     assert.ok(existsSync(join(theme, 'layouts', `${layout}.vue`)), `${layout} layout exists`);
   }
   assert.ok(existsSync(join(theme, 'components/CairnMark.vue')));
@@ -131,17 +131,20 @@ test('cairn-deck theme has the Slidev layout contract and exact internal mark ge
   const source = readFileSync(join(ROOT, 'hub/ui/components/icons.mjs'), 'utf8');
   const mark = readFileSync(join(theme, 'components/CairnMark.vue'), 'utf8');
   for (const value of [
-    'M3 27.5c4-2.2 8.3-3.3 13-3.3s9 1.1 13 3.3',
-    'cx="16" cy="20.6" rx="8.2" ry="3.4"',
-    'cx="15.2" cy="14.4" rx="5.9" ry="2.8"',
-    'cx="16.4" cy="9.2" rx="3.7" ry="2.2"',
+    // Waymark identity mark: four split stones (the capstone last).
+    'M6.4 41.6 9.2 36.6 20 34.9 35.8 35.6 41.8 38.6 40.9 42.7 26 44 11 43.8Z',
+    'M10.8 31.2 13.9 27.6 27 26.5 33.9 27.9 34.9 30.9 29.9 32.4 15.2 32.8Z',
+    'M17.1 24.2 19.2 19.9 28 18.5 32.2 20.5 31.6 23.6 24 25Z',
+    'M20.9 15.6 22.5 11.9 27.6 11.1 29.6 13.3 27.9 16.1Z',
   ]) {
     assert.ok(source.includes(value), `source mark contains ${value}`);
     assert.ok(mark.includes(value), `theme mark contains ${value}`);
   }
 });
 
-test('cairn-deck contains no private/licensed asset payloads or theme dependencies', () => {
+test('cairn-deck contains no private asset payloads or theme dependencies; its only third-party files are the OFL fonts', () => {
+  // Identity v2 ("Waymark") ships two SIL OFL 1.1 font families with their licence texts, and the Cairn logos
+  // as SVG. Nothing else may be a binary or a third-party file, and no file may point at the network.
   const branding = join(ROOT, 'packs/cairn-deck/branding');
   const files = [];
   const visit = (folder) => {
@@ -154,12 +157,25 @@ test('cairn-deck contains no private/licensed asset payloads or theme dependenci
   };
   visit(branding);
   assert.ok(!existsSync(join(branding, 'assets')), 'no licensed asset bucket is shipped');
+  const fonts = files.map((path) => path.slice(branding.length + 1).replaceAll('\\', '/')).filter((relative) => relative.startsWith('theme/fonts/'));
+  assert.deepEqual(fonts.sort(), [
+    'theme/fonts/OFL-Geologica.txt', 'theme/fonts/OFL-IBM-Plex-Mono.txt',
+    'theme/fonts/geologica-latin-ext-full-normal.woff2', 'theme/fonts/geologica-latin-full-normal.woff2',
+    'theme/fonts/ibm-plex-mono-latin-400-normal.woff2', 'theme/fonts/ibm-plex-mono-latin-500-normal.woff2',
+  ]);
+  for (const font of fonts.filter((relative) => relative.endsWith('.woff2'))) {
+    const name = font.split('/').pop();
+    assert.deepEqual(readFileSync(join(branding, font)), readFileSync(join(ROOT, 'hub/ui/fonts', name)), `${name} is the hub's audited file`);
+  }
   for (const path of files) {
     const relative = path.slice(branding.length + 1).replaceAll('\\', '/');
-    assert.match(relative, /\.(json|md|css|vue)$/);
+    if (relative.endsWith('.woff2')) continue;
+    assert.match(relative, /\.(json|md|css|vue|ts|svg)$|^theme\/fonts\/OFL-[\w-]+\.txt$/);
     const text = readFileSync(path, 'utf8');
     assert.doesNotMatch(text, /SharePoint|assetbank|brand-private/i, relative);
-    assert.doesNotMatch(text, /https?:\/\//, relative);
+    if (relative.startsWith('theme/fonts/OFL-')) { assert.match(text, /SIL OPEN FONT LICENSE Version 1\.1/, relative); continue; }
+    // An SVG declares its XML namespace; that is a name, not a request.
+    assert.doesNotMatch(text.replaceAll('xmlns="http://www.w3.org/2000/svg"', ''), /https?:\/\//, relative);
   }
   const pkg = JSON.parse(readFileSync(join(branding, 'theme/package.json'), 'utf8'));
   assert.equal(pkg.dependencies, undefined);

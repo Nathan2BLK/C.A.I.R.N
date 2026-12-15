@@ -84,11 +84,11 @@ test('GET /api/quality passes scenario title, proves and at most 50 failures wit
 
 test('explainFinding speaks the real audit rule names in plain words', () => {
   const hot = explainFinding({ check: 'cost', rule: 'cost-hot-spot', subject: 'copilot:5e1c:nano_aiu', message: 'raw', evidence: { rank: 1, tool: 'copilot', session: '5e1c', unit: 'nano_aiu', cost: 96100000000, share: 31, dispatches: 12, turns: 44 } });
-  assert.equal(hot.title, 'One Copilot session used 31% of the AIU (#1)');
+  assert.equal(hot.title, 'One GitHub Copilot session used 31% of the AIU (#1)');
   assert.match(hot.text, /^96\.1 AIU, exact, 44 turns, 12 hand-offs/);
   const skill = explainFinding({ check: 'unused', rule: 'skill-unused', subject: 'skill:dev/feature', message: 'Skill "feature" (pack dev) was never loaded…', evidence: { kind: 'skill', name: 'feature', pack: 'dev', harness: 'copilot', sessionsScanned: 58, days: 30 } });
   assert.equal(skill.title, 'Skill “feature” not used in 30 days');
-  assert.match(skill.text, /installed by the dev pack, but no Copilot session loaded it \(58 sessions read\)/);
+  assert.match(skill.text, /installed by the dev pack, but no GitHub Copilot session loaded it \(58 sessions read\)/);
   const agent = explainFinding({ check: 'unused', rule: 'agent-unused', subject: 'agent:dev/committer@kiro', evidence: { kind: 'agent', name: 'committer', harness: 'kiro', days: 30 } });
   assert.equal(agent.title, 'Agent “committer” not used in 30 days');
   assert.match(agent.text, /no Kiro session started or dispatched it/);
@@ -144,10 +144,12 @@ test('the preview dialog says how each kind of change is undone', () => {
 
 test('greeting uses the display name, then the login id, never "unknown"', () => {
   assert.equal(greetingName({ owner: 'asmith', displayName: 'Alex' }), 'Alex');
-  assert.equal(greetingName({ owner: 'asmith', displayName: null }), 'asmith');
+  assert.equal(greetingName({ owner: 'asmith', displayName: null }), 'Asmith'); // H6: a bare login id is capitalised so it reads as a name
+  assert.equal(greetingName({ owner: 'root', displayName: null }), 'there'); // H6: system accounts are never a name
+  assert.equal(greetingName({ owner: 'Administrator', displayName: 'Administrator' }), 'there');
   assert.equal(greetingName({ owner: 'unknown' }), 'there');
   assert.equal(overviewModel(mock('overview.json').data).owner, 'Alex');
-  assert.equal(overviewModel(mock('firstrun/overview.json').data).owner, 'sam');
+  assert.equal(overviewModel(mock('firstrun/overview.json').data).owner, 'Sam');
   const root = mkdtempSync(join(tmpdir(), 'cairn-hub-vault-'));
   try {
     mkdirSync(join(root, '_brain'), { recursive: true });
@@ -183,7 +185,7 @@ test('sample data tells one story across the mock files', () => {
   assert.ok(!overview.alerts.some((a) => /VS Code/.test(a.message)), 'VS Code reads the Copilot install');
   assert.equal(JSON.stringify(overview).includes('\u00c2'), false, 'no mis-encoded characters');
   const audit = mock('audit.json').data;
-  assert.match(mock('actions/audit.json').data.job.log.join('\n'), new RegExp(`${audit.counts.warn} warning\\(s\\), ${audit.counts.info} note\\(s\\)`));
+  assert.match(mock('actions/audit.json').data.job.log.join('\n'), new RegExp(`${audit.counts.warn} warnings, ${audit.counts.info} notes`));
   const first = mock('firstrun/overview.json').data;
   const firstInstall = mock('firstrun/install.json').data;
   assert.equal(first.health.doctor, firstInstall.doctorStatus, 'first run: no brain folder means the setup check warns');

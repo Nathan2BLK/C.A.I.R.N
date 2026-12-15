@@ -28,7 +28,7 @@ import { buildBrief } from '../brief.mjs';
 import { readUserConfig } from '../config/user-config.mjs';
 import { CROSS_BRAIN_AUDIENCE } from '../brain/retrieval.mjs';
 import { RETRIEVAL_LEDGER, retrievalSavings } from '../brain/retrieval-usage.mjs';
-import { loadBrains, resolveActiveBrain } from '../brain/brains.mjs';
+import { loadBrains, resolveActiveBrain, resolveRegisteredBrain } from '../brain/brains.mjs';
 import { foreignProfile } from '../brain/foreign.mjs';
 import {
   brainContextView, brainHealthView, brainNoteView, brainSearchView, hiddenNote, obsidianUri, recentNotes, scanBrain, visibleNotes,
@@ -41,6 +41,7 @@ import { workerRunner } from './jobs.mjs';
 import { leadTool } from '../tools/presence.mjs';
 import { packPins, packSourceOperation, packUpdateRows } from './packs-source.mjs';
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
+import { plural } from '../plural.mjs';
 
 const DAY = 86400000;
 // A cached result older than this is called out in `notes` with its age.
@@ -95,12 +96,15 @@ export function gitUserName(execFileImpl = execFile) {
  * Cleans an OS login id for display: strips a `DOMAIN\` prefix (Windows), splits on `. _ -`
  * (e.g. `jane.doe`, `jane_doe`), title-cases, and keeps only the first token.
  */
+const SYSTEM_LOGINS = new Set(['root', 'admin', 'administrator', 'administrateur', 'user', 'users', 'guest', 'default', 'defaultuser0', 'owner', 'system', 'ubuntu', 'vagrant', 'runner', 'node', 'codespace']);
 export function cleanOsUsername(raw) {
   if (typeof raw !== 'string') return null;
   const noDomain = raw.includes('\\') ? raw.slice(raw.lastIndexOf('\\') + 1) : raw;
   const token = noDomain.trim().split(/[._-]+/).find(Boolean);
   if (!token) return null;
   const lower = token.toLowerCase();
+  // Built-in and service accounts ("root", "Administrator", "user") are not names: greet without one.
+  if (SYSTEM_LOGINS.has(lower)) return null;
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
@@ -146,6 +150,19 @@ function classify(entry) {
   if (parts.includes('skills')) return 'skills';
   if (parts.includes('hooks')) return 'hooks';
   return 'instructions';
+}
+
+// A brain of your own (kind own: your life brain, a finance brain) reads like your main vault: every
+// classification, privacy red still behind showRestricted. Shared brains (team, pod, provider) keep
+// the cross-brain ceiling. The index cache is written only in a brain you may write.
+// A foreign brain (not Cairn-native) is always read-only, with best-effort parsing and its declared
+// privacy and classification as a floor, whoever's it is.
+function brainReadTarget(brain) {
+  const foreign = foreignProfile(brain);
+  const mine = brain.kind === 'own' && !foreign;
+  return {
+    root: brain.path, audience: mine ? null : CROSS_BRAIN_AUDIENCE, readOnly: !mine || brain.access !== 'write', id: brain.id, kind: brain.kind, access: brain.access, foreign,
+  };
 }
 
 /**
@@ -319,21 +336,32 @@ export class HubData {
       const code = /no longer registered/.test(error.message) ? 'active_brain_missing' : 'active_brain_unreachable';
       throw new HubError(409, code, error.message);
     }
-    // A brain of your own (kind own: your life brain, a finance brain) reads like your main vault: every
-    // classification, privacy red still behind showRestricted. Shared brains (team, pod, provider) keep
-    // the cross-brain ceiling. The index cache is written only in a brain you may write.
-    // A foreign brain (not Cairn-native) is always read-only, with best-effort parsing and its declared
-    // privacy and classification as a floor, whoever's it is.
-    const foreign = foreignProfile(brain);
-    const mine = brain.kind === 'own' && !foreign;
-    return {
-      root: brain.path, audience: mine ? null : CROSS_BRAIN_AUDIENCE, readOnly: !mine || brain.access !== 'write', id: brain.id, kind: brain.kind, access: brain.access, foreign,
+    return brainReadTarget(brain);
+  }
+
+  /**
+   * A read target for a brain named by id ('own' or null = the own vault), with exactly the rules of
+   * activeBrainTarget: a registered, reachable, non-URL brain only. Used by the global search and by
+   * GET /api/brain/note?brain= (the palette opens a hit from another brain without switching).
+   */
+  brainTargetFor(id) {
+    if (id === null || id === undefined || id === '' || id === 'own') return {
+      root: this.vault, audience: null, readOnly: false, id: null, kind: 'own', access: 'write', foreign: null,
     };
+    let brain;
+    try {
+      brain = resolveRegisteredBrain(this.vault, id);
+    } catch (error) {
+      if (/not registered/i.test(error.message)) throw new HubError(404, 'brain_not_found', error.message);
+      throw new HubError(409, 'brain_unreachable', error.message);
+    }
+    return brainReadTarget(brain);
   }
 
   // GET /api/brain/brains: own vault first, then every registered brain, with its card and file counts.
+  // Without a vault it answers an empty list (200), so the Brains screen can invite the first brain without an error.
   brains() {
-    this.requireVault();
+    if (!this.vault) return { notes: ['no brain connected yet'], data: { active: null, brains: [], connected: false } };
     const active = this.activeBrainInfo();
     return { notes: [], data: { active, brains: brainsView(this.vault, active.id) } };
   }
@@ -422,7 +450,7 @@ export class HubData {
     try {
       const { proposals, unreadable } = listProposals(this.home);
       pending = proposals.filter(({ status }) => status === 'proposed').length;
-      if (unreadable.length) notes.push(`${unreadable.length} proposal file(s) unreadable`);
+      if (unreadable.length) notes.push(`${plural(unreadable.length, 'proposal file')} unreadable`);
     } catch (error) {
       notes.push(`proposals could not be listed: ${error.message}`);
     }
@@ -472,17 +500,17 @@ export class HubData {
     };
     const alerts = [];
     if (doctor.value && !doctor.value.node.supported) alerts.push({ level: 'error', message: doctor.value.node.message ?? `Node ${doctor.value.node.version} is not supported`, action: 'doctor' });
-    if (health.drift > 0) alerts.push({ level: 'warn', message: `${health.drift} installed file(s) changed or missing since the last install`, action: 'install' });
-    if (health.check === 'warn') alerts.push({ level: 'warn', message: `cairn check reports ${check.value.warnings} warning(s)`, action: null });
+    if (health.drift > 0) alerts.push({ level: 'warn', message: `${plural(health.drift, 'installed file')} changed or missing since the last install`, action: 'install' });
+    if (health.check === 'warn') alerts.push({ level: 'warn', message: `cairn check reports ${plural(check.value.warnings, 'warning')}`, action: null });
     if (audit && !audit.error) {
-      if (audit.data.counts?.warn > 0) alerts.push({ level: 'warn', message: `The audit has ${audit.data.counts.warn} warning(s)`, action: 'audit' });
+      if (audit.data.counts?.warn > 0) alerts.push({ level: 'warn', message: `The audit has ${plural(audit.data.counts.warn, 'warning')}`, action: 'audit' });
       if (ageMs(audit.data.generated, now) > STALE.audit) alerts.push({ level: 'info', message: `The audit is ${ageText(audit.data.generated, now)}`, action: 'audit' });
     } else alerts.push({ level: 'info', message: 'No audit yet', action: 'audit' });
-    if (replayView?.fail > 0) alerts.push({ level: 'warn', message: `${replayView.fail} replay scenario(s) failing`, action: 'replay' });
+    if (replayView?.fail > 0) alerts.push({ level: 'warn', message: `${plural(replayView.fail, 'replay scenario')} failing`, action: 'replay' });
     if (!replayView) alerts.push({ level: 'info', message: 'No replay results yet', action: 'replay' });
     if (!ledger.exists || ageMs(ledger.mtime, now) > STALE.ledger) alerts.push({ level: 'info', message: ledger.exists ? `The usage ledger is ${ageText(ledger.mtime, now)}` : 'No usage collected yet', action: 'collect' });
-    if (pending > 0) alerts.push({ level: 'info', message: `${pending} proposal(s) waiting for review`, action: null });
-    if (brain?.lint.errors > 0) alerts.push({ level: 'warn', message: `${brain.lint.errors} brain lint error(s)`, action: null });
+    if (pending > 0) alerts.push({ level: 'info', message: `${plural(pending, 'proposal')} waiting for review`, action: null });
+    if (brain?.lint.errors > 0) alerts.push({ level: 'warn', message: `${plural(brain.lint.errors, 'brain lint error')}`, action: null });
     notes.push('automations are not recorded yet (no `cairn runs`); automations is empty');
 
     return {
@@ -545,9 +573,9 @@ export class HubData {
     const data = retrievalSavings({ days, path: this.retrievalLedgerPath(), now: this.now() });
     const notes = [data.method];
     if (!data.exists) notes.push('no retrieval ledger yet; brain ask and search write it');
-    if (data.notMeasurable.questions > 0) notes.push(`${data.notMeasurable.questions} question(s) recorded before source note sizes were kept are not measurable and not estimated`);
-    if (data.measured.sourcesUnreadable > 0) notes.push(`${data.measured.sourcesUnreadable} source note(s) could not be read and count as 0`);
-    if (data.invalidRows > 0) notes.push(`${data.invalidRows} invalid retrieval ledger line(s) skipped`);
+    if (data.notMeasurable.questions > 0) notes.push(`${plural(data.notMeasurable.questions, 'question')} recorded before source note sizes were kept are not measurable and not estimated`);
+    if (data.measured.sourcesUnreadable > 0) notes.push(`${plural(data.measured.sourcesUnreadable, 'source note')} could not be read and count as 0`);
+    if (data.invalidRows > 0) notes.push(`${plural(data.invalidRows, 'invalid retrieval ledger line')} skipped`);
     return { notes, data };
   }
 
@@ -712,7 +740,7 @@ export class HubData {
               ...(pack.origin === 'external' ? { origin: 'external', ...(pin ?? {}), ...(updates.has(pack.name) ? { update: updates.get(pack.name) } : {}), ...(pack.skipped ? { skipped: true, problems: pack.problems ?? [] } : {}) } : {}),
               name: pack.name, ...(pack.title ? { title: pack.title } : {}), version: pack.version, layer: pack.layer, enabled: pack.enabled, defaultEnabled: pack.defaultEnabled !== false,
               contributes: Object.keys(pack.contributes ?? {}),
-              description: pack.description ?? `${pack.layer} layer: ${[agents ? `${agents} agent(s)` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,
+              description: pack.description ?? `${pack.layer} layer: ${[agents ? `${plural(agents, 'agent')}` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,
               descriptionSource: pack.description ? 'pack.json' : 'derived',
               contents: packContents(records.get(pack.name)),
             };
@@ -766,7 +794,7 @@ export class HubData {
     const skills = inventory({ home: this.home, packs }).filter(({ kind }) => kind === 'skill')
       .map(({ name, pack, installed, description }) => ({ name, pack, installed, description, usage: usageFor('skills', name) }));
     const shadowed = skills.filter(({ installed }) => !installed);
-    if (shadowed.length) notes.push(`${shadowed.length} skill(s) not rendered because an earlier pack or core has the same name: ${shadowed.map(({ pack, name }) => `${pack}/${name}`).join(', ')}`);
+    if (shadowed.length) notes.push(`${plural(shadowed.length, 'skill')} not rendered because an earlier pack or core has the same name: ${shadowed.map(({ pack, name }) => `${pack}/${name}`).join(', ')}`);
     const models = readModelsConfig({ home: this.home });
     // What the enabled packs contribute (catalogues, tier sets, presets), and the config the adapters
     // render from once the user's own settings are layered on it.
@@ -851,9 +879,9 @@ export class HubData {
     // scans the same root this search just read, so they always describe the active brain's notes.
     const scan = await this.brain.get();
     const byPath = new Map((scan.value?.notes ?? []).map((note) => [note.path, note]));
-    const notes = hidden ? [`${hidden} restricted result(s) (privacy: red) hidden; set showRestricted in the hub settings to show them`] : [];
+    const notes = hidden ? [`${plural(hidden, 'restricted result')} (privacy: red) hidden; set showRestricted in the hub settings to show them`] : [];
     const missing = results.filter(({ path }) => !byPath.has(path)).length;
-    if (missing) notes.push(`${missing} result(s) are not in the last brain scan yet; their updated and privacy are null until the next scan`);
+    if (missing) notes.push(`${plural(missing, 'result')} ${missing === 1 ? 'is' : 'are'} not in the last brain scan yet; their updated and privacy are null until the next scan`);
     const enriched = results.map((result) => {
       const known = byPath.get(result.path);
       return {
@@ -863,13 +891,62 @@ export class HubData {
     return { notes, data: { query: q.trim(), type: type || null, limit, results: enriched } };
   }
 
-  // GET /api/brain/note?path=&mode=&section=
-  brainNote({ path, mode, section }) {
+  // GET /api/brain/search/all?q=&type=&limit=: one search across every readable brain (own vault plus
+  // each registered, reachable, local brain), each under exactly the rules of its own search: privacy
+  // red behind showRestricted for brains of your own, the cross-brain classification ceiling for the
+  // others, the foreign floor for foreign brains. URL-backed and unreachable brains are listed in
+  // `skipped`, never searched. Hits from all brains are merged by score.
+  async brainSearchAll({ q, type, limit }) {
+    this.requireVault();
+    if (!q || !q.trim()) throw new HubError(400, 'invalid_query', 'q is required');
+    if (q.length > 200) throw new HubError(400, 'invalid_query', 'q is limited to 200 characters');
+    if (type && !NOTE_TYPES.includes(type)) throw new HubError(400, 'invalid_query', `type must be one of ${NOTE_TYPES.join(', ')}`);
+    const query = q.trim();
+    const showRestricted = this.settings().settings.showRestricted;
+    const activeId = this.activeBrainInfo().id ?? null;
+    let registered = [];
+    try {
+      registered = loadBrains(this.vault).brains;
+    } catch {
+      registered = [];
+    }
+    const targets = [{ id: null }, ...registered.map((brain) => ({ id: brain.id }))];
+    const brains = [];
+    const skipped = [];
+    const hits = [];
+    let hidden = 0;
+    for (const { id } of targets) {
+      let target;
+      try {
+        target = this.brainTargetFor(id);
+      } catch (error) {
+        skipped.push({ id, reason: error.code === 'brain_not_found' ? 'not registered' : String(error.message) });
+        continue;
+      }
+      try {
+        const found = await brainSearchView(target.root, {
+          q: query, type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign,
+        }, showRestricted);
+        hidden += found.hidden;
+        brains.push({ id: target.id, kind: target.kind, hits: found.results.length, hidden: found.hidden, active: target.id === activeId });
+        for (const result of found.results) hits.push({ ...result, brain: target.id, activeBrain: target.id === activeId });
+      } catch (error) {
+        skipped.push({ id, reason: `search failed: ${String(error.message).split('\n')[0]}` });
+      }
+    }
+    hits.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    const notes = hidden ? [`${plural(hidden, 'restricted result')} hidden across brains (privacy: red, or above a shared brain's ceiling)`] : [];
+    if (skipped.length) notes.push(`${plural(skipped.length, 'brain')} not searched: ${skipped.map((s) => s.id).join(', ')}`);
+    return { notes, data: { query, type: type || null, limit, active: activeId, brains, skipped, results: hits.slice(0, limit) } };
+  }
+
+  // GET /api/brain/note?path=&mode=&section=&brain=
+  brainNote({ path, mode, section, brain = '' }) {
     this.requireVault();
     if (!path) throw new HubError(400, 'invalid_query', 'path is required');
     if (!['summary', 'outline', 'section'].includes(mode)) throw new HubError(400, 'invalid_query', 'mode must be summary, outline or section');
     if (mode === 'section' && !section) throw new HubError(400, 'invalid_query', 'section is required with mode=section');
-    const target = this.activeBrainTarget();
+    const target = brain ? this.brainTargetFor(brain) : this.activeBrainTarget();
     const note = brainNoteView(target.root, { path, mode, section }, this.settings().settings.showRestricted, target.audience, target.foreign);
     return { notes: [], data: { ...note, obsidianUri: obsidianUri(target.root, note.path), brain: target.id } };
   }

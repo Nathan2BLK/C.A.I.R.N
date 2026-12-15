@@ -1,6 +1,7 @@
 // View model for the Team screen: /api/agents (docs/hub/API.md).
 // Screens never read raw API fields; when the agents contract moves, only this file changes.
 // Pure functions only (no DOM), so test/hub-ui-brain-team.test.mjs can run them under Node.
+import { TOOLS, toolOrder, toolSeries, USAGE_SOURCE } from './model-tools.mjs';
 
 /** The core team in the order people meet it: the coordinator first, then the specialists it dispatches. */
 export const ROLE_ORDER = ['coordinator', 'planner', 'developer', 'qa', 'committer', 'docs-keeper', 'brain-keeper', 'coach'];
@@ -30,8 +31,9 @@ export const TOOL_INFO = {
   'edit-brain': 'Edit brain notes', 'edit-docs': 'Edit docs only', web: 'Browse the web',
 };
 
-export const HARNESS_LABEL = { copilot: 'Copilot', kiro: 'Kiro', vscode: 'VS Code', 'claude-code': 'Claude Code' };
-export const harnessLabel = (h) => HARNESS_LABEL[h] || String(h || '').replace(/^./, (c) => c.toUpperCase());
+// Tool names come from the one tool registry (lib/model-tools.mjs).
+export const HARNESS_LABEL = Object.fromEntries(Object.values(TOOLS).map((t) => [t.id, t.name]));
+export const harnessLabel = (h) => (TOOLS[h] ? TOOLS[h].name : String(h || '').replace(/^./, (c) => c.toUpperCase()));
 
 // The packs that make up the shipped Cairn team (the former `team` pack): their agents are the
 // "core roles" of the Team screen; agents of any other pack are listed as pack agents.
@@ -199,7 +201,7 @@ export function usageModel(usage = {}, harness = 'all') {
  *   lead, agents[] (lead first, then core roles in ROLE_ORDER, then pack agents), coreCount, packAgentCount,
  *   skills[], harnesses[], measured, noAudit, auditGenerated, packs[], notes[], dispatchBars[], unused{agents, skills}, empty }
  */
-export function teamModel(env, { harness = 'all' } = {}) {
+export function teamModel(env, { harness = 'all', present = null } = {}) {
   const d = (env && env.data) || {};
   const rawNotes = ((env && env.notes) || []).map(String).filter((n) => !/^Sample data/i.test(n));
   const noAudit = !d.auditGenerated || rawNotes.some((n) => /^usage counts unavailable/i.test(n));
@@ -209,6 +211,11 @@ export function teamModel(env, { harness = 'all' } = {}) {
     return isTeamPack(a.pack) && i !== -1 ? i : 100;
   };
   const models = { ...DEFAULT_MODELS, ...(d.models || {}) };
+  // Only the tools found on this laptop get a model column (VS Code uses GitHub Copilot's files), in the neutral order.
+  if (Array.isArray(present) && present.length) {
+    const kept = models.tools.filter((tool) => present.some((id) => USAGE_SOURCE[id] === tool));
+    models.tools = toolOrder(kept.length ? kept : models.tools);
+  } else models.tools = toolOrder(models.tools);
   const rendered = layeredModels(models);
   const agents = (d.agents || []).map((a) => {
     const usage = usageModel(a.usage, harness);
@@ -227,7 +234,7 @@ export function teamModel(env, { harness = 'all' } = {}) {
       effectiveTierInfo: TIER_INFO[agentTier] || null,
       overridden: !!(models.tierOverrides && Object.prototype.hasOwnProperty.call(models.tierOverrides, a.name)),
       baseTier: baseTier(a.tier, models),
-      toolModels: models.tools.map((tool) => {
+      toolModels: toolOrder(models.tools).map((tool) => {
         const resolved = resolveModel(tool, a.name, agentTier, rendered);
         return { tool, label: harnessLabel(tool), model: resolved.model, source: resolved.source, skipped: resolved.skipped, own: (models.agentModels && models.agentModels[a.name] && models.agentModels[a.name][tool]) || null, applies: toolAppliesTo(tool, a.name) };
       }),
@@ -254,7 +261,12 @@ export function teamModel(env, { harness = 'all' } = {}) {
     };
   }).sort((a, b) => (b.installed - a.installed) || (b.usage.loads - a.usage.loads) || a.name.localeCompare(b.name));
 
-  const harnesses = [...new Set([...(d.agents || []), ...(d.skills || [])].flatMap((x) => Object.keys(x.usage || {})))].sort((a, b) => (a === 'copilot' ? -1 : b === 'copilot' ? 1 : a.localeCompare(b)));
+  // Neutral order: by use (sessions and loads, counts not credits), then by name. No tool is first by rule.
+  const useByTool = {};
+  for (const x of [...(d.agents || []), ...(d.skills || [])]) {
+    for (const [h, v] of Object.entries(x.usage || {})) useByTool[h] = (useByTool[h] || 0) + (Number(v && v.sessions) || 0) + (Number(v && v.loads) || 0);
+  }
+  const harnesses = toolOrder(Object.keys(useByTool), useByTool);
   const lead = agents.find((a) => a.name === 'coordinator') || agents.find((a) => a.userInvocable) || null;
   const others = agents.filter((a) => a !== lead);
   return {
@@ -274,4 +286,25 @@ export function teamModel(env, { harness = 'all' } = {}) {
     empty: agents.length === 0 && skills.length === 0,
     models,
   };
+}
+
+/* ---------- The tools the team is installed in (only tools found on this laptop) ---------- */
+
+// How to start the coordinator in each tool. Never a fixed tool list in copy: callers pass the tools found.
+const OPEN_COORDINATOR = {
+  'claude-code': { how: 'Run /agents and pick', id: 'cairn:coordinator' },
+  copilot: { how: 'Pick in the agent picker', id: 'coordinator' },
+  vscode: { how: 'Pick in the chat agent picker', id: 'coordinator' },
+  kiro: { how: 'Pick in the agent selector', id: 'cairn-coordinator' },
+};
+
+/**
+ * teamTools(facts) -> [{ id, name, how, agentId }] the tools the team is installed in, by name
+ * (no tool first). `facts` = lib/model-tools.mjs toolsFacts(). Unknown facts: [] (say nothing rather than guess).
+ */
+export function teamTools(facts) {
+  if (!facts || !facts.known) return [];
+  const ids = facts.configured && facts.configured.length ? facts.configured : facts.present;
+  return ids.map((id) => ({ id, name: HARNESS_LABEL[id] || (facts.names && facts.names[id]) || id, series: toolSeries(id), how: (OPEN_COORDINATOR[id] || {}).how || 'Pick', agentId: (OPEN_COORDINATOR[id] || {}).id || 'coordinator' }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }

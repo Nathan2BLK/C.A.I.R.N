@@ -26,13 +26,58 @@ export function Segmented({ label, value, options, onChange, size = 'md' }) {
   </div>`;
 }
 
+/**
+ * <Switch checked onChange label word? disabled? size? /> an on/off control (role="switch").
+ * The knob is a small stone that settles. `word` shows On/Off (or a pair you give: ['Shown', 'Hidden']) after it;
+ * `label` is the accessible name (required when no visible label sits next to it).
+ */
+export function Switch({ checked, onChange, label, word = true, disabled = false, size = 'md', className = '', ...rest }) {
+  const words = Array.isArray(word) ? word : ['On', 'Off'];
+  return html`<button type="button" role="switch" class=${`switch switch-${size} ${className}`} aria-checked=${String(!!checked)} aria-label=${label}
+    disabled=${disabled} onClick=${() => onChange && onChange(!checked)} ...${rest}>
+    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+    ${word ? html`<span class="switch-word" aria-hidden="true">${checked ? words[0] : words[1]}</span>` : null}
+  </button>`;
+}
+
+/** <Checkbox checked onChange label hint? disabled? locked? /> a 3 px square box with a label (and a hint under it). */
+export function Checkbox({ checked, onChange, label, hint, disabled = false, locked = false, className = '' }) {
+  return html`<label class=${`check ${disabled || locked ? 'is-disabled' : ''} ${className}`}>
+    <input type="checkbox" checked=${!!checked} disabled=${disabled || locked} onChange=${(e) => onChange && onChange(e.currentTarget.checked)} />
+    <span class="check-box" aria-hidden="true"></span>
+    <span class="check-text"><span class="check-label">${label}</span>${hint ? html`<small class="check-hint">${hint}</small>` : null}</span>
+  </label>`;
+}
+
+/**
+ * <Slider value min max step onChange label display? /> a range with an accent fill and a slab thumb.
+ * The fill is drawn from data-fill (0..100 in steps of 5) matched in components.css: no inline style.
+ */
+export function Slider({ value, min = 0, max = 100, step = 1, onChange, label, display, className = '' }) {
+  const pct = max > min ? Math.round((((Number(value) - min) / (max - min)) * 100) / 5) * 5 : 0;
+  return html`<div class=${`slider ${className}`}>
+    <input type="range" class="range" min=${min} max=${max} step=${step} value=${value} aria-label=${label} data-fill=${String(Math.max(0, Math.min(100, pct)))}
+      onInput=${(e) => onChange && onChange(Number(e.currentTarget.value))} />
+    ${display !== undefined ? html`<output class="slider-value num">${display}</output>` : null}
+  </div>`;
+}
+
+/** <Field label hint? error? id>control</Field> a label over a control; the control should carry class="input" (or field-input). */
+export function Field({ label, hint, error, id, children, className = '' }) {
+  return html`<div class=${`field ${className}`}>
+    ${label ? html`<label class="field-label" for=${id}>${label}</label>` : null}
+    ${children}
+    ${error ? html`<p class="field-error small" role="alert">${error}</p>` : hint ? html`<p class="field-hint">${hint}</p>` : null}
+  </div>`;
+}
+
 /** <Kbd>Ctrl</Kbd> */
 export const Kbd = ({ children }) => html`<kbd class="kbd">${children}</kbd>`;
 
 /** <CommandHint cmd="cairn doctor --json" /> shows the CLI command behind a view, with copy. */
-export function CommandHint({ cmd }) {
+export function CommandHint({ cmd, source = false }) {
   const copy = () => navigator.clipboard?.writeText(cmd);
-  return html`<button type="button" class="cmd-hint" onClick=${copy} title="Copy the CLI command behind this view">
+  return html`<button type="button" class=${`cmd-hint ${source ? 'is-source' : ''}`} onClick=${copy} title="Copy the CLI command behind this view">
     <${Icon} name="terminal" size=${13} /><code>${cmd}</code>
   </button>`;
 }

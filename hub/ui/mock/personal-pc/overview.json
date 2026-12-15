@@ -201,7 +201,7 @@
     "alerts": [
       {
         "level": "warn",
-        "message": "2 replay scenario(s) failing",
+        "message": "2 replay scenarios failing",
         "action": "replay"
       },
       {
@@ -211,7 +211,7 @@
       },
       {
         "level": "info",
-        "message": "3 proposal(s) waiting for review",
+        "message": "3 proposals waiting for review",
         "action": null
       }
     ],
@@ -269,7 +269,7 @@
       {
         "id": "connectors",
         "time": "@at(18:30)",
-        "name": "Confluence sync",
+        "name": "Wiki sync",
         "runner": "laptop",
         "status": "paused",
         "remark": "Sign-in expired",

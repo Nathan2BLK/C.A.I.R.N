@@ -7,7 +7,7 @@ import { action } from '../lib/api.mjs';
 import { trackJob } from '../lib/ui.mjs';
 import { every, jobStatusLine } from '../lib/model-maintenance.mjs';
 import { Card } from './card.mjs';
-import { Segmented, Button } from './controls.mjs';
+import { Switch, Button } from './controls.mjs';
 import { toast } from './toast.mjs';
 
 function Row({ title, body, status, children }) {
@@ -34,7 +34,7 @@ export function BackgroundCard() {
   };
   const service = data?.service;
   const autostart = service?.autostart;
-  return html`<${Card} id="background" title="Background and maintenance" status=${res.status} error=${res.error} onRetry=${res.reload}
+  return html`<${Card} id="background" title="Background jobs" status=${res.status} error=${res.error} onRetry=${res.reload}
     source="cairn service status">
     ${data ? html`<div class="settings-rows">
       <${Row} title="How Cairn runs"
@@ -46,23 +46,21 @@ export function BackgroundCard() {
       </${Row}>
       <${Row} title="Start when I sign in"
         body=${autostart?.available ? service.app ? 'Opens the Cairn app in the tray when you sign in, without a window and without admin rights. Turn it off at any time.' : 'Runs Cairn in the background from sign-in, without a window and without admin rights. Turn it off at any time.' : `Not available here: ${autostart?.reason || 'unknown platform'}.`}>
-        ${autostart?.available ? html`<${Segmented} label="Start when I sign in" value=${autostart.enabled ? 'on' : 'off'} size="sm"
-          onChange=${(v) => run('autostart', 'service-autostart', { enabled: v === 'on' }, { ok: v === 'on' ? 'Cairn starts when you sign in' : 'Sign-in start is off' })}
-          options=${[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} />` : null}
+        ${autostart?.available ? html`<${Switch} label="Start when I sign in" checked=${!!autostart.enabled} disabled=${busy === 'autostart'}
+          onChange=${(on) => run('autostart', 'service-autostart', { enabled: on }, { ok: on ? 'Cairn starts when you sign in' : 'Sign-in start is off' })} />` : null}
       </${Row}>
       ${data.jobs.map((job) => job.managedBy === 'app' ? html`<${Row} key=${job.id} title=${job.title} body=${job.detail} status="Done by the Cairn app" />`
       : html`<${Row} key=${job.id} title=${job.title} body=${job.detail} status=${jobStatusLine(job)}>
-        <${Segmented} label=${job.title} value=${job.enabled ? 'on' : 'off'} size="sm"
-          onChange=${(v) => run(`${job.id}-on`, 'maintenance-set', { job: job.id, enabled: v === 'on' })}
-          options=${[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} />
-        <select class="field-input field-select" aria-label=${`${job.title}: how often`} value=${job.everyHours} disabled=${!job.enabled}
+        <${Switch} label=${job.title} checked=${!!job.enabled} disabled=${busy === `${job.id}-on`}
+          onChange=${(on) => run(`${job.id}-on`, 'maintenance-set', { job: job.id, enabled: on })} />
+        <select class="input field-select" aria-label=${`${job.title}: how often`} value=${job.everyHours} disabled=${!job.enabled}
           onChange=${(e) => run(`${job.id}-every`, 'maintenance-set', { job: job.id, everyHours: Number(e.currentTarget.value) })}>
           ${data.intervals.map((hours) => html`<option value=${hours} selected=${hours === job.everyHours}>${every(hours)}</option>`)}
         </select>
         <${Button} size="sm" variant="ghost" icon="play" busy=${busy === `${job.id}-run`} disabled=${job.lastStatus === 'running'}
           onClick=${() => run(`${job.id}-run`, 'maintenance-run', { job: job.id }, { job: job.title })}>Run now</${Button}>
       </${Row}>`)}
-      <p class="muted small">Jobs run one at a time, at low priority, never while another Cairn job runs, and only while Cairn runs. Everything is off until you turn it on.</p>
+      <p class="muted small">Jobs run one at a time, at low priority, never while another Cairn job runs, and only while Cairn runs. A new job starts off; you choose which run.</p>
     </div>` : null}
   </${Card}>`;
 }

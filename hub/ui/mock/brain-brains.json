@@ -20,7 +20,7 @@
         "encryption": "none",
         "privacyCeiling": "orange",
         "policy": "auto",
-        "repo": null,
+        "repo": "https://github.com/example/team-brain.git",
         "path": "C:/Users/alex/Documents/team-brain",
         "url": null,
         "urlBacked": false,
@@ -38,7 +38,46 @@
         "foreign": false,
         "managed": false,
         "ref": null,
-        "commit": null
+        "commit": null,
+        "git": {
+          "isRepo": true,
+          "remoteName": "origin",
+          "branch": "main",
+          "upstream": "origin/main",
+          "ahead": 0,
+          "behind": 0,
+          "changes": [
+            {
+              "path": "Knowledge/Retry budgets.md",
+              "op": "modify"
+            },
+            {
+              "path": "Decisions/2026-12 Release train.md",
+              "op": "add"
+            },
+            {
+              "path": "Gotchas/Flaky cache key.md",
+              "op": "add"
+            }
+          ],
+          "changeCount": 3,
+          "truncated": false,
+          "unpushed": [],
+          "fetchedAt": "@now(-95m)",
+          "canPush": true,
+          "pushRefusal": null,
+          "canPull": true,
+          "summary": "changes",
+          "remote": "https://github.com/example/team-brain.git",
+          "lastCommit": {
+            "date": "@now(-26h)",
+            "subject": "Brain keeper: 4 notes from Friday"
+          },
+          "upstreamCommit": {
+            "date": "@now(-26h)",
+            "subject": "Brain keeper: 4 notes from Friday"
+          }
+        }
       },
       {
         "id": "life",
@@ -157,7 +196,33 @@
         "foreign": false,
         "managed": false,
         "ref": null,
-        "commit": null
+        "commit": null,
+        "git": {
+          "isRepo": true,
+          "remoteName": "origin",
+          "branch": "main",
+          "upstream": "origin/main",
+          "ahead": 0,
+          "behind": 0,
+          "changes": [],
+          "changeCount": 0,
+          "truncated": false,
+          "unpushed": [],
+          "fetchedAt": "@now(-95m)",
+          "canPush": true,
+          "pushRefusal": null,
+          "canPull": true,
+          "summary": "clean",
+          "remote": "https://github.com/example/life-brain.git",
+          "lastCommit": {
+            "date": "@now(-3d)",
+            "subject": "Car: insurance renewal"
+          },
+          "upstreamCommit": {
+            "date": "@now(-3d)",
+            "subject": "Car: insurance renewal"
+          }
+        }
       },
       {
         "id": "team-docs",
@@ -195,14 +260,76 @@
           "privacyCeiling": "orange",
           "encryption": "none",
           "template": null,
-          "zones": []
+          "zones": [
+            {
+              "folder": "Runbooks",
+              "title": "Runbooks",
+              "purpose": "",
+              "privacy": "green",
+              "files": 74
+            },
+            {
+              "folder": "Decisions",
+              "title": "Decisions",
+              "purpose": "",
+              "privacy": "green",
+              "files": 51
+            },
+            {
+              "folder": "Releases",
+              "title": "Releases",
+              "purpose": "",
+              "privacy": "green",
+              "files": 38
+            },
+            {
+              "folder": "On-call",
+              "title": "On-call",
+              "purpose": "",
+              "privacy": "orange",
+              "files": 31
+            },
+            {
+              "folder": "People",
+              "title": "People",
+              "purpose": "",
+              "privacy": "orange",
+              "files": 18
+            }
+          ]
         },
         "active": false,
         "format": "cairn",
         "foreign": false,
         "managed": false,
         "ref": null,
-        "commit": null
+        "commit": null,
+        "git": {
+          "isRepo": true,
+          "remoteName": "origin",
+          "branch": "main",
+          "upstream": "origin/main",
+          "ahead": 0,
+          "behind": 2,
+          "changes": [],
+          "changeCount": 0,
+          "truncated": false,
+          "unpushed": [],
+          "fetchedAt": "@now(-95m)",
+          "canPush": false,
+          "pushRefusal": "Read-only team brain: Cairn never pushes it",
+          "canPull": true,
+          "summary": "behind",
+          "remote": "https://github.com/example/team-docs.git",
+          "lastCommit": {
+            "date": "@now(-6d)",
+            "subject": "Runbook: on-call handover"
+          },
+          "upstreamCommit": {
+            "date": "@now(-5h)",
+            "subject": "Release checklist v4"
+          }
+        }
       },
       {
         "id": "data-pod",
@@ -246,7 +373,8 @@
         "foreign": false,
         "managed": false,
         "ref": null,
-        "commit": null
+        "commit": null,
+        "git": null
       },
       {
         "id": "pod-wiki",
@@ -278,7 +406,7 @@
         "cardSource": "registry",
         "cardProblems": [],
         "card": {
-          "scope": "pod-wiki (not Cairn-native): 214 page(s) about release, ingestion, runbooks.",
+          "scope": "pod-wiki (not Cairn-native): 214 pages about release, ingestion, runbooks.",
           "topics": [
             "release",
             "ingestion",
@@ -293,7 +421,29 @@
           "template": null,
           "zones": []
         },
-        "active": false
+        "active": false,
+        "git": {
+          "isRepo": true,
+          "remoteName": null,
+          "branch": "main",
+          "upstream": null,
+          "ahead": 0,
+          "behind": 0,
+          "changes": [],
+          "changeCount": 0,
+          "truncated": false,
+          "unpushed": [],
+          "fetchedAt": "@now(-95m)",
+          "canPush": false,
+          "pushRefusal": "Foreign brain: read-only",
+          "canPull": false,
+          "summary": "no-remote",
+          "remote": null,
+          "lastCommit": {
+            "date": "@now(-12d)",
+            "subject": "Import pages"
+          }
+        }
       }
     ]
   }

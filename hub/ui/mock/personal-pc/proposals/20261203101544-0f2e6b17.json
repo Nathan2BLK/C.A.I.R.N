@@ -1,0 +1,50 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "proposal",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "cairn.proposal/1",
+    "id": "20261203101544-0f2e6b17",
+    "kind": "instruction-add",
+    "status": "rejected",
+    "created": "@now(-5d)",
+    "decided": "@now(-5d)",
+    "reverted": null,
+    "reason": "Too broad: the long session was a one-off migration.",
+    "target": {},
+    "evidence": {
+      "findingId": "cost-19ab7f3e21",
+      "check": "cost",
+      "rule": "cost-hot-spot",
+      "severity": "info",
+      "subject": "copilot:5e1c0a7d:nano_aiu",
+      "message": "copilot session 5e1c0a7d: #1 by nano_aiu, 96100000000 (31% of 30-day total), 12 dispatch(es).",
+      "evidence": {
+        "rank": 1,
+        "tool": "copilot",
+        "session": "5e1c0a7d",
+        "unit": "nano_aiu",
+        "cost": 96100000000,
+        "share": 31,
+        "rows": 212,
+        "inputTokens": 4810000,
+        "outputTokens": 96400,
+        "dispatches": 12,
+        "skillLoads": 6,
+        "turns": 44
+      },
+      "audit": {
+        "generated": "@now(-5d)",
+        "days": 30
+      }
+    },
+    "files": [],
+    "content": "- When a session passes twenty turns, suggest closing it with session-close\n  and starting a fresh one from the resume point.",
+    "written": [],
+    "contentLength": 125,
+    "contentTruncated": false
+  }
+}

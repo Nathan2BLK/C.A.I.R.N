@@ -1,42 +1,44 @@
 <!doctype html>
 <!--
-  THESIS: The hub is a night departures hall for one person's AI work: the week is a route, routines are departures,
-  and a calm board says "on time" until something needs you. It refuses the generic grid of same-size metric cards.
-  OWN-WORLD: Dark Sky navy enamel (#000835) with porcelain text, Light Sky secondary, one Vivid Sky accent for the
-  live line, an orange gate-change marker only for "needs you"; arcs, split-flap tiles, mono figures, hairline routes.
-  STORY: A pilot user sees in one glance whether everything is on time, what this week cost (exact or estimated),
-  whether the two goals hold, and what needs them; they act from there with a preview before every change.
-  FIRST VIEWPORT: greeting and one status sentence left; the week drawn as a great-circle route right (stations =
-  days sized by credits, an aircraft at "now"); a five-cell instrument strip below; then Needs you and Departures.
-  FORM: a night travel world (arcs, departures board, wayfinding) fused with the transit-diagram challenger's line discipline; seed 782760bd.
--->
-<html lang="en" data-theme="dark" data-density="comfortable" data-accent="sky">
+  THESIS: Waymark. A cairn is a pile of stones walkers leave on a trail: each one adds a stone and the next person
+  sees the way. The hub borrows from trail and survey maps: slate (dark) or survey paper (light), lichen as the one
+  accent, blaze orange only for "needs you", painted waymarks as status glyphs, stones as the unit of a session.
+  TYPE: Geologica (self-hosted, SIL OFL) for words and tabular figures; IBM Plex Mono only for code and paths.
+  RULES: DESIGN.md (repository root) and hub/ui/CONTRIBUTING-UI.md. Strict CSP: no inline script or style.
+--><html lang="en" data-theme="dark" data-density="comfortable" data-accent="sky">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#000528" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#edf2fd" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151b1e" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#e6eae6" media="(prefers-color-scheme: light)">
   <meta name="referrer" content="no-referrer">
   <title>Cairn</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/geologica-latin-full-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles/tokens.css">
   <link rel="stylesheet" href="styles/base.css">
   <link rel="stylesheet" href="styles/components.css">
+  <!-- One file per screen (CONTRIBUTING-UI.md): screen work never edits components.css. -->
+  <link rel="stylesheet" href="styles/screens/home.css">
+  <link rel="stylesheet" href="styles/screens/improvements.css">
   <link rel="stylesheet" href="styles/screens/brain.css">
   <link rel="stylesheet" href="styles/screens/team.css">
   <link rel="stylesheet" href="styles/screens/usage.css">
   <link rel="stylesheet" href="styles/screens/usage-quota.css">
   <link rel="stylesheet" href="styles/screens/quality.css">
   <link rel="stylesheet" href="styles/screens/setup.css">
+  <link rel="stylesheet" href="styles/screens/settings.css">
+  <link rel="stylesheet" href="styles/screens/palette.css">
+  <link rel="stylesheet" href="styles/screens/activity.css">
   <link rel="modulepreload" href="vendor/preact-htm.mjs">
   <script type="module" src="app.mjs"></script>
 </head>
 <body>
   <div id="app">
     <div class="boot" role="status">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="20.6" rx="8.2" ry="3.4" fill="currentColor"/><ellipse cx="15.2" cy="14.4" rx="5.9" ry="2.8" fill="currentColor" opacity="0.82"/><ellipse cx="16.4" cy="9.2" rx="3.7" ry="2.2" fill="currentColor" opacity="0.64"/></svg>
+      <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6.4 41.6 9.2 36.6 20 34.9 35.8 35.6 41.8 38.6 40.9 42.7 26 44 11 43.8Z"/><path d="M10.8 31.2 13.9 27.6 27 26.5 33.9 27.9 34.9 30.9 29.9 32.4 15.2 32.8Z"/><path d="M17.1 24.2 19.2 19.9 28 18.5 32.2 20.5 31.6 23.6 24 25Z"/><path class="mark-cap" d="M20.9 15.6 22.5 11.9 27.6 11.1 29.6 13.3 27.9 16.1Z"/></g></svg>
       <span>Opening Cairn…</span>
     </div>
   </div>

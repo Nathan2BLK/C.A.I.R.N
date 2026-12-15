@@ -1,0 +1,322 @@
+/* Home screen (screens/home.mjs, components/trail.mjs, components/board.mjs). Classes are prefixed hm- (trail-,
+   way- for the two Home components). Shared pieces (facts, card, meter-bar, tag, waymarks) stay in components.css. */
+
+/* ---------- Hero: a full-width landscape; the greeting stands at the trailhead ---------- */
+.hm-hero { position: relative; display: grid; min-height: 440px; margin: calc(var(--page-pad-y) * -1) 0 var(--p-space-2); }
+.hm-hero > * { grid-area: 1 / 1; }
+.hm-hero-text { position: relative; z-index: 1; align-self: start; padding: var(--p-space-8) 0 var(--p-space-4); max-width: 470px; }
+.hm-head { display: block; margin: 0; }
+.hm-head h1 { font-size: var(--p-text-3xl); letter-spacing: -0.025em; font-variation-settings: "SHRP" var(--shrp-display); }
+.hm-status { margin-top: var(--p-space-4); font-size: var(--p-text-lg); line-height: 1.45; color: var(--text-2); max-width: 34ch; }
+.hm-status strong { color: var(--text); font-weight: 600; }
+.hm-dayline { margin-top: var(--p-space-2); font-size: var(--p-text-sm); color: var(--text-2); max-width: 46ch; }
+.hm-digest { margin-top: var(--p-space-3); font-size: var(--p-text-sm); color: var(--text-2); max-width: 52ch; }
+.hm-digest-lead { color: var(--text-3); }
+.hm-digest a { color: var(--text); font-weight: 550; text-decoration: none; border-bottom: 1px solid var(--accent-line); }
+.hm-digest a:hover { border-bottom-color: currentColor; }
+.hm-digest-seen { margin-left: var(--p-space-2); border: 0; background: none; padding: 0; font: inherit; font-size: var(--p-text-xs); color: var(--text-3); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.hm-digest-seen:hover { color: var(--text); }
+.hm-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--p-space-2); margin-top: var(--p-space-5); }
+.hm-actions .data-refresh { margin: 0; }
+.hm-note { margin-top: var(--p-space-4); font-size: var(--p-text-xs); color: var(--text-3); max-width: 40ch; }
+
+.hm-trail { align-self: end; min-width: 0; margin: 0 calc(var(--page-pad-x) * -1); pointer-events: none; }
+.hm-trail-wrap { position: relative; }
+.trail { display: block; width: 100%; height: auto; overflow: visible; }
+.trail .trail-cairn { pointer-events: auto; cursor: default; }
+.trail:focus-visible { box-shadow: none; outline: 2px solid transparent; }
+.trail:focus-visible .trail-cairn.is-active .trail-day { fill: var(--accent-ink); text-decoration: underline; }
+.trail .trail-hit { fill: transparent; }
+.trail-ground { fill: var(--strata-1); }
+.trail-strata path { stroke: var(--contour); stroke-width: 1; }
+.trail-line { fill: none; stroke: var(--line-route); stroke-width: 1.5; stroke-linecap: round; }
+.trail-stone { fill: var(--stone); stroke: var(--stone); stroke-width: 1.2; stroke-linejoin: round; transform-box: fill-box; transform-origin: 50% 100%; }
+.trail-cairn.is-past .trail-stone { fill: var(--stone-past); stroke: var(--stone-past); }
+.trail-stone.is-cap { fill: var(--stone-today); stroke: var(--stone-today); }
+.trail-stone.is-ghost { fill: none; stroke: var(--accent); stroke-dasharray: 3 2.5; stroke-width: 1.3; }
+.trail .trail-stone.series-1 { fill: var(--series-1); stroke: var(--series-1); } .trail .trail-stone.series-2 { fill: var(--series-2); stroke: var(--series-2); }
+.trail .trail-stone.series-3 { fill: var(--series-3); stroke: var(--series-3); } .trail .trail-stone.series-4 { fill: var(--series-4); stroke: var(--series-4); }
+.trail-cairn.is-past .trail-stone[class*="series-"] { opacity: 0.55; }
+.trail-stone.is-cap { stroke: var(--text); stroke-width: 1.6; }
+.trail.has-active .trail-cairn:not(.is-active) .trail-stone { opacity: 0.35; }
+.trail-cairn.is-active .trail-stone { opacity: 1; }
+.trail-cairn.is-active .trail-day { fill: var(--text); font-weight: 600; }
+/* The day card: raised surface, drawn inside the SVG */
+.trail-card { pointer-events: none; animation: fade var(--dur-shift) var(--ease-shift) both; }
+.trail-card-box { fill: var(--surface-raised); stroke: var(--line-strong); stroke-width: 1; filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.28)); }
+.trail-card-pin { fill: var(--surface-raised); }
+.trail-card-title { font-size: 13px; font-weight: 600; fill: var(--text); }
+.trail-card-sub { font-size: 12px; fill: var(--text-2); }
+.trail-card-line { font-size: 12px; fill: var(--text-2); }
+.trail-card-line.is-quiet { fill: var(--text-3); }
+.trail-card-num { font-size: 12px; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; }
+.trail-card-sw { fill: var(--stone); }
+.trail-card-sw.series-1 { fill: var(--series-1); } .trail-card-sw.series-2 { fill: var(--series-2); }
+.trail-card-sw.series-3 { fill: var(--series-3); } .trail-card-sw.series-4 { fill: var(--series-4); }
+@media (forced-colors: active) { .trail:focus-visible { outline-color: Highlight; } }
+.trail-rest { stroke: var(--line-route); stroke-width: 2; stroke-linecap: round; }
+.trail-day { font-size: 12px; fill: var(--text-3); }
+.trail-day.is-weekend { fill: var(--text-3); opacity: 0.7; }
+.trail-day.is-today { fill: var(--text); font-weight: 600; }
+.trail-val { font-size: 13px; font-weight: 600; fill: var(--text); }
+.trail-val.is-quiet { font-weight: 500; fill: var(--text-3); font-size: 11px; }
+.trail-val.is-invite { font-weight: 500; fill: var(--text-2); font-size: 13px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.trail-axis { font-size: 12px; fill: var(--text-3); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+
+/* Arrival, once per page load: the ground line draws, then each day's stones settle in order, today's capstone last. */
+.trail.is-arriving .trail-line { stroke-dasharray: 1; animation: trail-draw var(--dur-trail) var(--ease-trail) both; }
+.trail.is-arriving .trail-stone { animation: settle var(--dur-settle) var(--ease-settle) both; animation-delay: calc(var(--dur-trail) * 0.5 + var(--d, 0) * var(--stagger)); }
+.trail.is-arriving .trail-cairn[data-d="1"] { --d: 1; } .trail.is-arriving .trail-cairn[data-d="2"] { --d: 2; }
+.trail.is-arriving .trail-cairn[data-d="3"] { --d: 3; } .trail.is-arriving .trail-cairn[data-d="4"] { --d: 4; }
+.trail.is-arriving .trail-cairn[data-d="5"] { --d: 5; } .trail.is-arriving .trail-cairn[data-d="6"] { --d: 6; }
+.trail.is-arriving .trail-cairn[data-d="7"] { --d: 7; } .trail.is-arriving .trail-cairn[data-d="8"] { --d: 8; }
+.trail.is-arriving .trail-cairn[data-d="9"] { --d: 9; } .trail.is-arriving .trail-cairn[data-d="10"] { --d: 10; }
+.trail.is-arriving .trail-cairn[data-d="11"] { --d: 11; } .trail.is-arriving .trail-cairn[data-d="12"] { --d: 12; }
+.trail.is-arriving .trail-cairn[data-d="13"] { --d: 13; }
+.trail.is-arriving .trail-stone.is-cap { animation-delay: calc(var(--dur-trail) * 0.5 + 16 * var(--stagger)); }
+.trail.is-arriving .trail-val, .trail.is-arriving .trail-invite { animation: fade var(--dur-lift) var(--ease-lift) both; animation-delay: calc(var(--dur-trail) + 12 * var(--stagger)); }
+
+/* ---------- Readouts: one instrument with hairline dividers, led by Credits by tool ---------- */
+.hm-readouts {
+  display: grid; grid-template-columns: minmax(0, 2.3fr) repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--line-route); border-bottom: 1px solid var(--line);
+  margin-bottom: var(--p-space-6);
+}
+.hm-readouts[data-tools="1"] { grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)); }
+.hm-readouts[data-tools="3"], .hm-readouts[data-tools="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.hm-readouts[data-tools="3"] .hm-credits, .hm-readouts[data-tools="4"] .hm-credits { grid-column: 1 / -1; border-bottom: 1px solid var(--line); }
+.hm-readouts[data-tools="3"] .hm-readout:nth-child(2), .hm-readouts[data-tools="4"] .hm-readout:nth-child(2) { border-left: 0; padding-left: 0; }
+.hm-readout { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: var(--p-space-4) var(--p-space-5) var(--p-space-5); border-left: 1px solid var(--line); color: inherit; text-decoration: none; transition: background-color var(--dur-shift) var(--ease-shift); }
+.hm-readout:first-child { border-left: 0; padding-left: 0; }
+a.hm-readout:hover { background: var(--neutral-soft); }
+a.hm-readout:hover .hm-readout-label { color: var(--text); }
+.hm-readout-label { font-size: var(--p-text-sm); font-weight: 550; color: var(--text-2); margin-bottom: var(--p-space-2); text-decoration: none; }
+a.hm-readout-label:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.hm-readout .figure { font-size: var(--p-text-3xl); }
+.hm-readout-foot { margin-top: var(--p-space-1); font-size: var(--p-text-xs); color: var(--text-3); line-height: 1.45; }
+.hm-verdict { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--p-space-1); font-size: var(--p-text-xs); font-weight: 600; }
+.hm-verdict.tone-ok { color: var(--ok); } .hm-verdict.tone-warn { color: var(--warn); } .hm-verdict.tone-error { color: var(--error); }
+.hm-verdict.tone-neutral, .hm-verdict.tone-info { color: var(--text-3); }
+
+.hm-credits { align-items: stretch; }
+.hm-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--p-space-4) var(--p-space-6); }
+.hm-readouts[data-tools="3"] .hm-meters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hm-readouts[data-tools="4"] .hm-meters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.hm-meter { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hm-tool { display: flex; align-items: center; gap: 7px; font-size: var(--p-text-sm); font-weight: 550; }
+.hm-tool .swatch { width: 10px; height: 10px; border-radius: 2px; }
+.hm-tool-figure { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; font-size: var(--p-text-xs); color: var(--text-3); margin-bottom: 4px; }
+.hm-tool-figure b { font-family: var(--font-display); font-size: var(--p-text-2xl); line-height: 1.15; font-weight: 500; letter-spacing: -0.02em; color: var(--text); font-variation-settings: "SHRP" var(--shrp-display); }
+.hm-tool-foot { font-size: var(--p-text-xs); color: var(--text-3); line-height: 1.45; margin-top: 4px; }
+.hm-meter-mark { stroke: var(--text-2); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.hm-meter-warn { stroke-width: 2; vector-effect: non-scaling-stroke; stroke: var(--warn); }
+.hm-meter-warn.tone-error { stroke: var(--error); }
+.hm-tool-warn { flex: none; margin-left: 2px; }
+.hm-readout .figure-unit { white-space: nowrap; }
+.hm-meter-skel { display: block; height: var(--meter-h); border-radius: 2px; }
+.hm-credits-empty { font-size: var(--p-text-sm); color: var(--text-2); max-width: 52ch; }
+
+/* ---------- Grid of cards ---------- */
+.home-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--grid-gap); align-items: stretch; }
+.slot { min-width: 0; display: flex; flex-direction: column; }
+.slot > .card { flex: 1; display: flex; flex-direction: column; }
+.slot > .card > .card-body { flex: 1; }
+.slot > .card > .card-foot, .slot > .card > footer { margin-top: auto; }
+.slot.size-s { grid-column: span 4; }
+.slot.size-m { grid-column: span 6; }
+.slot.size-l { grid-column: span 8; }
+.slot.size-xl { grid-column: span 12; }
+.slot.is-editing { position: relative; border-radius: var(--card-radius); outline: 1px dashed var(--accent-line); outline-offset: 4px; cursor: grab; }
+.slot.is-editing.is-dragging { opacity: 0.45; }
+.slot-inert > .card { opacity: 0.86; }
+.edit-bar {
+  display: flex; align-items: center; gap: 4px; height: 38px; margin-bottom: 6px; padding: 0 4px 0 8px;
+  background: var(--surface-raised); border: 1px solid var(--accent-line); border-radius: var(--p-radius-md); box-shadow: var(--shadow-2);
+}
+.edit-grip { color: var(--text-3); display: grid; }
+.edit-name { flex: 1; min-width: 0; font-size: var(--p-text-xs); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layout-bar { display: flex; flex-direction: column; gap: var(--p-space-3); margin-bottom: var(--grid-gap); padding: var(--p-space-4) var(--card-pad); border-radius: var(--card-radius); background: var(--surface-1); border: 1px dashed var(--accent-line); }
+.layout-bar-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--p-space-2) var(--p-space-3); }
+.layout-bar-label { font-size: var(--p-text-xs); font-weight: 600; min-width: 92px; }
+.hm-card-meta { font-size: var(--p-text-xs); color: var(--text-3); }
+.hm-foot-note { margin-top: var(--p-space-4); }
+
+/* Needs you: waymark, what and why, one action */
+.hm-needs { display: flex; flex-direction: column; }
+.hm-need { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: var(--p-space-3); align-items: start; padding: var(--p-space-3) 0; border-top: 1px solid var(--line); }
+.hm-need:first-child { border-top: 0; padding-top: 0; }
+.hm-need .wm { margin-top: 3px; }
+.hm-need.is-top::before { content: ""; position: absolute; left: calc(var(--card-pad) * -1); top: 0; bottom: var(--p-space-3); width: 3px; border-radius: 0 2px 2px 0; background: var(--attention); }
+.hm-also { margin-top: var(--p-space-4); padding-top: var(--p-space-3); border-top: 1px solid var(--line); font-size: var(--p-text-xs); font-weight: 600; color: var(--text-3); }
+.hm-needs.is-also .hm-need:first-child { padding-top: var(--p-space-2); }
+.hm-needs-clear { display: flex; align-items: center; gap: var(--p-space-2); color: var(--text-2); }
+.hm-need-title { font-size: var(--p-text-md); font-weight: 550; line-height: 1.4; }
+.hm-need-msg { font-size: var(--p-text-sm); color: var(--text-3); margin-top: 2px; max-width: 62ch; }
+.hm-need.is-top .hm-need-msg { color: var(--text-2); }
+
+/* The waylog: a vertical trail on the sunk surface, solid behind, dashed ahead */
+.card.hm-routines { background: var(--surface-sunk); }
+.waylog { display: flex; flex-direction: column; }
+.way { position: relative; display: grid; grid-template-columns: 64px 16px minmax(0, 1fr) auto; gap: var(--p-space-3); align-items: start; padding: 7px 0; }
+.way-time { font-size: var(--p-text-sm); font-weight: 550; color: var(--text-2); padding-top: 1px; white-space: nowrap; }
+.way-node { position: relative; display: grid; place-items: center; padding-top: 3px; }
+.way::after { content: ""; position: absolute; left: calc(64px + var(--p-space-3) + 7.5px); top: 26px; bottom: -8px; width: 0; border-left: 1px solid var(--line-route); }
+.way:last-child::after { display: none; }
+.way.is-ahead::after, .way.leads-ahead::after { border-left-style: dashed; }
+.way-body { display: flex; flex-direction: column; min-width: 0; }
+.way-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.way-name { font-weight: 550; color: var(--text); border: 0; background: none; padding: 0; font: inherit; font-weight: 550; text-align: left; cursor: pointer; }
+button.way-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.way-runner { font-size: 11px; }
+.way-remark { font-size: var(--p-text-xs); color: var(--text-3); }
+.way-state { font-size: var(--p-text-xs); font-weight: 600; padding-top: 2px; color: var(--text-3); }
+.way-done .way-state, .way-ok .way-state { color: var(--ok); }
+.way-late .way-state, .way-interrupted .way-state { color: var(--warn); }
+.way-failed .way-state { color: var(--error); }
+.way-running .way-state { color: var(--accent-ink); }
+.way-next .way-state { color: var(--attention); }
+.way.is-ahead:not(.way-next) .way-name, .way.is-ahead:not(.way-next) .way-time { color: var(--text-3); }
+.way-next, .way-failed { animation: settle var(--dur-settle) var(--ease-settle) both; }
+.hm-routines-empty .state { padding: var(--p-space-2) 0; }
+
+/* Improvements waiting */
+.mini-proposals { display: flex; flex-direction: column; gap: 6px; }
+.mini-proposal { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 12px; border-radius: var(--p-radius-md); background: var(--surface-2); color: inherit; text-decoration: none; border: 1px solid transparent; transition: border-color var(--dur-shift) var(--ease-shift), background-color var(--dur-shift) var(--ease-shift); }
+.mini-proposal:hover { border-color: var(--line-strong); background: var(--surface-3); }
+.mini-proposal-kind { font-size: var(--p-text-2xs); font-weight: 600; color: var(--text-2); }
+.mini-proposal-title { grid-column: 1 / -1; font-size: var(--p-text-sm); font-weight: 500; line-height: 1.35; }
+.mini-proposal-age { grid-row: 1; grid-column: 2; font-size: var(--p-text-2xs); }
+.mini-proposal.is-skel { display: block; padding: var(--p-space-2) var(--p-space-3); }
+
+/* What your brain knows: strata (rock layers) and the notes changed lately */
+.hm-brain { display: grid; grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.4fr); gap: var(--p-space-6); }
+.hm-strata { display: flex; flex-direction: column; gap: 3px; }
+.hm-brain-total { margin-bottom: var(--p-space-2); }
+.hm-stratum { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 26px; padding: 0 10px; border-radius: 2px; font-size: var(--p-text-xs); color: var(--text); min-width: 130px; }
+.hm-stratum::before { content: ""; position: absolute; inset: 0; border-radius: 2px; opacity: 0.22; }
+.hm-stratum::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: 2px 0 0 2px; }
+.hm-stratum > * { position: relative; white-space: nowrap; }
+.hm-stratum.s1::before, .hm-stratum.s1::after { background: var(--series-1); }
+.hm-stratum.s2::before, .hm-stratum.s2::after { background: var(--series-2); }
+.hm-stratum.s3::before, .hm-stratum.s3::after { background: var(--series-3); }
+.hm-stratum.s4::before, .hm-stratum.s4::after { background: var(--series-4); }
+.hm-stratum.s0::before, .hm-stratum.s0::after { background: var(--series-muted); }
+.hm-stratum[data-w="10"], .hm-stratum[data-w="20"] { width: 20%; } .hm-stratum[data-w="30"] { width: 30%; }
+.hm-stratum[data-w="40"] { width: 40%; } .hm-stratum[data-w="50"] { width: 50%; } .hm-stratum[data-w="60"] { width: 60%; }
+.hm-stratum[data-w="70"] { width: 70%; } .hm-stratum[data-w="80"] { width: 80%; } .hm-stratum[data-w="90"] { width: 90%; }
+.hm-stratum[data-w="100"] { width: 100%; }
+.hm-stratum-val { font-weight: 600; }
+.hm-brain-health { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: var(--p-space-3); }
+.hm-sub { font-size: var(--p-text-sm); font-weight: 550; color: var(--text-2); margin-bottom: var(--p-space-2); }
+.hm-notes { display: flex; flex-direction: column; }
+.hm-note-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; width: 100%; padding: 8px 8px; margin: 0 -8px; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; color: inherit; font: inherit; cursor: pointer; transition: background-color var(--dur-shift) var(--ease-shift); }
+.hm-notes li:first-child .hm-note-row { border-top: 0; }
+.hm-note-row:hover { background: var(--neutral-soft); }
+.hm-note-type { grid-column: 1; font-size: var(--p-text-2xs); font-weight: 600; color: var(--accent-ink); }
+.hm-note-type.type-gotcha { color: var(--warn); }
+.hm-note-title { grid-column: 1; font-size: var(--p-text-sm); font-weight: 550; line-height: 1.35; }
+.hm-note-sum { grid-column: 1; font-size: var(--p-text-xs); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-note-age { grid-column: 2; grid-row: 1; font-size: var(--p-text-2xs); }
+
+/* Ops cards */
+.gates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--p-space-5); }
+.gate { display: flex; flex-direction: column; align-items: flex-start; gap: var(--p-space-2); }
+.gate h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--p-text-sm); }
+.gate p { font-size: var(--p-text-xs); margin-top: 4px; }
+.check-list { display: flex; flex-direction: column; gap: 10px; font-size: var(--p-text-sm); }
+.check-list li { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: var(--p-space-2); }
+.check-list .badge { justify-self: start; }
+.hm-heavy { display: flex; flex-direction: column; margin-bottom: var(--p-space-3); }
+.hm-heavy li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--p-space-3); padding: 8px 0; border-top: 1px solid var(--line); }
+.hm-heavy li:first-child { border-top: 0; padding-top: 0; }
+.hm-heavy-who { font-weight: 550; font-size: var(--p-text-sm); }
+.hm-heavy-meta { grid-column: 1; font-size: var(--p-text-xs); }
+.hm-heavy-cost { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: var(--p-text-sm); color: var(--text-2); }
+.hm-heavy-cost .num { font-weight: 600; color: var(--text); }
+
+/* ---------- First run ---------- */
+.hm-first-hero { padding: var(--p-space-4) 0 var(--p-space-6); }
+.hm-first-hero .hm-status { max-width: 60ch; }
+.hm-found { display: flex; flex-wrap: wrap; gap: var(--p-space-3); margin-top: var(--p-space-5); }
+.hm-found-tool { display: flex; align-items: center; gap: var(--p-space-3); padding: var(--p-space-3) var(--p-space-4); border: 1px solid var(--line-strong); border-radius: var(--p-radius-md); background: var(--surface-1); }
+.hm-found-tool > .icon { color: var(--text); }
+.hm-found-tool b { display: block; font-weight: 600; }
+.hm-found-word { display: inline-flex; align-items: center; gap: 6px; font-size: var(--p-text-xs); color: var(--text-2); }
+.hm-first-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: var(--grid-gap); align-items: start; }
+.hm-preflight { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: var(--p-space-6); align-items: start; }
+.hm-cairn-col { position: sticky; top: var(--p-space-4); display: flex; flex-direction: column; align-items: center; gap: var(--p-space-2); }
+.hm-cairn { width: 130px; height: auto; display: block; overflow: visible; }
+.hm-cairn-ground { stroke: var(--line-route); stroke-width: 1.5; stroke-linecap: round; }
+.hm-cairn-stone { stroke-width: 1.4; stroke-linejoin: round; transform-box: fill-box; transform-origin: 50% 100%; }
+.hm-cairn-stone.is-placed { fill: var(--stone); stroke: var(--stone); }
+.hm-cairn-stone.is-placed.is-top { fill: var(--stone-today); stroke: var(--stone-today); }
+.hm-cairn-stone.is-next { fill: none; stroke: var(--accent); stroke-dasharray: 4 3; }
+.hm-cairn-stone.is-ghost { fill: none; stroke: var(--line-strong); stroke-dasharray: 3 3; }
+.hm-cairn-caption { font-size: var(--p-text-xs); color: var(--text-2); text-align: center; }
+.hm-cairn-caption .num { font-weight: 600; color: var(--text); }
+.hm-steps { display: flex; flex-direction: column; }
+.hm-step { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: var(--p-space-3); align-items: start; padding: var(--p-space-3) 0; border-top: 1px solid var(--line); }
+.hm-step:first-child { border-top: 0; padding-top: 0; }
+.hm-step-mark { padding-top: 3px; display: grid; }
+.hm-step h3 { font-size: var(--p-text-md); font-weight: 550; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hm-step p { font-size: var(--p-text-sm); margin-top: 2px; max-width: 60ch; }
+.hm-step.is-done h3 { color: var(--text-2); font-weight: 500; }
+.hm-step.is-done p { color: var(--text-3); }
+.hm-step.is-next { position: relative; }
+.hm-step.is-next::before { content: ""; position: absolute; left: calc(var(--card-pad) * -1 - 150px - var(--p-space-6)); top: 0; bottom: var(--p-space-3); width: 3px; background: transparent; }
+.hm-step.is-next h3 { color: var(--text); font-weight: 600; }
+.hm-skip { display: flex; align-items: center; flex-wrap: wrap; gap: var(--p-space-3); }
+.hm-sees { display: flex; flex-direction: column; }
+.hm-sees li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; grid-template-areas: "wm title where" ". word where"; gap: 0 var(--p-space-3); align-items: start; padding: var(--p-space-3) 0; border-top: 1px solid var(--line); }
+.hm-sees li:first-child { border-top: 0; padding-top: 0; }
+.hm-sees .wm { grid-area: wm; margin-top: 3px; }
+.hm-sees-title { grid-area: title; font-weight: 550; font-size: var(--p-text-sm); }
+.hm-sees-word { grid-area: word; font-size: var(--p-text-xs); color: var(--text-2); }
+.hm-sees-where { grid-area: where; align-self: center; font-size: var(--p-text-xs); font-weight: 550; color: var(--accent-ink); }
+.hm-sees-note { margin-top: var(--p-space-3); }
+
+/* Placeholders at the final heights */
+.home-skel-card { min-height: 300px; }
+
+@media (max-width: 1279px) {
+  .slot.size-s { grid-column: span 6; }
+  .slot.size-l { grid-column: span 12; }
+  .hm-readouts, .hm-readouts[data-tools="1"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hm-readouts .hm-credits { grid-column: 1 / -1; border-bottom: 1px solid var(--line); }
+  .hm-readouts .hm-readout:nth-child(2) { border-left: 0; padding-left: 0; }
+}
+@media (max-width: 1100px) {
+  .hm-hero { display: flex; flex-direction: column; min-height: 0; }
+  .hm-hero-text { max-width: 60ch; padding-bottom: 0; }
+  .hm-trail { margin-top: calc(var(--p-space-8) * -1); }
+  .slot.size-s, .slot.size-m, .slot.size-l { grid-column: span 12; }
+  .hm-first-grid { grid-template-columns: minmax(0, 1fr); }
+  .hm-readouts[data-tools="3"] .hm-meters, .hm-readouts[data-tools="4"] .hm-meters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 960px) {
+  .hm-readouts, .hm-readouts[data-tools] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hm-readouts .hm-readout:nth-child(4) { border-left: 0; padding-left: 0; }
+  .hm-readouts .hm-readout:nth-child(n+2) { border-top: 1px solid var(--line); }
+  .hm-readouts .hm-readout:nth-child(2) { border-top: 0; }
+  .hm-readouts .hm-readout:nth-child(3) { border-top: 0; }
+  .hm-brain { grid-template-columns: minmax(0, 1fr); }
+  .gates { grid-template-columns: minmax(0, 1fr); }
+  .hm-preflight { grid-template-columns: 110px minmax(0, 1fr); gap: var(--p-space-4); }
+  .hm-cairn { width: 100px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trail.is-arriving .trail-line, .trail.is-arriving .trail-stone, .trail.is-arriving .trail-val, .trail.is-arriving .trail-invite, .way-next, .way-failed { animation: none; }
+}
+@media (max-width: 1100px) {
+  .hm-trail { align-self: stretch; }
+}
+
+/* ---------- Routine drawer: what it does, last and next run, where to switch it ---------- */
+.hm-routine-what { color: var(--text-2); line-height: 1.55; }
+.hm-routine-runs { list-style: none; margin: 0; padding: 0 0 0 4px; display: grid; gap: var(--p-space-4); border-left: 1px dashed var(--line-strong); }
+.hm-routine-runs li { display: flex; gap: var(--p-space-3); align-items: flex-start; margin-left: -12px; }
+.hm-routine-runs li .wm { flex: none; background: var(--bg-raised, var(--bg)); border-radius: 50%; margin-top: 2px; }
+.hm-routine-runs li > span { display: flex; flex-direction: column; gap: 2px; }
+.hm-routine-res { line-height: 1.45; }
+.hm-routine-switch { display: grid; gap: var(--p-space-2); justify-items: start; padding-top: var(--p-space-4); border-top: 1px solid var(--line); }
+.hm-routine-h { font-size: var(--p-text-sm); font-weight: 600; margin: 0; }

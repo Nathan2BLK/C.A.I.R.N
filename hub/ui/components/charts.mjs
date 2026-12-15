@@ -52,7 +52,7 @@ export function ArcGauge({ value, min = 0, max = 100, target, tone = 'accent', d
   const [t1x, t1y] = tf === null ? [0, 0] : pt(tf, r - 9);
   const [t2x, t2y] = tf === null ? [0, 0] : pt(tf, r + 9);
   // A figure may not take role="img" (axe aria-allowed-role): the drawing carries the label, the caption stays visible text.
-  return html`<figure class=${`gauge tone-${tone}`}>
+  return html`<figure class=${`gauge tone-${tone}${value === null || value === undefined ? ' is-empty' : ''}`}>
     <svg width=${size} height=${size * 0.62} viewBox="0 0 120 74" role="img" aria-label=${label}>
       <path class="gauge-track" d=${`M${cx - r},${cy} A${r},${r} 0 0 1 ${cx + r},${cy}`} />
       ${f > 0 ? html`<path class="gauge-fill" d=${arc(f)} />` : null}

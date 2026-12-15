@@ -117,7 +117,7 @@ export function ConfirmDialog({ open, action, params = {}, context = {}, title, 
     if (target) target.focus();
   }, [open, preview.status]);
 
-  // then: 'install' when the person chose "Accept, then apply…": the caller opens the install preview after.
+  // then: 'install' when the person chose "Accept and install in my tools…": the caller opens the install preview after.
   const apply = async (then = null) => {
     setApplying(true); setApplyError(null);
     try {

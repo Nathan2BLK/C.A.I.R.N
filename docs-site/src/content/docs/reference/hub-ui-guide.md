@@ -10,7 +10,7 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 
 ## Ground rules
 
-- **No build step.** Plain ES modules served from `hub/ui/`. Preact and htm come from `vendor/preact-htm.mjs` (see `vendor/LICENSES.md`). No npm imports, no CDN, no web fonts.
+- **No build step.** Plain ES modules served from `hub/ui/`. Preact and htm come from `vendor/preact-htm.mjs` (see `vendor/LICENSES.md`). No npm imports, no CDN. Fonts are self-hosted only: Geologica and IBM Plex Mono (SIL OFL) in `fonts/`, declared in `tokens.css`; a new font needs an OFL (or equivalent) licence, its `.woff2` in `fonts/`, the licence text next to it and a row in `vendor/LICENSES.md`.
 - **Strict CSP.** No inline `<script>`, no `style="…"` attributes, no `on…=""` attributes in HTML. Style through classes; if a value must be dynamic, use an SVG attribute (charts) or a `data-*` attribute matched in CSS.
 - **Data through view models.** Screens call `useResource('/api/…')` and pass `data` through a function in `lib/model.mjs`. Never read raw API fields in a screen; add or extend a view model instead.
 - **Every change previews.** Mutating actions go through `confirmAction()` or `runAction()`; never call `action()` without `preview:true` first.
@@ -28,12 +28,17 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/glossary.mjs` | One-line definitions shown by `Term` |
 | `lib/hooks.mjs` | `useResource`, `invalidate`, `createStore`/`useStore`, `useNow`, `useMediaQuery` |
 | `lib/router.mjs` | `ROUTES`, `href`, `navigate`, `useRoute` |
+| `lib/shortcuts.mjs` | `SHORTCUTS`: the one shortcut registry (shortcuts sheet and the palette's help mode); add a key here |
+| `lib/model-palette.mjs` | Palette logic: `parseQuery`, `fuzzyMatch`, `rankItems`, recent items, `searchAllModel` |
 | `lib/settings.mjs` | Settings store, `hub-settings/1` mapping, presets, `HOME_CARDS` |
 | `lib/ui.mjs` | `confirmAction`, `runAction`, `trackJob`, `handleApplied`, `openDrawer` |
+| `lib/activity.mjs`, `lib/model-activity.mjs` | Live activity: follows `GET /api/jobs` for the jobs dock, the notifications read state (this browser), the drawers; view models `dockRows`, `notifications`, `activityFeed` |
 | `lib/format.mjs` | Numbers, units, dates (`fmtDate`, `fmtDateTime`, `fmtTime`, one `LOCALE`), plain-language helpers (`plural`, `plainNote`, `explainFinding`, `plainFinding`, `scenarioTitle`, `SCENARIO_CATALOG`, `unitMeta`) |
 | `components/*.mjs` | Shared components (below) |
 | `screens/*.mjs` | One module per screen |
-| `styles/tokens.css` · `base.css` · `components.css` | Tokens (primitive, semantic, component), base and shell, components |
+| `styles/tokens.css`, `base.css`, `components.css` | Tokens (primitive, semantic, component, fonts), base (type, motion utilities), shared components and the shell |
+| `styles/screens/<screen>.css` | One stylesheet per screen (`home`, `improvements`, `brain`, `team`, `usage` + `usage-quota`, `quality`, `setup`, `settings`) plus `palette` (the command palette), linked from `index.html` after `components.css` |
+| `fonts/` | Self-hosted `.woff2` files and their OFL texts |
 | `mock/` | Sample data in API.md shapes, `mock/actions/<name>.json` (preview, result or job), `mock/firstrun/` |
 
 ## Add a screen
@@ -81,30 +86,38 @@ export function UsageScreen() {
 
 | Component | Import | Props |
 |---|---|---|
-| `Card` | `components/card.mjs` | `id, title, count?, generatedAt?, staleAfter? (min), source? (CLI command), actions?, status: 'loading'\|'ready'\|'error', error?, onRetry?, footer?, flush?, className?, headingLevel?` |
+| `Card` | `components/card.mjs` | `id, title, count?, generatedAt?, staleAfter? (min), source? (CLI command, shown only with Settings › Show commands), actions?, status: 'loading'\|'ready'\|'error', error?, onRetry?, footer?, flush?, className?, headingLevel?` |
 | `PageHeader` | `components/page.mjs` | `title, lede?, actions?, sample? (screen-specific sample-data text, or false), id?, className?`, children under the lede |
 | `StatStrip` / `Stat` | `components/page.mjs` (also exported as `KpiStrip` / `Kpi` from `card.mjs`) | `items: [{id, label, value, unit?, precision?: true\|false, tone?: ok\|warn\|error\|neutral, status?, delta?, hint?, href? \| onClick?}]`, `label`, `className?` |
 | `Notice`, `SampleNotice` | `components/page.mjs` | `tone: info\|sample\|warn\|ok\|error, icon?, action?: {label, onClick, busy?}`; `text?` |
 | `Term` | `components/term.mjs` | `id` (key of `lib/glossary.mjs`), children: the visible word. Not inside links or buttons |
 | `VaultConnect` | `components/vault-connect.mjs` | `id?, compact?, primary?`: path field, Paste, preview of the `config-vault` action |
-| `Badge` | `components/badge.mjs` | `tone: ok\|warn\|error\|attention\|info\|neutral\|accent, icon?, title?` |
+| `Badge` | `components/badge.mjs` | `tone: ok\|warn\|error\|attention\|info\|neutral\|accent, icon? (line icon instead of the waymark, null for none), title?`: a 3 px tag |
 | `StatusBadge` | `components/badge.mjs` | `status` (ok, warn, met, not met, insufficient data, proposed, accepted, …), `label?` |
 | `Precision` | `components/badge.mjs` | `exact: boolean, compact?` → `exact` / `estimated` |
 | `Freshness` | `components/badge.mjs` | `at (ISO), staleAfter (min), prefix?` |
 | `Button` | `components/controls.mjs` | `variant: primary\|secondary\|ghost\|danger, size: md\|sm, icon?, iconRight?, busy?, disabled?` |
 | `IconButton` | `components/controls.mjs` | `icon, label (required), size?, pressed?` |
 | `Segmented` | `components/controls.mjs` | `label, value, options: [{value, label, icon?, swatch?, title?}], onChange, size?` |
+| `Switch` | `components/controls.mjs` | `checked, onChange(bool), label (accessible name), word? (true = On/Off, or ['Shown','Hidden'], false = none), disabled?, size?` |
+| `Checkbox` | `components/controls.mjs` | `checked, onChange(bool), label, hint?, disabled?, locked?` |
+| `Slider` | `components/controls.mjs` | `value, min, max, step, onChange(number), label, display?` (fill drawn from `data-fill`, no inline style) |
+| `Field` | `components/controls.mjs` | `label, hint?, error?, id`, children: the control with class `input` (or `field-input` / `field-select`) |
 | `Kbd`, `CommandHint` | `components/controls.mjs` | `children`; `cmd` (copy on click) |
 | `Sparkline` | `components/charts.mjs` | `values[], width?, height?, label?` |
 | `Bars` | `components/charts.mjs` | `items: [{label, value, display?, tone?, title?}], max?, label` |
 | `ArcGauge` | `components/charts.mjs` | `value, min?, max?, target?, tone?, display?, caption?, label, size?` |
 | `WeekRoute` | `components/charts.mjs` | `days: [{day, value}] (Mon..Sun), now?, unitLabel?, exact?, format?` |
-| `DeparturesBoard` / `Flap` | `components/board.mjs` | `rows: [{id, time, name, runner, status, remark?, command?}], summary?, onSelect?, compact?`; `BOARD_STATUS` maps status → word and tone |
+| `Waylog` | `components/board.mjs` | `rows` from `lib/model-home.mjs` `waylog()` (`{id, time, name, runner, state, word, kind, remark, ahead}`), `label`, `onSelect?`: routines as a vertical trail, solid behind, dashed ahead |
+| `Trail` | `components/trail.mjs` | `days, ground, summary` from `lib/model-home.mjs`, `toolNames?, loading?, crop?`: the Home fortnight trail |
 | `DiffView` | `components/diff.mjs` | `changes: [{path, op, lines: [{type: add\|del\|ctx, text}]}], empty?` |
 | `Skeleton`, `EmptyState`, `ErrorState`, `StaleNotice` | `components/states.mjs` | `lines?/block?`; `icon, title, body, action?: {label, onClick\|href}, compact?`; `error, onRetry?, what?`; `text, onRefresh?, busy?` |
 | `Dialog`, `Drawer`, `ConfirmDialog` | `components/overlay.mjs` | Use the services in `lib/ui.mjs` rather than mounting these yourself |
-| `CommandPalette`, `Toaster`/`toast()` | `components/palette.mjs`, `components/toast.mjs` | `toast({tone, title, body?, action?, timeout?})` |
-| `Icon`, `CairnMark` | `components/icons.mjs` | `name, size?, label?` (decorative unless labelled) |
+| `JobsDock`, `LiveButtons`, `LivePanels`, `ActivityCard` | `components/activity.mjs` | Mounted once in `app.mjs` (the card is an optional Home card, off in every preset). `trackJob` hands a job to the dock; a job started elsewhere shows up from `GET /api/jobs`. Sample mode: `mock/jobs.json` history, mock action jobs run for their `durationMs` |
+| `CommandPalette`, `Toaster`/`toast()` | `components/palette.mjs`, `components/toast.mjs` | `<CommandPalette open onClose proposals />`: modes (plain = jump, `>` = actions, `?` = help, `in:<brain>` = notes of one brain), items from `components/palette-commands.mjs` `buildCommands()`, logic in `lib/model-palette.mjs`, notes from `GET /api/brain/search/all`; `toast({tone, title, body?, action?, timeout?})` |
+| `Icon`, `CairnMark`, `Wordmark` | `components/icons.mjs` | `name, size?, label?` (decorative unless labelled); `size?`; `height?, label?` |
+| `Waymark` | `components/icons.mjs` | `kind: ok\|check\|problem\|needs\|info\|pending` or `tone: ok\|warn\|error\|attention\|info\|neutral`, `size? (16), label?`. Status glyph: always followed by a word |
+| `Stones` | `components/icons.mjs` | `placed (0..4), size?, settle?`: the stacked-stone motif (empty states use it) |
 
 Services (`lib/ui.mjs`):
 
@@ -112,19 +125,26 @@ Services (`lib/ui.mjs`):
 - `confirmAction({action, params, context?, title, verb, tone, reason?, invalidates, done?})`: preview dialog; `context.content` adds the text lines to a proposal diff.
 - `openDrawer({title, subtitle, render, actions?})` for details on demand.
 
+## CSS files: who edits what
+
+- **Screen work edits only its own file**, `styles/screens/<screen>.css`, and its own modules. Prefix screen classes with the screen (`.home-…`, `.bn-…`, `.tm-…`, `.uq-…`) so two screens never fight over a name.
+- `tokens.css`, `base.css` and `components.css` are the shared layer: change them only for something every screen uses, and say so in the commit.
+- A new screen adds `styles/screens/<name>.css` and its `<link>` in `index.html` after `components.css` (`test/hub-identity.test.mjs` checks every route has one).
+
 ## Token rules
 
 - Screens and components use **semantic** tokens (`--surface-1`, `--text-2`, `--accent`, `--ok`, `--attention`) and **component** tokens (`--card-pad`, `--row-h`). Primitives (`--p-*`) appear only in `tokens.css`.
 - Spacing from `--p-space-*` (4 px base) or component tokens; radii from `--p-radius-*` or `--card-radius`.
-- Numbers, units, times, ids and commands use `.num` / `--font-data`; text uses the sans.
-- Colour: `--accent` only for actions, selection and the live route; `--attention` only for "needs you"; status colours only with a word and a glyph.
-- Motion: `--p-dur-*` and `--p-ease-out`; they drop to 0 under reduced motion. No new entrance animations.
+- Numbers use `.num` (Geologica, tabular figures: `--font-data` is the sans now); big figures `.figure` / `.figure-lg` (SHRP 100) with `.figure-unit`. Code, paths, commands and ids use `code` or `.code` (`--font-code`, IBM Plex Mono). Never mono for numbers or labels.
+- Colour: `--accent` only for actions, selection and where you are; `--attention` (blaze) only for "needs you"; status colours only with a word and a waymark. Per-tool data uses `--series-1..4` (`.swatch.series-n`, `.meter-bar.series-n`).
+- Shared classes: `.tag` (`.is-dashed` = not yet), `.sunk` (inset logbook panel), `.meter-bar` (fill, dashed projection, ticks), `.contour` (`.is-index`), `.has-tip > .tip` (tooltip), `.wm-*` (waymark colours).
+- Motion: named curves and durations (`--ease-shift|lift|settle|trail`, `--dur-tap|shift|lift|settle|trail`, `--stagger`), and the utilities `.settle-in`, `.lift-in`, `.fade-in`, `.trail-draw`, `.grow-x` with `data-k` stagger (`base.css`). All drop to 0 under reduced motion. One authored arrival; nothing loops or runs on a timer.
 
 ## Do and don't
 
-Do: label every number with unit and exact/estimated; show freshness and the CLI command on cards; keep the first screen calm; put details in a drawer; write button labels as verbs; test with `?mock` and with the real server.
+Do: label every number with unit and exact/estimated; show freshness on cards and pass the CLI command as `source` (shown when the person turns on "Show commands"); keep the first screen calm; put details in a drawer; write button labels as verbs; test with `?mock` and with the real server.
 
-Don't: add inline styles or scripts; call an action without a preview; add a second accent, gradients on text, glass or glow; put a label above a heading; nest cards; read raw API fields in a screen; add npm dependencies or remote assets.
+Don't: add inline styles or scripts; call an action without a preview; add a second accent, gradients, glass or glow; put a label above a heading; use all caps or mono labels; nest framed cards; read raw API fields in a screen; add npm dependencies or remote assets (fonts included).
 
 ---
 

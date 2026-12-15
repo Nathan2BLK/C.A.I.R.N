@@ -1,15 +1,26 @@
 # Cairn Slidev theme
 
-First-party Slidev theme for Cairn presentations, identity "night trail". It uses only
-repository-verified system fonts, colors and the exact internal Cairn mark geometry from
-`hub/ui/components/icons.mjs`.
+First-party Slidev theme for Cairn presentations, identity **Waymark**: a talk is a trail of
+cairns, each section a cairn and each idea a stone set on it. Slate (dark, default) or survey paper
+(light, `colorSchema: light`), lichen for where you are, blaze orange for the one thing to
+remember, contour lines as the only texture and trail blazes as status glyphs. Colours, fonts and
+motion curves come from `../cairn.tokens.json` (the `--brand-*` block at the top of
+`styles/index.css`); the mark geometry is the hub's (`hub/ui/components/icons.mjs`).
 
-Layouts: `cover`, `section`, `statement`, `big-number`, `before-after`, `stack`, `journey`,
-`waterfall`, `spotlight`, `architecture`, `evidence`, `default` and `closing`. Each one has a sheet
-(purpose, capacity, motion, API) in `LAYOUTS.md`. Components: `CairnMark`, `Trail`, `CountUp` and
-`Source`.
+Layouts: `cover`, `trail-map`, `section`, `statement`, `quote`, `big-number`, `trail-number`,
+`before-after`, `cost-compare`, `stack`, `journey`, `waterfall`, `spotlight`, `architecture`,
+`evidence`, `default` and `closing`. Each one has a sheet (purpose, capacity, motion, API) in
+`LAYOUTS.md`. Components: `CairnMark`, `Wordmark`, `CairnPile`, `Contours`, `Waymark`, `Trail`,
+`CountUp` and `Source`; shared shapes (seeded stones, contour rings, ground lines, the section
+trail) are in `utils/shapes.ts`.
 
-`example.md` is a short contract smoke deck; `gallery.md` shows every layout filled to its stated
+Fonts: `fonts/` ships Geologica (variable, Latin and Latin Extended) and IBM Plex Mono 400/500 as
+`.woff2`, both under the SIL Open Font License 1.1; the licence texts (`fonts/OFL-*.txt`) must
+travel with them. They are the same files as `hub/ui/fonts/` (versions and hashes in
+`vendor/LICENSES.md`). No CDN, no other web font.
+
+`example.md` is a 30-minute managers' deck about Cairn itself that uses every layout (its figures
+are examples, marked to be validated); `gallery.md` shows every layout filled to its stated
 capacity and is the deck used by the image test.
 
 ## Build

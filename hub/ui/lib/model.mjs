@@ -1,6 +1,6 @@
 // View models: turn cairn.hub/1 API data (docs/hub/API.md) into what the screens draw.
 // Screens never read raw API fields directly; when the contract moves, only this file changes.
-import { listPhrase, creditSources, leadSort, usageToolsPhrase } from './model-tools.mjs';
+import { listPhrase, creditSources, leadSort, usageToolsPhrase, TOOLS, unitWord } from './model-tools.mjs';
 import { explainFinding, scenarioTitle, plainNote, plural, KIND_LABEL } from './format.mjs';
 import { doctorSummary, updateModel, setupModel } from './model-setup.mjs';
 
@@ -28,20 +28,22 @@ export const ONBOARDING_STEPS = [
     body: 'Paste the path of your Obsidian vault or an empty folder, or give its GitHub repository (owner/name) and Cairn clones it for you, so the team can search and keep notes. Skip it if you only want the agents.' },
   { id: 'open', title: 'Start a session with the coordinator', manual: true, short: 'In your tool, pick the coordinator and ask it something.',
     body: 'In Claude Code pick “cairn:coordinator”; in Copilot or VS Code pick “coordinator”; in Kiro pick “cairn-coordinator”. Always in a new session. Ask it to “search my brain for” a topic you know.' },
-  { id: 'collect', title: 'Collect your usage', short: 'Counts credits from your session files. Free.',
-    body: 'Reads the session files your tools already write, to count credits per session. Message text is never read or stored, and it costs nothing.' },
+  { id: 'collect', title: 'Collect your usage', short: 'Counts what each session used, in each tool’s own unit (tokens, credits). Free.',
+    body: 'Reads the session files your tools already write, to count what each session used (tokens for Claude Code, credits for the others). Message text is never read or stored, and it costs nothing.' },
   { id: 'replay', title: 'Run the behaviour checks', short: 'Replays your sessions against 12 rules. Free.',
     body: 'Replays your recorded sessions against 12 rules of good teamwork, on this laptop. No model is called and it costs no credits.' },
 ];
 
 /**
- * onboardingFacts({ overview, install }) -> { laptopOk, installed, upToDate, vaultFound, ledger, replay, tools[] }
+ * onboardingFacts({ overview, install }) -> { laptopOk, installed, upToDate, vaultFound, ledger, replay, tools[], toolsKnown }
  * From GET /api/overview alone (Home) or with GET /api/install (Setup, more precise). Unknown facts are null.
+ * `tools` are the AI tools really found on this laptop; `toolsKnown` false means nobody looked yet.
  */
 export function onboardingFacts({ overview = null, install = null } = {}) {
   const h = (overview && overview.health) || {};
   const doctor = typeof h.doctor === 'object' && h.doctor !== null ? h.doctor.status : h.doctor;
   const issues = Array.isArray(h.issues) ? h.issues : null;
+  const ot = overview && overview.tools && Array.isArray(overview.tools.present) ? overview.tools : null;
   const facts = {
     laptopOk: doctor === undefined || doctor === null ? null : doctor !== 'error',
     installed: typeof h.installed === 'boolean' ? h.installed : null,
@@ -49,7 +51,8 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
     vaultFound: issues ? !issues.includes('vault') : overview ? !!overview.brain : null,
     ledger: overview ? !!(overview.sources && overview.sources.ledger) : null,
     replay: overview ? !!(overview.quality && overview.quality.replay) : null,
-    tools: [],
+    tools: ot ? ot.present.map((id) => ({ id, name: TOOLS[id] ? TOOLS[id].name : (ot.names && ot.names[id]) || id, agent: null })) : [],
+    toolsKnown: !!ot,
   };
   if (install) {
     const m = install.tools ? install : setupModel(install);
@@ -57,37 +60,48 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
     facts.installed = m.installed;
     facts.upToDate = !m.pending.length;
     facts.vaultFound = m.vaultFound;
-    facts.tools = m.tools.filter((t) => t.detected).map((t) => ({ name: t.name, agent: t.agent }));
+    facts.tools = m.tools.filter((t) => t.detected).map((t) => ({ id: t.id, name: t.name, agent: t.agent }));
+    facts.toolsKnown = !!(m.toolFacts && m.toolFacts.known);
   }
   return facts;
 }
 
+export const NO_TOOL_TEXT = 'No AI tool found on this laptop. Install Claude Code, the GitHub Copilot app, VS Code or Kiro, then check again.';
+
 /**
- * onboarding(facts, ticks) -> { steps[], next, doneCount, total, complete }
+ * onboarding(facts, ticks) -> { steps[], next, doneCount, total, complete, noTool }
  * steps: ONBOARDING_STEPS with status done|todo|skipped. `ticks` holds what only the person can confirm
  * ({ open, brainSkip }), saved in this browser. A skipped optional step counts as done.
+ * The steps adapt to the tools found: "Check this laptop" is never ticked while no AI tool is found
+ * (the check ran, but there is nothing to install into), and the bodies name the tools that are here.
  */
 export function onboarding(facts = {}, ticks = {}) {
+  const tools = facts.tools || [];
+  const noTool = !!facts.toolsKnown && tools.length === 0;
   const status = {
-    check: facts.laptopOk ? 'done' : 'todo',
+    check: facts.laptopOk && !noTool ? 'done' : 'todo',
     install: facts.installed && facts.upToDate !== false ? 'done' : 'todo',
     brain: facts.vaultFound ? 'done' : ticks.brainSkip ? 'skipped' : 'todo',
     open: ticks.open ? 'done' : 'todo',
     collect: facts.ledger ? 'done' : 'todo',
     replay: facts.replay ? 'done' : 'todo',
   };
-  const tools = facts.tools || [];
-  const steps = ONBOARDING_STEPS.map((s) => ({
-    ...s,
-    status: status[s.id],
-    body: s.id === 'check' && tools.length ? `Found ${listPhrase(tools.map((t) => t.name))} on this laptop. Reads only; nothing changes.`
-      : s.id === 'install' && tools.length ? `Adds the coordinator and its specialists to ${listPhrase(tools.map((t) => t.name))}. You see every file before anything is written, and a backup is kept.`
-      : s.id === 'open' && tools.length ? `${tools.map((t) => `${t.name}: new session, agent “${t.agent}”.`).join(' ')} Then ask it to “search my brain for” a topic you know.`
-        : s.body,
-  }));
+  const names = listPhrase(tools.map((t) => t.name));
+  const body = (s) => {
+    if (noTool) {
+      if (s.id === 'check') return NO_TOOL_TEXT;
+      if (s.id === 'install') return 'Waits for an AI tool: once one is found, Cairn adds the coordinator and its specialists to it. You see every file first.';
+    }
+    if (!tools.length) return s.body;
+    if (s.id === 'check') return `Found ${names} on this laptop. Reads only; nothing changes.`;
+    if (s.id === 'install') return `Adds the coordinator and its specialists to ${names}. You see every file before anything is written, and a backup is kept.`;
+    if (s.id === 'open' && tools.every((t) => t.agent)) return `${tools.map((t) => `${t.name}: new session, agent “${t.agent}”.`).join(' ')} Then ask it to “search my brain for” a topic you know.`;
+    return s.body;
+  };
+  const steps = ONBOARDING_STEPS.map((s) => ({ ...s, status: status[s.id], body: body(s), short: noTool && s.id === 'check' ? 'No AI tool found yet: install one, then check again.' : s.short }));
   const next = steps.findIndex((s) => s.status === 'todo');
   const doneCount = steps.filter((s) => s.status !== 'todo').length;
-  return { steps, next, doneCount, total: steps.length, complete: doneCount === steps.length };
+  return { steps, next, doneCount, total: steps.length, complete: doneCount === steps.length, noTool };
 }
 
 /* ---------- Top bar status chips ---------- */
@@ -107,7 +121,7 @@ export function healthChips(h = {}) {
       ? { tone: 'neutral', icon: 'clock', value: 'Not run', title: 'The setup check has not run yet. Open Setup to run it.' }
       : h.doctor === 'error' ? { tone: 'error', icon: 'cross', value: 'Blocked', title: 'Something blocks Cairn. Open Setup to see what.' }
         : issues && issues.length === 1 && issues[0] === 'vault' ? { tone: 'warn', icon: 'alert', value: 'Connect brain', title: 'No brain folder is connected. Open Setup to connect one.' }
-          : issues && issues.length ? { tone: 'warn', icon: 'alert', value: `${fmtCount(issues.length)} to fix`, title: 'cairn doctor found something to look at. Open Setup for the one-line fixes.' }
+          : issues && issues.length ? { tone: 'warn', icon: 'alert', value: `${fmtCount(issues.length)} to check`, title: 'cairn doctor found something to look at. Open Setup for the one-line fixes.' }
             : h.doctor === 'ok' || (issues && !issues.length) ? { tone: 'ok', icon: 'check', value: 'Healthy', title: 'cairn doctor finds nothing to fix' }
               : { tone: 'warn', icon: 'alert', value: 'To check', title: 'cairn doctor found something to look at. Open Setup for the one-line fixes.' };
     chips.push({ id: 'setup', label: 'Setup', href: '#/setup', ...setup });
@@ -116,14 +130,17 @@ export function healthChips(h = {}) {
       : h.drift > 0 ? { id: 'install', tone: 'warn', icon: 'alert', label: 'Files', value: `${fmtCount(h.drift)} changed`, href: '#/setup', title: 'Installed files changed by hand since the install. Open Setup to repair them.' }
         : { id: 'install', tone: 'ok', icon: 'check', label: 'Files', value: 'Unchanged', href: '#/setup', title: 'Installed files match what Cairn wrote.' });
   }
-  chips.push(h.check === null || h.check === undefined
+  // Nothing installed: there are no agent files to judge, so never "Clean" (K1).
+  chips.push(h.installed === false
+    ? { id: 'checks', tone: 'neutral', icon: 'clock', label: 'Agent files', value: 'Not installed', href: '#/setup', title: 'No agent files yet: they are written when you install Cairn in a tool.' }
+    : h.check === null || h.check === undefined
     ? { id: 'checks', tone: 'neutral', icon: 'clock', label: 'Agent files', value: 'Not run', href: '#/setup', title: 'cairn check (agent definitions and size budgets) has no result yet.' }
     : h.check === 'ok' ? { id: 'checks', tone: 'ok', icon: 'check', label: 'Agent files', value: 'Clean', href: '#/setup', title: 'cairn check: agent definitions and size budgets are clean.' }
       : { id: 'checks', tone: h.check === 'error' ? 'error' : 'warn', icon: 'alert', label: 'Agent files', value: h.check === 'error' ? 'Check failed' : 'Warnings', href: '#/setup', title: 'cairn check reports warnings about agent definitions or size budgets.' });
   const open = chips.filter((c) => c.tone !== 'ok' && c.tone !== 'neutral');
   const summary = h.installed === false ? { ...chips[0], id: 'summary' }
-    : open.length ? { id: 'summary', tone: open.some((c) => c.tone === 'error') ? 'error' : 'warn', icon: 'alert', label: 'Status', value: `${fmtCount(open.length)} to check`, href: open[0].href, title: open.map((c) => `${c.label}: ${c.value}`).join(' · ') }
-      : { id: 'summary', tone: 'ok', icon: 'check', label: 'Status', value: 'All good', href: '#/setup', title: chips.map((c) => `${c.label}: ${c.value}`).join(' · ') };
+    : open.length ? { id: 'summary', tone: open.some((c) => c.tone === 'error') ? 'error' : 'warn', icon: 'alert', label: 'Status', value: `${fmtCount(open.length)} to check`, href: open[0].href, title: open.map((c) => `${c.label}: ${c.value}`).join('; ') }
+      : { id: 'summary', tone: 'ok', icon: 'check', label: 'Status', value: 'All good', href: '#/setup', title: chips.map((c) => `${c.label}: ${c.value}`).join('; ') };
   return { chips, summary };
 }
 const fmtCount = (n) => String(n);
@@ -142,17 +159,16 @@ export function weekDays(trend = [], now = new Date()) {
   });
 }
 
-const UNIT_LABEL = { nano_aiu: 'AIU', credit: 'Kiro credits', token: 'tokens' };
-export const unitLabel = (u) => UNIT_LABEL[u] || u;
+export const unitLabel = (u) => unitWord(u);
 
 // Server alert messages in the hub's words (the server keeps its CLI wording; the hub never shows "(s)" or jargon).
 const ALERT_WORDS = [
-  [/^(\d+) replay scenario\(s\) failing$/, (_, n) => `${plural(Number(n), 'behaviour check')} failing`],
+  [/^(\d+) replay scenario(?:\(s\)|s)? failing$/, (_, n) => `${plural(Number(n), 'behaviour check')} failing`],
   [/^No replay results yet$/, () => 'The behaviour checks have not run yet'],
   [/^The usage ledger is (.+)$/, (_, age) => plainNote(`The usage records are ${age}`)],
-  [/^cairn check reports (\d+) warning\(s\)$/, (_, n) => `Agent files: ${plural(Number(n), 'warning')} from cairn check`],
-  [/^(\d+) brain lint error\(s\)$/, (_, n) => `${plural(Number(n), 'note check error')} in the brain`],
-  [/^The audit has (\d+) warning\(s\)$/, (_, n) => `The audit found ${plural(Number(n), 'warning')}`],
+  [/^cairn check reports (\d+) warning(?:\(s\)|s)?$/, (_, n) => `Agent files: ${plural(Number(n), 'warning')} from cairn check`],
+  [/^(\d+) brain lint error(?:\(s\)|s)?$/, (_, n) => `${plural(Number(n), 'note check error')} in the brain`],
+  [/^The audit has (\d+) warning(?:\(s\)|s)?$/, (_, n) => `The audit found ${plural(Number(n), 'warning')}`],
 ];
 export function alertText(message) {
   const text = String(message ?? '');
@@ -177,11 +193,18 @@ const LEVEL_ORDER = { attention: 0, error: 1, warn: 2, info: 3 };
  * name, else `git config user.name`, else the cleaned OS login id), so the client does not re-derive
  * it. `owner` (a raw login id) and "there" remain the fallback for an older server or missing data.
  */
+// Built-in and service accounts are not people: greet without a name rather than "Welcome, root".
+export const SYSTEM_ACCOUNTS = new Set(['root', 'admin', 'administrator', 'administrateur', 'user', 'users', 'guest', 'default', 'defaultuser0', 'owner', 'system', 'ubuntu', 'vagrant', 'runner', 'node', 'codespace', 'unknown']);
 export function greetingName(d = {}) {
   const real = (v) => (typeof v === 'string' && v.trim() && v.trim().toLowerCase() !== 'unknown' ? v.trim() : null);
   const override = real(d.overriddenName);
   if (override) return override.split(/\s+/)[0];
-  return real(d.displayName) || real(d.owner) || 'there';
+  const name = real(d.displayName);
+  if (name && !SYSTEM_ACCOUNTS.has(name.toLowerCase())) return name;
+  // A raw login id ("asmith"): skip system accounts, and capitalise an all-lower-case login so it reads as a name.
+  const login = real(d.owner);
+  if (!login || SYSTEM_ACCOUNTS.has(login.toLowerCase())) return 'there';
+  return login === login.toLowerCase() ? login.charAt(0).toUpperCase() + login.slice(1) : login;
 }
 
 /**
@@ -250,6 +273,7 @@ export function overviewModel(d, { install = null, now = new Date(), ticks = {},
     harnesses,
     firstRun,
     journey,
+    foundTools: facts.tools,
     steps: journey.steps,
   };
 }
@@ -402,7 +426,7 @@ export function previewModel(name, data = {}, context = {}) {
       summary: { accept: `Writes ${changes.length === 1 ? '1 file' : `${changes.length} files`} in your personal pack.`, reject: 'Marks the proposal as rejected. Nothing is written.', revert: 'Removes exactly what accepting wrote. Other content stays byte for byte.' }[verb] || 'Changes this proposal.',
       changes, command: `cairn propose ${verb} ${p.id}`, reversible: verb === 'accept', undo: verb === 'accept' ? UNDO.proposal : null,
       // Accepting writes the personal pack; the tools see it after an apply (its own preview).
-      followUp: p.followUp && verb !== 'reject' ? { note: 'Next: apply it to your tools afterwards; you’ll see a preview first.', action: 'install', label: verb === 'accept' ? 'Accept, then apply…' : 'Revert, then apply…' } : null,
+      followUp: p.followUp && verb !== 'reject' ? { note: verb === 'accept' ? 'Accept writes the change to your personal pack. Accept and install also updates your AI tools, after a preview.' : 'Revert takes the change out of your personal pack. Revert and install also updates your AI tools, after a preview.', action: 'install', label: verb === 'accept' ? 'Accept and install in my tools…' : 'Revert and install in my tools…' } : null,
       blocked: p.blocked || null, job: false,
     };
   }

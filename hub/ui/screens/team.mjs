@@ -1,34 +1,38 @@
-// Team: the agents and skills Cairn installs in Copilot, VS Code and Kiro. The coordinator first (the one you talk to),
+// Team: the agents and skills Cairn installs in the AI tools found on this laptop. The coordinator first (the one you talk to),
 // then the specialists it dispatches and the agents packs add, each with tier, tools, who starts it and its use;
 // a drawer shows the full contract. Reads /api/agents (and /api/audit for the window) through lib/model-team.mjs.
 import { html, useEffect } from '../vendor/preact-htm.mjs';
-import { useResource } from '../lib/hooks.mjs';
+import { useResource, useToolFacts } from '../lib/hooks.mjs';
 import { openDrawer, runAction } from '../lib/ui.mjs';
 import { href } from '../lib/router.mjs';
-import { teamModel, harnessLabel } from '../lib/model-team.mjs';
+import { teamModel, harnessLabel, teamTools } from '../lib/model-team.mjs';
+import { toolNames } from '../lib/model-tools.mjs';
 import { fmtInt, plural, plainNote } from '../lib/format.mjs';
 import { Card } from '../components/card.mjs';
 import { PageHeader, StatStrip } from '../components/page.mjs';
 import { Term } from '../components/term.mjs';
 import { Badge } from '../components/badge.mjs';
-import { Button, Segmented, CommandHint } from '../components/controls.mjs';
-import { Bars } from '../components/charts.mjs';
+import { Button, IconButton, Segmented, CommandHint } from '../components/controls.mjs';
 import { EmptyState, ErrorState, Skeleton, StaleNotice } from '../components/states.mjs';
 import { Icon } from '../components/icons.mjs';
 import { TierBadge, StartedBy } from '../components/team-tier.mjs';
 import { TeamModelCard } from '../components/team-model.mjs';
 import { AgentDetail } from '../components/team-agent.mjs';
 import { SkillsDeck } from '../components/team-skills.mjs';
+import { TeamGraph } from '../components/team-graph.mjs';
+import { SubNav } from '../components/subnav.mjs';
+
+const VIEWS = ['team', 'models', 'skills'];
 
 const AUDIT_STALE_MIN = 7 * 1440; // the audit is stale after 7 days (docs/hub/API.md, Freshness)
 const INVALIDATES = ['/api/agents', '/api/audit', '/api/overview', '/api/proposals'];
 const runAudit = () => runAction('audit', { label: 'Audit', invalidates: INVALIDATES });
 
-function openAgent(a, days, harness) {
+function openAgent(a, days, harness, tools = []) {
   openDrawer({
     title: a.label,
-    subtitle: `${a.name} · ${a.pack || 'unknown'} pack`,
-    render: () => html`<${AgentDetail} a=${a} days=${days} harness=${harness} />`,
+    subtitle: html`<code>${a.name}</code> · ${a.pack || 'unknown'} pack`,
+    render: () => html`<${AgentDetail} a=${a} days=${days} harness=${harness} tools=${tools} />`,
   });
 }
 
@@ -38,8 +42,8 @@ function UseCell({ a, measured, kind }) {
   return html`<span class=${v ? '' : 'faint'}>${fmtInt(v)}</span>`;
 }
 
-function RosterRow({ a, m, days, harness }) {
-  const open = () => openAgent(a, days, harness);
+function RosterRow({ a, m, days, harness, tools }) {
+  const open = () => openAgent(a, days, harness, tools);
   return html`<tr class=${`tm-row ${a.unused ? 'is-unused' : ''}`} onClick=${(e) => { if (!e.target.closest('button, a')) open(); }}>
     <th scope="row" class="tm-col-role">
       <button type="button" class="tm-role" onClick=${open} aria-label=${`${a.label}: open its details and contract`}>
@@ -55,9 +59,8 @@ function RosterRow({ a, m, days, harness }) {
   </tr>`;
 }
 
-function Lead({ a, m, days, harness }) {
-  const total = m.dispatchBars.reduce((s, b) => s + b.value, 0);
-  return html`<section class="tm-lead" aria-labelledby="tm-lead-title">
+function Lead({ a, m, days, harness, tools }) {
+  return html`<section class="tm-lead is-solo" aria-labelledby="tm-lead-title">
     <div class="tm-lead-main">
       <div class="tm-lead-top">
         <span class="tm-lead-mark" aria-hidden="true"><${Icon} name="team" size=${22} /></span>
@@ -67,23 +70,13 @@ function Lead({ a, m, days, harness }) {
         </div>
       </div>
       <p class="tm-lead-line">${a.line} It is the entry point: start every request here.</p>
-      <dl class="tm-open">
-        <div><dt>Copilot and VS Code</dt><dd>Pick <code>coordinator</code> in the agent picker.</dd></div>
-        <div><dt>Kiro</dt><dd>Pick <code>cairn-coordinator</code> in the agent selector.</dd></div>
-      </dl>
+      ${tools.length ? html`<dl class="tm-open">
+        ${tools.map((t) => html`<div key=${t.id}><dt>${t.name}</dt><dd>${t.how} <code>${t.agentId}</code>.</dd></div>`)}
+      </dl>` : html`<p class="faint small">Run the checks in Setup to see which of your tools have it.</p>`}
       <div class="tm-lead-foot">
-        <${Button} icon="note" onClick=${() => openAgent(a, days, harness)}>Read its contract</${Button}>
+        <${Button} icon="note" onClick=${() => openAgent(a, days, harness, tools)}>Read its contract</${Button}>
         ${m.measured && a.usage.measured ? html`<span class="muted small">Used in <span class="num">${fmtInt(a.usage.sessions)}</span> ${a.usage.sessions === 1 ? 'session' : 'sessions'}, last ${fmtInt(days)} days${harness !== 'all' ? `, ${harnessLabel(harness)}` : ''}</span>` : null}
       </div>
-    </div>
-    <div class="tm-lead-side">
-      <h3 class="tm-side-head">Work it handed out, last ${fmtInt(days)} days</h3>
-      ${!m.measured
-        ? html`<p class="faint small">Not measured yet. After an audit, this shows how many tasks the coordinator gave each specialist.</p>`
-        : m.dispatchBars.length
-          ? html`<${Bars} label=${`Hand-offs per role, last ${days} days`} items=${m.dispatchBars.slice(0, 8).map((b) => ({ label: b.label, value: b.value, display: fmtInt(b.value), tone: 'muted' }))} />
-            <p class="faint small"><span class="num">${fmtInt(total)}</span> hand-offs${harness !== 'all' ? ` in ${harnessLabel(harness)}` : ', all tools'}. A hand-off is one task the coordinator gives a specialist.</p>`
-          : html`<p class="faint small">No hand-offs${harness !== 'all' ? ` in ${harnessLabel(harness)}` : ''} in the window: the coordinator did the work itself or was not used.</p>`}
     </div>
   </section>`;
 }
@@ -94,12 +87,12 @@ function teamStats(m, days) {
   return [
     { id: 'roles', label: 'Roles', value: fmtInt(m.agents.length), hint: `The coordinator and ${plural(m.agents.length - 1, 'specialist')}` },
     { id: 'skills', label: 'Skills', value: fmtInt(m.skills.filter((x) => x.installed).length), hint: 'Load only when a task needs them' },
-    { id: 'handoffs', label: `Hand-offs, ${fmtInt(days)} days`, value: m.measured ? fmtInt(handOffs) : '?', hint: m.measured ? 'Tasks the coordinator gave out' : 'Counted by the audit' },
-    { id: 'unused', label: 'Not used lately', value: m.measured ? fmtInt(unused) : '?', tone: m.measured ? (unused ? 'neutral' : 'ok') : undefined, hint: m.measured ? (unused ? 'Still installed; see below' : 'Everything was used') : 'Counted by the audit' },
+    { id: 'handoffs', label: `Hand-offs, ${fmtInt(days)} days`, value: m.measured ? fmtInt(handOffs) : '–', hint: m.measured ? 'Tasks the coordinator gave out' : 'Run an audit to count' },
+    { id: 'unused', label: 'Not used lately', value: m.measured ? fmtInt(unused) : '–', tone: m.measured ? (unused ? 'neutral' : 'ok') : undefined, hint: m.measured ? (unused ? 'Still installed; see below' : 'Everything was used') : 'Run an audit to count' },
   ];
 }
 
-function Roster({ m, days, harness, env }) {
+function Roster({ m, days, harness, env, tools }) {
   const rows = [...m.specialists, ...m.packAgents];
   const packs = [...new Set(m.packAgents.map((a) => a.pack))];
   return html`<${Card} id="tm-roster" title="Specialists" count=${rows.length} flush
@@ -116,10 +109,10 @@ function Roster({ m, days, harness, env }) {
           <th scope="col" class="is-num">Sessions<span class="tm-th-unit">${fmtInt(days)} days</span></th>
           <th scope="col" class="is-num"><${Term} id="dispatch">Hand-offs</${Term}><span class="tm-th-unit">${fmtInt(days)} days</span></th>
         </tr></thead>
-        <tbody>${m.specialists.map((a) => html`<${RosterRow} key=${a.name} a=${a} m=${m} days=${days} harness=${harness} />`)}</tbody>
+        <tbody>${m.specialists.map((a) => html`<${RosterRow} key=${a.name} a=${a} m=${m} days=${days} harness=${harness} tools=${tools} />`)}</tbody>
         ${packs.map((p) => html`<tbody>
           <tr class="tm-group"><th scope="rowgroup" colspan="6">Added by the <span class="kind-tag">${p}</span> pack</th></tr>
-          ${m.packAgents.filter((a) => a.pack === p).map((a) => html`<${RosterRow} key=${a.name} a=${a} m=${m} days=${days} harness=${harness} />`)}
+          ${m.packAgents.filter((a) => a.pack === p).map((a) => html`<${RosterRow} key=${a.name} a=${a} m=${m} days=${days} harness=${harness} tools=${tools} />`)}
         </tbody>`)}
       </table>
     </div>`}
@@ -129,23 +122,35 @@ function Roster({ m, days, harness, env }) {
 export function TeamScreen({ route }) {
   const res = useResource('/api/agents');
   const audit = useResource('/api/audit');
-  // The tool filter lives in the address (#/team?tool=kiro).
-  const asked = (route && route.query && route.query.tool) || 'all';
-  const setHarness = (v) => { const next = v === 'all' ? '#/team' : `#/team?tool=${encodeURIComponent(v)}`; if (location.hash !== next) { history.replaceState(history.state, '', next); dispatchEvent(new HashChangeEvent('hashchange')); } };
+  // Install state comes from the same place as the top bar and Setup (GET /api/overview health.installed).
+  const overview = useResource('/api/overview');
+  const notInstalled = !!(overview.data && overview.data.health && overview.data.health.installed === false);
+  const facts = useToolFacts();
+  const tools = teamTools(facts);
+  // The tab and the tool filter live in the address (#/team?view=models&tool=kiro).
+  const query = (route && route.query) || {};
+  const asked = query.tool || 'all';
+  const view = VIEWS.includes(query.view) ? query.view : 'team';
+  const setHarness = (v) => { const q = new URLSearchParams(); if (view !== 'team') q.set('view', view); if (v !== 'all') q.set('tool', v); const next = `#/team${q.toString() ? `?${q}` : ''}`; if (location.hash !== next) { history.replaceState(history.state, '', next); dispatchEvent(new HashChangeEvent('hashchange')); } };
   useEffect(() => { document.title = 'Team · Cairn'; }, []);
 
   const days = audit.data && audit.data.days ? audit.data.days : 30;
-  const all = res.env ? teamModel(res.env, { harness: 'all' }) : null;
+  const present = facts.known ? facts.present : null;
+  const all = res.env ? teamModel(res.env, { harness: 'all', present }) : null;
   const harness = all && all.harnesses.includes(asked) ? asked : 'all';
-  const m = all && harness !== 'all' ? teamModel(res.env, { harness }) : all;
+  const m = all && harness !== 'all' ? teamModel(res.env, { harness, present }) : all;
   const options = m && m.harnesses.length > 1 ? [{ value: 'all', label: 'All tools' }, ...m.harnesses.map((h) => ({ value: h, label: harnessLabel(h) }))] : null;
+  const where = tools.length ? toolNames(tools.map((t) => t.id), Object.fromEntries(tools.map((t) => [t.id, t.name]))) : 'your AI tools';
+  const open = (a) => openAgent(a, days, harness, tools);
 
   return html`<div class="page page-team">
     <${PageHeader} title="Team"
-      lede="Your Cairn team is a set of AI roles installed in Copilot, VS Code and Kiro: you talk to the coordinator, and it hands each part of the work to the right specialist below."
+      lede=${notInstalled
+        ? `This is the team Cairn installs in ${where}: you talk to the coordinator, and it hands each part of the work to the right specialist.`
+        : `Your Cairn team lives in ${where}: you talk to the coordinator, and it hands each part of the work to the right specialist.`}
       actions=${html`
-        ${options && m.measured ? html`<${Segmented} size="sm" label="Count use in" value=${harness} onChange=${setHarness} options=${options} />` : null}
-        ${m && m.measured ? html`<${Button} size="sm" variant="ghost" icon="refresh" onClick=${runAudit}>Count again</${Button}>` : null}`} />
+        ${options && m.measured && view === 'team' ? html`<${Segmented} size="sm" label="Count use in" value=${harness} onChange=${setHarness} options=${options} />` : null}
+        ${m && m.measured && view === 'team' ? html`<${IconButton} icon="refresh" label="Count the use again (runs an audit)" onClick=${runAudit} />` : null}`} />
 
     ${res.status === 'loading' && !res.env ? html`<div class="tm-loading" aria-busy="true">
       <div class="tm-lead"><div class="tm-lead-main"><${Skeleton} lines=${4} /></div><div class="tm-lead-side"><${Skeleton} lines=${5} /></div></div>
@@ -154,34 +159,47 @@ export function TeamScreen({ route }) {
     ${res.status === 'error' && !res.env ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} what="the team" />` : null}
     ${res.error && res.env ? html`<div class="tm-stale"><${StaleNotice} text="Showing the team loaded earlier: Cairn did not answer the last refresh." onRefresh=${res.reload} /></div>` : null}
 
-    ${m && m.empty ? html`<${EmptyState} icon="team" title="The team is not installed yet"
-      body="Cairn adds a coordinator and its specialists to Copilot, VS Code and Kiro. Setup shows every file before anything is written, and you can roll back."
+    ${m && m.empty ? html`<${EmptyState} icon="team" stones=${1} title="The team is not installed yet"
+      body=${`Cairn adds a coordinator and its specialists to ${where}. Setup shows every file before anything is written, and you can roll back.`}
       action=${{ label: 'Install in Setup', href: href('setup') }} />` : null}
 
-    ${m && !m.empty ? html`<div class="tm-stack">
+    ${m && !m.empty ? html`<${SubNav} label="Team sections" base="team" current=${view} query=${{ tool: harness }}
+      tabs=${[{ id: 'team', label: 'Agents', count: m.agents.length }, { id: 'models', label: 'Models' }, { id: 'skills', label: 'Skills', count: m.skills.filter((x) => x.installed).length }]} />` : null}
+
+    ${m && !m.empty && view === 'team' ? html`<div class="tm-stack">
       ${m.noAudit ? html`<div class="tm-notice"><${EmptyState} compact icon="usage" title="Use is not counted yet"
-        body="The audit counts how often each role and skill was used. It reads your session files on this laptop (names and counts only, never message text) and costs no credits. Until then, the roster shows no numbers."
+        body="The audit counts how often each role and skill was used. It reads your session files on this laptop (names and counts only, never message text) and costs no credits. Until then, the map shows no numbers."
         action=${{ label: 'Run an audit', icon: 'play', onClick: runAudit }} /></div>` : null}
-
       <${StatStrip} label="Team at a glance" items=${teamStats(m, days)} />
-      ${m.lead ? html`<${Lead} a=${m.lead} m=${m} days=${days} harness=${harness} />` : null}
-      <${Roster} m=${m} days=${days} harness=${harness} env=${res.env} />
-      <${TeamModelCard} m=${m} />
-
-      <${Card} id="tm-skills" title="Skills" count=${m.skills.filter((s) => s.installed).length} source="cairn pack list"
-        footer=${html`<span class="faint small">A skill loads only when a task needs it, so an unused skill costs nothing on other turns.</span>`}>
-        <p class="muted small tm-skills-lede">Skills are ready-made procedures any role can follow. Type the command in Copilot or Kiro chat to use one; Cairn cannot start a chat, so the button copies it.</p>
-        ${m.skills.length ? html`<${SkillsDeck} skills=${m.skills} days=${days} harness=${harness} />` : html`<${EmptyState} compact icon="pack" title="No skills installed" body="Skills come with packs. Turn a pack on in Setup to add its skills." action=${{ label: 'Open Setup', href: href('setup') }} />`}
-      </${Card}>
+      <section class=${`tm-map card ${notInstalled ? 'is-planned' : ''}`} aria-label="Team map">
+        <div class="tm-map-head">
+          <h2 class="tm-map-title">Who hands work to whom</h2>
+          <p class="faint small">${notInstalled
+            ? html`<span class="tag is-dashed">Not installed yet</span><a class="tm-install-link" href=${href('setup')}>Preview install…</a>`
+            : tools.length ? html`Installed in ${tools.map((t, i) => html`${i ? ' ' : ''}<span class="tag">${t.name}</span>`)}` : null}</p>
+        </div>
+        <${TeamGraph} lead=${m.lead} agents=${[...m.specialists, ...m.packAgents]} measured=${m.measured} days=${days} onOpen=${open} />
+      </section>
+      ${m.lead ? html`<${Lead} a=${m.lead} m=${m} days=${days} harness=${harness} tools=${tools} />` : null}
+      <${Roster} m=${m} days=${days} harness=${harness} env=${res.env} tools=${tools} />
 
       ${m.notes.length || m.unused.agents.length || m.unused.skills.length ? html`<section class="tm-notes" aria-labelledby="tm-notes-h">
         <h2 id="tm-notes-h" class="tm-notes-head"><${Icon} name="info" size=${16} />Also worth knowing</h2>
         <ul>
-          ${m.unused.agents.length || m.unused.skills.length ? html`<li>${plural(m.unused.agents.length + m.unused.skills.length, 'part')} of the team went unused in the last ${fmtInt(days)} days (${[...m.unused.agents, ...m.unused.skills.map((s) => `/${s}`)].join(', ')}). Unused parts still take room; the coach may suggest a change in <a href=${href('improvements')}>Improvements</a>.</li>` : null}
+          ${m.unused.agents.length || m.unused.skills.length ? html`<li>${plural(m.unused.agents.length + m.unused.skills.length, 'part')} of the team went unused in the last ${fmtInt(days)} days (${[...m.unused.agents, ...m.unused.skills.map((x) => `/${x}`)].join(', ')}). Unused parts still take room; the coach may suggest a change in <a href=${href('improvements')}>Improvements</a>.</li>` : null}
           ${m.notes.map((n) => html`<li>${plainNote(n)}</li>`)}
         </ul>
-        <${CommandHint} cmd="cairn audit --json" />
       </section>` : null}
+    </div>` : null}
+
+    ${m && !m.empty && view === 'models' ? html`<div class="tm-stack"><${TeamModelCard} m=${m} /></div>` : null}
+
+    ${m && !m.empty && view === 'skills' ? html`<div class="tm-stack">
+      <${Card} id="tm-skills" title="Skills" count=${m.skills.filter((x) => x.installed).length} source="cairn pack list"
+        footer=${html`<span class="faint small">A skill loads only when a task needs it, so an unused skill costs nothing on other turns.</span>`}>
+        <p class="muted small tm-skills-lede">Skills are ready-made procedures any role can follow. Type the command in ${where} chat to use one; Cairn cannot start a chat, so the button copies it.</p>
+        ${m.skills.length ? html`<${SkillsDeck} skills=${m.skills} days=${days} harness=${harness} />` : html`<${EmptyState} compact icon="pack" title="No skills installed" body="Skills come with packs. Turn a pack on in Setup to add its skills." action=${{ label: 'Open Setup', href: href('setup') }} />`}
+      </${Card}>
     </div>` : null}
   </div>`;
 }
