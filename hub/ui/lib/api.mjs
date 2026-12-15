@@ -193,6 +193,13 @@ async function mockAction(name, body) {
   await new Promise((r) => setTimeout(r, body.preview ? 300 : 500));
   if (name.startsWith('proposal-')) return mockProposalAction(name, body);
   if (name === 'config-vault') return mockVaultAction(body);
+  if (name === 'tool-ignore') {
+    // The sample answers for the tool asked about, so the preview says the right thing.
+    const ignored = body.ignore ? [body.tool] : [];
+    const command = `cairn config set ignoredTools ${ignored.length ? ignored.join(',') : 'null'}`;
+    return envelope('actions/tool-ignore', body.preview ? { action: name, preview: true, command, writes: ['~/.cairn/config.json'], ignored }
+      : { action: name, preview: false, command, ignored }, ['Sample data.']);
+  }
   const env = await loadMockFile(`actions/${name}`);
   if (body.preview) return envelope(`actions/${name}`, { action: name, preview: true, ...env.data.preview }, env.notes || []);
   if (env.data.job) {

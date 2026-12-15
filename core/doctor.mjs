@@ -4,6 +4,7 @@ import { loadNodeSqlite } from './node-sqlite.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { detectTools, leadTool } from './tools/presence.mjs';
+import { readIgnoredTools } from './tools/ignored.mjs';
 import { findVault, loadVaultConfig } from './brain/config.mjs';
 import { brainOnPath, brainOnPathFindings, vaultContractFindings, vaultContractLegacyLines } from './brain/legacy.mjs';
 import { checkEngines, packEngineRequirements } from './engines/check.mjs';
@@ -41,6 +42,7 @@ function toolChecks(root, { env = process.env, platform = process.platform, dete
   } catch {
     presence = {};
   }
+  const ignored = readIgnoredTools({ home: root, env });
   return [
     {
       id: 'copilot',
@@ -69,12 +71,16 @@ function toolChecks(root, { env = process.env, platform = process.platform, dete
   ].map(({ artifacts, ...tool }) => {
     const configured = artifacts.every((path) => existsSync(path));
     const found = presence[tool.id] || { present: false, surfaces: [], via: null, evidence: [] };
+    // An ignored tool (config ignoredTools) counts as absent everywhere; `found` keeps what was seen.
+    const isIgnored = ignored.includes(tool.id);
     const name = tool.id === 'copilot' && found.surfaces?.length ? COPILOT_NAME[found.surfaces.join(',')] ?? tool.name : tool.name;
     return {
       ...tool,
       name,
-      detected: Boolean(found.present),
-      present: Boolean(found.present),
+      detected: Boolean(found.present) && !isIgnored,
+      present: Boolean(found.present) && !isIgnored,
+      ignored: isIgnored,
+      found: Boolean(found.present),
       surfaces: found.surfaces ?? [],
       via: found.via ?? null,
       evidence: found.evidence ?? [],

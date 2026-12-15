@@ -51,7 +51,7 @@ function Range({ brains }) {
   const x0 = W - 40 - gap * (n - 1) - gap / 2;
   const ground = `M0 ${base + 10} C ${W * 0.3} ${base + 6}, ${W * 0.55} ${base - 2}, ${W} ${base - 6}`;
   const yAt = (x) => base + 10 - (x / W) * 16;
-  const desc = brains.map((b) => `${b.displayName}: ${b.files === null ? 'not readable here' : `${fmtInt(b.files)} notes`}`).join('; ');
+  const desc = brains.map((b) => `${b.displayName}: ${b.notes === null ? 'not readable here' : `${fmtInt(b.notes)} notes`}`).join('; ');
   return html`<svg class="brains-range" viewBox=${`0 0 ${W} ${H}`} role="img" aria-labelledby="brains-range-t brains-range-d" preserveAspectRatio="xMaxYMax meet">
     <title id="brains-range-t">Your brains as cairns: the more notes, the taller</title>
     <desc id="brains-range-d">${desc}</desc>
@@ -65,7 +65,7 @@ function Range({ brains }) {
       return html`<g class=${`brains-range-cairn ${b.reachable ? '' : 'is-ghost'} ${b.active ? 'is-active' : ''}`}>
         ${paths.map((p, k) => html`<path class=${`brain-stone settle-in ${p.top && b.active ? 'is-cap' : ''}`} data-k=${String(Math.min(7, i + k))} d=${p.d} />`)}
         <text class="brains-range-name" x=${cx} y=${by + 22} text-anchor="middle">${b.displayName}</text>
-        <text class="brains-range-count" x=${cx} y=${by + 37} text-anchor="middle">${b.files === null ? 'not here' : `${fmtInt(b.files)} notes`}</text>
+        <text class="brains-range-count" x=${cx} y=${by + 37} text-anchor="middle">${b.notes === null ? 'not here' : `${fmtInt(b.notes)} notes`}</text>
       </g>`;
     })}
   </svg>`;
@@ -315,7 +315,7 @@ export function BrainsHome() {
   const noBrain = legacyNoVault || (m && !m.connected);
   const brains = m ? m.brains.map((b) => ({ ...b, character: characterModel(b, new Date(), b.active ? counts : null) })) : [];
   const toLook = brains.filter((b) => b.character.health.kind !== 'ok' || ['check', 'problem'].includes(b.character.sync.kind)).length;
-  const notes = brains.reduce((a, b) => a + (b.files || 0), 0);
+  const notes = brains.reduce((a, b) => a + (b.notes || 0), 0);
   const open = (mode, url) => setAdding({ mode, url: url || '' });
 
   return html`<div class="page page-brains">

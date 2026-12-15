@@ -9,6 +9,7 @@ import { installPackNames, packFindings, selectedPackAgents, withPacksHome } fro
 import { passthroughReport, readPassthrough } from '../config/passthrough.mjs';
 import { planPackLock } from './lock.mjs';
 import { MCP_HARNESSES } from '../mcp/declarations.mjs';
+import { readIgnoredTools } from '../tools/ignored.mjs';
 import { mcpStatus, toolPresent } from '../mcp/status.mjs';
 import { assessNodeVersion } from '../security/node-policy.mjs';
 
@@ -93,9 +94,15 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
   const priorManifest = readJson(manifestPath);
   const priorFiles = new Set((Array.isArray(priorManifest?.files) ? priorManifest.files : [])
     .map(({ path }) => resolve(path)));
+  const ignored = readIgnoredTools({ home: root });
   for (const adapter of adaptersFrom({ adapters })) {
     if (!adapter || typeof adapter.id !== 'string' || typeof adapter.render !== 'function') {
       throw new Error('Each adapter requires id and render()');
+    }
+    // A tool the person ignores (config ignoredTools) gets nothing; what Cairn wrote for it before is taken back below.
+    if (ignored.includes(adapter.id)) {
+      skipped.push({ adapter: adapter.id, action: 'ignored', reason: `${adapter.id} is ignored (cairn config set ignoredTools)` });
+      continue;
     }
     const rendered = await adapter.render({ home: root, packs, ...(models ? { models } : {}) });
     for (const entry of rendered ?? []) {
@@ -198,6 +205,7 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
   });
   // Agents are rendered even when an MCP server they request is not configured: say so.
   const harnesses = adaptersFrom({ adapters }).map(({ id }) => id)
+    .filter((id) => !ignored.includes(id))
     .filter((id) => MCP_HARNESSES.includes(id) && toolPresent(root, id));
   const warnings = mcpStatus({ root, packs, harnesses, plannedManaged: true }).findings
     .map(({ severity, ...finding }) => finding);

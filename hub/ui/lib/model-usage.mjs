@@ -137,16 +137,48 @@ export function byUnit(rows, unitOrder) {
 }
 
 // Agent breakdown from the listed sessions (the API has no by-agent rows). Unknown agent = no session summary.
+// What one hand-off cost, in the session's own unit, when the tool recorded it: Copilot writes the exact
+// nano-AIU of each sub-agent run; Claude Code reports the sub-agent's total tokens. Kiro runs sub-agents in
+// sessions of their own, so nothing is moved there. null: not recorded (the cost stays with the caller).
+function callCost(c, unit) {
+  if (unit === 'nano_aiu' && num(c.aiuNano) !== null) return num(c.aiuNano);
+  if (unit === 'token' && num(c.tokens) !== null) return num(c.tokens);
+  return null;
+}
+
+/**
+ * Cost by agent. A session's cost first goes to the agent that started it; each hand-off whose cost the
+ * tool recorded moves that share to the agent called (never more than what is left), so a coordinator
+ * that dispatches others is no longer charged for their work. Hand-offs counted per agent called.
+ */
 function agentRows(sessions) {
   const map = new Map();
-  for (const s of sessions) {
-    const key = s.agent || '(unknown)';
-    const e = map.get(key) || { key, label: s.agent ? roleLabel(s.agent) : 'Unknown (no summary)', rows: 0, sessions: 0, dispatches: 0, cost: {} };
-    e.sessions += 1; e.rows += s.rows || 0; e.dispatches += s.dispatches || 0;
-    for (const [u, v] of Object.entries(s.cost)) e.cost[u] = (e.cost[u] || 0) + (num(v) || 0);
-    map.set(key, e);
-  }
-  return [...map.values()].map((e) => ({ key: e.key, label: e.label, rows: e.rows, sessions: e.sessions, dispatches: e.dispatches, values: Object.entries(e.cost).map(([unit, value]) => ({ unit, value })) }));
+  const entry = (agent) => {
+    const key = agent || '(unknown)';
+    if (!map.has(key)) map.set(key, { key, label: agent ? roleLabel(agent) : 'No agent recorded', rows: 0, sessions: new Set(), dispatches: 0, called: 0, cost: {} });
+    return map.get(key);
+  };
+  sessions.forEach((s, index) => {
+    const main = entry(s.agent);
+    main.sessions.add(index); main.rows += s.rows || 0; main.dispatches += s.dispatches || 0;
+    const left = {};
+    for (const [u, v] of Object.entries(s.cost)) left[u] = num(v) || 0;
+    for (const c of s.calls || []) {
+      if (!c.agent || c.agent === s.agent) continue;
+      const sub = entry(c.agent);
+      sub.sessions.add(index); sub.called += 1;
+      for (const u of Object.keys(left)) {
+        const cost = callCost(c, u);
+        if (cost === null || cost <= 0) continue;
+        const moved = Math.min(cost, left[u]);
+        left[u] -= moved;
+        sub.cost[u] = (sub.cost[u] || 0) + moved;
+      }
+    }
+    for (const [u, v] of Object.entries(left)) main.cost[u] = (main.cost[u] || 0) + v;
+  });
+  return [...map.values()].map((e) => ({ key: e.key, label: e.label, rows: e.rows, sessions: e.sessions.size, dispatches: e.dispatches, called: e.called,
+    values: Object.entries(e.cost).filter(([, value]) => value > 0 || !e.called).map(([unit, value]) => ({ unit, value })) }));
 }
 
 // Known server notes (core/hub/usage.mjs) become alerts or facts; every other note is kept verbatim.

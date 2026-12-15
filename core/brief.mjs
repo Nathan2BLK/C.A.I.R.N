@@ -211,6 +211,8 @@ function shortAmount(value) {
 
 /** One tool's amount in its own unit: "1.84M tokens", "1 credit", "203 AIU" (an acronym stays as it is). */
 export function usageAmount(total, unit) {
+  // Copilot records nano-AIU; people read AIU (1 AIU = 1e9 nano-AIU), as the hub shows it.
+  if (unit === 'nano_aiu') return usageAmount((Number(total) || 0) / 1e9, 'AIU');
   const word = String(unit);
   const one = Number(total) === 1 || /^[A-Z]+$/.test(word) || word.endsWith('s') || word.includes(' ');
   return `${shortAmount(total)} ${one ? word : `${word}s`}`;

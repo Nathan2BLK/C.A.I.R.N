@@ -4,7 +4,9 @@ import { withFileLock, writeFileAtomic } from './fs/atomic.mjs';
 import { validatePassthrough } from './config/passthrough.mjs';
 import { cairnHome } from './install/state.mjs';
 
-const TOP_LEVEL_KEYS = new Set(['vault', 'enabledPacks', 'preferences', 'activeBrain']);
+const TOP_LEVEL_KEYS = new Set(['vault', 'enabledPacks', 'preferences', 'activeBrain', 'ignoredTools']);
+// `ignoredTools`: tool ids Cairn leaves alone even when found (core/tools/ignored.mjs).
+const TOOL_IDS = ['copilot', 'vscode', 'kiro', 'claude-code'];
 // `packs` (the enabled pack names, written by `cairn pack enable|disable`) and `personal` (the user layer switch)
 // are stored but not set through `cairn config set`, except `personal.enabled`. `models` (written by
 // `cairn team model`) and `preset` (the preset `cairn preset apply` recorded) are kept the same way.
@@ -75,6 +77,9 @@ export function validateConfig(value) {
         typeof pack !== 'string' || pack.trim() === ''))) {
     throw new Error('Config key enabledPacks must be an array of non-empty strings');
   }
+  if (value.ignoredTools !== undefined && (!Array.isArray(value.ignoredTools) || value.ignoredTools.some((id) => !TOOL_IDS.includes(id)))) {
+    throw new Error(`Config key ignoredTools must list tools from ${TOOL_IDS.join(', ')}`);
+  }
   if (value.preferences !== undefined &&
       (!value.preferences || typeof value.preferences !== 'object' || Array.isArray(value.preferences))) {
     throw new Error('Config key preferences must be an object');
@@ -131,6 +136,10 @@ export function setConfigValue(config, key, rawValue) {
   }
   if (key === 'vault') value = value === null ? null : String(value);
   if (key === 'activeBrain') value = value === null ? null : String(value);
+  if (key === 'ignoredTools' && value === null) value = [];
+  if (key === 'ignoredTools' && !Array.isArray(value)) {
+    value = String(value).split(',').map((item) => item.trim()).filter(Boolean);
+  }
   if (key === 'enabledPacks' && !Array.isArray(value)) {
     value = String(value).split(',').map((item) => item.trim()).filter(Boolean);
   }
@@ -157,6 +166,7 @@ function normalizeConfig(value) {
   if (value.preset !== undefined) normalized.preset = value.preset;
   if (value.packCompat !== undefined) normalized.packCompat = value.packCompat;
   if (value.passthrough !== undefined) normalized.passthrough = value.passthrough;
+  if (value.ignoredTools !== undefined) normalized.ignoredTools = value.ignoredTools;
   return normalized;
 }
 

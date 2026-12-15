@@ -135,6 +135,9 @@ export function SetupScreen({ route }) {
   };
   // Remove Cairn from one tool (cairn uninstall --tool): the preview lists the exact files, then a backup is taken.
   const openRemove = (t) => setRequest({ key: Date.now(), action: 'uninstall', params: { tool: t.id }, tool: t.id, toolName: t.name, title: `Take Cairn out of ${t.name}`, verb: `Remove from ${t.name}`, tone: 'danger' });
+  // Leave a tool alone (config ignoredTools), or use it again: a tool found here that the person does not use.
+  const openIgnore = (t, ignore) => setRequest({ key: Date.now(), action: 'tool-ignore', params: { tool: t.id, ignore }, tool: t.id, toolName: t.name,
+    title: ignore ? `Don’t use ${t.name} with Cairn` : `Use ${t.name} with Cairn again`, verb: ignore ? `Leave ${t.name} alone` : `Use ${t.name} again`, tone: 'primary' });
   // doctor --fix: the safe steps, then what is left for you.
   const openFix = () => setRequest({ key: Date.now(), action: 'doctor-fix', params: {}, title: 'Fix what can be fixed', verb: 'Run the safe fixes', tone: 'primary' });
   // Verify reads only: it runs at once and opens its result.
@@ -184,7 +187,7 @@ export function SetupScreen({ route }) {
     // S2: the section nav already says what each section holds; no second set of tiles under the steps.
     start: () => html`<${Journey} m=${m} model=${jm} onDoctor=${doctorClick} doctorBusy=${doctorBusy} onInstall=${() => openInstall()} />`,
     tools: () => html`<div class="setup-grid">
-      <div class="span-main setup-col"><${ToolsCard} m=${m} env=${env} onInstall=${openInstall} onRemove=${openRemove} onVerify=${runVerify} verifying=${verifying} /></div>
+      <div class="span-main setup-col"><${ToolsCard} m=${m} env=${env} onInstall=${openInstall} onRemove=${openRemove} onVerify=${runVerify} onIgnore=${openIgnore} verifying=${verifying} /></div>
       <div class="span-side setup-col"><${BudgetCard} m=${m} env=${env} /></div>
     </div>`,
     brain: () => html`<${BrainCard} m=${m} env=${env} />`,
