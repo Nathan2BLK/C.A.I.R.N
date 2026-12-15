@@ -20,10 +20,22 @@ export function lintVaultNotes(vault, { includeRaw = false } = {}) {
 }
 
 function lintOne(vault, notePath, zones, includeRaw) {
-  const findings = [];
   const path = relative(vault, notePath).replaceAll('\\', '/');
-  const parsed = parseNote(readFileSync(notePath, 'utf8'));
-  if (!includeRaw && (isRawLayerFile(path, parsed.props) || /^(templates\/|journal\/|log\.md$)/i.test(path))) return findings;
+  return lintNoteText(path, readFileSync(notePath, 'utf8'), zones, { includeRaw }) ?? [];
+}
+
+/**
+ * Findings for one note's text, as `cairn brain lint` reports them. `null` when lint skips the file
+ * (raw working files, templates, the journal and log.md, unless `includeRaw`). The pre-commit guard
+ * runs this on staged content, so it never reads the working tree.
+ * @param {string} path vault-relative path with forward slashes
+ * @param {string} text the note's content
+ * @param {Array} zones from loadVaultZones(vault)
+ */
+export function lintNoteText(path, text, zones, { includeRaw = false } = {}) {
+  const parsed = parseNote(text);
+  if (!includeRaw && (isRawLayerFile(path, parsed.props) || /^(templates\/|journal\/|log\.md$)/i.test(path))) return null;
+  const findings = [];
   for (const error of parsed.errors ?? []) {
     findings.push({ code: error, severity: 'error', field: 'frontmatter', path });
   }

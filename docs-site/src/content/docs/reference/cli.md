@@ -254,7 +254,7 @@ cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <di
 Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates.
 
 ```text
-cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|connect|sync|guard|timeline> [options]
 cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
 cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
 cairn brain map [--brain <id>] [--format mermaid|dot|json] [--max N]
@@ -268,7 +268,7 @@ Read more: [user guide](/docs/reference/user-guide/#daily-brain-use) · [brain](
 Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates.
 
 ```text
-cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|connect|sync|guard|timeline> [options]
 cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
 cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
 cairn brain map [--brain <id>] [--format mermaid|dot|json] [--max N]

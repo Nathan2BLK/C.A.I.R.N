@@ -389,6 +389,21 @@ cairn brain sync --brain life --pull
 
 Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated), is a key or `.env` file, or is a privacy-red note while the brain is not encrypted. Commits not pushed yet are checked too, and a first push checks every tracked file. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet. Git signs in with your credential manager; Cairn never asks for a password.
 
+### `cairn brain guard`: stop a secret before it is committed
+
+A secret committed once stays in the brain's history, even after the line is deleted. `cairn brain guard` installs a git pre-commit hook in the repository that holds the brain:
+
+```powershell
+cairn brain guard install [--vault <dir>] [--strict] [--no-chain]
+cairn brain guard status [--vault <dir>] [--json]
+cairn brain guard uninstall [--vault <dir>]
+cairn brain guard run [--vault <dir>] [--strict] [--json]   # what the hook runs
+```
+
+At each commit the hook reads only the staged files, from the index (what is committed, not what is on disk), in two git calls, so the commit stays fast. It blocks the commit when a staged line looks like a secret (the same rules as `cairn security scan`; the file and line are named, the text never) or a key, `.env` or credentials file is staged. Staged notes of the brain are checked by `cairn brain lint`: findings are printed as warnings, and block the commit only when the guard was installed with `--strict`. Binary files and files over 5 MB are listed as not scanned. `git commit --no-verify` skips the hook once, on purpose.
+
+The hook is a small `sh` script that calls the Node that runs Cairn and Cairn's CLI by absolute paths with forward slashes, so Git for Windows runs it as it is (a bare `cairn` would not start from Git's shell). If Cairn moves, the hook stops commits and says to run `install` again. A pre-commit hook another tool installed is never overwritten: it is kept as `pre-commit.before-cairn` and run first (its failure still stops the commit), and `uninstall` puts it back. `--no-chain` refuses instead and changes nothing. The hook goes where git looks for hooks (`core.hooksPath` included).
+
 ### `cairn brain doctor`
 
 One read-only check of everything retrieval depends on; it creates and repairs nothing. Exit code 2 when it finds an error.
@@ -406,6 +421,49 @@ One read-only check of everything retrieval depends on; it creates and repairs n
 | `card-copy-stale`, `cards-overlap`, `red-needs-name`, `index-missing`, `index-outdated`, `typos-reduced`, `index-json` | info | Worth knowing; each comes with its fix. |
 
 It also prints what routing costs (0 model tokens; the size of the cards on disk) and how search runs (strategy, index, trigram mode, token budget, glossary, providers).
+
+### `cairn brain garden`
+
+What to tend so a brain stays useful over months: a read-only report, no model, nothing written. Each finding has a severity, why it matters, the note's path, what to do and the exact command to run. Exit code 2 when a `warn` finding is listed, 0 otherwise.
+
+```powershell
+cairn brain garden                 # your brain (or the active one)
+cairn brain garden --brain team    # another brain: only its public and internal notes are read
+cairn brain garden --json
+```
+
+| Finding | Severity | Meaning |
+|---|---|---|
+| `stale` | info, warn past twice the limit | Not reviewed for longer than its type allows. The review date is the latest of `reviewed`, `verified` and `updated` (else `created`, else the date in its id). Fix: re-read it, then `cairn brain set <note> verified=<today>`, or update or supersede it. |
+| `inbox-waiting` | warn | An Inbox note waiting longer than the Inbox limit: file it into a typed note or delete it. |
+| `orphan` | info | No link to or from any other note (topics and daily notes are never orphans). |
+| `summary-weak` | info | A placeholder summary (`TODO`, `TBD`...), one that repeats the title, or fewer than 5 meaningful words. |
+| `duplicate-title`, `similar-notes` | warn | Current notes with the same title, or sharing 80 % or more of their title and summary words. |
+| `superseded-linked` | warn | A current note links to a superseded (or deprecated, archived, obsolete) note; the replacement's own links do not count. |
+| `broken-link` | warn | A wikilink, embed or Markdown link to no file, note title or alias of the brain (links in code are not read). |
+| `stale-undated`, `inbox-undated` | info | No date to tell the age from. |
+
+It does not repeat what other checks report, it counts them and names the command: a missing summary or one outside 40-200 characters is a `cairn brain lint` finding, and two notes whose bodies are 80 % the same text are a `cairn brain doctor` finding (`near-duplicate`). At most 50 findings per kind are listed; the rest are counted (`omitted` in `--json`). Unreadable files and notes hidden by classification are counted too (`skipped`).
+
+The limits are set in `_brain/config.json`; an invalid value falls back to its default and is printed:
+
+```json
+{ "garden": { "staleDays": { "decision": 180, "gotcha": 365, "procedure": 120, "topic": null, "reference": 365 }, "inboxDays": 14 } }
+```
+
+`staleDays` is merged over the defaults (decision 180 days, gotcha 365, procedure 120, topic never; other types never unless set; `null` turns a type off). There is no `--propose`: Cairn proposals write only the personal pack and its config, never brain notes, so the garden prints the commands instead and refuses the flag with that explanation. The commands act on the brain `CAIRN_BRAIN` points to.
+### `cairn brain timeline`: a project's history for a presentation
+
+```powershell
+cairn brain timeline                                   # Mermaid timeline of decisions, releases and milestones
+cairn brain timeline --format md --since 2026-01-01    # a Markdown list
+cairn brain timeline --types decision --format json --max 100
+cairn brain timeline --brain team
+```
+
+A note counts as a kind when its `type` is that kind, a tag names it, or a folder does (`Releases/v1.0.md` is a release). Its date is `date`, `decided`, `released`, `released_on` or `created` (the first one set), else the date in its id. A note with `supersedes` shows the chain: *Use SQLite, replaced Use Postgres on 2026-03-10* (`chains` in `--json`). Paste the Mermaid output in a Markdown file, a slide or the Mermaid live editor; labels are made safe (one line, no `:`, `;`, `#`, `%%`, brackets or quotes, at most 80 characters) and Markdown output escapes formatting characters.
+
+Only `public` and `internal` notes are shown, and a replaced note that is not is named *a note not shown here*. `--all-classes` shows the others too, for your own brain only (another brain is always read up to internal). At most 50 entries are kept, the most recent ones (`--max`, up to 500). Nothing is dropped silently: entries cut by the cap, notes hidden by classification, before `--since` or without a date are counted, on stderr for Mermaid (so the diagram stays pasteable), at the end of the Markdown list, and in `cut` and `skipped` in `--json`.
 
 ## Start from a profile
 
