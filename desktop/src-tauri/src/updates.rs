@@ -204,17 +204,28 @@ pub async fn check(app: &AppHandle, asked: bool) {
     }
 }
 
+/// Starts an install only from Available, and moves to Downloading in the same step (under the view's
+/// lock), so a second click, a second window or the tray can never start a second download.
+fn begin_install(view: &mut UpdateView) -> bool {
+    if view.phase != UpdatePhase::Available {
+        return false;
+    }
+    view.phase = UpdatePhase::Downloading;
+    view.downloaded = 0;
+    view.total = None;
+    view.error = None;
+    true
+}
+
+/// Runs after `begin_install` said yes: the view is already Downloading.
 async fn install(app: &AppHandle) {
     let Some(found) = state(app).pending.lock().unwrap().clone() else {
-        return;
+        return set_view(app, |v| {
+            v.phase = UpdatePhase::Error;
+            v.error = Some("The new version is no longer known; check for updates again.".into());
+        });
     };
     let version = found.version.clone();
-    set_view(app, |v| {
-        v.phase = UpdatePhase::Downloading;
-        v.downloaded = 0;
-        v.total = None;
-        v.error = None;
-    });
     let mut downloaded: u64 = 0;
     let progress_app = app.clone();
     let bytes = match found
@@ -334,10 +345,24 @@ pub fn check_update(app: AppHandle) {
 
 #[tauri::command]
 pub fn install_update(app: AppHandle) {
-    if state(&app).view.lock().unwrap().phase != UpdatePhase::Available {
+    if !install_once(&app) {
         return;
     }
     tauri::async_runtime::spawn(async move { install(&app).await });
+}
+
+/// The guard every install goes through: true for the one caller that moved Available to Downloading.
+fn install_once(app: &AppHandle) -> bool {
+    let snapshot = {
+        let s = state(app);
+        let mut view = s.view.lock().unwrap();
+        if !begin_install(&mut view) {
+            return false;
+        }
+        view.clone()
+    };
+    let _ = app.emit_to("update", "cairn://update", snapshot);
+    true
 }
 
 #[tauri::command]
@@ -364,4 +389,66 @@ pub fn skip_update(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn open_releases(app: AppHandle) {
     open_releases_url(&app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn view(phase: UpdatePhase) -> UpdateView {
+        UpdateView {
+            phase,
+            current_version: "0.0.0".into(),
+            version: Some("9.9.9".into()),
+            date: None,
+            notes: None,
+            error: Some("old".into()),
+            downloaded: 42,
+            total: Some(100),
+        }
+    }
+
+    #[test]
+    fn install_starts_once_from_available() {
+        let mut v = view(UpdatePhase::Available);
+        assert!(begin_install(&mut v));
+        assert_eq!(v.phase, UpdatePhase::Downloading);
+        assert_eq!(v.downloaded, 0);
+        assert_eq!(v.total, None);
+        assert_eq!(v.error, None);
+        // A second click while downloading (or installing) starts nothing.
+        assert!(!begin_install(&mut v));
+        v.phase = UpdatePhase::Installing;
+        assert!(!begin_install(&mut v));
+    }
+
+    #[test]
+    fn install_never_starts_without_a_proposed_version() {
+        for phase in [
+            UpdatePhase::Checking,
+            UpdatePhase::None,
+            UpdatePhase::Downloading,
+            UpdatePhase::Installing,
+            UpdatePhase::Error,
+        ] {
+            let mut v = view(phase);
+            assert!(!begin_install(&mut v), "{phase:?}");
+            assert_eq!(v.phase, phase);
+        }
+    }
+
+    #[test]
+    fn concurrent_clicks_start_one_install() {
+        let shared = std::sync::Arc::new(Mutex::new(view(UpdatePhase::Available)));
+        let started: usize = (0..16)
+            .map(|_| {
+                let shared = shared.clone();
+                thread::spawn(move || begin_install(&mut shared.lock().unwrap()))
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|handle| usize::from(handle.join().unwrap()))
+            .sum();
+        assert_eq!(started, 1);
+    }
 }

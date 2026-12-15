@@ -22,6 +22,16 @@ export const THEMES = [
   { value: 'system', label: 'System', title: 'Follow the system setting' },
 ];
 
+/**
+ * The theme choices as Settings shows them: "System" says what it resolves to now ("System (now dark)"), and
+ * follows the OS live (the caller passes the current prefers-color-scheme).
+ */
+export function themeOptions(systemIsDark) {
+  return THEMES.map((t) => (t.value === 'system'
+    ? { ...t, label: `System (now ${systemIsDark ? 'dark' : 'light'})`, title: `Follows the system setting, which is ${systemIsDark ? 'dark (Slate)' : 'light (Paper)'} now` }
+    : t));
+}
+
 // Home cards. size: s = 4 of 12 columns, m = 6, l = 8 (under 1280 px: s = 6, l = 12).
 export const HOME_CARDS = {
   // A band, not a grid card: it always sits under the hero (band: true), one line per source of the day.
@@ -45,7 +55,7 @@ export const PRESETS = {
 
 export const presetLayout = (name) => (PRESETS[name] || PRESETS.overview).cards.map(([id, size]) => ({ id, size }));
 
-const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false, displayName: null };
+const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false, displayName: null, tour: null };
 export const settings = createStore({ ...DEFAULTS, loaded: false });
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -91,6 +101,7 @@ export function fromApi(raw = {}) {
     showRestricted: !!raw.showRestricted,
     showCommands: raw.showCommands === true,
     displayName: typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName.trim() : null,
+    tour: raw.tour === 'offered' || raw.tour === 'done' ? raw.tour : null,
   };
 }
 
@@ -106,17 +117,44 @@ export function toApi(s) {
     showRestricted: !!s.showRestricted,
     showCommands: !!s.showCommands,
     displayName: s.displayName || null,
+    tour: s.tour === 'offered' || s.tour === 'done' ? s.tour : null,
   };
+}
+
+/**
+ * The server's notes on GET/PUT /api/settings -> what Settings shows. An invalid settings file is a warning
+ * that names it (defaults are shown, the next save keeps a copy of the old file); a kept copy is a note.
+ * -> { invalid: boolean, items: [{ tone, text, repair? }] } (`repair`: the file the Repair… action moves aside)
+ */
+export function settingsNotices(notes = []) {
+  const items = [];
+  let invalid = false;
+  for (const raw of Array.isArray(notes) ? notes : []) {
+    const note = String(raw || '');
+    const bad = /^hub settings at (.+?) are invalid \(([\s\S]*)\); defaults are used/.exec(note);
+    if (bad) {
+      invalid = true;
+      items.push({ tone: 'warn', repair: 'settings', text: `Your settings file ${bad[1]} could not be read (${bad[2].replace(/\s+/g, ' ').trim()}), so Cairn shows the defaults. Repair moves it aside and starts from the defaults; your next change does the same. Either way the old file is kept next to it as settings.json.broken-<date>.` });
+    } else if (/kept as /.test(note)) {
+      items.push({ tone: 'info', text: `${note.charAt(0).toUpperCase()}${note.slice(1)}.` });
+    }
+  }
+  return { invalid, items };
 }
 
 export async function loadSettings() {
   apply(settings.get());
   try {
     const env = await get('/api/settings');
-    settings.set({ ...fromApi(env.data), loaded: true });
+    settings.set({ ...fromApi(env.data), notes: Array.isArray(env.notes) ? env.notes : [], loaded: true });
   } catch {
     settings.set({ loaded: true });
   }
+}
+
+/** After a save lands: the file is valid again, so the "could not be read" note goes; a kept copy is said once. */
+export function savedNotes(env) {
+  settings.set({ notes: env && Array.isArray(env.notes) ? env.notes.filter((n) => /kept as /.test(String(n))) : [] });
 }
 
 let saveTimer = null;
@@ -128,6 +166,6 @@ export function updateSettings(patch) {
   settings.set(patch);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    try { await putSettings(toApi(settings.get())); onSaved && onSaved(null); } catch (err) { onSaved && onSaved(err); }
+    try { savedNotes(await putSettings(toApi(settings.get()))); onSaved && onSaved(null); } catch (err) { onSaved && onSaved(err); }
   }, 600);
 }

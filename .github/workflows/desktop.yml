@@ -3,8 +3,12 @@ name: Desktop app
 # The Cairn desktop app (desktop/, Tauri 2). Ubuntu checks the Rust side on every pull request
 # that touches it. Windows builds the installer (Cairn_<version>_x64-setup.exe) only when it is
 # worth the double-rate minutes: pull requests into main that are ready for review, manual runs,
-# and version tags. On a tag the installer is published on the GitHub release (created if needed,
-# marked latest), which is where everyone downloads Cairn and where installed apps look for updates.
+# and version tags. On a tag the Node test suite runs first, then the installer is published on the
+# GitHub release, which is where everyone downloads Cairn and where installed apps look for updates.
+# The release is created as a draft, gets every asset, and is published (and marked latest) only at
+# the end, so nobody ever sees a release without its installer or latest.json. A tag with a
+# pre-release suffix (v1.0.0-rc.1, v1.0.0-beta.2) is published as a GitHub pre-release: never
+# marked latest and without latest.json, so installed apps are never offered it.
 # The installer ships this Cairn and a pinned, hash-checked Node.js (scripts/desktop-stage.mjs).
 #
 # Updates of the app itself are signed. They are switched on only when the repository holds
@@ -26,7 +30,9 @@ on:
       - '.github/workflows/desktop.yml'
       - 'scripts/release.mjs'
       - 'scripts/desktop-stage.mjs'
+      - 'scripts/rust-notices.mjs'
       - 'scripts/release-notes.mjs'
+      - 'scripts/release-version.mjs'
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -63,13 +69,46 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo clippy --locked --all-targets --features updater -- -D warnings
       - run: cargo test --locked
+      - run: cargo test --locked --features updater
+      # The Rust crates' licence notices that ship in the installer (scripts/rust-notices.mjs, also run by
+      # scripts/desktop-stage.mjs): checked here so a crate without readable notices shows up on the PR.
+      - name: Third-party notices of the Rust crates
+        run: |
+          node ../../scripts/rust-notices.mjs --target x86_64-pc-windows-msvc --out "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+          grep -q '^tauri ' "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: THIRD-PARTY-NOTICES
+          path: ${{ runner.temp }}/THIRD-PARTY-NOTICES.txt
+          retention-days: 14
+
+  # ci.yml does not run on tags: a version tag runs the Node gate here before anything is built, so a
+  # tag pushed on a commit whose CI is red (or never ran) publishes nothing.
+  tests:
+    name: desktop / node tests (version tags)
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node cli/bin/cairn.mjs security scan --path .
+      - run: node cli/bin/cairn.mjs check --strict --home "${RUNNER_TEMP:-/tmp}/cairn-check-default-packs"
+      - run: npm test
+      - run: npm run docs:check
 
   windows:
     name: desktop / windows installer
-    needs: rust
+    # `tests` runs on version tags only; elsewhere it is skipped and the installer still builds.
+    needs: [rust, tests]
     if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.base.ref == 'main' && !github.event.pull_request.draft)
+      !cancelled() &&
+      needs.rust.result == 'success' &&
+      (needs.tests.result == 'success' || needs.tests.result == 'skipped') &&
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.base.ref == 'main' && !github.event.pull_request.draft))
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:
@@ -146,6 +185,7 @@ jobs:
           $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$app" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Silent install failed with code $($install.ExitCode)" }
           if (-not (Test-Path (Join-Path $app 'Cairn.exe'))) { throw "Cairn.exe is not in $app" }
+          if (-not (Test-Path (Join-Path $app 'THIRD-PARTY-NOTICES.txt'))) { throw "THIRD-PARTY-NOTICES.txt (Rust crate licences) is not in $app" }
           $env:USERPROFILE = $profile
           $env:HOME = $profile
           $report = Join-Path $root 'report.txt'
@@ -284,20 +324,51 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not publish the test build' }
           Write-Host "Test build: https://github.com/${{ github.repository }}/releases/tag/$tag"
       - name: Publish on the release
+        # Draft first, assets next, publish last: a failure at any point leaves at most a draft that
+        # nobody sees (re-run the job to finish it), never a public release without its installer.
+        # A pre-release tag (a "-" in the version) becomes a GitHub pre-release, never latest, and
+        # its latest.json is not uploaded: releases/latest/download/latest.json stays on the last
+        # final release, so installed apps are not offered the pre-release.
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          $repo = '${{ github.repository }}'
           $version = $env:TAG.TrimStart('v')
+          $prerelease = $version.Contains('-')
           $notes = (node ../scripts/release-notes.mjs $version) -join "`n"
           if ($LASTEXITCODE -ne 0) { throw "CHANGELOG.md has no notes for $version" }
-          $notes += "`n`n**Install**: download ``Cairn-setup-x64.exe`` below and run it (no admin rights). Installed apps propose this version with these notes; nothing installs without your OK. Every older version stays on this page if you prefer to stay on one or go back."
-          Set-Content -Encoding utf8 "$env:RUNNER_TEMP/notes.md" $notes
-          gh release view $env:TAG --repo ${{ github.repository }} *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $env:TAG --repo ${{ github.repository }} --verify-tag --latest --title "Cairn $version" --notes-file "$env:RUNNER_TEMP/notes.md"
-            if ($LASTEXITCODE -ne 0) { throw 'Could not create the release' }
+          if ($prerelease) {
+            $notes = "**Pre-release** for testing: installed apps do not propose it. Install it by hand to try it; the latest final release stays the default download.`n`n" + $notes
+          } else {
+            $notes += "`n`n**Install**: download ``Cairn-setup-x64.exe`` below and run it (no admin rights). Installed apps propose this version with these notes; nothing installs without your OK. Every older version stays on this page if you prefer to stay on one or go back."
           }
-          gh release upload $env:TAG (Get-ChildItem out).FullName --repo ${{ github.repository }} --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'Could not upload the installer' }
+          Set-Content -Encoding utf8 "$env:RUNNER_TEMP/notes.md" $notes
+          $files = @(Get-ChildItem out | Where-Object { -not ($prerelease -and $_.Name -eq 'latest.json') })
+          $expected = @($files | ForEach-Object { $_.Name })
+          foreach ($required in @('${{ steps.built.outputs.name }}', 'Cairn-setup-x64.exe', '${{ steps.built.outputs.name }}.sha256', '${{ steps.built.outputs.name }}.sig')) {
+            if ($expected -notcontains $required) { throw "Release refused: $required was not built" }
+          }
+          if (-not $prerelease -and $expected -notcontains 'latest.json') { throw 'Release refused: latest.json was not built' }
+          $existing = gh release view $env:TAG --repo $repo --json isDraft --jq .isDraft 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            $create = @('release', 'create', $env:TAG, '--repo', $repo, '--verify-tag', '--draft', '--title', "Cairn $version", '--notes-file', "$env:RUNNER_TEMP/notes.md")
+            if ($prerelease) { $create += '--prerelease' }
+            gh @create
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the draft release' }
+          } else {
+            Write-Host "Release $env:TAG already exists (draft: $existing): its assets are replaced"
+          }
+          gh release upload $env:TAG ($files | ForEach-Object { $_.FullName }) --repo $repo --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Could not upload the assets; the release stays a draft' }
+          $uploaded = @(gh release view $env:TAG --repo $repo --json assets --jq '.assets[].name')
+          $absent = @($expected | Where-Object { $uploaded -notcontains $_ })
+          if ($absent.Count -gt 0) { throw "Assets missing after the upload: $($absent -join ', '); the release stays a draft" }
+          if ($prerelease) {
+            gh release edit $env:TAG --repo $repo --draft=false --prerelease --latest=false
+          } else {
+            gh release edit $env:TAG --repo $repo --draft=false --prerelease=false --latest
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the release' }
+          Write-Host "Published $env:TAG ($(if ($prerelease) { 'pre-release, not latest' } else { 'latest' }))"

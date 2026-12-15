@@ -109,6 +109,11 @@ export function personalKinds(home) {
   if (probe(notes) === 'dir' && attempt(() => readdirSync(notes, { withFileTypes: true, recursive: true }).some((entry) => entry.isFile() && entry.name.endsWith('.md')), false)) present.push('note');
   return present;
 }
+// The `cairn` range the personal pack gets. Cairn writes the personal pack.json itself, so a range
+// it wrote in an older version (LEGACY_PERSONAL_RANGES) is upgraded in place by `cairn install`
+// (core/install/lock.mjs): the user's own rules and skills must keep loading after a major update.
+export const PERSONAL_CAIRN_RANGE = '>=0.8 <2';
+export const LEGACY_PERSONAL_RANGES = Object.freeze(['>=0.8 <1']);
 const MANIFEST_KEYS = { instructions: ['instructions', 'instructions.md'], skill: ['skills', 'skills/'], mcp: ['mcp', 'mcp/'], builtins: ['builtins', 'builtins.json'], template: ['templates', 'templates/'], note: ['notes', 'notes/'] };
 
 /**
@@ -127,7 +132,7 @@ export function defaultPersonalManifest(home) {
     schema: 'cairn.pack/2',
     name: PERSONAL_PACK,
     version: '0.1.0',
-    cairn: '>=0.8 <1',
+    cairn: PERSONAL_CAIRN_RANGE,
     layer: 'personal',
     title: 'Personal pack',
     description: 'Your accepted rules and skills; lives in your Cairn home, never in the repository.',

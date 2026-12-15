@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { formatTable, lintBlocking, lintDefinitions, lintErrors } from '../../core/lint/definitions.mjs';
 import { REPO_ROOT } from '../../core/spec/leak-guard.mjs';
 
@@ -29,8 +30,18 @@ export function runLint(args) {
       return 1;
     }
   }
+  // A folder that is not there lints nothing: say so rather than report a false green.
+  for (const [flag, value] of [['--root', root], ['--rendered', rendered], ['--personal', personalRoot]]) {
+    if (value === undefined) continue;
+    let folder = false;
+    try { folder = statSync(value).isDirectory(); } catch { folder = false; }
+    if (!folder) {
+      console.error(`${flag} ${value} is not a folder`);
+      return 1;
+    }
+  }
   const findings = lintDefinitions({ root, rendered, personalRoot, repoRoot: leakGuard ? REPO_ROOT : undefined });
-  if (json) console.log(JSON.stringify({ strict, count: findings.length, findings }, null, 2));
+  if (json) console.log(JSON.stringify({ schema: 'cairn.lint/1', strict, count: findings.length, findings }, null, 2));
   else console.log(formatTable(findings));
   return (strict ? lintBlocking(findings) : lintErrors(findings)).length > 0 ? 1 : 0;
 }

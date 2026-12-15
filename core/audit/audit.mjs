@@ -121,7 +121,7 @@ export function writeLatestAudit(home, result) {
 export function readLatestAudit(home) {
   const path = latestAuditPath(home);
   if (!existsSync(path)) return null;
-  return JSON.parse(readFileSync(path, 'utf8'));
+  return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 }
 
 /**

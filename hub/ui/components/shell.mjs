@@ -1,7 +1,7 @@
 // App shell: rail navigation, top bar (palette trigger, status chips, clock), shortcuts sheet.
 import { html } from '../vendor/preact-htm.mjs';
 import { Icon, CairnMark, Wordmark, Waymark } from './icons.mjs';
-import { Kbd } from './controls.mjs';
+import { Kbd, Button } from './controls.mjs';
 import { Dialog } from './overlay.mjs';
 import { ROUTES, href } from '../lib/router.mjs';
 import { useNow } from '../lib/hooks.mjs';
@@ -71,9 +71,22 @@ export function TopBar({ chips, onPalette, onHelp, onTheme, theme, dataMode, liv
   </header>`;
 }
 
-// The list lives in lib/shortcuts.mjs (one registry, also read by the palette's help mode).
-export function ShortcutsSheet({ open, onClose }) {
+// The list lives in lib/shortcuts.mjs (one registry, also read by the palette's help mode). Above it: the tour,
+// and the palette's recent items (lib/model-palette.mjs recentRows), each one reopening the palette on it.
+export function ShortcutsSheet({ open, onClose, recent = [], onRecent, onTour }) {
   return html`<${Dialog} open=${open} onClose=${onClose} title="Keyboard shortcuts" description="Everything also works with the mouse.">
+    <div class="shortcuts-lead">
+      ${onTour ? html`<section class="shortcuts-tour"><h3>New here?</h3>
+        <p class="small muted">Five short stops show where everything is.</p>
+        <${Button} size="sm" variant="secondary" icon="route" onClick=${onTour}>Take the 60-second tour</${Button}>
+      </section>` : null}
+      <section class="shortcuts-recent"><h3>Recent in the palette</h3>
+        ${recent.length ? html`<ul class="shortcuts-recent-list">
+          ${recent.map((r) => html`<li key=${r.id}><button type="button" class="link-btn" onClick=${() => onRecent && onRecent(r)}>
+            <${Icon} name=${r.kind === 'note' ? 'note' : 'arrowRight'} size=${13} /><span class="truncate">${r.label}</span></button></li>`)}
+        </ul>` : html`<p class="small faint">Nothing yet. What you open from the palette (${keyCaps('Ctrl K').join(' ')}) shows here.</p>`}
+      </section>
+    </div>
     <div class="shortcuts">
       ${SHORTCUTS.map(({ group, rows }) => html`<section><h3>${group}</h3><dl>
         ${rows.map(({ keys, what }) => html`<div class="shortcut-row"><dt>${keyCaps(keys).map((x) => html`<${Kbd}>${x}</${Kbd}>`)}</dt><dd>${what}</dd></div>`)}

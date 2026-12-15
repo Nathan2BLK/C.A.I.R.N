@@ -82,7 +82,7 @@ function addPack(root, id, { agents, skills = [], mcp = {} }) {
     for (const name of skills) write(join(dir, 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: Fixture skill ${name}.\n---\n\n# ${name}\n`);
   }
   if (Object.keys(mcp).length > 0) { contributes.mcp = 'mcp/'; for (const [file, value] of Object.entries(mcp)) write(join(dir, 'mcp', file), value); }
-  write(join(dir, 'pack.json'), { schema: 'cairn.pack/2', name: id, version: '1.0.0', cairn: '>=0.1 <1', defaultEnabled: false, contributes });
+  write(join(dir, 'pack.json'), { schema: 'cairn.pack/2', name: id, version: '1.0.0', cairn: '>=0.1 <2', defaultEnabled: false, contributes });
 }
 
 const fixtureAgent = (name, extra = {}) => ({

@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { runHub } from '../cli/commands/hub.mjs';
 import { runService } from '../cli/commands/service.mjs';
@@ -15,12 +15,12 @@ import { materializeTemplate } from '../core/brain/templates/materialize.mjs';
 import { upsertBrain } from '../core/brain/brains.mjs';
 import { fastForward, indexBrains, pullBrains } from '../core/hub/maintenance-work.mjs';
 import {
-  MAINTENANCE_IDS, MaintenanceScheduler, readMaintenanceConfig, readMaintenanceState, writeMaintenanceJob,
+  MAINTENANCE_IDS, MaintenanceScheduler, maintenanceStatePath, readMaintenanceConfig, readMaintenanceState, writeMaintenanceJob,
 } from '../core/hub/maintenance.mjs';
 import { createHub } from '../core/hub/server.mjs';
 import { MAINTENANCE_KINDS, workerRunner } from '../core/hub/jobs.mjs';
 import { appBrowser } from '../core/service/app-window.mjs';
-import { autostartPlan, disableAutostart, enableAutostart, RUN_KEY, RUN_VALUE } from '../core/service/autostart.mjs';
+import { autostartEnabled, autostartPlan, autostartState, disableAutostart, enableAutostart, RUN_KEY, RUN_VALUE } from '../core/service/autostart.mjs';
 import { readServiceState, serviceStatePath } from '../core/service/state.mjs';
 import { backoffMs, RESTART_EXIT, runSupervisor } from '../core/service/supervisor.mjs';
 
@@ -122,9 +122,10 @@ test('autostart enable/disable: Windows writes and deletes one registry value; L
   const exec = (command, args) => { calls.push([command, ...args]); return ''; };
   const win = autostartPlan({ home: 'C:\\h', platform: 'win32', node: 'C:\\node.exe', cli: 'C:\\c.mjs', env: { SystemRoot: 'C:\\Windows' } });
   enableAutostart(win, { exec, shortcut: false });
-  assert.deepEqual(calls[0].slice(0, 6), ['reg', 'add', RUN_KEY, '/v', RUN_VALUE, '/t']);
+  // Each change first reads who the entry belongs to (reg query), then writes.
+  assert.deepEqual(calls.filter(([, verb]) => verb !== 'query')[0].slice(0, 6), ['reg', 'add', RUN_KEY, '/v', RUN_VALUE, '/t']);
   disableAutostart({ ...win, shortcut: null }, { exec });
-  assert.deepEqual(calls[1], ['reg', 'delete', RUN_KEY, '/v', RUN_VALUE, '/f']);
+  assert.deepEqual(calls.filter(([, verb]) => verb !== 'query')[1], ['reg', 'delete', RUN_KEY, '/v', RUN_VALUE, '/f']);
 
   const dir = sandbox(t);
   const linux = autostartPlan({ home: join(dir, '.cairn'), platform: 'linux', node: '/usr/bin/node', cli: '/c.mjs', env: { XDG_CONFIG_HOME: join(dir, 'config') } });
@@ -134,6 +135,70 @@ test('autostart enable/disable: Windows writes and deletes one registry value; L
   assert.deepEqual(calls.map((call) => call.join(' ')), ['systemctl --user daemon-reload', 'systemctl --user enable cairn-hub.service']);
   disableAutostart(linux, { exec });
   assert.equal(existsSync(linux.file), false);
+});
+
+test('autostart on Linux without user systemd: enable fails, takes the unit back, and status stays off (CLI audit finding 24)', (t) => {
+  const dir = sandbox(t);
+  const linux = autostartPlan({ home: join(dir, '.cairn'), platform: 'linux', node: '/usr/bin/node', cli: '/c.mjs', env: { XDG_CONFIG_HOME: join(dir, 'config') }, userHome: dir });
+  const failing = (command, args) => {
+    if (args.includes('enable')) throw new Error('Failed to connect to bus: No medium found');
+    return '';
+  };
+  assert.throws(() => enableAutostart(linux, { exec: failing }), /systemctl --user enable failed \(Failed to connect to bus.*start at sign-in stays off/);
+  assert.equal(existsSync(linux.file), false, 'no unit file is left behind');
+  assert.equal(autostartEnabled(linux), false, 'status says off');
+  // A unit that was there before (enabled by hand) is put back as it was.
+  mkdirSync(dirname(linux.file), { recursive: true });
+  writeFileSync(linux.file, '# mine\n');
+  assert.throws(() => enableAutostart(linux, { exec: failing, force: true }));
+  assert.equal(readFileSync(linux.file, 'utf8'), '# mine\n');
+});
+
+test('autostart is one entry per user: another Cairn home sees it off and cannot re-point or remove it without --force (finding 6)', (t) => {
+  const dir = sandbox(t);
+  const exec = () => '';
+  const env = { XDG_CONFIG_HOME: join(dir, 'config') };
+  const real = autostartPlan({ home: join(dir, '.cairn'), platform: 'linux', node: '/usr/bin/node', cli: '/c.mjs', env, userHome: dir });
+  const other = autostartPlan({ home: join(dir, 'sandbox', '.cairn'), platform: 'linux', node: '/usr/bin/node', cli: '/c.mjs', env, userHome: dir });
+  enableAutostart(real, { exec });
+  assert.equal(autostartEnabled(real), true);
+  assert.equal(autostartEnabled(other), false, 'status for another home does not say on');
+  assert.deepEqual(autostartState(other), { on: false, exists: true, home: join(dir, '.cairn'), other: true });
+  assert.throws(() => disableAutostart(other, { exec }), /belongs to the Cairn home/);
+  assert.throws(() => enableAutostart(other, { exec }), /belongs to the Cairn home/);
+  assert.ok(existsSync(real.file), 'the real entry is kept');
+  // The unit quotes the path the systemd way (backslashes doubled on Windows runners): read it back instead.
+  assert.equal(autostartState(real).home, join(dir, '.cairn'), 'the real entry still points at the real home');
+  enableAutostart(other, { exec, force: true });
+  assert.equal(autostartEnabled(other), true, '--force points it at the other home');
+  // Windows: the registry value is read the same way.
+  const win = autostartPlan({ home: 'C:\\Users\\n\\.cairn', platform: 'win32', node: 'C:\\node.exe', cli: 'C:\\c.mjs', env: { SystemRoot: 'C:\\Windows' }, userHome: 'C:\\Users\\n' });
+  const query = () => `\r\n${RUN_KEY}\r\n    ${RUN_VALUE}    REG_SZ    ${win.command}\r\n`;
+  assert.equal(autostartEnabled(win, { exec: query }), true);
+  assert.equal(autostartEnabled({ ...win, home: 'C:\\sandbox' }, { exec: query }), false);
+});
+
+test('cairn service: a failed state left by a dead supervisor does not make start report a failure (finding 5); --port reaches the launcher (finding 23)', async (t) => {
+  const home = join(sandbox(t), '.cairn');
+  mkdirSync(join(home, 'hub'), { recursive: true });
+  writeFileSync(join(home, 'hub', 'service.json'), JSON.stringify({ schema: 'cairn.hub-service/1', status: 'failed', supervisorPid: null, port: 4999 }));
+  const launched = [];
+  let polls = 0;
+  const { probeService, waitForService } = await import('../core/service/client.mjs');
+  const healthy = () => ({ state: { url: 'http://127.0.0.1:5555/', port: 5555, status: 'running' }, health: { version: '1.0.0' } });
+  const seams = {
+    log: () => {},
+    probe: async () => (launched.length && polls > 0 ? healthy() : probeService(home)),
+    wait: (target) => waitForService(target, { intervalMs: 1, probe: async () => { polls += 1; return launched.length && polls > 1 ? healthy() : probeService(home); } }),
+    launch: (options) => { launched.push(options); },
+  };
+  assert.equal(await runService(['start', '--home', home, '--port', '5555'], seams), 0);
+  assert.deepEqual(launched, [{ home, port: 5555 }]);
+  assert.equal(existsSync(join(home, 'hub', 'service.json')), false, 'the stale failed state was cleared before the launch');
+  const { launchDetached } = await import('../core/service/client.mjs');
+  const spawned = launchDetached({ home, port: 5555, platform: 'linux', node: '/n', cli: '/c.mjs', spawnProcess: (command, argv) => ({ command, argv }) });
+  assert.deepEqual(spawned.args, ['/c.mjs', 'service', 'run', '--home', home, '--port', '5555']);
+  assert.match(autostartPlan({ home, port: 5555, platform: 'linux', node: '/n', cli: '/c', env: {}, userHome: '/u' }).content, /"--port" "5555"/);
 });
 
 test('app window: Edge or Chrome in --app mode when installed, else none', () => {
@@ -477,4 +542,18 @@ test('a supervisor counts as running only with a recent heartbeat: Windows reuse
   assert.equal(supervisorAlive({ supervisorPid: pid, heartbeatAt: new Date(now - 5_000).toISOString() }, now), true);
   assert.equal(supervisorAlive({ supervisorPid: pid, heartbeatAt: new Date(now - HEARTBEAT_STALE_MS - 1).toISOString() }, now), false, 'a stale heartbeat means the id now names another process');
   assert.equal(supervisorAlive({ supervisorPid: pid, heartbeatAt: 'garbage' }, now), false);
+});
+
+test('maintenance: a last run that is not a date or is in the future makes the job due, and the view does not throw (finding 10)', (t) => {
+  for (const lastRun of ['garbage', '2099-01-01T00:00:00Z']) {
+    const home = join(sandbox(t), '.cairn');
+    writeMaintenanceJob(home, 'brains-pull', { enabled: true });
+    mkdirSync(join(home, 'hub'), { recursive: true });
+    writeFileSync(maintenanceStatePath(home), JSON.stringify({ schema: 'cairn.hub-maintenance-state/1', jobs: { 'brains-pull': { lastRun, lastStatus: 'done' } } }));
+    const scheduler = new MaintenanceScheduler({ home, jobs: fakeJobs(), now: () => new Date('2026-12-11T10:00:00Z') });
+    assert.equal(scheduler.due(), 'brains-pull', lastRun);
+    const row = scheduler.view().jobs.find((job) => job.id === 'brains-pull');
+    assert.equal(row.lastRun, null, `${lastRun} is shown as never run`);
+    assert.match(row.nextRun, /^2026-12-11T/);
+  }
 });

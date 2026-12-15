@@ -15,7 +15,8 @@ export const LEDGER_TAIL_BYTES = 1024 * 1024;
 const PLUGIN_FALLBACK = 'cairn';
 const SEPARATOR = ' | ';
 
-const cairnHome = (home, env) => resolve(home ?? env.CAIRN_HOME ?? join(homedir(), '.cairn'));
+// A blank CAIRN_HOME is unset (same rule as core/install/state.mjs envCairnHome; this module imports no other).
+const cairnHome = (home, env) => resolve(home ?? (env.CAIRN_HOME?.trim() ? env.CAIRN_HOME : undefined) ?? join(homedir(), '.cairn'));
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8').replace(/^﻿/, ''));

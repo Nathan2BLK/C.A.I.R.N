@@ -211,9 +211,12 @@ export function planPreset(reference, { home } = {}) {
   let config = { ...original };
   if (isObject(config.preset)) {
     const same = config.preset.id === entry.id;
-    throw new PackError('preset-applied', same
+    const error = new PackError('preset-applied', same
       ? `Preset ${entry.id} is already applied. \`cairn preset revert\` undoes it.`
       : `Preset ${config.preset.id} is applied. Run \`cairn preset revert\` first, then apply ${entry.id}.`);
+    // The same preset at the same version: re-running the command has nothing to do (the CLI exits 0).
+    error.alreadyApplied = same && config.preset.version === preset.version ? { id: entry.id, version: preset.version } : null;
+    throw error;
   }
   const before = packSelection({ home, config }).names;
   const packsWereSet = Object.hasOwn(config, 'packs');

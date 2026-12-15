@@ -120,7 +120,7 @@ function BrainRow({ b, k }) {
         <span class="brains-row-role small">${b.scope || (b.own ? 'Your main vault: Cairn reads it first, for every question.' : 'No card yet: Cairn opens it only when you name it.')}</span>
         <span class="brains-row-strata">
           <${StrataBar} strata=${c.strata} />
-          <span class="faint small">${!c.strata.bands.length ? 'No zones described' : c.strata.source === 'types' ? `${c.strata.bands.length} note types` : `${c.strata.bands.length} ${c.strata.bands.length === 1 ? 'zone' : 'zones'}`}</span>
+          <span class="faint small">${!c.strata.bands.length ? 'No zones described' : c.strata.source === 'types' ? `${c.strata.bands.length} note types` : c.strata.source === 'folders' ? `${c.strata.bands.length} ${c.strata.bands.length === 1 ? 'folder' : 'folders'}, no zones on its card` : `${c.strata.bands.length} ${c.strata.bands.length === 1 ? 'zone' : 'zones'}`}</span>
         </span>
       </span>
       <span class="brains-row-read">

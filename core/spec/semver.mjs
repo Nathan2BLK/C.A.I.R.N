@@ -23,9 +23,18 @@ function comparePre(a, b) {
   for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
     if (left[index] === undefined) return -1;
     if (right[index] === undefined) return 1;
-    const numeric = /^\d+$/.test(left[index]) && /^\d+$/.test(right[index]);
-    const order = numeric ? Number(left[index]) - Number(right[index]) : left[index].localeCompare(right[index]);
-    if (order !== 0) return Math.sign(order);
+    // semver 2.0.0 §11: numeric identifiers compare numerically and sort before alphanumeric ones;
+    // alphanumeric ones compare in ASCII order (so "RC" < "beta"), never by locale.
+    const leftNumeric = /^\d+$/.test(left[index]);
+    const rightNumeric = /^\d+$/.test(right[index]);
+    if (leftNumeric && rightNumeric) {
+      const order = Number(left[index]) - Number(right[index]);
+      if (order !== 0) return Math.sign(order);
+    } else if (leftNumeric !== rightNumeric) {
+      return leftNumeric ? -1 : 1;
+    } else if (left[index] !== right[index]) {
+      return left[index] < right[index] ? -1 : 1;
+    }
   }
   return 0;
 }
@@ -88,4 +97,24 @@ export function satisfies(text, range) {
   const alternatives = parseRange(range);
   if (!alternatives) throw new Error(`Invalid version range: ${range}`);
   return alternatives.some((bounds) => bounds.every(([op, bound]) => holds(op, compareVersions(value, bound))));
+}
+
+/**
+ * True when `text` misses `range` only because the range ends in an earlier major than `text`:
+ * "<1" or "^0.8" on 1.x. Some alternative of the range must have every lower bound met (this Cairn
+ * is not too old) and fail only on upper bounds below the major of `text`. An exact pin ("=0.12.1")
+ * or a range that leaves out an older Cairn is never "outgrown". Throws like `satisfies`.
+ */
+export function outgrownByMajor(text, range) {
+  const value = parseVersion(text);
+  if (!value) throw new Error(`Invalid version: ${text}`);
+  const alternatives = parseRange(range);
+  if (!alternatives) throw new Error(`Invalid version range: ${range}`);
+  if (satisfies(text, range)) return false;
+  // The last major an upper bound lets in: "<1.0.0" ends in major 0, "<1.2.0" and "<=1.4.0" in major 1.
+  const lastMajor = (op, bound) => (op === '<' && bound.minor === 0 && bound.patch === 0 && bound.pre === null ? bound.major - 1 : bound.major);
+  return alternatives.some((bounds) => {
+    const failing = bounds.filter(([op, bound]) => !holds(op, compareVersions(value, bound)));
+    return failing.length > 0 && failing.every(([op, bound]) => (op === '<' || op === '<=') && lastMajor(op, bound) < value.major);
+  });
 }

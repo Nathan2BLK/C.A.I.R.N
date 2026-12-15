@@ -27,7 +27,11 @@ const temporary = (t, name) => {
   return dir;
 };
 const run = (args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: { ...process.env, CAIRN_BRAIN: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
-const readConfig = (home) => JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'));
+// Every save stamps the config's schema id (test/compat-contract.test.mjs); these tests compare the rest.
+const readConfig = (home) => {
+  const { schema, ...config } = JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'));
+  return config;
+};
 const write = (path, value) => {
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);
@@ -42,7 +46,7 @@ function fixtureRoot(t, presets = {}) {
   const root = temporary(t, 'preset-packs');
   for (const entry of readdirSync(REAL_PACKS, { withFileTypes: true })) if (entry.isDirectory()) cpSync(join(REAL_PACKS, entry.name), join(root, entry.name), { recursive: true });
   const dir = join(root, 'fixture-presets');
-  write(join(dir, 'pack.json'), { schema: 'cairn.pack/2', name: 'fixture-presets', version: '1.0.0', cairn: '>=0.1 <1', contributes: { presets: 'presets/' } });
+  write(join(dir, 'pack.json'), { schema: 'cairn.pack/2', name: 'fixture-presets', version: '1.0.0', cairn: '>=0.1 <2', contributes: { presets: 'presets/' } });
   for (const [name, value] of Object.entries(presets)) write(join(dir, 'presets', `${name}.json`), value);
   const restore = usePacksRoot(root);
   t.after(restore);
@@ -112,7 +116,7 @@ test('preset-ref: shape, references, requirements, disabling, size and secrets a
 
 test('preset-ref: requirements must be satisfiable and a core preset cannot enable a later layer', (t) => {
   const root = fixtureRoot(t);
-  write(join(root, 'needy-pack', 'pack.json'), { schema: 'cairn.pack/2', name: 'needy-pack', version: '1.0.0', cairn: '>=0.1 <1', requires: { packs: { 'absent-pack': '>=1' } }, contributes: {} });
+  write(join(root, 'needy-pack', 'pack.json'), { schema: 'cairn.pack/2', name: 'needy-pack', version: '1.0.0', cairn: '>=0.1 <2', requires: { packs: { 'absent-pack': '>=1' } }, contributes: {} });
   const found = check(preset('needy', { packs: { enable: ['needy-pack'] } }));
   assert.ok(errors(found).some((message) => /requirements cannot be met: needy-pack requires absent-pack/.test(message)), errors(found).join(' '));
   assert.ok(errors(found).some((message) => /core preset cannot enable needy-pack from the later contribution layer/.test(message)));
@@ -166,6 +170,13 @@ test('preset apply --apply adds packs through the pack enable plan, records the 
   const listed = JSON.parse(run(['preset', 'list', '--json', '--home', home]).stdout);
   assert.equal(listed.applied, 'core:manager');
   assert.equal(listed.presets.find(({ id }) => id === 'core:manager').applied, true);
+  // Applying the same preset again is idempotent: nothing to do, exit 0, the config is unchanged (finding 27).
+  const before = readFileSync(join(home, 'config.json'), 'utf8');
+  const same = run(['preset', 'apply', 'core:manager', '--apply', '--home', home]);
+  assert.equal(same.status, 0, same.stderr);
+  assert.match(same.stdout, /already applied: nothing to do/);
+  assert.equal(JSON.parse(run(['preset', 'apply', 'core:manager', '--apply', '--json', '--home', home]).stdout).alreadyApplied, true);
+  assert.equal(readFileSync(join(home, 'config.json'), 'utf8'), before);
   // Applying a second preset is refused until the first is reverted.
   const second = run(['preset', 'apply', 'life', '--apply', '--home', home]);
   assert.equal(second.status, 1);

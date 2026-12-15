@@ -2,7 +2,8 @@
 // Stages what the desktop installer ships: this Cairn (tracked files that run, no tests or build
 // tooling) and the pinned Node.js runtime, checked against its pinned SHA-256 and nodejs.org's
 // SHASUMS256.txt. Writes desktop/src-tauri/bundle-stage/ and a Tauri config overlay
-// (bundle-stage/tauri.bundle.json) for `tauri build --config`.
+// (bundle-stage/tauri.bundle.json) for `tauri build --config`. It also writes the notices of the Rust
+// crates linked into the app (scripts/rust-notices.mjs), shipped as THIRD-PARTY-NOTICES.txt.
 //
 //   node scripts/desktop-stage.mjs [--platform win-x64] [--node <local node binary, for tests>]
 //                                  [--updater-pubkey <minisign public key> --updater-endpoint <https url>]
@@ -15,20 +16,21 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assessNodeVersion } from '../core/security/node-policy.mjs';
+import { writeRustNotices } from './rust-notices.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tauriDir = join(root, 'desktop', 'src-tauri');
 const stage = join(tauriDir, 'bundle-stage');
 
-// Folders the app never runs: tests, the docs site, build and release tooling, this app itself.
+// Folders the app never runs: tests, the docs site sources, build and release tooling, this app itself.
 export const EXCLUDED_PREFIXES = ['test/', 'docs-site/', 'desktop/', 'scripts/', 'ci/', 'build/', '.github/'];
-
-// The built documentation is served by the hub under /docs (the top bar's Documentation button): it ships,
-// the site's sources and tooling do not.
-export const SHIPPED_DESPITE_EXCLUSION = ['docs-site/dist/'];
+// Kept inside an excluded folder: the documentation site built for this release (committed by
+// `npm run release`), which the hub serves at /docs/ (core/hub/docs.mjs). Without it the app's
+// Documentation button showed "run npm run docs:build", a developer message.
+export const SHIPPED_EXCEPTIONS = ['docs-site/dist/'];
 
 export function shippedFiles(files) {
-  return files.filter((file) => file && (SHIPPED_DESPITE_EXCLUSION.some((prefix) => file.startsWith(prefix))
+  return files.filter((file) => file && (SHIPPED_EXCEPTIONS.some((prefix) => file.startsWith(prefix))
     || !EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix))));
 }
 
@@ -75,7 +77,19 @@ async function main(argv) {
   if (license) writeFileSync(join(stage, 'node', 'LICENSE'), license);
   else if (!localNode) throw new Error('Could not fetch the Node.js LICENSE, which must ship with the binary');
 
-  const overlay = { bundle: { resources: { 'bundle-stage/cairn/': 'cairn/', 'bundle-stage/node/': 'node/' } } };
+  // The Rust crates' licences must ship with Cairn.exe. Only a local test stage (--node) may go without.
+  const target = platform === 'win-x64' ? 'x86_64-pc-windows-msvc' : null;
+  let notices = false;
+  try {
+    const result = writeRustNotices(join(stage, 'THIRD-PARTY-NOTICES.txt'), target ? { target } : {});
+    console.log(`Third-party notices: ${result.crates} Rust crates.`);
+    notices = true;
+  } catch (error) {
+    if (!localNode) throw new Error(`Could not write the Rust third-party notices, which must ship with the app: ${error.message}`);
+    console.warn(`Rust third-party notices skipped for this local stage: ${error.message}`);
+  }
+
+  const overlay = { bundle: { resources: { 'bundle-stage/cairn/': 'cairn/', 'bundle-stage/node/': 'node/', ...(notices ? { 'bundle-stage/THIRD-PARTY-NOTICES.txt': 'THIRD-PARTY-NOTICES.txt' } : {}) } } };
   const pubkey = option('--updater-pubkey');
   if (pubkey) {
     const endpoint = option('--updater-endpoint');

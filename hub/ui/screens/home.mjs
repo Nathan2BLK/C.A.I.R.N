@@ -17,7 +17,8 @@ import { roleLabel } from '../lib/model-team.mjs';
 import { typeLabel, brainNoteHash } from '../lib/model-brain.mjs';
 import { fmtUnit, fmtInt, fmtPct, fmtSignedPct, greeting, longDate, relTime, relDay, plural, toolUnitLabel, fmtDate, fmtDayTime, VERDICT, KIND_LABEL } from '../lib/format.mjs';
 import { Card } from '../components/card.mjs';
-import { PageHeader } from '../components/page.mjs';
+import { PageHeader, Notice } from '../components/page.mjs';
+import { TourOffer } from '../components/tour.mjs';
 import { Badge, StatusBadge } from '../components/badge.mjs';
 import { Button, IconButton, Segmented, CommandHint } from '../components/controls.mjs';
 import { ArcGauge, Bars } from '../components/charts.mjs';
@@ -58,7 +59,10 @@ function Hero({ m, now, days, ground, summary, loadingTrail, digest, onSeen, onA
   const notes = m.alerts.length - needs.length;
   const status = needs.length === 0
     ? notes ? html`<strong>Nothing urgent.</strong> ${notes === 1 ? 'One thing to start with' : `${fmtInt(notes)} things to start with`}, below.` : html`<strong>Nothing needs you.</strong> Everything is on track.`
-    : html`<strong>${needs.length === 1 ? 'One thing needs you.' : `${fmtInt(needs.length)} things need you.`}</strong> Everything else is on track.`;
+    // One thing: name it, so the hero line and its button say the same thing ("…: Cairn is not installed…").
+    : needs.length === 1 && needs[0].title
+      ? html`<strong>One thing needs you:</strong> ${String(needs[0].title).replace(/[.\s]+$/, '')}.`
+      : html`<strong>${needs.length === 1 ? 'One thing needs you.' : `${fmtInt(needs.length)} things need you.`}</strong> Everything else is on track.`;
   const top = m.alerts.find((a) => a.action && a.level !== 'info');
   const narrow = useMediaQuery('(max-width: 1100px)');
   const line = days.length ? dayLine({ days, toolNames: m.toolNames, brainTouchedToday: m.brainToday, now }) : '';
@@ -476,6 +480,8 @@ function FirstRun({ m, now, install }) {
         <p class="hm-status">${longDate(now)}. ${lead}</p>
         <p class="hm-dayline">${plural(total, 'short step')}, each shown as a preview before anything changes.</p>
       </${PageHeader}>
+      ${m.alerts.filter((a) => a.level === 'error').map((a) => html`<${Notice} key=${a.id} tone="error" className="hm-first-block"
+        action=${a.action ? { label: a.action.label, onClick: () => doAction(a.action) } : null}>${a.title}</${Notice}>`)}
       ${tools.length ? html`<ul class="hm-found" aria-label="Found on this laptop">${tools.map((t, i) => html`<li class="hm-found-tool settle-in" data-k=${String(i)}>
         <${Icon} name=${/claude|cli/i.test(t.name) ? 'terminal' : 'editor'} size=${20} />
         <span><b>${t.name}</b><span class="hm-found-word"><${Waymark} kind="ok" />Found</span></span>
@@ -484,6 +490,7 @@ function FirstRun({ m, now, install }) {
         <${Button} variant="primary" onClick=${() => act(primary)}>${nextStep.id === 'install' && tools.length ? `Set up ${toolWords}…` : `${titleOf(nextStep)}`}</${Button}>
       </div>` : null}
     </section>
+    <${TourOffer} />
     <div class="hm-first-grid">
       <${Card} id="preflight" title="Your setup cairn"
         footer=${html`<div class="hm-skip"><${Button} size="sm" variant="ghost" onClick=${() => journey.set({ homeSkip: true })}>Skip for now, show my dashboard</${Button}><span class="faint small">The steps stay on <a href=${href('setup')}>Setup</a>.</span></div>`}>
@@ -593,6 +600,7 @@ export function HomeScreen() {
   return html`<div class="page page-home">
     <${Hero} m=${m} now=${now} days=${days} ground=${ground} summary=${summary} loadingTrail=${!usage.data && usage.status === 'loading'}
       digest=${digest} onSeen=${markSeen} onArrange=${toggleEdit} editing=${editing} refresh=${res} />
+    <${TourOffer} />
     ${briefShown ? html`<${TodayBrief} res=${brief} showCommands=${s.showCommands} editing=${editing} onHide=${() => hide('brief')} />` : null}
     <${Readouts} m=${m} meters=${meters} summary=${summary} loadingUsage=${!usage.data && usage.status === 'loading'} saved=${savings.data ? savedReadout(savingsModel(savings.data, { requestedDays: 30 })) : null} />
     ${editing ? html`<${LayoutBar} preset=${s.preset} layout=${layout} onPreset=${(p) => updateSettings({ preset: p, home: presetLayout(p) })} onAdd=${add} onReset=${() => updateSettings({ preset: 'overview', home: presetLayout('overview') })} />` : null}

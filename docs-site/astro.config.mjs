@@ -85,7 +85,7 @@ export default defineConfig({
                 { label: 'User guide', slug: 'reference/user-guide' },
                 { label: 'Troubleshooting', slug: 'reference/troubleshooting' },
                 { label: 'Provider notes', slug: 'reference/provider-notes' },
-                { label: 'Kiro pilot checklist', slug: 'reference/kiro-pilot' },
+                { label: 'Kiro checklist', slug: 'reference/kiro-checklist' },
               ],
             },
             {
@@ -93,6 +93,7 @@ export default defineConfig({
               items: [
                 { label: 'Definition lint', slug: 'reference/definition-lint' },
                 { label: 'Extension spec', slug: 'reference/extension-spec' },
+                { label: 'What 1.0 keeps stable', slug: 'reference/stability' },
                 { label: 'Checks and budgets', slug: 'reference/checks' },
                 { label: 'Transcript replay', slug: 'reference/replay' },
                 { label: 'Retrieval evaluation', slug: 'reference/retrieval-eval' },

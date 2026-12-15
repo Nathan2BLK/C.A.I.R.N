@@ -1,18 +1,45 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { basename, join, parse, relative, resolve, sep } from 'node:path';
 import { lintVaultNotes } from '../brain/lint.mjs';
 import { cairnHome, readJson } from './state.mjs';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
-import { scanForSecrets, validateGitRemote } from './security.mjs';
+import { scanLinesForSecrets, validateGitRemote } from './security.mjs';
+import { configuredVault } from '../config.mjs';
+
+// Every git call of backup run, status and restore: never a credential prompt (a remote that needs a login
+// fails with git's message instead of hanging the command or popping a window), and a bound on the time.
+export const GIT_TIMEOUT_MS = 300_000;
+export const gitOptions = (cwd, env = process.env) => ({
+  cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: GIT_TIMEOUT_MS,
+  env: { ...env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+});
 
 function git(cwd, args) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return execFileSync('git', args, gitOptions(cwd)).trim();
 }
 
-function vaultRoot(options) {
-  return options.vault ?? options.env?.CAIRN_BRAIN ?? process.env.CAIRN_BRAIN;
+// The brain to back up: --vault, then CAIRN_BRAIN, then the brain in config.json (`vault`, what setup writes).
+function vaultRoot({ vault, env = process.env, root }) {
+  return vault ?? (env.CAIRN_BRAIN || null) ?? configuredVault({ home: root, env });
+}
+
+/**
+ * Only a brain is backed up (a folder with _brain/config.json), never the home folder or a drive root:
+ * `--vault ~` would otherwise copy and push everything under it.
+ */
+function assertBrainFolder(brain) {
+  if (!brain) throw new Error('No brain to back up: pass --vault <brain>, or set one with cairn config set vault <folder>.');
+  const path = resolve(brain);
+  if (!existsSync(path) || !statSync(path).isDirectory()) throw new Error(`No brain vault found at ${path}`);
+  if (path === resolve(homedir()) || path === parse(path).root) {
+    throw new Error(`Refusing to back up ${path}: it is your home folder or a drive root, not a brain. Pass --vault <brain>.`);
+  }
+  if (!existsSync(join(path, '_brain', 'config.json'))) {
+    throw new Error(`Refusing to back up ${path}: it is not a brain (no _brain/config.json). Pass the brain folder, or create one with cairn init.`);
+  }
+  return path;
 }
 
 export const BACKUP_BRANCH = 'cairn-backup';
@@ -23,18 +50,36 @@ function vaultHead(vault) {
   try { return git(vault, ['rev-parse', '--verify', 'HEAD']); } catch { return null; }
 }
 
-function scanTree(root, relative = '') {
-  for (const entry of readdirSync(join(root, relative), { withFileTypes: true })) {
-    if (entry.name === '.git') continue;
-    const local = join(relative, entry.name);
-    const path = join(root, local);
-    if (entry.isDirectory()) scanTree(root, local);
-    else if (entry.isFile()) {
-      const findings = scanForSecrets(readFileSync(path));
-      if (findings.length) throw new Error(`Secret detected in ${local}: ${findings.join(', ')}`);
+/**
+ * Every file of the brain that looks like it holds a secret, with the line and the kind: these files are
+ * left out of the backup (the rest is backed up) and listed, never the matched text.
+ * Returns { flagged: [{ file, line, category }], excluded: Set(absolute paths) }.
+ */
+function secretFiles(root) {
+  const flagged = [];
+  const excluded = new Set();
+  const visit = (directory) => {
+    let entries;
+    try { entries = readdirSync(directory, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (entry.name === '.git') continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (entry.isFile()) {
+        let findings = [];
+        try { findings = scanLinesForSecrets(readFileSync(path)); } catch { continue; }
+        if (!findings.length) continue;
+        excluded.add(resolve(path));
+        const file = relative(root, path).split(sep).join('/');
+        for (const { line, category } of findings) flagged.push({ file, line, category });
+      }
     }
-  }
+  };
+  visit(root);
+  return { flagged, excluded };
 }
+
+const copyFilter = (excluded) => (source) => basename(source) !== '.git' && !excluded.has(resolve(source));
 
 export function initBackup({ home, remote } = {}) {
   const root = cairnHome(home);
@@ -55,20 +100,21 @@ export function runBackup({ home, vault, env = process.env } = {}) {
   const config = readJson(configPath);
   if (!config?.backup?.remote) throw new Error('Backup is not configured. Run cairn backup init --remote <url>.');
   const remote = validateGitRemote(config.backup.remote);
-  const brain = vaultRoot({ vault, env });
-  if (!brain || !existsSync(brain) || !statSync(brain).isDirectory()) throw new Error('No brain vault found');
-  scanTree(brain);
-  const configFindings = scanForSecrets(readFileSync(configPath));
-  if (configFindings.length) throw new Error(`Secret detected in ${configPath}: ${configFindings.join(', ')}`);
+  const brain = assertBrainFolder(vaultRoot({ vault, env, root }));
+  // A file that looks like it holds a secret is left out and listed; it never stops the whole backup.
+  const { flagged, excluded } = secretFiles(brain);
+  const configFindings = scanLinesForSecrets(readFileSync(configPath));
+  const skipped = flagged.map((item) => ({ ...item, reason: 'looks like a secret: not backed up' }));
+  for (const { line, category } of configFindings) skipped.push({ file: 'cairn/config.json', line, category, reason: 'looks like a secret: not backed up' });
 
   const work = join(tmpdir(), `cairn-backup-${process.pid}-${Date.now()}`);
   try {
     mkdirSync(work, { recursive: true });
     git(work, ['init']);
     const copiedVault = join(work, 'vault');
-    cpSync(brain, copiedVault, { recursive: true, filter: (source) => basename(source) !== '.git' });
+    cpSync(brain, copiedVault, { recursive: true, filter: copyFilter(excluded) });
     mkdirSync(join(work, 'cairn'), { recursive: true });
-    cpSync(configPath, join(work, 'cairn', 'config.json'));
+    if (!configFindings.length) cpSync(configPath, join(work, 'cairn', 'config.json'));
     git(work, ['add', '--all']);
     // The brain's own commit, when it is a git repository: `cairn backup status` counts the commits made since.
     const head = vaultHead(brain);
@@ -76,7 +122,7 @@ export function runBackup({ home, vault, env = process.env } = {}) {
     git(work, ['-c', 'user.name=Cairn', '-c', 'user.email=cairn@localhost', 'commit', '-m', message, '--allow-empty']);
     git(work, ['remote', 'add', 'backup', remote]);
     git(work, ['push', '--force', 'backup', `HEAD:refs/heads/${BACKUP_BRANCH}`]);
-    return { remote, commit: git(work, ['rev-parse', 'HEAD']) };
+    return { remote, vault: brain, commit: git(work, ['rev-parse', 'HEAD']), skipped };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -125,8 +171,10 @@ export function backupStatus({ home, vault, env = process.env } = {}) {
     return { configured: false, state: 'not-configured', remote: null, branch: BACKUP_BRANCH, lastBackup: null, vault: null, notBackedUp: null, fix: 'cairn backup init --remote <url>' };
   }
   const remote = validateGitRemote(configured);
-  const brain = vaultRoot({ vault, env });
+  const brain = vaultRoot({ vault, env, root });
   const brainPath = brain && existsSync(brain) && statSync(brain).isDirectory() ? resolve(brain) : null;
+  // What `cairn backup run` (no --vault) backs up: the given or configured brain.
+  const runFix = vault ? `cairn backup run --vault "${brainPath ?? vault}"` : brainPath ? 'cairn backup run' : 'cairn backup run --vault <brain>';
   const work = temporaryRepository('cairn-backup-status');
   try {
     let last;
@@ -137,14 +185,14 @@ export function backupStatus({ home, vault, env = process.env } = {}) {
       return { configured: true, state: 'unreachable', remote, branch: BACKUP_BRANCH, lastBackup: null, vault: brainPath, notBackedUp: null, error: error.message, fix: 'check the remote address and your git sign-in, then run cairn backup status again' };
     }
     if (!last) {
-      return { configured: true, state: 'never', remote, branch: BACKUP_BRANCH, lastBackup: null, vault: brainPath, notBackedUp: null, fix: 'cairn backup run --vault <brain>' };
+      return { configured: true, state: 'never', remote, branch: BACKUP_BRANCH, lastBackup: null, vault: brainPath, notBackedUp: null, fix: runFix };
     }
     let notBackedUp = null;
     let note = null;
     if (brainPath) {
       // The brain as `cairn backup run` would copy it, staged over the backup's tree, then compared.
       git(work, ['read-tree', 'FETCH_HEAD']);
-      cpSync(brainPath, join(work, 'vault'), { recursive: true, filter: (source) => basename(source) !== '.git' });
+      cpSync(brainPath, join(work, 'vault'), { recursive: true, filter: copyFilter(secretFiles(brainPath).excluded) });
       git(work, ['add', '--all', '--', 'vault']);
       const lines = git(work, ['-c', 'core.quotePath=false', 'diff', '--cached', '--no-renames', '--name-status', 'FETCH_HEAD', '--', 'vault']).split(/\r?\n/).filter(Boolean);
       const files = { added: [], modified: [], deleted: [] };
@@ -161,7 +209,7 @@ export function backupStatus({ home, vault, env = process.env } = {}) {
         try { commits = Number(git(brainPath, ['rev-list', '--count', `${last.vaultHead}..HEAD`])); } catch { note = 'the commit the last backup was made from is not in this brain\'s history: commits not counted'; }
       } else if (head) note = 'the last backup does not record the brain\'s commit (made by an older Cairn): commits not counted';
       notBackedUp = { files, count: files.added.length + files.modified.length + files.deleted.length, commits };
-    } else note = brain ? `brain folder ${brain} not found: local changes not compared` : 'no brain given (--vault or CAIRN_BRAIN): local changes not compared';
+    } else note = brain ? `brain folder ${brain} not found: local changes not compared` : 'no brain given (--vault, CAIRN_BRAIN or cairn config set vault): local changes not compared';
     const changed = notBackedUp && (notBackedUp.count > 0 || (notBackedUp.commits ?? 0) > 0);
     return {
       configured: true,
@@ -172,7 +220,7 @@ export function backupStatus({ home, vault, env = process.env } = {}) {
       vault: brainPath,
       notBackedUp,
       ...(note ? { note } : {}),
-      ...(changed ? { fix: 'cairn backup run --vault <brain>' } : {}),
+      ...(changed ? { fix: runFix } : {}),
     };
   } finally {
     rmSync(work, { recursive: true, force: true });

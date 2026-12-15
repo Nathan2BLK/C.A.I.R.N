@@ -31,7 +31,7 @@ export async function runDoctor({ json = false, home, vault, disableUserLayer = 
   }
 
   if (json) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ schema: 'cairn.doctor/1', ...report }, null, 2));
   } else {
     console.log(`Node ${report.node.version} (${report.node.status}${report.node.minimum ? `; requires >= ${report.node.minimum}` : ''})`);
     console.table(report.tools.map(({ name, detected, status, path }) => ({
@@ -87,7 +87,8 @@ export async function runDoctor({ json = false, home, vault, disableUserLayer = 
     }
   }
 
-  return 0;
+  // Exit 2 when a finding is an error (as `cairn brain doctor`), so scripts and CI can gate on doctor.
+  return report.findings.some(({ severity }) => severity === 'error') ? 2 : 0;
 }
 
 /** `cairn doctor --report [--out <file>]`: writes the redacted support bundle (core/support/report.mjs). */
@@ -100,7 +101,7 @@ export function runDoctorReport({ json = false, home, vault, out, ...seams } = {
     return 1;
   }
   const reminder = 'Read it before you share it: names, paths, emails and tokens were replaced, but only you know what else in it is private.';
-  if (json) console.log(JSON.stringify({ path: result.path, bytes: result.bytes, redaction: result.redaction, scan: result.scan, reminder }, null, 2));
+  if (json) console.log(JSON.stringify({ schema: 'cairn.doctor-report/1', path: result.path, bytes: result.bytes, redaction: result.redaction, scan: result.scan, reminder }, null, 2));
   else {
     const counts = Object.entries(result.redaction.counts).filter(([, count]) => count > 0).map(([kind, count]) => `${count} ${kind}`).join(', ');
     console.log(`Support report written to ${result.path}`);
@@ -129,7 +130,7 @@ async function fixFindings({ home, vault, allEngines, detectEngine, platform }) 
 async function runDoctorFix({ json, home, vault, apply, allEngines, detectEngine, platform, runStep }) {
   const before = await fixFindings({ home, vault, allEngines, detectEngine, platform });
   const plan = planDoctorFixes(before.findings, { brainAvailable: Boolean(before.brainPath) });
-  const output = { dryRun: !apply, findings: before.findings.length, steps: plan.steps, manual: plan.manual };
+  const output = { schema: 'cairn.doctor-fix/1', dryRun: !apply, findings: before.findings.length, steps: plan.steps, manual: plan.manual };
   if (apply) {
     output.results = applyDoctorFixes(plan, { home, vault: before.brainPath ?? vault ?? findVault() ?? undefined, ...(runStep ? { run: runStep } : {}) });
     const after = await fixFindings({ home, vault, allEngines, detectEngine, platform });

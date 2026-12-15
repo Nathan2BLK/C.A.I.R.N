@@ -4,7 +4,7 @@
   "title": "Creative studio",
   "description": "Presentation craft for humans: presenter and designer agents sharing skills for decks, layouts, timed speeches, reviews, brand extraction and safe PPTX edits. Brand-neutral.",
   "version": "0.2.0",
-  "cairn": ">=0.1 <1",
+  "cairn": ">=0.1 <2",
   "layer": "core",
   "defaultEnabled": false,
   "requires": {

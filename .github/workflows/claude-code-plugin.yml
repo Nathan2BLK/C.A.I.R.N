@@ -1,8 +1,12 @@
 name: Claude Code plugin
 
 # Safety net for the Claude Code adapter: the plugin Cairn generates must pass the official
-# validator of the newest Claude Code. The weekly run catches an upstream change even when
-# nothing changed here; when it fails, update adapters/claude-code/capabilities.json first.
+# validator of Claude Code. The version is pinned (CLAUDE_CODE_VERSION below) so an upstream release
+# never turns this job red on its own; the weekly run says in its summary when a newer one exists.
+#
+# To bump: run this workflow by hand with `version: latest` (or the new number). When it passes,
+# set CLAUDE_CODE_VERSION to that number in one commit. When it fails, update
+# adapters/claude-code/capabilities.json first.
 on:
   pull_request:
     paths:
@@ -17,9 +21,17 @@ on:
   schedule:
     - cron: '17 5 * * 1'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Claude Code version to validate with (a number, or latest); empty for the pinned one'
+        required: false
+        default: ''
 
 permissions:
   contents: read
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.347
 
 jobs:
   validate:
@@ -30,8 +42,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm install --global @anthropic-ai/claude-code@latest
+      - name: Install Claude Code (pinned)
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: npm install --global "@anthropic-ai/claude-code@${REQUESTED:-$CLAUDE_CODE_VERSION}"
       - run: claude --version
+      - name: Newer Claude Code available?
+        if: github.event_name == 'schedule'
+        run: |
+          latest="$(npm view @anthropic-ai/claude-code version)"
+          if [ "$latest" != "$CLAUDE_CODE_VERSION" ]; then
+            echo "Claude Code $latest is out (pinned: $CLAUDE_CODE_VERSION). Run this workflow by hand with version: $latest, then bump CLAUDE_CODE_VERSION." >> "$GITHUB_STEP_SUMMARY"
+          fi
       # No sign-in and no model call: the validator only reads the generated files.
       - run: node --test test/claude-code-adapter.test.mjs
         env:

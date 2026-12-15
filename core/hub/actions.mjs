@@ -36,6 +36,7 @@ import { collectFindings, planDoctorFixes } from '../doctor-fix.mjs';
 import { brainDoctor } from '../brain/doctor.mjs';
 import { writeSupportReport } from '../support/report.mjs';
 import { readIgnoredTools, setToolIgnored } from '../tools/ignored.mjs';
+import { REPAIR_FILES, applyRepair, repairPlan } from './repair.mjs';
 
 // Sign-in start of the background hub (core/service/autostart.mjs); `hub.autostart` replaces it in tests.
 function autostartOf(hub) {
@@ -82,6 +83,10 @@ function requireString(body, name, pattern) {
 }
 
 // Long actions: run as jobs in a worker thread; preview says what would run.
+// A file in this hub's Cairn home, as previews list it: the real place (the API folds the user profile to
+// "~"), so a hub run with --home or CAIRN_HOME (demo, sandbox) shows where it really writes.
+const inHome = (home, rel) => join(home, ...rel.split('/'));
+
 const JOBS = {
   audit: {
     args: ['days'],
@@ -90,22 +95,29 @@ const JOBS = {
       if (!Number.isInteger(days) || days < 1 || days > 365) bad('days must be an integer from 1 to 365');
       return { days };
     },
-    describe: ({ days }) => ({ command: `cairn audit --days ${days}`, writes: ['~/.cairn/usage/ledger.jsonl (new rows)', '~/.cairn/audit/latest.json'] }),
+    describe: ({ days }, { home, ledgerPath }) => ({ command: `cairn audit --days ${days}`, writes: [`${ledgerPath} (new rows)`, inHome(home, 'audit/latest.json')] }),
   },
   replay: {
     args: ['since'],
     parse: (body) => ({ since: validDate(body.since, 'since') ?? null }),
-    describe: ({ since }) => ({ command: `cairn eval replay${since ? ` --since ${since}` : ''}`, writes: ['~/.cairn/evals/results/replay-<date>.json'] }),
+    describe: ({ since }, { home }) => ({ command: `cairn eval replay${since ? ` --since ${since}` : ''}`, writes: [inHome(home, 'evals/results/replay-<date>.json')] }),
   },
   baseline: {
     args: ['split'],
-    parse: (body) => ({ split: validDate(body.split, 'split', true) }),
-    describe: ({ split }) => ({ command: `cairn eval baseline --split ${split}`, writes: ['~/.cairn/usage/ledger.jsonl (new rows)', '~/.cairn/evals/results/baseline-<date>.json'] }),
+    // The split must not be in the future (UTC, as cairn eval baseline counts it): refused here, at the preview,
+    // rather than as a job that starts and then fails.
+    parse: (body, { now = new Date() } = {}) => {
+      const split = validDate(body.split, 'split', true);
+      const today = now.toISOString().slice(0, 10);
+      if (split > today) bad(`split ${split} is after today (${today}); pick today or an earlier day`);
+      return { split };
+    },
+    describe: ({ split }, { home, ledgerPath }) => ({ command: `cairn eval baseline --split ${split}`, writes: [`${ledgerPath} (new rows)`, inHome(home, 'evals/results/baseline-<date>.json')] }),
   },
   collect: {
     args: [],
     parse: () => ({}),
-    describe: () => ({ command: 'cairn usage collect', writes: ['~/.cairn/usage/ledger.jsonl (new rows)', '~/.cairn/hub/sessions.json (agent names and counts per session)'] }),
+    describe: (args, { home, ledgerPath }) => ({ command: 'cairn usage collect', writes: [`${ledgerPath} (new rows)`, `${inHome(home, 'hub/sessions.json')} (agent names and counts per session)`] }),
   },
   // Rebuilds the brain search index in <vault>/_brain/cache; notes themselves are only read.
   'brain-index': {
@@ -146,7 +158,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore', 'repair-file'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -234,7 +246,7 @@ function githubAccessAction(body, hub, preview) {
   checkKeys('usage-quota-access', body, ['grant']);
   if (typeof body.grant !== 'boolean') bad('grant must be true (allow) or false (revoke)');
   const { home, data } = hub;
-  const writes = ['~/.cairn/hub/settings.json (usage.copilot.github)', ...(body.grant ? ['~/.cairn/usage/github-quota.json'] : ['removes ~/.cairn/usage/github-quota.json'])];
+  const writes = [`${inHome(home, 'hub/settings.json')} (usage.copilot.github)`, ...(body.grant ? [inHome(home, 'usage/github-quota.json')] : [`removes ${inHome(home, 'usage/github-quota.json')}`])];
   if (preview) {
     return { status: 200, notes: [], data: { action: 'usage-quota-access', preview: true, command: body.grant ? GITHUB_ACCESS_PLAN.calls : null, writes, plan: { grant: body.grant, ...(body.grant ? GITHUB_ACCESS_PLAN : { revoke: GITHUB_ACCESS_PLAN.revoke }), writes } } };
   }
@@ -329,7 +341,7 @@ async function setupAction(name, body, hub, preview) {
   }
   // support-report
   checkKeys(name, body, []);
-  const where = '~/.cairn/support/cairn-report-<time>.json';
+  const where = inHome(home, 'support/cairn-report-<time>.json');
   if (preview) {
     return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn doctor --report', writes: [where], plan: { contains: SUPPORT_PARTS, never: SUPPORT_NEVER, where } } };
   }
@@ -354,8 +366,8 @@ export async function runAction(name, body, hub) {
     const job = JOBS[name];
     checkKeys(name, body, job.args);
     if (job.needsVault) data.requireVault();
-    const args = job.parse(body);
-    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, job: true, args, ...job.describe(args, { vault: data.vault }) } };
+    const args = job.parse(body, { now: typeof data.now === 'function' ? data.now() : new Date() });
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, job: true, args, ...job.describe(args, { vault: data.vault, home, ledgerPath: data.ledgerPath ?? inHome(home, 'usage/ledger.jsonl') }) } };
     const started = hub.jobs.start(name, args);
     return { status: 202, notes: [], data: { action: name, preview: false, jobId: started.id, kind: name, status: started.status, poll: `/api/jobs/${started.id}` } };
   }
@@ -374,13 +386,28 @@ export async function runAction(name, body, hub) {
     const removes = removal && removal.installed ? removal.remove : [];
     const command = [`cairn config set ignoredTools ${next.length ? next.join(',') : 'null'}`, ...(removes.length ? [`cairn uninstall --tool ${tool} --apply`] : [])].join(' && ');
     if (preview) {
-      return { status: 200, notes: [], data: { action: name, preview: true, command, writes: ['~/.cairn/config.json', ...new Set(removes.map((item) => item.path))], ignored: next, remove: removes.map((item) => item.path) } };
+      return { status: 200, notes: [], data: { action: name, preview: true, command, writes: [inHome(home, 'config.json'), ...new Set(removes.map((item) => item.path))], ignored: next, remove: removes.map((item) => item.path) } };
     }
     const ignored = setToolIgnored(tool, body.ignore, { home });
     const removed = removes.length ? runUninstall({ home, tool, apply: true }) : null;
     data.invalidate('installSnapshot', 'doctor', 'checks');
     const notes = removed && removed.keep.length ? [`${plural(removed.keep.length, 'item')} kept: edited since the install, or outside the folders Cairn writes to`] : [];
     return { status: 200, notes, data: { action: name, preview: false, command, ignored, removed: removed ? removed.removed.length : 0 } };
+  }
+  if (name === 'repair-file') {
+    // An unreadable config.json, hub settings or maintenance.json: moved aside as <file>.broken-<time>, then
+    // the defaults apply for that file only (core/hub/repair.mjs). A file that reads fine is never moved.
+    checkKeys(name, body, ['file']);
+    const file = requireString(body, 'file');
+    if (!REPAIR_FILES.includes(file)) bad(`file must be one of ${REPAIR_FILES.join(', ')}`);
+    const now = typeof data.now === 'function' ? data.now() : new Date();
+    if (preview) {
+      const plan = repairPlan(home, file, { now });
+      return { status: 200, notes: [], data: { action: name, preview: true, plan, writes: [plan.path, plan.moveTo] } };
+    }
+    const result = applyRepair(home, file, { now });
+    if (file === 'config') data.invalidate('installSnapshot', 'doctor', 'checks', 'brain');
+    return { status: 200, notes: [`${result.path} was moved to ${result.movedTo}`], data: { action: name, preview: false, result } };
   }
   if (name === 'doctor') {
     checkKeys(name, body, []);
@@ -447,7 +474,7 @@ export async function runAction(name, body, hub) {
     // Read-only: asks each pack repository what it holds (git ls-remote) and keeps the answer for Setup › Packs.
     const args = packCheckArgs(body);
     const command = `cairn pack outdated${args.id ? ` ${args.id}` : ''}`;
-    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, writes: ['~/.cairn/packs-updates.json'] } };
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, writes: [inHome(home, 'packs-updates.json')] } };
     let outcome;
     try {
       outcome = await data.packSource(args);
@@ -534,7 +561,7 @@ export async function runAction(name, body, hub) {
     const blocked = check.ahead > 0 ? `your clone has ${plural(check.ahead, 'commit')} that the upstream does not have; only a fast-forward is done, so push or move them first`
       : !(check.behind > 0) ? 'already up to date with the upstream as last fetched; check online first to see newer versions' : null;
     if (preview) {
-      return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn update --apply', writes: ['the Cairn clone (fast-forward)', '~/.cairn and your tools (cairn install --apply, with backup)'],
+      return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn update --apply', writes: ['the Cairn clone (fast-forward)', `${home} and your tools (cairn install --apply, with backup)`],
         plan: { current: check.current, available: check.available, upstream: check.upstream, branch: check.branch, behind: check.behind, ahead: check.ahead,
           target: check.upstreamCommit, incoming: check.incoming ?? [], changelog: check.changelog ?? [], blocked } } };
     }
@@ -569,7 +596,7 @@ export async function runAction(name, body, hub) {
     const job = requireString(body, 'job');
     if (!MAINTENANCE_IDS.includes(job)) bad(`job must be one of ${MAINTENANCE_IDS.join(', ')}`);
     if (body.enabled === true && maintenanceManaged(job)) throw new HubError(409, 'update_managed', `Refused: ${APP_MANAGED_MESSAGE}`);
-    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, writes: ['~/.cairn/hub/maintenance.json'] } };
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, writes: [inHome(home, 'hub/maintenance.json')] } };
     const saved = writeMaintenanceJob(home, job, { enabled: body.enabled, everyHours: body.everyHours, settings: body.settings });
     return { status: 200, notes: [], data: { action: name, preview: false, result: { job, ...saved } } };
   }
@@ -578,7 +605,7 @@ export async function runAction(name, body, hub) {
     const job = requireString(body, 'job');
     if (!MAINTENANCE_IDS.includes(job)) bad(`job must be one of ${MAINTENANCE_IDS.join(', ')}`);
     if (maintenanceManaged(job)) throw new HubError(409, 'update_managed', `Refused: ${APP_MANAGED_MESSAGE}`);
-    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, writes: ['~/.cairn/hub/maintenance-state.json'] } };
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, writes: [inHome(home, 'hub/maintenance-state.json')] } };
     const started = hub.maintenance.run(job);
     return { status: 202, notes: [], data: { action: name, preview: false, jobId: started.id, kind: started.kind, maintenance: job, status: started.status, poll: `/api/jobs/${started.id}` } };
   }
@@ -644,7 +671,7 @@ export async function runAction(name, body, hub) {
       throw new HubError(500, 'internal', 'Refused: computed an invalid activeBrain value.');
     }
     if (preview) {
-      return { status: 200, notes: [], data: { action: name, preview: true, plan: { activeBrain }, command: `cairn brain use ${id}`, writes: ['~/.cairn/config.json (activeBrain, 0600)'] } };
+      return { status: 200, notes: [], data: { action: name, preview: true, plan: { activeBrain }, command: `cairn brain use ${id}`, writes: [`${inHome(home, 'config.json')} (activeBrain, 0600)`] } };
     }
     updateUserConfig((config) => ({ ...config, activeBrain }), { home });
     data.invalidate('brain');
@@ -705,7 +732,7 @@ export async function runAction(name, body, hub) {
   if (name === 'brain-settings') {
     // What a brain is about (its card: scope, topics, vocabulary, languages) and how Cairn treats it
     // (policy, privacy ceiling, encryption, access). Previewed first, as every change.
-    checkKeys(name, body, ['id', 'scope', 'topics', 'vocabulary', 'languages', 'policy', 'privacyCeiling', 'encryption', 'privateNotes', 'access']);
+    checkKeys(name, body, ['id', 'scope', 'topics', 'vocabulary', 'languages', 'policy', 'privacyCeiling', 'encryption', 'privateNotes', 'access', 'kind']);
     requireString(body, 'id', BRAIN_ID_PATTERN);
     data.requireVault();
     const plan = brainSettingsPlan(body, { vault: data.vault });
@@ -776,7 +803,7 @@ export async function runAction(name, body, hub) {
     if (!data.settings().settings.usage.copilot.github.enabled) {
       throw new HubError(409, 'refused', 'Refused: GitHub access for the Copilot quota is off; grant it first (usage-quota-access) or enter the quota by hand');
     }
-    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command: GITHUB_ACCESS_PLAN.calls, writes: ['~/.cairn/usage/github-quota.json'] } };
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command: GITHUB_ACCESS_PLAN.calls, writes: [inHome(home, 'usage/github-quota.json')] } };
     const fetched = await data.githubQuota.refresh();
     return {
       status: 200,

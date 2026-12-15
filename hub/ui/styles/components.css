@@ -270,6 +270,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 }
 .cmd-hint code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmd-hint:hover { color: var(--text-2); border-color: var(--line); background: var(--surface-sunk); }
+/* Copied: the icon turns to a check and a short word follows the command for 1.5 s (controls.mjs CommandHint). */
+.cmd-hint.is-copied { color: var(--ok); }
+.cmd-hint-copied:empty { display: none; }
+.cmd-hint-copied { font-family: var(--font-body); font-weight: 550; flex: none; }
 /* Settings > "Show commands": the command behind each card shows only when asked for. */
 :root:not([data-commands="on"]) .cmd-hint.is-source,
 :root:not([data-commands="on"]) .card-foot.is-source-only,
@@ -392,6 +396,8 @@ textarea.input, textarea.field-input { height: auto; min-height: 72px; padding: 
 .state-error { background: transparent; border-color: color-mix(in srgb, var(--error) 35%, transparent); }
 .state-error .state-glyph { color: var(--error); }
 .state-text { flex: 1; min-width: 0; }
+.state-actions { display: flex; flex-wrap: wrap; gap: var(--p-space-2); flex: none; }
+.state-actions:empty { display: none; }
 .state-title { font-weight: 600; }
 .state-body { color: var(--text-2); font-size: var(--p-text-sm); margin-top: 2px; max-width: 62ch; }
 .stale-notice { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--p-radius-sm); background: var(--warn-soft); color: var(--text); font-size: var(--p-text-xs); }
@@ -827,3 +833,56 @@ button.kpi + .kpi, .kpi + button.kpi { border-left: 1px solid var(--line); }
 }
 /* The three status chips fit whole at 1440 even with the sample-data tag: the date steps aside first. */
 @media (max-width: 1520px) { .clock-date { display: none; } .topbar-chips { gap: var(--p-space-4); } }
+
+/* Not-found page (app.mjs NotFound): every screen one click away under the empty state. */
+.not-found-screens { display: flex; flex-wrap: wrap; gap: var(--p-space-2); margin-top: var(--p-space-4); }
+
+/* =========================================================
+   First-run tour (components/tour.mjs): a coach mark next to the part of the shell it explains.
+   Placed with CSS anchor positioning against `.is-coached` (no inline style); bottom centre without it.
+   ========================================================= */
+.is-coached { anchor-name: --coach; outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--p-radius-sm); }
+.rail.is-coached { outline-offset: -3px; }
+.coach {
+  position: fixed; z-index: 70; width: min(340px, calc(100vw - 32px));
+  padding: var(--p-space-4); display: grid; gap: var(--p-space-2);
+  background: var(--surface-raised); color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: var(--p-radius-md); box-shadow: var(--shadow-3);
+  bottom: var(--p-space-6); left: 50%; translate: -50% 0;
+}
+@supports (anchor-name: --coach) {
+  .coach[data-place="right"] {
+    position-anchor: --coach; translate: none; bottom: auto;
+    left: calc(anchor(right) + 14px); top: anchor(top);
+    position-try-fallbacks: flip-block;
+  }
+  .coach[data-place="right"][data-step="setup"], .coach[data-place="right"][data-step="settings"] { top: auto; bottom: anchor(bottom); }
+  .coach[data-place="bottom"] {
+    position-anchor: --coach; translate: none; bottom: auto;
+    top: calc(anchor(bottom) + 12px); left: anchor(left);
+    position-try-fallbacks: flip-inline, flip-block;
+  }
+}
+.coach-count { margin: 0; }
+.coach-title { margin: 0; font-size: var(--p-text-md); font-weight: 600; }
+.coach-body { margin: 0; color: var(--text-2); font-size: var(--p-text-sm); line-height: 1.5; }
+.coach-acts { display: flex; align-items: center; justify-content: space-between; gap: var(--p-space-3); margin-top: var(--p-space-2); flex-wrap: wrap; }
+.coach-nav { display: inline-flex; gap: var(--p-space-2); margin-left: auto; }
+.coach-skip { font-size: var(--p-text-sm); }
+.tour-offer {
+  display: flex; align-items: center; gap: var(--p-space-3); flex-wrap: wrap;
+  margin: var(--p-space-4) 0; padding: var(--p-space-3) var(--p-space-4);
+  border: 1px dashed var(--line-route); border-radius: var(--p-radius-md); color: var(--text-2);
+}
+.tour-offer-glyph { display: inline-flex; color: var(--accent); }
+.tour-offer-text { margin: 0; flex: 1 1 320px; min-width: 0; font-size: var(--p-text-sm); }
+.tour-offer-text strong { color: var(--text); }
+.tour-offer-acts { display: inline-flex; gap: var(--p-space-2); flex-wrap: wrap; }
+
+/* The shortcuts sheet: the tour and the palette's recent items above the keys. */
+.shortcuts-lead { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--p-space-5) var(--p-space-8); margin-bottom: var(--p-space-5); padding-bottom: var(--p-space-5); border-bottom: 1px solid var(--line); }
+.shortcuts-lead h3 { font-size: var(--p-text-sm); margin-bottom: var(--p-space-2); }
+.shortcuts-lead p { margin: 0 0 var(--p-space-2); }
+.shortcuts-recent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--p-space-1); }
+.shortcuts-recent-list .link-btn { display: inline-flex; align-items: center; gap: var(--p-space-2); max-width: 100%; text-align: left; }
+@media (max-width: 1000px) { .shortcuts-lead { grid-template-columns: minmax(0, 1fr); } }

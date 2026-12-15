@@ -28,8 +28,11 @@ export function readStdin(stream = process.stdin, timeout = STDIN_TIMEOUT_MS) {
 export function statuslineConfig({ node = process.execPath, entry = ENTRY, home } = {}) {
   const slashes = (path) => path.replaceAll('\\', '/');
   const quote = (path) => `"${slashes(path)}"`;
+  // The status bar runs the command in a POSIX shell (Git Bash on Windows): in single quotes nothing is
+  // expanded or split ($, a backtick, a double quote, spaces); a single quote is written '\''.
+  const literal = (path) => `'${slashes(path).replace(/'/g, "'\\''")}'`;
   const unsafe = [node, entry, home ?? ''].some((path) => /["$`\n]/.test(path));
-  const command = unsafe ? `cairn statusline${home ? ` --home ${home}` : ''}` : `${quote(node)} ${quote(entry)}${home ? ` --home ${quote(home)}` : ''}`;
+  const command = unsafe ? `cairn statusline${home ? ` --home ${literal(home)}` : ''}` : `${quote(node)} ${quote(entry)}${home ? ` --home ${quote(home)}` : ''}`;
   return { statusLine: { type: 'command', command, padding: 0 } };
 }
 

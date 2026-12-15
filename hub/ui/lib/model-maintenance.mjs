@@ -14,3 +14,17 @@ export function jobStatusLine(job, now = new Date()) {
   if (job.enabled && job.nextRun && job.lastStatus !== 'running') parts.push(`next ${new Date(job.nextRun) <= now ? 'soon' : relTime(job.nextRun, now)}`);
   return parts.join('; '); // X8: no middle-dot meta strings
 }
+
+/**
+ * GET /api/maintenance notes -> notices for Settings › Background jobs. An unreadable maintenance.json is a
+ * warning that names the file (every job reads as off because of it, not because you turned them off);
+ * a job setting out of range is a note.
+ */
+export function maintenanceNotices(notes = []) {
+  return (Array.isArray(notes) ? notes : []).map((raw) => String(raw || '')).filter(Boolean).map((note) => {
+    const bad = /^(.*maintenance\.json) is not valid JSON/.exec(note);
+    return bad
+      ? { tone: 'warn', repair: 'maintenance', text: `Your background jobs file ${bad[1]} could not be read, so every job shows as off. Repair moves it aside and starts from the defaults; turning a job on does the same. Either way the old file is kept next to it as maintenance.json.broken-<date>.` }
+      : { tone: 'info', text: `${note.charAt(0).toUpperCase()}${note.slice(1)}.` };
+  });
+}

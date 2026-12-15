@@ -2,29 +2,48 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
+import { UnreadableJsonError, envCairnHome } from '../install/state.mjs';
+import { withConfigSchema } from './schema.mjs';
 
 function configHome(home, env = process.env) {
-  return resolve(home ?? env.CAIRN_HOME ?? join(homedir(), '.cairn'));
+  return resolve(home ?? envCairnHome(env) ?? join(homedir(), '.cairn'));
 }
 
 export function userConfigPath(home, env = process.env) {
   return join(configHome(home, env), 'config.json');
 }
 
+// A missing or empty file (0 bytes or only spaces) is `{}`; a UTF-8 BOM (Windows editors) is ignored; any
+// other unreadable content throws an error that names the file. `null` is `{}` too: nothing to keep.
 export function readUserConfig({ home, env = process.env } = {}) {
+  const path = userConfigPath(home, env);
+  let text;
   try {
-    return JSON.parse(readFileSync(userConfigPath(home, env), 'utf8'));
+    text = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
   } catch (error) {
     if (error.code === 'ENOENT') return {};
-    throw error;
+    throw new Error(`Cannot read config ${path}: ${error.message}. Fix or delete it (cairn doctor shows the problem).`);
   }
+  if (text.trim() === '') return {};
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    throw new UnreadableJsonError(path, error);
+  }
+  if (value === null) return {};
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`Cannot read config ${path}: it is not a JSON object. Fix or delete it (cairn doctor shows the problem).`);
+  }
+  return value;
 }
 
 export function writeUserConfig(config, { home, env = process.env } = {}) {
   const path = userConfigPath(home, env);
   // 0600: this file can hold the active brain id and other settings; only the owner reads or writes it,
   // same as core/config.mjs's saveConfig (this module stays schema-free to keep legacy/unknown keys).
-  writeFileAtomic(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  // The schema id goes first (cairn.config/1, or the newer one the file already names).
+  writeFileAtomic(path, `${JSON.stringify(withConfigSchema(config), null, 2)}\n`, { mode: 0o600 });
   return config;
 }
 

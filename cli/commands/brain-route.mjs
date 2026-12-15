@@ -37,12 +37,14 @@ function runCard(options, json) {
   let suggest = false;
   let write = false;
   let sync = false;
+  let zones = false;
   for (let index = 0; index < options.length; index += 1) {
     const option = options[index];
     if (option === '--json') continue;
     if (option === 'sync') sync = true;
     else if (option === '--suggest') suggest = true;
     else if (option === '--write') write = true;
+    else if (option === '--zones') zones = true;
     else if (option === '--brain') [brainId] = idList(options[++index], '--brain');
     else throw new Error(`Unknown brain card option: ${option}`);
   }
@@ -75,6 +77,7 @@ function runCard(options, json) {
   }
   const brain = knownBrains(vault).find(({ id }) => id === (brainId ?? OWN_BRAIN));
   if (!brain) throw new Error(`Brain not registered: ${brainId}`);
+  if (zones) return runCardZones(vault, brain, { write, json });
   if (write && !brain.own) throw new Error('A card is written by the owner of the brain: run this inside that brain, then `cairn brain card sync` here.');
   if (write && !suggest) throw new Error('Usage: cairn brain card --suggest --write');
   if (suggest) {
@@ -98,6 +101,28 @@ function runCard(options, json) {
   else {
     process.stdout.write(`${brain.id} (card from the ${brain.cardSource === 'brain' ? 'brain itself' : "registry's copy"})\n${JSON.stringify(brain.card, null, 2)}\n`);
     for (const problem of problems) process.stdout.write(`Problem: ${problem}\n`);
+  }
+  return 0;
+}
+
+// `cairn brain card --zones [--write]`: describe the zones of a brain whose card has none, from its top-level
+// folders, keeping the rest of its card. Fields Cairn does not know are named, since writing drops them.
+function runCardZones(vault, brain, { write, json }) {
+  if (!brain.own) throw new Error('Zones are written by the owner of the brain: run this inside that brain (CAIRN_BRAIN=<its folder>), then `cairn brain card sync` here.');
+  const { card: current, problems } = readCard(vault);
+  const { card: suggested } = suggestCard(vault);
+  const proposed = suggested.zones ?? [];
+  if (current?.zones?.length) throw new Error(`This brain's card already describes ${current.zones.length} zone(s): edit _brain/card.json to change them.`);
+  if (!proposed.length) throw new Error('No folder holds two notes or more: there is no zone to suggest.');
+  const dropped = problems.filter((problem) => / is not a card field/.test(problem)).map((problem) => problem.split(' ')[0]);
+  const card = { ...(current ?? suggested), zones: proposed };
+  if (write) writeCard(vault, card);
+  if (json) printJson({ brain: brain.id, written: write, zones: proposed, dropped });
+  else {
+    process.stdout.write(`${write ? 'Written to _brain/card.json' : 'Suggested zones'} for ${brain.id}: ${proposed.length} zone(s), one per folder. Give each a title and a purpose; the vocabulary decides which questions reach it.\n`);
+    for (const zone of proposed) process.stdout.write(`  ${zone.folder}: ${zone.purpose}${zone.vocabulary.length ? ` Words: ${zone.vocabulary.slice(0, 6).join(', ')}` : ''}\n`);
+    if (dropped.length) process.stdout.write(`${write ? 'Left out' : 'Writing leaves out'} fields that are not card fields: ${dropped.join(', ')}.\n`);
+    if (!write) process.stdout.write('Write them with: cairn brain card --zones --write\n');
   }
   return 0;
 }

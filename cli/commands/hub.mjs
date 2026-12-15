@@ -44,11 +44,29 @@ function hubVault(explicit, home) {
   try {
     // The loose reader: a config that also lists packs (cairn pack enable) still gives its vault.
     const configured = readUserConfig({ home }).vault;
-    if (typeof configured === 'string' && configured && existsSync(configured)) return resolve(configured);
+    if (typeof configured === 'string' && configured) {
+      if (existsSync(configured)) return resolve(configured);
+      // Configured but out of reach (moved, unplugged drive): no silent switch to another brain found from
+      // the current folder. Doctor names the missing place, and Setup offers to reconnect it.
+      return null;
+    }
   } catch {
     // An unreadable config falls back to the lookup below; doctor reports the config itself.
   }
   return findVault();
+}
+
+// "Your brain at <path> is not reachable" when the config names a folder that is not there; null otherwise.
+function missingVaultLine(home) {
+  try {
+    const configured = readUserConfig({ home }).vault;
+    if (typeof configured === 'string' && configured && !existsSync(configured)) {
+      return `Your brain at ${configured} is not reachable (moved, or on a drive that is not mounted): reconnect it on the Setup screen.`;
+    }
+  } catch {
+    // The config itself is unreadable: doctor and the hub's Home name it.
+  }
+  return null;
 }
 
 // Opens the URL we built (never user input) without a shell.
@@ -104,7 +122,7 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
       log(`Cairn Hub warm-up failed (${error.message}); pages load their data when asked.`);
     }
     hub.maintenance.start();
-    if (!vault) log('No brain vault found: connect one on the Setup screen, or set CAIRN_BRAIN or pass --vault <dir>.');
+    if (!vault) log(missingVaultLine(home) ?? 'No brain vault found: connect one on the Setup screen, or set CAIRN_BRAIN or pass --vault <dir>.');
     if (options.port !== 0 && port !== options.port) log(`Note: port ${options.port} was busy; the hub uses ${port}.`);
     if (options.open) open(url);
   } catch (error) {

@@ -137,3 +137,17 @@ button.card-link { border: 0; background: none; padding: 0; }
 @media (prefers-reduced-motion: reduce) {
   .jd-row, .jd-trail i, .live-dot { animation: none !important; transition: none !important; }
 }
+/* A failed job's last log lines, opened in place under its row. */
+.jd-log-toggle {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: var(--p-space-1); padding: 2px 4px 2px 0;
+  background: none; border: 0; color: var(--text-2); font: inherit; font-size: var(--p-text-xs); cursor: pointer; border-radius: var(--p-radius-sm);
+}
+.jd-log-toggle:hover { color: var(--text); }
+.jd-log { grid-column: 1 / -1; min-width: 0; }
+.jd-log-more { margin: 0 0 var(--p-space-1); }
+.jd-log-lines {
+  margin: 0; max-height: 200px; overflow: auto; padding: var(--p-space-2) var(--p-space-3);
+  background: var(--surface-sunk); border: 1px solid var(--line); border-radius: var(--p-radius-sm);
+  font-family: var(--font-code); font-size: var(--p-text-xs); line-height: 1.5; color: var(--text-2);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}

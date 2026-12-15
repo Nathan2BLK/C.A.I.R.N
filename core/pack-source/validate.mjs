@@ -121,6 +121,12 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
     if (!existsSync(join(path, target))) add('contributes-path', 'error', `contributes.${key} points at ${target}, which is missing.`, target);
   }
 
+  // A pack's brain is a Cairn brain folder: without _brain/config.json Cairn could not register it.
+  for (const { kind, path: target } of record.contributes) {
+    if (kind !== 'brain' || !existsSync(join(path, target))) continue;
+    if (!existsSync(join(path, target, '_brain', 'config.json'))) add('pack-brain', 'error', `contributes.brain points at ${target}, which is not a Cairn brain (no _brain/config.json).`, target);
+  }
+
   // Branding is data the presenter trusts: an invalid `cairn.branding/2` brand fails the contract
   // (a valid /1 brand never does), so a broken brand is caught before the pack is added.
   for (const { kind, path: target } of record.contributes) {

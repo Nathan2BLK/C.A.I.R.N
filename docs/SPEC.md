@@ -13,7 +13,7 @@ A pack is a folder with a `pack.json` and the files it contributes.
   "schema": "cairn.pack/2",
   "name": "example-org",
   "version": "0.3.0",
-  "cairn": ">=0.6 <1",
+  "cairn": ">=0.6 <2",
   "layer": "org",
   "title": "Example organisation",
   "description": "Tools and templates for the Example organisation.",
@@ -59,6 +59,7 @@ Every `contributes` key must name a kind from the protected registry (`core/spec
 | `presets` | preset | `cairn.preset/1` | file or folder of `*.json` | never | core, org, contribution |
 | `models` | models | `cairn.models/1` | file `*.json` | config only (the `model` key adapters render) | core, org, contribution |
 | `connections` | connection | `cairn.connection/1` | file or folder of `*.json` | never (CLI, doctor, hub) | core, org, contribution |
+| `brain` | brain | `cairn.brain/1` | folder holding `_brain/config.json` (one Cairn brain) | as search results, like any brain | core, org, contribution, personal |
 | `notes` | note | `cairn.note/1` | folder of `*.md` | never | personal |
 
 Rules:
@@ -67,6 +68,7 @@ Rules:
 - Templates, branding, presets, connections and notes are never rendered into tool files and never loaded into context by default.
 - A `branding` folder holds `brand.json` and `sources.md` (provenance), plus optional `theme/` and `assets/` for redistribution-cleared material only. A `brand.json` without a `schema` is `cairn.branding/1` and stays valid; see Branding.
 - A `models` file adds model catalogues, tier sets and tier presets (see Model catalogues). Nothing of it reaches a model's context; it only decides the `model` key of rendered agents.
+- A `brain` folder is a Cairn brain that comes with the pack: installing the pack registers it read-only (kind `pack`, kept by Cairn), updating the pack updates it, removing the pack removes it. It is edited in the pack's own repository. A brain the user registered themselves with the same `vault_id` wins, so a working copy is never opened twice. Its notes count in the pack's file limits.
 - A `modes` file adds modes to the coordinator (see Coordinator modes). Its lines are loaded on every turn, like roster lines, and count in the budgets.
 - **Reserved kinds** are named for planned features and are not loaded: `agent-overlay`, `agent-declare`, `workflow`, `rule`, `check`, `note-template`, `note-type`. Declaring one gives a warning. `note-template` is the brain's note template; `template` is the creative template above.
 - **Refused kinds** run code and are never loaded from a pack: `hook`, `connector`. Pinning (see External packs) proves what was added, not that it is safe to execute. Declaring one is an error and the pack is skipped.
@@ -102,13 +104,16 @@ A later layer may add artifacts; it never replaces one shipped by an earlier lay
 
 ## Versioning
 
+What stays stable across 1.x, for these formats and for the CLI, the hub API and the MCP tools, is in [What Cairn 1.0 keeps stable](STABILITY.md).
+
 - Every file format has a schema id `cairn.<name>/<major>`. A major changes only for a breaking change.
 - Cairn reads the current major and the previous one, upgrading old files in memory (`core/spec/migrate/`). `cairn update` and `cairn pack migrate --write` rewrite files after a byte-exact backup (`<file>.backup-<UTC stamp>`); the writer refuses when the file changed since it was planned or the backup already exists.
 - A pack with a newer schema than this Cairn reads, or whose `cairn` range is not satisfied, is skipped with a finding (fail closed).
-- **Cairn compatibility** is the top-level `cairn` range (`"cairn": ">=0.11 <0.13"`). Absent means any Cairn for a shipped pack; an external pack must declare it (`pack-cairn-range`), and `cairn pack new` writes this minor up to the next major. Outside the range:
+- **Cairn compatibility** is the top-level `cairn` range (`"cairn": ">=0.11 <0.13"`). Absent means any Cairn for a shipped pack; an external pack must declare it (`pack-cairn-range`), and `cairn pack new` writes this minor up to the next major (a pack made on 0.x accepts 1.x: below 2). Outside the range:
   - `cairn pack validate`, `cairn pack add` and `cairn pack update` refuse the pack (`cairn-version-unsatisfied`, error) and install nothing; an update keeps the version already installed.
   - `cairn pack enable` refuses it and says what to do. `cairn pack enable <id> --force` enables it anyway: the config records `"packCompat": {"<id>": "<pack version>"}` and the pack loads with a `cairn-version-forced` warning. The override holds only for that pack version and only when the range is the one reason the pack cannot load; a new version of the pack, or any other error, skips it again. Disabling the pack removes the override. `--force` is accepted by `pack enable` only.
   - `cairn pack list` marks the pack `incompatible` (and `forced` when overridden) and prints a warning for each enabled one; `cairn doctor` reports `cairn-version-unsatisfied` (with `pack-skipped`) or `cairn-version-forced`, each with a `fix`.
+  - **Earlier major** (`pack-range-major`): an external pack whose range misses this Cairn only because the range ends in an earlier major (`"<1"`, `">=0.8 <1"` or `"^0.8"` on 1.x; every lower bound holds) is not skipped. It loads with a `pack-range-major` warning and a `fix`; `pack add`, `validate` and `enable` accept it with that warning (`--strict` fails on it), and `cairn pack list` marks it `rangeMajor`. A range that leaves out an older Cairn, or an exact pin, still fails as above. Packs of the Cairn repository never get this tolerance: they must satisfy their range.
 - Version ranges: comparators `>=`, `>`, `<=`, `<`, `=`, `^`, `~`, partial versions (`1`, `0.3`), space for "and", `||` for "or", `*` for any.
 
 ## Dependencies
@@ -412,6 +417,7 @@ Only the `core` pack may define the agent `coach` and the skill `proposal-review
 
 - `~/.cairn/packs/personal` counts as present when it has content of any kind the personal layer allows (instructions, skills, MCP declarations, built-ins, templates, notes), not only the kinds adapters render today.
 - `cairn install --apply` gives it a `pack.json` (`cairn.pack/2`, layer `personal`) when it has none, and migrates a `cairn.pack/1` one; both go through the install backup, so `cairn rollback` restores them. An unusable `pack.json` is left as it is, reported, and the pack is not locked.
+- The personal `pack.json` gets the range `>=0.8 <2`. A range an older Cairn wrote there (`>=0.8 <1`) is raised to it by the next `cairn install` (info `personal-manifest-upgraded`, the previous file is in the install backup), so your own rules and skills keep loading after 1.0. A range you wrote yourself is never changed.
 - The user layer can be switched off: `cairn config set personal.enabled false` (every render, check, budget and install then leaves the personal pack out), or `cairn doctor --disable-user-layer` for a one-off re-render that lists the rendered files that would change. Neither touches the pack's files.
 
 ## Names, identity and protected names
@@ -477,6 +483,7 @@ The sha256 over the files sorted by path, each fed as `path\0content\0`. Text is
 Organisation content stays inside its org pack, so the public edition of Cairn is "delete the org pack".
 
 - Terms are each org pack's id plus its `identity.terms`; the guard itself names no organisation.
+- A term list that is never stored in the repository comes from the environment: `CAIRN_LEAK_TERMS` (comma-separated) and `CAIRN_LEAK_TERMS_FILE` (one term per line), set from a CI secret (see "Organisation terms" in `CONTRIBUTING.md`). `cairn lint --leak-guard`, `cairn security scan` (category `organisation-term`) and the public cut check use it; reports name these terms by number (`CAIRN_LEAK_TERMS #1`) and mask them in excerpts.
 - Every tracked or new (not ignored) file outside the org packs is searched, case-insensitively, including file paths. Binary files are skipped and listed.
 - Exceptions live in the protected `leak-allowlist.json`: `{path, term, reason, cut, max?}`. `path` is a path or simple glob, `term` a term or `*`, `cut` is what the public cut does with the file (`rewrite` or `delete`), and `max` caps how many occurrences the entry covers. Entries that no longer match are reported as stale.
 - Prefer a neutral example (`example-org`) over an allowlist entry.
@@ -564,6 +571,6 @@ Write an external pack (above) when the pack is yours to maintain: nothing has t
 
 1. Create `packs/<id>/pack.json` with `"schema": "cairn.pack/2"` and only the kinds you need.
 2. Run `npm test`, `npm run lint` and `node cli/bin/cairn.mjs check --strict`.
-3. Open a pull request. Code owners review everything under `packs/`, `adapters/`, `core/spec/`, `evals/`, `ci/`, `hub/`, `.github/` and `leak-allowlist.json`. Nothing merges automatically during the pilot.
+3. Open a pull request. Code owners review everything under `packs/`, `adapters/`, `core/spec/`, `evals/`, `ci/`, `hub/`, `.github/` and `leak-allowlist.json`. Nothing merges automatically.
 
 Either way your pack is a contribution-layer pack: it can add agents, skills, templates and the other kinds above, and it cannot replace what core or org packs ship.

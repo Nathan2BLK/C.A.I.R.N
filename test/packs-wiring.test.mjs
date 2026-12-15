@@ -55,7 +55,7 @@ function addPack(root, id, { manifest = {}, agents, skills = [], mcp = {}, raw }
   if (skills.length > 0) { contributes.skills = 'skills/'; for (const name of skills) write(join(dir, 'skills', name, 'SKILL.md'), skill(name)); }
   if (Object.keys(mcp).length > 0) { contributes.mcp = 'mcp/'; for (const [file, value] of Object.entries(mcp)) write(join(dir, 'mcp', file), value); }
   if (raw !== undefined) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'pack.json'), raw); return dir; }
-  write(join(dir, 'pack.json'), { schema: 'cairn.pack/2', name: id, version: '1.0.0', cairn: '>=0.1 <1', defaultEnabled: false, contributes, ...manifest });
+  write(join(dir, 'pack.json'), { schema: 'cairn.pack/2', name: id, version: '1.0.0', cairn: '>=0.1 <2', defaultEnabled: false, contributes, ...manifest });
   return dir;
 }
 
@@ -206,7 +206,7 @@ test('packs: requires is enforced at enable, disable and render (M7)', async (t)
   assert.equal(dry.code, 0);
   assert.deepEqual(JSON.parse(dry.out).added, ['base-extra']);
   const applied = await runCli(['pack', 'enable', 'needs-extra', '--home', home]);
-  assert.deepEqual(JSON.parse(applied.out), { name: 'needs-extra', enabled: true, added: ['base-extra'] });
+  assert.deepEqual(JSON.parse(applied.out), { schema: 'cairn.pack-enable/1', name: 'needs-extra', enabled: true, added: ['base-extra'] });
   assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).packs, ['base-extra', 'brain-skill', 'core', 'needs-extra']);
 
   // Disable refuses while a dependent is enabled.

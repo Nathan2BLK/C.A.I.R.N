@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compareVersions, parseVersion } from '../spec/semver.mjs';
 import { currentVersion } from '../version.mjs';
 import { cairnHome, readJson } from './state.mjs';
 import { fetchHint } from '../pack-source/add.mjs';
@@ -40,17 +41,39 @@ function incomingCommits(repository, target) {
   return text ? text.split(/\r?\n/).map((line) => { const [id, ...subject] = line.split('\t'); return { id, subject: subject.join('\t') }; }) : [];
 }
 
-function compare(left, right) {
-  const values = (version) => version.split(/[.+-]/).slice(0, 3).map(Number);
-  const a = values(left);
-  const b = values(right);
-  for (let index = 0; index < 3; index += 1) if (a[index] !== b[index]) return a[index] - b[index];
+// Semver order (core/spec/semver.mjs): a pre-release sorts before its release (1.0.0-rc.1 < 1.0.0).
+// A version that does not parse compares on its x.y.z numbers only, as before.
+export function compare(left, right) {
+  const a = parseVersion(left);
+  const b = parseVersion(right);
+  if (a && b) return compareVersions(a, b);
+  const values = (version) => String(version).split(/[.+-]/).slice(0, 3).map(Number);
+  const x = values(left);
+  const y = values(right);
+  for (let index = 0; index < 3; index += 1) if (x[index] !== y[index]) return x[index] - y[index];
   return 0;
 }
 
-function versionFromTag(tag) {
+export function versionFromTag(tag) {
   const match = tag.match(/^v?(\d+\.\d+\.\d+(?:[-+].+)?)$/);
   return match?.[1] ?? null;
+}
+
+/**
+ * The newest release tag, in semver order (not git's sort, which puts v1.0.0-rc.1 above v1.0.0).
+ * Pre-release tags count only when the running Cairn is itself a pre-release: a clone on a final
+ * release is never offered a release candidate.
+ */
+export function latestReleaseTag(tags, current) {
+  const takesPre = Boolean(parseVersion(current)?.pre);
+  let best = null;
+  for (const tag of tags) {
+    const version = versionFromTag(tag);
+    const parsed = version ? parseVersion(version) : null;
+    if (!parsed || (parsed.pre && !takesPre)) continue;
+    if (!best || compareVersions(parsed, best.parsed) > 0) best = { tag, parsed };
+  }
+  return best?.tag ?? null;
 }
 
 function changelogBetween(repository, tag, current) {
@@ -61,7 +84,7 @@ function changelogBetween(repository, tag, current) {
   } catch {
     return [];
   }
-  const headings = [...text.matchAll(/^## \[([^\]]+)\](?: - (\d{4}-\d{2}-\d{2}))?[^\S\r\n]*(?:\r?\n|$)/gm)];
+  const headings = [...text.matchAll(/^## \[([^\]]+)\](?: - (\d{4}-\d{2}-\d{2}))?[^\r\n]*(?:\r?\n|$)/gm)];
   const sections = headings.map((heading, index) => ({
     1: heading[1],
     2: heading[2],
@@ -145,9 +168,7 @@ export function checkUpdate({ manifest, repository = sourceRepository, env = pro
   if (fetch) fetchUpstream(repository, tracking.remote);
   const counts = git(repository, ['rev-list', '--left-right', '--count', `HEAD...${tracking.full}`])
     .split(/\s+/).map(Number);
-  const latestTag = git(repository, [
-    'tag', '--merged', tracking.full, '--sort=-v:refname',
-  ]).split(/\r?\n/).find((tag) => versionFromTag(tag));
+  const latestTag = latestReleaseTag(git(repository, ['tag', '--merged', tracking.full]).split(/\r?\n/).filter(Boolean), current);
   const available = latestTag ? versionFromTag(latestTag) : null;
   return {
     current,

@@ -1,6 +1,46 @@
 // Buttons and small controls. Use these instead of raw <button> so every action has the same vocabulary.
-import { html } from '../vendor/preact-htm.mjs';
+import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { Icon } from './icons.mjs';
+import { toast } from './toast.mjs';
+
+/**
+ * Copy text and say what happened. Resolves true when copied; when the browser refuses the clipboard
+ * (permission, insecure context, no API) it shows the text to copy by hand and resolves false. Never throws.
+ * `notify` is the toast function (a test seam).
+ */
+export async function copyText(text, { notify = toast } = {}) {
+  try {
+    const clip = typeof navigator !== 'undefined' ? navigator.clipboard : null;
+    if (!clip || typeof clip.writeText !== 'function') throw new Error('no clipboard');
+    await clip.writeText(String(text));
+    return true;
+  } catch {
+    notify({ tone: 'warn', title: 'The browser blocked the clipboard', body: `Select and copy it by hand: ${text}`, timeout: 9000 });
+    return false;
+  }
+}
+
+// "Copied" for 1.5 s after a successful copy, then the label comes back.
+function useCopied() {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = async (text) => {
+    if (!(await copyText(text))) return;
+    setCopied(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 1500);
+  };
+  return [copied, copy];
+}
+
+/** <CopyButton text label="Copy the path" />: a Button that copies `text` and reads "Copied" for a moment. */
+export function CopyButton({ text, label = 'Copy', size = 'sm', variant = 'secondary', className = '' }) {
+  const [copied, copy] = useCopied();
+  return html`<${Button} size=${size} variant=${variant} icon=${copied ? 'check' : 'copy'} className=${className} onClick=${() => copy(typeof text === 'function' ? text() : text)}>
+    <span aria-live="polite">${copied ? 'Copied' : label}</span>
+  </${Button}>`;
+}
 
 /** <Button variant="primary|secondary|ghost|danger" size="md|sm" icon? busy? …>Label</Button> */
 export function Button({ variant = 'secondary', size = 'md', icon, iconRight, busy = false, disabled = false, children, className = '', type = 'button', ...rest }) {
@@ -76,8 +116,8 @@ export const Kbd = ({ children }) => html`<kbd class="kbd">${children}</kbd>`;
 
 /** <CommandHint cmd="cairn doctor --json" /> shows the CLI command behind a view, with copy. */
 export function CommandHint({ cmd, source = false }) {
-  const copy = () => navigator.clipboard?.writeText(cmd);
-  return html`<button type="button" class=${`cmd-hint ${source ? 'is-source' : ''}`} onClick=${copy} title="Copy the CLI command behind this view">
-    <${Icon} name="terminal" size=${13} /><code>${cmd}</code>
+  const [copied, copy] = useCopied();
+  return html`<button type="button" class=${`cmd-hint ${source ? 'is-source' : ''} ${copied ? 'is-copied' : ''}`} onClick=${() => copy(cmd)} title="Copy the CLI command behind this view">
+    <${Icon} name=${copied ? 'check' : 'terminal'} size=${13} /><code>${cmd}</code><span class="cmd-hint-copied" aria-live="polite">${copied ? 'Copied' : ''}</span>
   </button>`;
 }

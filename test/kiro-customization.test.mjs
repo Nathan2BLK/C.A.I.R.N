@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { kiroAdapter, kiroWorkflows } from '../adapters/kiro/index.mjs';
+import { kiroAdapter, kiroMcpLauncher, kiroWorkflows } from '../adapters/kiro/index.mjs';
 import { kiroWorkflow, readFlow } from '../core/agents/flows.mjs';
 import { readModes } from '../core/agents/modes.mjs';
 import { kiroConformance } from '../core/check/kiro.mjs';
@@ -20,7 +20,6 @@ import { checkDrift } from '../core/install/drift.mjs';
 import { runUninstall } from '../core/install/uninstall.mjs';
 import { declarationProblems } from '../core/mcp/declarations.mjs';
 import { brainTools, READ_ONLY_BRAIN_TOOLS } from '../core/mcp/tools.mjs';
-import { kiroCairnEntry } from './support/kiro-launcher.mjs';
 
 // Built at run time so the repository's own secret scan never sees a token-shaped string.
 const FAKE_TOKEN = ['ghp', '0123456789abcdefghijklmnopqrstuvwxyzAB'].join('_');
@@ -90,7 +89,7 @@ test('passthrough kiro.mcp: native fields merge into the managed entry; how it s
   await install(home);
   const config = readJson(join(root, '.kiro', 'settings', 'mcp.json'));
   assert.deepEqual(config.mcpServers.mine, { command: 'keep' }, 'the user\'s own server is untouched');
-  assert.equal(config.mcpServers.cairn.command, kiroCairnEntry({ command: 'cairn' }).command);
+  assert.equal(config.mcpServers.cairn.command, kiroMcpLauncher().command);
   assert.equal(config.mcpServers.cairn.timeout, 120000);
   assert.deepEqual(config.mcpServers.cairn.env, { TOKEN: '${CAIRN_TOKEN}' });
   assert.deepEqual(config.mcpServers.ghost, undefined, 'a server Cairn does not manage is never created');
@@ -311,7 +310,6 @@ test('kiro render of every shipped pack: no conformance finding, deterministic, 
 });
 
 test('Kiro MCP entry: on Windows it names Node and the CLI file (no shell finds cairn.cmd); elsewhere cairn stays; hooks keep cairn', async (t) => {
-  const { kiroMcpLauncher } = await import('../adapters/kiro/index.mjs');
   const { launchedEntry } = await import('../adapters/cairn-launcher.mjs');
   const windows = { platform: 'win32', node: 'C:\\Program Files\\nodejs\\node.exe', cli: 'E:\\Cairn\\cli\\bin\\cairn.mjs' };
   assert.deepEqual(kiroMcpLauncher(windows), { command: 'C:/Program Files/nodejs/node.exe', args: ['E:/Cairn/cli/bin/cairn.mjs'], shell: '"C:/Program Files/nodejs/node.exe" "E:/Cairn/cli/bin/cairn.mjs"' });

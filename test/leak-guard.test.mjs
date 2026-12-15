@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -39,17 +39,17 @@ const FIXTURE = {
 
 test('leak guard: terms come from org pack ids and identity.terms, lowercased, never from this module', (t) => {
   const root = fixtureRepo(t, FIXTURE);
-  const { terms, notes } = collectTerms({ packsRoot: join(root, 'packs'), orgPacks: ORG, extra: ['Extra-Term'] });
+  const { terms, notes } = collectTerms({ packsRoot: join(root, 'packs'), orgPacks: ORG, extra: ['Extra-Term'], env: {} });
   assert.deepEqual(terms.map(({ term, source }) => `${term}:${source}`), ['acme-corp:id', 'extra-term:extra', 'globex:identity', 'roadrunner-gateway:identity']);
   assert.match(notes.join(), /"ab" from acme-corp is shorter than 3/);
-  const missing = collectTerms({ packsRoot: join(root, 'packs'), orgPacks: ['gone-org'] });
+  const missing = collectTerms({ packsRoot: join(root, 'packs'), orgPacks: ['gone-org'], env: {} });
   assert.deepEqual(missing.terms.map(({ term }) => term), ['gone-org']);
   assert.match(missing.notes.join(), /no pack\.json here/);
 });
 
 test('leak guard: fixture terms are detected per area, org packs and binaries are listed as not scanned', (t) => {
   const root = fixtureRepo(t, FIXTURE);
-  const report = runLeakGuard({ root, orgPacks: ORG });
+  const report = runLeakGuard({ root, orgPacks: ORG, env: {} });
   assert.equal(report.source, 'walk (not a git work tree)');
   const found = report.findings.map(({ path, line, term }) => `${path}:${line}:${term}`);
   assert.deepEqual(found, [
@@ -80,7 +80,7 @@ test('leak guard: the allowlist is honoured, capped by max, and stale entries ar
       { path: 'README.md', term: 'globex', reason: 'File exists but has no occurrence.', cut: 'rewrite' },
     ]),
   });
-  const report = runLeakGuard({ root, orgPacks: ORG });
+  const report = runLeakGuard({ root, orgPacks: ORG, env: {} });
   assert.deepEqual(report.allowlistProblems, []);
   assert.deepEqual(report.allowed.map(({ path, line, cut }) => `${path}:${line}:${cut}`), ['core/thing.mjs:1:delete', 'docs/guide.md:1:rewrite']);
   const guide = report.findings.filter(({ path }) => path === 'docs/guide.md');
@@ -93,7 +93,7 @@ test('leak guard: the allowlist is honoured, capped by max, and stale entries ar
 
 test('leak guard: an invalid allowlist allows nothing and says why', (t) => {
   const root = fixtureRepo(t, { ...FIXTURE, [ALLOWLIST_FILE]: allowlist([{ path: 'docs/guide.md', term: 'globex', reason: 'short', cut: 'later' }]) });
-  const report = runLeakGuard({ root, orgPacks: ORG });
+  const report = runLeakGuard({ root, orgPacks: ORG, env: {} });
   assert.deepEqual(report.allowed, []);
   assert.deepEqual(report.allowlistProblems.map(({ path }) => path), ['$.entries[0].reason', '$.entries[0].cut']);
   const problems = (entries) => validateAllowlist({ schema: 'cairn.leak-allowlist/1', entries }).problems.map(({ message }) => message).join();
@@ -149,7 +149,7 @@ test('leak guard: the shipped allowlist is valid and the spec itself names no or
   assert.deepEqual(shipped.problems, []);
   const { terms } = collectTerms();
   // The public edition has no organisation pack, so no term; this repository has at least one.
-  assert.equal(terms.length > 0, ORG_PACKS.length > 0);
+  assert.equal(terms.filter(({ source }) => source !== 'env').length > 0, ORG_PACKS.length > 0);
   const own = listRepoFiles(REPO_ROOT).files.filter((path) => path.startsWith('core/spec/') || path === 'docs/SPEC.md'
     || path === 'test/spec.test.mjs' || path === 'test/leak-guard.test.mjs');
   assert.ok(own.includes('core/spec/leak-guard.mjs') && own.includes('docs/SPEC.md'));
@@ -166,3 +166,64 @@ test('leak guard: this repository names no organisation term outside its organis
   assert.deepEqual(report.stale, [], 'remove stale allowlist entries');
   assert.deepEqual(report.allowlistProblems, []);
 });
+
+/* ---------- organisation terms from the environment (a CI secret, never in the repository) ---------- */
+
+// Built at run time, so this file never holds the fake term itself.
+const FAKE = ['zeph', 'yr', 'quill'].join('');
+const FAKE_TWO = ['north', 'wind', '-labs'].join('');
+
+test('leak guard: CAIRN_LEAK_TERMS and CAIRN_LEAK_TERMS_FILE add terms; they are labelled, never printed', async (t) => {
+  const { envLeakTerms, maskEnvTerms, termLabel } = await import('../core/spec/leak-guard.mjs');
+  const root = fixtureRepo(t, { 'terms.txt': `# organisation terms\n${FAKE_TWO}\nab\n` });
+  const env = { CAIRN_LEAK_TERMS: ` ${FAKE.toUpperCase()} ,, `, CAIRN_LEAK_TERMS_FILE: join(root, 'terms.txt') };
+  const read = envLeakTerms(env);
+  assert.deepEqual(read.terms, [FAKE, FAKE_TWO]);
+  assert.match(read.notes.join(' '), /1 term\(s\) of CAIRN_LEAK_TERMS are shorter than 3/);
+  assert.ok(!read.notes.join(' ').includes(FAKE));
+  assert.equal(termLabel(FAKE, env), 'CAIRN_LEAK_TERMS #1');
+  assert.equal(maskEnvTerms(`by ${FAKE.toUpperCase()} Inc`, env), `by ${'*'.repeat(FAKE.length)} Inc`);
+  assert.deepEqual(envLeakTerms({ CAIRN_LEAK_TERMS_FILE: join(root, 'missing.txt') }).terms, []);
+  assert.match(envLeakTerms({ CAIRN_LEAK_TERMS_FILE: join(root, 'missing.txt') }).notes[0], /cannot be read \(ENOENT\)/);
+  const terms = collectTerms({ packsRoot: join(root, 'packs'), orgPacks: [], env }).terms;
+  assert.deepEqual(terms.map(({ source }) => source), ['env', 'env']);
+});
+
+test('leak guard: a fake organisation term from the environment fires in the guard, the public cut check and security scan', (t) => {
+  const root = fixtureRepo(t, {
+    'docs/guide.md': `Line one.\nWe built this at ${FAKE} last year.\n`,
+    'README.md': 'Nothing to see.\n',
+  });
+  const previous = process.env.CAIRN_LEAK_TERMS;
+  process.env.CAIRN_LEAK_TERMS = FAKE;
+  t.after(() => { if (previous === undefined) delete process.env.CAIRN_LEAK_TERMS; else process.env.CAIRN_LEAK_TERMS = previous; });
+  // The guard (what `cairn lint --leak-guard` and scripts/public-cut.mjs run).
+  const report = runLeakGuard({ root, orgPacks: [] });
+  assert.equal(report.findings.length, 1);
+  assert.equal(report.findings[0].path, 'docs/guide.md');
+  assert.equal(report.findings[0].line, 2);
+  assert.equal(report.findings[0].term, 'CAIRN_LEAK_TERMS #1');
+  assert.ok(!JSON.stringify(report).includes(FAKE), 'the term is never in the report');
+  assert.ok(!formatLeakReport(report).includes(FAKE));
+  // Without the variable, nothing fires.
+  delete process.env.CAIRN_LEAK_TERMS;
+  assert.equal(runLeakGuard({ root, orgPacks: [] }).findings.length, 0);
+
+  // security scan: exit 2 with an organisation-term finding, the term not printed.
+  const cli = join(REPO_ROOT, 'cli', 'bin', 'cairn.mjs');
+  const scan = (env) => spawnSyncNode([cli, 'security', 'scan', '--path', root, '--json'], { ...process.env, ...env });
+  const hit = scan({ CAIRN_LEAK_TERMS: `other-term,${FAKE}` });
+  assert.equal(hit.status, 2, hit.stderr);
+  assert.ok(!hit.stdout.includes(FAKE) && !hit.stderr.includes(FAKE));
+  const findings = JSON.parse(hit.stdout).findings;
+  assert.deepEqual(findings, [{ file: 'docs/guide.md', line: 2, category: 'organisation-term', term: 'CAIRN_LEAK_TERMS #2' }]);
+  const clean = scan({ CAIRN_LEAK_TERMS: '' });
+  assert.equal(clean.status, 0, clean.stdout);
+  // An allowlist entry of a Cairn checkout applies.
+  writeFileSync(join(root, ALLOWLIST_FILE), allowlist([{ path: 'docs/guide.md', term: FAKE, reason: 'fixture: allowed on purpose', cut: 'rewrite' }]));
+  assert.equal(scan({ CAIRN_LEAK_TERMS: FAKE }).status, 0);
+});
+
+function spawnSyncNode(args, env) {
+  return spawnSync(process.execPath, args, { encoding: 'utf8', env });
+}

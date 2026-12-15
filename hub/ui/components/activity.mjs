@@ -21,6 +21,8 @@ const RECORD_NAMES = { copilot: 'Copilot', kiro: 'Kiro', 'claude-code': 'Claude 
 export function JobsDock() {
   const s = useStore(live);
   const [folded, setFolded] = useState(false);
+  const [open, setOpen] = useState(() => new Set());
+  const toggleLog = (id) => setOpen((now) => { const next = new Set(now); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const rows = dockRows(s.jobs, { now: new Date(s.now), dismissed: new Set(s.dismissed), messages: s.messages });
   if (!rows.length) return null;
   const sum = dockSummary(rows);
@@ -38,6 +40,8 @@ export function JobsDock() {
         <div class="jd-main">
           <p class="jd-line"><span class="jd-label">${r.label}</span><span class="jd-time num">${r.elapsed}</span></p>
           <p class="jd-step" title=${r.step}>${r.step}</p>
+          ${r.log ? html`<button type="button" class="jd-log-toggle" aria-expanded=${String(open.has(r.id))} aria-controls=${`jd-log-${r.id}`}
+            onClick=${() => toggleLog(r.id)}><${Icon} name=${open.has(r.id) ? 'chevronDown' : 'chevronRight'} size=${12} />${open.has(r.id) ? 'Hide the log' : 'Show the log'}</button>` : null}
           ${r.state === 'running' ? html`<span class="jd-trail" aria-hidden="true">${Array.from({ length: 6 }, (_, i) => html`<i class=${i < Math.min(6, r.steps) ? 'is-on' : ''}></i>`)}</span>` : null}
         </div>
         <div class="jd-acts">
@@ -45,6 +49,10 @@ export function JobsDock() {
           ${r.state !== 'running' && r.href ? html`<a class="jd-act" href=${r.href} onClick=${() => dismissJob(r.id)}>${r.see}</a>` : null}
           ${r.state !== 'running' ? html`<button type="button" class="jd-close" aria-label=${`Dismiss ${r.label}`} onClick=${() => dismissJob(r.id)}><${Icon} name="close" size=${13} /></button>` : null}
         </div>
+        ${r.log && open.has(r.id) ? html`<div class="jd-log" id=${`jd-log-${r.id}`} role="region" aria-label=${`Last lines of the ${r.label} log`}>
+          ${r.log.omitted ? html`<p class="jd-log-more faint small">${r.log.omitted} earlier ${r.log.omitted === 1 ? 'line' : 'lines'} not kept.</p>` : null}
+          <pre class="jd-log-lines" tabindex="0">${r.log.lines.join('\n')}</pre>
+        </div>` : null}
       </li>`)}
     </ol>`}
   </section>`;

@@ -26,7 +26,7 @@ function removeRowsLocked(path, drop, now) {
   if (!existsSync(path)) return { removed: 0, backup: null, pruned: [] };
   const kept = [];
   let removed = 0;
-  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+  for (const line of readFileSync(path, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (!line.trim()) continue;
     let row = null;
     try {
@@ -66,7 +66,7 @@ export function readLedgerReport(path) {
   const rows = [];
   let invalid = 0;
   if (!existsSync(path)) return { rows, invalid };
-  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+  for (const line of readFileSync(path, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
       const row = JSON.parse(line);

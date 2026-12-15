@@ -8,7 +8,8 @@ import test from 'node:test';
 import { builtVersion, docsCsp, decodeAttribute, inlineHashes, withVersionNotice } from '../core/hub/docs.mjs';
 import { currentVersion } from '../core/version.mjs';
 import { createHub, SECURITY_HEADERS } from '../core/hub/server.mjs';
-import { checkLinks, checkSourceLinks, DIST_DIR, headingIds, sourcesHash } from '../scripts/docs-site-lib.mjs';
+import { checkLinks, checkSourceLinks, DIST_DIR, headingIds, sourcesHash, undocumentedCommands } from '../scripts/docs-site-lib.mjs';
+import { COMMANDS, commandHelp } from '../cli/bin/cairn.mjs';
 import {
   CONTENT_DIR, cliPage, deriveAlt, diffGenerated, EXCLUDED, generate, GENERATED_MARK, PAGES, packsPage, parseHelp, readPacks, rewriteLinks, ROOT,
 } from '../scripts/gen-docs.mjs';
@@ -380,4 +381,10 @@ test('docs-site stays a dev-only tool: Cairn keeps zero runtime dependencies', (
   assert.equal(site.private, true);
   for (const [name, version] of Object.entries(site.devDependencies)) assert.match(version, /^\d+\.\d+\.\d+$/, `${name} is pinned`);
   assert.ok(existsSync(join(ROOT, 'docs-site', 'package-lock.json')), 'the lockfile is committed');
+});
+
+test('docs: every command the CLI dispatches is in the user guide and has usage lines in cairn help (finding 34)', () => {
+  assert.deepEqual(undocumentedCommands(COMMANDS), []);
+  assert.deepEqual(undocumentedCommands(['setup', 'not-a-command']), ['not-a-command'], 'the check finds a missing one');
+  for (const command of COMMANDS) assert.match(commandHelp(command), new RegExp(`\\n  cairn ${command}\\b`), `${command} has a usage line`);
 });

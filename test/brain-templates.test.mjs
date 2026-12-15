@@ -10,6 +10,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { classificationGate } from '../cli/commands/brain-exchange.mjs';
+import { shellWord } from '../cli/commands/init.mjs';
 import { normalizeCard, readCard } from '../core/brain/cards.mjs';
 import { DEFAULT_ROLES, loadVaultConfig } from '../core/brain/config.mjs';
 import { parseNote } from '../core/brain/frontmatter.mjs';
@@ -35,6 +36,9 @@ import { collectTerms, listRepoFiles, REPO_ROOT, scanLeaks } from '../core/spec/
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'cli', 'bin', 'cairn.mjs');
 const vaultTemplate = join(root, 'vault-template');
+// The Cairn home of a call that names none: a throwaway folder, never the repository or ~/.cairn.
+const unsetHome = mkdtempSync(join(tmpdir(), 'cairn-test-home-'));
+process.on('exit', () => rmSync(unsetHome, { recursive: true, force: true }));
 const LIFE_ZONES = ['Admin', 'Health', 'Finances', 'Housing', 'Vehicles', 'Family', 'Projects', 'Career', 'Leisure'];
 const RESTRICTED_ZONES = ['Health', 'Finances', 'Family'];
 const PRODUCT_ZONES = ['Product', 'Architecture', 'Components', 'Decisions', 'Roadmap', 'Releases', 'Research', 'Gotchas', 'Procedures', 'Glossary', 'Governance'];
@@ -43,7 +47,8 @@ function run(args, options = {}) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: options.cwd ?? root,
     encoding: 'utf8',
-    env: { ...process.env, CAIRN_BRAIN: '', CAIRN_HOME: options.home ?? '', ...options.env },
+    // Never '' for CAIRN_HOME: a blank one made the cwd (this repository) the home of the brain registry copies.
+    env: { ...process.env, CAIRN_BRAIN: '', CAIRN_HOME: options.home ?? unsetHome, ...options.env },
   });
 }
 
@@ -104,7 +109,7 @@ test('brain templates: a plain cairn init is byte-identical to vault-template wi
     const owner = 'Ada "L" Lovelace';
     const result = run(['init', '--vault', vault, '--owner', owner]);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, `Initialized Cairn vault at ${vault}\nNext steps:\n  set CAIRN_BRAIN=${vault}\n  cairn install --dry-run\n`);
+    assert.equal(result.stdout, `Initialized Cairn vault at ${vault}\nNext steps:\n  cairn config set vault ${shellWord(vault)}\n  cairn install --dry-run\n`);
 
     // What init has always produced, computed here from vault-template alone.
     const expected = new Map();

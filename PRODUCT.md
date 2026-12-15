@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-> Written without a live interview (no answer channel in the design session of 2026-12-08). Facts come from the repository docs and the hub requirements (PH-13 §6, PH-16, R18, R21). Every point the documents do not state outright is marked **Assumption** and is listed for Nathan to confirm.
+> Written without a live interview (no answer channel in the design session of 2026-12-08). Facts come from the repository docs and the hub requirements (PH-13 §6, PH-16, R18, R21). Every point the documents do not state outright is marked **Assumption** and is listed for the maintainer to confirm.
 
 ## Platform
 
@@ -12,16 +12,16 @@ A localhost web app served by `cairn hub` on `127.0.0.1`, opened in a desktop br
 
 ## Users
 
-- **Nathan (owner, power user).** Engineer who built Cairn. Uses the CLI daily and wants one calm place to see the whole system: brain, agent team, usage, quality gates, proposals. Opens the hub in the morning and between tasks.
-- **Pilot colleagues (for example a Kiro user).** Engineers who use Copilot or Kiro with the Cairn team installed but will mostly **not** use the CLI. For them the hub is the front door: they install, check health, read what changed, accept or reject improvements and find knowledge without typing commands.
-- **Assumption:** pilot users read English comfortably; Nathan sometimes writes in French. UI copy is English for now.
-- **Assumption:** pilot users know Copilot or Kiro, not Cairn's vocabulary (packs, drift, replay, nano AIU). The hub explains these words where they appear.
+- **The owner (power user).** Engineer who built Cairn. Uses the CLI daily and wants one calm place to see the whole system: brain, agent team, usage, quality gates, proposals. Opens the hub in the morning and between tasks.
+- **Early users (for example a Kiro user).** Engineers who use Copilot or Kiro with the Cairn team installed but will mostly **not** use the CLI. For them the hub is the front door: they install, check health, read what changed, accept or reject improvements and find knowledge without typing commands.
+- **Assumption:** users read English comfortably. UI copy is English for now.
+- **Assumption:** new users know Copilot or Kiro, not Cairn's vocabulary (packs, drift, replay, nano AIU). The hub explains these words where they appear.
 
 ## Product Purpose
 
 Cairn (Cross-provider AI Infrastructure, Rules and Notes) is a dependency-free Node CLI that installs a provider-neutral agent team (coordinator, planner, developer, qa, committer, docs-keeper, brain-keeper, coach) at user level for Copilot, VS Code agent mode and Kiro, connects them to a local Markdown knowledge brain (an Obsidian vault), and guards the whole with deterministic checks: definition lint, context budgets, transcript replay evaluations, audit and reviewed proposals, a usage ledger.
 
-The hub is the visual companion: it shows the state of all of this and lets a person act on it (with a preview first) without the CLI. Success: a pilot user can open the hub, understand in under a minute whether their setup is healthy, what it cost this week, whether quality held, and what needs them, then act on it safely.
+The hub is the visual companion: it shows the state of all of this and lets a person act on it (with a preview first) without the CLI. Success: a new user can open the hub, understand in under a minute whether their setup is healthy, what it cost this week, whether quality held, and what needs them, then act on it safely.
 
 ## Positioning
 
@@ -42,7 +42,7 @@ Cairn measures and improves itself without spending credits: replay evaluations 
 - Act (POST, token, preview first): run audit, replay, baseline, collect usage, doctor; accept, reject, revert a proposal; enable or disable a pack; install; check for updates.
 - Static files, no build step: vanilla ES modules, Preact + htm vendored, hand-written SVG charts, strict CSP (no inline script or style).
 - Personalization inside a fixed brand envelope: theme (dark, light, system), density (comfortable, compact), one accent hue from an approved set, layout presets (Focus, Overview, Ops), card order and size, saved through `/api/settings`.
-- Not in the pilot: desktop shell, cloud hosting, sharing usage, editing notes, chat inside the hub.
+- Not in scope: cloud hosting, sharing usage, editing notes, chat inside the hub.
 - **Assumption:** the hub cannot start a Copilot or Kiro session; a skill card copies its slash command.
 - **Undecided:** how Home shows the Today brief (the deterministic source exists: `cairn brief --json`, `GET /api/brief`), Jira or calendar data, PI strip, connector probes.
 
@@ -66,7 +66,7 @@ Cairn measures and improves itself without spending credits: replay evaluations 
 2. **Plain words, honest numbers.** Every number says its unit, whether it is exact or estimated, and how fresh it is. Jargon gets a one-line explanation where it appears.
 3. **Calm until it matters.** The first screen answers "am I fine?" in seconds; only what needs the person is raised.
 4. **Local and free to open.** Opening the hub costs no credits and sends nothing anywhere.
-5. **Same truth as the CLI.** The hub shows the CLI's own JSON and names the command behind every view, so power users and pilot users agree on facts.
+5. **Same truth as the CLI.** The hub shows the CLI's own JSON and names the command behind every view, so power users and new users agree on facts.
 
 ## Accessibility & Inclusion
 

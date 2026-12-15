@@ -5,7 +5,7 @@ import { toolNames, toolName, toolOrder, USAGE_SOURCE } from '../lib/model-tools
 import { confirmAction, runAction } from '../lib/ui.mjs';
 import { href } from '../lib/router.mjs';
 import { explainFinding, fmtInt, fmtPct, plural, fmtDayTime, relTime, KIND_LABEL, STATUS_LABEL } from '../lib/format.mjs';
-import { proposalTitle, resultMessage, scenarioName } from '../lib/model.mjs';
+import { proposalTitle, resultMessage, scenarioName, improvementsEmpty, proposalGone } from '../lib/model.mjs';
 import { StatusBadge, Badge } from '../components/badge.mjs';
 import { Button, Segmented, CommandHint } from '../components/controls.mjs';
 import { DiffView } from '../components/diff.mjs';
@@ -157,6 +157,7 @@ function Detail({ id, onNext }) {
 
   if (!id) return html`<div class="detail detail-empty"><${EmptyState} icon="improve" title="Pick a proposal" body="Its evidence, the exact change and your options appear here." /></div>`;
   if (res.status === 'loading' || res.status === 'idle') return html`<div class="detail" aria-busy="true"><${Skeleton} lines=${2} /><${Skeleton} block /><${Skeleton} lines=${4} /></div>`;
+  if (res.status === 'error' && proposalGone(res.error)) return html`<div class="detail detail-empty"><${EmptyState} icon="improve" title="This improvement no longer exists" body="It may have been removed, or the link is from another computer." action=${{ label: 'Show all improvements', href: '#/improvements' }} /></div>`;
   if (res.status === 'error') return html`<div class="detail"><${ErrorState} error=${res.error} onRetry=${res.reload} what="this proposal" /></div>`;
   const p = res.data;
   return html`<article class="detail" aria-labelledby="detail-title">
@@ -242,6 +243,9 @@ export function ImprovementsScreen({ route }) {
     return () => removeEventListener('keydown', onKey);
   }, [list, selected]);
 
+  // No proposal yet: ask whether an audit exists but is unreadable, so the empty state tells the truth.
+  const auditRes = useResource('/api/audit', { skip: !(res.status === 'ready' && all.length === 0) });
+  const empty = improvementsEmpty(auditRes.status === 'error' ? auditRes.error : null);
   const runAudit = () => runAction('audit', { label: 'Audit', invalidates: ['/api/proposals', '/api/overview'] });
   return html`<div class="page page-improvements">
     <${PageHeader} title="Improvements"
@@ -255,9 +259,8 @@ export function ImprovementsScreen({ route }) {
         <div class="im-ghost-list">${[0, 1, 2, 3].map((i) => html`<div class="im-ghost-item" key=${i}><span class="im-ghost-line is-short"></span><span class="im-ghost-line"></span></div>`)}</div>
         <div class="im-ghost-detail"><span class="im-ghost-line is-title"></span><span class="im-ghost-line"></span><span class="im-ghost-line"></span><span class="im-ghost-block"></span></div>
       </div>
-      <div class="im-ghost-over"><${EmptyState} icon="improve" title="This fills after your first audit"
-        body="The coach turns what the audit finds into small changes to your personal pack. Each one waits here with its evidence until you accept or reject it. An audit reads your sessions on this laptop and costs no credits."
-        action=${{ label: 'Run audit', icon: 'play', onClick: runAudit }} /></div>
+      <div class="im-ghost-over"><${EmptyState} icon="improve" title=${empty.title} body=${empty.body}
+        action=${{ label: empty.action, icon: 'play', onClick: runAudit }} /></div>
     </div>` : null}
 
     ${res.status === 'ready' && all.length > 0 ? html`<div class="inbox">

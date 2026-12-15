@@ -23,11 +23,15 @@ export function runChangelog(args = [], { path, current } = {}) {
     if (mark && (options.since !== undefined || options.last !== undefined)) throw new Error('--mark-seen records the running version; it takes no --since or --last');
     if (mark) {
       const result = markSeen({ home, ...(current ? { version: current } : {}) });
-      process.stdout.write(json ? `${JSON.stringify(result, null, 2)}\n` : `Marked Cairn ${result.version} as seen${result.previous ? ` (was ${result.previous})` : ''}: \`cairn changelog\` now shows only newer versions.\n`);
+      if (result.unchanged && !json) {
+        process.stdout.write(`Cairn ${result.version} is already marked as seen: nothing to do.\n`);
+        return 0;
+      }
+      process.stdout.write(json ? `${JSON.stringify({ schema: 'cairn.changelog-seen/1', ...result }, null, 2)}\n` : `Marked Cairn ${result.version} as seen${result.previous ? ` (was ${result.previous})` : ''}: \`cairn changelog\` now shows only newer versions.\n`);
       return 0;
     }
     const report = readChangelogReport({ home, ...options, ...(path ? { path } : {}), ...(current ? { current } : {}) });
-    process.stdout.write(json ? `${JSON.stringify(report, null, 2)}\n` : `${formatChangelog(report)}\n`);
+    process.stdout.write(json ? `${JSON.stringify({ schema: 'cairn.changelog/1', ...report }, null, 2)}\n` : `${formatChangelog(report)}\n`);
     return 0;
   } catch (error) {
     process.stderr.write(`${error.message}. ${USAGE}\n`);

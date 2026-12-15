@@ -6,7 +6,7 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useStore, createStore, invalidate } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
-import { confirmAction, trackJob } from '../lib/ui.mjs';
+import { confirmAction, trackJob, repairFile } from '../lib/ui.mjs';
 import { setupModel, verifyModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack, packSourceResult, setupSections, setupSection } from '../lib/model-setup.mjs';
 import { href } from '../lib/router.mjs';
 import { freshness } from '../lib/format.mjs';
@@ -151,7 +151,8 @@ export function SetupScreen({ route }) {
       toast({ tone: 'error', title: `${t.name} was not verified`, body: err.message, timeout: 9000 });
     } finally { setVerifying(null); }
   };
-  const onCheckAction = (c) => (c.actionLabel === 'Repair…' ? openInstall('Repair the installed files', 'Repair') : openInstall());
+  const onCheckAction = (c) => (c.action === 'repair-file' ? repairFile(c.repair)
+    : c.actionLabel === 'Repair…' ? openInstall('Repair the installed files', 'Repair') : openInstall());
 
   const onApplied = (req, data) => {
     setRequest(null);

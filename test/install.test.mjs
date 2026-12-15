@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { replaceMarkedBlock } from '../core/install/blocks.mjs';
-import { rollback, runInstall } from '../core/install/install.mjs';
-import { applyUpdate, checkUpdate } from '../core/install/update.mjs';
+import { backupAndApply, rollback, runInstall } from '../core/install/install.mjs';
+import { applyUpdate, checkUpdate, compare, latestReleaseTag } from '../core/install/update.mjs';
+import { vscodeConfigDirectory } from '../core/install/paths.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
 
@@ -53,6 +54,48 @@ test('git update checks a fetched upstream and shows release changelog entries',
   assert.deepEqual(checked.incoming.map(({ subject }) => subject), ['release'], 'the commits a fast-forward would bring');
   assert.match(checked.upstreamCommit, /^[0-9a-f]{40}$/);
   assert.equal(JSON.parse(readFileSync(join(clone, 'package.json'), 'utf8')).version, '0.0.1');
+});
+
+test('update: versions compare in semver order and a release candidate never hides its final release', () => {
+  assert.ok(compare('1.0.0', '1.0.0-rc.1') > 0);
+  assert.ok(compare('1.0.0-rc.2', '1.0.0-rc.10') < 0);
+  assert.ok(compare('1.0.0-rc.1', '0.12.1') > 0);
+  assert.equal(compare('1.0.0', '1.0.0'), 0);
+  assert.ok(compare('1.10.0', '1.9.0') > 0);
+  const tags = ['v0.12.1', 'v1.0.0-rc.1', 'v1.0.0', 'v1.0.0-rc.2', 'v1.1.0-beta.1', 'test-pr-12', 'nightly'];
+  assert.equal(latestReleaseTag(tags, '0.12.1'), 'v1.0.0', 'a final release is never offered a pre-release');
+  assert.equal(latestReleaseTag(['v0.12.1', 'v1.0.0-rc.1'], '0.12.1'), 'v0.12.1');
+  assert.equal(latestReleaseTag(tags, '1.0.0-rc.1'), 'v1.1.0-beta.1', 'someone on a pre-release follows pre-releases');
+  assert.equal(latestReleaseTag(['v1.0.0-rc.1', 'v1.0.0-rc.2'], '1.0.0-rc.1'), 'v1.0.0-rc.2');
+  assert.equal(latestReleaseTag(['nightly'], '1.0.0'), null);
+});
+
+test('git update: the newest final tag is available, not the release candidate git sorts first', (t) => {
+  const root = temporary('update-rc');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const remote = join(root, 'origin.git');
+  const source = join(root, 'source');
+  const clone = join(root, 'clone');
+  execFileSync('git', ['init', '--bare', remote]);
+  execFileSync('git', ['clone', remote, source]);
+  execFileSync('git', ['config', 'user.name', 'Cairn Test'], { cwd: source });
+  execFileSync('git', ['config', 'user.email', 'cairn@example.invalid'], { cwd: source });
+  writeFileSync(join(source, 'package.json'), '{"version":"0.0.1"}\n');
+  writeFileSync(join(source, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n## [0.0.1] - 2026-12-04\n\n- First\n');
+  execFileSync('git', ['add', '.'], { cwd: source });
+  execFileSync('git', ['commit', '-m', 'initial'], { cwd: source });
+  execFileSync('git', ['push', 'origin', 'HEAD:main'], { cwd: source });
+  execFileSync('git', ['--git-dir', remote, 'symbolic-ref', 'HEAD', 'refs/heads/main']);
+  execFileSync('git', ['clone', remote, clone]);
+  writeFileSync(join(source, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n## [98.0.0] - 2026-12-20\n\n- Final\n\n## [98.0.0-rc.1] - 2026-12-10 (pre-release)\n\n- Candidate\n\n## [0.0.1] - 2026-12-04\n\n- First\n');
+  execFileSync('git', ['commit', '-am', 'release'], { cwd: source });
+  for (const tag of ['v98.0.0-rc.1', 'v98.0.0', 'v99.0.0-rc.1']) execFileSync('git', ['tag', tag], { cwd: source });
+  execFileSync('git', ['push', 'origin', 'HEAD:main', '--tags'], { cwd: source });
+  const checked = checkUpdate({ repository: clone });
+  assert.equal(checked.latestTag, 'v98.0.0');
+  assert.equal(checked.available, '98.0.0');
+  assert.deepEqual(checked.changelog.map(({ version }) => version), ['98.0.0', '98.0.0-rc.1'], 'a pre-release heading is its own section');
+  assert.match(checked.changelog[0].changes, /^- Final$/);
 });
 
 test('git update apply fast-forwards and then installs with backup machinery', async (t) => {
@@ -181,12 +224,14 @@ test('marked block updates preserve everything outside both marker styles', () =
   assert.equal(replaceMarkedBlock(hash, 'one', 'new', 'hash'), 'user-a\n# cairn:begin one\nnew\n# cairn:end one\nuser-b\n');
 });
 
-test('backup refuses credential-bearing remotes and secret vault contents', (t) => {
+test('backup refuses credential-bearing remotes, and leaves a file that looks like a secret out (listed with its line)', (t) => {
   const root = temporary('backup-security');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, 'home');
   const vault = join(root, 'vault');
-  mkdirSync(vault);
+  mkdirSync(join(vault, '_brain'), { recursive: true });
+  writeFileSync(join(vault, '_brain', 'config.json'), '{"schema_version":2}\n');
+  writeFileSync(join(vault, 'note.md'), '# Safe note\n');
   const refused = run(['backup', 'init', '--home', home, '--remote', 'https://token@example.invalid/private/brain.git']);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /embedded credentials/);
@@ -195,27 +240,47 @@ test('backup refuses credential-bearing remotes and secret vault contents', (t) 
   execFileSync('git', ['init', '--bare', bare]);
   const initialized = run(['backup', 'init', '--home', home, '--remote', bare]);
   assert.equal(initialized.status, 0, initialized.stderr);
-  writeFileSync(join(vault, 'secret.txt'), 'api_key = "a-very-secret-value"\n');
-  const blocked = run(['backup', 'run', '--home', home, '--vault', vault]);
-  assert.equal(blocked.status, 1);
-  assert.match(blocked.stderr, /Secret detected/);
+  writeFileSync(join(vault, 'secret.txt'), ['safe line', `api_key = "${'a-very-secret-'}value"`, ''].join('\n'));
+  const result = run(['backup', 'run', '--home', home, '--vault', vault]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).skipped, [{ file: 'secret.txt', line: 2, category: 'GENERIC_SECRET', reason: 'looks like a secret: not backed up' }]);
+  assert.match(result.stderr, /secret\.txt:2 \(GENERIC_SECRET\)/);
+  assert.doesNotMatch(result.stdout + result.stderr, /a-very-secret-value/);
+  const files = execFileSync('git', ['--git-dir', bare, 'ls-tree', '-r', '--name-only', 'refs/heads/cairn-backup'], { encoding: 'utf8' }).trim().split(/\r?\n/).sort();
+  assert.deepEqual(files, ['cairn/config.json', 'vault/_brain/config.json', 'vault/note.md'], 'every other file is backed up');
+  // backup status does not count the left-out file as a change forever.
+  const status = JSON.parse(run(['backup', 'status', '--home', home, '--vault', vault, '--json']).stdout);
+  assert.equal(status.state, 'up-to-date');
 });
 
-test('backup pushes only the copied vault and cairn config to a bare remote', (t) => {
-  const root = temporary('backup');
+test('backup run uses the configured brain and refuses a folder that is not a brain, the home folder or a root', (t) => {
+  const root = temporary('backup-brain');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, 'home');
-  const vault = join(root, 'vault');
+  const vault = join(root, 'brain');
+  mkdirSync(join(vault, '_brain'), { recursive: true });
+  writeFileSync(join(vault, '_brain', 'config.json'), '{"schema_version":2}\n');
+  writeFileSync(join(vault, 'note.md'), '# Note\n');
   const bare = join(root, 'remote.git');
-  mkdirSync(vault);
-  writeFileSync(join(vault, 'note.md'), '# Safe note\n');
   execFileSync('git', ['init', '--bare', bare]);
-  assert.equal(run(['backup', 'init', '--home', home, '--remote', bare]).status, 0);
-  const backedUp = run(['backup', 'run', '--home', home, '--vault', vault]);
+  const env = { ...process.env, CAIRN_BRAIN: '' };
+  assert.equal(run(['backup', 'init', '--home', home, '--remote', bare], { env }).status, 0);
+  assert.equal(run(['config', 'set', 'vault', vault, '--home', home], { env }).status, 0);
+  const backedUp = run(['backup', 'run', '--home', home], { env });
   assert.equal(backedUp.status, 0, backedUp.stderr);
-  const files = execFileSync('git', ['--git-dir', bare, 'ls-tree', '-r', '--name-only', 'refs/heads/cairn-backup'], { encoding: 'utf8' })
-    .trim().split(/\r?\n/).sort();
-  assert.deepEqual(files, ['cairn/config.json', 'vault/note.md']);
+  assert.equal(JSON.parse(backedUp.stdout).vault, vault);
+  const status = JSON.parse(run(['backup', 'status', '--home', home, '--json'], { env }).stdout);
+  assert.equal(status.state, 'up-to-date');
+  assert.equal(status.vault, vault);
+
+  const plain = join(root, 'plain');
+  mkdirSync(plain);
+  writeFileSync(join(plain, 'x.txt'), 'x');
+  for (const [folder, pattern] of [[plain, /not a brain/], [homedir(), /home folder or a drive root/], [parse(root).root, /home folder or a drive root/]]) {
+    const refused = run(['backup', 'run', '--home', home, '--vault', folder], { env });
+    assert.equal(refused.status, 1, folder);
+    assert.match(refused.stderr, pattern);
+  }
 });
 
 test('doctor json reports install health and honors path overrides', (t) => {
@@ -233,5 +298,134 @@ test('doctor json reports install health and honors path overrides', (t) => {
   assert.equal(typeof report.sqlite.fts5, 'boolean');
   assert.equal(typeof report.git.available, 'boolean');
   assert.equal(typeof report.installedBlocks.intact, 'boolean');
-  assert.equal(report.tools.find(({ id }) => id === 'vscode').path, join(home, 'AppData', 'Roaming', 'Code'));
+  const expected = { win32: join(home, 'AppData', 'Roaming', 'Code'), darwin: join(home, 'Library', 'Application Support', 'Code') }[process.platform]
+    ?? join(home, '.config', 'Code');
+  assert.equal(report.tools.find(({ id }) => id === 'vscode').path, expected);
+});
+
+test('VS Code settings folder shown per platform (finding 39)', () => {
+  const root = join(tmpdir(), 'cairn-paths-sandbox', '.cairn');
+  const user = join(tmpdir(), 'cairn-paths-sandbox');
+  assert.equal(vscodeConfigDirectory(root, {}, 'win32'), join(user, 'AppData', 'Roaming', 'Code'));
+  assert.equal(vscodeConfigDirectory(root, {}, 'darwin'), join(user, 'Library', 'Application Support', 'Code'));
+  assert.equal(vscodeConfigDirectory(root, {}, 'linux'), join(user, '.config', 'Code'));
+  // XDG_CONFIG_HOME is read only for the real profile, never for a sandbox home.
+  assert.equal(vscodeConfigDirectory(root, { XDG_CONFIG_HOME: '/elsewhere' }, 'linux'), join(user, '.config', 'Code'));
+  assert.equal(vscodeConfigDirectory(root, { CAIRN_HOME: root, XDG_CONFIG_HOME: '/xdg' }, 'linux'), join('/xdg', 'Code'));
+});
+
+function sandboxEnv(root) {
+  return { ...process.env, HOME: root, USERPROFILE: root, CAIRN_HOME: '', CAIRN_BRAIN: '', APPDATA: '', XDG_CONFIG_HOME: '' };
+}
+
+test('a truncated install manifest does not lock the user out: install rebuilds it, then uninstall works (finding 2)', (t) => {
+  const root = temporary('manifest-truncated');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, '.cairn');
+  const env = sandboxEnv(root);
+  assert.equal(run(['install', '--apply', '--home', home], { env }).status, 0);
+  const manifest = join(home, 'rendered', 'install', 'manifest.json');
+  writeFileSync(manifest, readFileSync(manifest).subarray(0, 50));
+  for (const args of [['doctor', '--json'], ['verify', '--json']]) {
+    const result = run([...args, '--home', home], { env });
+    assert.doesNotMatch(result.stderr, /^\s+at /m, args.join(' '));
+    JSON.parse(result.stdout);
+  }
+  const doctor = JSON.parse(run(['doctor', '--json', '--home', home], { env }).stdout);
+  assert.ok(doctor.findings.some(({ rule }) => rule === 'install-manifest-invalid'));
+  const installed = run(['install', '--apply', '--home', home], { env });
+  assert.equal(installed.status, 0, installed.stderr);
+  assert.ok(JSON.parse(installed.stdout).warnings.some(({ rule }) => rule === 'install-manifest-unreadable'));
+  assert.ok(Array.isArray(JSON.parse(readFileSync(manifest, 'utf8')).files), 'the manifest is valid again');
+  const removed = run(['uninstall', '--apply', '--home', home], { env });
+  assert.equal(removed.status, 0, removed.stderr);
+});
+
+test('a JSONC MCP file in one tool does not stop the install of the others, and is left byte for byte (finding 4)', (t) => {
+  const root = temporary('mcp-jsonc');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, '.cairn');
+  const env = sandboxEnv(root);
+  const kiro = join(root, '.kiro', 'settings', 'mcp.json');
+  mkdirSync(join(root, '.kiro', 'settings'), { recursive: true });
+  const jsonc = '{\n // my servers\n "mcpServers": {"mine": {"command":"x"},}\n}';
+  writeFileSync(kiro, jsonc);
+  for (const args of [['install'], ['install', '--apply']]) {
+    const result = run([...args, '--home', home], { env });
+    assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
+    const output = JSON.parse(result.stdout);
+    const skipped = output.skipped.find((item) => item.path === kiro);
+    assert.equal(skipped?.action, 'invalid-json', args.join(' '));
+    assert.match(skipped.reason, /not valid JSON/);
+  }
+  assert.equal(readFileSync(kiro, 'utf8'), jsonc, 'the user file is unchanged');
+  assert.ok(JSON.parse(readFileSync(join(root, '.copilot', 'mcp-config.json'), 'utf8')).mcpServers, 'Copilot still gets its MCP entry');
+  assert.ok(readFileSync(join(root, '.claude', 'skills', 'cairn', '.claude-plugin', 'plugin.json')), 'Claude Code is still installed');
+  // A BOM in an MCP file is not an error.
+  writeFileSync(kiro, '﻿{"mcpServers":{}}');
+  const bom = run(['install', '--apply', '--home', home], { env });
+  assert.equal(bom.status, 0, bom.stderr);
+  assert.equal(JSON.parse(bom.stdout).skipped.some((item) => item.path === kiro), false);
+});
+
+test('install retries a rename that a locked file makes fail for a moment (Windows EPERM, finding 35)', (t) => {
+  const root = temporary('rename-retry');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const target = join(root, 'file.txt');
+  let failures = 0;
+  const rename = (from, to) => {
+    if (failures < 2) {
+      failures += 1;
+      throw Object.assign(new Error('locked'), { code: 'EPERM' });
+    }
+    return renameSync(from, to);
+  };
+  backupAndApply(root, [{ path: target, previousExists: false, previous: Buffer.alloc(0), next: Buffer.from('new\n') }], { rename });
+  assert.equal(failures, 2);
+  assert.equal(readFileSync(target, 'utf8'), 'new\n');
+  // A rename that keeps failing says which file and how to undo, and leaves no temporary file.
+  const stuck = join(root, 'stuck.txt');
+  assert.throws(() => backupAndApply(root, [{ path: stuck, previousExists: false, previous: Buffer.alloc(0), next: Buffer.from('x') }], {
+    rename: () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); },
+  }), /Cannot write .*stuck\.txt.*cairn rollback/);
+  assert.equal(readdirSync(root).some((name) => name.includes('.cairn-')), false);
+});
+
+test('a Cairn home copied to another user: doctor names it, uninstall and the pack lock are left alone, rollback skips the other home, install takes over (CLI audit finding 40)', (t) => {
+  const root = temporary('relocated');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const first = join(root, 'first');
+  const second = join(root, 'second');
+  mkdirSync(join(first, '.claude'), { recursive: true });
+  assert.equal(run(['install', '--apply', '--home', join(first, '.cairn')], { env: sandboxEnv(first) }).status, 0);
+  cpSync(first, second, { recursive: true });
+  const home = join(second, '.cairn');
+  const env = sandboxEnv(second);
+  const lockBefore = readFileSync(join(home, 'packs.lock.json'));
+
+  const doctor = JSON.parse(run(['doctor', '--json', '--home', home], { env }).stdout);
+  const foreign = doctor.findings.find(({ rule }) => rule === 'install-manifest-foreign');
+  assert.ok(foreign, 'doctor names the copied manifest');
+  assert.ok(foreign.message.includes(first), foreign.message);
+  assert.match(foreign.fix, /cairn install --apply/);
+
+  const uninstall = run(['uninstall', '--apply', '--json', '--home', home], { env });
+  assert.equal(uninstall.status, 0, uninstall.stderr);
+  const report = JSON.parse(uninstall.stdout);
+  assert.equal(report.foreign, true);
+  assert.equal(report.removed.length, 0, 'nothing removed');
+  assert.deepEqual(readFileSync(join(home, 'packs.lock.json')), lockBefore, 'the pack lock is left as it is');
+  assert.ok(existsSync(join(first, '.claude', 'skills', 'cairn')), 'the first home keeps its files');
+
+  const rollback = run(['rollback', '--home', home], { env });
+  assert.equal(rollback.status, 0, rollback.stderr);
+  assert.equal(JSON.parse(rollback.stdout).backup, null);
+  assert.ok(JSON.parse(rollback.stdout).skipped.length > 0, 'the other home\'s backups are skipped, and named');
+
+  assert.equal(run(['install', '--apply', '--home', home], { env }).status, 0);
+  const after = JSON.parse(run(['doctor', '--json', '--home', home], { env }).stdout);
+  assert.equal(after.findings.some(({ rule }) => rule === 'install-manifest-foreign'), false);
+  const removed = JSON.parse(run(['uninstall', '--apply', '--json', '--home', home], { env }).stdout);
+  assert.ok(removed.removed.length > 0, 'uninstall works once install ran for this home');
+  assert.equal(existsSync(join(second, '.claude', 'skills', 'cairn')), false);
 });

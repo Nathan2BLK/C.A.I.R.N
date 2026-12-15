@@ -1,7 +1,7 @@
 // Cairn Hub entry: settings, router, shell, global keyboard, overlays.
 import { html, render, useState, useEffect, useRef } from './vendor/preact-htm.mjs';
 import { useRoute, navigate, ROUTES } from './lib/router.mjs';
-import { useResource, useStore, invalidate, initVisibilityRefresh } from './lib/hooks.mjs';
+import { useResource, useStore, invalidate, initVisibilityRefresh, useMediaQuery } from './lib/hooks.mjs';
 import { apiMode, onModeChange } from './lib/api.mjs';
 import { overviewModel, healthChips } from './lib/model.mjs';
 import { settings, loadSettings, updateSettings, resolvedTheme, onSettingsSaved } from './lib/settings.mjs';
@@ -10,7 +10,10 @@ import { Rail, TopBar, StatusChip, ShortcutsSheet } from './components/shell.mjs
 import { CommandPalette } from './components/palette.mjs';
 import { Toaster, toast, dismiss } from './components/toast.mjs';
 import { ConfirmDialog, Drawer } from './components/overlay.mjs';
-import { EmptyState } from './components/states.mjs';
+import { EmptyState, CrashState } from './components/states.mjs';
+import { Boundary } from './components/boundary.mjs';
+import { setDiagnosticsVersion } from './lib/diagnostics.mjs';
+import { IS_MAC } from './lib/shortcuts.mjs';
 import { HomeScreen } from './screens/home.mjs';
 import { ImprovementsScreen } from './screens/improvements.mjs';
 import { SettingsScreen } from './screens/settings.mjs';
@@ -19,9 +22,13 @@ import { TeamScreen } from './screens/team.mjs';
 import { UsageScreen } from './screens/usage.mjs';
 import { QualityScreen } from './screens/quality.mjs';
 import { SetupScreen } from './screens/setup.mjs';
+import { WorkspaceScreen } from './screens/workspace.mjs';
 import { startHubWatch } from './lib/hub-watch.mjs';
 import { startLiveActivity, openPanel } from './lib/activity.mjs';
 import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
+import { CoachMarks } from './components/tour.mjs';
+import { startTour } from './lib/tour.mjs';
+import { RECENT_KEY, readRecent, recentRows, searchTermFromPath } from './lib/model-palette.mjs';
 
 // Route name -> screen. To add a screen: add it to ROUTES in lib/router.mjs and here (see CONTRIBUTING-UI.md).
 const SCREENS = {
@@ -29,6 +36,7 @@ const SCREENS = {
   improvements: (route) => html`<${ImprovementsScreen} route=${route} />`,
   brain: (route) => html`<${BrainScreen} route=${route} />`,
   team: (route) => html`<${TeamScreen} route=${route} />`,
+  workspace: (route) => html`<${WorkspaceScreen} route=${route} />`,
   usage: (route) => html`<${UsageScreen} route=${route} />`,
   quality: (route) => html`<${QualityScreen} route=${route} />`,
   setup: (route) => html`<${SetupScreen} route=${route} />`,
@@ -43,6 +51,34 @@ function statusChips(data) {
     ...chips.map((c) => html`<${StatusChip} key=${c.id} tone=${c.tone} icon=${c.icon} label=${c.label} value=${c.value} href=${c.href} title=${c.title} />`),
     html`<${StatusChip} key="summary" className="is-summary" tone=${summary.tone} icon=${summary.icon} label=${summary.label} value=${summary.value} href=${summary.href} title=${summary.title} />`,
   ];
+}
+
+// An unknown or old address: say so, list every screen so the next click is one away, and offer to search
+// for what the address named ("Search for 'retry policy'" opens the palette with it).
+function NotFound({ route }) {
+  const term = searchTermFromPath(route && route.raw);
+  return html`<div class="page page-not-found">
+    <${EmptyState} icon="route" title="This page does not exist" body=${`The address may be from an older version of Cairn, or it was cut short. Pick a screen, or press ${IS_MAC ? '⌘ K' : 'Ctrl K'} to search.`}
+      action=${term ? { label: `Search for ‘${term}’`, onClick: () => ui.set({ palette: true, paletteQuery: term }) } : { label: 'Go home', href: '#/' }} />
+    <nav class="not-found-screens" aria-label="Screens">
+      ${ROUTES.map((r) => html`<a key=${r.name} class="btn btn-ghost btn-sm" href=${`#${r.path}`}>${r.label}</a>`)}
+    </nav>
+  </div>`;
+}
+
+// The palette's recent items for the shortcuts sheet, read when it opens (the palette keeps them in this browser).
+function readRecentRows() {
+  try { return recentRows(readRecent(localStorage.getItem(RECENT_KEY))); } catch { return []; }
+}
+
+// A drawer's body drawn as a component, so its render errors stay inside the drawer's Boundary.
+function DrawerBody({ drawer }) {
+  return drawer.render();
+}
+
+// The chips as a component, so a model error stays inside their Boundary instead of stopping the App render.
+function Chips({ data }) {
+  return statusChips(data);
 }
 
 function useGlobalKeys({ onPalette, onHelp, route }) {
@@ -101,6 +137,8 @@ function App() {
     scrollTo(0, 0);
   }, [route.name]);
 
+  // "System" follows the OS live: a change of the OS setting draws again what depends on the resolved theme.
+  useMediaQuery('(prefers-color-scheme: dark)');
   const theme = resolvedTheme(s);
   const toggleTheme = () => updateSettings({ theme: theme === 'light' ? 'dark' : 'light' });
   useGlobalKeys({ onPalette: () => ui.set({ palette: true }), onHelp: () => ui.set({ shortcuts: true }), route });
@@ -110,22 +148,33 @@ function App() {
   const confirm = u.confirm;
   const drawer = u.drawer;
   const Screen = SCREENS[route.name];
-  const pending = overview.data ? overview.data.proposals.pending : 0;
+  const pending = (overview.data && overview.data.proposals && overview.data.proposals.pending) || 0;
+  if (overview.data) setDiagnosticsVersion(overview.data.version);
+  // Each region draws inside its own Boundary: one that fails shows why, the rail and the rest keep working.
+  const chips = html`<${Boundary} what="the status chips" compact resetKey=${overview.data} fallback=${null}><${Chips} data=${overview.data} /></${Boundary}>`;
 
   return html`<div class="app">
     <a class="skip-link" href="#main">Skip to content</a>
     <${Rail} current=${route.name} badges=${{ improvements: pending }} />
-    <${TopBar} chips=${statusChips(overview.data)} theme=${theme} dataMode=${mode} live=${html`<${LiveButtons} />`}
+    <${TopBar} chips=${chips} theme=${theme} dataMode=${mode} live=${html`<${LiveButtons} />`}
       onPalette=${() => ui.set({ palette: true })} onHelp=${() => ui.set({ shortcuts: true })} onTheme=${toggleTheme} />
     <main id="main" ref=${main} tabindex="-1">
       <div class="route-enter" key=${route.name}>
-        ${Screen ? Screen(route) : html`<div class="page"><${EmptyState} icon="route" title="This page does not exist" body="The address may be from an older version of Cairn." action=${{ label: 'Go home', href: '#/' }} /></div>`}
+        <${Boundary} resetKey=${route.raw} fallback=${(error, retry) => html`<div class="page"><${CrashState} error=${error} onRetry=${retry}
+          what=${`the ${route.name === 'not-found' ? 'page' : `${(ROUTES.find((r) => r.name === route.name) || {}).label || route.name} screen`}`} /></div>`}>
+          ${Screen ? Screen(route) : html`<${NotFound} route=${route} />`}
+        </${Boundary}>
       </div>
     </main>
-    <${CommandPalette} open=${u.palette} onClose=${() => ui.set({ palette: false })} proposals=${proposals.data} />
-    <${ShortcutsSheet} open=${u.shortcuts} onClose=${() => ui.set({ shortcuts: false })} />
+    <${Boundary} what="the command palette" resetKey=${u.palette} fallback=${null}>
+      <${CommandPalette} open=${u.palette} query=${u.paletteQuery || ''} onClose=${() => ui.set({ palette: false, paletteQuery: '' })} proposals=${proposals.data} />
+    </${Boundary}>
+    <${ShortcutsSheet} open=${u.shortcuts} onClose=${() => ui.set({ shortcuts: false })} recent=${u.shortcuts ? readRecentRows() : []}
+      onRecent=${(r) => ui.set({ shortcuts: false, palette: true, paletteQuery: r.label })}
+      onTour=${() => { ui.set({ shortcuts: false }); startTour({ from: main.current }); }} />
+    <${Boundary} what="the tour" compact fallback=${null}><${CoachMarks} /></${Boundary}>
     <${Drawer} open=${!!drawer} title=${drawer && drawer.title} subtitle=${drawer && drawer.subtitle} onClose=${closeDrawer}
-      actions=${drawer && drawer.actions ? drawer.actions() : null}>${drawer ? drawer.render() : null}</${Drawer}>
+      actions=${drawer && drawer.actions ? drawer.actions() : null}>${drawer ? html`<${Boundary} what="these details" compact resetKey=${drawer}><${DrawerBody} drawer=${drawer} /></${Boundary}>` : null}</${Drawer}>
     <${ConfirmDialog} key=${confirm ? confirm.key : 'none'} open=${!!confirm} action=${confirm && confirm.action} params=${confirm ? confirm.params || {} : {}}
       context=${confirm ? confirm.context || {} : {}} title=${confirm && confirm.title} verb=${confirm && confirm.verb} tone=${confirm && confirm.tone} reason=${confirm && confirm.reason}
       onClose=${closeConfirm}
@@ -134,7 +183,7 @@ function App() {
         closeConfirm();
         handleApplied(c.action, data, { invalidates: c.invalidates || ['/api/'], done: c.done, meta });
       }} />
-    <${LivePanels} />
+    <${Boundary} what="the activity panels" compact fallback=${null}><${LivePanels} /></${Boundary}>
     <div class="live-corner"><${Toaster} /><${JobsDock} /></div>
   </div>`;
 }

@@ -19,7 +19,26 @@ cairn install --dry-run
 cairn install --apply
 ```
 
-`CAIRN_BRAIN` also selects a vault. `init` refuses a non-empty directory. Install is user-level and backs up changed files; `rollback` restores the latest backup or `--to <timestamp>`. Review conflicts before using `install --force`.
+`CAIRN_BRAIN` also selects a vault. `init` refuses a non-empty directory; without `--vault` it makes `Documents/cairn-brain` (or `~/cairn-brain` when there is no Documents folder), the folder `cairn setup` uses, and prints the `cairn config set vault "<folder>"` line to run next. `cairn install --apply` writes into every tool Cairn supports (Copilot, VS Code, Kiro, Claude Code), present on this computer or not; `cairn setup` writes only into the tools it detects, or the ones named with `--tools`. A Cairn home copied from another computer or user is named by `cairn doctor` (`install-manifest-foreign`): uninstall and rollback leave the other home's files alone until `cairn install --apply` has run here. Install is user-level and backs up changed files; `rollback` restores the latest backup or `--to <timestamp>`. Review conflicts before using `install --force`.
+
+`cairn setup` does all of this in one guided run (checks, brain, preset, install preview then apply, verify). Every command answers `cairn <command> --help` (or `cairn help <command>`) with its usage. `--home <dir>`, `--vault <dir>` and `--json` may also come before the command, and `--name=value` is the same as `--name value`. With `--json`, a command that fails still prints JSON on stdout: `{"error":{"message":...}}`.
+
+`~/.cairn/config.json` is read permissively: an empty file counts as empty settings, a UTF-8 BOM (as some Windows editors save it) is ignored, and a key this version does not know (written by a newer Cairn or the desktop app) is kept and ignored, so your brain stays connected; `cairn doctor` lists such keys as warnings. `cairn config set vault ./brain` (or `~/brain`) stores the absolute path. `cairn doctor` exits 2 when a finding is an error (a config it cannot read, an unreadable pack lock), 0 otherwise.
+
+### Other commands
+
+```powershell
+cairn setup                 # guided first run; --yes answers yes, --dry-run only shows the plan
+cairn lint --strict         # check the shipped agent, skill and pack definitions
+cairn budget                # always-loaded word budgets per tool for the enabled packs
+cairn check --strict        # lint, budgets and render determinism together (what CI runs)
+cairn audit                 # deterministic audit: budgets, unused agents and skills, duplicates, drift, cost
+cairn policy                # the organisation policy of the installed org packs, and every violation
+cairn statusline --print-config   # the Claude Code status bar setting; cairn statusline prints the line
+cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
+cairn mcp serve             # the brain over MCP (the tools start it; see Agent and MCP tools)
+cairn hook session-start    # run by the agent tools' session hooks; never fails
+```
 
 ### Verify the install
 
@@ -396,6 +415,7 @@ Each brain says what it is for in a **card**, `_brain/card.json`, a few lines it
 ```powershell
 cairn brain card --suggest            # a proposal from the brain's own topics and titles; review it
 cairn brain card --suggest --write    # write it as _brain/card.json (never overwrites)
+cairn brain card --zones [--write]     # a card without zones: one zone per top-level folder, the rest of the card kept
 cairn brain card --brain finance      # show a registered brain's card
 cairn brain card sync                 # refresh the registry's copies
 
@@ -594,7 +614,7 @@ The default index is [`docs/pack-index.json`](https://github.com/Nathan2BLK/C.A.
   "packs": [
     { "id": "river-tools", "title": "River tools", "description": "What it does.",
       "repository": "https://example.com/me/river-tools", "tags": ["rivers"],
-      "cairn": ">=0.11 <1", "maintainer": "Me", "ref": "v0.1.0" }
+      "cairn": ">=0.11 <2", "maintainer": "Me", "ref": "v0.1.0" }
   ]
 }
 ```
@@ -634,7 +654,7 @@ cairn install --apply
 cairn pack update river-tools --ref v0.2.0
 ```
 
-A pack declares the Cairn versions it works with (`"cairn": ">=0.11 <0.13"` in its `pack.json`). Outside that range `cairn pack add`, `update`, `validate` and `enable` refuse it and `cairn pack list` and `cairn doctor` flag it; `cairn pack enable <name> --force` loads that version anyway (see [Versioning](/docs/reference/extension-spec/#versioning)).
+A pack declares the Cairn versions it works with (`"cairn": ">=0.11 <0.13"` in its `pack.json`). Outside that range `cairn pack add`, `update`, `validate` and `enable` refuse it and `cairn pack list` and `cairn doctor` flag it; `cairn pack enable <name> --force` loads that version anyway (see [Versioning](/docs/reference/extension-spec/#versioning)). One case loads without `--force`: a pack added with `cairn pack add` whose range ends in an earlier major of Cairn (`"<1"` on Cairn 1.x) keeps working, with a `pack-range-major` warning in `cairn pack list` and `cairn doctor` and the fix: `cairn pack update <name>` for a version made for this major, or `cairn pack disable <name>` if it misbehaves. A pack that needs a newer Cairn than yours is still skipped.
 
 `cairn pack add` checks the pack against the pack contract before it installs anything, never enables it for you, and pins its version and content: if the files change afterwards the pack stops loading until `cairn pack update` validates it again. `cairn pack new <id>` creates a pack repository of your own and `cairn pack validate` checks it. See [the extension model](/docs/reference/extension-spec/#external-packs).
 
@@ -787,6 +807,16 @@ A colleague's brain, a wiki export or an older vault can become a Cairn brain wh
 
 To undo, delete its `_brain` folder: it reads as foreign again.
 
+#### Brains that come with a pack
+
+A pack can carry the knowledge that goes with it: its `brain/` folder (declared as `"contributes": { "brain": "brain/" }`) is a Cairn brain. When you add the pack, the brain appears in your list as `pack-<pack id>`, **From a pack**, read-only; `cairn pack update` brings its new notes, `cairn pack remove` takes it away. Questions reach it through its card like any other brain, and only notes a shared brain may show cross over. To change it, edit the pack's repository and release the pack. If you keep your own working copy of the same brain (same `vault_id`) in your list, Cairn keeps yours and leaves the pack's copy out.
+
+#### A brain whose card describes no zones
+
+A card written by hand or by an agent often lists no zones. The Brains screen then layers the brain by its top-level folders. To describe zones, `cairn brain card --zones` (run inside that brain, or with `CAIRN_BRAIN=<its folder>`) proposes one zone per folder with its usual note types, privacy and words; `--zones --write` writes them into its card and keeps the rest. Fields that are not card fields are named, since writing leaves them out. Then rename each zone and say what it holds.
+
+A kind Cairn does not define (for example `sibling`, written into `brains.json` by an agent) is shown with a question mark; choose the right one in its Settings › **Kind**.
+
 ## Ingest
 
 After connectors are configured in `_brain/config.json` with credentials stored in environment variables:
@@ -847,9 +877,9 @@ cairn backup status --vault C:\path\brain     # last backup, what is not backed 
 cairn backup restore --to C:\path\restored    # rebuild the brain from the backup
 ```
 
-`run` copies the brain (without its `.git`; files its own `.gitignore` excludes stay out) and your `~/.cairn/config.json` into one commit, refuses when a file looks like a secret, and force-pushes it to the `cairn-backup` branch of the remote: the remote keeps the latest backup only. When the brain is a git repository, the commit records the brain commit it copied.
+`run` backs up the brain given with `--vault`, else `CAIRN_BRAIN`, else the brain in your config (`cairn config set vault`). It refuses a folder that is not a brain (no `_brain/config.json`), your home folder and a drive root. It copies the brain (without its `.git`; its `.gitignore` is not applied) and your `~/.cairn/config.json` into one commit and force-pushes it to the `cairn-backup` branch of the remote: the remote keeps the latest backup only. A file that looks like it holds a secret is left out of the backup, and listed with its line and the kind of secret (never the value) in the output and in `skipped`; every other file is backed up. When the brain is a git repository, the commit records the brain commit it copied.
 
-`status` reads the remote (one shallow fetch, nothing written outside a temporary folder) and prints the time and commit of the last backup, then what the brain has that the backup does not: files added, modified or deleted, and, for a brain kept in git, the commits made since. Its `state` (in `--json`) is `not-configured`, `never` (no backup yet), `up-to-date`, `changes`, `unknown-local` (no `--vault` or `CAIRN_BRAIN`, so the brain was not compared) or `unreachable` (exit 1).
+`status` reads the remote (one shallow fetch, nothing written outside a temporary folder) and prints the time and commit of the last backup, then what the brain has that the backup does not: files added, modified or deleted, and, for a brain kept in git, the commits made since. Its `state` (in `--json`) is `not-configured`, `never` (no backup yet), `up-to-date`, `changes`, `unknown-local` (no brain given or configured, so the brain was not compared) or `unreachable` (exit 1).
 
 `restore` copies the brain of the last backup on the configured remote (or `--from <remote>`) into `--to`, which must be missing or empty: a folder with anything in it is refused and nothing is written. It then runs the same checks as `cairn brain lint` and prints the findings (exit 2 when there are any; the brain is restored anyway, exit 1 when nothing was restored). The config.json the backup also holds is not restored, your current settings stay, and the brain's git history is not in the backup. Point Cairn at the restored brain with `cairn config set vault <folder>`.
 

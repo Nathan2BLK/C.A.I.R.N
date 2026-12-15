@@ -39,6 +39,7 @@ import { brainRouteView, brainsViewAsync, brainTemplatesView } from './brains.mj
 import { readSettings, writeSettings } from './settings.mjs';
 import { brainsFolderStatus, savedBrainsFolder, syncBrainsFolder } from './brains-folder.mjs';
 import { relinkMovedBrains } from '../brain/relocate.mjs';
+import { syncPackBrains } from '../brain/pack-brains.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { workSession, workView } from './work.mjs';
 import { MESSAGE_HARNESSES, sessionMessages, validSessionId } from '../transcripts/messages.mjs';
@@ -148,7 +149,7 @@ export function failureView({ session, harness, userIndex, assert, tools }) {
 
 function doctorStatus(report) {
   if (!report) return null;
-  if (!report.node.supported) return 'error';
+  if (!report.node.supported || report.config?.readable === false) return 'error';
   if (report.drift.count > 0 || !report.installedBlocks.intact || !report.vault.found || !report.sqlite.fts5) return 'warn';
   return 'ok';
 }
@@ -308,8 +309,23 @@ export class HubData {
   // Pack add, update and remove (preview or apply). A git fetch can take a while, so it runs in a
   // worker when workers are on; a refusal keeps its code (see core/hub/packs-source.mjs).
   async packSource(args) {
-    if (!this.workers) return packSourceOperation({ home: this.home, ...args });
-    return workerRunner({ kind: 'pack-source', args, context: { home: this.home }, log: () => {} });
+    const result = this.workers
+      ? await workerRunner({ kind: 'pack-source', args, context: { home: this.home }, log: () => {} })
+      : packSourceOperation({ home: this.home, ...args });
+    if (!args.dryRun && ['add', 'update', 'remove'].includes(args.op)) this.followPackBrains();
+    return result;
+  }
+
+  // A pack may bring a brain (core/brain/pack-brains.mjs): it joins, follows or leaves the list with its pack.
+  followPackBrains() {
+    if (!this.vault) return null;
+    try {
+      const plan = syncPackBrains(this.vault, { home: this.home });
+      if (plan.changed) this.invalidate('brain');
+      return plan;
+    } catch {
+      return null;
+    }
   }
 
   // A brain's push, pull or fetch: network git that can take a minute. In a worker, so every screen keeps
@@ -338,6 +354,7 @@ export class HubData {
     // page lists them.
     if (this.vault) {
       try { this.relinked = relinkMovedBrains(this.vault, { roots: this.brainRoots() }).relinked; } catch { this.relinked = []; }
+      this.followPackBrains();
       await syncBrainsFolder({ vault: this.vault, home: this.home });
     }
     // The brains list starts now but is not waited for: with many brains it would delay the start, and
@@ -396,7 +413,13 @@ export class HubData {
   }
 
   ledger() {
-    const read = this.files(this.ledgerPath, (file) => readLedgerReport(file));
+    let read;
+    try {
+      read = this.files(this.ledgerPath, (file) => readLedgerReport(file));
+    } catch (error) {
+      // A ledger that cannot be read (a folder in its place, no permission) is no usage, never a hub that cannot start.
+      return { path: this.ledgerPath, exists: true, rows: [], invalid: 0, mtime: null, error: error.code ?? error.message };
+    }
     if (!read) return { path: this.ledgerPath, exists: false, rows: [], invalid: 0, mtime: null };
     // A tool switched off in Setup shows nowhere: its rows stay in the ledger file, out of every screen.
     const rows = withoutIgnoredRows(read.data.rows, readIgnoredTools({ home: this.home }));
@@ -412,11 +435,16 @@ export class HubData {
   }
 
   latestAudit() {
+    const path = latestAuditPath(this.home);
+    let read;
     try {
-      return this.files(latestAuditPath(this.home));
+      read = this.files(path);
     } catch (error) {
-      return { error: error.message };
+      return { error: `${path}: ${error.code === 'EISDIR' ? 'a folder is in its place' : error.message}` };
     }
+    // Parsed, but not an audit (null, a list, a hand edit): unreadable as well, never a crash further on.
+    if (read && (!read.data || typeof read.data !== 'object' || Array.isArray(read.data))) return { error: `${path}: not an audit result (a JSON object is expected)` };
+    return read;
   }
 
   latestResult(prefix) {
@@ -673,6 +701,7 @@ export class HubData {
       installed: report ? report.tools.some((tool) => tool.configured) || report.drift.checked > 0 : null,
       issues: report ? [
         !report.node.supported && 'node',
+        report.config?.readable === false && 'config',
         report.drift.count > 0 && 'drift',
         !report.installedBlocks.intact && 'blocks',
         !report.vault.found && 'vault',
@@ -681,13 +710,23 @@ export class HubData {
       ].filter(Boolean) : null,
     };
     const alerts = [];
+    // The setup check itself failed: say so, and why, instead of showing nothing (Home stays usable).
+    if (doctor.error) alerts.push({ level: 'error', message: `The setup check failed: ${doctor.error.message}`, action: 'doctor' });
+    for (const finding of report?.findings ?? []) {
+      if (finding.rule === 'config-invalid' || finding.rule === 'install-manifest-invalid') alerts.push({ level: 'error', message: `${finding.message} ${finding.fix ?? ''}`.trim(), action: 'doctor' });
+      // The configured brain is out of reach (moved, unplugged drive): name it and lead to Setup › Brain.
+      if (finding.rule === 'vault-missing') alerts.push({ level: 'warn', message: `${finding.message} Reconnect it, or give its new place in Setup.`, action: null, route: 'setup', routeId: 'brain' });
+    }
     if (doctor.value && !doctor.value.node.supported) alerts.push({ level: 'error', message: doctor.value.node.message ?? `Node ${doctor.value.node.version} is not supported`, action: 'doctor' });
+    // Not installed in any AI tool: the one thing that needs the person, so Home, the chip and the brief agree.
+    if (health.installed === false) alerts.push({ level: 'attention', message: 'Cairn is not installed in your AI tools yet', action: 'install' });
     if (health.drift > 0) alerts.push({ level: 'warn', message: `${plural(health.drift, 'installed file')} changed or missing since the last install`, action: 'install' });
     if (health.check === 'warn') alerts.push({ level: 'warn', message: `cairn check reports ${plural(check.value.warnings, 'warning')}`, action: null });
     if (audit && !audit.error) {
       if (audit.data.counts?.warn > 0) alerts.push({ level: 'warn', message: `The audit has ${plural(audit.data.counts.warn, 'warning')}`, action: 'audit' });
       if (ageMs(audit.data.generated, now) > STALE.audit) alerts.push({ level: 'info', message: `The audit is ${ageText(audit.data.generated, now)}`, action: 'audit' });
-    } else alerts.push({ level: 'info', message: 'No audit yet', action: 'audit' });
+    } else if (audit?.error) alerts.push({ level: 'warn', message: 'The latest audit is unreadable; run it again to replace it', action: 'audit' });
+    else alerts.push({ level: 'info', message: 'No audit yet', action: 'audit' });
     if (replayView?.fail > 0) alerts.push({ level: 'warn', message: `${plural(replayView.fail, 'replay scenario')} failing`, action: 'replay' });
     if (!replayView) alerts.push({ level: 'info', message: 'No replay results yet', action: 'replay' });
     if (!ledger.exists || ageMs(ledger.mtime, now) > STALE.ledger) alerts.push({ level: 'info', message: ledger.exists ? `The usage ledger is ${ageText(ledger.mtime, now)}` : 'No usage collected yet', action: 'collect' });
@@ -832,8 +871,9 @@ export class HubData {
   audit() {
     const audit = this.latestAudit();
     if (!audit) return { notes: ['no audit yet; run the audit action'], data: null };
-    if (audit.error) throw new HubError(500, 'audit_unreadable', `The latest audit is unreadable: ${audit.error}`);
-    const notes = (audit.data.notRun ?? []).map(({ check, harness, reason }) => `audit check ${check}${harness ? ` (${harness})` : ''} not run: ${reason}`);
+    // 409 like every Cairn file that cannot be read (util.mjs toHubError): the file is named, the fix is to run the audit again.
+    if (audit.error) throw new HubError(409, 'audit_unreadable', `The latest audit is unreadable: ${audit.error}. Run the audit again to replace it.`);
+    const notes = (Array.isArray(audit.data.notRun) ? audit.data.notRun : []).filter((item) => item && typeof item === 'object').map(({ check, harness, reason }) => `audit check ${check}${harness ? ` (${harness})` : ''} not run: ${reason}`);
     this.stale(notes, 'the audit', audit.data.generated, STALE.audit);
     return { notes, data: audit.data };
   }
@@ -855,7 +895,14 @@ export class HubData {
 
   // GET /api/proposals/:id
   proposal(id) {
-    const stored = readProposal(this.home, id);
+    let stored;
+    try {
+      stored = readProposal(this.home, id);
+    } catch (error) {
+      if (/^(Unknown proposal|Invalid proposal id)/.test(error.message)) throw error;
+      // The file is there but cannot be read: 409 naming it (like an unreadable audit), never a 500.
+      throw new HubError(409, 'proposal_unreadable', `Proposal ${id} cannot be read (proposals/${id}.json: ${error.code === 'EISDIR' ? 'a folder is in its place' : error.message}). Delete the file or fix it.`);
+    }
     // Recomputed protected/checks and no secret in any text or value (see viewProposal).
     const proposal = viewProposal({ home: this.home, proposal: stored });
     const content = String(proposal.content ?? '');
@@ -893,7 +940,7 @@ export class HubData {
     const notes = [];
     const packs = installPackNames({ home: this.home });
     const audit = this.latestAudit();
-    const unusedChecks = audit?.data ? (audit.data.checks ?? []).filter(({ check }) => check === 'unused') : [];
+    const unusedChecks = audit?.data && Array.isArray(audit.data.checks) ? audit.data.checks.filter((item) => item?.check === 'unused') : [];
     if (!audit) notes.push('usage counts unavailable: no audit yet (run the audit action)');
     else if (audit.error) notes.push(`usage counts unavailable: the latest audit is unreadable (${audit.error})`);
     else {
@@ -1134,6 +1181,8 @@ export class HubData {
 
   // PUT /api/settings
   saveSettings(body) {
-    return { notes: [], data: writeSettings(this.home, body) };
+    const kept = [];
+    const data = writeSettings(this.home, body, { kept });
+    return { notes: kept.map((path) => `the settings file that could not be read was kept as ${path}`), data };
   }
 }

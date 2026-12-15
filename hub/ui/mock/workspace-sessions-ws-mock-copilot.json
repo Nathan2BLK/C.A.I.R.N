@@ -1,0 +1,174 @@
+{
+ "schema": "cairn.hub/1",
+ "resource": "workspace/session",
+ "generatedAt": "@now(-0m)",
+ "data": {
+  "summary": {
+   "id": "ws-mock-copilot",
+   "tool": "copilot",
+   "cwd": "C:\\Users\\you\\code\\cairn-public",
+   "title": "Review the open changes in core/hub and list risky spots.",
+   "status": "stopped",
+   "agentName": null,
+   "mode": "plan",
+   "model": null,
+   "toolSessionId": "cp-9a",
+   "startedAt": "@now(-190m)",
+   "updatedAt": "@now(-185m)",
+   "endedAt": "@now(-185m)",
+   "turns": 1,
+   "agents": 1,
+   "calls": 1,
+   "files": 0,
+   "usage": {
+    "costUsd": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "cacheReadTokens": null,
+    "cacheWriteTokens": null,
+    "contextUsed": null,
+    "contextSize": null
+   },
+   "live": false,
+   "pending": 0,
+   "question": null,
+   "last": "One risky spot: the new route reads a session id from the path; it is checked against a strict pattern before use, which is good. Nothing else stands out.",
+   "lastSeq": 10,
+   "queued": 0,
+   "canContinue": false
+  },
+  "state": {
+   "id": "ws-mock-copilot",
+   "tool": "copilot",
+   "cwd": "C:\\Users\\you\\code\\cairn-public",
+   "title": "Review the open changes in core/hub and list risky spots.",
+   "command": "copilot --acp --stdio",
+   "agentName": null,
+   "mode": "plan",
+   "model": null,
+   "toolSessionId": "cp-9a",
+   "version": null,
+   "status": "stopped",
+   "startedAt": "@now(-190m)",
+   "updatedAt": "@now(-185m)",
+   "endedAt": "@now(-185m)",
+   "endReason": "stopped",
+   "turn": 1,
+   "turnOpen": false,
+   "turnStartedAt": "@now(-190m)",
+   "items": [
+    {
+     "id": "user-1-3",
+     "kind": "user",
+     "text": "Review the open changes in core/hub and list risky spots.",
+     "at": "@now(-190m)",
+     "turn": 1
+    },
+    {
+     "id": "c1",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-189m)",
+     "turn": 1,
+     "status": "completed",
+     "output": " core/hub/server.mjs | 24 ++++++++++\n 1 file changed, 24 insertions(+)",
+     "name": "git diff",
+     "toolKind": "execute",
+     "title": "git diff --stat",
+     "detail": null,
+     "locations": [],
+     "endedAt": "@now(-188m)"
+    },
+    {
+     "id": "perm-p1",
+     "kind": "permission",
+     "requestId": "p1",
+     "callId": "c1",
+     "title": "git diff --stat",
+     "detail": null,
+     "toolKind": "execute",
+     "options": [
+      {
+       "id": "yes",
+       "label": "Allow once",
+       "kind": "allow_once"
+      },
+      {
+       "id": "no",
+       "label": "Reject",
+       "kind": "reject_once"
+      }
+     ],
+     "outcome": "allowed",
+     "at": "@now(-189m)",
+     "turn": 1,
+     "agent": null,
+     "optionId": "yes",
+     "by": "you",
+     "resolvedAt": "@now(-188m)"
+    },
+    {
+     "id": "cm1",
+     "kind": "assistant",
+     "agent": null,
+     "text": "One risky spot: the new route reads a session id from the path; it is checked against a strict pattern before use, which is good. Nothing else stands out.",
+     "at": "@now(-187m)",
+     "turn": 1,
+     "streaming": false
+    }
+   ],
+   "index": {
+    "user-1-3": 0,
+    "c1": 1,
+    "perm-p1": 2,
+    "cm1": 3
+   },
+   "agents": [
+    {
+     "id": "main",
+     "parent": null,
+     "name": "Main agent",
+     "description": null,
+     "status": "done",
+     "start": "@now(-190m)",
+     "end": "@now(-185m)",
+     "calls": 1,
+     "kinds": {
+      "execute": 1
+     },
+     "last": "Wrote a reply",
+     "ok": null,
+     "tokens": null,
+     "steps": 0,
+     "model": null,
+     "lastAt": "@now(-187m)"
+    }
+   ],
+   "plan": [],
+   "pending": [],
+   "usage": {
+    "costUsd": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "cacheReadTokens": null,
+    "cacheWriteTokens": null,
+    "contextUsed": null,
+    "contextSize": null
+   },
+   "live": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "steps": 0
+   },
+   "stepUsage": {},
+   "files": [],
+   "lastSeq": 10,
+   "unknown": 0,
+   "errors": 0,
+   "lastTurnMs": null
+  }
+ },
+ "notes": []
+}
