@@ -13,7 +13,6 @@ import {
   searchBrainDetailed,
 } from '../brain/retrieval.mjs';
 import { recordRetrieval, sourceSizes } from '../brain/retrieval-usage.mjs';
-import { recordRetrieval } from '../brain/retrieval-usage.mjs';
 import { captureBrainNote } from '../brain/capture.mjs';
 import {
   appendBrainNote,
