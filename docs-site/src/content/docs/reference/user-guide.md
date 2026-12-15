@@ -610,6 +610,21 @@ cairn usage whatif --model <id> --days 7 --json
 
 `cairn usage whatif` takes the Claude Code rows of the usage ledger (tokens by kind, and the model of each reply) and prices the same tokens with the model that ran and with another one: `--model <id>`, or `--tier` (the model your tier mappings give Claude Code for it, else Claude Code's alias for the tier). Without either it compares every model that has a price. Prices come only from a `price` block in a model catalogue (a pack's `models.json` or your own `models.available` list, see [Model catalogues](/docs/reference/extension-spec/#model-catalogues)): per million tokens of input, output, cache reads and cache writes. Cairn ships none, so a model without one says *no price*, and no difference is shown while any reply ran on a model without a price. A model id with a release date (`…-20250929`) takes the price of its base id. The result is an estimate (list prices, no discount, subscription or batch rate), labelled so with its method line; Copilot AIU and Kiro credits are counted apart and never priced or added.
 
+### Which agent a session ran as
+
+```sh
+cairn usage agents                       # last 30 days, every tool with session files
+cairn usage agents --since 7d --json
+```
+
+`cairn usage agents` says why each recent session lands under an agent, under *Default chat*, or under *Default chat: the tool dropped the agent picked*, read with the same readers as the hub's **Cost by agent**. It prints counts and agent names only, never message text, prompts, file paths or session titles, so it can be pasted in a bug report. What it reads:
+
+- **Copilot** (app, CLI, VS Code agent host): an agent picked at start (`subagent.selected`), an agent named by the start event, and `/agent <name>` typed during a session (Copilot writes no event for it, only the agent's instructions in front of the next message: Cairn keeps the name, never the text). A session's agent is the one most of the messages you typed ran under. An agent Copilot selects while a hand-off runs is the agent called, not the session's. An agent Copilot drops before the first message (a folder that is not trusted, or the start-up race of github/copilot-cli#5124) leaves the session in the default chat: Cairn says so instead of crediting the agent.
+- **Claude Code**: the `agent-setting` line a session started with `claude --agent cairn:coordinator` (or the `agent` setting) writes. A session started with plain `claude` is the default chat.
+- **Kiro**: the agent mode of each session.
+
+Known tool limit: VS Code's Chat panel does not apply an agent picked in its agent picker to Copilot agent-host sessions (microsoft/vscode#343405); those sessions really run as the default chat. The Agent view applies it.
+
 A pack can also come from its own git repository, yours or someone else's, public or private:
 
 ```powershell
