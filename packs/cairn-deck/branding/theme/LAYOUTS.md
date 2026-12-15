@@ -49,7 +49,7 @@ the final state.
 
 ### cover
 
-- **Purpose:** title, promise and speaker. A contour landscape with the Cairn mark on the summit.
+- **Purpose:** title, promise and speaker. A contour landscape with a cairn of lit stones (drawn like the hub's) on the summit.
 - **Capacity:** title up to 8 words (3 lines), one subtitle line, a byline of up to 3 short parts.
 - **Motion:** the ridge draws itself, then the mark's four stones settle bottom-up, once.
 - **API:** frontmatter `label` (what this is, next to the wordmark: "Managers' briefing"), `byline`

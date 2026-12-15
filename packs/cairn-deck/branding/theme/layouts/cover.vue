@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// The cover: a contour landscape with the Cairn mark set on the summit, stone by stone.
+// The cover: a contour landscape with a cairn of lit stones set on the summit, stone by stone.
 // Slot: title (h1) and one subtitle line. frontmatter: byline (who, when, for whom; separate the
 // parts with commas: each part gets its own place), label? (what this is, next to the wordmark).
 import { computed } from 'vue'
 import { useSlideContext } from '@slidev/client'
 import CairnMark from '../components/CairnMark.vue'
+import CairnPile from '../components/CairnPile.vue'
 import Contours from '../components/Contours.vue'
 import Wordmark from '../components/Wordmark.vue'
 import { smoothLine, strata, type Point } from '../utils/shapes'
@@ -26,8 +27,9 @@ const byline = computed(() => String($frontmatter.byline || '').split(/\s*,\s*/)
       <path class="strata" :d="lines" clip-path="url(#cairn-cover-ground)" />
       <path class="ridge" :d="ridge" pathLength="1" />
     </svg>
-    <CairnMark class="summit" :size="150" build />
+    <CairnPile class="summit" :count="5" :width="190" seed="cover" state="current" settle :delay="300" />
     <div class="brand">
+      <CairnMark :size="30" />
       <Wordmark :height="26" />
       <span v-if="$frontmatter.label" class="what">{{ $frontmatter.label }}</span>
     </div>

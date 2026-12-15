@@ -119,21 +119,15 @@ The AI assistants people already use.
 
 ---
 layout: spotlight
+image: /hub-home.webp
+alt: The Cairn hub Home screen, with sample data
 zones:
-  - { x: 2, y: 6, w: 30, h: 88, note: What needs you today, nothing else }
-  - { x: 35, y: 6, w: 30, h: 88, note: Credits per tool, in its own unit }
-  - { x: 68, y: 6, w: 30, h: 88, note: What the brain knows, by area }
+  - { x: 6, y: 9, w: 31, h: 34, note: "What needs you today, nothing else" }
+  - { x: 38, y: 40, w: 60, h: 22, note: "Each stone is a working session; the ground rises as the brain grows" }
+  - { x: 6, y: 84, w: 93, h: 16, note: "Credits per tool, each in its own unit, never added together" }
 ---
 
 # The hub shows the whole trail on one screen
-
-::canvas::
-
-<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4%;height:100%;padding:3% 2%;box-sizing:border-box">
-  <div class="cairn-card"><h3>Needs you</h3><p><span class="cairn-status"><Waymark kind="needs" /> 3 improvements to review</span></p><p><span class="cairn-status"><Waymark kind="ok" /> Everything else on track</span></p></div>
-  <div class="cairn-card"><h3>Credits</h3><p>Each tool with its own meter, never added together.</p></div>
-  <div class="cairn-card"><h3>Brain</h3><p>Notes by area, growing session after session.</p></div>
-</div>
 
 ---
 layout: section
