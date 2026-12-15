@@ -401,6 +401,7 @@ One read-only check of everything retrieval depends on; it creates and repairs n
 | `red-unencrypted` | warn | May hold `red` notes and lives in a git repository without encryption. |
 | `retrieval-setting`, `glossary`, `index-provider`, `trigram-unsupported` | warn | A setting that is ignored, and why. |
 | `near-duplicate` | warn | Two current notes of your brain share 80 % or more of their text (word 5-gram shingles, Jaccard): each is a distractor for the other in every answer. Merge them, or mark the older one `status: superseded` with `superseded_by`. Retired notes and notes under about a dozen words are not compared; at most 20 pairs are listed (`near-duplicate-more` counts the rest). |
+| `instruction-like` | info | A note's text reads like orders to an AI (ignore-instructions phrasing in English or French, addressing the AI, chat role tags, send-to-a-web-address, hidden characters), usually from an imported page or ticket. Check where it came from; quote it as data or remove it. At most 10 notes are listed (`instruction-like-more` counts the rest). The patterns catch blatant cases only, so no finding does not prove a brain clean. |
 | `card-copy-stale`, `cards-overlap`, `red-needs-name`, `index-missing`, `index-outdated`, `typos-reduced`, `index-json` | info | Worth knowing; each comes with its fix. |
 
 It also prints what routing costs (0 model tokens; the size of the cards on disk) and how search runs (strategy, index, trigram mode, token budget, glossary, providers).
