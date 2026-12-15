@@ -220,7 +220,15 @@ function gateG2(before, after, minSessions) {
     return { ...base, verdict: 'insufficient data', reason: `needs ${minSessions} transcript session(s) and at least one evaluated replay unit in each window` };
   }
   const overallDropped = current.passRate < old.passRate - EPSILON;
-  return { ...base, overallDropped, verdict: regressions.length > 0 || overallDropped ? 'not met' : 'met' };
+  const verdict = regressions.length > 0 || overallDropped ? 'not met' : 'met';
+  const noisy = verdict === 'not met' && !overallDropped && regressions.length > 0 && regressions.every((item) => item.significant === false);
+  return {
+    ...base,
+    overallDropped,
+    verdict,
+    // Not met stays not met; the note says the evidence is weak, so the next step is more sessions, not a fix.
+    ...(noisy ? { reason: 'every scenario drop is within noise (the 95 % intervals overlap): record more sessions before changing anything' } : {}),
+  };
 }
 
 /**

@@ -83,10 +83,13 @@ export function cairnLauncher({ node = process.execPath, cli = CLI_FILE } = {}) 
 
 function hooksConfig(launcher) {
   const { events, timeoutSeconds } = CLAUDE_CODE.hooks;
-  return Object.fromEntries(Object.entries(events).map(([event, command]) => [
-    event,
-    [{ hooks: [{ type: 'command', command: command.replace(/^cairn /, `${launcher.shell} `), timeout: timeoutSeconds }] }],
-  ]));
+  return Object.fromEntries(Object.entries(events).map(([event, spec]) => {
+    const { command, matcher } = typeof spec === 'string' ? { command: spec } : spec;
+    return [event, [{
+      ...(matcher ? { matcher } : {}),
+      hooks: [{ type: 'command', command: command.replace(/^cairn /, `${launcher.shell} `), timeout: timeoutSeconds }],
+    }]];
+  }));
 }
 
 function mcpEntry(server, launcher) {
