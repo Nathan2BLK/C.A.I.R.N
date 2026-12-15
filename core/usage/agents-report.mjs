@@ -11,6 +11,37 @@ export const AGENTS_REPORT_SCHEMA = 'cairn.usage-agents/1';
 const bump = (map, key, by = 1) => { map[key] = (map[key] ?? 0) + by; };
 const sorted = (map) => Object.fromEntries(Object.entries(map).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
 
+const traceWord = (entry) => {
+  const type = entry.type.replace(/^subagent\./, '').replace(/^session\./, '');
+  const flags = [entry.agentId && 'agentId', entry.openTasks && 'task open', entry.delegated && 'delegated', entry.beforeFirstMessage === false && 'after a message'].filter(Boolean);
+  return `${type}${entry.name ? ` ${entry.name}` : ''}${flags.length ? ` [${flags.join(', ')}]` : ''}`;
+};
+
+// Why sessions land where they do, as shapes counted over sessions: event types, agent names, flags,
+// Copilot's field names and tag names. A tag name is shown only when 3 or more sessions have it, so a
+// tag someone typed in one message never appears.
+function explainView(sessions) {
+  const groups = {};
+  for (const session of sessions) {
+    if (isZeroUsage(session)) continue;
+    const group = session.agent ? shortName(session.agent) : session.droppedAgent ? '(default: agent dropped)' : '(default chat)';
+    const view = groups[group] ??= { sessions: 0, traces: {}, startKeys: {}, startValues: {}, tags: {} };
+    view.sessions += 1;
+    bump(view.traces, session.agentTrace?.length ? session.agentTrace.slice(0, 6).map(traceWord).join(' > ') : '(no agent event)');
+    const shape = session.startShape;
+    bump(view.startKeys, shape ? [...shape.keys, ...(shape.contextKeys ?? []).map((key) => `context.${key}`)].join(',') || '(empty)' : '(no session.start)');
+    for (const [key, value] of Object.entries(shape?.values ?? {})) bump(view.startValues, `${key}=${value}`);
+    for (const tag of session.injectedTags ?? []) bump(view.tags, tag);
+  }
+  for (const view of Object.values(groups)) {
+    view.traces = Object.fromEntries(Object.entries(sorted(view.traces)).slice(0, 8));
+    view.startKeys = Object.fromEntries(Object.entries(sorted(view.startKeys)).slice(0, 4));
+    view.startValues = sorted(view.startValues);
+    view.tags = sorted(Object.fromEntries(Object.entries(view.tags).filter(([, count]) => count >= 3)));
+  }
+  return groups;
+}
+
 function harnessView(sessions, report) {
   const view = {
     read: sessions.length,
@@ -43,12 +74,13 @@ function harnessView(sessions, report) {
 }
 
 /** agentsReport({ roots, since, now }) -> { schema, generated, since, harnesses: { copilot, 'claude-code', kiro }, hints[] } */
-export function agentsReport({ roots, since, now = new Date() }) {
+export function agentsReport({ roots, since, now = new Date(), explain = false }) {
   const copilot = roots.copilot ? readCopilotSessions({ root: roots.copilot, since }) : null;
   const claude = roots.claudeCode ? readClaudeSessions({ root: roots.claudeCode, since }) : null;
   const kiro = roots.kiro ? readKiroSessions({ root: roots.kiro, since }) : null;
   const harnesses = {};
   if (copilot) harnesses.copilot = harnessView(copilot.sessions, copilot.report);
+  if (copilot && explain) harnesses.copilot.explain = explainView(copilot.sessions);
   if (claude) harnesses['claude-code'] = harnessView(claude.sessions, claude.report);
   if (kiro) harnesses.kiro = harnessView(kiro.sessions, kiro.report);
   const hints = [];
@@ -76,6 +108,15 @@ export function formatAgentsReport(report) {
     if (view.zeroUsage) lines.push(`  sessions with no model call: ${view.zeroUsage}`);
     if (view.duplicateFiles) lines.push(`  session files found twice (counted once): ${view.duplicateFiles}`);
     if (Object.keys(view.dispatchesTo).length) lines.push(`  hand-offs to: ${Object.entries(view.dispatchesTo).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+    for (const [group, explained] of Object.entries(view.explain ?? {})) {
+      lines.push('', `  ${group}: ${explained.sessions} session(s) with model calls`);
+      lines.push('    agent events (first 6):');
+      for (const [trace, count] of Object.entries(explained.traces)) lines.push(`      ${String(count).padStart(4)}  ${trace}`);
+      lines.push('    session.start fields:');
+      for (const [keys, count] of Object.entries(explained.startKeys)) lines.push(`      ${String(count).padStart(4)}  ${keys}`);
+      if (Object.keys(explained.startValues).length) lines.push(`    session.start values: ${Object.entries(explained.startValues).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+      if (Object.keys(explained.tags).length) lines.push(`    tags before the first messages: ${Object.entries(explained.tags).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+    }
   }
   if (report.hints.length) lines.push('', ...report.hints.map((hint) => `- ${hint}`));
   return `${lines.join('\n')}\n`;
