@@ -37,7 +37,7 @@ const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 run(npm, ['test']);
 run(npm, ['run', 'lint']);
 // Every release keeps the hub within its performance budgets (many brains, notes, agents, a large ledger).
-run(process.execPath, ['scripts/hub-stress.mjs', '--preset', 'ci']);
+run(npm, ['run', 'stress']);
 
 const packagePath = resolve(root, 'package.json');
 const packageJson = JSON.parse(readFileSync(packagePath, 'utf8'));
