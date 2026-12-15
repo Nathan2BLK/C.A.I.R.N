@@ -510,6 +510,7 @@ cairn rollback                     # puts back what the last uninstall removed
 `cairn uninstall` removes what `cairn install --apply` wrote in every tool, and only that, from the install manifest (`~/.cairn/rendered/install/manifest.json`): agents, skills, instructions, steering and hooks files, the Claude Code plugin folder `~/.claude/skills/cairn`, the `cairn` entry of each MCP config file (the other servers and settings stay; the file is re-indented, as install does), the Cairn block of a shared instructions file (the rest of the file stays), the rendered copies under `~/.cairn/rendered`, the pack lock entries install wrote, and the empty folders an install created. A file or block whose content changed since install was edited by someone: it is listed and kept unless `--force`. `--tool <copilot|vscode|kiro|claude-code>` removes one tool's entries; the next `cairn install --apply` writes them again.
 
 It is a dry run unless `--apply`. `--apply` first takes the same backup as install, so `cairn rollback` restores everything it removed. It never touches brains, `~/.cairn/config.json`, packs (the personal pack included), backups, or files Cairn did not write; the background hub service has its own `cairn service uninstall`. The output (and `--json`) lists what was removed, what was left and why, and what was already absent.
+
 ### Private brain backup
 
 ```powershell
