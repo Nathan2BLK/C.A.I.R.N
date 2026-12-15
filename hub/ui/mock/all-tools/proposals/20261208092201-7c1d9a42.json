@@ -1,0 +1,45 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "proposal",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "cairn.proposal/1",
+    "id": "20261208092201-7c1d9a42",
+    "kind": "skill-add",
+    "status": "proposed",
+    "created": "@now(-46m)",
+    "decided": null,
+    "reverted": null,
+    "reason": null,
+    "target": {
+      "skill": "evidence-diagrams"
+    },
+    "evidence": {
+      "findingId": "budgets-b70997cedf",
+      "check": "budgets",
+      "rule": "near-budget",
+      "severity": "info",
+      "subject": "copilot:agents/developer.agent.md",
+      "message": "developer.agent.md uses 637 of 700 words (91%).",
+      "evidence": {
+        "harness": "copilot",
+        "target": "agents/developer.agent.md",
+        "words": 637,
+        "limit": 700,
+        "percent": 91
+      },
+      "audit": {
+        "generated": "@now(-62m)",
+        "days": 30
+      }
+    },
+    "files": [],
+    "content": "---\nname: evidence-diagrams\ndescription: Draw architecture or flow diagrams only from repository evidence. Use when a change needs a diagram.\n---\n\n# Evidence diagrams\n\n1. List the files, modules and calls the diagram will show, with their paths.\n2. Draw only what the list proves; mark anything inferred with a dashed edge.\n3. Use Mermaid flowcharts; keep one diagram under 15 nodes.\n4. Put the evidence list under the diagram so a reviewer can check it.",
+    "written": [],
+    "contentLength": 454,
+    "contentTruncated": false
+  }
+}

@@ -28,6 +28,9 @@ function writeGoal(source, v) {
 const GOAL_SCALE = { nano_aiu: 1e9, token: 1e3 };
 const goalUnitWord = (g) => (g.unit === 'token' ? 'k tokens' : g.meta ? g.meta.label : '');
 
+// The cycle figure in the same unit word as the Budgets tab (one word per tool, lib/model-tools.mjs).
+const fmtCycle = (v) => (v < 10 ? String(Math.round((v || 0) * 100) / 100) : fmtInt(v || 0));
+
 function Meter({ g }) {
   const q = g.quota;
   const label = q && q.limited
@@ -118,7 +121,8 @@ export function FuelGauges({ gauges, days }) {
           </div>
           <div class="fuel-figure">
             ${g.note && !g.total ? html`<p class="faint small">${g.note}</p>` : html`<p><span class="figure num">${fmtUnit(g.unit, g.total)}</span> <span class="figure-unit">${g.meta ? g.meta.label : ''}</span></p>
-            <p class="faint small">in ${days} days</p>`}
+            <p class="faint small">in ${days} days</p>
+            ${q && q.limited ? html`<p class="faint small num">${fmtCycle(q.used)} of ${fmtCycle(q.limit)} ${g.meta ? g.meta.label : ''} this cycle</p>` : null}`}
           </div>
           <div class="fuel-gauge">
             <${Meter} g=${g} />

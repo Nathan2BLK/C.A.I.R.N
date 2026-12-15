@@ -58,8 +58,8 @@ test('Kiro card: exact used from Kiro, credits since its refresh, overage at Kir
   const card = cardModel(view({}).kiro, 'kiro', NOW);
   assert.equal(card.usedText, '0.93');
   assert.equal(card.limitText, '50');
-  assert.match(card.reportedText, /0\.91 credits, read from Kiro/);
-  assert.match(card.recentText, /0\.02 credits recorded on this laptop/);
+  assert.match(card.reportedText, /0\.91 Kiro credits, read from Kiro/);
+  assert.match(card.recentText, /0\.02 Kiro credits recorded on this laptop/);
   assert.match(card.overageText, /US\$0\.04 per credit/);
   assert.equal(card.github, undefined);
 });

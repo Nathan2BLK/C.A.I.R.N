@@ -122,6 +122,9 @@ function Roster({ m, days, harness, env, tools }) {
 export function TeamScreen({ route }) {
   const res = useResource('/api/agents');
   const audit = useResource('/api/audit');
+  // Install state comes from the same place as the top bar and Setup (GET /api/overview health.installed).
+  const overview = useResource('/api/overview');
+  const notInstalled = !!(overview.data && overview.data.health && overview.data.health.installed === false);
   const facts = useToolFacts();
   const tools = teamTools(facts);
   // The tab and the tool filter live in the address (#/team?view=models&tool=kiro).
@@ -132,19 +135,22 @@ export function TeamScreen({ route }) {
   useEffect(() => { document.title = 'Team · Cairn'; }, []);
 
   const days = audit.data && audit.data.days ? audit.data.days : 30;
-  const all = res.env ? teamModel(res.env, { harness: 'all' }) : null;
+  const present = facts.known ? facts.present : null;
+  const all = res.env ? teamModel(res.env, { harness: 'all', present }) : null;
   const harness = all && all.harnesses.includes(asked) ? asked : 'all';
-  const m = all && harness !== 'all' ? teamModel(res.env, { harness }) : all;
+  const m = all && harness !== 'all' ? teamModel(res.env, { harness, present }) : all;
   const options = m && m.harnesses.length > 1 ? [{ value: 'all', label: 'All tools' }, ...m.harnesses.map((h) => ({ value: h, label: harnessLabel(h) }))] : null;
   const where = tools.length ? toolNames(tools.map((t) => t.id), Object.fromEntries(tools.map((t) => [t.id, t.name]))) : 'your AI tools';
   const open = (a) => openAgent(a, days, harness, tools);
 
   return html`<div class="page page-team">
     <${PageHeader} title="Team"
-      lede=${`Your Cairn team lives in ${where}: you talk to the coordinator, and it hands each part of the work to the right specialist.`}
+      lede=${notInstalled
+        ? `This is the team Cairn installs in ${where}: you talk to the coordinator, and it hands each part of the work to the right specialist.`
+        : `Your Cairn team lives in ${where}: you talk to the coordinator, and it hands each part of the work to the right specialist.`}
       actions=${html`
         ${options && m.measured && view === 'team' ? html`<${Segmented} size="sm" label="Count use in" value=${harness} onChange=${setHarness} options=${options} />` : null}
-        ${m && m.measured ? html`<${IconButton} icon="refresh" label="Count the use again (runs an audit)" onClick=${runAudit} />` : null}`} />
+        ${m && m.measured && view === 'team' ? html`<${IconButton} icon="refresh" label="Count the use again (runs an audit)" onClick=${runAudit} />` : null}`} />
 
     ${res.status === 'loading' && !res.env ? html`<div class="tm-loading" aria-busy="true">
       <div class="tm-lead"><div class="tm-lead-main"><${Skeleton} lines=${4} /></div><div class="tm-lead-side"><${Skeleton} lines=${5} /></div></div>
@@ -165,10 +171,12 @@ export function TeamScreen({ route }) {
         body="The audit counts how often each role and skill was used. It reads your session files on this laptop (names and counts only, never message text) and costs no credits. Until then, the map shows no numbers."
         action=${{ label: 'Run an audit', icon: 'play', onClick: runAudit }} /></div>` : null}
       <${StatStrip} label="Team at a glance" items=${teamStats(m, days)} />
-      <section class="tm-map card" aria-label="Team map">
+      <section class=${`tm-map card ${notInstalled ? 'is-planned' : ''}`} aria-label="Team map">
         <div class="tm-map-head">
           <h2 class="tm-map-title">Who hands work to whom</h2>
-          <p class="faint small">${tools.length ? html`Installed in ${tools.map((t, i) => html`${i ? ' · ' : ''}<span class="tag">${t.name}</span>`)}` : null}</p>
+          <p class="faint small">${notInstalled
+            ? html`<span class="tag is-dashed">Not installed yet</span><a class="tm-install-link" href=${href('setup')}>Preview install…</a>`
+            : tools.length ? html`Installed in ${tools.map((t, i) => html`${i ? ' ' : ''}<span class="tag">${t.name}</span>`)}` : null}</p>
         </div>
         <${TeamGraph} lead=${m.lead} agents=${[...m.specialists, ...m.packAgents]} measured=${m.measured} days=${days} onOpen=${open} />
       </section>

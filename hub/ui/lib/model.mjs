@@ -1,6 +1,6 @@
 // View models: turn cairn.hub/1 API data (docs/hub/API.md) into what the screens draw.
 // Screens never read raw API fields directly; when the contract moves, only this file changes.
-import { listPhrase, creditSources, leadSort, usageToolsPhrase } from './model-tools.mjs';
+import { listPhrase, creditSources, leadSort, usageToolsPhrase, TOOLS, unitWord } from './model-tools.mjs';
 import { explainFinding, scenarioTitle, plainNote, plural, KIND_LABEL } from './format.mjs';
 import { doctorSummary, updateModel, setupModel } from './model-setup.mjs';
 
@@ -44,7 +44,6 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
   const doctor = typeof h.doctor === 'object' && h.doctor !== null ? h.doctor.status : h.doctor;
   const issues = Array.isArray(h.issues) ? h.issues : null;
   const ot = overview && overview.tools && Array.isArray(overview.tools.present) ? overview.tools : null;
-  const NAMES = { 'claude-code': 'Claude Code', copilot: 'GitHub Copilot app', vscode: 'VS Code', kiro: 'Kiro' };
   const facts = {
     laptopOk: doctor === undefined || doctor === null ? null : doctor !== 'error',
     installed: typeof h.installed === 'boolean' ? h.installed : null,
@@ -52,7 +51,7 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
     vaultFound: issues ? !issues.includes('vault') : overview ? !!overview.brain : null,
     ledger: overview ? !!(overview.sources && overview.sources.ledger) : null,
     replay: overview ? !!(overview.quality && overview.quality.replay) : null,
-    tools: ot ? ot.present.map((id) => ({ id, name: (ot.names && ot.names[id]) || NAMES[id] || id, agent: null })) : [],
+    tools: ot ? ot.present.map((id) => ({ id, name: TOOLS[id] ? TOOLS[id].name : (ot.names && ot.names[id]) || id, agent: null })) : [],
     toolsKnown: !!ot,
   };
   if (install) {
@@ -157,8 +156,7 @@ export function weekDays(trend = [], now = new Date()) {
   });
 }
 
-const UNIT_LABEL = { nano_aiu: 'AIU', credit: 'Kiro credits', token: 'tokens' };
-export const unitLabel = (u) => UNIT_LABEL[u] || u;
+export const unitLabel = (u) => unitWord(u);
 
 // Server alert messages in the hub's words (the server keeps its CLI wording; the hub never shows "(s)" or jargon).
 const ALERT_WORDS = [
@@ -418,7 +416,7 @@ export function previewModel(name, data = {}, context = {}) {
       summary: { accept: `Writes ${changes.length === 1 ? '1 file' : `${changes.length} files`} in your personal pack.`, reject: 'Marks the proposal as rejected. Nothing is written.', revert: 'Removes exactly what accepting wrote. Other content stays byte for byte.' }[verb] || 'Changes this proposal.',
       changes, command: `cairn propose ${verb} ${p.id}`, reversible: verb === 'accept', undo: verb === 'accept' ? UNDO.proposal : null,
       // Accepting writes the personal pack; the tools see it after an apply (its own preview).
-      followUp: p.followUp && verb !== 'reject' ? { note: 'Next: apply it to your tools afterwards; you’ll see a preview first.', action: 'install', label: verb === 'accept' ? 'Accept, then apply…' : 'Revert, then apply…' } : null,
+      followUp: p.followUp && verb !== 'reject' ? { note: verb === 'accept' ? 'Accept writes the change to your personal pack. Accept and install also updates your AI tools, after a preview.' : 'Revert takes the change out of your personal pack. Revert and install also updates your AI tools, after a preview.', action: 'install', label: verb === 'accept' ? 'Accept and install in my tools…' : 'Revert and install in my tools…' } : null,
       blocked: p.blocked || null, job: false,
     };
   }

@@ -1,10 +1,10 @@
 // Improvements: the proposals inbox. Evidence first, then exactly what would change, then a decision with preview.
 import { html, useEffect, useMemo } from '../vendor/preact-htm.mjs';
 import { useResource, useToolFacts } from '../lib/hooks.mjs';
-import { toolNames } from '../lib/model-tools.mjs';
+import { toolNames, toolName, toolOrder, USAGE_SOURCE } from '../lib/model-tools.mjs';
 import { confirmAction, runAction } from '../lib/ui.mjs';
 import { href } from '../lib/router.mjs';
-import { explainFinding, fmtInt, fmtPct, fmtDayTime, relTime, KIND_LABEL, STATUS_LABEL } from '../lib/format.mjs';
+import { explainFinding, fmtInt, fmtPct, plural, fmtDayTime, relTime, KIND_LABEL, STATUS_LABEL } from '../lib/format.mjs';
 import { proposalTitle, resultMessage, scenarioName } from '../lib/model.mjs';
 import { StatusBadge, Badge } from '../components/badge.mjs';
 import { Button, Segmented, CommandHint } from '../components/controls.mjs';
@@ -63,8 +63,12 @@ function Evidence({ p }) {
       <dl class="facts facts-grid">
         <div><dt>Found by</dt><dd>${CHECK_LABEL[f.check] || f.check} <${Badge} tone=${f.severity === 'warn' ? 'warn' : 'info'}>${f.severity === 'warn' ? 'Warning' : 'Note'}</${Badge}></dd></div>
         <div><dt>About</dt><dd><code>${f.subject}</code></dd></div>
-        ${e.sessions !== undefined ? html`<div><dt>Sessions</dt><dd class="num">${fmtInt(Array.isArray(e.sessions) ? e.sessions.length + (e.sessionsOmitted || 0) : e.sessions)}</dd></div>` : null}
-        ${e.passRate !== undefined ? html`<div><dt>Followed</dt><dd class="num">${e.pass} of ${(e.pass || 0) + (e.fail || 0)} · ${fmtPct(e.passRate)}</dd></div>` : null}
+        ${(() => {
+          // One sentence that adds up (critique I1): "13 of 19 cases in 5 sessions · 68%".
+          const nSessions = e.sessions === undefined ? null : Array.isArray(e.sessions) ? e.sessions.length + (e.sessionsOmitted || 0) : e.sessions;
+          if (e.passRate !== undefined) return html`<div><dt>Followed</dt><dd class="num">${fmtInt(e.pass || 0)} of ${plural((e.pass || 0) + (e.fail || 0), 'case')}${nSessions !== null ? ` in ${plural(nSessions, 'session')}` : ''} · ${fmtPct(e.passRate)}</dd></div>`;
+          return nSessions !== null ? html`<div><dt>Sessions</dt><dd class="num">${fmtInt(nSessions)}</dd></div>` : null;
+        })()}
         ${f.audit ? html`<div><dt>Audit</dt><dd>${relTime(f.audit.generated)}, last ${f.audit.days} days</dd></div>` : null}
       </dl>
       <p class="faint small">Finding <code>${f.findingId}</code>. The audit reads counts and names only, never message text.</p>
@@ -77,8 +81,11 @@ function Changes({ p }) {
   const ids = facts && facts.known ? (facts.configured.length ? facts.configured : facts.present) : [];
   const t = (TARGET[p.kind] || TARGET.note)(p, ids.length ? toolNames(ids, facts.names) : 'your AI tools');
   const install = useResource('/api/install');
-  const budgets = install.data && install.data.budget ? install.data.budget.harnesses.map((h) => h.alwaysLoaded) : [];
-  const loaded = budgets.length ? budgets.reduce((a, b) => (b.words > a.words ? b : a)) : null;
+  // One line per tool (critique I1), only the tools found on this laptop, in the neutral order.
+  const shownIds = facts && facts.known ? facts.present.map((id) => USAGE_SOURCE[id] || id) : null;
+  const loadedRows = install.data && install.data.budget ? install.data.budget.harnesses
+    .filter((h) => h.alwaysLoaded && (!shownIds || shownIds.includes(h.harness) || (facts.present || []).includes(h.harness))) : [];
+  const loaded = toolOrder(loadedRows.map((h) => h.harness)).map((id) => loadedRows.find((h) => h.harness === id));
   const words = wordCount(p.content);
   const lines = String(p.content || '').split('\n').map((text) => ({ type: p.status === 'reverted' || p.status === 'rejected' ? 'ctx' : 'add', text }));
   const verb = p.status === 'accepted' ? 'What was written' : p.status === 'proposed' ? 'What would change' : 'What was proposed';
@@ -88,7 +95,7 @@ function Changes({ p }) {
     ${p.contentTruncated ? html`<p class="faint small">Showing the first ${fmtInt(String(p.content || '').length)} of ${fmtInt(p.contentLength)} characters. The full text is in the proposal file.</p>` : null}
     <ul class="impact">
       <li><${Icon} name="info" size=${14} /><span>${t.effect}</span></li>
-      ${t.alwaysLoaded ? html`<li><${Icon} name="usage" size=${14} /><span><span class="num">+${words}</span> words on every turn.${loaded ? html` Always-loaded text is <span class="num">${fmtInt(loaded.words)}</span> of <span class="num">${fmtInt(loaded.limit)}</span> words today.` : null}</span></li>` : null}
+      ${t.alwaysLoaded ? html`<li><${Icon} name="usage" size=${14} /><span><span class="num">+${words}</span> words on every turn.${loaded.length ? html` Always-loaded text today: ${loaded.map((h, i) => html`${i ? '; ' : ''}${toolName(h.harness)} <span class="num">${fmtInt(h.alwaysLoaded.words)}</span> of <span class="num">${fmtInt(h.alwaysLoaded.limit)}</span> words`)}.` : null}</span></li>` : null}
       <li><${Icon} name="shield" size=${14} /><span>Only your personal pack changes. Shared packs and your repositories are never touched.</span></li>
     </ul>
   </section>`;
@@ -116,7 +123,7 @@ function decide(p, verb, after) {
     params: { id: p.id },
     context: { content: p.content },
     title: { accept: 'Accept this improvement', reject: 'Reject this improvement', revert: 'Revert this improvement' }[verb],
-    verb: { accept: 'Accept and write', reject: 'Reject', revert: 'Revert' }[verb],
+    verb: { accept: 'Accept', reject: 'Reject', revert: 'Revert' }[verb],
     tone: verb === 'accept' ? 'primary' : 'danger',
     reason: verb === 'reject' ? { label: 'Why not? This helps the coach.', placeholder: 'For example: too broad, or already covered.' } : null,
     invalidates: ['/api/proposals', '/api/overview'],
@@ -242,9 +249,15 @@ export function ImprovementsScreen({ route }) {
 
     ${res.status === 'error' ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} what="proposals" />` : null}
     ${res.status === 'loading' ? html`<div class="inbox" aria-busy="true"><div class="inbox-list"><${Skeleton} lines=${6} /></div><div class="detail"><${Skeleton} block /></div></div>` : null}
-    ${res.status === 'ready' && all.length === 0 ? html`<${EmptyState} icon="improve" title="No improvements yet"
-      body="After an audit, the coach turns findings into small, reviewable changes. They will wait here for you. An audit reads your sessions locally and costs no credits."
-      action=${{ label: 'Run audit', icon: 'play', onClick: runAudit }} />` : null}
+    ${res.status === 'ready' && all.length === 0 ? html`<div class="im-ghost">
+      <div class="im-ghost-shape" aria-hidden="true">
+        <div class="im-ghost-list">${[0, 1, 2, 3].map((i) => html`<div class="im-ghost-item" key=${i}><span class="im-ghost-line is-short"></span><span class="im-ghost-line"></span></div>`)}</div>
+        <div class="im-ghost-detail"><span class="im-ghost-line is-title"></span><span class="im-ghost-line"></span><span class="im-ghost-line"></span><span class="im-ghost-block"></span></div>
+      </div>
+      <div class="im-ghost-over"><${EmptyState} icon="improve" title="This fills after your first audit"
+        body="The coach turns what the audit finds into small changes to your personal pack. Each one waits here with its evidence until you accept or reject it. An audit reads your sessions on this laptop and costs no credits."
+        action=${{ label: 'Run audit', icon: 'play', onClick: runAudit }} /></div>
+    </div>` : null}
 
     ${res.status === 'ready' && all.length > 0 ? html`<div class="inbox">
       <nav class="inbox-list" aria-label="Proposals">

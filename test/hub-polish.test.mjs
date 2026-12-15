@@ -86,9 +86,10 @@ test('the quality tile says why: pass rate and how many checks got worse', () =>
 
 test('accept dialog says the next step and offers the apply; the brain connection previews one config line', () => {
   const accept = previewModel('proposal-accept', { plan: { id: 'x', files: [{ file: 'instructions.md', operation: 'append-block' }], followUp: 'run the install action' } }, {});
-  assert.equal(accept.followUp.note, 'Next: apply it to your tools afterwards; you’ll see a preview first.');
+  // Two clearly different actions (critique I2): Accept (pack only) and Accept and install (pack + tools).
+  assert.equal(accept.followUp.note, 'Accept writes the change to your personal pack. Accept and install also updates your AI tools, after a preview.');
   assert.equal(accept.followUp.action, 'install');
-  assert.match(accept.followUp.label, /apply/i);
+  assert.match(accept.followUp.label, /install in my tools/i);
   assert.equal(previewModel('proposal-reject', { plan: { id: 'x', files: [] } }, {}).followUp, null);
   const vault = previewModel('config-vault', { plan: { path: 'C:/Brain', kind: 'obsidian', configFile: '~/.cairn/config.json', before: null, after: 'C:/Brain', notes: ['2 file(s)'] }, command: 'cairn config set vault "C:/Brain"' });
   assert.equal(vault.changes.length, 1);

@@ -84,11 +84,11 @@ test('GET /api/quality passes scenario title, proves and at most 50 failures wit
 
 test('explainFinding speaks the real audit rule names in plain words', () => {
   const hot = explainFinding({ check: 'cost', rule: 'cost-hot-spot', subject: 'copilot:5e1c:nano_aiu', message: 'raw', evidence: { rank: 1, tool: 'copilot', session: '5e1c', unit: 'nano_aiu', cost: 96100000000, share: 31, dispatches: 12, turns: 44 } });
-  assert.equal(hot.title, 'One Copilot session used 31% of the AIU (#1)');
+  assert.equal(hot.title, 'One GitHub Copilot session used 31% of the AIU (#1)');
   assert.match(hot.text, /^96\.1 AIU, exact, 44 turns, 12 hand-offs/);
   const skill = explainFinding({ check: 'unused', rule: 'skill-unused', subject: 'skill:dev/feature', message: 'Skill "feature" (pack dev) was never loaded…', evidence: { kind: 'skill', name: 'feature', pack: 'dev', harness: 'copilot', sessionsScanned: 58, days: 30 } });
   assert.equal(skill.title, 'Skill “feature” not used in 30 days');
-  assert.match(skill.text, /installed by the dev pack, but no Copilot session loaded it \(58 sessions read\)/);
+  assert.match(skill.text, /installed by the dev pack, but no GitHub Copilot session loaded it \(58 sessions read\)/);
   const agent = explainFinding({ check: 'unused', rule: 'agent-unused', subject: 'agent:dev/committer@kiro', evidence: { kind: 'agent', name: 'committer', harness: 'kiro', days: 30 } });
   assert.equal(agent.title, 'Agent “committer” not used in 30 days');
   assert.match(agent.text, /no Kiro session started or dispatched it/);

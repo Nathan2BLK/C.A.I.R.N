@@ -275,9 +275,10 @@ test('Fix 4: a hidden tab clears the auto-refresh timer; focus/visible recreates
 test('Fix 5: unitMeta carries the tool name for explicit labelling', () => {
   const aiu = unitMeta('nano_aiu');
   assert.equal(aiu.label, 'AIU');
-  assert.equal(aiu.name, 'Copilot credits');
+  // One name and one unit word per tool (lib/model-tools.mjs registry, critique X2/X3).
+  assert.equal(aiu.name, 'GitHub Copilot AIU');
   assert.equal(aiu.exact, true);
-  assert.equal(aiu.tool, 'Copilot');
+  assert.equal(aiu.tool, 'GitHub Copilot');
 
   const kiro = unitMeta('credit');
   assert.equal(kiro.label, 'Kiro credits');
@@ -285,7 +286,8 @@ test('Fix 5: unitMeta carries the tool name for explicit labelling', () => {
 });
 
 test('Fix 5: toolUnitLabel only names a tool that is actually configured locally', () => {
-  assert.equal(toolUnitLabel('nano_aiu', new Set(['copilot'])), 'Copilot · AIU');
+  // Every unit word now belongs to one tool, so the label never glues the tool on ("Copilot · AIU" is gone, X8).
+  assert.equal(toolUnitLabel('nano_aiu', new Set(['copilot'])), 'AIU');
   assert.equal(toolUnitLabel('credit', new Set(['copilot'])), 'Kiro credits', 'Kiro is not configured: unit-only label');
   assert.equal(toolUnitLabel('credit', new Set(['copilot', 'kiro'])), 'Kiro credits', 'the unit already names Kiro: no "Kiro · Kiro credits"');
   assert.equal(toolUnitLabel('nano_aiu', undefined), 'AIU', 'no configured-tools set at all: unit-only label');

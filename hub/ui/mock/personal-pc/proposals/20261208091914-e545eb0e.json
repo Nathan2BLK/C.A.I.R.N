@@ -1,0 +1,58 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "proposal",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "cairn.proposal/1",
+    "id": "20261208091914-e545eb0e",
+    "kind": "instruction-add",
+    "status": "proposed",
+    "created": "@now(-50m)",
+    "decided": null,
+    "reverted": null,
+    "reason": null,
+    "target": {},
+    "evidence": {
+      "findingId": "replay-0601e097b5",
+      "check": "replay",
+      "rule": "scenario-failing",
+      "severity": "warn",
+      "subject": "01-analysis-no-implement",
+      "message": "01-analysis-no-implement fails in 6 of 19 unit(s) across 5 session(s).",
+      "evidence": {
+        "file": "replay-sample.json",
+        "scenario": "01-analysis-no-implement",
+        "pass": 13,
+        "fail": 6,
+        "passRate": 0.684,
+        "asserts": [
+          "no_tool"
+        ],
+        "sessions": [
+          "3f2a91c4-77e1",
+          "b93f22e0-1c4d",
+          "sess_7d0c2e",
+          "e7d2a6b1-90af",
+          "41ab7c90-d2e3"
+        ],
+        "sessionsOmitted": 0
+      },
+      "audit": {
+        "generated": "@now(-62m)",
+        "days": 30
+      }
+    },
+    "files": [],
+    "content": "- When the request is to analyse, review or explain, report the findings and stop.\n  Do not edit or create files until the user asks for a change in their own words.\n- If a fix looks obvious, name it in the report and ask before applying it.",
+    "written": [],
+    "contentLength": 241,
+    "contentTruncated": false,
+    "scenario": {
+      "id": "01-analysis-no-implement",
+      "title": "Analysing without changing anything"
+    }
+  }
+}

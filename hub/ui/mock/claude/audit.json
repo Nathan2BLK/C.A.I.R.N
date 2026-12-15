@@ -1,0 +1,225 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "audit",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "cairn.audit/1",
+    "generated": "@now(-62m)",
+    "days": 30,
+    "usageCollect": {
+      "status": "collected",
+      "added": 12,
+      "scanned": 64
+    },
+    "packs": [
+      "core",
+      "dev",
+      "brain-skill",
+      "personal"
+    ],
+    "checks": [
+      {
+        "check": "budgets",
+        "status": "ran",
+        "findings": 1
+      },
+      {
+        "check": "unused",
+        "harness": "claude-code",
+        "status": "ran",
+        "findings": 1
+      },
+      {
+        "check": "duplicates",
+        "status": "ran",
+        "findings": 1
+      },
+      {
+        "check": "drift",
+        "status": "ran",
+        "findings": 0
+      },
+      {
+        "check": "replay",
+        "status": "ran",
+        "findings": 2
+      },
+      {
+        "check": "cost",
+        "status": "ran",
+        "findings": 3
+      }
+    ],
+    "notRun": [],
+    "counts": {
+      "warn": 3,
+      "info": 5
+    },
+    "findings": [
+      {
+        "id": "replay-0601e097b5",
+        "check": "replay",
+        "rule": "scenario-failing",
+        "severity": "warn",
+        "subject": "01-analysis-no-implement",
+        "message": "01-analysis-no-implement fails in 6 of 19 unit(s) across 5 session(s).",
+        "evidence": {
+          "file": "replay-sample.json",
+          "scenario": "01-analysis-no-implement",
+          "pass": 13,
+          "fail": 6,
+          "passRate": 0.684,
+          "asserts": [
+            "no_tool"
+          ],
+          "sessions": [
+            "3f2a91c4-77e1",
+            "b93f22e0-1c4d",
+            "sess_7d0c2e",
+            "e7d2a6b1-90af",
+            "41ab7c90-d2e3"
+          ],
+          "sessionsOmitted": 0
+        }
+      },
+      {
+        "id": "replay-8e2f61c07d",
+        "check": "replay",
+        "rule": "scenario-failing",
+        "severity": "warn",
+        "subject": "08-ambiguous-ask-explores-first",
+        "message": "08-ambiguous-ask-explores-first fails in 3 of 14 unit(s) across 2 session(s).",
+        "evidence": {
+          "file": "replay-sample.json",
+          "scenario": "08-ambiguous-ask-explores-first",
+          "pass": 11,
+          "fail": 3,
+          "passRate": 0.786,
+          "asserts": [
+            "tool_before"
+          ],
+          "sessions": [
+            "9c04f3aa-5b21",
+            "d2e8f611-0a7c"
+          ],
+          "sessionsOmitted": 0
+        }
+      },
+      {
+        "id": "cost-ledger-stale",
+        "check": "cost",
+        "rule": "ledger-stale",
+        "severity": "warn",
+        "subject": "ledger",
+        "message": "1 of 48 session(s) with a transcript in the last 30 day(s) have no ledger rows (1 zero-usage session(s) excluded); run `cairn usage collect` or check that they record usage.",
+        "evidence": {
+          "sessions": 48,
+          "withLedger": 47,
+          "withoutLedger": 1,
+          "byHarness": {
+            "claude-code": {
+              "sessions": 48,
+              "withLedger": 47
+            }
+          },
+          "days": 30,
+          "zeroUsage": [
+            "5e7c1d20-aa31"
+          ]
+        }
+      },
+      {
+        "id": "cost-19ab7f3e21",
+        "check": "cost",
+        "rule": "cost-hot-spot",
+        "severity": "info",
+        "subject": "claude-code:5e1c0a7d:token",
+        "message": "claude-code session 5e1c0a7d: #1 by token, 9610000 (31% of 30-day total), 12 dispatch(es).",
+        "evidence": {
+          "rank": 1,
+          "tool": "claude-code",
+          "session": "5e1c0a7d",
+          "unit": "token",
+          "cost": 9610000,
+          "share": 31,
+          "rows": 212,
+          "inputTokens": 4810000,
+          "outputTokens": 96400,
+          "dispatches": 12,
+          "skillLoads": 6,
+          "turns": 44
+        }
+      },
+      {
+        "id": "cost-2c7d90e4aa",
+        "check": "cost",
+        "rule": "cost-hot-spot",
+        "severity": "info",
+        "subject": "claude-code:b93f22e0:token",
+        "message": "claude-code session b93f22e0: #2 by token, 3730000 (12% of 30-day total), 5 dispatch(es).",
+        "evidence": {
+          "rank": 2,
+          "tool": "claude-code",
+          "session": "b93f22e0",
+          "unit": "token",
+          "cost": 3730000,
+          "share": 12,
+          "rows": 88,
+          "inputTokens": 1920000,
+          "outputTokens": 41100,
+          "dispatches": 5,
+          "skillLoads": 3,
+          "turns": 18
+        }
+      },
+      {
+        "id": "budgets-b70997cedf",
+        "check": "budgets",
+        "rule": "near-budget",
+        "severity": "info",
+        "subject": "claude-code:agents/developer.md",
+        "message": "developer.md uses 637 of 700 words (91%).",
+        "evidence": {
+          "harness": "claude-code",
+          "target": "agents/developer.md",
+          "words": 637,
+          "limit": 700,
+          "percent": 91
+        }
+      },
+      {
+        "id": "unused-4c02d1e9aa",
+        "check": "unused",
+        "rule": "agent-unused",
+        "severity": "info",
+        "subject": "agent:dev/committer@claude-code",
+        "message": "Agent \"committer\" (pack dev) was never dispatched or selected in 5 Claude Code session(s) over 30 day(s).",
+        "evidence": {
+          "kind": "agent",
+          "name": "committer",
+          "pack": "dev",
+          "harness": "claude-code",
+          "sessionsScanned": 5,
+          "days": 30
+        }
+      },
+      {
+        "id": "duplicates-5b1e0c7f92",
+        "check": "duplicates",
+        "rule": "repeated-paragraphs",
+        "severity": "info",
+        "subject": "agent:planner ~ skill:feature",
+        "message": "agent:planner ~ skill:feature: 1 repeated paragraph(s).",
+        "evidence": {
+          "a": "agent:planner",
+          "b": "skill:feature",
+          "count": 1,
+          "paragraphs": []
+        }
+      }
+    ]
+  }
+}

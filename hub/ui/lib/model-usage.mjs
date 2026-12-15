@@ -9,6 +9,7 @@
 // Unit and tool names live in format.mjs (shared with the audit findings); re-exported for this screen's callers.
 import { harnessLabel, unitMeta, toolUnitLabel, plural } from './format.mjs';
 import { roleLabel } from './model-team.mjs';
+import { toolSeries, USAGE_SOURCE, SOURCE_UNIT } from './model-tools.mjs';
 
 export { harnessLabel, unitMeta, toolUnitLabel };
 
@@ -285,14 +286,12 @@ export function usageModel(d, { requestedDays = 7, now = new Date(), audit = nul
 
 /* ---------- Fuel gauges: one per tool, each in its own unit (never summed) ---------- */
 
-// One colour per tool, fixed so a tool keeps its colour on every screen. Assigned by name order
-// (Claude Code, Copilot, Kiro), which is neutral: the order on screen comes from usage, not from this.
-export const TOOL_SERIES = { 'claude-code': 1, copilot: 2, kiro: 3 };
-export const toolSeries = (source) => TOOL_SERIES[source] || 4;
-// The usage record each harness writes to (VS Code spends Copilot credits, in Copilot's record).
-const SOURCE_OF = { copilot: 'copilot', vscode: 'copilot', kiro: 'kiro', 'claude-code': 'claude-code' };
-const UNIT_OF = { copilot: 'nano_aiu', kiro: 'credit', 'claude-code': 'token' };
-export const sourceOf = (harness) => SOURCE_OF[harness] || harness;
+// One colour per tool, fixed in the tool registry (lib/model-tools.mjs) so a tool keeps its colour on
+// every screen and in every scenario. The order on screen comes from usage, not from this.
+export { toolSeries };
+const UNIT_OF = SOURCE_UNIT;
+// The usage record each harness writes to (VS Code spends AIU, in GitHub Copilot's record).
+export const sourceOf = (harness) => USAGE_SOURCE[harness] || harness;
 
 /**
  * Quota facts of one tool for its gauge: share used, projection at reset, days left, level. Null when
@@ -332,7 +331,7 @@ export function toolGauges(m, { tiles = [], quota = null, now = new Date() } = {
     const count = own.length || t.sessions || 0;
     const listedTotal = own.reduce((s, x) => s + (num(x.cost[unit]) || 0), 0);
     return {
-      source: t.key, label: t.label, series: toolSeries(t.key), unit,
+      source: t.key, label: t.label, series: t.series || toolSeries(t.key), unit,
       meta: unit ? unitMeta(unit) : null,
       total, sessions: count,
       perSession: own.length && unit ? (m.truncated ? listedTotal : total) / own.length : null,

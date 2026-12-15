@@ -158,7 +158,12 @@
 .unit-bars { display: flex; flex-direction: column; gap: var(--p-space-5); }
 .unit-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: var(--p-space-2); font-size: var(--p-text-xs); font-weight: 600; color: var(--text-2); }
 .unit-head .faint { margin-left: auto; font-weight: 400; }
-.unit-bars .bar-row { grid-template-columns: minmax(0, 1.1fr) minmax(48px, 1fr) auto; }
+.unit-bars .bar-row { grid-template-columns: minmax(6rem, 1fr) minmax(4rem, 1.2fr) 8.5rem; }
+.unit-bars .bar-value { text-align: right; white-space: nowrap; }
+/* Each bar fills with its tool's own colour (lib/model-tools.mjs registry). */
+.unit-bars .bar-fill.tone-series-1 { fill: var(--series-1); } .unit-bars .bar-fill.tone-series-2 { fill: var(--series-2); }
+.unit-bars .bar-fill.tone-series-3 { fill: var(--series-3); } .unit-bars .bar-fill.tone-series-4 { fill: var(--series-4); }
+.unit-head .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 
 /* ---------- Sessions ---------- */
 .sessions-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--p-space-2) var(--p-space-4); margin-bottom: var(--p-space-3); }

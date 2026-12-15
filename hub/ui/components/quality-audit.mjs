@@ -17,8 +17,8 @@ function Finding({ f }) {
     </div>
     <div class="finding-act">
       ${f.proposal
-        ? html`<${Button} size="sm" variant=${f.proposal.status === 'proposed' ? 'primary' : 'ghost'} iconRight="arrowRight" onClick=${() => navigate('improvements', f.proposal.id)}>${f.proposal.status === 'proposed' ? 'Review improvement' : 'See improvement'}</${Button}>`
-        : f.severity === 'warn' ? html`<span class="faint small finding-hint">The coach can draft a change from this</span>` : null}
+        ? html`<${Button} size="sm" variant="ghost" iconRight="arrowRight" title=${f.proposal.status === 'proposed' ? 'An improvement waits for your decision' : 'See the improvement'} onClick=${() => navigate('improvements', f.proposal.id)}>Review</${Button}>`
+        : null}
     </div>
   </li>`;
 }

@@ -32,8 +32,8 @@ function CostGoal({ g, onCompare, onUsage, configured }) {
     ? (g.pct <= 0 ? `Sessions use ${Math.abs(g.pct).toFixed(1)}% fewer credits than before.` : `Sessions use ${g.pct.toFixed(1)}% more credits than before.`)
     : null;
   return html`<section class="goal" aria-labelledby="goal-g1">
-    <${ArcGauge} size=${208} value=${has ? Math.max(0, reduced) : null} max=${100} target=${-g.targetPct} tone=${tone}
-      display=${has ? fmtSignedPct(g.pct, 1) : '–'} caption=${has ? `credits per session${label ? `, ${label}` : ''}` : 'not measured yet'}
+    <${ArcGauge} size=${208} value=${has ? Math.max(0, reduced) : null} max=${100} target=${has ? -g.targetPct : undefined} tone=${tone}
+      display=${has ? fmtSignedPct(g.pct, 1) : undefined} caption=${has ? `credits per session${label ? `, ${label}` : ''}` : 'Not measured yet'}
       label=${`Cost goal: ${(VERDICT_META[g.verdict] || { word: g.verdict }).word}.${has ? ` Credits per session changed ${fmtSignedPct(g.pct, 1)}${label ? ` in ${label}, ${meta.exact ? 'exact' : 'estimated'}` : ''}.` : ''} Goal: 30 percent fewer.`} />
     <div class="goal-text">
       <h3 id="goal-g1" class="goal-title"><${Term} id="g1">Cost goal</${Term}> <${StatusBadge} status=${g.verdict} /></h3>
@@ -62,8 +62,8 @@ function QualityGoal({ g, onCompare, onJump }) {
   const tone = (VERDICT_META[g.verdict] || {}).tone || 'neutral';
   const source = g.after !== null ? 'after Cairn' : 'latest run';
   return html`<section class="goal" aria-labelledby="goal-g2">
-    <${ArcGauge} size=${208} value=${after !== null ? after * 100 : null} min=${min} max=${100} target=${g.before !== null ? g.before * 100 : undefined} tone=${tone}
-      display=${after !== null ? pct1(after) : '–'} caption=${after !== null ? `checked cases passed, ${source}` : 'not measured yet'}
+    <${ArcGauge} size=${208} value=${after !== null ? after * 100 : null} min=${min} max=${100} target=${g.before !== null && after !== null ? g.before * 100 : undefined} tone=${tone}
+      display=${after !== null ? pct1(after) : undefined} caption=${after !== null ? `checked cases passed, ${source}` : 'Not measured yet'}
       label=${`Quality goal: ${(VERDICT_META[g.verdict] || { word: g.verdict }).word}. ${after !== null ? `${pct1(after)} of checked cases passed ${source}` : 'No pass rate yet'}${g.before !== null ? `, ${pct1(g.before)} before` : ''}.`} />
     <div class="goal-text">
       <h3 id="goal-g2" class="goal-title"><${Term} id="g2">Quality goal</${Term}> <${StatusBadge} status=${g.verdict} /></h3>

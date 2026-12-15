@@ -305,13 +305,13 @@ export function TeamModelCard({ m }) {
                         aria-label=${`${a.label} own ${harnessLabel(tool)} model`}
                         value=${own}
                         onInput=${(e) => { const value = e.currentTarget.value; setOwnPatch((p) => ({ ...p, [`${a.name}/${tool}`]: value })); }} />`
-                        : html`<code class=${`tm-agent-model${r.source === 'agent' ? ' is-own' : ''}`} title=${r.source === 'agent' ? 'Own model: ignores the tier in this tool' : 'From the tier'}>${r.model || 'tool default'}</code>`}
+                        : html`<code class=${`tm-agent-model${r.source === 'agent' ? ' is-own' : ''}`} title=${r.source === 'agent' ? 'Own model: ignores the tier in this tool' : 'From the tier'}>${r.model || 'tool default'}</code>${r.source === 'agent' ? html` <span class="tag is-dashed">yours</span>` : null}`}
                     </td>`;
                   })}
                   <td>
                     <button type="button" class=${`tm-link small${hasOwn ? ' is-on' : ''}`} aria-expanded=${open ? 'true' : 'false'}
                       title="Give this agent its own model in one tool (an exception to its tier)"
-                      onClick=${() => setOwnOpen((o) => ({ ...o, [a.name]: !open }))}>${open ? 'done' : hasOwn ? 'own model' : 'own model…'}</button>
+                      onClick=${() => setOwnOpen((o) => ({ ...o, [a.name]: !open }))}>${open ? 'Done' : hasOwn ? 'Change own model…' : 'Own model…'}</button>
                   </td>
                 </tr>`;
               })}

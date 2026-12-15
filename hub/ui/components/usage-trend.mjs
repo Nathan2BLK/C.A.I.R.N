@@ -18,7 +18,8 @@ function niceMax(v) {
 }
 
 /** <UsageTrend series={[{day, weekend, rows, cost:{unit:value}}]} units={[{unit,label,exact}]} /> */
-export function UsageTrend({ series, units, only = null, tone = null, name = null }) {
+// `shared` = { cursor, setCursor, fallback }: small multiples read the same day together (hover one, all follow).
+export function UsageTrend({ series, units, only = null, tone = null, name = null, shared = null }) {
   // `only`: one unit, no unit switch (the small multiples, one chart per tool, each in its own unit).
   const withDaily = units.filter((u) => (only ? u.unit === only : true) && series.some((d) => d.cost[u.unit] !== undefined));
   const [unit, setUnit] = useState(withDaily[0] ? withDaily[0].unit : null);
@@ -26,8 +27,11 @@ export function UsageTrend({ series, units, only = null, tone = null, name = nul
   const u = active ? active.unit : null;
   const values = series.map((d) => (u && typeof d.cost[u] === 'number' ? d.cost[u] : 0));
   const lastWithData = values.reduce((acc, v, i) => (v > 0 ? i : acc), series.length - 1);
-  const [cursor, setCursor] = useState(null);
-  const sel = cursor === null ? lastWithData : Math.min(cursor, series.length - 1);
+  const [ownCursor, setOwnCursor] = useState(null);
+  const cursor = shared ? shared.cursor : ownCursor;
+  const setCursor = shared ? shared.setCursor : setOwnCursor;
+  const fallback = shared && Number.isInteger(shared.fallback) ? shared.fallback : lastWithData;
+  const sel = cursor === null ? fallback : Math.min(cursor, series.length - 1);
 
   const stats = useMemo(() => {
     const total = values.reduce((s, v) => s + v, 0);
@@ -43,6 +47,8 @@ export function UsageTrend({ series, units, only = null, tone = null, name = nul
   const bw = slot * (n > 45 ? 0.72 : n > 14 ? 0.66 : 0.52);
   const y = (v) => 100 - (v / stats.top) * 100;
   const fmt = (v) => fmtUnit(u, v);
+  // Axis labels share one look: no lone ".0" next to a whole number ("100" and "50", not "50.0").
+  const axis = (v) => String(fmt(v)).replace(/\.0(?=\D*$)/, '');
   const every = n <= 14 ? 1 : n <= 31 ? 5 : 15;
   const d = series[sel];
   const summary = `${meta.name} per day over ${n} days: ${fmt(stats.total)} ${meta.label} in total, ${active.exact ? 'exact' : 'estimated'}. Busiest day ${dayLabel(series[stats.maxI].day)} with ${fmt(values[stats.maxI])}. ${stats.active} of ${n} days had usage.`;
@@ -75,7 +81,7 @@ export function UsageTrend({ series, units, only = null, tone = null, name = nul
         options=${withDaily.map((x) => ({ value: x.unit, label: `${x.label}${x.exact ? '' : ' (est.)'}` }))} />` : null}
     </div>
     <div class="trend-frame">
-      <div class="trend-axis num" aria-hidden="true"><span>${fmt(stats.top)}</span><span>${fmt(stats.top / 2)}</span><span>0</span></div>
+      <div class="trend-axis num" aria-hidden="true"><span>${axis(stats.top)}</span><span>${axis(stats.top / 2)}</span><span>0</span></div>
       <div class="trend-plot" tabindex="0" role="group" aria-label=${`${summary} Use the left and right arrow keys to read each day.`}
         onKeyDown=${onKey} onPointerMove=${onMove} onPointerLeave=${() => setCursor(null)}>
         <svg class="trend-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

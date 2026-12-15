@@ -1,7 +1,7 @@
 // Home view models: the fortnight trail, the credits meters, the waylog, the day line and the
 // "since your last visit" digest. Pure functions, no DOM (test/hub-home-model.test.mjs).
 // Inputs are GET /api/overview (through overviewModel), GET /api/usage?days=14 and GET /api/maintenance.
-import { USAGE_SOURCE, listPhrase } from './model-tools.mjs';
+import { USAGE_SOURCE, listPhrase, TOOLS, recordIdentity, unitWord } from './model-tools.mjs';
 import { fmtInt, fmtUnit, plural, fmtDate, clock as fmtClock } from './format.mjs';
 import { unitLabel } from './model.mjs';
 
@@ -80,11 +80,8 @@ export function trailSummary(days = []) {
 
 /* ---------- Credits by tool: one meter per tool, each in its own unit, never summed ---------- */
 
-/** Stable colour per tool: the series follows the name order of the tools shown, not usage, so a tool keeps its colour. */
-function seriesFor(list) {
-  const byName = [...list].sort((a, b) => a.name.localeCompare(b.name));
-  return new Map(byName.map((c, i) => [c.source, (i % 4) + 1]));
-}
+/** Stable colour per tool: the fixed slot of the tool registry (lib/model-tools.mjs), the same on every screen. */
+const seriesOf = (c) => c.series || recordIdentity(c.source).series;
 
 const sumUnit = (rows, unit, from, to) => (rows || []).reduce((s, r) => {
   const day = String(r.key || '').slice(0, 10);
@@ -93,7 +90,7 @@ const sumUnit = (rows, unit, from, to) => (rows || []).reduce((s, r) => {
 
 // Without tool facts (an older server, or doctor has not run) the usage units still say which tools worked:
 // each tool counts in its own unit (AIU = Copilot, Kiro credits = Kiro, tokens = Claude Code).
-const UNIT_SOURCE = { nano_aiu: ['copilot', 'Copilot'], credit: ['kiro', 'Kiro'], token: ['claude-code', 'Claude Code'] };
+const UNIT_SOURCE = { nano_aiu: ['copilot', TOOLS.copilot.name], credit: ['kiro', TOOLS.kiro.name], token: ['claude-code', TOOLS['claude-code'].name] };
 function creditsFromUnits(usage) {
   const units = (usage && usage.units) || {};
   return Object.entries(units).filter(([u]) => UNIT_SOURCE[u]).map(([u, v]) => ({
@@ -111,14 +108,13 @@ function creditsFromUnits(usage) {
  */
 export function toolMeters(credits = [], usage = null, now = new Date()) {
   const list = [...(credits.length ? credits : creditsFromUnits(usage))].sort((a, b) => (b.sessions - a.sessions) || a.name.localeCompare(b.name));
-  const series = seriesFor(list);
   const quota = (usage && usage.quota) || {};
   const today = ymd(now);
   const weekStart = ymd(new Date(now.getTime() - 6 * DAY_MS));
   const prevEnd = ymd(new Date(now.getTime() - 7 * DAY_MS));
   const prevStart = ymd(new Date(now.getTime() - 13 * DAY_MS));
   return list.map((c) => {
-    const base = { source: c.source, name: c.name, series: series.get(c.source), sessions: c.sessions, exact: c.exact };
+    const base = { source: c.source, name: c.name, series: seriesOf(c), sessions: c.sessions, exact: c.exact };
     const q = quota[c.source];
     if (q && q.available !== false && typeof q.limit === 'number' && q.limit > 0 && typeof q.used === 'number') {
       const pct = q.used / q.limit;
@@ -128,7 +124,7 @@ export function toolMeters(credits = [], usage = null, now = new Date()) {
       const early = q.level === 'early' || q.lowConfidence;
       return {
         ...base, kind: 'quota', pct: Math.min(pct, 1), projPct: projPct === null ? null : Math.min(projPct, 1.2), tone,
-        figure: `${Math.round(pct * 100)}%`, figureUnit: `of ${fmtInt(q.limit)} ${q.unit === 'credit' ? 'credits' : unitLabel(q.unit)} this cycle`,
+        figure: `${Math.round(pct * 100)}%`, figureUnit: `of ${fmtInt(q.limit)} ${unitWord(q.unit, c.source)} this cycle`,
         foot: [reset ? `Resets ${reset}.` : null, early ? 'Too early in the cycle for a pace.' : projPct !== null ? `At this pace you reach ${Math.round(projPct * 100)}%.` : null].filter(Boolean).join(' '),
       };
     }

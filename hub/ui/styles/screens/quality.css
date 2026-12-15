@@ -184,11 +184,16 @@
 .qt-path { fill: none; stroke: var(--line-route); stroke-width: 2; stroke-linejoin: round; }
 .qt-blaze { fill: var(--surface-2); stroke: var(--line-strong); }
 .qt-mark.is-ok .qt-blaze { fill: color-mix(in srgb, var(--ok) 18%, var(--surface-1)); stroke: var(--ok); }
-.qt-mark.is-fail .qt-blaze { fill: color-mix(in srgb, var(--error) 14%, var(--surface-1)); stroke: var(--error); }
+.qt-mark.is-fell .qt-blaze { fill: color-mix(in srgb, var(--error) 14%, var(--surface-1)); stroke: var(--error); }
+.qt-dot { fill: var(--surface-1); stroke: var(--warn); stroke-width: 2.4; }
 .qt-glyph { fill: none; stroke-width: 2.4; stroke-linecap: square; }
-.qt-mark.is-ok .qt-glyph { stroke: var(--ok); } .qt-mark.is-fail .qt-glyph { stroke: var(--error); }
+.qt-mark.is-ok .qt-glyph { stroke: var(--ok); } .qt-mark.is-fell .qt-glyph { stroke: var(--error); }
 .qt-mark.is-last .qt-blaze { stroke-width: 2; }
 .qt-pct { font-size: 13px; font-weight: 600; fill: var(--text); text-anchor: middle; font-variant-numeric: tabular-nums; }
 .qt-when { font-size: 12px; fill: var(--text-3); text-anchor: middle; }
 .qt-mark.is-last .qt-when { fill: var(--text); font-weight: 550; }
 .qt-svg { max-width: 980px; margin: 0 auto; }
+
+/* Not measured yet: a dashed arc, no goal tick, the words in body size (critique Q2; dashed means "not yet"). */
+.goal .gauge.is-empty .gauge-track { stroke-dasharray: 3 5; }
+.goal .gauge.is-empty .gauge-caption { font-size: var(--p-text-sm); color: var(--text-2); }

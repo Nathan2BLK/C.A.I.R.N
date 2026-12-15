@@ -29,7 +29,7 @@ export const ACTION_META = {
   collect: { title: 'Collect usage from your sessions', verb: 'Collect' },
   'pack-enable': { title: 'Turn on a pack', verb: 'Turn on' },
   'pack-disable': { title: 'Turn off a pack', verb: 'Turn off', tone: 'danger' },
-  'proposal-accept': { title: 'Accept this improvement', verb: 'Accept and write' },
+  'proposal-accept': { title: 'Accept this improvement', verb: 'Accept' },
   'proposal-reject': { title: 'Reject this improvement', verb: 'Reject', tone: 'danger' },
   'proposal-revert': { title: 'Revert this improvement', verb: 'Revert', tone: 'danger' },
   'brain-index': { title: 'Rebuild the brain search index', verb: 'Rebuild' },

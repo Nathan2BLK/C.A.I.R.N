@@ -61,6 +61,7 @@ export function TeamGraph({ lead, agents, measured, days, onOpen }) {
         d=${`M${TOP.x} ${TOP.y + 24} C ${TOP.x} ${(TOP.y + n.y) / 2 + 20}, ${n.x} ${(TOP.y + n.y) / 2 - 10}, ${n.x} ${n.y - n.r * 0.8}`}
         stroke-width=${measured ? n.w : 1.2} />`)}
       ${lead ? html`<g class="tg-node is-lead" tabindex="0" role="button" aria-label=${`${lead.label}: you talk to it. Open its details`} onClick=${() => onOpen(lead)} onKeyDown=${key(lead)}>
+        <rect class="tg-hit" x=${TOP.x - 34} y=${TOP.y - 42} width="220" height="76" />
         <path class="tg-stone" d=${stonePath(lead.name, TOP.x, TOP.y, 30)} />
         <path class="tg-cap" d=${stonePath(`${lead.name}-cap`, TOP.x, TOP.y - 30, 9)} />
         <text class="tg-name is-lead" x=${TOP.x + 46} y=${TOP.y + 2}>${lead.label}</text>
@@ -68,6 +69,7 @@ export function TeamGraph({ lead, agents, measured, days, onOpen }) {
       </g>` : null}
       ${nodes.map((n, i) => html`<g key=${n.a.name} class=${`tg-node tier-${n.tier} ${n.a.unused ? 'is-unused' : ''} ${!n.a.core ? 'is-pack' : ''}`} tabindex="0" role="button"
           aria-label=${`${n.a.label}, ${n.tier} tier${measured ? `, ${plural(n.d, 'hand-off')}` : ''}. Open its details`} onClick=${() => onOpen(n.a)} onKeyDown=${key(n.a)}>
+        <rect class="tg-hit" x=${n.x - Math.max(n.r, 56)} y=${n.y - n.r - 4} width=${Math.max(n.r, 56) * 2} height=${n.r * 2 + (n.a.core ? 30 : 44)} />
         <g class="settle-in" data-k=${String(Math.min(7, i))}>
           <path class="tg-stone" d=${stonePath(n.a.name, n.x, n.y, n.r)} />
           ${measured && n.d ? html`<text class="tg-count" x=${n.x} y=${n.y + 4}>${fmtInt(n.d)}</text>` : null}

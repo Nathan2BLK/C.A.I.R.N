@@ -40,18 +40,25 @@ function Alerts({ alerts }) {
   </ul>`;
 }
 
-function UnitBars({ groups, label, empty }) {
+// One track for every bar (CSS grid columns in usage.css), each filled with its tool's colour. When a breakdown
+// covers only part of the tool's total (sessions with an agent name, rows with a model), the head says "X of Y".
+function UnitBars({ groups, label, empty, byUnit = {}, partWord }) {
   if (!groups.length) return html`<p class="faint small">${empty}</p>`;
   return html`<div class="unit-bars">
-    ${groups.map((g) => html`<div class="unit-group">
-      <p class="unit-head"><span>${g.meta.tool ? `${g.meta.tool} · ` : ''}${g.meta.label}</span><${Precision} exact=${g.meta.exact} compact /><span class="faint num">${fmtUnit(g.unit, g.total)} total</span></p>
+    ${groups.map((g) => {
+      const tool = byUnit[g.unit] || null;
+      const whole = tool && tool.total > g.total * 1.005 ? tool.total : null;
+      return html`<div class="unit-group">
+      <p class="unit-head"><span class=${`swatch series-${tool ? tool.series : 4}`} aria-hidden="true"></span><span>${tool ? tool.label : g.meta.tool || ''} · ${g.meta.label}</span><${Precision} exact=${g.meta.exact} compact />
+        <span class="faint num" title=${whole ? `The rest has no ${partWord}` : ''}>${whole ? `${fmtUnit(g.unit, g.total)} of ${fmtUnit(g.unit, whole)}, ${partWord ? `sessions with ${partWord}` : 'part'}` : `${fmtUnit(g.unit, g.total)} total`}</span></p>
       <${Bars} label=${`${label}, ${g.meta.label}`} items=${g.items.slice(0, 6).map((i) => ({
-        label: i.label, value: i.value, tone: 'accent',
+        label: i.label, value: i.value, tone: `series-${tool ? tool.series : 4}`,
         display: `${fmtUnit(g.unit, i.value)} · ${fmtPct(i.share)}`,
         title: `${i.label}: ${fmtUnit(g.unit, i.value)} ${g.meta.label}${i.sessions ? `, ${plural(i.sessions, 'session')}` : ''}`,
       }))} />
       ${g.items.length > 6 ? html`<p class="faint small">and ${g.items.length - 6} more, ${fmtUnit(g.unit, g.items.slice(6).reduce((s, i) => s + i.value, 0))} ${g.meta.label} together</p>` : null}
-    </div>`)}
+    </div>`;
+    })}
   </div>`;
 }
 
@@ -111,6 +118,7 @@ export function UsageScreen({ route }) {
   const view = VIEWS.includes(query.view) ? query.view : 'overview';
   const res = useResource(`/api/usage?days=${days}`);
   const audit = useResource('/api/audit');
+  const [dayCursor, setDayCursor] = useState(null);
   const job = useJob('collect');
   const toolFacts = useToolFacts();
   const toolsWord = usageToolsPhrase(toolFacts);
@@ -172,6 +180,10 @@ export function UsageScreen({ route }) {
       </div>`;
   } else {
     const multi = gauges.filter((g) => g.total > 0);
+    // One day cursor for every per-day chart: by default the last day any tool recorded something.
+    const lastAny = (m.series || []).reduce((acc, d, i) => (multi.some((g) => (d.cost[g.unit] || 0) > 0) ? i : acc), (m.series || []).length - 1);
+    const shared = { cursor: dayCursor, setCursor: setDayCursor, fallback: lastAny };
+    const byUnit = Object.fromEntries(gauges.filter((g) => g.unit).map((g) => [g.unit, { label: g.label, series: g.series, total: g.total }]));
     body = html`
       <${FuelGauges} gauges=${gauges} days=${m.days} />
       ${m.alerts.length ? html`<p class="uq-notes-link small"><${Waymark} kind=${m.alerts.some((a) => a.level === 'warn') ? 'check' : 'info'} size=${14} />
@@ -180,19 +192,19 @@ export function UsageScreen({ route }) {
         <div class="span-12">
           <${Card} id="trend" title=${multi.length > 1 ? 'Per day, one chart per tool' : 'Per day'} generatedAt=${m.ledger.updated || undefined} staleAfter=${LEDGER_STALE_MIN} source=${`cairn usage report --by day --since ${m.days}d --json`}>
             ${multi.length
-              ? html`<div class=${`trend-multiples n-${multi.length}`}>${multi.map((g) => html`<${UsageTrend} key=${g.source} series=${m.series} units=${m.units} only=${g.unit} tone=${g.series} name=${multi.length > 1 ? g.label : null} />`)}</div>`
+              ? html`<div class=${`trend-multiples n-${multi.length}`}>${multi.map((g) => html`<${UsageTrend} key=${g.source} series=${m.series} units=${m.units} only=${g.unit} tone=${g.series} name=${multi.length > 1 ? g.label : null} shared=${multi.length > 1 ? shared : null} />`)}</div>`
               : html`<p class="faint">Nothing recorded in this range.</p>`}
           </${Card}>
         </div>
         <div class="span-6">
           <${Card} id="by-agent" title="By agent" count=${m.coverage.withSummary ? m.agentCount : null}>
-            <${UnitBars} groups=${m.coverage.withSummary ? m.byAgent : []} label="Cost by agent" empty="No session in this window has an agent name yet. Agent names come from the session summary that collecting writes: collect usage to add it." />
+            <${UnitBars} groups=${m.coverage.withSummary ? m.byAgent : []} byUnit=${byUnit} partWord="an agent name" label="Cost by agent" empty="No session in this window has an agent name yet. Agent names come from the session summary that collecting writes: collect usage to add it." />
             <p class="faint small uq-foot-note">The first agent of each session. <a href=${`#/usage?${days === 7 ? '' : `days=${days}&`}view=sessions`}>See the sessions</a></p>
           </${Card}>
         </div>
         <div class="span-6">
           <${Card} id="by-model" title="By model" count=${m.byModel.reduce((s, g) => s + g.items.length, 0) || null} source="cairn usage report --by model --json">
-            <${UnitBars} groups=${m.byModel} label="Cost by model" empty="No model recorded usage in this window." />
+            <${UnitBars} groups=${m.byModel} byUnit=${byUnit} partWord="a model name" label="Cost by model" empty="No model recorded usage in this window." />
           </${Card}>
         </div>
       </div>`;

@@ -34,18 +34,18 @@ function Meter({ card }) {
   return html`<div class="uqq-meter">
     <p class="uqq-headline">
       <span class="num uqq-used">${card.usedText}</span>
-      <span class="uqq-of">${card.limitText ? html`of <span class="num">${card.limitText}</span> credits` : 'credits this cycle'}</span>
+      <span class="uqq-of">${card.limitText ? html`of <span class="num">${card.limitText}</span> ${card.unitWord}` : `${card.unitWord} this cycle`}</span>
       <${Precision} exact compact />
       <${Badge} tone=${card.level.tone} icon=${card.level.icon}>${card.level.word}</${Badge}>
     </p>
     ${card.bar ? html`<svg class="uqq-bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label=${card.summary}>
       <rect class="uqq-bar-bg" x="0" y="2" width="100" height="6" rx="3" />
       ${card.bar.projection > card.bar.used ? html`<rect class=${`uqq-bar-projection tone-${card.level.tone}`} x=${card.bar.used} y="2" width=${card.bar.projection - card.bar.used} height="6" />` : null}
-      <rect class=${`uqq-bar-used tone-${card.level.tone}`} x="0" y="2" width=${Math.max(card.bar.used, 0.8)} height="6" rx="3" />
+      <rect class=${`uqq-bar-used series-${card.series}`} x="0" y="2" width=${Math.max(card.bar.used, 0.8)} height="6" rx="3" />
       <line class="uqq-bar-mark" x1=${card.bar.orange} x2=${card.bar.orange} y1="0" y2="10" vector-effect="non-scaling-stroke" />
       <line class="uqq-bar-limit" x1=${card.bar.limit} x2=${card.bar.limit} y1="0" y2="10" vector-effect="non-scaling-stroke" />
     </svg>
-    <p class="uqq-legend faint small"><span><span class=${`uqq-key is-used tone-${card.level.tone}`} aria-hidden="true"></span>used ${card.pctText}</span><span><span class="uqq-key is-projection" aria-hidden="true"></span>projected at reset</span><span>marks at 80% and 100%</span></p>`
+    <p class="uqq-legend faint small"><span><span class=${`uqq-key is-used swatch series-${card.series}`} aria-hidden="true"></span>used ${card.pctText}</span><span><span class="uqq-key is-projection" aria-hidden="true"></span>projected at reset</span><span>marks at 80% and 100%</span></p>`
     : html`<p class="sr-only">${card.summary}</p>`}
   </div>`;
 }
@@ -53,7 +53,7 @@ function Meter({ card }) {
 function Facts({ card }) {
   return html`<dl class="facts uqq-facts">
     <div><dt>Resets</dt><dd><span class="num">${card.resetText}</span>${card.resetSource ? html`<span class="faint small">${card.resetSource}</span>` : null}</dd></div>
-    ${card.limitText ? html`<div><dt>Quota</dt><dd><span class="num">${card.limitText} credits</span>${card.limitSource ? html`<span class="faint small">${card.limitSource}</span>` : null}</dd></div>` : null}
+    ${card.limitText ? html`<div><dt>Quota</dt><dd><span class="num">${card.limitText} ${card.unitWord}</span>${card.limitSource ? html`<span class="faint small">${card.limitSource}</span>` : null}</dd></div>` : null}
     <div><dt>At this pace</dt><dd><span class="num">${card.projectionText}</span></dd></div>
     <div><dt>Pace</dt><dd><span class="num">${card.paceText}</span><span class="faint small">since the cycle started</span></dd></div>
     ${card.moneyText ? html`<div><dt>Money</dt><dd><span class="num">${card.moneyText}</span></dd></div>` : null}
@@ -140,15 +140,15 @@ function ManualOption({ card, onChanged }) {
     } catch (err) { setError(err.message); return; }
     setError(null);
     setBusy(true);
-    try { await saveUsage({ copilot: patch }, onChanged, 'your Copilot quota'); } catch (err) { setError(err.message); } finally { setBusy(false); }
+    try { await saveUsage({ copilot: patch }, onChanged, 'your GitHub Copilot quota'); } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
   const id = (name) => `uqq-copilot-${name}`;
   return html`<form class=${`uqq-option ${!card.github.inUse ? 'is-on' : ''}`} onSubmit=${submit} novalidate>
     <h3 class="uqq-option-title"><${Icon} name="edit" size=${16} /> Enter it yourself</h3>
-    <p class="small muted">Your monthly quota (Copilot Business: 50,000 credits) and the next reset date (GitHub resets on the 1st). Nothing leaves this laptop.</p>
+    <p class="small muted">Your monthly quota and next reset date, as your plan shows them. Nothing leaves this laptop.</p>
     <div class="uqq-fields">
-      <label class="field" for=${id('entitlement')}><span class="field-label">Monthly quota (credits)</span>
-        <input class="input num" id=${id('entitlement')} name="entitlement" type="number" min="1" step="any" inputmode="decimal" value=${form.entitlement ?? ''} placeholder="50000" /></label>
+      <label class="field" for=${id('entitlement')}><span class="field-label">Monthly quota (AIU)</span>
+        <input class="input num" id=${id('entitlement')} name="entitlement" type="number" min="1" step="any" inputmode="decimal" value=${form.entitlement ?? ''} placeholder="Your plan's limit" /></label>
       <label class="field" for=${id('reset')}><span class="field-label">Next reset date</span>
         <input class="input num" id=${id('reset')} name="resetDate" type="date" value=${form.resetDate || ''} /></label>
     </div>

@@ -102,3 +102,16 @@
 .page-improvements .diff-line:first-child { padding-top: 6px; } .page-improvements .diff-line:last-child { padding-bottom: 6px; }
 @media (max-width: 1279px) { .inbox { grid-template-columns: 320px minmax(0, 1fr); } }
 @media (max-width: 1100px) { .inbox { grid-template-columns: minmax(0, 1fr); } }
+
+/* First run: the inbox's real shape in dashed outline ("dashed means not yet"), one sentence and one action on top (critique I3). */
+.im-ghost { position: relative; min-height: 420px; }
+.im-ghost-shape { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; gap: var(--p-space-4); opacity: 0.55; }
+.im-ghost-list, .im-ghost-detail { display: flex; flex-direction: column; gap: var(--p-space-3); padding: var(--p-space-4); border: 1px dashed var(--line-strong); border-radius: var(--p-radius-lg, 12px); }
+.im-ghost-item { display: flex; flex-direction: column; gap: 8px; padding: var(--p-space-3); border: 1px dashed var(--line); border-radius: var(--p-radius-md, 8px); }
+.im-ghost-line { display: block; height: 8px; border-radius: 4px; background: var(--line); width: 100%; }
+.im-ghost-line.is-short { width: 45%; }
+.im-ghost-line.is-title { width: 60%; height: 14px; }
+.im-ghost-block { display: block; flex: 1; min-height: 160px; border: 1px dashed var(--line); border-radius: var(--p-radius-md, 8px); }
+.im-ghost-over { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--p-space-5); }
+.im-ghost-over > * { max-width: 520px; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--p-radius-lg, 12px); box-shadow: var(--shadow-2, 0 8px 24px rgb(0 0 0 / 0.18)); }
+@media (max-width: 960px) { .im-ghost-shape { grid-template-columns: 1fr; } .im-ghost-detail { display: none; } }
