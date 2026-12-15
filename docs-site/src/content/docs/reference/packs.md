@@ -123,6 +123,6 @@ Layer `core`, version `0.1.0`, off by default (`cairn pack enable manager`).
 | Skill | What it does |
 |---|---|
 | `decision-memo` | Write a one-page decision memo with the context, the options, a recommendation and its consequences. Use when a manager must decide or ask someone else to decide, and the choice needs to be clear, reversible or not, and on record. |
-| `meeting-notes` | Turn a meeting transcript, recording summary or rough notes into decisions, actions with an owner and a date, and open questions, filed in the brain. Use right after a meeting, or when a pile of notes must become a clear record. |
-| `one-on-one` | Prepare a one-to-one meeting and turn its notes into follow-ups in the brain. Use before a one-to-one with a report, a peer or your own manager, and right after it to record agreements and actions. |
+| `meeting-notes` | Turn a meeting transcript, recording summary or rough notes into decisions, actions with an owner and a date, and open questions, filed in the brain. Use right after a meeting, or when a pile of notes must become a clear record. For a one-to-one, use one-on-one. |
+| `one-on-one` | Prepare a one-to-one meeting and turn its notes into follow-ups in the brain. Use before a one-to-one with a report, a peer or your own manager, and right after it to record agreements and actions. For any other meeting, use meeting-notes. |
 | `status-report` | Write a weekly or monthly status report from brain notes and the sources the user points at, with wins first, then risks and asks. Use when a manager needs a team or project update for their own manager, stakeholders or the team. |
