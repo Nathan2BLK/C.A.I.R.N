@@ -10,7 +10,7 @@ import { assertPolicyAllows } from '../policy/org.mjs';
 import { installPackNames, listPackDefinitions, packSelection, packToggle, selectedPackModels, setPackEnabled, withPacksHome } from '../packs.mjs';
 import { packPresetTiers } from '../config/pack-models.mjs';
 import { packCheckArgs, packSourceArgs, packSourceError } from './packs-source.mjs';
-import { updateUserConfig } from '../config/user-config.mjs';
+import { readUserConfig, updateUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
 import {
   applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan,
