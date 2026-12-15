@@ -108,6 +108,8 @@ export function runDoctorReport({ json = false, home, vault, out, ...seams } = {
     console.log(reminder);
   }
   return 0;
+}
+
 // Every finding of doctor and, when a brain is found, of the brain doctor. A brain doctor that cannot run
 // becomes a finding itself, so a fix plan never looks clean because a check was skipped.
 async function fixFindings({ home, vault, allEngines, detectEngine, platform }) {

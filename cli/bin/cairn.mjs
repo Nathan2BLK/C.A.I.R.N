@@ -93,9 +93,8 @@ Usage:
   cairn help
 
 Commands:
-  doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle
+  doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them
   brief    Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network)
-  doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --fix plans the safe fixes, --fix --apply runs them
   security Scan a directory for secret patterns
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
   budget   Show always-loaded word budgets per harness for the enabled packs
@@ -177,7 +176,6 @@ async function run(args) {
       return 1;
     }
     if (report) return runDoctorReport({ json: rest.includes('--json'), home, vault, out });
-    return await runDoctor({ json: rest.includes('--json'), home, vault, disableUserLayer, allEngines });
     if (apply && !fix) {
       console.error('doctor --apply goes with --fix: cairn doctor --fix shows the plan, --fix --apply runs it');
       return 1;
