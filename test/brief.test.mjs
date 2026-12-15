@@ -217,6 +217,7 @@ test('brief usage line: tool names and readable amounts in native units', () => 
   assert.equal(usageLine('copilot', { AIU: { total: 203 } }), 'GitHub Copilot 203 AIU');
   assert.equal(usageLine('kiro', { credit: { total: 1.6 } }), 'Kiro 1.6 credits');
   assert.equal(usageAmount(1, 'credit'), '1 credit');
+  assert.equal(usageLine('copilot', { nano_aiu: { total: 37400e9 } }), 'GitHub Copilot 37.4k AIU', 'nano-AIU is shown as AIU, never as a raw unit');
   assert.equal(usageAmount(12500, 'token'), '12.5k tokens');
   assert.equal(usageLine('other', { token: { total: 5 }, credit: { total: 2 } }), 'other 5 tokens + 2 credits', 'units are listed, never summed');
 });

@@ -31,6 +31,7 @@ import { VERIFY_TOOLS, verifyInstall } from '../verify/verify.mjs';
 import { collectFindings, planDoctorFixes } from '../doctor-fix.mjs';
 import { brainDoctor } from '../brain/doctor.mjs';
 import { writeSupportReport } from '../support/report.mjs';
+import { readIgnoredTools, setToolIgnored } from '../tools/ignored.mjs';
 
 // Sign-in start of the background hub (core/service/autostart.mjs); `hub.autostart` replaces it in tests.
 function autostartOf(hub) {
@@ -141,7 +142,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brain-sync', 'brain-settings', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brain-sync', 'brain-settings', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -355,6 +356,21 @@ export async function runAction(name, body, hub) {
     return { status: 202, notes: [], data: { action: name, preview: false, jobId: started.id, kind: name, status: started.status, poll: `/api/jobs/${started.id}` } };
   }
   if (['verify', 'uninstall', 'doctor-fix', 'support-report'].includes(name)) return setupAction(name, body, hub, preview);
+  if (name === 'tool-ignore') {
+    // Leave one tool alone (or use it again): config.json ignoredTools. Nothing is removed here; the
+    // preview says that the next install takes back what Cairn wrote for it (with the install backup).
+    checkKeys(name, body, ['tool', 'ignore']);
+    const tool = requireString(body, 'tool');
+    if (!VERIFY_TOOLS.includes(tool)) bad(`tool must be one of ${VERIFY_TOOLS.join(', ')}`);
+    if (typeof body.ignore !== 'boolean') bad('ignore must be true or false');
+    const list = readIgnoredTools({ home });
+    const next = body.ignore ? [...new Set([...list, tool])] : list.filter((id) => id !== tool);
+    const command = `cairn config set ignoredTools ${next.length ? next.join(',') : 'null'}`;
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, writes: ['~/.cairn/config.json'], ignored: next } };
+    const ignored = setToolIgnored(tool, body.ignore, { home });
+    data.invalidate('installSnapshot', 'doctor', 'checks');
+    return { status: 200, notes: [], data: { action: name, preview: false, command, ignored } };
+  }
   if (name === 'doctor') {
     checkKeys(name, body, []);
     if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn doctor --json', writes: [] } };

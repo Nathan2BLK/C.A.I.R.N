@@ -66,6 +66,7 @@ export function UsageTrend({ series, units, only = null, tone = null, name = nul
     if (i >= 0 && i < n && i !== sel) setCursor(i);
   };
 
+  // The day's record count covers every tool: it shows only when this chart's unit is the day's only one.
   return html`<div class=${`trend ${tone ? `series-${tone}` : ''} ${only ? 'is-single' : ''}`}>
     ${name ? html`<p class="trend-name"><span class=${`swatch series-${tone}`} aria-hidden="true"></span>${name}</p>` : null}
     <div class="trend-top">
@@ -74,7 +75,7 @@ export function UsageTrend({ series, units, only = null, tone = null, name = nul
         <span class="trend-value num">${fmt(values[sel])}</span>
         <span class="trend-unit">${meta.label}</span>
         <${Precision} exact=${active.exact} compact />
-        <span class="faint small num">${d.rows ? `${fmtInt(d.rows)} usage records` : d.recorded ? 'no usage' : 'no usage recorded'}</span>
+        <span class="faint small num">${!(values[sel] > 0) ? (d.recorded ? 'no usage' : 'no usage recorded') : d.rows && Object.keys(d.cost || {}).length <= 1 ? `${fmtInt(d.rows)} usage records` : null}</span>
       </p>
       ${stats.avg > 0 ? html`<span class="trend-avg-key small"><span class="trend-avg-swatch" aria-hidden="true"></span>Average <span class="num">${fmt(stats.avg)}</span> ${meta.label}/day</span>` : null}
       ${withDaily.length > 1 && !only ? html`<${Segmented} size="sm" label="Unit of the chart" value=${u} onChange=${(v) => { setUnit(v); setCursor(null); }}

@@ -109,7 +109,9 @@ function toolModel(def, { doctor, harnesses, pending, drifted }) {
       : def.also;
   return {
     ...def, name: (doc && doc.name) || def.name, also, via: (doc && doc.via) || null, evidence: (doc && doc.evidence) || [],
-    leftover: detected === false && !!configured,
+    leftover: detected === false && !!configured && !(doc && doc.ignored),
+    // ignored: the person told Cairn to leave this tool alone (config ignoredTools); found: it is on this laptop anyway.
+    ignored: !!(doc && doc.ignored), found: !!(doc && doc.found),
     detected, configured, path: doc ? normPath(doc.path) : null, state, ...STATE[state],
     items, files, fileCount: items.reduce((n, x) => n + x.count, 0), renderError: harness && harness.error ? harness.error : null,
     // The one action specific to this row: install what is missing, repair what changed, or update.
@@ -423,8 +425,8 @@ export function setupModel(d = {}, { notes = [], version = null } = {}) {
   return {
     version, tools, packs: packsModel(d.packs, d.budget), checks, status, counts,
     toolFacts: facts, lead: tools.find((t) => t.lead) || null,
-    shownTools: shown, absentTools: notShown,
-    absentText: notShown.length ? `Not on this laptop: ${listPhrase(notShown.map((t) => t.name))}.` : null,
+    shownTools: shown, absentTools: notShown.filter((t) => !t.ignored), ignoredTools: notShown.filter((t) => t.ignored),
+    absentText: notShown.filter((t) => !t.ignored).length ? `Not on this laptop: ${listPhrase(notShown.filter((t) => !t.ignored).map((t) => t.name))}.` : null,
     drift: { count: driftFiles.length, checked, files: driftFiles },
     pending: pending.map((c) => ({ path: normPath(c.path), action: c.action || 'update' })), skipped,
     budget: presentBudget(budgetModel(d.budget), facts), installed, vaultFound, firstRun: !installed || !vaultFound, headline,
@@ -465,6 +467,7 @@ export function previewSetup(action, data = {}, { notes = [], pack = null, mock 
   if (action === 'uninstall') return previewUninstall(data, { notes, mock, tool, toolName });
   if (action === 'doctor-fix') return previewDoctorFix(data, { notes, mock });
   if (action === 'support-report') return previewSupportReport(data, { notes, mock });
+  if (action === 'tool-ignore') return previewToolIgnore(data, { notes, mock, tool, toolName });
   const isPack = action === 'pack-enable' || action === 'pack-disable';
   const plan = isPack ? (data.plan || {}) : null;
   const res = isPack ? ((plan && plan.install) || {}) : (data.result || {});
@@ -573,6 +576,24 @@ export function previewSupportReport(data = {}, { notes = [], mock = false } = {
   };
 }
 
+/** Leave a tool alone, or use it again: one setting, nothing removed now. */
+export function previewToolIgnore(data = {}, { notes = [], mock = false, tool = null, toolName = null } = {}) {
+  const name = toolName || TOOL_NAME[tool] || tool || 'this tool';
+  const off = (data.ignored || []).includes(tool);
+  return {
+    summary: off
+      ? `Cairn stops using ${name}: no agents, skills or MCP server there, and it leaves Home, Usage and Setup’s list. ${name} itself is not touched.`
+      : `Cairn uses ${name} again: it comes back to Setup, Home and Usage, and Apply to my tools… installs Cairn there.`,
+    groups: [], toolFiles: 0, internalFiles: 0, edited: 0, skipped: [], warning: null, command: data.command || 'cairn config set ignoredTools',
+    facts: off
+      ? [{ icon: 'info', text: 'Saved in ~/.cairn/config.json, so every later install respects it.' },
+        { icon: 'minus', text: `Files Cairn wrote for ${name} earlier go at the next install, with a backup. Remove… takes them out now.` }]
+      : [{ icon: 'info', text: 'Saved in ~/.cairn/config.json. Nothing is installed until you apply.' }],
+    empty: false, emptyText: null, lists: [],
+    packsAfter: null, notes: sampleNote(mock, notes.filter((n) => !/^Sample data/i.test(n))),
+  };
+}
+
 /** Support report written: { path, size, redacted[] , contains[] } for the drawer. */
 export function supportResult(data = {}) {
   const r = data.result || {};
@@ -630,6 +651,14 @@ export function resultSetup(action, data = {}, { tool = null, toolName = null } 
     const kept = (r.keep || []).filter((i) => i.tool === id).length;
     return { tone: kept ? 'warn' : 'ok', title: n ? `Cairn removed from ${name}` : `Nothing removed from ${name}`,
       body: `${n ? `${plural(n, 'item')} removed. ` : ''}${r.backup ? `Backup ${r.backup}: cairn rollback puts it back. ` : ''}${kept ? `${plural(kept, 'item')} kept (edited by you).` : ''}`.trim() };
+  }
+  if (action === 'tool-ignore') {
+    const id = tool || null;
+    const name = toolName || TOOL_NAME[id] || id || 'the tool';
+    const off = (data.ignored || []).includes(id);
+    return off
+      ? { tone: 'ok', title: `Cairn leaves ${name} alone`, body: 'It is left out of Home, Usage and every install. Files Cairn wrote there before go at the next install (with a backup); Remove… takes them out now.' }
+      : { tone: 'ok', title: `${name} is used again`, body: 'Apply to my tools… installs Cairn there.' };
   }
   if (action === 'doctor-fix') {
     const results = r.results || [];

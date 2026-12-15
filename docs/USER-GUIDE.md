@@ -37,6 +37,16 @@ VS Code reads what Cairn writes in `~/.copilot`, so its rows check those files. 
 
 `cairn verify` never starts a tool. `cairn verify --live claude-code` does: it runs `claude -p` once on the light-tier model and passes only when the transcript shows a real call to the cairn `brain_search` tool. It spends model credits, so without `--yes` it only prints the exact command, the model and the estimated cost (about $0.02 to $0.10 on Haiku, capped at $0.50) and exits 2; it never runs in CI. Failures are named (`not-signed-in`, `tool-not-called`, `timeout`...) with a fix, and the cost and tokens of the run are reported. Copilot CLI, VS Code and Kiro say *not supported yet*: Copilot CLI has a non-interactive mode, but its JSON events are not documented, so a tool call cannot be proven from them. Details: [Claude Code](howto/claude-code.md).
 
+### Leave a tool alone
+
+Cairn finds each AI tool by its own program. When one is on the computer but you do not use it, or must not connect it to Cairn (a leftover install, a work policy), tell Cairn to leave it alone:
+
+```powershell
+cairn config set ignoredTools claude-code        # several: claude-code,kiro ; none: null
+```
+
+The hub does the same from Setup › Your tools › **Don’t use…**, and **Use … again** undoes it. An ignored tool counts as absent everywhere: no row in Setup (one line lists what you ignore), no lead, no card on Home or Usage, and `cairn install` renders nothing for it. Files Cairn wrote there before are taken back at the next install, with the usual backup; `cairn uninstall --tool <tool>` takes them out at once. The tool itself is never touched.
+
 ## Daily brain use
 
 ```powershell

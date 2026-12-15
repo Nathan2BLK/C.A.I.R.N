@@ -70,7 +70,7 @@ const ACT = {
   update: { label: 'Update…', title: 'Bring your tools up to date', verb: 'Install' },
 };
 
-function ToolRow({ t, onInstall, onRemove, onVerify, verifying, primary }) {
+function ToolRow({ t, onInstall, onRemove, onVerify, onIgnore, verifying, primary }) {
   const act = t.act ? ACT[t.act] : null;
   const inventory = t.shares
     ? html`<span>Uses the Copilot app’s files</span>`
@@ -97,11 +97,13 @@ function ToolRow({ t, onInstall, onRemove, onVerify, verifying, primary }) {
       <${Button} size="sm" variant="ghost" onClick=${() => toolDrawer(t)} aria-label=${`How to start with ${t.name}`}>How to start</${Button}>
       ${t.configured && onVerify ? html`<${Button} size="sm" variant="ghost" icon="check" busy=${verifying === t.id} onClick=${() => onVerify(t)} aria-label=${`Verify that ${t.name} sees what Cairn installed`}>Verify</${Button}>` : null}
       ${t.configured && onRemove ? html`<${Button} size="sm" variant="ghost" icon="minus" onClick=${() => onRemove(t)} aria-label=${`Remove Cairn from ${t.name}`}>Remove…</${Button}>` : null}
+      ${onIgnore ? html`<${Button} size="sm" variant="ghost" icon="eyeOff" onClick=${() => onIgnore(t, true)} aria-label=${`Do not use ${t.name} with Cairn`}>Don’t use…</${Button}>` : null}
     </div>
   </li>`;
 }
 
-export function ToolsCard({ m, env, onInstall, onRemove, onVerify, verifying, onDoctor, doctorBusy }) {
+export function ToolsCard({ m, env, onInstall, onRemove, onVerify, onIgnore, verifying, onDoctor, doctorBusy }) {
+  const ignored = m.ignoredTools || [];
   // Only the tools really found on this laptop get a row, side by side in a neutral order; the others
   // fold into one line, so nobody is told to start a tool they do not have.
   const shown = m.shownTools || m.tools;
@@ -121,12 +123,16 @@ export function ToolsCard({ m, env, onInstall, onRemove, onVerify, verifying, on
         <ul class="tools-none-list">${absent.map((t) => html`<li key=${t.id}><span class="tool-glyph is-sm" aria-hidden="true"><${Icon} name=${TOOL_GLYPH[t.id] || 'terminal'} size=${14} /></span><strong>${t.name}</strong><span class="faint small">${t.also}</span></li>`)}</ul>
       </div>
     </div>` : null}
-    ${shown.length ? html`<ul class="tool-list">${shown.map((t) => html`<${ToolRow} key=${t.id} t=${t} onInstall=${onInstall} onRemove=${onRemove} onVerify=${onVerify} verifying=${verifying} primary=${t.id === firstAct} />`)}</ul>` : null}
+    ${shown.length ? html`<ul class="tool-list">${shown.map((t) => html`<${ToolRow} key=${t.id} t=${t} onInstall=${onInstall} onRemove=${onRemove} onVerify=${onVerify} onIgnore=${onIgnore} verifying=${verifying} primary=${t.id === firstAct} />`)}</ul>` : null}
     ${absent.length && !none ? html`<details class="tools-absent">
       <summary><${Waymark} kind="pending" size=${14} /><span>${m.absentText}</span><span class="faint small tools-absent-how">How to add one</span></summary>
       <p class="faint small">Cairn looks for each tool’s own program (on PATH, in its install folder, the Start menu or the installed programs), not for the files Cairn writes. Install the tool, open it once, then choose Check again: it gets its own row here.</p>
       ${leftover.length ? html`<p class="faint small">Cairn’s files for ${leftover.map((t) => t.name).join(' and ')} are still in your profile from an earlier install. They do nothing without the tool; <code>cairn rollback</code> removes them.</p>` : null}
     </details>` : null}
+    ${ignored.length ? html`<div class="tools-ignored">
+      <p class="small"><${Waymark} kind="pending" size=${14} /><span>Not used with Cairn, as you asked: ${ignored.map((t, i) => html`${i ? ', ' : ''}<strong>${t.name}</strong>${t.found ? html` <span class="faint">(on this laptop)</span>` : null}`)}. Cairn installs nothing there and leaves it out of Home and Usage.</span></p>
+      ${onIgnore ? html`<p class="tools-ignored-actions">${ignored.map((t) => html`<${Button} key=${t.id} size="sm" variant="ghost" icon="refresh" onClick=${() => onIgnore(t, false)}>Use ${t.name} again…</${Button}>`)}</p>` : null}
+    </div>` : null}
   </${Card}>`;
 }
 
@@ -308,7 +314,8 @@ export function BudgetCard({ m, env }) {
           <span class="budget-val"><span class="num">${fmtInt(r.words)}</span><span class="faint"> / <span class="num">${fmtInt(r.limit)}</span> words</span></span>
         </div>
         <${Meter} words=${r.words} limit=${r.limit} label=${`${r.tool}: ${fmtInt(r.words)} of ${fmtInt(r.limit)} always-loaded words`} />
-        <p class="budget-parts faint small">${r.status === 'ok' ? null : html`<${Badge} tone="warn">Over the limit</${Badge}> `}${r.parts.map((p) => `${p.label} ${fmtInt(p.words)} of ${fmtInt(p.limit)}`).join('; ')}</p>
+        <p class="budget-parts faint small">${r.status === 'ok' ? null : html`<${Badge} tone="warn">Over the limit</${Badge}> `}${r.parts.map((p) => html`<span class=${`budget-part ${p.limit && p.words > p.limit ? 'is-over' : ''}`}>${p.label} ${fmtInt(p.words)} of ${fmtInt(p.limit)}</span>`)}</p>
+        ${r.status === 'ok' && r.parts.some((p) => p.limit && p.words > p.limit) ? html`<p class="budget-part-note small"><${Waymark} kind="needs" size=${12} /><span>${r.parts.filter((p) => p.limit && p.words > p.limit).map((p) => p.label).join(' and ')} ${r.parts.filter((p) => p.limit && p.words > p.limit).length === 1 ? 'is' : 'are'} over its own limit, though the total fits. <code>cairn budget</code> names what to trim.</span></p>` : null}
       </li>`)}</ul>
       ${!b.rows.length ? html`<p class="faint small">Nothing measured yet: the words are counted once Cairn is installed in a tool.</p>` : null}
       <p class="faint small">The tick marks the limit.${b.rows.some((r) => r.harness === 'copilot') ? ' VS Code loads the Copilot files, so it shares their row.' : ''}</p>`}

@@ -105,7 +105,7 @@ export function leadOf(present, sessions = {}) {
  */
 export function toolsFacts(doctor) {
   const tools = (doctor && Array.isArray(doctor.tools)) ? doctor.tools : null;
-  if (!tools) return { known: false, present: [], absent: [], leftover: [], configured: [], lead: null, names: { ...DEFAULT_NAME } };
+  if (!tools) return { known: false, present: [], absent: [], leftover: [], configured: [], ignored: [], lead: null, names: { ...DEFAULT_NAME } };
   const isPresent = (t) => !!(t.present ?? t.detected);
   const present = leadSort(tools.filter(isPresent).map((t) => t.id));
   const lead = doctor.leadTool === undefined ? leadOf(present) : (present.includes(doctor.leadTool) ? doctor.leadTool : null);
@@ -113,7 +113,9 @@ export function toolsFacts(doctor) {
     known: true,
     present: leadSort(present, lead),
     absent: tools.filter((t) => !isPresent(t)).map((t) => t.id),
-    leftover: tools.filter((t) => !isPresent(t) && t.configured).map((t) => t.id),
+    leftover: tools.filter((t) => !isPresent(t) && t.configured && !t.ignored).map((t) => t.id),
+    // tools the person asked Cairn to leave alone (config ignoredTools): never shown, even with usage
+    ignored: tools.filter((t) => t.ignored).map((t) => t.id),
     configured: tools.filter((t) => isPresent(t) && t.configured).map((t) => t.id),
     lead,
     names: { ...Object.fromEntries(tools.map((t) => [t.id, t.name])), ...DEFAULT_NAME }, // the registry name wins: one name everywhere
@@ -133,6 +135,14 @@ export function usageToolsPhrase(facts) {
   return listPhrase(sources.map((s) => recordIdentity(s, facts.present).name).sort((a, b) => a.localeCompare(b)));
 }
 
+/** A usage record every tool of which is ignored (VS Code and the Copilot app share one record). */
+function ignoredSource(facts, source) {
+  const ignored = (facts && facts.ignored) || [];
+  if (!ignored.length) return false;
+  const ids = Object.keys(USAGE_SOURCE).filter((id) => USAGE_SOURCE[id] === source);
+  return ids.length > 0 && ids.every((id) => ignored.includes(id));
+}
+
 /**
  * creditSources(facts, weekTools) -> [{ source, name, lead, unit, total, exact, sessions, measured, empty }]
  * One entry per usage record of a PRESENT tool (VS Code and the Copilot app share one), lead first,
@@ -143,7 +153,7 @@ export function creditSources(facts, weekTools = {}) {
   const ids = facts && facts.known ? facts.present : Object.keys(weekTools).map((s) => (s === 'claude-code' ? 'claude-code' : s));
   const order = [];
   for (const id of ids) { const s = USAGE_SOURCE[id] || id; if (!order.includes(s)) order.push(s); }
-  for (const s of Object.keys(weekTools || {})) if (!order.includes(s) && (weekTools[s].sessions || 0) > 0) order.push(s);
+  for (const s of Object.keys(weekTools || {})) if (!order.includes(s) && (weekTools[s].sessions || 0) > 0 && !ignoredSource(facts, s)) order.push(s);
   const lead = facts && facts.lead ? USAGE_SOURCE[facts.lead] : null;
   return order.map((source) => {
     const w = (weekTools || {})[source] || null;
@@ -179,7 +189,7 @@ export function usageToolTiles(byTool = [], facts = null) {
   const lead = facts.lead ? USAGE_SOURCE[facts.lead] : null;
   const order = [];
   for (const id of facts.present) { const s = USAGE_SOURCE[id] || id; if (!order.includes(s)) order.push(s); }
-  for (const key of rows.keys()) if (!order.includes(key)) order.push(key);
+  for (const key of rows.keys()) if (!order.includes(key) && !ignoredSource(facts, key)) order.push(key);
   const nameOf = (s) => recordIdentity(s, facts.present).name;
   return order.map((key) => {
     const t = rows.get(key);

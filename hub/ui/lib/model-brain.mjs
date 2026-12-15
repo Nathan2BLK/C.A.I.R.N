@@ -565,6 +565,8 @@ export function brainsModel(env) {
       topics: card && !zones.length ? (card.topics || []).slice(0, 12) : [],
       zones,
       files: typeof b.files === 'number' ? b.files : null,
+      // one note count everywhere: the shown brain's own scan count when the server sends it, else its Markdown files
+      notes: typeof b.notes === 'number' ? b.notes : typeof b.files === 'number' ? b.files : null,
       filesText: typeof b.files === 'number' ? `${plainCount(b.files, 'Markdown file', 'Markdown files')}${b.filesCapped ? ' or more' : ''}` : null,
       facts,
       problem: state !== STATE.ok ? { text: b.reason || state.label, fix: b.fix || null } : null,
@@ -834,8 +836,8 @@ export function characterModel(b, now = new Date(), counts = null) {
   const repo = repoLabel(remote);
   const lastIso = s && s.lastCommit && s.lastCommit.date ? s.lastCommit.date : null;
   return {
-    stones: cairnStones(b.files),
-    notes: b.files,
+    stones: cairnStones(b.notes ?? b.files),
+    notes: b.notes ?? b.files,
     lastChange: s && s.lastCommit ? s.lastCommit.when : null,
     lastChangeAt: lastIso,
     sync: syncMark,

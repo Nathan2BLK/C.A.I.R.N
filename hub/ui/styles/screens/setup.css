@@ -164,6 +164,9 @@
 .budget-meter.is-over .budget-meter-fill { fill: var(--warn-fill); }
 .budget-meter-tick { stroke: var(--text-2); stroke-width: 2; }
 .budget-parts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.budget-part + .budget-part::before { content: "·"; margin-right: 6px; color: var(--text-3); }
+.budget-part.is-over { color: var(--attention); }
+.budget-part-note { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; color: var(--text-2); }
 
 /* ---------- Updates ---------- */
 .update-now { display: flex; align-items: baseline; justify-content: space-between; gap: var(--p-space-3); margin-bottom: var(--p-space-3); }
