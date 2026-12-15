@@ -10,6 +10,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-15
+
 ### Why update
 - **No more empty windows.** With many brains the hub could stay blank for seconds on Windows; the Brains screen, search across brains and the usage views now answer at once.
 - **Check for updates works from Setup.** In the app, Setup › Updates › Check for updates now opens the app's update window with the release notes.
