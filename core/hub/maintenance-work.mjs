@@ -7,6 +7,8 @@ import { readCard } from '../brain/cards.mjs';
 import { updateBrainClone } from '../brain/git-import.mjs';
 import { buildBrainIndex } from '../brain/retrieval.mjs';
 import { plural } from '../plural.mjs';
+import { writeWeeklyDigest } from '../brain/weekly-digest.mjs';
+import { lastBackup } from '../install/backup.mjs';
 
 const runGit = (cwd, args, timeout = 120_000) => execFileSync('git', ['-C', cwd, ...args], {
   encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout,
@@ -94,4 +96,55 @@ export async function indexBrains({ vault, log = () => {}, build = buildBrainInd
     }
   }
   return result;
+}
+
+/**
+ * `brain-digest-weekly`: the weekly digest note of the own brain (the main vault only, never a
+ * registered or foreign brain). Idempotent per ISO week: a second run the same week writes nothing.
+ */
+export function digestBrainWeekly({ vault, now = new Date(), log = () => {}, write = writeWeeklyDigest }) {
+  if (!vault) {
+    log('No brain: connect your own brain first; nothing written.');
+    return { written: false, skipped: true, reason: 'no own brain configured' };
+  }
+  const result = write(vault, { now });
+  const { digest } = result;
+  if (result.written) log(`Wrote ${result.path}: ${digest.totals.created} created, ${digest.totals.updated} updated in ${digest.week}.`);
+  else log(result.reason === 'exists' ? `${result.path} is already there; nothing written.` : `Nothing written: ${result.reason}.`);
+  for (const { path, reason } of digest?.skipped ?? []) log(`Not read: ${path} (${reason}).`);
+  return {
+    written: result.written,
+    skipped: !result.written && result.reason !== 'exists',
+    reason: result.written ? null : result.reason,
+    week: digest?.week ?? null,
+    path: result.path ?? null,
+    created: digest?.totals.created ?? 0,
+    updated: digest?.totals.updated ?? 0,
+    unread: digest?.skipped.length ?? 0,
+  };
+}
+
+export const BACKUP_WATCH_DEFAULT_DAYS = 7;
+
+/**
+ * `backup-watch`: flags (`attention`) a private brain backup older than `maxAgeDays`, never made, or
+ * whose remote cannot be read. Skips with a reason when backup is not configured. Reads the remote
+ * the backup pushes to, nothing else; writes nothing.
+ */
+export function watchBackup({ home, now = new Date(), maxAgeDays = BACKUP_WATCH_DEFAULT_DAYS, log = () => {}, read = lastBackup }) {
+  const state = read({ home });
+  const base = { maxAgeDays, lastBackup: state.lastBackup ?? null, ageDays: null, reachable: state.reachable ?? null };
+  if (!state.configured) {
+    log('Backup is not configured (cairn backup init --remote <url>); nothing to watch.');
+    return { ...base, skipped: true, reason: 'backup not configured', attention: null };
+  }
+  let attention = null;
+  if (state.reachable === false) attention = `The backup remote cannot be read: ${state.error ?? 'unknown error'}.`;
+  else if (!state.lastBackup) attention = 'No brain backup on the remote yet: run cairn backup run.';
+  else {
+    base.ageDays = Math.floor((now.getTime() - new Date(state.lastBackup).getTime()) / 86_400_000);
+    if (base.ageDays > maxAgeDays) attention = `The last brain backup is ${base.ageDays} day(s) old (more than ${maxAgeDays}): run cairn backup run.`;
+  }
+  log(attention ?? `Last brain backup ${base.ageDays} day(s) ago; within ${maxAgeDays} day(s).`);
+  return { ...base, skipped: false, reason: null, attention };
 }

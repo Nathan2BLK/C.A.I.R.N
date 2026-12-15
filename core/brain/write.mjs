@@ -465,9 +465,10 @@ function updateNoteLocked(vault, reference, mutate) {
 
 /**
  * Writes already-computed text to existing notes in one all-or-nothing commit, keeps each file's BOM
- * and line endings, appends one log entry and refreshes the search index. Used by `brain link-raw`.
+ * and line endings, appends one log entry and refreshes the search index. Used by `brain link-raw`; an
+ * edit with `create: true` writes a new note that must not exist yet (Journal notes written by Cairn).
  * @param {string} vault
- * @param {Array<{path: string, rel: string, text: string}>} edits absolute path, vault-relative path, new text
+ * @param {Array<{path: string, rel: string, text: string, create?: boolean}>} edits absolute path, vault-relative path, new text
  */
 export function commitBrainEdits(vault, edits, message, now = new Date()) {
   return withBrainWriteLock(vault, () => commitBrainEditsLocked(vault, edits, message, now));
@@ -475,7 +476,12 @@ export function commitBrainEdits(vault, edits, message, now = new Date()) {
 
 function commitBrainEditsLocked(vault, edits, message, now) {
   assertNoSecrets(edits.map((edit) => edit.text).join('\n'));
-  const plans = edits.map(({ path, rel, text }) => {
+  const plans = edits.map(({ path, rel, text, create = false }) => {
+    // `create`: a new file; it must not exist, so nothing is ever overwritten by it.
+    if (create) {
+      if (existsSync(path)) throw new Error(`Note already exists: ${rel}`);
+      return { path, rel, before: null, after: Buffer.from(text) };
+    }
     const before = readFileSync(path);
     return { path, rel, before, after: encoded(fileFormat(before), text) };
   });

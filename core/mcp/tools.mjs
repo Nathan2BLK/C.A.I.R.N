@@ -14,6 +14,7 @@ import {
 } from '../brain/retrieval.mjs';
 import { recordRetrieval, sourceSizes } from '../brain/retrieval-usage.mjs';
 import { captureBrainNote } from '../brain/capture.mjs';
+import { latestHandoff, writeHandoff } from '../brain/handoff.mjs';
 import {
   appendBrainNote,
   createBrainNote,
@@ -162,6 +163,22 @@ export const brainTools = [
       message: { type: 'string', minLength: 1 },
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.' },
     },
+  }),
+  tool('brain_handoff_write', 'Write a session handoff note to the own brain\'s Journal at the end of a session: what was done, the open next steps, files and branches touched; the machine name and date are added. Secret-checked; closes the previous open handoff. Use it when you stop work that another machine or session will pick up.', {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      done: { type: 'string', maxLength: 8000, description: 'What the session did, in a few lines.' },
+      next: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 300 }, maxItems: 30, description: 'Open next steps, one per item.' },
+      files: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 300 }, maxItems: 30 },
+      branches: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 300 }, maxItems: 30 },
+      title: { type: 'string', minLength: 1, maxLength: 100 },
+    },
+  }),
+  tool('brain_handoff_latest', 'Get the most recent open session handoff of the own brain (possibly written on another machine): what was done, open next steps, files, branches, machine and time. Use at session start.', {
+    type: 'object',
+    additionalProperties: false,
+    properties: {},
   }),
 ];
 
@@ -465,6 +482,46 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
   if (name === 'brain_log') {
     const result = logBrainMessage(writeTarget(vault, args), requireString(args, 'message').slice(0, 4_000));
     return { logged: true, ...indexStatus(result.index) };
+  }
+  // Handoffs are personal session state: always the vault the server was started on, never another brain.
+  if (name === 'brain_handoff_write') {
+    const strings = (key) => {
+      if (args[key] === undefined) return [];
+      if (!Array.isArray(args[key]) || args[key].length > 30 || args[key].some((item) => typeof item !== 'string' || !item.trim())) {
+        throw new Error(`Invalid argument: ${key}`);
+      }
+      return args[key].map((item) => item.slice(0, 300));
+    };
+    if (args.done !== undefined && typeof args.done !== 'string') throw new Error('Invalid argument: done');
+    const result = writeHandoff(vault, {
+      text: string(args.done, 8_000),
+      next: strings('next'),
+      files: strings('files'),
+      branches: strings('branches'),
+      title: optionalString(args, 'title') ?? undefined,
+    });
+    return { written: result.path, id: result.displayId, machine: result.machine, date: result.date, closed: result.closes, ...indexStatus(result.index) };
+  }
+  if (name === 'brain_handoff_latest') {
+    const { handoff, open, hidden } = latestHandoff(vault, { mcp: true });
+    if (!handoff) return { handoff: null, ...(hidden ? { hidden: hidden.count } : {}) };
+    const done = string(handoff.done, MAX_SECTION_LENGTH);
+    const flags = instructionSignals([done, ...handoff.next.map(({ step }) => step)].join('\n'));
+    return {
+      handoff: {
+        title: string(handoff.title, 120),
+        path: string(handoff.path, 240),
+        machine: string(handoff.machine, 60),
+        at: handoff.at,
+        done,
+        next: handoff.next.slice(0, 30).map(({ step, done }) => ({ step: string(step, 300), done })),
+        files: handoff.files.slice(0, 30).map((file) => string(file, 300)),
+        branches: handoff.branches.slice(0, 30).map((branch) => string(branch, 300)),
+      },
+      open,
+      ...(flags.length ? { flags } : {}),
+      dataNotice: DATA_NOTICE,
+    };
   }
   throw new Error(`Unknown tool: ${name}`);
 }

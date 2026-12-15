@@ -83,6 +83,19 @@ cairn brain capture "..." --brain team --json                            # a reg
 - **Where**: without `--type`, always the Inbox (`roles.inbox`, `Inbox` by default), even when a prefix gave the type: the Inbox is the raw layer, sorted later, never linted or indexed. There a note may have no type yet, a summary shorter than 40 characters or no source; each of these is listed (`relaxed`), never hidden. A name already taken in the Inbox gets a number (`Buy milk 2.md`). With `--type`, the note is filed in its type's folder and validated like `brain new`: a 40 to 200 character summary, a `--source` for decisions, gotchas, concepts, references, procedures and systems, and the duplicate check.
 - **Labels**: the zone's labels when the vault has zones, otherwise `restricted` / `orange`, `personal`. Text that looks like a secret is refused before anything is written or previewed.
 
+### Hand off a session to the other machine
+
+End a session with a handoff note, then pick it up on your other PC (personal or work) once the brain is synced:
+
+```powershell
+cairn brain handoff "Reviewed the release notes; the Windows test still fails." --next "Fix the path test on Windows" --next "Open the PR" --files core/brain/x.mjs,test/x.test.mjs --branches feat/x
+git diff --stat | cairn brain handoff --from-stdin --title "Evening on the work PC"   # the text from a pipe
+cairn brain handoff --latest            # on the other machine: the most recent open handoff
+cairn brain handoff --close             # picked up, nothing left to hand over
+```
+
+A handoff is a journal note (`type: daily`, tag `handoff`, `status: open`) in `Journal/Handoff <date> <time> <machine>.md` with what was done, the open next steps (`- [ ]`, tick them in Obsidian), files, branches, the machine name (the host name, or `--machine`) and the date. It goes through the same safe write path as `brain new`: the secret guard refuses it before anything is written, and the log and daily note get one line. Writing a new handoff closes the open ones before it (`status: closed`, `closed_by`), so `--latest` always shows the one to resume. `--dry-run` prints the note without writing; `--json` gives a stable shape (`schemaVersion: 1`). The session-start digest shows the latest open handoff, and the session-start and session-close skills read and write it (`brain_handoff_latest`, `brain_handoff_write`). Handoffs are journal notes, so search does not index them; a handoff labelled `privacy: red` is never shown to agents (MCP, digest), only to `--latest` in your shell.
+
 ### Link raw working files into the graph
 
 Ticket and workstream folders collect raw working files (drafts, analysis, notes) that nothing links to; they show as loose dots in the Obsidian graph. `cairn brain link-raw` lists them in the folder's hub note:
@@ -686,8 +699,10 @@ All three agent integrations expose the same local `cairn` MCP server:
 | `brain_append` | Appends secret-checked text to a note section. |
 | `brain_link` | Links two existing notes. |
 | `brain_log` | Adds a compact activity log entry. |
+| `brain_handoff_write` | Writes a session handoff note (done, next steps, files, branches; machine and date added) to the vault's Journal and closes the previous open one. |
+| `brain_handoff_latest` | Returns the most recent open handoff, possibly written on your other machine (never one labelled `privacy: red`). |
 
-Every tool takes an optional `brain: "<id>"` argument naming a registered brain (see Multiple brains above) instead of the vault the server was started on. Reading another brain applies the same public/internal classification ceiling as the CLI and never writes a search-index cache into it; writing to another brain (`brain_new`, `brain_capture`, `brain_append`, `brain_link`, `brain_log`) additionally requires that brain to be registered with `access: write` — a read-only brain refuses every write. A URL-backed brain is refused with "is URL-backed and is not supported"; an unregistered or unreachable brain id is refused without ever naming its filesystem path back to the model.
+Every tool except the two handoff tools (always the vault the server was started on) takes an optional `brain: "<id>"` argument naming a registered brain (see Multiple brains above) instead of the vault the server was started on. Reading another brain applies the same public/internal classification ceiling as the CLI and never writes a search-index cache into it; writing to another brain (`brain_new`, `brain_capture`, `brain_append`, `brain_link`, `brain_log`) additionally requires that brain to be registered with `access: write` — a read-only brain refuses every write. A URL-backed brain is refused with "is URL-backed and is not supported"; an unregistered or unreachable brain id is refused without ever naming its filesystem path back to the model.
 
 | Host | Installed integration | Practical use |
 |---|---|---|

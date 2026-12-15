@@ -14,7 +14,8 @@ Input: a short summary of what happened and any constraints (for example whether
 3. Capture validation evidence: commands run, pass or fail, commands intentionally not run and why, artifact paths worth keeping.
 4. Update the project's canonical current-status document (through docs-keeper when the dev pack is enabled), and other files only when their dimension changed.
 5. Dispatch brain-keeper to curate only evidence-backed knowledge that is reusable beyond this project.
-6. With the dev pack enabled: dispatch qa only when validation is required for completion and still incomplete, or risk demands an independent review; dispatch committer only when a commit was explicitly requested.
+6. When work continues later or on another machine, write a handoff with `brain_handoff_write` (from a shell `cairn brain handoff`): what was done, open next steps, files and branches. It closes the previous open handoff.
+7. With the dev pack enabled: dispatch qa only when validation is required for completion and still incomplete, or risk demands an independent review; dispatch committer only when a commit was explicitly requested.
 
 ## Rules
 

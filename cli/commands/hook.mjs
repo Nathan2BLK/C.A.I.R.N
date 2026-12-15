@@ -4,6 +4,7 @@ import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import { parseNote } from '../../core/brain/frontmatter.mjs';
 import { lintNoteFile } from '../../core/brain/lint.mjs';
 import { findSecretCategory } from '../../core/brain/secrets.mjs';
+import { latestHandoff } from '../../core/brain/handoff.mjs';
 import { isEligibleNote } from '../../core/brain/retrieval.mjs';
 import { isListedNotePath, listNotes } from '../../core/brain/vault.mjs';
 
@@ -82,10 +83,22 @@ function digest(vault, cwd) {
     recent,
     ...(system ? { system } : {}),
   };
+  // The latest open session handoff (possibly from the other machine), never one labelled privacy red.
+  let handoff = null;
+  try { handoff = latestHandoff(vault, { mcp: true }).handoff; } catch { handoff = null; }
+  if (handoff) {
+    result.handoff = {
+      title: safeText(handoff.title, 96),
+      machine: safeText(handoff.machine, 40),
+      at: safeText(handoff.at ?? handoff.date, 30),
+      next: handoff.next.filter((step) => !step.done).slice(0, 3).map(({ step }) => safeText(step, 120)),
+    };
+  }
   for (let summaryLength = 120; JSON.stringify(result).length > MAX_DIGEST_LENGTH && summaryLength > 20; summaryLength -= 20) {
     for (const note of result.recent) note.summary = note.summary.slice(0, summaryLength);
     if (result.system) result.system.summary = result.system.summary.slice(0, summaryLength);
   }
+  while (JSON.stringify(result).length > MAX_DIGEST_LENGTH && result.handoff?.next.length) result.handoff.next.pop();
   while (JSON.stringify(result).length > MAX_DIGEST_LENGTH && result.recent.length > 0) result.recent.pop();
   return result;
 }
