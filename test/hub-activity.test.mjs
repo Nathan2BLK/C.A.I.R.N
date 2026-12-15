@@ -26,7 +26,7 @@ test('dockRows: running first (oldest first), a done job lingers then leaves, a 
   assert.equal(rows[1].label, 'Usage collection');
   assert.equal(rows[2].retry, 'audit', 'a failed audit can start again');
   assert.equal(rows[2].glyph, 'problem');
-  assert.equal(rows[3].step, 'Audit finished: 3 warnings.');
+  assert.equal(rows[3].step, '3 warnings.', 'a lead repeating the job name is dropped');
   assert.equal(dockRows(jobs, { now, messages: { c: 'Audit: 3 warnings' } }).find((r) => r.id === 'c').step, 'Audit: 3 warnings', 'the trackJob result line wins');
   assert.deepEqual(dockRows(jobs, { now, dismissed: new Set(['e', 'c']) }).map((r) => r.id), ['b', 'a']);
   assert.equal(dockRows([{ id: 'x', kind: 'audit', status: 'failed', startedAt: ago(90 * MIN), finishedAt: ago(60 * MIN), error: 'old' }], { now }).length, 0, 'an old failure lives in the centre only');

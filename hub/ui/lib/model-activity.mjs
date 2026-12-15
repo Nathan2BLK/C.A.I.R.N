@@ -36,9 +36,17 @@ function resultLine(job) {
     if (job.kind === 'packs-update') return r.available ? `${plural(r.available, 'pack update')} available` : 'Every pack is up to date';
     if (job.kind === 'update-check') return r.update ? `An update is available${r.available ? `: ${r.available}` : ''}` : 'Cairn is up to date';
   }
-  return lastLine(job);
+  return trimLead(lastLine(job), job.kind);
 }
 const fmtCount = (n) => String(n);
+// "Audit finished: 3 warnings" under the title "Audit finished" reads twice: drop a lead that repeats the job's name.
+function trimLead(text, kind) {
+  if (!text) return text;
+  const word = jobMeta(kind).label.split(' ')[0].toLowerCase();
+  const m = /^([^:]{1,32}):\s+(.+)$/.exec(text);
+  if (!m || m[1].split(' ')[0].toLowerCase() !== word) return text;
+  return m[2].charAt(0).toUpperCase() + m[2].slice(1);
+}
 const lastLine = (job) => { const log = Array.isArray(job && job.log) ? job.log.filter((l) => String(l).trim()) : []; return log.length ? plainNote(log[log.length - 1]) : null; };
 const errorText = (e) => plainNote((e && (e.message || e)) || 'The job stopped with no message; see the job log.');
 
