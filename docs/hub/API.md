@@ -137,6 +137,26 @@ The aggregate for the first screen. It answers in less than a second from cached
 }
 ```
 
+### `GET /api/brief`
+
+The same brief as `cairn brief --json` (schema `cairn.brief/1`; see the user guide, *Today brief*), computed from the cached doctor report and saved files. It never goes online: the update section reads the last cached check of the background job.
+
+- `sections`: always the nine sections, in this order: `setup`, `brain`, `proposals`, `audit`, `replay`, `baseline`, `usage`, `updates`, `maintenance`. Each has `id`, `title`, `status` (`ok`, `attention`, or `none` when there is no data; its `text` then starts with *No data* and says why), a one-line `text`, the `command` that shows more, `at` (when its source was generated, or `null`) and, for most, small `data` counts.
+- `status`: `attention` when any section needs attention, else `ok`, else `none`; `counts` per status.
+- `brain` counts notes created or updated since yesterday from their own dates; no titles.
+
+```json
+{ "schema": "cairn.hub/1", "resource": "brief", "generatedAt": "2026-12-14T08:00:00.000Z",
+  "data": { "schema": "cairn.brief/1", "generatedAt": "2026-12-14T08:00:00.000Z", "day": "2026-12-14", "status": "attention",
+    "counts": { "ok": 5, "attention": 2, "none": 2 },
+    "sections": [
+      { "id": "setup", "title": "Setup health", "status": "ok", "text": "Healthy: Cairn set up in 1 AI tool(s), nothing drifted.", "command": "cairn doctor", "at": null, "data": { "issues": 0, "tools": 1, "configured": 1, "drift": 0 } },
+      { "id": "proposals", "title": "Pending proposals", "status": "attention", "text": "1 proposal(s) waiting for your review.", "command": "cairn propose list", "at": null, "data": { "pending": 1, "total": 3, "unreadable": 0 } },
+      { "id": "baseline", "title": "Last baseline", "status": "none", "text": "No data: no baseline report saved yet.", "command": "cairn eval baseline --split YYYY-MM-DD", "at": null }
+    ] },
+  "notes": [] }
+```
+
 ### `GET /api/usage?days=7..90`
 
 Returns ledger rows for the window by day, model and tool, plus the 50 most recent sessions. `days` defaults to 7, and a value outside 7..90 returns 400.

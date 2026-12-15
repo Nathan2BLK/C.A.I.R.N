@@ -1,5 +1,8 @@
 import { DATA_NOTICE, instructionSignals } from '../brain/injection.mjs';
 import { BRAIN_ID_PATTERN, resolveRegisteredBrain } from '../brain/brains.mjs';
+import {
+  brainDigest, DEFAULT_DIGEST_DAYS, fitDigest, localDay, parseSince, sinceDays,
+} from '../brain/digest.mjs';
 import { foreignProfile } from '../brain/foreign.mjs';
 import { buildContextPack, buildRoutedPack } from '../brain/pack.mjs';
 import {
@@ -10,6 +13,7 @@ import {
   searchBrainDetailed,
 } from '../brain/retrieval.mjs';
 import { recordRetrieval, sourceSizes } from '../brain/retrieval-usage.mjs';
+import { captureBrainNote } from '../brain/capture.mjs';
 import {
   appendBrainNote,
   createBrainNote,
@@ -87,6 +91,16 @@ export const brainTools = [
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
     },
   }),
+  tool('brain_digest', 'Catch up on what changed in the brain: notes created and updated since a date (decisions, gotchas, releases and procedures first), state changes (superseded, archived...), titles, summaries and paths only, inside a token budget. The answer says what was cut and what was not shown.', {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      days: { type: 'integer', minimum: 1, maximum: 365, default: DEFAULT_DIGEST_DAYS, description: 'Window in days, today included.' },
+      since: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'First day of the window (YYYY-MM-DD), instead of days.' },
+      budget: { type: 'integer', minimum: 200, maximum: 4000, default: 1500, description: 'Largest answer, in estimated tokens.' },
+      brain: { type: 'string', minLength: 1, description: 'Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
+    },
+  }),
   tool('brain_new', 'Create a validated, deduplicated, secret-checked brain note.', {
     type: 'object',
     additionalProperties: false,
@@ -103,6 +117,19 @@ export const brainTools = [
       body: { type: 'string' },
       force: { type: 'boolean' },
       set: { type: 'array', items: { type: 'string' } },
+      brain: { type: 'string', minLength: 1, description: 'Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.' },
+    },
+  }),
+  tool('brain_capture', 'Capture a quick thought into the brain\'s Inbox in one call: the title is the first line, the summary the text, and a type is set only from an explicit prefix ("Decision:", "Gotcha:", "TODO" ...; the answer names the rule). With type, the note is filed in that type\'s folder and validated like brain_new. Secret-checked. Use brain_new when you already have a typed, sourced note.', {
+    type: 'object',
+    additionalProperties: false,
+    required: ['text'],
+    properties: {
+      text: { type: 'string', minLength: 1, maxLength: 4000 },
+      title: { type: 'string', minLength: 1 },
+      type: { type: 'string', description: 'File the note as this type, in its folder (needs a 40 to 200 character summary, and a source for knowledge types).' },
+      summary: { type: 'string' },
+      source: { type: 'array', items: { type: 'string' } },
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.' },
     },
   }),
@@ -372,6 +399,24 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
     const compacted = compactGet(getBrainNote(root, note, mode, args.section ?? '', { mcp: true, audience, foreign }), mode);
     return brainId ? { ...compacted, brain: brainId } : compacted;
   }
+  if (name === 'brain_digest') {
+    const days = args.days ?? DEFAULT_DIGEST_DAYS;
+    if (!Number.isInteger(days) || days < 1 || days > 365) throw new Error('Invalid argument: days must be from 1 to 365');
+    const budget = args.budget ?? 1_500;
+    if (!Number.isInteger(budget) || budget < 200 || budget > 4000) throw new Error('Invalid argument: budget must be from 200 to 4000');
+    if (args.since !== undefined && args.days !== undefined) throw new Error('Invalid argument: use since or days, not both');
+    const since = args.since !== undefined ? parseSince(typeof args.since === 'string' ? args.since : '') : sinceDays(days);
+    const until = localDay();
+    if (since > until) throw new Error('Invalid argument: since is in the future');
+    const { root, audience, brainId, foreign } = readTarget(vault, args);
+    const digest = brainDigest(root, { since, until, mcp: true, audience, foreign, brain: brainId ?? 'own' });
+    for (const entry of digest.groups.flatMap((group) => [...group.created, ...group.updated])) {
+      entry.title = string(entry.title, 120);
+      entry.summary = string(entry.summary, 240);
+      entry.path = string(entry.path, 240);
+    }
+    return fitDigest(digest, budget);
+  }
   if (name === 'brain_new') {
     const result = createBrainNote(writeTarget(vault, args), {
       type: requireString(args, 'type'),
@@ -387,6 +432,24 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       set: args.set ?? [],
     });
     return { created: result.rel, id: result.displayId, ...indexStatus(result.index) };
+  }
+  if (name === 'brain_capture') {
+    const text = requireString(args, 'text');
+    if (text.length > 4_000) throw new Error('Invalid argument: text is longer than 4000 characters');
+    if (args.source !== undefined && (!Array.isArray(args.source) || args.source.some((item) => typeof item !== 'string'))) {
+      throw new Error('Invalid argument: source');
+    }
+    const result = captureBrainNote(writeTarget(vault, args), {
+      text,
+      title: optionalString(args, 'title') ?? undefined,
+      type: optionalString(args, 'type') ?? undefined,
+      summary: optionalString(args, 'summary') ?? undefined,
+      source: args.source ?? [],
+    });
+    return {
+      captured: result.path, id: result.id, type: result.type, rule: result.rule.label, inbox: result.inbox,
+      ...(result.relaxed.length ? { relaxed: result.relaxed } : {}), ...indexStatus(result.index),
+    };
   }
   if (name === 'brain_append') {
     const result = appendBrainNote(writeTarget(vault, args), requireString(args, 'note'), {

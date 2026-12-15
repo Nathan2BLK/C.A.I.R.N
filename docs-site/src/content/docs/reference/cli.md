@@ -12,6 +12,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | Command | What it does |
 |---|---|
 | [`doctor`](#cairn-doctor) | Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle |
+| [`brief`](#cairn-brief) | Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network) |
 | [`security`](#cairn-security) | Scan a directory for secret patterns |
 | [`lint`](#cairn-lint) | Check shipped agent, skill and pack definitions (warnings; --strict fails) |
 | [`budget`](#cairn-budget) | Show always-loaded word budgets per harness for the enabled packs |
@@ -49,6 +50,16 @@ cairn doctor --report [--out <file>] [--json] [--home <dir>] [--vault <dir>]
 ```
 
 Read more: [troubleshooting](/docs/reference/troubleshooting/) · [quick start](/docs/use/quick-start/) · [extension spec](/docs/reference/extension-spec/#engines)
+
+## cairn brief
+
+Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network).
+
+```text
+cairn brief [--json] [--home <dir>] [--vault <dir>]
+```
+
+Read more: [user guide](/docs/reference/user-guide/#today-brief) · [hub api](/docs/reference/hub-api/)
 
 ## cairn security
 
@@ -224,7 +235,9 @@ cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <di
 Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates.
 
 ```text
-cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|connect|sync> [options]
+cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
+cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
 cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
 ```
 

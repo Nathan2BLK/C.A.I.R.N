@@ -21,6 +21,8 @@ import { EXIT_BRAIN_UNAVAILABLE, idList, runBrainRoute } from './brain-route.mjs
 import { runBrainWrite } from './brain-write.mjs';
 import { runBrainSync } from './brain-sync.mjs';
 import { runBrainAddGit, runBrainConnect } from './brain-connect.mjs';
+import { runBrainDigest } from './brain-digest.mjs';
+import { runBrainCapture } from './brain-capture.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
 
 function resolveVault(explicitVault) {
@@ -104,6 +106,15 @@ export async function runBrain(args = []) {
   if (subcommand === 'connect') return runBrainConnect(options);
   if (['card', 'route', 'require', 'doctor'].includes(subcommand)) return runBrainRoute(subcommand, options);
   if (subcommand === 'migrate') return runMigration(options);
+  if (subcommand === 'digest') {
+    try {
+      return runBrainDigest(resolveVault(), options, resolveBrainOption);
+    } catch (error) {
+      process.stderr.write(`${error.message}\n`);
+      return 1;
+    }
+  }
+  if (subcommand === 'capture') return runBrainCapture(options);
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);
   if (['index', 'search', 'get', 'context', 'eval', 'ask', 'query', 'usage'].includes(subcommand)) {
     return runRetrieval(subcommand, options);

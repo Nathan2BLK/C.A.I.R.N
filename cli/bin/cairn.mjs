@@ -29,6 +29,7 @@ import { runService } from '../commands/service.mjs';
 import { runUninstallCommand } from '../commands/uninstall.mjs';
 import { runVerify } from '../commands/verify.mjs';
 import { runBackupCommand } from '../commands/backup.mjs';
+import { runBrief } from '../commands/brief.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
@@ -40,6 +41,7 @@ Usage:
   cairn config <get|set|list|path> [key] [value] [--home <dir>]
   cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
   cairn doctor --report [--out <file>] [--json] [--home <dir>] [--vault <dir>]
+  cairn brief [--json] [--home <dir>] [--vault <dir>]
   cairn security scan [--path <dir>] [--json]
   cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
   cairn budget [--json] [--home <dir>]
@@ -77,12 +79,15 @@ Usage:
   cairn usage <collect|report> [options]
   cairn usage savings [--days N] [--json]
   cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
-  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|connect|sync> [options]
+  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+  cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
+  cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
   cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
   cairn help
 
 Commands:
   doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle
+  brief    Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network)
   security Scan a directory for secret patterns
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
   budget   Show always-loaded word budgets per harness for the enabled packs
@@ -161,6 +166,7 @@ async function run(args) {
   }
 
   if (command === 'brain') return await runBrain(rest);
+  if (command === 'brief') return runBrief(rest);
   if (command === 'init') return await runInit(rest);
   if (command === 'config') return await runConfig(rest);
   if (command === 'usage') return await runUsage(rest);
