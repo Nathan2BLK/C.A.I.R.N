@@ -44,7 +44,7 @@ export async function runUninstallCommand(args) {
   try {
     const options = parse(args);
     const result = runUninstall(options);
-    if (options.json) console.log(JSON.stringify(result, null, 2));
+    if (options.json) console.log(JSON.stringify({ schema: 'cairn.uninstall/1', ...result }, null, 2));
     else console.log(format(result));
     return 0;
   } catch (error) {

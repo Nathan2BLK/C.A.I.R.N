@@ -59,7 +59,7 @@ export function runBrand(args) {
         errors: item.findings.filter(({ severity }) => severity === 'error').length,
         folder: item.folder,
       }));
-      if (json) console.log(JSON.stringify({ brands }, null, 2));
+      if (json) console.log(JSON.stringify({ schema: 'cairn.brand-list/1', brands }, null, 2));
       else if (brands.length === 0) console.log('No installed pack contributes branding.');
       else {
         console.table(brands.map((item) => ({
@@ -85,7 +85,7 @@ export function runBrand(args) {
     if (!found.brand) throw new Error(`The branding of ${found.label} cannot be read: ${found.findings.map(({ message }) => message).join(' ')}`);
     if (command === 'show') {
       const summary = brandSummary(found.brand);
-      if (json) console.log(JSON.stringify({ target: found.label, pack: found.pack, path: found.path, words: countWords(summary), summary, brand: plain(found.brand) }, null, 2));
+      if (json) console.log(JSON.stringify({ schema: 'cairn.brand-show/1', target: found.label, pack: found.pack, path: found.path, words: countWords(summary), summary, brand: plain(found.brand) }, null, 2));
       else process.stdout.write(summary);
       return 0;
     }

@@ -85,7 +85,7 @@ Usage:
   cairn backup status [--vault <dir>] [--json] [--home <dir>]
   cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
   cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
-  cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--home <dir>]
+  cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
   cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
   cairn pack validate [<folder>] [--strict] [--json] [--org]
   cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
@@ -228,7 +228,7 @@ export async function main(rawArgs) {
   // With --json, a failure that printed nothing on stdout still gives JSON there: {"error":{"message"}}.
   if (watch && code !== 0 && !watch.stdout) {
     const message = watch.stderr.trim().replace(/^cairn: /, '') || `cairn exited with code ${code}`;
-    process.stdout.write(`${JSON.stringify({ error: { message, exitCode: code } }, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ schema: 'cairn.error/1', error: { message, exitCode: code } }, null, 2)}\n`);
   }
   return code;
 }
@@ -421,7 +421,9 @@ async function run(args) {
       else if (subcommand === 'run') result = runBackup({ home, vault });
       else throw new Error('backup requires init, run, status or restore');
       const output = await result;
-      console.log(JSON.stringify(output, null, 2));
+      // Each answer names its schema (docs/STABILITY.md, "--json outputs"); a result's own `schema` wins.
+      const schema = command === 'backup' ? `cairn.backup-${subcommand}/1` : `cairn.${command}/1`;
+      console.log(JSON.stringify(output && typeof output === 'object' && !Array.isArray(output) ? { schema, ...output } : output, null, 2));
       if (subcommand === 'run' && output.skipped?.length) {
         const files = [...new Set(output.skipped.map(({ file }) => file))];
         console.error(`Warning: ${files.length} file(s) not backed up because they look like they hold a secret: ${output.skipped.map(({ file, line, category }) => `${file}:${line} (${category})`).join(', ')}. Move the secret out of the brain, then run the backup again.`);

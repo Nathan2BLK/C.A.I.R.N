@@ -24,7 +24,7 @@ export async function runSecurity(args) {
     throw new Error(`Cannot scan ${path ?? process.cwd()}: ${error.code === 'ENOENT' ? 'it does not exist' : (error.code ?? error.message)}`);
   }
   if (json) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ schema: 'cairn.security-scan/1', ...report }, null, 2));
   } else {
     if (report.findings.length === 0) console.log(`Security scan: no findings in ${report.path}`);
     for (const finding of report.findings) {

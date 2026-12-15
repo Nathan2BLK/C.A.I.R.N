@@ -64,11 +64,11 @@ export async function runBackupCommand(subcommand, args) {
     const options = parse(subcommand, args);
     if (subcommand === 'status') {
       const result = backupStatus({ home: options.home, vault: options.vault });
-      console.log(options.json ? JSON.stringify(result, null, 2) : formatStatus(result));
+      console.log(options.json ? JSON.stringify({ schema: 'cairn.backup-status/1', ...result }, null, 2) : formatStatus(result));
       return result.state === 'unreachable' ? 1 : 0;
     }
     const result = restoreBackup({ home: options.home, from: options.from, to: options.to });
-    console.log(options.json ? JSON.stringify(result, null, 2) : formatRestore(result));
+    console.log(options.json ? JSON.stringify({ schema: 'cairn.backup-restore/1', ...result }, null, 2) : formatRestore(result));
     return result.lint.ok ? 0 : 2;
   } catch (error) {
     console.error(error.message);

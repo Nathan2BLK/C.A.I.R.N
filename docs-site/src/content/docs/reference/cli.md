@@ -346,7 +346,7 @@ Read more: [extension spec](/docs/reference/extension-spec/#branding) · [pack c
 List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack.
 
 ```text
-cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--home <dir>]
+cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
 cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
 cairn pack validate [<folder>] [--strict] [--json] [--org]
 cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]

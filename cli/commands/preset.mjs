@@ -68,7 +68,7 @@ export async function runPreset(args) {
         version: entry.preset?.version ?? null, packs: entry.preset?.packs?.enable ?? [], applied: current?.id === entry.id,
         valid: !entry.findings.some(({ severity }) => severity === 'error'),
       }));
-      if (json) print({ applied: current?.id ?? null, presets });
+      if (json) print({ schema: 'cairn.preset-list/1', applied: current?.id ?? null, presets });
       else if (presets.length === 0) console.log('No presets: no installed pack ships one.');
       else {
         const width = Math.max(...presets.map(({ id: presetId }) => presetId.length));
@@ -80,7 +80,7 @@ export async function runPreset(args) {
     if (command === 'show') {
       const entry = findPreset(id, { home });
       const applied = appliedPreset({ home })?.id === entry.id;
-      if (json) { print({ id: entry.id, pack: entry.pack, file: entry.file, applied, preset: entry.preset, findings: entry.findings }); return 0; }
+      if (json) { print({ schema: 'cairn.preset-show/1', id: entry.id, pack: entry.pack, file: entry.file, applied, preset: entry.preset, findings: entry.findings }); return 0; }
       const preset = entry.preset ?? {};
       console.log([
         `${entry.id} ${preset.version ?? '?'}${applied ? ' (applied)' : ''}`,
@@ -99,22 +99,22 @@ export async function runPreset(args) {
       try {
         if (write) {
           const plan = applyPreset(id, { home });
-          if (json) print({ ...plan, applied: true }); else printPlan(plan, { applied: true });
+          if (json) print({ schema: 'cairn.preset-apply/1', ...plan, applied: true }); else printPlan(plan, { applied: true });
         } else {
           const { config, ...plan } = planPreset(id, { home });
-          if (json) print({ ...plan, applied: false, dryRun: true }); else printPlan(plan, { applied: false });
+          if (json) print({ schema: 'cairn.preset-apply/1', ...plan, applied: false, dryRun: true }); else printPlan(plan, { applied: false });
         }
       } catch (error) {
         // Re-running the same apply is idempotent: nothing to do, exit 0.
         if (!error.alreadyApplied) throw error;
         const { id: applied, version } = error.alreadyApplied;
-        if (json) print({ id: applied, version, applied: true, changed: false, alreadyApplied: true });
+        if (json) print({ schema: 'cairn.preset-apply/1', id: applied, version, applied: true, changed: false, alreadyApplied: true });
         else console.log(`Preset ${applied} ${version} is already applied: nothing to do. \`cairn preset revert\` undoes it.`);
       }
       return 0;
     }
     const result = revertPreset({ home, dryRun: Boolean(values['--dry-run']) });
-    if (json) print(result);
+    if (json) print({ schema: 'cairn.preset-revert/1', ...result });
     else {
       console.log([
         `${result.dryRun ? 'Would revert' : 'Reverted'} preset ${result.id}.`,

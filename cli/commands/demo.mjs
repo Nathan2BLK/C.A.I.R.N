@@ -47,7 +47,7 @@ export async function runDemo(args = [], { hub = runHub, log = (text) => process
     return 1;
   }
   const commands = demoCommands(demo, port);
-  if (options.json) log(JSON.stringify({ ...demo, port, commands }, null, 2));
+  if (options.json) log(JSON.stringify({ schema: 'cairn.demo/1', ...demo, port, commands }, null, 2));
   else {
     log(`Cairn demo created in ${demo.dir} (sample data only; nothing outside this folder was changed).`);
     log(`  Cairn home: ${demo.home}`);

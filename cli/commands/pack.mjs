@@ -119,7 +119,8 @@ export async function runPack(args) {
     const home = values['--home'];
     const dryRun = Boolean(values['--dry-run']);
     const strict = Boolean(values['--strict']);
-    const print = (value) => console.log(JSON.stringify(value, null, 2));
+    // Objects get a schema id (`cairn.pack-<command>/1`) unless they carry one; arrays stay as they are.
+    const print = (value, schema = `cairn.pack-${command}/1`) => console.log(JSON.stringify(value && typeof value === 'object' && !Array.isArray(value) ? { schema, ...value } : value, null, 2));
 
     if (command === 'search') return await packSearch([name, ...extra].filter(Boolean), values);
     if (command === 'validate') {
@@ -176,7 +177,8 @@ export async function runPack(args) {
     const definitions = listPackDefinitions({ home });
     if (command === 'list') {
       const status = packStatus({ home });
-      print(status);
+      // --json: the versioned envelope; without it, the bare array that 0.x printed (kept for scripts).
+      print(values['--json'] ? { packs: status } : status);
       // Enabled packs whose `cairn` range leaves out this Cairn: skipped at render unless forced.
       for (const item of status.filter((entry) => entry.enabled && entry.incompatible)) {
         console.error(item.forced
