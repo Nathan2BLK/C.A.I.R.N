@@ -164,7 +164,7 @@ export const brainTools = [
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.' },
     },
   }),
-  tool('brain_handoff_write', 'Write a session handoff note to the own brain\'s Journal at the end of a session: what was done, the open next steps, files and branches touched; the machine name and date are added. Secret-checked; closes the previous open handoff.', {
+  tool('brain_handoff_write', 'Write a session handoff note to the own brain\'s Journal at the end of a session: what was done, the open next steps, files and branches touched; the machine name and date are added. Secret-checked; closes the previous open handoff. Use it when you stop work that another machine or session will pick up.', {
     type: 'object',
     additionalProperties: false,
     properties: {

@@ -512,8 +512,6 @@ export class HubData {
     if (!ledger.exists || ageMs(ledger.mtime, now) > STALE.ledger) alerts.push({ level: 'info', message: ledger.exists ? `The usage ledger is ${ageText(ledger.mtime, now)}` : 'No usage collected yet', action: 'collect' });
     if (pending > 0) alerts.push({ level: 'info', message: `${plural(pending, 'proposal')} waiting for review`, action: null });
     if (brain?.lint.errors > 0) alerts.push({ level: 'warn', message: `${plural(brain.lint.errors, 'brain lint error')}`, action: null });
-    if (pending > 0) alerts.push({ level: 'info', message: `${pending} proposal(s) waiting for review`, action: null });
-    if (brain?.lint.errors > 0) alerts.push({ level: 'warn', message: `${brain.lint.errors} brain lint error(s)`, action: null });
     // A background job that ran but asks for the user (backup-watch), while that job is still on.
     try {
       const { jobs: configured } = readMaintenanceConfig(this.home);
