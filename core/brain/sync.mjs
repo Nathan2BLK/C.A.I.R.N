@@ -9,7 +9,7 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { devNull } from 'node:os';
+import { devNull, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PRIVATE_NOTE_RULES } from './cards.mjs';
 import { parseNote } from './frontmatter.mjs';
@@ -334,7 +334,7 @@ export function remoteVisibility(url, { git = runGit, timeout = 20_000 } = {}) {
   const https = publicReadUrl(url);
   if (!https) return { visibility: 'unknown', reason: 'not an https or ssh address' };
   try {
-    git(process.cwd(), ['-c', 'credential.helper=', '-c', 'core.askPass=', 'ls-remote', '--heads', https], {
+    git(tmpdir(), ['-c', 'credential.helper=', '-c', 'core.askPass=', 'ls-remote', '--heads', https], {
       timeout,
       // No configuration that could carry a login: no system or global file (an http.extraHeader token,
       // a URL rewrite), no config passed in the environment. A proxy set in the environment still works.
@@ -441,9 +441,10 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
     ...(state.upstream ? [] : allCommittedFiles(brain.path, git)),
   ]);
   const outgoing = [...new Set([...working, ...committed])];
-  // Red notes found among the outgoing files, then the rule for each.
+  // One pass over the outgoing files: secrets and key files are problems at once; red notes are collected,
+  // then each is judged by the rule below (a batch git-crypt check, and the remote checked at most once).
   const found = { red: [] };
-  checkOutgoing(brain.path, outgoing, { redOk: () => true, found });
+  const problems = checkOutgoing(brain.path, outgoing, { redOk: () => true, found });
   const red = found.red;
   // A git-crypt label is checked against .gitattributes; sops, age and other labels cannot be checked per file and are trusted.
   const cryptCovered = red.length && (label === 'git-crypt' || detected === 'git-crypt') ? gitCryptFiles(brain.path, red, git) : new Set();
@@ -465,7 +466,9 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
     const { visibility: seen } = remoteCheck();
     return seen === 'private' || seen === 'local';
   };
-  const problems = checkOutgoing(brain.path, outgoing, { redOk });
+  for (const file of red) {
+    if (!redOk(file)) problems.push({ file, rule: 'privacy-red', message: `${file} is a privacy-red note and this brain is not encrypted: it would leave this computer in clear` });
+  }
   for (const problem of problems) {
     if (problem.rule !== 'privacy-red') continue;
     if (committed.has(problem.file)) {

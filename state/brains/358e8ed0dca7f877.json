@@ -1,13 +1,13 @@
 {
-  "vault": "/tmp/cairn-life-route-Y579Ol/own",
+  "vault": "/tmp/cairn-life-route-yJPk8E/own",
   "vaultId": "own",
-  "savedAt": "2026-12-15T18:43:30.142Z",
+  "savedAt": "2026-12-15T18:49:11.118Z",
   "brains": [
     {
       "id": "life",
       "kind": "own",
       "access": "read",
-      "path": "/tmp/cairn-life-route-Y579Ol/life",
+      "path": "/tmp/cairn-life-route-yJPk8E/life",
       "card": {
         "schema": "cairn.brain-card/1",
         "scope": "One person's private life: paperwork, health, money, home, vehicles, family, personal projects, career and training, leisure. Health, finances and family never leave this brain.",
