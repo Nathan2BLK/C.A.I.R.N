@@ -33,7 +33,7 @@ Layer `core`, version `0.1.0`, enabled by default.
 
 ## cairn-deck
 
-Layer `core`, version `0.3.0`, off by default (`cairn pack enable cairn-deck`).
+Layer `core`, version `0.4.0`, off by default (`cairn pack enable cairn-deck`).
 
 ## core
 

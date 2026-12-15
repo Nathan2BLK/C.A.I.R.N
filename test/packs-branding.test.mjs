@@ -170,6 +170,8 @@ test('cairn-deck contains no private asset payloads or theme dependencies; its o
   for (const path of files) {
     const relative = path.slice(branding.length + 1).replaceAll('\\', '/');
     if (relative.endsWith('.woff2')) continue;
+    // The one picture: the Cairn hub's own Home screen with its sample data (hub ?mock=default), for the spotlight slide.
+    if (relative === 'theme/public/hub-home.webp') continue;
     assert.match(relative, /\.(json|md|css|vue|ts|svg)$|^theme\/fonts\/OFL-[\w-]+\.txt$/);
     const text = readFileSync(path, 'utf8');
     assert.doesNotMatch(text, /SharePoint|assetbank|brand-private/i, relative);

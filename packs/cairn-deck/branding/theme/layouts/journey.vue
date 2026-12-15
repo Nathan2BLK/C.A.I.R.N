@@ -5,7 +5,7 @@
 import { computed } from 'vue'
 import { useSlideContext } from '@slidev/client'
 import Trail from '../components/Trail.vue'
-import { stonePath } from '../utils/shapes'
+import CairnPile from '../components/CairnPile.vue'
 
 const { $frontmatter, $clicks, $renderContext } = useSlideContext()
 const steps = computed(() => ($frontmatter.steps || []) as { time?: string, title: string, detail?: string }[])
@@ -25,7 +25,7 @@ const line = computed(() => {
     <div class="track">
       <div class="line" :style="{ width: line }" />
       <div v-for="(step, index) in steps" :key="index" v-click="index + 1" class="step" :class="state(index)">
-        <svg class="node" viewBox="0 0 36 22" aria-hidden="true"><path :d="stonePath(2, 3, 32, 16, index + 5)" /></svg>
+        <CairnPile class="node" :count="1" :width="36" :seed="`step-${index}`" :state="state(index) === 'is-done' ? 'plan' : state(index) === 'is-current' ? 'current' : 'ahead'" :shadow="false" />
         <div v-if="step.time" class="time">{{ step.time }}</div>
         <b>{{ step.title }}</b>
         <span v-if="step.detail">{{ step.detail }}</span>

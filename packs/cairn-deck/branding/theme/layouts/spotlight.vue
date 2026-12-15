@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Walk one diagram zone by zone. The default slot is the headline; slot `canvas` holds the
-// diagram (image, Mermaid or HTML). frontmatter: zones: [{ x, y, w, h, note }] in percent of
+// diagram (image, Mermaid or HTML), or frontmatter `image` shows a screenshot in a window frame
+// (its `ratio`, default 16/9, keeps the zones on it). frontmatter: zones: [{ x, y, w, h, note }] in percent of
 // the stage. Click n lights zone n and dims the rest; click 0 shows the whole picture.
 import { computed } from 'vue'
 import { useSlideContext } from '@slidev/client'
@@ -24,8 +25,11 @@ const captionStyle = computed(() => {
 <template>
   <main class="slidev-layout cairn-spotlight">
     <slot />
-    <div class="stage">
-      <div class="canvas"><slot name="canvas" /></div>
+    <div class="stage" :class="{ 'is-shot': $frontmatter.image }" :style="$frontmatter.image ? { aspectRatio: String($frontmatter.ratio || '16/9') } : undefined">
+      <div class="canvas">
+        <img v-if="$frontmatter.image" class="shot" :src="$frontmatter.image" :alt="$frontmatter.alt || ''">
+        <slot v-else name="canvas" />
+      </div>
       <svg v-if="zone" class="veil" viewBox="0 0 100 100" preserveAspectRatio="none">
         <defs>
           <mask id="cairn-spot">

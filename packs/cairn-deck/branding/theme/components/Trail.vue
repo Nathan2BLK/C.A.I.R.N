@@ -30,12 +30,13 @@ const state = (no: number) => (current.value?.no === no ? 'current' : no < $page
         :key="stop.no"
         class="stop"
         :count="Math.max(2, Math.min(4, stop.ideas))"
-        :width="15"
+        :width="17"
         :seed="stop.no"
         :state="state(stop.no)"
         :style="{ left: `${position(stop.no)}%` }"
       />
       <span class="here" :style="{ left: `${here}%` }" />
     </div>
+    <span class="count"><b>{{ String($page).padStart(2, '0') }}</b> / {{ total }}</span>
   </div>
 </template>
