@@ -107,7 +107,7 @@ export function buildCommands({ s, proposals, agentsEnv, brainsEnv }) {
     keywords: `${a.name} agent role ${a.pack || ''}`, cli: a.name,
     run: () => {
       navigate('team');
-      openDrawer({ title: a.label, subtitle: html`<code>${a.name}</code> · ${a.pack || 'unknown'} pack`, render: () => html`<${AgentDetail} a=${a} days=${30} harness="all" tools=${[]} />` });
+      openDrawer({ title: a.label, subtitle: html`<code>${a.name}</code>, ${a.pack || 'unknown'} pack`, render: () => html`<${AgentDetail} a=${a} days=${30} harness="all" tools=${[]} />` });
     },
   })) : [];
   const skills = tm ? tm.skills.filter((x) => x.installed !== false).map((x) => ({
@@ -119,7 +119,7 @@ export function buildCommands({ s, proposals, agentsEnv, brainsEnv }) {
   const brainList = bm ? bm.brains : [];
   const brains = brainList.flatMap((b) => [
     {
-      id: `brain:${b.id}`, group: 'Brains', mode: 'jump', label: b.displayName, hint: `${b.kindLabel}${b.active ? ' · shown now' : ''}${b.filesText ? ` · ${b.filesText}` : ''}`,
+      id: `brain:${b.id}`, group: 'Brains', mode: 'jump', label: b.displayName, hint: `${b.kindLabel}${b.active ? ', shown now' : ''}${b.filesText ? `, ${b.filesText}` : ''}`,
       icon: 'brain', keywords: `brain ${b.id} ${b.tag || ''}`, run: () => { location.hash = `/brain/${encodeURIComponent(b.id)}`; },
     },
     ...BRAIN_TABS.filter((t) => t.id !== 'overview').map((t) => ({

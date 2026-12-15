@@ -80,7 +80,7 @@ function Hero({ m, now, days, ground, summary, loadingTrail, digest, onSeen, onA
       <p class="hm-note">Each stone is one working session. The ground rises as your brain grows.</p>
     </div>
     <div class="hm-trail">
-      <${Trail} days=${days} ground=${ground} summary=${summary} toolNames=${m.toolNames} loading=${loadingTrail} crop=${narrow} />
+      <${Trail} days=${days} ground=${ground} summary=${summary} toolNames=${m.toolNames} toolSeries=${m.toolSeries || {}} loading=${loadingTrail} crop=${narrow} />
     </div>
   </section>`;
 }
@@ -102,7 +102,7 @@ function CreditsCell({ m, meters, loading }) {
   return html`<div class="hm-readout hm-credits" data-tools=${String(Math.min(meters.length, 4))}>
     <a class="hm-readout-label" href=${href('usage')}>Credits by tool</a>
     ${meters.length === 0
-      ? html`<p class="hm-credits-empty">${m.toolFacts.known ? 'No AI tool found on this laptop yet.' : 'No usage counted yet.'} Cairn found on this laptop yet. reads Claude Code, VS Code with Copilot, the Copilot app and Kiro. <a href=${m.toolFacts.known ? href('setup') : href('usage')}>${m.toolFacts.known ? 'Check this laptop' : 'Collect usage'}</a></p>`
+      ? html`<p class="hm-credits-empty">${m.toolFacts.known ? 'No AI tool found on this laptop yet.' : 'No usage counted yet.'} Cairn reads Claude Code, the Copilot app, Kiro and VS Code with Copilot. <a href=${m.toolFacts.known ? href('setup') : href('usage')}>${m.toolFacts.known ? 'Check this laptop' : 'Collect usage'}</a></p>`
       : html`<ul class="hm-meters">${meters.map((t) => html`<li class="hm-meter" key=${t.source}>
         <span class="hm-tool"><span class=${`swatch series-${t.series}`} aria-hidden="true"></span>${t.name}</span>
         <span class="hm-tool-figure"><b class="num">${t.figure}</b> ${t.figureUnit}</span>
@@ -121,6 +121,14 @@ function Readout({ label, to, figure, unit, verdict, foot }) {
   </a>`;
 }
 
+// Claude Code counts tokens, the others credits: name the unit of the tools actually counted.
+function costWord(m) {
+  const ids = (m.credits || []).map((c) => c.source);
+  if (ids.length && ids.every((id) => id === 'claude-code')) return 'tokens';
+  if (ids.includes('claude-code')) return 'credits or tokens';
+  return 'credits';
+}
+
 function Readouts({ m, meters, summary, loadingUsage }) {
   const g1Tone = VERDICT[m.g1.status] ? VERDICT[m.g1.status].tone : 'neutral';
   const g2Tone = VERDICT[m.g2.status] ? VERDICT[m.g2.status].tone : 'neutral';
@@ -129,9 +137,10 @@ function Readouts({ m, meters, summary, loadingUsage }) {
     <${CreditsCell} m=${m} meters=${meters} loading=${loadingUsage} />
     <${Readout} label="Sessions" to=${href('usage')} figure=${fmtInt(sessions)}
       foot=${sessions ? `in ${summary ? '14' : '7'} days, in ${m.usageTools}` : `None recorded yet. Sessions in ${m.usageTools} appear after Collect usage.`} />
-    <${Readout} label="Cost goal" to=${href('quality')} figure=${m.g1.pct !== null ? fmtSignedPct(m.g1.pct, 1) : '–'}
+    <${Readout} label="Cost goal" to=${href('quality')} figure=${m.g1.pct !== null ? fmtPct(Math.abs(m.g1.pct) / 100, 1) : '–'}
+      unit=${m.g1.pct !== null ? (m.g1.pct <= 0 ? 'fewer' : 'more') : null}
       verdict=${m.g1.pct !== null ? { tone: g1Tone, word: m.g1.status === 'met' ? 'Met' : m.g1.status === 'not met' ? 'Not met' : 'Not enough data' } : null}
-      foot=${m.g1.pct !== null ? `credits per session, goal ${fmtSignedPct(m.g1.target)}` : 'Compare before and after on Quality to measure it.'} />
+      foot=${m.g1.pct !== null ? `${costWord(m)} per session than before Cairn, goal ${fmtPct(Math.abs(m.g1.target) / 100, 0)} fewer` : 'Compare before and after on Quality to measure it.'} />
     <${Readout} label="Quality goal" to=${href('quality')} figure=${m.replay ? fmtPct(m.replay.passRate, 1) : '–'}
       verdict=${m.replay ? { tone: g2Tone, word: m.g2.reason } : null}
       foot=${m.replay ? `behaviour checks passed, ${relTime(m.replay.generatedAt || m.sources.replay)}` : 'The behaviour checks have not run yet.'} />
@@ -141,24 +150,28 @@ function Readouts({ m, meters, summary, loadingUsage }) {
 }
 
 /* ---------- Cards ---------- */
+function NeedRow({ a, top }) {
+  const lv = LEVEL[a.level] || LEVEL.info;
+  return html`<li class=${`hm-need level-${a.level} ${top ? 'is-top' : ''}`} key=${a.id}>
+    <${Waymark} kind=${lv.kind} />
+    <div class="hm-need-text">
+      <p class="hm-need-title"><span class="sr-only">${lv.word}: </span>${a.title}</p>
+      ${a.message ? html`<p class="hm-need-msg">${a.message}</p>` : null}
+    </div>
+    ${a.action ? html`<${Button} size="sm" variant=${top ? 'primary' : 'secondary'} onClick=${() => doAction(a.action)}>${a.action.label}</${Button}>` : null}
+  </li>`;
+}
+
+// The count is what needs you (the same number as the hero line); notes sit under "Also", uncounted.
 function AttentionCard({ m, env }) {
-  const alerts = m.alerts;
-  return html`<${Card} id="attention" title="Needs you" count=${alerts.length || null} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn doctor · cairn audit">
-    ${alerts.length === 0
+  const needs = m.alerts.filter((a) => a.level !== 'info');
+  const also = m.alerts.filter((a) => a.level === 'info');
+  return html`<${Card} id="attention" title="Needs you" count=${needs.length || null} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn doctor, cairn audit">
+    ${needs.length === 0 && also.length === 0
       ? html`<${EmptyState} icon="check" stones=${4} title="Nothing needs you" body="Cairn checked setup, quality, usage and improvements. Anything new shows up here first." />`
-      : html`<ul class="hm-needs">
-        ${alerts.map((a, i) => {
-          const lv = LEVEL[a.level] || LEVEL.info;
-          return html`<li class=${`hm-need level-${a.level} ${i === 0 && a.level === 'attention' ? 'is-top' : ''}`} key=${a.id}>
-            <${Waymark} kind=${lv.kind} />
-            <div class="hm-need-text">
-              <p class="hm-need-title"><span class="sr-only">${lv.word}: </span>${a.title}</p>
-              ${a.message ? html`<p class="hm-need-msg">${a.message}</p>` : null}
-            </div>
-            ${a.action ? html`<${Button} size="sm" variant=${i === 0 && a.level === 'attention' ? 'primary' : 'secondary'} onClick=${() => doAction(a.action)}>${a.action.label}</${Button}>` : null}
-          </li>`;
-        })}
-      </ul>`}
+      : html`${needs.length ? html`<ul class="hm-needs">${needs.map((a, i) => html`<${NeedRow} a=${a} top=${i === 0 && a.level === 'attention'} />`)}</ul>`
+        : html`<p class="hm-needs-clear"><${Waymark} kind="ok" />Nothing needs you right now.</p>`}
+        ${also.length ? html`<h3 class="hm-also">Also</h3><ul class="hm-needs is-also">${also.map((a) => html`<${NeedRow} a=${a} top=${false} />`)}</ul>` : null}`}
   </${Card}>`;
 }
 
@@ -187,7 +200,7 @@ function RoutinesCard({ m, env }) {
   const title = log.source === 'maintenance' ? 'Routines and maintenance' : 'Today’s routines';
   return html`<${Card} id="routines" title=${title} generatedAt=${env.generatedAt} staleAfter=${60} className="hm-routines"
     actions=${log.total ? html`<span class="hm-card-meta">${log.done} of ${log.total} done</span>` : null}
-    footer=${log.source === 'maintenance' && log.off ? html`<a class="card-link" href=${href('settings')}>${plural(log.off, 'more job')} ${log.off === 1 ? 'is' : 'are'} off. Turn them on in Settings<${Icon} name="arrowRight" size=${14} /></a>` : null}>
+    footer=${log.source === 'maintenance' && log.off ? html`<a class="card-link" href=${href('settings')}>${plural(log.off, 'more job')} ${log.off === 1 ? 'is' : 'are'} off. Turn them on in Settings</a>` : null}>
     ${!fromServer && maint.status === 'loading' ? html`<${Skeleton} lines=${4} label="Loading routines" />`
       : log.rows.length === 0
         ? html`<div class="hm-routines-empty">
@@ -203,7 +216,7 @@ function ProposalsCard({ m, env }) {
   const res = useResource('/api/proposals');
   const items = res.data ? res.data.proposals.filter((p) => p.status === 'proposed').slice(0, 3) : [];
   return html`<${Card} id="proposals" title="Improvements waiting" count=${m.pending || null} generatedAt=${res.env ? res.env.generatedAt : env.generatedAt} staleAfter=${240}
-    footer=${m.pending ? html`<a class="card-link" href=${href('improvements')}>Review all<${Icon} name="arrowRight" size=${14} /></a>` : null}>
+    footer=${m.pending ? html`<a class="card-link" href=${href('improvements')}>Review all</a>` : null}>
     ${!res.data && m.pending ? html`<ol class="mini-proposals" aria-busy="true">${Array.from({ length: Math.min(3, m.pending) }, () => html`<li class="mini-proposal is-skel"><${Skeleton} lines=${2} /></li>`)}</ol>`
       : items.length === 0
         ? html`<${EmptyState} compact icon="improve" title="All decided" body="When the coach drafts a change from an audit finding, it waits here for you." />`
@@ -232,7 +245,7 @@ function BrainCard({ m, env }) {
   const strata = ctx.data ? brainStrata(ctx.data.counts, typeLabel) : [];
   const noVault = ctx.error && ctx.error.code === 'no_vault';
   return html`<${Card} id="brain" title="What your brain knows" generatedAt=${m.sources.brain || env.generatedAt} staleAfter=${1440} source="cairn brain context --json"
-    footer=${b.notes && !noVault ? html`<a class="card-link" href=${href('brain')}>Open the brain<${Icon} name="arrowRight" size=${14} /></a>` : null}>
+    footer=${b.notes && !noVault ? html`<a class="card-link" href=${href('brain')}>Open the brain</a>` : null}>
     ${b.notes === 0 || noVault
       ? html`<${EmptyState} icon="brain" stones=${1} title="No brain connected yet" body="A brain is a folder of notes the team searches and keeps: an Obsidian vault, an empty folder, or a GitHub repository Cairn clones for you." action=${{ label: 'Connect a brain', href: href('setup', 'brain') }} />`
       : html`<div class="hm-brain">
@@ -286,7 +299,7 @@ function GatesCard({ m, env }) {
 function SessionsCard({ m, env }) {
   const s = m.topSessions;
   return html`<${Card} id="sessions" title="Heaviest sessions" generatedAt=${m.sources.ledger || env.generatedAt} staleAfter=${1440} source="cairn usage report --json"
-    footer=${html`<a class="card-link" href=${href('usage')}>All usage<${Icon} name="arrowRight" size=${14} /></a>`}>
+    footer=${html`<a class="card-link" href=${href('usage')}>All usage</a>`}>
     ${s.length === 0 ? html`<${EmptyState} compact icon="usage" title="No sessions yet" body="Collect usage on the Usage screen to see which sessions cost the most." action=${{ label: 'Open Usage', href: href('usage') }} />`
       : html`<ul class="hm-heavy">${s.map((x) => html`<li>
           <span class="hm-heavy-who">${x.agent ? roleLabel(x.agent) : 'Session'}</span>
@@ -300,7 +313,7 @@ function SessionsCard({ m, env }) {
 function SetupCard({ m, env }) {
   const { chips } = healthChips(m.health);
   return html`<${Card} id="setup" title="Setup health" generatedAt=${m.sources.doctor || env.generatedAt} staleAfter=${1440} source="cairn doctor --json"
-    footer=${html`<a class="card-link" href=${href('setup')}>Open Setup<${Icon} name="arrowRight" size=${14} /></a>`}>
+    footer=${html`<a class="card-link" href=${href('setup')}>Open Setup</a>`}>
     <ul class="check-list">
       ${chips.map((c) => html`<li><${Badge} tone=${c.tone === 'attention' ? 'attention' : c.tone}>${c.value}</${Badge}><span>${c.title}</span></li>`)}
       ${m.toolFacts.present.map((id) => {
@@ -395,7 +408,7 @@ function FirstRun({ m, now, install }) {
   const titleOf = (s) => (s.id === 'install' && tools.length ? `Install the team in ${toolWords}` : s.title);
   const shortOf = (s) => (s.status === 'skipped' ? 'Skipped. Connect a brain any time in Setup.'
     : s.id === 'check' && tools.length ? `Found ${toolWords}. Reads only; nothing changes.`
-      : s.id === 'brain' ? 'A folder on this laptop, or a GitHub repository Cairn clones for you. Optional.'
+      : s.id === 'brain' ? 'A folder on this laptop, or a GitHub repository Cairn clones for you.'
         : s.short);
   const primary = nextStep ? STEP_ACTION[nextStep.id](nextStep) : null;
   const see = [
@@ -500,6 +513,7 @@ export function HomeScreen() {
   m.brainTouched = ground.touched;
   m.brainToday = (m.brain.recent || []).filter((n) => String(n.updated || '').slice(0, 10) === days[days.length - 1].day).length;
   const meters = toolMeters(m.credits, usage.data, now);
+  m.toolSeries = Object.fromEntries(meters.map((t) => [t.source, t.series]));
   const digest = sinceLastVisit({ last: lastVisit, now, sessions, notes: m.brain.recent, proposals: proposals.data ? proposals.data.proposals : [] });
 
   const layout = s.home;

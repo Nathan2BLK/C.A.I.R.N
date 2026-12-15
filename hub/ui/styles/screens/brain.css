@@ -345,10 +345,10 @@
 .wm-word.wm-needs .wm { color: var(--attention); }
 .wm-word.wm-info .wm, .brains-how-mark.wm-info { color: var(--accent-ink); }
 .wm-word.wm-pending .wm { color: var(--text-3); }
-.privacy-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; flex: none; background: var(--text-3); }
-.privacy-dot.is-green { background: var(--ok); }
-.privacy-dot.is-orange { background: var(--warn); }
-.privacy-dot.is-red { background: var(--error); }
+.privacy-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; flex: none; border: 1.5px solid var(--text-2); background: transparent; }
+/* B1: one neutral mark that fills as the brain gets more private (open, half, closed); never a status colour. */
+.privacy-dot.is-orange { background: linear-gradient(to top, var(--text-2) 50%, transparent 50%); }
+.privacy-dot.is-red { background: var(--text-2); }
 .brains-row.is-unreachable .brains-row-name { color: var(--text-2); }
 .brains-alone { margin: calc(var(--p-space-4) * -1) 0 var(--p-space-6); max-width: 70ch; }
 
@@ -452,7 +452,7 @@
 .brain-tab:hover { color: var(--text); background: var(--surface-1); }
 .brain-tab.is-current { color: var(--text); }
 .brain-tab.is-current::after { background: var(--accent); }
-.brain-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.brain-tab:focus-visible { outline: 2px solid transparent; outline-offset: -2px; box-shadow: inset 0 0 0 2px var(--accent); }
 .brain-tab-mark { display: inline-flex; }
 
 .brain-ov { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: var(--p-space-8); align-items: start; }
@@ -559,3 +559,17 @@
 .reader-path-text { font-family: var(--font-code); }
 .bhw-row.wm-word { color: var(--text); }
 .bn-result:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: none; }
+
+/* Windows High Contrast drops box-shadow: search fields that hide their own ring mark focus on the frame instead. */
+@media (forced-colors: active) {
+  .bn-search:focus-within, .brains-route-ask:focus-within, .brain-ov-search:focus-within { outline: 2px solid Highlight; outline-offset: 2px; }
+  .brain-tab:focus-visible { outline-color: Highlight; }
+}
+
+/* Add a brain: the rest behind "Options" (B2); a failed clone in plain words, git's own behind "Details" (B3). */
+.brain-add-options { margin-top: var(--p-space-3); border-top: 1px solid var(--line); padding-top: var(--p-space-3); }
+.brain-add-options > summary { cursor: pointer; font-weight: 600; font-size: var(--p-text-sm); display: flex; gap: var(--p-space-2); align-items: baseline; }
+.brain-add-options > .stack { margin-top: var(--p-space-3); gap: 6px; }
+.brain-problem-more { margin-top: var(--p-space-2); }
+.brain-problem-more > summary { cursor: pointer; font-size: var(--p-text-sm); color: var(--text-2); }
+.brain-problem-raw { margin-top: var(--p-space-2); font-family: var(--font-code); font-size: var(--p-text-xs); color: var(--text-3); white-space: pre-wrap; word-break: break-word; max-height: 10rem; overflow: auto; }

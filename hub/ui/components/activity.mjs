@@ -197,7 +197,7 @@ export function ActivityCard({ env }) {
   const { feed, loading } = useActivity(3);
   return html`<${Card} id="activity" title="Recent activity" count=${feed.count || null} generatedAt=${env && env.generatedAt} staleAfter=${60}
     status=${loading ? 'loading' : 'ready'}
-    footer=${html`<button type="button" class="card-link" onClick=${() => openPanel('activity')}>The whole week<${Icon} name="arrowRight" size=${14} /></button>`}>
+    footer=${html`<button type="button" class="card-link" onClick=${() => openPanel('activity')}>The whole week</button>`}>
     ${feed.empty ? html`<p class="faint small">Nothing in the last three days yet. Sessions, notes, decisions and jobs show here.</p>` : html`<${ActivityTimeline} feed=${feed} limit=${6} />`}
   </${Card}>`;
 }

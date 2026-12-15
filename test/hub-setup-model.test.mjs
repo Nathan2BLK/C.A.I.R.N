@@ -237,7 +237,8 @@ test('Setup sections: a sticky nav with one entry per section, Get started only 
   const j = onboarding(onboardingFacts({ install: first }), {});
   const withStart = setupSections(first, { journey: j, showJourney: true });
   assert.equal(withStart[0].id, 'start');
-  assert.equal(withStart[0].meta, `${j.doneCount} of ${j.total}`);
+  assert.equal(withStart[0].meta, `${j.doneCount} of ${j.total} done`); // S2: "1 of 6" read as the step you are on
+  assert.ok(plain.filter((s) => s.kind === 'needs').length <= 1, 'S1: only the blocking section carries the blaze');
   assert.equal(setupSection(null, withStart), 'start');
 });
 

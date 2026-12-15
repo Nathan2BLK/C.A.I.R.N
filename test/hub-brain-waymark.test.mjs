@@ -41,7 +41,8 @@ test('strataModel: one band per zone, else per note type; small bands fold into 
   const s = strataModel(life);
   assert.equal(s.source, 'zones');
   assert.equal(s.total, life.zones.reduce((a, z) => a + (z.files || 0), 0));
-  assert.ok(s.bands.every((b) => b.series >= 1 && b.series <= 4));
+  // B5: the four biggest layers take series colours, the rest the muted series (0), so colours never repeat.
+  assert.ok(s.bands.every((b, i) => (i < 4 ? b.series === i + 1 : b.series === 0)));
   const own = m.brains.find((b) => b.own);
   assert.equal(strataModel(own).bands.length, 0, 'no zones and no counts: nothing invented');
   const typed = strataModel(own, { concept: 50, gotcha: 40, daily: 1, decision: 9, source: 1 });
@@ -61,7 +62,7 @@ test('characterModel: notes, backup waymark, health waymark and where it is kept
   assert.equal(by['data-pod'].health.kind, 'problem');
   assert.equal(by['data-pod'].stones, 0);
   assert.ok(by['data-pod'].health.detail, 'the reason and the fix stay one hover away');
-  assert.equal(by.own.privacy.word, 'Orange');
+  assert.equal(by.own.privacy.word, 'Personal'); // B1: words that say what it means, not policy colours
 });
 
 test('routeExamples: at most four questions, from the brains’ topics first', () => {
@@ -88,4 +89,15 @@ test('GET /api/brain/brains without a brain answers an empty list (200), so the 
     await hub.close();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('brainAddProblem (B3): a failed clone is one plain line, git\'s own words kept for Details', async () => {
+  const { brainAddProblem } = await import('../hub/ui/lib/model-brain.mjs');
+  const auth = brainAddProblem({ code: 'repo_auth', message: 'Reading https://github.com/ex/nope failed (fatal: could not read Username for \'https://github.com\': terminal prompts disabled).' }, 'ex/nope');
+  assert.equal(auth.kind, 'auth'); assert.match(auth.title, /ex\/nope/); assert.ok(auth.help && auth.help.cmd); assert.match(auth.raw, /could not read Username/);
+  assert.doesNotMatch(auth.body, /fatal|Username/, 'the plain line hides git output');
+  assert.equal(brainAddProblem({ code: 'repo_network', message: 'Could not resolve host: github.com' }).kind, 'network');
+  assert.equal(brainAddProblem({ message: 'Refused: remote: Repository not found.' }, 'https://github.com/a/b.git').title, 'Cairn cannot find a/b');
+  assert.equal(brainAddProblem({ code: 'ref_missing', message: 'Refused: x has no branch or tag named dev.' }).kind, 'ref');
+  assert.equal(brainAddProblem({ message: 'Something else' }).raw, null);
 });

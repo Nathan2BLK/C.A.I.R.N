@@ -167,7 +167,7 @@ test('hub brains UI models: the sample list, templates and add preview read as t
   assert.equal(m.brains[0].canRemove, false);
   const life = m.brains.find((b) => b.id === 'life');
   assert.ok(life.canRead && life.canRemove);
-  assert.ok(life.zones.some((z) => z.title === 'Health' && z.files === 8 && z.privacyTone === 'warn'));
+  assert.ok(life.zones.some((z) => z.title === 'Health' && z.files === 8 && z.privacyTone === 'neutral' /* B1: privacy is never a status colour */));
   assert.ok(life.facts.some((f) => f.label === 'Repository'));
   const pod = m.brains.find((b) => b.id === 'data-pod');
   assert.equal(pod.canRead, false, 'a brain that is not on this computer cannot be read');

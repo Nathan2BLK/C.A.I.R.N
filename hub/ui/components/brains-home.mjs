@@ -14,7 +14,7 @@ import {
   brainsModel, cairnPaths, characterModel, routeExamples, routeModel, vaultConnectRequest, looksLikeRepoText,
 } from '../lib/model-brain.mjs';
 import { Button, CommandHint, Kbd } from './controls.mjs';
-import { BrainAddDialog } from './brain-add-dialog.mjs';
+import { BrainAddDialog, BrainProblem } from './brain-add-dialog.mjs';
 import { Icon, Stones, Waymark } from './icons.mjs';
 import { PageHeader } from './page.mjs';
 import { ErrorState, Skeleton } from './states.mjs';
@@ -182,7 +182,7 @@ function RouteTester({ brains }) {
     ${state.status === 'error' ? html`<${ErrorState} compact error=${state.error} what="the routing" />` : null}
     <p class="brains-route-verdict" aria-live="polite">${verdict || (q.trim().length > 0 && q.trim().length < 3 ? 'Keep typing…' : '')}</p>
     <ol class=${`brains-route-fork ${shown ? 'is-answered' : ''}`} aria-label="Every brain, and what it would do">
-      ${(shown ? m.rows : brains.map((b) => ({ id: b.id, kind: 'idle', verdict: '', why: '' }))).map((r, i) => {
+      ${(shown ? m.rows : brains.map((b) => ({ id: b.id, kind: 'idle', verdict: '', why: b.own ? 'Read first, for every question' : (b.policyLabel || '') }))).map((r, i) => {
         const b = byId[r.id];
         const mark = { selected: 'ok', confirm: 'check', unreachable: 'problem', skipped: 'pending', idle: 'pending' }[r.kind];
         return html`<li class=${`brains-route-row is-${r.kind} ${shown ? 'fade-in' : ''}`} data-k=${String(Math.min(7, i))} key=${`${r.id}-${r.kind}`}>
@@ -193,14 +193,14 @@ function RouteTester({ brains }) {
         </li>`;
       })}
     </ol>
-    <p class="faint small">Same in a terminal: <${CommandHint} cmd=${'cairn brain route "your question"'} /></p>
+    <p class="faint small cli-line">Same in a terminal: <${CommandHint} cmd=${'cairn brain route "your question"'} /></p>
   </section>`;
 }
 
 const STEPS = [
   { mark: 'info', title: 'A question arrives', text: 'An agent gets a task or a question.' },
   { mark: 'check', title: html`Cairn reads the <${Term} id="card">cards</${Term}>`, text: 'Words against each brain’s scope, topics and vocabulary. No model.' },
-  { mark: 'ok', title: 'The right brain opens', text: html`As its <${Term} id="policy">policy</${Term}> says. A <${Term} id="privacy">red</${Term}> brain opens only when named.` },
+  { mark: 'ok', title: 'The right brain opens', text: html`As its <${Term} id="policy">policy</${Term}> says. A <${Term} id="privacy">private</${Term}> brain opens only when named.` },
 ];
 
 function HowItWorks() {
@@ -225,12 +225,12 @@ function AddBrain({ onAdd }) {
   return html`<section class="brains-add" aria-labelledby="brains-add-h">
     <h2 id="brains-add-h">Add a brain</h2>
     <form class="brains-add-gh" onSubmit=${submit}>
-      <span class="brains-add-gh-title"><${RepoGlyph} size=${18} /> <strong>From GitHub</strong> <span class="faint small">or any git address</span></span>
+      <span class="brains-add-gh-title"><${RepoGlyph} size=${18} /> <strong>From GitHub</strong> <span class="faint small">or any git address; the rest has safe defaults</span></span>
       <div class="brains-add-gh-row">
         <label class="sr-only" for="brains-add-repo">Repository</label>
         <input id="brains-add-repo" class="input code" type="text" spellcheck="false" autocomplete="off" maxlength="1024"
           placeholder="owner/name" value=${repo} onInput=${(e) => setRepo(e.currentTarget.value)} />
-        <${Button} type="submit" variant="primary" icon="arrowDown">Clone…</${Button}>
+        <${Button} type="submit" variant=${repo.trim() ? 'primary' : 'secondary'} icon="arrowDown">Clone…</${Button}>
       </div>
       <span class="faint small">Git signs in with this computer’s account. Cairn checks access first and never keeps a password.</span>
     </form>
@@ -261,7 +261,7 @@ function FirstBrain() {
       confirmAction({ action: 'config-vault', params: req.params, title: source === 'repo' ? 'Connect your brain from GitHub' : 'Connect your brain',
         verb: source === 'repo' ? 'Clone and connect' : 'Connect', tone: 'primary', invalidates: ['/api/'] });
     } catch (err) {
-      setError({ [source]: String(err.message || 'It could not be checked.').replace(/^Refused: /, '') });
+      setError({ [source]: source === 'repo' ? err : String(err.message || 'It could not be checked.').replace(/^Refused: /, '') });
     } finally { setBusy(null); }
   };
   const onPath = (value) => { if (looksLikeRepoText(value)) { setRepo(value.trim()); setPath(''); document.getElementById('first-brain-repo')?.focus(); } else setPath(value); };
@@ -281,7 +281,7 @@ function FirstBrain() {
             value=${repo} onInput=${(e) => { setRepo(e.currentTarget.value); setError({}); }} aria-invalid=${error.repo ? 'true' : undefined} />
           <${Button} type="submit" variant="primary" icon="arrowDown" busy=${busy === 'repo'}>Clone…</${Button}>
         </div>
-        ${error.repo ? html`<p class="field-error small" role="alert">${error.repo}</p>` : html`<p class="faint small">A private repository works when git on this computer is signed in.</p>`}
+        ${error.repo ? (typeof error.repo === 'string' ? html`<p class="field-error small" role="alert">${error.repo}</p>` : html`<${BrainProblem} error=${error.repo} asked=${repo} />`) : html`<p class="faint small">A private repository works when git on this computer is signed in.</p>`}
       </form>
       <form class="first-brain-way" onSubmit=${(e) => connect('folder', e)} noValidate>
         <span class="first-brain-way-title"><${Icon} name="note" size=${20} /> <strong>From a folder</strong></span>
@@ -295,7 +295,7 @@ function FirstBrain() {
         ${error.folder ? html`<p class="field-error small" role="alert">${error.folder}</p>` : html`<p class="faint small">In Explorer: <${Kbd}>Shift</${Kbd}> + right-click the folder, then “Copy as path”.</p>`}
       </form>
     </div>
-    <p class="faint small first-brain-cli">Prefer a terminal? <${CommandHint} cmd="cairn brain connect you/brain" /></p>
+    <p class="faint small first-brain-cli cli-line">Prefer a terminal? <${CommandHint} cmd="cairn brain connect you/brain" /></p>
   </section>`;
 }
 

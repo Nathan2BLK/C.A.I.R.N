@@ -58,7 +58,7 @@ export function BrainHealthDetails({ h, hidden, showRestricted }) {
       <p class="muted">${h.activeBrain.id
         ? html`Reading <code>${h.activeBrain.id}</code> (${h.activeBrain.kind ?? 'unknown kind'}, ${h.activeBrain.access ?? 'unknown access'}).`
         : 'Reading your own vault.'}</p>
-      <a class="card-link" href="#/brain">All brains<${Icon} name="arrowRight" size=${14} /></a>
+      <a class="card-link" href="#/brain">All brains</a>
     </section>
 
     <section class="bh-part" id="bh-index" aria-labelledby="bh-index-h">
@@ -117,7 +117,7 @@ export function BrainHealthDetails({ h, hidden, showRestricted }) {
         : hidden
           ? `${plural(hidden, 'private note')} (privacy: red) ${hidden === 1 ? 'is' : 'are'} hidden here, from agents and from exports. You can show them on this laptop in Settings.`
           : 'No note in this vault is marked private (privacy: red).'}</p>
-      <a class="card-link" href=${href('settings')}>Open Settings<${Icon} name="arrowRight" size=${14} /></a>
+      <a class="card-link" href=${href('settings')}>Open Settings</a>
     </section>
 
     ${h.notes.length ? html`<section class="bh-part" aria-labelledby="bh-notes-h">

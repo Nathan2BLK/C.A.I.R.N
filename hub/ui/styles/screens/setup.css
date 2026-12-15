@@ -2,13 +2,7 @@
 
 /* ---------- Head ---------- */
 .setup-headline { display: flex; align-items: flex-start; gap: 10px; }
-.setup-headline-glyph {
-  flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px;
-  border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink);
-}
-.setup-headline.is-ok .setup-headline-glyph { background: var(--ok-soft); color: var(--ok); }
-.setup-headline.is-warn .setup-headline-glyph { background: var(--warn-soft); color: var(--warn); }
-.setup-headline.is-error .setup-headline-glyph { background: var(--error-soft); color: var(--error); }
+.setup-headline-glyph { flex: none; display: inline-flex; margin-top: 3px; } /* X12: a plain waymark, no circle */
 .setup-skel-lede { width: min(520px, 60vw); margin-top: var(--p-space-3); }
 .setup-skel { padding: var(--card-pad); margin-bottom: var(--grid-gap); }
 
@@ -45,12 +39,6 @@
 .setup-aside .sub-head { margin: var(--p-space-2) 0 0; }
 
 /* What Cairn sees: one tile per section under the steps. */
-.setup-glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--p-space-3); margin-top: var(--grid-gap); }
-.setup-glance-tile { display: flex; flex-direction: column; gap: 6px; padding: var(--p-space-4); border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-1); color: var(--text); text-decoration: none; transition: border-color var(--dur-1, 120ms) var(--ease-out, ease), transform var(--dur-1, 120ms) var(--ease-out, ease); }
-.setup-glance-tile:hover { border-color: var(--line-strong); transform: translateY(-1px); }
-.setup-glance-label { font-size: var(--p-text-xs); color: var(--text-3); }
-.setup-glance-meta { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--p-text-md); }
-@media (prefers-reduced-motion: reduce) { .setup-glance-tile { transition: none; } .setup-glance-tile:hover { transform: none; } }
 
 /* ---------- Your tools ---------- */
 .tool-list { display: flex; flex-direction: column; }

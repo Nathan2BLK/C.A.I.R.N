@@ -13,7 +13,6 @@ import { freshness } from '../lib/format.mjs';
 import { toast } from '../components/toast.mjs';
 import { Button, CommandHint } from '../components/controls.mjs';
 import { ErrorState, Skeleton, StaleNotice } from '../components/states.mjs';
-import { Icon } from '../components/icons.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { PackSourceDialog } from '../components/pack-source-dialog.mjs';
 import { ToolsCard, PacksCard, HealthCard, BudgetCard, UpdatesCard, BrainCard } from '../components/setup-sections.mjs';
@@ -31,7 +30,7 @@ function recordMock(step) {
   setMockOverride('install', (env) => mockSteps.reduce((e, f) => f(e), env));
 }
 
-const HEADLINE_ICON = { ok: 'check', warn: 'alert', error: 'cross', info: 'info' };
+const HEADLINE_MARK = { ok: 'ok', warn: 'needs', error: 'problem', info: 'info' }; // X12: status is always a waymark
 
 function Loading() {
   return html`<div class="page page-setup" aria-busy="true">
@@ -41,15 +40,6 @@ function Loading() {
       <div class="card setup-skel"><${Skeleton} lines=${8} /></div>
     </div>
   </div>`;
-}
-
-// What Cairn sees, one tile per section: a quick read under the steps, each tile opens its section.
-function Glance({ sections }) {
-  return html`<ul class="setup-glance" aria-label="What Cairn sees">${sections.map((sec, i) => html`<li key=${sec.id} class="lift-in" data-k=${String(i)}>
-    <a class=${`setup-glance-tile kind-${sec.kind}`} href=${href('setup', sec.id)}>
-      <span class="setup-glance-label">${sec.label}</span>
-      <span class="setup-glance-meta"><${Waymark} kind=${sec.kind} size=${14} /><span>${sec.meta}</span></span>
-    </a></li>`)}</ul>`;
 }
 
 export function SetupScreen({ route }) {
@@ -166,15 +156,15 @@ export function SetupScreen({ route }) {
   const stale = freshness(env.generatedAt, 60).stale;
   const needsInstall = !m.installed || m.pending.length > 0 || m.drift.count > 0;
   const h = m.headline;
-  // One primary action per screen: the checklist owns it while it shows; otherwise the header does.
+  // One primary action per screen: the checklist owns it while it shows; on Your tools the tool row does (X7); otherwise the header.
   const noTool = !!(m.toolFacts && m.toolFacts.known) && !m.shownTools.length;
   const actions = html`
     ${res.refreshing ? html`<span class="faint small" role="status">Refreshing…</span>` : null}
     <${Button} variant=${noTool ? 'primary' : 'secondary'} icon="refresh" busy=${doctorBusy} onClick=${doctorClick}>Check again</${Button}>
-    ${noTool ? null : html`<${Button} variant=${needsInstall && !showJourney ? 'primary' : 'secondary'} icon="pack" onClick=${() => openInstall()}>Apply to my tools…</${Button}>`}`;
+    ${noTool ? null : html`<${Button} variant=${needsInstall && !showJourney && active !== 'tools' ? 'primary' : 'secondary'} icon="pack" onClick=${() => openInstall()}>Apply to my tools…</${Button}>`}`;
   const pane = {
-    start: () => html`<${Journey} m=${m} model=${jm} onDoctor=${doctorClick} doctorBusy=${doctorBusy} onInstall=${() => openInstall()} />
-      <${Glance} sections=${sections.filter((x) => x.id !== 'start')} />`,
+    // S2: the section nav already says what each section holds; no second set of tiles under the steps.
+    start: () => html`<${Journey} m=${m} model=${jm} onDoctor=${doctorClick} doctorBusy=${doctorBusy} onInstall=${() => openInstall()} />`,
     tools: () => html`<div class="setup-grid">
       <div class="span-main setup-col"><${ToolsCard} m=${m} env=${env} onInstall=${openInstall} /></div>
       <div class="span-side setup-col"><${BudgetCard} m=${m} env=${env} /></div>
@@ -188,13 +178,13 @@ export function SetupScreen({ route }) {
       <aside class="span-side setup-aside">
         <h2 class="sub-head">Keeping Cairn tidy</h2>
         <p class="small muted">Background jobs (pull your brains, rebuild the search index, collect usage) are switched on and timed in Settings.</p>
-        <a class="card-link" href=${href('settings')}>Open Settings<${Icon} name="arrowRight" size=${14} /></a>
+        <a class="card-link" href=${href('settings')}>Open Settings</a>
       </aside>
     </div>`,
   };
   return html`<div class="page page-setup">
     <${PageHeader} title="Setup" actions=${actions} sample="Sample data: previews and results are examples, and nothing on this laptop changes.">
-      <p class=${`lede setup-headline is-${h.tone}`}><span class="setup-headline-glyph" aria-hidden="true"><${Icon} name=${HEADLINE_ICON[h.tone] || 'info'} size=${14} /></span><span>${h.text}</span></p>
+      <p class=${`lede setup-headline is-${h.tone}`}><span class="setup-headline-glyph" aria-hidden="true"><${Waymark} kind=${HEADLINE_MARK[h.tone] || 'info'} size=${16} /></span><span>${h.text}</span></p>
       ${stale ? html`<${StaleNotice} text="This view is more than an hour old." onRefresh=${res.reload} busy=${res.refreshing} />` : null}
     </${PageHeader}>
     <div class="setup-shell">

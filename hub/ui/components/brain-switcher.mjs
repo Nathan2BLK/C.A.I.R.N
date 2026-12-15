@@ -49,7 +49,7 @@ export function BrainSync({ b, onSync }) {
       ${m.changes.map((c) => html`<li class=${`is-${c.op}`}><span class="brain-sync-op">${c.word}</span><code>${c.path}</code></li>`)}
       ${m.more ? html`<li class="faint">and ${m.more} more</li>` : null}
     </ul>` : null}
-    ${m.unpushed.length ? html`<p class="small muted">Commits not pushed: ${m.unpushed.slice(0, 3).map((c) => c.subject).join(' · ')}${m.unpushed.length > 3 ? ' …' : ''}</p>` : null}
+    ${m.unpushed.length ? html`<p class="small muted">Commits not pushed: ${m.unpushed.slice(0, 3).map((c) => c.subject).join('; ')}${m.unpushed.length > 3 ? ' …' : ''}</p>` : null}
     ${m.pushRefusal && m.isRepo ? html`<p class="small faint">${m.pushRefusal}.</p>` : null}
     ${!m.isRepo ? html`<p class="small faint">To back it up: <code>git init</code> in its folder, then add a private remote. Cairn never pushes on its own.</p>` : null}
     <div class="brain-sync-actions">

@@ -42,9 +42,11 @@ h2 { font-family: var(--font-display); font-size: var(--p-text-lg); line-height:
 h3 { font-size: var(--p-text-md); line-height: 1.3; font-weight: 600; }
 p { text-wrap: pretty; }
 
-:focus { outline: none; }
-/* Focus: a firm 2 px ring in the accent, set off the surface by a ground-coloured gap. */
-:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+:focus:not(:focus-visible) { outline: none; }
+/* Focus: a firm 2 px ring in the accent, set off the surface by a ground-coloured gap.
+   The transparent outline is what Windows High Contrast (forced colours) paints, since it drops box-shadow. */
+:focus-visible { outline: 2px solid transparent; outline-offset: 2px; box-shadow: var(--focus-ring); }
+@media (forced-colors: active) { :focus-visible { outline-color: Highlight; } }
 /* Elements without their own radius get a small one; pills, cards and buttons keep theirs. */
 a:focus-visible:not([class]), summary:focus-visible, .link-btn:focus-visible, .term:focus-visible { border-radius: var(--p-radius-xs); }
 

@@ -1,4 +1,5 @@
 // View models for the Brain screen: /api/brain/context, /search, /note and /health (docs/hub/API.md).
+import { plainNote } from './format.mjs';
 // Screens never read raw API fields; when the brain contract moves, only this file changes.
 // Pure functions only (no DOM), so test/hub-ui-brain-team.test.mjs can run them under Node.
 
@@ -442,8 +443,10 @@ export const BRAIN_POLICY = {
   confirm: { label: 'Proposed, opened on confirm', hint: 'Cairn proposes it and opens it only once you say so.' },
   explicit: { label: 'Only when named', hint: 'Cairn never opens it on its own: name it, or switch to it here.' },
 };
-export const PRIVACY_WORD = { green: 'Green', orange: 'Orange', red: 'Red' };
-const PRIVACY_TONE = { green: 'ok', orange: 'warn', red: 'error' };
+// B1: privacy says what it means, not a policy colour (the colour word stays in the tooltip for policy users).
+export const PRIVACY_WORD = { green: 'Shareable', orange: 'Personal', red: 'Private' };
+export const PRIVACY_POLICY = { green: 'privacy green', orange: 'privacy orange', red: 'privacy red' };
+const PRIVACY_TONE = { green: 'neutral', orange: 'neutral', red: 'neutral' };
 const STATE = {
   ok: { label: 'Ready', tone: 'ok' },
   missing: { label: 'Not on this computer', tone: 'warn' },
@@ -527,7 +530,7 @@ export function brainsModel(env) {
     const badges = [
       { tone: b.own ? 'accent' : 'neutral', text: b.own ? 'Main vault' : kind.label, title: b.own ? 'Your main vault: Cairn writes here.' : kind.hint },
       { tone: b.access === 'write' ? 'ok' : 'neutral', text: b.access === 'write' ? 'Read and write' : 'Read only' },
-      { tone: PRIVACY_TONE[ceiling] || 'neutral', text: `Up to ${PRIVACY_WORD[ceiling] || ceiling}`, title: 'The most private kind of note this brain may hold.' },
+      { tone: PRIVACY_TONE[ceiling] || 'neutral', text: `Up to ${PRIVACY_WORD[ceiling] || ceiling}`, title: `The most private kind of note this brain may hold (${PRIVACY_POLICY[ceiling] || ceiling}).` },
       ...(b.encryption && b.encryption !== 'none' ? [{ tone: 'ok', text: `Encrypted (${b.encryption})` }] : []),
       ...(b.foreign ? [{ tone: 'warn', text: 'Not Cairn-native', title: b.foreignNotice || 'Read-only, best-effort parsing, no index, limited support.' }] : []),
       ...(state !== STATE.ok ? [{ tone: state.tone, text: state.label, title: b.reason || '' }] : []),
@@ -557,7 +560,7 @@ export function brainsModel(env) {
       reachable: b.reachable !== false,
       urlBacked: !!b.urlBacked,
       badges,
-      scope: card && card.scope ? card.scope : null,
+      scope: card && card.scope ? plainNote(card.scope) : null, // X10
       noCard: !card,
       topics: card && !zones.length ? (card.topics || []).slice(0, 12) : [],
       zones,
@@ -863,7 +866,7 @@ export function strataModel(b, counts = null) {
   let other = 0;
   for (const r of raw) { if (r.count / total < 0.03 && raw.length > 4) other += r.count; else kept.push(r); }
   if (other) kept.push({ label: 'Other', count: other, privacy: null, other: true });
-  return { bands: kept.map((r, i) => ({ ...r, share: r.count / total, series: (i % 4) + 1 })), total, source };
+  return { bands: kept.map((r, i) => ({ ...r, share: r.count / total, series: i < 4 ? i + 1 : 0 })), total, source };
 }
 
 /** Questions to try in "Which brain answers?", picked from the brains' own topics when they have some. */
@@ -875,4 +878,28 @@ export function routeExamples(brains = []) {
     if (out.length >= 2) break;
   }
   return [...out, 'When is the car insurance due?', 'How do we cut a release?', 'What did we decide about retries?'].slice(0, 4);
+}
+
+/**
+ * brainAddProblem(error, asked?) -> { kind, title, body, help?, raw }
+ * B3: a failed clone or add said in one plain line (auth missing / not found / network / branch), with the
+ * raw git output kept for a "Details" disclosure. `asked` is the repository text the person typed.
+ */
+export function brainAddProblem(error, asked = '') {
+  const raw = String((error && error.message) || 'Unknown error.').replace(/^Refused: /, '').trim();
+  const code = String((error && (error.code || (error.detail && error.detail.error && error.detail.error.code))) || '');
+  const repo = String(asked || '').trim().replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/, '') || 'this repository';
+  const text = raw.toLowerCase();
+  if (code === 'exists' || /already (registered|exists)/.test(text)) return { kind: 'exists', title: 'Already added', body: raw, raw: null };
+  if (code === 'ref_missing' || /no branch or tag named/.test(text)) return { kind: 'ref', title: 'That branch does not exist', body: `${repo} has no branch or tag with that name. Leave the branch empty to use its default one.`, raw };
+  if (code === 'repo_network' || /could not resolve host|failed to connect|unable to access|network|timed out|took too long/.test(text)) {
+    return { kind: 'network', title: 'GitHub cannot be reached', body: 'This computer could not reach the repository host. Check the internet connection (or the proxy), then try again.', raw };
+  }
+  if (code === 'repo_auth' || /could not read username|authentication failed|terminal prompts disabled|permission denied|sign in|sign-in/.test(text)) {
+    return { kind: 'auth', title: `Cairn cannot open ${repo}`, body: 'It does not exist, or this computer is not signed in to GitHub with an account that can read it.',
+      help: { label: 'How to sign in', cmd: 'gh auth login', text: 'Sign git in once (GitHub CLI, or Git Credential Manager on Windows), then check again. Cairn never asks for a password or keeps one.' }, raw };
+  }
+  if (/not found|does not exist|repository .* not/.test(text)) return { kind: 'missing', title: `Cairn cannot find ${repo}`, body: 'Check the owner and the name (owner/name, as in the address on GitHub).', raw };
+  if (/not a repository|give owner\/name/.test(text)) return { kind: 'input', title: 'That is not a repository address', body: raw, raw: null };
+  return { kind: 'other', title: 'This brain cannot be added yet', body: raw, raw: null };
 }

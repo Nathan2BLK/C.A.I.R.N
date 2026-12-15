@@ -665,12 +665,13 @@ export function setupSections(m, { journey = null, showJourney = false } = {}) {
   const packUpdates = m.packs.filter((p) => p.update && p.update.available).length;
   const toFix = m.counts.warn + m.counts.error;
   const vault = m.checks.find((c) => c.id === 'vault');
+  // S1: blaze ("needs") marks only what blocks; an update or a tool to refresh is a turn ("check").
   const list = [
-    showJourney && journey ? { id: 'start', label: 'Get started', meta: `${journey.doneCount} of ${journey.total}`, kind: journey.complete ? 'ok' : 'needs' } : null,
+    showJourney && journey ? { id: 'start', label: 'Get started', meta: `${journey.doneCount} of ${journey.total} done`, kind: journey.complete ? 'ok' : 'needs' } : null,
     { id: 'tools', label: 'Your tools', meta: !toolsKnown ? 'not checked' : shown.length ? `${shown.length} found` : 'none found',
-      kind: !toolsKnown ? 'pending' : !shown.length ? 'problem' : notReady ? 'needs' : 'ok' },
+      kind: !toolsKnown ? 'pending' : !shown.length ? 'problem' : notReady ? 'check' : 'ok' },
     { id: 'brain', label: 'Brain', meta: m.vaultFound ? 'connected' : 'not connected', kind: m.vaultFound ? (vault && vault.status !== 'ok' ? 'needs' : 'ok') : 'pending' },
-    { id: 'packs', label: 'Packs', meta: packUpdates ? `${on} on, ${packUpdates} to update` : `${on} on`, kind: packUpdates ? 'needs' : 'info' },
+    { id: 'packs', label: 'Packs', meta: packUpdates ? `${on} on, ${packUpdates} to update` : `${on} on`, kind: packUpdates ? 'check' : 'info' },
     { id: 'health', label: 'Health', meta: !m.checks.length ? 'not checked' : toFix ? `${toFix} to look at` : 'all good',
       kind: !m.checks.length ? 'pending' : m.counts.error ? 'problem' : toFix ? 'needs' : 'ok' },
     { id: 'updates', label: 'Updates', meta: m.version ? `version ${m.version}` : 'version unknown', kind: 'info' },

@@ -42,7 +42,7 @@ export function Journey({ m, model, onDoctor, doctorBusy, onInstall }) {
         ${s.status === 'skipped'
           ? html`<${Button} size="sm" variant="ghost" onClick=${() => tick('brainSkip', false)}>Undo skip</${Button}>`
           : html`<${Button} size="sm" variant="ghost" onClick=${() => tick('brainSkip')}>Skip for now</${Button}>`}`),
-    open: () => html`${firstTool ? html`<${Button} size="sm" variant="ghost" iconRight="arrowRight" onClick=${() => toolDrawer(firstTool)} aria-label=${`How to start with ${firstTool.name}`}>How to start</${Button}>` : null}
+    open: () => html`${firstTool ? html`<${Button} size="sm" variant="ghost" onClick=${() => toolDrawer(firstTool)} aria-label=${`How to start with ${firstTool.name}`}>How to start</${Button}>` : null}
       <${Button} size="sm" variant=${variant} icon=${s.status === 'done' ? 'undo' : 'check'} onClick=${() => tick('open', s.status !== 'done')}>${s.status === 'done' ? 'Not yet' : 'I did this'}</${Button}>`,
     collect: () => html`<${Button} size="sm" variant=${variant} icon="usage" onClick=${() => runAction('collect')}>${s.status === 'done' ? 'Collect again…' : 'Collect…'}</${Button}>`,
     replay: () => html`<${Button} size="sm" variant=${variant} icon="quality" onClick=${() => runAction('replay', { label: 'Behaviour checks' })}>${s.status === 'done' ? 'Run again' : 'Run the checks'}</${Button}>`,
@@ -76,7 +76,7 @@ export function Journey({ m, model, onDoctor, doctorBusy, onInstall }) {
     </div>
     <div class="trail-detail" id="journey-detail" role="tabpanel" key=${s.id}>
       <div class="trail-detail-text lift-in">
-        <p class="trail-kicker small">Step ${sel + 1} of ${total}${s.optional ? ' · optional' : ''}${s.status === 'done' ? ' · done' : s.status === 'skipped' ? ' · skipped' : isNext ? ' · next' : ''}</p>
+        <p class="trail-kicker small">Step ${sel + 1} of ${total}${s.optional ? ', optional' : ''}${s.status === 'done' ? ', done' : s.status === 'skipped' ? ', skipped' : isNext ? ', next' : ''}</p>
         <h3>${s.title}</h3>
         <p class="muted">${s.status === 'done' && s.id === 'brain' && vaultDetail ? vaultDetail.detail : s.body}</p>
         ${s.status === 'skipped' ? html`<p class="faint small">Skipped. The agents work without a brain; connect one any time.</p>` : null}

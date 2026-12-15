@@ -16,7 +16,7 @@ import { BrainHealthDetails, rebuildIndex } from './brain-health.mjs';
 import { startSync } from './brain-switcher.mjs';
 import { BrainCairn, RepoGlyph } from './brains-home.mjs';
 import { Icon, Waymark } from './icons.mjs';
-import { ErrorState, Skeleton } from './states.mjs';
+import { EmptyState, ErrorState, Skeleton } from './states.mjs';
 import { Term } from './term.mjs';
 
 const enc = encodeURIComponent;
@@ -34,7 +34,7 @@ function readHere(b) {
 function Strata({ strata }) {
   const W = 700;
   const total = strata.bands.length;
-  const minH = 24;
+  const minH = 34; // B5: a thin layer still holds its label clear of the coloured edge
   const room = Math.max(total * minH, 300);
   const hs = strata.bands.map((b) => Math.max(minH, b.share * room));
   const H = hs.reduce((a, h) => a + h + 2, 0);
@@ -48,8 +48,8 @@ function Strata({ strata }) {
       return html`<g class=${`strata-layer series-${b.series} settle-in`} data-k=${String(Math.min(7, i))}>
         <path class="strata-fill" d=${`M0 ${top + lean} L${W} ${top} L${W} ${top + h} L0 ${top + h + (i === total - 1 ? 0 : lean)}Z`} />
         <path class="strata-edge" d=${`M0 ${top + lean} L${W} ${top}`} />
-        <text class="strata-label" x="14" y=${top + h / 2 + 5}>${b.label}${b.privacy ? html`<tspan class=${`strata-priv is-${b.privacy}`} dx="8">●</tspan>` : null}</text>
-        <text class="strata-count" x=${W - 14} y=${top + h / 2 + 5} text-anchor="end">${fmtInt(b.count)}</text>
+        <text class="strata-label" x="14" y=${top + h / 2 + 7}>${b.label}${b.privacy ? html`<tspan class=${`strata-priv is-${b.privacy}`} dx="8">●</tspan>` : null}</text>
+        <text class="strata-count" x=${W - 14} y=${top + h / 2 + 7} text-anchor="end">${fmtInt(b.count)}</text>
       </g>`;
     })}
   </svg>`;
@@ -253,7 +253,9 @@ export function BrainDetail({ id, tab, notes }) {
   if (!b) {
     return html`<div class="page">
       <p class="brain-back"><a href="#/brain" class="small"><${Icon} name="arrowLeft" size=${12} /> All brains</a></p>
-      <${ErrorState} error=${{ message: m.connected ? `No brain named ${wanted}. It may have been removed.` : 'No brain is connected yet. Connect one from GitHub or a folder on the Brains page.' }} what="this brain" />
+      <${EmptyState} stones=${m.connected ? 2 : 1} title=${m.connected ? `No brain named ${wanted}` : 'No brain yet'}
+        body=${m.connected ? 'It may have been removed, or it is connected on another computer. Your other brains are on the Brains page.' : 'A brain is a folder of notes your agents read and write. Add one from GitHub or a folder on this computer.'}
+        action=${{ label: m.connected ? 'All brains' : 'Add a brain…', href: '#/brain' }} />
     </div>`;
   }
   const c = b.character;

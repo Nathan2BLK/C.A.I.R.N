@@ -26,6 +26,7 @@ test('trailGround: ends at today\'s note count; rises with the notes changed eac
   const g = trailGround(days, { notes: 100, recent: [{ updated: days[13].day }, { updated: days[13].day }, { updated: days[5].day }] });
   assert.equal(g.end, 100); assert.equal(g.start, 97); assert.equal(g.known, false); assert.equal(g.touched, 3);
   assert.equal(g.levels[13], 100); assert.equal(g.levels[5], 98);
+  assert.equal(g.changed[13], 2, 'notes changed per day, for the day card'); assert.equal(g.changed[5], 1); assert.equal(g.changed[0], 0);
   const h = trailGround(days, { notes: 456, history: [{ day: days[0].day, notes: 412 }, { day: days[7].day, notes: 430 }] });
   assert.equal(h.known, true); assert.equal(h.start, 412); assert.equal(h.end, 456); assert.equal(h.levels[8], 430);
 });

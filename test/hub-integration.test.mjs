@@ -144,10 +144,12 @@ test('the preview dialog says how each kind of change is undone', () => {
 
 test('greeting uses the display name, then the login id, never "unknown"', () => {
   assert.equal(greetingName({ owner: 'asmith', displayName: 'Alex' }), 'Alex');
-  assert.equal(greetingName({ owner: 'asmith', displayName: null }), 'asmith');
+  assert.equal(greetingName({ owner: 'asmith', displayName: null }), 'Asmith'); // H6: a bare login id is capitalised so it reads as a name
+  assert.equal(greetingName({ owner: 'root', displayName: null }), 'there'); // H6: system accounts are never a name
+  assert.equal(greetingName({ owner: 'Administrator', displayName: 'Administrator' }), 'there');
   assert.equal(greetingName({ owner: 'unknown' }), 'there');
   assert.equal(overviewModel(mock('overview.json').data).owner, 'Alex');
-  assert.equal(overviewModel(mock('firstrun/overview.json').data).owner, 'sam');
+  assert.equal(overviewModel(mock('firstrun/overview.json').data).owner, 'Sam');
   const root = mkdtempSync(join(tmpdir(), 'cairn-hub-vault-'));
   try {
     mkdirSync(join(root, '_brain'), { recursive: true });

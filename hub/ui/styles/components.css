@@ -271,7 +271,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .cmd-hint:hover { color: var(--text-2); border-color: var(--line); background: var(--surface-sunk); }
 /* Settings > "Show commands": the command behind each card shows only when asked for. */
 :root:not([data-commands="on"]) .cmd-hint.is-source,
-:root:not([data-commands="on"]) .card-foot.is-source-only { display: none; }
+:root:not([data-commands="on"]) .card-foot.is-source-only,
+:root:not([data-commands="on"]) .cli-line { display: none; }
 
 /* Inputs: a sunk well with a hairline; the accent rings it on focus. .input, .field-input, .field-select, textarea. */
 .field { display: flex; flex-direction: column; gap: 6px; }
@@ -804,3 +805,5 @@ button.kpi + .kpi, .kpi + button.kpi { border-left: 1px solid var(--line); }
 @media (min-width: 1280px) {
   .kpi-strip[data-cells="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+/* The three status chips fit whole at 1440 even with the sample-data tag: the date steps aside first. */
+@media (max-width: 1520px) { .clock-date { display: none; } .topbar-chips { gap: var(--p-space-4); } }
