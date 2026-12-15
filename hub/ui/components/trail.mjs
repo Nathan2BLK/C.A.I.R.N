@@ -153,7 +153,7 @@ export function Trail({ days = [], ground = null, summary = null, toolNames = {}
   // The invite sits above the tallest of the last three cairns, so it never lands on a stack.
   const inviteY = Math.min(...stacks.slice(-3).map((s) => s.top)) - 14;
 
-  return html`<div class="trail-wrap">
+  return html`<div class="hm-trail-wrap">
   <svg ref=${ref} class=${`trail ${first ? 'is-arriving' : ''} ${quiet && !loading ? 'is-quiet' : ''} ${shownDay !== null ? 'has-active' : ''}`} viewBox=${`${left} ${top} ${W - left} ${H - top}`} preserveAspectRatio="xMaxYMax meet"
     role="img" aria-labelledby="trail-title trail-desc" tabindex=${loading || !days.length ? null : '0'}
     onKeyDown=${move} onFocus=${() => setFocusDay((v) => v ?? n - 1)} onBlur=${() => setFocusDay(null)}>

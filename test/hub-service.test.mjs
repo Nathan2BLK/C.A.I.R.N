@@ -391,7 +391,8 @@ test('page: reloads on a new boot id, waits while the hub is away; job lines say
   const { jobStatusLine } = await import('../hub/ui/lib/model-maintenance.mjs');
   const now = new Date('2026-12-11T12:00:00Z');
   assert.equal(jobStatusLine({ enabled: false }, now), 'Never run');
-  assert.match(jobStatusLine({ enabled: true, lastRun: '2026-12-11T10:00:00Z', lastStatus: 'done', summary: '1 updated', nextRun: '2026-12-11T16:00:00Z' }, now), /^Last run .*: 1 updated · next /);
+  assert.match(jobStatusLine({ enabled: true, lastRun: '2026-12-11T10:00:00Z', lastStatus: 'done', summary: '1 updated', nextRun: '2026-12-11T16:00:00Z' }, now), /^Last run .*: 1 updated; next /); // X8: no middle dots
+  assert.match(jobStatusLine({ lastRun: '2026-12-11T10:00:00Z', lastStatus: 'done', summary: '1 brain(s), 4 note(s) changed' }, now), /1 brain, 4 notes changed/); // X10
   assert.match(jobStatusLine({ enabled: true, lastRun: '2026-12-11T10:00:00Z', lastStatus: 'failed', error: 'offline' }, now), /failed: offline/);
   assert.equal(jobStatusLine({ enabled: true, lastStatus: 'running', lastRun: '2026-12-11T11:59:00Z' }, now), 'Running now');
 });

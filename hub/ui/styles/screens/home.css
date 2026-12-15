@@ -21,7 +21,7 @@
 .hm-note { margin-top: var(--p-space-4); font-size: var(--p-text-xs); color: var(--text-3); max-width: 40ch; }
 
 .hm-trail { align-self: end; min-width: 0; margin: 0 calc(var(--page-pad-x) * -1); pointer-events: none; }
-.trail-wrap { position: relative; }
+.hm-trail-wrap { position: relative; }
 .trail { display: block; width: 100%; height: auto; overflow: visible; }
 .trail .trail-cairn { pointer-events: auto; cursor: default; }
 .trail:focus-visible { box-shadow: none; outline: 2px solid transparent; }
@@ -34,8 +34,8 @@
 .trail-cairn.is-past .trail-stone { fill: var(--stone-past); stroke: var(--stone-past); }
 .trail-stone.is-cap { fill: var(--stone-today); stroke: var(--stone-today); }
 .trail-stone.is-ghost { fill: none; stroke: var(--accent); stroke-dasharray: 3 2.5; stroke-width: 1.3; }
-.trail-stone.series-1 { fill: var(--series-1); stroke: var(--series-1); } .trail-stone.series-2 { fill: var(--series-2); stroke: var(--series-2); }
-.trail-stone.series-3 { fill: var(--series-3); stroke: var(--series-3); } .trail-stone.series-4 { fill: var(--series-4); stroke: var(--series-4); }
+.trail .trail-stone.series-1 { fill: var(--series-1); stroke: var(--series-1); } .trail .trail-stone.series-2 { fill: var(--series-2); stroke: var(--series-2); }
+.trail .trail-stone.series-3 { fill: var(--series-3); stroke: var(--series-3); } .trail .trail-stone.series-4 { fill: var(--series-4); stroke: var(--series-4); }
 .trail-cairn.is-past .trail-stone[class*="series-"] { opacity: 0.55; }
 .trail-stone.is-cap { stroke: var(--text); stroke-width: 1.6; }
 .trail.has-active .trail-cairn:not(.is-active) .trail-stone { opacity: 0.35; }

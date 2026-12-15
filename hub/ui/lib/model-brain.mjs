@@ -1,4 +1,5 @@
 // View models for the Brain screen: /api/brain/context, /search, /note and /health (docs/hub/API.md).
+import { plainNote } from './format.mjs';
 // Screens never read raw API fields; when the brain contract moves, only this file changes.
 // Pure functions only (no DOM), so test/hub-ui-brain-team.test.mjs can run them under Node.
 
@@ -559,7 +560,7 @@ export function brainsModel(env) {
       reachable: b.reachable !== false,
       urlBacked: !!b.urlBacked,
       badges,
-      scope: card && card.scope ? card.scope : null,
+      scope: card && card.scope ? plainNote(card.scope) : null, // X10
       noCard: !card,
       topics: card && !zones.length ? (card.topics || []).slice(0, 12) : [],
       zones,

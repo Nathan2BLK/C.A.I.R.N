@@ -200,7 +200,7 @@ function RouteTester({ brains }) {
 const STEPS = [
   { mark: 'info', title: 'A question arrives', text: 'An agent gets a task or a question.' },
   { mark: 'check', title: html`Cairn reads the <${Term} id="card">cards</${Term}>`, text: 'Words against each brain’s scope, topics and vocabulary. No model.' },
-  { mark: 'ok', title: 'The right brain opens', text: html`As its <${Term} id="policy">policy</${Term}> says. A <${Term} id="privacy">red</${Term}> brain opens only when named.` },
+  { mark: 'ok', title: 'The right brain opens', text: html`As its <${Term} id="policy">policy</${Term}> says. A <${Term} id="privacy">private</${Term}> brain opens only when named.` },
 ];
 
 function HowItWorks() {

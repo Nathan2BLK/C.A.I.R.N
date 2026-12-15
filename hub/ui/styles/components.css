@@ -805,3 +805,5 @@ button.kpi + .kpi, .kpi + button.kpi { border-left: 1px solid var(--line); }
 @media (min-width: 1280px) {
   .kpi-strip[data-cells="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+/* The three status chips fit whole at 1440 even with the sample-data tag: the date steps aside first. */
+@media (max-width: 1520px) { .clock-date { display: none; } .topbar-chips { gap: var(--p-space-4); } }

@@ -43,9 +43,10 @@ export function relTime(iso, now = new Date()) {
   const future = diff < 0;
   let s;
   if (abs < 45000 || (future && abs < 300000)) return 'just now'; // small clock skew reads as now
-  if (abs < 3600000) s = `${Math.round(abs / 60000)} min`;
-  else if (abs < DAY) s = `${Math.round(abs / 3600000)} h`;
-  else if (abs < 30 * DAY) s = `${Math.round(abs / DAY)} d`;
+  // X11: number and unit never split across lines ("14 h" stays whole).
+  if (abs < 3600000) s = `${Math.round(abs / 60000)}\u00a0min`;
+  else if (abs < DAY) s = `${Math.round(abs / 3600000)}\u00a0h`;
+  else if (abs < 30 * DAY) s = `${Math.round(abs / DAY)}\u00a0d`;
   else return new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
   return future ? `in ${s}` : `${s} ago`;
 }
