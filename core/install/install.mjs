@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep, isAbsolute } from 'node:path';
 import { adaptersFrom } from './adapters.mjs';
@@ -32,8 +33,11 @@ function timestamp() {
   return new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
 }
 
+// The name of a file's copy in a backup: a hash of its path. (Before 1.0 it was the path in base64url, which
+// passes the 255-byte file name limit for a path of about 190 characters; old backups keep their names in
+// their manifest, so rollback reads both.)
 function encodedBackupName(path) {
-  return Buffer.from(path).toString('base64url');
+  return createHash('sha256').update(path).digest('hex').slice(0, 40);
 }
 
 function hasCairnMarker(content) {
@@ -62,6 +66,24 @@ export function existingAncestor(path) {
   let candidate = resolve(path);
   while (!existsSync(candidate) && dirname(candidate) !== candidate) candidate = dirname(candidate);
   return candidate;
+}
+
+/**
+ * `allowed` (an install root, or its nearest existing parent) as it is on disk when the folder holding it is
+ * itself reached through a link: the user's home (a profile on another disk, a synced folder), or the parent
+ * of a Cairn home kept elsewhere (macOS /var -> /private/var). A link below that folder still leads out.
+ */
+export function realRoot(allowed, user) {
+  const anchor = user && within(resolve(user), resolve(allowed)) ? resolve(user) : dirname(resolve(allowed));
+  try { return join(realpathSync(anchor), relative(anchor, resolve(allowed))); } catch { return resolve(allowed); }
+}
+
+/** True when `real` (a path resolved through links) is inside one of `roots`, by name or through a linked home. */
+export function insideRealRoots(roots, real, user) {
+  return roots.some((allowed) => {
+    const existing = existingAncestor(allowed);
+    return within(existing, real) || within(realRoot(existing, user), real);
+  });
 }
 
 export function realExistingPath(path) {
@@ -414,10 +436,19 @@ export function rollback({ home, to } = {}) {
   const root = cairnHome(home);
   const backups = join(root, 'backups');
   let target = to;
+  // A backup whose manifest cannot be read (a run killed while writing it) cannot be restored: the default
+  // is the newest readable one, and the others are named in `skipped`, never a rollback stuck on them.
+  const skipped = [];
   if (!target) {
     const entries = existsSync(backups) ? readdirSync(backups).filter((entry) => existsSync(join(backups, entry, 'manifest.json'))).sort() : [];
-    if (entries.length === 0) return { restored: [], backup: null };
-    target = entries.at(-1);
+    while (entries.length > 0 && !target) {
+      const candidate = entries.pop();
+      let candidateManifest = null;
+      try { candidateManifest = readJson(join(backups, candidate, 'manifest.json')); } catch { candidateManifest = null; }
+      if (candidateManifest && Array.isArray(candidateManifest.files)) target = candidate;
+      else skipped.push(candidate);
+    }
+    if (!target) return { restored: [], backup: null, ...(skipped.length ? { skipped } : {}) };
   }
   if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(target ?? '')) throw new Error('Invalid backup timestamp');
   const directory = join(backups, target);
@@ -438,7 +469,7 @@ export function rollback({ home, to } = {}) {
     // A root that does not exist yet (the Claude Code plugin folder before its first install, or after
     // a rollback removed it) stands for its nearest existing parent, by name: a symlink there still fails.
     const existing = realExistingPath(path);
-    if (!roots.some((allowed) => within(existingAncestor(allowed), existing))) {
+    if (!insideRealRoots(roots, existing, userHome(cairnHome(home)))) {
       throw new Error(`Refusing rollback path outside allowed install roots: ${value}`);
     }
   };
@@ -449,7 +480,8 @@ export function rollback({ home, to } = {}) {
   for (const path of manifest.createdDirectories ?? []) {
     const folder = resolve(path);
     if (within(user, folder) && folder !== user && roots.some((allowed) => within(folder, allowed))) {
-      if (!within(existingAncestor(folder), realExistingPath(folder))) throw new Error(`Refusing rollback path outside allowed install roots: ${path}`);
+      const real = realExistingPath(folder);
+      if (!within(existingAncestor(folder), real) && !within(realRoot(existingAncestor(folder), user), real)) throw new Error(`Refusing rollback path outside allowed install roots: ${path}`);
       continue;
     }
     validatePath(path);
@@ -475,5 +507,5 @@ export function rollback({ home, to } = {}) {
       if (!['ENOENT', 'ENOTEMPTY'].includes(error.code)) throw error;
     }
   }
-  return { restored: manifest.files.map(({ path }) => path), backup: target, ...(newer ? { warnings: [newer] } : {}) };
+  return { restored: manifest.files.map(({ path }) => path), backup: target, ...(newer ? { warnings: [newer] } : {}), ...(skipped.length ? { skipped } : {}) };
 }

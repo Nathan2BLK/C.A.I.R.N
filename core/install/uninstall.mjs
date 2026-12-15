@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, rmdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { removeMarkedBlock } from './blocks.mjs';
-import { allowedInstallRoots, backupAndApply, existingAncestor, realExistingPath, within } from './install.mjs';
+import { allowedInstallRoots, backupAndApply, insideRealRoots, realExistingPath, within } from './install.mjs';
 import { userHome } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
 import { isExternalSource, lockPath, readLock, removeLockEntry, serializeLock } from '../spec/lock.mjs';
@@ -52,12 +52,11 @@ function recordedFolders(root) {
   return folders;
 }
 
-function insideRoots(roots, path) {
+function insideRoots(roots, path, user) {
   const target = resolve(path);
   if (!roots.some((allowed) => within(allowed, target))) return false;
-  // A link anywhere on the way must not lead out of the install roots.
-  const real = realExistingPath(target);
-  return roots.some((allowed) => within(existingAncestor(allowed), real));
+  // A link anywhere on the way must not lead out of the install roots (the user's home itself may be a link).
+  return insideRealRoots(roots, realExistingPath(target), user);
 }
 
 function label(entry) {
@@ -86,7 +85,7 @@ export function planUninstall({ home, tool, force = false } = {}) {
   for (const entry of selected) {
     const item = label(entry);
     const { path } = item;
-    if (!insideRoots(roots, path)) {
+    if (!insideRoots(roots, path, userHome(root))) {
       keep.push({ ...item, reason: 'outside the folders Cairn installs into, or reached through a link: left as it is' });
       continue;
     }
