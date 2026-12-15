@@ -17,7 +17,7 @@
         "id": "setup",
         "title": "Setup health",
         "status": "attention",
-        "text": "Cairn set up in 2 AI tool(s); 1 check to look at: agent files in Kiro are older than the pack.",
+        "text": "Cairn set up in 2 AI tools; 1 check to look at: agent files in Kiro are older than the pack.",
         "command": "cairn doctor",
         "at": null,
         "data": {
@@ -31,7 +31,7 @@
         "id": "brain",
         "title": "Brain changes",
         "status": "ok",
-        "text": "Since yesterday: 1 note(s) created, 3 updated (decision 2, project 1, meeting 1).",
+        "text": "Since yesterday: 1 note created, 3 updated (decision 2, project 1, meeting 1).",
         "command": "cairn brain query --limit 20",
         "at": null,
         "data": {
@@ -45,7 +45,7 @@
         "id": "proposals",
         "title": "Pending proposals",
         "status": "attention",
-        "text": "3 proposal(s) waiting for your review.",
+        "text": "3 proposals waiting for your review.",
         "command": "cairn propose list",
         "at": null,
         "data": {
@@ -98,7 +98,7 @@
         "id": "usage",
         "title": "Usage this week",
         "status": "ok",
-        "text": "9 session(s) in the last 7 days: copilot 203 AIU; kiro 1.6 credit.",
+        "text": "9 sessions in the last 7 days: copilot 203 AIU; kiro 1.6 credit.",
         "command": "cairn usage report --by tool",
         "at": "@now(-2h)",
         "data": {
@@ -121,7 +121,7 @@
         "id": "maintenance",
         "title": "Background jobs",
         "status": "ok",
-        "text": "4 job(s) on, none failed on its last run.",
+        "text": "4 jobs on, none failed on its last run.",
         "command": "cairn hub",
         "at": null,
         "data": {

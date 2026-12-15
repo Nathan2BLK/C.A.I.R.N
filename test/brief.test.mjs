@@ -95,17 +95,17 @@ test('brief: saved results become ok or attention, with honest numbers', (t) => 
   assert.equal(by.setup.status, 'ok');
   assert.equal(by.brain.status, 'ok');
   assert.deepEqual([by.brain.data.created, by.brain.data.updated], [1, 1]);
-  assert.match(by.brain.text, /1 note\(s\) created, 1 updated/);
+  assert.match(by.brain.text, /1 note created, 1 updated/);
   assert.equal(by.proposals.status, 'attention');
-  assert.match(by.proposals.text, /1 proposal file\(s\) unreadable/);
+  assert.match(by.proposals.text, /1 proposal file unreadable/);
   assert.equal(by.audit.status, 'attention');
-  assert.match(by.audit.text, /^2 warning\(s\)/);
+  assert.match(by.audit.text, /^2 warnings/);
   assert.equal(by.replay.status, 'ok');
   assert.match(by.replay.text, /^100\.0% \(4 pass, 0 fail, 1 without evidence\)/);
   assert.equal(by.baseline.status, 'attention');
   assert.match(by.baseline.text, /Cost per session: not met/);
   assert.equal(by.usage.data.sessions, 2, 'only the last 7 days');
-  assert.match(by.usage.text, /2 session\(s\) in the last 7 days: claude-code 1500 token/);
+  assert.match(by.usage.text, /2 sessions in the last 7 days: claude-code 1500 token/);
   assert.equal(by.updates.status, 'attention');
   assert.match(by.updates.text, /Cairn update available: 0\.12\.0/);
   assert.equal(by.maintenance.status, 'attention');
@@ -118,9 +118,9 @@ test('brief: setup needs attention when doctor finds a problem or Cairn is in no
   const drifted = { ...healthy(vault), drift: { count: 2, files: [], checked: 3 } };
   const setup = (doctor) => buildBrief({ home, vault, now: NOW, doctor, env: ENV }).sections[0];
   assert.equal(setup(drifted).status, 'attention');
-  assert.match(setup(drifted).text, /2 installed file\(s\) changed or missing/);
+  assert.match(setup(drifted).text, /2 installed files changed or missing/);
   const bare = { ...healthy(vault), tools: [{ id: 'kiro', present: true, configured: false }] };
-  assert.match(setup(bare).text, /Cairn is not installed in the 1 AI tool\(s\) found/);
+  assert.match(setup(bare).text, /Cairn is not installed in the 1 AI tool found/);
 });
 
 test('brief: under the desktop app, updates come from the app and the brief says so', (t) => {

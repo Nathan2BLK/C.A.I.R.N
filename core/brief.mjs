@@ -1,3 +1,4 @@
+import { plural } from './plural.mjs';
 // `cairn brief`: a deterministic "today" summary for a person starting the day, and for the hub's Home.
 // Every section reads what Cairn already saved (doctor, the brain's note dates, proposals, the latest
 // audit, replay and baseline results, the usage ledger, the background jobs' last results). No model,
@@ -52,7 +53,7 @@ function setupSection(report, error) {
   if (!report) return noData('setup', 'Setup health', error ? `doctor failed (${error})` : 'doctor has not run yet', command);
   const issues = [
     !report.node.supported && `Node ${report.node.version ?? ''} is not supported`.replace('  ', ' '),
-    report.drift.count > 0 && `${report.drift.count} installed file(s) changed or missing`,
+    report.drift.count > 0 && `${plural(report.drift.count, 'installed file')} changed or missing`,
     !report.installedBlocks.intact && 'an installed instruction block was edited',
     !report.vault.found && 'no brain vault found',
     !report.sqlite.fts5 && 'full-text search unavailable',
@@ -60,12 +61,12 @@ function setupSection(report, error) {
   const present = report.tools.filter((tool) => tool.present ?? tool.detected);
   const configured = present.filter((tool) => tool.configured);
   if (!present.length) issues.push('no AI tool found on this computer');
-  else if (!configured.length) issues.push(`Cairn is not installed in the ${present.length} AI tool(s) found (cairn install)`);
-  else if (configured.length < present.length) issues.push(`${present.length - configured.length} AI tool(s) found without Cairn`);
+  else if (!configured.length) issues.push(`Cairn is not installed in the ${plural(present.length, 'AI tool')} found (cairn install)`);
+  else if (configured.length < present.length) issues.push(`${plural(present.length - configured.length, 'AI tool')} found without Cairn`);
   issues.splice(0, issues.length, ...issues.filter(Boolean));
   const data = { issues: issues.length, tools: present.length, configured: configured.length, drift: report.drift.count };
   if (issues.length) return section('setup', 'Setup health', 'attention', `${issues.join('; ')}.`, command, { data });
-  return section('setup', 'Setup health', 'ok', `Healthy: Cairn set up in ${configured.length} AI tool(s), nothing drifted.`, command, { data });
+  return section('setup', 'Setup health', 'ok', `Healthy: Cairn set up in ${plural(configured.length, 'AI tool')}, nothing drifted.`, command, { data });
 }
 
 /** Notes created and updated since `since` (YYYY-MM-DD), from their own dates: counts only, no titles. */
@@ -105,10 +106,10 @@ function brainSection(vault, now) {
   }
   const types = Object.entries(counts.byType).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([type, count]) => `${type} ${count}`).join(', ');
-  const unreadable = counts.unreadable ? ` ${counts.unreadable} file(s) could not be read.` : '';
+  const unreadable = counts.unreadable ? ` ${plural(counts.unreadable, 'file')} could not be read.` : '';
   const text = counts.created + counts.updated === 0
     ? `Nothing created or updated since yesterday (${since}).${unreadable}`
-    : `Since yesterday: ${counts.created} note(s) created, ${counts.updated} updated (${types}).${unreadable}`;
+    : `Since yesterday: ${plural(counts.created, 'note')} created, ${counts.updated} updated (${types}).${unreadable}`;
   return section('brain', 'Brain changes', counts.unreadable ? 'attention' : 'ok', text, command, { data: { since, ...counts } });
 }
 
@@ -123,9 +124,9 @@ function proposalsSection(home) {
   const pending = listed.proposals.filter(({ status }) => status === 'proposed').length;
   const unreadable = listed.unreadable.length;
   const data = { pending, total: listed.proposals.length, unreadable };
-  const tail = unreadable ? ` ${unreadable} proposal file(s) unreadable.` : '';
+  const tail = unreadable ? ` ${plural(unreadable, 'proposal file')} unreadable.` : '';
   if (pending || unreadable) {
-    return section('proposals', 'Pending proposals', 'attention', `${pending} proposal(s) waiting for your review.${tail}`, command, { data });
+    return section('proposals', 'Pending proposals', 'attention', `${plural(pending, 'proposal')} waiting for your review.${tail}`, command, { data });
   }
   return section('proposals', 'Pending proposals', 'ok', 'No proposal waiting for review.', command, { data });
 }
@@ -144,7 +145,7 @@ function auditSection(home, now) {
   const info = audit.counts?.info ?? 0;
   const notRun = (audit.notRun ?? []).length;
   const stale = ageOver(audit.generated, now, STALE.audit);
-  const text = `${warn} warning(s), ${info} note(s)${notRun ? `, ${notRun} check(s) not run` : ''}; ${age(audit.generated, now) ?? 'date unknown'}.`;
+  const text = `${plural(warn, 'warning')}, ${plural(info, 'note')}${notRun ? `, ${plural(notRun, 'check')} not run` : ''}; ${age(audit.generated, now) ?? 'date unknown'}.`;
   return section('audit', 'Last audit', warn > 0 || stale ? 'attention' : 'ok', `${text}${stale ? ' Older than a week.' : ''}`, command,
     { at: audit.generated ?? null, data: { warn, info, notRun } });
 }
@@ -189,7 +190,7 @@ function baselineSection(home, now) {
   const regressions = (result.gates?.g2?.regressions ?? []).length;
   const at = result.generated ?? statSync(file).mtime.toISOString();
   const stale = ageOver(at, now, STALE.baseline);
-  const text = `Cost per session: ${g1 ?? 'no verdict'}; behaviour: ${g2 ?? 'no verdict'}${regressions ? ` (${regressions} check(s) got worse)` : ''}; ${age(at, now) ?? 'date unknown'}.${stale ? ' Older than a month.' : ''}`;
+  const text = `Cost per session: ${g1 ?? 'no verdict'}; behaviour: ${g2 ?? 'no verdict'}${regressions ? ` (${plural(regressions, 'check')} got worse)` : ''}; ${age(at, now) ?? 'date unknown'}.${stale ? ' Older than a month.' : ''}`;
   const attention = g1 === 'not met' || g2 === 'not met' || regressions > 0 || stale;
   return section('baseline', 'Last baseline', attention ? 'attention' : 'ok', text, command, { at, data: { g1, g2, regressions } });
 }
@@ -210,10 +211,10 @@ function usageSection(ledgerPath, now) {
   // Native units only, per tool, never added across tools or converted to money.
   const perTool = tools.map(([id, item]) => `${id} ${Object.entries(item.units).map(([unit, { total }]) => `${Math.round(total * 100) / 100} ${unit}`).join(' + ')}`);
   const stale = ageOver(mtime, now, STALE.ledger);
-  const invalid = report.invalid ? ` ${report.invalid} unreadable ledger row(s) skipped.` : '';
+  const invalid = report.invalid ? ` ${plural(report.invalid, 'unreadable ledger row')} skipped.` : '';
   const text = week.sessions === 0
     ? `No session recorded in the last 7 days.${stale ? ` Ledger last collected ${age(mtime, now)}.` : ''}${invalid}`
-    : `${week.sessions} session(s) in the last 7 days: ${perTool.join('; ')}.${stale ? ` Ledger last collected ${age(mtime, now)}.` : ''}${invalid}`;
+    : `${plural(week.sessions, 'session')} in the last 7 days: ${perTool.join('; ')}.${stale ? ` Ledger last collected ${age(mtime, now)}.` : ''}${invalid}`;
   return section('usage', 'Usage this week', stale || report.invalid ? 'attention' : 'ok', text, command,
     { at: mtime, data: { sessions: week.sessions, units: week.units, tools: Object.fromEntries(tools.map(([id, item]) => [id, { sessions: item.sessions, units: item.units }])) } });
 }
@@ -238,7 +239,7 @@ function updatesSection(home, now, env) {
   const at = check.finishedAt ?? check.lastRun ?? null;
   const stale = ageOver(at, now, STALE.updateCheck);
   const cairn = check.update.update
-    ? `Cairn update available: ${check.update.available ?? `${check.update.behind} new commit(s)`}`
+    ? `Cairn update available: ${check.update.available ?? `${plural(check.update.behind, 'new commit')}`}`
     : 'Cairn is up to date';
   const text = `${cairn} (checked ${age(at, now) ?? 'at an unknown date'}).${packText}${stale ? ' The check is older than a week.' : ''}`;
   return section('updates', 'Updates', check.update.update || packUpdates ? 'attention' : 'ok', text, command,
@@ -259,10 +260,10 @@ function maintenanceSection(home) {
   const data = { enabled: enabled.length, failed };
   if (failed.length) {
     return section('maintenance', 'Background jobs', 'attention',
-      `${failed.length} job(s) failed on their last run: ${failed.map(({ title, error }) => `${title}${error ? ` (${error})` : ''}`).join('; ')}.`, command, { data });
+      `${plural(failed.length, 'job')} failed on their last run: ${failed.map(({ title, error }) => `${title}${error ? ` (${error})` : ''}`).join('; ')}.`, command, { data });
   }
   return section('maintenance', 'Background jobs', notes.length ? 'attention' : 'ok',
-    `${enabled.length} job(s) on, none failed on its last run.${notes.length ? ` ${notes.join('; ')}.` : ''}`, command, { data });
+    `${plural(enabled.length, 'job')} on, none failed on its last run.${notes.length ? ` ${notes.join('; ')}.` : ''}`, command, { data });
 }
 
 /**
