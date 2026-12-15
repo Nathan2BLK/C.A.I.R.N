@@ -46,6 +46,7 @@ const RUNS = {
   'policy': ['policy', '--json'],
   'rollback': ['rollback', '--json'],
   'uninstall': ['uninstall', '--dry-run', '--json'],
+  'workspace': ['workspace', 'list', '--json'],
   // A failure with --json still answers JSON: the error envelope has its schema too.
   'error': ['verify', 'no-such-tool', '--json'],
 };
@@ -103,7 +104,7 @@ test('json schema ids: each --json output in a fresh home is a JSON object with 
       let parsed;
       try { parsed = JSON.parse(result.stdout); } catch { failures.push(`${key}: not JSON (${result.stdout.slice(0, 80)} / ${result.stderr.slice(0, 160)})`); continue; }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) failures.push(`${key}: not an object`);
-      else if (typeof parsed.schema !== 'string' || !/^cairn\.[a-z0-9-]+\/\d+$/.test(parsed.schema)) failures.push(`${key}: schema ${JSON.stringify(parsed.schema)}`);
+      else if (typeof parsed.schema !== 'string' || !/^cairn\.[a-z0-9.-]+\/\d+$/.test(parsed.schema)) failures.push(`${key}: schema ${JSON.stringify(parsed.schema)}`);
       if (key === 'error' && parsed?.schema !== 'cairn.error/1') failures.push('error: the error envelope is cairn.error/1');
     }
     assert.deepEqual(failures, []);
