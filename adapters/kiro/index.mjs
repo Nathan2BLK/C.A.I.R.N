@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { dispatchableRoles, renderableAgent } from '../../core/agents/roster.mjs';
 import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { withPackModels } from '../../core/config/pack-models.mjs';
+import { agentPassthrough, FILE_TOOLS, readPassthrough } from '../../core/config/passthrough.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 import { selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '../../core/packs.mjs';
 import { kiroTools } from '../capabilities.mjs';
@@ -37,7 +38,8 @@ export const KIRO_SKILL_RESOURCES = Object.freeze(['skill://~/.kiro/skills/*/SKI
 
 export const SPECIALIST_WELCOME = 'This is a Cairn specialist that cairn-coordinator starts as a sub-agent. For everyday work, pick cairn-coordinator instead.';
 
-function kiroAgentFile(agent, { model, tools, steering }) {
+// `extra` are the user's passthrough options (core/config/passthrough.mjs), after Cairn's own fields.
+function kiroAgentFile(agent, { model, tools, steering, extra = {} }) {
   const coordinator = agent.name === 'coordinator';
   return `${JSON.stringify({
     name: kiroAgentName(agent.name),
@@ -51,6 +53,7 @@ function kiroAgentFile(agent, { model, tools, steering }) {
     // there by mistake says so at once and points back to the coordinator.
     ...(coordinator ? {} : { welcomeMessage: SPECIALIST_WELCOME }),
     ...(model ? { model } : {}),
+    ...extra,
   }, null, 2)}\n`;
 }
 
@@ -85,7 +88,7 @@ export const kiroAdapter = Object.freeze({
   },
 });
 
-async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models }) {
+async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models, passthrough }) {
   const root = resolve(home);
   const user = userHome(root);
   const rendered = join(root, 'rendered', 'kiro');
@@ -97,6 +100,7 @@ async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models }) {
     operation: 'file',
   }] : [];
   const servers = availableServers(packs);
+  const native = passthrough ?? readPassthrough({ home: root });
   // The user's tiers layered on the tier set and catalogues the enabled packs contribute.
   const modelConfig = withPackModels(models ?? readModelsConfig({ home: root }), selectedPackModels(packs));
   const selectedAgents = selectedPackAgents(packs).map((agent) => renderableAgent(agent, { packs, harness: 'kiro' }));
@@ -110,6 +114,7 @@ async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models }) {
         model: agentModel('kiro', agent.name, tier, modelConfig),
         tools: kiroTools(agent, { servers, dispatchable }),
         steering: generated.some(({ relative }) => relative === 'steering/cairn.md'),
+        extra: agentPassthrough(native, FILE_TOOLS.kiro, agent.name).set,
       }),
       operation: 'file',
     });

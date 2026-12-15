@@ -39,6 +39,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`brand`](#cairn-brand) | List, summarise and check the branding of packs; print a brand's design tokens as CSS variables |
 | [`pack`](#cairn-pack) | List, enable or disable packs; create, validate, add, update or remove an external pack |
 | [`preset`](#cairn-preset) | List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset |
+| [`policy`](#cairn-policy) | Show the organisation policy of the installed org packs and every violation of the current config |
 | [`team`](#cairn-team) | Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram |
 | [`hook`](#cairn-hook) | Process agent session lifecycle hooks |
 | [`help`](#cairn-help) | Show this help |
@@ -332,6 +333,14 @@ List, show, apply (a dry run unless --apply) or revert a starting profile: packs
 cairn preset <list|show <id>> [--json] [--home <dir>]
 cairn preset apply <id> [--apply] [--json] [--home <dir>]
 cairn preset revert [--dry-run] [--json] [--home <dir>]
+```
+
+## cairn policy
+
+Show the organisation policy of the installed org packs and every violation of the current config.
+
+```text
+cairn policy [--json] [--home <dir>]
 ```
 
 ## cairn team

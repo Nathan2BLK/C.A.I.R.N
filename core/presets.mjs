@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { findSecretCategory } from './brain/secrets.mjs';
 import { BUILTIN_PRESETS, mergeModelsPatch, validateModelsConfig } from './config/models.mjs';
 import { readUserConfig, withUserConfigLock, writeUserConfig } from './config/user-config.mjs';
+import { assertPolicyAllows } from './policy/org.mjs';
 import {
   BASE_PACK, PackError, dependencyView, getPacksRoot, packArtifacts, packSelection, packToggle, readPackRecords,
 } from './packs.mjs';
@@ -240,6 +241,8 @@ export function planPreset(reference, { home } = {}) {
   }
   if (!packsWereSet && added.length === 0) delete config.packs;
   const record = { id: entry.id, version: preset.version, changeSet };
+  // An organisation policy (core/policy/org.mjs) refuses a preset that would break it, with its reason.
+  assertPolicyAllows({ home, before: original, after: { ...config, preset: record }, action: `applying preset ${entry.id}` });
   return {
     id: entry.id,
     title: preset.title,

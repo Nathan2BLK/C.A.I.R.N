@@ -7,6 +7,15 @@ import { packPresetTiers } from '../../core/config/pack-models.mjs';
 import { installPackNames, selectedPackModels, withPacksHome } from '../../core/packs.mjs';
 import { teamDiagram, teamGraph } from '../../core/agents/graph.mjs';
 import { DIAGRAM_FORMATS, toDot, toMermaid } from '../../core/diagram/render.mjs';
+import { assertPolicyAllows } from '../../core/policy/org.mjs';
+import { readUserConfig } from '../../core/config/user-config.mjs';
+
+// Writes a models change unless an organisation policy (core/policy/org.mjs) refuses it, with its reason.
+function writeGuarded(next, { home, action }) {
+  const before = readUserConfig({ home });
+  assertPolicyAllows({ home, before, after: { ...before, models: next }, action });
+  return writeModelsConfig(next, { home });
+}
 
 const USAGE = `Usage: cairn team model <list|set-tier|set-model|set-available|set-agent-model|use-tiers|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn team model list [--json]
@@ -64,7 +73,7 @@ async function runTeamModel(args) {
       if (!agent || !tier || rest.length !== 2) throw new Error(USAGE);
       if (tier !== 'clear' && !TIERS.includes(tier)) throw new Error(`tier must be ${TIERS.join(', ')} or "clear" (${tier})`);
       const next = mergeModelsPatch(readModelsConfig({ home }), { tierOverrides: { [agent]: tier === 'clear' ? null : tier } });
-      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log(JSON.stringify(writeGuarded(next, { home, action: 'team model set-tier' }), null, 2));
       console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
       return 0;
     }
@@ -76,7 +85,7 @@ async function runTeamModel(args) {
       const list = model.split(',').map((item) => item.trim()).filter(Boolean);
       const value = model === 'clear' ? null : list.length === 1 ? list[0] : list;
       const next = mergeModelsPatch(readModelsConfig({ home }), { modelMappings: { [tool]: { [tier]: value } } });
-      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log(JSON.stringify(writeGuarded(next, { home, action: 'team model set-model' }), null, 2));
       console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
       return 0;
     }
@@ -88,7 +97,7 @@ async function runTeamModel(args) {
         return at === -1 ? item : { id: item.slice(0, at), cost: item.slice(at + 1) };
       });
       const next = mergeModelsPatch(readModelsConfig({ home }), { available: { [tool]: list } });
-      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log(JSON.stringify(writeGuarded(next, { home, action: 'team model set-available' }), null, 2));
       console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
       return 0;
     }
@@ -96,7 +105,7 @@ async function runTeamModel(args) {
       const [agent, tool, model] = rest;
       if (!agent || !tool || !model || rest.length !== 3) throw new Error(USAGE);
       const next = mergeModelsPatch(readModelsConfig({ home }), { agentModels: { [agent]: { [tool]: model === 'clear' ? null : model } } });
-      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log(JSON.stringify(writeGuarded(next, { home, action: 'team model set-agent-model' }), null, 2));
       console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
       return 0;
     }
@@ -105,7 +114,7 @@ async function runTeamModel(args) {
       if (!name || rest.length !== 1) throw new Error(USAGE);
       const packModels = packModelsFor(home);
       const next = mergeModelsPatch(readModelsConfig({ home }), { tierSet: name === 'none' ? null : name }, { packTierSets: Object.keys(packModels.tierSets) });
-      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log(JSON.stringify(writeGuarded(next, { home, action: 'team model use-tiers' }), null, 2));
       console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
       return 0;
     }
@@ -113,7 +122,7 @@ async function runTeamModel(args) {
       const [name] = rest;
       if (!name || rest.length !== 1) throw new Error(USAGE);
       const next = mergeModelsPatch(readModelsConfig({ home }), { preset: name }, { packPresets: packPresetTiers(packModelsFor(home)) });
-      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log(JSON.stringify(writeGuarded(next, { home, action: 'team model preset' }), null, 2));
       console.log('Run `cairn team model apply` to render it for Copilot and Kiro.');
       return 0;
     }
@@ -130,14 +139,14 @@ async function runTeamModel(args) {
         }
       }
       const next = mergeModelsPatch(readModelsConfig({ home }), { savePreset: { name, ...(overrides ? { overrides } : {}) } });
-      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log(JSON.stringify(writeGuarded(next, { home, action: 'team model save-preset' }), null, 2));
       return 0;
     }
     if (sub === 'delete-preset') {
       const [name] = rest;
       if (!name || rest.length !== 1) throw new Error(USAGE);
       const next = mergeModelsPatch(readModelsConfig({ home }), { deletePreset: name });
-      console.log(JSON.stringify(writeModelsConfig(next, { home }), null, 2));
+      console.log(JSON.stringify(writeGuarded(next, { home, action: 'team model delete-preset' }), null, 2));
       return 0;
     }
     if (sub === 'apply') {

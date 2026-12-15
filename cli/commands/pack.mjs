@@ -1,3 +1,4 @@
+import { assertPolicyAllows } from '../../core/policy/org.mjs';
 import { listPackDefinitions, packFindings, packStatus, packToggle, renamedPackMessage, setPackEnabled } from '../../core/packs.mjs';
 import { PackSourceError, addPack, removePack, updatePack } from '../../core/pack-source/add.mjs';
 import { SCAFFOLD_KINDS, scaffoldPack } from '../../core/pack-source/scaffold.mjs';
@@ -159,6 +160,7 @@ export async function runPack(args) {
     if (dryRun) {
       // The same checks and the same plan as the real command, without writing the config.
       const plan = packToggle({ home, name, enabled, force });
+      assertPolicyAllows({ home, after: plan.config, action: `${enabled ? 'enabling' : 'disabling'} pack ${name}` });
       print({
         name, enabled, dryRun: true, ...(plan.forced ? { forced: plan.forced } : {}), added: plan.added, packs: plan.config.packs,
         ...(plan.warnings.length > 0 ? { warnings: plan.warnings.map(({ rule, message }) => ({ rule, message })) } : {}),

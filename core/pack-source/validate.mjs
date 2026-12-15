@@ -7,6 +7,7 @@ import { readBrand } from '../branding/read.mjs';
 import { PERSONAL_PACK } from '../personal/pack.mjs';
 import { getPacksRoot, readPackFolder, readPackRecords } from '../packs.mjs';
 import { packPresetFindings } from '../presets.mjs';
+import { packPolicyFindings } from '../policy/org.mjs';
 import { scanDirectory } from '../security/scan.mjs';
 import { hashDirectory } from '../spec/hash.mjs';
 import { ACTIVE_KINDS } from '../spec/kinds.mjs';
@@ -109,6 +110,8 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
       ? 'The pack claims the org layer. Only its user can grant it: add it with `cairn pack add <source> --org` (or validate with `--org`), or remove "layer" from pack.json.'
       : `An external ${layer} pack cannot claim "layer": "${record.claimed}"; remove it or set it to "${layer}".`, 'pack.json');
   }
+  // Only an org pack may declare a policy; an org pack's policy must be valid (core/policy/org.mjs).
+  for (const finding of packPolicyFindings(path, { layer })) add(finding.rule, finding.severity, finding.message, finding.file);
   if (layer === 'org' && !Array.isArray(manifest.identity?.terms)) add('pack-identity', 'info', 'An org pack can list "identity.terms" (the words that identify the organisation), so a Cairn checkout can keep them out of its own files.', 'pack.json');
   if (typeof manifest.title !== 'string') add('pack-title', 'warn', 'Add a "title": it is what people see in `cairn pack list` and the hub.', 'pack.json');
   if (typeof manifest.description !== 'string') add('pack-description', 'warn', 'Add a "description" saying what the pack is for.', 'pack.json');

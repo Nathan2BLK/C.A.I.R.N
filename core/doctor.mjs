@@ -15,6 +15,7 @@ import { cairnHome, readJson, sha256 } from './install/state.mjs';
 import { mcpStatus } from './mcp/status.mjs';
 import { installPackNames, packFindings, readPackRecords, userLayerEnabled, withPacksHome } from './packs.mjs';
 import { PERSONAL_PACK, personalKinds, personalProblems } from './personal/pack.mjs';
+import { policyReport } from './policy/org.mjs';
 import { assessNodeVersion } from './security/node-policy.mjs';
 
 // Is `root` the real Cairn home of this profile (not a test or sandbox home)? Same rule as
@@ -262,6 +263,16 @@ async function previewWithoutUserLayerIn({ home, adapters }) {
  * for one that is not ready, the install guidance for this platform; `allEngines` checks every known
  * engine. `detectEngine` and `platform` are test seams (no process is started when `detectEngine` is given).
  */
+// Organisation policy (core/policy/org.mjs): its own findings, then one warning per violation.
+function policyFindings(policy) {
+  return [
+    ...policy.findings.map(({ rule, severity, message }) => ({ check: 'policy', rule, severity, message })),
+    ...policy.violations.map(({ rule, message, pack, reason }) => ({
+      check: 'policy', rule, severity: 'warn', message: `${message} (org policy of ${pack}${reason ? `: ${reason}` : ''})`, fix: 'Run `cairn policy` for the full list.',
+    })),
+  ];
+}
+
 export function doctorReport(options = {}) {
   return withPacksHome(cairnHome(options.home), () => doctorReportIn(options));
 }
@@ -323,8 +334,15 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
   } catch (error) {
     engines = { checked: false, platform, engines: [], findings: [{ check: 'engines', rule: 'engine-check-failed', severity: 'warn', message: `Engines not checked: ${error.message}` }] };
   }
+  let policy;
+  try {
+    policy = policyReport({ home: root });
+  } catch (error) {
+    policy = { policies: [], violations: [], findings: [{ rule: 'org-policy-check-failed', severity: 'warn', message: `Organisation policy not checked: ${error.message}` }] };
+  }
   const findings = [
     ...packInfo.items,
+    ...policyFindings(policy),
     ...engines.findings,
     ...mcp.findings.map((finding) => ({ check: 'mcp', ...finding })),
     ...brainOnPathFindings(brain).map((finding) => ({ check: 'brain', ...finding })),
@@ -343,6 +361,7 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     leadTool: leadTool(tools.filter(({ present }) => present).map(({ id }) => id)),
     mcp: { servers: mcp.servers },
     packs: packInfo.packs,
+    policy: { policies: policy.policies.map(({ pack }) => pack), violations: policy.violations.length },
     engines: { checked: engines.checked, platform: engines.platform, engines: engines.engines },
     brainOnPath: brain,
     findings,
