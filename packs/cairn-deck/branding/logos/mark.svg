@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Cairn">
+  <title>Cairn</title>
+  <!-- Four split stones, flat-faced like slate, each set a little off the one below: a trail cairn built by hand, not a balanced pebble stack. -->
+  <g fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M6.4 41.6 9.2 36.6 20 34.9 35.8 35.6 41.8 38.6 40.9 42.7 26 44 11 43.8Z"/>
+    <path d="M10.8 31.2 13.9 27.6 27 26.5 33.9 27.9 34.9 30.9 29.9 32.4 15.2 32.8Z"/>
+    <path d="M17.1 24.2 19.2 19.9 28 18.5 32.2 20.5 31.6 23.6 24 25Z"/>
+    <path class="cap" d="M20.9 15.6 22.5 11.9 27.6 11.1 29.6 13.3 27.9 16.1Z"/>
+  </g>
+</svg>

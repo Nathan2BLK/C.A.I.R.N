@@ -23,18 +23,29 @@ enabled; if both branding packs are selected, the core `cairn-deck` contribution
 ## Brand model
 
 `branding/brand.json` is a `cairn.branding/2` brand and the reference example of that format (see
-[the extension model](/docs/reference/extension-spec/#branding)). It keeps every colour, font, logo note and the voice of
-the earlier file and adds only what the repository states:
+[the extension model](/docs/reference/extension-spec/#branding)). It carries the **Waymark** identity of the Cairn Hub:
 
-- **Design tokens** in `branding/cairn.tokens.json`: the thirteen colours and three font stacks, in
-  the Design Tokens Community Group format. `cairn brand tokens cairn-deck --css` prints them as
-  CSS variables (`--brand-color-vivid-sky`, `--brand-font-primary`, ...); their values equal the
-  theme's own `--cairn-*` variables.
+- **Colours**: slate (dark ground) and survey paper (light ground), quartz and ink text, lichen as
+  the one accent (moss on paper), blaze orange for the one thing to remember, jade, amber and rose
+  for status, tarn, heather and ochre for data series, and the stone tones.
+- **Fonts**: Geologica for all text and every number (tabular figures, sharpness 100 on headlines)
+  and IBM Plex Mono for code only, both shipped in `branding/theme/fonts/` under the SIL OFL 1.1
+  with their licence texts, system stacks as fallback.
+- **Logos** in `branding/logos/`: the four-stone mark (and a duotone version), the lowercase
+  wordmark with its capstone tittle, and the app icon. The theme's `CairnMark` and `Wordmark` are
+  the same geometry as the hub's.
+- **Identity**: a talk is a trail of cairns, each section a cairn and each idea a stone; contour
+  lines are the texture, trail blazes the status glyphs; named motion and what to avoid.
+- **Design tokens** in `branding/cairn.tokens.json`, in the Design Tokens Community Group format:
+  the colours, the three font stacks, the radius scale and the named motion (durations and curves).
+  `cairn brand tokens cairn-deck --css` prints them as CSS variables (`--brand-color-lichen`,
+  `--brand-easing-settle`, ...); that output opens the theme's stylesheet, so the theme and the
+  tokens cannot drift.
 - **Musts**, each with its source: source-backed claims, one message per slide, no back-references
-  (below), diagrams that carry meaning, sentence case and left alignment, one accent and one alarm
-  colour, system fonts only, AA contrast for text on the night surfaces (checked on the brand's
-  own colour pairs), and no invented wordmark.
-- **Defaults**: the five layouts and the dark 16:9 canvas of the theme.
+  (below), diagrams that carry meaning, sentence case and left alignment, one accent and one alarm,
+  the shipped fonts only, AA contrast for text on slate and on paper (checked on the brand's own
+  colour pairs), the logos as shipped, the mark on the cover and closing, and purposeful motion.
+- **Defaults**: the layouts a deck starts from and the dark 16:9 canvas of the theme.
 - **Engines**: `slidev` points at `theme/`.
 
 No knobs, moods or freedom rules are defined yet: the repository states none, so the brand leaves
@@ -57,30 +68,39 @@ work.
 
 ## Included theme
 
-The redistributable theme is in `packs/cairn-deck/branding/theme/`. Its identity is a **night
-trail**: sections are cairns (stops) on a path, a thin progress trail at the bottom of each slide
-shows where the audience is, numbers are set in mono, and orange marks the one thing to remember.
-It provides:
+The redistributable theme is in `packs/cairn-deck/branding/theme/`. Its identity is **Waymark**: a
+talk is a trail of cairns. The cover is a contour landscape with the mark on the summit, each
+section slide paints a trail blaze and shows the trail walked so far (one cairn per section, its
+stones the slides of that section), the stack layout builds a cairn of split stones that settle one
+by one, and a thin progress trail of small cairns at the bottom of each slide shows where the room
+is. Lichen marks where you are; blaze orange marks the one thing to remember, at most once per
+slide. It provides:
 
-- 13 layouts: `cover`, `section`, `statement`, `big-number`, `before-after`, `stack`, `journey`,
-  `waterfall`, `spotlight`, `architecture`, `evidence`, `default` and `closing`, each with a sheet
-  (purpose, capacity, motion, API) in `LAYOUTS.md`;
-- components `CairnMark` (exact internal geometry from `hub/ui/components/icons.mjs`), `Trail`,
-  `CountUp` and `Source`;
-- motion only to reveal in speaking order, link two states or mark a section, with reduced-motion
-  and static-export fallbacks;
-- a dark, 16:9 visual system based on `hub/ui/styles/tokens.css`, local/system font stacks only;
-- `example.md` (smoke deck) and `gallery.md` (every layout filled to capacity).
+- 17 layouts: `cover`, `trail-map`, `section`, `statement`, `quote`, `big-number`,
+  `trail-number`, `before-after`, `cost-compare`, `stack`, `journey`, `waterfall`, `spotlight`,
+  `architecture`, `evidence`, `default` and `closing`, each with a sheet (purpose, capacity,
+  motion, API) in `LAYOUTS.md`. Four are made for a managers' talk: `trail-map` (the agenda,
+  computed from the sections), `trail-number` (a figure and the trail that led to it),
+  `cost-compare` (the same work at two costs, the difference computed) and `quote` (an anecdote,
+  told big);
+- components `CairnMark` and `Wordmark` (the hub's geometry), `CairnPile`, `Contours`, `Waymark`
+  (status glyphs from trail blazes), `Trail`, `CountUp` and `Source`;
+- motion only to reveal in speaking order, link two states or mark a section, with four named
+  curves (shift, lift, settle for stones, trail for lines), reduced motion meaning none, and
+  exports showing the final state;
+- slate (dark, default) and survey paper (`colorSchema: light`) themes from the brand tokens;
+- `example.md` (a 30-minute managers' deck about Cairn that uses every layout) and `gallery.md`
+  (every layout filled to capacity).
 
 ## Image test
 
 `packs/cairn-deck/tools/deck-check.mjs <deck.md>` builds a deck with the pinned Slidev CLI, walks
-every click of every slide in Chromium at 960x540, saves one PNG per step and fails on overflow,
-content running into the progress trail, or a runtime error. It needs Playwright with Chromium.
+every click of every slide in Chromium at 960x540, lets the arrival animations finish, saves one PNG
+per step and fails on overflow, content running into the progress trail, or a runtime error. It
+needs Playwright with Chromium.
 
-No official Cairn wordmark, web font, licensed font, image library or third-party visual asset is
-shipped. The current mark and wordmark are explicitly documented as provisional or TBD in
-`branding/sources.md`.
+The only third-party files shipped are the two OFL font families, with their licences. No
+photography, illustration library or other licensed asset is included.
 
 ## Presentation rules
 

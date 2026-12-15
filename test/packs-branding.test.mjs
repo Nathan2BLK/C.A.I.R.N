@@ -116,7 +116,7 @@ test('cairn-deck theme has the Slidev layout contract and exact internal mark ge
   assert.equal(pkg.slidev.defaults.aspectRatio, '16/9');
   assert.equal(pkg.slidev.defaults.canvasWidth, 960);
   assert.equal(pkg.slidev.canvasWidth / 16 * 9, 540);
-  for (const layout of ['cover', 'default', 'section', 'architecture', 'evidence', 'statement', 'big-number', 'before-after', 'stack', 'journey', 'waterfall', 'spotlight', 'closing']) {
+  for (const layout of ['cover', 'default', 'section', 'architecture', 'evidence', 'statement', 'big-number', 'before-after', 'stack', 'journey', 'waterfall', 'spotlight', 'closing', 'trail-map', 'trail-number', 'cost-compare', 'quote']) {
     assert.ok(existsSync(join(theme, 'layouts', `${layout}.vue`)), `${layout} layout exists`);
   }
   assert.ok(existsSync(join(theme, 'components/CairnMark.vue')));
@@ -142,7 +142,9 @@ test('cairn-deck theme has the Slidev layout contract and exact internal mark ge
   }
 });
 
-test('cairn-deck contains no private/licensed asset payloads or theme dependencies', () => {
+test('cairn-deck contains no private asset payloads or theme dependencies; its only third-party files are the OFL fonts', () => {
+  // Identity v2 ("Waymark") ships two SIL OFL 1.1 font families with their licence texts, and the Cairn logos
+  // as SVG. Nothing else may be a binary or a third-party file, and no file may point at the network.
   const branding = join(ROOT, 'packs/cairn-deck/branding');
   const files = [];
   const visit = (folder) => {
@@ -155,12 +157,25 @@ test('cairn-deck contains no private/licensed asset payloads or theme dependenci
   };
   visit(branding);
   assert.ok(!existsSync(join(branding, 'assets')), 'no licensed asset bucket is shipped');
+  const fonts = files.map((path) => path.slice(branding.length + 1).replaceAll('\\', '/')).filter((relative) => relative.startsWith('theme/fonts/'));
+  assert.deepEqual(fonts.sort(), [
+    'theme/fonts/OFL-Geologica.txt', 'theme/fonts/OFL-IBM-Plex-Mono.txt',
+    'theme/fonts/geologica-latin-ext-full-normal.woff2', 'theme/fonts/geologica-latin-full-normal.woff2',
+    'theme/fonts/ibm-plex-mono-latin-400-normal.woff2', 'theme/fonts/ibm-plex-mono-latin-500-normal.woff2',
+  ]);
+  for (const font of fonts.filter((relative) => relative.endsWith('.woff2'))) {
+    const name = font.split('/').pop();
+    assert.deepEqual(readFileSync(join(branding, font)), readFileSync(join(ROOT, 'hub/ui/fonts', name)), `${name} is the hub's audited file`);
+  }
   for (const path of files) {
     const relative = path.slice(branding.length + 1).replaceAll('\\', '/');
-    assert.match(relative, /\.(json|md|css|vue)$/);
+    if (relative.endsWith('.woff2')) continue;
+    assert.match(relative, /\.(json|md|css|vue|ts|svg)$|^theme\/fonts\/OFL-[\w-]+\.txt$/);
     const text = readFileSync(path, 'utf8');
     assert.doesNotMatch(text, /SharePoint|assetbank|brand-private/i, relative);
-    assert.doesNotMatch(text, /https?:\/\//, relative);
+    if (relative.startsWith('theme/fonts/OFL-')) { assert.match(text, /SIL OPEN FONT LICENSE Version 1\.1/, relative); continue; }
+    // An SVG declares its XML namespace; that is a name, not a request.
+    assert.doesNotMatch(text.replaceAll('xmlns="http://www.w3.org/2000/svg"', ''), /https?:\/\//, relative);
   }
   const pkg = JSON.parse(readFileSync(join(branding, 'theme/package.json'), 'utf8'));
   assert.equal(pkg.dependencies, undefined);

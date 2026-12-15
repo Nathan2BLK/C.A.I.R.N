@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Where the credits go: a start total, then one cut per click, then the result.
+// Where the credits go: a start total, then one cut per click (dashed: what is no longer spent),
+// then the result in lichen with its value in blaze.
 // frontmatter: unit?, bars: [{ label, value, kind: total|cut|result }]; cuts are positive amounts
 // removed from the running total. source? in plain words.
 import { computed } from 'vue'
@@ -34,14 +35,14 @@ const shown = (bar: Bar) => `${bar.kind === 'cut' ? '−' : ''}${bar.value}${uni
     <div class="chart">
       <div v-for="(bar, index) in geometry" :key="index" class="col slidev-vclick-target" :class="{ 'slidev-vclick-hidden': hidden(index) }">
         <div class="bar" :class="bar.kind" :style="{ bottom: `${bar.bottom}%`, height: `${bar.height}%` }" />
-        <div class="val" :class="{ 'result-val': bar.kind === 'result' }" :style="{ bottom: `calc(${bar.bottom + bar.height}% + 0.3rem)` }">{{ shown(bar) }}</div>
+        <div class="val cairn-num" :class="{ 'result-val': bar.kind === 'result', 'cut-val': bar.kind === 'cut' }" :style="{ bottom: `calc(${bar.bottom + bar.height}% + 0.3rem)` }">{{ shown(bar) }}</div>
       </div>
     </div>
     <div class="labels">
       <div v-for="(bar, index) in geometry" :key="index" class="slidev-vclick-target" :class="{ 'slidev-vclick-hidden': hidden(index) }">{{ bar.label }}</div>
     </div>
     <span v-for="n in Math.max(0, geometry.length - 1)" :key="`c${n}`" v-click="n" style="display:none" />
-    <Source v-if="$frontmatter.source" :text="$frontmatter.source" style="display:block;margin-top:0.75rem" />
+    <Source v-if="$frontmatter.source" :text="$frontmatter.source" />
     <Trail />
   </main>
 </template>

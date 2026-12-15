@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// `build` sets the stones down bottom-up when the slide opens (cover only); static renders show the mark.
+// Exact geometry from hub/ui/components/icons.mjs:CairnMark and branding/logos/mark.svg (Waymark
+// identity): four split stones, the capstone in the accent. `build` sets the stones down bottom-up
+// with the settle curve when the slide opens (cover and closing); static renders show the mark.
+// No comment at the template root: the component must keep one root so class and style fall through.
 withDefaults(defineProps<{ size?: number, build?: boolean }>(), { size: 48, build: false })
 </script>
 
 <template>
-  <!-- Exact geometry from hub/ui/components/icons.mjs:CairnMark (Waymark identity): four split stones,
-       the capstone in the accent. -->
   <svg
     class="cairn-mark"
     :class="{ 'is-building': build }"
@@ -25,10 +26,11 @@ withDefaults(defineProps<{ size?: number, build?: boolean }>(), { size: 48, buil
 
 <style scoped>
 .mark-cap { fill: var(--cairn-accent, currentColor); stroke: var(--cairn-accent, currentColor); }
-.is-building path { animation: cairn-stone 420ms cubic-bezier(.3, 1.25, .5, 1) both; transform-box: fill-box; transform-origin: 50% 100%; }
-.is-building .s2 { animation-delay: 160ms; }
-.is-building .s3 { animation-delay: 320ms; }
-.is-building .s4 { animation-delay: 480ms; }
+.is-building path { animation: cairn-stone var(--cairn-dur-settle, 420ms) var(--cairn-ease-settle, cubic-bezier(.3, 1.25, .5, 1)) both; transform-box: fill-box; transform-origin: 50% 100%; }
+.is-building .s1 { animation-delay: 300ms; }
+.is-building .s2 { animation-delay: 460ms; }
+.is-building .s3 { animation-delay: 620ms; }
+.is-building .s4 { animation-delay: 860ms; }
 @keyframes cairn-stone { from { opacity: 0; transform: translateY(-7px); } }
 @media (prefers-reduced-motion: reduce) { .is-building path { animation: none; } }
 </style>

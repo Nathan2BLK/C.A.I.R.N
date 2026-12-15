@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One figure that the room should repeat after the meeting. frontmatter: value, decimals?,
-// prefix?, suffix?, unit (what the figure measures), source (plain words).
+// prefix?, suffix?, unit (what the figure measures and against what), source (plain words).
 import CountUp from '../components/CountUp.vue'
 import Source from '../components/Source.vue'
 import Trail from '../components/Trail.vue'

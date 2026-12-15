@@ -6,7 +6,10 @@ import Trail from '../components/Trail.vue'
 <template>
   <main class="slidev-layout">
     <div class="cairn-statement cairn-frame">
-      <div><slot /></div>
+      <div>
+        <div class="cairn-blaze" aria-hidden="true"><i /></div>
+        <slot />
+      </div>
     </div>
     <Trail />
   </main>

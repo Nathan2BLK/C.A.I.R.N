@@ -71,6 +71,11 @@ for (let guard = 0; guard < 600; guard += 1) {
   const click = Number(/clicks=(\d+)/.exec(state)?.[1] || 0);
   total = Math.max(total, no);
   await page.waitForTimeout(650);
+  // Let arrivals finish (a ridge drawing itself, stones settling) so each PNG shows where they land.
+  await page.evaluate(() => Promise.race([
+    Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))),
+    new Promise((done) => setTimeout(done, 2500)),
+  ]));
   const found = await page.evaluate(() => {
     const visible = [...document.querySelectorAll('.slidev-layout')].filter((el) => el.getBoundingClientRect().width > 0 && el.closest('#slide-content'));
     const layout = visible[visible.length - 1] || document.querySelector('.slidev-layout');

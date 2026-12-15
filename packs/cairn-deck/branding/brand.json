@@ -2,44 +2,67 @@
   "schema": "cairn.branding/2",
   "name": "Cairn",
   "colors": {
-    "nightGround": "#000528",
-    "darkSky": "#000835",
-    "nightSurface": "#050F43",
-    "porcelain": "#EEF2FD",
-    "lightSky": "#C5D5F9",
-    "tertiarySky": "#8F9FCF",
-    "vividSky": "#3A8BFF",
-    "vividSkyStrong": "#5C9DFF",
-    "vividSkyInk": "#8AB8FF",
-    "gateOrange": "#FF9152",
-    "okGreen": "#4FDC9E",
-    "warnAmber": "#F5C451",
-    "errorCoral": "#FF7882"
+    "slate": "#151B1E",
+    "slateSurface": "#1C2428",
+    "slateRaised": "#2B363C",
+    "slateSunk": "#11171A",
+    "quartz": "#E9E7E0",
+    "quartzSoft": "#BCC3C0",
+    "quartzMuted": "#9DA8A4",
+    "paper": "#E6EAE6",
+    "paperSurface": "#F7F8F4",
+    "paperSunk": "#E3E8E2",
+    "ink": "#172024",
+    "inkSoft": "#3B484D",
+    "inkMuted": "#59676B",
+    "lichen": "#C9D66B",
+    "lichenInk": "#D5E08A",
+    "lichenOnInk": "#1A2006",
+    "moss": "#4E6212",
+    "blaze": "#FF8A4C",
+    "blazeDeep": "#A63B0A",
+    "jade": "#6CCB9E",
+    "jadeDeep": "#1D6B48",
+    "amber": "#E8B04A",
+    "amberDeep": "#7D5300",
+    "rose": "#F68A86",
+    "roseDeep": "#A8292F",
+    "tarn": "#79B8CC",
+    "heather": "#C9A0C4",
+    "ochre": "#D9A066",
+    "stone": "#8E9A97",
+    "stonePast": "#4F5C60"
   },
   "fonts": {
-    "primary": "\"Segoe UI Variable Text\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, \"Helvetica Neue\", Arial, sans-serif",
-    "display": "\"Segoe UI Variable Display\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, \"Helvetica Neue\", Arial, sans-serif",
-    "mono": "\"Cascadia Mono\", \"Cascadia Code\", Consolas, \"SF Mono\", ui-monospace, Menlo, monospace"
+    "primary": "Geologica, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, -apple-system, \"Helvetica Neue\", Arial, sans-serif",
+    "display": "Geologica, \"Segoe UI Variable Display\", \"Segoe UI\", system-ui, -apple-system, \"Helvetica Neue\", Arial, sans-serif",
+    "mono": "\"IBM Plex Mono\", \"Cascadia Mono\", Consolas, \"SF Mono\", ui-monospace, Menlo, monospace"
   },
   "logos": {
-    "cairnMark": "The internal three-stone Cairn mark from hub/ui/components/icons.mjs; geometry is provisional for the hub and is not an external brand asset.",
-    "wordmark": "TBD - no official Cairn wordmark is defined in the repository."
+    "mark": "logos/mark.svg: four flat split stones, each set a little off the one below, capstone in the accent. One colour (currentColor) plus the capstone; never more than two tones. Clear space is the capstone height on every side; no horizon arc, no shadow. Works down to 16 px. Theme component: CairnMark.",
+    "markDuotone": "logos/mark-duotone.svg: the mark in quartz with a lichen capstone, for slate grounds outside the theme.",
+    "wordmark": "logos/wordmark.svg: lowercase cairn lettered from Geologica 600 at sharpness 100, outlined; the tittle of the i is a split capstone (class capstone, in the accent). Always lowercase; never retype it in a font. Theme component: Wordmark.",
+    "appIcon": "logos/app-icon.svg: slate tile, three contour lines of the hill, the quartz cairn with a lichen capstone. For app and file icons only, not on slides."
   },
-  "voice": "Calm and operational by default: precise, source-backed, concise, and focused on the action or state that matters.",
+  "voice": "Plain, calm, specific: a trail guide who has walked it. Short sentences, active verbs, numbers with units, sources in plain words. Metaphor in visuals, not copy.",
   "identity": {
-    "idea": "Night trail: a talk is a trail walked at night. Sections are cairns (stops) on the path; a thin trail at the bottom of each slide shows where the audience is.",
+    "idea": "Waymark: a talk is a trail of cairns. Each section is a cairn, each idea a stone set on it. Contour lines are the texture, trail blazes the status glyphs; lichen marks where you are, blaze the one thing to remember.",
     "signatures": [
-      "the stack layout builds a cairn bottom-up, one stone per idea",
-      "the progress trail replaces slide numbers and chapter codes",
-      "numbers in mono, large, counted once",
-      "orange marks the one thing to remember, at most once per slide"
+      "stack: a cairn of split stones built bottom-up, one per idea, each settling on the one below",
+      "the progress trail is a path of small cairns, one per section",
+      "section slides are painted trail blazes; the cover is a contour landscape",
+      "waymarks for status: two bars ok, bent bar check, X problem, square needs you",
+      "big figures in Geologica at sharpness 100, counted up once"
     ],
-    "motion": "Only to reveal in speaking order, link states, or mark sections. 420 ms exponential ease-out, no bounce, spin, zoom or loop; reduced motion means none; exports show the final state.",
+    "motion": "Named curves: shift 180 ms (state), lift 280 ms (a reveal rises 8 px), settle 420 ms (a stone drops 7 px with a 4 % overshoot), trail 900 ms (a line draws itself once). Only to reveal in speaking order, link two states or mark a section; nothing loops. Reduced motion sets every duration to 0; exports show the final state.",
     "avoid": [
       "private codes or reference numbers on slides",
-      "more than one accent per slide",
-      "decorative gradients, glows, shadows or clip art",
-      "slides that only make sense with the speaker's notes"
+      "more than one accent or more than one blaze per slide",
+      "neon, glass, glow, blur, gradients, noise overlays, coloured shadows or clip art",
+      "navy with electric blue, purple, cream with terracotta, black with an acid accent",
+      "all-caps labels, tracked-out eyebrows and middle-dot meta strings",
+      "illustrations of people or robots, tool brand logos",
+      "slides that only make sense with the speaker notes"
     ]
   },
   "tokens": "cairn.tokens.json",
@@ -66,17 +89,17 @@
     },
     {
       "id": "sentence-case-left",
-      "rule": "Sentence case and left-aligned content.",
+      "rule": "Sentence case and left-aligned content. No all-caps labels or tracked-out eyebrows.",
       "source": "docs/PACK-CAIRN-DECK.md"
     },
     {
       "id": "one-accent-one-alarm",
-      "rule": "Vivid sky is the only accent and gate orange only marks what needs attention. No second accent, no gradients on text, glass, glows or decorative motion.",
+      "rule": "Lichen is the only accent (moss on paper) and blaze orange only marks the one thing to remember or what needs the room. Status colours (jade, amber, rose) are never decoration; data series use lichen, tarn, heather and ochre. No gradients on text, glass, glows or decorative motion.",
       "source": "DESIGN.md"
     },
     {
-      "id": "system-fonts",
-      "rule": "Only the local system font stacks of this brand: no web fonts and no licensed font files.",
+      "id": "shipped-fonts",
+      "rule": "Only Geologica and IBM Plex Mono, shipped in theme/fonts/ under the SIL OFL 1.1 with their licence texts, with the system stacks as fallback. No CDN, no other web font. Mono only for code, paths and commands.",
       "source": "branding/sources.md",
       "check": {
         "type": "fonts",
@@ -89,61 +112,123 @@
     },
     {
       "id": "readable-contrast",
-      "rule": "Text meets WCAG AA on the night surfaces: body text at least 4.5:1.",
+      "rule": "Text meets WCAG AA on slate and on survey paper: body text at least 4.5:1.",
       "source": "DESIGN.md",
       "check": {
         "type": "contrast",
         "min": 4.5,
         "pairs": [
           [
-            "{color.porcelain}",
-            "{color.nightGround}"
+            "{color.quartz}",
+            "{color.slate}"
           ],
           [
-            "{color.porcelain}",
-            "{color.nightSurface}"
+            "{color.quartz}",
+            "{color.slateSurface}"
           ],
           [
-            "{color.lightSky}",
-            "{color.nightGround}"
+            "{color.quartzSoft}",
+            "{color.slate}"
           ],
           [
-            "{color.lightSky}",
-            "{color.nightSurface}"
+            "{color.quartzMuted}",
+            "{color.slate}"
           ],
           [
-            "{color.tertiarySky}",
-            "{color.nightGround}"
+            "{color.quartzMuted}",
+            "{color.slateRaised}"
           ],
           [
-            "{color.tertiarySky}",
-            "{color.nightSurface}"
+            "{color.lichenInk}",
+            "{color.slate}"
           ],
           [
-            "{color.vividSkyInk}",
-            "{color.nightGround}"
+            "{color.blaze}",
+            "{color.slate}"
+          ],
+          [
+            "{color.jade}",
+            "{color.slate}"
+          ],
+          [
+            "{color.amber}",
+            "{color.slate}"
+          ],
+          [
+            "{color.rose}",
+            "{color.slate}"
+          ],
+          [
+            "{color.lichenOnInk}",
+            "{color.lichen}"
+          ],
+          [
+            "{color.ink}",
+            "{color.paper}"
+          ],
+          [
+            "{color.inkSoft}",
+            "{color.paper}"
+          ],
+          [
+            "{color.inkMuted}",
+            "{color.paper}"
+          ],
+          [
+            "{color.moss}",
+            "{color.paper}"
+          ],
+          [
+            "{color.blazeDeep}",
+            "{color.paper}"
+          ],
+          [
+            "{color.jadeDeep}",
+            "{color.paper}"
+          ],
+          [
+            "{color.amberDeep}",
+            "{color.paper}"
+          ],
+          [
+            "{color.roseDeep}",
+            "{color.paper}"
           ]
         ]
       }
     },
     {
       "id": "no-invented-marks",
-      "rule": "No official Cairn wordmark exists: never draw or invent one. The three-stone mark is provisional and is used only as the theme ships it.",
+      "rule": "Use the mark, wordmark and app icon only as shipped in branding/logos/ (CairnMark and Wordmark in the theme). Never redraw, retype, stretch or recolour them beyond two tones, and never add a horizon arc or a shadow.",
       "source": "branding/sources.md"
     },
     {
+      "id": "mark-on-cover",
+      "rule": "The cover and the closing slide carry the Cairn mark.",
+      "source": "branding/sources.md",
+      "check": {
+        "type": "logo",
+        "layouts": [
+          "cover",
+          "closing"
+        ],
+        "logo": "mark"
+      }
+    },
+    {
       "id": "purposeful-motion",
-      "rule": "Only to reveal in speaking order, link states, or mark sections. 420 ms exponential ease-out, no bounce, spin, zoom or loop; reduced motion means none; exports show the final state.",
-      "source": "branding/brand.json identity (night trail)"
+      "rule": "Motion only reveals in speaking order, links two states or marks a section, with the named curves: shift, lift, settle (stones only) and trail (lines). No bounce back, spin, zoom, typing effect or loop; reduced motion means none; exports show the final state.",
+      "source": "branding/brand.json identity (Waymark)"
     }
   ],
   "defaults": {
     "layouts": [
       "cover",
-      "default",
+      "trail-map",
       "section",
-      "architecture",
-      "evidence"
+      "stack",
+      "default",
+      "closing"
     ],
     "aspectRatio": "16/9",
     "canvasWidth": 960,

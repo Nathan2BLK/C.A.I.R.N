@@ -1,34 +1,44 @@
 <script setup lang="ts">
-// Builds a cairn bottom-up, one stone per click: foundations first, the payoff on top.
-// frontmatter: stones: [{ title, detail? }] from the bottom (3-5). Slot: headline and short text.
+// Builds a cairn bottom-up, one stone per click: foundations first, the payoff on top. Each stone
+// is an irregular split slab, set a little off the one below, and settles when it lands; the
+// newest stone is lichen. frontmatter: stones: [{ title, detail? }] from the bottom (3-5).
+// Slot: headline and one short line.
 import { computed } from 'vue'
 import { useSlideContext } from '@slidev/client'
 import Trail from '../components/Trail.vue'
+import { seeded, stoneClip } from '../utils/shapes'
 
-const { $frontmatter, $clicks } = useSlideContext()
+const { $frontmatter, $clicks, $renderContext } = useSlideContext()
 const stones = computed(() => ($frontmatter.stones || []) as { title: string, detail?: string }[])
-const width = (index: number) => `${100 - index * (40 / Math.max(1, stones.value.length - 1))}%`
+const live = computed(() => $renderContext.value === 'slide' || $renderContext.value === 'presenter')
+const newest = computed(() => (live.value ? Math.min($clicks.value, stones.value.length) : stones.value.length))
+const shape = (index: number) => {
+  const n = Math.max(1, stones.value.length - 1)
+  const r = seeded(index * 7 + 3)
+  const width = 100 - (index / n) * 38 + (r() - 0.5) * 4
+  const offset = (r() - 0.5) * 1.6
+  return { width: `${width}%`, clipPath: stoneClip(index + 2), transform: `translateX(${offset}rem)` }
+}
 </script>
 
 <template>
   <main class="slidev-layout">
     <div class="cairn-stack cairn-frame">
-      <div><slot /></div>
+      <div class="intro"><slot /></div>
       <div>
         <div class="stones">
           <div
             v-for="(stone, index) in stones"
             :key="index"
             v-click="index + 1"
-            class="stone"
-            :class="{ 'is-current': $clicks === index + 1 }"
-            :style="{ width: width(index) }"
+            class="row"
+            :class="{ 'is-current': newest === index + 1 }"
           >
-            <b>{{ stone.title }}</b>
-            <span v-if="stone.detail">{{ stone.detail }}</span>
+            <div class="stone" :style="shape(index)">{{ stone.title }}</div>
+            <div class="detail">{{ stone.detail }}</div>
           </div>
         </div>
-        <div class="ground" />
+        <div class="ground-row"><div class="ground" /></div>
       </div>
     </div>
     <Trail />
