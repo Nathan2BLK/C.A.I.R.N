@@ -26,7 +26,7 @@ import { latestResultFile, resultsDir } from '../transcripts/run.mjs';
 import { currentVersion } from '../version.mjs';
 import { readUserConfig } from '../config/user-config.mjs';
 import { CROSS_BRAIN_AUDIENCE } from '../brain/retrieval.mjs';
-import { loadBrains, resolveActiveBrain } from '../brain/brains.mjs';
+import { loadBrains, resolveActiveBrain, resolveRegisteredBrain } from '../brain/brains.mjs';
 import { foreignProfile } from '../brain/foreign.mjs';
 import {
   brainContextView, brainHealthView, brainNoteView, brainSearchView, hiddenNote, obsidianUri, recentNotes, scanBrain, visibleNotes,
@@ -144,6 +144,19 @@ function classify(entry) {
   if (parts.includes('skills')) return 'skills';
   if (parts.includes('hooks')) return 'hooks';
   return 'instructions';
+}
+
+// A brain of your own (kind own: your life brain, a finance brain) reads like your main vault: every
+// classification, privacy red still behind showRestricted. Shared brains (team, pod, provider) keep
+// the cross-brain ceiling. The index cache is written only in a brain you may write.
+// A foreign brain (not Cairn-native) is always read-only, with best-effort parsing and its declared
+// privacy and classification as a floor, whoever's it is.
+function brainReadTarget(brain) {
+  const foreign = foreignProfile(brain);
+  const mine = brain.kind === 'own' && !foreign;
+  return {
+    root: brain.path, audience: mine ? null : CROSS_BRAIN_AUDIENCE, readOnly: !mine || brain.access !== 'write', id: brain.id, kind: brain.kind, access: brain.access, foreign,
+  };
 }
 
 /**
@@ -317,16 +330,26 @@ export class HubData {
       const code = /no longer registered/.test(error.message) ? 'active_brain_missing' : 'active_brain_unreachable';
       throw new HubError(409, code, error.message);
     }
-    // A brain of your own (kind own: your life brain, a finance brain) reads like your main vault: every
-    // classification, privacy red still behind showRestricted. Shared brains (team, pod, provider) keep
-    // the cross-brain ceiling. The index cache is written only in a brain you may write.
-    // A foreign brain (not Cairn-native) is always read-only, with best-effort parsing and its declared
-    // privacy and classification as a floor, whoever's it is.
-    const foreign = foreignProfile(brain);
-    const mine = brain.kind === 'own' && !foreign;
-    return {
-      root: brain.path, audience: mine ? null : CROSS_BRAIN_AUDIENCE, readOnly: !mine || brain.access !== 'write', id: brain.id, kind: brain.kind, access: brain.access, foreign,
+    return brainReadTarget(brain);
+  }
+
+  /**
+   * A read target for a brain named by id ('own' or null = the own vault), with exactly the rules of
+   * activeBrainTarget: a registered, reachable, non-URL brain only. Used by the global search and by
+   * GET /api/brain/note?brain= (the palette opens a hit from another brain without switching).
+   */
+  brainTargetFor(id) {
+    if (id === null || id === undefined || id === '' || id === 'own') return {
+      root: this.vault, audience: null, readOnly: false, id: null, kind: 'own', access: 'write', foreign: null,
     };
+    let brain;
+    try {
+      brain = resolveRegisteredBrain(this.vault, id);
+    } catch (error) {
+      if (/not registered/i.test(error.message)) throw new HubError(404, 'brain_not_found', error.message);
+      throw new HubError(409, 'brain_unreachable', error.message);
+    }
+    return brainReadTarget(brain);
   }
 
   // GET /api/brain/brains: own vault first, then every registered brain, with its card and file counts.
@@ -833,13 +856,62 @@ export class HubData {
     return { notes, data: { query: q.trim(), type: type || null, limit, results: enriched } };
   }
 
-  // GET /api/brain/note?path=&mode=&section=
-  brainNote({ path, mode, section }) {
+  // GET /api/brain/search/all?q=&type=&limit=: one search across every readable brain (own vault plus
+  // each registered, reachable, local brain), each under exactly the rules of its own search: privacy
+  // red behind showRestricted for brains of your own, the cross-brain classification ceiling for the
+  // others, the foreign floor for foreign brains. URL-backed and unreachable brains are listed in
+  // `skipped`, never searched. Hits from all brains are merged by score.
+  async brainSearchAll({ q, type, limit }) {
+    this.requireVault();
+    if (!q || !q.trim()) throw new HubError(400, 'invalid_query', 'q is required');
+    if (q.length > 200) throw new HubError(400, 'invalid_query', 'q is limited to 200 characters');
+    if (type && !NOTE_TYPES.includes(type)) throw new HubError(400, 'invalid_query', `type must be one of ${NOTE_TYPES.join(', ')}`);
+    const query = q.trim();
+    const showRestricted = this.settings().settings.showRestricted;
+    const activeId = this.activeBrainInfo().id ?? null;
+    let registered = [];
+    try {
+      registered = loadBrains(this.vault).brains;
+    } catch {
+      registered = [];
+    }
+    const targets = [{ id: null }, ...registered.map((brain) => ({ id: brain.id }))];
+    const brains = [];
+    const skipped = [];
+    const hits = [];
+    let hidden = 0;
+    for (const { id } of targets) {
+      let target;
+      try {
+        target = this.brainTargetFor(id);
+      } catch (error) {
+        skipped.push({ id, reason: error.code === 'brain_not_found' ? 'not registered' : String(error.message) });
+        continue;
+      }
+      try {
+        const found = await brainSearchView(target.root, {
+          q: query, type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign,
+        }, showRestricted);
+        hidden += found.hidden;
+        brains.push({ id: target.id, kind: target.kind, hits: found.results.length, hidden: found.hidden, active: target.id === activeId });
+        for (const result of found.results) hits.push({ ...result, brain: target.id, activeBrain: target.id === activeId });
+      } catch (error) {
+        skipped.push({ id, reason: `search failed: ${String(error.message).split('\n')[0]}` });
+      }
+    }
+    hits.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    const notes = hidden ? [`${hidden} restricted result(s) hidden across brains (privacy: red, or above a shared brain's ceiling)`] : [];
+    if (skipped.length) notes.push(`${skipped.length} brain(s) not searched: ${skipped.map((s) => s.id).join(', ')}`);
+    return { notes, data: { query, type: type || null, limit, active: activeId, brains, skipped, results: hits.slice(0, limit) } };
+  }
+
+  // GET /api/brain/note?path=&mode=&section=&brain=
+  brainNote({ path, mode, section, brain = '' }) {
     this.requireVault();
     if (!path) throw new HubError(400, 'invalid_query', 'path is required');
     if (!['summary', 'outline', 'section'].includes(mode)) throw new HubError(400, 'invalid_query', 'mode must be summary, outline or section');
     if (mode === 'section' && !section) throw new HubError(400, 'invalid_query', 'section is required with mode=section');
-    const target = this.activeBrainTarget();
+    const target = brain ? this.brainTargetFor(brain) : this.activeBrainTarget();
     const note = brainNoteView(target.root, { path, mode, section }, this.settings().settings.showRestricted, target.audience, target.foreign);
     return { notes: [], data: { ...note, obsidianUri: obsidianUri(target.root, note.path), brain: target.id } };
   }

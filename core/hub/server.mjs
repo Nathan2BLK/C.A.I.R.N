@@ -231,7 +231,10 @@ export function createHub({
     if (path === '/api/brain/search') {
       return get('brain/search', () => data.brainSearch({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback: 10 }) }));
     }
-    if (path === '/api/brain/note') return get('brain/note', () => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '' }));
+    if (path === '/api/brain/search/all') {
+      return get('brain/search/all', () => data.brainSearchAll({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback: 20 }) }));
+    }
+    if (path === '/api/brain/note') return get('brain/note', () => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '', brain: params.get('brain') ?? '' }));
     if (path === '/api/brain/health') return get('brain/health', () => data.brainHealth());
     if (path === '/api/brain/brains') return get('brain/brains', () => data.brains());
     if (path === '/api/brain/templates') return get('brain/templates', () => data.brainTemplates());

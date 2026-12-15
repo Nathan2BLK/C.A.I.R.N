@@ -341,9 +341,27 @@ Searches through the core brain index of the **active brain** (own vault, or a r
   "notes": ["1 restricted result(s) (privacy: red) hidden; set showRestricted in the hub settings to show them"] }
 ```
 
-### `GET /api/brain/note?path=&mode=summary|outline|section&section=`
+### `GET /api/brain/search/all?q=&type=&limit=`
 
-Returns one note by path, id or alias from the **active brain**, as `cairn brain get` does. `mode=section` needs `section`. A red note returns 403 `restricted` unless `showRestricted` is true (own vault only: another brain's excluded note reads as a plain 404, matching MCP). `brain` names the active brain's id, or `null` for the own vault.
+One search across **every readable brain**: the own vault plus each registered, reachable, local brain (the command palette's note search). Each brain is searched under exactly the rules of `GET /api/brain/search` when that brain is active: for the own vault and brains of your own (`kind: own`), red notes are removed unless `showRestricted` is true; shared brains keep the cross-brain classification ceiling (`showRestricted` never applies to them); foreign brains keep their declared floor. A shared brain's index cache is never written. URL-backed, missing or unreadable brains are not searched and are listed in `skipped` (`id`, `reason`, no paths).
+
+- `q` is required and limited to 200 characters; `type` must be a note type; `limit` is 1..50, default 20.
+- Results from all brains are merged by `score` (highest first). `brain` is the brain's id (`null` for the own vault); `activeBrain` is true when it is the active brain. `summary` is the excerpt shown under the title.
+- `brains` lists each searched brain with its hit count, hidden count and whether it is active; `active` is the active brain's id (`null` = own vault).
+
+```json
+{ "data": { "query": "retry", "type": null, "limit": 20, "active": null,
+    "brains": [{ "id": null, "kind": "own", "hits": 2, "hidden": 1, "active": true }, { "id": "data-pod", "kind": "pod", "hits": 1, "hidden": 0, "active": false }],
+    "skipped": [{ "id": "remote", "reason": "Brain remote is URL-backed and is not supported (file-only, local brains only)." }],
+    "results": [{ "title": "Retry budgets", "type": "concept", "summary": "...", "path": "Knowledge/Retry budgets.md", "classification": "internal", "score": 21.4, "brain": null, "activeBrain": true }] },
+  "notes": ["1 restricted result(s) hidden across brains (privacy: red, or above a shared brain's ceiling)", "1 brain(s) not searched: remote"] }
+```
+
+### `GET /api/brain/note?path=&mode=summary|outline|section&section=&brain=`
+
+Returns one note by path, id or alias from the **active brain**, as `cairn brain get` does. `mode=section` needs `section`. A red note returns 403 `restricted` unless `showRestricted` is true (own vault only: another brain's excluded note reads as a plain 404, matching MCP). `brain` names the brain read, or `null` for the own vault.
+
+The optional `brain` parameter (a registered brain id, or `own`) reads that brain instead of the active one, without switching it, under that brain's own rules (as above). An unknown id is 404 `brain_not_found`; a URL-backed or unreachable brain is 409 `brain_unreachable`.
 
 `obsidianUri` opens the note in Obsidian: `obsidian://open?vault=<vault folder name>&file=<path without .md>`, both URL-encoded (Obsidian names a vault after its folder).
 
