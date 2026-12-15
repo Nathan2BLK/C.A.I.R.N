@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { sessionFiles } from '../usage/kiro.mjs';
-import { RAW_ARGS, TOOL_PATHS, USER_TEXT, countToolsWithoutResult, markDuplicateTurns, parseJsonLines, setOutcome, summarizeArgs, userText } from './copilot.mjs';
+import { CALL_ID, OWNER, RAW_ARGS, TOOL_PATHS, USER_TEXT, countToolsWithoutResult, markDuplicateTurns, parseJsonLines, setOutcome, summarizeArgs, userText } from './copilot.mjs';
 
 // Kiro tool name -> the canonical name scenarios use (Copilot names). Names not in
 // this table are kept as-is and counted in the report under `unmappedTools`.
@@ -183,6 +183,8 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
       if (payload.toolCallId) toolOfCall.set(payload.toolCallId, tool);
       Object.defineProperty(tool, RAW_ARGS, { value: resolved.raw });
       Object.defineProperty(tool, TOOL_PATHS, { value: paths ?? [] });
+      Object.defineProperty(tool, CALL_ID, { value: payload.toolCallId ?? null });
+      Object.defineProperty(tool, OWNER, { value: null });
       turn.tools.push(tool);
       if (tool.name === 'task') session.dispatches.push({ agent: args.agent, userIndex: turn.userIndex, ts: tool.ts, sub: false, callId: payload.toolCallId ?? null });
       if (tool.name === 'skill') {
@@ -206,6 +208,7 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
     const tool = dispatch.callId ? toolOfCall.get(dispatch.callId) : undefined;
     dispatch.ok = tool?.ok ?? null;
     dispatch.doneTs = tool?.doneTs ?? null;
+    Object.defineProperty(dispatch, CALL_ID, { value: dispatch.callId ?? null });
     delete dispatch.callId;
   }
   return session;

@@ -10,9 +10,22 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **A moved brain is found again.** Cairn records each brain's `vault_id` when it is registered and looks for a missing brain where it is likely to be: linked again on its own when found by its `vault_id` or its repository at exactly one place, offered (**Link it there…**, `cairn brain brains relink`) otherwise. New action `brain-relink`.
 - **Adopt a colleague's brain in place.** A brain in another format becomes a Cairn brain without a note rewritten (`cairn brain brains adopt <id>`, Settings › **Adopt it…**, action `brain-adopt`): two files in its `_brain` folder, `"conformance": "tolerant"`. Its older notes are searched and indexed best effort with the declared privacy floor, and reported once each as `LEGACY_NOTE` warnings, never as lint errors. See [Adopt a brain in place](docs/USER-GUIDE.md#adopt-a-brain-in-place).
 - Stress test: `npm run stress` also measures the Brains screen with the main vault away.
+- **Team › Work: see how your agents share the work.** A new tab shows, for your Claude Code, Copilot and Kiro sessions, the routes the coordinator takes (planner → developer → QA…), each agent at work (runs, how they came back, typical time, tokens, and what it did: read, edit, run commands, brain, web), the agents that hand work on (developer → explore), review loops, and for each session a **trace**: a lane per agent, each run from hand-off to answer with the trail from whoever handed it out, failed answers marked, quiet time folded. On request, **What they said** reads that session's file to show your requests, the brief each agent got and the answer it sent back (Claude Code and Copilot; secrets masked, never stored). The collect job now keeps who handed each run out and what kind of work each agent did (names and counts only). New routes `GET /api/agents/work`, `/api/agents/work/session` and `/api/agents/work/messages` ([Hub API](docs/hub/API.md)).
 
 ### Fixed
 - A question no brain's card matches no longer reads the main vault as empty when it is away: routing lists it as unreachable with how to fix it.
+
+## [0.12.1] - 2026-12-15
+
+### Why update
+- **No more empty windows.** With many brains the hub could stay blank for seconds on Windows; the Brains screen, search across brains and the usage views now answer at once.
+- **Check for updates works from Setup.** In the app, Setup › Updates › Check for updates now opens the app's update window with the release notes.
+
+### Compatibility
+- Brains, packs and settings are kept; install it over 0.12.0.
+- Going back to 0.12.0 is safe: no new config key. The search index in `~/.cairn/cache/brain-index/` can be deleted at any time.
+
+### Fixed
 - **The hub no longer shows empty windows with many brains.** Doctor, `cairn check` and the install view ran on the hub's own thread again since the Claude Code adapter shipped (seconds without any answer on Windows); they are back in a worker. The Brains list asks git four times per brain instead of about ten, without blocking, a few brains at a time. The search box across brains uses an index kept in `~/.cairn/cache/brain-index/` for brains Cairn only reads (never written into the brain; not for foreign, encrypted or privacy-red brains) and no longer holds the hub while it searches. Home, Brief, Usage and Team read a large usage ledger 3 to 15 times faster. A brain push, pull or fetch no longer freezes the hub. The Brains screen draws at most 12 cairns in its picture. Measured by the new stress test (`npm run stress`, `scripts/hub-stress.mjs`, [Hub performance](docs/PERFORMANCE.md)): with 80 brains, the first Brains screen went from 9 s to under 0.5 s and a search across 60 000 notes from 15 s to 0.7 s.
 - **Setup › Updates › Check for updates now asks the Cairn app.** In the desktop app the button only showed a message and the app checked on its own two minutes after it started and every six hours. The hub now leaves a request in `~/.cairn/state/app-update-request.json`; the app (0.12.1 and later) sees it within seconds, checks and opens its update window with the release notes. Nothing installs without your click. Older apps: tray icon › Check for updates.
 

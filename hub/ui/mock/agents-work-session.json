@@ -1,0 +1,226 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "agents/work/session",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "cairn.hub-work/1",
+    "harness": "claude-code",
+    "id": "b3f1c2d4-sample-export",
+    "started": "@now(-95m)",
+    "ended": "@now(-37m)",
+    "spanMs": 3480000,
+    "lead": "coordinator",
+    "turns": 2,
+    "handoffs": 7,
+    "nested": 1,
+    "failed": 0,
+    "open": 0,
+    "agents": [
+      "planner",
+      "developer",
+      "explore",
+      "qa",
+      "committer"
+    ],
+    "route": [
+      {
+        "agent": "planner",
+        "times": 1
+      },
+      {
+        "agent": "developer",
+        "times": 1
+      },
+      {
+        "agent": "qa",
+        "times": 1
+      },
+      {
+        "agent": "developer",
+        "times": 1
+      },
+      {
+        "agent": "qa",
+        "times": 1
+      }
+    ],
+    "routeMore": 0,
+    "loops": 1,
+    "traced": true,
+    "turnsAt": [
+      {
+        "ts": "@now(-95m)",
+        "origin": "user",
+        "kinds": {
+          "read": 3,
+          "brain": 1
+        }
+      },
+      {
+        "ts": "@now(-40m)",
+        "origin": "user",
+        "kinds": {
+          "read": 3,
+          "brain": 1
+        }
+      }
+    ],
+    "mainKinds": {
+      "read": 6,
+      "brain": 2
+    },
+    "calls": [
+      {
+        "order": 1,
+        "agent": "planner",
+        "ts": "@now(-93m)",
+        "sub": false,
+        "ok": true,
+        "model": null,
+        "tokens": 18400,
+        "toolCalls": 12,
+        "durationMs": 240000,
+        "durationExact": true,
+        "aiuNano": null,
+        "parent": null,
+        "turn": 0,
+        "doneTs": "@now(-89m)",
+        "kinds": {
+          "read": 9,
+          "brain": 3
+        },
+        "ms": 240000
+      },
+      {
+        "order": 2,
+        "agent": "developer",
+        "ts": "@now(-88m)",
+        "sub": false,
+        "ok": true,
+        "model": null,
+        "tokens": 61200,
+        "toolCalls": 27,
+        "durationMs": 840000,
+        "durationExact": true,
+        "aiuNano": null,
+        "parent": null,
+        "turn": 0,
+        "doneTs": "@now(-74m)",
+        "kinds": {
+          "read": 12,
+          "edit": 9,
+          "run": 6
+        },
+        "ms": 840000
+      },
+      {
+        "order": 3,
+        "agent": "explore",
+        "ts": "@now(-85m)",
+        "sub": true,
+        "ok": true,
+        "model": null,
+        "tokens": 9100,
+        "toolCalls": 14,
+        "durationMs": 180000,
+        "durationExact": true,
+        "aiuNano": null,
+        "parent": 2,
+        "turn": 0,
+        "doneTs": "@now(-82m)",
+        "kinds": {
+          "read": 14
+        },
+        "ms": 180000
+      },
+      {
+        "order": 4,
+        "agent": "qa",
+        "ts": "@now(-73m)",
+        "sub": false,
+        "ok": true,
+        "model": null,
+        "tokens": 22300,
+        "toolCalls": 11,
+        "durationMs": 360000,
+        "durationExact": true,
+        "aiuNano": null,
+        "parent": null,
+        "turn": 0,
+        "doneTs": "@now(-67m)",
+        "kinds": {
+          "read": 7,
+          "run": 4
+        },
+        "ms": 360000
+      },
+      {
+        "order": 5,
+        "agent": "developer",
+        "ts": "@now(-66m)",
+        "sub": false,
+        "ok": true,
+        "model": null,
+        "tokens": 20500,
+        "toolCalls": 5,
+        "durationMs": 300000,
+        "durationExact": true,
+        "aiuNano": null,
+        "parent": null,
+        "turn": 0,
+        "doneTs": "@now(-61m)",
+        "kinds": {
+          "edit": 3,
+          "run": 2
+        },
+        "ms": 300000
+      },
+      {
+        "order": 6,
+        "agent": "qa",
+        "ts": "@now(-60m)",
+        "sub": false,
+        "ok": true,
+        "model": null,
+        "tokens": 9800,
+        "toolCalls": 5,
+        "durationMs": 180000,
+        "durationExact": true,
+        "aiuNano": null,
+        "parent": null,
+        "turn": 0,
+        "doneTs": "@now(-57m)",
+        "kinds": {
+          "run": 3,
+          "read": 2
+        },
+        "ms": 180000
+      },
+      {
+        "order": 7,
+        "agent": "committer",
+        "ts": "@now(-39m)",
+        "sub": false,
+        "ok": true,
+        "model": null,
+        "tokens": 3100,
+        "toolCalls": 3,
+        "durationMs": 60000,
+        "durationExact": true,
+        "aiuNano": null,
+        "parent": null,
+        "turn": 1,
+        "doneTs": "@now(-38m)",
+        "kinds": {
+          "run": 3
+        },
+        "ms": 60000
+      }
+    ],
+    "callsOmitted": 0,
+    "messages": true
+  }
+}

@@ -40,6 +40,8 @@ import { readSettings, writeSettings } from './settings.mjs';
 import { brainsFolderStatus, savedBrainsFolder, syncBrainsFolder } from './brains-folder.mjs';
 import { relinkMovedBrains } from '../brain/relocate.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
+import { workSession, workView } from './work.mjs';
+import { MESSAGE_HARNESSES, sessionMessages, validSessionId } from '../transcripts/messages.mjs';
 import { HubError, Snapshot, ageMs, ageText, fileCache } from './util.mjs';
 import { workerRunner } from './jobs.mjs';
 import { leadTool } from '../tools/presence.mjs';
@@ -976,6 +978,42 @@ export class HubData {
   }
 
   // GET /api/brain/context
+  // The session summary without the tools switched off in Setup (an ignored tool shows nowhere).
+  workSummary() {
+    const summary = this.sessionsSummary();
+    const ignored = readIgnoredTools({ home: this.home });
+    if (!summary || !ignored.length) return summary;
+    return { ...summary, sessions: Object.fromEntries(Object.entries(summary.sessions ?? {}).filter(([, session]) => !ignored.includes(session.harness))) };
+  }
+
+  // GET /api/agents/work?days=&tool=: how the agents shared the work (core/hub/work.mjs). Reads the
+  // session summary only, never a transcript.
+  work(days, tool) {
+    const view = workView({ summary: this.workSummary(), days, now: this.now(), tool });
+    if (view.data.summaryGenerated) this.stale(view.notes, 'the session summary', view.data.summaryGenerated, STALE.audit);
+    return view;
+  }
+
+  // GET /api/agents/work/session?tool=&id=: one session's trace.
+  workSession(tool, id) {
+    if (!validSessionId(id)) throw new HubError(400, 'invalid_query', 'id must be a session id');
+    const view = workSession({ summary: this.workSummary(), tool, id });
+    if (!view) throw new HubError(404, 'not_found', `No summarized ${tool} session ${id}: run the collect action`);
+    return view;
+  }
+
+  // GET /api/agents/work/messages?tool=&id=: what the agents said to each other in one session, read from
+  // its file now (in a worker), secrets masked, never stored. Only on request from the trace.
+  async workMessages(tool, id) {
+    if (!validSessionId(id)) throw new HubError(400, 'invalid_query', 'id must be a session id');
+    if (readIgnoredTools({ home: this.home }).includes(tool)) throw new HubError(404, 'not_found', `${tool} is switched off in Setup`);
+    const notes = [];
+    if (!MESSAGE_HARNESSES.includes(tool)) return { notes, data: { schema: 'cairn.work-messages/1', harness: tool, id, available: false, reason: 'not-supported', messages: [], omitted: 0 } };
+    const data = await this.offThread('work-messages', { tool, id, roots: this.roots ?? {} }, () => sessionMessages({ harness: tool, id, roots: this.roots ?? {} }));
+    if (data.messages.some((message) => message.masked)) notes.push('some text looked like a secret and is masked');
+    return { notes, data };
+  }
+
   async brainContext() {
     // Validated fresh on every call (never only from the cached scan): a brain removed from the
     // registry, or made unreachable, while it was active is refused at once, not after the next TTL.

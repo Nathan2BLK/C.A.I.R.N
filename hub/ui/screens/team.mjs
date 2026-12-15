@@ -21,8 +21,9 @@ import { AgentDetail } from '../components/team-agent.mjs';
 import { SkillsDeck } from '../components/team-skills.mjs';
 import { TeamGraph } from '../components/team-graph.mjs';
 import { SubNav } from '../components/subnav.mjs';
+import { WorkView } from '../components/team-work.mjs';
 
-const VIEWS = ['team', 'models', 'skills'];
+const VIEWS = ['team', 'work', 'models', 'skills'];
 
 const AUDIT_STALE_MIN = 7 * 1440; // the audit is stale after 7 days (docs/hub/API.md, Freshness)
 const INVALIDATES = ['/api/agents', '/api/audit', '/api/overview', '/api/proposals'];
@@ -164,7 +165,7 @@ export function TeamScreen({ route }) {
       action=${{ label: 'Install in Setup', href: href('setup') }} />` : null}
 
     ${m && !m.empty ? html`<${SubNav} label="Team sections" base="team" current=${view} query=${{ tool: harness }}
-      tabs=${[{ id: 'team', label: 'Agents', count: m.agents.length }, { id: 'models', label: 'Models' }, { id: 'skills', label: 'Skills', count: m.skills.filter((x) => x.installed).length }]} />` : null}
+      tabs=${[{ id: 'team', label: 'Agents', count: m.agents.length }, { id: 'work', label: 'Work' }, { id: 'models', label: 'Models' }, { id: 'skills', label: 'Skills', count: m.skills.filter((x) => x.installed).length }]} />` : null}
 
     ${m && !m.empty && view === 'team' ? html`<div class="tm-stack">
       ${m.noAudit ? html`<div class="tm-notice"><${EmptyState} compact icon="usage" title="Use is not counted yet"
@@ -191,6 +192,8 @@ export function TeamScreen({ route }) {
         </ul>
       </section>` : null}
     </div>` : null}
+
+    ${m && !m.empty && view === 'work' ? html`<${WorkView} query=${query} />` : null}
 
     ${m && !m.empty && view === 'models' ? html`<div class="tm-stack"><${TeamModelCard} m=${m} /></div>` : null}
 

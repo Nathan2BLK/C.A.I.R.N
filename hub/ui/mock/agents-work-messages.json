@@ -1,0 +1,219 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "agents/work/messages",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "cairn.work-messages/1",
+    "harness": "claude-code",
+    "id": "b3f1c2d4-sample-export",
+    "available": true,
+    "lead": "coordinator",
+    "messages": [
+      {
+        "kind": "ask",
+        "from": "you",
+        "to": "coordinator",
+        "ts": "@now(-95m)",
+        "text": "Add a CSV export to the monthly report page. Keep the existing PDF export as it is.",
+        "cut": false,
+        "length": 83,
+        "masked": 0
+      },
+      {
+        "kind": "brief",
+        "from": "coordinator",
+        "to": "planner",
+        "ts": "@now(-93m)",
+        "text": "Plan the CSV export\n\nThe user wants a CSV export next to the PDF one on the monthly report page. Read how the PDF export is wired, list the files to change and the tests to add. Do not edit anything.",
+        "cut": false,
+        "length": 199,
+        "masked": 0,
+        "n": 1
+      },
+      {
+        "kind": "result",
+        "from": "planner",
+        "to": "coordinator",
+        "ts": "@now(-89m)",
+        "text": "Plan in 3 slices: 1) a toCsv() helper next to toPdf(), 2) an Export menu with both formats, 3) tests for quoting and empty months. Risk: amounts are formatted for display; the CSV needs raw numbers.",
+        "cut": false,
+        "length": 198,
+        "masked": 0,
+        "n": 1,
+        "ok": true
+      },
+      {
+        "kind": "brief",
+        "from": "coordinator",
+        "to": "developer",
+        "ts": "@now(-88m)",
+        "text": "Implement slices 1 and 2 of the plan. Use raw numbers in the CSV. Run the report tests.",
+        "cut": false,
+        "length": 87,
+        "masked": 0,
+        "n": 2
+      },
+      {
+        "kind": "brief",
+        "from": "developer",
+        "to": "explore",
+        "ts": "@now(-85m)",
+        "text": "Find every place the report amounts are formatted, so the CSV can use the raw values.",
+        "cut": false,
+        "length": 85,
+        "masked": 0,
+        "n": 3
+      },
+      {
+        "kind": "result",
+        "from": "explore",
+        "to": "developer",
+        "ts": "@now(-82m)",
+        "text": "Amounts are formatted in two places: report/format.ts (formatAmount) and the table cell renderer. The raw values are on row.amountCents.",
+        "cut": false,
+        "length": 136,
+        "masked": 0,
+        "n": 3,
+        "ok": true
+      },
+      {
+        "kind": "result",
+        "from": "developer",
+        "to": "coordinator",
+        "ts": "@now(-74m)",
+        "text": "Done: toCsv() added, Export menu shows CSV and PDF. 14 report tests pass, 2 new.",
+        "cut": false,
+        "length": 80,
+        "masked": 0,
+        "n": 2,
+        "ok": true
+      },
+      {
+        "kind": "brief",
+        "from": "coordinator",
+        "to": "qa",
+        "ts": "@now(-73m)",
+        "text": "Review the CSV export against the plan. Check quoting, empty months and that the PDF export did not change.",
+        "cut": false,
+        "length": 107,
+        "masked": 0,
+        "n": 4
+      },
+      {
+        "kind": "result",
+        "from": "qa",
+        "to": "coordinator",
+        "ts": "@now(-67m)",
+        "text": "One problem: a client name with a comma breaks the row (no quoting). Everything else matches the plan.",
+        "cut": false,
+        "length": 102,
+        "masked": 0,
+        "n": 4,
+        "ok": true
+      },
+      {
+        "kind": "brief",
+        "from": "coordinator",
+        "to": "developer",
+        "ts": "@now(-66m)",
+        "text": "Quote CSV fields that contain commas, quotes or line breaks, as QA found. Add a test.",
+        "cut": false,
+        "length": 85,
+        "masked": 0,
+        "n": 5
+      },
+      {
+        "kind": "result",
+        "from": "developer",
+        "to": "coordinator",
+        "ts": "@now(-61m)",
+        "text": "Fields are quoted per RFC 4180; test added for a name with a comma and a quote.",
+        "cut": false,
+        "length": 79,
+        "masked": 0,
+        "n": 5,
+        "ok": true
+      },
+      {
+        "kind": "brief",
+        "from": "coordinator",
+        "to": "qa",
+        "ts": "@now(-60m)",
+        "text": "Check the quoting fix.",
+        "cut": false,
+        "length": 22,
+        "masked": 0,
+        "n": 6
+      },
+      {
+        "kind": "result",
+        "from": "qa",
+        "to": "coordinator",
+        "ts": "@now(-57m)",
+        "text": "The fix holds. Ready to commit.",
+        "cut": false,
+        "length": 31,
+        "masked": 0,
+        "n": 6,
+        "ok": true
+      },
+      {
+        "kind": "reply",
+        "from": "coordinator",
+        "to": "you",
+        "ts": "@now(-56m)",
+        "text": "The CSV export is in: Export menu, raw amounts, quoted fields. QA sent it back once for quoting; fixed and checked. Want me to commit?",
+        "cut": false,
+        "length": 134,
+        "masked": 0
+      },
+      {
+        "kind": "ask",
+        "from": "you",
+        "to": "coordinator",
+        "ts": "@now(-40m)",
+        "text": "Yes, commit it.",
+        "cut": false,
+        "length": 15,
+        "masked": 0
+      },
+      {
+        "kind": "brief",
+        "from": "coordinator",
+        "to": "committer",
+        "ts": "@now(-39m)",
+        "text": "Commit the CSV export with a short message.",
+        "cut": false,
+        "length": 43,
+        "masked": 0,
+        "n": 7
+      },
+      {
+        "kind": "result",
+        "from": "committer",
+        "to": "coordinator",
+        "ts": "@now(-38m)",
+        "text": "Committed on the current branch: \"Report: CSV export with raw amounts\".",
+        "cut": false,
+        "length": 71,
+        "masked": 0,
+        "n": 7,
+        "ok": true
+      },
+      {
+        "kind": "reply",
+        "from": "coordinator",
+        "to": "you",
+        "ts": "@now(-37m)",
+        "text": "Committed. Nothing was pushed.",
+        "cut": false,
+        "length": 30,
+        "masked": 0
+      }
+    ],
+    "omitted": 0
+  }
+}
