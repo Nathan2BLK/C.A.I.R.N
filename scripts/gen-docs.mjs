@@ -25,7 +25,7 @@ export const PAGES = [
   { src: 'docs/ARCHITECTURE.md', slug: 'reference/architecture' },
   { src: 'docs/TROUBLESHOOTING.md', slug: 'reference/troubleshooting' },
   { src: 'docs/PROVIDER-NOTES.md', slug: 'reference/provider-notes' },
-  { src: 'docs/ONBOARDING-PILOT.md', slug: 'reference/kiro-pilot' },
+  { src: 'docs/KIRO-CHECKLIST.md', slug: 'reference/kiro-checklist' },
   { src: 'docs/DEFINITION-LINT.md', slug: 'reference/definition-lint' },
   { src: 'docs/SPEC.md', slug: 'reference/extension-spec' },
   { src: 'docs/STABILITY.md', slug: 'reference/stability' },

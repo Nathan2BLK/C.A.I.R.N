@@ -85,7 +85,7 @@ export default defineConfig({
                 { label: 'User guide', slug: 'reference/user-guide' },
                 { label: 'Troubleshooting', slug: 'reference/troubleshooting' },
                 { label: 'Provider notes', slug: 'reference/provider-notes' },
-                { label: 'Kiro pilot checklist', slug: 'reference/kiro-pilot' },
+                { label: 'Kiro checklist', slug: 'reference/kiro-checklist' },
               ],
             },
             {

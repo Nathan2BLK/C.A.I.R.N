@@ -567,6 +567,6 @@ Write an external pack (above) when the pack is yours to maintain: nothing has t
 
 1. Create `packs/<id>/pack.json` with `"schema": "cairn.pack/2"` and only the kinds you need.
 2. Run `npm test`, `npm run lint` and `node cli/bin/cairn.mjs check --strict`.
-3. Open a pull request. Code owners review everything under `packs/`, `adapters/`, `core/spec/`, `evals/`, `ci/`, `hub/`, `.github/` and `leak-allowlist.json`. Nothing merges automatically during the pilot.
+3. Open a pull request. Code owners review everything under `packs/`, `adapters/`, `core/spec/`, `evals/`, `ci/`, `hub/`, `.github/` and `leak-allowlist.json`. Nothing merges automatically.
 
 Either way your pack is a contribution-layer pack: it can add agents, skills, templates and the other kinds above, and it cannot replace what core or org packs ship.

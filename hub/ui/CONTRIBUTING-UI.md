@@ -67,7 +67,7 @@ export function UsageScreen() {
 5. Cover the states from UX-STUDY §6: loading, empty (teaching), error (with recovery), stale, not enough data.
 6. Check 1280, 1440, 1920 and 900 px, dark and light, keyboard only, and `prefers-reduced-motion`.
 
-## Screen rules (pilot polish)
+## Screen rules
 
 - **PageHeader on every screen** (`test/hub-polish.test.mjs` checks it). The sample-data notice comes with it, in one style.
 - **One primary action per screen.** Other actions are secondary or ghost; do not repeat the same action in the header, a card footer and an alert.
