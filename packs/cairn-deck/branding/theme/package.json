@@ -1,6 +1,6 @@
 {
   "name": "slidev-theme-cairn-deck",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "First-party Cairn Slidev theme, identity Waymark, for source-backed presentations.",
   "license": "Apache-2.0",
   "type": "module",

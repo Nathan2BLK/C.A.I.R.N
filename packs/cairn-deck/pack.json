@@ -3,7 +3,7 @@
   "name": "cairn-deck",
   "title": "Cairn presentation system",
   "description": "Cairn's \"Waymark\" deck identity: a Slidev theme with 17 tested layouts, shipped OFL fonts, the Cairn logos, named motion and an image test.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "cairn": ">=0.1 <1",
   "layer": "core",
   "defaultEnabled": false,

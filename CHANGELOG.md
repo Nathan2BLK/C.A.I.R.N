@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Changed
+- **The "ai" in c·ai·rn stands out.** In the wordmark, "ai" and the i's capstone are lit with a gradient from the accent to the second series colour (lichen to tarn by default; it follows the accent theme), in the hub's top bar, the README banners and the `cairn-deck` pack (0.4.1: `Wordmark.vue`, `logos/wordmark.svg`). The letters stay the same outlines.
+
 ### Fixed
 - **The Documentation button works in the app.** The installer left out the built documentation (`docs-site/dist`), so the top bar's book opened a page saying the documentation is not built. It ships now, and the Windows CI checks that the installed app serves `/docs/`.
 
