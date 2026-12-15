@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dispatchableRoles, renderableAgent } from '../../core/agents/roster.mjs';
@@ -130,7 +130,14 @@ export function kiroMcpLauncher({ platform = process.platform, node, cli } = {})
   return platform === 'win32' ? cairnLauncher({ node, cli }) : BARE_LAUNCHER;
 }
 
-async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models, passthrough, launcher }) {
+// Kiro Crew (the always-on gateway) keeps its data in KIROCREW_HOME, by default ~/.kiro/crew. It does
+// not read ~/.kiro/skills: its user skills live in <crew home>/skills (kiro.dev/docs/crew/capabilities/skills,
+// 2026-12-15). When Crew is installed, Cairn's skills are written there too. `crewHome` is for tests.
+export function kiroCrewHome(user, env = process.env) {
+  return env.KIROCREW_HOME ? resolve(env.KIROCREW_HOME) : join(user, '.kiro', 'crew');
+}
+
+async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models, passthrough, launcher, crewHome }) {
   const root = resolve(home);
   const user = userHome(root);
   const rendered = join(root, 'rendered', 'kiro');
@@ -162,12 +169,22 @@ async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models, passth
       operation: 'file',
     });
   }
-  for (const entry of renderedSkills(root, packs).skills) generated.push({
+  const crew = crewHome ?? kiroCrewHome(user);
+  const withCrew = existsSync(crew);
+  for (const entry of renderedSkills(root, packs).skills) {
+    generated.push({
       relative: join('skills', entry.name, 'SKILL.md'),
       target: join(user, '.kiro', 'skills', entry.name, 'SKILL.md'),
       content: skillFile(entry.content),
       operation: 'file',
     });
+    if (withCrew) generated.push({
+      relative: join('crew', 'skills', entry.name, 'SKILL.md'),
+      target: join(crew, 'skills', entry.name, 'SKILL.md'),
+      content: skillFile(entry.content),
+      operation: 'file',
+    });
+  }
   // Mode flows become Kiro workflow recipes (`/workflow run cairn-<mode> --task "..."`), each step
   // run by the role's own cairn-<role> agent. A flow naming a role this install does not render, or
   // failing validation, is left out (`cairn check` reports it as kiro-workflow).

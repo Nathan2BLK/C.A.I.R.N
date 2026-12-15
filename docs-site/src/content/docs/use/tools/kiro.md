@@ -27,6 +27,21 @@ Run a workflow in the Kiro CLI with `/workflow run cairn-implement --task "..."`
 
 Settings Cairn can manage for you (`~/.cairn/config.json`, block `passthrough.kiro`, see [Provider notes](/docs/reference/provider-notes/#native-tool-options-passthrough)): `settings` such as `"chat.defaultAgent": "cairn-coordinator"` to open every Kiro CLI chat on the coordinator, native MCP fields of the `cairn` server, and agent fields Cairn does not own (`excludedTools`, `includePowers`...). Cairn never writes `permissions.yaml`, `sandbox.json` or a workspace `.kiro` folder: those stay yours.
 
+## Kiro Crew
+
+[Kiro Crew](https://kiro.dev/docs/crew/) (the always-on gateway) reads less of `~/.kiro` than the Kiro CLI and IDE (checked against its documentation in December 2026):
+
+| What Cairn writes | In Kiro Crew |
+|---|---|
+| Skills | Crew reads its own folder, `~/.kiro/crew/skills` (or `$KIROCREW_HOME/skills`). When Crew is installed, `cairn install` writes Cairn's skills there too; install Crew first, then run `cairn install --apply` again |
+| `cairn` MCP entry | Found by Crew's **Discover & Sync**. Brain reads stay prompt-free while Crew's `mcp.honour_auto_approve` is on (the default) |
+| `cairn-<role>` agents | Listed by Crew. Crew documents only their name, description, model, prompt and tools: dispatch to specialists through `subagent/` is not documented there, Crew spawns its own workers |
+| `~/.kiro/steering/cairn.md` | Not read by default. Add `~/.kiro/steering` under **Additional steering** of a folder in Crew to get Cairn's rules |
+| `~/.kiro/hooks/cairn.json` | Not run: Crew runs its own `hooks.json` and only executable scripts of `~/.kiro/hooks` |
+| Workflows | Not documented for Crew |
+
+Crew's own settings (`config.json`, `config.local.json`), its hooks and its steering directories stay yours: Cairn does not write them.
+
 Kiro does not report token usage, so `cairn usage` shows zero for it.
 
 Problems: see [Troubleshooting](/docs/reference/troubleshooting/) and [Provider notes](/docs/reference/provider-notes/).

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { kiroAdapter, kiroWorkflows } from '../adapters/kiro/index.mjs';
@@ -334,4 +334,27 @@ test('Kiro MCP entry: on Windows it names Node and the CLI file (no shell finds 
   for (const hook of hooks) assert.match(hook.action.command, /^cairn /, 'Kiro runs hooks through a shell, which finds the shim');
   const posix = await kiroAdapter.render({ home, packs: new Set(['core', 'brain-skill']), launcher: { platform: 'linux' } });
   assert.equal(JSON.parse(posix.find(({ operation, name }) => operation === 'mcp' && name === 'cairn').content).command, 'cairn');
+});
+
+test('Kiro Crew: Cairn skills also go to the Crew skills folder, only when Crew is installed; KIROCREW_HOME is honoured', async (t) => {
+  const { kiroCrewHome } = await import('../adapters/kiro/index.mjs');
+  const root = temporary(t, 'kiro-crew');
+  const home = join(root, '.cairn');
+  const packs = new Set(['core', 'brain-skill']);
+  const skillTargets = (entries, folder) => entries.filter(({ path, operation }) => operation === 'file' && path.startsWith(folder) && path.endsWith('SKILL.md'));
+  const crew = join(root, 'crew-home');
+  assert.equal(skillTargets(await kiroAdapter.render({ home, packs, crewHome: crew }), crew).length, 0, 'no Crew, no Crew skills');
+  mkdirSync(crew);
+  const entries = await kiroAdapter.render({ home, packs, crewHome: crew });
+  const crewSkills = skillTargets(entries, crew);
+  const kiroSkills = skillTargets(entries, join(root, '.kiro', 'skills'));
+  assert.ok(crewSkills.length > 0);
+  assert.equal(crewSkills.length, kiroSkills.length, 'the same skills as Kiro');
+  for (const entry of crewSkills) {
+    const twin = kiroSkills.find(({ path }) => path.endsWith(entry.path.slice(crew.length)));
+    assert.equal(entry.content, twin.content, 'identical file');
+  }
+  assert.ok(crewSkills.some(({ path }) => path.replaceAll('\\', '/').endsWith('/skills/cairn/SKILL.md')));
+  assert.equal(kiroCrewHome('/u', { KIROCREW_HOME: '/data/crew' }), resolve('/data/crew'));
+  assert.equal(kiroCrewHome('/u', {}), join('/u', '.kiro', 'crew'));
 });
