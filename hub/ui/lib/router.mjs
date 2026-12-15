@@ -13,17 +13,29 @@ export const ROUTES = [
   { name: 'settings', path: '/settings', label: 'Settings', icon: 'settings', group: 'system', key: ',' },
 ];
 
+// One path segment, decoded; a malformed "%" sequence (a hand-edited bookmark, "100% uptime" pasted raw)
+// stays as typed instead of throwing, so the address ends on "This page does not exist", never a blank app.
+function decodeSegment(seg) {
+  try { return decodeURIComponent(seg); } catch { return seg; }
+}
+
+/**
+ * "#/brain/note%20x?q=R%26D" -> { name, route, params: { id, rest }, query, raw }. Path and query are split
+ * before decoding, so an encoded "&", "+", "?" or "#" inside a value stays part of that value.
+ */
 export function parseHash(hash = location.hash) {
-  const raw = decodeURIComponent(hash.replace(/^#/, '')) || '/';
-  const [pathPart, queryPart = ''] = raw.split('?');
-  const segs = pathPart.split('/').filter(Boolean);
+  const text = String(hash || '').replace(/^#/, '');
+  const cut = text.indexOf('?');
+  const pathPart = cut === -1 ? text : text.slice(0, cut);
+  const queryPart = cut === -1 ? '' : text.slice(cut + 1);
+  const segs = pathPart.split('/').filter(Boolean).map(decodeSegment);
   const route = ROUTES.find((r) => r.path === `/${segs[0] || ''}`) || (segs.length ? null : ROUTES[0]);
   return {
     name: route ? route.name : 'not-found',
     route,
     params: { id: segs[1] || null, rest: segs.slice(2) },
     query: Object.fromEntries(new URLSearchParams(queryPart)),
-    raw,
+    raw: `/${segs.join('/')}${queryPart ? `?${queryPart}` : ''}`,
   };
 }
 

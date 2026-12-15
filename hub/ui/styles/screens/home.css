@@ -277,6 +277,7 @@ button.way-name:hover { text-decoration: underline; text-underline-offset: 3px; 
 /* ---------- First run ---------- */
 .hm-first-hero { padding: var(--p-space-4) 0 var(--p-space-6); }
 .hm-first-hero .hm-status { max-width: 60ch; }
+.hm-first-block { margin: var(--p-space-3) 0; max-width: 80ch; }
 .hm-found { display: flex; flex-wrap: wrap; gap: var(--p-space-3); margin-top: var(--p-space-5); }
 .hm-found-tool { display: flex; align-items: center; gap: var(--p-space-3); padding: var(--p-space-3) var(--p-space-4); border: 1px solid var(--line-strong); border-radius: var(--p-radius-md); background: var(--surface-1); }
 .hm-found-tool > .icon { color: var(--text); }

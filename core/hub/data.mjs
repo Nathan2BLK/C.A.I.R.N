@@ -148,7 +148,7 @@ export function failureView({ session, harness, userIndex, assert, tools }) {
 
 function doctorStatus(report) {
   if (!report) return null;
-  if (!report.node.supported) return 'error';
+  if (!report.node.supported || report.config?.readable === false) return 'error';
   if (report.drift.count > 0 || !report.installedBlocks.intact || !report.vault.found || !report.sqlite.fts5) return 'warn';
   return 'ok';
 }
@@ -673,6 +673,7 @@ export class HubData {
       installed: report ? report.tools.some((tool) => tool.configured) || report.drift.checked > 0 : null,
       issues: report ? [
         !report.node.supported && 'node',
+        report.config?.readable === false && 'config',
         report.drift.count > 0 && 'drift',
         !report.installedBlocks.intact && 'blocks',
         !report.vault.found && 'vault',
@@ -681,13 +682,23 @@ export class HubData {
       ].filter(Boolean) : null,
     };
     const alerts = [];
+    // The setup check itself failed: say so, and why, instead of showing nothing (Home stays usable).
+    if (doctor.error) alerts.push({ level: 'error', message: `The setup check failed: ${doctor.error.message}`, action: 'doctor' });
+    for (const finding of report?.findings ?? []) {
+      if (finding.rule === 'config-invalid' || finding.rule === 'install-manifest-invalid') alerts.push({ level: 'error', message: `${finding.message} ${finding.fix ?? ''}`.trim(), action: 'doctor' });
+      // The configured brain is out of reach (moved, unplugged drive): name it and lead to Setup › Brain.
+      if (finding.rule === 'vault-missing') alerts.push({ level: 'warn', message: `${finding.message} Reconnect it, or give its new place in Setup.`, action: null, route: 'setup', routeId: 'brain' });
+    }
     if (doctor.value && !doctor.value.node.supported) alerts.push({ level: 'error', message: doctor.value.node.message ?? `Node ${doctor.value.node.version} is not supported`, action: 'doctor' });
+    // Not installed in any AI tool: the one thing that needs the person, so Home, the chip and the brief agree.
+    if (health.installed === false) alerts.push({ level: 'attention', message: 'Cairn is not installed in your AI tools yet', action: 'install' });
     if (health.drift > 0) alerts.push({ level: 'warn', message: `${plural(health.drift, 'installed file')} changed or missing since the last install`, action: 'install' });
     if (health.check === 'warn') alerts.push({ level: 'warn', message: `cairn check reports ${plural(check.value.warnings, 'warning')}`, action: null });
     if (audit && !audit.error) {
       if (audit.data.counts?.warn > 0) alerts.push({ level: 'warn', message: `The audit has ${plural(audit.data.counts.warn, 'warning')}`, action: 'audit' });
       if (ageMs(audit.data.generated, now) > STALE.audit) alerts.push({ level: 'info', message: `The audit is ${ageText(audit.data.generated, now)}`, action: 'audit' });
-    } else alerts.push({ level: 'info', message: 'No audit yet', action: 'audit' });
+    } else if (audit?.error) alerts.push({ level: 'warn', message: 'The latest audit is unreadable; run it again to replace it', action: 'audit' });
+    else alerts.push({ level: 'info', message: 'No audit yet', action: 'audit' });
     if (replayView?.fail > 0) alerts.push({ level: 'warn', message: `${plural(replayView.fail, 'replay scenario')} failing`, action: 'replay' });
     if (!replayView) alerts.push({ level: 'info', message: 'No replay results yet', action: 'replay' });
     if (!ledger.exists || ageMs(ledger.mtime, now) > STALE.ledger) alerts.push({ level: 'info', message: ledger.exists ? `The usage ledger is ${ageText(ledger.mtime, now)}` : 'No usage collected yet', action: 'collect' });
@@ -1134,6 +1145,8 @@ export class HubData {
 
   // PUT /api/settings
   saveSettings(body) {
-    return { notes: [], data: writeSettings(this.home, body) };
+    const kept = [];
+    const data = writeSettings(this.home, body, { kept });
+    return { notes: kept.map((path) => `the settings file that could not be read was kept as ${path}`), data };
   }
 }

@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { safeHomePath } from '../security/home-path.mjs';
-import { HubError } from './util.mjs';
+import { HubError, keepBrokenCopy } from './util.mjs';
 import { appManaged } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
 import { retrySync } from '../fs/atomic.mjs';
@@ -89,7 +89,7 @@ export function readMaintenanceConfig(home) {
   const stored = readJsonFile(maintenanceConfigPath(home));
   const jobs = defaults();
   const notes = [];
-  if (stored === undefined) notes.push('maintenance.json is not valid JSON; every background job is off until it is saved again');
+  if (stored === undefined) notes.push(`${maintenanceConfigPath(home)} is not valid JSON; every background job is off until it is saved again`);
   else if (stored?.jobs && typeof stored.jobs === 'object') {
     for (const [id, value] of Object.entries(stored.jobs)) {
       if (!jobs[id] || !value || typeof value !== 'object') continue;
@@ -127,6 +127,9 @@ export function writeMaintenanceJob(home, id, patch) {
       jobs[id].settings[key] = value;
     }
   }
+  // An unreadable maintenance.json is kept as maintenance.json.broken-<date> before this save replaces it.
+  const configFile = safeHomePath(home, maintenanceConfigPath(home));
+  if (readJsonFile(configFile) === undefined) keepBrokenCopy(configFile);
   writeJsonFile(home, maintenanceConfigPath(home), { schema: MAINTENANCE_SCHEMA, jobs });
   return jobs[id];
 }

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
+import { UnreadableJsonError } from '../install/state.mjs';
 
 function configHome(home, env = process.env) {
   return resolve(home ?? env.CAIRN_HOME ?? join(homedir(), '.cairn'));
@@ -27,7 +28,7 @@ export function readUserConfig({ home, env = process.env } = {}) {
   try {
     value = JSON.parse(text);
   } catch (error) {
-    throw new Error(`Cannot read config ${path}: ${error.message}. Fix or delete it (cairn doctor shows the problem).`);
+    throw new UnreadableJsonError(path, error);
   }
   if (value === null) return {};
   if (typeof value !== 'object' || Array.isArray(value)) {

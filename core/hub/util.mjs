@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { constants as fsConstants, copyFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { plural } from '../plural.mjs';
 
@@ -20,6 +20,11 @@ export function toHubError(error) {
   if (error instanceof HubError) return error;
   const message = error?.message ?? String(error);
   if (/^Refused:/.test(message)) return new HubError(409, 'refused', message);
+  // A Cairn file that cannot be parsed (core/install/state.mjs readJson): the message names it and the fix.
+  if (error?.code === 'unreadable_json') {
+    const what = /config\.json$/.test(String(error.path ?? '')) ? 'The Cairn config' : 'The Cairn file';
+    return new HubError(409, 'config_unreadable', error.path ? `${what} ${error.path} cannot be read (${error.reason ?? message}); fix or remove it, then try again.` : message);
+  }
   if (/^(Unknown proposal|Invalid proposal id|Unknown pack|Note not found|Section not found)/.test(message)) {
     return new HubError(404, 'not_found', message);
   }
@@ -121,4 +126,23 @@ export class Snapshot {
     } else if (Date.now() - this.at.getTime() > this.ttl) this.schedule();
     return { value: this.value, error: this.error, at: this.at?.toISOString() ?? null, pending: this.at === null };
   }
+}
+
+/**
+ * Before a save replaces a file Cairn could not read (a hand edit gone wrong, a half-written file), keep it as
+ * <name>.broken-2026-12-15T18-55-24Z next to it (no ":", so the name is valid on Windows). Never overwrites an
+ * earlier copy. Returns the copy's path.
+ */
+export function keepBrokenCopy(path, now = new Date()) {
+  const stamp = now.toISOString().replace(/\.\d+Z$/, 'Z').replaceAll(':', '-');
+  for (let n = 0; n < 100; n += 1) {
+    const target = `${path}.broken-${stamp}${n ? `-${n}` : ''}`;
+    try {
+      copyFileSync(path, target, fsConstants.COPYFILE_EXCL);
+      return target;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+  }
+  throw new Error(`Refused: could not keep a copy of the unreadable ${path}; it was not overwritten`);
 }

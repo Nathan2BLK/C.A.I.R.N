@@ -28,6 +28,8 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/ui.mjs` | `confirmAction`, `runAction`, `trackJob`, `handleApplied`, `openDrawer` |
 | `lib/activity.mjs`, `lib/model-activity.mjs` | Live activity: follows `GET /api/jobs` for the jobs dock, the notifications read state (this browser), the drawers; view models `dockRows`, `notifications`, `activityFeed` |
 | `lib/model-work.mjs` | Team › Work: `workModel`, `traceLayout` (lanes, runs, folds of quiet time), `messagesModel`, `workHref(tool, id)` (the address of one session's trace); live mode: `doingText`, `liveUsageModel`, `workLogModel` |
+| `lib/platform.mjs` | `PLATFORM` (`windows`, `mac`, `linux`), `osName`, `examplePath`, `copyPathHint`, `gitInstallHint`: OS-aware wording and example paths (never a `C:\` path on macOS or Linux) |
+| `lib/diagnostics.mjs` | `diagnosticsText({ error, kind })` for "Copy diagnostics": version, OS, screen, failing request; paths folded to `~`, quoted text left out |
 | `lib/format.mjs` | Numbers, units, dates (`fmtDate`, `fmtDateTime`, `fmtTime`, one `LOCALE`), plain-language helpers (`plural`, `plainNote`, `explainFinding`, `plainFinding`, `scenarioTitle`, `SCENARIO_CATALOG`, `unitMeta`) |
 | `components/*.mjs` | Shared components (below) |
 | `screens/*.mjs` | One module per screen |
@@ -98,7 +100,9 @@ export function UsageScreen() {
 | `Checkbox` | `components/controls.mjs` | `checked, onChange(bool), label, hint?, disabled?, locked?` |
 | `Slider` | `components/controls.mjs` | `value, min, max, step, onChange(number), label, display?` (fill drawn from `data-fill`, no inline style) |
 | `Field` | `components/controls.mjs` | `label, hint?, error?, id`, children: the control with class `input` (or `field-input` / `field-select`) |
-| `Kbd`, `CommandHint` | `components/controls.mjs` | `children`; `cmd` (copy on click) |
+| `Kbd`, `CommandHint` | `components/controls.mjs` | `children`; `cmd` (copy on click, reads "Copied" for 1.5 s) |
+| `CopyButton`, `copyText()` | `components/controls.mjs` | `text` (or a function), `label`, `variant?`; `copyText(text)` resolves true when copied, else shows the text to copy by hand. Never call `navigator.clipboard` directly |
+| `Boundary` | `components/boundary.mjs` | `what, resetKey?, compact?, fallback? (null or (error, retry) => vnode), refetch?`: a view that throws while drawing shows `CrashState` in its place; `app.mjs` wraps every screen, the chips, the palette and the drawer |
 | `Sparkline` | `components/charts.mjs` | `values[], width?, height?, label?` |
 | `Bars` | `components/charts.mjs` | `items: [{label, value, display?, tone?, title?}], max?, label` |
 | `ArcGauge` | `components/charts.mjs` | `value, min?, max?, target?, tone?, display?, caption?, label, size?` |
@@ -106,7 +110,7 @@ export function UsageScreen() {
 | `Waylog` | `components/board.mjs` | `rows` from `lib/model-home.mjs` `waylog()` (`{id, time, name, runner, state, word, kind, remark, ahead}`), `label`, `onSelect?`: routines as a vertical trail, solid behind, dashed ahead |
 | `Trail` | `components/trail.mjs` | `days, ground, summary` from `lib/model-home.mjs`, `toolNames?, loading?, crop?`: the Home fortnight trail |
 | `DiffView` | `components/diff.mjs` | `changes: [{path, op, lines: [{type: add\|del\|ctx, text}]}], empty?` |
-| `Skeleton`, `EmptyState`, `ErrorState`, `StaleNotice` | `components/states.mjs` | `lines?/block?`; `icon, title, body, action?: {label, onClick\|href}, compact?`; `error, onRetry?, what?`; `text, onRefresh?, busy?` |
+| `Skeleton`, `EmptyState`, `ErrorState`, `CrashState`, `StaleNotice` | `components/states.mjs` | `lines?/block?`; `icon, title, body, action?: {label, onClick\|href}, compact?`; `error, onRetry?, what?` (full size adds "Copy diagnostics"); `error, what, onRetry, compact?`; `text, onRefresh?, busy?` |
 | `Dialog`, `Drawer`, `ConfirmDialog` | `components/overlay.mjs` | Use the services in `lib/ui.mjs` rather than mounting these yourself |
 | `JobsDock`, `LiveButtons`, `LivePanels`, `ActivityCard` | `components/activity.mjs` | Mounted once in `app.mjs` (the card is an optional Home card, off in every preset). `trackJob` hands a job to the dock; a job started elsewhere shows up from `GET /api/jobs`. Sample mode: `mock/jobs.json` history, mock action jobs run for their `durationMs` |
 | `CommandPalette`, `Toaster`/`toast()` | `components/palette.mjs`, `components/toast.mjs` | `<CommandPalette open onClose proposals />`: modes (plain = jump, `>` = actions, `?` = help, `in:<brain>` = notes of one brain), items from `components/palette-commands.mjs` `buildCommands()`, logic in `lib/model-palette.mjs`, notes from `GET /api/brain/search/all`; `toast({tone, title, body?, action?, timeout?})` |

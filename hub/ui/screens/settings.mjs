@@ -3,15 +3,16 @@
 // brain data once the private-notes choice is stored on the server.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useStore, invalidate } from '../lib/hooks.mjs';
-import { settings, ACCENTS, THEMES, PRESETS, presetLayout, toApi } from '../lib/settings.mjs';
+import { settings, ACCENTS, THEMES, PRESETS, presetLayout, toApi, settingsNotices, savedNotes } from '../lib/settings.mjs';
 import { apiMode, putSettings } from '../lib/api.mjs';
 import { ui, openDrawer } from '../lib/ui.mjs';
 import { supportResult } from '../lib/model-setup.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { navigate } from '../lib/router.mjs';
 import { relTime } from '../lib/format.mjs';
-import { PageHeader } from '../components/page.mjs';
-import { Segmented, Button, Switch, Field } from '../components/controls.mjs';
+import { PageHeader, Notice } from '../components/page.mjs';
+import { Segmented, Button, Switch, Field, CopyButton } from '../components/controls.mjs';
+import { PLATFORM, osName } from '../lib/platform.mjs';
 import { Icon } from '../components/icons.mjs';
 import { BackgroundCard } from '../components/background.mjs';
 
@@ -25,7 +26,7 @@ function useSave() {
   const flush = async () => {
     setState({ status: 'saving' });
     try {
-      await putSettings(toApi(settings.get()));
+      savedNotes(await putSettings(toApi(settings.get())));
       refreshAfterSave.forEach((prefix) => invalidate(prefix));
       refreshAfterSave.clear();
       setState({ status: 'saved', at: new Date().toISOString() });
@@ -64,8 +65,11 @@ function NameField({ value, onCommit }) {
     onKeyDown=${(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />`;
 }
 
-function SaveStatus({ state, mock, onRetry }) {
+function SaveStatus({ state, mock, onRetry, invalid = false }) {
   const where = mock ? 'this browser (sample data mode)' : 'your Cairn profile';
+  if (state.status === 'idle' && invalid) {
+    return html`<p class="save-status is-warn" role="status" aria-live="polite"><${Icon} name="alert" size=${14} /><span>Showing the defaults: your settings file could not be read.</span></p>`;
+  }
   return html`<p class=${`save-status is-${state.status}`} role="status" aria-live="polite">
     ${state.status === 'saving' ? html`<span class="btn-spinner" aria-hidden="true"></span><span>Saving…</span>`
       : state.status === 'saved' ? html`<${Icon} name="check" size=${14} /><span>Saved to ${where} ${relTime(state.at)}.</span>`
@@ -105,7 +109,7 @@ function reportDrawer(r, mock) {
     render: () => html`<div class="stack report-drawer">
       <p class="small muted">The file is on this laptop${r.size ? html`, <span class="num">${r.size}</span>` : ''}:</p>
       ${r.path ? html`<p class="report-path"><code>${r.path}</code></p>
-        <div class="row"><${Button} size="sm" variant="secondary" icon="copy" onClick=${() => navigator.clipboard?.writeText(r.path)}>Copy the path</${Button}></div>` : null}
+        <div class="row"><${CopyButton} text=${r.path} label="Copy the path" /></div>` : null}
       <p class="small muted">${r.redacted.length ? `Replaced before writing: ${r.redacted.join(', ')}.` : 'Nothing needed replacing.'} It was scanned for secrets; nothing was sent anywhere.</p>
       ${r.contains.length ? html`<h3 class="sub-head">It holds</h3><ul class="small muted report-holds">${r.contains.map((c) => html`<li>${c}</li>`)}</ul>` : null}
       <p class="faint small">Names, paths and tokens are replaced, but only you know what else in it is private.</p>
@@ -121,6 +125,7 @@ export function SettingsScreen({ route } = {}) {
   const openReport = () => setReport({ key: Date.now(), action: 'support-report', params: {}, title: 'Create a support report', verb: 'Write the report', tone: 'primary' });
   const onReport = (req, data) => { setReport(null); reportDrawer(supportResult(data), mock); };
   const mock = apiMode().mode === 'mock';
+  const notices = settingsNotices(s.notes);
   useEffect(() => { document.title = 'Settings · Cairn'; }, []);
   const jump = (id) => (e) => {
     e.preventDefault();
@@ -139,12 +144,13 @@ export function SettingsScreen({ route } = {}) {
   return html`<div class="page page-settings">
     <${PageHeader} title="Settings" lede="Make Cairn yours. Changes apply at once and save by themselves."
       sample="Sample data: your settings are saved in this browser only." />
+    ${notices.items.map((n, i) => html`<${Notice} key=${i} tone=${n.tone} className="set-notice">${n.text}</${Notice}>`)}
     <div class="settings-grid">
       <div class="settings-main">
         <section class="set-section" id="set-appearance" aria-labelledby="set-appearance-h">
           <h2 class="set-h" id="set-appearance-h">Appearance</h2>
           <div class="settings-rows">
-            <${Setting} title="Theme" body="Slate is dark, for a dim room and long sessions. Paper is light, for daylight and screen sharing. System follows Windows.">
+            <${Setting} title="Theme" body=${`Slate is dark, for a dim room and long sessions. Paper is light, for daylight and screen sharing. System follows your ${osName(PLATFORM)} setting.`}>
               <${Segmented} label="Theme" value=${s.theme} onChange=${(v) => save({ theme: v })}
                 options=${THEMES.map((t) => ({ ...t, icon: t.value === 'dark' ? 'moon' : t.value === 'light' ? 'sun' : undefined }))} />
             </${Setting}>
@@ -206,7 +212,7 @@ export function SettingsScreen({ route } = {}) {
       </div>
       <aside class="settings-side">
         <div class="set-sticky">
-          <${SaveStatus} state=${state} mock=${mock} onRetry=${retry} />
+          <${SaveStatus} state=${state} mock=${mock} onRetry=${retry} invalid=${notices.invalid} />
           <${Preview} s=${s} />
           <nav class="set-nav" aria-label="Settings sections">
             ${SECTIONS.map(([id, label]) => html`<a key=${id} href=${`#/settings`} onClick=${jump(id)}>${label}</a>`)}

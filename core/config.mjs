@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from './fs/atomic.mjs';
 import { validatePassthrough } from './config/passthrough.mjs';
-import { cairnHome } from './install/state.mjs';
+import { cairnHome, UnreadableJsonError } from './install/state.mjs';
 
 // Keys `cairn config set` writes. `enabledPacks` is still read (older files) but no longer set: nothing
 // reads it; `cairn pack enable|disable` writes the enabled packs (`packs`).
@@ -42,13 +42,13 @@ export function readConfigFile(options = {}) {
   try {
     text = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
   } catch (error) {
-    throw new Error(`Cannot read config ${path}: ${error.message}. Fix or delete it (cairn doctor shows the problem).`);
+    throw new UnreadableJsonError(path, error);
   }
   if (text.trim() === '') return {};
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Error(`Cannot read config ${path}: ${error.message}. Fix or delete it (cairn doctor shows the problem).`);
+    throw new UnreadableJsonError(path, error);
   }
 }
 

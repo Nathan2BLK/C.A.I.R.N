@@ -109,14 +109,40 @@ export function toApi(s) {
   };
 }
 
+/**
+ * The server's notes on GET/PUT /api/settings -> what Settings shows. An invalid settings file is a warning
+ * that names it (defaults are shown, the next save keeps a copy of the old file); a kept copy is a note.
+ * -> { invalid: boolean, items: [{ tone, text }] }
+ */
+export function settingsNotices(notes = []) {
+  const items = [];
+  let invalid = false;
+  for (const raw of Array.isArray(notes) ? notes : []) {
+    const note = String(raw || '');
+    const bad = /^hub settings at (.+?) are invalid \(([\s\S]*)\); defaults are used/.exec(note);
+    if (bad) {
+      invalid = true;
+      items.push({ tone: 'warn', text: `Your settings file ${bad[1]} could not be read (${bad[2].replace(/\s+/g, ' ').trim()}), so Cairn shows the defaults. Your next change replaces it, and a copy of the old file is kept next to it as settings.json.broken-<date>.` });
+    } else if (/kept as /.test(note)) {
+      items.push({ tone: 'info', text: `${note.charAt(0).toUpperCase()}${note.slice(1)}.` });
+    }
+  }
+  return { invalid, items };
+}
+
 export async function loadSettings() {
   apply(settings.get());
   try {
     const env = await get('/api/settings');
-    settings.set({ ...fromApi(env.data), loaded: true });
+    settings.set({ ...fromApi(env.data), notes: Array.isArray(env.notes) ? env.notes : [], loaded: true });
   } catch {
     settings.set({ loaded: true });
   }
+}
+
+/** After a save lands: the file is valid again, so the "could not be read" note goes; a kept copy is said once. */
+export function savedNotes(env) {
+  settings.set({ notes: env && Array.isArray(env.notes) ? env.notes.filter((n) => /kept as /.test(String(n))) : [] });
 }
 
 let saveTimer = null;
@@ -128,6 +154,6 @@ export function updateSettings(patch) {
   settings.set(patch);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    try { await putSettings(toApi(settings.get())); onSaved && onSaved(null); } catch (err) { onSaved && onSaved(err); }
+    try { savedNotes(await putSettings(toApi(settings.get()))); onSaved && onSaved(null); } catch (err) { onSaved && onSaved(err); }
   }, 600);
 }

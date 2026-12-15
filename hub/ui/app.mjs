@@ -10,7 +10,10 @@ import { Rail, TopBar, StatusChip, ShortcutsSheet } from './components/shell.mjs
 import { CommandPalette } from './components/palette.mjs';
 import { Toaster, toast, dismiss } from './components/toast.mjs';
 import { ConfirmDialog, Drawer } from './components/overlay.mjs';
-import { EmptyState } from './components/states.mjs';
+import { EmptyState, CrashState } from './components/states.mjs';
+import { Boundary } from './components/boundary.mjs';
+import { setDiagnosticsVersion } from './lib/diagnostics.mjs';
+import { IS_MAC } from './lib/shortcuts.mjs';
 import { HomeScreen } from './screens/home.mjs';
 import { ImprovementsScreen } from './screens/improvements.mjs';
 import { SettingsScreen } from './screens/settings.mjs';
@@ -43,6 +46,26 @@ function statusChips(data) {
     ...chips.map((c) => html`<${StatusChip} key=${c.id} tone=${c.tone} icon=${c.icon} label=${c.label} value=${c.value} href=${c.href} title=${c.title} />`),
     html`<${StatusChip} key="summary" className="is-summary" tone=${summary.tone} icon=${summary.icon} label=${summary.label} value=${summary.value} href=${summary.href} title=${summary.title} />`,
   ];
+}
+
+// An unknown or old address: say so, and list every screen so the next click is one away.
+function NotFound() {
+  return html`<div class="page page-not-found">
+    <${EmptyState} icon="route" title="This page does not exist" body=${`The address may be from an older version of Cairn, or it was cut short. Pick a screen, or press ${IS_MAC ? '⌘ K' : 'Ctrl K'} to search.`} action=${{ label: 'Go home', href: '#/' }} />
+    <nav class="not-found-screens" aria-label="Screens">
+      ${ROUTES.map((r) => html`<a key=${r.name} class="btn btn-ghost btn-sm" href=${`#${r.path}`}>${r.label}</a>`)}
+    </nav>
+  </div>`;
+}
+
+// A drawer's body drawn as a component, so its render errors stay inside the drawer's Boundary.
+function DrawerBody({ drawer }) {
+  return drawer.render();
+}
+
+// The chips as a component, so a model error stays inside their Boundary instead of stopping the App render.
+function Chips({ data }) {
+  return statusChips(data);
 }
 
 function useGlobalKeys({ onPalette, onHelp, route }) {
@@ -110,22 +133,30 @@ function App() {
   const confirm = u.confirm;
   const drawer = u.drawer;
   const Screen = SCREENS[route.name];
-  const pending = overview.data ? overview.data.proposals.pending : 0;
+  const pending = (overview.data && overview.data.proposals && overview.data.proposals.pending) || 0;
+  if (overview.data) setDiagnosticsVersion(overview.data.version);
+  // Each region draws inside its own Boundary: one that fails shows why, the rail and the rest keep working.
+  const chips = html`<${Boundary} what="the status chips" compact resetKey=${overview.data} fallback=${null}><${Chips} data=${overview.data} /></${Boundary}>`;
 
   return html`<div class="app">
     <a class="skip-link" href="#main">Skip to content</a>
     <${Rail} current=${route.name} badges=${{ improvements: pending }} />
-    <${TopBar} chips=${statusChips(overview.data)} theme=${theme} dataMode=${mode} live=${html`<${LiveButtons} />`}
+    <${TopBar} chips=${chips} theme=${theme} dataMode=${mode} live=${html`<${LiveButtons} />`}
       onPalette=${() => ui.set({ palette: true })} onHelp=${() => ui.set({ shortcuts: true })} onTheme=${toggleTheme} />
     <main id="main" ref=${main} tabindex="-1">
       <div class="route-enter" key=${route.name}>
-        ${Screen ? Screen(route) : html`<div class="page"><${EmptyState} icon="route" title="This page does not exist" body="The address may be from an older version of Cairn." action=${{ label: 'Go home', href: '#/' }} /></div>`}
+        <${Boundary} resetKey=${route.raw} fallback=${(error, retry) => html`<div class="page"><${CrashState} error=${error} onRetry=${retry}
+          what=${`the ${route.name === 'not-found' ? 'page' : `${(ROUTES.find((r) => r.name === route.name) || {}).label || route.name} screen`}`} /></div>`}>
+          ${Screen ? Screen(route) : html`<${NotFound} />`}
+        </${Boundary}>
       </div>
     </main>
-    <${CommandPalette} open=${u.palette} onClose=${() => ui.set({ palette: false })} proposals=${proposals.data} />
+    <${Boundary} what="the command palette" resetKey=${u.palette} fallback=${null}>
+      <${CommandPalette} open=${u.palette} onClose=${() => ui.set({ palette: false })} proposals=${proposals.data} />
+    </${Boundary}>
     <${ShortcutsSheet} open=${u.shortcuts} onClose=${() => ui.set({ shortcuts: false })} />
     <${Drawer} open=${!!drawer} title=${drawer && drawer.title} subtitle=${drawer && drawer.subtitle} onClose=${closeDrawer}
-      actions=${drawer && drawer.actions ? drawer.actions() : null}>${drawer ? drawer.render() : null}</${Drawer}>
+      actions=${drawer && drawer.actions ? drawer.actions() : null}>${drawer ? html`<${Boundary} what="these details" compact resetKey=${drawer}><${DrawerBody} drawer=${drawer} /></${Boundary}>` : null}</${Drawer}>
     <${ConfirmDialog} key=${confirm ? confirm.key : 'none'} open=${!!confirm} action=${confirm && confirm.action} params=${confirm ? confirm.params || {} : {}}
       context=${confirm ? confirm.context || {} : {}} title=${confirm && confirm.title} verb=${confirm && confirm.verb} tone=${confirm && confirm.tone} reason=${confirm && confirm.reason}
       onClose=${closeConfirm}
@@ -134,7 +165,7 @@ function App() {
         closeConfirm();
         handleApplied(c.action, data, { invalidates: c.invalidates || ['/api/'], done: c.done, meta });
       }} />
-    <${LivePanels} />
+    <${Boundary} what="the activity panels" compact fallback=${null}><${LivePanels} /></${Boundary}>
     <div class="live-corner"><${Toaster} /><${JobsDock} /></div>
   </div>`;
 }

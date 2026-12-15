@@ -114,7 +114,8 @@ export function onboarding(facts = {}, ticks = {}) {
 export function healthChips(h = {}) {
   const issues = Array.isArray(h.issues) ? h.issues : null;
   const chips = [];
-  if (h.installed === false) {
+  // Something that blocks Cairn (an unreadable config) outranks "Not installed": it is what to fix first.
+  if (h.installed === false && h.doctor !== 'error') {
     chips.push({ id: 'setup', tone: 'attention', icon: 'pack', label: 'Setup', value: 'Not installed', href: '#/setup', title: 'Cairn is not installed in your AI tools yet. Open Setup to install it.' });
   } else {
     const setup = h.doctor === null || h.doctor === undefined
@@ -125,7 +126,7 @@ export function healthChips(h = {}) {
             : h.doctor === 'ok' || (issues && !issues.length) ? { tone: 'ok', icon: 'check', value: 'Healthy', title: 'cairn doctor finds nothing to fix' }
               : { tone: 'warn', icon: 'alert', value: 'To check', title: 'cairn doctor found something to look at. Open Setup for the one-line fixes.' };
     chips.push({ id: 'setup', label: 'Setup', href: '#/setup', ...setup });
-    chips.push(h.drift === null || h.drift === undefined
+    if (h.installed !== false) chips.push(h.drift === null || h.drift === undefined
       ? { id: 'install', tone: 'neutral', icon: 'clock', label: 'Files', value: 'Not run', href: '#/setup', title: 'Installed files have not been compared yet.' }
       : h.drift > 0 ? { id: 'install', tone: 'warn', icon: 'alert', label: 'Files', value: `${fmtCount(h.drift)} changed`, href: '#/setup', title: 'Installed files changed by hand since the install. Open Setup to repair them.' }
         : { id: 'install', tone: 'ok', icon: 'check', label: 'Files', value: 'Unchanged', href: '#/setup', title: 'Installed files match what Cairn wrote.' });
@@ -179,7 +180,9 @@ export function alertText(message) {
 /** Normalize one alert: API {level, message, action:string|null} or richer mock fields. */
 function alertModel(a, i) {
   const action = typeof a.action === 'string' ? { action: a.action, label: ACTION_LABEL[a.action] || a.action }
-    : a.action && typeof a.action === 'object' ? a.action : null;
+    : a.action && typeof a.action === 'object' ? a.action
+      // A server alert that leads to a screen (route, routeId: "setup", "brain" opens Setup › Brain).
+      : typeof a.route === 'string' && a.route ? { route: a.route, id: a.routeId || undefined, label: a.routeLabel || `Open ${a.route.charAt(0).toUpperCase()}${a.route.slice(1)}` } : null;
   return { id: a.id || `alert-${i}`, level: a.level || 'info', title: alertText(a.title || a.message), message: a.title ? plainNote(a.message) : null, action, source: a.source || null };
 }
 
@@ -236,7 +239,8 @@ export function overviewModel(d, { install = null, now = new Date(), ticks = {},
   if (pending) alerts.unshift({ id: 'proposals-waiting', level: 'attention', title: `${pending === 1 ? '1 improvement waits' : `${pending} improvements wait`} for your decision`, message: 'Each one shows its evidence and exactly what it would change.', action: { route: 'improvements', label: 'Review' } });
   alerts.sort((a, b) => (LEVEL_ORDER[a.level] ?? 9) - (LEVEL_ORDER[b.level] ?? 9));
 
-  const health = typeof d.health?.doctor === 'object'
+  // `health.doctor` is a status string, an older { status, summary } object, or null when the setup check failed.
+  const health = d.health?.doctor && typeof d.health.doctor === 'object'
     ? { doctor: d.health.doctor.status, drift: d.health.drift?.count ?? 0, check: d.health.check?.status ?? null, summary: d.health.doctor.summary, installed: d.health.installed ?? null, issues: d.health.issues ?? null }
     : { doctor: d.health?.doctor ?? null, drift: d.health?.drift ?? 0, check: d.health?.check ?? null, summary: null, installed: d.health?.installed ?? null, issues: d.health?.issues ?? null };
 
@@ -285,6 +289,20 @@ export const scenarioName = (id, titles = {}) => scenarioTitle(id, titles[id]);
  * Title for a proposal: the coach title if any, else from its finding. A behaviour-check proposal uses the
  * scenario title the server sends (p.scenario.title), the same name the Quality screen shows.
  */
+/**
+ * The Improvements empty state, from the answer of GET /api/audit: an audit that exists but cannot be read is
+ * not "your first audit" (it says so and offers to run it again to replace the file).
+ */
+export function improvementsEmpty(auditError = null) {
+  if (auditError && auditError.code === 'audit_unreadable') {
+    return { unreadable: true, title: 'The last audit file is unreadable', body: 'An audit ran, but its file cannot be read (it may have been cut short). Run the audit again to replace it; the coach drafts its changes from the new one.', action: 'Run the audit again' };
+  }
+  return { unreadable: false, title: 'This fills after your first audit', body: 'The coach turns what the audit finds into small changes to your personal pack. Each one waits here with its evidence until you accept or reject it. An audit reads your sessions on this laptop and costs no credits.', action: 'Run audit' };
+}
+
+/** An improvement link whose proposal is gone (404): show "no longer exists", never a Retry that cannot work. */
+export const proposalGone = (error) => !!error && (error.status === 404 || error.code === 'not_found');
+
 export function proposalTitle(p, titles = {}) {
   if (p.title) return p.title;
   const f = p.evidence || {};

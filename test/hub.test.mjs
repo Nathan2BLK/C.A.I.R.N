@@ -306,7 +306,7 @@ test('overview follows the shared contract, lists what it lacks in notes and ans
   assert.equal(data.brain.notes, 1);
   assert.deepEqual(Object.keys(data.brain.recent[0]).sort(), ['path', 'summary', 'title', 'type', 'updated']);
   assert.equal(typeof data.brain.lint.errors, 'number');
-  assert.ok(Array.isArray(data.alerts) && data.alerts.every(({ level, message }) => ['info', 'warn', 'error'].includes(level) && message));
+  assert.ok(Array.isArray(data.alerts) && data.alerts.every(({ level, message }) => ['info', 'warn', 'error', 'attention'].includes(level) && message));
   assert.deepEqual(data.automations, []);
   const notes = json.notes.join('\n');
   assert.match(notes, /no replay results yet/);

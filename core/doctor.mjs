@@ -291,7 +291,7 @@ function readConfigForDoctor(root) {
   try {
     value = readConfigFile({ home: root });
   } catch (error) {
-    findings.push({ check: 'config', rule: 'config-invalid', severity: 'error', message: `${path} is not valid JSON (${error.message.replace(/^Cannot read config [^:]*: /, '').replace(/\. Fix or delete it.*$/, '')})`, fix: `Fix or delete ${path}` });
+    findings.push({ check: 'config', rule: 'config-invalid', severity: 'error', message: `${path} is not valid JSON (${error.reason ?? error.message})`, fix: `Fix or delete ${path}` });
     return { config: {}, findings };
   }
   if (value === undefined) return { config: {}, findings };
@@ -320,18 +320,26 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
   const vault = explicitVault ? (existsSync(explicitVault) ? explicitVault : null) : findVault();
   // Doctor is what people run when something is broken: a bad config or manifest is a finding, never a crash.
   const stateFindings = [];
-  if (explicitVault && !vault) {
-    stateFindings.push({ check: 'vault', rule: 'vault-missing', severity: 'warn', message: `--vault ${explicitVault} does not exist`, fix: 'Give the folder of a brain, or leave --vault out to use the configured brain.' });
-  }
   const { config, findings: configFindings } = readConfigForDoctor(root);
   stateFindings.push(...configFindings);
+  const configFile = configPath({ home: root });
+  const configReadable = !configFindings.some(({ rule, message }) => rule === 'config-invalid' && /not valid JSON|must hold a JSON object/.test(message));
+  // A brain that is configured (config or --vault) but not there: moved, renamed, or on a drive that is not
+  // mounted. Named, so nobody is invited to "connect a first brain" while theirs is only out of reach.
+  const configuredVault = typeof config.vault === 'string' && config.vault.trim() ? config.vault : null;
+  const missingVault = vault ? null
+    : explicitVault ? resolve(explicitVault)
+      : configuredVault && !existsSync(configuredVault) && !env.CAIRN_BRAIN ? resolve(configuredVault) : null;
+  if (missingVault) {
+    stateFindings.push({ check: 'vault', rule: 'vault-missing', severity: 'warn', path: missingVault, message: `Your brain at ${missingVault} is not reachable (moved, renamed, or on a drive that is not mounted).`, fix: `Plug the drive back in, or point Cairn at the brain's new place: cairn config set vault <new path>.` });
+  }
   const manifestFile = join(root, 'rendered', 'install', 'manifest.json');
   let manifest;
   try {
     manifest = readJson(manifestFile, { files: [] });
   } catch (error) {
     manifest = { files: [] };
-    stateFindings.push({ check: 'install', rule: 'install-manifest-invalid', severity: 'warn', message: `The install manifest cannot be read: ${error.message.replace(/\. Fix or delete it.*$/, '')}`, fix: 'cairn install --apply rebuilds it.' });
+    stateFindings.push({ check: 'install', rule: 'install-manifest-invalid', severity: 'warn', path: manifestFile, message: `The install manifest ${manifestFile} cannot be read (${error.reason ?? error.message})`, fix: 'cairn install --apply rebuilds it.' });
   }
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) manifest = { files: [] };
   const blocks = [];
@@ -406,7 +414,8 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     drift,
     sqlite: sqliteCheck(),
     git: gitCheck(),
-    vault: { path: vault, found: Boolean(vault), schemaVersion: schema, v2: schema === 2 },
+    vault: { path: vault, found: Boolean(vault), schemaVersion: schema, v2: schema === 2, ...(missingVault ? { missing: true, missingPath: missingVault } : {}) },
+    config: { path: configFile, readable: configReadable },
     backup: { configured: Boolean(config.backup?.remote), vaultGit: vaultGitStatus(vault) },
     installedBlocks: { manifest: Boolean(manifest.files), intact: blocks.every(({ intact }) => intact), files: blocks },
     tools,
