@@ -1,0 +1,92 @@
+[
+  {
+    "name": "home",
+    "theme": "dark",
+    "size": "1440x900",
+    "url": "http://127.0.0.1:45021/?mock#/",
+    "file": "playtest/home-dark-1440.png",
+    "heading": "Good afternoon, Alex",
+    "errors": []
+  },
+  {
+    "name": "improvements",
+    "theme": "dark",
+    "size": "1440x900",
+    "url": "http://127.0.0.1:45021/?mock#/improvements",
+    "file": "playtest/improvements-dark-1440.png",
+    "heading": "Improvements",
+    "errors": []
+  },
+  {
+    "name": "brain",
+    "theme": "dark",
+    "size": "1440x900",
+    "url": "http://127.0.0.1:45021/?mock#/brain",
+    "file": "playtest/brain-dark-1440.png",
+    "heading": "Brains",
+    "errors": []
+  },
+  {
+    "name": "brain-detail",
+    "theme": "dark",
+    "size": "1440x900",
+    "url": "http://127.0.0.1:45021/?mock#/brain/own",
+    "file": "playtest/brain-detail-dark-1440.png",
+    "heading": "Main vault",
+    "errors": []
+  },
+  {
+    "name": "brain-decisions",
+    "theme": "dark",
+    "size": "1440x900",
+    "url": "http://127.0.0.1:45021/?mock#/brain/own?tab=decisions",
+    "file": "playtest/brain-decisions-dark-1440.png",
+    "heading": "Main vault",
+    "errors": []
+  },
+  {
+    "name": "team",
+    "theme": "dark",
+    "size": "1440x900",
+    "url": "http://127.0.0.1:45021/?mock#/team",
+    "file": "playtest/team-dark-1440.png",
+    "heading": "Team",
+    "errors": []
+  },
+  {
+    "name": "usage",
+    "theme": "dark",
+    "size": "1440x900",
+    "url": "http://127.0.0.1:45021/?mock#/usage",
+    "file": "playtest/usage-dark-1440.png",
+    "heading": "Usage",
+    "errors": []
+  },
+  {
+    "name": "quality",
+    "theme": "dark",
+    "size": "1440x900",
+    "url": "http://127.0.0.1:45021/?mock#/quality",
+    "file": "playtest/quality-dark-1440.png",
+    "heading": "Quality",
+    "errors": []
+  },
+  {
+    "name": "setup",
+    "theme": "dark",
+    "size": "1440x900",
+    "url": "http://127.0.0.1:45021/?mock#/setup",
+    "file": "playtest/setup-dark-1440.png",
+    "heading": "Setup",
+    "errors": []
+  },
+  {
+    "name": "settings",
+    "theme": "dark",
+    "size": "1440x900",
+    "url": "http://127.0.0.1:45021/?mock#/settings",
+    "file": "playtest/settings-dark-1440.png",
+    "heading": "Settings",
+    "errors": []
+  }
+]
