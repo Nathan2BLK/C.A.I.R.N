@@ -15,9 +15,13 @@
       ]
     },
     "job": {
+      "durationMs": 8000,
       "status": "done",
       "log": [
         "Reading recorded Copilot and Kiro sessions.",
+        "Matching 12 behaviour checks to recorded sessions.",
+        "Checking: Analysing without changing anything.",
+        "Checking: Vague requests start with a look around.",
         "Behaviour checks: 7 passed, 2 failed, 1 without evidence, 2 manual. No credits used."
       ],
       "result": {

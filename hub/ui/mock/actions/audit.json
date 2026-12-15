@@ -18,9 +18,12 @@
       ]
     },
     "job": {
+      "durationMs": 6000,
       "status": "done",
       "log": [
         "Collecting usage first.",
+        "Reading the last 30 days of sessions.",
+        "Checking dispatches, retries and context size.",
         "Audit finished: 3 warning(s), 5 note(s). Saved to ~/.cairn/audit/latest.json."
       ],
       "result": {

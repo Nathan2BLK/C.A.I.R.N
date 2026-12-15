@@ -50,8 +50,8 @@ export function Clock({ zones = [] }) {
   </div>`;
 }
 
-/** <TopBar chips={vnode[]} onPalette onHelp onTheme theme dataMode /> */
-export function TopBar({ chips, onPalette, onHelp, onTheme, theme, dataMode }) {
+/** <TopBar chips={vnode[]} onPalette onHelp onTheme theme dataMode live? /> `live`: the activity and notifications buttons. */
+export function TopBar({ chips, onPalette, onHelp, onTheme, theme, dataMode, live = null }) {
   return html`<header class="topbar">
     <a class="brand" href="#/" aria-label="Cairn Hub, home"><${Wordmark} height=${19} label="Cairn" /><span class="brand-hub" aria-hidden="true">Hub</span></a>
     <button type="button" class="palette-trigger" onClick=${onPalette} aria-label="Open command palette">
@@ -62,6 +62,7 @@ export function TopBar({ chips, onPalette, onHelp, onTheme, theme, dataMode }) {
       ${dataMode && dataMode.mode === 'mock' ? html`<span class="sample-flag" title=${dataMode.reason === 'unreachable' ? 'Cairn could not load your data, so it shows sample data.' : 'Sample data mode (?mock in the address).'}>
         Sample data</span>` : null}
       <${Clock} />
+      ${live}
       <button type="button" class="icon-btn" onClick=${onTheme} aria-label=${theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} title="Theme"><${Icon} name=${theme === 'light' ? 'moon' : 'sun'} size=${18} /></button>
       <a class="icon-btn" href="/docs/" target="_blank" rel="noopener" aria-label="Documentation (opens in a new tab)" title="Documentation"><${Icon} name="book" size=${18} /></a>
       <button type="button" class="icon-btn" onClick=${onHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><${Icon} name="keyboard" size=${18} /></button>

@@ -2,7 +2,8 @@
 import { createStore, invalidate } from './hooks.mjs';
 import { action, waitJob } from './api.mjs';
 import { resultMessage, resultToast, ACTION_LABEL } from './model.mjs';
-import { toast, dismiss } from '../components/toast.mjs';
+import { toast } from '../components/toast.mjs';
+import { noteJob, jobEnded } from './activity.mjs';
 
 export const ui = createStore({ confirm: null, drawer: null, palette: false, shortcuts: false, editHome: false });
 
@@ -42,18 +43,18 @@ export const ACTION_META = {
 
 const JOB_NOUN = { audit: 'Audit', replay: 'Behaviour checks', collect: 'Usage collection', baseline: 'Before and after comparison', 'brain-index': 'Brain index rebuild' };
 
-/** trackJob(jobId, name): toast while running, poll /api/jobs/:id, toast the last log line, refresh data. */
+/**
+ * trackJob(jobId, name): the jobs dock shows it while it runs (lib/activity.mjs), then its result for a few
+ * seconds before it moves to the notifications centre; polls /api/jobs/:id and refreshes data when it ends.
+ */
 export async function trackJob(jobId, name, { invalidates = ['/api/'] } = {}) {
   const label = JOB_NOUN[name] || ACTION_LABEL[name] || name;
-  const t = toast({ tone: 'info', title: `${label}: running…`, body: 'Runs in the background; keep using Cairn.', timeout: 0 });
+  noteJob(jobId, name);
   try {
     const job = await waitJob(jobId);
-    dismiss(t);
     invalidates.forEach((p) => invalidate(p));
-    if (job.status === 'failed') toast({ tone: 'error', title: `${label} failed`, body: (job.error && (job.error.message || job.error)) || 'See the job log.', timeout: 10000 });
-    else toast({ tone: 'ok', title: `${label}: done`, body: resultMessage(name, job), timeout: 8000 });
+    jobEnded(job, job.status === 'failed' ? null : resultMessage(name, job));
   } catch (err) {
-    dismiss(t);
     toast({ tone: 'error', title: `${label}: lost track of the job`, body: err.message, timeout: 10000 });
   }
 }

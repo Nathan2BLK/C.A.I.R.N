@@ -21,6 +21,8 @@ import { UsageScreen } from './screens/usage.mjs';
 import { QualityScreen } from './screens/quality.mjs';
 import { SetupScreen } from './screens/setup.mjs';
 import { startHubWatch } from './lib/hub-watch.mjs';
+import { startLiveActivity, openPanel } from './lib/activity.mjs';
+import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
 
 // Route name -> screen. To add a screen: add it to ROUTES in lib/router.mjs and here (see CONTRIBUTING-UI.md).
 const SCREENS = {
@@ -77,6 +79,7 @@ function App() {
   const main = useRef(null);
 
   useEffect(() => onModeChange(setMode), []);
+  useEffect(() => { startLiveActivity(); }, []);
   useEffect(() => onSettingsSaved((err) => { if (err) toast({ tone: 'error', title: 'Could not save your layout', body: err.message }); }), []);
   useEffect(() => { if (route.name !== 'home' && ui.get().editHome) ui.set({ editHome: false }); }, [route.name]);
   // The background hub restarts after an update: say so while it is away, reload when it is back on a new boot.
@@ -116,6 +119,8 @@ function App() {
       { id: 'a:theme', label: theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme', keywords: 'theme dark light', icon: theme === 'light' ? 'moon' : 'sun', run: toggleTheme },
       { id: 'a:density', label: s.density === 'compact' ? 'Comfortable density' : 'Compact density', keywords: 'density compact', icon: 'layout', run: () => updateSettings({ density: s.density === 'compact' ? 'comfortable' : 'compact' }) },
       { id: 'a:customize', label: 'Customize Home', keywords: 'layout edit cards preset', icon: 'edit', shortcut: 'e', run: () => { navigate('home'); ui.set({ editHome: true }); } },
+      { id: 'a:notifications', label: 'Notifications', keywords: 'bell alerts unread finished failed jobs updates', icon: 'bell', run: () => openPanel('notifications') },
+      { id: 'a:activity', label: 'Recent activity', keywords: 'history timeline what happened jobs sessions log', icon: 'history', run: () => openPanel('activity') },
       { id: 'a:shortcuts', label: 'Keyboard shortcuts', keywords: 'help keys', icon: 'keyboard', shortcut: '?', run: () => ui.set({ shortcuts: true }) },
       { id: 'a:docs', label: 'Open the documentation', keywords: 'docs help manual guide architecture', icon: 'book', run: () => window.open('/docs/', '_blank', 'noopener') },
     ].map((c) => ({ ...c, group: 'Actions' }));
@@ -131,7 +136,7 @@ function App() {
   return html`<div class="app">
     <a class="skip-link" href="#main">Skip to content</a>
     <${Rail} current=${route.name} badges=${{ improvements: pending }} />
-    <${TopBar} chips=${statusChips(overview.data)} theme=${theme} dataMode=${mode}
+    <${TopBar} chips=${statusChips(overview.data)} theme=${theme} dataMode=${mode} live=${html`<${LiveButtons} />`}
       onPalette=${() => ui.set({ palette: true })} onHelp=${() => ui.set({ shortcuts: true })} onTheme=${toggleTheme} />
     <main id="main" ref=${main} tabindex="-1">
       <div class="route-enter" key=${route.name}>
@@ -151,7 +156,8 @@ function App() {
         closeConfirm();
         handleApplied(c.action, data, { invalidates: c.invalidates || ['/api/'], done: c.done, meta });
       }} />
-    <${Toaster} />
+    <${LivePanels} />
+    <div class="live-corner"><${Toaster} /><${JobsDock} /></div>
   </div>`;
 }
 

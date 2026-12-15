@@ -1,0 +1,22 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "jobs",
+  "generatedAt": "@now(-1m)",
+  "data": {
+    "jobs": [
+      { "id": "sample-audit-1", "kind": "audit", "args": { "days": 30 }, "status": "done", "startedAt": "@now(-63m)", "finishedAt": "@now(-62m)",
+        "result": { "counts": { "warn": 3, "info": 5 } }, "error": null,
+        "log": ["Collecting usage first.", "Audit finished: 3 warning(s), 5 note(s). Saved to ~/.cairn/audit/latest.json."], "logOmitted": 0 },
+      { "id": "sample-brains-pull-1", "kind": "brains-pull", "args": {}, "status": "done", "startedAt": "@now(-121m)", "finishedAt": "@now(-120m)",
+        "result": { "updated": 1, "unchanged": 2, "skipped": [] }, "error": null,
+        "log": ["main: updated", "life: unchanged", "team-docs: unchanged"], "logOmitted": 0 },
+      { "id": "sample-collect-1", "kind": "collect", "args": {}, "status": "done", "startedAt": "@now(-125m)", "finishedAt": "@now(-124m)",
+        "result": { "scanned": 64, "added": 12, "total": 1308 }, "error": null,
+        "log": ["Collecting usage rows from the session roots.", "Usage collected: 12 new row(s) (64 scanned); the ledger has 1308 row(s)."], "logOmitted": 0 },
+      { "id": "sample-packs-update-1", "kind": "packs-update", "args": {}, "status": "failed", "startedAt": "@now(-185m)", "finishedAt": "@now(-184m)",
+        "result": null, "error": "Could not read https://github.com/example/data-kit.git: the network did not answer within 20 s.",
+        "log": ["Checking 2 pack repository(ies) with git ls-remote.", "river-tools: v0.2.0 is newer than v0.1.0."], "logOmitted": 0 }
+    ]
+  },
+  "notes": ["Sample data: invented values in the shape of docs/hub/API.md."]
+}

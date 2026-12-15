@@ -89,6 +89,7 @@ async function mockGet(path) {
     if (saved) return envelope('settings', JSON.parse(saved), ['Saved in this browser (sample data mode).']);
   }
   if (/^jobs\//.test(name)) return mockJob(name.slice(5));
+  if (name === 'jobs') return mockJobList();
   let env = await loadMockFile(name);
   if (mockOverrides.has(name)) env = mockOverrides.get(name)(env);
   env = withMockVault(name, env);
@@ -185,19 +186,35 @@ async function mockAction(name, body) {
   if (body.preview) return envelope(`actions/${name}`, { action: name, preview: true, ...env.data.preview }, env.notes || []);
   if (env.data.job) {
     const id = `mock-${name}-${Date.now()}`;
-    mockJobs.set(id, { at: Date.now(), job: { id, kind: name, args: {}, ...env.data.job } });
+    mockJobs.set(id, { at: Date.now(), job: { id, kind: name === 'maintenance-run' && body.job ? (body.job === 'usage-collect' ? 'collect' : body.job) : name, args: {}, ...env.data.job } });
     return envelope(`actions/${name}`, { action: name, preview: false, jobId: id, kind: name, status: 'running', poll: `/api/jobs/${id}` });
   }
   return envelope(`actions/${name}`, { action: name, preview: false, result: env.data.result });
 }
 
-// Mock jobs finish 1.5 s after they start, with the result recorded in mock/actions/<name>.json "job".
+// Mock jobs finish after `durationMs` (1.5 s by default) from mock/actions/<name>.json "job", with the result
+// recorded there; while they run, their log lines appear one by one so the jobs dock shows progress.
 const mockJobs = new Map();
+function mockJobView(j) {
+  const span = Number(j.job.durationMs) || 1500;
+  const age = Date.now() - j.at;
+  const done = age > span;
+  const log = j.job.log || [];
+  const { durationMs, ...job } = j.job;
+  return { ...job, status: done ? j.job.status || 'done' : 'running', startedAt: new Date(j.at).toISOString(), finishedAt: done ? new Date(j.at + span).toISOString() : null,
+    log: done ? log : log.slice(0, Math.max(1, Math.ceil((age / span) * Math.max(0, log.length - 1)))), result: done ? j.job.result : null, error: done ? j.job.error || null : null, logOmitted: 0 };
+}
 function mockJob(id) {
   const j = mockJobs.get(id);
   if (!j) throw new ApiError('No such job', { status: 404, resource: `jobs/${id}` });
-  const done = Date.now() - j.at > 1500;
-  return envelope('job', { ...j.job, status: done ? j.job.status || 'done' : 'running', startedAt: new Date(j.at).toISOString(), finishedAt: done ? new Date().toISOString() : null, log: done ? j.job.log : (j.job.log || []).slice(0, 1), result: done ? j.job.result : null });
+  return envelope('job', mockJobView(j));
+}
+// GET /api/jobs: the jobs started in this sample session, then the sample history (mock/jobs.json).
+async function mockJobList() {
+  let history = [];
+  try { history = (await loadMockFile('jobs')).data.jobs || []; } catch { /* no history in this scenario */ }
+  const mine = [...mockJobs.values()].map(mockJobView).reverse();
+  return envelope('jobs', { jobs: [...mine, ...history] }, ['Sample data: jobs started here finish by themselves.']);
 }
 
 async function mockProposalAction(name, body) {
