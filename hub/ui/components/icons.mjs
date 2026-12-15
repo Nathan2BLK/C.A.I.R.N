@@ -106,7 +106,7 @@ export function Waymark({ kind, tone, size = 16, label, className = '' }) {
 }
 
 // Stones: a small stacked-stone motif for empty states and loading (n of total stones placed; the rest dashed).
-const STONE_PATHS = [
+export const STONE_PATHS = [
   'M6.4 41.6 9.2 36.6 20 34.9 35.8 35.6 41.8 38.6 40.9 42.7 26 44 11 43.8Z',
   'M10.8 31.2 13.9 27.6 27 26.5 33.9 27.9 34.9 30.9 29.9 32.4 15.2 32.8Z',
   'M17.1 24.2 19.2 19.9 28 18.5 32.2 20.5 31.6 23.6 24 25Z',

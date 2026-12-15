@@ -115,3 +115,15 @@
 .im-ghost-over { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--p-space-5); }
 .im-ghost-over > * { max-width: 520px; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--p-radius-lg, 12px); box-shadow: var(--shadow-2, 0 8px 24px rgb(0 0 0 / 0.18)); }
 @media (max-width: 960px) { .im-ghost-shape { grid-template-columns: 1fr; } .im-ghost-detail { display: none; } }
+
+/* Critique #7: your cairn. Each accepted improvement is a stone; a new one drops in with the settle curve. */
+.im-cairn { display: flex; align-items: center; gap: var(--p-space-3); padding: 2px 4px 8px; border-bottom: 1px solid var(--line); }
+.im-cairn-svg { flex: none; overflow: visible; }
+.im-cairn-text { display: flex; flex-direction: column; line-height: 1.3; }
+.im-cairn-label { font-weight: 550; }
+.im-stone { fill: var(--stone); stroke: var(--stone); stroke-width: 1.2; stroke-linejoin: round; transform-box: fill-box; transform-origin: 50% 100%; }
+.im-stone.is-top { fill: var(--accent); stroke: var(--accent); }
+.im-stone-ghost { fill: none; stroke: var(--line-route); stroke-width: 1; stroke-dasharray: 2 2; stroke-linejoin: round; }
+.im-stone.is-dropping { animation: im-stone-drop var(--dur-settle) var(--ease-settle) both; animation-duration: calc(var(--dur-settle) * 1.8); }
+@keyframes im-stone-drop { 0% { opacity: 0; transform: translateY(-26px) rotate(-8deg); } 55% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .im-stone.is-dropping { animation: none; } }
