@@ -65,6 +65,12 @@ export const KINDS = deepFreeze([
   { id: 'connection', key: 'connections', status: 'active', schema: 'cairn.connection/1', schemaOn: 'file',
     load: 'never', rendered: false, layers: SHIPPED_LAYERS,
     forms: { file: { extension: '.json' }, folder: { entry: '*.json' } } },
+  // A brain that comes with the pack (`contributes.brain: "brain/"`): a Cairn brain folder, data only. Cairn
+  // registers it read-only (kind `pack`) when the pack is installed, and drops it when the pack goes
+  // (core/brain/pack-brains.mjs). It reaches a model only as search results, like any brain.
+  { id: 'brain', key: 'brain', status: 'active', schema: 'cairn.brain/1', schemaOn: 'implicit',
+    load: 'on-demand', rendered: false, layers: ALL_PACK_LAYERS,
+    forms: { folder: { entry: '_brain/config.json' } } },
   { id: 'note', key: 'notes', status: 'active', schema: 'cairn.note/1', schemaOn: 'implicit',
     load: 'never', rendered: false, layers: ['personal'],
     forms: { folder: { entry: '*.md' } } },

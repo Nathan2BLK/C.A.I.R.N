@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ## [Unreleased]
 
 ### Added
+- **A pack can bring its own brain.** A pack declares `"contributes": { "brain": "brain/" }`: adding the pack registers that brain read-only as `pack-<id>` (**From a pack**), updating the pack updates it, removing the pack removes it. A brain you registered yourself with the same `vault_id` wins. New pack kind `brain` (`cairn.brain/1`), brain kind `pack`. See [Brains that come with a pack](docs/USER-GUIDE.md#brains-that-come-with-a-pack).
+- **Zones for a brain whose card has none.** The Brains screen layers such a brain by its folders instead of "No zones described", and `cairn brain card --zones [--write]` proposes one zone per folder (types, privacy, words) and keeps the rest of the card. `suggestCard` now proposes zones too.
+- A brain's **Kind** can be changed in its Settings (action `brain-settings`, `kind`): a kind Cairn does not define, such as `sibling` written by an agent, shows with a question mark until you pick one.
 - **What Cairn 1.0 keeps stable.** A new page lists what stays compatible across 1.x (your configuration, `--json` outputs, the hub API, the MCP tools, packs, brains, the usage ledger and the state files), what an older Cairn does with data a newer one wrote, how things are deprecated, and the known gaps ([What Cairn 1.0 keeps stable](docs/STABILITY.md)).
 - **Releases can be majors and pre-releases.** `npm run release` takes `major` or an explicit version (`1.0.0`, `1.0.0-rc.1`); a pre-release is marked as such in the changelog and on GitHub, and stops before any change when a shipped pack would refuse the new version.
 - **"Copied" on copy buttons.** Clicking a command under a card or in Setup now says *Copied* for a moment; when the browser refuses the clipboard, a note shows the text to copy by hand instead of failing silently. "Copy the path" in Settings does the same.

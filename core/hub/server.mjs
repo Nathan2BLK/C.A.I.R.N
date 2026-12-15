@@ -146,6 +146,8 @@ export function createHub({
     runners: { ...(doctorFixRun ? { 'doctor-fix': (job) => runDoctorFixJob({ ...job, run: doctorFixRun }) } : {}), ...runners },
     onDone: (job) => {
       if (job.kind === 'doctor-fix') data.invalidate('installSnapshot', 'doctor', 'checks', 'brain');
+      // Updated packs may bring, change or drop a brain.
+      if (job.kind === 'packs-apply') data.followPackBrains();
       maintenance?.finished(job);
     },
   });

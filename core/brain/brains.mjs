@@ -7,7 +7,7 @@ import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS, PRIVAT
 import { findVault } from './config.mjs';
 import { BRAIN_FORMATS, CLASSIFICATIONS } from './foreign.mjs';
 
-const KINDS = new Set(['own', 'team', 'pod', 'provider']);
+const KINDS = new Set(['own', 'team', 'pod', 'provider', 'pack']);
 const ACCESS = new Set(['read', 'write']);
 const SCHEMA_VERSION = 1;
 // Shared with anywhere a brain id is accepted from outside the registry itself (the hub's brain-use
@@ -44,7 +44,7 @@ function validEntry(entry, { anyKind = false } = {}) {
     throw new Error('Brain id must contain only letters, numbers, dots, underscores, and dashes.');
   }
   if (!KINDS.has(entry.kind) && !(anyKind && typeof entry.kind === 'string' && OTHER_KIND.test(entry.kind))) {
-    throw new Error(anyKind ? `Brain ${entry.id} has kind ${JSON.stringify(entry.kind)} in brains.json: use own, team, pod or provider.` : 'Brain --kind must be own, team, pod, or provider.');
+    throw new Error(anyKind ? `Brain ${entry.id} has kind ${JSON.stringify(entry.kind)} in brains.json: use own, team, pod or provider.` : 'Brain --kind must be own, team, pod, or provider (pack is set by Cairn for a brain that comes with a pack).');
   }
   if (!ACCESS.has(entry.access)) throw new Error('Brain --access must be read or write.');
   if (Boolean(entry.path) === Boolean(entry.url)) throw new Error('Brain requires exactly one of --path or --url.');
@@ -91,6 +91,11 @@ function validEntry(entry, { anyKind = false } = {}) {
     throw new Error('Brain commit must be a full commit id.');
   }
   if (entry.managed !== undefined && typeof entry.managed !== 'boolean') throw new Error('Brain managed must be true or false.');
+  // A brain that comes with a pack (pack-brains.mjs): read-only, kept by Cairn, tied to its pack's id.
+  if (entry.kind === 'pack') {
+    if (typeof entry.pack !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(entry.pack)) throw new Error('A pack brain names its pack (pack: <pack id>).');
+    if (entry.access !== 'read' || entry.managed !== true) throw new Error('A pack brain is read-only and kept by Cairn: edit it in the pack\'s own repository.');
+  } else if (entry.pack !== undefined) throw new Error('Only a brain of kind pack names a pack.');
   // The vault_id the brain's _brain/config.json held when it was registered: how a moved folder is found again.
   if (entry.vaultId !== undefined && (typeof entry.vaultId !== 'string' || !entry.vaultId.trim() || entry.vaultId.length > 200)) {
     throw new Error('Brain vaultId must be a short text.');

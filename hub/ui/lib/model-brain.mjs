@@ -435,6 +435,7 @@ export const BRAIN_KIND = {
   team: { label: 'Team', hint: 'Shared by a team: only public and internal notes cross over.' },
   pod: { label: 'Pod', hint: 'Shared by a pod: only public and internal notes cross over.' },
   provider: { label: 'Provider', hint: 'Served by a provider: only public and internal notes cross over.' },
+  pack: { label: 'From a pack', hint: 'Comes with a pack: read-only, updated and removed with the pack.' },
 };
 export const BRAIN_LOCATION = {
   local: 'On this computer', git: 'Git repository', 'encrypted-git': 'Encrypted git repository', remote: 'Remote (not readable yet)',
@@ -522,7 +523,7 @@ export function brainsModel(env) {
   const brains = (data.brains || []).map((b) => {
     const card = b.card || null;
     const state = STATE[b.state] || (b.reachable === false ? STATE.missing : STATE.ok);
-    const kind = BRAIN_KIND[b.kind] || { label: b.kind || 'Unknown', hint: '' };
+    const kind = BRAIN_KIND[b.kind] || { label: b.kind ? `${b.kind}?` : 'Unknown', hint: b.kind ? `"${b.kind}" is not a kind Cairn knows (a pack or an agent wrote it). Cairn reads it after the brains of known kinds; choose its kind in Settings.` : '' };
     const ceiling = b.privacyCeiling || (card && card.privacyCeiling) || 'orange';
     const zones = card && card.zones ? card.zones.map((z) => ({
       folder: z.folder, title: z.title || z.folder, purpose: z.purpose || '', files: typeof z.files === 'number' ? z.files : null,
@@ -566,6 +567,7 @@ export function brainsModel(env) {
       topics: card && !zones.length ? (card.topics || []).slice(0, 12) : [],
       zones,
       files: typeof b.files === 'number' ? b.files : null,
+      folders: Array.isArray(b.folders) ? b.folders : [],
       // one note count everywhere: the shown brain's own scan count when the server sends it, else its Markdown files
       notes: typeof b.notes === 'number' ? b.notes : typeof b.files === 'number' ? b.files : null,
       filesText: typeof b.files === 'number' ? `${plainCount(b.files, 'Markdown file', 'Markdown files')}${b.filesCapped ? ' or more' : ''}` : null,
@@ -597,7 +599,7 @@ export function brainsModel(env) {
         registry: !b.own,
       },
       canRead: !b.active && !b.urlBacked && b.reachable !== false && !data.mainMissing,
-      canRemove: !b.own && !data.mainMissing,
+      canRemove: !b.own && !data.mainMissing && b.kind !== 'pack',
       canBeMain: !!b.canBeMain,
       movedTo: Array.isArray(b.movedTo) ? b.movedTo : [],
     };
@@ -718,11 +720,14 @@ export function settingsForm(b) {
   return {
     values: {
       scope: card.scope, topics: words(card.topics), vocabulary: words(card.vocabulary), languages: words(card.languages),
-      policy: b.policy, privacyCeiling: b.privacyCeiling, encryption: b.encryption, privateNotes: b.privateNotes || 'auto', access: b.access,
+      policy: b.policy, privacyCeiling: b.privacyCeiling, encryption: b.encryption, privateNotes: b.privateNotes || 'auto', access: b.access, kind: b.kind,
     },
     cardWhere: b.editable.card ? 'Written into the brain (_brain/card.json), so it travels with it.' : 'Kept in Cairn’s list of brains: Cairn never writes into this brain.',
     registry: b.editable.registry,
     accessLocked: b.managed || b.foreign,
+    // A kind word Cairn does not define (a pack or an agent wrote "sibling"): offered to change to one it does.
+    unknownKind: b.kind && !BRAIN_KIND[b.kind] ? b.kind : null,
+    kindLocked: b.kind === 'pack',
   };
 }
 
@@ -737,7 +742,7 @@ export function settingsChanges(form, values) {
     if (words(splitWords(values[key])) !== words(splitWords(start[key]))) out[key] = splitWords(values[key]);
   }
   for (const key of ['privacyCeiling', 'encryption', 'privateNotes']) if (values[key] !== start[key]) out[key] = values[key];
-  if (form.registry) for (const key of ['policy', 'access']) if (values[key] !== start[key]) out[key] = values[key];
+  if (form.registry) for (const key of ['policy', 'access', 'kind']) if (values[key] !== undefined && values[key] !== start[key]) out[key] = values[key];
   return out;
 }
 
@@ -858,6 +863,7 @@ export function characterModel(b, now = new Date(), counts = null) {
 /**
  * strataModel(b, counts?) -> { bands: [{ label, count, share, series, privacy }], total, source } one band per
  * zone (notes in it), in the zones' order; without zones, one band per note type from `counts` (the active brain's
+ * /api/brain/context), else one band per top-level folder (`b.folders`);
  * /api/brain/context). Bands under 3 % are folded into "Other". Series 1..4 cycle (never a status colour).
  */
 export function strataModel(b, counts = null) {
@@ -869,6 +875,10 @@ export function strataModel(b, counts = null) {
   } else if (counts && Object.keys(counts).length) {
     raw = Object.entries(counts).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]).map(([t, n]) => ({ label: typeLabel(t), count: n, privacy: null, type: t }));
     source = 'types';
+  } else if (b.folders && b.folders.length) {
+    // No zones on the card and not the brain whose notes are shown: its top-level folders, as they are on disk.
+    raw = b.folders.map((f) => ({ label: f.folder, count: f.files || 0, privacy: null, folder: f.folder }));
+    source = 'folders';
   }
   const total = raw.reduce((a, r) => a + r.count, 0);
   if (!total) return { bands: [], total: 0, source };
