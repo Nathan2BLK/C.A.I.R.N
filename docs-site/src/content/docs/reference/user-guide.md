@@ -51,7 +51,7 @@ Cairn finds each AI tool by its own program. When one is on the computer but you
 cairn config set ignoredTools claude-code        # several: claude-code,kiro ; none: null
 ```
 
-The hub does the same from Setup › Your tools › **Don’t use…**, and **Use … again** undoes it. An ignored tool counts as absent everywhere: no row in Setup (one line lists what you ignore), no lead, no card on Home or Usage, and `cairn install` renders nothing for it. Files Cairn wrote there before are taken back at the next install, with the usual backup; `cairn uninstall --tool <tool>` takes them out at once. The tool itself is never touched.
+The hub does the same from Setup › Your tools: each tool has a **Used by Cairn** switch; switch it off (you see the files first) and back on to undo. An ignored tool counts as absent everywhere: no row in Setup (one line lists what you ignore), no lead, no card on Home or Usage, and `cairn install` renders nothing for it. Files Cairn wrote there before are taken back at the next install, with the usual backup; `cairn uninstall --tool <tool>` takes them out at once. The tool itself is never touched.
 
 ## Daily brain use
 

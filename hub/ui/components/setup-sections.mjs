@@ -6,7 +6,7 @@ import { href } from '../lib/router.mjs';
 import { openDrawer } from '../lib/ui.mjs';
 import { Card } from './card.mjs';
 import { Badge } from './badge.mjs';
-import { Button, CommandHint } from './controls.mjs';
+import { Button, CommandHint, Switch } from './controls.mjs';
 import { EmptyState } from './states.mjs';
 import { Icon, Waymark, Stones } from './icons.mjs';
 import { VaultConnect } from './vault-connect.mjs';
@@ -83,6 +83,7 @@ function ToolRow({ t, onInstall, onRemove, onVerify, onIgnore, verifying, primar
         <p class="faint small">${t.also}</p>
       </div>
       <span class=${`tool-state tone-${t.tone}`}><${Waymark} kind=${t.kind} size=${14} /><span>${t.word}</span></span>
+      ${onIgnore ? html`<${Switch} className="tool-use" checked=${true} word=${['Used by Cairn', 'Not used']} label=${`Use ${t.name} with Cairn`} onChange=${() => onIgnore(t, true)} />` : null}
     </div>
     <dl class="tool-facts">
       <div><dt>${t.configured ? 'Installed' : 'Install adds'}</dt><dd>${inventory}</dd></div>
@@ -97,7 +98,6 @@ function ToolRow({ t, onInstall, onRemove, onVerify, onIgnore, verifying, primar
       <${Button} size="sm" variant="ghost" onClick=${() => toolDrawer(t)} aria-label=${`How to start with ${t.name}`}>How to start</${Button}>
       ${t.configured && onVerify ? html`<${Button} size="sm" variant="ghost" icon="check" busy=${verifying === t.id} onClick=${() => onVerify(t)} aria-label=${`Verify that ${t.name} sees what Cairn installed`}>Verify</${Button}>` : null}
       ${t.configured && onRemove ? html`<${Button} size="sm" variant="ghost" icon="minus" onClick=${() => onRemove(t)} aria-label=${`Remove Cairn from ${t.name}`}>Remove…</${Button}>` : null}
-      ${onIgnore ? html`<${Button} size="sm" variant="ghost" icon="eyeOff" onClick=${() => onIgnore(t, true)} aria-label=${`Do not use ${t.name} with Cairn`}>Don’t use…</${Button}>` : null}
     </div>
   </li>`;
 }
@@ -123,6 +123,7 @@ export function ToolsCard({ m, env, onInstall, onRemove, onVerify, onIgnore, ver
         <ul class="tools-none-list">${absent.map((t) => html`<li key=${t.id}><span class="tool-glyph is-sm" aria-hidden="true"><${Icon} name=${TOOL_GLYPH[t.id] || 'terminal'} size=${14} /></span><strong>${t.name}</strong><span class="faint small">${t.also}</span></li>`)}</ul>
       </div>
     </div>` : null}
+    ${shown.length && onIgnore ? html`<p class="faint small tools-choose">Choose the tools Cairn sets up: switch one off and Cairn removes its files there (you see them first) and leaves that tool alone.</p>` : null}
     ${shown.length ? html`<ul class="tool-list">${shown.map((t) => html`<${ToolRow} key=${t.id} t=${t} onInstall=${onInstall} onRemove=${onRemove} onVerify=${onVerify} onIgnore=${onIgnore} verifying=${verifying} primary=${t.id === firstAct} />`)}</ul>` : null}
     ${absent.length && !none ? html`<details class="tools-absent">
       <summary><${Waymark} kind="pending" size=${14} /><span>${m.absentText}</span><span class="faint small tools-absent-how">How to add one</span></summary>
@@ -131,7 +132,10 @@ export function ToolsCard({ m, env, onInstall, onRemove, onVerify, onIgnore, ver
     </details>` : null}
     ${ignored.length ? html`<div class="tools-ignored">
       <p class="small"><${Waymark} kind="pending" size=${14} /><span>Not used with Cairn, as you asked: ${ignored.map((t, i) => html`${i ? ', ' : ''}<strong>${t.name}</strong>${t.found ? html` <span class="faint">(on this laptop)</span>` : null}`)}. Cairn installs nothing there and leaves it out of Home and Usage.</span></p>
-      ${onIgnore ? html`<p class="tools-ignored-actions">${ignored.map((t) => html`<${Button} key=${t.id} size="sm" variant="ghost" icon="refresh" onClick=${() => onIgnore(t, false)}>Use ${t.name} again…</${Button}>`)}</p>` : null}
+      ${onIgnore ? html`<ul class="tools-ignored-list">${ignored.map((t) => html`<li key=${t.id}>
+        <span class="tool-glyph is-sm" aria-hidden="true"><${Icon} name=${TOOL_GLYPH[t.id] || 'terminal'} size=${14} /></span><strong>${t.name}</strong>
+        <${Switch} className="tool-use" checked=${false} word=${['Used by Cairn', 'Not used']} label=${`Use ${t.name} with Cairn`} onChange=${() => onIgnore(t, false)} />
+      </li>`)}</ul>` : null}
     </div>` : null}
   </${Card}>`;
 }
