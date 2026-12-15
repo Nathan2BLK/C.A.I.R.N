@@ -267,6 +267,26 @@ function AddBrain({ onAdd }) {
   </section>`;
 }
 
+/** Ask to make a brain the main vault (config-vault): the list of brains moves with it, the old main vault stays listed. */
+export function makeMain(b) {
+  confirmAction({
+    action: 'config-vault', params: { path: b.path },
+    title: `Make ${b.displayName || b.id} your main vault`, verb: 'Make it the main vault', tone: 'primary', invalidates: ['/api/'],
+  });
+}
+
+/** The main vault is not on this computer: say so, keep the other brains in view, offer a way on. */
+function MainMissing({ m }) {
+  const candidates = m.brains.filter((b) => b.canBeMain);
+  return html`<section class="brains-missing preview-blocked" role="alert"><${Waymark} kind="problem" size=${18} /><div>
+    <p><strong>Your main vault is not on this computer now.</strong> Cairn looked for it at <code class="code">${m.mainMissing.path}</code>.</p>
+    <p class="small">${m.mainMissing.listNote} Nothing was removed: when the drive or folder comes back, reload and everything is as before.</p>
+    ${candidates.length ? html`<p class="small">Or carry on with another brain as the main vault; the list of brains goes with it and the old main vault stays in it:</p>
+      <p class="row">${candidates.slice(0, 6).map((b) => html`<${Button} size="sm" variant="secondary" onClick=${() => makeMain(b)}>${b.displayName || b.id}</${Button}>`)}</p>`
+      : html`<p class="small">To carry on with another folder, connect it in Setup › Brain: the brains listed here come with it.</p>`}
+  </div></section>`;
+}
+
 /** No brain yet: what a brain is, and the two ways in (GitHub first, then a folder). Uses config-vault. */
 function FirstBrain() {
   const [repo, setRepo] = useState('');
@@ -336,7 +356,7 @@ export function BrainsHome() {
   const legacyNoVault = res.error && res.error.code === 'no_vault';
   const m = m0;
   const counts = ctxRes && ctxRes.env && ctxRes.env.data ? ctxRes.env.data.counts : null;
-  const noBrain = legacyNoVault || (m && !m.connected);
+  const noBrain = legacyNoVault || (m && !m.connected && !m.mainMissing);
   const brains = m ? m.brains.map((b) => ({ ...b, character: characterModel(b, new Date(), b.active ? counts : null) })) : [];
   const toLook = brains.filter((b) => b.character.health.kind !== 'ok' || ['check', 'problem'].includes(b.character.sync.kind)).length;
   const notes = brains.reduce((a, b) => a + (b.notes || 0), 0);
@@ -358,6 +378,7 @@ export function BrainsHome() {
     </div>
 
     ${noBrain ? html`<${FirstBrain} />` : null}
+    ${m && m.mainMissing ? html`<${MainMissing} m=${m} />` : null}
     ${!noBrain && res.status === 'loading' && !res.env ? html`<div class="brains-ledger" aria-busy="true"><${Skeleton} lines=${4} /><${Skeleton} lines=${4} /></div>` : null}
     ${!noBrain && res.error && !res.env ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} what="your brains" />` : null}
 

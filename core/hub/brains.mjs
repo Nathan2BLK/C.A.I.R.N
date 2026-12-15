@@ -23,6 +23,8 @@ import { shippedTemplateIds } from '../brain/templates/registry.mjs';
 import { describeTemplate } from '../brain/templates/validate.mjs';
 import { SKIPPED_DIRECTORIES } from '../brain/vault.mjs';
 import { brainGitState, brainGitStateAsync, pushAllowed, syncSummary } from '../brain/sync.mjs';
+import { findMovedBrain, relinkBrain, takenFolders } from '../brain/relocate.mjs';
+import { adoptPlan, applyAdopt } from '../brain/adopt.mjs';
 import { HubError } from './util.mjs';
 
 const KINDS = ['own', 'team', 'pod', 'provider'];
@@ -182,10 +184,14 @@ function brainRow(brain, activeId, counts, git) {
     foreign: brain.format === 'foreign',
     ...(brain.format === 'foreign' ? { foreignNotice: FOREIGN_NOTICE, classification: foreignProfile(brain).classification } : {}),
     managed: Boolean(brain.managed),
+    vaultId: brain.vaultId ?? null,
     ref: brain.ref ?? null,
     commit: brain.commit ?? null,
     cardSource: brain.cardSource,
     cardProblems: brain.cardProblems ?? [],
+    ...(brain.own ? { registry: brain.registry ?? null } : {}),
+    // A brain that can take the main vault's place (its folder is here, in Cairn's format, Cairn may write it).
+    canBeMain: !brain.own && reachable && Boolean(brain.path) && !brain.url && !brain.managed && brain.format !== 'foreign',
     card: cardSummary(brain.card, counts),
     git,
     active: brain.own ? activeId === null : brain.id === activeId,
@@ -200,8 +206,17 @@ const withGit = (brain) => local(brain) && !brain.url;
  * read, else the registry's copy) and a file count per zone. Paths are shown: the hub is local and
  * for the owner of this machine; nothing here is sent to a model.
  */
-export function brainsView(vault, activeId) {
-  return knownBrains(vault).map((brain) => brainRow(brain, activeId, local(brain) ? countFiles(brain.path) : null, withGit(brain) ? gitView(brain) : null));
+export function brainsView(vault, activeId, { roots = [] } = {}) {
+  return withMoved(knownBrains(vault).map((brain) => brainRow(brain, activeId, local(brain) ? countFiles(brain.path) : null, withGit(brain) ? gitView(brain) : null)), vault, roots);
+}
+
+// A brain whose folder is gone gets where it may be now (relocate.mjs), so the screen can offer "Link it there".
+function withMoved(rows, vault, roots) {
+  if (!rows.some((row) => !row.own && row.state === 'missing')) return rows;
+  const taken = takenFolders(vault, rows.filter((row) => !row.own));
+  const places = [...roots, vault ? dirname(resolve(vault)) : null].filter(Boolean);
+  return rows.map((row) => (row.own || row.state !== 'missing' ? row
+    : { ...row, movedTo: findMovedBrain({ path: row.path, url: row.url, managed: row.managed, repo: row.repo, vaultId: row.vaultId }, { roots: places, taken }).slice(0, 5) }));
 }
 
 // How many brains are read at once by brainsViewAsync (each read starts a few git processes).
@@ -212,7 +227,7 @@ export const BRAINS_VIEW_CONCURRENCY = 6;
  * the server, a few brains at a time. With dozens of brains the synchronous version kept the hub
  * from answering anything for seconds (an empty window in the app); see scripts/hub-stress.mjs.
  */
-export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VIEW_CONCURRENCY } = {}) {
+export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VIEW_CONCURRENCY, roots = [] } = {}) {
   const brains = knownBrains(vault);
   const rows = new Array(brains.length);
   let next = 0;
@@ -228,7 +243,7 @@ export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VI
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, brains.length) }, worker));
-  return rows;
+  return withMoved(rows, vault, roots);
 }
 
 /** The brain templates a new brain can start from (shipped ones only: a folder template is a CLI step). */
@@ -716,4 +731,79 @@ export function brainRouteView(vault, question) {
   if (!q) return { question: '', selected: [], confirm: [], skipped: [], unreachable: [] };
   const { brains, missingRequired, unknown, ok, ...route } = routeQuestion(vault, q, { surface: 'mcp' });
   return { question: q, ...route };
+}
+
+/**
+ * brain-relink: point a registered brain whose folder moved at its new folder. Registration only: the
+ * folder and its notes are not touched. `path` is the new folder (absolute); it must not be another brain.
+ */
+export function brainRelinkPlan(body, { vault }) {
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  if (!BRAIN_ID_PATTERN.test(id)) bad('invalid_arguments', 'id must be a registered brain id');
+  if (typeof body.path !== 'string' || !body.path.trim() || body.path.length > MAX_PATH || body.path.includes('\0')) bad('invalid_arguments', 'path must be the full path of the brain’s new folder');
+  const given = body.path.trim().replace(/^"(.*)"$/, '$1');
+  if (!isAbsolute(given)) bad('not_absolute', `Use the full path (got "${given}")`);
+  const to = resolve(given);
+  if (!existsSync(to) || !statSync(to).isDirectory()) bad('not_found', `No folder at ${to}.`);
+  const entry = loadBrains(vault).brains.find((brain) => brain.id === id);
+  if (!entry) throw new HubError(404, 'not_found', `No brain named ${id}.`);
+  if (entry.url || entry.managed) bad('refused', `${id} is ${entry.url ? 'URL-backed' : 'a clone Cairn manages (update it instead)'}: it is not linked to a folder you move.`);
+  const match = findMovedBrain(entry, { roots: [dirname(to)], evenIfPresent: true, taken: takenFolders(vault, loadBrains(vault).brains.filter((b) => b.id !== id)) })
+    .find((candidate) => relative(candidate.path, to) === '');
+  const notes = [];
+  if (entry.path && existsSync(entry.path)) notes.push(`${entry.path} is still there: after this, Cairn reads ${to} instead.`);
+  if (!match) notes.push('Cairn cannot tell that this folder is the same brain (no matching vault_id, repository or name): check it is the right one.');
+  else if (!match.strong) notes.push('Same folder name only: check it is the right brain.');
+  return {
+    id, from: entry.path ?? null, to, match: match?.match ?? null,
+    writes: [`${brainsRegistryPath(vault)} (the line for ${id})`], notes,
+    command: `cairn brain brains relink ${id} --path "${to}" --apply`,
+  };
+}
+
+export function applyBrainRelink(plan, { vault }) {
+  try {
+    return relinkBrain(vault, plan.id, plan.to);
+  } catch (error) {
+    throw new HubError(409, 'refused', `Refused: ${error.message}`);
+  }
+}
+
+/**
+ * brain-adopt: a registered brain that does not follow Cairn's format becomes a Cairn brain in place
+ * (core/brain/adopt.mjs): two files in its _brain folder, no note changed. `privacyCeiling` and
+ * `classification` are the floor for its older notes (red and confidential when not given).
+ */
+export function brainAdoptPlan(body, { vault }) {
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  const entry = loadBrains(vault).brains.find((brain) => brain.id === id);
+  if (!entry) throw new HubError(404, 'not_found', `No brain named ${id || '(none)'}.`);
+  if (entry.managed || entry.url) bad('refused', `${id} is ${entry.managed ? 'a read-only clone Cairn keeps in step with its repository: adopt it in that repository' : 'URL-backed'}.`);
+  if (!entry.path || !existsSync(entry.path)) bad('refused', `${id} is not on this computer.`);
+  const privacy = choice(body, 'privacyCeiling', PRIVACY_LEVELS, entry.privacyCeiling ?? null);
+  const classification = choice(body, 'classification', CLASSIFICATIONS, entry.classification ?? null);
+  let owner = 'unknown';
+  try { owner = loadVaultConfig(vault).owner; } catch { owner = 'unknown'; }
+  let plan;
+  try {
+    plan = adoptPlan(entry.path, { id, owner, privacy, classification });
+  } catch (error) {
+    bad('refused', error.message);
+  }
+  return { ...plan, id, writes: [...plan.writes, `${brainsRegistryPath(vault)} (the line for ${id})`], command: `cairn brain brains adopt ${id}${privacy ? ` --privacy-ceiling ${privacy}` : ''}${classification ? ` --classification ${classification}` : ''} --apply` };
+}
+
+export function applyBrainAdopt(plan, { vault }) {
+  let result;
+  try {
+    result = applyAdopt(plan);
+  } catch (error) {
+    throw new HubError(409, 'refused', `Refused: ${error.message}`);
+  }
+  const entry = loadBrains(vault).brains.find((brain) => brain.id === plan.id);
+  if (entry) {
+    const { format: _format, ...rest } = entry;
+    upsertBrain({ ...rest, privacyCeiling: plan.legacy.privacy, classification: plan.legacy.classification, card: result.card }, vault);
+  }
+  return { id: plan.id, vaultId: result.vaultId, written: result.written };
 }

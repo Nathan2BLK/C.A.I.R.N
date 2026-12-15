@@ -14,7 +14,7 @@ import { fmtInt, relDay } from '../lib/format.mjs';
 import { Button, CommandHint, Segmented, Switch } from './controls.mjs';
 import { BrainHealthDetails, rebuildIndex } from './brain-health.mjs';
 import { startSync } from './brain-switcher.mjs';
-import { BrainCairn, RepoGlyph } from './brains-home.mjs';
+import { BrainCairn, makeMain, RepoGlyph } from './brains-home.mjs';
 import { Icon, Waymark } from './icons.mjs';
 import { EmptyState, ErrorState, Skeleton } from './states.mjs';
 import { Term } from './term.mjs';
@@ -149,6 +149,14 @@ function Settings({ b }) {
       <${Button} variant="ghost" disabled=${!n} onClick=${() => setV(form.values)}>Undo</${Button}>
       <${Button} type="submit" variant="primary" disabled=${!n}>Save…</${Button}>
     </div>
+    ${b.foreign && !b.managed && b.reachable ? html`<div class="bs-remove">
+      <div><strong>Adopt it in Cairn’s format</strong><p class="small muted">Writes two small files into its _brain folder; no note is changed. Its notes are then searched, indexed and can be written to; the older ones stay as they are.</p></div>
+      <${Button} variant="ghost" icon="plus" onClick=${() => confirmAction({ action: 'brain-adopt', params: { id: b.id }, title: `Adopt ${b.displayName} in Cairn’s format`, verb: 'Adopt it', tone: 'primary', invalidates: ['/api/brain/'] })}>Adopt it…</${Button}>
+    </div>` : null}
+    ${b.canBeMain ? html`<div class="bs-remove">
+      <div><strong>Make it the main vault</strong><p class="small muted">Cairn writes here first and keeps the list of your brains here. Your current main vault stays in the list.</p></div>
+      <${Button} variant="ghost" icon="arrowUp" onClick=${() => makeMain(b)}>Make it the main vault…</${Button}>
+    </div>` : null}
     ${!b.own ? html`<div class="bs-remove">
       <div><strong>Remove from Cairn</strong><p class="small muted">Cairn forgets this brain; its folder and notes stay where they are.</p></div>
       <${Button} variant="ghost" icon="minus" onClick=${() => confirmAction({ action: 'brain-remove', params: { id: b.id }, title: `Remove ${b.displayName} from your brains`, verb: 'Remove', tone: 'danger', invalidates: ['/api/brain/'] })}>Remove…</${Button}>
@@ -220,6 +228,9 @@ function Health({ b }) {
   const c = b.character;
   const rows = [
     { kind: b.reachable ? 'ok' : 'problem', title: b.reachable ? 'Cairn can read it here' : 'Cairn cannot read it here', text: b.problem ? `${b.problem.text}${b.problem.fix ? `. Fix: ${b.problem.fix}` : ''}` : 'The folder is on this computer.' },
+    // A moved folder found nearby: link it there (registration only).
+    ...(b.movedTo || []).map((c) => ({ kind: 'check', title: c.strong ? 'Found it in another folder' : 'Maybe this folder', text: `${c.path} (${c.match === 'vault-id' ? 'same vault id' : c.match === 'repo' ? 'same repository' : 'same folder name: check it'})`,
+      action: { label: 'Link it there…', onClick: () => confirmAction({ action: 'brain-relink', params: { id: b.id, path: c.path }, title: `Link ${b.displayName} to its new folder`, verb: 'Link it there', tone: 'primary', invalidates: ['/api/brain/'] }) } })),
     { kind: b.cardProblems.length ? 'check' : b.noCard && !b.own ? 'check' : 'ok', title: b.noCard ? 'No card yet' : b.cardProblems.length ? 'Its card needs a fix' : 'Its card is readable',
       text: b.cardProblems.length ? b.cardProblems.join('; ') : b.noCard ? (b.own ? 'Your main vault is read first anyway; a card helps the other brains route.' : 'Cairn opens it only when you name it. Describe it in Settings.') : 'Cairn can route questions to it.' },
     { kind: c.sync.kind, title: `Backup: ${c.sync.word.toLowerCase()}`, text: b.sync ? b.sync.text : 'Not a folder on this computer.' },

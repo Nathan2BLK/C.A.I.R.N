@@ -596,11 +596,23 @@ export function brainsModel(env) {
         card: !!b.own || (b.reachable !== false && b.access === 'write' && !b.managed && !b.foreign),
         registry: !b.own,
       },
-      canRead: !b.active && !b.urlBacked && b.reachable !== false,
-      canRemove: !b.own,
+      canRead: !b.active && !b.urlBacked && b.reachable !== false && !data.mainMissing,
+      canRemove: !b.own && !data.mainMissing,
+      canBeMain: !!b.canBeMain,
+      movedTo: Array.isArray(b.movedTo) ? b.movedTo : [],
     };
   });
-  return { active: data.active || null, brains, count: brains.length, others: brains.filter((b) => !b.own).length, connected: data.connected !== false && brains.length > 0 };
+  const mainMissing = data.mainMissing ? {
+    path: data.mainMissing.path,
+    // Where the list of the other brains came from: the copy this computer keeps at every change.
+    listNote: data.mainMissing.listFrom === 'copy'
+      ? `Cairn still knows your other brains from the copy of the list this computer keeps${data.mainMissing.savedAt ? ` (saved ${String(data.mainMissing.savedAt).slice(0, 10)})` : ''}.`
+      : 'Cairn has no copy of the list of your other brains on this computer.',
+  } : null;
+  return {
+    active: data.active || null, brains, count: brains.length, others: brains.filter((b) => !b.own).length,
+    connected: data.connected !== false && brains.length > 0, mainMissing,
+  };
 }
 
 /** brainTemplatesModel(env) -> [{ id, title, description, zones[], ceiling }] usable templates only. */

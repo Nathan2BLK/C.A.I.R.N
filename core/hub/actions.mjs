@@ -17,7 +17,7 @@ import { readUserConfig, updateUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
 import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, skipRemovedBrain } from './brains-folder.mjs';
 import {
-  applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan,
+  applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan, applyBrainRelink, brainRelinkPlan, applyBrainAdopt, brainAdoptPlan,
 } from './brains.mjs';
 import { HubError } from './util.mjs';
 import { knownBrains } from '../brain/route.mjs';
@@ -146,7 +146,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -748,6 +748,24 @@ export async function runAction(name, body, hub) {
     try { result = await data.gitWork(op, brain, body.reason, { keepPrivateLocal }); } catch (error) { fail(error); }
     data.invalidate('brain');
     return { status: 200, notes: [], data: { action: name, preview: false, result } };
+  }
+  if (name === 'brain-adopt') {
+    checkKeys(name, body, ['id', 'privacyCeiling', 'classification']);
+    data.requireVault();
+    const plan = brainAdoptPlan(body, { vault: data.vault });
+    if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
+    const result = applyBrainAdopt(plan, { vault: data.vault });
+    data.invalidate('brain');
+    return { status: 200, notes: plan.notes, data: { action: name, preview: false, result } };
+  }
+  if (name === 'brain-relink') {
+    checkKeys(name, body, ['id', 'path']);
+    data.requireVault();
+    const plan = brainRelinkPlan(body, { vault: data.vault });
+    if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
+    const result = applyBrainRelink(plan, { vault: data.vault });
+    data.invalidate('brain');
+    return { status: 200, notes: plan.notes, data: { action: name, preview: false, result } };
   }
   if (name === 'usage-quota-access') {
     const plan = githubAccessAction(body, hub, preview);
