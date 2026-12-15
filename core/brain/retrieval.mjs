@@ -138,8 +138,9 @@ function structureOf(props, body) {
 // Notes read directly (brains searched without an index: read-only and foreign brains), kept between
 // searches in a long-running process (the hub) and read again only when a file's size or mtime changed.
 // A search across dozens of such brains used to read and parse every note of every brain each time.
-// Bounded: past RECORD_CACHE_MAX notes, the brains least recently searched are dropped first.
-const RECORD_CACHE_MAX = 60_000;
+// Bounded (a cached note with its token counts weighs ~10 KB): past RECORD_CACHE_MAX notes, the brains
+// least recently searched are dropped first.
+const RECORD_CACHE_MAX = 5_000;
 const recordCache = new Map(); // key -> Map(file -> { size, mtimeMs, record })
 let recordCacheSize = 0;
 
@@ -237,8 +238,42 @@ function chosenBackend({ forceJson = process.env.CAIRN_BRAIN_FORCE_JSON === '1' 
   return !forceJson && loadSqlite() ? 'sqlite' : 'json';
 }
 
+// Brains indexed outside their own folder (see `indexHome` in retrieveFromBrain): resolved folder -> cache folder.
+const externalCaches = new Map();
+
+function cacheDir(vault) {
+  return externalCaches.get(resolve(vault)) ?? join(vault, CACHE_DIRECTORY);
+}
+
 function cachePath(vault, name) {
-  return join(vault, CACHE_DIRECTORY, name);
+  return join(cacheDir(vault), name);
+}
+
+// A read-only brain indexed in the Cairn home is checked for changes at most every EXTERNAL_FRESH_MS:
+// checking means a stat of every note, and a search across dozens of such brains (the hub's search box,
+// while typing) would otherwise stat every note of every brain at each keystroke. A brain Cairn only
+// reads changes by a pull or an edit elsewhere; such a change shows within that delay.
+export const EXTERNAL_FRESH_MS = 30_000;
+const externalChecked = new Map(); // cache folder -> time of the last refresh that succeeded
+
+function freshExternal(vault) {
+  const dir = cacheDir(vault);
+  const backend = chosenBackend();
+  const last = externalChecked.get(dir);
+  if (last !== undefined && Date.now() - last < EXTERNAL_FRESH_MS && indexExists(vault, backend)) {
+    return { backend, mode: 'recent', watch: 'off', changed: 0, unreadable: [] };
+  }
+  const index = ensureFresh(vault);
+  if (!index.stale) externalChecked.set(dir, Date.now());
+  return index;
+}
+
+/**
+ * Where a read-only brain's index lives when it is kept outside the brain (`indexHome`): one folder per
+ * brain path. Cairn never writes into a brain it only reads; the index is a private copy in the Cairn home.
+ */
+export function externalIndexDir(indexHome, vault) {
+  return join(indexHome, createHash('sha256').update(resolve(vault)).digest('hex').slice(0, 24));
 }
 
 function indexExists(vault, backend) {
@@ -604,7 +639,7 @@ function refreshIndex(vault, requestedScope, {
   backend = chosenBackend(), verify = false, generation, withSkipped = false,
 } = {}) {
   const started = performance.now();
-  mkdirSync(join(vault, CACHE_DIRECTORY), { recursive: true });
+  mkdirSync(cacheDir(vault), { recursive: true });
   const store = backend === 'sqlite' ? sqliteStore(vault) : jsonStore(vault);
   try {
     let scope = normalizeScope(requestedScope);
@@ -1218,7 +1253,7 @@ function fuseVariants(vault, found, variants, glossary, scoped, index) {
   for (const variant of variants) {
     const variantPlan = queryPlan(variant, glossary);
     let ranked;
-    if (scoped.readOnly || scoped.foreign || index.fallback) {
+    if (scoped.direct || index.fallback) {
       ranked = rank(collectRecords(vault, scoped.foreign ?? null), variantPlan, scoped);
     } else {
       ranked = searchIndex(vault, variant, variantPlan, scoped, index.backend).ranked;
@@ -1265,25 +1300,37 @@ export async function retrieveFromBrain(vault, query, options = {}) {
   const scoped = { ...options, structure, strategy: options.strategy ?? settings.strategy };
   let index;
   let found;
-  // A foreign brain is never indexed (no cache is written into it): it is always read directly.
-  if (options.readOnly || options.foreign) {
-    const records = collectRecords(vault, options.foreign ?? null);
-    found = { ranked: rank(records, plan, scoped), strategy: 'scan', notes: records.length };
-    index = { mode: 'direct', changed: 0, unreadable: [] };
-  } else {
-    index = ensureFresh(vault);
-    try {
-      found = searchIndex(vault, query, plan, scoped, index.backend);
-    } catch (error) {
-      const records = collectRecords(vault);
-      found = { ranked: rank(records, plan, scoped), strategy: 'scan', notes: records.length };
-      index.fallback = 'direct-scan';
-      index.reason = index.stale ? index.reason : error.message;
-      index.stale = false;
-    }
-  }
+  // A read-only brain is indexed only when the caller gives `indexHome` (a folder of the Cairn home, the
+  // hub's): the index then lives there, never in the brain. Without it, and always for a foreign brain,
+  // its notes are read directly. With dozens of read-only brains, reading every note at each search took
+  // seconds (scripts/hub-stress.mjs).
+  const external = Boolean(options.readOnly && !options.foreign && options.indexHome);
+  const direct = (options.readOnly || options.foreign) && !external;
+  scoped.direct = direct;
+  const key = resolve(vault);
   const variants = queryVariants(options.also, query);
-  if (variants.length) found = fuseVariants(vault, found, variants, glossary, scoped, index);
+  if (external) externalCaches.set(key, externalIndexDir(options.indexHome, vault));
+  try {
+    if (direct) {
+      const records = collectRecords(vault, options.foreign ?? null);
+      found = { ranked: rank(records, plan, scoped), strategy: 'scan', notes: records.length };
+      index = { mode: 'direct', changed: 0, unreadable: [] };
+    } else {
+      index = external ? freshExternal(vault) : ensureFresh(vault);
+      try {
+        found = searchIndex(vault, query, plan, scoped, index.backend);
+      } catch (error) {
+        const records = collectRecords(vault);
+        found = { ranked: rank(records, plan, scoped), strategy: 'scan', notes: records.length };
+        index.fallback = 'direct-scan';
+        index.reason = index.stale ? index.reason : error.message;
+        index.stale = false;
+      }
+    }
+    if (variants.length) found = fuseVariants(vault, found, variants, glossary, scoped, index);
+  } finally {
+    if (external) externalCaches.delete(key);
+  }
   const lexical = found.confidence ?? confidenceOf(found.ranked);
   const rung = await semanticRung(vault, query, plan, found.ranked, scoped, settings, index.backend);
   const semanticTop = Boolean(rung.used.length && rung.ranked[0]?.semantic);

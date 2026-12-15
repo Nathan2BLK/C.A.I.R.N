@@ -140,6 +140,11 @@ async function run({ kind, args, context }) {
   if (kind === 'pack-source') return packSourceOperation({ home, ...args });
   if (kind === 'doctor') return doctorReport({ home, vault: args.vault ?? undefined });
   if (kind === 'brain-scan') return scanBrain(args.vault, { audience: args.audience ?? null, foreign: args.foreign ?? null });
+  if (kind === 'brain-sync') {
+    const { applyPull, applyPush, fetchBrain } = await import('../brain/sync.mjs');
+    const { op, brain, message } = args;
+    return op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message }) : applyPull(brain);
+  }
   if (kind === 'install-view') {
     const { computeInstallView } = await import('./data.mjs');
     return computeInstallView({ home, adapters: [...INSTALL_ADAPTERS], budgetAdapters: [...BUDGET_ADAPTERS] });

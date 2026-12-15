@@ -264,22 +264,39 @@ export async function measure(o, { home, vault }, log = () => {}) {
   return report;
 }
 
+// Every screen in Chromium: time until no skeleton is left, the browser's own long tasks (main thread
+// busy > 50 ms: the page cannot react), and how many elements the screen holds.
+export const UI_SCREENS = { home: '#/', brains: '#/brain?brains=1', brain: '#/brain', team: '#/team', usage: '#/usage', quality: '#/quality', setup: '#/setup', improvements: '#/improvements', settings: '#/settings' };
+
 async function measureUi(base, log) {
   const require = createRequire(import.meta.url);
   let pw;
   for (const name of ['playwright', 'playwright-core']) { try { pw = require(name); break; } catch { /* next */ } }
   if (!pw) { log('UI timing skipped: Playwright is not installed'); return []; }
   const browser = await pw.chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const out = [];
-  for (const [name, hash] of Object.entries({ home: '#/', brains: '#/brain?brains=1', brain: '#/brain', team: '#/team', usage: '#/usage', quality: '#/quality', setup: '#/setup' })) {
-    const t = performance.now();
-    await page.goto(`${base}${hash}`);
-    // Ready = no skeleton left on the page.
-    await page.waitForFunction(() => !document.querySelector('.skeleton, [aria-busy="true"]'), null, { timeout: 30000 }).catch(() => {});
-    out.push({ screen: name, readyMs: Math.round(performance.now() - t) });
+  try {
+    for (const [name, hash] of Object.entries(UI_SCREENS)) {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await page.addInitScript(() => {
+        window.__longTasks = [];
+        try { new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__longTasks.push(e.duration); }).observe({ type: 'longtask', buffered: true }); } catch { /* not supported */ }
+      });
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      const t = performance.now();
+      await page.goto(`${base}${hash}`);
+      let ready = true;
+      await page.waitForFunction(() => document.querySelector('main, #app') && !document.querySelector('.skeleton, .skeleton-lines, .chip-skeleton'), null, { timeout: 30000 }).catch(() => { ready = false; });
+      const readyMs = Math.round(performance.now() - t);
+      await page.waitForTimeout(300);
+      const facts = await page.evaluate(() => ({ nodes: document.getElementsByTagName('*').length, longTasks: window.__longTasks.length, longestTask: Math.round(Math.max(0, ...window.__longTasks)), busy: Math.round(window.__longTasks.reduce((a, b) => a + b, 0)) }));
+      out.push({ screen: name, readyMs: ready ? readyMs : null, ...facts, errors: errors.length });
+      await page.close();
+    }
+  } finally {
+    await browser.close();
   }
-  await browser.close();
   return out;
 }
 
@@ -294,7 +311,8 @@ function table(report) {
   }
   if (report.ui?.length) {
     lines.push('');
-    for (const r of report.ui) lines.push(`screen ${r.screen.padEnd(10)} ready in ${r.readyMs} ms`);
+    lines.push('screen'.padEnd(14) + 'ready'.padStart(8) + 'longest'.padStart(9) + 'busy'.padStart(7) + 'nodes'.padStart(7) + 'errors'.padStart(8));
+    for (const r of report.ui) lines.push(`${r.screen.padEnd(14)}${String(r.readyMs ?? 'never').padStart(8)}${String(r.longestTask).padStart(9)}${String(r.busy).padStart(7)}${String(r.nodes).padStart(7)}${String(r.errors).padStart(8)}`);
   }
   return lines.join('\n');
 }

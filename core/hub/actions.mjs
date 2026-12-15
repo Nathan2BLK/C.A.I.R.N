@@ -1,3 +1,6 @@
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { externalIndexDir } from '../brain/retrieval.mjs';
 import { personalRoot } from '../personal/pack.mjs';
 import {
   TIERS, allPresets, mergeModelsPatch, readModelsConfig, writeModelsConfig,
@@ -18,7 +21,7 @@ import {
 } from './brains.mjs';
 import { HubError } from './util.mjs';
 import { knownBrains } from '../brain/route.mjs';
-import { applyPull, applyPush, fetchBrain, pullPlan, pushPlan } from '../brain/sync.mjs';
+import { pullPlan, pushPlan } from '../brain/sync.mjs';
 import { applyVaultRepo, vaultPlan, vaultRepoPlan, writeVaultConfig } from './vault.mjs';
 import { looksLikeRepo } from '../brain/github-brain.mjs';
 import { writeSettings } from './settings.mjs';
@@ -675,7 +678,11 @@ export async function runAction(name, body, hub) {
     const plan = brainRemovePlan(id, { vault: data.vault, activeId });
     if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
     const result = applyBrainRemove(plan, { vault: data.vault });
-    if (!/^https?:/i.test(plan.path ?? '')) skipRemovedBrain(plan.path, { home });
+    if (!/^https?:/i.test(plan.path ?? '')) {
+      skipRemovedBrain(plan.path, { home });
+      // The search index the hub kept for it in the Cairn home (read-only brains) goes with the registration.
+      if (plan.path) rmSync(externalIndexDir(join(home, 'cache', 'brain-index'), plan.path), { recursive: true, force: true });
+    }
     if (plan.active) updateUserConfig((config) => ({ ...config, activeBrain: null }), { home });
     data.invalidate('brain');
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, command: plan.command, result } };
@@ -726,7 +733,7 @@ export async function runAction(name, body, hub) {
     if (op === 'fetch') {
       if (preview) return { status: 200, notes: [], data: { action: name, preview: true, plan: { op, id }, command: `git -C "${brain.path}" fetch`, writes: ['nothing: only the remote-tracking refs'] } };
       let result;
-      try { result = fetchBrain(brain); } catch (error) { fail(error); }
+      try { result = await data.gitWork('fetch', brain, null); } catch (error) { fail(error); }
       data.invalidate('brain');
       return { status: 200, notes: [], data: { action: name, preview: false, result } };
     }
@@ -736,7 +743,7 @@ export async function runAction(name, body, hub) {
       return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command ?? null, writes: plan.blocked ? [] : [op === 'push' ? `${plan.target} (the remote)` : brain.path] } };
     }
     let result;
-    try { result = op === 'push' ? applyPush(brain, { message: body.reason }) : applyPull(brain); } catch (error) { fail(error); }
+    try { result = await data.gitWork(op, brain, body.reason); } catch (error) { fail(error); }
     data.invalidate('brain');
     return { status: 200, notes: [], data: { action: name, preview: false, result } };
   }

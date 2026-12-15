@@ -237,16 +237,16 @@ const SEARCH_POOL = 100;
 
 /**
  * Search through the core index; red notes are dropped (privacy read from the note itself) and counted.
- * `audience` searches someone else's brain: the index cache is bypassed (read-only, no cache written
- * in the other brain's folder) and the classification ceiling applies, same as MCP's cross-brain search.
+ * `audience` searches someone else's brain: nothing is ever written in the other brain's folder (with `indexHome`,
+ * the hub's, its index is kept in the Cairn home instead) and the classification ceiling applies, same as MCP's cross-brain search.
  * showRestricted is a preference about the user's own vault, so it never applies to a foreign brain.
  */
 export async function brainSearchView(vault, {
-  q, type, limit, audience = null, readOnly = false, foreign = null,
+  q, type, limit, audience = null, readOnly = false, foreign = null, indexHome = null, strategy = null,
 }, showRestricted) {
   const effectiveShowRestricted = audience ? false : showRestricted;
   const results = await searchBrain(vault, q, {
-    type: type || null, limit: effectiveShowRestricted ? limit : SEARCH_POOL, audience, readOnly, foreign, ...(foreign ? { mcp: true } : {}),
+    type: type || null, limit: effectiveShowRestricted ? limit : SEARCH_POOL, audience, readOnly, foreign, ...(indexHome ? { indexHome } : {}), ...(strategy ? { strategy } : {}), ...(foreign ? { mcp: true } : {}),
   });
   if (foreign) return { hidden: 0, results: results.slice(0, limit) };
   if (effectiveShowRestricted) return { hidden: 0, results };

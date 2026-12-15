@@ -46,6 +46,7 @@ import { packPins, packSourceOperation, packUpdateRows } from './packs-source.mj
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 import { plural } from '../plural.mjs';
 import { buildTimeline } from '../brain/timeline.mjs';
+import { applyPull, applyPush, fetchBrain } from '../brain/sync.mjs';
 
 const DAY = 86400000;
 // A snapshot dropped with another: whatever changes the brain (use, add, remove, settings, sync) changes the list.
@@ -166,8 +167,13 @@ function classify(entry) {
 function brainReadTarget(brain) {
   const foreign = foreignProfile(brain);
   const mine = brain.kind === 'own' && !foreign;
+  // A read-only brain may get a search index in the Cairn home (never in the brain): not a foreign brain
+  // (no index format for it), not an encrypted one, not one that may hold privacy-red notes.
+  const encryption = brain.encryption ?? brain.card?.encryption ?? 'none';
+  const ceiling = brain.privacyCeiling ?? brain.card?.privacyCeiling ?? 'orange';
   return {
     root: brain.path, audience: mine ? null : CROSS_BRAIN_AUDIENCE, readOnly: !mine || brain.access !== 'write', id: brain.id, kind: brain.kind, access: brain.access, foreign,
+    indexable: !foreign && encryption === 'none' && ceiling !== 'red',
   };
 }
 
@@ -294,6 +300,15 @@ export class HubData {
   async packSource(args) {
     if (!this.workers) return packSourceOperation({ home: this.home, ...args });
     return workerRunner({ kind: 'pack-source', args, context: { home: this.home }, log: () => {} });
+  }
+
+  // A brain's push, pull or fetch: network git that can take a minute. In a worker, so every screen keeps
+  // answering meanwhile (it used to freeze the whole hub). Unlike offThread, a failure is never run again
+  // inline: a refused or failed push must not be tried twice.
+  async gitWork(op, brain, message) {
+    const inline = () => (op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message }) : applyPull(brain));
+    if (!this.workers) return inline();
+    return workerRunner({ kind: 'brain-sync', args: { op, brain, message }, context: { home: this.home }, log: () => {} });
   }
 
   async offThread(kind, args, inline) {
@@ -929,6 +944,11 @@ export class HubData {
   }
 
   // GET /api/brain/search?q=&type=&limit=
+  // The folder of the Cairn home where a read-only brain's search index is kept, or null to read its notes.
+  indexHomeFor(target) {
+    return target.readOnly && target.indexable ? join(this.home, 'cache', 'brain-index') : null;
+  }
+
   async brainSearch({ q, type, limit }) {
     this.requireVault();
     if (!q || !q.trim()) throw new HubError(400, 'invalid_query', 'q is required');
@@ -936,7 +956,7 @@ export class HubData {
     if (type && !NOTE_TYPES.includes(type)) throw new HubError(400, 'invalid_query', `type must be one of ${NOTE_TYPES.join(', ')}`);
     const target = this.activeBrainTarget();
     const { hidden, results } = await brainSearchView(target.root, {
-      q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign,
+      q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign, indexHome: this.indexHomeFor(target),
     }, this.settings().settings.showRestricted);
     // Freshness and privacy come from the brain snapshot (the index does not carry them); the snapshot
     // scans the same root this search just read, so they always describe the active brain's notes.
@@ -991,7 +1011,10 @@ export class HubData {
       }
       try {
         const found = await brainSearchView(target.root, {
-          q: query, type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign,
+          q: query, type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign, indexHome: this.indexHomeFor(target),
+          // Across every brain, FTS5 candidates first (the ladder's path for big brains) rather than scoring
+          // each note: the search box answers while typing even with dozens of brains (scripts/hub-stress.mjs).
+          strategy: 'fts',
         }, showRestricted);
         hidden += found.hidden;
         brains.push({ id: target.id, kind: target.kind, hits: found.results.length, hidden: found.hidden, active: target.id === activeId });
