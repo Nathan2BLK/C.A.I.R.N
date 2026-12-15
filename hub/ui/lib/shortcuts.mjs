@@ -1,0 +1,40 @@
+// One registry of keyboard shortcuts: the shortcuts sheet ("?"), the palette's help mode ("> ?") and
+// the palette rows read it, so a key is described once. Go-to keys come from ROUTES.
+import { ROUTES } from './router.mjs';
+
+/** [{ group, rows: [{ keys: 'g h', what }] }]. Keys are space-separated chords; "Ctrl" reads "⌘" on a Mac. */
+export const SHORTCUTS = [
+  { group: 'Anywhere', rows: [
+    { keys: 'Ctrl K', what: 'Open the command palette' },
+    { keys: '/', what: 'Search everything (on Brain: the brain search)' },
+    { keys: '?', what: 'Show all shortcuts' },
+    ...ROUTES.map((r) => ({ keys: `g ${r.key}`, what: `Go to ${r.label}` })),
+    { keys: 'Esc', what: 'Close a panel or dialog' },
+  ] },
+  { group: 'Command palette', rows: [
+    { keys: '↓ ↑', what: 'Move through the results' },
+    { keys: 'Enter', what: 'Open or run' },
+    { keys: 'Ctrl Enter', what: 'Open a note in Obsidian' },
+    { keys: '>', what: 'Actions mode: type it first' },
+    { keys: '?', what: 'Help mode: type it first' },
+    { keys: 'in:', what: 'Notes of one brain, as in “in:life retry”' },
+    { keys: 'Esc', what: 'Back to jump mode, then close' },
+  ] },
+  { group: 'Home', rows: [{ keys: 'e', what: 'Customize the layout' }, { keys: 'r', what: 'Refresh all cards' }] },
+  { group: 'Improvements', rows: [
+    { keys: 'j k', what: 'Next or previous proposal' }, { keys: 'a', what: 'Accept (shows a preview first)' },
+    { keys: 'x', what: 'Reject (shows a preview first)' }, { keys: 'v', what: 'Revert an accepted proposal' },
+  ] },
+  { group: 'Brain', rows: [
+    { keys: '/', what: 'Search the brain' }, { keys: '↓ ↑', what: 'Move through the results' },
+    { keys: 'Enter', what: 'Open the first result' }, { keys: 'Esc', what: 'Back to the search, then clear it' },
+  ] },
+];
+
+export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+
+/** 'Ctrl K' -> ['⌘', 'K'] on a Mac, ['Ctrl', 'K'] elsewhere. */
+export const keyCaps = (keys, mac = IS_MAC) => String(keys).split(' ').filter(Boolean).map((k) => (mac && k === 'Ctrl' ? '⌘' : k));
+
+/** Rows flattened with their group, for filtering in the palette's help mode. */
+export const shortcutRows = () => SHORTCUTS.flatMap(({ group, rows }) => rows.map((r) => ({ ...r, group })));

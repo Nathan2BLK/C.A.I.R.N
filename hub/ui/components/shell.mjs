@@ -6,6 +6,7 @@ import { Dialog } from './overlay.mjs';
 import { ROUTES, href } from '../lib/router.mjs';
 import { useNow } from '../lib/hooks.mjs';
 import { clock, weekdayDate } from '../lib/format.mjs';
+import { SHORTCUTS, keyCaps } from '../lib/shortcuts.mjs';
 
 /** <Rail current="home" badges={{improvements: 3}} /> short labels stay visible at every width (12 px). */
 export function Rail({ current, badges = {} }) {
@@ -69,19 +70,12 @@ export function TopBar({ chips, onPalette, onHelp, onTheme, theme, dataMode }) {
   </header>`;
 }
 
-const SHORTCUTS = [
-  ['Anywhere', [['Ctrl K', 'Open the command palette'], ['?', 'Show this list'], ['g h', 'Go to Home'], ['g i', 'Go to Improvements'], ['g b', 'Go to Brain'], ['g t', 'Go to Team'], ['g u', 'Go to Usage'], ['g q', 'Go to Quality'], ['g s', 'Go to Setup'], ['g ,', 'Go to Settings'], ['Esc', 'Close a panel or dialog']]],
-  ['Home', [['e', 'Customize the layout'], ['r', 'Refresh all cards']]],
-  ['Improvements', [['j k', 'Next or previous proposal'], ['a', 'Accept (shows a preview first)'], ['x', 'Reject (shows a preview first)'], ['v', 'Revert an accepted proposal']]],
-  ['Brain', [['/', 'Search the brain'], ['↓ ↑', 'Move through the results'], ['Enter', 'Open the first result'], ['Esc', 'Back to the search, then clear it']]],
-  ['Command palette', [['↓ ↑', 'Move through the list'], ['Enter', 'Run or open'], ['Esc', 'Close']]],
-];
-
+// The list lives in lib/shortcuts.mjs (one registry, also read by the palette's help mode).
 export function ShortcutsSheet({ open, onClose }) {
   return html`<${Dialog} open=${open} onClose=${onClose} title="Keyboard shortcuts" description="Everything also works with the mouse.">
     <div class="shortcuts">
-      ${SHORTCUTS.map(([group, rows]) => html`<section><h3>${group}</h3><dl>
-        ${rows.map(([k, what]) => html`<div class="shortcut-row"><dt>${k.split(' ').map((x) => html`<${Kbd}>${x}</${Kbd}>`)}</dt><dd>${what}</dd></div>`)}
+      ${SHORTCUTS.map(({ group, rows }) => html`<section><h3>${group}</h3><dl>
+        ${rows.map(({ keys, what }) => html`<div class="shortcut-row"><dt>${keyCaps(keys).map((x) => html`<${Kbd}>${x}</${Kbd}>`)}</dt><dd>${what}</dd></div>`)}
       </dl></section>`)}
     </div>
   </${Dialog}>`;

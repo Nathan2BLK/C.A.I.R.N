@@ -1,0 +1,123 @@
+/* =========================================================
+   Command palette (components/palette.mjs). Class prefix .pal-.
+   A held object: raised surface, shadow-3, lifts in. Results on the left, a sunk preview pane on the
+   right (hidden under 760 px). Mode pills under the input; the active row carries the accent bar.
+   ========================================================= */
+.pal { margin: 11vh auto auto; width: min(880px, calc(100vw - 32px)); }
+.pal[open] { animation: lift var(--dur-lift) var(--ease-lift) both; }
+.pal-frame {
+  display: flex; flex-direction: column; max-height: min(78vh, 640px);
+  background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--p-radius-lg);
+  box-shadow: var(--shadow-3); overflow: hidden;
+}
+
+/* Input */
+.pal-input-row { display: flex; align-items: center; gap: var(--p-space-3); padding: 0 var(--p-space-4) 0 var(--p-space-5); color: var(--text-3); }
+.pal-mode-glyph { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--p-radius-sm); color: var(--text-2); transition: color var(--dur-shift) var(--ease-shift), background-color var(--dur-shift) var(--ease-shift); }
+.pal-frame[data-mode="action"] .pal-mode-glyph,
+.pal-frame[data-mode="help"] .pal-mode-glyph { background: var(--accent-soft); color: var(--accent-ink); }
+.pal-input {
+  flex: 1; min-width: 0; height: 60px; border: 0; background: transparent; color: var(--text);
+  font-family: var(--font-display, var(--font-body)); font-size: var(--p-text-lg); font-weight: 450; letter-spacing: -0.005em;
+}
+.pal-input:focus-visible { box-shadow: none; outline: none; }
+.pal-input::placeholder { color: var(--text-3); }
+.pal-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: pal-spin 700ms linear infinite; }
+@keyframes pal-spin { to { transform: rotate(360deg); } }
+
+/* Mode pills: a thin segmented strip under the input, the contour line under it. */
+.pal-modes {
+  display: flex; align-items: center; gap: 2px; padding: 0 var(--p-space-4) var(--p-space-2) var(--p-space-4);
+  border-bottom: 1px solid var(--line);
+}
+.pal-mode {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--p-radius-pill);
+  background: transparent; color: var(--text-3); font-size: var(--p-text-xs); font-weight: 550; cursor: pointer;
+  transition: color var(--dur-tap) var(--ease-shift), background-color var(--dur-tap) var(--ease-shift), border-color var(--dur-tap) var(--ease-shift);
+}
+.pal-mode:hover { color: var(--text-2); background: var(--surface-2); }
+.pal-mode.is-on { color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-soft); }
+.pal-mode-key { font-family: var(--font-code); font-weight: 500; }
+.pal-filter { margin-left: var(--p-space-2); }
+.pal-modes-end { margin-left: auto; font-size: var(--p-text-2xs); }
+
+/* Body: results | preview */
+.pal-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; flex: 1; }
+.pal-body.is-empty { grid-template-columns: minmax(0, 1fr); }
+.pal-results { overflow: auto; min-height: 0; max-height: min(56vh, 460px); padding: var(--p-space-1) var(--p-space-2) var(--p-space-3); overscroll-behavior: contain; }
+.pal-list { list-style: none; margin: 0; padding: 0; }
+
+/* Group heads: a short trail dash, then the word. */
+.pal-group { display: flex; align-items: center; gap: 8px; padding: var(--p-space-3) var(--p-space-3) 4px; font-size: var(--p-text-2xs); font-weight: 600; color: var(--text-3); letter-spacing: 0.01em; }
+.pal-group::before { content: ""; width: 10px; height: 0; border-top: 2px dashed var(--line-route); }
+
+.pal-item {
+  position: relative; display: flex; align-items: center; gap: var(--p-space-3); min-height: 42px;
+  padding: 6px var(--p-space-3); border-radius: var(--p-radius-sm); cursor: pointer;
+  transition: background-color var(--dur-tap) var(--ease-shift);
+}
+.pal-item.is-active { background: var(--accent-soft); }
+.pal-item.is-active::before { content: ""; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 2px 2px 0; background: var(--accent); }
+.pal-icon { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: var(--p-radius-sm); background: var(--surface-2); color: var(--text-2); flex: none; }
+.pal-item.is-active .pal-icon { color: var(--accent-ink); background: var(--surface-1); }
+.pal-keys-inline { display: inline-flex; gap: 2px; padding: 0 4px; }
+.pal-label { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 1px; }
+.pal-title { font-size: var(--p-text-sm); color: var(--text); }
+.pal-hint { font-size: var(--p-text-xs); color: var(--text-3); }
+.pal-hit { background: transparent; color: var(--accent-ink); font-weight: 650; }
+.pal-preview .pal-hit { box-shadow: inset 0 -2px 0 var(--accent-line); }
+.pal-brain { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--p-text-2xs); color: var(--text-2); }
+.pal-brain::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 1px; background: var(--accent); vertical-align: 1px; transform: rotate(45deg); }
+.pal-brain.is-other::before { background: transparent; box-shadow: inset 0 0 0 1px var(--text-3); }
+.pal-preview-tag { flex: none; }
+.pal-shortcut { display: flex; gap: 3px; flex: none; }
+.pal-enter { display: grid; place-items: center; color: var(--accent-ink); flex: none; animation: fade var(--dur-shift) var(--ease-shift) both; }
+
+.pal-empty { padding: var(--p-space-6) var(--p-space-4); display: flex; flex-direction: column; gap: 6px; }
+.pal-aside { padding: var(--p-space-2) var(--p-space-3) 0; }
+
+/* Preview pane: a sunk logbook page. */
+.pal-preview {
+  display: flex; flex-direction: column; gap: var(--p-space-3); min-height: 0; overflow: auto; max-height: min(56vh, 460px);
+  padding: var(--p-space-5) var(--p-space-5) var(--p-space-4); border-left: 1px solid var(--line); background: var(--surface-sunk);
+}
+.pal-preview.is-empty { justify-content: center; }
+.pal-pv-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.pal-pv-meta .tag .icon { margin-right: 2px; }
+.pal-pv-glyph { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--p-radius-md); background: var(--surface-1); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--line); }
+.pal-pv-swatch { width: 20px; height: 20px; border-radius: 4px; }
+.pal-pv-keycaps { display: flex; gap: 4px; }
+.pal-pv-keycaps .kbd { min-width: 30px; height: 30px; font-size: var(--p-text-sm); }
+.pal-pv-title { font-family: var(--font-display, var(--font-body)); font-size: var(--p-text-lg); font-weight: 600; line-height: 1.25; color: var(--text); font-variation-settings: "SHRP" var(--shrp-display, 0); }
+.pal-pv-excerpt { font-size: var(--p-text-sm); line-height: 1.55; color: var(--text-2); }
+.pal-pv-facts { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-top: var(--p-space-3); border-top: 1px dashed var(--line-strong); font-size: var(--p-text-xs); }
+.pal-pv-facts div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
+.pal-pv-facts dt { color: var(--text-3); }
+.pal-pv-facts dd { margin: 0; color: var(--text-2); min-width: 0; }
+.pal-pv-facts code { display: block; font-family: var(--font-code); font-size: var(--p-text-2xs); }
+.pal-pv-cli { font-size: var(--p-text-xs); }
+.pal-pv-cli code { font-family: var(--font-code); color: var(--text-2); }
+.pal-pv-keys { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* Foot */
+.pal-foot { display: flex; flex-wrap: wrap; gap: var(--p-space-4); padding: var(--p-space-2) var(--p-space-4); border-top: 1px solid var(--line); background: var(--surface-2); color: var(--text-3); font-size: var(--p-text-2xs); }
+.pal-foot span { display: inline-flex; align-items: center; gap: 4px; }
+.pal-foot-end { margin-left: auto; }
+.pal-foot code { font-family: var(--font-code); color: var(--text-2); }
+
+/* A section reached from the palette glows once where it lands. */
+.pal-flash { animation: pal-flash 1300ms var(--ease-shift) both; }
+@keyframes pal-flash { 0%, 40% { box-shadow: 0 0 0 2px var(--accent-line); } 100% { box-shadow: 0 0 0 2px transparent; } }
+
+@media (max-width: 760px) {
+  .pal { margin-top: 6vh; }
+  .pal-body { grid-template-columns: minmax(0, 1fr); }
+  .pal-preview { display: none; }
+  .pal-foot-end { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pal[open], .pal-enter, .pal-flash { animation: none; }
+  .pal-spin { animation-duration: 2s; }
+  .pal-item, .pal-mode, .pal-mode-glyph { transition: none; }
+}

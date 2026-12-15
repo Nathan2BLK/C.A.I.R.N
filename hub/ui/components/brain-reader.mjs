@@ -13,7 +13,8 @@ import { toast } from './toast.mjs';
 import { Markdown } from './brain-markdown.mjs';
 
 const enc = encodeURIComponent;
-export const noteUrl = (path, mode = 'outline', section) => `/api/brain/note?path=${enc(path)}&mode=${mode}${section ? `&section=${enc(section)}` : ''}`;
+// `brain` (optional) reads a note of another brain without switching (GET /api/brain/note?brain=).
+export const noteUrl = (path, mode = 'outline', section, brain) => `/api/brain/note?path=${enc(path)}&mode=${mode}${section ? `&section=${enc(section)}` : ''}${brain ? `&brain=${enc(brain)}` : ''}`;
 
 /** Copy text to the clipboard and say so; falls back to a toast that shows the text to copy by hand. */
 export async function copyText(value, what) {
@@ -31,8 +32,8 @@ export function NoteBadges({ n }) {
     ${n.privacy ? html`<${Badge} tone=${n.privacy.tone} icon="eyeOff" title=${n.privacy.hint}>${n.privacy.label}</${Badge}>` : null}`;
 }
 
-function SectionBody({ path, title, onWiki }) {
-  const res = useResource(noteUrl(path, 'section', title));
+function SectionBody({ path, title, onWiki, brain }) {
+  const res = useResource(noteUrl(path, 'section', title, brain));
   if (res.status === 'loading' || res.status === 'idle') return html`<div class="reader-section-body" aria-busy="true"><${Skeleton} lines=${4} label=${`Loading ${title}`} /></div>`;
   if (res.status === 'error') return html`<div class="reader-section-body"><${ErrorState} compact error=${res.error} onRetry=${res.reload} what=${`the section “${title}”`} /></div>`;
   const body = sectionText(res.env, title);
@@ -42,11 +43,12 @@ function SectionBody({ path, title, onWiki }) {
 }
 
 /**
- * <BrainReader note={{path, title, type, summary, classification, updated}} onOpenNote={(target) => …} onClose? inDrawer? />
+ * <BrainReader note={{path, title, type, summary, classification, updated}} onOpenNote={(target) => …} onClose? inDrawer? brain? />
+ * `brain` reads the note from that brain (id, or 'own') instead of the active one.
  * Give it key={path} so the open section resets when another note opens.
  */
-export function BrainReader({ note, onOpenNote, onClose, inDrawer = false }) {
-  const res = useResource(noteUrl(note.path));
+export function BrainReader({ note, onOpenNote, onClose, inDrawer = false, brain = null }) {
+  const res = useResource(noteUrl(note.path, 'outline', undefined, brain));
   const [open, setOpen] = useState(null);
   useEffect(() => { setOpen(null); }, [note.path]);
 
@@ -103,13 +105,13 @@ export function BrainReader({ note, onOpenNote, onClose, inDrawer = false }) {
                 <${Icon} name="chevronRight" size=${14} className="reader-chevron" />
                 <span>${s.title}</span>
               </button>
-              <div id=${id} class="reader-sec-panel" hidden=${!isOpen}>${isOpen ? html`<${SectionBody} path=${n.path} title=${s.title} onWiki=${onOpenNote} />` : null}</div>
+              <div id=${id} class="reader-sec-panel" hidden=${!isOpen}>${isOpen ? html`<${SectionBody} path=${n.path} title=${s.title} onWiki=${onOpenNote} brain=${brain} />` : null}</div>
             </li>`;
           })}
         </ol>` : n.whole ? html`
         <p class="faint small reader-hint">This note has no sections. Read it in one piece.</p>
         ${open === n.whole
-          ? html`<div class="reader-whole"><${SectionBody} path=${n.path} title=${n.whole} onWiki=${onOpenNote} /></div>`
+          ? html`<div class="reader-whole"><${SectionBody} path=${n.path} title=${n.whole} onWiki=${onOpenNote} brain=${brain} /></div>`
           : html`<${Button} size="sm" icon="note" onClick=${() => setOpen(n.whole)}>Read the whole note</${Button}>`}` : html`
         <p class="faint small">This note has no headings, so Cairn cannot open it in parts. Open it in Obsidian to read it.</p>`}
     </section>

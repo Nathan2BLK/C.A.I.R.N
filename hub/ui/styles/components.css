@@ -667,27 +667,7 @@ dialog[open]::backdrop { animation: fade var(--dur-lift) var(--ease-shift) both;
 .drawer-body { flex: 1; overflow: auto; padding: var(--p-space-5) var(--p-space-6); }
 .drawer-foot { padding: var(--p-space-3) var(--p-space-6); border-top: 1px solid var(--line); background: var(--surface-2); display: flex; gap: var(--p-space-2); }
 
-.palette { margin: 12vh auto auto; width: min(680px, calc(100vw - 48px)); }
-.palette[open] { animation: lift var(--dur-lift) var(--ease-lift) both; }
-.palette-frame { background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--p-radius-lg); box-shadow: var(--shadow-3); overflow: hidden; }
-.palette-input-row { display: flex; align-items: center; gap: var(--p-space-3); padding: 0 var(--p-space-4); border-bottom: 1px solid var(--line); color: var(--text-3); }
-.palette-input { flex: 1; height: 56px; border: 0; background: transparent; color: var(--text); font-size: var(--p-text-lg); }
-.palette-input:focus-visible { box-shadow: none; }
-.palette-input::placeholder { color: var(--text-3); }
-.palette-list { max-height: min(56vh, 480px); overflow: auto; padding: var(--p-space-2); }
-.palette-group { padding: var(--p-space-3) var(--p-space-3) var(--p-space-1); font-size: var(--p-text-xs); font-weight: 550; color: var(--text-3); }
-.palette-item { position: relative; display: flex; align-items: center; gap: var(--p-space-3); padding: 8px var(--p-space-3); border-radius: var(--p-radius-sm); cursor: pointer; transition: background-color var(--dur-tap) var(--ease-shift); }
-.palette-item.is-active { background: var(--accent-soft); }
-.palette-item.is-active::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 2px 2px 0; background: var(--accent); }
-.palette-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--p-radius-sm); background: var(--surface-2); color: var(--text-2); flex: none; }
-.palette-item.is-active .palette-icon { color: var(--accent-ink); background: var(--surface-1); }
-.palette-label { display: flex; flex-direction: column; min-width: 0; font-size: var(--p-text-sm); }
-.palette-hint { font-size: var(--p-text-xs); color: var(--text-3); }
-.palette-type { font-size: var(--p-text-2xs); color: var(--text-3); }
-.palette-shortcut { display: flex; gap: 3px; }
-.palette-note { padding: var(--p-space-4); color: var(--text-3); font-size: var(--p-text-sm); }
-.palette-foot { display: flex; gap: var(--p-space-4); padding: var(--p-space-2) var(--p-space-4); border-top: 1px solid var(--line); background: var(--surface-2); color: var(--text-3); font-size: var(--p-text-2xs); }
-.palette-foot span { display: inline-flex; align-items: center; gap: 4px; }
+/* The command palette itself: styles/screens/palette.css. */
 
 /* Shortcuts sheet: keys and words side by side, read left to right. */
 .shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--p-space-5) var(--p-space-8); }

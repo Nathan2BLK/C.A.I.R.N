@@ -28,13 +28,15 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/glossary.mjs` | One-line definitions shown by `Term` |
 | `lib/hooks.mjs` | `useResource`, `invalidate`, `createStore`/`useStore`, `useNow`, `useMediaQuery` |
 | `lib/router.mjs` | `ROUTES`, `href`, `navigate`, `useRoute` |
+| `lib/shortcuts.mjs` | `SHORTCUTS`: the one shortcut registry (shortcuts sheet and the palette's help mode); add a key here |
+| `lib/model-palette.mjs` | Palette logic: `parseQuery`, `fuzzyMatch`, `rankItems`, recent items, `searchAllModel` |
 | `lib/settings.mjs` | Settings store, `hub-settings/1` mapping, presets, `HOME_CARDS` |
 | `lib/ui.mjs` | `confirmAction`, `runAction`, `trackJob`, `handleApplied`, `openDrawer` |
 | `lib/format.mjs` | Numbers, units, dates (`fmtDate`, `fmtDateTime`, `fmtTime`, one `LOCALE`), plain-language helpers (`plural`, `plainNote`, `explainFinding`, `plainFinding`, `scenarioTitle`, `SCENARIO_CATALOG`, `unitMeta`) |
 | `components/*.mjs` | Shared components (below) |
 | `screens/*.mjs` | One module per screen |
 | `styles/tokens.css`, `base.css`, `components.css` | Tokens (primitive, semantic, component, fonts), base (type, motion utilities), shared components and the shell |
-| `styles/screens/<screen>.css` | One stylesheet per screen (`home`, `improvements`, `brain`, `team`, `usage` + `usage-quota`, `quality`, `setup`, `settings`), linked from `index.html` after `components.css` |
+| `styles/screens/<screen>.css` | One stylesheet per screen (`home`, `improvements`, `brain`, `team`, `usage` + `usage-quota`, `quality`, `setup`, `settings`) plus `palette` (the command palette), linked from `index.html` after `components.css` |
 | `fonts/` | Self-hosted `.woff2` files and their OFL texts |
 | `mock/` | Sample data in API.md shapes, `mock/actions/<name>.json` (preview, result or job), `mock/firstrun/` |
 
@@ -110,7 +112,7 @@ export function UsageScreen() {
 | `DiffView` | `components/diff.mjs` | `changes: [{path, op, lines: [{type: add\|del\|ctx, text}]}], empty?` |
 | `Skeleton`, `EmptyState`, `ErrorState`, `StaleNotice` | `components/states.mjs` | `lines?/block?`; `icon, title, body, action?: {label, onClick\|href}, compact?`; `error, onRetry?, what?`; `text, onRefresh?, busy?` |
 | `Dialog`, `Drawer`, `ConfirmDialog` | `components/overlay.mjs` | Use the services in `lib/ui.mjs` rather than mounting these yourself |
-| `CommandPalette`, `Toaster`/`toast()` | `components/palette.mjs`, `components/toast.mjs` | `toast({tone, title, body?, action?, timeout?})` |
+| `CommandPalette`, `Toaster`/`toast()` | `components/palette.mjs`, `components/toast.mjs` | `<CommandPalette open onClose proposals />`: modes (plain = jump, `>` = actions, `?` = help, `in:<brain>` = notes of one brain), items from `components/palette-commands.mjs` `buildCommands()`, logic in `lib/model-palette.mjs`, notes from `GET /api/brain/search/all`; `toast({tone, title, body?, action?, timeout?})` |
 | `Icon`, `CairnMark`, `Wordmark` | `components/icons.mjs` | `name, size?, label?` (decorative unless labelled); `size?`; `height?, label?` |
 | `Waymark` | `components/icons.mjs` | `kind: ok\|check\|problem\|needs\|info\|pending` or `tone: ok\|warn\|error\|attention\|info\|neutral`, `size? (16), label?`. Status glyph: always followed by a word |
 | `Stones` | `components/icons.mjs` | `placed (0..4), size?, settle?`: the stacked-stone motif (empty states use it) |
