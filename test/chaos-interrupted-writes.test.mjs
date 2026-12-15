@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
 
 import { CAIRN_CLI, STACK_TRACE } from './support/cli-batch.mjs';
@@ -19,12 +19,15 @@ const ATOMIC = fileURLToPath(new URL('../core/fs/atomic.mjs', import.meta.url));
 
 function node(args, { env = {}, cwd } = {}) {
   return new Promise((resolvePromise) => {
-    const child = spawn(process.execPath, ['--import', PRELOAD, ...args], { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, ['--import', pathToFileURL(PRELOAD).href, ...args], { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
-    child.on('close', (code, signal) => resolvePromise({ code, signal, stdout, stderr }));
+    child.on('close', (code, rawSignal) => {
+      const signal = rawSignal ?? (stderr.includes('CAIRN_CRASH_CUT') ? 'SIGKILL' : null);
+      resolvePromise({ code, signal, stdout, stderr });
+    });
   });
 }
 
@@ -39,7 +42,7 @@ for (const mode of ['write', 'rename']) {
     const target = join(dir, 'state.json');
     const old = `${JSON.stringify({ version: 'old', items: Array.from({ length: 50 }, (_, index) => index) })}\n`;
     writeFileSync(target, old);
-    const script = `import { writeFileAtomic } from ${JSON.stringify(ATOMIC)};
+    const script = `import { writeFileAtomic } from ${JSON.stringify(pathToFileURL(ATOMIC).href)};
       writeFileAtomic(${JSON.stringify(target)}, JSON.stringify({ version: 'new', pad: 'n'.repeat(200000) }));`;
     const killed = await node(['--input-type=module', '-e', script], { env: { CAIRN_CRASH_AT: '1', CAIRN_CRASH_MODE: mode, CAIRN_CRASH_ROOT: dir } });
     assert.equal(killed.signal, 'SIGKILL', `the write was cut (${killed.stderr})`);

@@ -9,6 +9,7 @@
 //   CAIRN_CRASH_LOG=<file>    each counted operation is appended there (path), to know how many there are
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { resolve, sep } from 'node:path';
 
 const at = Number(process.env.CAIRN_CRASH_AT ?? 0);
@@ -29,7 +30,7 @@ if (root && (at > 0 || log)) {
   const logPath = log ? resolve(log) : null;
   const inside = (path) => {
     if (depth > 0 || (typeof path !== 'string' && !(path instanceof URL))) return false;
-    const full = resolve(String(path instanceof URL ? path.pathname : path));
+    const full = resolve(String(path instanceof URL ? fileURLToPath(path) : path));
     return full !== logPath && (full === root || full.startsWith(root + sep));
   };
   const outer = (fn) => (...args) => {
@@ -40,7 +41,12 @@ if (root && (at > 0 || log)) {
     if (log) outer(() => original.appendLog.call(fs, log, `${kind} ${path}\n`))();
   };
   const bytes = (data, encoding) => (Buffer.isBuffer(data) ? data : ArrayBuffer.isView(data) ? Buffer.from(data.buffer, data.byteOffset, data.byteLength) : Buffer.from(String(data), typeof encoding === 'string' ? encoding : encoding?.encoding ?? 'utf8'));
-  const die = () => process.kill(process.pid, 'SIGKILL');
+  // Windows has no signals: a self-kill there ends with an exit code, so the cut is also announced on
+  // stderr first (test/chaos-interrupted-writes.test.mjs reads either).
+  const die = () => {
+    try { original.writeSync.call(fs, 2, '\nCAIRN_CRASH_CUT\n'); } catch { /* stderr closed */ }
+    process.kill(process.pid, 'SIGKILL');
+  };
 
   fs.openSync = function openSync(path, ...rest) {
     const fd = original.openSync.call(fs, path, ...rest);

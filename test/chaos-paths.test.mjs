@@ -20,7 +20,8 @@ const VARIANTS = [
   { id: 'space', segment: 'My Documents' },
   { id: 'accents', segment: 'Données é à ç' },
   { id: 'cjk', segment: '日本 語のフォルダ' },
-  { id: 'quote', segment: "it's \"quoted\"" },
+  // Windows forbids " in a file name: the apostrophes still go through every quoting layer there.
+  { id: 'quote', segment: process.platform === 'win32' ? "it's 'quoted'" : "it's \"quoted\"" },
   { id: 'dollar', segment: '$HOME and $(x) `y`' },
   { id: 'long', segment: join('l'.repeat(120), 'o'.repeat(100)) },
   { id: 'symlink', segment: 'linked', link: true },
@@ -58,7 +59,10 @@ function layout(variant) {
 }
 
 for (const variant of VARIANTS) {
-  test(`path matrix (${variant.id}): init, install --apply, doctor, verify and uninstall --apply round trip`, async () => {
+  // Windows: a working folder past MAX_PATH (260) cannot even start a process unless long paths are turned
+  // on for the machine, which CI runners do not do; Cairn has no say in it.
+  const skip = variant.id === 'long' && process.platform === 'win32' ? 'Windows MAX_PATH: a process cannot start in a folder this long' : false;
+  test(`path matrix (${variant.id}): init, install --apply, doctor, verify and uninstall --apply round trip`, { skip }, async () => {
     const box = layout(variant);
     if (variant.id === 'long') assert.ok(box.root.length > 200, `the path is long: ${box.root.length}`);
     const toolBefore = hashPath(join(box.root, '.claude'));
@@ -106,7 +110,7 @@ for (const variant of VARIANTS) {
 
 test('path matrix: a brain folder whose own name holds a quote gets a valid _brain/config.json', async () => {
   const box = layout({ id: 'quote-name', segment: 'plain' });
-  const brain = join(box.root, 'brain "q" it\'s');
+  const brain = join(box.root, process.platform === 'win32' ? "brain 'q' it's" : 'brain "q" it\'s');
   const result = await cairn(['init', '--vault', brain], box);
   assert.equal(result.code, 0, result.stderr);
   JSON.parse(readFileSync(join(brain, '_brain', 'config.json'), 'utf8'));

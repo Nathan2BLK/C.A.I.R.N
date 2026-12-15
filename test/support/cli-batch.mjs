@@ -22,7 +22,9 @@ export async function runCliBatch(calls, { workers = 1, timeoutMs = 120_000 } = 
   const size = Math.ceil(calls.length / Math.max(1, workers)) || 1;
   const chunks = [];
   for (let at = 0; at < calls.length; at += size) chunks.push(calls.slice(at, at + size));
-  const results = await Promise.all(chunks.map((chunk) => runChunk(chunk, timeoutMs)));
+  // Windows runners start processes (git, tool lookups) several times slower than Linux ones.
+  const budget = process.platform === 'win32' ? timeoutMs * 3 : timeoutMs;
+  const results = await Promise.all(chunks.map((chunk) => runChunk(chunk, budget)));
   return results.flat();
 }
 
@@ -37,11 +39,23 @@ function runChunk(calls, timeoutMs) {
     });
     let stderr = '';
     child.stderr.on('data', (chunk) => { stderr += chunk; });
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    let killed = false;
+    const timer = setTimeout(() => { killed = true; child.kill('SIGKILL'); }, timeoutMs);
     child.on('close', (code) => {
       clearTimeout(timer);
       try {
-        resolvePromise(JSON.parse(readFileSync(output, 'utf8')));
+        // The child appends one JSON line per finished call: a child killed on the timeout still reports
+        // the calls it finished, and the call it was running is named instead of failing the whole batch.
+        let done = [];
+        try {
+          done = readFileSync(output, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+        } catch { /* no call finished */ }
+        if (!killed && code !== 0 && !done.length) throw new Error('no results');
+        const missing = calls.slice(done.length).map((call, index) => ({
+          args: call.args, code: index === 0 ? 'hung' : 'not-run', ms: 0, stdout: '', stderr: '',
+          crash: index === 0 ? [`batch child ${killed ? `killed after ${timeoutMs} ms` : `exited ${code}`} while running this call: ${stderr.slice(-500)}`] : [],
+        }));
+        resolvePromise([...done, ...missing]);
       } catch {
         reject(new Error(`cli batch child exited ${code} without results: ${stderr.slice(-2000)}`));
       } finally {
@@ -56,7 +70,7 @@ async function child([input, output]) {
   const calls = JSON.parse(readFileSync(input, 'utf8'));
   const baseEnv = { ...process.env };
   const baseCwd = process.cwd();
-  const results = [];
+  writeFileSync(output, '');
   let current = null;
   const escaped = (kind) => (error) => {
     if (current) current.crash.push(`${kind}: ${error?.stack ?? error}`);
@@ -106,11 +120,10 @@ async function child([input, output]) {
     }
     // Let a rejection fired right after the command settle into this call's record.
     await new Promise((resolveTick) => setImmediate(resolveTick));
-    results.push({ args: call.args, code, ms: Date.now() - started, ...record });
+    appendFileSync(output, `${JSON.stringify({ args: call.args, code, ms: Date.now() - started, ...record })}\n`);
   }
   current = null;
   process.chdir(baseCwd);
-  writeFileSync(output, JSON.stringify(results));
   process.exit(0);
 }
 
