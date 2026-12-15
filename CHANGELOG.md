@@ -20,6 +20,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Kiro CLI 2.x agent fields in a passthrough (`toolsSettings`, `allowedTools`, `toolAliases`, `keyboardShortcut`) are refused with the V3 way to do the same: Kiro V3 ignores them or skips the profile.
 
 ### Fixed
+- **Kiro on Windows starts the brain tools.** Kiro starts MCP servers without a shell, so the `cairn` entry could not start the `cairn.cmd` of a global npm install: on Windows the entry now names Node and Cairn's CLI file, like the Claude Code plugin. `cairn verify kiro` warns about an entry that only finds the shim; run `cairn install --apply` again.
 - Several Cairn entries in one shared file (two MCP servers, several settings) now all land: each started from the file on disk and the last one won.
 - A question no brain's card matches no longer reads the main vault as empty when it is away: routing lists it as unreachable with how to fix it.
 

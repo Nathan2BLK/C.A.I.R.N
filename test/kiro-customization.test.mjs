@@ -308,3 +308,30 @@ test('kiro render of every shipped pack: no conformance finding, deterministic, 
   const steering = first.find(({ name }) => name === 'file:steering/cairn.md');
   assert.ok(steering.content.length < 40_000, 'the always-loaded Cairn rules stay under the IDE warning');
 });
+
+test('Kiro MCP entry: on Windows it names Node and the CLI file (no shell finds cairn.cmd); elsewhere cairn stays; hooks keep cairn', async (t) => {
+  const { kiroMcpLauncher } = await import('../adapters/kiro/index.mjs');
+  const { launchedEntry } = await import('../adapters/cairn-launcher.mjs');
+  const windows = { platform: 'win32', node: 'C:\\Program Files\\nodejs\\node.exe', cli: 'E:\\Cairn\\cli\\bin\\cairn.mjs' };
+  assert.deepEqual(kiroMcpLauncher(windows), { command: 'C:/Program Files/nodejs/node.exe', args: ['E:/Cairn/cli/bin/cairn.mjs'], shell: '"C:/Program Files/nodejs/node.exe" "E:/Cairn/cli/bin/cairn.mjs"' });
+  assert.equal(kiroMcpLauncher({ platform: 'linux' }).command, 'cairn');
+  assert.equal(kiroMcpLauncher({ platform: 'darwin' }).command, 'cairn');
+  assert.equal(kiroMcpLauncher({ ...windows, node: 'C:/a$b/node.exe' }).command, 'cairn', 'a path a shell could expand falls back to cairn');
+  assert.deepEqual(launchedEntry({ command: 'npx', args: ['x'] }, kiroMcpLauncher(windows)), { command: 'npx', args: ['x'] }, 'a server that is not cairn is left as is');
+  assert.deepEqual(launchedEntry({ command: 'cairn' }, kiroMcpLauncher(windows)).args, ['E:/Cairn/cli/bin/cairn.mjs'], 'an entry without args gets the CLI file');
+
+  const home = join(temporary(t, 'kiro-win'), '.cairn');
+  const passthrough = { kiro: { mcp: { cairn: { timeout: 120000 } } } };
+  const entries = await kiroAdapter.render({ home, packs: new Set(['core', 'brain-skill']), passthrough, launcher: windows });
+  const cairn = JSON.parse(entries.find(({ operation, name }) => operation === 'mcp' && name === 'cairn').content);
+  assert.equal(cairn.command, 'C:/Program Files/nodejs/node.exe');
+  assert.equal(cairn.args[0], 'E:/Cairn/cli/bin/cairn.mjs');
+  assert.deepEqual(cairn.args.slice(1), ['mcp', 'serve'], 'Cairn\'s own arguments follow the CLI file');
+  assert.equal(cairn.timeout, 120000, 'the passthrough still applies');
+  assert.deepEqual(cairn.autoApprove, [...READ_ONLY_BRAIN_TOOLS]);
+  const hooks = JSON.parse(entries.find(({ path }) => path.replaceAll('\\', '/').endsWith('hooks/cairn.json')).content).hooks;
+  assert.ok(hooks.length > 0);
+  for (const hook of hooks) assert.match(hook.action.command, /^cairn /, 'Kiro runs hooks through a shell, which finds the shim');
+  const posix = await kiroAdapter.render({ home, packs: new Set(['core', 'brain-skill']), launcher: { platform: 'linux' } });
+  assert.equal(JSON.parse(posix.find(({ operation, name }) => operation === 'mcp' && name === 'cairn').content).command, 'cairn');
+});

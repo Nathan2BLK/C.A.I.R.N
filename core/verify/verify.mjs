@@ -177,7 +177,7 @@ function onPath(command, env, platform) {
 
 const looksAbsolute = (value) => isAbsolute(value) || /^[A-Za-z]:[\\/]/.test(value);
 
-function commandProblems(name, entry, env, platform) {
+function commandProblems(name, entry, env, platform, tool) {
   const problems = [];
   const warnings = [];
   if (!entry || typeof entry !== 'object') return { problems: [`${name}: entry is not an object`], warnings };
@@ -185,8 +185,11 @@ function commandProblems(name, entry, env, platform) {
   if (typeof entry.command !== 'string' || !entry.command) return { problems: [`${name}: no command`], warnings };
   if (looksAbsolute(entry.command)) {
     if (!existsSync(entry.command)) problems.push(`${name}: command ${entry.command} does not exist`);
-  } else if (!onPath(entry.command, env, platform)) {
-    warnings.push(`${name}: command "${entry.command}" is not on this PATH (the tool cannot start the server unless its own PATH has it)`);
+  } else {
+    const found = onPath(entry.command, env, platform);
+    if (!found) warnings.push(`${name}: command "${entry.command}" is not on this PATH (the tool cannot start the server unless its own PATH has it)`);
+    // Kiro starts MCP servers without a shell: a Windows .cmd/.bat shim found by its bare name does not start.
+    else if (tool === 'kiro' && platform === 'win32' && /\.(?:cmd|bat)$/i.test(found)) warnings.push(`${name}: "${entry.command}" is only a ${found.slice(-4)} shim here, which Kiro cannot start without a shell (run cairn install --apply again: Cairn now names Node and its CLI file)`);
   }
   for (const argument of Array.isArray(entry.args) ? entry.args : []) {
     if (typeof argument === 'string' && /\.(?:m?js|cjs)$/i.test(argument) && looksAbsolute(argument) && !existsSync(argument)) problems.push(`${name}: script ${argument} does not exist`);
@@ -222,11 +225,12 @@ function mcpRow(tool, packs, user, plugin, env, platform) {
   const warnings = [];
   for (const name of expected) {
     if (!servers || typeof servers !== 'object' || !Object.hasOwn(servers, name)) { problems.push(`${name}: no entry in ${file}`); continue; }
-    const result = commandProblems(name, servers[name], env, platform);
+    const result = commandProblems(name, servers[name], env, platform, tool);
     problems.push(...result.problems);
     warnings.push(...result.warnings);
   }
   if (problems.length > 0) return { check: 'mcp', status: 'fail', message: `MCP server entries are missing or point at nothing (${file}).`, items: [...problems, ...warnings], fix: REINSTALL };
+  if (warnings.length > 0 && warnings.every((warning) => warning.includes(' shim here'))) return { check: 'mcp', status: 'warn', message: `MCP server entries present in ${file}; ${NAMES[tool]} cannot start their command without a shell.`, items: warnings, fix: `${REINSTALL}, then restart the tool` };
   if (warnings.length > 0) return { check: 'mcp', status: 'warn', message: `MCP server entries present in ${file}; a command was not found on PATH.`, items: warnings, fix: 'put the cairn command on PATH (the desktop app does it; from a clone: npm link), then restart the tool' };
   return { check: 'mcp', status: 'ok', message: `${expected.join(', ')} configured in ${file}, command found.` };
 }

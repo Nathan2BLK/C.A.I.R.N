@@ -10,6 +10,7 @@ import { selectedModes, selectedPackAgents, selectedPackModels, withDefaultPacks
 import { kiroWorkflow, readFlow } from '../../core/agents/flows.mjs';
 import { kiroTools } from '../capabilities.mjs';
 import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
+import { BARE_LAUNCHER, cairnLauncher, launchedEntry } from '../cairn-launcher.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
 
 const packRoot = fileURLToPath(new URL('../../packs/core/', import.meta.url));
@@ -120,7 +121,16 @@ export const kiroAdapter = Object.freeze({
   },
 });
 
-async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models, passthrough }) {
+// Kiro (CLI and IDE) starts MCP servers without a shell: on Windows it cannot start the `cairn.cmd`
+// shim of a global npm install by its bare name, so the entry names Node and the CLI file there.
+// Elsewhere `cairn` stays, so a Node upgrade by a version manager does not break the entry. Hooks keep
+// `cairn`: Kiro runs them through a shell, which finds the shim. `launcher` ({node, cli, platform})
+// is for tests.
+export function kiroMcpLauncher({ platform = process.platform, node, cli } = {}) {
+  return platform === 'win32' ? cairnLauncher({ node, cli }) : BARE_LAUNCHER;
+}
+
+async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models, passthrough, launcher }) {
   const root = resolve(home);
   const user = userHome(root);
   const rendered = join(root, 'rendered', 'kiro');
@@ -133,6 +143,7 @@ async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models, passth
   }] : [];
   const servers = availableServers(packs);
   const native = passthrough ?? readPassthrough({ home: root });
+  const mcpLauncher = kiroMcpLauncher(launcher);
   // The user's tiers layered on the tier set and catalogues the enabled packs contribute.
   const modelConfig = withPackModels(models ?? readModelsConfig({ home: root }), selectedPackModels(packs));
   const selectedAgents = selectedPackAgents(packs).map((agent) => renderableAgent(agent, { packs, harness: 'kiro' }));
@@ -176,6 +187,7 @@ async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models, passth
       relative: 'settings/mcp.json',
       target: join(user, '.kiro', 'settings', 'mcp.json'),
       extra: (server) => mcpPassthrough(native, 'kiro', server).set,
+      entry: (value) => launchedEntry(value, mcpLauncher),
     }),
     // Kiro CLI settings the user hands to Cairn (passthrough kiro.settings), one merged key each.
     ...settingsEntries(settingsPassthrough(native, 'kiro').set, join(user, '.kiro', 'settings', 'cli.json')),
