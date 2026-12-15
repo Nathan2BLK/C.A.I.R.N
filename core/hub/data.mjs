@@ -37,7 +37,8 @@ import {
 } from './brain.mjs';
 import { brainRouteView, brainsViewAsync, brainTemplatesView } from './brains.mjs';
 import { readSettings, writeSettings } from './settings.mjs';
-import { brainsFolderStatus, syncBrainsFolder } from './brains-folder.mjs';
+import { brainsFolderStatus, savedBrainsFolder, syncBrainsFolder } from './brains-folder.mjs';
+import { relinkMovedBrains } from '../brain/relocate.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { workSession, workView } from './work.mjs';
 import { MESSAGE_HARNESSES, sessionMessages, validSessionId } from '../transcripts/messages.mjs';
@@ -296,7 +297,12 @@ export class HubData {
     // The brains list (cards, file counts, git state of every brain): read without blocking the server,
     // kept a few seconds so moving between screens does not start dozens of git processes again.
     // Every brain action invalidates 'brain', which drops this one too (see invalidate).
-    this.brainsList = new Snapshot(() => (this.vault ? brainsViewAsync(this.vault, this.activeBrainInfo().id) : []), { ttl: 5000 });
+    // With the main vault away (missingMain), the same rows come from this computer's copy of the list.
+    this.brainsList = new Snapshot(() => {
+      if (this.vault) return brainsViewAsync(this.vault, this.activeBrainInfo().id, { roots: this.brainRoots() });
+      const missing = this.missingMain();
+      return missing ? brainsViewAsync(missing, null, { roots: this.brainRoots() }) : [];
+    }, { ttl: 5000 });
   }
 
   // Pack add, update and remove (preview or apply). A git fetch can take a while, so it runs in a
@@ -309,10 +315,10 @@ export class HubData {
   // A brain's push, pull or fetch: network git that can take a minute. In a worker, so every screen keeps
   // answering meanwhile (it used to freeze the whole hub). Unlike offThread, a failure is never run again
   // inline: a refused or failed push must not be tried twice.
-  async gitWork(op, brain, message) {
-    const inline = () => (op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message }) : applyPull(brain));
+  async gitWork(op, brain, message, { keepPrivateLocal = false } = {}) {
+    const inline = () => (op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message, keepPrivateLocal }) : applyPull(brain));
     if (!this.workers) return inline();
-    return workerRunner({ kind: 'brain-sync', args: { op, brain, message }, context: { home: this.home }, log: () => {} });
+    return workerRunner({ kind: 'brain-sync', args: { op, brain, message, keepPrivateLocal }, context: { home: this.home }, log: () => {} });
   }
 
   async offThread(kind, args, inline) {
@@ -327,8 +333,13 @@ export class HubData {
   // Warm the caches the first page reads, in parallel, so the first GETs answer from memory instead of
   // waiting behind one another (the install state renders every adapter and previews the install).
   async warm() {
-    // Brains that appeared in the saved brains folder are connected first, so the first page lists them.
-    if (this.vault) await syncBrainsFolder({ vault: this.vault, home: this.home });
+    // A brain whose folder moved is linked again when it is found at exactly one place by its vault_id or its
+    // repository (relocate.mjs); then brains that appeared in the saved brains folder are connected, so the first
+    // page lists them.
+    if (this.vault) {
+      try { this.relinked = relinkMovedBrains(this.vault, { roots: this.brainRoots() }).relinked; } catch { this.relinked = []; }
+      await syncBrainsFolder({ vault: this.vault, home: this.home });
+    }
     // The brains list starts now but is not waited for: with many brains it would delay the start, and
     // the first GET /api/brain/brains joins the read already under way.
     this.brainsList.refresh();
@@ -338,6 +349,19 @@ export class HubData {
   }
 
   // A new brain folder (config-vault action): the next reads use it, without a restart.
+  /** Folders where a moved brain may be: the saved brains folder (more can come later). */
+  brainRoots() {
+    const saved = savedBrainsFolder({ home: this.home });
+    return saved ? [saved.path] : [];
+  }
+
+  /** The main vault the config names when it is not on this computer, else null. */
+  missingMain() {
+    let configured = null;
+    try { configured = readUserConfig({ home: this.home }).vault ?? null; } catch { configured = null; }
+    return typeof configured === 'string' && configured.trim() && !existsSync(configured) ? configured : null;
+  }
+
   setVault(vault) {
     this.vault = vault;
     this.invalidate('brain', 'doctor', 'installSnapshot');
@@ -481,7 +505,25 @@ export class HubData {
   // The brain whose notes are shown also gets `notes`: the same count as the overview and Home (notes the
   // scan read, restricted ones left out unless shown), so the number does not change from screen to screen.
   async brains() {
-    if (!this.vault) return { notes: ['no brain connected yet'], data: { active: null, brains: [], connected: false, folder: null } };
+    if (!this.vault) {
+      // The main vault is configured but not here (an unplugged drive, a moved folder): the other brains still
+      // show, from this computer's copy of the list, and any of them can become the main vault.
+      const missing = this.missingMain();
+      if (missing) {
+        const listed = await this.brainsList.get();
+        if (!listed.value) throw listed.error ?? new HubError(500, 'brains_failed', 'The brains could not be listed');
+        const brains = listed.value.map((row) => ({ ...row }));
+        const own = brains.find((b) => b.own);
+        return {
+          notes: ['your main vault is not on this computer now'],
+          data: {
+            active: null, brains, connected: false, folder: null,
+            mainMissing: { path: missing, listFrom: own?.registry?.source ?? 'none', savedAt: own?.registry?.savedAt ?? null },
+          },
+        };
+      }
+      return { notes: ['no brain connected yet'], data: { active: null, brains: [], connected: false, folder: null } };
+    }
     const active = this.activeBrainInfo();
     // A copy: the rows are cached (brainsList) and `notes` below is set per request.
     const listed = await this.brainsList.get();

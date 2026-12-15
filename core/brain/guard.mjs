@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lintNoteText } from './lint.mjs';
+import { conformance, lintNoteText } from './lint.mjs';
 import { isRiskyFile } from './sync.mjs';
 import { loadVaultZones } from './templates/zones.mjs';
 import { isListedNotePath } from './vault.mjs';
@@ -203,6 +203,7 @@ export function runGuard(vault, { strict = false, cwd } = {}) {
   const lint = [];
   const skipped = [];
   const zones = loadVaultZones(resolve(repo.top, repo.vault));
+  const tolerant = conformance(resolve(repo.top, repo.vault)) === 'tolerant';
   const prefix = repo.vault === '.' ? '' : `${repo.vault}/`;
   for (const file of files) {
     if (isRiskyFile(file)) {
@@ -229,7 +230,7 @@ export function runGuard(vault, { strict = false, cwd } = {}) {
     if (!file.startsWith(prefix) || isAbsolute(file)) continue;
     const inVault = file.slice(prefix.length);
     if (!isListedNotePath(inVault)) continue;
-    for (const finding of lintNoteText(inVault, text, zones) ?? []) lint.push({ ...finding, file });
+    for (const finding of lintNoteText(inVault, text, zones, { tolerant }) ?? []) if (finding.code !== 'LEGACY_NOTE') lint.push({ ...finding, file });
   }
   const blocked = secrets.length > 0 || (strict && lint.length > 0);
   return { schemaVersion: 1, staged: files.length, strict, secrets, lint, skipped, blocked };

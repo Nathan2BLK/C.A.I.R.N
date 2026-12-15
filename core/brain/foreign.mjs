@@ -151,3 +151,19 @@ export function detectBrainFormat(root, { sample = 200 } = {}) {
     reason: `only ${typed} of ${notes} sampled notes have a Cairn type and summary, and it has no _brain folder`,
   };
 }
+
+/**
+ * An adopted brain (`cairn brain adopt`: _brain/config.json says `conformance: "tolerant"`): notes written
+ * before Cairn (no Cairn id) are read like a foreign brain's pages, with the defaults declared at adoption
+ * (`legacy`: { privacy, classification }), red and confidential when none were (fail closed). null otherwise.
+ */
+export function legacyProfile(vault) {
+  let config;
+  try { config = JSON.parse(readFileSync(join(vault, '_brain', 'config.json'), 'utf8')); } catch { return null; }
+  if (config?.conformance !== 'tolerant') return null;
+  const legacy = config.legacy && typeof config.legacy === 'object' ? config.legacy : {};
+  return {
+    privacy: PRIVACY.includes(legacy.privacy) ? legacy.privacy : FOREIGN_DEFAULTS.privacy,
+    classification: CLASSIFICATIONS.includes(legacy.classification) ? legacy.classification : FOREIGN_DEFAULTS.classification,
+  };
+}

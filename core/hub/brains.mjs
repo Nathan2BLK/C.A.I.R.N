@@ -8,7 +8,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, removeBrain, upsertBrain,
 } from '../brain/brains.mjs';
-import { ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
+import { ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
 import {
   CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile,
 } from '../brain/foreign.mjs';
@@ -23,6 +23,8 @@ import { shippedTemplateIds } from '../brain/templates/registry.mjs';
 import { describeTemplate } from '../brain/templates/validate.mjs';
 import { SKIPPED_DIRECTORIES } from '../brain/vault.mjs';
 import { brainGitState, brainGitStateAsync, pushAllowed, syncSummary } from '../brain/sync.mjs';
+import { findMovedBrain, relinkBrain, takenFolders } from '../brain/relocate.mjs';
+import { adoptPlan, applyAdopt } from '../brain/adopt.mjs';
 import { HubError } from './util.mjs';
 
 const KINDS = ['own', 'team', 'pod', 'provider'];
@@ -165,6 +167,7 @@ function brainRow(brain, activeId, counts, git) {
     access: brain.access,
     location: brain.location,
     encryption: brain.encryption ?? brain.card?.encryption ?? 'none',
+    privateNotes: brain.privateNotes ?? brain.card?.privateNotes ?? 'auto',
     privacyCeiling: ceiling,
     policy: brain.policy,
     repo: brain.repo ?? null,
@@ -181,10 +184,14 @@ function brainRow(brain, activeId, counts, git) {
     foreign: brain.format === 'foreign',
     ...(brain.format === 'foreign' ? { foreignNotice: FOREIGN_NOTICE, classification: foreignProfile(brain).classification } : {}),
     managed: Boolean(brain.managed),
+    vaultId: brain.vaultId ?? null,
     ref: brain.ref ?? null,
     commit: brain.commit ?? null,
     cardSource: brain.cardSource,
     cardProblems: brain.cardProblems ?? [],
+    ...(brain.own ? { registry: brain.registry ?? null } : {}),
+    // A brain that can take the main vault's place (its folder is here, in Cairn's format, Cairn may write it).
+    canBeMain: !brain.own && reachable && Boolean(brain.path) && !brain.url && !brain.managed && brain.format !== 'foreign',
     card: cardSummary(brain.card, counts),
     git,
     active: brain.own ? activeId === null : brain.id === activeId,
@@ -199,8 +206,17 @@ const withGit = (brain) => local(brain) && !brain.url;
  * read, else the registry's copy) and a file count per zone. Paths are shown: the hub is local and
  * for the owner of this machine; nothing here is sent to a model.
  */
-export function brainsView(vault, activeId) {
-  return knownBrains(vault).map((brain) => brainRow(brain, activeId, local(brain) ? countFiles(brain.path) : null, withGit(brain) ? gitView(brain) : null));
+export function brainsView(vault, activeId, { roots = [] } = {}) {
+  return withMoved(knownBrains(vault).map((brain) => brainRow(brain, activeId, local(brain) ? countFiles(brain.path) : null, withGit(brain) ? gitView(brain) : null)), vault, roots);
+}
+
+// A brain whose folder is gone gets where it may be now (relocate.mjs), so the screen can offer "Link it there".
+function withMoved(rows, vault, roots) {
+  if (!rows.some((row) => !row.own && row.state === 'missing')) return rows;
+  const taken = takenFolders(vault, rows.filter((row) => !row.own));
+  const places = [...roots, vault ? dirname(resolve(vault)) : null].filter(Boolean);
+  return rows.map((row) => (row.own || row.state !== 'missing' ? row
+    : { ...row, movedTo: findMovedBrain({ path: row.path, url: row.url, managed: row.managed, repo: row.repo, vaultId: row.vaultId }, { roots: places, taken }).slice(0, 5) }));
 }
 
 // How many brains are read at once by brainsViewAsync (each read starts a few git processes).
@@ -211,7 +227,7 @@ export const BRAINS_VIEW_CONCURRENCY = 6;
  * the server, a few brains at a time. With dozens of brains the synchronous version kept the hub
  * from answering anything for seconds (an empty window in the app); see scripts/hub-stress.mjs.
  */
-export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VIEW_CONCURRENCY } = {}) {
+export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VIEW_CONCURRENCY, roots = [] } = {}) {
   const brains = knownBrains(vault);
   const rows = new Array(brains.length);
   let next = 0;
@@ -227,7 +243,7 @@ export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VI
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, brains.length) }, worker));
-  return rows;
+  return withMoved(rows, vault, roots);
 }
 
 /** The brain templates a new brain can start from (shipped ones only: a folder template is a CLI step). */
@@ -597,7 +613,7 @@ export function applyBrainRemove(plan, { vault }) {
 /* ---------- Brain settings: what a brain is about (its card) and how Cairn treats it (its registry line) ---------- */
 
 const CARD_FIELDS = ['scope', 'topics', 'vocabulary', 'languages'];
-const REGISTRY_FIELDS = ['policy', 'privacyCeiling', 'encryption', 'access'];
+const REGISTRY_FIELDS = ['policy', 'privacyCeiling', 'encryption', 'privateNotes', 'access'];
 const MAX_WORDS = 200;
 
 function wordsOf(value, key) {
@@ -613,7 +629,8 @@ function wordsOf(value, key) {
  * Check a brain-settings request and say what it would change, without writing anything.
  *   scope, topics, vocabulary, languages      the card: written into the brain (_brain/card.json) when Cairn may
  *                                             write there, else kept in the registry's copy (foreign, cloned, read-only)
- *   policy, privacyCeiling, encryption, access  the registry line (not for your main vault: it is always opened first)
+ *   policy, privacyCeiling, encryption, privateNotes, access  the registry line (policy and access not for your
+ *                                             main vault: it is always opened first; its other rules live in its card)
  */
 export function brainSettingsPlan(body, { vault }) {
   const id = typeof body.id === 'string' ? body.id.trim() : '';
@@ -625,8 +642,8 @@ export function brainSettingsPlan(body, { vault }) {
   const registryChange = {};
   for (const key of REGISTRY_FIELDS.filter((k) => given.includes(k))) {
     if (brain.own && (key === 'policy' || key === 'access')) bad('refused', `Your main vault has no ${key} to set: Cairn always reads it first, with every note it holds.`);
-    const list = { policy: POLICIES, privacyCeiling: PRIVACY_LEVELS, encryption: ENCRYPTIONS, access: ACCESS }[key];
-    registryChange[key] = choice(body, key, list, brain[key]);
+    const list = { policy: POLICIES, privacyCeiling: PRIVACY_LEVELS, encryption: ENCRYPTIONS, privateNotes: PRIVATE_NOTE_RULES, access: ACCESS }[key];
+    registryChange[key] = choice(body, key, list, brain[key] ?? brain.card?.[key]);
   }
   if (registryChange.access === 'write' && (brain.managed || brain.format === 'foreign')) {
     bad('refused', brain.managed ? 'A brain cloned by Cairn is read-only: edit it in its own repository.' : 'A foreign brain (not Cairn-native) is read-only: Cairn never writes to it.');
@@ -646,20 +663,24 @@ export function brainSettingsPlan(body, { vault }) {
   let cardTarget = null;
   let nextCard = null;
   const notes = [];
-  if (Object.keys(cardChange).length || registryChange.privacyCeiling || registryChange.encryption) {
+  if (Object.keys(cardChange).length || registryChange.privacyCeiling || registryChange.encryption || registryChange.privateNotes) {
     const base = before ?? (reachable ? suggestCard(brain.path, { foreign: brain.format === 'foreign' ? foreignProfile(brain) : null, name: brain.id }).card : { scope: '', topics: [], vocabulary: [], languages: [] });
     nextCard = {
       ...base, ...cardChange,
       ...(registryChange.privacyCeiling ? { privacyCeiling: registryChange.privacyCeiling } : {}),
       ...(registryChange.encryption ? { encryption: registryChange.encryption } : {}),
+      ...(registryChange.privateNotes ? { privateNotes: registryChange.privateNotes } : {}),
     };
     cardTarget = writable && reachable ? 'brain' : 'registry';
     if (!before) notes.push('This brain had no card: the one written starts from what Cairn found in its notes, with your changes on top.');
     if (cardTarget === 'registry') notes.push(brain.managed || brain.format === 'foreign' ? 'Cairn never writes into this brain: its card is kept in the registry.' : 'This brain is read-only for Cairn: its card is kept in the registry, not written into the brain.');
   }
   if (registryChange.policy === 'auto' && (registryChange.privacyCeiling ?? brain.privacyCeiling) === 'red') notes.push('A brain that may hold privacy-red notes is opened by an agent only when named, whatever its policy.');
+  const rule = registryChange.privateNotes ?? brain.privateNotes ?? brain.card?.privateNotes ?? 'auto';
   if ((registryChange.privacyCeiling ?? brain.privacyCeiling) === 'red' && (registryChange.encryption ?? brain.encryption ?? 'none') === 'none' && ['git', 'encrypted-git'].includes(brain.location)) {
-    notes.push('Privacy-red notes in a git brain without encryption are refused at push time: Commit and push will stop on them.');
+    notes.push(rule === 'local' ? 'Privacy-red notes stay on this computer: a push leaves them out.'
+      : rule === 'block' ? 'Privacy-red notes in a git brain without encryption are refused at push time: Commit and push will stop on them.'
+        : 'Privacy-red notes are pushed only to a repository nobody else can read (checked at each push); otherwise you choose to keep them here.');
   }
   const diff = [];
   for (const key of Object.keys(registryChange)) {
@@ -710,4 +731,79 @@ export function brainRouteView(vault, question) {
   if (!q) return { question: '', selected: [], confirm: [], skipped: [], unreachable: [] };
   const { brains, missingRequired, unknown, ok, ...route } = routeQuestion(vault, q, { surface: 'mcp' });
   return { question: q, ...route };
+}
+
+/**
+ * brain-relink: point a registered brain whose folder moved at its new folder. Registration only: the
+ * folder and its notes are not touched. `path` is the new folder (absolute); it must not be another brain.
+ */
+export function brainRelinkPlan(body, { vault }) {
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  if (!BRAIN_ID_PATTERN.test(id)) bad('invalid_arguments', 'id must be a registered brain id');
+  if (typeof body.path !== 'string' || !body.path.trim() || body.path.length > MAX_PATH || body.path.includes('\0')) bad('invalid_arguments', 'path must be the full path of the brain’s new folder');
+  const given = body.path.trim().replace(/^"(.*)"$/, '$1');
+  if (!isAbsolute(given)) bad('not_absolute', `Use the full path (got "${given}")`);
+  const to = resolve(given);
+  if (!existsSync(to) || !statSync(to).isDirectory()) bad('not_found', `No folder at ${to}.`);
+  const entry = loadBrains(vault).brains.find((brain) => brain.id === id);
+  if (!entry) throw new HubError(404, 'not_found', `No brain named ${id}.`);
+  if (entry.url || entry.managed) bad('refused', `${id} is ${entry.url ? 'URL-backed' : 'a clone Cairn manages (update it instead)'}: it is not linked to a folder you move.`);
+  const match = findMovedBrain(entry, { roots: [dirname(to)], evenIfPresent: true, taken: takenFolders(vault, loadBrains(vault).brains.filter((b) => b.id !== id)) })
+    .find((candidate) => relative(candidate.path, to) === '');
+  const notes = [];
+  if (entry.path && existsSync(entry.path)) notes.push(`${entry.path} is still there: after this, Cairn reads ${to} instead.`);
+  if (!match) notes.push('Cairn cannot tell that this folder is the same brain (no matching vault_id, repository or name): check it is the right one.');
+  else if (!match.strong) notes.push('Same folder name only: check it is the right brain.');
+  return {
+    id, from: entry.path ?? null, to, match: match?.match ?? null,
+    writes: [`${brainsRegistryPath(vault)} (the line for ${id})`], notes,
+    command: `cairn brain brains relink ${id} --path "${to}" --apply`,
+  };
+}
+
+export function applyBrainRelink(plan, { vault }) {
+  try {
+    return relinkBrain(vault, plan.id, plan.to);
+  } catch (error) {
+    throw new HubError(409, 'refused', `Refused: ${error.message}`);
+  }
+}
+
+/**
+ * brain-adopt: a registered brain that does not follow Cairn's format becomes a Cairn brain in place
+ * (core/brain/adopt.mjs): two files in its _brain folder, no note changed. `privacyCeiling` and
+ * `classification` are the floor for its older notes (red and confidential when not given).
+ */
+export function brainAdoptPlan(body, { vault }) {
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  const entry = loadBrains(vault).brains.find((brain) => brain.id === id);
+  if (!entry) throw new HubError(404, 'not_found', `No brain named ${id || '(none)'}.`);
+  if (entry.managed || entry.url) bad('refused', `${id} is ${entry.managed ? 'a read-only clone Cairn keeps in step with its repository: adopt it in that repository' : 'URL-backed'}.`);
+  if (!entry.path || !existsSync(entry.path)) bad('refused', `${id} is not on this computer.`);
+  const privacy = choice(body, 'privacyCeiling', PRIVACY_LEVELS, entry.privacyCeiling ?? null);
+  const classification = choice(body, 'classification', CLASSIFICATIONS, entry.classification ?? null);
+  let owner = 'unknown';
+  try { owner = loadVaultConfig(vault).owner; } catch { owner = 'unknown'; }
+  let plan;
+  try {
+    plan = adoptPlan(entry.path, { id, owner, privacy, classification });
+  } catch (error) {
+    bad('refused', error.message);
+  }
+  return { ...plan, id, writes: [...plan.writes, `${brainsRegistryPath(vault)} (the line for ${id})`], command: `cairn brain brains adopt ${id}${privacy ? ` --privacy-ceiling ${privacy}` : ''}${classification ? ` --classification ${classification}` : ''} --apply` };
+}
+
+export function applyBrainAdopt(plan, { vault }) {
+  let result;
+  try {
+    result = applyAdopt(plan);
+  } catch (error) {
+    throw new HubError(409, 'refused', `Refused: ${error.message}`);
+  }
+  const entry = loadBrains(vault).brains.find((brain) => brain.id === plan.id);
+  if (entry) {
+    const { format: _format, ...rest } = entry;
+    upsertBrain({ ...rest, privacyCeiling: plan.legacy.privacy, classification: plan.legacy.classification, card: result.card }, vault);
+  }
+  return { id: plan.id, vaultId: result.vaultId, written: result.written };
 }

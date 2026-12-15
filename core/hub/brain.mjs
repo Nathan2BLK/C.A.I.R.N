@@ -6,7 +6,7 @@ import { parseNote } from '../brain/frontmatter.mjs';
 import {
   classificationAllowed, getBrainNote, isEligibleNote, searchBrain,
 } from '../brain/retrieval.mjs';
-import { FOREIGN_NOTICE, listForeignNotes, readForeignNote } from '../brain/foreign.mjs';
+import { FOREIGN_NOTICE, foreignProps, legacyProfile, listForeignNotes, readForeignNote } from '../brain/foreign.mjs';
 import { validateNote } from '../brain/validate.mjs';
 import { isRawLayerFile, listNotes } from '../brain/vault.mjs';
 import { HubError } from './util.mjs';
@@ -49,13 +49,18 @@ export function scanBrain(vault, { audience = null, foreign = null } = {}) {
     findings.push({ code: 'VAULT_NOT_V2', severity: 'warning', field: 'schema_version' });
   }
   let files = 0;
+  const legacy = legacyProfile(vault);
   for (const file of listNotes(vault)) {
     files += 1;
     const path = relative(vault, file).replaceAll('\\', '/');
-    const parsed = parseNote(readFileSync(file, 'utf8'));
+    let parsed = parseNote(readFileSync(file, 'utf8'));
+    // An adopted brain: a note from before Cairn is read best effort and said once, as a warning.
+    const old = legacy && !parsed.props?.id && !notLinted(path, parsed.props);
+    if (old) parsed = { ...parsed, props: foreignProps(path, parsed, legacy) };
     const { props } = parsed;
     if (isEligibleNote(path, props) && !foreignVisible(props, audience)) continue;
-    if (!notLinted(path, props)) {
+    if (old) findings.push({ code: 'LEGACY_NOTE', severity: 'warning', field: 'frontmatter', path });
+    else if (!notLinted(path, props)) {
       for (const error of parsed.errors ?? []) findings.push({ code: error, severity: 'error', field: 'frontmatter', path });
       for (const finding of validateNote(props)) findings.push({ ...finding, path });
     }

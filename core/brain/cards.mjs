@@ -19,6 +19,9 @@ function isEligibleNote(path, props) {
 export const CARD_SCHEMA = 'cairn.brain-card/1';
 export const LOCATIONS = ['local', 'git', 'encrypted-git', 'remote'];
 export const ENCRYPTIONS = ['none', 'git-crypt', 'sops', 'age', 'other'];
+// What a push does with privacy-red notes (core/brain/sync.mjs): auto (only to a private remote or encrypted),
+// local (never pushed, kept on this computer), block (only encrypted).
+export const PRIVATE_NOTE_RULES = ['auto', 'local', 'block'];
 export const PRIVACY_LEVELS = ['green', 'orange', 'red'];
 export const POLICIES = ['auto', 'confirm', 'explicit'];
 const MAX_LIST = 80;
@@ -48,6 +51,7 @@ function wordList(value, name, problems) {
  *   languages       language codes of the notes ("fr", "en", "zh")
  *   privacyCeiling  the most private kind of note this brain may hold: green, orange or red
  *   encryption      how it is protected at rest when it leaves the machine: none, git-crypt, sops, age, other
+ *   privateNotes    optional: what a push does with privacy-red notes: auto, local or block (see sync.mjs)
  *   template        optional, written by `cairn init --template`: { id, version } of the brain template
  *   zones           optional, written with `template`: the routable zones, each { folder, title, purpose,
  *                   vocabulary, types, defaults? }, for routing to a zone inside the brain
@@ -71,6 +75,10 @@ export function normalizeCard(raw) {
   if (raw.encryption !== undefined) {
     if (ENCRYPTIONS.includes(raw.encryption)) card.encryption = raw.encryption;
     else problems.push(`encryption must be one of ${ENCRYPTIONS.join(', ')}; none is used`);
+  }
+  if (raw.privateNotes !== undefined) {
+    if (PRIVATE_NOTE_RULES.includes(raw.privateNotes)) card.privateNotes = raw.privateNotes;
+    else problems.push(`privateNotes must be one of ${PRIVATE_NOTE_RULES.join(', ')}; auto is used`);
   }
   if (raw.template !== undefined) {
     const { id, version } = raw.template ?? {};
@@ -104,7 +112,7 @@ export function normalizeCard(raw) {
     }
   }
   for (const key of Object.keys(raw)) {
-    if (!['schema', 'scope', 'topics', 'vocabulary', 'languages', 'privacyCeiling', 'encryption', 'template', 'zones'].includes(key)) {
+    if (!['schema', 'scope', 'topics', 'vocabulary', 'languages', 'privacyCeiling', 'encryption', 'privateNotes', 'template', 'zones'].includes(key)) {
       problems.push(`${key} is not a card field; it is ignored`);
     }
   }

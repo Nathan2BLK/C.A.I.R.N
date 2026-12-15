@@ -581,6 +581,7 @@ export function brainsModel(env) {
       privacyCeiling: ceiling,
       privacyTone: PRIVACY_TONE[ceiling] || 'neutral',
       encryption: b.encryption || 'none',
+      privateNotes: b.privateNotes || 'auto',
       location: b.location || 'local',
       managed: !!b.managed,
       foreign: !!b.foreign,
@@ -595,11 +596,23 @@ export function brainsModel(env) {
         card: !!b.own || (b.reachable !== false && b.access === 'write' && !b.managed && !b.foreign),
         registry: !b.own,
       },
-      canRead: !b.active && !b.urlBacked && b.reachable !== false,
-      canRemove: !b.own,
+      canRead: !b.active && !b.urlBacked && b.reachable !== false && !data.mainMissing,
+      canRemove: !b.own && !data.mainMissing,
+      canBeMain: !!b.canBeMain,
+      movedTo: Array.isArray(b.movedTo) ? b.movedTo : [],
     };
   });
-  return { active: data.active || null, brains, count: brains.length, others: brains.filter((b) => !b.own).length, connected: data.connected !== false && brains.length > 0 };
+  const mainMissing = data.mainMissing ? {
+    path: data.mainMissing.path,
+    // Where the list of the other brains came from: the copy this computer keeps at every change.
+    listNote: data.mainMissing.listFrom === 'copy'
+      ? `Cairn still knows your other brains from the copy of the list this computer keeps${data.mainMissing.savedAt ? ` (saved ${String(data.mainMissing.savedAt).slice(0, 10)})` : ''}.`
+      : 'Cairn has no copy of the list of your other brains on this computer.',
+  } : null;
+  return {
+    active: data.active || null, brains, count: brains.length, others: brains.filter((b) => !b.own).length,
+    connected: data.connected !== false && brains.length > 0, mainMissing,
+  };
 }
 
 /** brainTemplatesModel(env) -> [{ id, title, description, zones[], ceiling }] usable templates only. */
@@ -705,7 +718,7 @@ export function settingsForm(b) {
   return {
     values: {
       scope: card.scope, topics: words(card.topics), vocabulary: words(card.vocabulary), languages: words(card.languages),
-      policy: b.policy, privacyCeiling: b.privacyCeiling, encryption: b.encryption, access: b.access,
+      policy: b.policy, privacyCeiling: b.privacyCeiling, encryption: b.encryption, privateNotes: b.privateNotes || 'auto', access: b.access,
     },
     cardWhere: b.editable.card ? 'Written into the brain (_brain/card.json), so it travels with it.' : 'Kept in Cairn’s list of brains: Cairn never writes into this brain.',
     registry: b.editable.registry,
@@ -723,7 +736,7 @@ export function settingsChanges(form, values) {
   for (const key of ['topics', 'vocabulary', 'languages']) {
     if (words(splitWords(values[key])) !== words(splitWords(start[key]))) out[key] = splitWords(values[key]);
   }
-  for (const key of ['privacyCeiling', 'encryption']) if (values[key] !== start[key]) out[key] = values[key];
+  for (const key of ['privacyCeiling', 'encryption', 'privateNotes']) if (values[key] !== start[key]) out[key] = values[key];
   if (form.registry) for (const key of ['policy', 'access']) if (values[key] !== start[key]) out[key] = values[key];
   return out;
 }

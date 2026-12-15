@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { applyCarry, carryPlan, loadBrains } from '../brain/brains.mjs';
 import { readUserConfig, userConfigPath, withUserConfigLock } from '../config/user-config.mjs';
 import { writeFileAtomic } from '../fs/atomic.mjs';
 import { HubError } from './util.mjs';
@@ -53,8 +54,22 @@ export function vaultPlan(raw, { home, env = process.env } = {}) {
   const before = typeof config.vault === 'string' ? config.vault : null;
   const notes = [...folder.notes];
   if (env.CAIRN_BRAIN) notes.push(`CAIRN_BRAIN is set (${env.CAIRN_BRAIN}); it wins over the config when the hub or the CLI starts. Remove it to use this folder everywhere.`);
-  return { path: folder.path, kind: folder.kind, configFile, before, after: folder.path, unchanged: before !== null && resolve(before) === folder.path, notes };
+  const carry = carryPlan({ from: before, to: folder.path, env });
+  notes.push(...carryNotes(carry, before));
+  return { path: folder.path, kind: folder.kind, configFile, before, after: folder.path, unchanged: before !== null && resolve(before) === folder.path, carry: carrySummary(carry), notes };
 }
+
+/** What a change of main vault does to the other brains, in a sentence or two. */
+export function carryNotes(carry, before) {
+  if (carry.problem) return [`Your other brains are not carried over: ${carry.problem}.`];
+  const others = carry.carry.filter((entry) => entry !== carry.previous).length;
+  const out = [];
+  if (others) out.push(`${others === 1 ? '1 brain' : `${others} brains`} you had connected stay${others === 1 ? 's' : ''} connected${carry.source === 'copy' ? ' (from this computer’s copy of the list: the old main vault cannot be read)' : ''}.`);
+  if (carry.previous) out.push(`${before} stays in your brains as “${carry.previous.id}”${existsSync(before) ? '' : ' (not found now: it comes back when its folder does)'}.`);
+  return out;
+}
+
+const carrySummary = (carry) => ({ brains: carry.carry.map(({ id }) => id), previous: carry.previous?.id ?? null, source: carry.source, problem: carry.problem ?? null });
 
 /**
  * Write config.vault safely: every other key is kept as it is, under config.json's lock (the CLI and the MCP
@@ -66,8 +81,18 @@ export function writeVaultConfig(path, { home, env = process.env } = {}) {
   return withUserConfigLock({ home, env }, () => {
     const config = readConfig(home, env);
     const before = typeof config.vault === 'string' ? config.vault : null;
-    writeFileAtomic(configFile, `${JSON.stringify({ ...config, vault: path }, null, 2)}\n`, { mode: 0o600 });
-    return { configFile, before, after: path };
+    // The other brains follow: the list moves to the new main vault (see carryPlan), before the switch.
+    let carried = null;
+    if (!before || resolve(before) !== resolve(path)) {
+      try { carried = applyCarry(carryPlan({ from: before, to: path, env }), path, { env }); } catch { carried = null; }
+    }
+    // A brain shown before that is now the main vault (or gone from the list) is no longer "the brain shown".
+    let listed = null;
+    try { listed = new Set(loadBrains(path).brains.map(({ id }) => id)); } catch { listed = null; }
+    const keepActive = Boolean(config.activeBrain) && !carried?.dropped?.includes(config.activeBrain) && (listed === null || listed.has(config.activeBrain));
+    const next = { ...config, vault: path, ...(config.activeBrain && !keepActive ? { activeBrain: null } : {}) };
+    writeFileAtomic(configFile, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+    return { configFile, before, after: path, carried: carried ? carrySummary(carried) : null };
   });
 }
 

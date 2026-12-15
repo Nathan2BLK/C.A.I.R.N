@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig } from '../../core/config.mjs';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
-import { lintVaultNotes } from '../../core/brain/lint.mjs';
+import { failingFindings, lintVaultNotes } from '../../core/brain/lint.mjs';
 import { migrateBrain, rollbackMigration } from '../../core/brain/migrate.mjs';
 import { BrainUnavailableError, buildContextPack, buildRoutedPack } from '../../core/brain/pack.mjs';
 import {
@@ -193,14 +193,22 @@ export async function runBrain(args = []) {
     return 1;
   }
 
+  const failing = failingFindings(findings);
+  const legacy = findings.length - failing.length;
   if (json) printJson({ schemaVersion: 1, findings });
   else if (findings.length === 0) process.stdout.write('Clean.\n');
   else {
-    for (const finding of findings) {
+    for (const finding of failing) {
       process.stdout.write(`${finding.path ?? '<vault>'}: ${finding.code} (${finding.field})\n`);
     }
+    // An adopted brain's older notes: one line, not one per note (a colleague's brain may hold thousands).
+    if (legacy) {
+      const sample = findings.filter((finding) => finding.code === 'LEGACY_NOTE').slice(0, 5).map((finding) => finding.path);
+      process.stdout.write(`${legacy} ${legacy === 1 ? 'note predates' : 'notes predate'} Cairn's format in this adopted brain (tolerated, not an error): ${sample.join(', ')}${legacy > sample.length ? ', …' : ''}\n`);
+    }
+    if (!failing.length) process.stdout.write('Clean apart from tolerated notes.\n');
   }
-  return findings.length === 0 ? 0 : 2;
+  return failing.length === 0 ? 0 : 2;
 }
 
 const MAP_USAGE = `Usage: cairn brain map [--brain <id>] [--format ${DIAGRAM_FORMATS.join('|')}] [--max N] [--json]`;
