@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { loadBrains } from './brains.mjs';
 import { cardTerms, PRIVACY_LEVELS } from './cards.mjs';
 import { loadVaultConfig } from './config.mjs';
@@ -33,6 +33,39 @@ function instructionLikeNotes(vault) {
     const reasons = instructionSignals(`${parsed.props.summary ?? ''}\n${parsed.body}`);
     if (!reasons.length) continue;
     if (notes.length < MAX_INSTRUCTION_LIKE) notes.push({ path, reasons });
+    else more += 1;
+  }
+  return { notes, more };
+}
+
+/**
+ * Superseded notes that do not say which note replaces them, or name one that does not exist. The marker
+ * already keeps them below current notes in search; the link is what lets a reader reach the current fact,
+ * the step StaleBench (arXiv 2611.19752) found weakest.
+ */
+function unlinkedSupersededNotes(vault) {
+  const files = Array.from(listNotes(vault), (file) => relative(vault, file).replaceAll('\\', '/'));
+  const names = new Set();
+  for (const path of files) {
+    names.add(path.toLocaleLowerCase().replace(/\.md$/, ''));
+    names.add(path.split('/').pop().toLocaleLowerCase().replace(/\.md$/, ''));
+  }
+  const notes = [];
+  let more = 0;
+  for (const path of files) {
+    let parsed;
+    try {
+      parsed = parseNote(readFileSync(join(vault, path), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (String(parsed.props.status ?? '').trim().toLocaleLowerCase() !== 'superseded') continue;
+    const target = [parsed.props.superseded_by, parsed.props.supersededBy].flat()
+      .find((value) => typeof value === 'string' && value.trim());
+    const name = target ? target.trim().replace(/^\[\[|\]\]$/g, '').split('|')[0].split('#')[0].trim().toLocaleLowerCase().replace(/\.md$/, '') : '';
+    if (name && names.has(name)) continue;
+    const entry = { path, ...(target ? { target: target.trim() } : {}) };
+    if (notes.length < MAX_INSTRUCTION_LIKE) notes.push(entry);
     else more += 1;
   }
   return { notes, more };
@@ -207,6 +240,14 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
       { path, reasons, fix: 'check where the text came from; quote it as data or remove it if it is not yours' }));
   }
   if (suspicious.more) findings.push(finding('info', 'instruction-like-more', `${suspicious.more} more note(s) with instruction-like text not listed.`));
+  const unlinked = unlinkedSupersededNotes(vault);
+  for (const { path, target } of unlinked.notes) {
+    findings.push(finding('info', 'superseded-unlinked', target
+      ? `${path} is superseded by ${target}, which is not a note in this brain: a reader cannot reach the current fact.`
+      : `${path} is superseded but does not say which note replaces it: a reader cannot reach the current fact.`,
+    { path, ...(target ? { target } : {}), fix: 'set superseded_by: "[[<current note>]]" in its front matter' }));
+  }
+  if (unlinked.more) findings.push(finding('info', 'superseded-unlinked-more', `${unlinked.more} more superseded note(s) without a reachable replacement not listed.`));
   const cards = brains.filter((brain) => brain.card).map((brain) => ({ id: brain.id, ...brain.card }));
   return {
     schemaVersion: 1,

@@ -276,6 +276,28 @@ test('a brain that logs its work stays within its own privacy ceiling', () => {
   }
 });
 
+test('brain doctor names superseded notes whose replacement is missing or unreachable, as info', () => {
+  const vault = sandboxVault();
+  try {
+    const note = (name, extra) => writeFileSync(join(vault, 'Knowledge', `${name}.md`), [
+      '---', 'type: reference', `summary: ${name} note used to test the superseded replacement check.`, 'classification: restricted',
+      'privacy: orange', 'updated: 2026-12-01', ...extra, '---', `# ${name}`, '', 'Body.', '',
+    ].join('\n'));
+    note('Current port', ['status: active']);
+    note('Linked old port', ['status: superseded', 'superseded_by: "[[Current port]]"']);
+    note('Unlinked old port', ['status: superseded']);
+    note('Dangling old port', ['status: superseded', 'superseded_by: "[[Gone port]]"']);
+    note('Archived port', ['status: archived']);
+    const doctor = JSON.parse(cairn(vault, 'doctor', '--json').stdout);
+    const flagged = doctor.findings.filter((finding) => finding.rule === 'superseded-unlinked');
+    assert.deepEqual(flagged.map(({ path }) => path).sort(), ['Knowledge/Dangling old port.md', 'Knowledge/Unlinked old port.md']);
+    assert.ok(flagged.every(({ severity }) => severity === 'info'));
+    assert.equal(flagged.find(({ path }) => path.includes('Dangling')).target, '[[Gone port]]');
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
 test('brain doctor lists notes with instruction-like text as info, never as an error', () => {
   const vault = sandboxVault();
   try {
