@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000002","model":"claude-haiku-4-5","tools":[],"mcp_servers":[{"name":"plugin:cairn:cairn","status":"failed"}]}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"I do not have a brain_search tool available."}]},"parent_tool_use_id":null,"session_id":"00000000-0000-4000-8000-000000000002"}
+{"type":"result","subtype":"success","is_error":false,"duration_ms":2100,"num_turns":1,"result":"I do not have a brain_search tool available.","session_id":"00000000-0000-4000-8000-000000000002","total_cost_usd":0.0207,"usage":{"input_tokens":12,"cache_creation_input_tokens":16044,"cache_read_input_tokens":0,"output_tokens":18},"permission_denials":[]}

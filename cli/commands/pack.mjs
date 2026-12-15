@@ -4,6 +4,7 @@ import { PackSourceError, addPack, removePack, updatePack } from '../../core/pac
 import { SCAFFOLD_KINDS, scaffoldPack } from '../../core/pack-source/scaffold.mjs';
 import { applyPackUpdates, checkPackUpdates, syncPacks } from '../../core/pack-source/updates.mjs';
 import { validatePack } from '../../core/pack-source/validate.mjs';
+import { PackIndexError, loadPackIndex, searchPackIndex, shippedPackIds } from '../../core/pack-source/pack-index.mjs';
 import { currentVersion } from '../../core/version.mjs';
 
 const USAGE = `pack requires one of:
@@ -14,9 +15,10 @@ const USAGE = `pack requires one of:
   update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
   update --all [--strict] [--dry-run] [--home <dir>]
   outdated [<name>...] [--json] [--home <dir>]
+  search [terms] [--index <file|https URL>] [--json]
   sync [--dry-run] [--home <dir>]
   remove <name> [--dry-run] [--home <dir>]`;
-const VALUE_OPTIONS = new Set(['--home', '--dir', '--title', '--description', '--kinds', '--ref', '--sha256']);
+const VALUE_OPTIONS = new Set(['--home', '--dir', '--title', '--description', '--kinds', '--ref', '--sha256', '--index']);
 const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all', '--force']);
 const ALLOWED = {
   list: ['--home'], info: ['--home'], enable: ['--home', '--dry-run', '--force'], disable: ['--home', '--dry-run'],
@@ -27,6 +29,7 @@ const ALLOWED = {
   remove: ['--home', '--dry-run'],
   outdated: ['--home', '--json'],
   sync: ['--home', '--dry-run'],
+  search: ['--index', '--json'],
 };
 
 function options(args) {
@@ -63,6 +66,41 @@ function printOutdated(result) {
   console.log(result.available ? `${result.available} update(s) available: cairn pack update --all (or cairn pack update <name>).` : 'Every pack is up to date.');
 }
 
+const STATUS = { shipped: 'shipped with Cairn', 'shipped-elsewhere': 'shipped with another Cairn version', installable: 'installable' };
+
+function printSearch(result) {
+  console.log(`Pack index: ${result.source}${result.remote ? ' (fetched)' : ''}`);
+  if (result.packs.length === 0) {
+    console.log(`No pack matches ${result.terms.map((term) => `"${term}"`).join(' ')} (${result.total} in the index).`);
+    return;
+  }
+  for (const pack of result.packs) {
+    console.log(`${pack.id}  ${pack.title}  [${STATUS[pack.status]}]`);
+    console.log(`  ${pack.description}`);
+    console.log(`  tags: ${pack.tags.join(', ')}; Cairn ${pack.cairn}; maintainer: ${pack.maintainer}`);
+    console.log(`  ${pack.command}`);
+  }
+  console.log(`${result.packs.length} of ${result.total} pack(s). An index lists packs; it does not vouch for them: read a pack before you add it (cairn pack validate).`);
+}
+
+// `cairn pack search`: the public pack index, searched offline unless --index is an https URL.
+async function packSearch(terms, values) {
+  let loaded;
+  try {
+    loaded = await loadPackIndex(values['--index']);
+  } catch (error) {
+    if (error instanceof PackIndexError) {
+      console.error(error.message);
+      return 1;
+    }
+    throw error;
+  }
+  const packs = searchPackIndex(loaded.index, terms, { shipped: shippedPackIds() });
+  const result = { schema: 'cairn.pack-search/1', source: loaded.source, remote: loaded.remote, terms, total: loaded.index.packs.length, packs };
+  if (values['--json']) console.log(JSON.stringify(result, null, 2)); else printSearch(result);
+  return 0;
+}
+
 function printValidation(report) {
   const mark = { error: 'ERROR', warn: 'warn ', info: 'info ' };
   if (report.pack) console.log(`${report.pack.id} ${report.pack.version ?? '?'}  ${report.pack.sha256 ?? ''}`);
@@ -82,6 +120,7 @@ export async function runPack(args) {
     const strict = Boolean(values['--strict']);
     const print = (value) => console.log(JSON.stringify(value, null, 2));
 
+    if (command === 'search') return await packSearch([name, ...extra].filter(Boolean), values);
     if (command === 'validate') {
       if (extra.length > 0) throw new Error('pack validate takes one folder');
       const report = validatePack(name ?? '.', { strict, layer: values['--org'] ? 'org' : 'contribution' });

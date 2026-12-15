@@ -31,8 +31,11 @@ import { runUninstallCommand } from '../commands/uninstall.mjs';
 import { runVerify } from '../commands/verify.mjs';
 import { runBackupCommand } from '../commands/backup.mjs';
 import { runBrief } from '../commands/brief.mjs';
+import { runChangelog } from '../commands/changelog.mjs';
 import { runStatusline } from '../commands/statusline.mjs';
 import { runDemo } from '../commands/demo.mjs';
+import { runSetup } from '../commands/setup.mjs';
+import { runShowcase } from '../commands/showcase.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
@@ -40,11 +43,13 @@ function printHelp() {
 
 Usage:
   cairn --version
+  cairn setup [--yes] [--brain <folder>] [--template work|life|base] [--preset <id>] [--tools <ids>] [--dry-run] [--json] [--home <dir>]
   cairn init [--vault <dir>] [--owner <name>] [--template <id|folder>] [--git]
   cairn config <get|set|list|path> [key] [value] [--home <dir>]
   cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
   cairn doctor --report [--out <file>] [--json] [--home <dir>] [--vault <dir>]
   cairn brief [--json] [--home <dir>] [--vault <dir>]
+  cairn changelog [--since <version>|--last N] [--json] [--home <dir>] | cairn changelog --mark-seen [--home <dir>]
   cairn doctor --fix [--apply] [--json] [--home <dir>] [--vault <dir>]
   cairn security scan [--path <dir>] [--json]
   cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
@@ -60,8 +65,10 @@ Usage:
   cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
   cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
   cairn demo [--dir <folder>] [--open] [--json]
+  cairn showcase [--out <folder>] [--days N] [--json] [--home <dir>] [--vault <dir>]
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
+  cairn verify --live claude-code [--yes] [--timeout <seconds>] [--json] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
   cairn backup status [--vault <dir>] [--json] [--home <dir>]
@@ -74,6 +81,7 @@ Usage:
   cairn pack update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
   cairn pack update --all [--strict] [--dry-run] [--home <dir>]
   cairn pack outdated [<name>...] [--json] [--home <dir>]
+  cairn pack search [terms] [--index <file|https URL>] [--json]
   cairn pack sync [--dry-run] [--home <dir>]
   cairn pack remove <name> [--dry-run] [--home <dir>]
   cairn preset <list|show <id>> [--json] [--home <dir>]
@@ -86,10 +94,12 @@ Usage:
   cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <dir>]
   cairn usage <collect|report> [options]
   cairn usage savings [--days N] [--json]
+  cairn usage whatif [--days N] [--tier light|standard|deep | --model <id>] [--json] [--home <dir>]
   cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
-  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|connect|sync|guard|timeline|handoff> [options]
+  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|connect|sync|guard|timeline|handoff|import-memory> [options]
   cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
   cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
+  cairn brain import-memory [--project <dir>] [--from <file>] [--user] [--brain <id>] [--max N] [--apply] [--json]
   cairn brain map [--brain <id>] [--format mermaid|dot|json] [--max N]
   cairn brain handoff ["<what was done>"|--from-stdin] [--title T] [--next "<step>"]... [--files a,b] [--branches x,y] [--machine NAME] [--dry-run] [--json]
   cairn brain handoff <--latest|--close> [--json]
@@ -98,7 +108,9 @@ Usage:
 
 Commands:
   doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them
+  setup    Guided first run: checks, brain (configured, attached or new), preset, install preview then apply, verify, next steps; asks only in a terminal (no terminal and no --yes: prints the plan, exit 2)
   brief    Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network)
+  changelog  Release notes of this Cairn since the version you last marked as seen (--mark-seen); Why update and Compatibility first (no network)
   security Scan a directory for secret patterns
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
   budget   Show always-loaded word budgets per harness for the enabled packs
@@ -110,19 +122,20 @@ Commands:
   service  Run the hub in the background: start at sign-in, restart after updates, maintenance jobs
   statusline One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting
   demo     Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it
+  showcase Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams
   init     Create a new user-owned brain vault (--template: work by default, life, base, or a template folder)
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
-  verify   Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail)
+  verify   Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail). --live starts the tool and spends credits: shows the cost, runs only with --yes
   update   Check or apply updates from the git clone
   backup   Configure, run, check (status) or restore (into an empty folder) a private brain backup
   rollback Restore an install backup
   uninstall List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay
   brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates
-  usage    Collect and report local tool usage
+  usage    Collect and report local tool usage; estimate brain savings; price Claude Code tokens with another model (whatif)
   mcp      Serve the brain over MCP (cairn mcp serve)
   brand    List, summarise and check the branding of packs; print a brand's design tokens as CSS variables
-  pack     List, enable or disable packs; create, validate, add, update or remove an external pack
+  pack     List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
   policy   Show the organisation policy of the installed org packs and every violation of the current config
   team     Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram
@@ -189,6 +202,7 @@ async function run(args) {
 
   if (command === 'brain') return await runBrain(rest);
   if (command === 'brief') return runBrief(rest);
+  if (command === 'changelog') return runChangelog(rest);
   if (command === 'init') return await runInit(rest);
   if (command === 'config') return await runConfig(rest);
   if (command === 'usage') return await runUsage(rest);
@@ -211,6 +225,8 @@ async function run(args) {
   if (command === 'verify') return await runVerify(rest);
   if (command === 'statusline') return await runStatusline(rest);
   if (command === 'demo') return await runDemo(rest);
+  if (command === 'setup') return await runSetup(rest);
+  if (command === 'showcase') return runShowcase(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);

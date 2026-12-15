@@ -6,10 +6,13 @@
 //
 //   {
 //     "schema": "cairn.models/1",
-//     "catalogs": { "<tool>": ["model-id" | { "id", "cost" }] },
+//     "catalogs": { "<tool>": ["model-id" | { "id", "cost", "price" }] },
 //     "tierSets": { "<name>": { "title": "...", "mappings": { "<tool>": { "<tier>": "id" | ["id", ...] } } } },
 //     "presets": { "<name>": { "title": "...", "tiers": { "<agent>": "<tier>" } } }
 //   }
+//
+// `price` (optional) is { currency, input, output, cacheRead, cacheWrite, asOf? } per million tokens,
+// read only by `cairn usage whatif`; Cairn ships no price.
 //
 // The user picks one tier set by its qualified name `<pack>:<name>` (`models.tierSet`); their own
 // mappings, offered lists and agent models still win over the pack's, tool by tool and tier by tier.

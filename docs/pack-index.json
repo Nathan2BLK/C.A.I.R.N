@@ -1,0 +1,131 @@
+{
+  "schema": "cairn.pack-index/1",
+  "description": "Public index of Cairn packs. Shipped packs come with Cairn (cairn pack enable); others are added from their repository (cairn pack add).",
+  "packs": [
+    {
+      "id": "brain-skill",
+      "title": "Cairn brain skill",
+      "description": "The brain contract skill and the brain's MCP server: read and update your knowledge brain with compact, guarded tools.",
+      "repository": "https://github.com/Nathan2BLK/C.A.I.R.N",
+      "path": "packs/brain-skill",
+      "tags": [
+        "brain",
+        "knowledge",
+        "notes",
+        "mcp",
+        "retrieval"
+      ],
+      "cairn": ">=0.1 <1",
+      "maintainer": "Cairn maintainers",
+      "shipped": true
+    },
+    {
+      "id": "cairn-deck",
+      "title": "Cairn presentation system",
+      "description": "Cairn's \"Waymark\" deck identity: a Slidev theme with 17 tested layouts, shipped OFL fonts, the Cairn logos, named motion and an image test.",
+      "repository": "https://github.com/Nathan2BLK/C.A.I.R.N",
+      "path": "packs/cairn-deck",
+      "tags": [
+        "presentation",
+        "slides",
+        "deck",
+        "slidev",
+        "branding",
+        "theme"
+      ],
+      "cairn": ">=0.1 <1",
+      "maintainer": "Cairn maintainers",
+      "shipped": true
+    },
+    {
+      "id": "core",
+      "title": "Cairn core",
+      "description": "The coordinator, the brain keeper, the researcher and the coach, with the base rules and session skills. Always on.",
+      "repository": "https://github.com/Nathan2BLK/C.A.I.R.N",
+      "path": "packs/core",
+      "tags": [
+        "coordinator",
+        "brain",
+        "research",
+        "coach",
+        "session"
+      ],
+      "cairn": ">=0.1 <1",
+      "maintainer": "Cairn maintainers",
+      "shipped": true
+    },
+    {
+      "id": "creative",
+      "title": "Creative studio",
+      "description": "Presentation craft for humans: presenter and designer agents sharing skills for decks, layouts, timed speeches, reviews, brand extraction and safe PPTX edits. Brand-neutral.",
+      "repository": "https://github.com/Nathan2BLK/C.A.I.R.N",
+      "path": "packs/creative",
+      "tags": [
+        "presentation",
+        "slides",
+        "deck",
+        "design",
+        "speech",
+        "brand",
+        "pptx"
+      ],
+      "cairn": ">=0.1 <1",
+      "maintainer": "Cairn maintainers",
+      "shipped": true
+    },
+    {
+      "id": "dev",
+      "title": "Software development",
+      "description": "Planner, developer, qa, committer and docs keeper, with the coordinator modes and skills for building and shipping code.",
+      "repository": "https://github.com/Nathan2BLK/C.A.I.R.N",
+      "path": "packs/dev",
+      "tags": [
+        "development",
+        "code",
+        "planning",
+        "review",
+        "qa",
+        "commit",
+        "docs"
+      ],
+      "cairn": ">=0.1 <1",
+      "maintainer": "Cairn maintainers",
+      "shipped": true
+    },
+    {
+      "id": "life",
+      "title": "Personal life",
+      "description": "Skills for organising a personal life in a brain made from the life template: file documents and facts in the right zone, review each month, list what is due. No agents.",
+      "repository": "https://github.com/Nathan2BLK/C.A.I.R.N",
+      "path": "packs/life",
+      "tags": [
+        "personal",
+        "life",
+        "documents",
+        "deadlines",
+        "review"
+      ],
+      "cairn": ">=0.1 <1",
+      "maintainer": "Cairn maintainers",
+      "shipped": true
+    },
+    {
+      "id": "manager",
+      "title": "People manager",
+      "description": "Skills for managing people and a team's work: status reports, one-to-ones, decision memos and meeting notes, kept in the brain. No agents.",
+      "repository": "https://github.com/Nathan2BLK/C.A.I.R.N",
+      "path": "packs/manager",
+      "tags": [
+        "management",
+        "team",
+        "status-report",
+        "one-on-one",
+        "meetings",
+        "decisions"
+      ],
+      "cairn": ">=0.1 <1",
+      "maintainer": "Cairn maintainers",
+      "shipped": true
+    }
+  ]
+}

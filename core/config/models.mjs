@@ -131,7 +131,28 @@ function validAgentModels(value) {
   return out;
 }
 
-// A declared model: a bare id, or { id, cost } where cost is a short free note ("1.3x", "0.06x <100K").
+export const PRICE_KINDS = Object.freeze(['input', 'output', 'cacheRead', 'cacheWrite']);
+const CURRENCY = /^[A-Z]{3}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * An optional price block of a declared model: what one million tokens of each kind cost, in one
+ * currency, as published by the provider. { currency, input, output, cacheRead, cacheWrite, asOf? }.
+ * Only `cairn usage whatif` reads it, to estimate; Cairn never ships prices of its own.
+ */
+export function validPrice(value, label) {
+  if (!isPlainObject(value)) invalid(`${label} must be an object { currency, input, output, cacheRead, cacheWrite }`);
+  for (const key of Object.keys(value)) if (!['currency', 'asOf', ...PRICE_KINDS].includes(key)) invalid(`${label}: unknown key "${key}"`);
+  if (typeof value.currency !== 'string' || !CURRENCY.test(value.currency)) invalid(`${label}.currency must be a three-letter currency code such as USD or EUR`);
+  for (const kind of PRICE_KINDS) {
+    if (typeof value[kind] !== 'number' || !Number.isFinite(value[kind]) || value[kind] < 0) invalid(`${label}.${kind} must be a number of 0 or more (price per million tokens)`);
+  }
+  if (value.asOf !== undefined && !(typeof value.asOf === 'string' && DAY.test(value.asOf))) invalid(`${label}.asOf must be a date written YYYY-MM-DD`);
+  return { currency: value.currency, ...Object.fromEntries(PRICE_KINDS.map((kind) => [kind, value[kind]])), ...(value.asOf ? { asOf: value.asOf } : {}) };
+}
+
+// A declared model: a bare id, or { id, cost, price } where cost is a short free note ("1.3x",
+// "0.06x <100K") and price the optional per-million-token price block above.
 export function validAvailable(value) {
   if (!isPlainObject(value)) invalid('available must be an object of tool -> list of models');
   const out = {};
@@ -144,15 +165,16 @@ export function validAvailable(value) {
     const models = [];
     for (const [index, item] of list.entries()) {
       const entry = isPlainObject(item) ? item : { id: item };
-      for (const key of Object.keys(entry)) if (!['id', 'cost'].includes(key)) invalid(`available.${tool}[${index}]: unknown key "${key}"`);
+      for (const key of Object.keys(entry)) if (!['id', 'cost', 'price'].includes(key)) invalid(`available.${tool}[${index}]: unknown key "${key}"`);
       const id = validModelId(entry.id, `available.${tool}[${index}].id`);
       if (seen.has(id)) continue;
       seen.add(id);
-      if (entry.cost === undefined || entry.cost === null || entry.cost === '') { models.push(id); continue; }
+      const price = entry.price === undefined || entry.price === null ? null : validPrice(entry.price, `available.${tool}[${index}].price`);
+      if (entry.cost === undefined || entry.cost === null || entry.cost === '') { models.push(price ? { id, price } : id); continue; }
       if (typeof entry.cost !== 'string' || entry.cost.length > MAX_COST_LEN || BAD_CHARS.test(entry.cost)) {
         invalid(`available.${tool}[${index}].cost must be a short note of at most ${MAX_COST_LEN} characters`);
       }
-      models.push({ id, cost: entry.cost.trim() });
+      models.push({ id, cost: entry.cost.trim(), ...(price ? { price } : {}) });
     }
     out[tool] = models;
   }
@@ -163,7 +185,7 @@ export function validAvailable(value) {
 export function availableModels(tool, models) {
   const list = models?.available?.[tool];
   if (!Array.isArray(list)) return null;
-  return list.map((item) => (typeof item === 'string' ? { id: item, cost: null } : { id: item.id, cost: item.cost ?? null }));
+  return list.map((item) => (typeof item === 'string' ? { id: item, cost: null } : { id: item.id, cost: item.cost ?? null, ...(item.price ? { price: item.price } : {}) }));
 }
 
 function validPresets(value) {

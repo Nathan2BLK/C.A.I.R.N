@@ -70,6 +70,8 @@ function releaseFixture(t, { buildTool = true, notes = true } = {}) {
   mkdirSync(join(root, 'scripts'));
   cpSync(fileURLToPath(new URL('../scripts/release.mjs', import.meta.url)), join(root, 'scripts', 'release.mjs'));
   cpSync(fileURLToPath(new URL('../scripts/release-notes.mjs', import.meta.url)), join(root, 'scripts', 'release-notes.mjs'));
+  mkdirSync(join(root, 'core', 'release'), { recursive: true });
+  cpSync(fileURLToPath(new URL('../core/release/notes.mjs', import.meta.url)), join(root, 'core', 'release', 'notes.mjs'));
   writeFileSync(join(root, 'scripts', 'fake-docs-build.mjs'), "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';\nmkdirSync('docs-site/dist', { recursive: true });\nwriteFileSync('docs-site/dist/built.txt', JSON.parse(readFileSync('package.json', 'utf8')).version);\n");
   writeFileSync(join(root, 'package.json'), `${JSON.stringify({
     name: 'cairn-release-test',
@@ -124,6 +126,26 @@ test('release stops before any change when the documentation build tool is missi
   assert.match(result.stderr, /npm ci --prefix docs-site/);
   assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '1.2.3');
   assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '');
+});
+
+// The public pack index lists exactly the packs this repository ships, each marked shipped, with the
+// pack's own Cairn range, title and description; and it meets its schema.
+test('lint: docs/pack-index.json lists every shipped pack and only those', async () => {
+  const { packIndexProblems, shippedPackIds } = await import('../core/pack-source/pack-index.mjs');
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const index = JSON.parse(readFileSync(join(root, 'docs', 'pack-index.json'), 'utf8'));
+  assert.deepEqual(packIndexProblems(index), []);
+  const shipped = [...shippedPackIds(join(root, 'packs'))].sort();
+  const listed = index.packs.map(({ id }) => id).sort();
+  assert.deepEqual(listed, shipped, 'every pack in packs/ is in the index, and every indexed shipped pack is in packs/');
+  for (const entry of index.packs) {
+    assert.equal(entry.shipped, true, `${entry.id} is marked shipped (no external pack is listed here)`);
+    const manifest = JSON.parse(readFileSync(join(root, 'packs', entry.id, 'pack.json'), 'utf8'));
+    assert.equal(entry.cairn, manifest.cairn, `${entry.id}: the index carries the pack's Cairn range`);
+    if (manifest.title) assert.equal(entry.title, manifest.title, `${entry.id}: title as in pack.json`);
+    if (manifest.description) assert.equal(entry.description, manifest.description, `${entry.id}: description as in pack.json`);
+    assert.equal(entry.path, `packs/${entry.id}`);
+  }
 });
 
 test('lint: JavaScript modules parse', () => {

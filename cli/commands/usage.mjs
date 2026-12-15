@@ -3,7 +3,13 @@ import { join } from 'node:path';
 import { claudeTotals, summarizeClaudeSessions } from '../../core/usage/claude-code.mjs';
 import { retrievalSavings } from '../../core/brain/retrieval-usage.mjs';
 import { collectUsage } from '../../core/usage/collect.mjs';
-import { aggregateUsage, readLedger } from '../../core/usage/ledger.mjs';
+import { aggregateUsage, readLedger, readLedgerReport } from '../../core/usage/ledger.mjs';
+import { formatWhatif, usageWhatif } from '../../core/usage/whatif.mjs';
+import { claudeCodeModel } from '../../adapters/claude-code/tools.mjs';
+import { TIERS, availableModels, readModelsConfig, resolveModel } from '../../core/config/models.mjs';
+import { withPackModels } from '../../core/config/pack-models.mjs';
+import { cairnHome } from '../../core/install/state.mjs';
+import { installPackNames, selectedPackModels } from '../../core/packs.mjs';
 import {
   diffSnapshots, formatDiff, formatSnapshot, listSnapshots, normalizeSurfaces, readSnapshot, resolveSnapshot,
   takeSnapshot, writeSnapshot,
@@ -128,6 +134,32 @@ function savings(options) {
   return 0;
 }
 
+// `cairn usage whatif`: Claude Code tokens of the window, priced with the model that ran and with another
+// one, from the price blocks of the model catalogues. An estimate; "no price" without a price block.
+function whatif(options, env = process.env) {
+  const parsed = parseOptions(options, { '--days': 'days', '--tier': 'tier', '--model': 'model', '--home': 'home' });
+  const days = parsed.days === undefined ? 30 : Number(parsed.days);
+  if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error('usage whatif --days must be an integer from 1 to 3650');
+  if (parsed.tier !== undefined && parsed.model !== undefined) throw new Error('usage whatif takes --tier or --model, not both');
+  if (parsed.tier !== undefined && !TIERS.includes(parsed.tier)) throw new Error(`usage whatif --tier must be ${TIERS.join(', ')}`);
+  const home = cairnHome(parsed.home, env);
+  const ledger = env.CAIRN_USAGE_LEDGER ?? join(env.CAIRN_USAGE_DIR ?? join(home, 'usage'), 'ledger.jsonl');
+  const rendered = withPackModels(readModelsConfig({ home }), selectedPackModels(installPackNames({ home })));
+  const catalogue = availableModels('claude-code', rendered) ?? [];
+  let target = null;
+  if (parsed.model !== undefined) target = { model: parsed.model, source: 'model' };
+  else if (parsed.tier !== undefined) {
+    // The model Claude Code renders for the tier: the tier mapping, else Claude Code's alias for it.
+    const model = resolveModel('claude-code', null, parsed.tier, rendered).model ?? claudeCodeModel(parsed.tier, null);
+    target = { model, source: 'tier', tier: parsed.tier };
+  }
+  const { rows, invalid } = readLedgerReport(ledger);
+  const result = { ...usageWhatif({ rows, catalogue, target, days }), ledger, invalidRows: invalid };
+  if (parsed.json) printJson(result);
+  else process.stdout.write(`${formatWhatif(result)}${invalid ? `${invalid} unreadable ledger line(s) skipped.\n` : ''}`);
+  return 0;
+}
+
 const PROBE_HELP = 'cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface copilot-app|vscode-chat|vscode-agent|copilot-cli|kiro|all] [--days N] [--json]';
 
 function probeRoots(env = process.env) {
@@ -202,6 +234,7 @@ export function runUsage(args = []) {
     if (subcommand === 'report') return report(options);
     if (subcommand === 'probe') return probe(options);
     if (subcommand === 'savings') return savings(options);
+    if (subcommand === 'whatif') return whatif(options);
     throw new Error(`Unknown usage command: ${subcommand ?? ''}`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

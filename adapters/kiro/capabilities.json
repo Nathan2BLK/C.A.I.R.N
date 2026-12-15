@@ -1,0 +1,209 @@
+{
+  "schemaVersion": 1,
+  "tool": "kiro",
+  "verified": "2026-12-15",
+  "verifiedWith": "official documentation only (Kiro IDE 1.0 / CLI V3 pages; no live run for this record)",
+  "reviewAfterDays": 90,
+  "confidenceLevels": "high: stated on the cited page; medium: stated by a neighbouring page or an earlier check, not on the page read now; low: inferred, not found in the documentation",
+  "sources": [
+    {
+      "url": "https://kiro.dev/docs/custom-agents/configuration-reference",
+      "checked": "2026-12-15",
+      "covers": "agent fields, tools selectors (read, write, shell, web, @server, @builtin, subagent/<name>, *), permissions rules, resources (file://, skill://), model (page updated 2026-11-06)"
+    },
+    {
+      "url": "https://kiro.dev/docs/custom-agents/subagents",
+      "checked": "2026-12-11",
+      "covers": "sub-agents started by agent name"
+    },
+    {
+      "url": "https://kiro.dev/docs/hooks",
+      "checked": "2026-12-15",
+      "covers": "global hooks in ~/.kiro/hooks/, version v1 files, hook fields (page updated 2026-11-15)"
+    },
+    {
+      "url": "https://kiro.dev/docs/cli/v3/hooks-migration",
+      "checked": "2026-12-11",
+      "covers": "PascalCase triggers including SessionStart and SessionEnd"
+    },
+    {
+      "url": "https://kiro.dev/docs/steering",
+      "checked": "2026-12-11",
+      "covers": "~/.kiro/steering, inclusion: always"
+    },
+    {
+      "url": "https://kiro.dev/docs/skills",
+      "checked": "2026-12-11",
+      "covers": "~/.kiro/skills/<name>/SKILL.md; custom agents load no skills unless listed as resources"
+    }
+  ],
+  "agents": {
+    "location": "~/.kiro/agents/<name>.json",
+    "locationConfidence": "high",
+    "format": "JSON (a Markdown file with YAML front matter is also accepted; Cairn writes JSON)",
+    "fields": {
+      "name": {
+        "confidence": "high",
+        "note": "sub-agents are started by this name; Cairn uses cairn-<role> and the same file name"
+      },
+      "description": {
+        "confidence": "high"
+      },
+      "prompt": {
+        "confidence": "high"
+      },
+      "tools": {
+        "confidence": "high"
+      },
+      "includeMcpJson": {
+        "confidence": "high",
+        "note": "loads the servers of ~/.kiro/settings/mcp.json"
+      },
+      "resources": {
+        "confidence": "high",
+        "note": "file:// loaded at start, skill:// metadata at start and content on demand"
+      },
+      "permissions": {
+        "confidence": "high",
+        "note": "{ rules: [{ capability, effect: allow|ask|deny }] }; a deny in any scope wins"
+      },
+      "welcomeMessage": {
+        "confidence": "high"
+      },
+      "model": {
+        "confidence": "high",
+        "note": "model id; unset uses the default model"
+      }
+    },
+    "notRendered": [
+      "mcpServers",
+      "hooks",
+      "excludedTools",
+      "includePowers"
+    ],
+    "legacyAvoided": [
+      "toolsSettings",
+      "allowedTools",
+      "toolAliases",
+      "keyboardShortcut"
+    ]
+  },
+  "tools": {
+    "semantics": "selectors: built-in categories, one MCP server as @<server>, one built-in tool as @builtin/<tool>, one sub-agent as subagent/<name>, * for everything",
+    "values": {
+      "read": {
+        "confidence": "high"
+      },
+      "write": {
+        "confidence": "high"
+      },
+      "shell": {
+        "confidence": "high"
+      },
+      "web": {
+        "confidence": "high"
+      },
+      "*": {
+        "confidence": "high"
+      },
+      "@builtin/todo_list": {
+        "confidence": "low",
+        "note": "the @builtin/<tool> form is documented; the todo_list tool name was not found on the pages read"
+      }
+    },
+    "patterns": {
+      "mcp": "@<server>",
+      "subagent": "subagent/<name>"
+    }
+  },
+  "permissions": {
+    "capabilities": [
+      "subagent"
+    ],
+    "effects": [
+      "allow",
+      "deny"
+    ],
+    "confidence": "high"
+  },
+  "resources": {
+    "prefixes": [
+      "file://",
+      "skill://"
+    ],
+    "confidence": "high"
+  },
+  "dispatch": {
+    "how": "a sub-agent is started by its agent name; subagent/<name> in tools allows that one agent, and a permissions rule with capability subagent and effect deny forbids any",
+    "confidence": "high"
+  },
+  "model": {
+    "field": "model",
+    "values": "model id string",
+    "confidence": "high"
+  },
+  "steering": {
+    "location": "~/.kiro/steering/cairn.md",
+    "frontmatter": [
+      "inclusion"
+    ],
+    "confidence": "medium"
+  },
+  "skills": {
+    "location": "~/.kiro/skills/<name>/SKILL.md",
+    "confidence": "medium"
+  },
+  "mcp": {
+    "location": "~/.kiro/settings/mcp.json",
+    "locationConfidence": "medium",
+    "note": "path from Cairn's earlier check; the configuration reference read now describes includeMcpJson but not the file path",
+    "topLevelKey": "mcpServers",
+    "serverFields": {
+      "command": {
+        "confidence": "high"
+      },
+      "args": {
+        "confidence": "high"
+      },
+      "url": {
+        "confidence": "high"
+      }
+    },
+    "requiredByDocs": {
+      "stdio": [
+        "command"
+      ],
+      "http": [
+        "url"
+      ]
+    },
+    "knownGaps": {}
+  },
+  "hooks": {
+    "rendered": true,
+    "location": "~/.kiro/hooks/cairn.json",
+    "format": {
+      "version": "v1",
+      "hookFields": [
+        "name",
+        "description",
+        "trigger",
+        "action",
+        "enabled"
+      ],
+      "actionTypes": [
+        "command"
+      ]
+    },
+    "triggers": {
+      "SessionStart": {
+        "confidence": "medium",
+        "note": "listed by the CLI V3 hooks migration page; the hooks page read now names only PostFileSave, PreToolUse, PostToolUse and Stop"
+      },
+      "SessionEnd": {
+        "confidence": "medium",
+        "note": "as SessionStart"
+      }
+    }
+  }
+}

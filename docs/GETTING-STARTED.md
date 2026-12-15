@@ -8,7 +8,27 @@ Cairn gives Copilot, VS Code agent mode, and Kiro a shared local knowledge brain
 - Git
 - At least one supported agent host
 
-## 2. Clone and initialize
+## 2. Guided setup (recommended)
+
+```powershell
+git clone https://github.com/Nathan2BLK/C.A.I.R.N.git
+cd C.A.I.R.N
+node cli/bin/cairn.mjs setup --dry-run
+node cli/bin/cairn.mjs setup
+```
+
+`cairn setup` runs the first-run steps in order, each through the command that already does it:
+
+1. **Checks**: Node and the AI tools found on this computer (`cairn doctor`), the leading tool first. Only tools that are really installed are listed; `--tools copilot,claude-code` picks them yourself.
+2. **Brain**: the brain already configured is kept. Otherwise it asks for a folder: an existing brain is attached, an empty or new folder gets a brain from a template (`work`, `life` or `base`). `--brain <folder>` and `--template <id>` answer without asking; with `--yes` and no `--brain`, the brain goes in `Documents/cairn-brain` (or `cairn-brain` in your home folder when there is no Documents folder), and the output says where.
+3. **Preset**: the presets of your packs, one line each (`--preset <id>`; none keeps the default packs). See `cairn preset list`.
+4. **Install**: what would be written, per tool, then the install after you confirm (a backup first; `cairn rollback` restores it).
+5. **Verify**: `cairn verify` for each tool installed.
+6. **Next steps**: `cairn hub` and `cairn brief`.
+
+It asks questions only in a terminal. Without a terminal and without `--yes` it prints the plan and exits with code 2, writing nothing; `--dry-run` never writes. `--json` gives each step's id, status (`done`, `skipped`, `failed`) and what it wrote or would write. Running it again is safe: a step already done says *already set up*. The sections below do the same steps by hand.
+
+## 3. Clone and initialize by hand
 
 ```powershell
 git clone https://github.com/Nathan2BLK/C.A.I.R.N.git
@@ -26,7 +46,7 @@ cairn config set vault C:\path\brain
 
 For convenience, add a `cairn` launcher to `PATH`; otherwise use `node <clone>\cli\bin\cairn.mjs`.
 
-## 3. Choose packs and install
+## 4. Choose packs and install
 
 ```powershell
 cairn pack list
@@ -38,7 +58,7 @@ cairn install --apply
 
 Cairn writes only beneath `~/.cairn`, `~/.copilot`, `~/.kiro`, and the VS Code user directory. Apply creates a backup before changing files. `cairn rollback` restores the latest one, and `cairn uninstall` lists (then, with `--apply`, removes after a backup) everything Cairn wrote in your tools; unowned file conflicts require review and, only if intended, `--force`.
 
-## 4. Verify an agent
+## 5. Verify an agent
 
 | Host | Check |
 |---|---|
@@ -48,7 +68,7 @@ Cairn writes only beneath `~/.cairn`, `~/.copilot`, `~/.kiro`, and the VS Code u
 
 Kiro's installed session hooks call `cairn hook`; they provide a compact, secret-redacted vault digest at session start. Before opening a host, `cairn verify` checks statically that each installed tool sees its agents, the coordinator's dispatch list, the `cairn` MCP server and the models of your tiers, and prints a fix for each failing row. Test `cairn doctor --json` if any host remains unconfigured.
 
-## 5. Use the brain
+## 6. Use the brain
 
 ```powershell
 cairn brain index

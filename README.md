@@ -11,6 +11,14 @@ Cairn is a dependency-free Node CLI that installs a provider-neutral agent harne
 ## Quick start (from a clone, any platform)
 
 ```powershell
+node cli/bin/cairn.mjs setup
+```
+
+`setup` walks you through the first run in the terminal: it checks Node and which AI tools are on this computer, uses your configured brain or attaches an existing folder or creates one from a template, offers a preset, shows what the install would write for each tool found and applies it once you say yes, then runs `cairn verify` and tells you what to open next. `--dry-run` shows all of it and writes nothing; `--yes` takes the defaults without asking (a new brain goes in `Documents\cairn-brain`, or pass `--brain <folder>`). Run again, it says *already set up* for each step that is.
+
+The same steps by hand:
+
+```powershell
 node cli/bin/cairn.mjs doctor
 node cli/bin/cairn.mjs init --vault C:\path\brain --owner "Your Name" --git
 node cli/bin/cairn.mjs config set vault C:\path\brain

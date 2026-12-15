@@ -108,6 +108,14 @@ Checked in a live session (2026-12-04).
 - Kiro validates MCP results strictly: `structuredContent` must be an object. A bare array was rejected ("expected record, received array"); lists are now sent as `{ results: [...] }`. After this fix `brain_search` works in Kiro.
 - Usage tokens are not reported by Kiro (the usage ledger shows zero).
 
+## What Cairn assumes about each tool, and since when
+
+Every adapter has a dated record of what it relies on: `adapters/<tool>/capabilities.json` for `copilot`, `vscode`, `kiro` and `claude-code`. Each lists where the tool reads agent files and in which format, the front matter keys or agent fields Cairn writes, what the `tools` field means and which values are used, where the MCP config lives and which server fields it takes, hooks, how a sub-agent is started and the `model` field, with the official documentation pages it was checked against, the check date and a review period (90 days). Each fact carries a confidence: `high` when the cited page states it, `medium` when it comes from a neighbouring page or an earlier check, `low` when it was not found (for example Kiro's `@builtin/todo_list` tool name).
+
+A conformance test per adapter (`test/adapter-capabilities.test.mjs`, and `test/claude-code-adapter.test.mjs` for Claude Code) renders every shipped pack with every model tier mapped and fails when a rendered key, tool value, file location, MCP field, hook trigger or steering key is not declared in the record, so a rename in a tool or a new key in an adapter is caught before release. A field the documentation marks required but Cairn does not write must be listed under `knownGaps` with the reason, or the test fails: today Copilot CLI's per-server `tools` field (`["*"]`), which Cairn leaves out of `~/.copilot/mcp-config.json`.
+
+VS Code renders nothing of its own: its record checks the Copilot output in `~/.copilot` against what VS Code documents for its Copilot harness.
+
 ## Troubleshooting quick list
 
 | Symptom | Cause | Fix |

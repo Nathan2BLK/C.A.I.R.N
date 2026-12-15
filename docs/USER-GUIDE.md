@@ -35,6 +35,8 @@ cairn verify kiro --json  # one tool: copilot, vscode, kiro or claude-code
 
 VS Code reads what Cairn writes in `~/.copilot`, so its rows check those files. A tool Cairn is not installed for is listed as such; naming it (`cairn verify kiro`) fails. Exit code 1 when any check fails, 0 with warnings only; `--json` gives every row. `cairn doctor` shows one summary line (field `verify` in `--json`).
 
+`cairn verify` never starts a tool. `cairn verify --live claude-code` does: it runs `claude -p` once on the light-tier model and passes only when the transcript shows a real call to the cairn `brain_search` tool. It spends model credits, so without `--yes` it only prints the exact command, the model and the estimated cost (about $0.02 to $0.10 on Haiku, capped at $0.50) and exits 2; it never runs in CI. Failures are named (`not-signed-in`, `tool-not-called`, `timeout`...) with a fix, and the cost and tokens of the run are reported. Copilot CLI, VS Code and Kiro say *not supported yet*: Copilot CLI has a non-interactive mode, but its JSON events are not documented, so a tool call cannot be proven from them. Details: [Claude Code](howto/claude-code.md).
+
 ## Daily brain use
 
 ```powershell
@@ -76,6 +78,21 @@ cairn brain capture "..." --brain team --json                            # a reg
 - **Type**: only from `--type`, or from an explicit prefix at the start of the text: `TODO` makes a `work-item`, and `<Type>:` (for example `Decision:`, `Gotcha:`, `Procedure:`, `Reference:`, `Person:`, `Work-item:`) makes that type; the prefix is then left out of the title and summary. The output names the rule that matched (`starts with "Decision:"`), or says that none did and the note stays untyped. Nothing else is guessed.
 - **Where**: without `--type`, always the Inbox (`roles.inbox`, `Inbox` by default), even when a prefix gave the type: the Inbox is the raw layer, sorted later, never linted or indexed. There a note may have no type yet, a summary shorter than 40 characters or no source; each of these is listed (`relaxed`), never hidden. A name already taken in the Inbox gets a number (`Buy milk 2.md`). With `--type`, the note is filed in its type's folder and validated like `brain new`: a 40 to 200 character summary, a `--source` for decisions, gotchas, concepts, references, procedures and systems, and the duplicate check.
 - **Labels**: the zone's labels when the vault has zones, otherwise `restricted` / `orange`, `personal`. Text that looks like a secret is refused before anything is written or previewed.
+
+### Seed a brain from your Claude memories
+
+`cairn brain import-memory` fills a new brain from what you already keep for Claude, so it does not start empty. Dry run by default: one line per proposed note (type, title, `file:line`, or why it is skipped). `--apply` writes.
+
+```powershell
+cairn brain import-memory                                   # ~/.claude/CLAUDE.md and every auto memory folder found
+cairn brain import-memory --project "C:\code\app" --user   # that project's CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md and its auto memory, plus your user file
+cairn brain import-memory --from "export.md" --apply       # a memory export pasted from a chat app
+cairn brain import-memory --brain personal --max 50 --json
+```
+
+- **Sources** are read, never changed: `~/.claude/CLAUDE.md` (`CLAUDE_CONFIG_DIR` when set), Claude Code auto memory in `~/.claude/projects/<project>/memory/` (one note per topic file; the `MEMORY.md` index is skipped when topic files exist), and any Markdown or text file. The home folder is found like the rest of Cairn (`CAIRN_HOME`, else your home).
+- **Items**: a file is split by headings; a top-level bullet of 80 characters or more is an item of its own, shorter bullets stay with their section. Each item becomes one Inbox note through the `brain capture` write path, with `sources: ~/path:line`, `imported_from` and `import_hash` in its front matter. Type only from clear signals: `Decided`/`Decision` gives `decision`, `gotcha`/`pitfall` gives `gotcha`, an auto memory of type `reference` gives `reference`; otherwise untyped. Labels are the brain's defaults (Inbox zone, else `restricted` / `orange`), never more open.
+- **Guardrails**: an item that looks like a secret is refused and its text is never printed; an item whose text is already in a note of the brain, repeated in the sources, or imported before (`_brain/imports/claude-memory.json`, kept even if you delete the note) is skipped, so a rerun imports nothing new; text that reads like orders to an AI is imported as data and listed under `flags`; a run imports at most `--max` items (200 by default) and says how many are left: run it again for the next ones.
 
 ### Hand off a session to the other machine
 
@@ -508,6 +525,41 @@ Usage is local. Reports group by `day`, `model`, or `tool` and do not convert na
 
 Claude Code usage is in tokens, exact from its transcripts, and is never added to Copilot AIU or Kiro credits. `cairn usage report` also lists each Claude Code session: models, tokens by kind (input, output, cache writes, cache reads apart), sub-agents and the Cairn agents (`cairn:<role>`) that ran; `--json` has them under `claudeCode`. See [usage sources](usage/SOURCES.md).
 
+### Find a pack
+
+```powershell
+cairn pack search presentation
+cairn pack search réseau --json
+cairn pack search --index C:\team\pack-index.json
+cairn pack search slides --index https://example.org/cairn/pack-index.json
+```
+
+`cairn pack search [terms]` looks for every term in the title, description, tags and id of the packs in a pack index, without minding accents or capitals, and prints each match with its Cairn range, its maintainer, whether it is shipped with Cairn or installable, and the exact command: `cairn pack enable <id>` for a pack shipped with this Cairn, `cairn pack add <repository>.git [--ref <tag>]` for the others. Without terms it lists the whole index.
+
+The default index is [`docs/pack-index.json`](https://github.com/Nathan2BLK/C.A.I.R.N/blob/main/docs/pack-index.json) in your Cairn: it lists the packs shipped in this repository (`shipped: true`). `--index` takes another file, or an https URL: that is the only time the search goes online, and only to that address. An index must meet the `cairn.pack-index/1` schema, or it is refused whole:
+
+```json
+{
+  "schema": "cairn.pack-index/1",
+  "packs": [
+    { "id": "river-tools", "title": "River tools", "description": "What it does.",
+      "repository": "https://example.com/me/river-tools", "tags": ["rivers"],
+      "cairn": ">=0.11 <1", "maintainer": "Me", "ref": "v0.1.0" }
+  ]
+}
+```
+
+`id`, `title`, `description`, `repository` (https, no login in the address), `tags`, `cairn` (a version range) and `maintainer` are required; `shipped`, `path` (the pack's folder in the repository) and `ref` (a tag or commit for `pack add`) are optional; any other field is refused. An index lists packs, it does not vouch for them: `cairn pack add` still validates a pack before installing it.
+### What if another model had answered?
+
+```powershell
+cairn usage whatif                       # every priced model of the catalogue, last 30 days
+cairn usage whatif --tier light          # the model Claude Code renders for the light tier
+cairn usage whatif --model <id> --days 7 --json
+```
+
+`cairn usage whatif` takes the Claude Code rows of the usage ledger (tokens by kind, and the model of each reply) and prices the same tokens with the model that ran and with another one: `--model <id>`, or `--tier` (the model your tier mappings give Claude Code for it, else Claude Code's alias for the tier). Without either it compares every model that has a price. Prices come only from a `price` block in a model catalogue (a pack's `models.json` or your own `models.available` list, see [Model catalogues](SPEC.md#model-catalogues)): per million tokens of input, output, cache reads and cache writes. Cairn ships none, so a model without one says *no price*, and no difference is shown while any reply ran on a model without a price. A model id with a release date (`…-20250929`) takes the price of its base id. The result is an estimate (list prices, no discount, subscription or batch rate), labelled so with its method line; Copilot AIU and Kiro credits are counted apart and never priced or added.
+
 A pack can also come from its own git repository, yours or someone else's, public or private:
 
 ```powershell
@@ -567,6 +619,17 @@ cairn brain map --brain work --max 25 --format json
 
 - `cairn team graph` shows the coordinator, every role it may start (roles hidden from the roster are marked *by name only*), the harness agents each tool allows (dashed), and for each role its effective tier and the model each tool resolves for it (`default` means the tool's own default), grouped by the pack that brought it. It reads the same settings `cairn install` renders from. A pack that is enabled but not loaded is named on stderr.
 - `cairn brain map` reads the notes straight from the brain (no index is built), groups them by zone (or top folder), draws topic notes as hubs and keeps the most linked notes (`--max`, 40 by default, at most 500) with their strongest links (a link in a property such as `topics` counts double a mention in the text; at most twice `--max` links). Only notes labelled `public` or `internal` are drawn, whatever brain you map, since a map is made to be shown. What is left out (notes over `--max`, links cut, notes withheld by their label, links to no note) is in the title of the diagram, on stderr and in the JSON (`cut`, `withheld`, `unresolved`).
+
+### A showcase folder for a presentation
+
+`cairn showcase` puts the numbers and the three diagrams in one folder you can drop into slides:
+
+```powershell
+cairn showcase                                # ./cairn-showcase-<date>, the last 30 days
+cairn showcase --out C:\talks\cairn --days 90 --json
+```
+
+It writes `README.md` (a table of the key numbers), `numbers.json` (the same, for scripts), `team.mmd`, `brain-map.mmd` and `timeline.mmd`. It refuses a folder that already has files. Every number has its unit, the command that gives it and its date, and comes from the same function as that command: sessions and tokens (Claude Code), AIU (Copilot) or credits (Kiro) per tool, never added together; brain notes and links (`cairn brain map`); questions asked and answered and the tokens the brain avoided, labelled an estimate with its method line (`cairn usage savings`); the quality gate verdicts of the latest baseline (`cairn eval baseline`). A number without data says *no data* and why. Only notes labelled `public` or `internal` are counted or drawn. Usage rows made by `cairn demo` are called out as sample data, so a demo showcase is never taken for real use. `--home` and `--vault` point it at another Cairn home and brain, for example a `cairn demo` sandbox.
 
 ## Share
 
@@ -648,6 +711,17 @@ cairn rollback
 ```
 
 The clone must be clean. `--apply` only fast-forwards and runs `install --apply`; it never forces or rebases. `update --check --manifest <file>` remains an offline manifest check and cannot be applied.
+
+### What changed since you last looked
+
+```powershell
+cairn changelog              # notes since the version you marked as seen
+cairn changelog --mark-seen  # record the running version as seen
+cairn changelog --since 0.11.0 --json
+cairn changelog --last 3
+```
+
+`cairn changelog` prints the release notes of the Cairn that is running, from its own `CHANGELOG.md` (no network): each version after the one you last marked as seen, up to this one, newest first, with **Why update** and **Compatibility** first, then Added, Changed and Fixed. Nothing is marked by reading: `--mark-seen` records the running version in `~/.cairn/state/changelog.json`. Before the first `--mark-seen` it shows this version only. `--since <version>` and `--last N` choose another window. What it leaves out is listed under *Not shown*, with the reason: the `Unreleased` section, versions newer than this Cairn, versions before the window. A version without a Why update or Compatibility section says so. `--json` gives the same as data.
 
 ## Uninstall
 
