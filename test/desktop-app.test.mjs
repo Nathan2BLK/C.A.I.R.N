@@ -84,8 +84,8 @@ test('updates are proposed, never imposed: the update window only reads, install
 });
 
 test('the installer ships Cairn without its tests and tooling, and a pinned, supported Node.js', () => {
-  const files = ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json', 'test/hub.test.mjs', 'docs-site/package.json', 'desktop/ui/start.js', 'scripts/release.mjs', '.github/workflows/ci.yml'];
-  assert.deepEqual(shippedFiles(files), ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json']);
+  const files = ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json', 'test/hub.test.mjs', 'docs-site/package.json', 'docs-site/dist/index.html', 'desktop/ui/start.js', 'scripts/release.mjs', '.github/workflows/ci.yml'];
+  assert.deepEqual(shippedFiles(files), ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json', 'docs-site/dist/index.html'], 'the built documentation ships: the Documentation button opens it');
   assert.ok(!EXCLUDED_PREFIXES.some((prefix) => ['cli/', 'core/', 'hub/', 'packs/', 'adapters/', 'vault-template/', 'brain-templates/'].includes(prefix)));
   const runtime = JSON.parse(read(root, 'desktop', 'node-runtime.json'));
   assert.equal(assessNodeVersion(runtime.version).supported, true);

@@ -23,8 +23,13 @@ const stage = join(tauriDir, 'bundle-stage');
 // Folders the app never runs: tests, the docs site, build and release tooling, this app itself.
 export const EXCLUDED_PREFIXES = ['test/', 'docs-site/', 'desktop/', 'scripts/', 'ci/', 'build/', '.github/'];
 
+// The built documentation is served by the hub under /docs (the top bar's Documentation button): it ships,
+// the site's sources and tooling do not.
+export const SHIPPED_DESPITE_EXCLUSION = ['docs-site/dist/'];
+
 export function shippedFiles(files) {
-  return files.filter((file) => file && !EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix)));
+  return files.filter((file) => file && (SHIPPED_DESPITE_EXCLUSION.some((prefix) => file.startsWith(prefix))
+    || !EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix))));
 }
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
