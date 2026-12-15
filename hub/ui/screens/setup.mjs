@@ -6,7 +6,7 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useStore, createStore, invalidate } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
-import { confirmAction } from '../lib/ui.mjs';
+import { confirmAction, trackJob } from '../lib/ui.mjs';
 import { setupModel, verifyModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack, packSourceResult, setupSections, setupSection } from '../lib/model-setup.mjs';
 import { href } from '../lib/router.mjs';
 import { freshness } from '../lib/format.mjs';
@@ -152,6 +152,8 @@ export function SetupScreen({ route }) {
 
   const onApplied = (req, data) => {
     setRequest(null);
+    // A job (doctor-fix): the jobs dock follows its steps and toasts the result when it ends.
+    if (data && data.jobId) { trackJob(data.jobId, req.action); return; }
     if (mock && req.action === 'install') recordMock(mockAfterInstall);
     else if (mock && req.action.startsWith('pack-')) recordMock((e) => mockAfterPack(e, req.params.name, req.action === 'pack-enable'));
     invalidate('/api/');

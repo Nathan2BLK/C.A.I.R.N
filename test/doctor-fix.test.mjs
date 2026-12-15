@@ -131,4 +131,12 @@ test('fix allowlist: only Cairn rebuild commands, the rest is manual with the re
   assert.deepEqual(calls, [[['install', '--apply', '--home', '/h'], '/v'], [['brain', 'index'], '/v']]);
   assert.deepEqual(results.map(({ status, exitCode }) => [status, exitCode]), [['failed', 2], ['ok', 0]]);
   assert.match(results[0].output, /unowned existing file/);
+
+  // Progress seams (the hub's doctor-fix job logs one line per step from them).
+  const seen = [];
+  applyDoctorFixes({ steps: [{ id: 'brain-index', command: 'cairn brain index' }] }, {
+    home: '/h', run: () => ({ status: 0, stdout: '', stderr: '' }),
+    onStep: (step, index) => seen.push(`step ${index} ${step.id}`), onResult: (result) => seen.push(`result ${result.status}`),
+  });
+  assert.deepEqual(seen, ['step 0 brain-index', 'result ok']);
 });

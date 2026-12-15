@@ -84,6 +84,46 @@
         "fixable": 0,
         "manual": 1
       }
+    },
+    "job": {
+      "durationMs": 5000,
+      "status": "done",
+      "log": [
+        "Running 2 safe fixes, one by one.",
+        "1/2 install-apply: cairn install --apply",
+        "Done: cairn install --apply (1840 ms)",
+        "2/2 brain-index: cairn brain index",
+        "Done: cairn brain index (2210 ms)",
+        "Checking again."
+      ],
+      "result": {
+        "command": "cairn doctor --fix --apply",
+        "results": [
+          {
+            "id": "install-apply",
+            "command": "cairn install --apply",
+            "status": "ok",
+            "exitCode": 0,
+            "ms": 1840,
+            "output": "Installed 2 files."
+          },
+          {
+            "id": "brain-index",
+            "command": "cairn brain index",
+            "status": "ok",
+            "exitCode": 0,
+            "ms": 2210,
+            "output": "Indexed 412 notes."
+          }
+        ],
+        "after": {
+          "findings": 1,
+          "fixable": 0,
+          "manual": 1
+        }
+      },
+      "error": null,
+      "logOmitted": 0
     }
   }
 }

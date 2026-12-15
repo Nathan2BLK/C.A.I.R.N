@@ -28,7 +28,7 @@ import { autostartEnabled, autostartPlan, disableAutostart, enableAutostart } fr
 import { plural } from '../plural.mjs';
 import { runUninstall } from '../install/uninstall.mjs';
 import { VERIFY_TOOLS, verifyInstall } from '../verify/verify.mjs';
-import { applyDoctorFixes, collectFindings, planDoctorFixes } from '../doctor-fix.mjs';
+import { collectFindings, planDoctorFixes } from '../doctor-fix.mjs';
 import { brainDoctor } from '../brain/doctor.mjs';
 import { writeSupportReport } from '../support/report.mjs';
 
@@ -318,13 +318,9 @@ async function setupAction(name, body, hub, preview) {
       return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn doctor --fix --apply',
         writes: plan.steps.map((step) => step.writes), plan: { findings: before.findings.length, steps: plan.steps, manual: plan.manual } } };
     }
-    const results = applyDoctorFixes(plan, { home, vault: before.brainPath ?? data.vault ?? undefined, ...(hub.doctorFixRun ? { run: hub.doctorFixRun } : {}) });
-    data.invalidate('installSnapshot', 'doctor', 'checks', 'brain');
-    const after = await doctorFixFindings(data);
-    const left = planDoctorFixes(after.findings, { brainAvailable: Boolean(after.brainPath) });
-    const failed = results.filter(({ status }) => status === 'failed').length;
-    return { status: 200, notes: failed ? [`${plural(failed, 'fix', 'fixes')} failed: see each result`] : [],
-      data: { action: name, preview: false, command: 'cairn doctor --fix --apply', result: { results, after: { findings: after.findings.length, fixable: left.steps.reduce((sum, step) => sum + step.fixes.length, 0), manual: left.manual.length } } } };
+    // Apply runs as a job (worker thread): the hub keeps answering and the jobs dock shows each step.
+    const started = hub.jobs.start('doctor-fix', { plan, vault: before.brainPath ?? data.vault ?? null });
+    return { status: 202, notes: [], data: { action: name, preview: false, command: 'cairn doctor --fix --apply', jobId: started.id, kind: 'doctor-fix', status: started.status, poll: `/api/jobs/${started.id}` } };
   }
   // support-report
   checkKeys(name, body, []);

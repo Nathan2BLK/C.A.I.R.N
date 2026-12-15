@@ -118,11 +118,12 @@ function tail(text, lines = 8) {
 
 /**
  * Runs each step of the plan, one by one, as the Cairn CLI (same Node, same home, same brain). A failing
- * step is reported and the next one still runs. `run` is a test seam.
+ * step is reported and the next one still runs. `run` is a test seam; onStep/onResult report progress.
  */
-export function applyDoctorFixes(plan, { home, vault, env = process.env, run = spawnSync } = {}) {
+export function applyDoctorFixes(plan, { home, vault, env = process.env, run = spawnSync, onStep = () => {}, onResult = () => {} } = {}) {
   const results = [];
-  for (const step of plan.steps) {
+  for (const [index, step] of plan.steps.entries()) {
+    onStep(step, index);
     const args = [CLI, ...FIX_STEPS[step.id].command, ...(home && FIX_STEPS[step.id].scope === 'home' ? ['--home', home] : [])];
     const childEnv = { ...env, ...(home ? { CAIRN_HOME: home } : {}), ...(vault ? { CAIRN_BRAIN: vault } : {}) };
     const started = Date.now();
@@ -136,6 +137,7 @@ export function applyDoctorFixes(plan, { home, vault, env = process.env, run = s
       ms: Date.now() - started,
       output: tail(ok ? child.stdout : `${child.stdout ?? ''}\n${child.stderr ?? ''}\n${child.error?.message ?? ''}`),
     });
+    onResult(results.at(-1));
   }
   return results;
 }

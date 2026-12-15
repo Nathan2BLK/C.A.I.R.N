@@ -1,4 +1,4 @@
-// Worker thread entry for long hub actions (audit, replay, baseline, collect, brain-index, pack add/update) and for the
+// Worker thread entry for long hub actions (audit, replay, baseline, collect, brain-index, doctor-fix, pack add/update) and for the
 // synchronous reads the server keeps off its main thread (doctor, checks).
 // Calls the same core functions as the CLI; posts { type: 'log' | 'result' | 'error' }.
 import { BUDGET_ADAPTERS, INSTALL_ADAPTERS } from '../../adapters/index.mjs';
@@ -22,6 +22,7 @@ import { digestBrainWeekly, indexBrains, pullBrains, watchBackup } from './maint
 import { runInstall } from '../install/install.mjs';
 import { applyUpdate, checkUpdate } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
+import { runDoctorFixJob } from './doctor-fix-job.mjs';
 
 const DAY = 86400000;
 const SUMMARY_DAYS = 90;
@@ -135,6 +136,7 @@ async function run({ kind, args, context }) {
     log(result.applied ? `Updated from ${result.current} to ${result.available ?? 'the newest commit'}; the hub restarts.` : `Nothing installed: ${result.reason}.`);
     return { applied: result.applied, current: result.current, available: result.available, reason: result.reason ?? null, behind: result.behind };
   }
+  if (kind === 'doctor-fix') return runDoctorFixJob({ args, context, log });
   if (kind === 'pack-source') return packSourceOperation({ home, ...args });
   if (kind === 'doctor') return doctorReport({ home, vault: args.vault ?? undefined });
   if (kind === 'brain-scan') return scanBrain(args.vault, { audience: args.audience ?? null, foreign: args.foreign ?? null });

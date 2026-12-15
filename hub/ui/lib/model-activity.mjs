@@ -17,6 +17,7 @@ export const JOB_META = {
   'packs-apply': { label: 'Pack updates', done: 'Packs updated', href: '#/setup/packs', see: 'See packs' },
   'update-check': { label: 'Cairn update check', done: 'Checked for a Cairn update', href: '#/setup/updates', see: 'See updates' },
   'update-apply': { label: 'Cairn update', done: 'Cairn updated', href: '#/setup/updates', see: 'See updates' },
+  'doctor-fix': { label: 'Safe fixes', done: 'Safe fixes ran', href: '#/setup/health', see: 'See health' },
   install: { label: 'Apply to my tools', done: 'Cairn applied to your tools', href: '#/setup/tools', see: 'See tools' },
 };
 // Maintenance job ids (GET /api/maintenance) that differ from the job kind they start.

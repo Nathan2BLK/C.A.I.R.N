@@ -9,6 +9,7 @@ import { defaultRoots } from '../transcripts/replay.mjs';
 import { ACTION_NAMES, maintenanceView, runAction } from './actions.mjs';
 import { HubData } from './data.mjs';
 import { createDocsHandler, DEFAULT_DOCS_DIR, DOCS_PREFIX } from './docs.mjs';
+import { runDoctorFixJob } from './doctor-fix-job.mjs';
 import { JobManager } from './jobs.mjs';
 import { MaintenanceScheduler } from './maintenance.mjs';
 import { currentVersion } from '../version.mjs';
@@ -116,8 +117,12 @@ export function createHub({
   let maintenance = null;
   const jobs = new JobManager({
     context: { home, vault, roots, ledgerPath: data.ledgerPath, scenariosDir, now: now ? now().toISOString() : null },
-    runners,
-    onDone: (job) => maintenance?.finished(job),
+    // doctorFixRun (tests): the doctor-fix job runs inline with that spawn seam instead of in a worker.
+    runners: { ...(doctorFixRun ? { 'doctor-fix': (job) => runDoctorFixJob({ ...job, run: doctorFixRun }) } : {}), ...runners },
+    onDone: (job) => {
+      if (job.kind === 'doctor-fix') data.invalidate('installSnapshot', 'doctor', 'checks', 'brain');
+      maintenance?.finished(job);
+    },
   });
   maintenance = new MaintenanceScheduler({
     home, jobs, ...maintenanceOptions,
