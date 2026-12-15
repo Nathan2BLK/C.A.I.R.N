@@ -194,7 +194,7 @@ const LEVEL_ORDER = { attention: 0, error: 1, warn: 2, info: 3 };
  * it. `owner` (a raw login id) and "there" remain the fallback for an older server or missing data.
  */
 // Built-in and service accounts are not people: greet without a name rather than "Welcome, root".
-export const SYSTEM_ACCOUNTS = new Set(['root', 'admin', 'administrator', 'administrateur', 'user', 'users', 'guest', 'default', 'defaultuser0', 'owner', 'system', 'ubuntu', 'vagrant', 'runner', 'node', 'codespace', 'unknown']);
+export const SYSTEM_ACCOUNTS = new Set(['root', 'admin', 'administrator', 'administrateur', 'user', 'users', 'guest', 'default', 'defaultuser0', 'owner', 'system', 'ubuntu', 'vagrant', 'runner', 'runneradmin', 'node', 'codespace', 'unknown']);
 export function greetingName(d = {}) {
   const real = (v) => (typeof v === 'string' && v.trim() && v.trim().toLowerCase() !== 'unknown' ? v.trim() : null);
   const override = real(d.overriddenName);
