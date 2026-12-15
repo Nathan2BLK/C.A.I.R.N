@@ -185,6 +185,9 @@ export async function runPack(args) {
           ? `warning: ${item.name} ${item.version ?? ''} needs Cairn ${item.cairn}; this is ${currentVersion()}. Loaded anyway (enabled with --force).`
           : `warning: ${item.name} ${item.version ?? ''} needs Cairn ${item.cairn}; this is ${currentVersion()}. It is not loaded: run \`cairn pack update ${item.name}\`, disable it, or \`cairn pack enable ${item.name} --force\`.`);
       }
+      for (const item of status.filter((entry) => entry.enabled && entry.rangeMajor)) {
+        console.error(`warning: ${item.name} ${item.version ?? ''} declares Cairn ${item.cairn}, made for an earlier major; this is ${currentVersion()}. Loaded anyway (pack-range-major): run \`cairn pack update ${item.name}\` for a newer version, or disable it if it misbehaves.`);
+      }
       return 0;
     }
     const pack = definitions.find((entry) => entry.name === name);

@@ -180,6 +180,7 @@ function vaultGitStatus(vault) {
 // An enabled pack outside its `cairn` range (docs/SPEC.md, "Versioning"): what to do about it.
 function compatFix({ rule, pack }) {
   if (rule === 'cairn-version-unsatisfied') return { fix: `Update the pack (\`cairn pack update ${pack}\`) or Cairn, or disable it (\`cairn pack disable ${pack}\`). \`cairn pack enable ${pack} --force\` loads it anyway.` };
+  if (rule === 'pack-range-major') return { fix: `Loaded anyway. Update the pack (\`cairn pack update ${pack}\`) to a version made for this major, or disable it (\`cairn pack disable ${pack}\`) if it misbehaves.` };
   if (rule === 'cairn-version-forced') return { fix: `Update the pack (\`cairn pack update ${pack}\`) to a version made for this Cairn; \`cairn pack disable ${pack}\` removes the override.` };
   return {};
 }
