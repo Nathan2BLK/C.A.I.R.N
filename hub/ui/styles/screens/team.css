@@ -196,3 +196,12 @@ details.tm-models-section > summary { cursor: pointer; }
 
 /* T2: trails pass behind names, never through them: each label carries a halo of the card's surface. */
 .tg-name, .tg-meta, .tg-ledge-label, .tg-ledge-sub { paint-order: stroke fill; stroke: var(--surface-1); stroke-width: 5px; stroke-linejoin: round; }
+
+/* Critique #9: hover or focus a stone and its trail from the coordinator lights up; the rest of the map steps back. */
+.tg-trail, .tg-node { transition: opacity var(--dur-shift) var(--ease-shift), stroke var(--dur-shift) var(--ease-shift); }
+.tg.has-hot .tg-trail:not(.is-hot), .tg.has-hot .tg-node:not(.is-hot):not(.is-lead) { opacity: .3; }
+.tg-trail.is-hot { stroke: var(--accent); opacity: 1; }
+.tg-trail.is-hot.is-idle { stroke-dasharray: 0.01 0.02; }
+.tg.has-hot .tg-node.is-lead .tg-stone { stroke: var(--accent); }
+.tg-trail-label { font-size: 13px; font-weight: 600; fill: var(--accent-ink); font-variant-numeric: tabular-nums; pointer-events: none;
+  paint-order: stroke fill; stroke: var(--surface-1); stroke-width: 5px; stroke-linejoin: round; animation: fade var(--dur-shift) var(--ease-shift) both; }

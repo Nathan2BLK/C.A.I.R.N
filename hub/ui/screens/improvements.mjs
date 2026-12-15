@@ -11,6 +11,7 @@ import { Button, Segmented, CommandHint } from '../components/controls.mjs';
 import { DiffView } from '../components/diff.mjs';
 import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
 import { Icon } from '../components/icons.mjs';
+import { ImCairn } from '../components/im-cairn.mjs';
 import { toast } from '../components/toast.mjs';
 import { PageHeader } from '../components/page.mjs';
 import { Term } from '../components/term.mjs';
@@ -261,6 +262,7 @@ export function ImprovementsScreen({ route }) {
 
     ${res.status === 'ready' && all.length > 0 ? html`<div class="inbox">
       <nav class="inbox-list" aria-label="Proposals">
+        <${ImCairn} accepted=${all.filter((p) => p.status === 'accepted').length} />
         <div class="inbox-filter">
           <${Segmented} size="sm" label="Show" value=${filter} onChange=${setFilter} options=${FILTERS.map((f) => ({ ...f, label: f.value === 'waiting' ? `Waiting · ${waiting}` : f.label }))} />
         </div>
