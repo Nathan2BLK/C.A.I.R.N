@@ -156,6 +156,8 @@ function doctorStatus(report) {
 function classify(entry) {
   const parts = entry.path.replaceAll('\\', '/').split('/');
   if (entry.operation === 'mcp') return 'mcp';
+  if (entry.operation === 'setting') return 'settings';
+  if (parts.includes('workflows')) return 'workflows';
   if (parts.includes('agents')) return 'agents';
   if (parts.includes('skills')) return 'skills';
   if (parts.includes('hooks')) return 'hooks';
@@ -201,7 +203,7 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters }) {
     }
     // Internal copies under ~/.cairn/rendered are not what the harness loads; list the targets.
     const targets = (entries ?? []).filter((entry) => !entry.name.startsWith('render:') && entry.name !== 'manifest');
-    const artifacts = { agents: [], skills: [], instructions: [], mcp: [], hooks: [] };
+    const artifacts = { agents: [], skills: [], instructions: [], mcp: [], hooks: [], workflows: [], settings: [] };
     for (const entry of targets) artifacts[classify(entry)].push({ path: entry.path, operation: entry.operation ?? 'block', name: entry.name });
     harnesses.push({ harness: adapter.id, artifacts, counts: Object.fromEntries(Object.entries(artifacts).map(([kind, list]) => [kind, list.length])) });
     if (targets.length === 0) notes.push(`${adapter.id} renders no files of its own for this selection (it reads what another harness installs)`);

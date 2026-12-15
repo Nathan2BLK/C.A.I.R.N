@@ -74,7 +74,7 @@ test('mcp: a core-only selection keeps the cairn server (requested by the coordi
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.copilot', 'mcp-config.json'), 'utf8')).mcpServers.cairn,
     { type: 'stdio', command: 'cairn', args: ['mcp', 'serve'] });
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.kiro', 'settings', 'mcp.json'), 'utf8')).mcpServers.cairn,
-    { command: 'cairn', args: ['mcp', 'serve'] });
+    { command: 'cairn', args: ['mcp', 'serve'], autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] });
   const report = doctorReport({ home, env: { PATH: '' } });
   assert.deepEqual(report.findings.filter(({ check }) => check === 'mcp'), []);
 });
@@ -182,10 +182,10 @@ test('adapters: the managed cairn MCP entry is rendered from its declaration, by
   assert.equal(pick(copilot, 'render:mcp-config.json')[0].content, `${JSON.stringify({
     mcpServers: { cairn: { type: 'stdio', command: 'cairn', args: ['mcp', 'serve'] } },
   }, null, 2)}\n`);
-  assert.deepEqual(pick(kiro, 'cairn').map(({ content }) => content), [JSON.stringify({ command: 'cairn', args: ['mcp', 'serve'] })]);
-  assert.equal(pick(kiro, 'render:settings/mcp.json')[0].content, `${JSON.stringify({
-    mcpServers: { cairn: { command: 'cairn', args: ['mcp', 'serve'] } },
-  }, null, 2)}\n`);
+  // Kiro: the read-only brain tools run without a prompt (autoApprove); every write still asks.
+  const kiroCairn = { command: 'cairn', args: ['mcp', 'serve'], autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] };
+  assert.deepEqual(pick(kiro, 'cairn').map(({ content }) => content), [JSON.stringify(kiroCairn)]);
+  assert.equal(pick(kiro, 'render:settings/mcp.json')[0].content, `${JSON.stringify({ mcpServers: { cairn: kiroCairn } }, null, 2)}\n`);
   const withOrg = await copilotAdapter.render({ home, packs: new Set(['core', 'dev', 'brain-skill', 'example-org']) });
   assert.deepEqual(withOrg.filter(({ operation }) => operation === 'mcp').map(({ name }) => name), ['cairn'],
     'unmanaged organization servers are never written into a tool config');

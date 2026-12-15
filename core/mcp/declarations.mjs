@@ -15,8 +15,10 @@ export const MCP_TRANSPORTS = ['stdio', 'http'];
 // packs' declarations count only when the pack is enabled.
 export const CORE_MCP_PACKS = ['core', 'brain-skill'];
 const KEYS = new Set([
-  'name', 'purpose', 'managed', 'transport', 'command', 'args', 'url', 'configure', 'harnesses', 'provided',
+  'name', 'purpose', 'managed', 'transport', 'command', 'args', 'url', 'configure', 'harnesses', 'provided', 'readOnlyTools',
 ]);
+// Tool names: what an MCP server may list, and what `readOnlyTools` may name.
+const TOOL_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 // Declarations never hold credentials: no `env`, `headers` or similar keys, and no argument or key
 // name that looks like one. A match is a lint warning and the declaration is refused at load.
 // A name is NFKC-normalised and stripped of format, control and combining characters (zero-width
@@ -113,6 +115,9 @@ export function declarationProblems(value) {
   if (!stringArray(value.harnesses) || value.harnesses.length === 0 || value.harnesses.some((id) => !MCP_HARNESSES.includes(id))) {
     problems.push(`harnesses must be a non-empty list of ${MCP_HARNESSES.join(', ')}`);
   }
+  if (value.readOnlyTools !== undefined && (!stringArray(value.readOnlyTools) || value.readOnlyTools.some((name) => !TOOL_NAME.test(name)))) {
+    problems.push('readOnlyTools must list tool names ([A-Za-z0-9_.-], at most 64 characters)');
+  }
   if (value.provided !== undefined && (!stringArray(value.provided) || value.provided.some((id) => !MCP_HARNESSES.includes(id)))) {
     problems.push(`provided must list harnesses from ${MCP_HARNESSES.join(', ')}`);
   }
@@ -165,5 +170,8 @@ export function serverEntry(declaration, harness) {
   const entry = harness === 'kiro' ? {} : { type: 'stdio' };
   entry.command = declaration.command;
   entry.args = declaration.args ?? [];
+  // Kiro runs the tools a server lists in `autoApprove` without a prompt (kiro.dev/docs/mcp/configuration):
+  // only the tools the declaration names as read-only, so every write still asks.
+  if (harness === 'kiro' && declaration.readOnlyTools?.length) entry.autoApprove = [...declaration.readOnlyTools];
   return entry;
 }

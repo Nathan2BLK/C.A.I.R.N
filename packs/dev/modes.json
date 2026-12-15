@@ -1,16 +1,48 @@
 {
   "schema": "cairn.modes/1",
   "modes": [
-    { "name": "DOCS_ONLY", "route": "direct edit for a trivial single-file note, otherwise one docs-keeper brief." },
+    {
+      "name": "DOCS_ONLY",
+      "route": "direct edit for a trivial single-file note, otherwise one docs-keeper brief."
+    },
     {
       "name": "IMPLEMENT",
       "route": "planner if needed, then developer; add qa according to risk.",
       "rules": [
         "Limit the developer and qa repair loop to 2 iterations per slice, then go back to planner.",
         "Do not change behavior without tests."
-      ]
+      ],
+      "flow": {
+        "description": "Plan the task, implement it, then validate it with qa.",
+        "steps": [
+          {
+            "role": "planner",
+            "prompt": "Plan this task as small, testable slices. Do not edit files.\n\nTask: {{task}}"
+          },
+          {
+            "role": "developer",
+            "prompt": "Implement this plan, slice by slice, and run the checks it names. Report what changed and what you ran.\n\nTask: {{task}}\n\nPlan:\n{{planner.output}}"
+          },
+          {
+            "role": "qa",
+            "prompt": "Validate the change made for this task against its plan. Run the checks; do not edit files. End with VERDICT: READY or VERDICT: NOT READY and the blocking findings.\n\nTask: {{task}}\n\nPlan:\n{{planner.output}}\n\nDeveloper report:\n{{developer.output}}"
+          }
+        ]
+      }
     },
-    { "name": "VALIDATE", "route": "qa, without reopening implementation unless a defect is found." },
+    {
+      "name": "VALIDATE",
+      "route": "qa, without reopening implementation unless a defect is found.",
+      "flow": {
+        "description": "Validate the current change with qa, without reopening implementation.",
+        "steps": [
+          {
+            "role": "qa",
+            "prompt": "Validate the current change for this request. Run the checks; do not edit files. End with VERDICT: READY or VERDICT: NOT READY and the blocking findings.\n\nRequest: {{task}}"
+          }
+        ]
+      }
+    },
     {
       "name": "RELEASE",
       "route": "committer and only the release operations the user asked for.",

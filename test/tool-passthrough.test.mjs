@@ -21,7 +21,7 @@ const PASSTHROUGH = {
   'claude-code': { agents: { '*': { color: 'blue', name: 'renamed' }, qa: { effort: 'high', maxTurns: 40 } } },
   copilot: { agents: { coordinator: { 'argument-hint': 'What to do', tools: ['read'] } } },
   vscode: { agents: { '*': { target: 'vscode' }, coordinator: { 'argument-hint': 'Other hint' } } },
-  kiro: { agents: { '*': { keyboardShortcut: 'ctrl+shift+c', permissions: {} }, qa: { toolsSettings: { shell: { autoAllowReadonly: true } } } } },
+  kiro: { agents: { '*': { includePowers: true, keyboardShortcut: 'ctrl+shift+c', permissions: {} }, qa: { excludedTools: ['knowledge'], toolsSettings: { shell: { autoAllowReadonly: true } } } } },
 };
 
 function fakeHome(passthrough = PASSTHROUGH) {
@@ -104,8 +104,11 @@ test('Kiro: JSON fields are added, permissions stay Cairn\'s, model allowed repl
   try {
     const entries = await kiroAdapter.render({ home, packs: new Set(PACKS) });
     const qa = JSON.parse(entries.find(({ path }) => path.endsWith('cairn-qa.json') && path.includes('.kiro')).content);
-    assert.equal(qa.keyboardShortcut, 'ctrl+shift+c');
-    assert.deepEqual(qa.toolsSettings, { shell: { autoAllowReadonly: true } });
+    assert.equal(qa.includePowers, true);
+    assert.deepEqual(qa.excludedTools, ['knowledge']);
+    // Kiro CLI 2.x fields that V3 ignores, or that make V3 skip the profile, are refused, never written.
+    assert.equal(qa.keyboardShortcut, undefined);
+    assert.equal(qa.toolsSettings, undefined);
     assert.equal(qa.model, 'my-model');
     assert.equal(qa.permissions.rules[0].effect, 'deny');
     assert.equal(qa.name, 'cairn-qa');
@@ -123,7 +126,7 @@ test('cairn install: dry run lists applied and refused keys; options survive re-
     const plan = JSON.parse(dry.stdout);
     assert.ok(plan.passthrough.applied.some(({ file, agent, keys }) => file === 'claude-code' && agent === 'qa' && keys.includes('effort')));
     const refused = plan.passthrough.refused.map(({ tool, agent, key }) => `${tool}.${agent}.${key}`);
-    for (const key of ['claude-code.*.name', 'copilot.coordinator.tools', 'kiro.*.permissions', 'vscode.coordinator.argument-hint']) {
+    for (const key of ['claude-code.*.name', 'copilot.coordinator.tools', 'kiro.*.permissions', 'kiro.*.keyboardShortcut', 'kiro.qa.toolsSettings', 'vscode.coordinator.argument-hint']) {
       assert.ok(refused.includes(key), `${key} refused`);
     }
     // A `*` refusal is listed once, not once per agent.
@@ -141,7 +144,7 @@ test('cairn install: dry run lists applied and refused keys; options survive re-
     writeFileSync(join(home, 'config.json'), JSON.stringify({ ...config, models: { tierOverrides: { qa: 'deep' } } }));
     assert.equal(run(home, 'install', '--apply').status, 0);
     assert.match(readFileSync(qa, 'utf8'), /^effort: "high"$/m);
-    assert.match(readFileSync(join(user, '.kiro', 'agents', 'cairn-qa.json'), 'utf8'), /"keyboardShortcut": "ctrl\+shift\+c"/);
+    assert.match(readFileSync(join(user, '.kiro', 'agents', 'cairn-qa.json'), 'utf8'), /"includePowers": true/);
     assert.deepEqual(JSON.parse(run(home, 'install', '--dry-run').stdout).changed, []);
   } finally {
     rmSync(user, { recursive: true, force: true });

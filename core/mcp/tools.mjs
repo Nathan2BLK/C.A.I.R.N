@@ -29,8 +29,22 @@ function string(value, maximum = MAX_TEXT_LENGTH) {
   return String(value ?? '').slice(0, maximum);
 }
 
+// The tools that only read the brain. MCP clients get `annotations.readOnlyHint` on them (MCP
+// 2025-06-18 tool annotations), and the Kiro adapter lists them in the server's `autoApprove`, so a
+// lookup never stops the agent on a permission prompt; every write still asks.
+export const READ_ONLY_BRAIN_TOOLS = Object.freeze([
+  'brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest',
+]);
+
 function tool(name, description, inputSchema) {
-  return { name, description, inputSchema };
+  return {
+    name,
+    description,
+    inputSchema,
+    annotations: READ_ONLY_BRAIN_TOOLS.includes(name)
+      ? { readOnlyHint: true, openWorldHint: false }
+      : { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  };
 }
 
 const STRUCTURE_WHERE = {

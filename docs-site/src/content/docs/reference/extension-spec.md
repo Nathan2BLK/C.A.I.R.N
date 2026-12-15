@@ -159,6 +159,29 @@ The coordinator classifies every request as exactly one mode and routes it. Mode
 | `name` | yes | UPPER_SNAKE: letters, digits and underscores, 3 to 24 characters, starting with a letter. Unique across the enabled packs. |
 | `route` | yes | One line: who handles the mode, in which order. Rendered as `- NAME: route`. |
 | `rules` | no | At most 4 lines the coordinator must follow. Each is rendered as its own line, without the mode name, so write it to stand alone. |
+| `flow` | no | A tool-neutral sequence of roles for this mode (below). It never enters the coordinator contract. |
+
+### Mode flows
+
+A mode can carry a `flow`: the roles that handle it, in order, with the prompt each gets. A tool with a native multi-agent runner renders it; today Kiro gets one workflow recipe per flow, `~/.kiro/workflows/cairn-<mode>.workflow.json` (`IMPLEMENT` becomes `cairn-implement`), each step run by the role's own `cairn-<role>` agent.
+
+```json
+"flow": {
+  "description": "Plan the task, implement it, then validate it with qa.",
+  "steps": [
+    { "role": "planner", "prompt": "Plan this task. Task: {{task}}" },
+    { "repeat": { "max": 2, "until": "VERDICT: READY", "onMax": "pause", "steps": [
+      { "role": "developer", "prompt": "Implement {{planner.output}}" },
+      { "role": "qa", "prompt": "Validate {{previous.output}}. End with VERDICT: READY or VERDICT: NOT READY." }
+    ] } }
+  ]
+}
+```
+
+- A step is `{ role, prompt }`; a `repeat` runs its steps again until the output of its last step contains `until`, at most `max` times (1 to 5), then `onMax` (`pause`, the default, `abort` or `continue`). A repeat must end with a role step.
+- Templates: `{{task}}` (the request), `{{previous.output}}` (never in the first step of a list) and `{{<id>.output}}` of an earlier step; a step's id is its role (`qa`, then `qa-2`...).
+- At most 12 role steps, 3 levels; prompts up to 2,000 characters, no secret-looking string, no Cairn marker.
+- A flow that names a role the install does not render, or fails these rules, is not rendered and `cairn check` says why (`kiro-workflow`, warn); the mode still routes as before. Only a `flow` that is not an object refuses the modes file.
 
 Rules:
 - A pack contributes at most 6 modes, in one file (`"modes": "modes.json"`). The personal pack contributes none.

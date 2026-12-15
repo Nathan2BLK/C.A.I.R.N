@@ -9,6 +9,14 @@
     "serve"
   ],
   "configure": "Run `cairn install --apply`; it writes this entry. If the tool shows the server as disabled, switch it on once.",
+  "readOnlyTools": [
+    "brain_context",
+    "brain_search",
+    "brain_ask",
+    "brain_get",
+    "brain_digest",
+    "brain_handoff_latest"
+  ],
   "harnesses": [
     "copilot",
     "vscode",
