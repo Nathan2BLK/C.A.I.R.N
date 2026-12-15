@@ -10,7 +10,7 @@ export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
   install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
-  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-settings': 'Change a brain’s settings',
+  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-settings': 'Change a brain’s settings',
 };
 
 /* ---------- Onboarding: one step list for Home (short form) and Setup (full form) ---------- */
@@ -360,6 +360,37 @@ export function previewModel(name, data = {}, context = {}) {
       notes: (p.notes || []).map(plainNote), blocked: null, job: false,
     };
   }
+  if (name === 'brains-folder' && data.plan) {
+    const p = data.plan;
+    const of = (state) => (p.found || []).filter((item) => item.state === state);
+    const names = (items) => items.map((item) => item.name).join(', ');
+    const parts = [
+      p.main ? `${p.main} becomes your main brain.` : '',
+      of('new').length ? `Connects ${plural(of('new').length, 'brain')}: ${names(of('new'))}.` : '',
+      of('moved').length ? `Finds again ${names(of('moved'))}, listed at an old path.` : '',
+      of('connected').length ? `Already connected: ${names(of('connected'))}.` : '',
+    ].filter(Boolean);
+    const config = [
+      ...(p.main ? [{ type: 'add', text: `"vault": ${JSON.stringify(p.root)}` }] : []),
+      ...(p.saveFolder || p.main ? [{ type: 'add', text: `"brainsFolder": { "path": ${JSON.stringify(p.path)} }` }] : []),
+    ];
+    const listed = [
+      ...of('new').map((item) => ({ type: 'add', text: `${item.id}: ${item.path}` })),
+      ...of('moved').flatMap((item) => [{ type: 'del', text: `${item.id}: ${item.from}` }, { type: 'add', text: `${item.id}: ${item.path}` }]),
+    ];
+    const slash = (path) => String(path).replace(/\\/g, '/');
+    return {
+      summary: p.unchanged ? 'Every brain of this folder is already connected. Nothing would change.' : parts.join(' ') || 'Saves this folder; no brain to connect now.',
+      changes: [
+        ...(config.length ? [{ path: slash(p.configFile), op: 'modify', lines: config }] : []),
+        ...(listed.length ? [{ path: slash(p.registryFile), op: 'modify', lines: listed }] : []),
+      ],
+      command: data.command || null, reversible: true,
+      undo: 'Remove a brain from its own page at any time. To stop looking in this folder, run cairn brain brains folder --forget.',
+      followUp: { note: 'Cairn reads the brains at once; no restart needed. Agents pick them up in their next session.' },
+      notes: (p.notes || []).map(plainNote), blocked: null, job: false,
+    };
+  }
   if (name === 'brain-remove' && data.plan) {
     const p = data.plan;
     return {
@@ -529,6 +560,12 @@ export function resultToast(name, data = {}) {
   }
   if (name === 'config-vault' && r && r.after) {
     return { tone: 'ok', title: 'Brain connected', body: `${String(r.after).replace(/\\/g, '/')}. Cairn reads it now; start a new session in your tool so the agents use it too.` };
+  }
+  if (name === 'brains-folder' && r && r.path) {
+    const failed = (r.failed || []).length;
+    const count = (r.added || []).length + (r.moved || []).length + (r.main ? 1 : 0);
+    return { tone: failed ? 'warn' : 'ok', title: count ? `${plural(count, 'brain')} connected` : 'Brains folder saved',
+      body: failed ? `Not connected: ${r.failed.map((f) => `${f.id} (${f.reason})`).join('; ')}` : 'Brains you add to this folder later are connected when Cairn starts.' };
   }
   if (name === 'brain-use' && r && r.activeBrain) {
     return { tone: 'ok', title: r.activeBrain.id ? `Reading the ${r.activeBrain.id} brain` : 'Reading your main vault' };

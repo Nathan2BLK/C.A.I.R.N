@@ -801,6 +801,12 @@ button.kpi + .kpi, .kpi + button.kpi { border-left: 1px solid var(--line); }
    Connect the brain (path field)
    ========================================================= */
 .vault-connect { display: flex; flex-direction: column; gap: 6px; margin-top: var(--p-space-3); max-width: 720px; }
+.brains-folder, .brains-folder form { display: flex; flex-direction: column; gap: 6px; max-width: 720px; }
+.brains-folder { gap: var(--p-space-3); }
+.brains-folder-now { display: flex; align-items: flex-start; gap: 10px; }
+.brains-folder-now > div { flex: 1; min-width: 0; }
+.brains-folder-now .code { overflow-wrap: anywhere; }
+.brains-folder-main { display: flex; flex-direction: column; gap: 6px; }
 .vault-connect .field-label { font-size: var(--p-text-xs); }
 .vault-row { display: flex; align-items: center; gap: var(--p-space-2); flex-wrap: wrap; }
 .vault-input { flex: 1 1 280px; min-width: 0; font-family: var(--font-code); font-size: var(--p-text-sm); }

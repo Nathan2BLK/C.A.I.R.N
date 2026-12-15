@@ -15,6 +15,7 @@ import {
 } from '../lib/model-brain.mjs';
 import { Button, CommandHint, Kbd } from './controls.mjs';
 import { BrainAddDialog, BrainProblem } from './brain-add-dialog.mjs';
+import { BrainsFolder } from './brains-folder.mjs';
 import { Icon, Stones, Waymark } from './icons.mjs';
 import { PageHeader } from './page.mjs';
 import { ErrorState, Skeleton } from './states.mjs';
@@ -249,6 +250,8 @@ function AddBrain({ onAdd }) {
         <${Icon} name="note" size=${16} /><span><strong>Use a folder</strong><span class="small muted">An Obsidian vault or a clone on this computer.</span></span>
       </button>
     </div>
+    <h3 class="sub-head">All your brains in one folder?</h3>
+    <${BrainsFolder} id="brains-add-folder" />
   </section>`;
 }
 
@@ -302,6 +305,8 @@ function FirstBrain() {
         ${error.folder ? html`<p class="field-error small" role="alert">${error.folder}</p>` : html`<p class="faint small">In Explorer: <${Kbd}>Shift</${Kbd}> + right-click the folder, then “Copy as path”.</p>`}
       </form>
     </div>
+    <h3 class="sub-head">Several brains in one folder?</h3>
+    <${BrainsFolder} id="first-brains-folder" />
     <p class="faint small first-brain-cli cli-line">Prefer a terminal? <${CommandHint} cmd="cairn brain connect you/brain" /></p>
   </section>`;
 }

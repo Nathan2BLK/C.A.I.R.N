@@ -1,0 +1,30 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/brains-folder",
+  "generatedAt": "@now(0m)",
+  "notes": ["Sample data: no folder is read."],
+  "data": {
+    "preview": {
+      "plan": {
+        "path": "C:/Users/alex/Brains",
+        "root": "C:/Users/alex/Brains/team-brain",
+        "main": null,
+        "mainOptions": [],
+        "found": [
+          { "name": "finance", "path": "C:/Users/alex/Brains/finance", "id": "finance", "state": "new", "foreign": false },
+          { "name": "team-brain", "path": "C:/Users/alex/Brains/team-brain", "id": "own", "state": "main" }
+        ],
+        "others": [],
+        "changes": 1,
+        "saveFolder": true,
+        "unchanged": false,
+        "configFile": "~/.cairn/config.json",
+        "registryFile": "C:/Users/alex/Brains/team-brain/_brain/brains.json",
+        "notes": ["New brains are connected read-only: open one and change its Access in Settings to let agents write in it."]
+      },
+      "command": "cairn brain brains folder \"C:/Users/alex/Brains\" --apply",
+      "writes": ["~/.cairn/config.json (brainsFolder)", "C:/Users/alex/Brains/team-brain/_brain/brains.json (finance)"]
+    },
+    "result": { "path": "C:/Users/alex/Brains", "main": null, "vault": "C:/Users/alex/Brains/team-brain", "added": ["finance"], "moved": [], "failed": [] }
+  }
+}

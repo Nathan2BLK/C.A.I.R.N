@@ -12,7 +12,8 @@ const TOOL_IDS = ['copilot', 'vscode', 'kiro', 'claude-code'];
 // `cairn team model`) and `preset` (the preset `cairn preset apply` recorded) are kept the same way.
 // `packCompat` (written by `cairn pack enable --force`) maps a pack id to the pack version enabled outside its `cairn` range.
 // `passthrough` (native tool options Cairn does not model, core/config/passthrough.mjs) is edited by hand.
-const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup', 'packs', 'personal', 'models', 'preset', 'packCompat', 'passthrough']);
+const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup', 'packs', 'personal', 'models', 'preset', 'packCompat', 'passthrough', 'brainsFolder']);
+// `brainsFolder` ({ path, skip }, written by `cairn brain brains folder` and the hub): core/hub/brains-folder.mjs.
 const PERSONAL_KEY = 'personal.enabled';
 
 function emptyConfig() {
@@ -105,6 +106,11 @@ export function validateConfig(value) {
   if (value.preset !== undefined && value.preset !== null && (typeof value.preset !== 'object' || Array.isArray(value.preset) || typeof value.preset.id !== 'string')) {
     throw new Error('Config key preset must be an object with an id');
   }
+  if (value.brainsFolder !== undefined && (!value.brainsFolder || typeof value.brainsFolder !== 'object' || Array.isArray(value.brainsFolder)
+    || typeof value.brainsFolder.path !== 'string' || !value.brainsFolder.path.trim()
+    || (value.brainsFolder.skip !== undefined && (!Array.isArray(value.brainsFolder.skip) || value.brainsFolder.skip.some((name) => typeof name !== 'string'))))) {
+    throw new Error('Config key brainsFolder must be an object with a path, and skip as a list of folder names');
+  }
   if (value.passthrough !== undefined) {
     try {
       validatePassthrough(value.passthrough);
@@ -166,6 +172,7 @@ function normalizeConfig(value) {
   if (value.preset !== undefined) normalized.preset = value.preset;
   if (value.packCompat !== undefined) normalized.packCompat = value.packCompat;
   if (value.passthrough !== undefined) normalized.passthrough = value.passthrough;
+  if (value.brainsFolder !== undefined) normalized.brainsFolder = value.brainsFolder;
   if (value.ignoredTools !== undefined) normalized.ignoredTools = value.ignoredTools;
   return normalized;
 }

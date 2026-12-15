@@ -12,6 +12,7 @@ import { packPresetTiers } from '../config/pack-models.mjs';
 import { packCheckArgs, packSourceArgs, packSourceError } from './packs-source.mjs';
 import { readUserConfig, updateUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
+import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, skipRemovedBrain } from './brains-folder.mjs';
 import {
   applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan,
 } from './brains.mjs';
@@ -142,7 +143,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brain-sync', 'brain-settings', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -669,9 +670,25 @@ export async function runAction(name, body, hub) {
     const plan = brainRemovePlan(id, { vault: data.vault, activeId });
     if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
     const result = applyBrainRemove(plan, { vault: data.vault });
+    if (!/^https?:/i.test(plan.path ?? '')) skipRemovedBrain(plan.path, { home });
     if (plan.active) updateUserConfig((config) => ({ ...config, activeBrain: null }), { home });
     data.invalidate('brain');
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, command: plan.command, result } };
+  }
+  if (name === 'brains-folder') {
+    // One folder that holds every brain: connect those found in it now, and the ones added later at each start.
+    checkKeys(name, body, ['path', 'main', 'keepRemoved']);
+    if (body.keepRemoved !== undefined && typeof body.keepRemoved !== 'boolean') bad('keepRemoved must be true or false');
+    const keepSkipped = body.keepRemoved === true; // only what is new: the brains taken off the list stay off
+    const plan = brainsFolderPlan(body, { vault: data.vault, home, keepSkipped });
+    if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan: brainsFolderView(plan), command: plan.command, writes: plan.writes } };
+    const result = await applyBrainsFolder(plan, { home, keepSkipped });
+    if (plan.main) {
+      data.setVault(plan.root);
+      hub.jobs.context.vault = plan.root;
+    }
+    data.invalidate('brain');
+    return { status: 200, notes: result.failed.map(({ id, reason }) => `${id} was not connected: ${reason}`), data: { action: name, preview: false, command: plan.command, result } };
   }
   if (name === 'brain-settings') {
     // What a brain is about (its card: scope, topics, vocabulary, languages) and how Cairn treats it

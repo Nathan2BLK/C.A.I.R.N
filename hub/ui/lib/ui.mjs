@@ -36,6 +36,7 @@ export const ACTION_META = {
   'config-vault': { title: 'Connect your brain', verb: 'Connect' },
   'team-model': { title: 'Apply model tiers and mappings', verb: 'Apply' },
   'brain-use': { title: 'Switch the active brain', verb: 'Switch' },
+  'brains-folder': { title: 'Connect the brains of a folder', verb: 'Connect' },
   'brain-remove': { title: 'Remove a brain from the list', verb: 'Remove', tone: 'danger' },
   'brain-sync': { title: 'Save a brain to its remote', verb: 'Commit and push' },
   'brain-settings': { title: 'Change a brain’s settings', verb: 'Save' },

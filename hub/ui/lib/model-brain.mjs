@@ -760,6 +760,22 @@ export function vaultConnectRequest({ source = 'folder', path = '', repo = '', r
   return { params: { path: p } };
 }
 
+/** The saved brains folder (GET /api/brain/brains `folder`) in words: { path, kind, text, waiting }. */
+export function brainsFolderModel(env) {
+  const folder = (env && env.data && env.data.folder) || null;
+  if (!folder) return { path: null, kind: 'pending', text: '', waiting: 0 };
+  const path = String(folder.path).replace(/\\/g, '/');
+  if (folder.reason) return { path, kind: 'check', text: folder.reachable ? folder.reason : 'This folder is not on this computer now. The brains already connected stay in the list.', waiting: 0 };
+  const waiting = (folder.waiting || []).length;
+  const off = (folder.skipped || []).length;
+  const text = [
+    `${plainCount(folder.brains, 'brain', 'brains')} found.`,
+    waiting ? `Not connected yet: ${folder.waiting.join(', ')}.` : off ? '' : 'All connected.',
+    off ? `Left off the list, as you asked: ${folder.skipped.join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
+  return { path, kind: waiting ? 'check' : 'ok', text, waiting };
+}
+
 /* ---------- Waymark brain views: cairns, strata, waymarks (pure, tested in test/hub-brain-waymark.test.mjs) ---------- */
 
 /** How many stones a brain's cairn has: 1 per order of magnitude-ish of its notes, 1..6; 0 when unknown. */
