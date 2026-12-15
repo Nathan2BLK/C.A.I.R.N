@@ -207,8 +207,11 @@ test('budget: Claude Code counts the operating rules once, the coordinator promp
     // Every agent ends with the same rules; each agent's own figure leaves them out.
     for (const agent of agents) assert.equal(agentFileParts(agent.content).rules, rules, agent.file);
     const developer = claude.artifacts.find((item) => item.file === 'agents/developer.md');
-    assert.equal(developer.words, countWords(file('agents/developer.md')) - countWords(rules));
-    assert.equal(claude.coordinator.words, countWords(file('agents/coordinator.md')) - countWords(rules));
+    // ... and the tools line (Cairn's mapping to Claude Code tool names, not prompt text).
+    const toolsLine = file('agents/developer.md').split(/\r?\n/).find((line) => line.startsWith('tools:'));
+    assert.equal(developer.words, countWords(file('agents/developer.md')) - countWords(rules) - countWords(toolsLine));
+    const coordinatorTools = file('agents/coordinator.md').split(/\r?\n/).find((line) => line.startsWith('tools:'));
+    assert.equal(claude.coordinator.words, countWords(file('agents/coordinator.md')) - countWords(rules) - countWords(coordinatorTools));
     // agent list = "cairn:<name>: <description>" of every agent file.
     const listed = agents.map((agent) => agentFileParts(agent.content)).map(({ name, description }) => countWords(`cairn:${name}: ${description}`));
     assert.equal(claude.agentList.words, listed.reduce((sum, value) => sum + value, 0));

@@ -144,7 +144,10 @@ function measureClaudeCode(rendered) {
     if (agent) {
       const parts = agentFileParts(content);
       if ((parts.rules ?? null) !== (rules ?? null)) mismatched.push(file);
-      const own = countWords(`${parts.frontmatter}${parts.prompt}`);
+      // The tools line is Cairn's mapping of the role's tool kinds to Claude Code tool names (longer than
+      // other harnesses' kinds): it is not prompt text the pack author controls, so it is not counted.
+      const frontmatter = parts.frontmatter.split('\n').filter((line) => !/^tools:/.test(line)).join('\n');
+      const own = countWords(`${frontmatter}${parts.prompt}`);
       const kind = layout.coordinator.test(file) ? 'coordinator' : 'agent';
       artifacts.push({ file, kind, words: own, limit: kind === 'coordinator' || agent[1] === 'coordinator' ? BUDGETS.coordinator : BUDGETS.agent });
       agents.push({ file, words: countWords(`cairn:${parts.name ?? agent[1]}: ${parts.description ?? ''}`) });

@@ -54,8 +54,8 @@ Words are whitespace-separated tokens of the rendered file (frontmatter and the 
 |---|---|---|---|
 | Always-loaded total | 1,850 (Claude Code: 3,050 = 1,850 + agent list 400 + skill list 800) | warn | instructions + coordinator; Claude Code also the agent list and the skill list |
 | Compiled instructions | 600 | warn | Copilot `copilot-instructions.md`, Kiro `steering/cairn.md`, Claude Code the operating rules at the end of `agents/coordinator.md` |
-| Coordinator | 1,000 | warn | Copilot `agents/coordinator.agent.md`, Kiro `agents/cairn-coordinator.json`, Claude Code `agents/coordinator.md` without the operating rules |
-| Other agent | 700 each | warn | Copilot `agents/*.agent.md`, Kiro `agents/cairn-*.json` (description and prompt), Claude Code `agents/*.md` without the operating rules |
+| Coordinator | 1,000 | warn | Copilot `agents/coordinator.agent.md`, Kiro `agents/cairn-coordinator.json`, Claude Code `agents/coordinator.md` without the operating rules and the `tools:` line |
+| Other agent | 700 each | warn | Copilot `agents/*.agent.md`, Kiro `agents/cairn-*.json` (description and prompt), Claude Code `agents/*.md` without the operating rules and the `tools:` line (Cairn's mapping to Claude Code tool names, not prompt text) |
 | Agent list (Claude Code) | 400 | warn | `cairn:<name>: <description>` of every plugin agent |
 | Skill list (Claude Code) | 800 | warn | `cairn:<name>: <description> <when_to_use>` of every skill the model may invoke |
 | SKILL.md body | 1,500 | info (advisory) | `skills/*/SKILL.md` without frontmatter |
