@@ -199,7 +199,8 @@ export function restoreBackup({ home, from, to, env = process.env } = {}) {
     if (!existsSync(backedUp)) throw new Error(`The backup ${last.commit} holds no vault folder: nothing to restore.`);
     if (!empty()) throw new Error(`Refusing to restore into ${target}: it is not an empty folder any more. Nothing was written.`);
     mkdirSync(target, { recursive: true });
-    cpSync(backedUp, target, { recursive: true, force: false, errorOnExist: true });
+    // Copy entry by entry: Node 24 cpSync with errorOnExist refuses an existing (empty) target folder.
+    for (const entry of readdirSync(backedUp)) cpSync(join(backedUp, entry), join(target, entry), { recursive: true, force: false, errorOnExist: true });
     let files = 0;
     const count = (directory) => {
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
