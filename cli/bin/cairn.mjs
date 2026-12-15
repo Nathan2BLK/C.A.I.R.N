@@ -85,7 +85,7 @@ Usage:
   cairn backup status [--vault <dir>] [--json] [--home <dir>]
   cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
   cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
-  cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--home <dir>]
+  cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
   cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
   cairn pack validate [<folder>] [--strict] [--json] [--org]
   cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
@@ -140,9 +140,9 @@ Commands:
   workspace Drive Claude Code, Copilot CLI, Kiro CLI or Codex sessions from Cairn (the hub's Workspace from a terminal)
   demo     Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it
   showcase Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams
-  init     Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder)
+  init     Create a new user-owned brain vault (default folder: Documents/cairn-brain, else ~/cairn-brain, as setup; --template: work by default, life, product, base, or a template folder)
   config   Read or update user Cairn configuration
-  install  Preview or apply the user-level install
+  install  Preview or apply the user-level install into every supported tool (setup writes only into the detected ones)
   verify   Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail). --live starts the tool and spends credits: shows the cost, runs only with --yes
   update   Check or apply updates from the git clone
   backup   Configure, run, check (status) or restore (into an empty folder) a private brain backup
@@ -228,7 +228,7 @@ export async function main(rawArgs) {
   // With --json, a failure that printed nothing on stdout still gives JSON there: {"error":{"message"}}.
   if (watch && code !== 0 && !watch.stdout) {
     const message = watch.stderr.trim().replace(/^cairn: /, '') || `cairn exited with code ${code}`;
-    process.stdout.write(`${JSON.stringify({ error: { message, exitCode: code } }, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ schema: 'cairn.error/1', error: { message, exitCode: code } }, null, 2)}\n`);
   }
   return code;
 }
@@ -421,7 +421,9 @@ async function run(args) {
       else if (subcommand === 'run') result = runBackup({ home, vault });
       else throw new Error('backup requires init, run, status or restore');
       const output = await result;
-      console.log(JSON.stringify(output, null, 2));
+      // Each answer names its schema (docs/STABILITY.md, "--json outputs"); a result's own `schema` wins.
+      const schema = command === 'backup' ? `cairn.backup-${subcommand}/1` : `cairn.${command}/1`;
+      console.log(JSON.stringify(output && typeof output === 'object' && !Array.isArray(output) ? { schema, ...output } : output, null, 2));
       if (subcommand === 'run' && output.skipped?.length) {
         const files = [...new Set(output.skipped.map(({ file }) => file))];
         console.error(`Warning: ${files.length} file(s) not backed up because they look like they hold a secret: ${output.skipped.map(({ file, line, category }) => `${file}:${line} (${category})`).join(', ')}. Move the secret out of the brain, then run the backup again.`);

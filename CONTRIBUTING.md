@@ -43,7 +43,7 @@ The workflows run on GitHub-hosted runners of a free personal account, so minute
 - **`desktop / windows installer`** on pull requests into `main` that are not drafts, manual runs and version tags: builds the installer, installs it silently, starts the app and checks its window. A same-repository pull request gets a test build (a pre-release `test-pr-N` that installed apps never propose).
 - On a version tag, **`desktop / node tests (version tags)`** runs the Node gate first (ci.yml does not run on tags), and the release is published only once all its assets are up (see Versioning and releases).
 
-**Claude Code plugin** (`.github/workflows/claude-code-plugin.yml`) validates the generated plugin with the newest Claude Code, on related pull requests, on `main` and once a week.
+**Claude Code plugin** (`.github/workflows/claude-code-plugin.yml`) validates the generated plugin with a pinned Claude Code version (`CLAUDE_CODE_VERSION`), on related pull requests, on `main` and once a week; the weekly run notes in its summary when a newer Claude Code is out. To bump, run it by hand with `version: latest`, then change the pin.
 
 **Required checks.** The `main` ruleset requires a pull request and squash merges. It does not mark any of these jobs as required, so GitHub does not block a merge when they fail: check them before you merge. Recommended required checks for the maintainers: `ubuntu / node 22`, `ubuntu / node 24`, `windows / node 24 (light)` and `desktop / rust checks`.
 
@@ -54,6 +54,17 @@ The same gate as Ubuntu (without the stress test) runs locally before every push
 ```
 git config core.hooksPath .githooks
 ```
+
+### Organisation terms (leak guard)
+
+The leak guard keeps organisation-specific words out of the public files (see [Leak guard](docs/SPEC.md#leak-guard)). Besides the terms of the organisation packs, it reads a list that is never stored in the repository:
+
+- `CAIRN_LEAK_TERMS`: terms separated by commas or new lines (case is ignored; at least 3 characters each).
+- `CAIRN_LEAK_TERMS_FILE`: the path of a file with one term per line (`#` starts a comment).
+
+`cairn lint --leak-guard`, `cairn security scan`, `npm test` (the blocking leak guard test) and `node scripts/public-cut.mjs --check` use them when they are set. Findings name a term only by its number (`CAIRN_LEAK_TERMS #2`) and mask it in excerpts, so a CI log never shows it.
+
+For the maintainer, once per repository: **Settings > Secrets and variables > Actions > New repository secret**, name `CAIRN_LEAK_TERMS`, value the comma-separated list. `ci.yml` passes it to the secret scan and to `npm test`. Forks and pull requests from forks get an empty value, so their runs check the organisation packs' terms only. Locally, export the variable in your shell or point `CAIRN_LEAK_TERMS_FILE` at a file outside the clone. Never write a term in a file of the repository, a test or a commit message: tests build their fake terms at run time.
 
 ## Versioning and releases
 

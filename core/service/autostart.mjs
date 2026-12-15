@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { dirname, posix, win32 } from 'node:path';
 import { CLI_PATH } from './supervisor.mjs';
 import { serviceLogPath } from './state.mjs';
+import { envCairnHome } from '../install/state.mjs';
 
 export const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 export const RUN_VALUE = 'CairnHub';
@@ -29,7 +30,7 @@ export function autostartPlan({ home, port, vault, platform = process.platform, 
   const args = [cli, 'service', 'run', '--home', home, ...extra];
   // The sign-in entry is one per user, whatever the Cairn home: the plan says which home it is for, so a
   // sandbox home (a demo, a test) never re-points or removes the entry of the real one (see entryHome).
-  const owner = { home, defaultHome: env.CAIRN_HOME ?? join(userHome, '.cairn') };
+  const owner = { home, defaultHome: envCairnHome(env) ?? join(userHome, '.cairn') };
   // Installed desktop app (desktop/, it sets CAIRN_APP_EXE): sign-in starts the app in the tray, which
   // starts the hub; its installer already made the Start menu entry.
   const app = typeof env.CAIRN_APP_EXE === 'string' && env.CAIRN_APP_EXE.trim() ? env.CAIRN_APP_EXE.trim() : null;
@@ -162,12 +163,16 @@ export function enableAutostart(plan, { exec = run, write = writeFileSync, short
     }
     return done;
   }
+  const previous = existsSync(plan.file) ? readFileSync(plan.file) : null;
   mkdirSync(dirname(plan.file), { recursive: true });
   write(plan.file, plan.content);
   done.push(plan.file);
   if (plan.kind === 'systemd-user') {
     try { exec('systemctl', ['--user', 'daemon-reload']); exec('systemctl', ['--user', 'enable', SYSTEMD_UNIT]); } catch (error) {
-      throw new Error(`Wrote ${plan.file}, but systemctl --user enable failed (${error.message.split('\n')[0]}). Run: systemctl --user enable ${SYSTEMD_UNIT}`);
+      // Not enabled (no user systemd: a container, WSL without systemd): the unit is taken back, so status
+      // never says "on" for an entry that does not start anything (CLI audit finding 24).
+      try { if (previous === null) rmSync(plan.file, { force: true }); else write(plan.file, previous); } catch { /* best effort */ }
+      throw new Error(`systemctl --user enable failed (${error.message.split('\n')[0]}): start at sign-in stays off. With user systemd running, try again; or start the hub yourself with cairn service start.`);
     }
   }
   return done;

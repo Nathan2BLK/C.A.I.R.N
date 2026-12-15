@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, rmdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { removeMarkedBlock } from './blocks.mjs';
-import { allowedInstallRoots, backupAndApply, existingAncestor, realExistingPath, within } from './install.mjs';
+import { allowedInstallRoots, backupAndApply, foreignManifest, insideRealRoots, realExistingPath, within } from './install.mjs';
 import { userHome } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
 import { isExternalSource, lockPath, readLock, removeLockEntry, serializeLock } from '../spec/lock.mjs';
@@ -52,12 +52,11 @@ function recordedFolders(root) {
   return folders;
 }
 
-function insideRoots(roots, path) {
+function insideRoots(roots, path, user) {
   const target = resolve(path);
   if (!roots.some((allowed) => within(allowed, target))) return false;
-  // A link anywhere on the way must not lead out of the install roots.
-  const real = realExistingPath(target);
-  return roots.some((allowed) => within(existingAncestor(allowed), real));
+  // A link anywhere on the way must not lead out of the install roots (the user's home itself may be a link).
+  return insideRealRoots(roots, realExistingPath(target), user);
 }
 
 function label(entry) {
@@ -76,6 +75,9 @@ export function planUninstall({ home, tool, force = false } = {}) {
   const installed = readManifest(root);
   const tools = [...new Set(installed.files.map((entry) => entry.adapter).filter(Boolean))].sort();
   const roots = allowedInstallRoots(root);
+  // A manifest copied from another home lists that home's files: nothing here is touched, the pack lock
+  // included, and the fix is named (install --apply rewrites the manifest for this home).
+  const foreign = foreignManifest(root, installed.files);
   const selected = installed.files.filter((entry) => !tool || entry.adapter === tool);
   const remove = [];
   const keep = [];
@@ -86,7 +88,11 @@ export function planUninstall({ home, tool, force = false } = {}) {
   for (const entry of selected) {
     const item = label(entry);
     const { path } = item;
-    if (!insideRoots(roots, path)) {
+    if (foreign.foreign) {
+      keep.push({ ...item, reason: 'listed by an install manifest made for another home (this Cairn home was copied or moved): left as it is; run cairn install --apply here first' });
+      continue;
+    }
+    if (!insideRoots(roots, path, userHome(root))) {
       keep.push({ ...item, reason: 'outside the folders Cairn installs into, or reached through a link: left as it is' });
       continue;
     }
@@ -197,7 +203,7 @@ export function planUninstall({ home, tool, force = false } = {}) {
     }
   }
   // The pack lock entries install wrote (repo: and home: sources); pins of external packs stay.
-  if (!tool && installed.exists) {
+  if (!tool && installed.exists && !foreign.foreign) {
     const path = lockPath(root);
     const current = readLock(path);
     if (current.exists && current.ok) {
@@ -226,6 +232,7 @@ export function planUninstall({ home, tool, force = false } = {}) {
   return {
     home: root,
     installed: installed.exists,
+    ...(foreign.foreign ? { foreign: true, foreignExample: foreign.example } : {}),
     tools,
     ...(tool ? { tool } : {}),
     remove,
@@ -280,6 +287,7 @@ export function runUninstall({ home, tool, force = false, apply = false } = {}) 
   const report = {
     home: plan.home,
     installed: plan.installed,
+    ...(plan.foreign ? { foreign: true, foreignExample: plan.foreignExample } : {}),
     tools: plan.tools,
     ...(plan.tool ? { tool: plan.tool } : {}),
     keep: plan.keep,

@@ -17,7 +17,7 @@ import { isExternalSource, lockPath, readLock } from './spec/lock.mjs';
 import { checkPackManifest } from './spec/manifest.mjs';
 import { NAME_GRAMMAR, PROTECTED_OWNER, canonicalName, protectedNames, skillFrontmatterName, skillIdentityProblem } from './spec/protected.mjs';
 import { disablePlan, enablePlan, resolveRequires } from './spec/requires.mjs';
-import { parseVersion } from './spec/semver.mjs';
+import { outgrownByMajor, parseVersion } from './spec/semver.mjs';
 import { currentVersion } from './version.mjs';
 
 // Pack loading (docs/SPEC.md): every pack in packs/ is read through the manifest check, its layer is
@@ -207,6 +207,28 @@ function readArtifacts(record) {
   return { agents: agents.agents, skills: skills.skills, builtins: builtins.entries, modes: modes.modes, models: models.models, servers, problems };
 }
 
+// A third-party pack made for an earlier major ("cairn": "<1" on 1.x) still loads, with a
+// `pack-range-major` warning and a fix, when the major is the only thing its range misses: a pack
+// does not stop working because Cairn crossed a major number. Any other range failure (this Cairn
+// is too old, an exact pin) still skips it. Packs shipped with Cairn are never tolerated: they must
+// satisfy their range (test/pack-compat.test.mjs).
+export const RANGE_MAJOR = 'pack-range-major';
+function majorTolerance(findings, { id, origin, range, version }) {
+  if (origin === 'repo' || typeof range !== 'string' || version === undefined) return findings;
+  const blocking = findings.filter(({ severity, rule }) => severity === 'error' && rule !== 'pack-layer-claim');
+  if (blocking.length !== 1 || blocking[0].rule !== UNSATISFIED) return findings;
+  let outgrown = false;
+  try { outgrown = outgrownByMajor(version, range); } catch { outgrown = false; }
+  if (!outgrown) return findings;
+  return findings.map((finding) => (finding.rule !== UNSATISFIED ? finding : {
+    ...finding,
+    rule: RANGE_MAJOR,
+    severity: 'warn',
+    message: `${id} declares Cairn ${range}, made for an earlier major; this is ${version}. Loaded anyway: check it works, then ask its author for a release that declares this major.`,
+    fix: `Run \`cairn pack update ${id}\` for a version made for Cairn ${version.split('.')[0]}.x, or disable it (\`cairn pack disable ${id}\`) if it misbehaves.`,
+  }));
+}
+
 // One pack folder as a record. `dirName` is checked against the manifest name when given.
 // `grant` is a layer the user gave an external pack when adding it (`cairn pack add --org`); the
 // pack's own claim never decides its layer, but a claim that matches the grant is not an error.
@@ -223,9 +245,9 @@ function recordFor({ id, dir, origin, version, checkName = true, grant = null })
     };
   }
   const checked = checkPackManifest({ manifest, ...(checkName ? { dirName: id } : {}), origin, cairnVersion: version });
-  const findings = checked.findings
+  const findings = majorTolerance(checked.findings
     .filter((finding) => !(grant && finding.rule === 'pack-layer-claim' && checked.claimed === grant))
-    .map((finding) => ({ ...finding, pack: id, source: 'manifest' }));
+    .map((finding) => ({ ...finding, pack: id, source: 'manifest' })), { id, origin, range: manifest?.cairn, version });
   return {
     ...base,
     ...(grant ? { granted: grant } : {}),
@@ -236,7 +258,7 @@ function recordFor({ id, dir, origin, version, checkName = true, grant = null })
     requires: checked.requires,
     contributes: checked.contributes,
     schema: checked.schema,
-    skip: checked.skip,
+    skip: findings.some((item) => item.severity === 'error' && item.rule !== 'pack-layer-claim'),
     skipRules: [...new Set(findings.filter((item) => item.severity === 'error' && item.rule !== 'pack-layer-claim').map((item) => item.rule))],
     findings,
   };
@@ -573,6 +595,8 @@ const definitionOf = (record) => {
     // Out of the pack's `cairn` range: `pack list` and doctor flag it; `forced` when enabled with --force.
     ...(record.findings?.some(({ rule }) => rule === UNSATISFIED || rule === 'cairn-version-forced') ? { incompatible: true } : {}),
     ...(record.forced ? { forced: true } : {}),
+    // Made for an earlier major ("<1" on 1.x) and loaded anyway with a `pack-range-major` warning.
+    ...(record.findings?.some(({ rule }) => rule === RANGE_MAJOR) ? { rangeMajor: true } : {}),
   };
 };
 

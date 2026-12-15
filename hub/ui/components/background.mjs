@@ -4,7 +4,7 @@
 import { html, useState } from '../vendor/preact-htm.mjs';
 import { useResource, invalidate } from '../lib/hooks.mjs';
 import { action } from '../lib/api.mjs';
-import { trackJob } from '../lib/ui.mjs';
+import { trackJob, repairFile } from '../lib/ui.mjs';
 import { every, jobStatusLine, maintenanceNotices } from '../lib/model-maintenance.mjs';
 import { Card } from './card.mjs';
 import { Switch, Button } from './controls.mjs';
@@ -37,7 +37,8 @@ export function BackgroundCard() {
   const autostart = service?.autostart;
   return html`<${Card} id="background" title="Background jobs" status=${res.status} error=${res.error} onRetry=${res.reload}
     source="cairn service status">
-    ${data ? maintenanceNotices(res.env && res.env.notes).map((n, i) => html`<${Notice} key=${`n${i}`} tone=${n.tone} className="set-notice">${n.text}</${Notice}>`) : null}
+    ${data ? maintenanceNotices(res.env && res.env.notes).map((n, i) => html`<${Notice} key=${`n${i}`} tone=${n.tone} className="set-notice"
+      action=${n.repair ? { label: 'Repair…', onClick: () => repairFile(n.repair, { after: () => invalidate('/api/maintenance') }) } : null}>${n.text}</${Notice}>`) : null}
     ${data ? html`<div class="settings-rows">
       <${Row} title="How Cairn runs"
         body=${service.app ? `In the Cairn app (version ${service.version}). The app tells you when a new version is out; you choose when to install it.`

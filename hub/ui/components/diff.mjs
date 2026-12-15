@@ -4,7 +4,7 @@ import { Icon } from './icons.mjs';
 
 const OP = {
   append: ['Adds to', 'plus'], create: ['Creates', 'plus'], 'remove-block': ['Removes from', 'minus'], delete: ['Deletes', 'minus'],
-  modify: ['Changes', 'edit'], restore: ['Restores', 'undo'],
+  modify: ['Changes', 'edit'], restore: ['Restores', 'undo'], move: ['Moves aside', 'arrowRight'],
 };
 
 /** <DiffView changes={[{path, op, lines:[{type:'add'|'del'|'ctx', text}]}]} /> */

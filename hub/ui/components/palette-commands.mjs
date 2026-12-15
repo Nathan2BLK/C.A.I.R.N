@@ -14,6 +14,7 @@ import { invalidate } from '../lib/hooks.mjs';
 import { AgentDetail } from './team-agent.mjs';
 import { toast } from './toast.mjs';
 import { openPanel } from '../lib/activity.mjs';
+import { startTour } from '../lib/tour.mjs';
 
 const SCREEN_HINT = {
   home: 'What needs you, what runs today, how the goals are doing',
@@ -134,6 +135,8 @@ export function buildCommands({ s, proposals, agentsEnv, brainsEnv }) {
     { id: 'set:showRestricted', label: 'Private notes (privacy: red)', hint: 'Settings › Privacy and data', keywords: 'restricted red privacy private', run: toSection('settings', ['#set-privacy']) },
     { id: 'set:name', label: 'Your name on Home', hint: 'Settings › Home', keywords: 'display name greeting profile', run: toSection('settings', ['#set-home']) },
   ].map((c) => ({ ...c, group: 'Settings', mode: 'jump', icon: 'settings' }));
+  // The tour in jump mode too, so typing "tour" finds it without the ">".
+  const tourJump = [{ id: 'j:tour', group: 'Help', mode: 'jump', effect: 'nav', icon: 'route', label: 'Take the 60-second tour', hint: 'Five short stops: where everything is', keywords: 'tour help start begin new onboarding guide welcome', run: () => startTour({ from: document.getElementById('main') }) }];
 
   // Actions. Read-only ones start at once; everything that writes opens its preview first.
   const run = [
@@ -159,10 +162,11 @@ export function buildCommands({ s, proposals, agentsEnv, brainsEnv }) {
   const help = [
     { id: 'a:notifications', effect: 'nav', label: 'Notifications', hint: 'Finished and failed jobs, updates, what needs a look', keywords: 'bell alerts unread finished failed jobs updates', icon: 'bell', run: () => openPanel('notifications') },
     { id: 'a:activity', effect: 'nav', label: 'Recent activity', hint: 'What happened on this laptop, day by day', keywords: 'history timeline what happened jobs sessions log', icon: 'history', run: () => openPanel('activity') },
+    { id: 'a:tour', label: 'Take the 60-second tour', hint: 'Five short stops: the screens, search, the status, Setup and Settings', keywords: 'tour help start begin new onboarding guide welcome', icon: 'route', run: () => startTour({ from: document.getElementById('main') }) },
     { id: 'a:shortcuts', label: 'Keyboard shortcuts', keywords: 'help keys', icon: 'keyboard', shortcut: '?', run: () => ui.set({ shortcuts: true }) },
     { id: 'a:docs', label: 'Open the documentation', keywords: 'docs help manual guide', icon: 'book', run: () => window.open('/docs/', '_blank', 'noopener') },
     { id: 'a:docs-api', label: 'Open the hub API reference', keywords: 'docs api reference', icon: 'book', run: () => window.open('/docs/reference/hub-api/', '_blank', 'noopener') },
   ].map((c) => ({ ...c, group: 'Help', mode: 'action', effect: 'nav' }));
 
-  return [...waiting, ...screens, ...sections, ...agents, ...skills, ...brains, ...settingsJump, ...run, ...look, ...help];
+  return [...waiting, ...screens, ...sections, ...agents, ...skills, ...brains, ...settingsJump, ...tourJump, ...run, ...look, ...help];
 }

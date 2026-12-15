@@ -321,7 +321,7 @@ test('obsidian: the plugin allowlist is valid, has verified licences, and no plu
 
 test('obsidian: the template contains no organisation term (leak guard)', () => {
   const { terms } = collectTerms();
-  assert.equal(terms.length > 0, ORG_PACKS.length > 0, 'the guard has terms to look for whenever an organisation pack exists');
+  assert.equal(terms.filter(({ source }) => source !== 'env').length > 0, ORG_PACKS.length > 0, 'the guard has terms to look for whenever an organisation pack exists');
   const files = listRepoFiles(REPO_ROOT).files.filter((file) => file.startsWith('vault-template/'));
   assert.ok(files.length > 30, 'the template files are scanned');
   const report = scanLeaks({ root: REPO_ROOT, files, terms });

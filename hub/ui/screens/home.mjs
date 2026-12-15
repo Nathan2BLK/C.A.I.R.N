@@ -18,6 +18,7 @@ import { typeLabel, brainNoteHash } from '../lib/model-brain.mjs';
 import { fmtUnit, fmtInt, fmtPct, fmtSignedPct, greeting, longDate, relTime, relDay, plural, toolUnitLabel, fmtDate, fmtDayTime, VERDICT, KIND_LABEL } from '../lib/format.mjs';
 import { Card } from '../components/card.mjs';
 import { PageHeader, Notice } from '../components/page.mjs';
+import { TourOffer } from '../components/tour.mjs';
 import { Badge, StatusBadge } from '../components/badge.mjs';
 import { Button, IconButton, Segmented, CommandHint } from '../components/controls.mjs';
 import { ArcGauge, Bars } from '../components/charts.mjs';
@@ -489,6 +490,7 @@ function FirstRun({ m, now, install }) {
         <${Button} variant="primary" onClick=${() => act(primary)}>${nextStep.id === 'install' && tools.length ? `Set up ${toolWords}…` : `${titleOf(nextStep)}`}</${Button}>
       </div>` : null}
     </section>
+    <${TourOffer} />
     <div class="hm-first-grid">
       <${Card} id="preflight" title="Your setup cairn"
         footer=${html`<div class="hm-skip"><${Button} size="sm" variant="ghost" onClick=${() => journey.set({ homeSkip: true })}>Skip for now, show my dashboard</${Button}><span class="faint small">The steps stay on <a href=${href('setup')}>Setup</a>.</span></div>`}>
@@ -598,6 +600,7 @@ export function HomeScreen() {
   return html`<div class="page page-home">
     <${Hero} m=${m} now=${now} days=${days} ground=${ground} summary=${summary} loadingTrail=${!usage.data && usage.status === 'loading'}
       digest=${digest} onSeen=${markSeen} onArrange=${toggleEdit} editing=${editing} refresh=${res} />
+    <${TourOffer} />
     ${briefShown ? html`<${TodayBrief} res=${brief} showCommands=${s.showCommands} editing=${editing} onHide=${() => hide('brief')} />` : null}
     <${Readouts} m=${m} meters=${meters} summary=${summary} loadingUsage=${!usage.data && usage.status === 'loading'} saved=${savings.data ? savedReadout(savingsModel(savings.data, { requestedDays: 30 })) : null} />
     ${editing ? html`<${LayoutBar} preset=${s.preset} layout=${layout} onPreset=${(p) => updateSettings({ preset: p, home: presetLayout(p) })} onAdd=${add} onReset=${() => updateSettings({ preset: 'overview', home: presetLayout('overview') })} />` : null}

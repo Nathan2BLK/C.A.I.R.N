@@ -7,12 +7,15 @@ import { detectTools, leadTool } from './tools/presence.mjs';
 import { readIgnoredTools } from './tools/ignored.mjs';
 import { findVault, loadVaultConfig } from './brain/config.mjs';
 import { brainOnPath, brainOnPathFindings, vaultContractFindings, vaultContractLegacyLines } from './brain/legacy.mjs';
+import { stateFileFindings } from './check/state-files.mjs';
 import { checkEngines, packEngineRequirements } from './engines/check.mjs';
 import { checkDrift } from './install/drift.mjs';
 import { markedBlocksIntact } from './install/blocks.mjs';
+import { foreignManifest } from './install/install.mjs';
 import { lockStatus } from './install/lock.mjs';
+import { manifestVersionWarning } from './install/install.mjs';
 import { userHome, vscodeConfigDirectory } from './install/paths.mjs';
-import { cairnHome, readJson, sha256 } from './install/state.mjs';
+import { cairnHome, envCairnHome, readJson, sha256 } from './install/state.mjs';
 import { mcpStatus } from './mcp/status.mjs';
 import { installPackNames, packFindings, readPackRecords, userLayerEnabled, withPacksHome } from './packs.mjs';
 import { PERSONAL_PACK, personalKinds, personalProblems } from './personal/pack.mjs';
@@ -23,7 +26,7 @@ import { configPath, configWarnings, readConfigFile, validateConfig } from './co
 // Is `root` the real Cairn home of this profile (not a test or sandbox home)? Same rule as
 // core/install/paths.mjs vscodeAppData: only then are PATH, %LOCALAPPDATA% and the registry read.
 function isRealProfile(root, env) {
-  return resolve(root) === resolve(env.CAIRN_HOME ?? join(homedir(), '.cairn'));
+  return resolve(root) === resolve(envCairnHome(env) ?? join(homedir(), '.cairn'));
 }
 
 const COPILOT_NAME = { app: 'GitHub Copilot app', cli: 'Copilot CLI', 'app,cli': 'GitHub Copilot app and CLI' };
@@ -180,6 +183,7 @@ function vaultGitStatus(vault) {
 // An enabled pack outside its `cairn` range (docs/SPEC.md, "Versioning"): what to do about it.
 function compatFix({ rule, pack }) {
   if (rule === 'cairn-version-unsatisfied') return { fix: `Update the pack (\`cairn pack update ${pack}\`) or Cairn, or disable it (\`cairn pack disable ${pack}\`). \`cairn pack enable ${pack} --force\` loads it anyway.` };
+  if (rule === 'pack-range-major') return { fix: `Loaded anyway. Update the pack (\`cairn pack update ${pack}\`) to a version made for this major, or disable it (\`cairn pack disable ${pack}\`) if it misbehaves.` };
   if (rule === 'cairn-version-forced') return { fix: `Update the pack (\`cairn pack update ${pack}\`) to a version made for this Cairn; \`cairn pack disable ${pack}\` removes the override.` };
   return {};
 }
@@ -305,7 +309,10 @@ function readConfigForDoctor(root) {
     findings.push({ check: 'config', rule: 'config-invalid', severity: 'error', message: `${path}: ${error.message}`, fix: `Fix or delete ${path}` });
   }
   for (const warning of configWarnings(value)) {
-    findings.push({ check: 'config', rule: warning.rule, severity: 'warn', message: warning.message });
+    findings.push({
+      check: 'config', rule: warning.rule, severity: 'warn', message: warning.message,
+      ...(warning.rule === 'config-newer' ? { fix: 'Update Cairn to use the newer settings. Nothing is lost meanwhile: this version keeps the keys it does not know.' } : {}),
+    });
   }
   return { config: value, findings };
 }
@@ -342,6 +349,13 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     stateFindings.push({ check: 'install', rule: 'install-manifest-invalid', severity: 'warn', path: manifestFile, message: `The install manifest ${manifestFile} cannot be read (${error.reason ?? error.message})`, fix: 'cairn install --apply rebuilds it.' });
   }
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) manifest = { files: [] };
+  const newerManifest = manifestVersionWarning(manifest, `The install manifest ${manifestFile}`);
+  if (newerManifest) stateFindings.push({ check: 'install', severity: 'warn', path: manifestFile, ...newerManifest, fix: 'Update Cairn. Staying on this version works: the next cairn install --apply rewrites it and keeps the newer one in a backup.' });
+  const foreign = foreignManifest(root, manifest.files);
+  if (foreign.foreign) {
+    stateFindings.push({ check: 'install', rule: 'install-manifest-foreign', severity: 'warn', path: manifestFile, message: `The install manifest lists files of another home (${foreign.example}): this Cairn home was copied or moved here.`, fix: 'Run `cairn install --apply` to install for this home; files the other home had are left as they are.' });
+  }
+  stateFindings.push(...stateFileFindings(root));
   const blocks = [];
   for (const entry of Array.isArray(manifest.files) ? manifest.files : []) {
     try {

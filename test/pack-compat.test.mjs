@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { main } from '../cli/bin/cairn.mjs';
@@ -14,7 +15,8 @@ import { PackSourceError, addPack, updatePack } from '../core/pack-source/add.mj
 import { scaffoldPack } from '../core/pack-source/scaffold.mjs';
 import { validatePack } from '../core/pack-source/validate.mjs';
 import { COMPAT_KEY, PackError, packStatus, packToggle, resolvePackSet, setPackEnabled, usePacksRoot } from '../core/packs.mjs';
-import { isValidRange, satisfies } from '../core/spec/semver.mjs';
+import { isValidRange, outgrownByMajor, parseVersion, satisfies } from '../core/spec/semver.mjs';
+import { hashDirectory } from '../core/spec/hash.mjs';
 import { currentVersion } from '../core/version.mjs';
 
 const REAL_PACKS = fileURLToPath(new URL('../packs/', import.meta.url));
@@ -154,11 +156,11 @@ test('validate and add refuse a pack made for another Cairn, with what to do; th
   assert.equal(isValidRange(manifest.cairn), true);
   assert.equal(satisfies(currentVersion(), manifest.cairn), true, 'a new pack fits the Cairn that made it');
   assert.match(readFileSync(join(dir, 'README.md'), 'utf8'), /## Compatibility/);
-  write(join(dir, 'pack.json'), { ...manifest, cairn: '>=0.1 <0.2' });
+  write(join(dir, 'pack.json'), { ...manifest, cairn: '>=99 <100' });
   const report = validatePack(dir);
   assert.equal(report.ok, false);
   const finding = report.findings.find(({ rule }) => rule === 'cairn-version-unsatisfied');
-  assert.match(finding.message, /Needs Cairn >=0\.1 <0\.2; this is .*another --ref/);
+  assert.match(finding.message, /Needs Cairn >=99 <100; this is .*another --ref/);
 
   const home = join(temporary(t, 'compat-add'), '.cairn');
   mkdirSync(home, { recursive: true });
@@ -173,4 +175,65 @@ test('validate and add refuse a pack made for another Cairn, with what to do; th
   assert.throws(() => updatePack({ home, id: 'river-tools', source: dir }), (error) => error instanceof PackSourceError
     && error.report.findings.some(({ rule }) => rule === 'cairn-version-unsatisfied'));
   assert.equal(JSON.parse(readFileSync(join(home, 'packs', 'river-tools', 'pack.json'), 'utf8')).version, '0.1.0');
+});
+
+test('semver: outgrownByMajor is true only when the range ends in an earlier major', () => {
+  assert.equal(outgrownByMajor('1.0.0', '<1'), true);
+  assert.equal(outgrownByMajor('1.0.0', '>=0.8 <1'), true);
+  assert.equal(outgrownByMajor('1.4.2', '^0.8'), true);
+  assert.equal(outgrownByMajor('2.0.0', '>=1 <2'), true);
+  assert.equal(outgrownByMajor('1.0.0', '>=0.8 <1 || >=3'), true);
+  assert.equal(outgrownByMajor('1.0.0', '>=0.1 <2'), false, 'satisfied');
+  assert.equal(outgrownByMajor('1.0.0', '>=1.1 <2'), false, 'this Cairn is too old');
+  assert.equal(outgrownByMajor('1.0.0', '=0.12.1'), false, 'an exact pin');
+  assert.equal(outgrownByMajor('1.3.0', '>=0.8 <1.2'), false, 'misses a minor of the same major');
+  assert.equal(outgrownByMajor('0.13.0', '>=0.11 <0.13'), false, 'same major');
+  assert.equal(outgrownByMajor('1.0.0', '>=2 <1'), false, 'the lower bound fails too');
+});
+
+// A third-party pack made for this major ("<N+1") keeps loading on the next major with a warning;
+// one that needs a newer Cairn is still skipped (run in a child with CAIRN_TEST_VERSION=N+1.0.0).
+test('pack-range-major: a third-party pack made for an earlier major loads with a warning and a fix', (t) => {
+  const next = `${parseVersion(currentVersion()).major + 1}.0.0`;
+  const home = join(temporary(t, 'compat-major'), '.cairn');
+  mkdirSync(home, { recursive: true });
+  const source = temporary(t, 'compat-major-src');
+  const packJson = (id, cairn) => {
+    write(join(source, id, 'skills', `${id}-skill`, 'SKILL.md'), `---\nname: ${id}-skill\ndescription: Fixture.\n---\n\n# Fixture\n`);
+    return { schema: 'cairn.pack/2', name: id, version: '0.1.0', title: id, description: 'Fixture.', cairn, contributes: { skills: 'skills/' } };
+  };
+  for (const [id, range] of [['old-major', `>=0.1 <${next.split('.')[0]}`], ['too-new', '>=0.1']]) {
+    write(join(source, id, 'pack.json'), packJson(id, range));
+    addPack({ home, source: join(source, id) });
+  }
+  // too-new: now needs a Cairn newer than the next major, pinned again as `pack update` would.
+  write(join(home, 'packs', 'too-new', 'pack.json'), packJson('too-new', '>=99 <100'));
+  const lockFile = join(home, 'packs.lock.json');
+  const lock = JSON.parse(readFileSync(lockFile, 'utf8'));
+  lock.packs.find(({ id }) => id === 'too-new').sha256 = hashDirectory(join(home, 'packs', 'too-new')).sha256;
+  write(lockFile, lock);
+  write(join(home, 'config.json'), { packs: ['core', 'old-major', 'too-new'] });
+  const cli = (args) => spawnSync(process.execPath, [fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url)), ...args, '--home', home], {
+    encoding: 'utf8', env: { ...process.env, CAIRN_TEST_VERSION: next, HOME: home, USERPROFILE: home },
+  });
+  const list = cli(['pack', 'list', '--json']);
+  assert.equal(list.status, 0, list.stderr);
+  const rows = JSON.parse(list.stdout).packs;
+  const old = rows.find(({ name }) => name === 'old-major');
+  assert.equal(old.loaded, true, 'loaded on the next major');
+  assert.equal(old.rangeMajor, true);
+  assert.ok(!old.incompatible);
+  assert.match(list.stderr, new RegExp(`old-major .*made for an earlier major; this is ${next.replaceAll('.', '\\.')}\\. Loaded anyway \\(pack-range-major\\)`));
+  const tooNew = rows.find(({ name }) => name === 'too-new');
+  assert.equal(tooNew.loaded, false, 'a pack that needs a newer Cairn is still skipped');
+  assert.equal(tooNew.incompatible, true);
+
+  const doctor = cli(['doctor', '--json']);
+  const report = JSON.parse(doctor.stdout);
+  const finding = report.findings.find(({ rule, pack }) => rule === 'pack-range-major' && pack === 'old-major');
+  assert.ok(finding, 'doctor reports it');
+  assert.equal(finding.severity, 'warn');
+  assert.match(finding.fix, /cairn pack update old-major/);
+  assert.ok(report.findings.some(({ rule, pack }) => rule === 'cairn-version-unsatisfied' && pack === 'too-new'));
+  assert.ok(!report.findings.some(({ rule, pack }) => rule === 'pack-skipped' && pack === 'old-major'));
 });

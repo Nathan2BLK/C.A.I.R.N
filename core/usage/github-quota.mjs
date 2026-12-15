@@ -202,7 +202,7 @@ export function readGithubQuota(home) {
   const path = githubQuotaPath(home);
   if (!existsSync(path)) return null;
   try {
-    const value = JSON.parse(readFileSync(path, 'utf8'));
+    const value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     return value?.schema === GITHUB_QUOTA_SCHEMA ? value : null;
   } catch {
     return null;

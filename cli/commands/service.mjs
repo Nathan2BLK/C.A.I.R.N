@@ -157,7 +157,7 @@ export async function runService(args = [], {
         ...(signIn?.other ? { autostartHome: signIn.home } : {}),
         log: serviceLogPath(home),
       };
-      if (options.json) log(JSON.stringify(status, null, 2));
+      if (options.json) log(JSON.stringify({ schema: 'cairn.service-status/1', ...status }, null, 2));
       else {
         log(status.running ? `Running on ${status.url} (Cairn ${status.version}, since ${status.since}).` : status.state === 'failed' ? 'Stopped after repeated errors: see the log, then run cairn service start.' : 'Not running.');
         if (status.running && status.installedVersion && status.installedVersion !== status.version) log(`Cairn ${status.installedVersion} is installed: the hub moves to it at its next restart (cairn service restart).`);

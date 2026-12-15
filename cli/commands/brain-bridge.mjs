@@ -556,7 +556,7 @@ function runBrains(options) {
     if (command === 'relink') return runBrainsRelink(rest, vault);
     if (command === 'adopt') return runBrainsAdopt(rest, vault);
     if (command === 'list') {
-      if (rest.length) throw new Error('brain brains list does not accept options.');
+      if (rest.length) throw new Error(`brain brains list does not accept options (got ${rest.join(' ')}).`);
       const active = activeBrainId();
       let listed;
       if (missing) {

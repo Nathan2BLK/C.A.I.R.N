@@ -23,29 +23,33 @@ export function scanText(text) {
 const MAX_BYTES = 5 * 1024 * 1024;
 const NATIVE = { readFileSync, readdirSync, lstatSync };
 
-function findingsForFile(root, path, fs) {
+function findingsForFile(root, path, fs, texts) {
   const bytes = fs.readFileSync(path);
   if (bytes.includes(0)) return [];
-  const file = relative(root, path).split(sep).join('/');
-  return scanText(bytes.toString('utf8')).map((finding) => ({ file, ...finding }));
+  const file = relative(root, path).split(sep).join('/') || basename(path);
+  const text = bytes.toString('utf8');
+  if (texts) texts.push({ file, text });
+  return scanText(text).map((finding) => ({ file, ...finding }));
 }
 
 /**
  * Secret findings in a folder (every file under it, but .git, node_modules and a brain's _brain/cache) or
  * in one file. A file or folder that cannot be read (no permission, locked by another program on Windows)
- * does not stop the scan: it is listed in `skipped` with the reason. `fs` is a test seam.
+ * does not stop the scan: it is listed in `skipped` with the reason. `fs` is a test seam. `keepText` also
+ * returns the text of every file read as `texts: [{ file, text }]` (the organisation term check).
  * Returns { path, findings: [{ file, line, category }], skipped: [{ file, reason }] }.
  */
-export function scanDirectory(path = process.cwd(), { fs = NATIVE } = {}) {
+export function scanDirectory(path = process.cwd(), { fs = NATIVE, keepText = false } = {}) {
   const target = resolve(path);
   const findings = [];
+  const texts = keepText ? [] : null;
   const skipped = [];
   const stat = statSync(target);
   const root = stat.isDirectory() ? target : dirname(target);
   const name = (entry) => relative(root, entry).split(sep).join('/') || basename(entry);
   const scanFile = (file) => {
     try {
-      if (fs.lstatSync(file).size <= MAX_BYTES) findings.push(...findingsForFile(root, file, fs));
+      if (fs.lstatSync(file).size <= MAX_BYTES) findings.push(...findingsForFile(root, file, fs, texts));
       else skipped.push({ file: name(file), reason: 'larger than 5 MB' });
     } catch (error) {
       skipped.push({ file: name(file), reason: error.code ?? error.message });
@@ -71,5 +75,5 @@ export function scanDirectory(path = process.cwd(), { fs = NATIVE } = {}) {
   };
   if (stat.isDirectory()) visit(root);
   else scanFile(target);
-  return { path: target, findings, skipped };
+  return { path: target, findings, skipped, ...(texts ? { texts } : {}) };
 }

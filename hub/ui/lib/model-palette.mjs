@@ -169,6 +169,30 @@ export function readRecent(raw) {
   } catch { return []; }
 }
 
+/**
+ * The recent items as the shortcuts sheet lists them: [{ id, label, kind }] (newest first, at most `max`).
+ * A command keeps its label since this version; an older entry without one is left out rather than shown as an id.
+ */
+export function recentRows(list, max = 5) {
+  return (Array.isArray(list) ? list : [])
+    .map((x) => (x && x.kind === 'note' && x.note && x.note.title ? { id: x.id, label: String(x.note.title), kind: 'note' }
+      : x && typeof x.label === 'string' && x.label.trim() ? { id: x.id, label: x.label.trim(), kind: 'command' } : null))
+    .filter(Boolean)
+    .slice(0, max);
+}
+
+/**
+ * What the not-found screen offers to search for: the last segment of an unknown address, as words
+ * ("#/notes/retry-policy" -> "retry policy"). Null when there is nothing worth searching.
+ */
+export function searchTermFromPath(raw) {
+  const path = String(raw || '').split('?')[0];
+  const segs = path.split('/').filter(Boolean);
+  const last = segs.length ? segs[segs.length - 1] : '';
+  const words = last.replace(/\.(md|html?)$/i, '').replace(/[-_+.]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return words.length >= 2 ? words : null;
+}
+
 /* ---------- Global note search ---------- */
 
 const TYPE_WORD = { concept: 'Concept', decision: 'Decision', procedure: 'Procedure', gotcha: 'Gotcha', person: 'Person', project: 'Project', source: 'Source', log: 'Log' };

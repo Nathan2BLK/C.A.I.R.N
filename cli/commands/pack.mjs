@@ -138,7 +138,8 @@ export async function runPack(args) {
     const home = values['--home'];
     const dryRun = Boolean(values['--dry-run']);
     const strict = Boolean(values['--strict']);
-    const print = (value) => console.log(JSON.stringify(value, null, 2));
+    // Objects get a schema id (`cairn.pack-<command>/1`) unless they carry one; arrays stay as they are.
+    const print = (value, schema = `cairn.pack-${command}/1`) => console.log(JSON.stringify(value && typeof value === 'object' && !Array.isArray(value) ? { schema, ...value } : value, null, 2));
 
     if (command === 'search') return await packSearch([name, ...extra].filter(Boolean), values);
     if (command === 'validate') {
@@ -200,12 +201,16 @@ export async function runPack(args) {
     const definitions = listPackDefinitions({ home });
     if (command === 'list') {
       const status = packStatus({ home });
-      print(status);
+      // --json: the versioned envelope; without it, the bare array that 0.x printed (kept for scripts).
+      print(values['--json'] ? { packs: status } : status);
       // Enabled packs whose `cairn` range leaves out this Cairn: skipped at render unless forced.
       for (const item of status.filter((entry) => entry.enabled && entry.incompatible)) {
         console.error(item.forced
           ? `warning: ${item.name} ${item.version ?? ''} needs Cairn ${item.cairn}; this is ${currentVersion()}. Loaded anyway (enabled with --force).`
           : `warning: ${item.name} ${item.version ?? ''} needs Cairn ${item.cairn}; this is ${currentVersion()}. It is not loaded: run \`cairn pack update ${item.name}\`, disable it, or \`cairn pack enable ${item.name} --force\`.`);
+      }
+      for (const item of status.filter((entry) => entry.enabled && entry.rangeMajor)) {
+        console.error(`warning: ${item.name} ${item.version ?? ''} declares Cairn ${item.cairn}, made for an earlier major; this is ${currentVersion()}. Loaded anyway (pack-range-major): run \`cairn pack update ${item.name}\` for a newer version, or disable it if it misbehaves.`);
       }
       return 0;
     }
@@ -229,6 +234,14 @@ export async function runPack(args) {
         name, enabled, dryRun: true, ...(plan.forced ? { forced: plan.forced } : {}), added: plan.added, packs: plan.config.packs,
         ...(plan.warnings.length > 0 ? { warnings: plan.warnings.map(({ rule, message }) => ({ rule, message })) } : {}),
       });
+      return 0;
+    }
+    // Already in that state: nothing is written, and the answer says so (a second run is a no-op).
+    const current = packStatus({ home }).find((entry) => entry.name === name);
+    // An enabled pack that does not load (made for another Cairn) is not "already enabled": enable checks it.
+    if (current && current.enabled === enabled && (!enabled || (current.loaded !== false && !current.incompatible))) {
+      print({ name, enabled, unchanged: true });
+      console.error(`Pack ${name} is already ${enabled ? 'enabled' : 'disabled'}: nothing to do.`);
       return 0;
     }
     const result = setPackEnabled({ home, name, enabled, force });

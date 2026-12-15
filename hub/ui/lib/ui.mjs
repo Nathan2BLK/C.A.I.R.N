@@ -2,6 +2,7 @@
 import { createStore, invalidate } from './hooks.mjs';
 import { action, waitJob } from './api.mjs';
 import { resultMessage, resultToast, ACTION_LABEL } from './model.mjs';
+import { REPAIR_META } from './model-repair.mjs';
 import { toast } from '../components/toast.mjs';
 import { noteJob, jobEnded } from './activity.mjs';
 
@@ -40,7 +41,20 @@ export const ACTION_META = {
   'brain-remove': { title: 'Remove a brain from the list', verb: 'Remove', tone: 'danger' },
   'brain-sync': { title: 'Save a brain to its remote', verb: 'Commit and push' },
   'brain-settings': { title: 'Change a brain’s settings', verb: 'Save' },
+  'repair-file': { title: 'Repair a file Cairn cannot read', verb: 'Move it aside' },
 };
+
+/**
+ * repairFile('config' | 'settings' | 'maintenance', { after }): preview, then move the unreadable file aside
+ * (POST /api/actions/repair-file). `after()` runs once it is done (Settings loads its defaults again).
+ */
+export function repairFile(file, { after } = {}) {
+  confirmAction({
+    action: 'repair-file', params: { file }, title: (REPAIR_META[file] || {}).title || ACTION_META['repair-file'].title, verb: 'Move it aside', tone: 'primary',
+    invalidates: ['/api/'],
+    done: (data) => { const t = resultToast('repair-file', data || {}); toast({ tone: t.tone, title: t.title, body: t.body }); if (after) after(data); },
+  });
+}
 
 const JOB_NOUN = { audit: 'Audit', replay: 'Behaviour checks', collect: 'Usage collection', baseline: 'Before and after comparison', 'brain-index': 'Brain index rebuild', 'doctor-fix': 'Safe fixes' };
 

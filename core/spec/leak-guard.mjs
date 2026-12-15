@@ -25,7 +25,7 @@ const toPosix = (path) => path.split(sep).join('/');
  * Org packs whose folder or manifest is missing are reported in `notes`.
  * @returns {{terms: Array<{term: string, pack: string|null, source: 'id'|'identity'|'extra'}>, notes: string[]}}
  */
-export function collectTerms({ packsRoot = join(REPO_ROOT, 'packs'), orgPacks = ORG_PACKS, extra = [] } = {}) {
+export function collectTerms({ packsRoot = join(REPO_ROOT, 'packs'), orgPacks = ORG_PACKS, extra = [], env = process.env } = {}) {
   const terms = new Map();
   const notes = [];
   const add = (raw, pack, source) => {
@@ -47,7 +47,58 @@ export function collectTerms({ packsRoot = join(REPO_ROOT, 'packs'), orgPacks = 
     }
   }
   for (const term of extra) add(term, null, 'extra');
+  const fromEnv = envLeakTerms(env);
+  notes.push(...fromEnv.notes);
+  for (const term of fromEnv.terms) add(term, null, 'env');
   return { terms: [...terms.values()].sort((a, b) => a.term.localeCompare(b.term)), notes };
+}
+
+// An organisation term list that is never stored in the repository: CAIRN_LEAK_TERMS (terms
+// separated by commas or new lines) and/or CAIRN_LEAK_TERMS_FILE (a file with one term per line,
+// "#" comments), set from a CI secret or locally. Every guard reads it: `cairn lint --leak-guard`,
+// `cairn security scan` and `scripts/public-cut.mjs`. These terms are never printed: reports name
+// them `CAIRN_LEAK_TERMS #n` and mask them in excerpts.
+export const LEAK_TERMS_ENV = 'CAIRN_LEAK_TERMS';
+export const LEAK_TERMS_FILE_ENV = 'CAIRN_LEAK_TERMS_FILE';
+const splitTerms = (text) => String(text).split(/\r?\n/).map((line) => line.replace(/(^|\s)#.*$/, ''))
+  .flatMap((line) => line.split(',')).map((term) => term.trim()).filter(Boolean);
+
+/** The terms of CAIRN_LEAK_TERMS and CAIRN_LEAK_TERMS_FILE, lowercased, with notes (never the terms). */
+export function envLeakTerms(env = process.env) {
+  const terms = [];
+  const notes = [];
+  if (typeof env?.[LEAK_TERMS_ENV] === 'string') terms.push(...splitTerms(env[LEAK_TERMS_ENV]));
+  const file = env?.[LEAK_TERMS_FILE_ENV];
+  if (typeof file === 'string' && file.trim()) {
+    try {
+      terms.push(...splitTerms(readFileSync(file.trim(), 'utf8').replace(/^\uFEFF/, '')));
+    } catch (error) {
+      notes.push(`${LEAK_TERMS_FILE_ENV} cannot be read (${error.code ?? error.message}); its terms are not checked.`);
+    }
+  }
+  const kept = [...new Set(terms.map((term) => term.toLowerCase()))];
+  const short = kept.filter((term) => term.length < MIN_TERM).length;
+  if (short) notes.push(`${short} term(s) of ${LEAK_TERMS_ENV} are shorter than ${MIN_TERM} characters; ignored.`);
+  return { terms: kept.filter((term) => term.length >= MIN_TERM), notes };
+}
+
+/** How a report shows `term`: as it is, or `CAIRN_LEAK_TERMS #n` for a term from the environment. */
+export function termLabel(term, env = process.env) {
+  const index = envLeakTerms(env).terms.indexOf(String(term).toLowerCase());
+  return index === -1 ? term : `${LEAK_TERMS_ENV} #${index + 1}`;
+}
+
+/** `text` with every term from the environment replaced by asterisks (case-insensitive). */
+export function maskEnvTerms(text, env = process.env) {
+  let out = String(text);
+  for (const term of envLeakTerms(env).terms) {
+    let at = out.toLowerCase().indexOf(term);
+    while (at !== -1) {
+      out = `${out.slice(0, at)}${'*'.repeat(term.length)}${out.slice(at + term.length)}`;
+      at = out.toLowerCase().indexOf(term, at + term.length);
+    }
+  }
+  return out;
 }
 
 // Simple globs only (no regex, no ReDoS): "*" within a segment, "**" across segments.
@@ -226,12 +277,22 @@ export function scanLeaks({ root = REPO_ROOT, files, terms, allowlist = [], orgP
  * The whole guard for a repository: terms from its org packs (plus `extraTerms`), its allowlist,
  * its files. An invalid allowlist allows nothing and is reported in `allowlistProblems`.
  */
-export function runLeakGuard({ root = REPO_ROOT, orgPacks = ORG_PACKS, extraTerms = [], allowlistPath } = {}) {
-  const { terms, notes } = collectTerms({ packsRoot: join(root, 'packs'), orgPacks, extra: extraTerms });
+export function runLeakGuard({ root = REPO_ROOT, orgPacks = ORG_PACKS, extraTerms = [], allowlistPath, env = process.env } = {}) {
+  const { terms, notes } = collectTerms({ packsRoot: join(root, 'packs'), orgPacks, extra: extraTerms, env });
   const allowlist = readAllowlist(allowlistPath ?? join(root, ALLOWLIST_FILE));
   const { files, source } = listRepoFiles(root);
   const report = scanLeaks({ root, files, terms, allowlist: allowlist.ok ? allowlist.entries : [], orgPacks });
-  return { ...report, source, notes, allowlistProblems: allowlist.problems };
+  // Terms from CAIRN_LEAK_TERMS stay secret: labelled, and masked in excerpts.
+  const hide = (item) => ({ ...item, term: termLabel(item.term, env), ...(item.excerpt ? { excerpt: maskEnvTerms(item.excerpt, env) } : {}) });
+  return {
+    ...report,
+    terms: report.terms.map((term) => termLabel(term, env)),
+    findings: report.findings.map(hide),
+    allowed: report.allowed.map(hide),
+    source,
+    notes,
+    allowlistProblems: allowlist.problems,
+  };
 }
 
 /** Plain-text report: summary per area, then each finding, then what was not scanned. */

@@ -33,7 +33,7 @@ export async function runBudget(args, { adapters = INSTALL_ADAPTERS } = {}) {
     const options = parse('budget', args, ['--json']);
     const home = cairnHome(options.home);
     const result = await measureBudget({ home, packs: installPackNames({ home }), adapters });
-    if (options.json) console.log(JSON.stringify(result, null, 2));
+    if (options.json) console.log(JSON.stringify({ schema: 'cairn.budget/1', ...result }, null, 2));
     else console.log(`${formatBudget(result)}\n\n${formatFindings(result.findings)}`);
     return 0;
   } catch (error) {
@@ -56,7 +56,7 @@ export async function runCheck(args, { adapters = INSTALL_ADAPTERS } = {}) {
   const strict = Boolean(options.strict);
   const failed = (strict && blocking(result.findings).length > 0) || errors(result.findings).length > 0;
   if (options.json) {
-    console.log(JSON.stringify({ strict, ok: !failed, count: result.findings.length, ...result }, null, 2));
+    console.log(JSON.stringify({ schema: 'cairn.check/1', strict, ok: !failed, count: result.findings.length, ...result }, null, 2));
   } else {
     console.log([
       `Definition lint: ${result.lint.count} finding(s).`,

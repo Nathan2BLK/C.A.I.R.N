@@ -30,6 +30,7 @@ on:
       - '.github/workflows/desktop.yml'
       - 'scripts/release.mjs'
       - 'scripts/desktop-stage.mjs'
+      - 'scripts/rust-notices.mjs'
       - 'scripts/release-notes.mjs'
       - 'scripts/release-version.mjs'
   push:
@@ -68,6 +69,18 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo clippy --locked --all-targets --features updater -- -D warnings
       - run: cargo test --locked
+      - run: cargo test --locked --features updater
+      # The Rust crates' licence notices that ship in the installer (scripts/rust-notices.mjs, also run by
+      # scripts/desktop-stage.mjs): checked here so a crate without readable notices shows up on the PR.
+      - name: Third-party notices of the Rust crates
+        run: |
+          node ../../scripts/rust-notices.mjs --target x86_64-pc-windows-msvc --out "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+          grep -q '^tauri ' "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: THIRD-PARTY-NOTICES
+          path: ${{ runner.temp }}/THIRD-PARTY-NOTICES.txt
+          retention-days: 14
 
   # ci.yml does not run on tags: a version tag runs the Node gate here before anything is built, so a
   # tag pushed on a commit whose CI is red (or never ran) publishes nothing.
@@ -172,6 +185,7 @@ jobs:
           $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$app" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Silent install failed with code $($install.ExitCode)" }
           if (-not (Test-Path (Join-Path $app 'Cairn.exe'))) { throw "Cairn.exe is not in $app" }
+          if (-not (Test-Path (Join-Path $app 'THIRD-PARTY-NOTICES.txt'))) { throw "THIRD-PARTY-NOTICES.txt (Rust crate licences) is not in $app" }
           $env:USERPROFILE = $profile
           $env:HOME = $profile
           $report = Join-Path $root 'report.txt'

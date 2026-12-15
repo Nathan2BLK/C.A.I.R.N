@@ -41,7 +41,7 @@ export function runLint(args) {
     }
   }
   const findings = lintDefinitions({ root, rendered, personalRoot, repoRoot: leakGuard ? REPO_ROOT : undefined });
-  if (json) console.log(JSON.stringify({ strict, count: findings.length, findings }, null, 2));
+  if (json) console.log(JSON.stringify({ schema: 'cairn.lint/1', strict, count: findings.length, findings }, null, 2));
   else console.log(formatTable(findings));
   return (strict ? lintBlocking(findings) : lintErrors(findings)).length > 0 ? 1 : 0;
 }

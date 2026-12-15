@@ -68,6 +68,59 @@ Everything else is listed under **Manual** with its `fix` line and why Cairn doe
 | Ingest cannot authenticate | Keep credentials in environment variables named by the connector config; do not put tokens in `_brain/config.json`. |
 | MCP cannot read a note | Personal-visibility and red-privacy notes are intentionally hidden from MCP. Try the local CLI if the vault owner should see them. |
 
+## Desktop app: install and updates
+
+### Installing on a computer without internet (WebView2)
+
+The Cairn app draws its window with Microsoft Edge WebView2. Windows 11 and an up-to-date Windows 10 already have it. When it is missing, the installer downloads it, so a computer that is offline (or behind a proxy that blocks Microsoft's download) stops there.
+
+1. Check whether WebView2 is installed (PowerShell): `Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue | Select-Object pv`. A version number means it is there.
+2. If not: on a connected computer, download the **Evergreen Standalone Installer** (x64) of the WebView2 Runtime from Microsoft's WebView2 page, copy it with the Cairn installer, and run it first.
+3. Run the Cairn installer. It finds WebView2 and downloads nothing.
+
+Cairn itself never needs the network: the installer carries Node.js and Cairn, and the hub listens on `127.0.0.1` only.
+
+### An update failed
+
+The update window says *The download stopped* or *could not be installed*. Nothing is lost: your settings, brains and `~/.cairn` are kept, and a failed download changes nothing.
+
+1. Quit the app (tray icon › Quit).
+2. Download the installer of the version you want (`Cairn-setup-x64.exe` under that version) from the [releases page](https://github.com/Nathan2BLK/C.A.I.R.N/releases).
+3. Run it. It installs over the current app, whichever version that is.
+4. Open the app; `cairn doctor` in a terminal confirms the result.
+
+If the app does not start at all after an update, do the same: the installer of the previous version installs over a broken one.
+
+### All hub ports are in use
+
+The hub listens on port 4777, or the next free one up to 4782. When all six are taken, `cairn hub` and `cairn service start` stop with *Ports 4777 to 4782 are all in use*, and the app shows its start page with the reason.
+
+1. See who holds them. Windows: `netstat -ano | findstr ":477 :478"`, then `Get-Process -Id <PID>`. macOS and Linux: `lsof -nP -iTCP:4777-4782 -sTCP:LISTEN`.
+2. Often they are old Cairn hubs (another Cairn home, a demo, a hub started with `cairn hub --foreground` in a forgotten terminal): stop them with `cairn service stop` (add `--home <dir>` for another home) or Ctrl+C in their terminal.
+3. Otherwise choose another port: `cairn service stop`, then `cairn service start --port 4790`. The app uses the background hub that is running and follows its port. For a hub in the foreground: `cairn hub --port 4790`.
+
+## Going back to an older version
+
+Every release says under **Compatibility** in the [changelog](https://github.com/Nathan2BLK/C.A.I.R.N/blob/main/CHANGELOG.md) whether going back is safe and what to undo. Within 1.x an older Cairn reads what a newer one wrote: it keeps the keys it does not know and says so in `cairn doctor` (see [What Cairn 1.0 keeps stable](/docs/reference/stability/)). Going back to 0.12 or older takes one manual step, because those versions refuse a config key they do not know.
+
+1. **Keep a copy of your Cairn home first.** It holds your config, the hub settings and the install backups (your brains are separate folders and are not changed).
+   - macOS and Linux: `cp -R ~/.cairn ~/.cairn-before-downgrade`
+   - Windows (PowerShell): `Copy-Item -Recurse $HOME\.cairn $HOME\.cairn-before-downgrade`
+2. **Install the older version.** App: run its installer from the [releases page](https://github.com/Nathan2BLK/C.A.I.R.N/releases) (it installs over a newer one). From a clone: `git checkout v<version>`.
+3. **Going back to 0.12.x or older only: remove the keys it does not know** from `~/.cairn/config.json`. From 1.0 that is `schema`, the line `"schema": "cairn.config/1"` (to 0.11 or older, also `ignoredTools` and `brainsFolder`; the Compatibility notes of each release name its keys). With a text editor, delete those lines; or:
+   - macOS and Linux: `node -e 'const fs=require("fs"),f=require("os").homedir()+"/.cairn/config.json",c=JSON.parse(fs.readFileSync(f,"utf8"));for(const k of ["schema"])delete c[k];fs.writeFileSync(f,JSON.stringify(c,null,2)+"\n")'`
+   - Windows (PowerShell): `$f="$HOME\.cairn\config.json"; $c=Get-Content $f -Raw | ConvertFrom-Json; $c.PSObject.Properties.Remove('schema'); $c | ConvertTo-Json -Depth 20 | Set-Content $f -Encoding utf8`
+4. **Check:** `cairn doctor`, then `cairn install --apply` to render your tools' files with that version (`cairn rollback` undoes it).
+
+What the older version does with the rest:
+
+- **Hub settings** it cannot read: it uses its defaults and keeps the newer file as `settings.json.broken-<time>` before its first save. To get them back after updating again, copy that file over `~/.cairn/hub/settings.json`.
+- **Install manifest** of a newer format: read for the files it lists, rewritten at the next `cairn install --apply` with the newer one kept in the backup.
+- **Packs** made for the newer version: skipped with a finding that says to update Cairn; the others keep working.
+- **Brains**: `cairn brain migrate` never rewrites a brain's layout down; a brain made by a newer Cairn is refused with "update Cairn".
+
+To return to the newer version, install it again: it reads everything the older one left.
+
 ## Narrow the failure
 
 Test MCP with a fresh agent session and one simple prompt: “Use Cairn to show the brain context.” If that fails, test the command directly:

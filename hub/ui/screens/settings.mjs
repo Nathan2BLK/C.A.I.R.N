@@ -2,10 +2,11 @@
 // The screen saves on its own (not through updateSettings) so it can show the save result in place and refresh
 // brain data once the private-notes choice is stored on the server.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
-import { useStore, invalidate } from '../lib/hooks.mjs';
-import { settings, ACCENTS, THEMES, PRESETS, presetLayout, toApi, settingsNotices, savedNotes } from '../lib/settings.mjs';
+import { useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
+import { settings, ACCENTS, PRESETS, presetLayout, toApi, settingsNotices, savedNotes, themeOptions, loadSettings } from '../lib/settings.mjs';
 import { apiMode, putSettings } from '../lib/api.mjs';
-import { ui, openDrawer } from '../lib/ui.mjs';
+import { ui, openDrawer, repairFile } from '../lib/ui.mjs';
+import { startTour } from '../lib/tour.mjs';
 import { supportResult } from '../lib/model-setup.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { navigate } from '../lib/router.mjs';
@@ -126,6 +127,8 @@ export function SettingsScreen({ route } = {}) {
   const onReport = (req, data) => { setReport(null); reportDrawer(supportResult(data), mock); };
   const mock = apiMode().mode === 'mock';
   const notices = settingsNotices(s.notes);
+  // "System" names what it resolves to now and follows the OS live.
+  const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
   useEffect(() => { document.title = 'Settings · Cairn'; }, []);
   const jump = (id) => (e) => {
     e.preventDefault();
@@ -144,7 +147,8 @@ export function SettingsScreen({ route } = {}) {
   return html`<div class="page page-settings">
     <${PageHeader} title="Settings" lede="Make Cairn yours. Changes apply at once and save by themselves."
       sample="Sample data: your settings are saved in this browser only." />
-    ${notices.items.map((n, i) => html`<${Notice} key=${i} tone=${n.tone} className="set-notice">${n.text}</${Notice}>`)}
+    ${notices.items.map((n, i) => html`<${Notice} key=${i} tone=${n.tone} className="set-notice"
+      action=${n.repair && !mock ? { label: 'Repair…', onClick: () => repairFile(n.repair, { after: () => loadSettings() }) } : null}>${n.text}</${Notice}>`)}
     <div class="settings-grid">
       <div class="settings-main">
         <section class="set-section" id="set-appearance" aria-labelledby="set-appearance-h">
@@ -152,7 +156,7 @@ export function SettingsScreen({ route } = {}) {
           <div class="settings-rows">
             <${Setting} title="Theme" body=${`Slate is dark, for a dim room and long sessions. Paper is light, for daylight and screen sharing. System follows your ${osName(PLATFORM)} setting.`}>
               <${Segmented} label="Theme" value=${s.theme} onChange=${(v) => save({ theme: v })}
-                options=${THEMES.map((t) => ({ ...t, icon: t.value === 'dark' ? 'moon' : t.value === 'light' ? 'sun' : undefined }))} />
+                options=${themeOptions(systemDark).map((t) => ({ ...t, icon: t.value === 'dark' ? 'moon' : t.value === 'light' ? 'sun' : undefined }))} />
             </${Setting}>
             <${Setting} title="Accent" body="One hue for actions, selection and the week route. Status colours never change.">
               <${Segmented} label="Accent colour" value=${s.accent} onChange=${(v) => save({ accent: v })} options=${ACCENTS.map((a) => ({ ...a, swatch: true }))} />
@@ -203,6 +207,9 @@ export function SettingsScreen({ route } = {}) {
         <section class="set-section" id="set-support" aria-labelledby="set-support-h">
           <h2 class="set-h" id="set-support-h">Help and support</h2>
           <div class="settings-rows">
+            <${Setting} title="The 60-second tour" body="Five short stops: the screens, search, the status at the top, Setup and Settings. Escape ends it at any time.">
+              <${Button} size="sm" variant="secondary" icon="route" onClick=${(e) => startTour({ from: e.currentTarget })}>Take the 60-second tour</${Button}>
+            </${Setting}>
             <${Setting} title="Support report" body="One file with what someone helping you needs: versions, the doctor report, packs and recent logs. Names, paths and tokens are replaced; it stays on this laptop until you share it.">
               <${Button} size="sm" variant="secondary" icon="note" onClick=${openReport}>Create a support report…</${Button}>
             </${Setting}>

@@ -24,7 +24,7 @@ export function personalizeVault(vault, { owner, vaultId = basename(vault) }) {
   const configFile = join(vault, '_brain', 'config.json');
   writeFileSync(configFile, readFileSync(configFile, 'utf8')
     .replaceAll('{{owner}}', JSON.stringify(owner).slice(1, -1))
-    .replaceAll('{{vault_id}}', vaultId));
+    .replaceAll('{{vault_id}}', JSON.stringify(vaultId).slice(1, -1)));
   for (const note of markdownFiles(vault)) {
     writeFileSync(note, readFileSync(note, 'utf8').replaceAll('{{owner}}', owner));
   }

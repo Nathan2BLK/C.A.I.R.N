@@ -13,7 +13,7 @@ cairn install --dry-run
 cairn install --apply
 ```
 
-`CAIRN_BRAIN` also selects a vault. `init` refuses a non-empty directory. Install is user-level and backs up changed files; `rollback` restores the latest backup or `--to <timestamp>`. Review conflicts before using `install --force`.
+`CAIRN_BRAIN` also selects a vault. `init` refuses a non-empty directory; without `--vault` it makes `Documents/cairn-brain` (or `~/cairn-brain` when there is no Documents folder), the folder `cairn setup` uses, and prints the `cairn config set vault "<folder>"` line to run next. `cairn install --apply` writes into every tool Cairn supports (Copilot, VS Code, Kiro, Claude Code), present on this computer or not; `cairn setup` writes only into the tools it detects, or the ones named with `--tools`. A Cairn home copied from another computer or user is named by `cairn doctor` (`install-manifest-foreign`): uninstall and rollback leave the other home's files alone until `cairn install --apply` has run here. Install is user-level and backs up changed files; `rollback` restores the latest backup or `--to <timestamp>`. Review conflicts before using `install --force`.
 
 `cairn setup` does all of this in one guided run (checks, brain, preset, install preview then apply, verify). Every command answers `cairn <command> --help` (or `cairn help <command>`) with its usage. `--home <dir>`, `--vault <dir>` and `--json` may also come before the command, and `--name=value` is the same as `--name value`. With `--json`, a command that fails still prints JSON on stdout: `{"error":{"message":...}}`.
 
@@ -648,7 +648,7 @@ cairn install --apply
 cairn pack update river-tools --ref v0.2.0
 ```
 
-A pack declares the Cairn versions it works with (`"cairn": ">=0.11 <0.13"` in its `pack.json`). Outside that range `cairn pack add`, `update`, `validate` and `enable` refuse it and `cairn pack list` and `cairn doctor` flag it; `cairn pack enable <name> --force` loads that version anyway (see [Versioning](SPEC.md#versioning)).
+A pack declares the Cairn versions it works with (`"cairn": ">=0.11 <0.13"` in its `pack.json`). Outside that range `cairn pack add`, `update`, `validate` and `enable` refuse it and `cairn pack list` and `cairn doctor` flag it; `cairn pack enable <name> --force` loads that version anyway (see [Versioning](SPEC.md#versioning)). One case loads without `--force`: a pack added with `cairn pack add` whose range ends in an earlier major of Cairn (`"<1"` on Cairn 1.x) keeps working, with a `pack-range-major` warning in `cairn pack list` and `cairn doctor` and the fix: `cairn pack update <name>` for a version made for this major, or `cairn pack disable <name>` if it misbehaves. A pack that needs a newer Cairn than yours is still skipped.
 
 `cairn pack add` checks the pack against the pack contract before it installs anything, never enables it for you, and pins its version and content: if the files change afterwards the pack stops loading until `cairn pack update` validates it again. `cairn pack new <id>` creates a pack repository of your own and `cairn pack validate` checks it. See [the extension model](SPEC.md#external-packs).
 
