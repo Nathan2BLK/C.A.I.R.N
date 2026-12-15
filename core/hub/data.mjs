@@ -774,7 +774,9 @@ export class HubData {
     else if (baseline.error) notes.push(`baseline report ${basename(baseline.file)} is unreadable: ${baseline.error}`);
     else {
       const result = baseline.data;
-      baselineData = { file: basename(baseline.file), generatedAt: result.generated ?? baseline.mtime, windows: result.windows ?? null, gates: result.gates ?? null, deltas: result.deltas ?? null };
+      baselineData = { file: basename(baseline.file), generatedAt: result.generated ?? baseline.mtime, windows: result.windows ?? null, gates: result.gates ?? null, deltas: result.deltas ?? null,
+        // Which tools' session files this comparison read (a tool missing here was not counted at all).
+        harnesses: result.skipped?.harnesses ?? null };
       this.stale(notes, 'the baseline report', baselineData.generatedAt, STALE.baseline);
     }
     return { notes, data: { replay: replayData, replayHistory: history, baseline: baselineData } };

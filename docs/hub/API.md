@@ -164,6 +164,8 @@ Returns ledger rows for the window by day, model and tool, plus the 50 most rece
 
 - `agent`, `dispatches` and `turns` come from the session summary that the `collect` action writes. They are `null` when a session is not in that summary, and `notes` says so.
 - `precision` is `exact`, `estimated` or `mixed`.
+- `droppedAgent` names an agent picked at start that the tool dropped before the first message (the session ran as the default chat; Copilot only). `null` otherwise.
+- `byAgent` is the cost by agent over **every** session of the window (not only the 50 listed): `[{ key, rows, sessions, dispatches, called, cost: { unit: value }, harnesses: { tool: sessions }, dropped: { agent: sessions } }]`. `key` is an agent name, `(default)` (log read, no agent picked), `(dropped)` (agent picked, dropped by the tool) or `(unknown)` (no session log). Hand-offs whose cost the tool recorded move that share to the agent called. `null` without a session summary. See `hub/ui/lib/agent-cost.mjs`.
 
 ```json
 {
@@ -177,6 +179,7 @@ Returns ledger rows for the window by day, model and tool, plus the 50 most rece
     "sessions": [{ "harness": "copilot", "session": "3f2a...", "start": "2026-12-03T08:10:00.000Z", "lastActivity": "2026-12-03T09:40:00.000Z",
       "models": ["model-a"], "agent": "coordinator", "dispatches": 4, "turns": 9, "cost": { "nano_aiu": 900000000000 }, "precision": "exact", "rows": 31 }],
     "sessionCount": 12,
+    "byAgent": [{ "key": "coordinator", "rows": 120, "sessions": 9, "dispatches": 30, "called": 0, "cost": { "nano_aiu": 3100000000000 }, "harnesses": { "copilot": 9 }, "dropped": {} }],
     "summaryGenerated": "2026-12-08T08:40:05.000Z",
     "quota": { "copilot": { "...": "see below" }, "kiro": { "...": "see below" }, "thresholds": { "orange": 0.8, "red": 1 },
       "note": "Copilot and Kiro credits are different units and are never added together" }

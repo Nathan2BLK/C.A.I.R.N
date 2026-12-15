@@ -303,6 +303,7 @@ Collect and report local tool usage; estimate brain savings; price Claude Code t
 cairn usage <collect|report> [options]
 cairn usage savings [--days N] [--json]
 cairn usage whatif [--days N] [--tier light|standard|deep | --model <id>] [--json] [--home <dir>]
+cairn usage agents [--since 30d] [--json]
 cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
 ```
 

@@ -213,9 +213,23 @@ export function normalizeClaudeEvents(id, events, { malformed = 0, subagents = [
     unmappedTools: {},
     subagentRuns: 0,
     orphanSubagents: 0,
+    // Replies a model really wrote (one per message id; Claude Code's "<synthetic>" placeholders left
+    // out), sub-agent runs included. 0 = the session made no model call: no usage row is expected.
+    modelReplies: 0,
   };
   const state = newState(session);
+  const replies = new Set();
+  const countReply = (event) => {
+    const message = event?.message;
+    if (event?.type !== 'assistant' || !message || typeof message !== 'object' || message.model === '<synthetic>' || !message.usage) return;
+    const id = message.id ?? event.uuid ?? `${replies.size}`;
+    if (replies.has(id)) return;
+    replies.add(id);
+    session.modelReplies += 1;
+  };
+  for (const run of subagents) for (const event of Array.isArray(run.events) ? run.events : []) countReply(event);
   for (const event of events) {
+    countReply(event);
     session.started ??= typeof event.timestamp === 'string' ? event.timestamp : null;
     if (event.type === 'agent-setting' && typeof event.agentSetting === 'string') {
       // The main-thread agent (claude --agent cairn:coordinator, or the agent setting).
@@ -344,9 +358,11 @@ export function readClaudeSessions({ root, since } = {}) {
     subagentRuns: 0,
     orphanSubagents: 0,
     invalidMeta: 0,
+    duplicateFiles: 0,
     unmappedTools: {},
   };
   const sessions = [];
+  const byId = new Map();
   if (!report.exists) return { sessions, report };
   for (const project of list(root).filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))) {
     report.projects += 1;
@@ -365,6 +381,16 @@ export function readClaudeSessions({ root, since } = {}) {
           continue;
         }
         const session = readClaudeSession(file, id);
+        // The same session file can sit in two project folders (a project folder renamed or copied):
+        // one session, kept once (the copy with more turns), the other counted.
+        const twin = byId.get(id);
+        if (twin) {
+          report.duplicateFiles += 1;
+          if (twin.turns.length >= session.turns.length) continue;
+          sessions.splice(sessions.indexOf(twin), 1);
+          report.read -= 1;
+        }
+        byId.set(id, session);
         report.read += 1;
         report.malformedLines += session.malformed;
         report.unattributedTools += session.unattributedTools;
