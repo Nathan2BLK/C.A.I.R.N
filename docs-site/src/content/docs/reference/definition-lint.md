@@ -89,6 +89,7 @@ A pack lists the MCP servers its agents need with `"contributes": { "mcp": "mcp/
 | `transport` | yes | `stdio` (`command`, optional `args`) or `http` (`url`, https, no query) |
 | `harnesses` | yes | Tools it applies to: `copilot`, `vscode`, `kiro` |
 | `provided` | no | Tools that supply the server themselves (doctor reports `provided`, not `missing`) |
+| `readOnlyTools` | no | Tool names of this server that only read. Kiro gets them as the entry's `autoApprove`, so they run without a prompt; every other tool still asks. The `cairn` server lists its brain reads |
 
 Declarations never hold credentials or user config values. Any other key (for example `env` or `headers`) is a warning, and so is any key name at any depth or any `args` entry that contains a credential word (`token`, `secret`, `password`, `key`, `apikey`, `auth`, `authorization`, `bearer`, `cookie`, `credential`, `pat`; after Unicode normalisation and removal of zero-width and combining characters). Long stems (`token`, `secret`, `passw`, `pwd`, `apikey`, `bearer`, `cookie`, `credential`, `connectionstring`, `jwt`, `sas`) match anywhere in the name with separators removed (`--apitoken`, `--Pass-word`); the short ambiguous words `key`, `auth`, `pat`, `pass` match only as whole words, so `monkey` and `author` pass. Every `args` entry, the `command` and the `url` also get the secret scan. An invalid declaration is also refused when packs load: the pack is skipped with a finding (`pack-artifact`).
 

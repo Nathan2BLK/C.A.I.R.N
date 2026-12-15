@@ -106,14 +106,17 @@ test('kiro: every agent lists the Cairn steering and the global and workspace sk
   }
 });
 
-test('kiro: the hook file is a v1 document with SessionStart and SessionEnd, marked as managed', async (t) => {
+test('kiro: the hook file is a v1 document (session start, post-compact digest, brain lint after writes, session end), marked as managed', async (t) => {
   const home = join(temporary(t, 'kiro-hooks'), '.cairn');
   const entry = (await kiroAdapter.render({ home, packs: new Set(['core']) })).find(({ name }) => name === 'file:hooks/cairn.json');
   const document = JSON.parse(entry.content);
   assert.equal(document.version, 'v1');
   assert.deepEqual(Object.keys(document), ['version', 'hooks']);
-  assert.deepEqual(document.hooks.map(({ trigger }) => trigger), ['SessionStart', 'SessionEnd']);
+  assert.deepEqual(document.hooks.map(({ trigger }) => trigger), ['SessionStart', 'PostCompact', 'PostToolUse', 'SessionEnd']);
   assert.equal(document.hooks[0].action.command, 'cairn hook session-start --harness kiro');
+  assert.equal(document.hooks[1].action.command, 'cairn hook session-start --harness kiro');
+  assert.deepEqual([document.hooks[2].matcher, document.hooks[2].action.command], ['write', 'cairn hook post-edit --harness kiro']);
+  for (const hook of document.hooks) assert.equal(hook.timeout, 10, `${hook.name} has a bounded timeout`);
   assert.match(entry.content, /cairn:managed-file/);
 });
 

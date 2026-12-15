@@ -151,11 +151,19 @@ const FRONT_MATTER_LINE = /^(---\s*$|[A-Za-z_][\w-]*\s*:)/m;
 
 // A body edit on an older note must not be answered with errors that were already there: only a whole
 // file write, or an edit whose text holds a front matter line, is checked.
+// Claude Code: Write { file_path, content }, Edit { old_string, new_string }, MultiEdit { edits }.
+// Kiro: the write tool { command: create | str_replace | insert | append, path, file_text, old_str, new_str }.
 function touchesFrontMatter(tool, input) {
-  if (tool === 'Write' || typeof input.content === 'string') return true;
+  if (tool === 'Write' || typeof input.content === 'string' || typeof input.file_text === 'string') return true;
   const edits = Array.isArray(input.edits) ? input.edits : [input];
-  return edits.some((edit) => [edit?.old_string, edit?.new_string].some((text) => typeof text === 'string' && FRONT_MATTER_LINE.test(text)));
+  return edits.some((edit) => [edit?.old_string, edit?.new_string, edit?.old_str, edit?.new_str]
+    .some((text) => typeof text === 'string' && FRONT_MATTER_LINE.test(text)));
 }
+
+// Harnesses that read `{ decision: "block", reason }` on a PostToolUse hook's stdout and hand the
+// reason to the agent beside the tool result (Claude Code; Kiro IDE 1.7.25+, and Kiro CLI adds a
+// hook's stdout to the agent's context either way: kiro.dev/docs/hooks/types, kiro.dev/docs/hooks/actions).
+const BLOCK_DECISION_HARNESSES = new Set(['claude-code', 'kiro']);
 
 /**
  * After an agent edits a file with its own file tools: when the file is a note of a brain, lint that
@@ -185,7 +193,7 @@ async function postEdit(harness) {
     const more = errors.length > MAX_EDIT_FINDINGS ? ` and ${errors.length - MAX_EDIT_FINDINGS} more` : '';
     const reason = `Cairn brain lint: ${path} now has ${errors.length} error(s): ${list}${more}. `
       + 'Fix the front matter, or write the note with the brain_new or brain_append tools, then run `cairn brain lint`.';
-    console.log(JSON.stringify(harness === 'claude-code' ? { decision: 'block', reason } : { findings: errors.slice(0, MAX_EDIT_FINDINGS), reason }));
+    console.log(JSON.stringify(BLOCK_DECISION_HARNESSES.has(harness) ? { decision: 'block', reason } : { findings: errors.slice(0, MAX_EDIT_FINDINGS), reason }));
   } catch {
     // A hook that fails must not stop the agent's work.
   }

@@ -1,3 +1,4 @@
+import { findSecretCategory } from '../brain/secrets.mjs';
 import { readUserConfig } from './user-config.mjs';
 
 // Tool passthrough: native options of a tool that Cairn does not model, set per tool and per agent in
@@ -8,7 +9,7 @@ import { readUserConfig } from './user-config.mjs';
 //
 //   "passthrough": {
 //     "claude-code": { "allow": ["model"], "agents": { "*": { "color": "blue" }, "qa": { "effort": "high" } } },
-//     "kiro": { "agents": { "*": { "keyboardShortcut": "ctrl+shift+c" } } },
+//     "kiro": { "agents": { "*": { "includePowers": true } }, "mcp": { "cairn": { "timeout": 120000 } } },
 //     "copilot": { "agents": { ... } }, "vscode": { "agents": { ... } }
 //   }
 //
@@ -16,6 +17,10 @@ import { readUserConfig } from './user-config.mjs';
 // model is Cairn's (tiers, `cairn team model`) unless the user explicitly hands it to passthrough.
 // VS Code reads the agent files the Copilot adapter writes (~/.copilot/agents), so `vscode` keys are
 // merged into those files after the `copilot` ones; a key both set to different values is refused.
+// Kiro also takes `mcp`: native fields of a Cairn-managed MCP server entry in ~/.kiro/settings/mcp.json
+// (disabled, autoApprove, disabledTools, timeout, env with ${VAR} references...), keyed by server name.
+// Kiro CLI 2.x agent fields that CLI V3 and IDE 1.0 ignore (toolsSettings) or that make V3 skip the
+// whole profile (allowedTools) are refused with the V3 field to use instead.
 
 export const PASSTHROUGH_TOOLS = Object.freeze(['claude-code', 'copilot', 'kiro', 'vscode']);
 export const ALL_AGENTS = '*';
@@ -32,6 +37,7 @@ const IDENTITY = 'Cairn names the agent; renaming it breaks dispatch and the ros
 const DESCRIPTION = 'Cairn writes the role description the coordinator routes on';
 const TOOLS = 'Cairn renders the tool allowlist from the pack (MCP servers, dispatch); replacing it breaks dispatch';
 const MODEL = 'Cairn sets the model from tiers (cairn team model); add "model" to allow to hand it over';
+const LEGACY_KIRO = 'a Kiro CLI 2.x field that CLI V3 and IDE 1.0 ignore';
 const COPILOT_OWNED = Object.freeze({
   name: IDENTITY, description: DESCRIPTION, tools: TOOLS, 'user-invocable': 'Cairn offers only the coordinator in the picker; specialists are dispatched', model: MODEL,
 });
@@ -49,8 +55,31 @@ export const OWNED_KEYS = Object.freeze({
     permissions: 'Cairn denies the subagent capability to every specialist; replacing the rules breaks dispatch',
     resources: 'Cairn loads its rules and every skill through resources; replacing them hides both',
     model: MODEL,
+    toolsSettings: `${LEGACY_KIRO}; use permissions rules (they are Cairn's for subagent, so ask for a pack change) or ~/.kiro/settings/permissions.yaml`,
+    allowedTools: `${LEGACY_KIRO}, and Kiro V3 skips a profile that relies on it; ~/.kiro/settings/permissions.yaml allows tools without prompts`,
+    toolAliases: `${LEGACY_KIRO}`,
+    keyboardShortcut: `${LEGACY_KIRO}; use /agent swap in the Kiro CLI`,
   }),
 });
+
+// MCP entry fields Cairn owns in a managed server: how the server starts is the pack declaration's.
+const MCP_OWNED = Object.freeze({
+  command: 'Cairn starts its managed server from the pack declaration',
+  args: 'Cairn starts its managed server from the pack declaration',
+  url: 'Cairn starts its managed server from the pack declaration',
+  type: 'Cairn starts its managed server from the pack declaration',
+});
+export const MCP_PASSTHROUGH_TOOLS = Object.freeze(['kiro']);
+// Kiro CLI settings (~/.kiro/settings/cli.json, flat dotted keys: kiro.dev/docs/reference/settings) a
+// passthrough may set, e.g. "chat.defaultAgent": "cairn-coordinator". Cairn writes V3 agent and hook
+// files, so an engine other than v3 is refused: V2 reads none of Cairn's permissions and skips its agents.
+export const SETTINGS_PASSTHROUGH_TOOLS = Object.freeze(['kiro']);
+const SETTING = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){0,4}$/;
+const SETTING_RULES = Object.freeze({
+  'chat.agentEngine': (value) => (value === 'v3' ? null : 'Cairn writes Kiro V3 agents and hooks; another engine ignores their permissions and hooks'),
+  'acp.agentEngine': (value) => (value === 'v3' ? null : 'Cairn writes Kiro V3 agents and hooks; another engine ignores their permissions and hooks'),
+});
+const SERVER = /^[A-Za-z0-9._/-]{1,64}$/;
 
 const isPlainObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const invalid = (message) => { throw new Error(`passthrough: ${message}`); };
@@ -79,7 +108,26 @@ export function validatePassthrough(value) {
     if (!PASSTHROUGH_TOOLS.includes(tool)) invalid(`unknown tool "${tool}" (expected ${PASSTHROUGH_TOOLS.join(', ')})`);
     if (!isPlainObject(block)) invalid(`${tool} must be an object`);
     for (const key of Object.keys(block)) {
-      if (!['agents', 'allow'].includes(key)) invalid(`${tool}: unknown key "${key}" (expected agents, allow)`);
+      const keys = MCP_PASSTHROUGH_TOOLS.includes(tool) ? ['agents', 'allow', 'mcp', 'settings'] : ['agents', 'allow'];
+      if (!keys.includes(key)) invalid(`${tool}: unknown key "${key}" (expected ${keys.join(', ')})`);
+    }
+    if (block.settings !== undefined) {
+      if (!SETTINGS_PASSTHROUGH_TOOLS.includes(tool) || !isPlainObject(block.settings)) invalid(`${tool}.settings must be an object keyed by setting name`);
+      for (const [key, option] of Object.entries(block.settings)) {
+        if (key.length > 128 || !SETTING.test(key) || key.split('.').some((part) => FORBIDDEN_NAMES.has(part))) invalid(`${tool}.settings: "${key}" is not a setting name`);
+        checkValue(option, `${tool}.settings.${key}`);
+      }
+    }
+    if (block.mcp !== undefined) {
+      if (!isPlainObject(block.mcp)) invalid(`${tool}.mcp must be an object keyed by MCP server name`);
+      for (const [server, fields] of Object.entries(block.mcp)) {
+        if (!SERVER.test(server) || FORBIDDEN_NAMES.has(server)) invalid(`${tool}.mcp: "${server}" is not a server name`);
+        if (!isPlainObject(fields)) invalid(`${tool}.mcp.${server} must be an object of MCP entry fields`);
+        for (const [key, option] of Object.entries(fields)) {
+          if (!KEY.test(key) || FORBIDDEN_NAMES.has(key)) invalid(`${tool}.mcp.${server}: "${key}" is not a valid field name`);
+          checkValue(option, `${tool}.mcp.${server}.${key}`);
+        }
+      }
     }
     if (block.allow !== undefined && (!Array.isArray(block.allow) || block.allow.some((key) => !ALLOWABLE.includes(key)))) {
       invalid(`${tool}.allow must be a list of ${ALLOWABLE.join(', ')}`);
@@ -150,6 +198,43 @@ export function agentPassthrough(config, tools, agent) {
   return { set: sorted(set), refused };
 }
 
+/**
+ * What a passthrough block adds to one managed MCP server entry of a tool (only Kiro takes them):
+ * `set` (sorted) and `refused` ([{tool, server, key, reason}]). How the server starts stays Cairn's,
+ * and a value that looks like a credential is refused: write `${VAR}` and let the tool expand it.
+ */
+export function mcpPassthrough(config, tool, server) {
+  const set = {};
+  const refused = [];
+  for (const [key, value] of Object.entries(config?.[tool]?.mcp?.[server] ?? {})) {
+    const text = JSON.stringify(value);
+    const secret = findSecretCategory(text);
+    const reason = text.includes(MARKER) ? `the value carries the Cairn marker (${MARKER})`
+      : MCP_OWNED[key] ?? (secret ? `the value looks like a ${secret}; write a \${VARIABLE} reference that ${tool} expands instead` : null);
+    if (reason) refused.push({ tool, server, key, reason });
+    else set[key] = value;
+  }
+  return { set: sorted(set), refused };
+}
+
+/**
+ * The tool settings a passthrough block writes (only Kiro takes them): `set` (sorted) and `refused`
+ * ([{tool, key, reason}]).
+ */
+export function settingsPassthrough(config, tool) {
+  const set = {};
+  const refused = [];
+  for (const [key, value] of Object.entries(config?.[tool]?.settings ?? {})) {
+    const text = JSON.stringify(value);
+    const secret = findSecretCategory(text);
+    const reason = text.includes(MARKER) ? `the value carries the Cairn marker (${MARKER})`
+      : SETTING_RULES[key]?.(value) ?? (secret ? `the value looks like a ${secret}; settings are written in clear` : null);
+    if (reason) refused.push({ tool, key, reason });
+    else set[key] = value;
+  }
+  return { set: sorted(set), refused };
+}
+
 /** Frontmatter lines for Markdown agent files: JSON values are valid YAML flow values. */
 export function frontmatterLines(set) {
   return Object.entries(set).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
@@ -161,9 +246,10 @@ export const FILE_TOOLS = Object.freeze({ 'claude-code': ['claude-code'], copilo
 /**
  * The passthrough report of an install: for every rendered agent of every tool, the keys applied and
  * refused; and the roles the block names that no enabled pack renders (`unknownAgents`, never silent).
- * `agents` is the list of rendered role names.
+ * `agents` is the list of rendered role names; `servers`, when given, the managed MCP servers the
+ * tool gets (a `mcp` entry naming another is listed in `unknownAgents` with its `server`).
  */
-export function passthroughReport(config, agents) {
+export function passthroughReport(config, agents, { servers = null } = {}) {
   const applied = [];
   const refused = [];
   const unknownAgents = [];
@@ -183,5 +269,20 @@ export function passthroughReport(config, agents) {
       if (agent !== ALL_AGENTS && !known.has(agent)) unknownAgents.push({ tool, agent });
     }
   }
-  return { applied, refused, unknownAgents };
+  const mcp = [];
+  for (const tool of MCP_PASSTHROUGH_TOOLS) {
+    for (const server of Object.keys(config?.[tool]?.mcp ?? {})) {
+      if (servers && !servers.includes(server)) unknownAgents.push({ tool, agent: `mcp.${server}`, server });
+      const result = mcpPassthrough(config, tool, server);
+      if (Object.keys(result.set).length > 0) mcp.push({ tool, server, keys: Object.keys(result.set) });
+      refused.push(...result.refused.map(({ server: name, ...entry }) => ({ ...entry, agent: `mcp.${name}` })));
+    }
+  }
+  const settings = [];
+  for (const tool of SETTINGS_PASSTHROUGH_TOOLS) {
+    const result = settingsPassthrough(config, tool);
+    if (Object.keys(result.set).length > 0) settings.push({ tool, keys: Object.keys(result.set) });
+    refused.push(...result.refused.map((entry) => ({ ...entry, agent: 'settings' })));
+  }
+  return { applied, refused, unknownAgents, mcp, settings };
 }

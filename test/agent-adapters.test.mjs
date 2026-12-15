@@ -120,7 +120,7 @@ test('install writes only under the selected user home and merges valid MCP JSON
   assert.deepEqual(copilot.mcpServers.cairn, { type: 'stdio', command: 'cairn', args: ['mcp', 'serve'] });
   assert.deepEqual(copilot.mcpServers.existing, { command: 'keep' });
   const kiro = JSON.parse(readFileSync(join(selectedHome, '.kiro', 'settings', 'mcp.json'), 'utf8'));
-  assert.deepEqual(kiro.mcpServers.cairn, { command: 'cairn', args: ['mcp', 'serve'] });
+  assert.deepEqual(kiro.mcpServers.cairn, { command: 'cairn', args: ['mcp', 'serve'], autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] });
   const vscode = JSON.parse(readFileSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User', 'mcp.json'), 'utf8'));
   assert.deepEqual(vscode.servers, { existing: { type: 'stdio', command: 'keep' } });
   assert.equal(existsSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User', 'prompts')), false);

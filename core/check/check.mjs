@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { renderedSkills } from '../../adapters/skills.mjs';
 import { lintDefinitions } from '../lint/definitions.mjs';
-import { packFindings, withPacksHome } from '../packs.mjs';
+import { packFindings, selectedPackAgents, withPacksHome } from '../packs.mjs';
+import { kiroWorkflows } from '../../adapters/kiro/index.mjs';
 import { personalRoot, personalProblems } from '../personal/pack.mjs';
 import { policyReport } from '../policy/org.mjs';
 import { measureBudget } from './budget.mjs';
@@ -132,7 +133,15 @@ export async function kiroFindings({ home, packs, adapters }) {
   const adapter = (adapters ?? []).find(({ id }) => id === 'kiro');
   if (!adapter) return [];
   try {
-    return kiroConformance(await adapter.render({ home: resolve(home), packs: new Set(packs) }));
+    const selection = new Set(packs);
+    const entries = await adapter.render({ home: resolve(home), packs: selection });
+    // A mode flow that cannot become a Kiro workflow is left out of the render: say so and why.
+    const roles = selectedPackAgents(selection).map(({ name }) => name);
+    const flows = kiroWorkflows(selection, roles).filter(({ problems }) => problems.length).map(({ mode, pack, problems }) => ({
+      check: 'kiro', rule: 'kiro-workflow', severity: 'warn', file: `${pack}/modes.json#${mode}`,
+      message: `The flow of mode ${mode} is not rendered as a Kiro workflow: ${problems.join('; ')}.`,
+    }));
+    return [...kiroConformance(entries), ...flows];
   } catch (error) {
     return [{ check: 'kiro', rule: 'render-failed', severity: 'warn', file: 'kiro', message: `Render failed: ${error.message}` }];
   }

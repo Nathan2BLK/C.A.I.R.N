@@ -507,7 +507,7 @@ export function previewSetup(action, data = {}, { notes = [], pack = null, mock 
 }
 
 const TOOL_NAME = Object.fromEntries(TOOLS.map((t) => [t.id, t.name]));
-const UNINSTALL_VERB = { file: 'Deletes', block: 'Edits', 'mcp entry': 'Edits', state: 'Updates' };
+const UNINSTALL_VERB = { file: 'Deletes', block: 'Edits', 'mcp entry': 'Edits', setting: 'Edits', state: 'Updates' };
 const sampleNote = (mock, list) => (mock ? ['Sample preview: the list is an example.', ...list] : list);
 
 /** Uninstall from one tool: the exact files, blocks and MCP entries, what is kept and why. */

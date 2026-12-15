@@ -61,7 +61,7 @@ function insideRoots(roots, path) {
 }
 
 function label(entry) {
-  const kind = entry.operation === 'mcp' ? 'mcp entry' : entry.operation === 'file' ? 'file' : 'block';
+  const kind = entry.operation === 'mcp' ? 'mcp entry' : entry.operation === 'setting' ? 'setting' : entry.operation === 'file' ? 'file' : 'block';
   return { path: resolve(entry.path), tool: entry.adapter ?? 'unknown', kind, name: entry.name };
 }
 
@@ -112,6 +112,24 @@ export function planUninstall({ home, tool, force = false } = {}) {
       removedEntries.add(entry);
       continue;
     }
+    if (operation === 'setting') {
+      if (state.json === undefined) {
+        try { state.json = JSON.parse(state.text.replace(/^\uFEFF/, '') || '{}'); } catch { state.json = null; }
+      }
+      if (!state.json || typeof state.json !== 'object' || Array.isArray(state.json)) {
+        keep.push({ ...item, reason: 'the settings file is not valid JSON: left as it is, remove the setting by hand' });
+        continue;
+      }
+      if (!Object.hasOwn(state.json, entry.name)) { gone.push({ ...item, reason: 'setting already absent' }); removedEntries.add(entry); continue; }
+      const edited = sha256(Buffer.from(JSON.stringify(state.json[entry.name]))) !== entry.hash;
+      if (edited && !force) { keep.push({ ...item, reason: 'changed after install: kept (use --force to remove it; a backup is taken first)' }); continue; }
+      delete state.json[entry.name];
+      state.jsonChanged = true;
+      state.settings = true;
+      remove.push({ ...item, ...(edited ? { note: 'changed after install; removed because of --force' } : {}) });
+      removedEntries.add(entry);
+      continue;
+    }
     if (operation === 'mcp') {
       if (state.json === undefined) {
         try { state.json = JSON.parse(state.text.replace(/^﻿/, '') || '{}'); } catch { state.json = null; }
@@ -144,7 +162,8 @@ export function planUninstall({ home, tool, force = false } = {}) {
     if (!deleteFile && state.jsonChanged) {
       const config = state.json;
       const keys = Object.keys(config);
-      const empty = keys.every((key) => ['mcpServers', 'servers'].includes(key) && config[key] && typeof config[key] === 'object' && Object.keys(config[key]).length === 0);
+      // A settings file is never removed: Kiro keeps its own keys there and recreates it anyway.
+      const empty = !state.settings && keys.every((key) => ['mcpServers', 'servers'].includes(key) && config[key] && typeof config[key] === 'object' && Object.keys(config[key]).length === 0);
       if (empty) deleteFile = true;
       else next = Buffer.from(`${JSON.stringify(config, null, 2)}\n`);
     } else if (!deleteFile && state.textChanged) {
