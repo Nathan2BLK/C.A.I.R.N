@@ -76,6 +76,8 @@ privacy: green
 | `brain_append` | Append secret-checked text to a section |
 | `brain_link` | Link two existing notes |
 | `brain_log` | Add a compact activity log entry |
+| `brain_handoff_write` | Write a session handoff (done, next steps, files, branches, machine, date) |
+| `brain_handoff_latest` | Read the most recent open handoff, possibly from your other machine |
 
 Ingest, share, update and install are CLI-only by design. Details: [user guide](/docs/reference/user-guide/#agent-and-mcp-tools).
 

@@ -91,6 +91,9 @@ Usage:
   cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
   cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
   cairn brain map [--brain <id>] [--format mermaid|dot|json] [--max N]
+  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|handoff|export|import|catalog|share|brains|use|add|list|connect|sync> [options]
+  cairn brain handoff ["<what was done>"|--from-stdin] [--title T] [--next "<step>"]... [--files a,b] [--branches x,y] [--machine NAME] [--dry-run] [--json]
+  cairn brain handoff <--latest|--close> [--json]
   cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
   cairn help
 

@@ -6,7 +6,7 @@ description: Resume work from the shortest current context. Use at the start of 
 # Session start
 
 1. Use the session digest when one is present; otherwise call `brain_context` (Cairn MCP) or run `cairn context`.
-2. Read the project's current-status or handoff document first, when it exists.
+2. Read the project's current-status or handoff document first, when it exists. Show the latest open brain handoff (the digest's `handoff`, or `brain_handoff_latest`; from a shell `cairn brain handoff --latest`), which may come from the other machine.
 3. Expand only to the specific context, decision, risk or roadmap item needed to resolve an ambiguity in the current task.
 4. For repository work, read the project's agent instructions and note constraints and quality gates.
 5. Recall prior knowledge with `brain_search` only when the task could benefit from it.

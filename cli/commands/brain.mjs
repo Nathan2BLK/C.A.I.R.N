@@ -22,6 +22,7 @@ import { runBrainTemplate } from './brain-template.mjs';
 import { runBrainTimeline } from './brain-timeline.mjs';
 import { EXIT_BRAIN_UNAVAILABLE, idList, runBrainRoute } from './brain-route.mjs';
 import { runBrainWrite } from './brain-write.mjs';
+import { runBrainHandoff } from './brain-handoff.mjs';
 import { runBrainSync } from './brain-sync.mjs';
 import { runBrainAddGit, runBrainConnect } from './brain-connect.mjs';
 import { runBrainDigest } from './brain-digest.mjs';
@@ -114,6 +115,14 @@ export async function runBrain(args = []) {
   if (subcommand === 'digest') {
     try {
       return runBrainDigest(resolveVault(), options, resolveBrainOption);
+    } catch (error) {
+      process.stderr.write(`${error.message}\n`);
+      return 1;
+    }
+  }
+  if (subcommand === 'handoff') {
+    try {
+      return runBrainHandoff(resolveVault(), options);
     } catch (error) {
       process.stderr.write(`${error.message}\n`);
       return 1;
