@@ -24,6 +24,7 @@ use cairn::Cairn;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
@@ -244,6 +245,126 @@ fn start_cairn(app: &AppHandle) {
     }
 }
 
+// ---- watching the hub once it runs ----
+
+/// How often the app asks the background engine whether the hub still answers, while it shows it.
+const HEALTH_EVERY: Duration = Duration::from_secs(15);
+/// Checks in a row without an answer (while the engine itself is alive) before the app gives up:
+/// about a minute and a half, longer than the supervisor's restart back-off.
+const MISSES_BEFORE_DOWN: u32 = 6;
+
+/// What one health check means for the window (pure, so it is unit-tested below).
+#[derive(Debug, PartialEq)]
+enum HubHealth {
+    /// The hub answers where the window already is.
+    Fine,
+    /// The hub answers on another port: the supervisor restarted it while the old port was taken.
+    Moved(Url),
+    /// No answer yet; the engine is alive and may bring the hub back.
+    Waiting,
+    /// The hub is gone: back to the start page with the reason and Retry.
+    Down(String),
+}
+
+fn hub_health(
+    port: Option<u16>,
+    status: &Result<cairn::ServiceStatus, String>,
+    misses: u32,
+) -> HubHealth {
+    let log = |s: &cairn::ServiceStatus| {
+        s.log
+            .clone()
+            .unwrap_or_else(|| "~/.cairn/hub/service.log".into())
+    };
+    match status {
+        Ok(s) if s.running => match s.url.as_deref().and_then(cairn::safe_hub_url) {
+            Some(url) if url.port() != port => HubHealth::Moved(url),
+            Some(_) => HubHealth::Fine,
+            None => HubHealth::Down(
+                "Cairn answered with an address that is not on this computer; it was not opened."
+                    .into(),
+            ),
+        },
+        Ok(s) if s.supervisor != Some(true) => HubHealth::Down(format!(
+            "Cairn stopped running in the background. Retry starts it again; what happened is in {}.",
+            log(s)
+        )),
+        _ if misses + 1 < MISSES_BEFORE_DOWN => HubHealth::Waiting,
+        Ok(s) => HubHealth::Down(format!(
+            "Cairn has not answered for over a minute. Retry, or Restart Cairn in the tray menu; see {}.",
+            log(s)
+        )),
+        Err(error) => HubHealth::Down(format!("Cairn does not answer: {error}")),
+    }
+}
+
+/// Is the app showing a running Cairn with nothing else in progress (no start, restart or update)?
+fn watching(app: &AppHandle) -> bool {
+    let s = shared(app);
+    let ready = s.state.lock().unwrap().phase == Phase::Ready;
+    ready && !*s.busy.lock().unwrap()
+}
+
+/// The hub came back on another port: allow that port in the window and go there, on the same screen.
+fn follow_hub(app: &AppHandle, url: Url) {
+    *shared(app).port.lock().unwrap() = url.port();
+    update(app, |s| {
+        s.url = Some(url.to_string());
+        s.log.push(format!("Cairn restarted at {url}."));
+    });
+    if let Some(window) = app.get_webview_window("main") {
+        let mut target = url.clone();
+        if let Ok(current) = window.url() {
+            if current.scheme() == "http" && current.host_str() == Some("127.0.0.1") {
+                target.set_path(current.path());
+                target.set_query(current.query());
+                target.set_fragment(current.fragment());
+            }
+        }
+        let _ = window.navigate(target);
+    }
+}
+
+/// Runs for the life of the app: while Cairn is shown, checks every HEALTH_EVERY that the hub still
+/// answers (each check is bounded by the CLI timeout). Follows a port change after a restart, and
+/// shows the start page with the error and Retry when the hub is gone, instead of leaving the window
+/// on a page that waits forever.
+fn watch_hub(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let mut misses = 0;
+        loop {
+            thread::sleep(HEALTH_EVERY);
+            if !watching(&app) {
+                misses = 0;
+                continue;
+            }
+            let Some(cairn) = current_cairn(&app) else {
+                continue;
+            };
+            let status = cairn::status(&cairn);
+            // A start, restart or update may have begun while the status ran: it decides, not this check.
+            if !watching(&app) {
+                misses = 0;
+                continue;
+            }
+            let port = *shared(&app).port.lock().unwrap();
+            match hub_health(port, &status, misses) {
+                HubHealth::Fine => misses = 0,
+                HubHealth::Waiting => misses += 1,
+                HubHealth::Moved(url) => {
+                    misses = 0;
+                    follow_hub(&app, url);
+                }
+                HubHealth::Down(message) => {
+                    misses = 0;
+                    fail(&app, message);
+                }
+            }
+        }
+    });
+}
+
 // ---- commands for the bundled start page only (see capabilities/default.json) ----
 
 #[tauri::command]
@@ -321,6 +442,8 @@ fn set_autostart(app: &AppHandle, on: bool) {
     });
 }
 
+/// Stops Cairn, then exits. `service stop` is bounded by its timeout (cairn::timeout_for), so Quit
+/// always ends the app, even when the engine does not answer.
 fn quit(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || {
@@ -587,6 +710,7 @@ fn main() {
                 show_window(app.handle());
             }
             background(app.handle(), boot);
+            watch_hub(app.handle());
             #[cfg(feature = "updater")]
             updates::schedule(app.handle());
             #[cfg(feature = "updater")]
@@ -607,6 +731,69 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn status(running: bool, url: Option<&str>, supervisor: Option<bool>) -> cairn::ServiceStatus {
+        cairn::ServiceStatus {
+            running,
+            url: url.map(String::from),
+            supervisor,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn hub_health_follows_the_hub_and_gives_up_only_when_it_is_gone() {
+        let at = |port| {
+            Ok(status(
+                true,
+                Some(&format!("http://127.0.0.1:{port}/")),
+                Some(true),
+            ))
+        };
+        assert_eq!(hub_health(Some(4777), &at(4777), 0), HubHealth::Fine);
+        assert_eq!(
+            hub_health(Some(4777), &at(4778), 3),
+            HubHealth::Moved(Url::parse("http://127.0.0.1:4778/").unwrap()),
+            "restarted on another port: follow it"
+        );
+        assert!(matches!(
+            hub_health(
+                Some(4777),
+                &Ok(status(true, Some("http://example.com:80/"), Some(true))),
+                0
+            ),
+            HubHealth::Down(_)
+        ));
+        let restarting = Ok(status(false, None, Some(true)));
+        assert_eq!(hub_health(Some(4777), &restarting, 0), HubHealth::Waiting);
+        assert_eq!(
+            hub_health(Some(4777), &restarting, MISSES_BEFORE_DOWN - 2),
+            HubHealth::Waiting
+        );
+        assert!(matches!(
+            hub_health(Some(4777), &restarting, MISSES_BEFORE_DOWN - 1),
+            HubHealth::Down(m) if m.contains("Restart Cairn")
+        ));
+        let gave_up = Ok(status(false, None, Some(false)));
+        assert!(
+            matches!(
+                hub_health(Some(4777), &gave_up, 0),
+                HubHealth::Down(m) if m.contains("Retry")
+            ),
+            "the supervisor gave up: no point waiting"
+        );
+        let unknown = Ok(status(false, None, None));
+        assert!(matches!(
+            hub_health(Some(4777), &unknown, 0),
+            HubHealth::Down(_)
+        ));
+        let silent: Result<cairn::ServiceStatus, String> = Err("timed out".into());
+        assert_eq!(hub_health(Some(4777), &silent, 0), HubHealth::Waiting);
+        assert!(matches!(
+            hub_health(Some(4777), &silent, MISSES_BEFORE_DOWN - 1),
+            HubHealth::Down(m) if m.contains("timed out")
+        ));
+    }
 
     #[test]
     fn window_shows_only_the_start_page_and_cairn() {

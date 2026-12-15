@@ -8,8 +8,12 @@
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 /// Set for everything the app starts: Cairn is then updated with the app, never by git.
 pub const DISTRIBUTION: &str = "desktop-app";
@@ -234,17 +238,80 @@ pub fn quiet(command: &mut Command) -> &mut Command {
     command.stdin(Stdio::null())
 }
 
-pub fn run(command: &mut Command) -> Result<Output, String> {
-    quiet(command).output().map_err(|e| e.to_string())
+/// Runs a program and waits at most `limit`. A CLI call that hangs (a locked file, an antivirus scan,
+/// a stuck git) must never freeze the app's start, Retry or Quit: on timeout the program is killed
+/// and an error says so. Output is read on helper threads so a full pipe cannot block the wait.
+pub fn run_with_timeout(command: &mut Command, limit: Duration) -> Result<Output, String> {
+    let mut child = quiet(command)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let stdout = child.stdout.take().map(read_in_background);
+    let stderr = child.stderr.take().map(read_in_background);
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "The Cairn command did not answer within {} seconds and was stopped.",
+                    limit.as_secs()
+                ));
+            }
+            Ok(None) => thread::sleep(Duration::from_millis(25)),
+            Err(e) => {
+                let _ = child.kill();
+                return Err(e.to_string());
+            }
+        }
+    };
+    // The program has exited; a process it started may still hold the pipe open, so the output is
+    // waited for only briefly (what was printed before the exit is already there).
+    let collect = |pipe: Option<mpsc::Receiver<Vec<u8>>>| {
+        pipe.and_then(|rx| rx.recv_timeout(Duration::from_secs(2)).ok())
+            .unwrap_or_default()
+    };
+    Ok(Output {
+        status,
+        stdout: collect(stdout),
+        stderr: collect(stderr),
+    })
+}
+
+fn read_in_background(mut pipe: impl Read + Send + 'static) -> mpsc::Receiver<Vec<u8>> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = pipe.read_to_end(&mut bytes);
+        let _ = sender.send(bytes);
+    });
+    receiver
+}
+
+/// How long one Cairn CLI call may take before the app gives up on it. `service status` reads a
+/// file and asks the hub; stopping waits for the hub to close; a restart stops then starts. Anything
+/// else (sign-in start, which runs the Windows task scheduler with its own 30 s limits) gets 60 s.
+pub fn timeout_for(args: &[&str]) -> Duration {
+    let seconds = match args {
+        ["service", "status", ..] => 20,
+        ["service", "stop", ..] => 30,
+        ["service", "restart", ..] => 90,
+        _ => 60,
+    };
+    Duration::from_secs(seconds)
 }
 
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim().to_string()
 }
 
-/// `node --version` as "22.23.5", or None when it does not run.
+/// `node --version` as "22.23.5", or None when it does not run (or does not answer in 15 s).
 pub fn node_version(node: &Path) -> Option<String> {
-    let output = run(Command::new(node).arg("--version")).ok()?;
+    let output =
+        run_with_timeout(Command::new(node).arg("--version"), Duration::from_secs(15)).ok()?;
     output
         .status
         .success()
@@ -294,8 +361,11 @@ impl Cairn {
         command
     }
 
+    /// Runs the CLI and returns its stdout, or its stderr as the error. Never waits longer than
+    /// `timeout_for(args)`.
     pub fn call(&self, args: &[&str]) -> Result<String, String> {
-        let output = run(&mut self.command(args))?;
+        let output = run_with_timeout(&mut self.command(args), timeout_for(args))
+            .map_err(|e| format!("cairn {}: {e}", args.join(" ")))?;
         if output.status.success() {
             Ok(text(&output.stdout))
         } else {
@@ -388,6 +458,48 @@ mod tests {
         assert!(!node_supported("20.19.0"));
         assert!(!node_supported("23.9.0"));
         assert!(node_supported("28.0.0"));
+    }
+
+    #[test]
+    fn call_timeouts() {
+        assert_eq!(timeout_for(&["service", "status", "--json"]).as_secs(), 20);
+        assert_eq!(timeout_for(&["service", "stop"]).as_secs(), 30);
+        assert_eq!(timeout_for(&["service", "restart"]).as_secs(), 90);
+        assert_eq!(timeout_for(&["doctor"]).as_secs(), 60);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_hung_program_is_stopped_at_its_timeout() {
+        let started = Instant::now();
+        let result = run_with_timeout(
+            Command::new("sh").args(["-c", "sleep 30"]),
+            Duration::from_millis(300),
+        );
+        assert!(result.unwrap_err().contains("did not answer"));
+        assert!(started.elapsed() < Duration::from_secs(10));
+        let done = run_with_timeout(
+            Command::new("sh").args(["-c", "echo out; echo err >&2; exit 3"]),
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        assert_eq!(done.status.code(), Some(3));
+        assert_eq!(text(&done.stdout), "out");
+        assert_eq!(text(&done.stderr), "err");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_child_that_keeps_the_pipe_open_does_not_hold_the_call() {
+        // The program exits at once but leaves a background process holding stdout.
+        let started = Instant::now();
+        let done = run_with_timeout(
+            Command::new("sh").args(["-c", "echo ready; (sleep 20 &) ; exit 0"]),
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        assert!(done.status.success());
+        assert!(started.elapsed() < Duration::from_secs(8));
     }
 
     #[test]
