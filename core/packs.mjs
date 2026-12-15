@@ -10,6 +10,7 @@ import { readUserConfig, withUserConfigLock, writeUserConfig } from './config/us
 import { cairnHome } from './install/state.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations } from './mcp/declarations.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from './personal/pack.mjs';
+import { assertPolicyAllows } from './policy/org.mjs';
 import { hashDirectory } from './spec/hash.mjs';
 import { compareLayers, deriveLayer, resolveCollision } from './spec/layers.mjs';
 import { isExternalSource, lockPath, readLock } from './spec/lock.mjs';
@@ -750,6 +751,8 @@ export function packToggle({ home, name, enabled, config: given, force = false }
 export function setPackEnabled({ home, name, enabled, force = false }) {
   const { config, added, warnings, forced } = withUserConfigLock({ home }, () => {
     const toggled = packToggle({ home, name, enabled, force });
+    // An organisation policy (core/policy/org.mjs) refuses a change that would break it, with its reason.
+    assertPolicyAllows({ home, after: toggled.config, action: `${enabled ? 'enabling' : 'disabling'} pack ${name}` });
     writeUserConfig(toggled.config, { home });
     return toggled;
   });
