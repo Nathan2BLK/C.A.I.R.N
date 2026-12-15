@@ -23,6 +23,7 @@ editUrl: false
 - [GET /api/brain/health](#get-apibrainhealth)
 - [GET /api/brain/brains](#get-apibrainbrains)
 - [GET /api/brain/templates](#get-apibraintemplates)
+- [GET /api/brain/timeline](#get-apibraintimeline)
 - [GET /api/brain/route?q=](#get-apibrainrouteq)
 - [GET /api/settings and PUT /api/settings](#get-apisettings-and-put-apisettings)
 - [GET /api/health](#get-apihealth)
@@ -481,6 +482,10 @@ A brain of kind `own` (yours: a life brain, a finance brain) is read like the ow
 
 The shipped brain templates a new brain can start from (`brain-add` with `template`): `id`, `title`, `description`, `version`, `extends`, `privacyCeiling` (of the card it makes), routable `zones` (`folder`, `title`, `purpose`, default `privacy`) and `usable`.
 
+### `GET /api/brain/timeline`
+
+The shown brain's history, as `cairn brain timeline --json` gives it (read-only, no model): `entries` (`date`, `kind` of `decision`, `release` or `milestone`, `title`, `path`, `status`, `retired`, `replaced` [`title`, `path`], `replacedBy`), oldest first; `chains` (which note replaced which, and when); `cut` (`count`, `from`, `to`, `max`: the newest 50 are kept); `skipped` (`hiddenByClassification`, `undated` paths, `beforeSince`, `unreadable`); `classes` (`public` and `internal` only) and `activeBrain`. Without a vault: 404 `no_vault`. The brain page's *Decisions* tab reads it.
+
 ### `GET /api/brain/route?q=`
 
 Which brains an agent would open for a question, with the same rules as MCP `brain_route` (no model; a privacy-red brain opens only when named): `question`, `selected` (`id`, `kind`, `score`, `why`), `confirm` (matches, but its policy asks first), `unreachable` (`state`, `reason`, `fix`) and `skipped` (`reason`). An empty `q` returns empty lists. The Brains screen's *Which brain answers?* reads it.
@@ -585,7 +590,7 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `install` | none | `cairn install --apply` (with backup) | `cairn install --dry-run` result |
 | `verify` | `tool` (optional: `copilot`, `vscode`, `kiro` or `claude-code`) | `cairn verify [tool] --json`: reads the installed files only (agents rendered and parseable, coordinator roster, `cairn` MCP entry, models per tier, drift); writes nothing | command |
 | `uninstall` | `tool` (required: `copilot`, `vscode`, `kiro` or `claude-code`) | `cairn uninstall --tool <tool> --apply`: removes what the install wrote for that tool only (files, Cairn blocks, the `cairn` MCP entry) after the install backup (`cairn rollback` restores it). A file or block edited since the install is kept (no `--force` from the hub); brains, config, packs and backups are never touched | plan: `remove` (path, `tool`, `kind`: `file`, `block`, `mcp entry` or `state`), `keep` (with `reason`), `gone`, `folders`, `never` |
-| `doctor-fix` | none | `cairn doctor --fix --apply`: runs only the allowlisted Cairn commands (`install --apply`, `pack sync`, `brain card sync`, `brain index`) one by one, then checks again. Result: `results` (id, command, status, exitCode, ms, output tail) and `after` (`findings`, `fixable`, `manual`) | plan: `findings`, `steps` (title, command, what each fixes and writes, `network`), `manual` (finding, fix, `why`) |
+| `doctor-fix` | none | `cairn doctor --fix --apply`: runs only the allowlisted Cairn commands (`install --apply`, `pack sync`, `brain card sync`, `brain index`) one by one, then checks again. Runs as a `doctor-fix` job (202 + `jobId`, like `collect`; the job log has one line per step); the job result: `command`, `results` (id, command, status, exitCode, ms, output tail) and `after` (`findings`, `fixable`, `manual`) | plan: `findings`, `steps` (title, command, what each fixes and writes, `network`), `manual` (finding, fix, `why`) |
 | `support-report` | none | `cairn doctor --report`: writes one redacted JSON file in `~/.cairn/support/` (home, user and machine names, emails, tokens replaced; scanned for secrets, a finding refuses with 409 `report_refused`). Nothing is sent. Result: `path`, `bytes`, `redaction` counts, `contains` | plan: `contains`, `never`, `where` |
 | `update-check` | `fetch` (boolean, default false) | `cairn update --check`: with `fetch: true`, git fetches the clone's upstream first (no password prompt; a failure is 502 `fetch_failed` with `hint`); otherwise offline. The result adds `upstreamCommit` and `incoming` (up to 30 commits: `id`, `subject`) | command |
 | `update-apply` | `target` (the `upstreamCommit` that was checked; required to apply) | fast-forward the Cairn clone to `target` with `git merge --ff-only` (no fetch; refused if the upstream moved since the check, the clone has local changes or commits of its own), then `cairn install --apply` (with backup). A hub started by hand keeps the old code: the result says `restart: true`; under `cairn service` it restarts on the new version by itself: `restart: "automatic"` | plan: `current`, `available`, `upstream`, `behind`, `ahead`, `target`, `incoming`, `changelog`, `blocked` |

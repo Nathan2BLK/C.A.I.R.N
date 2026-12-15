@@ -1,5 +1,5 @@
 // One brain's page (#/brain/<id>?tab=…). A head with the brain's cairn and its readouts (notes, backup,
-// privacy, when it opens), then five tabs: Overview (the strata of its zones, recent notes, a search that
+// privacy, when it opens), then six tabs: Overview (the strata of its zones, recent notes, a search that
 // jumps to Notes), Notes (search with a reading pane), Settings (its card and its rules, as a form),
 // Backup (this computer and its remote, side by side, with push and pull) and Health (waymarks).
 // Reads GET /api/brain/brains (+ /context and /health for the brain whose notes are shown); every change
@@ -7,7 +7,7 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource } from '../lib/hooks.mjs';
 import {
-  BRAIN_POLICY, BRAIN_TABS, PRIVACY_WORD, brainsModel, characterModel, contextModel, healthModel, settingsChanges, settingsForm, strataModel,
+  BRAIN_POLICY, BRAIN_TABS, PRIVACY_WORD, brainsModel, characterModel, contextModel, healthModel, settingsChanges, settingsForm, strataModel, timelineModel,
 } from '../lib/model-brain.mjs';
 import { confirmAction } from '../lib/ui.mjs';
 import { fmtInt, relDay } from '../lib/format.mjs';
@@ -235,6 +235,62 @@ function Health({ b }) {
   </div>`;
 }
 
+/** Decisions: the brain's decisions, releases and milestones as one trail, newest first (GET /api/brain/timeline). */
+function Decisions({ b }) {
+  const res = useResource(b.active ? '/api/brain/timeline' : null);
+  const [kind, setKind] = useState('all');
+  if (!b.active) {
+    return html`<div class="brain-ov-empty sunk">
+      <p class="muted">The trail is read from the notes, so it shows for the brain whose notes are shown.</p>
+      ${b.canRead ? html`<${Button} variant="primary" icon="eye" onClick=${() => readHere(b)}>Show the notes of ${b.displayName}…</${Button}>` : null}
+    </div>`;
+  }
+  if (!res.env && res.status === 'error') return html`<${ErrorState} error=${res.error} onRetry=${res.reload} what="the decision trail" />`;
+  if (!res.env) return html`<${Skeleton} lines=${5} />`;
+  const t = timelineModel(res.env, { kind });
+  const cli = b.own ? 'cairn brain timeline' : `cairn brain timeline --brain ${b.id}`;
+  if (t.empty) {
+    return html`<div class="brain-trail-empty sunk">
+      <${EmptyState} stones=${1} title="No decision on the trail yet"
+        body="A note becomes a waymark here when its type (or a tag, or its folder) says decision, release or milestone, and it has a date. Write the next decision as a note with type: decision." />
+      ${t.hidden || t.undated ? html`<p class="small muted">${t.hidden ? `${t.hidden} not shared (private notes stay off the trail). ` : ''}${t.undated ? `${t.undated} without a date.` : ''}</p>` : null}
+    </div>`;
+  }
+  const options = [
+    { value: 'all', label: `All ${t.counts.all}` },
+    ...['decision', 'release', 'milestone'].filter((k) => t.counts[k]).map((k) => ({ value: k, label: `${{ decision: 'Decisions', release: 'Releases', milestone: 'Milestones' }[k]} ${t.counts[k]}` })),
+  ];
+  let i = 0;
+  return html`<div class="brain-trail">
+    <div class="brain-trail-bar">
+      <${Segmented} label="Show" size="sm" value=${kind} options=${options} onChange=${setKind} />
+      <p class="small faint">Newest first, from the notes’ own dates.</p>
+    </div>
+    ${t.groups.length === 0 ? html`<p class="muted">Nothing of this kind yet.</p>` : html`<ol class="trail" aria-label="Decision trail">
+      ${t.groups.map((g) => html`<li class="trail-month">
+        <h3 class="trail-month-label small">${g.label}</h3>
+        <ol class="trail-items">
+          ${g.items.map((e) => html`<li class=${`trail-item settle-in${e.retired ? ' is-retired' : ''}`} data-kind=${e.kind} data-k=${String(Math.min(7, i++))}>
+            <span class="trail-day num" aria-hidden="true">${e.day}</span>
+            <span class=${`trail-mark wm-word wm-${e.mark}`}><${Waymark} kind=${e.mark} size=${16} label=${e.word} /></span>
+            <div class="trail-body">
+              <p class="trail-title">${e.path ? html`<a href=${tabHref(b.id, 'notes', `&note=${enc(e.path)}`)}>${e.title}</a>` : e.title}</p>
+              <p class="trail-meta small">
+                <span class="tag">${e.word}</span>
+                <time class="faint" datetime=${e.date}>${relDay(e.date)}</time>
+                ${e.retired ? html`<span class="muted">${e.status || 'retired'}${e.replacedBy ? `: replaced by ${e.replacedBy}` : ''}</span>` : null}
+                ${e.replaced.length ? html`<span class="muted">replaces ${e.replaced.join(', ')}</span>` : null}
+              </p>
+            </div>
+          </li>`)}
+        </ol>
+      </li>`)}
+    </ol>`}
+    ${t.hidden || t.undated || t.cut ? html`<p class="small muted">Not on the trail: ${[t.hidden ? `${t.hidden} not shared (private notes stay off it)` : '', t.undated ? `${t.undated} without a date` : '', t.cut ? `${t.cut} older` : ''].filter(Boolean).join(', ')}.</p>` : null}
+    <p class="small faint">For a slide or a review, as Mermaid or Markdown: <${CommandHint} cmd=${cli} /></p>
+  </div>`;
+}
+
 /** <BrainDetail id tab notes /> id null = the brain whose notes are shown; notes() renders the Notes tab. */
 export function BrainDetail({ id, tab, notes }) {
   const res = useResource('/api/brain/brains');
@@ -292,6 +348,7 @@ export function BrainDetail({ id, tab, notes }) {
       </div>`) : null}
       ${current === 'settings' ? html`<${Settings} b=${b} />` : null}
       ${current === 'backup' ? html`<${Backup} b=${b} reload=${res.reload} />` : null}
+      ${current === 'decisions' ? html`<${Decisions} b=${b} />` : null}
       ${current === 'health' ? html`<${Health} b=${b} />` : null}
     </div>
   </div>`;

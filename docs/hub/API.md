@@ -450,6 +450,10 @@ A brain of kind `own` (yours: a life brain, a finance brain) is read like the ow
 
 The shipped brain templates a new brain can start from (`brain-add` with `template`): `id`, `title`, `description`, `version`, `extends`, `privacyCeiling` (of the card it makes), routable `zones` (`folder`, `title`, `purpose`, default `privacy`) and `usable`.
 
+### `GET /api/brain/timeline`
+
+The shown brain's history, as `cairn brain timeline --json` gives it (read-only, no model): `entries` (`date`, `kind` of `decision`, `release` or `milestone`, `title`, `path`, `status`, `retired`, `replaced` [`title`, `path`], `replacedBy`), oldest first; `chains` (which note replaced which, and when); `cut` (`count`, `from`, `to`, `max`: the newest 50 are kept); `skipped` (`hiddenByClassification`, `undated` paths, `beforeSince`, `unreadable`); `classes` (`public` and `internal` only) and `activeBrain`. Without a vault: 404 `no_vault`. The brain page's *Decisions* tab reads it.
+
 ### `GET /api/brain/route?q=`
 
 Which brains an agent would open for a question, with the same rules as MCP `brain_route` (no model; a privacy-red brain opens only when named): `question`, `selected` (`id`, `kind`, `score`, `why`), `confirm` (matches, but its policy asks first), `unreachable` (`state`, `reason`, `fix`) and `skipped` (`reason`). An empty `q` returns empty lists. The Brains screen's *Which brain answers?* reads it.

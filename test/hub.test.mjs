@@ -249,9 +249,21 @@ const GETS = {
   'brain/search': '/api/brain/search?q=harbor',
   'brain/note': '/api/brain/note?path=Knowledge/Green%20harbor.md&mode=outline',
   'brain/health': '/api/brain/health',
+  'brain/timeline': '/api/brain/timeline',
   settings: '/api/settings',
   jobs: '/api/jobs',
 };
+
+test('GET /api/brain/timeline: the brain history, read-only, restricted notes counted and never shown', async () => {
+  const response = await s.get('/api/brain/timeline');
+  assert.equal(response.status, 200, response.text);
+  const { data } = response.json;
+  assert.deepEqual(data.kinds, ['decision', 'release', 'milestone']);
+  assert.ok(Array.isArray(data.entries) && Array.isArray(data.chains));
+  assert.ok(!response.text.includes('Red falcon'), 'a note without a shared classification stays out');
+  assert.ok(data.skipped.hiddenByClassification >= 1, 'and is counted');
+  assert.equal((await s.post('/api/brain/timeline', {})).status, 405);
+});
 
 test('every GET answers the cairn.hub/1 envelope; errors answer { schema, error }', async () => {
   for (const [resource, path] of Object.entries(GETS)) {

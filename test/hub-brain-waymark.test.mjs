@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createHub } from '../core/hub/server.mjs';
 import {
-  brainsModel, cairnPaths, cairnStones, characterModel, humanName, repoLabel, routeExamples, strataModel,
+  brainsModel, cairnPaths, cairnStones, characterModel, humanName, repoLabel, routeExamples, strataModel, timelineModel,
 } from '../hub/ui/lib/model-brain.mjs';
 
 const mock = (name) => JSON.parse(readFileSync(new URL(`../hub/ui/mock/${name}`, import.meta.url), 'utf8'));
@@ -100,4 +100,22 @@ test('brainAddProblem (B3): a failed clone is one plain line, git\'s own words k
   assert.equal(brainAddProblem({ message: 'Refused: remote: Repository not found.' }, 'https://github.com/a/b.git').title, 'Cairn cannot find a/b');
   assert.equal(brainAddProblem({ code: 'ref_missing', message: 'Refused: x has no branch or tag named dev.' }).kind, 'ref');
   assert.equal(brainAddProblem({ message: 'Something else' }).raw, null);
+});
+
+test('timelineModel: newest first, grouped by month, a kind filter, hidden notes counted', () => {
+  const env = mock('brain-timeline.json');
+  const t = timelineModel(env);
+  assert.equal(t.total, 7);
+  assert.deepEqual(t.counts, { all: 7, decision: 4, release: 2, milestone: 1 });
+  assert.equal(t.groups[0].label, 'December 2026');
+  assert.equal(t.groups[0].items[0].title, 'Cairn 0.9');
+  assert.equal(t.hidden, 2);
+  assert.equal(t.undated, 1);
+  const decisions = timelineModel(env, { kind: 'decision' });
+  assert.ok(decisions.groups.every((g) => g.items.every((e) => e.kind === 'decision')));
+  const retired = decisions.groups.flatMap((g) => g.items).find((e) => e.retired);
+  assert.equal(retired.replacedBy, 'Shared index with brain filters');
+  assert.equal(retired.mark, 'pending');
+  assert.deepEqual(timelineModel({ data: { entries: [] } }).empty, true);
+  assert.deepEqual(timelineModel(null).groups, []);
 });

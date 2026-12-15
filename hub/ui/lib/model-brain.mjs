@@ -648,6 +648,7 @@ export const BRAIN_TABS = [
   { id: 'notes', label: 'Notes', icon: 'note' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
   { id: 'backup', label: 'Backup', icon: 'route' },
+  { id: 'decisions', label: 'Decisions', icon: 'route' },
   { id: 'health', label: 'Health', icon: 'shield' },
 ];
 
@@ -902,4 +903,43 @@ export function brainAddProblem(error, asked = '') {
   if (/not found|does not exist|repository .* not/.test(text)) return { kind: 'missing', title: `Cairn cannot find ${repo}`, body: 'Check the owner and the name (owner/name, as in the address on GitHub).', raw };
   if (/not a repository|give owner\/name/.test(text)) return { kind: 'input', title: 'That is not a repository address', body: raw, raw: null };
   return { kind: 'other', title: 'This brain cannot be added yet', body: raw, raw: null };
+}
+
+/* ---------- Decisions tab: GET /api/brain/timeline as a vertical trail ---------- */
+
+const TIMELINE_KIND = { decision: { word: 'Decision', mark: 'info' }, release: { word: 'Release', mark: 'ok' }, milestone: { word: 'Milestone', mark: 'ok' } };
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * timelineModel(env, { kind = 'all' }) -> { total, counts: {all, decision, release, milestone}, groups: [{ key, label, items }], hidden, undated, cut, empty }
+ * Newest first (a history is read from today back), grouped by month. Each item: date, day, kind, word, mark,
+ * title, path, retired, status, replaced [titles], replacedBy (title|null). Counts never include what is hidden.
+ */
+export function timelineModel(env, { kind = 'all' } = {}) {
+  const d = (env && env.data) || {};
+  const all = Array.isArray(d.entries) ? d.entries : [];
+  const counts = { all: all.length, decision: 0, release: 0, milestone: 0 };
+  for (const e of all) if (counts[e.kind] !== undefined) counts[e.kind] += 1;
+  const shown = all.filter((e) => kind === 'all' || e.kind === kind).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.title).localeCompare(String(b.title)));
+  const groups = [];
+  for (const e of shown) {
+    const key = String(e.date).slice(0, 7);
+    const [y, m] = key.split('-').map(Number);
+    let g = groups.at(-1);
+    if (!g || g.key !== key) { g = { key, label: `${MONTHS[m - 1] || key} ${y}`, items: [] }; groups.push(g); }
+    const meta = TIMELINE_KIND[e.kind] || { word: e.kind, mark: 'info' };
+    g.items.push({
+      date: e.date, day: Number(String(e.date).slice(8, 10)) || null, kind: e.kind, word: meta.word, mark: e.retired ? 'pending' : meta.mark,
+      title: e.title, path: e.path || null, retired: Boolean(e.retired), status: e.status || null,
+      replaced: (e.replaced || []).map((r) => r.title), replacedBy: e.replacedBy ? e.replacedBy.title : null,
+    });
+  }
+  const skipped = d.skipped || {};
+  return {
+    total: all.length, counts, groups,
+    hidden: Number(skipped.hiddenByClassification) || 0,
+    undated: Array.isArray(skipped.undated) ? skipped.undated.length : 0,
+    cut: (d.cut && d.cut.count) || 0,
+    empty: all.length === 0,
+  };
 }
