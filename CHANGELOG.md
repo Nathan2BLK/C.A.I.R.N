@@ -36,6 +36,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Kiro CLI 2.x agent fields in a passthrough (`toolsSettings`, `allowedTools`, `toolAliases`, `keyboardShortcut`) are refused with the V3 way to do the same: Kiro V3 ignores them or skips the profile.
 
 ### Fixed
+- **Kiro Crew gets Cairn's skills.** Crew reads its own skills folder (`~/.kiro/crew/skills`), not `~/.kiro/skills`: when Crew is installed, `cairn install` writes the skills there too. The [Kiro how-to](docs/howto/kiro.md#kiro-crew) says what Crew reads of the rest (MCP entry yes, steering and hooks no, with the one setting that brings the steering in).
+- **Kiro on Windows starts the brain tools.** Kiro starts MCP servers without a shell, so the `cairn` entry could not start the `cairn.cmd` of a global npm install: on Windows the entry now names Node and Cairn's CLI file, like the Claude Code plugin. `cairn verify kiro` warns about an entry that only finds the shim; run `cairn install --apply` again.
 - Templates (`Templates/`, or a note whose id or title is still a `{{placeholder}}`) are no longer counted as notes: no more "{{title}}" on Home, in recent activity, in the brief or in search.
 - With `CAIRN_HOME` set but empty, the copy of the brains list went to `state/brains/` in the current folder; it now goes to `~/.cairn`.
 - Several Cairn entries in one shared file (two MCP servers, several settings) now all land: each started from the file on disk and the last one won.

@@ -16,9 +16,10 @@ export function availableServers(packs) {
  * Generated entries for the managed MCP servers a harness gets. A managed server is written when an
  * enabled agent requests it or when its own pack is enabled (brain-skill's skill needs `cairn` even
  * without agents). One `mcp` install entry per server (merged into the tool's config by name) and
- * one rendered file with all of them. `extra(name)` adds native fields to one server's entry.
+ * one rendered file with all of them. `extra(name)` adds native fields to one server's entry;
+ * `entry(value)` rewrites Cairn's own entry first (the Kiro launcher on Windows).
  */
-export function managedMcpEntries({ packs, harness, relative, target, extra = () => ({}) }) {
+export function managedMcpEntries({ packs, harness, relative, target, extra = () => ({}), entry = (value) => value }) {
   const requested = new Set(selectedPackAgents(packs).flatMap(({ tools }) => requestedServers(tools)));
   const enabled = new Set(packs);
   const servers = selectedMcpServers(packs)
@@ -26,7 +27,7 @@ export function managedMcpEntries({ packs, harness, relative, target, extra = ()
       && (requested.has(server.name) || enabled.has(server.pack)));
   if (servers.length === 0) return [];
   // `extra(name)`: the user's native fields for that server (passthrough), after Cairn's own.
-  const mcpServers = Object.fromEntries(servers.map((server) => [server.name, { ...serverEntry(server, harness), ...extra(server.name) }]));
+  const mcpServers = Object.fromEntries(servers.map((server) => [server.name, { ...entry(serverEntry(server, harness)), ...extra(server.name) }]));
   const renderContent = `${JSON.stringify({ mcpServers }, null, 2)}\n`;
   return servers.map((server) => ({
     relative,

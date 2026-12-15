@@ -85,6 +85,31 @@
       "url": "https://kiro.dev/docs/crew/configuration",
       "checked": "2026-12-15",
       "covers": "Kiro Crew runtime settings in ~/.kiro/crew/config.json (page updated 2026-12-11)"
+    },
+    {
+      "url": "https://kiro.dev/docs/crew/capabilities/skills/",
+      "checked": "2026-12-15",
+      "covers": "Crew user skills in ~/.kiro/crew/skills/<name>/SKILL.md (not ~/.kiro/skills); project .kiro/skills once the folder is trusted"
+    },
+    {
+      "url": "https://kiro.dev/docs/crew/capabilities/hooks/",
+      "checked": "2026-12-15",
+      "covers": "Crew hooks in ~/.kiro/crew/hooks.json; only executable scripts of ~/.kiro/hooks run on Kiro Agent turns (0.12.0+); %ComSpec% on Windows"
+    },
+    {
+      "url": "https://kiro.dev/docs/crew/capabilities/steering/",
+      "checked": "2026-12-15",
+      "covers": "Crew reads project .kiro/steering and up to 16 additional steering directories per folder; ~/.kiro/steering not named"
+    },
+    {
+      "url": "https://kiro.dev/docs/crew/capabilities/mcp-tools/",
+      "checked": "2026-12-15",
+      "covers": "Discover & Sync scans the MCP configuration files; shared stdio servers (mcp_gateway); mcp.honour_auto_approve honours owner-written autoApprove"
+    },
+    {
+      "url": "https://kiro.dev/docs/crew/capabilities/agents/",
+      "checked": "2026-12-15",
+      "covers": "agents under ~/.kiro/agents (name, description, model, prompt, tools shown); conductor agent agent.crew_mode_agent"
     }
   ],
   "agents": {
@@ -296,7 +321,7 @@
     "managedByCairn": {
       "agents": "one cairn-<role>.json per role: prompt, tools, subagent permissions, steering and skill resources, model from tiers",
       "steering": "~/.kiro/steering/cairn.md, inclusion always",
-      "skills": "~/.kiro/skills/<name>/SKILL.md from the enabled packs",
+      "skills": "~/.kiro/skills/<name>/SKILL.md from the enabled packs, and <crew home>/skills when Kiro Crew is installed",
       "mcp": "the managed servers in ~/.kiro/settings/mcp.json, read-only tools auto-approved",
       "hooks": "~/.kiro/hooks/cairn.json: SessionStart, PostCompact, PostToolUse (brain lint), SessionEnd",
       "workflows": "~/.kiro/workflows/cairn-<mode>.workflow.json from mode flows"
@@ -311,7 +336,35 @@
       "sandbox.json": "a security floor the user (or an organisation) sets; a project can only tighten it",
       "workspace .kiro": "Cairn never writes into work repositories (zero footprint)",
       "powers": "installed from Kiro's Powers panel; a Cairn power is a later option",
-      "crew": "Kiro Crew's own runtime settings (~/.kiro/crew/config.json)"
+      "crew": "Kiro Crew's own runtime settings (config.json, config.local.json), its hooks.json and its Additional steering directories"
+    }
+  },
+  "crew": {
+    "home": "KIROCREW_HOME, default ~/.kiro/crew",
+    "skills": {
+      "location": "<crew home>/skills/<name>/SKILL.md",
+      "confidence": "high",
+      "cairn": "written there too when the crew home exists at install"
+    },
+    "mcp": {
+      "confidence": "medium",
+      "note": "Discover & Sync scans the MCP configuration files (not named on the page; ~/.kiro/settings/mcp.json assumed); Cairn's autoApprove is honoured while mcp.honour_auto_approve is true (default)"
+    },
+    "agents": {
+      "confidence": "medium",
+      "note": "cairn-<role>.json are listed; only name, description, model, prompt and tools are documented for Crew; subagent/<name> dispatch and permissions are not documented (Crew has its own spawn through kirocrew-core)"
+    },
+    "steering": {
+      "confidence": "medium",
+      "note": "~/.kiro/steering is not read by default; add it as an Additional steering directory in Crew to get Cairn's rules"
+    },
+    "hooks": {
+      "confidence": "high",
+      "note": "~/.kiro/hooks/cairn.json is not run by Crew (only executable scripts there); Crew hooks live in its own hooks.json, left to the user"
+    },
+    "workflows": {
+      "confidence": "low",
+      "note": "not documented for Crew"
     }
   }
 }
