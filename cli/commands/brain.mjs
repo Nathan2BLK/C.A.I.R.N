@@ -27,6 +27,7 @@ import { runBrainSync } from './brain-sync.mjs';
 import { runBrainAddGit, runBrainConnect } from './brain-connect.mjs';
 import { runBrainDigest } from './brain-digest.mjs';
 import { runBrainCapture } from './brain-capture.mjs';
+import { runBrainImportMemory } from './brain-import-memory.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
 import { brainDiagram, brainMap, DEFAULT_MAP_MAX, mapOmissions } from '../../core/brain/map.mjs';
 import { DIAGRAM_FORMATS, toDot, toMermaid } from '../../core/diagram/render.mjs';
@@ -129,6 +130,7 @@ export async function runBrain(args = []) {
     }
   }
   if (subcommand === 'capture') return runBrainCapture(options);
+  if (subcommand === 'import-memory') return runBrainImportMemory(options);
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);
   if (subcommand === 'map') return runBrainMap(options);
   if (subcommand === 'garden') return runBrainGarden(options);

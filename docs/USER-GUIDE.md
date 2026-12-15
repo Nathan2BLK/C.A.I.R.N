@@ -79,6 +79,21 @@ cairn brain capture "..." --brain team --json                            # a reg
 - **Where**: without `--type`, always the Inbox (`roles.inbox`, `Inbox` by default), even when a prefix gave the type: the Inbox is the raw layer, sorted later, never linted or indexed. There a note may have no type yet, a summary shorter than 40 characters or no source; each of these is listed (`relaxed`), never hidden. A name already taken in the Inbox gets a number (`Buy milk 2.md`). With `--type`, the note is filed in its type's folder and validated like `brain new`: a 40 to 200 character summary, a `--source` for decisions, gotchas, concepts, references, procedures and systems, and the duplicate check.
 - **Labels**: the zone's labels when the vault has zones, otherwise `restricted` / `orange`, `personal`. Text that looks like a secret is refused before anything is written or previewed.
 
+### Seed a brain from your Claude memories
+
+`cairn brain import-memory` fills a new brain from what you already keep for Claude, so it does not start empty. Dry run by default: one line per proposed note (type, title, `file:line`, or why it is skipped). `--apply` writes.
+
+```powershell
+cairn brain import-memory                                   # ~/.claude/CLAUDE.md and every auto memory folder found
+cairn brain import-memory --project "C:\code\app" --user   # that project's CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md and its auto memory, plus your user file
+cairn brain import-memory --from "export.md" --apply       # a memory export pasted from a chat app
+cairn brain import-memory --brain personal --max 50 --json
+```
+
+- **Sources** are read, never changed: `~/.claude/CLAUDE.md` (`CLAUDE_CONFIG_DIR` when set), Claude Code auto memory in `~/.claude/projects/<project>/memory/` (one note per topic file; the `MEMORY.md` index is skipped when topic files exist), and any Markdown or text file. The home folder is found like the rest of Cairn (`CAIRN_HOME`, else your home).
+- **Items**: a file is split by headings; a top-level bullet of 80 characters or more is an item of its own, shorter bullets stay with their section. Each item becomes one Inbox note through the `brain capture` write path, with `sources: ~/path:line`, `imported_from` and `import_hash` in its front matter. Type only from clear signals: `Decided`/`Decision` gives `decision`, `gotcha`/`pitfall` gives `gotcha`, an auto memory of type `reference` gives `reference`; otherwise untyped. Labels are the brain's defaults (Inbox zone, else `restricted` / `orange`), never more open.
+- **Guardrails**: an item that looks like a secret is refused and its text is never printed; an item whose text is already in a note of the brain, repeated in the sources, or imported before (`_brain/imports/claude-memory.json`, kept even if you delete the note) is skipped, so a rerun imports nothing new; text that reads like orders to an AI is imported as data and listed under `flags`; a run imports at most `--max` items (200 by default) and says how many are left: run it again for the next ones.
+
 ### Hand off a session to the other machine
 
 End a session with a handoff note, then pick it up on your other PC (personal or work) once the brain is synced:
