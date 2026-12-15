@@ -35,6 +35,8 @@ cairn verify kiro --json  # one tool: copilot, vscode, kiro or claude-code
 
 VS Code reads what Cairn writes in `~/.copilot`, so its rows check those files. A tool Cairn is not installed for is listed as such; naming it (`cairn verify kiro`) fails. Exit code 1 when any check fails, 0 with warnings only; `--json` gives every row. `cairn doctor` shows one summary line (field `verify` in `--json`).
 
+`cairn verify` never starts a tool. `cairn verify --live claude-code` does: it runs `claude -p` once on the light-tier model and passes only when the transcript shows a real call to the cairn `brain_search` tool. It spends model credits, so without `--yes` it only prints the exact command, the model and the estimated cost (about $0.02 to $0.10 on Haiku, capped at $0.50) and exits 2; it never runs in CI. Failures are named (`not-signed-in`, `tool-not-called`, `timeout`...) with a fix, and the cost and tokens of the run are reported. Copilot CLI, VS Code and Kiro say *not supported yet*: Copilot CLI has a non-interactive mode, but its JSON events are not documented, so a tool call cannot be proven from them. Details: [Claude Code](howto/claude-code.md).
+
 ## Daily brain use
 
 ```powershell
