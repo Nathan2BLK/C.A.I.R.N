@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { assertNoSecret, refuse } from './guards.mjs';
 import { canonicalJson } from './store.mjs';
@@ -71,15 +71,12 @@ export function readConfig(home) {
 
 export function writeConfig(home, data, { path, existed }) {
   const mode = existed ? statSync(path).mode & 0o777 : 0o600;
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = safeHomePath(home, `${path}.tmp-${process.pid}`);
-  try {
-    writeFileSync(temporary, `${JSON.stringify(data, null, 2)}\n`, { mode });
-    renameSync(temporary, path);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
+  writeFileAtomic(safeHomePath(home, path), `${JSON.stringify(data, null, 2)}\n`, { mode });
+}
+
+/** Hold config.json's lock (shared with the CLI, the hub and the MCP server) for one read-modify-write. */
+export function withConfigLock(home, fn) {
+  return withFileLock(safeHomePath(home, CONFIG_FILE), fn);
 }
 
 export function getKey(data, segments) {

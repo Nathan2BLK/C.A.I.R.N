@@ -9,7 +9,7 @@ import { runInstall } from '../install/install.mjs';
 import { installPackNames, listPackDefinitions, packSelection, packToggle, selectedPackModels, setPackEnabled, withPacksHome } from '../packs.mjs';
 import { packPresetTiers } from '../config/pack-models.mjs';
 import { packCheckArgs, packSourceArgs, packSourceError } from './packs-source.mjs';
-import { readUserConfig, writeUserConfig } from '../config/user-config.mjs';
+import { updateUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
 import {
   applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan,
@@ -503,7 +503,7 @@ export async function runAction(name, body, hub) {
     if (preview) {
       return { status: 200, notes: [], data: { action: name, preview: true, plan: { activeBrain }, command: `cairn brain use ${id}`, writes: ['~/.cairn/config.json (activeBrain, 0600)'] } };
     }
-    writeUserConfig({ ...readUserConfig({ home }), activeBrain }, { home });
+    updateUserConfig((config) => ({ ...config, activeBrain }), { home });
     data.invalidate('brain');
     return { status: 200, notes: [], data: { action: name, preview: false, result: { activeBrain: data.activeBrainInfo() } } };
   }
@@ -535,7 +535,7 @@ export async function runAction(name, body, hub) {
     const plan = brainRemovePlan(id, { vault: data.vault, activeId });
     if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
     const result = applyBrainRemove(plan, { vault: data.vault });
-    if (plan.active) writeUserConfig({ ...readUserConfig({ home }), activeBrain: null }, { home });
+    if (plan.active) updateUserConfig((config) => ({ ...config, activeBrain: null }), { home });
     data.invalidate('brain');
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, command: plan.command, result } };
   }

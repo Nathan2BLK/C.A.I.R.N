@@ -137,3 +137,14 @@ test('lint: JavaScript modules parse', () => {
     ]);
   }
 });
+
+test('a closed output pipe (cairn … | head -1) stops the CLI quietly; other stream errors still throw', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { quietOnBrokenPipe } = await import('../cli/bin/cairn.mjs');
+  const stream = new EventEmitter();
+  const exits = [];
+  quietOnBrokenPipe(stream, (code) => exits.push(code));
+  stream.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+  assert.equal(exits.length, 1);
+  assert.throws(() => stream.emit('error', Object.assign(new Error('disk full'), { code: 'ENOSPC' })), /disk full/);
+});

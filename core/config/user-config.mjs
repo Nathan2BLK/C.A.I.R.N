@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 
 function configHome(home, env = process.env) {
   return resolve(home ?? env.CAIRN_HOME ?? join(homedir(), '.cairn'));
@@ -21,11 +22,21 @@ export function readUserConfig({ home, env = process.env } = {}) {
 
 export function writeUserConfig(config, { home, env = process.env } = {}) {
   const path = userConfigPath(home, env);
-  const temporary = `${path}.tmp-${process.pid}-${Date.now()}`;
-  mkdirSync(dirname(path), { recursive: true });
   // 0600: this file can hold the active brain id and other settings; only the owner reads or writes it,
   // same as core/config.mjs's saveConfig (this module stays schema-free to keep legacy/unknown keys).
-  writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
-  renameSync(temporary, path);
+  writeFileAtomic(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
   return config;
+}
+
+/**
+ * Hold config.json's lock while `fn` reads and rewrites it, so the CLI, the hub and the MCP server never
+ * lose each other's changes. Re-entrant: `updateUserConfig` inside `fn` does not wait for itself.
+ */
+export function withUserConfigLock({ home, env = process.env } = {}, fn) {
+  return withFileLock(userConfigPath(home, env), fn);
+}
+
+/** Read-modify-write of config.json under its lock: `update(config)` returns the next config. */
+export function updateUserConfig(update, { home, env = process.env } = {}) {
+  return withUserConfigLock({ home, env }, () => writeUserConfig(update(readUserConfig({ home, env })), { home, env }));
 }

@@ -10,6 +10,7 @@ import { loadVaultConfig } from './config.mjs';
 import { parseNote, serializeNote } from './frontmatter.mjs';
 import { displayId, uuidv7 } from './id.mjs';
 import { indexWrittenNotes } from './retrieval.mjs';
+import { retrySync, withFileLock } from '../fs/atomic.mjs';
 import { assertNoSecrets } from './secrets.mjs';
 import { findZone, loadVaultZones, weakerThanZone, zoneOfPath } from './templates/zones.mjs';
 import { validateNote } from './validate.mjs';
@@ -231,6 +232,13 @@ function defaultBody(type, title) {
   return `# ${title}\n\n${sections.map((section) => `## ${section}\n`).join('\n')}`;
 }
 
+// One writer at a time per brain (CLI, MCP server and hub alike): every write below reads log.md, the
+// journal note or the note itself, then rewrites it, and checks for duplicates before creating a note.
+// The lock file lives in _brain/cache/, which a brain's .gitignore already leaves out of git.
+export function withBrainWriteLock(vault, fn) {
+  return withFileLock(join(resolve(vault), '_brain', 'cache', 'writes'), fn);
+}
+
 function commitPlans(plans) {
   const staged = [];
   const committed = [];
@@ -242,7 +250,7 @@ function commitPlans(plans) {
       staged.push({ ...plan, temporary });
     }
     for (const plan of staged) {
-      renameSync(plan.temporary, plan.path);
+      retrySync(() => renameSync(plan.temporary, plan.path));
       committed.push(plan);
     }
   } catch (error) {
@@ -252,7 +260,7 @@ function commitPlans(plans) {
         else {
           const restore = `${plan.path}.${randomUUID()}.restore`;
           writeFileSync(restore, plan.before);
-          renameSync(restore, plan.path);
+          retrySync(() => renameSync(restore, plan.path));
         }
       } catch {
         // Preserve the original error; the staged files are still cleaned up below.
@@ -422,12 +430,20 @@ export function planBrainNote(vault, options, now = new Date()) {
 }
 
 export function createBrainNote(vault, options, now = new Date()) {
+  return withBrainWriteLock(vault, () => createBrainNoteLocked(vault, options, now));
+}
+
+function createBrainNoteLocked(vault, options, now) {
   const plan = planBrainNote(vault, options, now);
   const index = commitAndIndex(vault, plan.plans);
   return { rel: plan.rel, id: plan.id, displayId: plan.displayId, index, ...(options.inbox ? { relaxed: plan.relaxed } : {}) };
 }
 
 function updateNote(vault, reference, mutate) {
+  return withBrainWriteLock(vault, () => updateNoteLocked(vault, reference, mutate));
+}
+
+function updateNoteLocked(vault, reference, mutate) {
   assertNoSecrets(reference);
   const note = resolveNote(vault, reference);
   const path = note.path;
@@ -454,6 +470,10 @@ function updateNote(vault, reference, mutate) {
  * @param {Array<{path: string, rel: string, text: string}>} edits absolute path, vault-relative path, new text
  */
 export function commitBrainEdits(vault, edits, message, now = new Date()) {
+  return withBrainWriteLock(vault, () => commitBrainEditsLocked(vault, edits, message, now));
+}
+
+function commitBrainEditsLocked(vault, edits, message, now) {
   assertNoSecrets(edits.map((edit) => edit.text).join('\n'));
   const plans = edits.map(({ path, rel, text }) => {
     const before = readFileSync(path);
@@ -506,6 +526,10 @@ export function linkBrainNotes(vault, sourceReference, targetReference) {
 }
 
 export function logBrainMessage(vault, message, now = new Date()) {
+  return withBrainWriteLock(vault, () => logBrainMessageLocked(vault, message, now));
+}
+
+function logBrainMessageLocked(vault, message, now) {
   if (!String(message).trim()) throw new Error('A log message is required.');
   assertNoSecrets(message);
   const plans = [];
@@ -514,6 +538,10 @@ export function logBrainMessage(vault, message, now = new Date()) {
 }
 
 export function markBrainCurated(vault, now = new Date()) {
+  return withBrainWriteLock(vault, () => markBrainCuratedLocked(vault, now));
+}
+
+function markBrainCuratedLocked(vault, now) {
   let commit;
   try {
     commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: vault, encoding: 'utf8' }).trim();

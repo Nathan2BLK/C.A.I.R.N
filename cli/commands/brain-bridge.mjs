@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { cairnAdapter, prepareSafeDirectory } from '../../brain-adapters/cairn/index.mjs';
 import { okfAdapter } from '../../brain-adapters/okf/index.mjs';
-import { loadConfig, saveConfig } from '../../core/config.mjs';
+import { loadConfig, updateConfig } from '../../core/config.mjs';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import {
   findBrain, loadBrains, removeBrain, saveBrains, upsertBrain,
@@ -486,8 +486,7 @@ function runUse(options) {
     const brain = findBrain(id, vault);
     if (brain.url) throw new Error(`Brain ${id} is URL-backed and is not supported for use (file-only, local brains only).`);
   }
-  const config = loadConfig();
-  saveConfig({ ...config, activeBrain: id === 'own' ? null : id });
+  updateConfig((config) => ({ ...config, activeBrain: id === 'own' ? null : id }));
   process.stdout.write(id === 'own' ? 'Active brain reset to own vault.\n' : `Active brain set to ${id}.\n`);
   return 0;
 }

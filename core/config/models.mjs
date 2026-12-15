@@ -1,4 +1,4 @@
-import { readUserConfig, writeUserConfig } from './user-config.mjs';
+import { readUserConfig, updateUserConfig } from './user-config.mjs';
 
 // Per-agent model tier and per-tool tier->model mapping, stored at the `models` key of the
 // user-level ~/.cairn/config.json (the same file core/packs.mjs extends with `packs`; see
@@ -219,8 +219,7 @@ export function readModelsConfig({ home, env } = {}) {
 /** Validate then write `models`, keeping every other top-level key of config.json untouched. */
 export function writeModelsConfig(models, { home, env } = {}) {
   const validated = validateModelsConfig(models);
-  const config = readUserConfig({ home, env });
-  writeUserConfig({ ...config, models: validated }, { home, env });
+  updateUserConfig((config) => ({ ...config, models: validated }), { home, env });
   return validated;
 }
 
