@@ -33,6 +33,7 @@ import { runBackupCommand } from '../commands/backup.mjs';
 import { runBrief } from '../commands/brief.mjs';
 import { runStatusline } from '../commands/statusline.mjs';
 import { runDemo } from '../commands/demo.mjs';
+import { runSetup } from '../commands/setup.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
@@ -40,6 +41,7 @@ function printHelp() {
 
 Usage:
   cairn --version
+  cairn setup [--yes] [--brain <folder>] [--template work|life|base] [--preset <id>] [--tools <ids>] [--dry-run] [--json] [--home <dir>]
   cairn init [--vault <dir>] [--owner <name>] [--template <id|folder>] [--git]
   cairn config <get|set|list|path> [key] [value] [--home <dir>]
   cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
@@ -98,6 +100,8 @@ Usage:
 
 Commands:
   doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them
+  setup    Guided first run: checks, brain (configured, attached or new), preset, install preview then apply, verify, next steps; asks only in a terminal (no terminal and no --yes: prints the plan, exit 2)
+  doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle
   brief    Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network)
   security Scan a directory for secret patterns
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
@@ -211,6 +215,7 @@ async function run(args) {
   if (command === 'verify') return await runVerify(rest);
   if (command === 'statusline') return await runStatusline(rest);
   if (command === 'demo') return await runDemo(rest);
+  if (command === 'setup') return await runSetup(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);
