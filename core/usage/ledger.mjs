@@ -50,6 +50,18 @@ function removeRowsLocked(path, drop, now) {
 }
 
 // Valid rows plus a count of non-blank lines that were malformed JSON or missing required fields.
+// A row's time in ms, parsed once per row object: the hub keeps the parsed ledger in memory and filters
+// it by date on every screen (Home, Brief, Usage, Team); parsing each `ts` again for each filter cost
+// hundreds of milliseconds with a large ledger. A symbol key: never written back to the file.
+const TIME = Symbol('cairn.ledger.time');
+export function rowTime(row) {
+  const known = row[TIME];
+  if (known !== undefined) return known;
+  const time = new Date(row.ts).getTime();
+  Object.defineProperty(row, TIME, { value: time, enumerable: false });
+  return time;
+}
+
 export function readLedgerReport(path) {
   const rows = [];
   let invalid = 0;
@@ -62,7 +74,7 @@ export function readLedgerReport(path) {
         typeof row?.tool === 'string'
         && typeof row.session_id === 'string'
         && typeof row.ts === 'string'
-        && Number.isFinite(new Date(row.ts).getTime())
+        && Number.isFinite(rowTime(row))
         && typeof row.model === 'string'
         && typeof row.unit === 'string'
       ) rows.push(row);

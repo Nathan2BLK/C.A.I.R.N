@@ -670,7 +670,7 @@ export class HubData {
     const doctor = await this.doctor.get();
     if (doctor.error) notes.push(`doctor failed: ${doctor.error.message}`);
     const brief = buildBrief({
-      home: this.home, vault: this.vault ?? null, now: this.now(), ledgerPath: this.ledgerPath,
+      home: this.home, vault: this.vault ?? null, now: this.now(), ledgerPath: this.ledgerPath, ledger: this.ledger(),
       doctor: doctor.value ?? null, doctorError: doctor.error?.message ?? null,
     });
     return { notes, data: brief };

@@ -26,9 +26,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..');
 
 const PRESETS = {
-  default: { brains: 30, notes: 400, own: 2000, agents: 60, dirty: 0.3, repeat: 3 },
-  ci: { brains: 12, notes: 150, own: 600, agents: 30, dirty: 0.3, repeat: 2 },
-  huge: { brains: 80, notes: 1500, own: 8000, agents: 150, dirty: 0.3, repeat: 2 },
+  default: { brains: 30, notes: 400, own: 2000, agents: 60, dirty: 0.3, ledger: 100_000, sessions: 2000, repeat: 3 },
+  ci: { brains: 12, notes: 150, own: 600, agents: 30, dirty: 0.3, ledger: 30_000, sessions: 500, repeat: 2 },
+  huge: { brains: 80, notes: 1500, own: 8000, agents: 150, dirty: 0.3, ledger: 400_000, sessions: 8000, repeat: 2 },
 };
 
 // Budgets for --preset ci (a CI runner is slower than a desktop: generous on purpose, they catch a
@@ -101,6 +101,26 @@ function writeAgentsPack(dir, count) {
   writeFileSync(join(dir, 'agents.json'), JSON.stringify({ schemaVersion: 1, agents }, null, 2));
 }
 
+// A usage ledger as `cairn usage collect` writes it: one row per model call, over the last 90 days,
+// spread across tools and sessions (a heavy Claude Code user writes thousands of rows a day).
+function writeLedger(file, o) {
+  mkdirSync(dirname(file), { recursive: true });
+  const now = Date.now();
+  const tools = ['claude-code', 'copilot', 'kiro', 'claude-code'];
+  const lines = [];
+  for (let i = 0; i < o.ledger; i++) {
+    const session = i % Math.max(1, o.sessions);
+    const tool = tools[session % tools.length];
+    const ts = new Date(now - ((o.ledger - i) / o.ledger) * 90 * 86400000).toISOString();
+    lines.push(JSON.stringify({
+      tool, session_id: `sess-${session}`, ts, model: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'][i % 3],
+      unit: tool === 'claude-code' ? 'tokens' : tool === 'kiro' ? 'credit' : 'nano_aiu', cost_native: 1000 + (i % 97),
+      input_tokens: 2000 + (i % 500), output_tokens: 300 + (i % 50), call_id: `call-${i}`,
+    }));
+  }
+  writeFileSync(file, `${lines.join('\n')}\n`);
+}
+
 export async function buildSandbox(o, log = () => {}) {
   const sandbox = mkdtempSync(join(tmpdir(), 'cairn-hub-stress-'));
   const home = join(sandbox, '.cairn');
@@ -134,6 +154,7 @@ export async function buildSandbox(o, log = () => {}) {
     const names = listPackDefinitions({ home }).map(({ name }) => name);
     writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: [...new Set([...names, 'stress'])] }, null, 2));
   }
+  if (o.ledger > 0) writeLedger(join(home, 'usage', 'ledger.jsonl'), o);
   log(`sandbox built in ${Math.round(performance.now() - t0)} ms: ${sandbox}`);
   return { sandbox, home, vault };
 }
@@ -191,14 +212,14 @@ function stallMeter() {
 export const ENDPOINTS = [
   '/api/overview', '/api/brief', '/api/brain/brains', '/api/brain/context', '/api/brain/health', '/api/brain/timeline',
   '/api/brain/search?q=release%20brain', '/api/brain/search/all?q=release%20brain', '/api/brain/route?q=release',
-  '/api/agents', '/api/install', '/api/usage', '/api/quality', '/api/proposals', '/api/maintenance', '/api/settings',
+  '/api/agents', '/api/install', '/api/usage', '/api/usage?days=90', '/api/usage/savings', '/api/quality', '/api/proposals', '/api/maintenance', '/api/settings',
 ];
 
 export async function measure(o, { home, vault }, log = () => {}) {
   const { createHub } = await import('../core/hub/server.mjs');
   const roots = { copilot: join(home, 'no-copilot'), kiro: join(home, 'no-kiro'), vscode: join(home, 'no-vscode') };
   const hub = createHub({ home, vault, roots, ledgerPath: join(home, 'usage', 'ledger.jsonl') });
-  const report = { load: { brains: o.brains, notesPerBrain: o.notes, ownNotes: o.own, agents: o.agents }, startup: {}, endpoints: [] };
+  const report = { load: { brains: o.brains, notesPerBrain: o.notes, ownNotes: o.own, agents: o.agents, ledgerRows: o.ledger }, startup: {}, endpoints: [] };
   const warmLoop = stallMeter();
   let t = performance.now();
   await hub.warm();
@@ -264,7 +285,7 @@ async function measureUi(base, log) {
 
 function table(report) {
   const lines = [];
-  lines.push(`load: ${report.load.brains} brains x ${report.load.notesPerBrain} notes, ${report.load.ownNotes} own notes, ${report.load.agents} extra agents`);
+  lines.push(`load: ${report.load.brains} brains x ${report.load.notesPerBrain} notes, ${report.load.ownNotes} own notes, ${report.load.agents} extra agents, ${report.load.ledgerRows} usage rows`);
   lines.push(`warm: ${report.startup.warmMs} ms (longest stall ${report.startup.warmStallMs} ms); first burst of ${ENDPOINTS.length} GETs: ${report.startup.firstBurstMs} ms (longest stall ${report.startup.firstBurstStallMs} ms)`);
   lines.push('');
   lines.push('endpoint'.padEnd(42) + 'first'.padStart(8) + 'warm'.padStart(8) + 'worst'.padStart(8) + 'stall'.padStart(8) + 'health'.padStart(8) + 'KB'.padStart(7));

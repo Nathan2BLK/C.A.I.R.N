@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { safeHomePath } from '../security/home-path.mjs';
 import { shortName } from '../transcripts/copilot.mjs';
 import { EXACT_UNITS } from '../transcripts/baseline.mjs';
-import { aggregateUsage } from '../usage/ledger.mjs';
+import { aggregateUsage, rowTime } from '../usage/ledger.mjs';
 import { plural } from '../plural.mjs';
 
 const DAY = 86400000;
@@ -128,7 +128,8 @@ const dayKey = (date) => date.toISOString().slice(0, 10);
 /** GET /api/usage: ledger rows of the last `days` days by day, model and tool, plus recent sessions. */
 export function usageView({ ledger, days, now = new Date(), summary }) {
   const since = new Date(now.getTime() - days * DAY);
-  const rows = ledger.rows.filter((row) => new Date(row.ts) >= since);
+  const from = since.getTime();
+  const rows = ledger.rows.filter((row) => rowTime(row) >= from);
   const notes = [];
   if (!ledger.exists) notes.push('no usage ledger yet; run the collect action (or `cairn usage collect`)');
   if (ledger.invalid > 0) notes.push(`${plural(ledger.invalid, 'malformed or invalid ledger row')} skipped`);
@@ -157,8 +158,8 @@ export function usageView({ ledger, days, now = new Date(), summary }) {
 
 /** The overview usage block: 7-day totals per unit, sessions, a daily trend and the top sessions. */
 export function weekView({ ledger, now = new Date(), summary, top = 5, preferTool = null }) {
-  const since = new Date(now.getTime() - 7 * DAY);
-  const rows = ledger.rows.filter((row) => new Date(row.ts) >= since);
+  const from = now.getTime() - 7 * DAY;
+  const rows = ledger.rows.filter((row) => rowTime(row) >= from);
   const units = unitTotals(rows);
   // Per tool: its sessions and its own units (never added across tools). VS Code and the Copilot
   // app share one record, under 'copilot'.

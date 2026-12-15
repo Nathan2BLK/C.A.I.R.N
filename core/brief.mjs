@@ -224,14 +224,16 @@ export function usageLine(id, units = {}) {
   return `${NEUTRAL_NAME[id] ?? id} ${Object.entries(units).map(([unit, { total }]) => usageAmount(total, unit)).join(' + ')}`;
 }
 
-function usageSection(ledgerPath, now, ignored = []) {
+// `loaded` is a ledger the caller already read ({ rows, invalid, mtime }: the hub's cached copy), so a
+// brief does not read and parse a large ledger file again.
+function usageSection(ledgerPath, now, ignored = [], loaded = null) {
   const command = 'cairn usage report --by tool';
-  if (!existsSync(ledgerPath)) return noData('usage', 'Usage this week', 'no usage collected yet (cairn usage collect)', 'cairn usage collect');
+  if (loaded ? !loaded.exists : !existsSync(ledgerPath)) return noData('usage', 'Usage this week', 'no usage collected yet (cairn usage collect)', 'cairn usage collect');
   let report;
   let mtime;
   try {
-    report = readLedgerReport(ledgerPath);
-    mtime = statSync(ledgerPath).mtime.toISOString();
+    report = loaded ? { rows: loaded.rows, invalid: loaded.invalid } : readLedgerReport(ledgerPath);
+    mtime = loaded ? loaded.mtime : statSync(ledgerPath).mtime.toISOString();
   } catch (error) {
     return section('usage', 'Usage this week', 'attention', `The usage ledger could not be read (${error.message}).`, command);
   }
@@ -331,7 +333,7 @@ function maintenanceSection(home) {
  * The brief. `doctor` is a doctor report already computed (the hub passes its cached one); when it is
  * undefined, doctor runs here. `doctorError` says why there is none.
  */
-export function buildBrief({ home, vault = null, now = new Date(), doctor, doctorError = null, ledgerPath, env = process.env, release = {} } = {}) {
+export function buildBrief({ home, vault = null, now = new Date(), doctor, doctorError = null, ledgerPath, ledger = null, env = process.env, release = {} } = {}) {
   const root = cairnHome(home);
   let report = doctor;
   let failure = doctorError;
@@ -359,7 +361,7 @@ export function buildBrief({ home, vault = null, now = new Date(), doctor, docto
     guarded('audit', 'Last audit', 'cairn audit', () => auditSection(root, now)),
     guarded('replay', 'Last replay', 'cairn eval replay', () => replaySection(root, now)),
     guarded('baseline', 'Last baseline', 'cairn eval baseline --split YYYY-MM-DD', () => baselineSection(root, now)),
-    guarded('usage', 'Usage this week', 'cairn usage report --by tool', () => usageSection(ledgerPath ?? defaultLedgerPath(root, env), now, readIgnoredTools({ home: root, env }))),
+    guarded('usage', 'Usage this week', 'cairn usage report --by tool', () => usageSection(ledgerPath ?? defaultLedgerPath(root, env), now, readIgnoredTools({ home: root, env }), ledger)),
     guarded('updates', 'Updates', 'cairn update --check', () => updatesSection(root, now, env, release)),
     guarded('maintenance', 'Background jobs', 'cairn hub', () => maintenanceSection(root)),
   ];
