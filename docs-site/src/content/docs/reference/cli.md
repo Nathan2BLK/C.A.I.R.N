@@ -32,7 +32,6 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`backup`](#cairn-backup) | Configure, run, check (status) or restore (into an empty folder) a private brain backup |
 | [`rollback`](#cairn-rollback) | Restore an install backup |
 | [`uninstall`](#cairn-uninstall) | List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay |
-| [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates |
 | [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates |
 | [`usage`](#cairn-usage) | Collect and report local tool usage |
 | [`mcp`](#cairn-mcp) | Serve the brain over MCP (cairn mcp serve) |
@@ -250,22 +249,6 @@ List (dry run) or remove what install wrote in each tool, after a backup; brains
 ```text
 cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <dir>]
 ```
-
-## cairn brain
-
-Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates.
-
-```text
-cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|connect|sync|guard|timeline|handoff> [options]
-cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
-cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
-cairn brain map [--brain <id>] [--format mermaid|dot|json] [--max N]
-cairn brain handoff ["<what was done>"|--from-stdin] [--title T] [--next "<step>"]... [--files a,b] [--branches x,y] [--machine NAME] [--dry-run] [--json]
-cairn brain handoff <--latest|--close> [--json]
-cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
-```
-
-Read more: [user guide](/docs/reference/user-guide/#daily-brain-use) · [brain](/docs/build/brain/)
 
 ## cairn brain
 

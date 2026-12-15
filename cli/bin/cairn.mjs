@@ -118,7 +118,6 @@ Commands:
   backup   Configure, run, check (status) or restore (into an empty folder) a private brain backup
   rollback Restore an install backup
   uninstall List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay
-  brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates
   brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates
   usage    Collect and report local tool usage
   mcp      Serve the brain over MCP (cairn mcp serve)
