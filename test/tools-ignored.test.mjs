@@ -23,10 +23,13 @@ function fakeHome(t) {
   return { root, home: join(root, '.cairn') };
 }
 
-test('ignoredTools: config set takes a comma list, validation refuses unknown tools, null clears', () => {
+test('ignoredTools: config set takes a comma list and refuses unknown tools, a stored unknown id is kept, null clears', () => {
   const next = setConfigValue(loadConfig({ home: '/nonexistent-cairn-home' }), 'ignoredTools', 'claude-code,kiro');
   assert.deepEqual(next.ignoredTools, ['claude-code', 'kiro']);
-  assert.throws(() => validateConfig({ ignoredTools: ['emacs'] }), /ignoredTools must list tools/);
+  assert.throws(() => setConfigValue(next, 'ignoredTools', 'emacs'), /ignoredTools must list tools/);
+  // A tool id a newer Cairn knows: read and kept, not fatal (forward-compatible config).
+  assert.equal(validateConfig({ ignoredTools: ['emacs'] }), true);
+  assert.throws(() => validateConfig({ ignoredTools: [42] }), /ignoredTools must list tools/);
   assert.deepEqual(setConfigValue(next, 'ignoredTools', 'null').ignoredTools, []);
 });
 

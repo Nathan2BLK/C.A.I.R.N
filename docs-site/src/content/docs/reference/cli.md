@@ -11,11 +11,11 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 
 | Command | What it does |
 |---|---|
-| [`doctor`](#cairn-doctor) | Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them |
+| [`doctor`](#cairn-doctor) | Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them; exit 2 when a finding is an error |
 | [`setup`](#cairn-setup) | Guided first run: checks, brain (configured, attached or new), preset, install preview then apply, verify, next steps; asks only in a terminal (no terminal and no --yes: prints the plan, exit 2) |
 | [`brief`](#cairn-brief) | Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network) |
 | [`changelog`](#cairn-changelog) | Release notes of this Cairn since the version you last marked as seen (--mark-seen); Why update and Compatibility first (no network) |
-| [`security`](#cairn-security) | Scan a directory for secret patterns |
+| [`security`](#cairn-security) | Scan a directory or a file for secret patterns (exit 2 on findings, 1 when the scan cannot run) |
 | [`lint`](#cairn-lint) | Check shipped agent, skill and pack definitions (warnings; --strict fails) |
 | [`budget`](#cairn-budget) | Show always-loaded word budgets per harness for the enabled packs |
 | [`check`](#cairn-check) | Run lint, budgets and render determinism (warnings; --strict fails) |
@@ -44,12 +44,12 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`preset`](#cairn-preset) | List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset |
 | [`policy`](#cairn-policy) | Show the organisation policy of the installed org packs and every violation of the current config |
 | [`team`](#cairn-team) | Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram |
-| [`hook`](#cairn-hook) | Process agent session lifecycle hooks |
-| [`help`](#cairn-help) | Show this help |
+| [`hook`](#cairn-hook) | Process agent session lifecycle hooks (run by the agent tools; never fails) |
+| [`help`](#cairn-help) | Show this help, or one command's usage |
 
 ## cairn doctor
 
-Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them.
+Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them; exit 2 when a finding is an error.
 
 ```text
 cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
@@ -87,10 +87,10 @@ cairn changelog [--since <version>|--last N] [--json] [--home <dir>] | cairn cha
 
 ## cairn security
 
-Scan a directory for secret patterns.
+Scan a directory or a file for secret patterns (exit 2 on findings, 1 when the scan cannot run).
 
 ```text
-cairn security scan [--path <dir>] [--json]
+cairn security scan [--path <dir|file>] [--json]
 ```
 
 Read more: [threat model](/docs/reference/threat-model/)
@@ -235,7 +235,7 @@ Read more: [getting started](/docs/reference/getting-started/)
 Preview or apply the user-level install.
 
 ```text
-cairn install [--dry-run|--apply] [--home <dir>]
+cairn install [--dry-run|--apply] [--force] [--json] [--home <dir>]
 ```
 
 Read more: [getting started](/docs/reference/getting-started/) · [architecture](/docs/reference/architecture/#files-and-state)
@@ -264,7 +264,8 @@ Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
 Configure, run, check (status) or restore (into an empty folder) a private brain backup.
 
 ```text
-cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
+cairn backup init --remote <url> [--json] [--home <dir>]
+cairn backup run [--vault <dir>] [--json] [--home <dir>]
 cairn backup status [--vault <dir>] [--json] [--home <dir>]
 cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
 ```
@@ -276,7 +277,7 @@ Read more: [user guide](/docs/reference/user-guide/)
 Restore an install backup.
 
 ```text
-cairn rollback [--to <timestamp>] [--home <dir>]
+cairn rollback [--to <timestamp>] [--json] [--home <dir>]
 ```
 
 Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
@@ -323,6 +324,10 @@ Read more: [usage and cost](/docs/build/usage-and-cost/) · [usage sources](/doc
 ## cairn mcp
 
 Serve the brain over MCP (cairn mcp serve).
+
+```text
+cairn mcp serve [--vault <dir>]
+```
 
 Read more: [user guide](/docs/reference/user-guide/#agent-and-mcp-tools)
 
@@ -384,16 +389,20 @@ cairn team graph [--format mermaid|dot|json] [--home <dir>]
 
 ## cairn hook
 
-Process agent session lifecycle hooks.
+Process agent session lifecycle hooks (run by the agent tools; never fails).
+
+```text
+cairn hook <session-start|session-stop|post-edit> [--harness <id>]
+```
 
 Read more: [provider notes](/docs/reference/provider-notes/)
 
 ## cairn help
 
-Show this help.
+Show this help, or one command's usage.
 
 ```text
-cairn help
+cairn help [<command>] | cairn <command> --help
 ```
 
 ## Other help lines
@@ -402,4 +411,5 @@ Lines of `cairn help` that do not belong to a listed command are kept here rathe
 
 ```text
 cairn --version
+Global options: --home <dir> (the Cairn home, default ~/.cairn), --vault <dir> and --json go after the command, or before it; --name=value is the same as --name value.
 ```

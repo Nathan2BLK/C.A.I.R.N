@@ -20,11 +20,16 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const tauriDir = join(root, 'desktop', 'src-tauri');
 const stage = join(tauriDir, 'bundle-stage');
 
-// Folders the app never runs: tests, the docs site, build and release tooling, this app itself.
+// Folders the app never runs: tests, the docs site sources, build and release tooling, this app itself.
 export const EXCLUDED_PREFIXES = ['test/', 'docs-site/', 'desktop/', 'scripts/', 'ci/', 'build/', '.github/'];
+// Kept inside an excluded folder: the documentation site built for this release (committed by
+// `npm run release`), which the hub serves at /docs/ (core/hub/docs.mjs). Without it the app's
+// Documentation button showed "run npm run docs:build", a developer message.
+export const SHIPPED_EXCEPTIONS = ['docs-site/dist/'];
 
 export function shippedFiles(files) {
-  return files.filter((file) => file && !EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix)));
+  return files.filter((file) => file && (SHIPPED_EXCEPTIONS.some((prefix) => file.startsWith(prefix))
+    || !EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix))));
 }
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');

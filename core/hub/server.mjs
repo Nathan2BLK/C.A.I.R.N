@@ -16,6 +16,15 @@ import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { currentVersion } from '../version.mjs';
 import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
 
+// One encoded part of an API path; a malformed "%" sequence is the caller's mistake (400), never a 500.
+function decodePathPart(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    throw new HubError(400, 'bad_path', 'Malformed path');
+  }
+}
+
 export const HUB_HOST = '127.0.0.1';
 export const DEFAULT_PORT = 4777;
 export const PORT_ATTEMPTS = 6; // the port asked for and the next 5
@@ -260,7 +269,7 @@ export function createHub({
     if (path === '/api/quality') return get('quality', () => data.quality());
     if (path === '/api/audit') return get('audit', () => data.audit());
     if (path === '/api/proposals') return get('proposals', () => data.proposals());
-    if (path.startsWith('/api/proposals/')) return get('proposal', () => data.proposal(decodeURIComponent(path.slice('/api/proposals/'.length))));
+    if (path.startsWith('/api/proposals/')) return get('proposal', () => data.proposal(decodePathPart(path.slice('/api/proposals/'.length))));
     if (path === '/api/install') return get('install', () => data.install());
     if (path === '/api/agents') return get('agents', () => data.agents());
     if (path === '/api/agents/work') return get('agents/work', () => data.work(intParam(params.get('days'), 'days', { min: 1, max: 90, fallback: 30 }), toolParam(params.get('tool'), { all: true })));

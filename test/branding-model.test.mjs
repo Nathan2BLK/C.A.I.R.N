@@ -367,7 +367,7 @@ function packsRoot(t, brand, files = {}) {
   const pack = join(root, 'river-brand');
   mkdirSync(join(pack, 'branding', 'theme'), { recursive: true });
   writeFileSync(join(pack, 'pack.json'), JSON.stringify({
-    schema: 'cairn.pack/2', name: 'river-brand', version: '0.1.0', cairn: '>=0.1 <1', title: 'River brand', description: 'A brand.', contributes: { branding: 'branding/' },
+    schema: 'cairn.pack/2', name: 'river-brand', version: '0.1.0', cairn: '>=0.1 <2', title: 'River brand', description: 'A brand.', contributes: { branding: 'branding/' },
   }));
   writeFileSync(join(pack, 'README.md'), '# River brand\n');
   writeFileSync(join(pack, 'branding', 'brand.json'), typeof brand === 'string' ? brand : JSON.stringify(brand));

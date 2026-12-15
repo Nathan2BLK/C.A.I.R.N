@@ -1,16 +1,16 @@
 # Cairn Hub: UX and UI study
 
-Status: design study for the first hub release (pilot), 2026-12-08. Companion to `PRODUCT.md` (product truth), `DESIGN.md` (visual system) and `hub/ui/CONTRIBUTING-UI.md` (how to build screens). Requirements come from PH-13 §6, PH-16 and R21 in the author's vault; this study turns them into screens, flows and rules.
+Status: design study for the first hub release, 2026-12-08. Companion to `PRODUCT.md` (product truth), `DESIGN.md` (visual system) and `hub/ui/CONTRIBUTING-UI.md` (how to build screens). Requirements come from the project's requirement notes (PH-13 §6, PH-16 and R21); this study turns them into screens, flows and rules.
 
-> **Method and limits.** No user interviews were possible for this study. Personas, scenes and priorities are inferred from the requirement pages and the CLI's real JSON output (captured 2026-12-08). Every inferred point is marked **Assumption** and collected in §12 for Nathan to confirm with pilot users. All sample data in `hub/ui/mock/` is invented.
+> **Method and limits.** No user interviews were possible for this study. Personas, scenes and priorities are inferred from the requirement pages and the CLI's real JSON output (captured 2026-12-08). Every inferred point is marked **Assumption** and collected in §12 for the maintainer to confirm with early users. All sample data in `hub/ui/mock/` is invented.
 
 ## 1. Personas and scenes of use
 
 | Persona | Who | Scene | What they need from the hub |
 |---|---|---|---|
-| **Nathan, the owner** | Built Cairn, uses the CLI daily, Copilot CLI and VS Code | 08:30 at the laptop with coffee; again between two sessions; Friday afternoon for the week | One glance at the whole system: health, cost, goals, what the coach suggests; then fast keyboard action |
-| **Sam, the pilot** | Engineer using Kiro with the Cairn team installed; does not use the CLI | First day: installing; then a quick look before a session; reviews a proposal once a week | Plain words, a checklist, safe buttons with previews, "is it working?" |
-| **A curious teammate** (Assumption) | Hears about Cairn, sees the hub on a colleague's screen or in a demo | Screen share in a team meeting | Understand in 30 seconds what Cairn does and that it is local and free to open |
+| **Alex, the owner** | Built Cairn, uses the CLI daily, Copilot CLI and VS Code | 08:30 at the laptop with coffee; again between two sessions; Friday afternoon for the week | One glance at the whole system: health, cost, goals, what the coach suggests; then fast keyboard action |
+| **Sam, the new user** | Engineer using Kiro with the Cairn team installed; does not use the CLI | First day: installing; then a quick look before a session; reviews a proposal once a week | Plain words, a checklist, safe buttons with previews, "is it working?" |
+| **A curious teammate** (Assumption) | Hears about Cairn, sees the hub on a teammate's screen or in a demo | Screen share in a team meeting | Understand in 30 seconds what Cairn does and that it is local and free to open |
 
 Scene facts: Windows laptop, 1280 to 1920 px browser windows, sometimes half-screen beside the IDE (900 to 1000 px), mixed light, keyboard and mouse. The hub is opened from `cairn hub` or a bookmark to `127.0.0.1`.
 
@@ -140,7 +140,7 @@ Width notes: designed at 1440, checked at 1280, 1920 and 900. Under 1100 px the 
 ```
 ┌rail┐┌ top bar: [Search or jump to… Ctrl K] (Setup · 1 to check)(Install · Unchanged)(Tools · 2 of 3)  Sample data 10:51 ☼ ⌨ ┐
 │ ⌂  ││                                                                                                                     │
-│ ↗3 ││  Good morning, Nathan                    This week 204 AIU so far [exact] · 8 sessions                              │
+│ ↗3 ││  Good morning, Alex                      This week 204 AIU so far [exact] · 8 sessions                              │
 │ ◎  ││  Tuesday 8 December. 3 things need you.       61.3 ●───✈ · · Wed · · Thu · · Fri · · Sat · ·                        │
 │ ⚇  ││  The rest is on time.                    143 ●                                           · Sun                      │
 │────││  [Customize]                             Mon      Today                                                              │
@@ -321,7 +321,7 @@ Proposed `automations[]` row for the server: `{id, time (ISO or HH:MM), name, ru
 ## 12. Assumptions and open questions
 
 Assumptions made (to confirm):
-1. Pilot users mostly do not use the CLI and read English.
+1. New users mostly do not use the CLI and read English.
 2. Desktop browser only, 900 px minimum; no phone use.
 3. The hub cannot start a Copilot or Kiro session; it copies commands.
 4. Routines (automations) and a morning brief do not exist yet; the departures board is designed for them and shows an empty state until they do.
@@ -331,13 +331,13 @@ Assumptions made (to confirm):
 8. The Cairn mark (three stones on an arc) is a placeholder drawn for the hub.
 9. The week route shows Monday to today from the API's last 7 days; the number strip shows the full 7-day window, labelled "last 7 days".
 
-Open questions for Nathan:
-1. Confirm the P0 card list for the pilot (Needs you, Routines, Brain, Improvements, Goals, Heaviest sessions, Setup health) and the Overview default.
+Open questions for the maintainer:
+1. Confirm the P0 card list for the first release (Needs you, Routines, Brain, Improvements, Goals, Heaviest sessions, Setup health) and the Overview default.
 2. Should the coach write a short `title` into each proposal? The hub derives one today.
 3. `automations` row shape (§11) and the source (`cairn runs --json`?); which runners exist (laptop, CI).
 4. Should G2 "not met" with a higher overall pass rate show as a warning (current) or neutral?
 5. Brand check: use of the arc, the travel metaphors and the exact orange; is an official Cairn mark planned?
 6. "Open in Obsidian": the note API returns no `obsidianUri` and paths are shown with `~`; can the server add one (vault name + relative path)?
 7. `owner` comes from the vault or OS user name (for example a login id); should the greeting use a display name from the config?
-8. A French UI for pilot users?
-9. `htm` is Apache-2.0 (not MIT); fine for an internal pilot, but confirm the licence notice plan before wider distribution.
+8. A French UI?
+9. `htm` is Apache-2.0 (not MIT); confirm the licence notice plan before distribution.

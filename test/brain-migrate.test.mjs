@@ -468,3 +468,24 @@ test('migration apply refuses a dirty git tree', () => {
     rmSync(vault, { recursive: true, force: true });
   }
 });
+
+test('migrate refuses a brain written by a newer Cairn (schema_version above 2), dry run included, and changes nothing', () => {
+  const vault = prepareVault();
+  try {
+    mkdirSync(join(vault, '_brain'), { recursive: true });
+    writeFileSync(join(vault, '_brain', 'config.json'), `${JSON.stringify({ vault_id: 'future', owner: 'someone', schema_version: 3 }, null, 2)}\n`);
+    git(vault, 'add', '.');
+    git(vault, '-c', 'user.name=Cairn Test', '-c', 'user.email=cairn@example.test', 'commit', '-qm', 'a newer layout');
+    const before = snapshot(vault);
+    for (const mode of ['--dry-run', '--apply']) {
+      const result = cairn(vault, 'migrate', '--to', '2', mode);
+      assert.equal(result.status, 1, mode);
+      assert.match(result.stderr, /newer Cairn[\s\S]*Update Cairn/, mode);
+      assert.doesNotMatch(result.stdout, /update v2 config/, mode);
+    }
+    assertSnapshot(snapshot(vault), before);
+    assert.throws(() => migrateBrain(vault, { apply: true }), (error) => error.code === 'brain-newer');
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});

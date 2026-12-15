@@ -8,6 +8,7 @@ import { Card } from './card.mjs';
 import { Badge } from './badge.mjs';
 import { Button, CommandHint, Switch } from './controls.mjs';
 import { EmptyState } from './states.mjs';
+import { Notice } from './page.mjs';
 import { Icon, Waymark, Stones } from './icons.mjs';
 import { BrainsFolder } from './brains-folder.mjs';
 import { VaultConnect } from './vault-connect.mjs';
@@ -152,7 +153,7 @@ export function BrainCard({ m, env }) {
   const backup = m.checks.find((c) => c.id === 'backup') || null;
   return html`<div class="setup-grid">
     <div class="span-main setup-col">
-      <${Card} id="setup-brain" title=${m.vaultFound ? 'Your brain' : 'Connect your brain'} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn config get vault">
+      <${Card} id="setup-brain" title=${m.vaultFound ? 'Your brain' : vault && vault.missing ? 'Reconnect your brain' : 'Connect your brain'} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn config get vault">
         ${m.vaultFound && vault ? html`<div class=${`brain-now status-${vault.status}`}>
           <${Waymark} kind=${vault.status === 'ok' ? 'ok' : 'check'} size=${16} />
           <div><h3>Connected</h3><p class="muted small">${vault.detail}</p>${vault.fix ? html`<p class="check-fix small"><${Icon} name="arrowRight" size=${12} /><span>${vault.fix}</span></p>` : null}</div>
@@ -161,6 +162,8 @@ export function BrainCard({ m, env }) {
         <details class="brain-other"><summary class="small"><${Icon} name="chevronRight" size=${14} /><span>Use a different main brain</span></summary>
           <${VaultConnect} id="setup-vault" />
         </details>`
+        : vault && vault.missing ? html`<${Notice} tone="warn">Your brain at <code>${vault.path}</code> is not reachable: it may have moved, or sit on a drive that is not plugged in. Plug the drive back in, or give the brain's new place below.</${Notice}>
+          <${VaultConnect} id="setup-vault" primary />`
         : html`<p class="card-lede muted">Your notes, where the team searches and keeps what it learns. Give its GitHub repository and Cairn clones it, or point at a folder already on this laptop. Optional: the agents work without one.</p>
           <${VaultConnect} id="setup-vault" primary />`}
       </${Card}>

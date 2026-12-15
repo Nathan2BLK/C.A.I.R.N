@@ -4,6 +4,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { safeHomePath } from '../security/home-path.mjs';
+import { retrySync } from '../fs/atomic.mjs';
 
 export const SERVICE_SCHEMA = 'cairn.hub-service/1';
 
@@ -27,7 +28,13 @@ function writeState(home, value) {
   const temporary = `${path}.tmp-${process.pid}`;
   writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
   try { chmodSync(temporary, 0o600); } catch { /* Windows: the profile folder is already private */ }
-  renameSync(temporary, path);
+  // Windows: an antivirus or indexer reading the file makes a rename fail for a moment (EPERM, EBUSY).
+  try {
+    retrySync(() => renameSync(temporary, path));
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
   return value;
 }
 

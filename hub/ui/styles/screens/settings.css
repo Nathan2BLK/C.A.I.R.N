@@ -74,3 +74,8 @@
 #set-background .setting-stack { display: grid; grid-template-columns: 4rem 9.5rem auto; justify-items: start; align-items: center; gap: var(--p-space-3); }
 #set-background .setting-stack > .btn:only-child { grid-column: 1 / -1; }
 @media (max-width: 1000px) { .page-settings .setting { grid-template-columns: minmax(0, 1fr); row-gap: var(--p-space-3); } }
+
+/* An unreadable settings file: the warning under the header, and the side status in the same tone. */
+.set-notice { margin-bottom: var(--p-space-4); }
+.save-status.is-warn { border-color: var(--warn); }
+.save-status.is-warn .icon { color: var(--warn); }

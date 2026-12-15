@@ -20,8 +20,10 @@ export function setToolIgnored(tool, ignore, { home, env } = {}) {
   updateUserConfig((config) => {
     const current = Array.isArray(config.ignoredTools) ? config.ignoredTools.filter((id) => TOOL_IDS.includes(id)) : [];
     next = TOOL_IDS.filter((id) => (id === tool ? ignore : current.includes(id)));
+    // Ids a newer Cairn wrote (a tool this version does not know) are kept as they were.
+    const foreign = Array.isArray(config.ignoredTools) ? config.ignoredTools.filter((id) => typeof id === 'string' && !TOOL_IDS.includes(id)) : [];
     const out = { ...config };
-    if (next.length) out.ignoredTools = next; else delete out.ignoredTools;
+    if (next.length || foreign.length) out.ignoredTools = [...next, ...foreign]; else delete out.ignoredTools;
     return out;
   }, { home, env });
   return next;

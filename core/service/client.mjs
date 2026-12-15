@@ -42,8 +42,8 @@ export async function requestStop(home, { callApi = call, restart = false } = {}
  * Start the supervisor detached from this terminal. On Windows it runs under `conhost --headless`, so the
  * hub and the git it runs get a hidden console instead of opening windows.
  */
-export function launchDetached({ home, platform = process.platform, node = process.execPath, cli = CLI_PATH, spawnProcess = spawn, env = process.env } = {}) {
-  const args = [cli, 'service', 'run', '--home', home];
+export function launchDetached({ home, port, vault, platform = process.platform, node = process.execPath, cli = CLI_PATH, spawnProcess = spawn, env = process.env } = {}) {
+  const args = [cli, 'service', 'run', '--home', home, ...(port !== undefined ? ['--port', String(port)] : []), ...(vault ? ['--vault', vault] : [])];
   const [command, argv] = platform === 'win32'
     ? [join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'conhost.exe'), ['--headless', node, ...args]]
     : [node, args];

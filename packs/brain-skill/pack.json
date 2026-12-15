@@ -2,7 +2,7 @@
   "schema": "cairn.pack/2",
   "name": "brain-skill",
   "version": "0.1.0",
-  "cairn": ">=0.1 <1",
+  "cairn": ">=0.1 <2",
   "layer": "core",
   "contributes": {
     "skills": "SKILL.md",

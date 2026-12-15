@@ -32,7 +32,9 @@ function checkEntry(entry) {
  * Returns { files: [{ path, name, operation, status }], drifted } where status is ok | modified | missing.
  */
 export function checkDrift({ home } = {}) {
-  const manifest = readJson(join(cairnHome(home), 'rendered', 'install', 'manifest.json'), null);
+  // An unreadable manifest has nothing to compare: no drift here; install rebuilds it, doctor reports it.
+  let manifest = null;
+  try { manifest = readJson(join(cairnHome(home), 'rendered', 'install', 'manifest.json'), null); } catch { manifest = null; }
   const entries = Array.isArray(manifest?.files) ? manifest.files : [];
   const files = entries.filter((entry) => entry?.path).map((entry) => {
     let status;

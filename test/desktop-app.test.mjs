@@ -84,8 +84,8 @@ test('updates are proposed, never imposed: the update window only reads, install
 });
 
 test('the installer ships Cairn without its tests and tooling, and a pinned, supported Node.js', () => {
-  const files = ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json', 'test/hub.test.mjs', 'docs-site/package.json', 'desktop/ui/start.js', 'scripts/release.mjs', '.github/workflows/ci.yml'];
-  assert.deepEqual(shippedFiles(files), ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json']);
+  const files = ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json', 'test/hub.test.mjs', 'docs-site/package.json', 'docs-site/src/content/docs/index.mdx', 'docs-site/dist/index.html', 'desktop/ui/start.js', 'scripts/release.mjs', '.github/workflows/ci.yml'];
+  assert.deepEqual(shippedFiles(files), ['cli/bin/cairn.mjs', 'core/hub/server.mjs', 'hub/ui/index.html', 'packs/core/pack.json', 'docs-site/dist/index.html'], 'the built documentation site ships, its sources do not');
   assert.ok(!EXCLUDED_PREFIXES.some((prefix) => ['cli/', 'core/', 'hub/', 'packs/', 'adapters/', 'vault-template/', 'brain-templates/'].includes(prefix)));
   const runtime = JSON.parse(read(root, 'desktop', 'node-runtime.json'));
   assert.equal(assessNodeVersion(runtime.version).supported, true);
@@ -111,4 +111,29 @@ test('the updater signature carries the version, which the app requires (require
   assert.ok(signs.length > 0, 'the workflow signs the installer for the updater');
   for (const line of signs) assert.match(line, /--app-version \$version/, `signed without a version: ${line.trim()}`);
   assert.match(workflow, /`tversion:\$version/, 'the workflow checks the signed version before publishing');
+});
+
+// The release step of .github/workflows/desktop.yml (no YAML parser here: the order of the text is
+// the order of the commands). A release is created as a draft, gets its assets, is checked, and is
+// published last; a pre-release tag is never latest and never gets latest.json.
+test('desktop workflow: tags run the Node tests first, and a release is published only once its assets are up', () => {
+  const workflow = read(root, '.github', 'workflows', 'desktop.yml');
+  const tests = workflow.slice(workflow.indexOf('\n  tests:'), workflow.indexOf('\n  windows:'));
+  assert.match(tests, /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  assert.match(tests, /- run: npm test/);
+  assert.match(workflow, /needs: \[rust, tests\]/);
+  assert.match(workflow, /needs\.tests\.result == 'success' \|\| needs\.tests\.result == 'skipped'/);
+  const publish = workflow.slice(workflow.indexOf('- name: Publish on the release'));
+  const at = (pattern) => {
+    const index = publish.search(pattern);
+    assert.notEqual(index, -1, `missing ${pattern}`);
+    return index;
+  };
+  assert.ok(at(/'--draft'/) < at(/gh release upload/), 'created as a draft before the upload');
+  assert.ok(at(/gh release upload/) < at(/Assets missing after the upload/), 'the uploaded assets are checked');
+  assert.ok(at(/Assets missing after the upload/) < at(/--draft=false --prerelease --latest=false/), 'published only after the check');
+  assert.ok(at(/Assets missing after the upload/) < at(/--draft=false --prerelease=false --latest/));
+  assert.doesNotMatch(publish.replace(/--latest=false/g, ''), /gh release create[^\n]*--latest/, 'never latest at creation');
+  assert.match(publish, /\$prerelease = \$version\.Contains\('-'\)/);
+  assert.match(publish, /-not \(\$prerelease -and \$_\.Name -eq 'latest\.json'\)/, 'a pre-release does not carry latest.json');
 });

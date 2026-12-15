@@ -1,4 +1,4 @@
-// Small glossary: the Cairn words a pilot user meets in the hub, each with a one-line definition.
+// Small glossary: the Cairn words a new user meets in the hub, each with a one-line definition.
 // The Term component (components/term.mjs) shows the definition on hover and on keyboard focus.
 
 export const GLOSSARY = {

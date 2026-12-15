@@ -87,7 +87,8 @@ export async function runDoctor({ json = false, home, vault, disableUserLayer = 
     }
   }
 
-  return 0;
+  // Exit 2 when a finding is an error (as `cairn brain doctor`), so scripts and CI can gate on doctor.
+  return report.findings.some(({ severity }) => severity === 'error') ? 2 : 0;
 }
 
 /** `cairn doctor --report [--out <file>]`: writes the redacted support bundle (core/support/report.mjs). */

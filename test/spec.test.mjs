@@ -12,7 +12,7 @@ import { LOCK_SCHEMA, LockError, emptyLock, lockPath, readLock, removeLockEntry,
 import { checkPackManifest } from '../core/spec/manifest.mjs';
 import { PACK_SCHEMA, applyMigration, backupStamp, migrateArtifactFile, migratePackManifest, planMigration, revertMigration } from '../core/spec/migrate/index.mjs';
 import { disablePlan, enablePlan, resolveRequires } from '../core/spec/requires.mjs';
-import { isValidRange, satisfies } from '../core/spec/semver.mjs';
+import { compareVersions, isValidRange, parseVersion, satisfies } from '../core/spec/semver.mjs';
 import { currentVersion } from '../core/version.mjs';
 
 const packsRoot = fileURLToPath(new URL('../packs/', import.meta.url));
@@ -224,6 +224,22 @@ test('spec semver: ranges used by cairn and requires', () => {
   for (const [version, range, expected] of cases) assert.equal(satisfies(version, range), expected, `${version} ${range}`);
   for (const bad of ['', 'latest', '>=', '^x', '1.2.3.4', ' || ', 'a'.repeat(201)]) assert.equal(isValidRange(bad), false, bad);
   assert.throws(() => satisfies('1.0', '^1'), /Invalid version/);
+});
+
+test('spec semver: pre-release order follows semver 2.0.0 (numeric numerically, others in ASCII)', () => {
+  const cmp = (a, b) => compareVersions(parseVersion(a), parseVersion(b));
+  // The example list of semver.org §11, in ascending order.
+  const ordered = ['1.0.0-alpha', '1.0.0-alpha.1', '1.0.0-alpha.beta', '1.0.0-beta', '1.0.0-beta.2', '1.0.0-beta.11', '1.0.0-rc.1', '1.0.0'];
+  for (let index = 1; index < ordered.length; index += 1) {
+    assert.equal(cmp(ordered[index - 1], ordered[index]), -1, `${ordered[index - 1]} < ${ordered[index]}`);
+    assert.equal(cmp(ordered[index], ordered[index - 1]), 1, `${ordered[index]} > ${ordered[index - 1]}`);
+  }
+  assert.equal(cmp('1.0.0-RC.1', '1.0.0-beta.1'), -1, 'ASCII: upper case sorts before lower case');
+  assert.equal(cmp('1.0.0-rc.2', '1.0.0-rc.10'), -1, 'numeric identifiers compare as numbers');
+  assert.equal(cmp('1.0.0-1', '1.0.0-alpha'), -1, 'numeric before alphanumeric');
+  assert.equal(cmp('1.0.0-rc.1', '1.0.0-rc.1'), 0);
+  assert.equal(cmp('1.0.0-rc.1', '0.12.9'), 1);
+  assert.equal(satisfies('1.0.0-rc.1', '>=0.1 <1'), true, 'why a release candidate does not reveal a "<1" range');
 });
 
 test('spec requires: enforced at render, enable adds requirements, disable refuses dependents', () => {

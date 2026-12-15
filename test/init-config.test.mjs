@@ -55,11 +55,14 @@ test('config path get set list validate keys and use --home', () => {
     }));
     assert.equal(run(['config', 'path', '--home', home]).stdout.trim(), join(home, 'config.json'));
     assert.equal(run(['config', 'set', 'vault', 'C:\\vault', '--home', home]).status, 0);
-    assert.equal(run(['config', 'set', 'enabledPacks', 'team,private', '--home', home]).status, 0);
+    // enabledPacks is a dead key: refused with the command that works (finding 19).
+    const dead = run(['config', 'set', 'enabledPacks', 'team,private', '--home', home]);
+    assert.equal(dead.status, 1);
+    assert.match(dead.stderr, /cairn pack enable/);
     assert.equal(run(['config', 'set', 'preferences.editor', 'obsidian', '--home', home]).status, 0);
     assert.equal(run(['config', 'get', 'vault', '--home', home]).stdout.trim(), 'C:\\vault');
     assert.deepEqual(JSON.parse(run(['config', 'list', '--home', home]).stdout), {
-      vault: 'C:\\vault', enabledPacks: ['team', 'private'], preferences: { editor: 'obsidian' },
+      vault: 'C:\\vault', enabledPacks: [], preferences: { editor: 'obsidian' },
       activeBrain: null, backup: { remote: 'https://example.invalid/brain.git' },
     });
     const invalid = run(['config', 'set', 'unknown', 'value', '--home', home]);
@@ -90,6 +93,26 @@ test('findVault precedence is CAIRN_BRAIN then cwd then configured vault', () =>
     assert.equal(findVault(nested, env), resolve(environment));
     assert.equal(findVault(nested, { ...env, CAIRN_BRAIN: '' }), resolve(local));
     assert.equal(findVault(join(sandbox, 'elsewhere'), { ...env, CAIRN_BRAIN: '' }), resolve(configured));
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('init --git without git makes the brain and warns instead of leaving a half-made one (finding 25)', () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'cairn-init-nogit-'));
+  try {
+    const vault = join(sandbox, 'b');
+    const empty = join(sandbox, 'empty-path');
+    mkdirSync(empty);
+    const result = run(['init', '--vault', vault, '--git'], { env: { PATH: empty, Path: empty } });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /git init skipped \(git not found\)/);
+    assert.equal(existsSync(join(vault, '_brain', 'config.json')), true);
+    const file = join(sandbox, 'a-file');
+    writeFileSync(file, 'x');
+    const refused = run(['init', '--vault', file]);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /it is a file, not a folder/);
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
   }

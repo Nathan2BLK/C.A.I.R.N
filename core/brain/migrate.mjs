@@ -11,6 +11,9 @@ import { parseNote, yamlScalar } from './frontmatter.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
 
 const MANIFEST = join('_brain', 'migration-2.json');
+// The newest brain layout this Cairn knows (note-v2). A brain whose `_brain/config.json` says more was
+// written by a newer Cairn: migrating it would rewrite it down to 2, so it is refused, dry run included.
+export const BRAIN_SCHEMA_VERSION = 2;
 const V2_TYPE_MAP = new Map([['ticket', 'work-item']]);
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
@@ -181,6 +184,10 @@ function buildPlan(vault) {
     }
   }
   const config = loadConfig(root);
+  const declared = config.value.schema_version;
+  if (typeof declared === 'number' && declared > BRAIN_SCHEMA_VERSION) {
+    throw Object.assign(new Error(`Refusing to migrate: this brain uses layout ${declared} (_brain/config.json schema_version), written by a newer Cairn; this Cairn knows layouts up to ${BRAIN_SCHEMA_VERSION}. Update Cairn to use this brain. Nothing was changed.`), { code: 'brain-newer' });
+  }
   const owner = config.value.owner ?? inferOwner(root, notes);
   const origin = config.value.vault_id ?? basename(root);
   const noteChanges = [];

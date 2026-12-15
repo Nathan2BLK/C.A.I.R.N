@@ -55,7 +55,7 @@ function addPack(root, id, { manifest = {}, agents, skills = [], mcp = {}, raw }
   if (skills.length > 0) { contributes.skills = 'skills/'; for (const name of skills) write(join(dir, 'skills', name, 'SKILL.md'), skill(name)); }
   if (Object.keys(mcp).length > 0) { contributes.mcp = 'mcp/'; for (const [file, value] of Object.entries(mcp)) write(join(dir, 'mcp', file), value); }
   if (raw !== undefined) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'pack.json'), raw); return dir; }
-  write(join(dir, 'pack.json'), { schema: 'cairn.pack/2', name: id, version: '1.0.0', cairn: '>=0.1 <1', defaultEnabled: false, contributes, ...manifest });
+  write(join(dir, 'pack.json'), { schema: 'cairn.pack/2', name: id, version: '1.0.0', cairn: '>=0.1 <2', defaultEnabled: false, contributes, ...manifest });
   return dir;
 }
 

@@ -1,8 +1,9 @@
 // Loading, empty, error and stale states. Every card and screen uses these; never a bare spinner.
 import { html } from '../vendor/preact-htm.mjs';
 import { Icon, Stones, Waymark } from './icons.mjs';
-import { Button } from './controls.mjs';
+import { Button, CopyButton } from './controls.mjs';
 import { Notice } from './page.mjs';
+import { diagnosticsText } from '../lib/diagnostics.mjs';
 
 /** <Skeleton lines={3} /> or <Skeleton block height="120px" />: shimmer placeholders shaped like the content. */
 export function Skeleton({ lines = 3, block = false, label = 'Loading' }) {
@@ -29,7 +30,10 @@ export function EmptyState({ icon = 'route', stones = 1, title, body, action, co
   </div>`;
 }
 
-/** <ErrorState error onRetry />: names the problem and the recovery. */
+/**
+ * <ErrorState error onRetry />: names the problem and the recovery. A failure Cairn did not expect (not
+ * "stopped answering") also offers "Copy diagnostics" (version, OS, screen, the failing request; no paths).
+ */
 export function ErrorState({ error, onRetry, compact = false, what = 'this' }) {
   const unreachable = error && error.status === 0;
   return html`<div class=${`state state-error ${compact ? 'is-compact' : ''}`} role="alert">
@@ -38,7 +42,30 @@ export function ErrorState({ error, onRetry, compact = false, what = 'this' }) {
       <p class="state-title">${unreachable ? 'Cairn stopped answering' : `Could not load ${what}`}</p>
       <p class="state-body">${unreachable ? 'Open Cairn again (or run "cairn hub" in a terminal), then retry.' : (error && error.message) || 'Unknown error.'}</p>
     </div>
-    ${onRetry ? html`<${Button} size="sm" icon="refresh" onClick=${onRetry}>Retry</${Button}>` : null}
+    <div class="state-actions">
+      ${onRetry ? html`<${Button} size="sm" icon="refresh" onClick=${onRetry}>Retry</${Button}>` : null}
+      ${!unreachable && !compact ? html`<${CopyButton} variant="ghost" label="Copy diagnostics" text=${() => diagnosticsText({ error })} />` : null}
+    </div>
+  </div>`;
+}
+
+/**
+ * <CrashState error what onRetry compact />: a view threw while drawing (components/boundary.mjs). Calm and
+ * contained: it names the view and the reason, says the rest of Cairn still works, and offers Retry and
+ * "Copy diagnostics".
+ */
+export function CrashState({ error, what = 'this view', onRetry, compact = false }) {
+  const reason = (error && error.message) || 'Unknown error.';
+  return html`<div class=${`state state-error state-crash ${compact ? 'is-compact' : ''}`} role="alert">
+    <span class="state-glyph" aria-hidden="true"><${Waymark} kind="problem" size=${compact ? 16 : 20} /></span>
+    <div class="state-text">
+      <p class="state-title">${`Cairn could not show ${what}`}</p>
+      <p class="state-body">${`The rest of Cairn still works. Reason: ${reason}`}</p>
+    </div>
+    <div class="state-actions">
+      ${onRetry ? html`<${Button} size="sm" icon="refresh" onClick=${onRetry}>Retry</${Button}>` : null}
+      <${CopyButton} variant="ghost" label="Copy diagnostics" text=${() => diagnosticsText({ error, kind: 'crash' })} />
+    </div>
   </div>`;
 }
 
