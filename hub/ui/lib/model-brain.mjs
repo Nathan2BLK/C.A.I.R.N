@@ -55,7 +55,7 @@ export function classificationInfo(c) {
 }
 export const privacyInfo = (p) => (p && PRIVACY[p]) || null;
 
-const HIDDEN_RE = /(\d+) restricted (?:note|result)\(s\) \(privacy: red\) hidden/;
+const HIDDEN_RE = /(\d+) restricted (?:note|result)(?:\(s\)|s)? \(privacy: red\) hidden/;
 
 /** Count of private notes the server hid, read from the envelope notes ("3 restricted note(s) … hidden"). */
 export function hiddenCount(notes = []) {

@@ -24,7 +24,7 @@
         "Collecting usage first.",
         "Reading the last 30 days of sessions.",
         "Checking dispatches, retries and context size.",
-        "Audit finished: 3 warning(s), 5 note(s). Saved to ~/.cairn/audit/latest.json."
+        "Audit finished: 3 warnings, 5 notes. Saved to ~/.cairn/audit/latest.json."
       ],
       "result": {
         "counts": {

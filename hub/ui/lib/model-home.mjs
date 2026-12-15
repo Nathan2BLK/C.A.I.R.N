@@ -193,13 +193,16 @@ export function waylog({ automations = [], maintenance = null, now = new Date() 
   } else if (maintenance && Array.isArray(maintenance.jobs)) {
     const jobs = maintenance.jobs.filter((j) => j.managedBy !== 'app');
     off = jobs.filter((j) => !j.enabled).length;
+    // What the routine drawer explains: what the job does, its last run, its next run, how often.
+    const about = (j) => ({ detail: j.detail || '', everyHours: j.everyHours ?? null, lastRun: j.lastRun || null, lastStatus: j.lastStatus || null,
+      summary: j.summary || null, error: j.error || null, nextRun: j.nextRun || null, enabled: !!j.enabled });
     for (const j of jobs.filter((x) => x.enabled)) {
-      if (j.lastStatus === 'running') rows.push({ id: `${j.id}-now`, ...time(new Date(now).toISOString()), name: j.title, runner: 'laptop', state: 'running', word: WAY_STATE.running.word, kind: 'info', remark: 'Running now', ahead: false, command: null });
+      if (j.lastStatus === 'running') rows.push({ id: `${j.id}-now`, ...time(new Date(now).toISOString()), name: j.title, runner: 'laptop', state: 'running', word: WAY_STATE.running.word, kind: 'info', remark: 'Running now', ahead: false, command: null, job: j.id, about: about(j) });
       else if (j.lastRun) {
         const state = j.lastStatus === 'failed' ? 'failed' : j.lastStatus === 'interrupted' ? 'interrupted' : 'done';
-        rows.push({ id: `${j.id}-last`, ...time(j.lastRun), name: j.title, runner: 'laptop', state, word: WAY_STATE[state].word, kind: WAY_STATE[state].kind, remark: state === 'failed' ? (j.error || 'See the job log in Settings') : (j.summary || ''), ahead: false, command: null, job: j.id });
+        rows.push({ id: `${j.id}-last`, ...time(j.lastRun), name: j.title, runner: 'laptop', state, word: WAY_STATE[state].word, kind: WAY_STATE[state].kind, remark: state === 'failed' ? (j.error || 'See the job log in Settings') : (j.summary || ''), ahead: false, command: null, job: j.id, about: about(j) });
       }
-      if (j.nextRun && j.lastStatus !== 'running') rows.push({ id: `${j.id}-next`, ...time(j.nextRun), name: j.title, runner: 'laptop', state: 'scheduled', word: WAY_STATE.scheduled.word, kind: 'pending', remark: `Every ${j.everyHours < 24 ? `${j.everyHours} h` : j.everyHours === 24 ? 'day' : `${j.everyHours / 24} days`}`, ahead: true, command: null, job: j.id });
+      if (j.nextRun && j.lastStatus !== 'running') rows.push({ id: `${j.id}-next`, ...time(j.nextRun), name: j.title, runner: 'laptop', state: 'scheduled', word: WAY_STATE.scheduled.word, kind: 'pending', remark: `Every ${j.everyHours < 24 ? `${j.everyHours} h` : j.everyHours === 24 ? 'day' : `${j.everyHours / 24} days`}`, ahead: true, command: null, job: j.id, about: about(j) });
     }
     source = rows.length || off ? 'maintenance' : 'none';
     rows.sort((a, b) => (a.at && b.at ? a.at - b.at : 0));

@@ -64,3 +64,8 @@
 .uqq-consent-title { margin: 0; font-size: var(--p-text-sm); font-weight: 600; color: var(--text); }
 .uqq-consent-list { margin: 0; padding-left: 1.2em; list-style: disc; display: flex; flex-direction: column; gap: 4px; font-size: var(--p-text-sm); color: var(--text-2); max-width: 70ch; overflow-wrap: anywhere; }
 .uqq-consent .faint { overflow-wrap: anywhere; }
+
+/* A tool with no known limit keeps the meter's place, dashed: the shape of what Usage shows, without a made-up percentage. */
+.uqq-ghost { display: grid; gap: var(--p-space-2); margin-bottom: var(--p-space-3); }
+.uqq-ghost-bar { height: var(--meter-h); }
+.uqq-ghost-track { fill: none; stroke: var(--line-strong); stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }

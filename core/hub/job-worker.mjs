@@ -21,6 +21,7 @@ import { scanBrain } from './brain.mjs';
 import { indexBrains, pullBrains } from './maintenance-work.mjs';
 import { runInstall } from '../install/install.mjs';
 import { applyUpdate, checkUpdate } from '../install/update.mjs';
+import { plural } from '../plural.mjs';
 
 const DAY = 86400000;
 const SUMMARY_DAYS = 90;
@@ -32,9 +33,9 @@ async function run({ kind, args, context }) {
   if (kind === 'collect') {
     log('Collecting usage rows from the Copilot, Kiro and Claude Code session files.');
     const collected = collectUsage({ copilotRoot: roots.copilot, kiroRoot: roots.kiro, claudeRoot: roots.claudeCode ?? null, ledgerPath, since: new Date(0) });
-    log(`Usage collected: ${collected.added} new row(s) (${collected.scanned} scanned); the ledger has ${collected.total} row(s).`);
+    log(`Usage collected: ${plural(collected.added, 'new row')} (${collected.scanned} scanned); the ledger has ${plural(collected.total, 'row')}.`);
     for (const note of collected.notes) log(note);
-    log(`Summarizing transcript sessions of the last ${SUMMARY_DAYS} day(s) (agent names and counts only).`);
+    log(`Summarizing transcript sessions of the last ${plural(SUMMARY_DAYS, 'day')} (agent names and counts only).`);
     const transcripts = readTranscripts({ since: new Date(now.getTime() - SUMMARY_DAYS * DAY), roots });
     const summary = summarizeSessions(transcripts.sessions, now, SUMMARY_DAYS);
     const file = writeSessionsSummary(home, summary);
@@ -42,11 +43,11 @@ async function run({ kind, args, context }) {
       copilot: { unreadable: transcripts.copilot.unreadable.length, missingEvents: transcripts.copilot.missingEvents, malformedLines: transcripts.copilot.malformedLines },
       kiro: transcripts.kiro ? { unreadable: transcripts.kiro.unreadable.length, missingEvents: transcripts.kiro.missingEvents, malformedLines: transcripts.kiro.malformedLines } : null,
     };
-    log(`Session summary: ${Object.keys(summary.sessions).length} session(s) written to ${file}.`);
+    log(`Session summary: ${plural(Object.keys(summary.sessions).length, 'session')} written to ${file}.`);
     return { ...collected, ledger: ledgerPath, sessionsSummarized: Object.keys(summary.sessions).length, summaryFile: file, skipped };
   }
   if (kind === 'audit') {
-    log(`Running the audit over the last ${args.days} day(s) (usage is collected first).`);
+    log(`Running the audit over the last ${plural(args.days, 'day')} (usage is collected first).`);
     const { result, file } = await auditAndSave({ home, adapters: BUDGET_ADAPTERS, days: args.days, now, roots, ledgerPath });
     for (const line of formatAudit(result, file).split('\n')) log(line);
     return {
@@ -62,7 +63,7 @@ async function run({ kind, args, context }) {
     log(`Replaying recorded sessions against the scenarios${args.since ? ` since ${args.since}` : ''}.`);
     const { result, file } = replayAndSave({ home, scenariosDir, since: args.since ? new Date(`${args.since}T00:00:00Z`) : undefined, roots });
     const { summary } = result;
-    log(`Summary: ${summary.scenarios} scenario(s): ${summary.pass} pass, ${summary.fail} fail, ${summary.noEvidence} no-evidence, ${summary.manual} manual, ${summary.invalid} invalid.`);
+    log(`Summary: ${plural(summary.scenarios, 'scenario')}: ${summary.pass} pass, ${summary.fail} fail, ${summary.noEvidence} no-evidence, ${summary.manual} manual, ${summary.invalid} invalid.`);
     log(`Results: ${file}`);
     return { file, generated: result.generated, since: result.since, summary, harnesses: result.harnesses };
   }
@@ -78,8 +79,8 @@ async function run({ kind, args, context }) {
     if (!context.vault) throw new Error('No brain vault: start the hub with --vault <dir> or set CAIRN_BRAIN.');
     log('Rebuilding the brain search index (notes are read, only _brain/cache is written).');
     const result = await buildBrainIndex(context.vault);
-    log(`Indexed ${result.notes} note(s): ${result.added} added, ${result.updated} updated, ${result.removed} removed, ${result.unchanged} unchanged (${result.backend}).`);
-    if (result.skipped.length) log(`Not indexed: ${result.skipped.length} typed note(s) in the raw layer (working files); Brain health lists them.`);
+    log(`Indexed ${plural(result.notes, 'note')}: ${result.added} added, ${result.updated} updated, ${result.removed} removed, ${result.unchanged} unchanged (${result.backend}).`);
+    if (result.skipped.length) log(`Not indexed: ${plural(result.skipped.length, 'typed note')} in the raw layer (working files); Brain health lists them.`);
     return { notes: result.notes, added: result.added, updated: result.updated, removed: result.removed, unchanged: result.unchanged, backend: result.backend, skipped: result.skipped.length };
   }
   if (kind === 'brains-pull') return pullBrains({ vault: context.vault, log });
@@ -88,8 +89,8 @@ async function run({ kind, args, context }) {
     const report = doctorReport({ home, vault: context.vault ?? undefined });
     const checks = await runChecks({ home, packs: installPackNames({ home }), adapters: [...INSTALL_ADAPTERS] });
     const problems = report.drift.count + (report.installedBlocks.intact ? 0 : 1) + report.findings.filter((finding) => finding.severity === 'error').length;
-    const result = { doctor: problems ? `${problems} problem(s)` : 'ok', drift: report.drift.count, findings: report.findings.length, warnings: blocking(checks.findings).length, checkFindings: checks.findings.length };
-    log(`Doctor: ${result.doctor} (${report.drift.count} drifted file(s)); checks: ${result.warnings} warning(s).`);
+    const result = { doctor: problems ? `${plural(problems, 'problem')}` : 'ok', drift: report.drift.count, findings: report.findings.length, warnings: blocking(checks.findings).length, checkFindings: checks.findings.length };
+    log(`Doctor: ${result.doctor} (${plural(report.drift.count, 'drifted file')}); checks: ${plural(result.warnings, 'warning')}.`);
     return result;
   }
   if (kind === 'packs-update') {
@@ -98,7 +99,7 @@ async function run({ kind, args, context }) {
       if (row.error) log(`${row.id}: could not check (${row.error.text})`);
       else if (row.update) log(`${row.id}: ${row.version} -> ${row.latest.ref ?? row.latest.commit.slice(0, 12)}${row.major ? ' (major version)' : ''}`);
     }
-    log(result.available ? `${result.available} pack update(s) available.` : 'Every pack is up to date.');
+    log(result.available ? `${plural(result.available, 'pack update')} available.` : 'Every pack is up to date.');
     return { available: result.available, failed: result.failed, checkedAt: result.checkedAt };
   }
   if (kind === 'packs-apply') {
@@ -117,13 +118,13 @@ async function run({ kind, args, context }) {
     const reinstall = result.updated.some((item) => item.changed && enabled.includes(item.id));
     if (reinstall) {
       const install = await runInstall({ home, adapters: [...INSTALL_ADAPTERS], apply: true });
-      log(`Reinstalled for your tools: ${install.changed.length} file(s) changed.`);
+      log(`Reinstalled for your tools: ${plural(install.changed.length, 'file')} changed.`);
     }
     return { updated: result.updated.map(({ id, from, to }) => ({ id, from: from.version, to: to.version })), failed: result.failed.map(({ id, message }) => ({ id, message })), held, reinstalled: reinstall };
   }
   if (kind === 'update-check') {
     const result = checkUpdate({ fetch: true });
-    log(result.update ? `Update available: ${result.available ?? ''} (${result.behind ?? 0} new commit(s)).` : 'Cairn is up to date.');
+    log(result.update ? `Update available: ${result.available ?? ''} (${plural(result.behind ?? 0, 'new commit')}).` : 'Cairn is up to date.');
     const { current, available, update, behind = 0, ahead = 0, upstream = null } = result;
     return { current, available, update, behind, ahead, upstream };
   }

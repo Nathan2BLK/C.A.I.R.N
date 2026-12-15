@@ -21,9 +21,9 @@
       "log": [
         "Collecting usage rows from the Copilot and Kiro session roots.",
         "Looking for session roots: Claude Code, GitHub Copilot app, Kiro.",
-        "Reading 64 session file(s) changed since the last collect.",
+        "Reading 64 session files changed since the last collect.",
         "Matching usage rows to sessions.",
-        "Usage collected: 12 new row(s) (64 scanned); the ledger has 1308 row(s)."
+        "Usage collected: 12 new rows (64 scanned); the ledger has 1308 rows."
       ],
       "result": {
         "scanned": 64,

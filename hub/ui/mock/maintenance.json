@@ -27,7 +27,7 @@
         "everyHours": 6,
         "lastRun": "@now(-2h)",
         "lastStatus": "done",
-        "summary": "1 brain(s), 4 note(s) changed",
+        "summary": "1 brain, 4 notes changed",
         "error": null,
         "nextRun": "@now(4h)"
       },
@@ -51,7 +51,7 @@
         "everyHours": 24,
         "lastRun": "@now(-20h)",
         "lastStatus": "done",
-        "summary": "doctor: ok; checks: 0 warning(s)",
+        "summary": "doctor: ok; checks: 0 warnings",
         "error": null,
         "nextRun": "@now(4h)"
       },

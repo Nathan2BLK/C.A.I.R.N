@@ -406,7 +406,7 @@
         "cardSource": "registry",
         "cardProblems": [],
         "card": {
-          "scope": "pod-wiki (not Cairn-native): 214 page(s) about release, ingestion, runbooks.",
+          "scope": "pod-wiki (not Cairn-native): 214 pages about release, ingestion, runbooks.",
           "topics": [
             "release",
             "ingestion",

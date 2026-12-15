@@ -32,7 +32,7 @@ const SCREENS = {
   usage: (route) => html`<${UsageScreen} route=${route} />`,
   quality: (route) => html`<${QualityScreen} route=${route} />`,
   setup: (route) => html`<${SetupScreen} route=${route} />`,
-  settings: () => html`<${SettingsScreen} />`,
+  settings: (route) => html`<${SettingsScreen} route=${route} />`,
 };
 
 function statusChips(data) {

@@ -3,7 +3,7 @@
 import { html, useState } from '../vendor/preact-htm.mjs';
 import { splitWindows, changeTone, VERDICT_META } from '../lib/model-quality.mjs';
 import { unitMeta, toolUnitLabel } from '../lib/model-usage.mjs';
-import { fmtUnit, fmtSignedPct, fmt1, fmtInt, plural, fmtDate } from '../lib/format.mjs';
+import { fmtUnit, fmtSignedPct, fmt1, fmtInt, plural, fmtDate, dateWords } from '../lib/format.mjs';
 import { ArcGauge } from './charts.mjs';
 import { StatusBadge, Precision } from './badge.mjs';
 import { Button } from './controls.mjs';
@@ -132,7 +132,9 @@ export function SplitForm({ initial, onSubmit, busy, onCancel }) {
     <label class="field split-field">
       <span class="field-label">The day you started using Cairn</span>
       <input id="split-date" class="input split-input num" type="date" value=${split} max=${new Date().toISOString().slice(0, 10)} required
-        aria-describedby="split-help" onInput=${(e) => setSplit(e.currentTarget.value)} />
+        lang="en-GB"
+        aria-describedby="split-words split-help" onInput=${(e) => setSplit(e.currentTarget.value)} />
+      <span class="field-hint date-words" id="split-words">${dateWords(split) || 'Pick a day.'}</span>
     </label>
     <div id="split-help" class="split-help" aria-live="polite">
       ${w.valid ? html`<p><span class="window-name">Before</span> the 30 days up to <span class="num">${shortYmd(w.before.to)}</span> (from <span class="num">${shortYmd(w.before.from)}</span>). <span class="window-name">After</span> <span class="num">${shortYmd(w.after.from)}</span> to today, <span class="num">${plural(w.afterDays, 'day')}</span>.</p>

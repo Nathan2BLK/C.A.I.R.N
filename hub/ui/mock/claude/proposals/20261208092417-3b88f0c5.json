@@ -21,7 +21,7 @@
       "rule": "agent-unused",
       "severity": "info",
       "subject": "agent:dev/committer@claude-code",
-      "message": "Agent \"committer\" (pack dev) was never dispatched or selected in 5 Claude Code session(s) over 30 day(s).",
+      "message": "Agent \"committer\" (pack dev) was never dispatched or selected in 5 Claude Code sessions over 30 days.",
       "evidence": {
         "kind": "agent",
         "name": "committer",

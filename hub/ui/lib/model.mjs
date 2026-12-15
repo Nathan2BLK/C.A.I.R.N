@@ -163,12 +163,12 @@ export const unitLabel = (u) => unitWord(u);
 
 // Server alert messages in the hub's words (the server keeps its CLI wording; the hub never shows "(s)" or jargon).
 const ALERT_WORDS = [
-  [/^(\d+) replay scenario\(s\) failing$/, (_, n) => `${plural(Number(n), 'behaviour check')} failing`],
+  [/^(\d+) replay scenario(?:\(s\)|s)? failing$/, (_, n) => `${plural(Number(n), 'behaviour check')} failing`],
   [/^No replay results yet$/, () => 'The behaviour checks have not run yet'],
   [/^The usage ledger is (.+)$/, (_, age) => plainNote(`The usage records are ${age}`)],
-  [/^cairn check reports (\d+) warning\(s\)$/, (_, n) => `Agent files: ${plural(Number(n), 'warning')} from cairn check`],
-  [/^(\d+) brain lint error\(s\)$/, (_, n) => `${plural(Number(n), 'note check error')} in the brain`],
-  [/^The audit has (\d+) warning\(s\)$/, (_, n) => `The audit found ${plural(Number(n), 'warning')}`],
+  [/^cairn check reports (\d+) warning(?:\(s\)|s)?$/, (_, n) => `Agent files: ${plural(Number(n), 'warning')} from cairn check`],
+  [/^(\d+) brain lint error(?:\(s\)|s)?$/, (_, n) => `${plural(Number(n), 'note check error')} in the brain`],
+  [/^The audit has (\d+) warning(?:\(s\)|s)?$/, (_, n) => `The audit found ${plural(Number(n), 'warning')}`],
 ];
 export function alertText(message) {
   const text = String(message ?? '');

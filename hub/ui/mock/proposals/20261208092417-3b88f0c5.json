@@ -21,7 +21,7 @@
       "rule": "agent-unused",
       "severity": "info",
       "subject": "agent:dev/committer@kiro",
-      "message": "Agent \"committer\" (pack dev) was never dispatched or selected in 5 Kiro session(s) over 30 day(s).",
+      "message": "Agent \"committer\" (pack dev) was never dispatched or selected in 5 Kiro sessions over 30 days.",
       "evidence": {
         "kind": "agent",
         "name": "committer",

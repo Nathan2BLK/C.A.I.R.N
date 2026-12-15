@@ -154,7 +154,7 @@ const NOTE_RULES = [
   { re: /^no usage ledger yet/i, kind: 'no-ledger' },
   { re: /^(\d+) malformed or invalid ledger row/i, kind: 'invalid' },
   { re: /need a session summary/i, kind: 'no-summary' },
-  { re: /^(\d+) session\(s\) have no transcript summary/i, kind: 'partial-summary' },
+  { re: /^(\d+) sessions? (?:\(s\) )?(?:have|has) no transcript summary/i, kind: 'partial-summary' },
   { re: /sessions lists the (\d+) most recent of (\d+)/i, kind: 'truncated' },
   { re: /native units are kept separate/i, kind: 'units' },
   { re: /^sample data/i, kind: 'sample' },

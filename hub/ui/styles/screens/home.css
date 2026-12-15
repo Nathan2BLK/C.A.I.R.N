@@ -109,6 +109,10 @@ a.hm-readout-label:hover { color: var(--text); text-decoration: underline; text-
 .hm-tool-figure b { font-family: var(--font-display); font-size: var(--p-text-2xl); line-height: 1.15; font-weight: 500; letter-spacing: -0.02em; color: var(--text); font-variation-settings: "SHRP" var(--shrp-display); }
 .hm-tool-foot { font-size: var(--p-text-xs); color: var(--text-3); line-height: 1.45; margin-top: 4px; }
 .hm-meter-mark { stroke: var(--text-2); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.hm-meter-warn { stroke-width: 2; vector-effect: non-scaling-stroke; stroke: var(--warn); }
+.hm-meter-warn.tone-error { stroke: var(--error); }
+.hm-tool-warn { flex: none; margin-left: 2px; }
+.hm-readout .figure-unit { white-space: nowrap; }
 .hm-meter-skel { display: block; height: var(--meter-h); border-radius: 2px; }
 .hm-credits-empty { font-size: var(--p-text-sm); color: var(--text-2); max-width: 52ch; }
 
@@ -306,3 +310,13 @@ button.way-name:hover { text-decoration: underline; text-underline-offset: 3px; 
 @media (max-width: 1100px) {
   .hm-trail { align-self: stretch; }
 }
+
+/* ---------- Routine drawer: what it does, last and next run, where to switch it ---------- */
+.hm-routine-what { color: var(--text-2); line-height: 1.55; }
+.hm-routine-runs { list-style: none; margin: 0; padding: 0 0 0 4px; display: grid; gap: var(--p-space-4); border-left: 1px dashed var(--line-strong); }
+.hm-routine-runs li { display: flex; gap: var(--p-space-3); align-items: flex-start; margin-left: -12px; }
+.hm-routine-runs li .wm { flex: none; background: var(--bg-raised, var(--bg)); border-radius: 50%; margin-top: 2px; }
+.hm-routine-runs li > span { display: flex; flex-direction: column; gap: 2px; }
+.hm-routine-res { line-height: 1.45; }
+.hm-routine-switch { display: grid; gap: var(--p-space-2); justify-items: start; padding-top: var(--p-space-4); border-top: 1px solid var(--line); }
+.hm-routine-h { font-size: var(--p-text-sm); font-weight: 600; margin: 0; }

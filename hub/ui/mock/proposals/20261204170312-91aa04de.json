@@ -21,7 +21,7 @@
       "rule": "scenario-failing",
       "severity": "warn",
       "subject": "08-ambiguous-ask-explores-first",
-      "message": "08-ambiguous-ask-explores-first fails in 3 of 14 unit(s) across 2 session(s).",
+      "message": "08-ambiguous-ask-explores-first fails in 3 of 14 units across 2 sessions.",
       "evidence": {
         "file": "replay-sample.json",
         "scenario": "08-ambiguous-ask-explores-first",

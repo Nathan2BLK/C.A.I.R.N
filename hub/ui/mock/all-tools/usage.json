@@ -4,7 +4,7 @@
  "generatedAt": "@now(-1m)",
  "notes": [
   "Sample data: invented values in the shape of docs/hub/API.md. It holds one 30-day range, whatever range is asked.",
-  "1 session(s) have no transcript summary (agent and dispatches unknown); run the collect action to refresh it",
+  "1 session has no transcript summary (agent and dispatches unknown); run the collect action to refresh it",
   "native units are kept separate; no currency conversion is inferred"
  ],
  "data": {

@@ -439,8 +439,8 @@ test('maintenance: pack update jobs are off by default, run in a worker, and rec
   const apply = scheduler.run('packs-apply');
   scheduler.finished({ ...apply, status: 'done', finishedAt: clock.toISOString(), result: { updated: [{ id: 'a' }], failed: [], held: ['b'], reinstalled: true } });
   const state = readMaintenanceState(home).jobs;
-  assert.equal(state['packs-update'].summary, '2 update(s) available');
-  assert.equal(state['packs-apply'].summary, '1 pack(s) updated, 1 major update(s) left for you');
+  assert.equal(state['packs-update'].summary, '2 updates available');
+  assert.equal(state['packs-apply'].summary, '1 pack updated, 1 major update left for you');
 });
 
 test('maintenance worker: packs-update and packs-apply run in a worker; with no pack from git, nothing is asked or changed', async (t) => {

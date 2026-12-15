@@ -193,3 +193,6 @@ details.tm-models-section > summary { cursor: pointer; }
 .tm-installed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .tm-installed li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tm-lead.is-solo { grid-template-columns: 1fr; }
+
+/* T2: trails pass behind names, never through them: each label carries a halo of the card's surface. */
+.tg-name, .tg-meta, .tg-ledge-label, .tg-ledge-sub { paint-order: stroke fill; stroke: var(--surface-1); stroke-width: 5px; stroke-linejoin: round; }

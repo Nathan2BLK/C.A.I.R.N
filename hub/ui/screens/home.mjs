@@ -13,7 +13,7 @@ import { trailDays, trailGround, trailSummary, toolMeters, waylog, dayLine, sinc
 import { listPhrase, USAGE_SOURCE } from '../lib/model-tools.mjs';
 import { roleLabel } from '../lib/model-team.mjs';
 import { typeLabel, brainNoteHash } from '../lib/model-brain.mjs';
-import { fmtUnit, fmtInt, fmtPct, fmtSignedPct, greeting, longDate, relTime, relDay, plural, toolUnitLabel, fmtDate, VERDICT, KIND_LABEL } from '../lib/format.mjs';
+import { fmtUnit, fmtInt, fmtPct, fmtSignedPct, greeting, longDate, relTime, relDay, plural, toolUnitLabel, fmtDate, fmtDayTime, VERDICT, KIND_LABEL } from '../lib/format.mjs';
 import { Card } from '../components/card.mjs';
 import { PageHeader } from '../components/page.mjs';
 import { Badge, StatusBadge } from '../components/badge.mjs';
@@ -89,12 +89,15 @@ function Hero({ m, now, days, ground, summary, loadingTrail, digest, onSeen, onA
 function Meter({ t }) {
   const fill = t.pct === null ? 0 : Math.max(0, Math.min(1, t.pct)) * 100;
   const proj = t.projPct === null || t.projPct === undefined ? null : Math.max(fill, Math.min(100, t.projPct * 100));
-  return html`<svg class=${`meter-bar series-${t.series} ${t.tone ? `tone-${t.tone}` : ''}`} viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+  // The fill keeps the tool's series colour; past 80% a small warning notch marks the threshold instead.
+  const warn = t.pct !== null && t.pct > 0.8;
+  return html`<svg class=${`meter-bar series-${t.series}`} viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
     <rect class="meter-track" width="100" height="8" />
     ${proj !== null ? html`<rect class="meter-proj" width=${proj} height="8" />` : null}
     ${t.pct !== null ? html`<rect class="meter-fill grow-x" width=${fill} height="8" />` : null}
     ${t.mark ? html`<path class="hm-meter-mark" d=${`M${(t.mark * 100).toFixed(1)} -2v12`} />` : null}
     <path class="meter-tick" d="M25 0v8M50 0v8M75 0v8" />
+    ${warn ? html`<path class=${`hm-meter-warn tone-${t.tone === 'error' ? 'error' : 'warn'}`} d="M80 -3v14" />` : null}
   </svg>`;
 }
 
@@ -104,7 +107,7 @@ function CreditsCell({ m, meters, loading }) {
     ${meters.length === 0
       ? html`<p class="hm-credits-empty">${m.toolFacts.known ? 'No AI tool found on this laptop yet.' : 'No usage counted yet.'} Cairn reads Claude Code, the Copilot app, Kiro and VS Code with Copilot. <a href=${m.toolFacts.known ? href('setup') : href('usage')}>${m.toolFacts.known ? 'Check this laptop' : 'Collect usage'}</a></p>`
       : html`<ul class="hm-meters">${meters.map((t) => html`<li class="hm-meter" key=${t.source}>
-        <span class="hm-tool"><span class=${`swatch series-${t.series}`} aria-hidden="true"></span>${t.name}</span>
+        <span class="hm-tool"><span class=${`swatch series-${t.series}`} aria-hidden="true"></span>${t.name}${t.pct !== null && t.pct > 0.8 ? html`<${Waymark} tone=${t.tone === 'error' ? 'error' : 'warn'} size=${12} className=${`hm-tool-warn tone-${t.tone === 'error' ? 'error' : 'warn'}`} label="Past 80% of the limit" />` : null}</span>
         <span class="hm-tool-figure"><b class="num">${t.figure}</b> ${t.figureUnit}</span>
         ${loading && t.kind !== 'quota' ? html`<span class="hm-meter-skel skeleton" aria-hidden="true"></span>` : html`<${Meter} t=${t} />`}
         <span class="hm-tool-foot">${t.foot}</span>
@@ -137,10 +140,9 @@ function Readouts({ m, meters, summary, loadingUsage }) {
     <${CreditsCell} m=${m} meters=${meters} loading=${loadingUsage} />
     <${Readout} label="Sessions" to=${href('usage')} figure=${fmtInt(sessions)}
       foot=${sessions ? `in ${summary ? '14' : '7'} days, in ${m.usageTools}` : `None recorded yet. Sessions in ${m.usageTools} appear after Collect usage.`} />
-    <${Readout} label="Cost goal" to=${href('quality')} figure=${m.g1.pct !== null ? fmtPct(Math.abs(m.g1.pct) / 100, 1) : '–'}
-      unit=${m.g1.pct !== null ? (m.g1.pct <= 0 ? 'fewer' : 'more') : null}
+    <${Readout} label="Cost goal" to=${href('quality')} figure=${m.g1.pct !== null ? `${m.g1.pct <= 0 ? '\u2212' : '+'}${fmtPct(Math.abs(m.g1.pct) / 100, 1)}` : '–'}
       verdict=${m.g1.pct !== null ? { tone: g1Tone, word: m.g1.status === 'met' ? 'Met' : m.g1.status === 'not met' ? 'Not met' : 'Not enough data' } : null}
-      foot=${m.g1.pct !== null ? `${costWord(m)} per session than before Cairn, goal ${fmtPct(Math.abs(m.g1.target) / 100, 0)} fewer` : 'Compare before and after on Quality to measure it.'} />
+      foot=${m.g1.pct !== null ? `${costWord(m)} per session vs before Cairn \u00b7 goal \u2212${fmtPct(Math.abs(m.g1.target) / 100, 0)}` : 'Compare before and after on Quality to measure it.'} />
     <${Readout} label="Quality goal" to=${href('quality')} figure=${m.replay ? fmtPct(m.replay.passRate, 1) : '–'}
       verdict=${m.replay ? { tone: g2Tone, word: m.g2.reason } : null}
       foot=${m.replay ? `behaviour checks passed, ${relTime(m.replay.generatedAt || m.sources.replay)}` : 'The behaviour checks have not run yet.'} />
@@ -175,18 +177,37 @@ function AttentionCard({ m, env }) {
   </${Card}>`;
 }
 
+const everyWords = (h) => (!h ? null : h < 24 ? `Every ${h} hours` : h === 24 ? 'Every day' : `Every ${h / 24} days`);
+const RUN_WORD = { done: ['ok', 'Done'], failed: ['problem', 'Failed'], interrupted: ['needs', 'Interrupted'], running: ['pending', 'Running now'] };
+
 function routineDrawer(r) {
+  const a = r.about || null;
+  const last = a && a.lastRun ? RUN_WORD[a.lastStatus] || ['info', a.lastStatus || 'Ran'] : null;
   openDrawer({
     title: r.name,
-    subtitle: `${r.word}, runs on ${r.runner === 'CI' ? 'CI' : 'this laptop'}`,
-    render: () => html`<div class="stack">
-      <dl class="facts">
+    subtitle: `${a ? (a.enabled ? 'On' : 'Off') : r.word}, runs on ${r.runner === 'CI' ? 'CI' : 'this laptop'}`,
+    render: () => html`<div class="stack hm-routine">
+      ${a && a.detail ? html`<p class="hm-routine-what">${a.detail}</p>` : null}
+      ${a ? html`<ol class="hm-routine-runs" aria-label="Last and next run">
+        <li class=${`is-${a.lastRun ? 'past' : 'none'}`}><${Waymark} kind=${last ? last[0] : 'pending'} />
+          <span><b>Last run</b> <span class="num">${a.lastRun ? fmtDayTime(a.lastRun) : 'not yet'}</span>${last ? html` · ${last[1]}` : null}
+          ${a.error || a.summary ? html`<span class="faint small hm-routine-res">${a.error || a.summary}</span>` : null}</span></li>
+        <li class="is-next"><${Waymark} kind=${a.nextRun ? 'needs' : 'pending'} />
+          <span><b>Next run</b> <span class="num">${a.nextRun ? fmtDayTime(a.nextRun) : a.enabled ? 'after the hub starts' : 'off, none planned'}</span>
+          ${everyWords(a.everyHours) ? html`<span class="faint small hm-routine-res">${everyWords(a.everyHours)}, while the hub or the app is open.</span>` : null}</span></li>
+      </ol>` : html`<dl class="facts">
         <div><dt>When</dt><dd class="num">${r.time || '–'}</dd></div>
         <div><dt>Runs on</dt><dd>${r.runner === 'CI' ? 'CI pipeline' : 'This laptop'}</dd></div>
         ${r.streak !== null && r.streak !== undefined ? html`<div><dt>Streak</dt><dd class="num">${r.streak ? `${plural(r.streak, 'run')} in a row` : 'No recent success'}</dd></div>` : null}
         ${r.remark ? html`<div><dt>${r.ahead ? 'Note' : 'Last result'}</dt><dd>${r.remark}</dd></div>` : null}
-      </dl>
-      <p class="muted">Routines run on their own; Home shows their last result and what comes next. ${r.state === 'paused' ? 'This one is paused until you sign in again.' : ''}${r.job ? html` Turn jobs on or off, or change how often they run, in <a href=${href('settings')}>Settings</a>.` : ''}</p>
+      </dl>`}
+      <div class="hm-routine-switch">
+        <h3 class="hm-routine-h">Turn it on or off</h3>
+        <p class="muted small">${r.state === 'paused' ? 'This one is paused until you sign in again. ' : ''}${r.job || a
+          ? 'Each background job has a switch and a schedule in Settings › Background jobs. Turning one off stops it after the current run.'
+          : 'This routine runs outside Cairn; change it where it is scheduled.'}</p>
+        ${r.job || a ? html`<a class="btn btn-secondary" href=${href('settings', 'background')}>Open Background jobs</a>` : null}
+      </div>
       ${r.command ? html`<${CommandHint} cmd=${r.command} />` : null}
     </div>`,
   });

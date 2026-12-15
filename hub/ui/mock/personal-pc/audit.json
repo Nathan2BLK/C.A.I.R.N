@@ -71,7 +71,7 @@
         "rule": "scenario-failing",
         "severity": "warn",
         "subject": "01-analysis-no-implement",
-        "message": "01-analysis-no-implement fails in 6 of 19 unit(s) across 5 session(s).",
+        "message": "01-analysis-no-implement fails in 6 of 19 units across 5 sessions.",
         "evidence": {
           "file": "replay-sample.json",
           "scenario": "01-analysis-no-implement",
@@ -97,7 +97,7 @@
         "rule": "scenario-failing",
         "severity": "warn",
         "subject": "08-ambiguous-ask-explores-first",
-        "message": "08-ambiguous-ask-explores-first fails in 3 of 14 unit(s) across 2 session(s).",
+        "message": "08-ambiguous-ask-explores-first fails in 3 of 14 units across 2 sessions.",
         "evidence": {
           "file": "replay-sample.json",
           "scenario": "08-ambiguous-ask-explores-first",
@@ -120,7 +120,7 @@
         "rule": "ledger-stale",
         "severity": "warn",
         "subject": "ledger",
-        "message": "1 of 48 session(s) with a transcript in the last 30 day(s) have no ledger rows (1 zero-usage session(s) excluded); run `cairn usage collect` or check that they record usage.",
+        "message": "1 of 48 sessions with a transcript in the last 30 days have no ledger rows (1 zero-usage session excluded); run `cairn usage collect` or check that they record usage.",
         "evidence": {
           "sessions": 48,
           "withLedger": 47,
@@ -206,7 +206,7 @@
         "rule": "agent-unused",
         "severity": "info",
         "subject": "agent:dev/committer@claude-code",
-        "message": "Agent \"committer\" (pack dev) was never dispatched or selected in 5 Claude Code session(s) over 30 day(s).",
+        "message": "Agent \"committer\" (pack dev) was never dispatched or selected in 5 Claude Code sessions over 30 days.",
         "evidence": {
           "kind": "agent",
           "name": "committer",
@@ -222,7 +222,7 @@
         "rule": "repeated-paragraphs",
         "severity": "info",
         "subject": "agent:planner ~ skill:feature",
-        "message": "agent:planner ~ skill:feature: 1 repeated paragraph(s).",
+        "message": "agent:planner ~ skill:feature: 1 repeated paragraph.",
         "evidence": {
           "a": "agent:planner",
           "b": "skill:feature",

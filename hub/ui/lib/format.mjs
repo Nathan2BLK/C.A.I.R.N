@@ -90,6 +90,8 @@ export const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE) 
 export const fmtTime = (iso) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 export const fmtDayTime = (iso) => new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const fmtDate = (iso, opts = { day: 'numeric', month: 'short', year: 'numeric' }) => new Date(iso).toLocaleDateString(LOCALE, opts);
+// A YYYY-MM-DD value in words ("Sunday 29 November 2026"), shown beside native date inputs, which follow the browser locale.
+export const dateWords = (ymd) => (/^\d{4}-\d{2}-\d{2}$/.test(ymd || '') ? new Date(`${ymd}T12:00:00`).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '');
 export const weekdayDate = (d) => d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
 
 // A duration in whole seconds or minutes ("2.3s", "4m 05s"); null when unknown. Never guessed:

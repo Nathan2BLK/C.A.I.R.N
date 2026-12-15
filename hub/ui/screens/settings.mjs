@@ -95,7 +95,7 @@ function Preview({ s }) {
 
 const SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['privacy', 'Privacy and data'], ['background', 'Background jobs']];
 
-export function SettingsScreen() {
+export function SettingsScreen({ route } = {}) {
   const s = useStore(settings);
   const { state, save, retry } = useSave();
   const [confirmReset, setConfirmReset] = useState(false);
@@ -106,6 +106,14 @@ export function SettingsScreen() {
     const el = document.getElementById(`set-${id}`);
     if (el) { el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el.querySelector('button, input, select')?.focus({ preventScroll: true }); }
   };
+
+  // #/settings/<section> (from a Home routine, for example) opens at that section.
+  const section = route && route.params ? route.params.id : null;
+  useEffect(() => {
+    if (!section || !SECTIONS.some(([id]) => id === section)) return;
+    const t = setTimeout(() => document.getElementById(`set-${section}`)?.scrollIntoView({ block: 'start' }), 60);
+    return () => clearTimeout(t);
+  }, [section]);
 
   return html`<div class="page page-settings">
     <${PageHeader} title="Settings" lede="Make Cairn yours. Changes apply at once and save by themselves."

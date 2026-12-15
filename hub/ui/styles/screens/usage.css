@@ -298,3 +298,8 @@
 .usage-grid > .span-6, .quality-grid > .span-6 { grid-column: span 6; }
 @media (max-width: 1000px) { .usage-grid > .span-6 { grid-column: span 12; } }
 .page-usage .uqq { margin-bottom: var(--grid-gap); }
+
+/* First run: the quota cards span the page (one per tool), under the teaching empty state. */
+.usage-first .uqq { margin-top: var(--p-space-4); }
+.usage-first .uqq-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+.usage-first .uqq-reason { max-width: 72ch; }

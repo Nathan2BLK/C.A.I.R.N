@@ -21,7 +21,7 @@
       "rule": "scenario-failing",
       "severity": "warn",
       "subject": "01-analysis-no-implement",
-      "message": "01-analysis-no-implement fails in 6 of 19 unit(s) across 5 session(s).",
+      "message": "01-analysis-no-implement fails in 6 of 19 units across 5 sessions.",
       "evidence": {
         "file": "replay-sample.json",
         "scenario": "01-analysis-no-implement",

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { plural } from '../plural.mjs';
 
 export const HUB_SCHEMA = 'cairn.hub/1';
 
@@ -50,10 +51,10 @@ export function ageText(fromIso, now = new Date()) {
   const ms = ageMs(fromIso, now);
   if (!Number.isFinite(ms)) return 'of unknown age';
   const minutes = Math.max(0, Math.round(ms / 60000));
-  if (minutes < 120) return `${minutes} minute(s) old`;
+  if (minutes < 120) return `${plural(minutes, 'minute')} old`;
   const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} hour(s) old`;
-  return `${Math.round(hours / 24)} day(s) old`;
+  if (hours < 48) return `${plural(hours, 'hour')} old`;
+  return `${plural(Math.round(hours / 24), 'day')} old`;
 }
 
 /** Parsed file cached by path, size and mtime: an unchanged file is not read again. `parse` gets the path. */

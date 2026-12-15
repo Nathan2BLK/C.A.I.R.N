@@ -185,7 +185,7 @@ test('sample data tells one story across the mock files', () => {
   assert.ok(!overview.alerts.some((a) => /VS Code/.test(a.message)), 'VS Code reads the Copilot install');
   assert.equal(JSON.stringify(overview).includes('\u00c2'), false, 'no mis-encoded characters');
   const audit = mock('audit.json').data;
-  assert.match(mock('actions/audit.json').data.job.log.join('\n'), new RegExp(`${audit.counts.warn} warning\\(s\\), ${audit.counts.info} note\\(s\\)`));
+  assert.match(mock('actions/audit.json').data.job.log.join('\n'), new RegExp(`${audit.counts.warn} warnings, ${audit.counts.info} notes`));
   const first = mock('firstrun/overview.json').data;
   const firstInstall = mock('firstrun/install.json').data;
   assert.equal(first.health.doctor, firstInstall.doctorStatus, 'first run: no brain folder means the setup check warns');

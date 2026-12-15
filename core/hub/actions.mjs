@@ -24,6 +24,7 @@ import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
 import { MAINTENANCE_IDS, maintenanceManaged, writeMaintenanceJob } from './maintenance.mjs';
 import { APP_MANAGED_MESSAGE, appManaged } from '../install/update.mjs';
 import { autostartEnabled, autostartPlan, disableAutostart, enableAutostart } from '../service/autostart.mjs';
+import { plural } from '../plural.mjs';
 
 // Sign-in start of the background hub (core/service/autostart.mjs); `hub.autostart` replaces it in tests.
 function autostartOf(hub) {
@@ -387,7 +388,7 @@ export async function runAction(name, body, hub) {
     }
     if (check.managed) throw new HubError(409, 'update_managed', `Refused: ${check.message}`);
     if (check.offline) throw new HubError(409, 'update_refused', 'Refused: this Cairn is not a git clone, so the hub cannot update it; update it the way it was installed.');
-    const blocked = check.ahead > 0 ? `your clone has ${check.ahead} commit(s) that the upstream does not have; only a fast-forward is done, so push or move them first`
+    const blocked = check.ahead > 0 ? `your clone has ${plural(check.ahead, 'commit')} that the upstream does not have; only a fast-forward is done, so push or move them first`
       : !(check.behind > 0) ? 'already up to date with the upstream as last fetched; check online first to see newer versions' : null;
     if (preview) {
       return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn update --apply', writes: ['the Cairn clone (fast-forward)', '~/.cairn and your tools (cairn install --apply, with backup)'],
