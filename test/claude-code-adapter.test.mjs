@@ -137,7 +137,9 @@ test('conformance: hooks only call the cairn CLI, on recorded events, in shell f
   assert.deepEqual(Object.keys(hooks).sort(), Object.keys(CLAUDE_CODE.hooks.events).sort());
   for (const [event, groups] of Object.entries(hooks)) {
     assert.equal(groups.length, 1);
-    assert.equal(groups[0].matcher, undefined, `${event} runs for every source`);
+    const spec = CLAUDE_CODE.hooks.events[event];
+    assert.equal(groups[0].matcher, typeof spec === 'string' ? undefined : spec.matcher,
+      `${event}: session events run for every source, tool events only for the recorded tools`);
     for (const hook of groups[0].hooks) {
       assert.equal(hook.type, 'command');
       assert.equal(hook.args, undefined, 'shell form: the npm shim on Windows cannot be started in exec form');

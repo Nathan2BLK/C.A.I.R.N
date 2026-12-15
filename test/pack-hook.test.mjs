@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -131,4 +131,50 @@ test('session hooks tolerate missing vaults, bad stdin, and reserved stop events
     assert.equal(result.status, 0, result.stderr);
     if (args.at(-1) === 'session-start') assert.equal(JSON.parse(result.stdout).vault, null);
   }
+});
+
+test('post-edit hook: a note edited by hand gets its lint errors back; any other file gets nothing', (t) => {
+  const root = temporary('hook-post-edit');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const vault = join(root, 'vault');
+  cpSync(fileURLToPath(new URL('./fixtures/eval-vault', import.meta.url)), vault, { recursive: true });
+  rmSync(join(vault, '_brain', 'cache'), { recursive: true, force: true });
+  const repository = join(root, 'repository');
+  mkdirSync(repository);
+  writeFileSync(join(repository, 'README.md'), '# Not a note\n');
+  const env = { ...process.env, CAIRN_BRAIN: vault };
+  const edit = (filePath, cwd = root, change = { old_string: 'type: concept', new_string: 'type: concept\nprivacy: purple' }) => run(
+    ['hook', 'post-edit', '--harness', 'claude-code'],
+    { cwd, env, input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Edit', cwd, tool_input: { file_path: filePath, ...change } }) },
+  );
+
+  const body = edit(join(vault, 'Systems', 'Database Tier.md'), root, { old_string: 'replica', new_string: 'replicas' });
+  assert.equal(body.status, 0, body.stderr);
+  assert.equal(body.stdout, '', 'a body edit is not answered with errors the note already had');
+
+  const created = run(['brain', 'new', '--type', 'procedure', '--title', 'Hook probe', '--source', 'https://example.test/probe',
+    '--summary', 'A probe note written by the brain new command for the post-edit hook test.'], { cwd: root, env });
+  assert.equal(created.status, 0, created.stderr);
+  const written = run(['hook', 'post-edit', '--harness', 'claude-code'], {
+    cwd: root, env, input: JSON.stringify({ tool_name: 'Write', cwd: root, tool_input: { file_path: join(vault, 'Procedures', 'Hook probe.md'), content: 'x' } }),
+  });
+  assert.equal(written.status, 0, written.stderr);
+  assert.equal(written.stdout, '', 'a lint-clean note says nothing');
+
+  writeFileSync(join(vault, 'Knowledge', 'Broken.md'), '---\ntype: concept\nprivacy: purple\n---\n# Broken\n');
+  const broken = edit('vault/Knowledge/Broken.md');
+  assert.equal(broken.status, 0, broken.stderr);
+  const answer = JSON.parse(broken.stdout);
+  assert.equal(answer.decision, 'block');
+  assert.match(answer.reason, /Knowledge\/Broken\.md now has \d+ error/);
+  assert.match(answer.reason, /brain_new/);
+
+  for (const other of [join(repository, 'README.md'), join(vault, 'Knowledge', 'notes.txt')]) {
+    const quiet = edit(other, repository);
+    assert.equal(quiet.status, 0);
+    assert.equal(quiet.stdout, '', `${other} is not a brain note`);
+  }
+  const garbage = run(['hook', 'post-edit', '--harness', 'claude-code'], { cwd: root, env, input: '{not json' });
+  assert.equal(garbage.status, 0);
+  assert.equal(garbage.stdout, '');
 });
