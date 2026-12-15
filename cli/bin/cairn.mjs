@@ -91,6 +91,7 @@ Usage:
   cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <dir>]
   cairn usage <collect|report> [options]
   cairn usage savings [--days N] [--json]
+  cairn usage whatif [--days N] [--tier light|standard|deep | --model <id>] [--json] [--home <dir>]
   cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
   cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|connect|sync|guard|timeline|handoff> [options]
   cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
@@ -127,7 +128,7 @@ Commands:
   rollback Restore an install backup
   uninstall List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay
   brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates
-  usage    Collect and report local tool usage
+  usage    Collect and report local tool usage; estimate brain savings; price Claude Code tokens with another model (whatif)
   mcp      Serve the brain over MCP (cairn mcp serve)
   brand    List, summarise and check the branding of packs; print a brand's design tokens as CSS variables
   pack     List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack

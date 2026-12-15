@@ -187,7 +187,8 @@ test('models: available lists ids or { id, cost }, refuses unknown keys and long
   assert.deepEqual(availableModels('kiro', v), [{ id: 'a', cost: null }, { id: 'b', cost: '1.3x' }, { id: 'c', cost: null }]);
   assert.equal(availableModels('copilot', v), null, 'nothing declared: no filtering');
   assert.deepEqual(v.agentModels, { qa: { kiro: 'own' } });
-  assert.throws(() => validateModelsConfig({ available: { kiro: [{ id: 'a', price: 1 }] } }), /unknown key "price"/);
+  assert.throws(() => validateModelsConfig({ available: { kiro: [{ id: 'a', price: 1 }] } }), /available\.kiro\[0\]\.price must be an object/);
+  assert.throws(() => validateModelsConfig({ available: { kiro: [{ id: 'a', rate: 1 }] } }), /unknown key "rate"/);
   assert.throws(() => validateModelsConfig({ available: { kiro: [{ id: 'a', cost: 'x'.repeat(25) }] } }), /at most 24/);
   assert.throws(() => validateModelsConfig({ available: { kiro: 'a' } }), /must be a list/);
   assert.throws(() => validateModelsConfig({ agentModels: { qa: { kiro: ['a'] } } }), /agentModels\.qa\.kiro must be a non-empty string/);

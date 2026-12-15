@@ -533,6 +533,15 @@ The default index is [`docs/pack-index.json`](https://github.com/Nathan2BLK/C.A.
 ```
 
 `id`, `title`, `description`, `repository` (https, no login in the address), `tags`, `cairn` (a version range) and `maintainer` are required; `shipped`, `path` (the pack's folder in the repository) and `ref` (a tag or commit for `pack add`) are optional; any other field is refused. An index lists packs, it does not vouch for them: `cairn pack add` still validates a pack before installing it.
+### What if another model had answered?
+
+```powershell
+cairn usage whatif                       # every priced model of the catalogue, last 30 days
+cairn usage whatif --tier light          # the model Claude Code renders for the light tier
+cairn usage whatif --model <id> --days 7 --json
+```
+
+`cairn usage whatif` takes the Claude Code rows of the usage ledger (tokens by kind, and the model of each reply) and prices the same tokens with the model that ran and with another one: `--model <id>`, or `--tier` (the model your tier mappings give Claude Code for it, else Claude Code's alias for the tier). Without either it compares every model that has a price. Prices come only from a `price` block in a model catalogue (a pack's `models.json` or your own `models.available` list, see [Model catalogues](SPEC.md#model-catalogues)): per million tokens of input, output, cache reads and cache writes. Cairn ships none, so a model without one says *no price*, and no difference is shown while any reply ran on a model without a price. A model id with a release date (`…-20250929`) takes the price of its base id. The result is an estimate (list prices, no discount, subscription or batch rate), labelled so with its method line; Copilot AIU and Kiro credits are counted apart and never priced or added.
 
 A pack can also come from its own git repository, yours or someone else's, public or private:
 

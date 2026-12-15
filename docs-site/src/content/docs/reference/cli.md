@@ -36,7 +36,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`rollback`](#cairn-rollback) | Restore an install backup |
 | [`uninstall`](#cairn-uninstall) | List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay |
 | [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates |
-| [`usage`](#cairn-usage) | Collect and report local tool usage |
+| [`usage`](#cairn-usage) | Collect and report local tool usage; estimate brain savings; price Claude Code tokens with another model (whatif) |
 | [`mcp`](#cairn-mcp) | Serve the brain over MCP (cairn mcp serve) |
 | [`brand`](#cairn-brand) | List, summarise and check the branding of packs; print a brand's design tokens as CSS variables |
 | [`pack`](#cairn-pack) | List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack |
@@ -299,11 +299,12 @@ Read more: [user guide](/docs/reference/user-guide/#daily-brain-use) · [brain](
 
 ## cairn usage
 
-Collect and report local tool usage.
+Collect and report local tool usage; estimate brain savings; price Claude Code tokens with another model (whatif).
 
 ```text
 cairn usage <collect|report> [options]
 cairn usage savings [--days N] [--json]
+cairn usage whatif [--days N] [--tier light|standard|deep | --model <id>] [--json] [--home <dir>]
 cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
 ```
 
