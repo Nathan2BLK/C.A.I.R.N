@@ -91,11 +91,19 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
       try { setPriority(osConstants.priority.PRIORITY_BELOW_NORMAL); } catch { /* not allowed here: keep the normal priority */ }
     }
     const started = Date.now();
-    await hub.warm();
+    // Listen first, then warm the caches: with many brains (or a slow disk) warming can take longer than
+    // the app waits for the hub to answer (a minute), and a page asked during the warm-up joins the reads
+    // already under way instead of failing. Maintenance jobs start once the warm-up is over.
     const { url, port } = await hub.listen(options.port, { onBusy: (busy) => log(`Port ${busy} is in use; trying ${busy + 1}.`) });
     if (options.supervised) updateServiceState(home, { port, url, childPid: process.pid, bootId: hub.life.bootId, version: hub.life.version, status: 'running' });
+    log(`Cairn Hub on ${url} (127.0.0.1 only; answering in ${Date.now() - started} ms). ${options.supervised ? 'Running in the background.' : 'Press Ctrl+C to stop.'}`);
+    try {
+      await hub.warm();
+      log(`Cairn Hub warmed up in ${Date.now() - started} ms.`);
+    } catch (error) {
+      log(`Cairn Hub warm-up failed (${error.message}); pages load their data when asked.`);
+    }
     hub.maintenance.start();
-    log(`Cairn Hub on ${url} (127.0.0.1 only; ready in ${Date.now() - started} ms). ${options.supervised ? 'Running in the background.' : 'Press Ctrl+C to stop.'}`);
     if (!vault) log('No brain vault found: connect one on the Setup screen, or set CAIRN_BRAIN or pass --vault <dir>.');
     if (options.port !== 0 && port !== options.port) log(`Note: port ${options.port} was busy; the hub uses ${port}.`);
     if (options.open) open(url);
