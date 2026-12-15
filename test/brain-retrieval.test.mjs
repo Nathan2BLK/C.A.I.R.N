@@ -288,9 +288,17 @@ test('brain doctor names superseded notes whose replacement is missing or unreac
     note('Unlinked old port', ['status: superseded']);
     note('Dangling old port', ['status: superseded', 'superseded_by: "[[Gone port]]"']);
     note('Archived port', ['status: archived']);
+    note('Aliased port', ['status: active', 'aliases:', '  - Port plan v2']);
+    note('Old port by alias', ['status: superseded', 'superseded_by: "[[Port plan v2]]"']);
+    note('Old port by id', ['status: superseded', 'superseded_by: current-port-id']);
+    note('Current port id', ['status: active', 'id: current-port-id']);
+    // Untyped: never indexed, so it needs no link. log.md is never a note brain_get can open.
+    writeFileSync(join(vault, 'Knowledge', 'Untyped old port.md'), '---\nstatus: superseded\n---\n# Untyped\n\nBody.\n');
+    writeFileSync(join(vault, 'log.md'), '- [10:00] a log line\n');
+    note('Old port to log', ['status: superseded', 'superseded_by: "[[log]]"']);
     const doctor = JSON.parse(cairn(vault, 'doctor', '--json').stdout);
     const flagged = doctor.findings.filter((finding) => finding.rule === 'superseded-unlinked');
-    assert.deepEqual(flagged.map(({ path }) => path).sort(), ['Knowledge/Dangling old port.md', 'Knowledge/Unlinked old port.md']);
+    assert.deepEqual(flagged.map(({ path }) => path).sort(), ['Knowledge/Dangling old port.md', 'Knowledge/Old port to log.md', 'Knowledge/Unlinked old port.md']);
     assert.ok(flagged.every(({ severity }) => severity === 'info'));
     assert.equal(flagged.find(({ path }) => path.includes('Dangling')).target, '[[Gone port]]');
   } finally {

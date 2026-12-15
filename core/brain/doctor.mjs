@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { relative } from 'node:path';
 import { loadBrains } from './brains.mjs';
 import { cardTerms, PRIVACY_LEVELS } from './cards.mjs';
 import { loadVaultConfig } from './config.mjs';
@@ -44,31 +44,40 @@ function instructionLikeNotes(vault) {
  * the step StaleBench (arXiv 2611.19752) found weakest.
  */
 function unlinkedSupersededNotes(vault) {
-  const files = Array.from(listNotes(vault), (file) => relative(vault, file).replaceAll('\\', '/'));
+  // Only notes search and brain_get can read count, on both sides: a superseded note that is never
+  // indexed needs no link, and a link to a page brain_get cannot open is not a way to the current fact.
+  const notes = [];
+  for (const file of listNotes(vault)) {
+    const path = relative(vault, file).replaceAll('\\', '/');
+    try {
+      const parsed = parseNote(readFileSync(file, 'utf8'));
+      if (isEligibleNote(path, parsed.props)) notes.push({ path, props: parsed.props });
+    } catch {
+      // An unreadable note is lint's finding, not this one.
+    }
+  }
+  // The same names brain_get resolves: path, file name, id and aliases.
   const names = new Set();
-  for (const path of files) {
+  for (const { path, props } of notes) {
     names.add(path.toLocaleLowerCase().replace(/\.md$/, ''));
     names.add(path.split('/').pop().toLocaleLowerCase().replace(/\.md$/, ''));
+    if (props.id) names.add(String(props.id).toLocaleLowerCase());
+    for (const alias of [props.aliases ?? []].flat()) if (alias) names.add(String(alias).toLocaleLowerCase());
   }
-  const notes = [];
+  const unlinked = [];
   let more = 0;
-  for (const path of files) {
-    let parsed;
-    try {
-      parsed = parseNote(readFileSync(join(vault, path), 'utf8'));
-    } catch {
-      continue;
-    }
-    if (String(parsed.props.status ?? '').trim().toLocaleLowerCase() !== 'superseded') continue;
-    const target = [parsed.props.superseded_by, parsed.props.supersededBy].flat()
+  for (const { path, props } of notes) {
+    if (String(props.status ?? '').trim().toLocaleLowerCase() !== 'superseded') continue;
+    const target = [props.superseded_by, props.supersededBy].flat()
       .find((value) => typeof value === 'string' && value.trim());
-    const name = target ? target.trim().replace(/^\[\[|\]\]$/g, '').split('|')[0].split('#')[0].trim().toLocaleLowerCase().replace(/\.md$/, '') : '';
+    const name = target ? target.trim().replace(/^\[\[|\]\]$/g, '').split('|')[0].split('#')[0].trim().replaceAll('\\', '/')
+      .toLocaleLowerCase().replace(/\.md$/, '') : '';
     if (name && names.has(name)) continue;
     const entry = { path, ...(target ? { target: target.trim() } : {}) };
-    if (notes.length < MAX_INSTRUCTION_LIKE) notes.push(entry);
+    if (unlinked.length < MAX_INSTRUCTION_LIKE) unlinked.push(entry);
     else more += 1;
   }
-  return { notes, more };
+  return { notes: unlinked, more };
 }
 
 function finding(severity, rule, message, extra = {}) {
