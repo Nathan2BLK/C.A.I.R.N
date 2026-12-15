@@ -1,60 +1,79 @@
 /*
-  Cairn desktop start page.
+  Cairn desktop start page, in the Waymark identity (DESIGN.md).
+  Fonts are SIL OFL 1.1 copies of hub/ui/fonts (licences in vendor/LICENSES.md).
   Tokens are a subset of the tokens.css of the Cairn screens (same names, same values) so this page and the rest of Cairn read as one product.
   Strict CSP: no inline styles anywhere; everything visual lives here.
 */
+
+@font-face {
+  font-family: "Geologica";
+  src: url("fonts/geologica-latin-full-normal.woff2") format("woff2-variations"), url("fonts/geologica-latin-full-normal.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Geologica";
+  src: url("fonts/geologica-latin-ext-full-normal.woff2") format("woff2-variations"), url("fonts/geologica-latin-ext-full-normal.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+A720-A7FF;
+}
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+
 
 /* ---------- Tokens: dark (default) ---------- */
 :root {
   color-scheme: dark;
 
-  --night-1000: #00031a;
-  --night-950: #000528;
-  --night-900: #000835;
-  --night-850: #050f43;
-  --night-800: #0a1752;
-  --night-750: #102063;
+  /* Waymark: slate (dark), survey paper (light), lichen accent. Same values as hub/ui/styles/tokens.css. */
+  --bg: #151b1e;
+  --bg-deep: #0f1416;
+  --surface-1: #1c2428;
+  --surface-2: #232c31;
+  --surface-3: #2b363c;
+  --surface-sunk: #11171a;
 
-  --bg: var(--night-950);
-  --bg-deep: var(--night-1000);
-  --surface-1: var(--night-900);
-  --surface-2: var(--night-850);
-  --surface-3: var(--night-800);
-  --surface-sunk: #000425;
+  --line: rgba(233, 231, 224, 0.09);
+  --line-strong: rgba(233, 231, 224, 0.17);
 
-  --line: rgba(197, 213, 249, 0.12);
-  --line-strong: rgba(197, 213, 249, 0.22);
+  --text: #e9e7e0;
+  --text-2: #bcc3c0;
+  --text-3: #9da8a4;
+  --text-on-accent: #1a2006;
 
-  --text: #eef2fd;
-  --text-2: #c5d5f9;
-  --text-3: #8f9fcf;
-  --text-on-accent: #00092e;
+  --accent: #c9d66b;
+  --accent-strong: #d5e08a;
+  --accent-ink: #d5e08a;
+  --accent-soft: rgba(201, 214, 107, 0.14);
+  --accent-line: rgba(201, 214, 107, 0.5);
 
-  --accent: #3a8bff;
-  --accent-strong: #5c9dff;
-  --accent-ink: #8ab8ff;
-  --accent-soft: rgba(58, 139, 255, 0.16);
-  --accent-line: rgba(58, 139, 255, 0.45);
+  --ok: #6ccb9e;
+  --ok-soft: rgba(108, 203, 158, 0.13);
+  --warn: #e8b04a;
+  --warn-soft: rgba(232, 176, 74, 0.13);
+  --error: #f68a86;
+  --error-soft: rgba(246, 138, 134, 0.14);
+  --on-status: #151b1e;
 
-  --ok: #4fdc9e;
-  --ok-soft: rgba(79, 220, 158, 0.14);
-  --warn: #f5c451;
-  --warn-soft: rgba(245, 196, 81, 0.12);
-  --error: #ff7882;
-  --error-soft: rgba(255, 120, 130, 0.13);
-  --on-status: #00092e;
+  --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 1px 0 rgba(0, 0, 0, 0.4), 0 6px 16px -4px rgba(0, 0, 0, 0.5);
+  --shadow-3: 0 1px 0 rgba(0, 0, 0, 0.4), 0 22px 48px -12px rgba(0, 0, 0, 0.7);
 
-  --shadow-1: 0 1px 2px rgba(0, 2, 20, 0.5), 0 2px 8px rgba(0, 2, 20, 0.25);
-  --shadow-2: 0 8px 24px rgba(0, 2, 20, 0.55), 0 2px 6px rgba(0, 2, 20, 0.4);
-  --shadow-3: 0 24px 64px rgba(0, 2, 20, 0.7), 0 4px 12px rgba(0, 2, 20, 0.5);
+  --glow: rgba(201, 214, 107, 0.22);
+  --contour: rgba(233, 231, 224, 0.05);
+  --contour-strong: rgba(233, 231, 224, 0.1);
+  --sky-top: rgba(201, 214, 107, 0.06);
+  --arc-fill: rgba(28, 36, 40, 0.75);
 
-  --glow: rgba(58, 139, 255, 0.5);
-  --sky-top: rgba(58, 139, 255, 0.13);
-  --arc-fill: rgba(5, 15, 67, 0.55);
+  --tile: #1c2428;
+  --tile-edge: rgba(233, 231, 224, 0.14);
+  --stone: #8e9a97;
+  --stone-edge: #a9b3b0;
+  --stone-high: #bcc3c0;
 
-  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, Menlo, monospace;
+  --font-sans: "Geologica", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Geologica", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
 
   --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
@@ -69,7 +88,8 @@
   --radius-lg: 18px;
   --radius-pill: 999px;
 
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Waymark motion: stones settle, they do not bounce */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-1: 120ms;
   --dur-2: 200ms;
@@ -86,42 +106,44 @@
   :root {
     color-scheme: light;
 
-    --bg: #edf2fd;
-    --bg-deep: #dbe5fb;
-    --surface-1: #ffffff;
-    --surface-2: #f6f8fe;
-    --surface-3: #dbe5fb;
-    --surface-sunk: #edf2fd;
+    --bg: #e6eae6;
+    --bg-deep: #dbe1db;
+    --surface-1: #f7f8f4;
+    --surface-2: #eef1ec;
+    --surface-3: #e1e6e0;
+    --surface-sunk: #e3e8e2;
 
-    --line: rgba(0, 8, 53, 0.1);
-    --line-strong: rgba(0, 8, 53, 0.2);
+    --line: rgba(23, 32, 36, 0.1);
+    --line-strong: rgba(23, 32, 36, 0.2);
 
-    --text: #000835;
-    --text-2: #2b386b;
-    --text-3: #5463a0;
+    --text: #172024;
+    --text-2: #3b484d;
+    --text-3: #59676b;
     --text-on-accent: #ffffff;
 
-    --accent: #1f6fe5;
-    --accent-strong: #1557c0;
-    --accent-ink: #1557c0;
-    --accent-soft: rgba(31, 111, 229, 0.1);
-    --accent-line: rgba(31, 111, 229, 0.4);
+    --accent: #4e6212;
+    --accent-strong: #45580c;
+    --accent-ink: #45580c;
+    --accent-soft: rgba(78, 98, 18, 0.1);
+    --accent-line: rgba(78, 98, 18, 0.42);
 
-    --ok: #0b6e46;
-    --ok-soft: rgba(16, 138, 88, 0.12);
-    --warn: #7a5200;
-    --warn-soft: rgba(245, 196, 81, 0.24);
-    --error: #a52331;
-    --error-soft: rgba(201, 48, 63, 0.08);
+    --ok: #1d6b48;
+    --ok-soft: rgba(35, 128, 90, 0.11);
+    --warn: #7d5300;
+    --warn-soft: rgba(232, 176, 74, 0.24);
+    --error: #a8292f;
+    --error-soft: rgba(192, 58, 63, 0.09);
     --on-status: #ffffff;
 
-    --shadow-1: 0 1px 2px rgba(0, 8, 53, 0.08), 0 2px 8px rgba(0, 8, 53, 0.05);
-    --shadow-2: 0 8px 24px rgba(0, 8, 53, 0.12), 0 2px 6px rgba(0, 8, 53, 0.06);
-    --shadow-3: 0 24px 64px rgba(0, 8, 53, 0.22), 0 4px 12px rgba(0, 8, 53, 0.1);
+    --shadow-1: 0 1px 0 rgba(23, 32, 36, 0.06);
+    --shadow-2: 0 1px 0 rgba(23, 32, 36, 0.08), 0 6px 16px -6px rgba(23, 32, 36, 0.18);
+    --shadow-3: 0 1px 0 rgba(23, 32, 36, 0.08), 0 24px 48px -16px rgba(23, 32, 36, 0.32);
 
-    --glow: rgba(31, 111, 229, 0.38);
-    --sky-top: rgba(31, 111, 229, 0.12);
-    --arc-fill: rgba(255, 255, 255, 0.7);
+    --glow: rgba(78, 98, 18, 0.14);
+    --contour: rgba(23, 32, 36, 0.06);
+    --contour-strong: rgba(23, 32, 36, 0.11);
+    --sky-top: rgba(78, 98, 18, 0.05);
+    --arc-fill: rgba(247, 248, 244, 0.8);
   }
 }
 
@@ -165,16 +187,25 @@ ul { list-style: none; }
 /* ---------- Sky: a dusk glow and the horizon arc ---------- */
 .sky { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
 .sky-glow {
-  position: absolute; left: 50%; top: -34vh; width: 130vmax; height: 96vh;
-  transform: translateX(-50%);
-  background: radial-gradient(closest-side, var(--sky-top), transparent);
+  position: absolute; left: 50%; top: 42%; width: 150vmax; aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  /* contour lines of a survey map, centred on the cairn */
+  background:
+    radial-gradient(closest-side, var(--sky-top), transparent 55%),
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 46px, var(--contour) 46px 47px);
+  -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent 78%);
+  mask-image: radial-gradient(closest-side, #000 25%, transparent 78%);
+  animation: contour-in 1400ms var(--ease-out) backwards;
+}
+@keyframes contour-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
 }
 .sky-arc {
   position: absolute; left: 50%; top: 74%;
   width: max(2600px, 230vw); aspect-ratio: 1;
   transform: translateX(-50%);
   border-radius: 50%;
-  border-top: 1px solid var(--line-strong);
+  border-top: 1px solid var(--contour-strong);
   background: linear-gradient(to bottom, var(--arc-fill), transparent 22vh);
   animation: arc-rise 1100ms var(--ease-out) backwards;
 }
@@ -194,7 +225,7 @@ ul { list-style: none; }
 }
 .panels { width: 100%; display: grid; justify-items: center; }
 
-/* ---------- Logo: three stones on a night tile ---------- */
+/* ---------- Logo: the Waymark cairn, four split stones and a lichen capstone, on a slate tile ---------- */
 .logo {
   position: relative;
   width: var(--logo-size); height: var(--logo-size);
@@ -202,13 +233,13 @@ ul { list-style: none; }
 }
 .logo-tile {
   position: absolute; inset: 0;
-  border-radius: 25%;
+  border-radius: 22%;
   background:
-    radial-gradient(120% 90% at 50% 0%, rgba(92, 157, 255, 0.2), transparent 60%),
-    #000835;
+    repeating-linear-gradient(-8deg, transparent 0 9px, rgba(233, 231, 224, 0.035) 9px 10px),
+    linear-gradient(to bottom, #232c31, #1c2428);
   box-shadow:
-    inset 0 0 0 1px rgba(197, 213, 249, 0.16),
-    inset 0 1px 0 rgba(197, 213, 249, 0.18),
+    inset 0 0 0 1px var(--tile-edge, rgba(233, 231, 224, 0.14)),
+    inset 0 1px 0 rgba(233, 231, 224, 0.12),
     var(--shadow-2);
   overflow: hidden;
   animation: tile-in 620ms var(--ease-out) backwards;
@@ -218,15 +249,18 @@ ul { list-style: none; }
 }
 .stones { display: block; width: 100%; height: 100%; }
 .stone { transform-box: fill-box; transform-origin: 50% 100%; transition: transform 520ms var(--ease-out); }
-.stone-1 { fill: #3a8bff; }
-.stone-2 { fill: #8ab8ff; }
-.stone-3 { fill: #c5d5f9; }
-.stone-shadow { fill: #00031a; opacity: 0.55; }
+.stone { stroke-width: 1.4; stroke-linejoin: round; }
+.stone-1 { fill: #66746f; stroke: #66746f; }
+.stone-2 { fill: #8e9a97; stroke: #8e9a97; }
+.stone-3 { fill: #bcc3c0; stroke: #bcc3c0; }
+.stone-4 { fill: #c9d66b; stroke: #c9d66b; }
+.stone-shadow { fill: #0b0f11; opacity: 0.6; }
 
 /* arrival: the stones stack one by one (start.js drops .is-arriving once they have landed) */
 .logo.is-arriving .stone-1 { animation: stone-drop 560ms 140ms var(--ease-out) backwards; }
 .logo.is-arriving .stone-2 { animation: stone-drop 560ms 300ms var(--ease-out) backwards; }
 .logo.is-arriving .stone-3 { animation: stone-drop 560ms 460ms var(--ease-out) backwards; }
+.logo.is-arriving .stone-4 { animation: stone-drop 560ms 640ms var(--ease-out) backwards; }
 @keyframes stone-drop {
   0% { opacity: 0; transform: translateY(-9px); }
   55% { opacity: 1; transform: translateY(0) scale(1.07, 0.86); }
@@ -236,12 +270,15 @@ ul { list-style: none; }
 /* working: the stack breathes */
 .logo[data-mood="working"]:not(.is-arriving) .stone-2 { animation: float-2 3200ms var(--ease-in-out) infinite; }
 .logo[data-mood="working"]:not(.is-arriving) .stone-3 { animation: float-3 3200ms 150ms var(--ease-in-out) infinite; }
+.logo[data-mood="working"]:not(.is-arriving) .stone-4 { animation: float-4 3200ms 300ms var(--ease-in-out) infinite; }
+@keyframes float-4 { 50% { transform: translateY(-2.2px); } }
 @keyframes float-2 { 50% { transform: translateY(-0.55px); } }
 @keyframes float-3 { 50% { transform: translateY(-1.35px); } }
 
 /* leaving work: the stones settle with a soft squash */
 .logo.is-settling .stone-2 { animation: settle-2 620ms var(--ease-out); }
 .logo.is-settling .stone-3 { animation: settle-3 620ms 60ms var(--ease-out) backwards; }
+.logo.is-settling .stone-4 { animation: settle-3 620ms 120ms var(--ease-out) backwards; }
 @keyframes settle-2 {
   0% { transform: translateY(-0.6px); }
   45% { transform: translateY(0) scale(1.05, 0.88); }
@@ -254,7 +291,7 @@ ul { list-style: none; }
 }
 
 /* error: the top stone has slipped, nothing dramatic */
-.logo[data-mood="error"] .stone-3 { transform: translate(3.3px, 0.9px) rotate(15deg); }
+.logo[data-mood="error"] .stone-4 { transform: translate(5px, 1.4px) rotate(15deg); fill: #f68a86; stroke: #f68a86; }
 
 .logo-glow {
   position: absolute; inset: -42%;
@@ -273,7 +310,7 @@ ul { list-style: none; }
 
 .logo-ring {
   position: absolute; inset: 0;
-  border-radius: 25%;
+  border-radius: 50%; /* a contour line that widens from the cairn */
   border: 1px solid var(--accent-line);
   opacity: 0;
 }
