@@ -67,16 +67,20 @@ export function countFiles(root) {
 
 function cardSummary(card, counts) {
   if (!card) return null;
+  // A card read from the registry (the brain folder moved or unreadable) or written by hand may lack any
+  // list: the screen must still list the brain, never fail on one card.
+  const list = (value) => (Array.isArray(value) ? value : []);
+  const vocabulary = list(card.vocabulary);
   return {
-    scope: card.scope,
-    topics: card.topics,
-    languages: card.languages,
-    vocabulary: card.vocabulary.length,
-    vocabularyWords: card.vocabulary.slice(0, 200),
+    scope: card.scope ?? null,
+    topics: list(card.topics),
+    languages: list(card.languages),
+    vocabulary: vocabulary.length,
+    vocabularyWords: vocabulary.slice(0, 200),
     privacyCeiling: card.privacyCeiling,
     encryption: card.encryption,
     template: card.template ?? null,
-    zones: (card.zones ?? []).map((zone) => ({
+    zones: list(card.zones).map((zone) => ({
       folder: zone.folder,
       title: zone.title,
       purpose: zone.purpose,
