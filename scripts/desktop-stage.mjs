@@ -2,7 +2,8 @@
 // Stages what the desktop installer ships: this Cairn (tracked files that run, no tests or build
 // tooling) and the pinned Node.js runtime, checked against its pinned SHA-256 and nodejs.org's
 // SHASUMS256.txt. Writes desktop/src-tauri/bundle-stage/ and a Tauri config overlay
-// (bundle-stage/tauri.bundle.json) for `tauri build --config`.
+// (bundle-stage/tauri.bundle.json) for `tauri build --config`. It also writes the notices of the Rust
+// crates linked into the app (scripts/rust-notices.mjs), shipped as THIRD-PARTY-NOTICES.txt.
 //
 //   node scripts/desktop-stage.mjs [--platform win-x64] [--node <local node binary, for tests>]
 //                                  [--updater-pubkey <minisign public key> --updater-endpoint <https url>]
@@ -15,6 +16,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assessNodeVersion } from '../core/security/node-policy.mjs';
+import { writeRustNotices } from './rust-notices.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tauriDir = join(root, 'desktop', 'src-tauri');
@@ -75,7 +77,19 @@ async function main(argv) {
   if (license) writeFileSync(join(stage, 'node', 'LICENSE'), license);
   else if (!localNode) throw new Error('Could not fetch the Node.js LICENSE, which must ship with the binary');
 
-  const overlay = { bundle: { resources: { 'bundle-stage/cairn/': 'cairn/', 'bundle-stage/node/': 'node/' } } };
+  // The Rust crates' licences must ship with Cairn.exe. Only a local test stage (--node) may go without.
+  const target = platform === 'win-x64' ? 'x86_64-pc-windows-msvc' : null;
+  let notices = false;
+  try {
+    const result = writeRustNotices(join(stage, 'THIRD-PARTY-NOTICES.txt'), target ? { target } : {});
+    console.log(`Third-party notices: ${result.crates} Rust crates.`);
+    notices = true;
+  } catch (error) {
+    if (!localNode) throw new Error(`Could not write the Rust third-party notices, which must ship with the app: ${error.message}`);
+    console.warn(`Rust third-party notices skipped for this local stage: ${error.message}`);
+  }
+
+  const overlay = { bundle: { resources: { 'bundle-stage/cairn/': 'cairn/', 'bundle-stage/node/': 'node/', ...(notices ? { 'bundle-stage/THIRD-PARTY-NOTICES.txt': 'THIRD-PARTY-NOTICES.txt' } : {}) } } };
   const pubkey = option('--updater-pubkey');
   if (pubkey) {
     const endpoint = option('--updater-endpoint');
