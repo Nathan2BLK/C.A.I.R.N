@@ -4,7 +4,7 @@ import { brainState, cardTerms, readCard } from './cards.mjs';
 import { contentTerms, stem } from './text.mjs';
 
 // Personal first (decision D67): the owner's vault, then brains the owner holds, then shared ones.
-const KIND_ORDER = ['own', 'team', 'pod', 'provider'];
+const KIND_ORDER = ['own', 'team', 'pack', 'pod', 'provider'];
 // A kind Cairn does not define (written by a pack or by hand) sorts after the known ones.
 const kindRank = (kind) => { const i = KIND_ORDER.indexOf(kind); return i === -1 ? KIND_ORDER.length : i; };
 export const OWN_BRAIN = 'own';

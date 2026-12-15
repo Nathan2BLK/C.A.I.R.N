@@ -176,9 +176,20 @@ export function suggestCard(vault, { vocabulary = 40, topics = 12, foreign = nul
   const languages = new Map();
   let notes = 0;
   let ceiling = 0;
-  for (const { parsed: { props, body } } of cardNotes(vault, foreign)) {
+  // Per top-level folder: notes, types, privacy and words, for the suggested zones.
+  const folders = new Map();
+  for (const { path: notePath, parsed: { props, body } } of cardNotes(vault, foreign)) {
     notes += 1;
     ceiling = Math.max(ceiling, PRIVACY_LEVELS.indexOf(props.privacy));
+    const top = String(notePath ?? '').replaceAll('\\', '/').split('/');
+    const folder = top.length > 1 && !/^[._]/.test(top[0]) ? top[0] : null;
+    const zone = folder ? folders.get(folder) ?? { notes: 0, types: new Map(), privacy: -1, words: new Map() } : null;
+    if (zone) {
+      zone.notes += 1;
+      if (props.type) zone.types.set(String(props.type), (zone.types.get(String(props.type)) ?? 0) + 1);
+      zone.privacy = Math.max(zone.privacy, PRIVACY_LEVELS.indexOf(props.privacy));
+      folders.set(folder, zone);
+    }
     const list = (value) => (Array.isArray(value) ? value : value ? [value] : []).map((item) => String(item).replace(/^\[\[|\]\]$/g, ''));
     for (const topic of foreign ? [...list(props.topics), ...list(props.tags)] : list(props.topics)) topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1);
     const title = String(props.title ?? body.match(/^#\s+(.+)$/m)?.[1] ?? '');
@@ -190,6 +201,11 @@ export function suggestCard(vault, { vocabulary = 40, topics = 12, foreign = nul
       const entry = wordCounts.get(root) ?? { term, count: 0 };
       entry.count += 1;
       wordCounts.set(root, entry);
+      if (zone) {
+        const local = zone.words.get(root) ?? { term, count: 0 };
+        local.count += 1;
+        zone.words.set(root, local);
+      }
     }
     const sample = `${text} ${body.slice(0, 600)}`;
     for (const [code, pattern] of SCRIPT_LANGUAGES) if (pattern.test(sample)) languages.set(code, (languages.get(code) ?? 0) + 1);
@@ -209,6 +225,18 @@ export function suggestCard(vault, { vocabulary = 40, topics = 12, foreign = nul
     config = {};
   }
   const label = name ?? config.vault_id ?? 'This brain';
+  // Zones: the top-level folders that hold at least two notes, largest first (a starting point to rename and describe).
+  const zones = [...folders].filter(([folder, zone]) => zone.notes >= 2 && !/^(templates|attachments)$/i.test(folder))
+    .sort((a, b) => b[1].notes - a[1].notes || a[0].localeCompare(b[0]))
+    .slice(0, 24)
+    .map(([folder, zone]) => ({
+      folder,
+      title: folder,
+      purpose: `${zone.notes} notes${zone.types.size ? `, mostly ${ranked(zone.types, (count) => count).slice(0, 3).map(([type]) => type).join(', ')}` : ''}.`,
+      vocabulary: ranked(zone.words, ({ count }) => count).filter(([, { count }]) => count >= 2).slice(0, 12).map(([, { term }]) => term),
+      types: ranked(zone.types, (count) => count).slice(0, 5).map(([type]) => type),
+      ...(zone.privacy >= 0 ? { defaults: { privacy: PRIVACY_LEVELS[zone.privacy] } } : {}),
+    }));
   const about = topTopics.slice(0, 5).join(', ') || 'topics not labelled yet';
   return {
     notes,
@@ -221,6 +249,7 @@ export function suggestCard(vault, { vocabulary = 40, topics = 12, foreign = nul
       languages: ranked(languages, (count) => count).filter(([, count]) => count >= Math.max(1, notes * 0.05)).map(([code]) => code),
       privacyCeiling: foreign ? foreign.privacy : PRIVACY_LEVELS[Math.max(1, ceiling)] ?? 'orange',
       encryption: 'none',
+      ...(zones.length ? { zones } : {}),
     },
   };
 }

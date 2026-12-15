@@ -6,6 +6,25 @@ import { applyPackUpdates, checkPackUpdates, syncPacks } from '../../core/pack-s
 import { validatePack } from '../../core/pack-source/validate.mjs';
 import { PackIndexError, loadPackIndex, searchPackIndex, shippedPackIds } from '../../core/pack-source/pack-index.mjs';
 import { currentVersion } from '../../core/version.mjs';
+import { findVault } from '../../core/brain/config.mjs';
+import { syncPackBrains } from '../../core/brain/pack-brains.mjs';
+
+// A pack may bring a brain: after a pack changes, its brain joins, follows or leaves the list of brains.
+function followPackBrains(home, dryRun) {
+  if (dryRun) return;
+  let vault = null;
+  try { vault = findVault(); } catch { vault = null; }
+  if (!vault) return;
+  try {
+    const plan = syncPackBrains(vault, { home });
+    for (const { id, pack } of plan.add) process.stderr.write(`Brain ${id} added: it comes with the pack ${pack} (read-only).\n`);
+    for (const { id } of plan.update) process.stderr.write(`Brain ${id} follows its pack.\n`);
+    for (const { id, pack } of plan.remove) process.stderr.write(`Brain ${id} removed with the pack ${pack}.\n`);
+    for (const { pack, by } of plan.shadowed) process.stderr.write(`The pack ${pack} brings a brain you already have as ${by}: yours is kept.\n`);
+  } catch (error) {
+    process.stderr.write(`The brains that come with packs were not updated: ${error.message}\n`);
+  }
+}
 
 const USAGE = `pack requires one of:
   list | info <name> | enable <name> [--force] | disable <name>      [--dry-run] [--home <dir>]
@@ -138,6 +157,7 @@ export async function runPack(args) {
     if (command === 'add') {
       if (!name || extra.length > 0) throw new Error('pack add requires one git https URL or folder');
       print(addPack({ home, source: name, ref: values['--ref'], sha256: values['--sha256'], strict, dryRun, org: Boolean(values['--org']) }));
+      followPackBrains(home, dryRun);
       return 0;
     }
     if (command === 'outdated') {
@@ -149,22 +169,26 @@ export async function runPack(args) {
       if (name) throw new Error('pack sync takes no pack name: it puts back every pack packs.lock.json pins');
       const result = syncPacks({ home, dryRun });
       print(result);
+      followPackBrains(home, dryRun);
       return result.failed ? 1 : 0;
     }
     if (command === 'update' && values['--all']) {
       if (name || values['--ref'] || values['--sha256']) throw new Error('pack update --all takes no pack name, --ref or --sha256');
       const result = applyPackUpdates({ home, strict, dryRun });
       print(result);
+      followPackBrains(home, dryRun);
       return result.failed.length ? 1 : 0;
     }
     if (command === 'update') {
       if (!name || extra.length > 1) throw new Error('pack update requires a pack name');
       print(updatePack({ home, id: name, source: extra[0], ref: values['--ref'], sha256: values['--sha256'], strict, dryRun }));
+      followPackBrains(home, dryRun);
       return 0;
     }
     if (command === 'remove') {
       if (!name || extra.length > 0) throw new Error('pack remove requires a pack name');
       print(removePack({ home, id: name, dryRun }));
+      followPackBrains(home, dryRun);
       return 0;
     }
 

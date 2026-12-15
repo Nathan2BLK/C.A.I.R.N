@@ -120,6 +120,15 @@ function cardSummary(card, counts) {
   };
 }
 
+const TOP_FOLDERS = 24;
+function topFolders(byFolder = {}) {
+  return Object.entries(byFolder)
+    .filter(([name, count]) => name && count > 0 && !/^[._]/.test(name) && !/^(templates|attachments)$/i.test(name))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, TOP_FOLDERS)
+    .map(([folder, files]) => ({ folder, files }));
+}
+
 function vaultName(path) {
   try {
     const config = loadVaultConfig(path);
@@ -180,6 +189,9 @@ function brainRow(brain, activeId, counts, git) {
     fix: brain.state.fix ?? null,
     files: counts ? counts.total : null,
     filesCapped: counts ? counts.capped : false,
+    // Notes per top-level folder: the Brains screen draws them when the card describes no zones (a card
+    // written by hand or by an agent often has none), so no brain shows as empty for want of a card.
+    folders: counts ? topFolders(counts.byFolder) : null,
     format: brain.format ?? 'cairn',
     foreign: brain.format === 'foreign',
     ...(brain.format === 'foreign' ? { foreignNotice: FOREIGN_NOTICE, classification: foreignProfile(brain).classification } : {}),
@@ -594,6 +606,7 @@ export function brainRemovePlan(id, { vault, activeId }) {
   if (id === OWN_BRAIN) bad('refused', 'Your main vault cannot be removed from the hub; connect another one in Setup instead.');
   const brain = loadBrains(vault).brains.find((entry) => entry.id === id);
   if (!brain) throw new HubError(404, 'not_found', `Brain not registered: ${id}`);
+  if (brain.kind === 'pack') bad('refused', `${id} comes with the pack ${brain.pack}: it leaves with the pack (cairn pack remove ${brain.pack}), or set it to open only when named in its Settings.`);
   const active = activeId === id;
   return {
     id,
@@ -613,7 +626,7 @@ export function applyBrainRemove(plan, { vault }) {
 /* ---------- Brain settings: what a brain is about (its card) and how Cairn treats it (its registry line) ---------- */
 
 const CARD_FIELDS = ['scope', 'topics', 'vocabulary', 'languages'];
-const REGISTRY_FIELDS = ['policy', 'privacyCeiling', 'encryption', 'privateNotes', 'access'];
+const REGISTRY_FIELDS = ['policy', 'privacyCeiling', 'encryption', 'privateNotes', 'access', 'kind'];
 const MAX_WORDS = 200;
 
 function wordsOf(value, key) {
@@ -641,8 +654,10 @@ export function brainSettingsPlan(body, { vault }) {
 
   const registryChange = {};
   for (const key of REGISTRY_FIELDS.filter((k) => given.includes(k))) {
-    if (brain.own && (key === 'policy' || key === 'access')) bad('refused', `Your main vault has no ${key} to set: Cairn always reads it first, with every note it holds.`);
-    const list = { policy: POLICIES, privacyCeiling: PRIVACY_LEVELS, encryption: ENCRYPTIONS, privateNotes: PRIVATE_NOTE_RULES, access: ACCESS }[key];
+    if (brain.own && (key === 'policy' || key === 'access' || key === 'kind')) bad('refused', `Your main vault has no ${key} to set: Cairn always reads it first, with every note it holds.`);
+    if (key === 'kind' && brain.kind === 'pack') bad('refused', 'A brain that comes with a pack keeps the kind pack: it goes away with its pack.');
+    // kind: a word Cairn does not define ("sibling", written by a pack or an agent) is changed to one it does.
+    const list = { policy: POLICIES, privacyCeiling: PRIVACY_LEVELS, encryption: ENCRYPTIONS, privateNotes: PRIVATE_NOTE_RULES, access: ACCESS, kind: KINDS }[key];
     registryChange[key] = choice(body, key, list, brain[key] ?? brain.card?.[key]);
   }
   if (registryChange.access === 'write' && (brain.managed || brain.format === 'foreign')) {

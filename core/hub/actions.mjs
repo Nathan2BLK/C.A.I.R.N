@@ -705,7 +705,7 @@ export async function runAction(name, body, hub) {
   if (name === 'brain-settings') {
     // What a brain is about (its card: scope, topics, vocabulary, languages) and how Cairn treats it
     // (policy, privacy ceiling, encryption, access). Previewed first, as every change.
-    checkKeys(name, body, ['id', 'scope', 'topics', 'vocabulary', 'languages', 'policy', 'privacyCeiling', 'encryption', 'privateNotes', 'access']);
+    checkKeys(name, body, ['id', 'scope', 'topics', 'vocabulary', 'languages', 'policy', 'privacyCeiling', 'encryption', 'privateNotes', 'access', 'kind']);
     requireString(body, 'id', BRAIN_ID_PATTERN);
     data.requireVault();
     const plan = brainSettingsPlan(body, { vault: data.vault });

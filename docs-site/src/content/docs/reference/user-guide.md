@@ -396,6 +396,7 @@ Each brain says what it is for in a **card**, `_brain/card.json`, a few lines it
 ```powershell
 cairn brain card --suggest            # a proposal from the brain's own topics and titles; review it
 cairn brain card --suggest --write    # write it as _brain/card.json (never overwrites)
+cairn brain card --zones [--write]     # a card without zones: one zone per top-level folder, the rest of the card kept
 cairn brain card --brain finance      # show a registered brain's card
 cairn brain card sync                 # refresh the registry's copies
 
@@ -786,6 +787,16 @@ A colleague's brain, a wiki export or an older vault can become a Cairn brain wh
 - `cairn brain lint` and the hub report each older note once, as a warning (`LEGACY_NOTE`), never as an error; new notes follow Cairn's format and are checked as usual.
 
 To undo, delete its `_brain` folder: it reads as foreign again.
+
+#### Brains that come with a pack
+
+A pack can carry the knowledge that goes with it: its `brain/` folder (declared as `"contributes": { "brain": "brain/" }`) is a Cairn brain. When you add the pack, the brain appears in your list as `pack-<pack id>`, **From a pack**, read-only; `cairn pack update` brings its new notes, `cairn pack remove` takes it away. Questions reach it through its card like any other brain, and only notes a shared brain may show cross over. To change it, edit the pack's repository and release the pack. If you keep your own working copy of the same brain (same `vault_id`) in your list, Cairn keeps yours and leaves the pack's copy out.
+
+#### A brain whose card describes no zones
+
+A card written by hand or by an agent often lists no zones. The Brains screen then layers the brain by its top-level folders. To describe zones, `cairn brain card --zones` (run inside that brain, or with `CAIRN_BRAIN=<its folder>`) proposes one zone per folder with its usual note types, privacy and words; `--zones --write` writes them into its card and keeps the rest. Fields that are not card fields are named, since writing leaves them out. Then rename each zone and say what it holds.
+
+A kind Cairn does not define (for example `sibling`, written into `brains.json` by an agent) is shown with a question mark; choose the right one in its Settings › **Kind**.
 
 ## Ingest
 

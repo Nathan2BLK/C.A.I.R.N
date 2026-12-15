@@ -65,6 +65,7 @@ Every `contributes` key must name a kind from the protected registry (`core/spec
 | `presets` | preset | `cairn.preset/1` | file or folder of `*.json` | never | core, org, contribution |
 | `models` | models | `cairn.models/1` | file `*.json` | config only (the `model` key adapters render) | core, org, contribution |
 | `connections` | connection | `cairn.connection/1` | file or folder of `*.json` | never (CLI, doctor, hub) | core, org, contribution |
+| `brain` | brain | `cairn.brain/1` | folder holding `_brain/config.json` (one Cairn brain) | as search results, like any brain | core, org, contribution, personal |
 | `notes` | note | `cairn.note/1` | folder of `*.md` | never | personal |
 
 Rules:
@@ -73,6 +74,7 @@ Rules:
 - Templates, branding, presets, connections and notes are never rendered into tool files and never loaded into context by default.
 - A `branding` folder holds `brand.json` and `sources.md` (provenance), plus optional `theme/` and `assets/` for redistribution-cleared material only. A `brand.json` without a `schema` is `cairn.branding/1` and stays valid; see Branding.
 - A `models` file adds model catalogues, tier sets and tier presets (see Model catalogues). Nothing of it reaches a model's context; it only decides the `model` key of rendered agents.
+- A `brain` folder is a Cairn brain that comes with the pack: installing the pack registers it read-only (kind `pack`, kept by Cairn), updating the pack updates it, removing the pack removes it. It is edited in the pack's own repository. A brain the user registered themselves with the same `vault_id` wins, so a working copy is never opened twice. Its notes count in the pack's file limits.
 - A `modes` file adds modes to the coordinator (see Coordinator modes). Its lines are loaded on every turn, like roster lines, and count in the budgets.
 - **Reserved kinds** are named for planned features and are not loaded: `agent-overlay`, `agent-declare`, `workflow`, `rule`, `check`, `note-template`, `note-type`. Declaring one gives a warning. `note-template` is the brain's note template; `template` is the creative template above.
 - **Refused kinds** run code and are never loaded from a pack: `hook`, `connector`. Pinning (see External packs) proves what was added, not that it is safe to execute. Declaring one is an error and the pack is skipped.

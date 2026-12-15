@@ -674,6 +674,7 @@ function runBrains(options) {
     if (command === 'remove') {
       if (rest.length !== 1) throw new Error('Usage: cairn brain brains remove <id>');
       const listed = loadBrains(vault).brains.find((brain) => brain.id === rest[0]);
+      if (listed?.kind === 'pack') throw new Error(`${rest[0]} comes with the pack ${listed.pack}: it leaves with the pack (cairn pack remove ${listed.pack}). To keep it closed, set its policy to explicit.`);
       const managed = listed?.managed ? listed : null;
       process.stdout.write(`Removed ${rest[0]} from ${removeBrain(rest[0], vault)}\n`);
       if (listed?.path) skipRemovedBrain(listed.path);

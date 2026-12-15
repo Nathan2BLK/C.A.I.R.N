@@ -10,6 +10,11 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Added
+- **A pack can bring its own brain.** A pack declares `"contributes": { "brain": "brain/" }`: adding the pack registers that brain read-only as `pack-<id>` (**From a pack**), updating the pack updates it, removing the pack removes it. A brain you registered yourself with the same `vault_id` wins. New pack kind `brain` (`cairn.brain/1`), brain kind `pack`. See [Brains that come with a pack](/docs/reference/user-guide/#brains-that-come-with-a-pack).
+- **Zones for a brain whose card has none.** The Brains screen layers such a brain by its folders instead of "No zones described", and `cairn brain card --zones [--write]` proposes one zone per folder (types, privacy, words) and keeps the rest of the card. `suggestCard` now proposes zones too.
+- A brain's **Kind** can be changed in its Settings (action `brain-settings`, `kind`): a kind Cairn does not define, such as `sibling` written by an agent, shows with a question mark until you pick one.
+
 ## [0.12.2] - 2026-12-15
 
 ### Why update

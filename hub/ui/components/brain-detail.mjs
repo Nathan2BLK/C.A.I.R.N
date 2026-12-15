@@ -7,7 +7,7 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource } from '../lib/hooks.mjs';
 import {
-  BRAIN_POLICY, BRAIN_TABS, PRIVACY_WORD, brainsModel, characterModel, contextModel, healthModel, settingsChanges, settingsForm, strataModel, timelineModel,
+  BRAIN_KIND, BRAIN_POLICY, BRAIN_TABS, PRIVACY_WORD, brainsModel, characterModel, contextModel, healthModel, settingsChanges, settingsForm, strataModel, timelineModel,
 } from '../lib/model-brain.mjs';
 import { confirmAction } from '../lib/ui.mjs';
 import { fmtInt, relDay } from '../lib/format.mjs';
@@ -39,7 +39,7 @@ function Strata({ strata }) {
   const hs = strata.bands.map((b) => Math.max(minH, b.share * room));
   const H = hs.reduce((a, h) => a + h + 2, 0);
   let y = 0;
-  return html`<svg class="strata" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`Notes per ${strata.source === 'types' ? 'note type' : 'zone'}: ${strata.bands.map((b) => `${b.label} ${b.count}`).join(', ')}`}>
+  return html`<svg class="strata" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`Notes per ${strata.source === 'types' ? 'note type' : strata.source === 'folders' ? 'folder' : 'zone'}: ${strata.bands.map((b) => `${b.label} ${b.count}`).join(', ')}`}>
     ${strata.bands.map((b, i) => {
       const h = hs[i];
       const top = y;
@@ -63,7 +63,7 @@ function Overview({ b, ctx }) {
     <section class="brain-ov-strata" aria-labelledby="brain-ov-strata-h">
       <h2 id="brain-ov-strata-h" class="brain-h2">What it holds</h2>
       ${strata.bands.length ? html`
-        <p class="small muted">${strata.source === 'types' ? 'No zones on its card yet, so its notes are layered by type.' : html`One layer per <${Term} id="zone">zone</${Term}>, as thick as its notes.`}</p>
+        <p class="small muted">${strata.source === 'types' ? 'No zones on its card yet, so its notes are layered by type.' : strata.source === 'folders' ? 'No zones on its card yet, so its notes are layered by folder. Describe its zones in Settings, or ask your agent to (cairn brain card --suggest).' : html`One layer per <${Term} id="zone">zone</${Term}>, as thick as its notes.`}</p>
         <${Strata} strata=${strata} />`
         : html`<div class="brain-ov-empty sunk"><p class="small muted">${b.active ? 'No notes counted yet. The brain keeper writes notes as you work.' : 'Its zones are not described on its card. Show its notes to see them by type.'}</p>
           ${b.canRead ? html`<${Button} size="sm" icon="eye" onClick=${() => readHere(b)}>Show its notes…</${Button}>` : null}</div>`}
@@ -123,6 +123,10 @@ function Settings({ b }) {
         <${Segmented} label="When it opens" value=${v.policy} onChange=${set('policy')} options=${[{ value: 'auto', label: 'When a question fits' }, { value: 'confirm', label: 'After I confirm' }, { value: 'explicit', label: 'Only when named' }]} size="sm" />
         <p class="bs-hint">${(BRAIN_POLICY[v.policy] || BRAIN_POLICY.auto).hint}</p></div></div>`
         : html`<div class="bs-field"><span class="bs-label">When it opens</span><div class="bs-control"><p class="small muted">Your main vault is always read first; this rule does not change.</p></div></div>`}
+      ${form.registry && !form.kindLocked ? html`<div class="bs-field"><span class="bs-label">Kind</span><div class="bs-control">
+        <${Segmented} label="Kind of brain" value=${v.kind} onChange=${set('kind')} size="sm"
+          options=${['own', 'team', 'pod', 'provider'].map((value) => ({ value, label: BRAIN_KIND[value].label }))} />
+        <p class="bs-hint">${form.unknownKind && v.kind === form.unknownKind ? `“${form.unknownKind}” is not a kind Cairn knows (a pack or an agent wrote it). Pick the one that fits: Yours for a brain you own, Team for one others share with you.` : (BRAIN_KIND[v.kind] || {}).hint || ''}</p></div></div>` : null}
       <div class="bs-field"><span class="bs-label">Most private note</span><div class="bs-control">
         <${Segmented} label="Most private note it may hold" value=${v.privacyCeiling} onChange=${set('privacyCeiling')} size="sm"
           options=${['green', 'orange', 'red'].map((value) => ({ value, label: PRIVACY_WORD[value] }))} />

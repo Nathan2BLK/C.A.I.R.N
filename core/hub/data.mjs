@@ -39,6 +39,7 @@ import { brainRouteView, brainsViewAsync, brainTemplatesView } from './brains.mj
 import { readSettings, writeSettings } from './settings.mjs';
 import { brainsFolderStatus, savedBrainsFolder, syncBrainsFolder } from './brains-folder.mjs';
 import { relinkMovedBrains } from '../brain/relocate.mjs';
+import { syncPackBrains } from '../brain/pack-brains.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { workSession, workView } from './work.mjs';
 import { MESSAGE_HARNESSES, sessionMessages, validSessionId } from '../transcripts/messages.mjs';
@@ -308,8 +309,23 @@ export class HubData {
   // Pack add, update and remove (preview or apply). A git fetch can take a while, so it runs in a
   // worker when workers are on; a refusal keeps its code (see core/hub/packs-source.mjs).
   async packSource(args) {
-    if (!this.workers) return packSourceOperation({ home: this.home, ...args });
-    return workerRunner({ kind: 'pack-source', args, context: { home: this.home }, log: () => {} });
+    const result = this.workers
+      ? await workerRunner({ kind: 'pack-source', args, context: { home: this.home }, log: () => {} })
+      : packSourceOperation({ home: this.home, ...args });
+    if (!args.dryRun && ['add', 'update', 'remove'].includes(args.op)) this.followPackBrains();
+    return result;
+  }
+
+  // A pack may bring a brain (core/brain/pack-brains.mjs): it joins, follows or leaves the list with its pack.
+  followPackBrains() {
+    if (!this.vault) return null;
+    try {
+      const plan = syncPackBrains(this.vault, { home: this.home });
+      if (plan.changed) this.invalidate('brain');
+      return plan;
+    } catch {
+      return null;
+    }
   }
 
   // A brain's push, pull or fetch: network git that can take a minute. In a worker, so every screen keeps
@@ -338,6 +354,7 @@ export class HubData {
     // page lists them.
     if (this.vault) {
       try { this.relinked = relinkMovedBrains(this.vault, { roots: this.brainRoots() }).relinked; } catch { this.relinked = []; }
+      this.followPackBrains();
       await syncBrainsFolder({ vault: this.vault, home: this.home });
     }
     // The brains list starts now but is not waited for: with many brains it would delay the start, and
