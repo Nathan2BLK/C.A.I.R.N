@@ -7,7 +7,7 @@
 // 5. unitMeta().tool is wired into label sites, gated on tools actually configured locally.
 // 6. .data-refresh/.refresh-btn/.refresh-time CSS and an honestly scoped label.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -349,4 +349,26 @@ test('Fix 6: components.css styles .data-refresh, .refresh-btn and .refresh-time
 test('Fix 6: the whole-page refresh label is scoped ("Page refreshed"), not the bare "Updated" a card freshness badge also uses', () => {
   const src = readFileSync(new URL('../hub/ui/components/data-refresh.mjs', import.meta.url), 'utf8');
   assert.match(src, /Page refreshed/);
+});
+
+test('hub settings written by a newer Cairn are kept in a backup before the first save replaces them', () => {
+  const t = tempHome();
+  try {
+    const path = join(t.home, 'hub', 'settings.json');
+    mkdirSync(join(t.home, 'hub'), { recursive: true });
+    const newer = `${JSON.stringify({ ...DEFAULT_SETTINGS, schema: 'hub-settings/2', layout: [], futureKey: true }, null, 2)}\n`;
+    writeFileSync(path, newer);
+    const read = readSettings(t.home);
+    assert.equal(read.stored, false);
+    assert.match(read.notes[0], /invalid/);
+    writeSettings(t.home, { schema: 'hub-settings/1', displayName: 'Alex' });
+    const backups = readdirSync(join(t.home, 'hub')).filter((name) => name.startsWith('settings.json.bak-'));
+    assert.equal(backups.length, 1);
+    assert.equal(readFileSync(join(t.home, 'hub', backups[0]), 'utf8'), newer, 'the newer file is kept byte for byte');
+    assert.equal(readSettings(t.home).settings.displayName, 'Alex');
+    writeSettings(t.home, { schema: 'hub-settings/1', displayName: 'Sam' });
+    assert.equal(readdirSync(join(t.home, 'hub')).filter((name) => name.startsWith('settings.json.bak-')).length, 1, 'a valid file is not backed up again');
+  } finally {
+    t.cleanup();
+  }
 });

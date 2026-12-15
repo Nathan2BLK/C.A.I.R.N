@@ -93,6 +93,7 @@ export default defineConfig({
               items: [
                 { label: 'Definition lint', slug: 'reference/definition-lint' },
                 { label: 'Extension spec', slug: 'reference/extension-spec' },
+                { label: 'What 1.0 keeps stable', slug: 'reference/stability' },
                 { label: 'Checks and budgets', slug: 'reference/checks' },
                 { label: 'Transcript replay', slug: 'reference/replay' },
                 { label: 'Retrieval evaluation', slug: 'reference/retrieval-eval' },

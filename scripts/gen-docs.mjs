@@ -28,6 +28,7 @@ export const PAGES = [
   { src: 'docs/ONBOARDING-PILOT.md', slug: 'reference/kiro-pilot' },
   { src: 'docs/DEFINITION-LINT.md', slug: 'reference/definition-lint' },
   { src: 'docs/SPEC.md', slug: 'reference/extension-spec' },
+  { src: 'docs/STABILITY.md', slug: 'reference/stability' },
   { src: 'docs/CHECKS.md', slug: 'reference/checks' },
   { src: 'docs/REPLAY.md', slug: 'reference/replay' },
   { src: 'docs/EVAL.md', slug: 'reference/retrieval-eval' },
