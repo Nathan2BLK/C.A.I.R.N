@@ -10,6 +10,8 @@ import { mkdtempSync } from 'node:fs';
 import { cairnAdapter, prepareSafeDirectory } from '../../brain-adapters/cairn/index.mjs';
 import { okfAdapter } from '../../brain-adapters/okf/index.mjs';
 import { loadConfig, updateConfig } from '../../core/config.mjs';
+import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, forgetBrainsFolder, savedBrainsFolder, skipRemovedBrain } from '../../core/hub/brains-folder.mjs';
+import { cairnHome } from '../../core/install/state.mjs';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import {
   findBrain, loadBrains, removeBrain, saveBrains, upsertBrain,
@@ -354,8 +356,51 @@ function activeBrainId() {
   }
 }
 
+// `brains folder`: the folder that holds every brain. Alone it shows the saved one; with a path it previews,
+// and writes only with --apply.
+async function runBrainsFolder(args) {
+  const options = { path: null, main: null, apply: false, json: false, forget: false };
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === '--apply') options.apply = true;
+    else if (arg === '--json') options.json = true;
+    else if (arg === '--forget') options.forget = true;
+    else if (arg === '--main' && args[index + 1]) { options.main = args[index + 1]; index += 1; }
+    else if (!arg.startsWith('--') && options.path === null) options.path = arg;
+    else throw new Error('Usage: cairn brain brains folder [<path>] [--main <subfolder>] [--apply] [--forget] [--json]');
+  }
+  const vault = findVault();
+  const out = (value) => process.stdout.write(`${value}\n`);
+  if (options.forget) {
+    forgetBrainsFolder();
+    out('Brains folder forgotten. The brains already connected stay connected.');
+    return 0;
+  }
+  const saved = savedBrainsFolder();
+  if (options.path === null && !saved) {
+    out('No brains folder yet. Give the folder that holds your brains: cairn brain brains folder <path> --apply');
+    return 0;
+  }
+  const plan = brainsFolderPlan({ path: options.path === null ? saved.path : resolve(options.path), ...(options.main ? { main: options.main } : {}) }, { vault, home: cairnHome(), keepSkipped: options.path === null });
+  const result = options.apply ? await applyBrainsFolder(plan, { home: cairnHome(), keepSkipped: options.path === null }) : null;
+  if (options.json) {
+    out(JSON.stringify({ schema: 'cairn.brains-folder/1', applied: options.apply, plan: brainsFolderView(plan), ...(result ? { result } : {}) }, null, 2));
+    return result?.failed.length ? 1 : 0;
+  }
+  const word = { main: 'main brain', connected: 'already connected', new: options.apply ? 'connected' : 'to connect', moved: options.apply ? 'found again' : 'moved here, to find again', skipped: 'left off the list', refused: 'left out' };
+  out(`Brains in ${plan.path}:`);
+  for (const item of plan.found) {
+    const failure = result?.failed.find(({ id }) => id === item.id);
+    out(`  ${item.name.padEnd(24)} ${failure ? `not connected: ${failure.reason}` : `${item.name === plan.main ? 'main brain' : word[item.state]}${item.reason ? ` (${item.reason})` : ''}`}`);
+  }
+  if (plan.others.length) out(`Not brains, left alone: ${plan.others.join(', ')}`);
+  if (!options.apply) out(plan.unchanged ? 'Nothing to change.' : `Nothing written. To do it: ${plan.command}`);
+  return result?.failed.length ? 1 : 0;
+}
+
 function runBrains(options) {
   const [command, ...rest] = options;
+  if (command === 'folder') return runBrainsFolder(rest).catch((error) => fail(error.message));
   try {
     const vault = findVault();
     if (command === 'list') {
@@ -469,8 +514,10 @@ function runBrains(options) {
     }
     if (command === 'remove') {
       if (rest.length !== 1) throw new Error('Usage: cairn brain brains remove <id>');
-      const managed = loadBrains(vault).brains.find((brain) => brain.id === rest[0] && brain.managed);
+      const listed = loadBrains(vault).brains.find((brain) => brain.id === rest[0]);
+      const managed = listed?.managed ? listed : null;
       process.stdout.write(`Removed ${rest[0]} from ${removeBrain(rest[0], vault)}\n`);
+      if (listed?.path) skipRemovedBrain(listed.path);
       if (managed) process.stdout.write(`Its clone stays in ${managed.path}; delete that folder yourself if you no longer need it.\n`);
       return 0;
     }

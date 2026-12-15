@@ -37,6 +37,7 @@ import {
 } from './brain.mjs';
 import { brainRouteView, brainsView, brainTemplatesView } from './brains.mjs';
 import { readSettings, writeSettings } from './settings.mjs';
+import { brainsFolderStatus, syncBrainsFolder } from './brains-folder.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { HubError, Snapshot, ageMs, ageText, fileCache } from './util.mjs';
 import { workerRunner } from './jobs.mjs';
@@ -222,6 +223,8 @@ export class HubData {
   // Warm the caches the first page reads, in parallel, so the first GETs answer from memory instead of
   // waiting behind one another (the install state renders every adapter and previews the install).
   async warm() {
+    // Brains that appeared in the saved brains folder are connected first, so the first page lists them.
+    if (this.vault) await syncBrainsFolder({ vault: this.vault, home: this.home });
     await Promise.all([this.brain.refresh(), this.doctor.refresh(), this.installSnapshot.refresh()]);
     this.ledger();
     this.checks.schedule();
@@ -368,7 +371,7 @@ export class HubData {
   // The brain whose notes are shown also gets `notes`: the same count as the overview and Home (notes the
   // scan read, restricted ones left out unless shown), so the number does not change from screen to screen.
   async brains() {
-    if (!this.vault) return { notes: ['no brain connected yet'], data: { active: null, brains: [], connected: false } };
+    if (!this.vault) return { notes: ['no brain connected yet'], data: { active: null, brains: [], connected: false, folder: null } };
     const active = this.activeBrainInfo();
     const brains = brainsView(this.vault, active.id);
     const scan = await this.brain.get();
@@ -377,7 +380,7 @@ export class HubData {
       const own = brains.find((b) => b.id === active.id);
       if (own) own.notes = notes.length;
     }
-    return { notes: [], data: { active, brains } };
+    return { notes: [], data: { active, brains, folder: brainsFolderStatus({ vault: this.vault, home: this.home }) } };
   }
 
   // GET /api/brain/route?q=: which brains an agent would open for a question, and why the others stay closed.

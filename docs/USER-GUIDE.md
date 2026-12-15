@@ -654,7 +654,7 @@ cairn brain share propose --to partner --min-classification internal
 cairn brain share apply <proposal.json> --approve all
 ```
 
-`brains add`/`brains list`/`brains update`/`brains remove` manage the registry (`cairn brain add`/`cairn brain list`/`cairn brain update` are shorter aliases for the first three; see [Brains from a repository](#brains-from-a-repository-and-brains-in-another-format) for `--git` and foreign brains). `propose` is read-only and selects notes that pass classification, privacy, visibility, and secret checks. `apply` requires explicit IDs (or `all`) and refuses a dirty git target or changed proposal content; it also requires the target brain to be registered with `--access write` (a brain registered read-only, such as one you only read from, refuses every write). Every write is recorded in `_brain/share-log.jsonl`.
+`brains add`/`brains list`/`brains update`/`brains remove` manage the registry; `brains folder` connects [every brain of one folder](#all-your-brains-in-one-folder) (`cairn brain add`/`cairn brain list`/`cairn brain update` are shorter aliases for the first three; see [Brains from a repository](#brains-from-a-repository-and-brains-in-another-format) for `--git` and foreign brains). `propose` is read-only and selects notes that pass classification, privacy, visibility, and secret checks. `apply` requires explicit IDs (or `all`) and refuses a dirty git target or changed proposal content; it also requires the target brain to be registered with `--access write` (a brain registered read-only, such as one you only read from, refuses every write). Every write is recorded in `_brain/share-log.jsonl`.
 
 ## Brains from a repository, and brains in another format
 
@@ -675,6 +675,24 @@ cairn brain add --git you/finance-brain --access write   # another brain you edi
 - **Pushed only when you ask**: the brain's **Backup** tab, or `cairn brain sync --push`.
 - **Sign-in**: git uses the account already set up on this computer (Git Credential Manager on Windows signs you in to GitHub once, in the browser). Cairn never asks for, reads or stores a password or token, and refuses an address that holds one. When git cannot sign in, the preview says so and how to fix it (run `git ls-remote <address>` once in a terminal and complete the sign-in).
 - An existing clone of the same repository in the target folder is reused (and fast-forwarded); anything else there is refused. A repository without notes (no Markdown page, no `_brain` or `.obsidian`) is refused and its clone removed.
+
+### All your brains in one folder
+
+Keep each brain in its own subfolder of one folder (`~/Repos/Brains/brain`, `~/Repos/Brains/finance`), and give Cairn that folder once:
+
+```powershell
+cairn brain brains folder C:\Users\you\Repos\Brains           # what it finds; writes nothing
+cairn brain brains folder C:\Users\you\Repos\Brains --apply   # connect them and remember the folder
+cairn brain brains folder                                      # the saved folder, and what waits in it
+cairn brain brains folder --forget                             # stop looking there; connected brains stay
+```
+
+- In the hub: **Setup › Brain › All your brains in one folder?**, or the **Brains** screen. You see what is connected before anything is saved.
+- A subfolder counts as a brain when it has `_brain/config.json` or `.obsidian`. Only direct subfolders are looked at; the others are left alone.
+- New brains are connected **read-only**. Open one and change its **Access** in Settings to let agents write in it.
+- A brain you add to the folder later is connected the next time the hub starts, or at once with **Connect…**. One you remove from the list stays off until you give the folder again.
+- A brain listed under a folder that is gone (you moved it, or the list came from another computer) is found again by its name.
+- No main brain yet? Choose which one it is (`--main <subfolder>` in a terminal).
 
 ### Read-only copies
 

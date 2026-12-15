@@ -9,6 +9,7 @@ import { Badge } from './badge.mjs';
 import { Button, CommandHint, Switch } from './controls.mjs';
 import { EmptyState } from './states.mjs';
 import { Icon, Waymark, Stones } from './icons.mjs';
+import { BrainsFolder } from './brains-folder.mjs';
 import { VaultConnect } from './vault-connect.mjs';
 
 const CHECK = {
@@ -162,6 +163,9 @@ export function BrainCard({ m, env }) {
         </details>`
         : html`<p class="card-lede muted">Your notes, where the team searches and keeps what it learns. Give its GitHub repository and Cairn clones it, or point at a folder already on this laptop. Optional: the agents work without one.</p>
           <${VaultConnect} id="setup-vault" primary />`}
+      </${Card}>
+      <${Card} id="setup-brains-folder" title="All your brains in one folder?" source="cairn brain brains folder">
+        <${BrainsFolder} id="setup-brains-folder-field" />
       </${Card}>
     </div>
     <aside class="span-side setup-aside">
