@@ -3,7 +3,7 @@
 // the ways a state file gets damaged in the field; and a hash of a file or a whole tree.
 import { createHash } from 'node:crypto';
 import {
-  chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync,
+  chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, readlinkSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -173,13 +173,24 @@ export async function makeTemplate() {
 }
 
 function rewritePaths(target, from) {
+  // Every spelling the template's root can take in a file: as is, JSON-escaped (Windows backslashes), and
+  // on Windows the long form of an 8.3 short temp path (RUNNER~1), which git and realpath print.
+  const pairs = [];
+  const add = (a, b) => {
+    for (const [x, y] of [[a, b], [JSON.stringify(a).slice(1, -1), JSON.stringify(b).slice(1, -1)]]) {
+      if (!pairs.some(([seen]) => seen === x)) pairs.push([x, y]);
+    }
+  };
+  add(from, target);
+  try { add(realpathSync.native(from), realpathSync.native(target)); } catch { /* no long form */ }
   const walk = (current) => {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const path = join(current, entry.name);
       if (entry.isDirectory()) walk(path);
       else if (entry.isFile() && /\.(json|jsonl|md|toml|ya?ml)$/.test(entry.name)) {
         const raw = readFileSync(path, 'utf8');
-        if (raw.includes(from)) writeFileSync(path, raw.split(from).join(target).split(JSON.stringify(from).slice(1, -1)).join(JSON.stringify(target).slice(1, -1)));
+        const next = pairs.reduce((text, [x, y]) => text.split(x).join(y), raw);
+        if (next !== raw) writeFileSync(path, next);
       }
     }
   };
