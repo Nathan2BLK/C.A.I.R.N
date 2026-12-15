@@ -150,7 +150,7 @@ test('finding 1 + 2: a corrupt config gives an error alert naming the file; inst
       assert.ok(data.health.issues.includes('config'));
       const alert = data.alerts.find((a) => a.level === 'error' && /config\.json/.test(a.message));
       assert.ok(alert, `an error alert names config.json: ${JSON.stringify(data.alerts)}`);
-      assert.match(alert.message, /Fix the JSON|move it aside/);
+      assert.match(alert.message, /Fix or delete/);
       const doctor = await post('/api/actions/doctor', {});
       assert.equal(doctor.status, 200, 'the setup check itself runs');
       assert.ok(doctor.json.data.result.findings.some((f) => f.rule === 'config-invalid' && /config\.json/.test(f.message)));
@@ -193,7 +193,7 @@ test('finding 2: readJson and readUserConfig name the file; doctor turns it into
     assert.equal(report.config.readable, false);
     const config = report.findings.find((f) => f.rule === 'config-invalid');
     assert.equal(config.severity, 'error');
-    assert.match(config.message, /config\.json cannot be read/);
+    assert.match(config.message, /config\.json is not valid JSON/);
     assert.ok(config.fix);
     assert.ok(report.findings.some((f) => f.rule === 'install-manifest-invalid' && /manifest\.json/.test(f.message)), 'a half-written install manifest too');
     // The Setup model shows both first, as errors with their fix.

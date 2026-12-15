@@ -166,7 +166,7 @@ test('doctor --vault with a missing folder is a vault-missing finding', (t) => {
   const report = JSON.parse(result.stdout);
   const missing = report.findings.find(({ rule }) => rule === 'vault-missing');
   assert.equal(missing?.severity, 'warn');
-  assert.match(missing.message, /does not exist/);
+  assert.match(missing.message, /is not reachable/);
 });
 
 test('doctor exits 0 on a clean home and 2 on an unreadable pack lock', (t) => {
