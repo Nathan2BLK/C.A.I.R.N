@@ -132,7 +132,8 @@ export async function makeTemplate() {
   const home = join(root, '.cairn');
   const vault = join(root, 'brain');
   const [setup] = await runCliBatch([
-    { args: ['setup', '--yes', '--brain', vault, '--json'], root, home, timeoutMs: 60_000 },
+    // --tools: CI runners have no AI tool on PATH, and setup installs only into detected tools.
+    { args: ['setup', '--yes', '--brain', vault, '--tools', 'claude-code', '--json'], root, home, timeoutMs: 60_000 },
     { args: ['audit', '--json'], root, home },
   ]);
   if (setup.code !== 0) throw new Error(`template setup failed: ${setup.stderr}`);
