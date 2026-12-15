@@ -5,6 +5,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { PRIVACY_LEVELS, readCard } from './cards.mjs';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote, serializeNote } from './frontmatter.mjs';
 import { displayId, uuidv7 } from './id.mjs';
@@ -165,6 +166,18 @@ function assertValid(props) {
   }
 }
 
+// A journal is as private as the brain allows, never more: a red journal in a brain whose ceiling is
+// orange (the default) made `brain doctor` report the brain above its ceiling after its first log entry.
+function journalPrivacy(vault) {
+  let ceiling = 'orange';
+  try {
+    ceiling = readCard(vault).card?.privacyCeiling ?? 'orange';
+  } catch {
+    ceiling = 'orange';
+  }
+  return PRIVACY_LEVELS.includes(ceiling) ? ceiling : 'orange';
+}
+
 function privacyFor(classification) {
   return classification === 'public' ? 'green' : classification === 'confidential' ? 'red' : 'orange';
 }
@@ -288,7 +301,7 @@ function appendLogPlan(vault, plans, message, now = new Date()) {
       origin: config.vault_id,
       visibility: 'personal',
       classification: 'restricted',
-      privacy: 'red',
+      privacy: journalPrivacy(vault),
       created: day,
       updated: day,
     };

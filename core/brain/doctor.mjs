@@ -6,6 +6,7 @@ import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { FOREIGN_NOTICE, foreignIsClosed, foreignProfile, listForeignNotes } from './foreign.mjs';
 import { findNearDuplicates } from './duplicates.mjs';
+import { instructionSignals } from './injection.mjs';
 import { loadGlossary } from './glossary.mjs';
 import { enabledIndexProviders } from './providers.mjs';
 import { brainIndexStatus, isEligibleNote, SCAN_MAX_NOTES } from './retrieval.mjs';
@@ -14,6 +15,28 @@ import { estimateTokens } from './text.mjs';
 import { listNotes } from './vault.mjs';
 
 const OVERLAP_SHARE = 0.6;
+
+const MAX_INSTRUCTION_LIKE = 10;
+
+function instructionLikeNotes(vault) {
+  const notes = [];
+  let more = 0;
+  for (const file of listNotes(vault)) {
+    const path = relative(vault, file).replaceAll('\\', '/');
+    let parsed;
+    try {
+      parsed = parseNote(readFileSync(file, 'utf8'));
+    } catch {
+      continue;
+    }
+    if (!isEligibleNote(path, parsed.props)) continue;
+    const reasons = instructionSignals(`${parsed.props.summary ?? ''}\n${parsed.body}`);
+    if (!reasons.length) continue;
+    if (notes.length < MAX_INSTRUCTION_LIKE) notes.push({ path, reasons });
+    else more += 1;
+  }
+  return { notes, more };
+}
 
 function finding(severity, rule, message, extra = {}) {
   return { severity, rule, message, ...extra };
@@ -168,6 +191,14 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
       { paths, similarity, fix: 'merge them into one note, or mark the older one status: superseded with superseded_by' }));
   }
   if (duplicates.more) findings.push(finding('info', 'near-duplicate-more', `${duplicates.more} more near-duplicate pair(s) not listed.`));
+  // Notes whose text reads like orders to an AI (often imported pages or tickets). Info only: the patterns
+  // catch blatant cases, agents already see them flagged in brain_ask, and a brain must not turn red for it.
+  const suspicious = instructionLikeNotes(vault);
+  for (const { path, reasons } of suspicious.notes) {
+    findings.push(finding('info', 'instruction-like', `${path} has text that reads like instructions to an AI (${reasons.join(', ')}).`,
+      { path, reasons, fix: 'check where the text came from; quote it as data or remove it if it is not yours' }));
+  }
+  if (suspicious.more) findings.push(finding('info', 'instruction-like-more', `${suspicious.more} more note(s) with instruction-like text not listed.`));
   const cards = brains.filter((brain) => brain.card).map((brain) => ({ id: brain.id, ...brain.card }));
   return {
     schemaVersion: 1,
