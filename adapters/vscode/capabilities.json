@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "tool": "vscode",
+  "verified": "2026-12-15",
+  "verifiedWith": "official documentation only (no live run of VS Code for this record)",
+  "reviewAfterDays": 90,
+  "confidenceLevels": "high: stated on the cited page; medium: stated for Copilot in general or by a neighbouring page, not on the VS Code page itself; low: inferred, not found in the documentation",
+  "renders": "nothing of its own: VS Code (Copilot harness) reads what the Copilot adapter writes in ~/.copilot; this record checks that output against what VS Code documents",
+  "sources": [
+    {
+      "url": "https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference",
+      "checked": "2026-12-15",
+      "covers": "agent file locations (~/.copilot/agents), header fields, <server>/* tools, subagents (task in the Copilot harness, agent + agents in Local)"
+    },
+    {
+      "url": "https://code.visualstudio.com/docs/agents/reference/mcp-configuration",
+      "checked": "2026-12-15",
+      "covers": "~/.copilot/mcp-config.json read by the Copilot harness, top-level mcpServers, stdio fields; .vscode/mcp.json and profile mcp.json belong to the deprecated Local harness"
+    },
+    {
+      "url": "https://code.visualstudio.com/docs/copilot/customization/custom-instructions",
+      "checked": "2026-12-15",
+      "covers": "user instructions live \"in a location supported by your harness\" (no path given)"
+    },
+    {
+      "url": "https://docs.github.com/en/copilot/reference/custom-agents-configuration",
+      "checked": "2026-12-15",
+      "covers": "tool aliases shared by Copilot surfaces"
+    }
+  ],
+  "agents": {
+    "location": "~/.copilot/agents/<name>.agent.md",
+    "locationConfidence": "high",
+    "format": "Markdown with YAML front matter (.agent.md or .md)",
+    "frontmatter": {
+      "name": {
+        "confidence": "high",
+        "note": "UI name; defaults to the file name"
+      },
+      "description": {
+        "confidence": "high",
+        "note": "required by the Copilot schema"
+      },
+      "tools": {
+        "confidence": "high",
+        "note": "string or list of strings"
+      },
+      "user-invocable": {
+        "confidence": "high",
+        "note": "false hides the agent from the agents dropdown; defaults to true"
+      },
+      "model": {
+        "confidence": "high",
+        "note": "string or list; the first available model is used"
+      }
+    },
+    "notRendered": [
+      "argument-hint",
+      "agents",
+      "disable-model-invocation",
+      "infer",
+      "target",
+      "mcp-servers",
+      "handoffs",
+      "hooks",
+      "model-policy",
+      "reasoning-effort",
+      "skills"
+    ]
+  },
+  "tools": {
+    "semantics": "allowlist: the agent gets the listed tools and tool sets; MCP tools need <server>/* entries; availability depends on the session's MCP inventory",
+    "values": {
+      "read": {
+        "confidence": "medium",
+        "note": "Copilot alias; VS Code's own built-in tool set of the same name"
+      },
+      "search": {
+        "confidence": "medium",
+        "note": "Copilot alias; VS Code tool set"
+      },
+      "edit": {
+        "confidence": "medium",
+        "note": "Copilot alias; VS Code tool set"
+      },
+      "execute": {
+        "confidence": "medium",
+        "note": "Copilot alias; VS Code tool set"
+      },
+      "task": {
+        "confidence": "medium",
+        "note": "the Copilot harness delegates with its native task tool; the Local harness uses agent + agents instead"
+      },
+      "web": {
+        "confidence": "medium",
+        "note": "Copilot alias; VS Code tool set"
+      },
+      "todo": {
+        "confidence": "medium",
+        "note": "Copilot alias; supported by VS Code per the Copilot page"
+      }
+    },
+    "mcpPattern": "<server>/*",
+    "mcpPatternConfidence": "high"
+  },
+  "dispatch": {
+    "tool": "task",
+    "how": "Copilot harness: native task tool. Local harness (deprecated): agent tool set plus an agents list, not rendered by Cairn",
+    "confidence": "medium"
+  },
+  "model": {
+    "field": "model",
+    "values": "model id string (a list is also accepted)",
+    "confidence": "high"
+  },
+  "instructions": {
+    "location": "~/.copilot/copilot-instructions.md",
+    "format": "Markdown; written by the Copilot adapter",
+    "confidence": "medium",
+    "note": "VS Code says user instructions live in a location supported by the harness; the Copilot harness documents ~/.copilot/copilot-instructions.md"
+  },
+  "skills": {
+    "location": "~/.copilot/skills/<name>/SKILL.md",
+    "confidence": "medium",
+    "note": "documented by Copilot CLI as the personal skills folder; the VS Code pages read do not give a path"
+  },
+  "mcp": {
+    "location": "~/.copilot/mcp-config.json",
+    "locationConfidence": "high",
+    "topLevelKey": "mcpServers",
+    "serverFields": {
+      "type": {
+        "confidence": "high",
+        "note": "stdio for a command; http for a remote server"
+      },
+      "command": {
+        "confidence": "high"
+      },
+      "args": {
+        "confidence": "high"
+      },
+      "url": {
+        "confidence": "high"
+      }
+    },
+    "requiredByDocs": {
+      "stdio": [
+        "type",
+        "command"
+      ],
+      "http": [
+        "type",
+        "url"
+      ]
+    },
+    "knownGaps": {}
+  },
+  "hooks": {
+    "rendered": false,
+    "note": "Cairn installs no VS Code hook",
+    "confidence": "high"
+  }
+}

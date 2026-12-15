@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "tool": "copilot",
+  "verified": "2026-12-15",
+  "verifiedWith": "official documentation only (no live run of Copilot CLI for this record)",
+  "reviewAfterDays": 90,
+  "confidenceLevels": "high: stated on the cited page; medium: stated for Copilot in general or by a neighbouring page, not on the CLI page itself; low: inferred, not found in the documentation",
+  "sources": [
+    {
+      "url": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference",
+      "checked": "2026-12-15",
+      "covers": "custom agent locations and frontmatter fields, built-in tools (task), MCP server configuration fields, skill locations"
+    },
+    {
+      "url": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference",
+      "checked": "2026-12-15",
+      "covers": "~/.copilot layout: agents/, copilot-instructions.md, mcp-config.json, skills/, hooks/, COPILOT_HOME"
+    },
+    {
+      "url": "https://docs.github.com/en/copilot/reference/custom-agents-configuration",
+      "checked": "2026-12-15",
+      "covers": "custom agent frontmatter (user-invocable, disable-model-invocation, infer retired), tool aliases, <server>/* MCP references"
+    },
+    {
+      "url": "https://docs.github.com/en/copilot/reference/hooks-reference",
+      "checked": "2026-12-15",
+      "covers": "hook files in ~/.copilot/hooks/*.json, events"
+    }
+  ],
+  "home": "~/.copilot, or $COPILOT_HOME when set",
+  "agents": {
+    "location": "~/.copilot/agents/<name>.agent.md",
+    "locationConfidence": "high",
+    "format": "Markdown with YAML front matter; the body is the prompt (max 30,000 characters); the agent id is the file name without .agent.md",
+    "frontmatter": {
+      "name": {
+        "confidence": "high",
+        "note": "display name; --agent selects by id or name"
+      },
+      "description": {
+        "confidence": "high",
+        "note": "required; shown in the agent list and to the task tool"
+      },
+      "tools": {
+        "confidence": "high",
+        "note": "list of tool names or aliases; unset means every tool"
+      },
+      "user-invocable": {
+        "confidence": "medium",
+        "note": "documented in custom-agents-configuration for Copilot (CLI included); the CLI reference table lists infer instead. false keeps an agent out of manual selection; it stays reachable through task"
+      },
+      "model": {
+        "confidence": "high",
+        "note": "one model id; unset inherits the outer agent's model; applies when dispatched through task"
+      }
+    },
+    "notRendered": [
+      "target",
+      "infer",
+      "disable-model-invocation",
+      "mcp-servers",
+      "metadata",
+      "models",
+      "modelPolicy",
+      "reasoningEffort",
+      "include-custom-instructions"
+    ]
+  },
+  "tools": {
+    "semantics": "allowlist: an agent gets only the tools listed; no tools key means every tool. MCP tools need explicit <server>/* entries",
+    "values": {
+      "read": {
+        "confidence": "high",
+        "note": "alias of view, Read, NotebookRead"
+      },
+      "search": {
+        "confidence": "high",
+        "note": "alias of Grep, Glob"
+      },
+      "edit": {
+        "confidence": "high",
+        "note": "alias of Edit, MultiEdit, Write, NotebookEdit"
+      },
+      "execute": {
+        "confidence": "high",
+        "note": "alias of shell, Bash, powershell"
+      },
+      "task": {
+        "confidence": "high",
+        "note": "Task is an alias of agent (aliases are case-insensitive); task is also the CLI's own built-in tool that runs subagents"
+      },
+      "web": {
+        "confidence": "high",
+        "note": "alias of WebSearch, WebFetch"
+      },
+      "todo": {
+        "confidence": "high",
+        "note": "alias of TodoWrite"
+      }
+    },
+    "mcpPattern": "<server>/*",
+    "mcpPatternConfidence": "high"
+  },
+  "dispatch": {
+    "tool": "task",
+    "how": "the main agent starts a custom agent as a subagent through the task tool; only an agent whose tools include task (or every tool) can start one. Cairn also lists the dispatchable roles under ## Team in the coordinator's prompt",
+    "confidence": "high"
+  },
+  "model": {
+    "field": "model",
+    "values": "free-text model id (Copilot publishes no stable id catalogue); a model the plan cannot use falls back to the session model",
+    "confidence": "high"
+  },
+  "instructions": {
+    "location": "~/.copilot/copilot-instructions.md",
+    "format": "Markdown; Cairn writes one marked block",
+    "confidence": "high"
+  },
+  "skills": {
+    "location": "~/.copilot/skills/<name>/SKILL.md",
+    "confidence": "high"
+  },
+  "mcp": {
+    "location": "~/.copilot/mcp-config.json",
+    "locationConfidence": "high",
+    "topLevelKey": "mcpServers",
+    "serverFields": {
+      "type": {
+        "confidence": "high",
+        "note": "local servers: \"local\" or \"stdio\" (default local); remote: \"http\" or \"sse\""
+      },
+      "command": {
+        "confidence": "high"
+      },
+      "args": {
+        "confidence": "high"
+      },
+      "url": {
+        "confidence": "high",
+        "note": "remote servers"
+      }
+    },
+    "requiredByDocs": {
+      "stdio": [
+        "command",
+        "args",
+        "tools"
+      ],
+      "http": [
+        "type",
+        "url",
+        "tools"
+      ]
+    },
+    "knownGaps": {
+      "tools": "The CLI reference marks tools ([\"*\"] for every tool) as required for each server; Cairn does not write it yet and relies on Copilot CLI enabling every tool of a server that omits it (not stated in the documentation). Recorded here so the conformance test names the gap instead of hiding it."
+    }
+  },
+  "hooks": {
+    "rendered": false,
+    "location": "~/.copilot/hooks/*.json ({ \"version\": 1, \"hooks\": { \"sessionStart\": [...] } })",
+    "note": "Cairn installs no Copilot hook; the location is recorded so a future hook is checked against it",
+    "confidence": "high"
+  }
+}
