@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
-import { UnreadableJsonError } from '../install/state.mjs';
+import { UnreadableJsonError, envCairnHome } from '../install/state.mjs';
 import { withConfigSchema } from './schema.mjs';
 
 function configHome(home, env = process.env) {
-  return resolve(home ?? env.CAIRN_HOME ?? join(homedir(), '.cairn'));
+  return resolve(home ?? envCairnHome(env) ?? join(homedir(), '.cairn'));
 }
 
 export function userConfigPath(home, env = process.env) {

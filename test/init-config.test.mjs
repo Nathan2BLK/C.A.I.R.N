@@ -10,12 +10,16 @@ import { findVault } from '../core/brain/config.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'cli', 'bin', 'cairn.mjs');
+// The Cairn home of a call that names none: a throwaway folder, never the repository or ~/.cairn.
+const unsetHome = mkdtempSync(join(tmpdir(), 'cairn-test-home-'));
+process.on('exit', () => rmSync(unsetHome, { recursive: true, force: true }));
 
 function run(args, options = {}) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: options.cwd ?? root,
     encoding: 'utf8',
-    env: { ...process.env, CAIRN_BRAIN: '', CAIRN_HOME: options.home ?? '', ...options.env },
+    // Never '' for CAIRN_HOME: a blank one made the cwd (this repository) the home of the brain registry copies.
+    env: { ...process.env, CAIRN_BRAIN: '', CAIRN_HOME: options.home ?? unsetHome, ...options.env },
   });
 }
 

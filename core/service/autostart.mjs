@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { dirname, posix, win32 } from 'node:path';
 import { CLI_PATH } from './supervisor.mjs';
 import { serviceLogPath } from './state.mjs';
+import { envCairnHome } from '../install/state.mjs';
 
 export const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 export const RUN_VALUE = 'CairnHub';
@@ -29,7 +30,7 @@ export function autostartPlan({ home, port, vault, platform = process.platform, 
   const args = [cli, 'service', 'run', '--home', home, ...extra];
   // The sign-in entry is one per user, whatever the Cairn home: the plan says which home it is for, so a
   // sandbox home (a demo, a test) never re-points or removes the entry of the real one (see entryHome).
-  const owner = { home, defaultHome: env.CAIRN_HOME ?? join(userHome, '.cairn') };
+  const owner = { home, defaultHome: envCairnHome(env) ?? join(userHome, '.cairn') };
   // Installed desktop app (desktop/, it sets CAIRN_APP_EXE): sign-in starts the app in the tray, which
   // starts the hub; its installer already made the Start menu entry.
   const app = typeof env.CAIRN_APP_EXE === 'string' && env.CAIRN_APP_EXE.trim() ? env.CAIRN_APP_EXE.trim() : null;

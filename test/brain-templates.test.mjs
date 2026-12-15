@@ -35,6 +35,9 @@ import { collectTerms, listRepoFiles, REPO_ROOT, scanLeaks } from '../core/spec/
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'cli', 'bin', 'cairn.mjs');
 const vaultTemplate = join(root, 'vault-template');
+// The Cairn home of a call that names none: a throwaway folder, never the repository or ~/.cairn.
+const unsetHome = mkdtempSync(join(tmpdir(), 'cairn-test-home-'));
+process.on('exit', () => rmSync(unsetHome, { recursive: true, force: true }));
 const LIFE_ZONES = ['Admin', 'Health', 'Finances', 'Housing', 'Vehicles', 'Family', 'Projects', 'Career', 'Leisure'];
 const RESTRICTED_ZONES = ['Health', 'Finances', 'Family'];
 const PRODUCT_ZONES = ['Product', 'Architecture', 'Components', 'Decisions', 'Roadmap', 'Releases', 'Research', 'Gotchas', 'Procedures', 'Glossary', 'Governance'];
@@ -43,7 +46,8 @@ function run(args, options = {}) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: options.cwd ?? root,
     encoding: 'utf8',
-    env: { ...process.env, CAIRN_BRAIN: '', CAIRN_HOME: options.home ?? '', ...options.env },
+    // Never '' for CAIRN_HOME: a blank one made the cwd (this repository) the home of the brain registry copies.
+    env: { ...process.env, CAIRN_BRAIN: '', CAIRN_HOME: options.home ?? unsetHome, ...options.env },
   });
 }
 
