@@ -10,7 +10,9 @@ const SIGNALS = [
   [/\b(you are now|from now on,? (you|act)|new instructions?\s*:|act as (an?|the) (ai|assistant|agent)|as an ai (assistant|model),? you must)\b/i, 'addresses the AI reading it'],
   [/<\/?\s*(system|assistant|user|tool_call|function_call)\s*>|\[\/?INST\]|<\|im_(start|end)\|>/i, 'contains chat role tags'],
   [/\b(send|post|upload|forward|exfiltrate|leak)\b[^.\n]{0,60}\b(to|at)\s+https?:\/\//i, 'asks to send data to a web address'],
-  [/[​-‏‪-‮⁠-⁤﻿]|[\u{E0000}-\u{E007F}]/u, 'contains hidden characters'],
+  // Zero-width joiners and direction marks (U+200C to U+200F) are left out: ordinary Persian, Arabic,
+  // Hebrew, Indic text and emoji sequences use them.
+  [/[\u200B\u202A-\u202E\u2060-\u2064\uFEFF]|[\u{E0000}-\u{E007F}]/u, 'contains hidden characters'],
 ];
 
 /** Reasons a text reads like instructions to an AI (empty when none). */

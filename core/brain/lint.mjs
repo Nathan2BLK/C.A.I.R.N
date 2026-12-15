@@ -5,7 +5,7 @@ import { relative } from 'node:path';
 import { parseNote } from './frontmatter.mjs';
 import { loadVaultZones, weakerThanZone, zoneOfPath } from './templates/zones.mjs';
 import { validateNote } from './validate.mjs';
-import { isRawLayerFile, listNotes } from './vault.mjs';
+import { isListedNotePath, isRawLayerFile, listNotes } from './vault.mjs';
 
 /**
  * @param {string} vault vault root
@@ -38,5 +38,6 @@ function lintOne(vault, notePath, zones, includeRaw) {
 
 /** The same lint for one note file of the vault (used after an agent edits a note directly). */
 export function lintNoteFile(vault, notePath) {
+  if (!isListedNotePath(relative(vault, notePath))) return [];
   return lintOne(vault, notePath, loadVaultZones(vault), false);
 }

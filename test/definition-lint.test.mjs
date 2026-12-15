@@ -104,6 +104,7 @@ test('definition lint: skill descriptions say when, stay under the limits and do
     skill('huge', 'Plan the garden. Use when spring starts.', '', 'line\n'.repeat(520));
     skill('meeting-a', 'Turn meeting notes into decisions, actions and owners in the brain. Use after a meeting.');
     skill('meeting-b', 'Turn meeting notes into decisions, actions and owners for the brain. Use after any meeting.');
+    skill('folded', '>-\n  Water the plants on a schedule.\n  Use when the soil is dry.');
     const findings = lintDefinitions({ root });
     const of = (rule) => findings.filter((finding) => finding.rule === rule).map((finding) => finding.file);
     assert.deepEqual(of('skill-description-when'), ['skilly/skills/no-cue/SKILL.md']);
