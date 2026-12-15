@@ -47,7 +47,6 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
   const NAMES = { 'claude-code': 'Claude Code', copilot: 'GitHub Copilot app', vscode: 'VS Code', kiro: 'Kiro' };
   const facts = {
     laptopOk: doctor === undefined || doctor === null ? null : doctor !== 'error',
-    toolsKnown: false,
     installed: typeof h.installed === 'boolean' ? h.installed : null,
     upToDate: true,
     vaultFound: issues ? !issues.includes('vault') : overview ? !!overview.brain : null,
