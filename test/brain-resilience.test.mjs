@@ -367,3 +367,24 @@ test('hub: a moved brain is offered with "Link it there", a foreign brain is ado
   assert.equal(loadBrains(main).brains.find(({ id }) => id === 'docs').path, join(root, 'moved', 'docs'));
   assert.equal((await post('brain-relink', { id: 'docs', path: main })).status, 409, 'never onto the main vault');
 });
+
+test('templates are not notes: no "{{title}}" in the scan, recent activity or search', async (t) => {
+  const { root } = sandbox(t);
+  const main = brain(root, 'main');
+  mkdirSync(join(main, 'Templates'), { recursive: true });
+  writeFileSync(join(main, 'Templates', 'concept.md'), '---\nid: "{{id}}"\ntype: concept\ntitle: "{{title}}"\nsummary: "{{summary}}"\n---\n\n# {{title}}\n');
+  // A copy of a template left outside Templates/ is still a template.
+  mkdirSync(join(main, 'Concepts'), { recursive: true });
+  writeFileSync(join(main, 'Concepts', 'draft.md'), '---\nid: "{{id}}"\ntype: concept\ntitle: "{{title}}"\n---\n\n# {{title}}\n');
+  const { scanBrain } = await import('../core/hub/brain.mjs');
+  const scan = scanBrain(main);
+  assert.ok(!scan.notes.some((note) => /\{\{/.test(note.title) || note.path.startsWith('Templates/')), 'no template among notes');
+  assert.ok(!(scan.recent ?? []).some((note) => /\{\{/.test(note.title)));
+  const hits = await searchBrain(main, 'title', { readOnly: true });
+  assert.ok(!hits.some((hit) => /\{\{|^Templates\//.test(`${hit.title ?? ''} ${hit.path ?? ''}`)));
+});
+
+test('an empty CAIRN_HOME keeps the copy of the list in ~/.cairn, never in the current folder', () => {
+  assert.notEqual(registryMirrorDir({ CAIRN_HOME: '' }), join(process.cwd(), 'state', 'brains'));
+  assert.match(registryMirrorDir({ CAIRN_HOME: '' }), /\.cairn[\\/]state[\\/]brains$/);
+});

@@ -27,6 +27,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Kiro CLI 2.x agent fields in a passthrough (`toolsSettings`, `allowedTools`, `toolAliases`, `keyboardShortcut`) are refused with the V3 way to do the same: Kiro V3 ignores them or skips the profile.
 
 ### Fixed
+- Templates (`Templates/`, or a note whose id or title is still a `{{placeholder}}`) are no longer counted as notes: no more "{{title}}" on Home, in recent activity, in the brief or in search.
+- With `CAIRN_HOME` set but empty, the copy of the brains list went to `state/brains/` in the current folder; it now goes to `~/.cairn`.
 - Several Cairn entries in one shared file (two MCP servers, several settings) now all land: each started from the file on disk and the last one won.
 - A question no brain's card matches no longer reads the main vault as empty when it is away: routing lists it as unreachable with how to fix it.
 - **Usage › By agent no longer puts coordinator sessions in the default chat.** Copilot sessions where the agent was chosen with `/agent <name>` (Copilot writes no event for it, only the agent's instructions before the next message: Cairn reads the name, never the text) or named by the start event now count under that agent, and a session's agent is the one most of the messages you typed ran under. An agent Copilot selects while a hand-off runs (VS Code) is no longer taken for the session's agent. An agent Copilot dropped before the first message (a folder that is not trusted, or a start-up race) has its own line, *Default chat: Copilot dropped the agent picked*, instead of hiding in the default chat. Claude Code sessions started without `--agent` say so. The breakdown now covers every session of the window, not only the 50 most recent.
