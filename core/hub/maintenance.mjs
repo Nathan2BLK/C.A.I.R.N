@@ -9,6 +9,18 @@ import { safeHomePath } from '../security/home-path.mjs';
 import { HubError } from './util.mjs';
 import { appManaged } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
+import { retrySync } from '../fs/atomic.mjs';
+
+/**
+ * A job's last run time in ms, or null when there is none to trust: a value that is not a date, or one in
+ * the future (a clock that was wrong, then corrected), counts as never run, so the job is due again
+ * instead of waiting forever.
+ */
+export function lastRunMs(value, at) {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && ms <= at ? ms : null;
+}
 
 export const MAINTENANCE_SCHEMA = 'cairn.hub-maintenance/1';
 export const INTERVALS = [1, 3, 6, 12, 24, 72, 168];
@@ -65,7 +77,7 @@ function writeJsonFile(home, path, value) {
   const temporary = `${target}.tmp-${process.pid}`;
   try {
     writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`);
-    renameSync(temporary, target);
+    retrySync(() => renameSync(temporary, target));
   } catch (error) {
     rmSync(temporary, { force: true });
     throw error;
@@ -174,7 +186,7 @@ export class MaintenanceScheduler {
     for (const id of MAINTENANCE_IDS) {
       const job = jobs[id];
       if (!job.enabled || maintenanceManaged(id)) continue;
-      const last = state[id]?.lastRun ? new Date(state[id].lastRun).getTime() : 0;
+      const last = lastRunMs(state[id]?.lastRun, at) ?? 0;
       const late = at - (last + job.everyHours * HOUR);
       if (late >= 0 && (!best || late > best.late)) best = { id, late };
     }
@@ -229,7 +241,10 @@ export class MaintenanceScheduler {
         const last = { ...(state[id] ?? {}) };
         // A job that was running when the hub stopped never reported back.
         if (last.lastStatus === 'running' && ![...this.running.values()].includes(id)) last.lastStatus = 'interrupted';
-        const next = jobs[id].enabled ? new Date((last.lastRun ? new Date(last.lastRun).getTime() : this.now().getTime()) + (last.lastRun ? jobs[id].everyHours * HOUR : this.startDelayMs)).toISOString() : null;
+        const at = this.now().getTime();
+        const lastMs = lastRunMs(last.lastRun, at);
+        if (last.lastRun && lastMs === null) last.lastRun = null;
+        const next = jobs[id].enabled ? new Date(lastMs === null ? at + this.startDelayMs : lastMs + jobs[id].everyHours * HOUR).toISOString() : null;
         if (maintenanceManaged(id)) {
           return { id, title: MAINTENANCE_JOBS[id].title, detail: 'The Cairn app does this: it tells you when a new version is out, with its release notes, and installs it only when you choose.', managedBy: 'app',
             enabled: false, everyHours: jobs[id].everyHours, lastRun: null, lastStatus: null, summary: null, error: null, nextRun: null };
