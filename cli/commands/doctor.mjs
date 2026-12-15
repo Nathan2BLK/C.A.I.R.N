@@ -50,6 +50,7 @@ export async function runDoctor({ json = false, home, vault, disableUserLayer = 
       Drift: drift.count === 0 ? 'none'
         : `${drift.count} (${drift.files.slice(0, 3).map(({ path, status }) => `${path} [${status}]`).join(', ')}${drift.count > 3 ? ', ...' : ''})`,
       'brain on PATH': report.brainOnPath.path ? `${report.brainOnPath.status} (${report.brainOnPath.path})` : report.brainOnPath.status,
+      'cairn on PATH': report.cairnOnPath.path ? `${report.cairnOnPath.status} (${report.cairnOnPath.path})` : report.cairnOnPath.status,
     });
     const { packs } = report;
     console.log(`Packs loaded: ${packs.loaded.join(', ') || '(none)'}${packs.skipped.length > 0 ? `; skipped: ${packs.skipped.map(({ pack, rules }) => `${pack} (${rules.join(', ')})`).join(', ')}` : ''}`);
