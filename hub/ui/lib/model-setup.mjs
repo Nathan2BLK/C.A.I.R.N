@@ -15,7 +15,7 @@ export function toolOfPath(path) {
   if (/(^|\/)\.cairn(\/|$)/.test(p)) return 'cairn';
   if (/(^|\/)\.copilot(\/|$)/.test(p)) return 'copilot';
   if (/(^|\/)\.kiro(\/|$)/.test(p)) return 'kiro';
-  if (/(^|\/)\.claude(\/|$)/.test(p)) return 'claude-code';
+  if (/(^|\/)\.claude(\.json)?(\/|$)/.test(p)) return 'claude-code';
   if (/(^|\/)code\/user(\/|$)/.test(p) || /(^|\/)\.vscode(\/|$)/.test(p)) return 'vscode';
   return 'other';
 }
@@ -438,6 +438,7 @@ const VERB = { create: 'Creates', update: 'Updates', delete: 'Removes', remove: 
 const GROUP = {
   copilot: { title: 'Copilot app and VS Code', home: '~/.copilot', order: 0 },
   kiro: { title: 'Kiro', home: '~/.kiro', order: 1 },
+  'claude-code': { title: 'Claude Code', home: '~/.claude', order: 1.5 },
   vscode: { title: 'VS Code settings', home: 'Code/User', order: 2 },
   other: { title: 'Other files', home: '', order: 3 },
   cairn: { title: 'Cairn’s own copies', home: '~/.cairn', order: 4, internal: true },
@@ -451,7 +452,7 @@ export function groupChanges(changed = []) {
     const action = (typeof c === 'string' ? 'update' : c.action) || 'update';
     const tool = toolOfPath(path);
     if (!groups.has(tool)) groups.set(tool, { id: tool, ...GROUP[tool], items: [] });
-    groups.get(tool).items.push({ path, action, verb: VERB[action] || 'Changes', edited: !!(c && c.note) });
+    groups.get(tool).items.push({ path, action, verb: (c && c.verb) || VERB[action] || 'Changes', edited: !!(c && c.note) });
   }
   return [...groups.values()].sort((a, b) => a.order - b.order);
 }
@@ -460,7 +461,10 @@ export function groupChanges(changed = []) {
  * previewSetup(action, data, { notes, pack, mock }) -> { summary, groups[], toolFiles, internalFiles, edited,
  *   skipped[], facts[], warning, command, empty, packsAfter }
  */
-export function previewSetup(action, data = {}, { notes = [], pack = null, mock = false, packsAfter: expected = null } = {}) {
+export function previewSetup(action, data = {}, { notes = [], pack = null, mock = false, packsAfter: expected = null, tool = null, toolName = null } = {}) {
+  if (action === 'uninstall') return previewUninstall(data, { notes, mock, tool, toolName });
+  if (action === 'doctor-fix') return previewDoctorFix(data, { notes, mock });
+  if (action === 'support-report') return previewSupportReport(data, { notes, mock });
   const isPack = action === 'pack-enable' || action === 'pack-disable';
   const plan = isPack ? (data.plan || {}) : null;
   const res = isPack ? ((plan && plan.install) || {}) : (data.result || {});
@@ -499,6 +503,100 @@ export function previewSetup(action, data = {}, { notes = [], pack = null, mock 
   return { summary, groups, toolFiles, internalFiles, edited, skipped, facts, warning, command, empty: !isPack && changed.length === 0, packsAfter, notes: otherNotes };
 }
 
+const TOOL_NAME = Object.fromEntries(TOOLS.map((t) => [t.id, t.name]));
+const UNINSTALL_VERB = { file: 'Deletes', block: 'Edits', 'mcp entry': 'Edits', state: 'Updates' };
+const sampleNote = (mock, list) => (mock ? ['Sample preview: the list is an example.', ...list] : list);
+
+/** Uninstall from one tool: the exact files, blocks and MCP entries, what is kept and why. */
+export function previewUninstall(data = {}, { notes = [], mock = false, tool = null, toolName = null } = {}) {
+  const plan = data.plan || {};
+  const id = tool || plan.tool || null;
+  const name = toolName || TOOL_NAME[id] || id || 'this tool';
+  const mine = (i) => !id || i.tool === id || i.tool === 'install';
+  const remove = (plan.remove || []).filter(mine);
+  const own = remove.filter((i) => i.tool !== 'install');
+  const groups = groupChanges(remove.map((i) => ({ path: i.path, action: 'remove', verb: UNINSTALL_VERB[i.kind] || 'Removes' })));
+  const skipped = (plan.keep || []).filter(mine).map((k) => ({ path: normPath(k.path), reason: k.reason || 'kept' }));
+  const edits = own.filter((i) => i.kind !== 'file').length;
+  const facts = [
+    { icon: 'undo', text: 'Every file that changes is backed up first in ~/.cairn/backups. To put it back, run cairn rollback in a terminal.' },
+    ...(edits ? [{ icon: 'edit', text: `${plural(edits, 'file')} you share with ${name} ${edits === 1 ? 'is' : 'are'} edited, not deleted: only Cairn’s block or its cairn MCP entry comes out, the rest stays.` }] : []),
+    { icon: 'shield', text: `Only ${name} changes. Your other tools, your brains, packs and ~/.cairn/config.json are never touched.` },
+    { icon: 'arrowRight', text: `${name} itself stays installed. Start a new session in it: open sessions keep what they loaded.` },
+  ];
+  return {
+    summary: own.length ? `Takes Cairn out of ${name}: ${plural(own.length, 'item')} in ${plural(new Set(own.map((i) => i.path)).size, 'file')}.` : `Cairn has nothing installed in ${name}.`,
+    groups, toolFiles: own.length, internalFiles: remove.length - own.length, edited: 0, skipped, facts, warning: null,
+    command: id ? `cairn uninstall --tool ${id} --apply` : data.command, empty: own.length === 0, emptyVerb: 'Nothing to remove', emptyText: `Cairn has nothing installed in ${name}.`,
+    skippedTitle: `${plural(skipped.length, 'item')} will be kept`, skippedNote: 'Cairn removes only what it wrote and you did not change. Delete these by hand if you want them gone.',
+    lists: [], packsAfter: null, notes: sampleNote(mock, notes.filter((n) => !/^Sample data/i.test(n))),
+  };
+}
+
+/** doctor --fix: the safe steps (what each fixes, writes, downloads) and what is left for you. */
+export function previewDoctorFix(data = {}, { notes = [], mock = false } = {}) {
+  const plan = data.plan || {};
+  const steps = plan.steps || [];
+  const manual = plan.manual || [];
+  const fixed = steps.reduce((n, s) => n + (s.fixes || []).length, 0);
+  const lists = [];
+  if (steps.length) {
+    lists.push({ id: 'steps', title: 'Runs one by one', items: steps.map((s) => ({ head: s.title, code: s.command, badge: s.network ? 'Downloads' : null,
+      text: (s.fixes || []).map((f) => f.message).join(' '), sub: `Writes ${String(s.writes || '').replace(/`/g, '')}.${s.networkNote ? ` It ${s.networkNote}.` : ''}` })) });
+  }
+  if (manual.length) {
+    lists.push({ id: 'manual', title: 'Left for you', items: manual.map((m) => ({ head: m.message, text: m.fix || '', sub: m.why ? cap(m.why) : '' })) });
+  }
+  const facts = [];
+  if (steps.some((s) => s.id === 'install-apply')) facts.push({ icon: 'undo', text: 'The install backs up every file it changes in ~/.cairn/backups; cairn rollback puts them back.' });
+  if (steps.some((s) => s.network)) facts.push({ icon: 'external', text: 'One step downloads pinned packs with git. No paid service is called.' });
+  facts.push({ icon: 'info', text: 'Only Cairn’s own commands run, from a fixed list. Anything else is left for you, with the reason.' });
+  return {
+    summary: steps.length
+      ? `${plural(steps.length, 'safe fix', 'safe fixes')} for ${plural(fixed, 'finding')}${manual.length ? `; ${plural(manual.length, 'finding')} left for you` : ''}.`
+      : manual.length ? `No finding has a safe automatic fix. ${plural(manual.length, 'finding')} left for you, below.` : 'Nothing to fix: the doctor found nothing.',
+    groups: [], toolFiles: 0, internalFiles: 0, edited: 0, skipped: [], facts, warning: null, command: data.command || 'cairn doctor --fix --apply',
+    empty: steps.length === 0, emptyVerb: 'Nothing to fix automatically', emptyText: null, lists, packsAfter: null, notes: sampleNote(mock, notes.filter((n) => !/^Sample data/i.test(n))),
+  };
+}
+
+/** Support report: where the file goes, what it holds, what it never holds. */
+export function previewSupportReport(data = {}, { notes = [], mock = false } = {}) {
+  const plan = data.plan || {};
+  return {
+    summary: `Writes one file on this laptop, in ${plan.where || '~/.cairn/support'}. Nothing is sent: you choose whether to share it.`,
+    groups: [], toolFiles: 0, internalFiles: 0, edited: 0, skipped: [], warning: null, command: data.command || 'cairn doctor --report',
+    facts: [{ icon: 'eye', text: 'Read it before you share it: only you know what else in it is private.' }],
+    empty: false, emptyText: null,
+    lists: [{ id: 'holds', title: 'What it holds', items: (plan.contains || []).map((t) => ({ text: t })) }, { id: 'never', title: 'How it stays safe', items: (plan.never || []).map((t) => ({ text: t })) }],
+    packsAfter: null, notes: sampleNote(mock, notes.filter((n) => !/^Sample data/i.test(n))),
+  };
+}
+
+/** Support report written: { path, size, redacted[] , contains[] } for the drawer. */
+export function supportResult(data = {}) {
+  const r = data.result || {};
+  const counts = (r.redaction && r.redaction.counts) || {};
+  const redacted = Object.entries(counts).filter(([, n]) => n > 0).map(([kind, n]) => `${fmtInt(n)} ${kind}`);
+  const kb = Number(r.bytes) > 0 ? Math.max(1, Math.round(Number(r.bytes) / 1024)) : null;
+  return { path: r.path ? normPath(r.path) : null, size: kb ? `${fmtInt(kb)} KB` : null, redacted, contains: r.contains || [] };
+}
+
+const VERIFY_KIND = { ok: 'ok', warn: 'needs', fail: 'problem' };
+const VERIFY_CHECK = { installed: 'Installed', agents: 'Agents', coordinator: 'Coordinator roster', mcp: 'MCP server', models: 'Models per tier', drift: 'Unchanged since the install' };
+/** cairn verify for one tool -> { tone, title, rows[] } for the drawer. */
+export function verifyModel(result = {}, tool = null, toolName = null) {
+  const t = ((result && result.tools) || []).find((x) => !tool || x.id === tool) || null;
+  const name = toolName || TOOL_NAME[tool] || (t && t.name) || tool || 'This tool';
+  if (!t) return { tone: 'neutral', title: `${name}: nothing to verify`, rows: [] };
+  const rows = (t.checks || []).map((c, i) => ({ id: `${c.check}-${i}`, status: c.status, kind: VERIFY_KIND[c.status] || 'info', check: VERIFY_CHECK[c.check] || cap(String(c.check || '')), message: c.message, fix: c.status === 'ok' ? null : c.fix || null }));
+  const fails = rows.filter((r) => r.status === 'fail').length;
+  const warns = rows.filter((r) => r.status === 'warn').length;
+  if (!t.installed) return { tone: 'neutral', title: `Cairn is not installed in ${name}`, rows };
+  return { tone: fails ? 'error' : warns ? 'warn' : 'ok',
+    title: fails ? `${name}: ${plural(fails, 'check')} failed` : warns ? `${name}: ${plural(warns, 'check')} to look at` : `${name} sees everything Cairn installed`, rows };
+}
+
 /** Summary of a doctor report for a toast: { tone, title, body }. */
 export function doctorSummary(report) {
   if (!report || !report.node) return { tone: (report && report.tone) || 'ok', title: (report && report.message) || 'Setup checked' };
@@ -510,7 +608,7 @@ export function doctorSummary(report) {
 }
 
 /** Toast for an applied install or pack toggle: { tone, title, body }. */
-export function resultSetup(action, data = {}) {
+export function resultSetup(action, data = {}, { tool = null, toolName = null } = {}) {
   const r = data.result || {};
   if (r.message) return { tone: r.tone || 'ok', title: r.message };
   if (action === 'pack-enable' || action === 'pack-disable') {
@@ -524,6 +622,21 @@ export function resultSetup(action, data = {}) {
     const skipped = (r.skipped || []).length;
     if (!n) return { tone: 'ok', title: 'Nothing to install', body: 'Your tools already had the latest files.' };
     return { tone: skipped ? 'warn' : 'ok', title: `Installed: ${plural(n, 'file')} written`, body: `${r.backup ? `Backup ${r.backup} kept; undo with cairn rollback. ` : ''}${skipped ? `${plural(skipped, 'file')} skipped (see Setup). ` : ''}Start a new session in your tool.` };
+  }
+  if (action === 'uninstall') {
+    const id = tool || r.tool;
+    const n = (r.removed || []).filter((i) => i.tool === id).length;
+    const name = toolName || TOOL_NAME[id] || id || 'the tool';
+    const kept = (r.keep || []).filter((i) => i.tool === id).length;
+    return { tone: kept ? 'warn' : 'ok', title: n ? `Cairn removed from ${name}` : `Nothing removed from ${name}`,
+      body: `${n ? `${plural(n, 'item')} removed. ` : ''}${r.backup ? `Backup ${r.backup}: cairn rollback puts it back. ` : ''}${kept ? `${plural(kept, 'item')} kept (edited by you).` : ''}`.trim() };
+  }
+  if (action === 'doctor-fix') {
+    const results = r.results || [];
+    const failed = results.filter((x) => x.status === 'failed').length;
+    const after = r.after || {};
+    return { tone: failed ? 'error' : after.manual ? 'warn' : 'ok', title: failed ? `${plural(failed, 'fix', 'fixes')} failed` : `${plural(results.length, 'fix', 'fixes')} done`,
+      body: `${after.manual ? `${plural(after.manual, 'finding')} left for you: see Health.` : 'Health is checked again.'}` };
   }
   return { tone: 'ok', title: 'Done' };
 }

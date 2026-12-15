@@ -7,7 +7,7 @@ import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useStore, createStore, invalidate } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
 import { confirmAction } from '../lib/ui.mjs';
-import { setupModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack, packSourceResult, setupSections, setupSection } from '../lib/model-setup.mjs';
+import { setupModel, verifyModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack, packSourceResult, setupSections, setupSection } from '../lib/model-setup.mjs';
 import { href } from '../lib/router.mjs';
 import { freshness } from '../lib/format.mjs';
 import { toast } from '../components/toast.mjs';
@@ -15,7 +15,7 @@ import { Button, CommandHint } from '../components/controls.mjs';
 import { ErrorState, Skeleton, StaleNotice } from '../components/states.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { PackSourceDialog } from '../components/pack-source-dialog.mjs';
-import { ToolsCard, PacksCard, HealthCard, BudgetCard, UpdatesCard, BrainCard } from '../components/setup-sections.mjs';
+import { ToolsCard, PacksCard, HealthCard, BudgetCard, UpdatesCard, BrainCard, verifyDrawer } from '../components/setup-sections.mjs';
 import { Journey, useJourney } from '../components/setup-journey.mjs';
 import { Waymark } from '../components/icons.mjs';
 import { PageHeader } from '../components/page.mjs';
@@ -133,13 +133,29 @@ export function SetupScreen({ route }) {
       toast({ tone: 'error', title: 'The update check did not run', body: err.message, timeout: 9000 });
     } finally { setPackChecking(false); }
   };
+  // Remove Cairn from one tool (cairn uninstall --tool): the preview lists the exact files, then a backup is taken.
+  const openRemove = (t) => setRequest({ key: Date.now(), action: 'uninstall', params: { tool: t.id }, tool: t.id, toolName: t.name, title: `Take Cairn out of ${t.name}`, verb: `Remove from ${t.name}`, tone: 'danger' });
+  // doctor --fix: the safe steps, then what is left for you.
+  const openFix = () => setRequest({ key: Date.now(), action: 'doctor-fix', params: {}, title: 'Fix what can be fixed', verb: 'Run the safe fixes', tone: 'primary' });
+  // Verify reads only: it runs at once and opens its result.
+  const [verifying, setVerifying] = useState(null);
+  const runVerify = async (t) => {
+    setVerifying(t.id);
+    try {
+      const env = await postAction('verify', { tool: t.id });
+      verifyDrawer(verifyModel(env.data.result, t.id, t.name), env.data.command || `cairn verify ${t.id}`);
+    } catch (err) {
+      toast({ tone: 'error', title: `${t.name} was not verified`, body: err.message, timeout: 9000 });
+    } finally { setVerifying(null); }
+  };
   const onCheckAction = (c) => (c.actionLabel === 'Repair…' ? openInstall('Repair the installed files', 'Repair') : openInstall());
 
   const onApplied = (req, data) => {
     setRequest(null);
-    if (mock) recordMock(req.action === 'install' ? mockAfterInstall : (e) => mockAfterPack(e, req.params.name, req.action === 'pack-enable'));
+    if (mock && req.action === 'install') recordMock(mockAfterInstall);
+    else if (mock && req.action.startsWith('pack-')) recordMock((e) => mockAfterPack(e, req.params.name, req.action === 'pack-enable'));
     invalidate('/api/');
-    const t = resultSetup(req.action, data);
+    const t = resultSetup(req.action, data, { tool: req.tool, toolName: req.toolName });
     toast({ tone: t.tone, title: t.title, body: t.body, timeout: 9000 });
   };
 
@@ -166,12 +182,12 @@ export function SetupScreen({ route }) {
     // S2: the section nav already says what each section holds; no second set of tiles under the steps.
     start: () => html`<${Journey} m=${m} model=${jm} onDoctor=${doctorClick} doctorBusy=${doctorBusy} onInstall=${() => openInstall()} />`,
     tools: () => html`<div class="setup-grid">
-      <div class="span-main setup-col"><${ToolsCard} m=${m} env=${env} onInstall=${openInstall} /></div>
+      <div class="span-main setup-col"><${ToolsCard} m=${m} env=${env} onInstall=${openInstall} onRemove=${openRemove} onVerify=${runVerify} verifying=${verifying} /></div>
       <div class="span-side setup-col"><${BudgetCard} m=${m} env=${env} /></div>
     </div>`,
     brain: () => html`<${BrainCard} m=${m} env=${env} />`,
     packs: () => html`<${PacksCard} m=${m} env=${env} onToggle=${openPack} onSource=${openSource} onCheck=${keepFocus(runPackCheck)} checking=${packChecking} />`,
-    health: () => html`<${HealthCard} m=${m} env=${env} onAction=${onCheckAction} onDoctor=${doctorClick} doctorBusy=${doctorBusy} installButtons=${!showJourney}
+    health: () => html`<${HealthCard} m=${m} env=${env} onAction=${onCheckAction} onDoctor=${doctorClick} doctorBusy=${doctorBusy} onFix=${openFix} installButtons=${!showJourney}
       vaultSlot=${html`<a class="btn btn-sm btn-secondary" href=${href('setup', 'brain')}>Connect a brain</a>`} />`,
     updates: () => html`<div class="setup-grid">
       <div class="span-main setup-col"><${UpdatesCard} u=${updateModel(u, m.version)} version=${m.version} onCheck=${updateClick} busy=${u.status === 'running'} onUpdate=${openUpdate} /></div>

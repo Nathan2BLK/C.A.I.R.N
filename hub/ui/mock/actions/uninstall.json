@@ -1,0 +1,229 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/uninstall",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn uninstall --tool <tool> --apply",
+      "plan": {
+        "dryRun": true,
+        "home": "~/.cairn",
+        "installed": true,
+        "tools": [
+          "claude-code",
+          "copilot",
+          "kiro",
+          "vscode"
+        ],
+        "keep": [
+          {
+            "path": "~/.copilot/agents/qa.agent.md",
+            "tool": "copilot",
+            "kind": "file",
+            "name": "qa",
+            "reason": "edited after install: kept (use --force to remove it; a backup is taken first)"
+          }
+        ],
+        "gone": [],
+        "never": [
+          "~/.cairn/config.json",
+          "your brains",
+          "packs under ~/.cairn/packs",
+          "backups under ~/.cairn/backups"
+        ],
+        "remove": [
+          {
+            "path": "~/.copilot/agents/coordinator.agent.md",
+            "tool": "copilot",
+            "kind": "file",
+            "name": "coordinator"
+          },
+          {
+            "path": "~/.copilot/agents/planner.agent.md",
+            "tool": "copilot",
+            "kind": "file",
+            "name": "planner"
+          },
+          {
+            "path": "~/.copilot/agents/developer.agent.md",
+            "tool": "copilot",
+            "kind": "file",
+            "name": "developer"
+          },
+          {
+            "path": "~/.copilot/agents/reviewer.agent.md",
+            "tool": "copilot",
+            "kind": "file",
+            "name": "reviewer"
+          },
+          {
+            "path": "~/.copilot/skills/cairn/SKILL.md",
+            "tool": "copilot",
+            "kind": "file",
+            "name": "cairn"
+          },
+          {
+            "path": "~/.copilot/copilot-instructions.md",
+            "tool": "copilot",
+            "kind": "block",
+            "name": "cairn"
+          },
+          {
+            "path": "~/.copilot/mcp-config.json",
+            "tool": "copilot",
+            "kind": "mcp entry",
+            "name": "cairn"
+          },
+          {
+            "path": "~/AppData/Roaming/Code/User/mcp.json",
+            "tool": "vscode",
+            "kind": "mcp entry",
+            "name": "cairn"
+          },
+          {
+            "path": "~/.kiro/agents/cairn-coordinator.json",
+            "tool": "kiro",
+            "kind": "file",
+            "name": "cairn-coordinator"
+          },
+          {
+            "path": "~/.kiro/steering/cairn.md",
+            "tool": "kiro",
+            "kind": "file",
+            "name": "cairn"
+          },
+          {
+            "path": "~/.kiro/settings/mcp.json",
+            "tool": "kiro",
+            "kind": "mcp entry",
+            "name": "cairn"
+          },
+          {
+            "path": "~/.claude/skills/cairn/agents/coordinator.md",
+            "tool": "claude-code",
+            "kind": "file",
+            "name": "coordinator"
+          },
+          {
+            "path": "~/.claude/skills/cairn/agents/planner.md",
+            "tool": "claude-code",
+            "kind": "file",
+            "name": "planner"
+          },
+          {
+            "path": "~/.claude/skills/cairn/skills/brain/SKILL.md",
+            "tool": "claude-code",
+            "kind": "file",
+            "name": "brain"
+          },
+          {
+            "path": "~/.claude/CLAUDE.md",
+            "tool": "claude-code",
+            "kind": "block",
+            "name": "cairn"
+          },
+          {
+            "path": "~/.claude.json",
+            "tool": "claude-code",
+            "kind": "mcp entry",
+            "name": "cairn"
+          },
+          {
+            "path": "~/.cairn/rendered/install/manifest.json",
+            "tool": "install",
+            "kind": "state",
+            "name": "manifest",
+            "note": "updated: entries of the other tools stay installed"
+          }
+        ],
+        "folders": [
+          "~/.claude/skills/cairn"
+        ]
+      }
+    },
+    "result": {
+      "applied": true,
+      "home": "~/.cairn",
+      "installed": true,
+      "tools": [
+        "claude-code",
+        "copilot",
+        "kiro",
+        "vscode"
+      ],
+      "tool": "copilot",
+      "keep": [
+        {
+          "path": "~/.copilot/agents/qa.agent.md",
+          "tool": "copilot",
+          "kind": "file",
+          "name": "qa",
+          "reason": "edited after install: kept (use --force to remove it; a backup is taken first)"
+        }
+      ],
+      "gone": [],
+      "never": [
+        "~/.cairn/config.json",
+        "your brains",
+        "packs under ~/.cairn/packs",
+        "backups under ~/.cairn/backups"
+      ],
+      "removed": [
+        {
+          "path": "~/.copilot/agents/coordinator.agent.md",
+          "tool": "copilot",
+          "kind": "file",
+          "name": "coordinator"
+        },
+        {
+          "path": "~/.copilot/agents/planner.agent.md",
+          "tool": "copilot",
+          "kind": "file",
+          "name": "planner"
+        },
+        {
+          "path": "~/.copilot/agents/developer.agent.md",
+          "tool": "copilot",
+          "kind": "file",
+          "name": "developer"
+        },
+        {
+          "path": "~/.copilot/agents/reviewer.agent.md",
+          "tool": "copilot",
+          "kind": "file",
+          "name": "reviewer"
+        },
+        {
+          "path": "~/.copilot/skills/cairn/SKILL.md",
+          "tool": "copilot",
+          "kind": "file",
+          "name": "cairn"
+        },
+        {
+          "path": "~/.copilot/copilot-instructions.md",
+          "tool": "copilot",
+          "kind": "block",
+          "name": "cairn"
+        },
+        {
+          "path": "~/.copilot/mcp-config.json",
+          "tool": "copilot",
+          "kind": "mcp entry",
+          "name": "cairn"
+        },
+        {
+          "path": "~/.cairn/rendered/install/manifest.json",
+          "tool": "install",
+          "kind": "state",
+          "name": "manifest",
+          "note": "updated: entries of the other tools stay installed"
+        }
+      ],
+      "folders": [],
+      "backup": "~/.cairn/backups/20261215-071204"
+    }
+  }
+}

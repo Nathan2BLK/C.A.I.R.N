@@ -1,0 +1,57 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/support-report",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn doctor --report",
+      "writes": [
+        "~/.cairn/support/cairn-report-<time>.json"
+      ],
+      "plan": {
+        "contains": [
+          "Versions: Cairn, Node.js, the operating system",
+          "The doctor report: tools found, install state, findings",
+          "Enabled packs with their versions",
+          "A brain summary: ids, kinds and counts, never note titles or text",
+          "The last 50 lines of the background hub log, and the last background job results"
+        ],
+        "never": [
+          "Your home folder, user and machine names, emails, tokens and logins in addresses are replaced",
+          "The file is scanned for secrets before it is written; any finding refuses the write",
+          "Nothing is sent anywhere: you choose whether to share the file"
+        ],
+        "where": "~/.cairn/support/cairn-report-<time>.json"
+      }
+    },
+    "result": {
+      "path": "~/.cairn/support/cairn-report-2026-12-15T07-12-04-512Z.json",
+      "bytes": 48211,
+      "redaction": {
+        "counts": {
+          "home": 61,
+          "user": 4,
+          "machine": 2,
+          "email": 1,
+          "token": 0
+        },
+        "categories": [
+          "email",
+          "home",
+          "machine",
+          "user"
+        ]
+      },
+      "contains": [
+        "Versions: Cairn, Node.js, the operating system",
+        "The doctor report: tools found, install state, findings",
+        "Enabled packs with their versions",
+        "A brain summary: ids, kinds and counts, never note titles or text",
+        "The last 50 lines of the background hub log, and the last background job results"
+      ]
+    }
+  }
+}

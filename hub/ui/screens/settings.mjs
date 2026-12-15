@@ -5,7 +5,9 @@ import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useStore, invalidate } from '../lib/hooks.mjs';
 import { settings, ACCENTS, THEMES, PRESETS, presetLayout, toApi } from '../lib/settings.mjs';
 import { apiMode, putSettings } from '../lib/api.mjs';
-import { ui } from '../lib/ui.mjs';
+import { ui, openDrawer } from '../lib/ui.mjs';
+import { supportResult } from '../lib/model-setup.mjs';
+import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { navigate } from '../lib/router.mjs';
 import { relTime } from '../lib/format.mjs';
 import { PageHeader } from '../components/page.mjs';
@@ -93,12 +95,31 @@ function Preview({ s }) {
   </div>`;
 }
 
-const SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['privacy', 'Privacy and data'], ['background', 'Background jobs']];
+const SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['privacy', 'Privacy and data'], ['support', 'Help and support'], ['background', 'Background jobs']];
+
+// Where the support report went and what was replaced in it.
+function reportDrawer(r, mock) {
+  openDrawer({
+    title: 'Support report written',
+    subtitle: mock ? 'Sample data: no file was written' : 'Read it before you share it',
+    render: () => html`<div class="stack report-drawer">
+      <p class="small muted">The file is on this laptop${r.size ? html`, <span class="num">${r.size}</span>` : ''}:</p>
+      ${r.path ? html`<p class="report-path"><code>${r.path}</code></p>
+        <div class="row"><${Button} size="sm" variant="secondary" icon="copy" onClick=${() => navigator.clipboard?.writeText(r.path)}>Copy the path</${Button}></div>` : null}
+      <p class="small muted">${r.redacted.length ? `Replaced before writing: ${r.redacted.join(', ')}.` : 'Nothing needed replacing.'} It was scanned for secrets; nothing was sent anywhere.</p>
+      ${r.contains.length ? html`<h3 class="sub-head">It holds</h3><ul class="small muted report-holds">${r.contains.map((c) => html`<li>${c}</li>`)}</ul>` : null}
+      <p class="faint small">Names, paths and tokens are replaced, but only you know what else in it is private.</p>
+    </div>`,
+  });
+}
 
 export function SettingsScreen({ route } = {}) {
   const s = useStore(settings);
   const { state, save, retry } = useSave();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [report, setReport] = useState(null);
+  const openReport = () => setReport({ key: Date.now(), action: 'support-report', params: {}, title: 'Create a support report', verb: 'Write the report', tone: 'primary' });
+  const onReport = (req, data) => { setReport(null); reportDrawer(supportResult(data), mock); };
   const mock = apiMode().mode === 'mock';
   useEffect(() => { document.title = 'Settings · Cairn'; }, []);
   const jump = (id) => (e) => {
@@ -173,6 +194,14 @@ export function SettingsScreen({ route } = {}) {
             </${Setting}>
           </div>
         </section>
+        <section class="set-section" id="set-support" aria-labelledby="set-support-h">
+          <h2 class="set-h" id="set-support-h">Help and support</h2>
+          <div class="settings-rows">
+            <${Setting} title="Support report" body="One file with what someone helping you needs: versions, the doctor report, packs and recent logs. Names, paths and tokens are replaced; it stays on this laptop until you share it.">
+              <${Button} size="sm" variant="secondary" icon="note" onClick=${openReport}>Create a support report…</${Button}>
+            </${Setting}>
+          </div>
+        </section>
         <div id="set-background"><${BackgroundCard} /></div>
       </div>
       <aside class="settings-side">
@@ -186,5 +215,6 @@ export function SettingsScreen({ route } = {}) {
         </div>
       </aside>
     </div>
+    <${SetupPreviewDialog} request=${report} onClose=${() => setReport(null)} onApplied=${onReport} />
   </div>`;
 }

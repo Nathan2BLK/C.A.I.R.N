@@ -766,3 +766,45 @@ test('cairn hub starts, prints the URL, serves and stops cleanly', async () => {
   assert.deepEqual(opened, [], '--no-open opens nothing');
   assert.equal(await runHub(['--port', 'abc']), 1);
 });
+
+test('setup actions from the CLI: verify reads, uninstall one tool previews then backs up, doctor --fix and the support report', async (t) => {
+  useExamplePacks(t);
+  assert.equal((await s.post('/api/actions/install', {})).status, 200);
+  const verify = await s.post('/api/actions/verify', { tool: 'copilot' });
+  assert.equal(verify.status, 200, verify.text);
+  assert.equal(verify.json.data.result.tools[0].id, 'copilot');
+  assert.equal((await s.post('/api/actions/verify', { tool: 'nope' })).status, 400);
+  assert.equal((await s.post('/api/actions/uninstall', {})).status, 400, 'uninstall needs one tool');
+
+  const agents = join(w.root, '.copilot', 'agents');
+  const preview = await s.post('/api/actions/uninstall', { tool: 'copilot', preview: true });
+  assert.equal(preview.status, 200, preview.text);
+  assert.ok(preview.json.data.plan.remove.length > 0, 'the preview lists the exact files');
+  assert.ok(preview.json.data.plan.remove.every((item) => ['copilot', 'install'].includes(item.tool)), 'only the tool asked for, and the install state');
+  assert.ok(readdirSync(agents).length > 0, 'preview removes nothing');
+  const applied = await s.post('/api/actions/uninstall', { tool: 'copilot' });
+  assert.equal(applied.status, 200, applied.text);
+  assert.ok(applied.json.data.result.backup, 'a backup is taken first');
+  assert.ok(!existsSync(agents) || readdirSync(agents).every((file) => !file.endsWith('.agent.md')), 'Cairn agents are gone');
+
+  const fix = await s.post('/api/actions/doctor-fix', { preview: true });
+  assert.equal(fix.status, 200, fix.text);
+  assert.ok(Array.isArray(fix.json.data.plan.steps) && Array.isArray(fix.json.data.plan.manual));
+  const ran = [];
+  const hub = await startHub(w, { doctorFixRun: (node, args) => { ran.push(args.slice(1).join(' ')); return { status: 0, stdout: 'ok', stderr: '' }; } });
+  try {
+    const done = await hub.post('/api/actions/doctor-fix', {});
+    assert.equal(done.status, 200, done.text);
+    assert.equal(done.json.data.result.results.length, ran.length);
+    assert.equal(typeof done.json.data.result.after.findings, 'number');
+  } finally { await hub.hub.close(); }
+
+  const report = await s.post('/api/actions/support-report', { preview: true });
+  assert.equal(report.status, 200, report.text);
+  assert.ok(report.json.data.plan.contains.length > 0 && report.json.data.plan.never.length > 0);
+  assert.equal(existsSync(join(w.home, 'support')), false, 'preview writes nothing');
+  const written = await s.post('/api/actions/support-report', {});
+  assert.equal(written.status, 200, written.text);
+  assert.equal(readdirSync(join(w.home, 'support')).length, 1);
+  assert.ok(written.json.data.result.bytes > 0);
+});
