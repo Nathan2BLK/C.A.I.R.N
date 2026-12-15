@@ -1,0 +1,135 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brief",
+  "generatedAt": "@now(-2m)",
+  "data": {
+    "schema": "cairn.brief/1",
+    "generatedAt": "@now(-2m)",
+    "day": "@day(0)",
+    "status": "attention",
+    "counts": {
+      "ok": 6,
+      "attention": 2,
+      "none": 1
+    },
+    "sections": [
+      {
+        "id": "setup",
+        "title": "Setup health",
+        "status": "ok",
+        "text": "Healthy: Cairn set up in 2 AI tool(s), nothing drifted.",
+        "command": "cairn doctor",
+        "at": null,
+        "data": {
+          "issues": 0,
+          "tools": 2,
+          "configured": 2,
+          "drift": 0
+        }
+      },
+      {
+        "id": "brain",
+        "title": "Brain changes",
+        "status": "ok",
+        "text": "Since yesterday: 1 note(s) created, 3 updated (decision 2, project 1, meeting 1).",
+        "command": "cairn brain query --limit 20",
+        "at": null,
+        "data": {
+          "since": "@day(-1)",
+          "created": 1,
+          "updated": 3,
+          "unreadable": 0
+        }
+      },
+      {
+        "id": "proposals",
+        "title": "Pending proposals",
+        "status": "attention",
+        "text": "3 proposal(s) waiting for your review.",
+        "command": "cairn propose list",
+        "at": null,
+        "data": {
+          "pending": 3,
+          "total": 7,
+          "unreadable": 0
+        }
+      },
+      {
+        "id": "audit",
+        "title": "Last audit",
+        "status": "ok",
+        "text": "Audit of 30 days, 2 days ago: 1 warning, 4 notes.",
+        "command": "cairn audit",
+        "at": "@now(-2d)",
+        "data": {
+          "warn": 1,
+          "info": 4,
+          "notRun": 0
+        }
+      },
+      {
+        "id": "replay",
+        "title": "Behaviour checks",
+        "status": "attention",
+        "text": "Last replay 14 hours ago: 97.5% passed, 2 checks failing.",
+        "command": "cairn eval replay",
+        "at": "@now(-14h)",
+        "data": {
+          "passRate": 0.975,
+          "pass": 6,
+          "fail": 2,
+          "noEvidence": 3
+        }
+      },
+      {
+        "id": "baseline",
+        "title": "Last baseline",
+        "status": "ok",
+        "text": "Baseline 3 days ago: cost goal met, quality goal met, no regression.",
+        "command": "cairn eval baseline --split YYYY-MM-DD",
+        "at": "@now(-3d)",
+        "data": {
+          "g1": "met",
+          "g2": "met",
+          "regressions": 0
+        }
+      },
+      {
+        "id": "usage",
+        "title": "Usage this week",
+        "status": "ok",
+        "text": "6 session(s) in the last 7 days: claude-code 1840000 token.",
+        "command": "cairn usage report --by tool",
+        "at": "@now(-2h)",
+        "data": {
+          "sessions": 9
+        }
+      },
+      {
+        "id": "updates",
+        "title": "Updates",
+        "status": "none",
+        "text": "No data: no update check recorded (the hub job \"Check for Cairn updates\" keeps one; this brief never goes online).",
+        "command": "cairn update --check",
+        "at": null,
+        "data": {
+          "cairn": null,
+          "packUpdates": 0
+        }
+      },
+      {
+        "id": "maintenance",
+        "title": "Background jobs",
+        "status": "ok",
+        "text": "4 job(s) on, none failed on its last run.",
+        "command": "cairn hub",
+        "at": null,
+        "data": {
+          "enabled": 4,
+          "failed": []
+        }
+      }
+    ]
+  },
+  "notes": []
+}

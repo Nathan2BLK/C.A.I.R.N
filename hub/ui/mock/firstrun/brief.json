@@ -1,0 +1,106 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brief",
+  "generatedAt": "@now(-2m)",
+  "data": {
+    "schema": "cairn.brief/1",
+    "generatedAt": "@now(-2m)",
+    "day": "@day(0)",
+    "status": "attention",
+    "counts": {
+      "ok": 1,
+      "attention": 1,
+      "none": 7
+    },
+    "sections": [
+      {
+        "id": "setup",
+        "title": "Setup health",
+        "status": "attention",
+        "text": "Cairn is not installed in any AI tool yet (cairn install).",
+        "command": "cairn doctor",
+        "at": null,
+        "data": {
+          "issues": 1,
+          "tools": 0,
+          "configured": 0,
+          "drift": 0
+        }
+      },
+      {
+        "id": "brain",
+        "title": "Brain changes",
+        "status": "none",
+        "text": "No data: no brain vault found.",
+        "command": "cairn init",
+        "at": null
+      },
+      {
+        "id": "proposals",
+        "title": "Pending proposals",
+        "status": "ok",
+        "text": "No proposal waiting.",
+        "command": "cairn propose list",
+        "at": null,
+        "data": {
+          "pending": 0,
+          "total": 0,
+          "unreadable": 0
+        }
+      },
+      {
+        "id": "audit",
+        "title": "Last audit",
+        "status": "none",
+        "text": "No data: no audit saved yet (cairn audit).",
+        "command": "cairn audit",
+        "at": null
+      },
+      {
+        "id": "replay",
+        "title": "Behaviour checks",
+        "status": "none",
+        "text": "No data: the behaviour checks have not run yet.",
+        "command": "cairn eval replay",
+        "at": null
+      },
+      {
+        "id": "baseline",
+        "title": "Last baseline",
+        "status": "none",
+        "text": "No data: no baseline report saved yet.",
+        "command": "cairn eval baseline --split YYYY-MM-DD",
+        "at": null
+      },
+      {
+        "id": "usage",
+        "title": "Usage this week",
+        "status": "none",
+        "text": "No data: no usage collected yet (cairn usage collect).",
+        "command": "cairn usage collect",
+        "at": null
+      },
+      {
+        "id": "updates",
+        "title": "Updates",
+        "status": "none",
+        "text": "No data: no update check recorded (the hub job \"Check for Cairn updates\" keeps one; this brief never goes online).",
+        "command": "cairn update --check",
+        "at": null,
+        "data": {
+          "cairn": null,
+          "packUpdates": 0
+        }
+      },
+      {
+        "id": "maintenance",
+        "title": "Background jobs",
+        "status": "none",
+        "text": "No data: no background job is on.",
+        "command": "cairn hub",
+        "at": null
+      }
+    ]
+  },
+  "notes": []
+}
