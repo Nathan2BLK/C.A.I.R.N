@@ -46,11 +46,13 @@ const MONO = "Plex,'Cascadia Mono',Consolas,ui-monospace,monospace";
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const r1 = (n) => Math.round(n * 10) / 10;
 
-// The wordmark of the cairn-deck pack (outlined Geologica, the tittle of the i a split capstone).
+// The wordmark of the cairn-deck pack (outlined Geologica, the tittle of the i a split capstone): "c", "ai"
+// (lit with a gradient, like the capstone: Cairn is an AI tool), "rn", then the capstone.
 function wordmark() {
   const svg = readFileSync(join(root, 'packs/cairn-deck/branding/logos/wordmark.svg'), 'utf8');
   const paths = [...svg.matchAll(/<path[^>]*\sd="([^"]+)"/g)].map((m) => m[1]);
-  return { letters: paths[0], cap: paths[1], box: [29, -1480, 4572, 1540] };
+  if (paths.length !== 4) throw new Error(`wordmark.svg: expected 4 paths (c, ai, rn, capstone), found ${paths.length}`);
+  return { c: paths[0], ai: paths[1], rn: paths[2], cap: paths[3], box: [29, -1480, 4572, 1540] };
 }
 
 // A worn slab drawn like the hub's trail stones: body, lit face, shaded lip.
@@ -97,7 +99,7 @@ function banner(t) {
 <title id="t">Cairn</title>
 <desc id="d">Cairn: one AI team and one memory, in every tool you use. A cairn of five stones on a trail map, the top stone lit.</desc>
 <style>${FONTS}</style>
-<defs><clipPath id="frame"><rect width="${W}" height="${H}" rx="14"/></clipPath></defs>
+<defs><clipPath id="frame"><rect width="${W}" height="${H}" rx="14"/></clipPath><linearGradient id="wordmark-ai" gradientUnits="userSpaceOnUse" x1="1028" y1="0" x2="2560" y2="0"><stop offset="0" stop-color="${t.accent}"/><stop offset="1" stop-color="${t.tarn}"/></linearGradient></defs>
 <g clip-path="url(#frame)">
 <rect width="${W}" height="${H}" fill="${t.ground}"/>
 <path d="${contours(1010, 170, 9, 34, 'readme-contours')}" fill="none" stroke="${t.contour}" stroke-width="1.2"/>
@@ -108,8 +110,8 @@ ${Array.from({ length: 9 }, (_, i) => `<line x1="0" x2="${W}" y1="${338 + i * 7}
 <path d="${groundShadow(1000, 322, 236)}" fill="${t.sunk}" opacity="0.8"/>
 ${stones.map((s, i) => slab(s, tints[i], t, { outline: i === stones.length - 1 ? 1.2 : 0.8 })).join('\n')}
 <g transform="translate(${wmX} ${wmY}) scale(${scale}) translate(${-wm.box[0]} ${-wm.box[1]})">
-<path d="${wm.letters}" fill="${t.text}"/>
-<path d="${wm.cap}" transform="translate(6 -40)" fill="${t.accent}" stroke="${t.accent}" stroke-width="23" stroke-linejoin="round"/>
+<path d="${wm.c}" fill="${t.text}"/><path d="${wm.ai}" fill="url(#wordmark-ai)"/><path d="${wm.rn}" fill="${t.text}"/>
+<path d="${wm.cap}" transform="translate(6 -40)" fill="url(#wordmark-ai)" stroke="url(#wordmark-ai)" stroke-width="23" stroke-linejoin="round"/>
 </g>
 <text x="${wmX + 4}" y="252" font-family="${SANS}" font-size="34" font-weight="600" letter-spacing="-0.6" fill="${t.text}">One AI team and one memory,</text>
 <text x="${wmX + 4}" y="294" font-family="${SANS}" font-size="34" font-weight="600" letter-spacing="-0.6" fill="${t.text3}">in every tool you use.</text>

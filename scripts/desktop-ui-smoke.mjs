@@ -58,3 +58,17 @@ if (errors.some((e) => /TypeError|ReferenceError|SyntaxError/.test(e))) {
   process.exit(1);
 }
 console.log('The app window shows the Home screen.');
+
+// The top bar's Documentation button opens <hub>/docs/ in the browser: the installed app must serve the built site.
+const docsUrl = /^http:\/\/127\.0\.0\.1:\d+\//.test(url) ? new URL('/docs/', url).href : null;
+if (!docsUrl) {
+  console.error('No hub address in the window: cannot check the documentation.');
+  process.exit(1);
+}
+let docs = null;
+try { const response = await fetch(docsUrl); docs = { status: response.status, body: await response.text() }; } catch (error) { docs = { status: 0, body: error.message }; }
+if (docs.status !== 200 || /documentation is not built/i.test(docs.body) || !/<html/i.test(docs.body)) {
+  console.error(`The documentation (${docsUrl}) is not served by the installed app: HTTP ${docs.status}. ${docs.body.slice(0, 200)}`);
+  process.exit(1);
+}
+console.log(`The installed app serves the documentation at ${docsUrl}.`);

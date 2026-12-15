@@ -10,7 +10,8 @@
   <a href="https://github.com/Nathan2BLK/C.A.I.R.N/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Nathan2BLK/C.A.I.R.N/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151b1e"></a>
   <a href="LICENSE"><img alt="Apache 2.0 licence" src="https://img.shields.io/badge/licence-Apache%202.0-79b8cc?style=flat-square&labelColor=151b1e"></a>
   <img alt="Node 22 or later, no dependencies" src="https://img.shields.io/badge/node-%E2%89%A522%20%C2%B7%20zero%20deps-c9a0c4?style=flat-square&labelColor=151b1e">
-  <img alt="Windows app, macOS and Linux from a clone" src="https://img.shields.io/badge/app-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-d9a066?style=flat-square&labelColor=151b1e">
+  <img alt="Desktop app: Windows only" src="https://img.shields.io/badge/app-Windows-d9a066?style=flat-square&labelColor=151b1e">
+  <img alt="From a clone: Linux and Windows tested in CI, macOS not tested" src="https://img.shields.io/badge/clone-Linux%20%C2%B7%20Windows%20%C2%B7%20macOS%20untested-8a8f94?style=flat-square&labelColor=151b1e">
 </p>
 
 <p align="center">
@@ -96,7 +97,7 @@ Then open your tool and talk to the coordinator: [Claude Code](docs/howto/claude
 
 ## The Cairn app
 
-On Windows, [install the Cairn app](#download): Cairn in its own window, with a `cairn` command for your terminal. On macOS and Linux, or as a fallback, the same screens open in your browser from a clone with `cairn hub` (or `node cli/bin/cairn.mjs hub`). It shows your week of AI work, the improvements waiting for you, your brains, the agent team, usage and the quality goals, and setup for each tool. Every change shows a preview first. It runs on `127.0.0.1` only, makes no network call and needs no build. See [How to use Cairn](docs/howto/hub.md).
+On Windows, [install the Cairn app](#download): Cairn in its own window, with a `cairn` command for your terminal. There is no macOS or Linux app. On Linux, on macOS (not tested in CI) or as a fallback, the same screens open in your browser from a clone with `cairn hub` (or `node cli/bin/cairn.mjs hub`). It shows your week of AI work, the improvements waiting for you, your brains, the agent team, usage and the quality goals, and setup for each tool. Every change shows a preview first. It runs on `127.0.0.1` only, makes no network call and needs no build. See [How to use Cairn](docs/howto/hub.md).
 
 <table>
   <tr>

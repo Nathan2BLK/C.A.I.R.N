@@ -66,7 +66,8 @@
 }
 .brand { display: flex; align-items: baseline; gap: 6px; flex: none; color: var(--text); text-decoration: none; border-radius: var(--p-radius-sm); }
 .brand .wordmark { display: block; height: 19px; width: auto; }
-.wordmark-cap { fill: var(--accent); stroke: var(--accent); }
+.wordmark-ai-from { stop-color: var(--accent); }
+.wordmark-ai-to { stop-color: var(--series-2); }
 .brand:hover .wordmark-cap { transform: translateY(-14px); }
 .brand .wordmark-cap { transition: transform var(--dur-settle) var(--ease-settle); }
 .brand-hub { font-size: var(--p-text-sm); font-weight: 500; color: var(--text-3); }

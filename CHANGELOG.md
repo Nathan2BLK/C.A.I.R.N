@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Changed
+- **The "ai" in c·ai·rn stands out.** In the wordmark, "ai" and the i's capstone are lit with a gradient from the accent to the second series colour (lichen to tarn by default; it follows the accent theme), in the hub's top bar, the README banners and the `cairn-deck` pack (0.4.1: `Wordmark.vue`, `logos/wordmark.svg`). The letters stay the same outlines.
+
 ### Added
 - **A pack can bring its own brain.** A pack declares `"contributes": { "brain": "brain/" }`: adding the pack registers that brain read-only as `pack-<id>` (**From a pack**), updating the pack updates it, removing the pack removes it. A brain you registered yourself with the same `vault_id` wins. New pack kind `brain` (`cairn.brain/1`), brain kind `pack`. See [Brains that come with a pack](docs/USER-GUIDE.md#brains-that-come-with-a-pack).
 - **Zones for a brain whose card has none.** The Brains screen layers such a brain by its folders instead of "No zones described", and `cairn brain card --zones [--write]` proposes one zone per folder (types, privacy, words) and keeps the rest of the card. `suggestCard` now proposes zones too.
@@ -28,7 +31,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ### Changed
 - **Ready for Cairn 1.0.** Every shipped pack, the pack index, the personal pack and packs made by `cairn pack new` now accept Cairn 1.x (`"cairn": ">=0.1 <2"`), so nothing is skipped when Cairn reaches 1.0. A personal pack written by an older Cairn with the range `>=0.8 <1` is raised by your next `cairn install` (backed up first); a range you wrote yourself is kept.
 - **Releases are published only when complete.** The release page is created as a draft, gets the installer, its checksum and signature and the update manifest, and is published (and offered to installed apps) only once all of them are there. A release candidate is a GitHub pre-release: installed apps are never offered it. A version tag runs the full test suite before anything is built.
-- **The desktop app shows the documentation.** The installer now carries the documentation site built for its version; the Documentation button no longer says to build it.
+- **The desktop app shows the documentation.** The installer now carries the documentation site built for its version; the Documentation button no longer says to build it, and the Windows CI checks that the installed app serves `/docs/`.
 - README, security policy and contributing guide describe Cairn as it is: the hub listens on `127.0.0.1` only, with the exact network calls Cairn makes; CI and the release steps as they really run. The Kiro pilot checklist is now the [Kiro checklist](docs/KIRO-CHECKLIST.md).
 - **Claude Code plugin check uses a pinned Claude Code** (`CLAUDE_CODE_VERSION` in its workflow) instead of the newest one, so an upstream release no longer turns it red; the weekly run says when a newer version is out.
 
