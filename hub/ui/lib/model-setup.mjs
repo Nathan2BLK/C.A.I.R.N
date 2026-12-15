@@ -70,12 +70,12 @@ const KIND_LABEL = {
 const kindLabel = (kind, n) => { const [one, many] = KIND_LABEL[kind] || [kind, kind]; return n === 1 ? one : many; };
 
 const STATE = {
-  ready: { tone: 'ok', word: 'Ready' },
-  changed: { tone: 'warn', word: 'Files changed' },
-  outdated: { tone: 'warn', word: 'Update ready' },
-  'not-installed': { tone: 'warn', word: 'Not set up' },
-  absent: { tone: 'neutral', word: 'Not on this laptop' },
-  unknown: { tone: 'neutral', word: 'Not checked' },
+  ready: { tone: 'ok', word: 'Installed by Cairn', kind: 'ok' },
+  changed: { tone: 'warn', word: 'Files changed', kind: 'problem' },
+  outdated: { tone: 'warn', word: 'Update ready', kind: 'needs' },
+  'not-installed': { tone: 'warn', word: 'Found, not set up', kind: 'needs' },
+  absent: { tone: 'neutral', word: 'Not on this laptop', kind: 'pending' },
+  unknown: { tone: 'neutral', word: 'Not checked', kind: 'pending' },
 };
 
 function toolModel(def, { doctor, harnesses, pending, drifted }) {
@@ -111,7 +111,9 @@ function toolModel(def, { doctor, harnesses, pending, drifted }) {
     ...def, name: (doc && doc.name) || def.name, also, via: (doc && doc.via) || null, evidence: (doc && doc.evidence) || [],
     leftover: detected === false && !!configured,
     detected, configured, path: doc ? normPath(doc.path) : null, state, ...STATE[state],
-    items, files, renderError: harness && harness.error ? harness.error : null,
+    items, files, fileCount: items.reduce((n, x) => n + x.count, 0), renderError: harness && harness.error ? harness.error : null,
+    // The one action specific to this row: install what is missing, repair what changed, or update.
+    act: state === 'not-installed' ? 'install' : state === 'changed' ? 'repair' : state === 'outdated' ? 'update' : null,
     pending: toolPending.map((c) => normPath(c.path)), drifted: toolDrift,
   };
 }
@@ -302,11 +304,13 @@ export function healthChecks(doctor, { pending = [], tools = [] } = {}) {
     ? { id: 'tools', title: 'Your AI tools', status: 'warn', detail: `${waiting.map((t) => t.name).join(' and ')} ${waiting.length === 1 ? 'is' : 'are'} on this laptop without Cairn.`, fix: 'Apply Cairn to your tools. You see every file first.', action: 'install' }
     : ready.length
       ? { id: 'tools', title: 'Your AI tools', status: 'ok', detail: `${ready.map((t) => t.name).join(', ')} set up.` }
-      : { id: 'tools', title: 'Your AI tools', status: 'info', word: 'To do', detail: 'No AI tool found on this laptop yet.', fix: 'Install Claude Code, the GitHub Copilot app, VS Code or Kiro, then check again.' });
+      : { id: 'tools', title: 'Your AI tools', status: 'warn', word: 'To do', detail: 'No AI tool found on this laptop yet. Cairn works inside one.', fix: 'Install Claude Code, the GitHub Copilot app, VS Code or Kiro, then check again.' });
 
   const drift = doctor.drift || { count: 0, files: [], checked: 0 };
   const blocks = doctor.installedBlocks || {};
-  if (!drift.checked && blocks.manifest === false) {
+  // Nothing installed yet: one honest "to do" row, never "All 0 files match" beside "N files would change".
+  const nothingInstalled = !drift.checked && (blocks.manifest === false || !tools.some((t) => t.configured));
+  if (nothingInstalled) {
     checks.push({ id: 'files', title: 'Installed files', status: 'info', word: 'To do', detail: 'Nothing installed yet.', fix: 'Preview the install, then apply it.', action: 'install' });
   } else if (drift.count > 0) {
     checks.push({ id: 'files', title: 'Installed files', status: 'warn', detail: `${plural(drift.count, 'file')} changed or missing since the last install.`, fix: 'Repair: reinstall them. Your edited copies are backed up first.', action: 'install', actionLabel: 'Repair…' });
@@ -316,13 +320,13 @@ export function healthChecks(doctor, { pending = [], tools = [] } = {}) {
   if (blocks.manifest && blocks.intact === false) {
     checks.push({ id: 'blocks', title: 'Shared files', status: 'warn', detail: 'A Cairn block inside a shared file (for example copilot-instructions.md) was edited.', fix: 'Repair: reinstall writes the block again and keeps your other lines.', action: 'install', actionLabel: 'Repair…' });
   }
-  if (pending.length && drift.count === 0 && !waiting.length && (drift.checked || blocks.manifest)) {
+  if (pending.length && drift.count === 0 && !waiting.length && !nothingInstalled) {
     checks.push({ id: 'pending', title: 'Install up to date', status: 'warn', detail: `${plural(pending.length, 'file')} would change on the next install (new version or pack change).`, fix: 'Apply to your tools to bring them up to date.', action: 'install' });
   }
 
   const vault = doctor.vault || {};
   if (!vault.found) {
-    checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: 'No brain (Obsidian vault) found. The agents work, but cannot search your notes.', fix: 'Paste the folder path under “Connect your brain” on this screen. No restart needed.', command: 'cairn config set vault C:\\path\\brain', action: 'vault' });
+    checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: 'No brain (Obsidian vault) found. The agents work, but cannot search your notes.', fix: 'Connect it in Setup › Brain, from GitHub or a folder on this laptop. No restart needed.', command: 'cairn config set vault C:\\path\\brain', action: 'vault' });
   } else if (vault.schemaVersion !== 2) {
     checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: `${normPath(vault.path)} uses schema ${vault.schemaVersion ?? 'unknown'}; Cairn expects 2.`, fix: 'Preview the migration, then apply it on a clean git tree.', command: 'cairn brain migrate --to 2' });
   } else {
@@ -401,20 +405,26 @@ export function setupModel(d = {}, { notes = [], version = null } = {}) {
   const counts = { ok: 0, warn: 0, error: 0, info: 0 };
   checks.forEach((c) => { counts[c.status] += 1; });
   const toFix = counts.error + counts.warn;
-  const shown = facts.known ? tools.filter((t) => t.detected !== false) : tools;
+  // Only tools really found get a row; a tool the report does not list is not on the laptop as far as we know.
+  const shown = facts.known ? tools.filter((t) => t.detected === true) : tools;
+  const notShown = facts.known ? tools.filter((t) => t.detected !== true) : [];
   const ready = shown.filter((t) => t.state === 'ready').length;
-  const headline = !installed
-    ? { tone: 'info', text: 'Cairn is not installed in your tools yet. The checklist below takes about five minutes.' }
-    : counts.error
-      ? { tone: 'error', text: `Something blocks Cairn: ${checks.find((c) => c.status === 'error').title}. See Health below.` }
-      : toFix
-        ? { tone: 'warn', text: `Cairn is installed. ${toFix === 1 ? 'One thing' : `${toFix} things`} to look at; each has a one-line fix.` }
-        : { tone: 'ok', text: `Everything is set up and healthy. ${ready === 1 ? '1 tool' : `${ready} tools`} ready.` };
+  const found = facts.known ? (shown.length ? `Cairn found ${listPhrase(shown.map((t) => t.name))}.` : 'Cairn found no AI tool on this laptop yet.') : '';
+  const lead = (t) => `${found ? `${found} ` : ''}${t}`;
+  const headline = facts.known && !shown.length
+    ? { tone: 'warn', text: lead('Install Claude Code, the GitHub Copilot app, VS Code or Kiro, then check again.') }
+    : !installed
+      ? { tone: 'info', text: lead(`Cairn is not installed in ${shown.length === 1 ? 'it' : 'them'} yet: about five minutes, every file shown first.`) }
+      : counts.error
+        ? { tone: 'error', text: lead(`Something blocks Cairn: ${checks.find((c) => c.status === 'error').title}. See Health.`) }
+        : toFix
+          ? { tone: 'warn', text: lead(`${toFix === 1 ? 'One thing' : `${toFix} things`} to look at, each with a one-line fix.`) }
+          : { tone: 'ok', text: lead(`Everything is set up and healthy${ready ? `: ${ready === 1 ? '1 tool' : `${ready} tools`} ready` : ''}.`) };
   return {
     version, tools, packs: packsModel(d.packs, d.budget), checks, status, counts,
     toolFacts: facts, lead: tools.find((t) => t.lead) || null,
-    shownTools: shown, absentTools: facts.known ? tools.filter((t) => t.detected === false) : [],
-    absentText: facts.known && facts.absent.length ? `Not on this laptop: ${listPhrase(tools.filter((t) => t.detected === false).map((t) => t.name))}.` : null,
+    shownTools: shown, absentTools: notShown,
+    absentText: notShown.length ? `Not on this laptop: ${listPhrase(notShown.map((t) => t.name))}.` : null,
     drift: { count: driftFiles.length, checked, files: driftFiles },
     pending: pending.map((c) => ({ path: normPath(c.path), action: c.action || 'update' })), skipped,
     budget: presentBudget(budgetModel(d.budget), facts), installed, vaultFound, firstRun: !installed || !vaultFound, headline,
@@ -637,4 +647,40 @@ export function packSourceResult(action, data = {}) {
   const n = r.install ? (r.install.changed || []).length : 0;
   return { tone: 'ok', title: r.changed ? `${p.id} updated to ${p.version}` : `${p.id} already up to date`,
     body: r.install ? `${plural(n, 'file')} installed again; start a new session in your tool.` : r.changed ? 'Turn it on in Packs to install it.' : 'Nothing changed.' };
+}
+
+/* ---------- Setup sub-navigation ---------- */
+
+export const SETUP_SECTIONS = ['start', 'tools', 'brain', 'packs', 'health', 'updates'];
+
+/**
+ * setupSections(m, { journey, showJourney, version }) -> [{ id, label, meta, kind }] for the sticky section nav.
+ * `kind` is a Waymark kind (ok, needs, problem, pending, info). Get started is listed only while it shows.
+ */
+export function setupSections(m, { journey = null, showJourney = false } = {}) {
+  const shown = m.shownTools || [];
+  const toolsKnown = !!(m.toolFacts && m.toolFacts.known);
+  const notReady = shown.filter((t) => t.state !== 'ready').length;
+  const on = m.packs.filter((p) => p.enabled).length;
+  const packUpdates = m.packs.filter((p) => p.update && p.update.available).length;
+  const toFix = m.counts.warn + m.counts.error;
+  const vault = m.checks.find((c) => c.id === 'vault');
+  const list = [
+    showJourney && journey ? { id: 'start', label: 'Get started', meta: `${journey.doneCount} of ${journey.total}`, kind: journey.complete ? 'ok' : 'needs' } : null,
+    { id: 'tools', label: 'Your tools', meta: !toolsKnown ? 'not checked' : shown.length ? `${shown.length} found` : 'none found',
+      kind: !toolsKnown ? 'pending' : !shown.length ? 'problem' : notReady ? 'needs' : 'ok' },
+    { id: 'brain', label: 'Brain', meta: m.vaultFound ? 'connected' : 'not connected', kind: m.vaultFound ? (vault && vault.status !== 'ok' ? 'needs' : 'ok') : 'pending' },
+    { id: 'packs', label: 'Packs', meta: packUpdates ? `${on} on, ${packUpdates} to update` : `${on} on`, kind: packUpdates ? 'needs' : 'info' },
+    { id: 'health', label: 'Health', meta: !m.checks.length ? 'not checked' : toFix ? `${toFix} to look at` : 'all good',
+      kind: !m.checks.length ? 'pending' : m.counts.error ? 'problem' : toFix ? 'needs' : 'ok' },
+    { id: 'updates', label: 'Updates', meta: m.version ? `version ${m.version}` : 'version unknown', kind: 'info' },
+  ];
+  return list.filter(Boolean);
+}
+
+/** Which section to open: the one in the route when it exists, else Get started while it shows, else Your tools. */
+export function setupSection(routeId, sections) {
+  const ids = sections.map((s) => s.id);
+  if (routeId && ids.includes(routeId)) return routeId;
+  return ids.includes('start') ? 'start' : 'tools';
 }

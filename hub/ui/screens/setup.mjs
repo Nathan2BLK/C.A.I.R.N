@@ -1,11 +1,14 @@
 // Setup: install, check and update Cairn for the AI tools on this laptop without the CLI.
+// A control panel, not a long scroll: a sticky section nav (Get started, Your tools, Brain, Packs, Health,
+// Updates; #/setup/<section>) and one section at a time.
 // Reads /api/install (+ /api/overview for the version) through lib/model-setup.mjs. Every change previews first
 // (components/setup-preview.mjs), then applies, toasts and refreshes. Read-only checks (doctor, update) run at once.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useStore, createStore, invalidate } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
 import { confirmAction } from '../lib/ui.mjs';
-import { setupModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack, packSourceResult } from '../lib/model-setup.mjs';
+import { setupModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack, packSourceResult, setupSections, setupSection } from '../lib/model-setup.mjs';
+import { href } from '../lib/router.mjs';
 import { freshness } from '../lib/format.mjs';
 import { toast } from '../components/toast.mjs';
 import { Button, CommandHint } from '../components/controls.mjs';
@@ -13,9 +16,9 @@ import { ErrorState, Skeleton, StaleNotice } from '../components/states.mjs';
 import { Icon } from '../components/icons.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { PackSourceDialog } from '../components/pack-source-dialog.mjs';
-import { ToolsCard, PacksCard, HealthCard, BudgetCard, UpdatesCard } from '../components/setup-sections.mjs';
+import { ToolsCard, PacksCard, HealthCard, BudgetCard, UpdatesCard, BrainCard } from '../components/setup-sections.mjs';
 import { Journey, useJourney } from '../components/setup-journey.mjs';
-import { VaultConnect } from '../components/vault-connect.mjs';
+import { Waymark } from '../components/icons.mjs';
 import { PageHeader } from '../components/page.mjs';
 
 // The last update check survives navigation within the session (the API keeps no result).
@@ -33,12 +36,20 @@ const HEADLINE_ICON = { ok: 'check', warn: 'alert', error: 'cross', info: 'info'
 function Loading() {
   return html`<div class="page page-setup" aria-busy="true">
     <${PageHeader} title="Setup"><div class="setup-skel-lede"><${Skeleton} lines=${1} label="Loading your setup" /></div></${PageHeader}>
-    <div class="card setup-skel"><${Skeleton} lines=${4} /></div>
-    <div class="setup-grid">
-      <div class="card setup-skel span-main"><${Skeleton} lines=${6} /></div>
-      <div class="card setup-skel span-side"><${Skeleton} lines=${4} /></div>
+    <div class="setup-shell">
+      <div class="setup-nav setup-skel"><${Skeleton} lines=${6} /></div>
+      <div class="card setup-skel"><${Skeleton} lines=${8} /></div>
     </div>
   </div>`;
+}
+
+// What Cairn sees, one tile per section: a quick read under the steps, each tile opens its section.
+function Glance({ sections }) {
+  return html`<ul class="setup-glance" aria-label="What Cairn sees">${sections.map((sec, i) => html`<li key=${sec.id} class="lift-in" data-k=${String(i)}>
+    <a class=${`setup-glance-tile kind-${sec.kind}`} href=${href('setup', sec.id)}>
+      <span class="setup-glance-label">${sec.label}</span>
+      <span class="setup-glance-meta"><${Waymark} kind=${sec.kind} size=${14} /><span>${sec.meta}</span></span>
+    </a></li>`)}</ul>`;
 }
 
 export function SetupScreen({ route }) {
@@ -55,13 +66,13 @@ export function SetupScreen({ route }) {
   const m = res.data ? setupModel(res.data, { notes: (res.env && res.env.notes) || [], version: overview.data ? overview.data.version : null }) : null;
   const { model: jm, show: showJourney } = useJourney(m, overview.data || null);
 
-  // #/setup/brain (palette, Home, Brain): bring the brain field into view and focus it.
+  const sections = m ? setupSections(m, { journey: jm, showJourney }) : [];
+  const active = m ? setupSection(route && route.params && route.params.id, sections) : null;
+  // #/setup/brain (palette, Home, Brain): open the Brain section and focus its first field.
   const focusBrain = route && route.params && route.params.id === 'brain';
   useEffect(() => {
     if (!focusBrain || !m) return;
-    const field = document.querySelector('#journey-vault-path, #health-vault-path');
-    const step = document.getElementById('step-brain') || (field && field.closest('li'));
-    if (step) step.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const field = document.querySelector('#setup-vault-repo, #setup-vault-path');
     if (field) field.focus({ preventScroll: true });
   }, [focusBrain, !!m]);
 
@@ -155,28 +166,47 @@ export function SetupScreen({ route }) {
   const stale = freshness(env.generatedAt, 60).stale;
   const needsInstall = !m.installed || m.pending.length > 0 || m.drift.count > 0;
   const h = m.headline;
-  // One primary action per screen: the checklist owns the actions while it shows; otherwise the header does.
-  const actions = showJourney ? null : html`
+  // One primary action per screen: the checklist owns it while it shows; otherwise the header does.
+  const noTool = !!(m.toolFacts && m.toolFacts.known) && !m.shownTools.length;
+  const actions = html`
     ${res.refreshing ? html`<span class="faint small" role="status">Refreshing…</span>` : null}
-    <${Button} variant="secondary" icon="shield" busy=${doctorBusy} onClick=${doctorClick}>Check my setup</${Button}>
-    <${Button} variant=${needsInstall ? 'primary' : 'secondary'} icon="pack" onClick=${() => openInstall()}>Apply to my tools…</${Button}>`;
+    <${Button} variant=${noTool ? 'primary' : 'secondary'} icon="refresh" busy=${doctorBusy} onClick=${doctorClick}>Check again</${Button}>
+    ${noTool ? null : html`<${Button} variant=${needsInstall && !showJourney ? 'primary' : 'secondary'} icon="pack" onClick=${() => openInstall()}>Apply to my tools…</${Button}>`}`;
+  const pane = {
+    start: () => html`<${Journey} m=${m} model=${jm} onDoctor=${doctorClick} doctorBusy=${doctorBusy} onInstall=${() => openInstall()} />
+      <${Glance} sections=${sections.filter((x) => x.id !== 'start')} />`,
+    tools: () => html`<div class="setup-grid">
+      <div class="span-main setup-col"><${ToolsCard} m=${m} env=${env} onInstall=${openInstall} /></div>
+      <div class="span-side setup-col"><${BudgetCard} m=${m} env=${env} /></div>
+    </div>`,
+    brain: () => html`<${BrainCard} m=${m} env=${env} />`,
+    packs: () => html`<${PacksCard} m=${m} env=${env} onToggle=${openPack} onSource=${openSource} onCheck=${keepFocus(runPackCheck)} checking=${packChecking} />`,
+    health: () => html`<${HealthCard} m=${m} env=${env} onAction=${onCheckAction} onDoctor=${doctorClick} doctorBusy=${doctorBusy} installButtons=${!showJourney}
+      vaultSlot=${html`<a class="btn btn-sm btn-secondary" href=${href('setup', 'brain')}>Connect a brain</a>`} />`,
+    updates: () => html`<div class="setup-grid">
+      <div class="span-main setup-col"><${UpdatesCard} u=${updateModel(u, m.version)} version=${m.version} onCheck=${updateClick} busy=${u.status === 'running'} onUpdate=${openUpdate} /></div>
+      <aside class="span-side setup-aside">
+        <h2 class="sub-head">Keeping Cairn tidy</h2>
+        <p class="small muted">Background jobs (pull your brains, rebuild the search index, collect usage) are switched on and timed in Settings.</p>
+        <a class="card-link" href=${href('settings')}>Open Settings<${Icon} name="arrowRight" size=${14} /></a>
+      </aside>
+    </div>`,
+  };
   return html`<div class="page page-setup">
     <${PageHeader} title="Setup" actions=${actions} sample="Sample data: previews and results are examples, and nothing on this laptop changes.">
       <p class=${`lede setup-headline is-${h.tone}`}><span class="setup-headline-glyph" aria-hidden="true"><${Icon} name=${HEADLINE_ICON[h.tone] || 'info'} size=${14} /></span><span>${h.text}</span></p>
       ${stale ? html`<${StaleNotice} text="This view is more than an hour old." onRefresh=${res.reload} busy=${res.refreshing} />` : null}
     </${PageHeader}>
-    ${showJourney ? html`<${Journey} m=${m} model=${jm} onDoctor=${doctorClick} doctorBusy=${doctorBusy} onInstall=${() => openInstall()} />` : null}
-    <${ToolsCard} m=${m} env=${env} onInstall=${() => openInstall()} />
-    <div class="setup-grid">
-      <div class="span-main setup-col">
-        <${HealthCard} m=${m} env=${env} onAction=${onCheckAction} onDoctor=${doctorClick} doctorBusy=${doctorBusy} installButtons=${!showJourney}
-          vaultSlot=${showJourney ? null : html`<${VaultConnect} id="health-vault" compact />`} />
-        <${PacksCard} m=${m} env=${env} onToggle=${openPack} onSource=${openSource} onCheck=${keepFocus(runPackCheck)} checking=${packChecking} />
-      </div>
-      <div class="span-side setup-col">
-        <${BudgetCard} m=${m} env=${env} />
-        <${UpdatesCard} u=${updateModel(u, m.version)} version=${m.version} onCheck=${updateClick} busy=${u.status === 'running'} onUpdate=${openUpdate} />
-      </div>
+    <div class="setup-shell">
+      <nav class="setup-nav" aria-label="Setup sections">
+        <ol>${sections.map((sec) => html`<li key=${sec.id}>
+          <a class=${`setup-nav-item kind-${sec.kind} ${sec.id === active ? 'is-active' : ''}`} href=${href('setup', sec.id)} aria-current=${sec.id === active ? 'page' : undefined}>
+            <${Waymark} kind=${sec.kind} size=${14} />
+            <span class="setup-nav-label">${sec.label}</span>
+            <span class="setup-nav-meta">${sec.meta}</span>
+          </a></li>`)}</ol>
+      </nav>
+      <div class="setup-pane fade-in" key=${active} role="region" aria-label=${(sections.find((x) => x.id === active) || {}).label}>${pane[active]()}</div>
     </div>
     <${SetupPreviewDialog} request=${request} onClose=${() => setRequest(null)} onApplied=${onApplied} />
     <${PackSourceDialog} request=${sourceRequest} onClose=${() => setSourceRequest(null)} onApplied=${onSourceApplied} />

@@ -8,9 +8,8 @@ import { apiMode, putSettings } from '../lib/api.mjs';
 import { ui } from '../lib/ui.mjs';
 import { navigate } from '../lib/router.mjs';
 import { relTime } from '../lib/format.mjs';
-import { Card } from '../components/card.mjs';
 import { PageHeader } from '../components/page.mjs';
-import { Segmented, Button, Switch } from '../components/controls.mjs';
+import { Segmented, Button, Switch, Field } from '../components/controls.mjs';
 import { Icon } from '../components/icons.mjs';
 import { BackgroundCard } from '../components/background.mjs';
 
@@ -58,7 +57,7 @@ function NameField({ value, onCommit }) {
     if (next !== (value || null)) onCommit(next);
     else setDraft(next || '');
   };
-  return html`<input type="text" class="field-input" placeholder="Leave blank to use your profile name" value=${draft}
+  return html`<input id="set-name" type="text" class="input" aria-label="Your name" placeholder="Your profile name" maxlength="80" value=${draft}
     onInput=${(e) => setDraft(e.currentTarget.value)} onBlur=${commit}
     onKeyDown=${(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />`;
 }
@@ -68,11 +67,33 @@ function SaveStatus({ state, mock, onRetry }) {
   return html`<p class=${`save-status is-${state.status}`} role="status" aria-live="polite">
     ${state.status === 'saving' ? html`<span class="btn-spinner" aria-hidden="true"></span><span>Saving…</span>`
       : state.status === 'saved' ? html`<${Icon} name="check" size=${14} /><span>Saved to ${where} ${relTime(state.at)}.</span>`
-        : state.status === 'error' ? html`<${Icon} name="alert" size=${14} /><span>Not saved: ${state.error.message} The choice still applies in this window.</span>
+        : state.status === 'error' ? html`<${Icon} name="alert" size=${14} /><span>Not saved: ${state.error.message} It still applies in this window.</span>
           <button type="button" class="link-btn" onClick=${onRetry}>Try again</button>`
-          : html`<${Icon} name="info" size=${14} /><span>Changes apply at once and save to ${where} automatically.</span>`}
+          : html`<${Icon} name="check" size=${14} /><span>All saved to ${where}.</span>`}
   </p>`;
 }
+
+// A small live Home: it reads the same tokens as the hub, so theme, accent and density show here at once.
+function Preview({ s }) {
+  const stones = [7, 11, 6, 13, 9, 4, 12];
+  return html`<div class="set-preview" aria-hidden="true" data-density=${s.density}>
+    <div class="set-preview-rail"><span></span><span class="is-on"></span><span></span><span></span></div>
+    <div class="set-preview-main">
+      <div class="set-preview-top"><span class="set-preview-search"></span><span class="set-preview-chip"></span><span class="set-preview-chip"></span></div>
+      <p class="set-preview-hello">${s.displayName ? `Good morning, ${s.displayName}` : 'Good morning'}</p>
+      <svg class="set-preview-trail" viewBox="0 0 140 30" preserveAspectRatio="none">
+        <path class="set-preview-route" d="M4 22 C30 8 50 26 74 16 S116 6 136 14" />
+        ${stones.map((r, i) => html`<ellipse class=${i === 6 ? 'is-today' : ''} cx=${String(10 + i * 20)} cy=${String(i % 2 ? 20 : 15)} rx=${String(r / 1.7)} ry=${String(r / 2.6)} />`)}
+      </svg>
+      <div class="set-preview-cards">
+        <div class="set-preview-card"><span class="bar w-70"></span><span class="bar w-40"></span><span class="btn-dot"></span></div>
+        <div class="set-preview-card"><span class="bar w-50"></span><span class="bar w-80"></span><span class="bar w-30"></span></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+const SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['privacy', 'Privacy and data'], ['background', 'Background jobs']];
 
 export function SettingsScreen() {
   const s = useStore(settings);
@@ -80,73 +101,82 @@ export function SettingsScreen() {
   const [confirmReset, setConfirmReset] = useState(false);
   const mock = apiMode().mode === 'mock';
   useEffect(() => { document.title = 'Settings · Cairn'; }, []);
+  const jump = (id) => (e) => {
+    e.preventDefault();
+    const el = document.getElementById(`set-${id}`);
+    if (el) { el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el.querySelector('button, input, select')?.focus({ preventScroll: true }); }
+  };
 
   return html`<div class="page page-settings">
-    <${PageHeader} title="Settings" lede="Make Cairn yours. The name, the type and the status colours stay fixed, so Cairn reads the same everywhere."
+    <${PageHeader} title="Settings" lede="Make Cairn yours. Changes apply at once and save by themselves."
       sample="Sample data: your settings are saved in this browser only." />
     <div class="settings-grid">
       <div class="settings-main">
-        <${Card} id="appearance" title="Appearance">
+        <section class="set-section" id="set-appearance" aria-labelledby="set-appearance-h">
+          <h2 class="set-h" id="set-appearance-h">Appearance</h2>
           <div class="settings-rows">
-            <${Setting} title="Theme" body="Slate is dark and suits a dim room and long sessions; Paper is light and suits daylight and screen sharing. System follows Windows.">
+            <${Setting} title="Theme" body="Slate is dark, for a dim room and long sessions. Paper is light, for daylight and screen sharing. System follows Windows.">
               <${Segmented} label="Theme" value=${s.theme} onChange=${(v) => save({ theme: v })}
                 options=${THEMES.map((t) => ({ ...t, icon: t.value === 'dark' ? 'moon' : t.value === 'light' ? 'sun' : undefined }))} />
+            </${Setting}>
+            <${Setting} title="Accent" body="One hue for actions, selection and the week route. Status colours never change.">
+              <${Segmented} label="Accent colour" value=${s.accent} onChange=${(v) => save({ accent: v })} options=${ACCENTS.map((a) => ({ ...a, swatch: true }))} />
             </${Setting}>
             <${Setting} title="Density" body="Compact fits more rows on a laptop screen. The hierarchy stays the same.">
               <${Segmented} label="Density" value=${s.density} onChange=${(v) => save({ density: v })}
                 options=${[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} />
             </${Setting}>
-            <${Setting} title="Accent" body="One hue for actions, selection and the week route. Status colours never change.">
-              <${Segmented} label="Accent colour" value=${s.accent} onChange=${(v) => save({ accent: v })} options=${ACCENTS.map((a) => ({ ...a, swatch: true }))} />
-            </${Setting}>
             <${Setting} title="Show commands" body="Each card can show the terminal command that gives the same answer, to copy. Off keeps the hub quiet.">
-              <${Switch} label="Show commands" checked=${!!s.showCommands} onChange=${(v) => save({ showCommands: v })} />
+              <${Switch} label="Show commands" checked=${!!s.showCommands} onChange=${(v) => save({ showCommands: v })} word=${['Shown', 'Hidden']} />
             </${Setting}>
           </div>
-        </${Card}>
-        <${Card} id="home-privacy" title="Home and privacy">
+        </section>
+        <section class="set-section" id="set-home" aria-labelledby="set-home-h">
+          <h2 class="set-h" id="set-home-h">Home</h2>
           <div class="settings-rows">
-            <${Setting} title="Your name" body=${'The greeting on Home (“Good morning, Alex”) uses your display name. You can override it here.'}>
-              <${NameField} value=${s.displayName} onCommit=${(displayName) => save({ displayName })} />
+            <${Setting} title="Your name" body=${'The greeting on Home (“Good morning, Alex”). Leave it blank to use your profile name.'}>
+              <${Field} id="set-name" className="set-name"><${NameField} value=${s.displayName} onCommit=${(displayName) => save({ displayName })} /></${Field}>
             </${Setting}>
-            <${Setting} title="Home layout" body=${s.preset === 'custom' ? 'You arranged Home yourself. Pick a preset to start again from it.' : (PRESETS[s.preset] ? `${PRESETS[s.preset].hint}.` : '')}>
+            <${Setting} title="Layout" body=${s.preset === 'custom' ? 'You arranged Home yourself. Pick a preset to start again from it.' : (PRESETS[s.preset] ? `${PRESETS[s.preset].hint}.` : '')}>
               <div class="setting-stack">
                 <${Segmented} label="Home preset" value=${s.preset} onChange=${(v) => save({ preset: v, home: presetLayout(v) })}
                   options=${Object.entries(PRESETS).map(([value, p]) => ({ value, label: p.label, title: p.hint }))} />
                 <${Button} size="sm" variant="ghost" icon="layout" onClick=${() => { navigate('home'); ui.set({ editHome: true }); }}>${s.preset === 'custom' ? 'Custom layout: edit on Home' : 'Move, resize or hide cards on Home'}</${Button}>
               </div>
             </${Setting}>
-            <${Setting} title="Private notes" body="Notes marked privacy: red stay hidden by default, which is safer when you share your screen. Cairn always counts what it hides.">
-              <${Segmented} label="Private notes" value=${s.showRestricted ? 'show' : 'hide'} onChange=${(v) => save({ showRestricted: v === 'show' }, ['/api/brain', '/api/overview'])}
-                options=${[{ value: 'hide', label: 'Hide', icon: 'eyeOff' }, { value: 'show', label: 'Show', icon: 'eye' }]} />
+          </div>
+        </section>
+        <section class="set-section" id="set-privacy" aria-labelledby="set-privacy-h">
+          <h2 class="set-h" id="set-privacy-h">Privacy and data</h2>
+          <div class="settings-rows">
+            <${Setting} title="Show private notes" body="Notes marked privacy: red stay hidden by default, which is safer when you share your screen. Cairn always counts what it hides.">
+              <${Switch} label="Show private notes" checked=${!!s.showRestricted} word=${['Shown', 'Hidden']} onChange=${(v) => save({ showRestricted: v }, ['/api/brain', '/api/overview'])} />
+            </${Setting}>
+            <${Setting} title="Where these settings live" body=${mock ? 'In sample data mode they stay in this browser; nothing is sent to a server.'
+              : 'In ~/.cairn/hub/settings.json, apart from the Cairn configuration: they never change how your agents behave.'}>
+              <div class="settings-reset">
+                ${confirmReset ? html`<p class="small">Reset theme, accent, density, commands, name, Home layout and private notes?</p>
+                  <div class="row">
+                    <${Button} size="sm" variant="danger" icon="undo" onClick=${() => { save({ ...DEFAULTS, displayName: null }, ['/api/brain', '/api/overview']); setConfirmReset(false); }}>Reset</${Button}>
+                    <${Button} size="sm" variant="ghost" onClick=${() => setConfirmReset(false)}>Cancel</${Button}>
+                  </div>`
+                  : html`<${Button} size="sm" variant="ghost" icon="undo" onClick=${() => setConfirmReset(true)}>Reset to defaults…</${Button}>`}
+              </div>
             </${Setting}>
           </div>
-        </${Card}>
-        <${BackgroundCard} />
+        </section>
+        <div id="set-background"><${BackgroundCard} /></div>
       </div>
-      <div class="settings-side">
-        <${Card} id="saved" title="Saving">
+      <aside class="settings-side">
+        <div class="set-sticky">
           <${SaveStatus} state=${state} mock=${mock} onRetry=${retry} />
-          <p class="muted small settings-where">${mock
-            ? 'In sample data mode nothing is sent to a server.'
-            : html`Stored in <code>~/.cairn/hub/settings.json</code> (<code>hub-settings/1</code>), apart from the Cairn configuration, so these settings never change how your agents behave.`}</p>
-          <div class="settings-reset">
-            ${confirmReset ? html`<p class="small">Reset theme, density, accent, commands, Home layout and private notes to the defaults?</p>
-              <div class="row">
-                <${Button} size="sm" variant="danger" icon="undo" onClick=${() => { save(DEFAULTS, ['/api/brain', '/api/overview']); setConfirmReset(false); }}>Reset</${Button}>
-                <${Button} size="sm" variant="ghost" onClick=${() => setConfirmReset(false)}>Cancel</${Button}>
-              </div>`
-              : html`<${Button} size="sm" variant="ghost" icon="undo" onClick=${() => setConfirmReset(true)}>Reset to defaults…</${Button}>`}
-          </div>
-        </${Card}>
-        <${Card} id="later" title="Coming later">
-          <ul class="plan-list">
-            <li><h3>Time zones</h3><p class="muted">Up to two extra clocks in the top bar for a team across time zones.</p></li>
-            <li><h3>Cards from packs</h3><p class="muted">Packs may add Home cards with their own data; the look stays the same.</p></li>
-            <li><h3>Effects</h3><p class="muted">Optional motion such as the split-flap board. Always off when Windows asks for reduced motion.</p></li>
-          </ul>
-        </${Card}>
-      </div>
+          <${Preview} s=${s} />
+          <nav class="set-nav" aria-label="Settings sections">
+            ${SECTIONS.map(([id, label]) => html`<a key=${id} href=${`#/settings`} onClick=${jump(id)}>${label}</a>`)}
+          </nav>
+          <p class="faint small">Updates of Cairn itself: <a href="#/setup/updates">Setup › Updates</a>.</p>
+        </div>
+      </aside>
     </div>
   </div>`;
 }
