@@ -21,6 +21,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'desktop/**'
+      - 'hub/**'
+      - 'core/hub/**'
       - '.github/workflows/desktop.yml'
       - 'scripts/release.mjs'
       - 'scripts/desktop-stage.mjs'
