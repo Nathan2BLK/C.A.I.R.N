@@ -344,7 +344,9 @@ test('brain search carries updated and privacy, a note carries its Obsidian link
   assert.equal(note.json.data.obsidianUri, 'obsidian://open?vault=vault&file=Knowledge%2FGreen%20harbor');
   const overview = (await s.get('/api/overview')).json.data;
   assert.equal(overview.owner, 'test-owner');
-  assert.match(overview.displayName, /^\S+$/, 'no display_name in the vault config: a single first-name token from git config or the cleaned OS login id (never null-looking)');
+  // A single first-name token from git config or the cleaned OS login id; null when the login is a system or
+  // service account (root, runner, Administrator…): the hub then greets without a name.
+  if (overview.displayName !== null) assert.match(overview.displayName, /^\S+$/, 'no display_name in the vault config: a single first-name token, never null-looking text');
 });
 
 test('brain-index: preview names the command and the cache, the job rebuilds the index the health card reads', async () => {
