@@ -163,12 +163,16 @@ export function enableAutostart(plan, { exec = run, write = writeFileSync, short
     }
     return done;
   }
+  const previous = existsSync(plan.file) ? readFileSync(plan.file) : null;
   mkdirSync(dirname(plan.file), { recursive: true });
   write(plan.file, plan.content);
   done.push(plan.file);
   if (plan.kind === 'systemd-user') {
     try { exec('systemctl', ['--user', 'daemon-reload']); exec('systemctl', ['--user', 'enable', SYSTEMD_UNIT]); } catch (error) {
-      throw new Error(`Wrote ${plan.file}, but systemctl --user enable failed (${error.message.split('\n')[0]}). Run: systemctl --user enable ${SYSTEMD_UNIT}`);
+      // Not enabled (no user systemd: a container, WSL without systemd): the unit is taken back, so status
+      // never says "on" for an entry that does not start anything (CLI audit finding 24).
+      try { if (previous === null) rmSync(plan.file, { force: true }); else write(plan.file, previous); } catch { /* best effort */ }
+      throw new Error(`systemctl --user enable failed (${error.message.split('\n')[0]}): start at sign-in stays off. With user systemd running, try again; or start the hub yourself with cairn service start.`);
     }
   }
   return done;

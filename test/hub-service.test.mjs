@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { runHub } from '../cli/commands/hub.mjs';
 import { runService } from '../cli/commands/service.mjs';
@@ -135,6 +135,23 @@ test('autostart enable/disable: Windows writes and deletes one registry value; L
   assert.deepEqual(calls.map((call) => call.join(' ')), ['systemctl --user daemon-reload', 'systemctl --user enable cairn-hub.service']);
   disableAutostart(linux, { exec });
   assert.equal(existsSync(linux.file), false);
+});
+
+test('autostart on Linux without user systemd: enable fails, takes the unit back, and status stays off (CLI audit finding 24)', (t) => {
+  const dir = sandbox(t);
+  const linux = autostartPlan({ home: join(dir, '.cairn'), platform: 'linux', node: '/usr/bin/node', cli: '/c.mjs', env: { XDG_CONFIG_HOME: join(dir, 'config') }, userHome: dir });
+  const failing = (command, args) => {
+    if (args.includes('enable')) throw new Error('Failed to connect to bus: No medium found');
+    return '';
+  };
+  assert.throws(() => enableAutostart(linux, { exec: failing }), /systemctl --user enable failed \(Failed to connect to bus.*start at sign-in stays off/);
+  assert.equal(existsSync(linux.file), false, 'no unit file is left behind');
+  assert.equal(autostartEnabled(linux), false, 'status says off');
+  // A unit that was there before (enabled by hand) is put back as it was.
+  mkdirSync(dirname(linux.file), { recursive: true });
+  writeFileSync(linux.file, '# mine\n');
+  assert.throws(() => enableAutostart(linux, { exec: failing, force: true }));
+  assert.equal(readFileSync(linux.file, 'utf8'), '# mine\n');
 });
 
 test('autostart is one entry per user: another Cairn home sees it off and cannot re-point or remove it without --force (finding 6)', (t) => {
