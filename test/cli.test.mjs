@@ -126,6 +126,26 @@ test('release stops before any change when the documentation build tool is missi
   assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '');
 });
 
+// The public pack index lists exactly the packs this repository ships, each marked shipped, with the
+// pack's own Cairn range, title and description; and it meets its schema.
+test('lint: docs/pack-index.json lists every shipped pack and only those', async () => {
+  const { packIndexProblems, shippedPackIds } = await import('../core/pack-source/pack-index.mjs');
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const index = JSON.parse(readFileSync(join(root, 'docs', 'pack-index.json'), 'utf8'));
+  assert.deepEqual(packIndexProblems(index), []);
+  const shipped = [...shippedPackIds(join(root, 'packs'))].sort();
+  const listed = index.packs.map(({ id }) => id).sort();
+  assert.deepEqual(listed, shipped, 'every pack in packs/ is in the index, and every indexed shipped pack is in packs/');
+  for (const entry of index.packs) {
+    assert.equal(entry.shipped, true, `${entry.id} is marked shipped (no external pack is listed here)`);
+    const manifest = JSON.parse(readFileSync(join(root, 'packs', entry.id, 'pack.json'), 'utf8'));
+    assert.equal(entry.cairn, manifest.cairn, `${entry.id}: the index carries the pack's Cairn range`);
+    if (manifest.title) assert.equal(entry.title, manifest.title, `${entry.id}: title as in pack.json`);
+    if (manifest.description) assert.equal(entry.description, manifest.description, `${entry.id}: description as in pack.json`);
+    assert.equal(entry.path, `packs/${entry.id}`);
+  }
+});
+
 test('lint: JavaScript modules parse', () => {
   const patterns = ['brain-adapters/**/*.mjs', 'cli/**/*.mjs', 'core/**/*.mjs', 'scripts/**/*.mjs', 'test/**/*.mjs'];
   for (const file of patterns.flatMap((pattern) =>

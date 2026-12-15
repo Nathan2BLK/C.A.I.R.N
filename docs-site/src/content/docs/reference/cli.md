@@ -39,7 +39,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`usage`](#cairn-usage) | Collect and report local tool usage |
 | [`mcp`](#cairn-mcp) | Serve the brain over MCP (cairn mcp serve) |
 | [`brand`](#cairn-brand) | List, summarise and check the branding of packs; print a brand's design tokens as CSS variables |
-| [`pack`](#cairn-pack) | List, enable or disable packs; create, validate, add, update or remove an external pack |
+| [`pack`](#cairn-pack) | List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack |
 | [`preset`](#cairn-preset) | List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset |
 | [`policy`](#cairn-policy) | Show the organisation policy of the installed org packs and every violation of the current config |
 | [`team`](#cairn-team) | Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram |
@@ -327,7 +327,7 @@ Read more: [extension spec](/docs/reference/extension-spec/#branding) · [pack c
 
 ## cairn pack
 
-List, enable or disable packs; create, validate, add, update or remove an external pack.
+List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack.
 
 ```text
 cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--home <dir>]
@@ -337,6 +337,7 @@ cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [
 cairn pack update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
 cairn pack update --all [--strict] [--dry-run] [--home <dir>]
 cairn pack outdated [<name>...] [--json] [--home <dir>]
+cairn pack search [terms] [--index <file|https URL>] [--json]
 cairn pack sync [--dry-run] [--home <dir>]
 cairn pack remove <name> [--dry-run] [--home <dir>]
 ```

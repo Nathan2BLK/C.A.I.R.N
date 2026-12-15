@@ -78,6 +78,7 @@ Usage:
   cairn pack update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
   cairn pack update --all [--strict] [--dry-run] [--home <dir>]
   cairn pack outdated [<name>...] [--json] [--home <dir>]
+  cairn pack search [terms] [--index <file|https URL>] [--json]
   cairn pack sync [--dry-run] [--home <dir>]
   cairn pack remove <name> [--dry-run] [--home <dir>]
   cairn preset <list|show <id>> [--json] [--home <dir>]
@@ -129,7 +130,7 @@ Commands:
   usage    Collect and report local tool usage
   mcp      Serve the brain over MCP (cairn mcp serve)
   brand    List, summarise and check the branding of packs; print a brand's design tokens as CSS variables
-  pack     List, enable or disable packs; create, validate, add, update or remove an external pack
+  pack     List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
   policy   Show the organisation policy of the installed org packs and every violation of the current config
   team     Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram

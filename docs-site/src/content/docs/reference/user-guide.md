@@ -514,6 +514,32 @@ Usage is local. Reports group by `day`, `model`, or `tool` and do not convert na
 
 Claude Code usage is in tokens, exact from its transcripts, and is never added to Copilot AIU or Kiro credits. `cairn usage report` also lists each Claude Code session: models, tokens by kind (input, output, cache writes, cache reads apart), sub-agents and the Cairn agents (`cairn:<role>`) that ran; `--json` has them under `claudeCode`. See [usage sources](/docs/reference/usage-sources/).
 
+### Find a pack
+
+```powershell
+cairn pack search presentation
+cairn pack search réseau --json
+cairn pack search --index C:\team\pack-index.json
+cairn pack search slides --index https://example.org/cairn/pack-index.json
+```
+
+`cairn pack search [terms]` looks for every term in the title, description, tags and id of the packs in a pack index, without minding accents or capitals, and prints each match with its Cairn range, its maintainer, whether it is shipped with Cairn or installable, and the exact command: `cairn pack enable <id>` for a pack shipped with this Cairn, `cairn pack add <repository>.git [--ref <tag>]` for the others. Without terms it lists the whole index.
+
+The default index is [`docs/pack-index.json`](https://github.com/Nathan2BLK/C.A.I.R.N/blob/main/docs/pack-index.json) in your Cairn: it lists the packs shipped in this repository (`shipped: true`). `--index` takes another file, or an https URL: that is the only time the search goes online, and only to that address. An index must meet the `cairn.pack-index/1` schema, or it is refused whole:
+
+```json
+{
+  "schema": "cairn.pack-index/1",
+  "packs": [
+    { "id": "river-tools", "title": "River tools", "description": "What it does.",
+      "repository": "https://example.com/me/river-tools", "tags": ["rivers"],
+      "cairn": ">=0.11 <1", "maintainer": "Me", "ref": "v0.1.0" }
+  ]
+}
+```
+
+`id`, `title`, `description`, `repository` (https, no login in the address), `tags`, `cairn` (a version range) and `maintainer` are required; `shipped`, `path` (the pack's folder in the repository) and `ref` (a tag or commit for `pack add`) are optional; any other field is refused. An index lists packs, it does not vouch for them: `cairn pack add` still validates a pack before installing it.
+
 A pack can also come from its own git repository, yours or someone else's, public or private:
 
 ```powershell
