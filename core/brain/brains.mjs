@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, join, relative, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
-import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS } from './cards.mjs';
+import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES } from './cards.mjs';
 import { findVault } from './config.mjs';
 import { BRAIN_FORMATS, CLASSIFICATIONS } from './foreign.mjs';
 
@@ -60,6 +61,9 @@ function validEntry(entry, { anyKind = false } = {}) {
   if (entry.encryption !== undefined && !ENCRYPTIONS.includes(entry.encryption)) {
     throw new Error(`Brain --encryption must be one of ${ENCRYPTIONS.join(', ')}.`);
   }
+  if (entry.privateNotes !== undefined && !PRIVATE_NOTE_RULES.includes(entry.privateNotes)) {
+    throw new Error(`Brain --private-notes must be one of ${PRIVATE_NOTE_RULES.join(', ')}.`);
+  }
   if (entry.privacyCeiling !== undefined && !PRIVACY_LEVELS.includes(entry.privacyCeiling)) {
     throw new Error('Brain --privacy-ceiling must be green, orange or red.');
   }
@@ -87,18 +91,148 @@ function validEntry(entry, { anyKind = false } = {}) {
     throw new Error('Brain commit must be a full commit id.');
   }
   if (entry.managed !== undefined && typeof entry.managed !== 'boolean') throw new Error('Brain managed must be true or false.');
+  // The vault_id the brain's _brain/config.json held when it was registered: how a moved folder is found again.
+  if (entry.vaultId !== undefined && (typeof entry.vaultId !== 'string' || !entry.vaultId.trim() || entry.vaultId.length > 200)) {
+    throw new Error('Brain vaultId must be a short text.');
+  }
   const card = entry.card === undefined ? {} : { card: normalizeCard(entry.card).card };
   return { ...entry, ...card, ...(entry.path ? { path: resolve(entry.path) } : {}) };
 }
 
-export function saveBrains(registry, vault = findVault()) {
+export function saveBrains(registry, vault = findVault(), { env = process.env } = {}) {
   const file = brainsRegistryPath(vault);
-  writeFileAtomic(file, `${JSON.stringify({
-    schemaVersion: SCHEMA_VERSION,
-    // A new brain's kind was checked by upsertBrain; one already listed keeps its kind, even a pack's own.
-    brains: registry.brains.map((entry) => validEntry(entry, { anyKind: true })).sort((a, b) => a.id.localeCompare(b.id)),
-  }, null, 2)}\n`);
+  // A new brain's kind was checked by upsertBrain; one already listed keeps its kind, even a pack's own.
+  const brains = registry.brains.map((entry) => validEntry(entry, { anyKind: true })).sort((a, b) => a.id.localeCompare(b.id));
+  writeFileAtomic(file, `${JSON.stringify({ schemaVersion: SCHEMA_VERSION, brains }, null, 2)}\n`);
+  if (vault) mirrorRegistry(vault, brains, { env });
   return file;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// No brain is indispensable. The list of brains lives in the main vault (_brain/brains.json), so a copy
+// is kept on this machine at every save (~/.cairn/state/brains/<vault>.json): when the main vault is
+// unplugged, moved or gone, Cairn still knows every other brain, and another brain can become the main one
+// with the list carried over (carryRegistry). The copy holds what the registry holds: ids, paths, cards.
+
+const samePath = (a, b) => relative(resolve(a), resolve(b)) === '';
+const pathKey = (vault) => createHash('sha256').update(resolve(vault).replace(/[\\/]+$/, '').toLowerCase()).digest('hex').slice(0, 16);
+
+/** Folder of the registry copies: CAIRN_HOME (or ~/.cairn) / state / brains. */
+export function registryMirrorDir(env = process.env) {
+  return join(resolve(env.CAIRN_HOME ?? join(homedir(), '.cairn')), 'state', 'brains');
+}
+
+function vaultIdOf(vault) {
+  try { return JSON.parse(readFileSync(join(vault, '_brain', 'config.json'), 'utf8')).vault_id ?? null; } catch { return null; }
+}
+
+/** Keep this machine's copy of a vault's registry. Best effort: a copy that cannot be written never fails a save. */
+export function mirrorRegistry(vault, brains, { env = process.env } = {}) {
+  try {
+    const dir = registryMirrorDir(env);
+    mkdirSync(dir, { recursive: true });
+    writeFileAtomic(join(dir, `${pathKey(vault)}.json`), `${JSON.stringify({ vault: resolve(vault), vaultId: vaultIdOf(vault), savedAt: new Date().toISOString(), brains }, null, 2)}\n`);
+    pruneMirrors(dir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Copies of throwaway vaults (tests, demos under the temp folder) that no longer exist are dropped.
+function pruneMirrors(dir) {
+  const temp = resolve(tmpdir());
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.json')) continue;
+    try {
+      const { vault } = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+      const rel = relative(temp, resolve(vault));
+      if (!rel.startsWith('..') && !existsSync(vault)) rmSync(join(dir, name), { force: true });
+    } catch { /* an unreadable copy is left alone */ }
+  }
+}
+
+/** This machine's copy of the registry of `vault` ({ vault, vaultId, savedAt, brains }), or null. */
+export function readMirror(vault, { env = process.env } = {}) {
+  if (!vault) return null;
+  try {
+    const value = JSON.parse(readFileSync(join(registryMirrorDir(env), `${pathKey(vault)}.json`), 'utf8'));
+    if (!Array.isArray(value?.brains)) return null;
+    const brains = [];
+    for (const entry of value.brains) {
+      try { brains.push(validEntry(entry, { anyKind: true })); } catch { /* a bad line is left out, never fatal */ }
+    }
+    return { vault: value.vault ?? resolve(vault), vaultId: value.vaultId ?? null, savedAt: value.savedAt ?? null, brains };
+  } catch {
+    return null;
+  }
+}
+
+/** The brains registered from `vault`: its own registry when it can be read, else this machine's copy. */
+export function registeredBrains(vault, { env = process.env } = {}) {
+  if (vault && existsSync(vault)) {
+    try { return { brains: loadBrains(vault).brains, source: 'vault' }; } catch { /* fall back to the copy */ }
+  }
+  const mirror = readMirror(vault, { env });
+  return mirror ? { brains: mirror.brains, source: 'copy', savedAt: mirror.savedAt, vaultId: mirror.vaultId } : { brains: [], source: 'none' };
+}
+
+function freeId(base, taken) {
+  let id = String(base ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+|-+$/g, '').slice(0, 60);
+  if (!id || !BRAIN_ID_PATTERN.test(id)) id = 'brain';
+  if (id.toLowerCase() === 'own') id = 'previous-main';
+  let candidate = id;
+  for (let n = 2; taken.has(candidate.toLowerCase()); n += 1) candidate = `${id}-${n}`;
+  taken.add(candidate.toLowerCase());
+  return candidate;
+}
+
+/**
+ * What making `to` the main vault does to the list of brains, without writing: every brain registered from
+ * `from` (its registry, or this machine's copy when `from` is gone) is carried to `to`'s registry, `to`
+ * itself leaves the list (it is the main vault now) and `from` joins it as a brain of its own, so nothing is
+ * forgotten. A brain `to` already lists stays as it is; a clash of ids gets a suffix.
+ * Returns { carry: [entries to add], kept: [ids already there], dropped: [ids], previous: entry|null, source }.
+ */
+export function carryPlan({ from, to, env = process.env } = {}) {
+  const empty = { carry: [], kept: [], dropped: [], previous: null, source: 'none' };
+  if (!to || (from && samePath(from, to))) return empty;
+  let target;
+  try { target = existsSync(brainsRegistryPath(to)) ? loadBrains(to).brains : []; } catch (error) {
+    return { ...empty, problem: `the registry of the new main vault cannot be read (${error.message})` };
+  }
+  const { brains: source, source: where, vaultId } = from ? registeredBrains(from, { env }) : { brains: [], source: 'none' };
+  const taken = new Set(['own', ...target.map(({ id }) => id.toLowerCase())]);
+  const carry = [];
+  const kept = [];
+  const dropped = [];
+  for (const entry of source) {
+    if (entry.path && samePath(entry.path, to)) { dropped.push(entry.id); continue; }
+    const there = target.find((t) => (t.path && entry.path && samePath(t.path, entry.path)) || (t.url && t.url === entry.url));
+    if (there) { kept.push(there.id); continue; }
+    const id = taken.has(entry.id.toLowerCase()) ? freeId(entry.id, taken) : (taken.add(entry.id.toLowerCase()), entry.id);
+    carry.push({ ...entry, id });
+  }
+  let previous = null;
+  if (from && !target.some((t) => t.path && samePath(t.path, from)) && !carry.some((c) => c.path && samePath(c.path, from))) {
+    const name = (existsSync(from) ? vaultIdOf(from) : null) ?? vaultId ?? basename(resolve(from));
+    previous = { id: freeId(name, taken), kind: 'own', access: 'write', path: resolve(from), location: 'local' };
+    carry.push(previous);
+  }
+  return { carry, kept, dropped, previous, source: where };
+}
+
+/** Do what carryPlan said: one locked write of `to`'s registry. Returns the plan with `file` (null when nothing changed). */
+export function applyCarry(plan, to, { env = process.env } = {}) {
+  if (!plan.carry.length) return { ...plan, file: null };
+  mkdirSync(join(resolve(to), '_brain'), { recursive: true });
+  const file = withBrainsLock(to, () => {
+    const registry = existsSync(brainsRegistryPath(to)) ? loadBrains(to) : { schemaVersion: SCHEMA_VERSION, brains: [] };
+    const ids = new Set(registry.brains.map(({ id }) => id));
+    registry.brains.push(...plan.carry.filter(({ id }) => !ids.has(id)));
+    return saveBrains(registry, to, { env });
+  });
+  return { ...plan, file };
 }
 
 /**
@@ -114,7 +248,10 @@ export function upsertBrain(entry, vault = findVault()) {
     const registry = loadBrains(vault);
     // Editing a brain keeps a kind the registry already gave it, even one Cairn does not define.
     const before = registry.brains.find(({ id }) => id === entry?.id);
-    const brain = validEntry(entry, { anyKind: Boolean(before) && before.kind === entry.kind });
+    const checked = validEntry(entry, { anyKind: Boolean(before) && before.kind === entry.kind });
+    // Remember the brain's own vault_id, so the folder can be found again if it moves (relocate.mjs).
+    const recorded = checked.path && !checked.vaultId ? vaultIdOf(checked.path) : null;
+    const brain = recorded && typeof recorded === 'string' ? { ...checked, vaultId: recorded } : checked;
     registry.brains = registry.brains.filter(({ id }) => id !== brain.id);
     registry.brains.push(brain);
     return { brain, file: saveBrains(registry, vault) };

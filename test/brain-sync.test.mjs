@@ -101,18 +101,25 @@ test('a push is refused, and nothing committed, when a file holds a secret, is a
   writeFileSync(join(brain, '.env'), 'NOTHING=1\n');
   writeFileSync(join(brain, 'health.md'), note('red'));
   const own = { id: 'own', own: true, path: brain };
-  const plan = pushPlan(own);
+  // Anyone could read this remote: the red note may not leave in clear.
+  const visibility = () => ({ visibility: 'public' });
+  const plan = pushPlan(own, { visibility });
   assert.ok(plan.blocked);
   assert.deepEqual(plan.problems.map((p) => `${p.file}:${p.rule}`).sort(), ['.env:risky-file', 'health.md:privacy-red', 'leak.md:secret']);
   assert.ok(!plan.problems.some((p) => p.message.includes(TOKEN)), 'the secret itself is never repeated');
-  assert.throws(() => applyPush(own), /Refused/);
+  assert.throws(() => applyPush(own, { visibility }), /Refused/);
   assert.equal(brainGitState(brain).lastCommit, null, 'nothing was committed');
   assert.throws(() => git(remote, 'rev-parse', 'main'));
 
   // An encrypted brain may push red notes; secrets are still refused.
   rmSync(join(brain, '.env'));
   rmSync(join(brain, 'leak.md'));
-  assert.equal(pushPlan({ ...own, encryption: 'git-crypt' }).blocked, null);
+  assert.equal(pushPlan({ ...own, encryption: 'sops' }, { visibility }).blocked, null);
+  // A git-crypt label is checked: the note must be covered by .gitattributes.
+  assert.match(pushPlan({ ...own, encryption: 'git-crypt' }, { visibility }).blocked, /privacy-red/);
+  writeFileSync(join(brain, '.gitattributes'), '*.md filter=git-crypt diff=git-crypt\n');
+  assert.equal(pushPlan({ ...own, encryption: 'git-crypt' }, { visibility }).blocked, null);
+  rmSync(join(brain, '.gitattributes'));
   assert.deepEqual(checkOutgoing(brain, ['health.md'], { encrypted: true }), []);
 });
 
