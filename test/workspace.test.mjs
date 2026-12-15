@@ -245,7 +245,8 @@ test('workspace manager: a crash and an error result end the turn with a reason'
   const end = await until(() => m.get(crashed.id), (g) => ['failed', 'ended'].includes(g.summary.status), { label: 'crash' });
   assert.equal(end.summary.status, 'failed');
   const failing = m.start({ tool: 'claude-code', cwd: box.project, text: 'fail please' });
-  const failed = await until(() => m.get(failing.id), (g) => g.state.items.some((item) => item.kind === 'notice'), { label: 'error result' });
+  // Wait for the error notice itself: on a slow runner another notice can arrive first.
+  const failed = await until(() => m.get(failing.id), (g) => g.state.items.some((item) => item.kind === 'notice' && /login|API key/i.test(item.text ?? '')), { label: 'error result' });
   assert.ok(failed.state.items.some((item) => /login|API key/i.test(item.text ?? '')));
 });
 
