@@ -619,6 +619,13 @@ textarea.input, textarea.field-input { height: auto; min-height: 72px; padding: 
 .diff { display: flex; flex-direction: column; gap: var(--p-space-3); }
 .diff-file { border: 1px solid var(--line); border-radius: var(--p-radius-md); overflow: hidden; background: var(--surface-sunk); }
 .diff-file-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: var(--p-text-xs); color: var(--text-2); }
+.diff:has(.diff-file.is-bare) { gap: 0; }
+.diff-file.is-bare { border-radius: 0; border-top-width: 0; }
+.diff-file.is-bare:first-child { border-top-width: 1px; border-radius: var(--p-radius-md) var(--p-radius-md) 0 0; }
+.diff-file.is-bare:last-child { border-radius: 0 0 var(--p-radius-md) var(--p-radius-md); }
+.diff-file.is-bare:only-child { border-radius: var(--p-radius-md); }
+.diff-file.is-bare + .diff-file:not(.is-bare) { margin-top: var(--p-space-3); border-top-width: 1px; border-radius: var(--p-radius-md); }
+.diff-file.is-bare .diff-file-head { border-bottom: 0; padding: 6px 12px; }
 .diff-verb { font-weight: 600; color: var(--text); }
 .diff-path { flex: 1; min-width: 0; color: var(--text-2); font-family: var(--font-code); }
 .diff-stat { display: flex; gap: 6px; }
@@ -654,6 +661,12 @@ dialog[open]::backdrop { animation: fade var(--dur-lift) var(--ease-shift) both;
 .preview-summary .icon { flex: none; margin-top: 3px; color: var(--accent-ink); }
 .preview-blocked { display: flex; gap: 10px; align-items: flex-start; padding: var(--p-space-3) var(--p-space-4); border-radius: var(--p-radius-md); background: var(--warn-soft); border-left: 3px solid var(--warn); color: var(--text); }
 .preview-blocked .icon { flex: none; margin-top: 3px; color: var(--warn); }
+.preview-blocked ul { margin: 6px 0 0; padding-left: 18px; list-style: disc; }
+.preview-blocked .preview-fix { margin: 6px 0 0; color: var(--text-2); }
+/* The footer keeps its buttons in view: a long command shrinks (ellipsis), it never pushes them out. */
+.dialog-foot > .cmd-hint { flex: 1 1 auto; min-width: 0; }
+.dialog-foot > .cmd-hint code { min-width: 0; }
+.dialog-foot > .row { flex: none; }
 .preview-facts { display: flex; flex-direction: column; gap: 6px; font-size: var(--p-text-sm); color: var(--text-2); }
 .preview-facts li { display: flex; gap: 8px; align-items: flex-start; }
 .preview-facts .icon { flex: none; margin-top: 4px; color: var(--text-3); }

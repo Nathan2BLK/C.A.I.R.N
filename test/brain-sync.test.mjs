@@ -208,7 +208,12 @@ test('hub: the brains list carries each brain\'s backup state; brain-sync previe
   const refused = await post('brain-sync', { id: 'own', op: 'push', preview: true });
   assert.equal(refused.status, 200);
   assert.match(refused.json.data.plan.blocked, /leak\.md:1 looks like a GitHub token/);
-  assert.ok(previewModel('brain-sync', refused.json.data).blocked);
+  const shown = previewModel('brain-sync', refused.json.data);
+  assert.ok(shown.blocked);
+  // The dialog lists each file that stops the push and says how to clear it, next to its buttons.
+  assert.ok(shown.blockedList.some((line) => /leak\.md:1/.test(line)));
+  assert.match(shown.blockedFix, /remove it from the note/);
+  assert.match(shown.summary, /^Your main vault cannot be saved now/);
   assert.equal((await post('brain-sync', { id: 'own', op: 'push' })).status, 409);
   rmSync(join(vault, 'leak.md'));
 

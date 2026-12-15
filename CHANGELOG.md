@@ -89,6 +89,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `cairn backup run` records in its commit the brain commit it copied (`Vault-Head:`), when the brain is a git repository, so `backup status` can count the commits made since.
 
 ### Fixed
+
+- Saving a brain to its remote: the dialog's buttons stay in view however long the command is (a long path pushed them out of the window), changed files show as one compact list, and when the push cannot run the reason sits just above the buttons with each file at fault and how to clear it (a privacy-red note: lower its privacy or list it in .gitignore). The commit message field hides while nothing can be pushed.
 - Home › Today showed Copilot usage in its raw unit ("37400B nano_aius"); it now reads "37.4k AIU", as Usage does.
 - The Brains screen counted Markdown files while Home and the brain's overview counted notes (1,141 against 828 on one brain); the shown brain now gives the same note count everywhere.
 - Usage › Per day printed the day's usage-record count of all tools under each tool's chart; it now shows only when that tool is the day's only one.
