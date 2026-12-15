@@ -227,10 +227,14 @@ jobs:
           Write-Host "Authenticode signature of the installer: $authenticode"
           if ('${{ steps.stage.outputs.updater }}' -eq 'true') {
             # The updater signature is made on the final file (after Authenticode signing, which changes its bytes).
-            npx --yes @tauri-apps/cli@2.13.0 signer sign "out/$name"
+            # --app-version binds the signature to this version (trusted comment): the app's updater
+            # has requireSignedVersion on and refuses a signature without it (0.12.1 shipped without).
+            $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+            npx --yes @tauri-apps/cli@2.13.1 signer sign --app-version $version "out/$name"
             if ($LASTEXITCODE -ne 0) { throw 'Could not sign the installer for the updater' }
             $sig = Get-Content -Raw "out/$name.sig"
-            $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+            $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sig.Trim()))
+            if (-not $decoded.Contains("`tversion:$version")) { throw "Updater signature does not carry version $version (requireSignedVersion would refuse it)" }
             $manifest = @{
               version  = $version
               pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')

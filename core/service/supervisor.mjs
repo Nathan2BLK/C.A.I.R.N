@@ -11,7 +11,7 @@ import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { currentVersion } from '../version.mjs';
-import { clearServiceState, serviceLogPath, updateServiceState } from './state.mjs';
+import { clearServiceState, HEARTBEAT_MS, serviceLogPath, updateServiceState } from './state.mjs';
 
 export const RESTART_EXIT = 75;
 export const CLI_PATH = fileURLToPath(new URL('../../cli/bin/cairn.mjs', import.meta.url));
@@ -53,7 +53,12 @@ export async function runSupervisor({
   };
   signals.on('SIGINT', onSignal);
   signals.on('SIGTERM', onSignal);
-  updateServiceState(home, { supervisorPid: process.pid, token, status: 'starting', startedAt: new Date(now()).toISOString(), version: currentVersion(), port: null, url: null, childPid: null });
+  updateServiceState(home, { supervisorPid: process.pid, token, status: 'starting', startedAt: new Date(now()).toISOString(), heartbeatAt: new Date(now()).toISOString(), version: currentVersion(), port: null, url: null, childPid: null });
+  // The heartbeat tells the app and the CLI that this supervisor, not a process that got its id later, still runs.
+  const heartbeat = setInterval(() => {
+    try { updateServiceState(home, { heartbeatAt: new Date(now()).toISOString() }); } catch { /* next beat */ }
+  }, HEARTBEAT_MS);
+  heartbeat.unref?.();
   log(`Supervisor ${process.pid} started (Cairn ${currentVersion()}).`);
   const crashes = [];
   let outcome = 'stopped';
@@ -93,6 +98,7 @@ export async function runSupervisor({
       await sleep(wait);
     }
   } finally {
+    clearInterval(heartbeat);
     signals.off('SIGINT', onSignal);
     signals.off('SIGTERM', onSignal);
     if (outcome === 'failed') updateServiceState(home, { status: 'failed', childPid: null, supervisorPid: null });

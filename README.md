@@ -1,14 +1,75 @@
-# Cairn
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/banner-light.svg">
+    <img src="docs/readme/banner-dark.svg" width="100%" alt="Cairn: one AI team and one memory, in every tool you use.">
+  </picture>
+</p>
 
-**C.A.I.R.N**: Cross-provider AI Infrastructure, Rules and Notes.
+<p align="center">
+  <a href="https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Nathan2BLK/C.A.I.R.N?style=flat-square&label=release&labelColor=151b1e&color=4e6212"></a>
+  <a href="https://github.com/Nathan2BLK/C.A.I.R.N/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Nathan2BLK/C.A.I.R.N/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151b1e"></a>
+  <a href="LICENSE"><img alt="Apache 2.0 licence" src="https://img.shields.io/badge/licence-Apache%202.0-79b8cc?style=flat-square&labelColor=151b1e"></a>
+  <img alt="Node 22 or later, no dependencies" src="https://img.shields.io/badge/node-%E2%89%A522%20%C2%B7%20zero%20deps-c9a0c4?style=flat-square&labelColor=151b1e">
+  <img alt="Windows app, macOS and Linux from a clone" src="https://img.shields.io/badge/app-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-d9a066?style=flat-square&labelColor=151b1e">
+</p>
 
-Cairn is a dependency-free Node CLI that installs a provider-neutral agent harness at user level and connects Copilot, VS Code agent mode, and Kiro to a local Markdown knowledge brain. It keeps work repositories free of Cairn files and makes installs reversible.
+<p align="center">
+  <a href="https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/Cairn-setup-x64.exe"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp; <a href="#quick-start">Quick start</a>
+  &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
+  &nbsp;·&nbsp; <a href="docs/USER-GUIDE.md">User guide</a>
+  &nbsp;·&nbsp; <a href="CHANGELOG.md">What's new</a>
+</p>
+
+**C.A.I.R.N** (Cross-provider AI Infrastructure, Rules and Notes) gives **Claude Code, GitHub Copilot, VS Code and Kiro** the same AI team and the same memory. You write the team once (a coordinator and its specialists, their skills and rules); Cairn installs it into each tool in that tool's own format, connects it to your notes, a plain Markdown brain in a folder you own, and measures what it costs and how well it behaves, without calling a model. Everything runs on your computer and every change can be undone.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/hub-home-light.webp">
+    <img src="docs/readme/hub-home-dark.webp" width="100%" alt="The Cairn app, Home screen: a trail of stones, one per working session, the things that need you today, credits by tool and the cost and quality goals.">
+  </picture>
+  <br>
+  <sub>The Cairn app, Home. Each stone is one working session; the ground rises as your brain grows. (Sample data.)</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>One team, every tool</h3>
+      The same coordinator and specialists (planner, developer, QA, brain keeper…) in Claude Code, Copilot, VS Code and Kiro. Stop rewriting prompts for each tool, and switch tools without losing your team.
+    </td>
+    <td width="33%" valign="top">
+      <h3>One memory you own</h3>
+      The team reads and writes your notes through a small MCP server: Markdown files you open in Obsidian and back up with git. Several brains, each with its own privacy rules.
+    </td>
+    <td width="33%" valign="top">
+      <h3>Checks before trust</h3>
+      Cost per session, behaviour checks replayed from your own transcripts, audits and budgets. Improvements arrive as proposals with evidence; nothing changes until you accept.
+    </td>
+  </tr>
+</table>
+
+## How it works
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/how-it-works-light.svg">
+    <img src="docs/readme/how-it-works-dark.svg" width="100%" alt="How Cairn works: packs define one team, Cairn installs it into Claude Code, GitHub Copilot, VS Code and Kiro, the tools read and write your brain through MCP, and the Cairn app measures the sessions and proposes improvements that go back into the packs.">
+  </picture>
+</p>
+
+1. **Define.** Packs hold the team: agents, skills, rules and model tiers (light, standard, deep). `core` is always on, `dev` adds the development roles, `creative` the presentation roles, and you can add your own or your organisation's.
+2. **Install.** `cairn install` writes the team into each tool you have, as a Claude Code plugin, Copilot agents, VS Code agent mode files or Kiro steering. It shows a preview first, backs up every file it touches and `cairn rollback` puts back the exact bytes. Your work repositories stay free of Cairn files.
+3. **Work.** In any of those tools the coordinator hands work to the right specialist, and every agent searches, reads and writes your brain through the `cairn` MCP server, with privacy that fails closed.
+4. **Measure and improve.** The Cairn app reads the session logs already on your computer: usage and credits per tool, the cost and quality goals, the team at work. The audit and the coach turn what they find into proposals; the ones you accept go back into the packs.
 
 ## Download
 
 **Windows**: [download Cairn](https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/Cairn-setup-x64.exe) and run the installer. It installs for your user only (no admin rights), brings everything it needs (Cairn and its Node.js runtime) and tells you when a new version is out, with its release notes: you choose whether and when to install it, and every older version stays available. See [the desktop app](docs/howto/desktop.md) and the [code signing policy](docs/CODE-SIGNING.md) (free code signing provided by SignPath.io, certificate by SignPath Foundation; application in progress).
 
-## Quick start (from a clone, any platform)
+## Quick start
+
+From a clone, on any platform (Node 22 or later, nothing to install):
 
 ```powershell
 node cli/bin/cairn.mjs setup
@@ -16,7 +77,8 @@ node cli/bin/cairn.mjs setup
 
 `setup` walks you through the first run in the terminal: it checks Node and which AI tools are on this computer, uses your configured brain or attaches an existing folder or creates one from a template, offers a preset, shows what the install would write for each tool found and applies it once you say yes, then runs `cairn verify` and tells you what to open next. `--dry-run` shows all of it and writes nothing; `--yes` takes the defaults without asking (a new brain goes in `Documents\cairn-brain`, or pass `--brain <folder>`). Run again, it says *already set up* for each step that is.
 
-The same steps by hand:
+<details>
+<summary>The same steps by hand</summary>
 
 ```powershell
 node cli/bin/cairn.mjs doctor
@@ -28,34 +90,61 @@ node cli/bin/cairn.mjs install --apply
 
 Without a brain (`init`, then `config set vault` or `CAIRN_BRAIN`), the brain tools have nothing to read. See [Getting started](docs/GETTING-STARTED.md).
 
-Use `npm test` and `npm run lint` for the project checks.
+</details>
+
+Then open your tool and talk to the coordinator: [Claude Code](docs/howto/claude-code.md), [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md).
 
 ## The Cairn app
 
-On Windows, [install the Cairn app](#download): Cairn in its own window, with a `cairn` command for your terminal. On macOS and Linux, or as a fallback, the same screens open in your browser from a clone:
+On Windows, [install the Cairn app](#download): Cairn in its own window, with a `cairn` command for your terminal. On macOS and Linux, or as a fallback, the same screens open in your browser from a clone with `cairn hub` (or `node cli/bin/cairn.mjs hub`). It shows your week of AI work, the improvements waiting for you, your brains, the agent team, usage and the quality goals, and setup for each tool. Every change shows a preview first. It runs on `127.0.0.1` only, makes no network call and needs no build. See [How to use Cairn](docs/howto/hub.md).
 
-```powershell
-cairn hub
-```
-
-(or `node cli/bin/cairn.mjs hub` without the launcher). It shows your week of AI work, the improvements waiting for you, your brain notes, the agent team, usage and the quality goals, and setup for Copilot, VS Code, Kiro and Claude Code. Every change shows a preview first. It runs on `127.0.0.1` only, makes no network call and needs no build. See [How to use Cairn](docs/howto/hub.md).
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/readme/hub-brain-light.webp">
+        <img src="docs/readme/hub-brain-dark.webp" alt="Brains screen: every brain as a cairn, with its notes, backup, privacy and health.">
+      </picture>
+      <b>Brains.</b> Every brain you connect, its backup to git, its privacy and its health. Cairn picks the brain that answers from its card; no model decides.
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/readme/hub-team-light.webp">
+        <img src="docs/readme/hub-team-dark.webp" alt="Team screen: the coordinator handing work to its specialists, grouped by model tier.">
+      </picture>
+      <b>Team.</b> Who hands work to whom, each agent's model tier, the skills they load, and a trace of every session.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/readme/hub-usage-light.webp">
+        <img src="docs/readme/hub-usage-dark.webp" alt="Usage screen: each tool against its own budget, per day and per session.">
+      </picture>
+      <b>Usage.</b> Each tool in its own unit and against its own quota (AIU, tokens, Kiro credits), never added together.
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/readme/hub-quality-light.webp">
+        <img src="docs/readme/hub-quality-dark.webp" alt="Quality screen: the cost goal and the behaviour checks against their baseline.">
+      </picture>
+      <b>Quality.</b> The cost goal (credits per session against before Cairn) and the behaviour checks, replayed locally from recorded sessions.
+    </td>
+  </tr>
+</table>
 
 ## Documentation
 
-- [Getting started](docs/GETTING-STARTED.md)
-- [User guide](docs/USER-GUIDE.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Provider notes](docs/PROVIDER-NOTES.md)
-- How-to per tool: [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md), [Claude Code](docs/howto/claude-code.md); [Cairn (the app and `cairn hub`)](docs/howto/hub.md), [desktop app](docs/howto/desktop.md)
-- [Kiro pilot onboarding](docs/ONBOARDING-PILOT.md)
-- [Definition lint](docs/DEFINITION-LINT.md)
-- [Checks and budgets](docs/CHECKS.md)
-- [Transcript replay evaluation](docs/REPLAY.md)
-- [Cairn API](docs/hub/API.md) (the local API behind the app and `cairn hub`, on 127.0.0.1)
-- [Contributing](CONTRIBUTING.md)
-- [Cairn deck branding and Slidev theme](docs/PACK-CAIRN-DECK.md)
-- [Changelog](CHANGELOG.md)
+| Start | Go further | Build with Cairn |
+|---|---|---|
+| [Getting started](docs/GETTING-STARTED.md) | [Architecture](docs/ARCHITECTURE.md) | [Contributing](CONTRIBUTING.md) |
+| [User guide](docs/USER-GUIDE.md) | [Provider notes](docs/PROVIDER-NOTES.md) | [Specification](docs/SPEC.md) |
+| [The app and `cairn hub`](docs/howto/hub.md), [desktop app](docs/howto/desktop.md) | [Checks and budgets](docs/CHECKS.md) | [Definition lint](docs/DEFINITION-LINT.md) |
+| Your tool: [Claude Code](docs/howto/claude-code.md), [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md) | [Transcript replay evaluation](docs/REPLAY.md) | [Cairn API](docs/hub/API.md) (local, on 127.0.0.1) |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | [Hub performance](docs/PERFORMANCE.md) | [Deck branding and Slidev theme](docs/PACK-CAIRN-DECK.md) |
+| [Kiro pilot onboarding](docs/ONBOARDING-PILOT.md) | [Threat model](docs/THREAT-MODEL.md) | [Changelog](CHANGELOG.md) |
+
+The same documentation, with search and an architecture explorer, is built into the app (`cairn hub`, then the book icon) and works offline. Use `npm test` and `npm run lint` for the project checks.
 
 ## License
 
@@ -64,3 +153,5 @@ Copyright 2026 Nathan Deblecker. Licensed under the [Apache License 2.0](LICENSE
 ## History of this repository
 
 Cairn was first developed in a private repository, since deleted; this repository is now the only one. Its history up to the first public release was rebuilt from that repository: one commit per released version (tagged `v0.1.0` to `v0.9.0`), made from a cleaned snapshot of that version and dated with the release date of the changelog. Organisation-specific packs were removed from every snapshot and live in their own repositories. Everything after the first public release is ordinary history.
+
+<p align="center"><sub>Pictures on this page: sample data drawn by the app (<code>node scripts/hub-playtest.mjs</code>) and <code>node scripts/readme-art.mjs</code>, in the Waymark identity (<a href="DESIGN.md">DESIGN.md</a>).</sub></p>

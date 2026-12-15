@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { CLI_PATH } from './supervisor.mjs';
-import { processAlive, readServiceState } from './state.mjs';
+import { readServiceState, supervisorAlive } from './state.mjs';
 
 const HOST = '127.0.0.1';
 
@@ -26,7 +26,7 @@ function call(port, path, { method = 'GET', token, timeoutMs = 1500 } = {}) {
 /** The running background hub, or null: { state, health } where health is GET /api/health's data. */
 export async function probeService(home, { callApi = call } = {}) {
   const state = readServiceState(home);
-  if (!state?.port || !processAlive(state.supervisorPid)) return state ? { state, health: null } : null;
+  if (!state?.port || !supervisorAlive(state)) return state ? { state, health: null } : null;
   const answer = await callApi(state.port, '/api/health');
   return { state, health: answer?.status === 200 ? answer.body?.data ?? null : null };
 }

@@ -57,9 +57,18 @@ function listValue(value) {
   return value ? [String(value)] : [];
 }
 
+// A template (Templates/ folder, or "{{...}}" placeholders where an id or title goes) is not a note: it would
+// show as "{{title}}" on Home, in recent activity and in the brief.
+export function isTemplateNote(path, props = {}) {
+  const at = String(path).replaceAll('\\', '/');
+  if (/^templates\//i.test(at)) return true;
+  return [props.id, props.title].some((value) => typeof value === 'string' && /\{\{[^}]*\}\}/.test(value));
+}
+
 export function isEligibleNote(path, props) {
   return Boolean(props.type)
     && !isRawLayerFile(path, props)
+    && !isTemplateNote(path, props)
     && !/^log\.md$/i.test(path.replaceAll('\\', '/'));
 }
 

@@ -119,7 +119,7 @@ const pathKey = (vault) => createHash('sha256').update(resolve(vault).replace(/[
 
 /** Folder of the registry copies: CAIRN_HOME (or ~/.cairn) / state / brains. */
 export function registryMirrorDir(env = process.env) {
-  return join(resolve(env.CAIRN_HOME ?? join(homedir(), '.cairn')), 'state', 'brains');
+  return join(resolve(env.CAIRN_HOME || join(homedir(), '.cairn')), 'state', 'brains');
 }
 
 function vaultIdOf(vault) {

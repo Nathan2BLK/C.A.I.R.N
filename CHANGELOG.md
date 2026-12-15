@@ -4,6 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-15
+
+### Why update
+- **The app can update itself again.** 0.12.0 refused the 0.12.1 update ("The update signature does not specify the version it was signed for"): the update is now signed with its version, which the app checks so that nobody can pass an older release off as a newer one.
+- **Cairn starts with many brains.** The app could stop at "The background hub did not answer within a minute": the hub now answers first and warms its caches afterwards.
+- Also new: private notes no longer block a brain's backup, no brain is indispensable (a moved or absent main vault), adopt a colleague's brain in place, `cairn usage agents`, and Kiro improvements: see Added.
+
+### Compatibility
+- Brains, packs and settings are kept; the app updates from 0.12.0 or 0.12.1 on its own, or install it over them.
+
+### Fixed
+- **Signed self-updates carry their version.** The release workflow signs the installer with `tauri signer sign --app-version` (Tauri CLI 2.13.1) and refuses to publish a signature without the version, as the app's updater (`requireSignedVersion`) requires. 0.12.1 was signed without it, so apps on 0.12.0 could not update to it.
+- **The background hub answers before it warms up.** It listened only after warming its caches (brains folder sync, brain index, doctor, install view), which with many brains or a slow disk took longer than the minute the app waits, so the app showed "Cairn could not start". It now listens at once, warms afterwards (a page asked meanwhile joins the reads under way) and starts its maintenance jobs once warm; `service.log` says when it answered and when it was warm.
+- **The app no longer waits for a supervisor that is gone.** The background supervisor now writes a heartbeat every 15 s; the app and `cairn service` count it as running only with a heartbeat under a minute old. Before, a process id alone was checked, and Windows gives a dead supervisor's id to other processes: the app then waited a minute for a hub nobody was starting, with nothing in `service.log`.
+
 ### Added
 - **`cairn usage agents`: why a session lands under an agent or the default chat.** For each tool with session files (Copilot, Claude Code, Kiro), the sessions of the last 30 days by agent, how each agent was found, the agents a tool dropped, sessions that switched agent, session files found twice and sessions with no model call, with a hint for each known cause. Counts and agent names only, never message text: made to be pasted in a bug report. `--since`, `--json`. See [Which agent a session ran as](docs/USER-GUIDE.md#which-agent-a-session-ran-as).
 - **Private notes no longer block a brain's backup.** A privacy-red note now goes to a repository nobody else can read: at each push that carries one, Cairn checks the remote anonymously (no credential helper, no prompt, no token) and lets the note through when a stranger cannot read it. When the remote is public or cannot be checked, the push offers **Push the rest, keep the private notes here** (`cairn brain sync --push --keep-private-local`): the notes stay on this computer, out of every commit and of `git status`. Each brain gets a **Private notes on push** rule (Settings; `--private-notes auto|local|block`; `privateNotes` in the main vault's card). A `git-crypt` label is checked against `.gitattributes` instead of being trusted. See [cairn brain sync](docs/USER-GUIDE.md#cairn-brain-sync-save-a-brain-to-its-remote).
@@ -22,6 +37,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Kiro CLI 2.x agent fields in a passthrough (`toolsSettings`, `allowedTools`, `toolAliases`, `keyboardShortcut`) are refused with the V3 way to do the same: Kiro V3 ignores them or skips the profile.
 
 ### Fixed
+- **Kiro Crew gets Cairn's skills.** Crew reads its own skills folder (`~/.kiro/crew/skills`), not `~/.kiro/skills`: when Crew is installed, `cairn install` writes the skills there too. The [Kiro how-to](docs/howto/kiro.md#kiro-crew) says what Crew reads of the rest (MCP entry yes, steering and hooks no, with the one setting that brings the steering in).
+- **Kiro on Windows starts the brain tools.** Kiro starts MCP servers without a shell, so the `cairn` entry could not start the `cairn.cmd` of a global npm install: on Windows the entry now names Node and Cairn's CLI file, like the Claude Code plugin. `cairn verify kiro` warns about an entry that only finds the shim; run `cairn install --apply` again.
+- Templates (`Templates/`, or a note whose id or title is still a `{{placeholder}}`) are no longer counted as notes: no more "{{title}}" on Home, in recent activity, in the brief or in search.
+- With `CAIRN_HOME` set but empty, the copy of the brains list went to `state/brains/` in the current folder; it now goes to `~/.cairn`.
 - Several Cairn entries in one shared file (two MCP servers, several settings) now all land: each started from the file on disk and the last one won.
 - A question no brain's card matches no longer reads the main vault as empty when it is away: routing lists it as unreachable with how to fix it.
 - **Usage › By agent no longer puts coordinator sessions in the default chat.** Copilot sessions where the agent was chosen with `/agent <name>` (Copilot writes no event for it, only the agent's instructions before the next message: Cairn reads the name, never the text) or named by the start event now count under that agent, and a session's agent is the one most of the messages you typed ran under. An agent Copilot selects while a hand-off runs (VS Code) is no longer taken for the session's agent. An agent Copilot dropped before the first message (a folder that is not trusted, or a start-up race) has its own line, *Default chat: Copilot dropped the agent picked*, instead of hiding in the default chat. Claude Code sessions started without `--agent` say so. The breakdown now covers every session of the window, not only the 50 most recent.

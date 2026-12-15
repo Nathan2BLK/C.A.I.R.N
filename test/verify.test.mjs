@@ -149,3 +149,19 @@ test('frontmatter parses JSON-quoted values and refuses a file without front mat
   assert.deepEqual(frontmatter('---\r\nname: qa\r\nmodel: "sonnet"\r\ntools: [read, search]\r\n---\r\n\nbody'), { name: 'qa', model: 'sonnet', tools: '[read, search]' });
   assert.equal(frontmatter('# no front matter'), null);
 });
+
+test('verify kiro on Windows: a cairn entry that only finds the .cmd shim warns, a Node entry is ok', async (t) => {
+  const { home, env, root } = await installed(t);
+  const windowsOnly = join(root, 'winbin');
+  mkdirSync(windowsOnly);
+  writeFileSync(join(windowsOnly, 'cairn.cmd'), '@echo off\r\n');
+  const shim = verifyInstall({ home, tool: 'kiro', env: { PATH: windowsOnly, PATHEXT: '.EXE;.cmd' }, platform: 'win32' });
+  assert.equal(row(shim, 'kiro', 'mcp').status, 'warn');
+  assert.match(row(shim, 'kiro', 'mcp').items.join('\n'), /\.cmd shim here, which Kiro cannot start without a shell/);
+  assert.match(row(shim, 'kiro', 'mcp').fix, /cairn install --apply/);
+  const file = join(root, '.kiro', 'settings', 'mcp.json');
+  const config = JSON.parse(readFileSync(file, 'utf8'));
+  config.mcpServers.cairn = { ...config.mcpServers.cairn, command: process.execPath, args: [cli, ...config.mcpServers.cairn.args] };
+  writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+  assert.equal(row(verifyInstall({ home, tool: 'kiro', env, platform: 'win32' }), 'kiro', 'mcp').status, 'ok');
+});

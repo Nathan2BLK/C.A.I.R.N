@@ -13,13 +13,28 @@ What Cairn installs for Kiro:
 | `~/.kiro/steering/cairn.md` | The Cairn rules, always included |
 | `~/.kiro/skills/<name>/SKILL.md` | The skills of the enabled packs |
 | `~/.kiro/agents/cairn-<role>.json` | One custom agent per enabled role, with its tools, model (from tiers), steering and skills. Only `cairn-coordinator` can start sub-agents |
-| `~/.kiro/settings/mcp.json`, entry `cairn` | The brain tools. Reads (`brain_ask`, `brain_search`, `brain_get`, `brain_context`, `brain_digest`, `brain_handoff_latest`) run without a prompt (`autoApprove`); every write still asks |
+| `~/.kiro/settings/mcp.json`, entry `cairn` | The brain tools. Reads (`brain_ask`, `brain_search`, `brain_get`, `brain_context`, `brain_digest`, `brain_handoff_latest`) run without a prompt (`autoApprove`); every write still asks. On Windows the entry starts Node with Cairn's CLI file (Kiro starts MCP servers without a shell, which cannot find the `cairn.cmd` of a global npm install); elsewhere it starts `cairn` |
 | `~/.kiro/hooks/cairn.json` | Session start: the brain digest. After a compaction: the digest again. After the agent writes a brain note: its lint errors, so the agent fixes them. Session end (CLI) |
 | `~/.kiro/workflows/cairn-implement.workflow.json`, `cairn-validate.workflow.json` | The `IMPLEMENT` and `VALIDATE` modes as Kiro workflows (dev pack): planner, then developer, then qa, each in its own session |
 
 Run a workflow in the Kiro CLI with `/workflow run cairn-implement --task "..."` (workflows need `chat.enableWorkflows`); in the IDE, ask Kiro to run `cairn-implement` for your task.
 
 Settings Cairn can manage for you (`~/.cairn/config.json`, block `passthrough.kiro`, see [Provider notes](../PROVIDER-NOTES.md#native-tool-options-passthrough)): `settings` such as `"chat.defaultAgent": "cairn-coordinator"` to open every Kiro CLI chat on the coordinator, native MCP fields of the `cairn` server, and agent fields Cairn does not own (`excludedTools`, `includePowers`...). Cairn never writes `permissions.yaml`, `sandbox.json` or a workspace `.kiro` folder: those stay yours.
+
+## Kiro Crew
+
+[Kiro Crew](https://kiro.dev/docs/crew/) (the always-on gateway) reads less of `~/.kiro` than the Kiro CLI and IDE (checked against its documentation in December 2026):
+
+| What Cairn writes | In Kiro Crew |
+|---|---|
+| Skills | Crew reads its own folder, `~/.kiro/crew/skills` (or `$KIROCREW_HOME/skills`). When Crew is installed, `cairn install` writes Cairn's skills there too; install Crew first, then run `cairn install --apply` again |
+| `cairn` MCP entry | Found by Crew's **Discover & Sync**. Brain reads stay prompt-free while Crew's `mcp.honour_auto_approve` is on (the default) |
+| `cairn-<role>` agents | Listed by Crew. Crew documents only their name, description, model, prompt and tools: dispatch to specialists through `subagent/` is not documented there, Crew spawns its own workers |
+| `~/.kiro/steering/cairn.md` | Not read by default. Add `~/.kiro/steering` under **Additional steering** of a folder in Crew to get Cairn's rules |
+| `~/.kiro/hooks/cairn.json` | Not run: Crew runs its own `hooks.json` and only executable scripts of `~/.kiro/hooks` |
+| Workflows | Not documented for Crew |
+
+Crew's own settings (`config.json`, `config.local.json`), its hooks and its steering directories stay yours: Cairn does not write them.
 
 Kiro does not report token usage, so `cairn usage` shows zero for it.
 
