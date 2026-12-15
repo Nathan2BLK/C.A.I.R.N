@@ -1,6 +1,7 @@
 import { INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { doctorReport, previewWithoutUserLayer } from '../../core/doctor.mjs';
 import { verifyInstall } from '../../core/verify/verify.mjs';
+import { writeSupportReport } from '../../core/support/report.mjs';
 
 const ADAPTERS = INSTALL_ADAPTERS;
 
@@ -82,5 +83,25 @@ export async function runDoctor({ json = false, home, vault, disableUserLayer = 
     }
   }
 
+  return 0;
+}
+
+/** `cairn doctor --report [--out <file>]`: writes the redacted support bundle (core/support/report.mjs). */
+export function runDoctorReport({ json = false, home, vault, out, ...seams } = {}) {
+  let result;
+  try {
+    result = writeSupportReport({ home, vault, out, ...seams });
+  } catch (error) {
+    console.error(error.message);
+    return 1;
+  }
+  const reminder = 'Read it before you share it: names, paths, emails and tokens were replaced, but only you know what else in it is private.';
+  if (json) console.log(JSON.stringify({ path: result.path, bytes: result.bytes, redaction: result.redaction, scan: result.scan, reminder }, null, 2));
+  else {
+    const counts = Object.entries(result.redaction.counts).filter(([, count]) => count > 0).map(([kind, count]) => `${count} ${kind}`).join(', ');
+    console.log(`Support report written to ${result.path}`);
+    console.log(`Redacted: ${counts || 'nothing to replace'}.`);
+    console.log(reminder);
+  }
   return 0;
 }

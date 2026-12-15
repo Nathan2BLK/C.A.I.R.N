@@ -216,6 +216,30 @@ No local file holds a fresh Copilot quota, so the quota comes from one of two pl
    - On any failure (gh missing or signed out, HTTP 401/403/404, network, proxy, timeout, unexpected answer), the last good GitHub quota is kept, or else the hand-entered values are used. The reason is in `github.lastAttempt.error` and `notes`.
    - Revoking (`grant: false`) turns it off, waits for a fetch in flight, and deletes the cache. That fetch's answer is never written.
 
+### `GET /api/usage/savings?days=1..365`
+
+What the brain saved, the same estimate as `cairn usage savings --json` (schema `cairn.usage-savings/1`), read from the retrieval ledger next to the usage ledger (`retrieval.jsonl`; `CAIRN_RETRIEVAL_LEDGER` moves it). `days` defaults to 30; a value outside 1..365 returns 400. No UI reads it yet.
+
+- `questions`: brain `ask` and `search` calls in the window; `answered`: those that returned results. `query` calls are counted apart in `otherOperations`.
+- `measured`: only rows that record the size of their source notes. `tokensServed` (tokens the answers returned), `tokensOfSources` (tokens of the full notes they came from, each note once per answer), `tokensAvoided` (per answer, sources minus served, never below 0), `ratio` (sources ÷ served, `null` when nothing is measurable), `sourceNotes`, `sourcesUnreadable` (counted as 0, so the estimate is low).
+- `notMeasurable`: rows written before source sizes were recorded. They are counted, never estimated.
+- `estimate` is always `true` and `method` says how in one line; `notes` repeats it.
+
+```json
+{
+  "data": {
+    "schema": "cairn.usage-savings/1", "estimate": true,
+    "method": "Estimate: for each brain ask or search, tokens of the full source notes ... minus the tokens the answer returned; not billed tokens.",
+    "ledger": "~/.cairn/usage/retrieval.jsonl", "exists": true, "days": 30, "since": "2026-11-14T09:00:00.000Z",
+    "questions": 42, "answered": 39,
+    "measured": { "questions": 30, "tokensServed": 36000, "tokensOfSources": 210000, "tokensAvoided": 175000, "ratio": 5.8, "sourceNotes": 120, "sourcesUnreadable": 0 },
+    "notMeasurable": { "questions": 12, "tokensServed": 14000, "reason": "rows written before Cairn recorded source note sizes" },
+    "otherOperations": { "query": 3 }, "invalidRows": 0
+  },
+  "notes": ["Estimate: ...", "12 question(s) recorded before source note sizes were kept are not measurable and not estimated"]
+}
+```
+
 ### `GET /api/quality`
 
 Returns the latest saved replay result, the history of the last 30 replay files, and the latest baseline report (`~/.cairn/evals/results/baseline-<date>.json`, which the `baseline` action writes). Nothing is recomputed.

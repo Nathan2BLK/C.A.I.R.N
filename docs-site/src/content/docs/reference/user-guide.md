@@ -117,6 +117,8 @@ Across languages, be honest about the limit: without a glossary or a provider, o
 
 Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/usage/retrieval.jsonl` (next to the model usage ledger; `CAIRN_USAGE_DIR` moves both, `CAIRN_RETRIEVAL_LEDGER=off` disables it): time, operation, brain id, estimated tokens returned, number of results, confidence. Never the question, never note content. `cairn brain usage` sums it.
 
+`cairn usage savings [--days N] [--json]` turns that ledger into an estimate of what the brain saved, for a presentation or the hub (`GET /api/usage/savings`): the questions asked to the brain (`ask` and `search`) and how many it answered, the tokens the answers returned, the tokens of the full notes they came from (whole files, with the same estimator as the budgets), the tokens avoided and the ratio. It is labelled an estimate, with its method in one line. `ask` and `search` rows record the size of their source notes (`source_tokens`, `source_notes`, `source_missing`) since this version; older rows are reported as *not measurable*, never guessed.
+
 Search is always current: every write through Cairn updates the index, and each search first picks up notes added, edited, renamed or deleted elsewhere (Obsidian, git, sync). When that happened, `cairn brain search` says so on stderr; if the index cannot be refreshed it answers from the last index and prints `Index may be stale: <reason>`. `cairn brain index` is only needed to re-hash every note on purpose.
 
 ## Brain templates
@@ -378,6 +380,8 @@ cairn usage report --by day
 ```
 
 Usage is local. Reports group by `day`, `model`, or `tool` and do not convert native cost units. For Claude Code, which records cache reads and writes apart, each group also gets `cache_hit_rate`: the share of input tokens read from the prompt cache. Caching saves 41 to 80 % of an agent loop's cost in published measurements, so a rate that drops means something keeps changing the start of the prompt (a date, a reordered tool list, a model switch mid-session).
+
+Claude Code usage is in tokens, exact from its transcripts, and is never added to Copilot AIU or Kiro credits. `cairn usage report` also lists each Claude Code session: models, tokens by kind (input, output, cache writes, cache reads apart), sub-agents and the Cairn agents (`cairn:<role>`) that ran; `--json` has them under `claudeCode`. See [usage sources](/docs/reference/usage-sources/).
 
 A pack can also come from its own git repository, yours or someone else's, public or private:
 
