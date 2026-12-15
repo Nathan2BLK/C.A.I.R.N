@@ -5,7 +5,7 @@ import { blockHash, replaceMarkedBlock } from './blocks.mjs';
 import { checkDrift } from './drift.mjs';
 import { userHome, vscodeUserDirectory } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
-import { installPackNames, packFindings, selectedPackAgents, withPacksHome } from '../packs.mjs';
+import { installPackNames, packFindings, selectedMcpServers, selectedPackAgents, withPacksHome } from '../packs.mjs';
 import { passthroughReport, readPassthrough } from '../config/passthrough.mjs';
 import { planPackLock } from './lock.mjs';
 import { MCP_HARNESSES } from '../mcp/declarations.mjs';
@@ -70,9 +70,20 @@ function mergeMcpServer(original, name, content, collection = 'mcpServers') {
   return Buffer.from(`${JSON.stringify(config, null, 2)}\n`);
 }
 
+// A Kiro CLI setting (~/.kiro/settings/cli.json holds flat dotted keys, kiro.dev/docs/reference/settings):
+// one top-level key set to the entry's JSON value; every other key stays as the user or Kiro wrote it.
+export function mergeSetting(original, name, content) {
+  const text = original.toString('utf8').replace(/^\uFEFF/, '');
+  const config = text.trim() ? JSON.parse(text) : {};
+  if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('The settings file is not a JSON object');
+  config[name] = JSON.parse(content);
+  return Buffer.from(`${JSON.stringify(config, null, 2)}\n`);
+}
+
 function nextBytes(original, entry) {
   if (entry.operation === 'file') return Buffer.from(entry.content);
   if (entry.operation === 'mcp') return mergeMcpServer(original, entry.name, entry.content, entry.collection);
+  if (entry.operation === 'setting') return mergeSetting(original, entry.name, entry.content);
   return Buffer.from(replaceMarkedBlock(original.toString('utf8'), entry.name, entry.content, entry.style));
 }
 
@@ -110,7 +121,10 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
         throw new Error(`Adapter ${adapter.id} returned an invalid render entry`);
       }
       const path = resolve(entry.path);
-      const original = existsSync(path) ? readFileSync(path) : Buffer.alloc(0);
+      // Several entries can merge into one shared file (two MCP servers, several settings): each one
+      // starts from the bytes the previous one produced, and the file gets a single change.
+      const pending = changes.find((change) => change.path === path);
+      const original = pending ? pending.next : existsSync(path) ? readFileSync(path) : Buffer.alloc(0);
       const conflict = (entry.operation ?? 'block') === 'file'
         && existsSync(path)
         && !hasCairnMarker(original)
@@ -119,8 +133,17 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
         skipped.push({ path, action: 'conflict', reason: 'unowned existing file' });
         continue;
       }
-      const next = nextBytes(original, entry);
-      if (!original.equals(next)) changes.push({
+      let next;
+      try {
+        next = nextBytes(original, entry);
+      } catch (error) {
+        // A tool's settings file it cannot read as JSON: the rest installs, the setting waits for the fix.
+        if (entry.operation !== 'setting') throw error;
+        skipped.push({ path, action: 'invalid', reason: `${error.message}: setting ${entry.name} not written` });
+        continue;
+      }
+      if (pending) pending.next = next;
+      else if (!original.equals(next)) changes.push({
         path,
         previousExists: existsSync(path),
         previous: original,
@@ -136,19 +159,36 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
         adapter: adapter.id,
         name: entry.name,
         style: entry.style ?? 'html',
-        hash: entry.operation && entry.operation !== 'block'
-          ? sha256(next)
-          : blockHash(entry.content.replace(/\n$/, '')),
+        hash: entry.operation === 'setting' ? sha256(Buffer.from(entry.content))
+          : entry.operation && entry.operation !== 'block'
+            ? sha256(next)
+            : blockHash(entry.content.replace(/\n$/, '')),
         operation: entry.operation ?? 'block',
       });
     }
   }
   const desiredPaths = new Set(installed.map(({ path }) => resolve(path)));
   for (const entry of Array.isArray(priorManifest?.files) ? priorManifest.files : []) {
-    if (!entry.path || !['file', 'mcp'].includes(entry.operation)) continue;
+    if (!entry.path || !['file', 'mcp', 'setting'].includes(entry.operation)) continue;
     const path = resolve(entry.path);
     if (!existsSync(path)) continue;
     if (!allowedInstallRoots(home).some((allowed) => within(allowed, path))) continue;
+    if (entry.operation === 'setting') {
+      // A setting Cairn wrote earlier that it no longer renders: removed only while it still holds the
+      // value Cairn wrote (the user's own value for the same key is theirs).
+      if (installed.some((item) => resolve(item.path) === path && item.name === entry.name)) continue;
+      const pending = changes.find((change) => change.path === path);
+      const previous = pending ? pending.next : readFileSync(path);
+      let config;
+      try { config = JSON.parse(previous.toString('utf8').replace(/^\uFEFF/, '')); } catch { continue; }
+      if (!config || typeof config !== 'object' || !Object.hasOwn(config, entry.name)) continue;
+      if (sha256(Buffer.from(JSON.stringify(config[entry.name]))) !== entry.hash) continue;
+      delete config[entry.name];
+      const next = Buffer.from(`${JSON.stringify(config, null, 2)}\n`);
+      if (pending) pending.next = next;
+      else changes.push({ path, previousExists: true, previous, next, adapter: entry.adapter, name: entry.name, operation: 'setting' });
+      continue;
+    }
     if (entry.operation === 'mcp') {
       // A server entry Cairn wrote earlier that no adapter renders any more.
       if (installed.some((item) => resolve(item.path) === path && item.name === entry.name)) continue;
@@ -218,12 +258,16 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
   warnings.push(...lock.warnings);
   // The user's native tool options (config `passthrough`): what each agent file gets, and every key
   // refused or aimed at a role no enabled pack renders, so nothing is dropped silently.
-  const passthrough = passthroughReport(readPassthrough({ home: root }), selectedPackAgents(packs).map(({ name }) => name));
+  const kiroServers = selectedMcpServers(packs).filter(({ managed, harnesses }) => managed && harnesses.includes('kiro')).map(({ name }) => name);
+  const passthrough = passthroughReport(readPassthrough({ home: root }), selectedPackAgents(packs).map(({ name }) => name), { servers: kiroServers });
+  const scope = (tool, agent) => (agent.startsWith('mcp.') || agent === 'settings' ? `${tool}.${agent}` : `${tool}.agents.${agent}`);
   for (const { tool, agent, key, reason } of passthrough.refused) {
-    warnings.push({ rule: 'passthrough-refused', message: `passthrough ${tool}.agents.${agent}.${key} is not applied: ${reason}.` });
+    warnings.push({ rule: 'passthrough-refused', message: `passthrough ${scope(tool, agent)}.${key} is not applied: ${reason}.` });
   }
-  for (const { tool, agent } of passthrough.unknownAgents) {
-    warnings.push({ rule: 'passthrough-unknown-agent', message: `passthrough ${tool}.agents.${agent} names no rendered agent; nothing is applied for it.` });
+  for (const { tool, agent, server } of passthrough.unknownAgents) {
+    warnings.push(server
+      ? { rule: 'passthrough-unknown-server', message: `passthrough ${tool}.mcp.${server} names no MCP server Cairn manages for ${tool}; nothing is applied for it.` }
+      : { rule: 'passthrough-unknown-agent', message: `passthrough ${tool}.agents.${agent} names no rendered agent; nothing is applied for it.` });
   }
   return { home: root, changes, manifest, skipped, warnings, lock: lock.lock, passthrough };
 }

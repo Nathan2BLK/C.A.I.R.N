@@ -37,7 +37,12 @@ Cairn never limits the tool: any native option of an agent file that Cairn does 
     "claude-code": { "agents": { "*": { "color": "blue" }, "qa": { "effort": "high", "maxTurns": 40 } } },
     "copilot": { "agents": { "coordinator": { "argument-hint": "What should the team do?" } } },
     "vscode": { "agents": { "*": { "target": "vscode" } } },
-    "kiro": { "allow": ["model"], "agents": { "*": { "keyboardShortcut": "ctrl+shift+c" }, "qa": { "model": "<a Kiro model id>" } } }
+    "kiro": {
+      "allow": ["model"],
+      "agents": { "*": { "includePowers": true }, "qa": { "model": "<a Kiro model id>" } },
+      "mcp": { "cairn": { "timeout": 120000, "disabledTools": ["brain_log"] } },
+      "settings": { "chat.defaultAgent": "cairn-coordinator", "chat.enableWorkflows": true }
+    }
   }
 }
 ```
@@ -46,14 +51,17 @@ Cairn never limits the tool: any native option of an agent file that Cairn does 
 - VS Code reads the agent files the Copilot adapter writes (`~/.copilot/agents`), so `vscode` keys go into those files after the `copilot` ones; a key both blocks set to different values is refused for `vscode`.
 - Keys Cairn owns are refused, never dropped silently: `cairn install --dry-run` (and `--apply`) lists `passthrough.applied` (file, agent, keys) and `passthrough.refused` (tool, agent or `*`, key, reason), with a `passthrough-refused` warning each; a role no enabled pack renders is listed in `passthrough.unknownAgents` with a `passthrough-unknown-agent` warning. A value carrying the Cairn managed marker is refused too.
 - `model` is Cairn's (tiers, `cairn team model`) unless the tool's block says `"allow": ["model"]`; the passthrough value then replaces Cairn's (one `model` key).
-- The schema is checked whenever the config is read (`cairn config`, the hub, install): an unknown tool, an unknown key beside `agents` and `allow`, a role name that is not kebab-case, an option name that is not a plain identifier, or a value over 8 KiB is an error.
+- The schema is checked whenever the config is read (`cairn config`, the hub, install): an unknown tool, an unknown key beside `agents` and `allow` (and, for Kiro, `mcp` and `settings`), a role name that is not kebab-case, an option name that is not a plain identifier, or a value over 8 KiB is an error.
+- Kiro only: `mcp.<server>` adds native fields to a server Cairn manages in `~/.kiro/settings/mcp.json` (`disabled`, `autoApprove`, `disabledTools`, `timeout`, `env` with `${VAR}` references...). How the server starts (`command`, `args`, `url`, `type`) stays Cairn's, a value that looks like a credential is refused (write `${VAR}`; Kiro expands approved variables), and a server Cairn does not manage gets a `passthrough-unknown-server` warning.
+- Kiro only: `settings` sets Kiro CLI settings in `~/.kiro/settings/cli.json`, one key each, merged beside the user's own (`chat.defaultAgent`, `chat.defaultModel`, `chat.enableWorkflows`...). A setting removed from the block is taken back at the next install, unless its value was changed by hand: then it is the user's and stays. `chat.agentEngine` and `acp.agentEngine` other than `v3` are refused (Cairn writes V3 agents and hooks). An unreadable `cli.json` skips the settings, never the install. `cairn uninstall` removes only Cairn's keys and keeps the file.
+- Kiro CLI 2.x agent fields (`toolsSettings`, `allowedTools`, `toolAliases`, `keyboardShortcut`) are refused with the V3 way to get the same result: CLI V3 and IDE 1.0 ignore them, and V3 skips a profile that relies on `allowedTools`.
 
 | Tool | Cairn sets (owned, refused in passthrough) | Passthrough can set (examples from each tool's documentation; Cairn does not check names) | Impossible through Cairn |
 |---|---|---|---|
 | Claude Code (`~/.claude/skills/cairn/agents/<role>.md`) | `name`, `description`, `tools`, `disallowedTools` (dispatch allowlist), `model` (unless allowed), the body and its marker | `color`, `effort`, `maxTurns`, `permissionMode`, `skills`, `mcpServers`, `hooks`, `memory`, `isolation`, `background`, `initialPrompt`, any future frontmatter key | The plugin manifest, hooks and `~/.claude/settings.json` (the user's own file; Cairn writes only the plugin folder) |
 | Copilot (`~/.copilot/agents/<role>.agent.md`) | `name`, `description`, `tools` (allowlist with `<server>/*`), `user-invocable`, `model` (unless allowed), the body and its marker | `target`, `mcp-servers`, `disable-model-invocation`, `argument-hint`, `handoffs`, `metadata`, any future frontmatter key | Skills, instructions and `mcp-config.json` options (not agent files) |
 | VS Code (same files as Copilot) | as Copilot | as Copilot (merged after `copilot`) | A VS Code-only agent file: VS Code has none of its own here |
-| Kiro (`~/.kiro/agents/cairn-<role>.json`) | `name`, `description`, `prompt`, `tools`, `permissions` (subagent allow/deny), `resources` (Cairn rules and skills), `model` (unless allowed) | `allowedTools`, `toolAliases`, `toolsSettings`, `mcpServers`, `hooks`, `keyboardShortcut`, `welcomeMessage`, `includeMcpJson`, `useLegacyMcpJson`, any future field | Steering, skills, `settings/mcp.json` and `hooks/cairn.json` (not agent files) |
+| Kiro (`~/.kiro/agents/cairn-<role>.json`) | `name`, `description`, `prompt`, `tools`, `permissions` (subagent allow/deny), `resources` (Cairn rules and skills), `model` (unless allowed); the CLI 2.x fields are refused | `excludedTools`, `includePowers`, `mcpServers`, `hooks` (CLI V3), `welcomeMessage`, `includeMcpJson`, any future field; `mcp.<server>` fields and `settings` (see above) | `permissions.yaml`, `sandbox.json` (the user's trust and security floor), workspace `.kiro` folders (zero footprint in work repositories), powers, Kiro Crew settings |
 
 ## Copilot desktop app
 

@@ -5,6 +5,7 @@ import { retrievalSavings } from '../../core/brain/retrieval-usage.mjs';
 import { collectUsage } from '../../core/usage/collect.mjs';
 import { aggregateUsage, readLedger, readLedgerReport } from '../../core/usage/ledger.mjs';
 import { formatWhatif, usageWhatif } from '../../core/usage/whatif.mjs';
+import { agentsReport, formatAgentsReport } from '../../core/usage/agents-report.mjs';
 import { claudeCodeModel } from '../../adapters/claude-code/tools.mjs';
 import { TIERS, availableModels, readModelsConfig, resolveModel } from '../../core/config/models.mjs';
 import { withPackModels } from '../../core/config/pack-models.mjs';
@@ -227,6 +228,17 @@ function probe(options) {
   return 0;
 }
 
+// `cairn usage agents [--since 30d] [--json]`: why sessions land under an agent or the default chat.
+function agents(options) {
+  const parsed = parseOptions(options, { '--since': 'since' });
+  const sourcePaths = paths();
+  const since = parsed.since === undefined ? new Date(Date.now() - 30 * 86400000) : sinceDate(parsed.since);
+  const result = agentsReport({ roots: { copilot: sourcePaths.copilot, claudeCode: sourcePaths.claudeCode, kiro: sourcePaths.kiro }, since });
+  if (parsed.json) printJson(result);
+  else process.stdout.write(formatAgentsReport(result));
+  return 0;
+}
+
 export function runUsage(args = []) {
   const [subcommand, ...options] = args;
   try {
@@ -235,6 +247,7 @@ export function runUsage(args = []) {
     if (subcommand === 'probe') return probe(options);
     if (subcommand === 'savings') return savings(options);
     if (subcommand === 'whatif') return whatif(options);
+    if (subcommand === 'agents') return agents(options);
     throw new Error(`Unknown usage command: ${subcommand ?? ''}`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

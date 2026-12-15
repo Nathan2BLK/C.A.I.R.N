@@ -314,7 +314,8 @@ const OP = { 'append-block': 'append', append: 'append', create: 'create', write
 function pushFix(problems) {
   const kinds = new Set(problems.map((x) => x.rule));
   const out = [];
-  if (kinds.has('privacy-red')) out.push('for a red note: lower its privacy if it may leave this computer, or list it in the brain’s .gitignore so it stays here');
+  if (kinds.has('privacy-red')) out.push('for a private (red) note: keep it on this computer (button below), make the repository private, or encrypt the brain');
+  if (kinds.has('privacy-red-committed')) out.push('for a private note already committed: make the repository private, or undo that commit in a terminal (git reset HEAD~1)');
   if (kinds.has('secret')) out.push('for a secret: remove it from the note (keep it in your password manager)');
   if (kinds.has('risky-file')) out.push('for a key or .env file: move it out of the brain or list it in .gitignore');
   return out.length ? `To push, ${out.join('; ')}. Then open this again.` : null;
@@ -352,8 +353,12 @@ export function previewModel(name, data = {}, context = {}) {
       { type: 'add', text: `"vault": ${JSON.stringify(p.after)}` },
     ];
     return {
-      summary: p.unchanged ? `This brain is already connected (${kind}). Nothing would change.` : `Connects ${kind} as your brain. Only the vault line of your Cairn config changes; the folder itself is not touched.`,
-      changes: [{ path: String(p.configFile).replace(/\\/g, '/'), op: p.before ? 'modify' : 'append', lines }],
+      summary: p.unchanged ? `This brain is already connected (${kind}). Nothing would change.`
+        : `Connects ${kind} as your ${p.before ? 'main vault' : 'brain'}. ${p.carry && p.carry.brains && p.carry.brains.length ? 'The vault line of your Cairn config changes and the list of your other brains moves into it (_brain/brains.json); no note is touched.' : 'Only the vault line of your Cairn config changes; the folder itself is not touched.'}`,
+      changes: [
+        { path: String(p.configFile).replace(/\\/g, '/'), op: p.before ? 'modify' : 'append', lines },
+        ...(p.carry && p.carry.brains && p.carry.brains.length ? [{ path: `${String(p.path).replace(/\\/g, '/')}/_brain/brains.json`, op: 'modify', lines: p.carry.brains.map((id) => ({ type: 'add', text: id })) }] : []),
+      ],
       command: data.command || null, reversible: true,
       undo: p.before ? `To go back, connect ${p.before} again the same way.` : 'To disconnect, run cairn config set vault null in a terminal.',
       followUp: { note: 'Cairn reads the new brain at once; no restart needed. Agents pick it up in their next session.' },
@@ -402,7 +407,7 @@ export function previewModel(name, data = {}, context = {}) {
   }
   if (name === 'brain-settings' && data.plan) {
     const p = data.plan;
-    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', access: 'Access' };
+    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', privateNotes: 'Private notes on push', access: 'Access' };
     const show = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : '(empty)') : v === null || v === undefined || v === '' ? '(empty)' : String(v));
     const lines = (p.diff || []).flatMap((d) => [{ type: 'del', text: `${NAME[d.field] || d.field}: ${show(d.before)}` }, { type: 'add', text: `${NAME[d.field] || d.field}: ${show(d.after)}` }]);
     return {
@@ -437,7 +442,7 @@ export function previewModel(name, data = {}, context = {}) {
     return {
       summary: p.blocked
         ? `${p.id === 'own' ? 'Your main vault' : p.id} cannot be saved now: nothing was committed or pushed.`
-        : `Saves ${files.length ? `${files.length === 1 ? '1 changed file' : `${files.length} changed files`} in one commit (“${p.message}”)` : 'nothing new locally'}${commits.length ? ` and ${commits.length === 1 ? '1 earlier commit' : `${commits.length} earlier commits`}` : ''}, then pushes to ${p.target || st.remoteName || 'the remote'}${st.remote ? ` (${st.remote})` : ''}. Checked first: ${p.checked === 1 ? '1 file' : `${p.checked || 0} files`} for secrets, key files and privacy-red notes.`,
+        : `Saves ${files.length ? `${files.length === 1 ? '1 changed file' : `${files.length} changed files`} in one commit (“${p.message}”)` : 'nothing new locally'}${commits.length ? ` and ${commits.length === 1 ? '1 earlier commit' : `${commits.length} earlier commits`}` : ''}, then pushes to ${p.target || st.remoteName || 'the remote'}${st.remote ? ` (${st.remote})` : ''}. Checked first: ${p.checked === 1 ? '1 file' : `${p.checked || 0} files`} for secrets, key files and privacy-red notes.${p.privateNotes && p.privateNotes.keptLocal && p.privateNotes.keptLocal.length ? ` ${p.privateNotes.keptLocal.length === 1 ? '1 private note stays' : `${p.privateNotes.keptLocal.length} private notes stay`} on this computer.` : ''}`,
       changes, more: files.length > 40 ? files.length - 40 : 0,
       command: data.command || null, reversible: false,
       undo: 'A push cannot be taken back from here: once on the remote, the notes are there. Their history stays in git.',
@@ -447,7 +452,27 @@ export function previewModel(name, data = {}, context = {}) {
       blocked: p.blocked ? (problems.length ? `${problems.length === 1 ? '1 file' : `${problems.length} files`} must not leave this computer as they are` : p.blocked) : null,
       blockedList: problems,
       blockedFix: pushFix(p.problems || []),
+      retryWith: p.privateNotes && p.privateNotes.canKeepLocal
+        ? { label: `Push the rest, keep the ${p.privateNotes.count === 1 ? 'private note' : 'private notes'} here`, params: { keepPrivateLocal: true } } : null,
       job: false,
+    };
+  }
+  if (name === 'brain-adopt' && data.plan) {
+    const p = data.plan;
+    return {
+      summary: `${p.id} becomes a Cairn brain where it is: two small files are written into its _brain folder. ${p.counts ? `Its ${p.counts.notes === 1 ? 'note stays' : `${p.counts.notes} notes stay`} exactly as ${p.counts.notes === 1 ? 'it is' : 'they are'}.` : ''}`,
+      changes: (data.writes || []).map((w) => ({ path: String(w).replace(/\\/g, '/'), op: /brains\.json/.test(String(w)) ? 'modify' : 'create', lines: [] })),
+      command: data.command || null, reversible: true, undo: 'Delete its _brain folder to make it foreign again; no note was touched.',
+      followUp: null, notes: (data.notes || p.notes || []).map(plainNote), blocked: null, job: false,
+    };
+  }
+  if (name === 'brain-relink' && data.plan) {
+    const p = data.plan;
+    return {
+      summary: `Cairn reads ${p.id} from ${p.to} from now on${p.from ? ` (it was ${p.from})` : ''}. No note is changed or moved.`,
+      changes: (data.writes || []).map((w) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify', lines: [] })),
+      command: data.command || null, reversible: true, undo: 'Link it back the same way, or remove it from your brains: its folder stays.',
+      followUp: null, notes: (data.notes || p.notes || []).map(plainNote), blocked: null, job: false,
     };
   }
   if (name === 'brain-use' && data.plan) {

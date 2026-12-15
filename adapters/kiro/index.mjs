@@ -4,9 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { dispatchableRoles, renderableAgent } from '../../core/agents/roster.mjs';
 import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { withPackModels } from '../../core/config/pack-models.mjs';
-import { agentPassthrough, FILE_TOOLS, readPassthrough } from '../../core/config/passthrough.mjs';
+import { agentPassthrough, FILE_TOOLS, mcpPassthrough, readPassthrough, settingsPassthrough } from '../../core/config/passthrough.mjs';
 import { sha256 } from '../../core/install/state.mjs';
-import { selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '../../core/packs.mjs';
+import { selectedModes, selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '../../core/packs.mjs';
+import { kiroWorkflow, readFlow } from '../../core/agents/flows.mjs';
 import { kiroTools } from '../capabilities.mjs';
 import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
@@ -59,24 +60,55 @@ function kiroAgentFile(agent, { model, tools, steering, extra = {} }) {
 
 // A standalone hook file in ~/.kiro/hooks/ (global hooks, Kiro CLI V3 and IDE 1.0+): a versioned
 // document `{ "version": "v1", "hooks": [...] }` with PascalCase triggers (kiro.dev/docs/hooks,
-// kiro.dev/docs/cli/v3/hooks-migration). SessionStart stdout is added to the agent's context;
-// SessionEnd output is never read. The managed marker sits in each hook's description.
+// kiro.dev/docs/hooks/types, kiro.dev/docs/cli/v3/hooks-migration). The managed marker sits in each
+// hook's description. Every hook is a shell command (no credits) that prints nothing it should not:
+// - SessionStart: the brain digest, added to the agent's context (exit 0 stdout).
+// - PostCompact (IDE, CLI 3.1+): the same digest again, so the brain map survives a compaction.
+// - PostToolUse on the write category: lints a brain note the agent just wrote and hands the errors
+//   back (`{ decision: "block", reason }`); silent for any other file.
+// - SessionEnd (CLI V3 only; the IDE ignores it): output never read.
+export const KIRO_HOOK_TIMEOUT_SECONDS = 10;
 
-function hooksFile() {
-  const hook = (name, trigger, command) => ({
+export function kiroHooks() {
+  const hook = (name, trigger, command, extra = {}) => ({
     name,
     description: 'cairn:managed-file (written by cairn install; edits are replaced)',
     trigger,
+    ...extra,
     action: { type: 'command', command },
+    timeout: KIRO_HOOK_TIMEOUT_SECONDS,
     enabled: true,
   });
-  return `${JSON.stringify({
-    version: 'v1',
-    hooks: [
-      hook('cairn-session-start', 'SessionStart', 'cairn hook session-start --harness kiro'),
-      hook('cairn-session-end', 'SessionEnd', 'cairn hook session-stop --harness kiro'),
-    ],
-  }, null, 2)}\n`;
+  return [
+    hook('cairn-session-start', 'SessionStart', 'cairn hook session-start --harness kiro'),
+    hook('cairn-post-compact', 'PostCompact', 'cairn hook session-start --harness kiro'),
+    hook('cairn-brain-lint', 'PostToolUse', 'cairn hook post-edit --harness kiro', { matcher: 'write' }),
+    hook('cairn-session-end', 'SessionEnd', 'cairn hook session-stop --harness kiro'),
+  ];
+}
+
+function hooksFile() {
+  return `${JSON.stringify({ version: 'v1', hooks: kiroHooks() }, null, 2)}\n`;
+}
+
+// The Kiro workflow of every selected mode that carries a flow, or the problems that keep it out.
+// The managed marker sits in the description (recipes take no comment and no unknown key).
+export function kiroWorkflows(packs, roles) {
+  return selectedModes(packs).filter(({ flow }) => flow !== undefined).map(({ name, route, flow, pack }) => {
+    const { nodes, problems } = readFlow(flow, { roles });
+    if (problems.length) return { mode: name, pack, problems, workflow: null };
+    const description = `${flow.description ?? route} (cairn:managed-file, mode ${name})`;
+    return { mode: name, pack, problems, workflow: kiroWorkflow(name, nodes, { agentName: kiroAgentName, description }) };
+  });
+}
+
+function settingsEntries(settings, target) {
+  const keys = Object.keys(settings);
+  if (keys.length === 0) return [];
+  const renderContent = `${JSON.stringify(settings, null, 2)}\n`;
+  return keys.map((key) => ({
+    relative: 'settings/cli.json', target, content: JSON.stringify(settings[key]), renderContent, operation: 'setting', name: key,
+  }));
 }
 
 export const kiroAdapter = Object.freeze({
@@ -125,10 +157,28 @@ async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models, passth
       content: skillFile(entry.content),
       operation: 'file',
     });
+  // Mode flows become Kiro workflow recipes (`/workflow run cairn-<mode> --task "..."`), each step
+  // run by the role's own cairn-<role> agent. A flow naming a role this install does not render, or
+  // failing validation, is left out (`cairn check` reports it as kiro-workflow).
+  for (const { workflow } of kiroWorkflows(packs, selectedAgents.map(({ name }) => name))) {
+    if (!workflow) continue;
+    generated.push({
+      relative: `workflows/${workflow.name}.workflow.json`,
+      target: join(user, '.kiro', 'workflows', `${workflow.name}.workflow.json`),
+      content: `${JSON.stringify(workflow, null, 2)}\n`,
+      operation: 'file',
+    });
+  }
   generated.push(
     ...managedMcpEntries({
-      packs, harness: 'kiro', relative: 'settings/mcp.json', target: join(user, '.kiro', 'settings', 'mcp.json'),
+      packs,
+      harness: 'kiro',
+      relative: 'settings/mcp.json',
+      target: join(user, '.kiro', 'settings', 'mcp.json'),
+      extra: (server) => mcpPassthrough(native, 'kiro', server).set,
     }),
+    // Kiro CLI settings the user hands to Cairn (passthrough kiro.settings), one merged key each.
+    ...settingsEntries(settingsPassthrough(native, 'kiro').set, join(user, '.kiro', 'settings', 'cli.json')),
     {
       relative: 'hooks/cairn.json',
       target: join(user, '.kiro', 'hooks', 'cairn.json'),

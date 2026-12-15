@@ -459,7 +459,15 @@ cairn brain sync --push -m "Notes of the day" --yes
 cairn brain sync --brain life --pull
 ```
 
-Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated), is a key or `.env` file, or is a privacy-red note while the brain is not encrypted. Commits not pushed yet are checked too, and a first push checks every tracked file. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet. Git signs in with your credential manager; Cairn never asks for a password.
+Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated) or is a key or `.env` file. Commits not pushed yet are checked too, and a first push checks every tracked file.
+
+**Private (privacy-red) notes** follow the brain's **Private notes on push** rule (Settings tab, `--private-notes` on `brain brains add`, `privateNotes` in `_brain/card.json` for the main vault):
+
+- **Private repository only** (`auto`, the default): red notes go to a remote a stranger cannot read. Cairn checks it at each push that carries one, anonymously (`git ls-remote` with no credential helper, no prompt, no token): if the repository answers without a login it is public; a folder or share remote counts as private. If it is public, or cannot be checked (offline), the push stops and offers **Push the rest, keep the private notes here** (`--keep-private-local`).
+- **Keep on this computer** (`local`): red notes are never committed; a push sends the rest. New ones are added to `.git/info/exclude` (a block Cairn owns), so git stops listing them.
+- **Encrypted only** (`block`): the strict rule; a red note leaves only encrypted.
+
+A file encrypted on the remote always passes: one covered by `filter=git-crypt` in `.gitattributes` (checked, not taken from the brain's label) or a `.sops.*` file. A `sops`, `age` or `other` encryption label is trusted as declared. A red note already in a commit not pushed yet cannot be left out any more: make the repository private, or undo that commit. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet. Git signs in with your credential manager; Cairn never asks for a password.
 
 ### `cairn brain guard`: stop a secret before it is committed
 
@@ -602,6 +610,21 @@ cairn usage whatif --model <id> --days 7 --json
 
 `cairn usage whatif` takes the Claude Code rows of the usage ledger (tokens by kind, and the model of each reply) and prices the same tokens with the model that ran and with another one: `--model <id>`, or `--tier` (the model your tier mappings give Claude Code for it, else Claude Code's alias for the tier). Without either it compares every model that has a price. Prices come only from a `price` block in a model catalogue (a pack's `models.json` or your own `models.available` list, see [Model catalogues](/docs/reference/extension-spec/#model-catalogues)): per million tokens of input, output, cache reads and cache writes. Cairn ships none, so a model without one says *no price*, and no difference is shown while any reply ran on a model without a price. A model id with a release date (`…-20250929`) takes the price of its base id. The result is an estimate (list prices, no discount, subscription or batch rate), labelled so with its method line; Copilot AIU and Kiro credits are counted apart and never priced or added.
 
+### Which agent a session ran as
+
+```sh
+cairn usage agents                       # last 30 days, every tool with session files
+cairn usage agents --since 7d --json
+```
+
+`cairn usage agents` says why each recent session lands under an agent, under *Default chat*, or under *Default chat: the tool dropped the agent picked*, read with the same readers as the hub's **Cost by agent**. It prints counts and agent names only, never message text, prompts, file paths or session titles, so it can be pasted in a bug report. What it reads:
+
+- **Copilot** (app, CLI, VS Code agent host): an agent picked at start (`subagent.selected`), an agent named by the start event, and `/agent <name>` typed during a session (Copilot writes no event for it, only the agent's instructions in front of the next message: Cairn keeps the name, never the text). A session's agent is the one most of the messages you typed ran under. An agent Copilot selects while a hand-off runs is the agent called, not the session's. An agent Copilot drops before the first message (a folder that is not trusted, or the start-up race of github/copilot-cli#5124) leaves the session in the default chat: Cairn says so instead of crediting the agent.
+- **Claude Code**: the `agent-setting` line a session started with `claude --agent cairn:coordinator` (or the `agent` setting) writes. A session started with plain `claude` is the default chat.
+- **Kiro**: the agent mode of each session.
+
+Known tool limit: VS Code's Chat panel does not apply an agent picked in its agent picker to Copilot agent-host sessions (microsoft/vscode#343405); those sessions really run as the default chat. The Agent view applies it.
+
 A pack can also come from its own git repository, yours or someone else's, public or private:
 
 ```powershell
@@ -723,6 +746,15 @@ cairn brain brains folder --forget                             # stop looking th
 - A brain listed under a folder that is gone (you moved it, or the list came from another computer) is found again by its name.
 - No main brain yet? Choose which one it is (`--main <subfolder>` in a terminal).
 
+### When a brain moves, or the main vault is away
+
+No brain is indispensable, the main vault included:
+
+- **A brain moved** (a renamed parent folder, a brain moved into the brains folder): Cairn records each brain's `vault_id` when it is registered and looks for a missing brain next to where it was, in the brains folder and next to the main vault. Found by its `vault_id` or its repository at exactly one place, it is linked again when the hub starts; found by its name only, or at two places, its page offers **Link it there…**. In a terminal: `cairn brain brains relink` lists them, `--apply` links the sure ones, `relink <id> --path <folder> --apply` picks one. Only the registry line changes.
+- **The main vault is away** (an unplugged drive, a moved folder): the list of brains lives in it, so Cairn keeps a copy on this computer at every change (`~/.cairn/state/brains/`). The Brains screen still lists every other brain, says the main vault is missing, and offers to make another brain the main vault. Plug it back and reload: everything is as before.
+- **Another brain becomes the main vault** (Brains › a brain › Settings › **Make it the main vault…**, Setup › Brain, or `cairn brain brains main <id> --apply`): the list of brains moves with it, the old main vault stays in the list as a brain of its own, and the same steps bring you back.
+- A `brains.json` that cannot be read (edited by hand) no longer empties the list: the copy is shown and the problem named; Cairn never writes over the broken file.
+
 ### Read-only copies
 
 Register a brain straight from its git repository: Cairn clones it into its home (`~/.cairn/brains/<id>`), read-only, pinned at the commit it read, and never pushes. Git signs in with your credential manager, as for `cairn pack add`; the address is https (`owner/name` works for GitHub), without a password in it.
@@ -743,7 +775,17 @@ A brain that does not follow Cairn's format (no `_brain` folder, unknown or miss
 - **privacy fails closed**: its pages count as `red` and `confidential` until you declare what it holds, so no agent reads it at first. Declare it once you know: `cairn brain add pod --privacy-ceiling orange --classification internal`. A page's own label counts only when it is stricter;
 - **flagged everywhere**: `brain list` shows `foreign: not Cairn-native, limited support`, the hub shows a *Not Cairn-native* badge, `cairn brain doctor` reports `foreign-brain` (and `foreign-closed` while nothing is declared).
 
-Cairn suggests its card from its pages and keeps it in the registry only, so questions are routed to it like any other brain (`brain ask --route`, MCP `brain_ask` with `route`). For full support, convert it into Cairn notes instead (an OKF bundle: `cairn brain import --format okf --from <folder>`).
+Cairn suggests its card from its pages and keeps it in the registry only, so questions are routed to it like any other brain (`brain ask --route`, MCP `brain_ask` with `route`). For full support, convert it into Cairn notes instead (an OKF bundle: `cairn brain import --format okf --from <folder>`), or adopt it in place.
+
+#### Adopt a brain in place
+
+A colleague's brain, a wiki export or an older vault can become a Cairn brain where it is, without rewriting a note: its page › Settings › **Adopt it…**, or `cairn brain brains adopt <id> --privacy-ceiling orange --classification internal --apply`. Cairn writes `_brain/config.json` (with `"conformance": "tolerant"`) and `_brain/card.json`, nothing else. Then:
+
+- it is searched with an index, can be written to (turn **Agents may write** on) and can be made the main vault;
+- its older notes (no Cairn `id`) are read best effort, as a foreign brain's, with the privacy and classification you declared as their floor (red and confidential when you declared none);
+- `cairn brain lint` and the hub report each older note once, as a warning (`LEGACY_NOTE`), never as an error; new notes follow Cairn's format and are checked as usual.
+
+To undo, delete its `_brain` folder: it reads as foreign again.
 
 ## Ingest
 

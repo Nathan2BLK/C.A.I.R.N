@@ -12,7 +12,9 @@ export const MODES_SCHEMA = 'cairn.modes/1';
 export const MODE_NAME = /^[A-Z][A-Z0-9_]{2,23}$/;
 export const MAX_MODES_PER_PACK = 6;
 export const MAX_RULES_PER_MODE = 4;
-const MODE_KEYS = ['name', 'route', 'rules'];
+// `flow` (optional): a tool-neutral role sequence a tool with a native runner renders (core/agents/flows.mjs).
+// It never enters the coordinator contract, and a flow that does not validate only loses its rendering.
+const MODE_KEYS = ['name', 'route', 'rules', 'flow'];
 
 // The coordinator contract keeps two fixed anchors: the classification sentence of its workflow and
 // the `## Mode routing` heading. Both must appear exactly once.
@@ -28,7 +30,7 @@ const textProblems = (text) => {
 /**
  * The modes of one modes file value and why it cannot be used. Any problem refuses the whole file
  * (the pack is skipped): a partly loaded mode list would silently change what the coordinator routes.
- * @returns {{modes: Array<{name: string, route: string, rules: string[]}>, problems: string[]}}
+ * @returns {{modes: Array<{name: string, route: string, rules: string[], flow?: object}>, problems: string[]}}
  */
 export function readModes(value) {
   const problems = [];
@@ -54,7 +56,10 @@ export function readModes(value) {
     for (const [position, rule] of rules.entries()) {
       for (const problem of textProblems(rule)) problems.push(`rule ${position + 1} of mode ${name}: ${problem}`);
     }
-    modes.push({ name, route, rules: [...rules] });
+    if (mode.flow !== undefined && (!mode.flow || typeof mode.flow !== 'object' || Array.isArray(mode.flow))) {
+      problems.push(`mode ${name}: "flow" must be an object`);
+    }
+    modes.push({ name, route, rules: [...rules], ...(mode.flow !== undefined ? { flow: mode.flow } : {}) });
   }
   return problems.length > 0 ? { modes: [], problems } : { modes, problems };
 }

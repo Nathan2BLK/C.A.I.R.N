@@ -14,6 +14,15 @@ function checkEntry(entry) {
       return 'missing';
     }
   }
+  if (entry.operation === 'setting') {
+    try {
+      const config = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+      if (!config || typeof config !== 'object' || !Object.hasOwn(config, entry.name)) return 'missing';
+      return sha256(Buffer.from(JSON.stringify(config[entry.name]))) === entry.hash ? 'ok' : 'modified';
+    } catch {
+      return 'missing';
+    }
+  }
   if (entry.operation === 'file') return sha256(bytes) === entry.hash ? 'ok' : 'modified';
   return markedBlocksIntact(bytes.toString('utf8'), [entry]) ? 'ok' : 'modified';
 }

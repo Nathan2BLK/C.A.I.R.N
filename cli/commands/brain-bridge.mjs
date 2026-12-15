@@ -14,8 +14,12 @@ import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, forgetBrainsFold
 import { cairnHome } from '../../core/install/state.mjs';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import {
-  findBrain, loadBrains, removeBrain, saveBrains, upsertBrain,
+  BRAIN_ID_PATTERN, findBrain, loadBrains, registeredBrains, removeBrain, saveBrains, upsertBrain,
 } from '../../core/brain/brains.mjs';
+import { knownBrains } from '../../core/brain/route.mjs';
+import { adoptPlan, applyAdopt } from '../../core/brain/adopt.mjs';
+import { movedBrains, relinkBrain, relinkMovedBrains } from '../../core/brain/relocate.mjs';
+import { vaultPlan, writeVaultConfig } from '../../core/hub/vault.mjs';
 import { brainState, readCard, suggestCard } from '../../core/brain/cards.mjs';
 import { detectBrainFormat, FOREIGN_NOTICE, foreignIsClosed, foreignProfile } from '../../core/brain/foreign.mjs';
 import { cloneBrain, parseBrainRepo, updateBrainClone } from '../../core/brain/git-import.mjs';
@@ -398,15 +402,169 @@ async function runBrainsFolder(args) {
   return result?.failed.length ? 1 : 0;
 }
 
+function missingMainVault() {
+  try {
+    const configured = loadConfig().vault;
+    return typeof configured === 'string' && configured.trim() && !existsSync(configured) ? configured : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `cairn brain brains main <id|folder> [--apply] [--json]`: make a registered brain (or a folder) the main vault.
+ * The list of brains goes with it (carryPlan), the old main vault stays in the list, nothing is deleted.
+ */
+function runBrainsMain(rest, current) {
+  const apply = rest.includes('--apply');
+  const json = rest.includes('--json');
+  const target = rest.find((arg) => !arg.startsWith('--'));
+  if (!target || rest.filter((arg) => !arg.startsWith('--')).length > 1 || rest.some((arg) => arg.startsWith('--') && !['--apply', '--json'].includes(arg))) {
+    throw new Error('Usage: cairn brain brains main <id|folder> [--apply] [--json]');
+  }
+  let path = null;
+  if (current && BRAIN_ID_PATTERN.test(target) && !existsSync(resolve(target))) {
+    const found = knownBrains(current).find((brain) => brain.id === target);
+    if (!found) throw new Error(`No brain named ${target}. See cairn brain brains list.`);
+    if (found.own) throw new Error(`${target} is already the main vault.`);
+    if (found.url || found.managed || found.format === 'foreign') throw new Error(`${target} cannot be the main vault: ${found.url ? 'it has no folder here' : found.managed ? 'Cairn keeps it as a read-only clone' : 'it is not in Cairn\'s format (connect it as a foreign brain, or adopt it first)'}.`);
+    if (!found.state?.reachable) throw new Error(`${target} is not on this computer (${found.state?.reason ?? found.state?.state}).`);
+    path = found.path;
+  } else {
+    path = resolve(target);
+  }
+  const home = cairnHome();
+  let plan;
+  try { plan = vaultPlan(path, { home }); } catch (error) { throw new Error(error.message); }
+  if (json && !apply) {
+    process.stdout.write(`${JSON.stringify({ preview: true, ...plan }, null, 2)}\n`);
+    return 0;
+  }
+  const lines = [`Main vault: ${plan.before ?? '(none)'} -> ${plan.path}`, ...plan.notes.map((note) => `  - ${note}`)];
+  if (!apply) {
+    process.stdout.write(`${[...lines, 'Nothing written. To do it, add --apply.'].join('\n')}\n`);
+    return 0;
+  }
+  const result = writeVaultConfig(plan.path, { home });
+  if (json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else process.stdout.write(`${[...lines, `Done: ${result.configFile} now names ${plan.path}.`].join('\n')}\n`);
+  return 0;
+}
+
+/**
+ * `cairn brain brains relink [<id>] [--path <folder>] [--apply] [--json]`: a brain whose folder moved.
+ * Without --path, lists where each missing brain may be (and links it with --apply when one strong match).
+ */
+function runBrainsRelink(rest, vault) {
+  if (!vault) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
+  const apply = rest.includes('--apply');
+  const json = rest.includes('--json');
+  const pathIndex = rest.indexOf('--path');
+  const path = pathIndex >= 0 ? rest[pathIndex + 1] : null;
+  if (pathIndex >= 0 && (!path || path.startsWith('--'))) throw new Error('--path requires the new folder');
+  const id = rest.find((arg, index) => !arg.startsWith('--') && index !== pathIndex + 1) ?? null;
+  const roots = [savedBrainsFolder({ home: cairnHome() })?.path].filter(Boolean);
+  if (path) {
+    if (!id) throw new Error('Usage: cairn brain brains relink <id> --path <folder> [--apply]');
+    if (!apply) { process.stdout.write(`Would link ${id} to ${resolve(path)}. Add --apply to do it.\n`); return 0; }
+    const result = relinkBrain(vault, id, path);
+    process.stdout.write(json ? `${JSON.stringify(result, null, 2)}\n` : `${id}: ${result.from} -> ${result.to}\n`);
+    return 0;
+  }
+  const moved = movedBrains(vault, { roots }).filter((entry) => !id || entry.id === id);
+  if (apply) {
+    const result = relinkMovedBrains(vault, { roots });
+    if (json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    else {
+      for (const r of result.relinked) process.stdout.write(`${r.id}: found again at ${r.to}\n`);
+      for (const o of result.offered) process.stdout.write(`${o.id}: not linked on its own; maybe ${o.candidates.map((c) => `${c.path} (${c.match})`).join(', ')}. Use --path to choose.\n`);
+      if (!result.relinked.length && !result.offered.length) process.stdout.write('No moved brain found.\n');
+    }
+    return 0;
+  }
+  if (json) { process.stdout.write(`${JSON.stringify({ moved }, null, 2)}\n`); return 0; }
+  if (!moved.length) { process.stdout.write('Every registered brain is where Cairn expects it.\n'); return 0; }
+  for (const entry of moved) {
+    process.stdout.write(`${entry.id}: missing (${entry.from})\n`);
+    for (const c of entry.candidates) process.stdout.write(`  maybe ${c.path} (${c.match}${c.strong ? '' : ', check it'})\n`);
+    if (!entry.candidates.length) process.stdout.write('  not found nearby: cairn brain brains relink ' + entry.id + ' --path <folder> --apply\n');
+  }
+  return 0;
+}
+
+/**
+ * `cairn brain brains adopt <id|folder> [--privacy-ceiling green|orange|red] [--classification ...] [--apply] [--json]`:
+ * make a brain that does not follow Cairn's format a Cairn brain in place (core/brain/adopt.mjs). Two files
+ * are written into its _brain folder; no note changes. A registered foreign brain becomes a Cairn brain.
+ */
+function runBrainsAdopt(rest, vault) {
+  const values = new Map();
+  const positionals = [];
+  let apply = false;
+  let json = false;
+  for (let index = 0; index < rest.length; index += 1) {
+    const arg = rest[index];
+    if (arg === '--apply') apply = true;
+    else if (arg === '--json') json = true;
+    else if (arg === '--privacy-ceiling' || arg === '--classification') {
+      const value = rest[++index];
+      if (!value || value.startsWith('--')) throw new Error(`${arg} requires a value`);
+      values.set(arg, value);
+    } else if (arg.startsWith('--')) throw new Error(`Unknown option: ${arg}`);
+    else positionals.push(arg);
+  }
+  const parsed = { values };
+  const target = positionals.length === 1 ? positionals[0] : null;
+  if (!target) throw new Error('Usage: cairn brain brains adopt <id|folder> [--privacy-ceiling green|orange|red] [--classification public|internal|confidential|restricted] [--apply] [--json]');
+  let entry = null;
+  if (vault && BRAIN_ID_PATTERN.test(target) && !existsSync(resolve(target))) {
+    entry = loadBrains(vault).brains.find((brain) => brain.id === target) ?? null;
+    if (!entry) throw new Error(`No brain named ${target}. See cairn brain brains list.`);
+    if (entry.managed || entry.url) throw new Error(`${target} is ${entry.managed ? 'a read-only clone Cairn keeps in step with its repository: adopt it in its own repository' : 'URL-backed'}.`);
+  }
+  const path = entry ? entry.path : resolve(target);
+  let owner = 'unknown';
+  try { owner = vault ? loadVaultConfig(vault).owner : owner; } catch { owner = 'unknown'; }
+  const plan = adoptPlan(path, {
+    id: entry?.id ?? null, owner,
+    privacy: parsed.values.get('--privacy-ceiling') ?? entry?.privacyCeiling ?? null,
+    classification: parsed.values.get('--classification') ?? entry?.classification ?? null,
+  });
+  if (!apply) {
+    if (json) process.stdout.write(`${JSON.stringify({ preview: true, ...plan }, null, 2)}\n`);
+    else process.stdout.write(`${[`Adopt ${path} as a Cairn brain (vault_id ${plan.config.vault_id}):`, ...plan.writes.map((w) => `  writes ${w}`), ...plan.notes.map((n) => `  - ${n}`), 'Nothing written. To do it, add --apply.'].join('\n')}\n`);
+    return 0;
+  }
+  const result = applyAdopt(plan);
+  if (entry) {
+    const { format: _format, ...rest2 } = entry;
+    upsertBrain({ ...rest2, privacyCeiling: plan.legacy.privacy, classification: plan.legacy.classification, card: result.card }, vault);
+  }
+  if (json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else process.stdout.write(`Adopted ${path} (vault_id ${result.vaultId}). ${entry ? `${entry.id} is now a Cairn brain${entry.access === 'read' ? ' (still read-only: cairn brain brains add ' + entry.id + ' --access write to let agents write)' : ''}.` : 'Register it with cairn brain brains add <id> --path <folder>.'}\n`);
+  return 0;
+}
+
 function runBrains(options) {
   const [command, ...rest] = options;
   if (command === 'folder') return runBrainsFolder(rest).catch((error) => fail(error.message));
   try {
     const vault = findVault();
+    // The main vault the config names, when it is not on this computer: its brains come from this computer's copy.
+    const missing = vault ? null : missingMainVault();
+    if (command === 'main') return runBrainsMain(rest, vault ?? missing);
+    if (command === 'relink') return runBrainsRelink(rest, vault);
+    if (command === 'adopt') return runBrainsAdopt(rest, vault);
     if (command === 'list') {
       if (rest.length) throw new Error('brain brains list does not accept options.');
       const active = activeBrainId();
-      for (const brain of loadBrains(vault).brains) {
+      let listed;
+      if (missing) {
+        const known = registeredBrains(missing);
+        process.stderr.write(`Your main vault is not on this computer now (${missing}). ${known.source === 'copy' ? `These brains come from this computer's copy of the list${known.savedAt ? ` (saved ${known.savedAt.slice(0, 10)})` : ''}.` : 'No copy of the list of brains is kept on this computer.'} Reconnect it, or make another brain the main vault: cairn brain brains main <id> --apply\n`);
+        listed = known.brains;
+      } else listed = loadBrains(vault).brains;
+      for (const brain of listed) {
         const location = brain.path ?? brain.url;
         const reachable = brain.url
           ? 'offline unsupported'
@@ -425,8 +583,8 @@ function runBrains(options) {
     }
     if (command === 'add') {
       const id = rest.shift();
-      if (!id) throw new Error('Usage: cairn brain brains add <id> (--path <dir> | --git <https-url> [--ref <tag|branch|commit>]) [--kind own|team|pod|provider] [--access read|write] [--format cairn|foreign] [--classification public|internal|confidential|restricted] [--location local|git|encrypted-git|remote] [--encryption none|git-crypt|sops|age|other] [--policy auto|confirm|explicit] [--privacy-ceiling green|orange|red] [--repo <address>]');
-      const parsed = parseOptions(rest, new Set(['--kind', '--path', '--url', '--git', '--ref', '--access', '--format', '--classification', '--location', '--encryption', '--policy', '--privacy-ceiling', '--repo']));
+      if (!id) throw new Error('Usage: cairn brain brains add <id> (--path <dir> | --git <https-url> [--ref <tag|branch|commit>]) [--kind own|team|pod|provider] [--access read|write] [--format cairn|foreign] [--classification public|internal|confidential|restricted] [--location local|git|encrypted-git|remote] [--encryption none|git-crypt|sops|age|other] [--private-notes auto|local|block] [--policy auto|confirm|explicit] [--privacy-ceiling green|orange|red] [--repo <address>]');
+      const parsed = parseOptions(rest, new Set(['--kind', '--path', '--url', '--git', '--ref', '--access', '--format', '--classification', '--location', '--encryption', '--private-notes', '--policy', '--privacy-ceiling', '--repo']));
       // Adding an id that exists updates it: what is not given again keeps its value.
       const previous = loadBrains(vault).brains.find((brain) => brain.id === id) ?? {};
       const given = (option, key) => (parsed.values.has(option) ? { [key]: parsed.values.get(option) } : {});
@@ -462,6 +620,7 @@ function runBrains(options) {
         ...given('--classification', 'classification'),
         ...given('--location', 'location'),
         ...given('--encryption', 'encryption'),
+        ...given('--private-notes', 'privateNotes'),
         ...given('--policy', 'policy'),
         ...given('--privacy-ceiling', 'privacyCeiling'),
         ...given('--repo', 'repo'),

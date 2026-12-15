@@ -2,39 +2,89 @@
   "schemaVersion": 1,
   "tool": "kiro",
   "verified": "2026-12-15",
-  "verifiedWith": "official documentation only (Kiro IDE 1.0 / CLI V3 pages; no live run for this record)",
+  "verifiedWith": "official documentation only (Kiro IDE 1.x / CLI V3 pages, read 2026-12-15; no live run for this record)",
   "reviewAfterDays": 90,
   "confidenceLevels": "high: stated on the cited page; medium: stated by a neighbouring page or an earlier check, not on the page read now; low: inferred, not found in the documentation",
   "sources": [
     {
       "url": "https://kiro.dev/docs/custom-agents/configuration-reference",
       "checked": "2026-12-15",
-      "covers": "agent fields, tools selectors (read, write, shell, web, @server, @builtin, subagent/<name>, *), permissions rules, resources (file://, skill://), model (page updated 2026-11-06)"
+      "covers": "agent fields incl. excludedTools, includePowers, knowledgeBase resources, resource limits (IDE 32 file:// / 100,000 characters), inline hooks (CLI V3), chat.disableInheritingDefaultResources (page updated 2026-12-14)"
     },
     {
       "url": "https://kiro.dev/docs/custom-agents/subagents",
-      "checked": "2026-12-11",
-      "covers": "sub-agents started by agent name"
+      "checked": "2026-12-15",
+      "covers": "sub-agents started by name or description; parent and child permissions, the stricter wins (page updated 2026-12-08)"
     },
     {
       "url": "https://kiro.dev/docs/hooks",
       "checked": "2026-12-15",
-      "covers": "global hooks in ~/.kiro/hooks/, version v1 files, hook fields (page updated 2026-11-15)"
+      "covers": "standalone v1 hook files, fields name/description/trigger/matcher/action/timeout/enabled/confirm, action types command and agent, timeout default 60 s (page updated 2026-11-15)"
     },
     {
       "url": "https://kiro.dev/docs/cli/v3/hooks-migration",
-      "checked": "2026-12-11",
-      "covers": "PascalCase triggers including SessionStart and SessionEnd"
+      "checked": "2026-12-15",
+      "covers": "PascalCase triggers SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop, SessionEnd, PreCompact, PostCompact, PermissionRequest; profile and file hook fields"
     },
     {
       "url": "https://kiro.dev/docs/steering",
-      "checked": "2026-12-11",
-      "covers": "~/.kiro/steering, inclusion: always"
+      "checked": "2026-12-15",
+      "covers": "~/.kiro/steering, inclusion always/fileMatch/manual/auto, AGENTS.md, 40,000-character warning, custom agents list steering as resources (page updated 2026-12-14)"
     },
     {
       "url": "https://kiro.dev/docs/skills",
-      "checked": "2026-12-11",
-      "covers": "~/.kiro/skills/<name>/SKILL.md; custom agents load no skills unless listed as resources"
+      "checked": "2026-12-15",
+      "covers": "~/.kiro/skills/<name>/SKILL.md, name = folder (<= 64, kebab-case), description <= 1,024, custom agents load skills only through skill:// resources (page updated 2026-12-09)"
+    },
+    {
+      "url": "https://kiro.dev/docs/hooks/types",
+      "checked": "2026-12-15",
+      "covers": "every trigger with its surfaces; PostToolUse JSON decision/reason (IDE 1.7.25+), PostCompact output added to the conversation, SessionEnd output never read (page updated 2026-12-14)"
+    },
+    {
+      "url": "https://kiro.dev/docs/hooks/actions",
+      "checked": "2026-12-15",
+      "covers": "exit 0 stdout added to the agent context; non-zero blocks PreToolUse and UserPromptSubmit (page updated 2026-12-08)"
+    },
+    {
+      "url": "https://kiro.dev/docs/mcp/configuration",
+      "checked": "2026-12-15",
+      "covers": "mcp.json server fields command/args/env/url/headers/disabled/autoApprove/disabledTools/timeout/oauth, precedence agent > workspace > user, ${VAR} expansion of approved variables (page updated 2026-12-10)"
+    },
+    {
+      "url": "https://kiro.dev/docs/configuration",
+      "checked": "2026-12-15",
+      "covers": "map of ~/.kiro and .kiro: settings/mcp.json, permissions.yaml, sandbox.json, cli.json, agents, steering, skills, hooks, workflows, powers; precedence per kind (page updated 2026-11-12)"
+    },
+    {
+      "url": "https://kiro.dev/docs/reference/settings",
+      "checked": "2026-12-15",
+      "covers": "Kiro CLI settings in ~/.kiro/settings/cli.json: chat.defaultAgent, chat.defaultModel, chat.agentEngine, chat.enableWorkflows... (page updated 2026-12-08)"
+    },
+    {
+      "url": "https://kiro.dev/docs/permissions",
+      "checked": "2026-12-15",
+      "covers": "permissions.yaml rules, scopes user/workspace/agent/session, deny > ask > allow > evaluate, defaults (page updated 2026-12-14)"
+    },
+    {
+      "url": "https://kiro.dev/docs/sandbox",
+      "checked": "2026-12-15",
+      "covers": "sandbox.json enabled/networkAccess/fsMode/mcpSandboxing; a project only tightens the global policy (page updated 2026-12-14)"
+    },
+    {
+      "url": "https://kiro.dev/docs/workflows/authoring",
+      "checked": "2026-12-15",
+      "covers": "workflow recipes *.workflow.json in ~/.kiro/workflows: name, description, inputs, steps of type step/sequence/repeat/parallel/watch, stopWhen, 50 steps, depth 8 (page updated 2026-11-11)"
+    },
+    {
+      "url": "https://kiro.dev/docs/powers/create",
+      "checked": "2026-12-15",
+      "covers": "powers: plugin.json + mcp.json + hooks.json + dev.kiro steering + skills, installed from the Powers panel (page updated 2026-12-08)"
+    },
+    {
+      "url": "https://kiro.dev/docs/crew/configuration",
+      "checked": "2026-12-15",
+      "covers": "Kiro Crew runtime settings in ~/.kiro/crew/config.json (page updated 2026-12-11)"
     }
   ],
   "agents": {
@@ -68,7 +118,8 @@
         "note": "{ rules: [{ capability, effect: allow|ask|deny }] }; a deny in any scope wins"
       },
       "welcomeMessage": {
-        "confidence": "high"
+        "confidence": "high",
+        "note": "specialists point back to cairn-coordinator; the coordinator has none"
       },
       "model": {
         "confidence": "high",
@@ -86,7 +137,8 @@
       "allowedTools",
       "toolAliases",
       "keyboardShortcut"
-    ]
+    ],
+    "passthrough": "any field Cairn does not own (excludedTools, includePowers, mcpServers, hooks...) through config passthrough.kiro.agents; CLI 2.x fields are refused"
   },
   "tools": {
     "semantics": "selectors: built-in categories, one MCP server as @<server>, one built-in tool as @builtin/<tool>, one sub-agent as subagent/<name>, * for everything",
@@ -147,16 +199,16 @@
     "frontmatter": [
       "inclusion"
     ],
-    "confidence": "medium"
+    "confidence": "high"
   },
   "skills": {
     "location": "~/.kiro/skills/<name>/SKILL.md",
-    "confidence": "medium"
+    "confidence": "high"
   },
   "mcp": {
     "location": "~/.kiro/settings/mcp.json",
-    "locationConfidence": "medium",
-    "note": "path from Cairn's earlier check; the configuration reference read now describes includeMcpJson but not the file path",
+    "locationConfidence": "high",
+    "note": "~/.kiro/settings/mcp.json (kiro.dev/docs/mcp/configuration); a same-named server in a workspace or agent config overrides it",
     "topLevelKey": "mcpServers",
     "serverFields": {
       "command": {
@@ -167,6 +219,10 @@
       },
       "url": {
         "confidence": "high"
+      },
+      "autoApprove": {
+        "confidence": "high",
+        "note": "only the tools the declaration lists as readOnlyTools: brain reads never prompt, writes still ask"
       }
     },
     "requiredByDocs": {
@@ -188,22 +244,74 @@
         "name",
         "description",
         "trigger",
+        "matcher",
         "action",
+        "timeout",
         "enabled"
       ],
       "actionTypes": [
         "command"
       ]
     },
+    "timeoutSeconds": 10,
     "triggers": {
       "SessionStart": {
+        "confidence": "high",
+        "note": "IDE and CLI V3; exit 0 stdout (the brain digest) is added to the agent's context"
+      },
+      "PostCompact": {
+        "confidence": "high",
+        "note": "IDE and CLI V3 3.1+; output added to the conversation: Cairn re-sends the brain digest after a compaction"
+      },
+      "PostToolUse": {
         "confidence": "medium",
-        "note": "listed by the CLI V3 hooks migration page; the hooks page read now names only PostFileSave, PreToolUse, PostToolUse and Stop"
+        "note": "matcher write (built-in category); { decision: block, reason } reaches the agent (IDE 1.7.25+), and exit 0 stdout is added to the context; the Kiro write tool's input names (path, file_text, old_str, new_str) are not on the pages read"
       },
       "SessionEnd": {
-        "confidence": "medium",
-        "note": "as SessionStart"
+        "confidence": "high",
+        "note": "CLI V3 only, the IDE ignores it; output never read"
       }
+    }
+  },
+  "workflows": {
+    "rendered": true,
+    "location": "~/.kiro/workflows/cairn-<mode>.workflow.json",
+    "source": "the flow of a coordinator mode (pack modes.json, key flow; core/agents/flows.mjs)",
+    "nodeTypes": [
+      "step",
+      "repeat"
+    ],
+    "run": "/workflow run cairn-<mode> --task \"...\" (CLI, needs chat.enableWorkflows) or ask Kiro in the IDE",
+    "confidence": "medium",
+    "note": "recipe keys (name, description, inputs, steps, type, id, agent, prompt, maxIterations, onMaxIterations, stopWhen) are from the authoring page; not yet run on a real Kiro"
+  },
+  "settings": {
+    "rendered": "only the keys the user sets in config passthrough.kiro.settings",
+    "location": "~/.kiro/settings/cli.json",
+    "format": "flat dotted keys, one merged key per setting; every other key stays",
+    "confidence": "medium",
+    "note": "the file name and keys are on the settings reference; the flat layout is how kiro-cli settings writes them (not shown on the page). chat.agentEngine and acp.agentEngine other than v3 are refused: Cairn writes V3 files"
+  },
+  "customizations": {
+    "managedByCairn": {
+      "agents": "one cairn-<role>.json per role: prompt, tools, subagent permissions, steering and skill resources, model from tiers",
+      "steering": "~/.kiro/steering/cairn.md, inclusion always",
+      "skills": "~/.kiro/skills/<name>/SKILL.md from the enabled packs",
+      "mcp": "the managed servers in ~/.kiro/settings/mcp.json, read-only tools auto-approved",
+      "hooks": "~/.kiro/hooks/cairn.json: SessionStart, PostCompact, PostToolUse (brain lint), SessionEnd",
+      "workflows": "~/.kiro/workflows/cairn-<mode>.workflow.json from mode flows"
+    },
+    "passthroughByCairn": {
+      "agent fields": "passthrough.kiro.agents (excludedTools, includePowers, mcpServers, hooks...)",
+      "mcp fields": "passthrough.kiro.mcp.<server> (disabled, autoApprove, disabledTools, timeout, env with ${VAR})",
+      "cli settings": "passthrough.kiro.settings (chat.defaultAgent, chat.defaultModel, chat.enableWorkflows...)"
+    },
+    "leftToTheUser": {
+      "permissions.yaml": "the user's own trust decisions; Kiro writes it from Always allow/deny and denies writes from agents; Cairn sets permissions only inside its agents",
+      "sandbox.json": "a security floor the user (or an organisation) sets; a project can only tighten it",
+      "workspace .kiro": "Cairn never writes into work repositories (zero footprint)",
+      "powers": "installed from Kiro's Powers panel; a Cairn power is a later option",
+      "crew": "Kiro Crew's own runtime settings (~/.kiro/crew/config.json)"
     }
   }
 }

@@ -10,6 +10,7 @@
 import { harnessLabel, unitMeta, toolUnitLabel, plural } from './format.mjs';
 import { roleLabel } from './model-team.mjs';
 import { toolSeries, USAGE_SOURCE, SOURCE_UNIT } from './model-tools.mjs';
+import { agentCostRows } from './agent-cost.mjs';
 
 export { harnessLabel, unitMeta, toolUnitLabel };
 
@@ -80,6 +81,7 @@ function sessionModel(s, unitOrder) {
     start: s.start || s.started || null,
     last: s.lastActivity || null,
     agent: s.agent || null,
+    droppedAgent: s.droppedAgent || null,
     // One display name per agent everywhere (Team's): "docs-keeper" -> "Docs keeper".
     agentLabel: s.agent ? roleLabel(s.agent) : null,
     dispatches: num(s.dispatches),
@@ -138,52 +140,28 @@ export function byUnit(rows, unitOrder) {
   }).filter((g) => g.items.length > 0);
 }
 
-// Agent breakdown from the listed sessions (the API has no by-agent rows). Unknown agent = no session summary.
-// What one hand-off cost, in the session's own unit, when the tool recorded it: Copilot writes the exact
-// nano-AIU of each sub-agent run; Claude Code reports the sub-agent's total tokens. Kiro runs sub-agents in
-// sessions of their own, so nothing is moved there. null: not recorded (the cost stays with the caller).
-function callCost(c, unit) {
-  if (unit === 'nano_aiu' && num(c.aiuNano) !== null) return num(c.aiuNano);
-  if (unit === 'token' && num(c.tokens) !== null) return num(c.tokens);
-  return null;
+// Cost by agent: the server's rows over every session of the window when it sends them (GET /api/usage
+// `byAgent`), else the same computation over the listed sessions (an older server; at most 50).
+const DROPPED_TOOL = { copilot: 'Copilot' };
+function agentLabel(row) {
+  if (row.key === '(default)') {
+    const tools = Object.keys(row.harnesses || {});
+    return tools.length === 1 && tools[0] === 'claude-code' ? 'Default chat (Claude Code started without --agent)' : 'Default chat, no agent picked';
+  }
+  if (row.key === '(dropped)') {
+    const names = Object.keys(row.dropped || {}).map(roleLabel);
+    const tool = Object.keys(row.harnesses || {}).map((h) => DROPPED_TOOL[h] || harnessLabel(h)).join(', ') || 'The tool';
+    return `Default chat: ${tool} dropped the agent picked${names.length ? ` (${names.join(', ')})` : ''}`;
+  }
+  if (row.key === '(unknown)') return 'Not known (no session log)';
+  return roleLabel(row.key);
 }
 
-/**
- * Cost by agent. A session's cost first goes to the agent that started it; each hand-off whose cost the
- * tool recorded moves that share to the agent called (never more than what is left), so a coordinator
- * that dispatches others is no longer charged for their work. Hand-offs counted per agent called.
- */
-function agentRows(sessions) {
-  const map = new Map();
-  // A session without an agent is one of two things: its log was read and no agent was picked (the tool's
-  // own default chat), or no log was read at all (the agent is not known). They are never merged.
-  const entry = (agent, logged = true) => {
-    const key = agent || (logged ? '(default)' : '(unknown)');
-    const label = agent ? roleLabel(agent) : logged ? 'Default chat, no agent picked' : 'Not known (no session log)';
-    if (!map.has(key)) map.set(key, { key, label, rows: 0, sessions: new Set(), dispatches: 0, called: 0, cost: {} });
-    return map.get(key);
-  };
-  sessions.forEach((s, index) => {
-    const main = entry(s.agent, s.transcript !== false);
-    main.sessions.add(index); main.rows += s.rows || 0; main.dispatches += s.dispatches || 0;
-    const left = {};
-    for (const [u, v] of Object.entries(s.cost)) left[u] = num(v) || 0;
-    for (const c of s.calls || []) {
-      if (!c.agent || c.agent === s.agent) continue;
-      const sub = entry(c.agent);
-      sub.sessions.add(index); sub.called += 1;
-      for (const u of Object.keys(left)) {
-        const cost = callCost(c, u);
-        if (cost === null || cost <= 0) continue;
-        const moved = Math.min(cost, left[u]);
-        left[u] -= moved;
-        sub.cost[u] = (sub.cost[u] || 0) + moved;
-      }
-    }
-    for (const [u, v] of Object.entries(left)) main.cost[u] = (main.cost[u] || 0) + v;
-  });
-  return [...map.values()].map((e) => ({ key: e.key, label: e.label, rows: e.rows, sessions: e.sessions.size, dispatches: e.dispatches, called: e.called,
-    values: Object.entries(e.cost).filter(([, value]) => value > 0 || !e.called).map(([unit, value]) => ({ unit, value })) }));
+function agentRows(sessions, serverRows) {
+  const rows = Array.isArray(serverRows) ? serverRows : agentCostRows(sessions);
+  return rows.map((e) => ({ key: e.key, label: agentLabel(e), rows: e.rows, sessions: e.sessions, dispatches: e.dispatches, called: e.called,
+    harnesses: e.harnesses || {}, dropped: e.dropped || {},
+    values: Object.entries(e.cost || {}).filter(([, value]) => value > 0 || !e.called).map(([unit, value]) => ({ unit, value })) }));
 }
 
 // Known server notes (core/hub/usage.mjs) become alerts or facts; every other note is kept verbatim.
@@ -276,7 +254,7 @@ export function usageModel(d, { requestedDays = 7, now = new Date(), audit = nul
     sessions: sessions.filter((s) => s.harness === r.key).length,
     values: orderUnits(Object.keys(r.cost || {})).map((unit) => ({ unit, value: r.cost[unit], meta: unitMeta(unit) })),
   }));
-  const agents = agentRows(sessions);
+  const agents = agentRows(sessions, data.byAgent);
 
   const { known: k, other } = classifyNotes(notes);
   const coverage = coverageFromAudit(audit);

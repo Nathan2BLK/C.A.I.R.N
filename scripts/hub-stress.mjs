@@ -18,7 +18,7 @@
 // Nothing outside the sandbox is read or written: CAIRN_HOME, the vault and every brain live in a temp folder.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -158,6 +158,8 @@ export async function buildSandbox(o, log = () => {}) {
   const home = join(sandbox, '.cairn');
   mkdirSync(home, { recursive: true });
   const vault = join(sandbox, 'vault');
+  // Every Cairn write in the sandbox (the registry's copy kept at each save, too) goes to its own home.
+  process.env.CAIRN_HOME = home;
   const t0 = performance.now();
   writeBrain(vault, { id: 'own', notes: o.own });
   const { upsertBrain } = await import('../core/brain/brains.mjs');
@@ -295,7 +297,32 @@ export async function measure(o, { home, vault }, log = () => {}) {
   } finally {
     await hub.close?.();
   }
+  report.endpoints.push(await measureMainAway({ home, vault, roots }));
   return report;
+}
+
+// The main vault unplugged (a drive, a moved folder): the hub starts without it and the Brains screen still
+// lists every other brain, from this computer's copy of the list. Measured once, cold, like a fresh start.
+async function measureMainAway({ home, vault, roots }) {
+  const { createHub } = await import('../core/hub/server.mjs');
+  const configFile = join(home, 'config.json');
+  const saved = existsSync(configFile) ? readFileSync(configFile, 'utf8') : null;
+  const away = `${vault}-away`;
+  renameSync(vault, away);
+  writeFileSync(configFile, JSON.stringify({ ...(saved ? JSON.parse(saved) : {}), vault }, null, 2));
+  const hub = createHub({ home, vault: null, roots, ledgerPath: join(home, 'usage', 'ledger.jsonl') });
+  try {
+    await hub.warm();
+    const { port } = await hub.listen(0);
+    const path = '/api/brain/brains';
+    const { result, loop } = await withPing(port, () => call(port, path));
+    const warm = await call(port, path);
+    return { path: `${path} (main vault away)`, status: result.status, firstMs: Math.round(result.ms), warmMs: Math.round(warm.ms), worstMs: Math.round(Math.max(result.ms, warm.ms)), stallMs: Math.round(loop.max / 1e6), healthMs: 0, kb: Math.round((result.bytes ?? 0) / 1024) };
+  } finally {
+    await hub.close?.();
+    renameSync(away, vault);
+    if (saved === null) rmSync(configFile, { force: true }); else writeFileSync(configFile, saved);
+  }
 }
 
 // Every screen in Chromium: time until no skeleton is left, the browser's own long tasks (main thread
