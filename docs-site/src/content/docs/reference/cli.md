@@ -27,7 +27,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`statusline`](#cairn-statusline) | One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting |
 | [`demo`](#cairn-demo) | Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it |
 | [`showcase`](#cairn-showcase) | Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams |
-| [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, base, or a template folder) |
+| [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install |
 | [`verify`](#cairn-verify) | Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail). --live starts the tool and spends credits: shows the cost, runs only with --yes |
@@ -201,7 +201,7 @@ cairn showcase [--out <folder>] [--days N] [--json] [--home <dir>] [--vault <dir
 
 ## cairn init
 
-Create a new user-owned brain vault (--template: work by default, life, base, or a template folder).
+Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder).
 
 ```text
 cairn init [--vault <dir>] [--owner <name>] [--template <id|folder>] [--git]

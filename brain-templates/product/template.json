@@ -1,0 +1,104 @@
+{
+  "schema": "cairn.brain-template/1",
+  "id": "product",
+  "title": "Product brain",
+  "description": "A brain for one product or platform: vision, architecture, components, decisions, roadmap, releases, research, gotchas, procedures, glossary and governance.",
+  "version": "1.0.0",
+  "scope": "Everything known about building one product: why it exists, how it is built, what was decided and why, what shipped, what was researched, what bit us and how to work on it.",
+  "extends": "base",
+  "zones": [
+    {
+      "folder": "Product",
+      "title": "Product",
+      "purpose": "Why the product exists: vision, goals and measures, users, positioning, principles and non-goals.",
+      "colour": "rosewater",
+      "types": ["concept", "reference", "decision"],
+      "vocabulary": ["vision", "goal", "user", "persona", "positioning", "principle", "non-goal", "value", "problem", "success measure"]
+    },
+    {
+      "folder": "Architecture",
+      "title": "Architecture",
+      "purpose": "How the product is built as a whole: layers, data flows, contracts and schemas, security and threat model.",
+      "colour": "sapphire",
+      "types": ["concept", "reference", "decision"],
+      "vocabulary": ["architecture", "layer", "data flow", "contract", "schema", "interface", "security", "threat model", "extension point", "design"]
+    },
+    {
+      "folder": "Components",
+      "title": "Components",
+      "purpose": "One note per module, package, service, adapter or external dependency: what it does, its boundaries and its traps.",
+      "colour": "teal",
+      "types": ["system", "reference", "gotcha"],
+      "vocabulary": ["component", "module", "package", "adapter", "service", "dependency", "library", "command", "API", "integration"],
+      "roles": ["systems"]
+    },
+    {
+      "folder": "Decisions",
+      "title": "Decisions",
+      "purpose": "Decision records: context, options, choice and consequences, one decision per note, superseded and never rewritten.",
+      "colour": "mauve",
+      "types": ["decision"],
+      "vocabulary": ["decision", "ADR", "why", "trade-off", "option", "chosen", "rejected", "superseded", "rationale"],
+      "roles": ["knowledge"]
+    },
+    {
+      "folder": "Roadmap",
+      "title": "Roadmap",
+      "purpose": "Where the product is going: milestones and epics with their state, open work items and open questions.",
+      "colour": "peach",
+      "types": ["workstream", "work-item", "decision"],
+      "vocabulary": ["roadmap", "milestone", "epic", "backlog", "next", "priority", "open question", "plan", "lot", "slice"],
+      "roles": ["work"]
+    },
+    {
+      "folder": "Releases",
+      "title": "Releases",
+      "purpose": "One note per released version: what shipped, breaking changes, migrations and known issues.",
+      "colour": "green",
+      "types": ["reference"],
+      "vocabulary": ["release", "version", "changelog", "shipped", "breaking change", "migration", "tag", "upgrade"]
+    },
+    {
+      "folder": "Research",
+      "title": "Research",
+      "purpose": "Studies, benchmarks, landscape surveys, spikes and experiments, with their method, evidence and verdict.",
+      "colour": "lavender",
+      "types": ["reference", "concept", "decision"],
+      "vocabulary": ["research", "study", "benchmark", "landscape", "alternative", "spike", "experiment", "evidence", "paper", "comparison"]
+    },
+    {
+      "folder": "Gotchas",
+      "title": "Gotchas",
+      "purpose": "Traps, bugs and incidents worth remembering: symptom, cause and verified fix.",
+      "colour": "flamingo",
+      "types": ["gotcha"],
+      "vocabulary": ["gotcha", "bug", "trap", "pitfall", "incident", "workaround", "flaky", "regression", "symptom", "root cause"]
+    },
+    {
+      "folder": "Procedures",
+      "title": "Procedures",
+      "purpose": "Repeatable runbooks for working on the product: setup, tests, CI, release, review and support.",
+      "colour": "pink",
+      "types": ["procedure"],
+      "vocabulary": ["how to", "runbook", "steps", "procedure", "setup", "release process", "CI", "rollback", "checklist"],
+      "roles": ["procedures"]
+    },
+    {
+      "folder": "Glossary",
+      "title": "Glossary",
+      "purpose": "One note per term of the product's vocabulary: its meaning, what it is not, and the names it had before.",
+      "colour": "maroon",
+      "types": ["concept"],
+      "vocabulary": ["glossary", "term", "definition", "meaning", "naming", "acronym", "vocabulary", "jargon"]
+    },
+    {
+      "folder": "Governance",
+      "title": "Governance",
+      "purpose": "Who maintains the product and how: maintainers and roles, access to this brain, licence, contribution and security policy.",
+      "colour": "red",
+      "types": ["person", "team", "reference", "decision", "procedure"],
+      "vocabulary": ["maintainer", "contributor", "admin", "owner", "access", "licence", "policy", "governance", "security policy", "code of conduct"],
+      "roles": ["people", "teams"]
+    }
+  ]
+}

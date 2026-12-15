@@ -1,6 +1,6 @@
 // Add a brain to the hub: register a folder that already is a brain (a Cairn brain, an Obsidian vault,
 // or a foreign one that does not follow Cairn's format, read-only), clone one from a git repository into
-// the Cairn home, or create a new one from a brain template (life, base, work) and register it. The same steps
+// the Cairn home, or create a new one from a brain template (life, product, base, work) and register it. The same steps
 // as `cairn init --template` and `cairn brain brains add`; the server checks everything and shows a
 // preview first, and nothing is written until you confirm.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';

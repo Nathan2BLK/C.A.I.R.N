@@ -1,0 +1,165 @@
+{
+  "items": [
+    {
+      "type": "group",
+      "title": "Start",
+      "items": [
+        {
+          "type": "file",
+          "title": "Home",
+          "path": "Home.md"
+        },
+        {
+          "type": "file",
+          "title": "Contract (AGENTS)",
+          "path": "AGENTS.md"
+        },
+        {
+          "type": "graph",
+          "title": "Graph",
+          "options": {
+            "search": "-path:Templates -path:Maps -path:_brain -path:Journal -path:docs/agent -file:AGENTS -file:log -file:Home"
+          }
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "title": "Daily",
+      "items": [
+        {
+          "type": "file",
+          "title": "Roadmap (open first)",
+          "path": "Maps/Roadmap.base"
+        },
+        {
+          "type": "file",
+          "title": "Decisions",
+          "path": "Maps/Decisions.base"
+        },
+        {
+          "type": "folder",
+          "title": "Inbox",
+          "path": "Inbox"
+        },
+        {
+          "type": "file",
+          "title": "Needs attention",
+          "path": "Maps/Needs attention.base"
+        },
+        {
+          "type": "file",
+          "title": "Orphans",
+          "path": "Maps/Orphans.base"
+        },
+        {
+          "type": "folder",
+          "title": "Journal",
+          "path": "Journal"
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "title": "Zones",
+      "items": [
+        {
+          "type": "file",
+          "title": "Product",
+          "path": "Product/Product.md"
+        },
+        {
+          "type": "file",
+          "title": "Architecture",
+          "path": "Architecture/Architecture.md"
+        },
+        {
+          "type": "file",
+          "title": "Components",
+          "path": "Components/Components.md"
+        },
+        {
+          "type": "file",
+          "title": "Decisions",
+          "path": "Decisions/Decisions.md"
+        },
+        {
+          "type": "file",
+          "title": "Roadmap",
+          "path": "Roadmap/Roadmap.md"
+        },
+        {
+          "type": "file",
+          "title": "Releases",
+          "path": "Releases/Releases.md"
+        },
+        {
+          "type": "file",
+          "title": "Research",
+          "path": "Research/Research.md"
+        },
+        {
+          "type": "file",
+          "title": "Gotchas",
+          "path": "Gotchas/Gotchas.md"
+        },
+        {
+          "type": "file",
+          "title": "Procedures",
+          "path": "Procedures/Procedures.md"
+        },
+        {
+          "type": "file",
+          "title": "Glossary",
+          "path": "Glossary/Glossary.md"
+        },
+        {
+          "type": "file",
+          "title": "Governance",
+          "path": "Governance/Governance.md"
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "title": "Maps",
+      "items": [
+        {
+          "type": "file",
+          "title": "Zones",
+          "path": "Maps/Zones.base"
+        },
+        {
+          "type": "file",
+          "title": "Releases",
+          "path": "Maps/Releases.base"
+        },
+        {
+          "type": "file",
+          "title": "Components",
+          "path": "Maps/Components.base"
+        },
+        {
+          "type": "file",
+          "title": "Procedures",
+          "path": "Maps/Procedures.base"
+        },
+        {
+          "type": "file",
+          "title": "People",
+          "path": "Maps/People.base"
+        },
+        {
+          "type": "file",
+          "title": "Topics",
+          "path": "Maps/Topics.base"
+        },
+        {
+          "type": "file",
+          "title": "Sources",
+          "path": "Maps/Sources.base"
+        }
+      ]
+    }
+  ]
+}
