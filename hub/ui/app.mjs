@@ -1,7 +1,7 @@
 // Cairn Hub entry: settings, router, shell, global keyboard, overlays.
 import { html, render, useState, useEffect, useRef } from './vendor/preact-htm.mjs';
 import { useRoute, navigate, ROUTES } from './lib/router.mjs';
-import { useResource, useStore, invalidate, initVisibilityRefresh } from './lib/hooks.mjs';
+import { useResource, useStore, invalidate, initVisibilityRefresh, useMediaQuery } from './lib/hooks.mjs';
 import { apiMode, onModeChange } from './lib/api.mjs';
 import { overviewModel, healthChips } from './lib/model.mjs';
 import { settings, loadSettings, updateSettings, resolvedTheme, onSettingsSaved } from './lib/settings.mjs';
@@ -126,6 +126,8 @@ function App() {
     scrollTo(0, 0);
   }, [route.name]);
 
+  // "System" follows the OS live: a change of the OS setting draws again what depends on the resolved theme.
+  useMediaQuery('(prefers-color-scheme: dark)');
   const theme = resolvedTheme(s);
   const toggleTheme = () => updateSettings({ theme: theme === 'light' ? 'dark' : 'light' });
   useGlobalKeys({ onPalette: () => ui.set({ palette: true }), onHelp: () => ui.set({ shortcuts: true }), route });

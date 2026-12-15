@@ -22,6 +22,16 @@ export const THEMES = [
   { value: 'system', label: 'System', title: 'Follow the system setting' },
 ];
 
+/**
+ * The theme choices as Settings shows them: "System" says what it resolves to now ("System (now dark)"), and
+ * follows the OS live (the caller passes the current prefers-color-scheme).
+ */
+export function themeOptions(systemIsDark) {
+  return THEMES.map((t) => (t.value === 'system'
+    ? { ...t, label: `System (now ${systemIsDark ? 'dark' : 'light'})`, title: `Follows the system setting, which is ${systemIsDark ? 'dark (Slate)' : 'light (Paper)'} now` }
+    : t));
+}
+
 // Home cards. size: s = 4 of 12 columns, m = 6, l = 8 (under 1280 px: s = 6, l = 12).
 export const HOME_CARDS = {
   // A band, not a grid card: it always sits under the hero (band: true), one line per source of the day.

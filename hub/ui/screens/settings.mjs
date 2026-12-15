@@ -2,8 +2,8 @@
 // The screen saves on its own (not through updateSettings) so it can show the save result in place and refresh
 // brain data once the private-notes choice is stored on the server.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
-import { useStore, invalidate } from '../lib/hooks.mjs';
-import { settings, ACCENTS, THEMES, PRESETS, presetLayout, toApi, settingsNotices, savedNotes, loadSettings } from '../lib/settings.mjs';
+import { useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
+import { settings, ACCENTS, PRESETS, presetLayout, toApi, settingsNotices, savedNotes, themeOptions, loadSettings } from '../lib/settings.mjs';
 import { apiMode, putSettings } from '../lib/api.mjs';
 import { ui, openDrawer, repairFile } from '../lib/ui.mjs';
 import { supportResult } from '../lib/model-setup.mjs';
@@ -126,6 +126,8 @@ export function SettingsScreen({ route } = {}) {
   const onReport = (req, data) => { setReport(null); reportDrawer(supportResult(data), mock); };
   const mock = apiMode().mode === 'mock';
   const notices = settingsNotices(s.notes);
+  // "System" names what it resolves to now and follows the OS live.
+  const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
   useEffect(() => { document.title = 'Settings · Cairn'; }, []);
   const jump = (id) => (e) => {
     e.preventDefault();
@@ -153,7 +155,7 @@ export function SettingsScreen({ route } = {}) {
           <div class="settings-rows">
             <${Setting} title="Theme" body=${`Slate is dark, for a dim room and long sessions. Paper is light, for daylight and screen sharing. System follows your ${osName(PLATFORM)} setting.`}>
               <${Segmented} label="Theme" value=${s.theme} onChange=${(v) => save({ theme: v })}
-                options=${THEMES.map((t) => ({ ...t, icon: t.value === 'dark' ? 'moon' : t.value === 'light' ? 'sun' : undefined }))} />
+                options=${themeOptions(systemDark).map((t) => ({ ...t, icon: t.value === 'dark' ? 'moon' : t.value === 'light' ? 'sun' : undefined }))} />
             </${Setting}>
             <${Setting} title="Accent" body="One hue for actions, selection and the week route. Status colours never change.">
               <${Segmented} label="Accent colour" value=${s.accent} onChange=${(v) => save({ accent: v })} options=${ACCENTS.map((a) => ({ ...a, swatch: true }))} />
