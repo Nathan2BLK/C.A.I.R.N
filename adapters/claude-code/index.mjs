@@ -5,6 +5,7 @@ import { withModes } from '../../core/agents/modes.mjs';
 import { dispatchableRoles, rosterNames, rosterSection, withRoster } from '../../core/agents/roster.mjs';
 import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { withPackModels } from '../../core/config/pack-models.mjs';
+import { agentPassthrough, FILE_TOOLS, frontmatterLines, readPassthrough } from '../../core/config/passthrough.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 import { requestedServers, serverEntry } from '../../core/mcp/declarations.mjs';
 import { selectedMcpServers, selectedModes, selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '../../core/packs.mjs';
@@ -78,13 +79,17 @@ Dispatch a role with the Agent tool, using its scoped name \`${PLUGIN_NAME}:<rol
 
 // A plugin cannot ship a CLAUDE.md, so the operating rules travel inside every agent prompt. A
 // role then has them even when it starts without the user's CLAUDE.md files.
-function agentFile(agent, { tools, disallowedTools, model, rules }) {
+// `extra` are the user's passthrough options (core/config/passthrough.mjs), after Cairn's own keys.
+function agentFile(agent, { tools, disallowedTools, model: cairnModel, rules, extra: { model: userModel, ...extra } = {} }) {
+  // A passthrough `model` exists only when the user allowed it; it then replaces Cairn's (one key, not two).
+  const model = userModel !== undefined ? userModel : cairnModel;
   const frontmatter = [
     `name: ${agent.name}`,
     `description: ${JSON.stringify(agent.description)}`,
     tools ? `tools: ${JSON.stringify(tools.join(', '))}` : null,
     disallowedTools ? `disallowedTools: ${JSON.stringify(disallowedTools.join(', '))}` : null,
     model ? `model: ${JSON.stringify(model)}` : null,
+    ...frontmatterLines(extra),
   ].filter(Boolean).join('\n');
   const body = [
     MARKER,
@@ -178,7 +183,7 @@ export const claudeCodeAdapter = Object.freeze({
     return withDefaultPacksHome(resolve(options.home), () => this.renderIn(options));
   },
   // `launcher` ({ node, cli }) is a test seam; the default is the Node and CLI running this install.
-  async renderIn({ home, packs = new Set(['core', 'dev', 'brain-skill']), models, launcher }) {
+  async renderIn({ home, packs = new Set(['core', 'dev', 'brain-skill']), models, launcher, passthrough }) {
     const root = resolve(home);
     const plugin = pluginDirectory(root);
     const rendered = join(root, 'rendered', HARNESS);
@@ -190,6 +195,7 @@ export const claudeCodeAdapter = Object.freeze({
     const bundled = new Set(shipped.map(({ name }) => name));
     const managed = new Set(selectedMcpServers(packs).filter((server) => server.managed).map(({ name }) => name));
     const rules = renderedInstructions(root, packs, instructions);
+    const native = passthrough ?? readPassthrough({ home: root });
     // Harness built-in agents (Explore, Plan...) join the roster only when an enabled pack allows them here.
     const roster = { packs, harness: HARNESS, agents };
     // Cairn roles by their plugin-scoped name; allowed harness agents by their own name.
@@ -211,6 +217,7 @@ export const claudeCodeAdapter = Object.freeze({
           ...claudeCodeTools(agent, { servers: declared, managed, bundled, dispatchable }),
           model: claudeCodeModel(tier, agentModel(HARNESS, agent.name, tier, modelConfig)),
           rules,
+          extra: agentPassthrough(native, FILE_TOOLS[HARNESS], agent.name).set,
         }),
       });
     }
