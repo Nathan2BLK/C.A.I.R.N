@@ -102,3 +102,13 @@ test('uninstalling cleans up after the app, but an update does not', () => {
 test('the app window does not freeze Object.prototype: the hub UI (Preact) assigns constructor and stays on placeholders when it is frozen', () => {
   assert.equal(conf.app.security.freezePrototype, false);
 });
+
+test('the updater signature carries the version, which the app requires (requireSignedVersion)', () => {
+  const stage = readFileSync(join(root, 'scripts', 'desktop-stage.mjs'), 'utf8');
+  assert.match(stage, /requireSignedVersion: true/);
+  const workflow = readFileSync(join(root, '.github', 'workflows', 'desktop.yml'), 'utf8');
+  const signs = workflow.split('\n').filter((line) => line.includes('signer sign'));
+  assert.ok(signs.length > 0, 'the workflow signs the installer for the updater');
+  for (const line of signs) assert.match(line, /--app-version \$version/, `signed without a version: ${line.trim()}`);
+  assert.match(workflow, /`tversion:\$version/, 'the workflow checks the signed version before publishing');
+});

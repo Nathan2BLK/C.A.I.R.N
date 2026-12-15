@@ -4,6 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Why update
+- **The app can update itself again.** 0.12.0 refused the 0.12.1 update ("The update signature does not specify the version it was signed for"): the update is now signed with its version, which the app checks so that nobody can pass an older release off as a newer one.
+
+### Compatibility
+- Brains, packs and settings are kept; the app updates from 0.12.0 or 0.12.1 on its own, or install it over them.
+
+### Fixed
+- **Signed self-updates carry their version.** The release workflow signs the installer with `tauri signer sign --app-version` (Tauri CLI 2.13.1) and refuses to publish a signature without the version, as the app's updater (`requireSignedVersion`) requires. 0.12.1 was signed without it, so apps on 0.12.0 could not update to it.
+
 ### Added
 - **`cairn usage agents`: why a session lands under an agent or the default chat.** For each tool with session files (Copilot, Claude Code, Kiro), the sessions of the last 30 days by agent, how each agent was found, the agents a tool dropped, sessions that switched agent, session files found twice and sessions with no model call, with a hint for each known cause. Counts and agent names only, never message text: made to be pasted in a bug report. `--since`, `--json`. See [Which agent a session ran as](docs/USER-GUIDE.md#which-agent-a-session-ran-as).
 - **Private notes no longer block a brain's backup.** A privacy-red note now goes to a repository nobody else can read: at each push that carries one, Cairn checks the remote anonymously (no credential helper, no prompt, no token) and lets the note through when a stranger cannot read it. When the remote is public or cannot be checked, the push offers **Push the rest, keep the private notes here** (`cairn brain sync --push --keep-private-local`): the notes stay on this computer, out of every commit and of `git status`. Each brain gets a **Private notes on push** rule (Settings; `--private-notes auto|local|block`; `privateNotes` in the main vault's card). A `git-crypt` label is checked against `.gitattributes` instead of being trusted. See [cairn brain sync](docs/USER-GUIDE.md#cairn-brain-sync-save-a-brain-to-its-remote).
