@@ -33,6 +33,19 @@ function FileGroup({ g }) {
   </section>`;
 }
 
+// A titled list of plan steps (doctor --fix) or plain facts (support report).
+function PlanList({ l }) {
+  return html`<section class=${`step-list is-${l.id}`} aria-label=${l.title}>
+    <h3 class="sub-head">${l.title}</h3>
+    <ol class="step-items">${l.items.map((i, n) => html`<li key=${n} class="step-item">
+      ${i.head ? html`<p class="step-head"><strong>${i.head}</strong>${i.badge ? html` <span class="badge badge-info">${i.badge}</span>` : null}</p>` : null}
+      ${i.code ? html`<code class="step-code">${i.code}</code>` : null}
+      ${i.text ? html`<p class="small muted">${i.text}</p>` : null}
+      ${i.sub ? html`<p class="faint small">${i.sub}</p>` : null}
+    </li>`)}</ol>
+  </section>`;
+}
+
 /**
  * <SetupPreviewDialog request={{action, params, title, verb, tone, pack}} onClose onApplied={(request, data) => …} />
  * Nothing changes until the verb button is pressed. Apply errors stay in the dialog with the reason.
@@ -49,7 +62,7 @@ export function SetupPreviewDialog({ request, onClose, onApplied }) {
     setPreview({ status: 'loading' });
     try {
       const env = await postAction(request.action, { ...(request.params || {}), preview: true });
-      setPreview({ status: 'ready', data: previewSetup(request.action, env.data, { notes: env.notes || [], pack: request.pack, mock, packsAfter: mock ? request.packsAfter : null }) });
+      setPreview({ status: 'ready', data: previewSetup(request.action, env.data, { notes: env.notes || [], pack: request.pack, mock, packsAfter: mock ? request.packsAfter : null, tool: request.tool || null, toolName: request.toolName || null }) });
     } catch (error) { setPreview({ status: 'error', error }); }
   };
   useEffect(() => { if (open) { setApplyError(null); setApplying(false); load(); } }, [open, request && request.key]);
@@ -72,7 +85,7 @@ export function SetupPreviewDialog({ request, onClose, onApplied }) {
       <div class="row">
         <${Button} variant="ghost" onClick=${onClose} disabled=${applying}>Cancel</${Button}>
         <${Button} variant=${request && request.tone === 'danger' ? 'danger' : 'primary'} busy=${applying}
-          disabled=${preview.status !== 'ready' || (d && d.empty)} onClick=${apply}>${d && d.empty ? 'Nothing to install' : request ? request.verb : 'Apply'}</${Button}>
+          disabled=${preview.status !== 'ready' || (d && d.empty)} onClick=${apply}>${d && d.empty ? d.emptyVerb || 'Nothing to install' : request ? request.verb : 'Apply'}</${Button}>
       </div>`}>
     ${preview.status === 'loading' || preview.status === 'idle' ? html`<${Skeleton} lines=${6} label="Preparing the preview" />` : null}
     ${preview.status === 'error' ? html`<${ErrorState} error=${preview.error} onRetry=${load} what="the preview" />` : null}
@@ -80,11 +93,13 @@ export function SetupPreviewDialog({ request, onClose, onApplied }) {
       <p class="preview-summary"><${Icon} name="info" size=${16} /><span>${d.summary}</span></p>
       ${d.warning ? html`<p class="preview-blocked" role="note"><${Icon} name="alert" size=${16} /><span>${d.warning}</span></p>` : null}
       ${d.groups.length ? html`<div class="setup-groups">${d.groups.map((g) => html`<${FileGroup} key=${g.id} g=${g} />`)}</div>`
+        : d.lists ? (d.empty && d.emptyText ? html`<p class="diff-empty"><${Icon} name="check" size=${16} />${d.emptyText}</p>` : null)
         : html`<p class="diff-empty"><${Icon} name="check" size=${16} />${d.empty ? 'Your tools already have the latest files.' : 'No file changes; only the pack list in ~/.cairn/config.json.'}</p>`}
+      ${(d.lists || []).map((l) => html`<${PlanList} key=${l.id} l=${l} />`)}
       ${d.skipped.length ? html`<section class="setup-skipped" aria-label="Skipped files">
-        <h3><${Icon} name="alert" size=${14} /> ${plural(d.skipped.length, 'file')} will be skipped</h3>
+        <h3><${Icon} name="alert" size=${14} /> ${d.skippedTitle || `${plural(d.skipped.length, 'file')} will be skipped`}</h3>
         <ul>${d.skipped.map((s) => html`<li><code>${s.path}</code> <span class="muted">${s.reason}</span></li>`)}</ul>
-        <p class="faint small">Cairn never overwrites a file it did not write. Review it, then use cairn install --force in a terminal only if you mean it.</p>
+        <p class="faint small">${d.skippedNote || 'Cairn never overwrites a file it did not write. Review it, then use cairn install --force in a terminal only if you mean it.'}</p>
       </section>` : null}
       <ul class="preview-facts">${d.facts.map((f) => html`<li><${Icon} name=${f.icon} size=${14} /> <span>${f.text}</span></li>`)}</ul>
       ${d.notes.length ? html`<ul class="setup-notes">${d.notes.map((n) => html`<li class="faint small">${n}</li>`)}</ul>` : null}

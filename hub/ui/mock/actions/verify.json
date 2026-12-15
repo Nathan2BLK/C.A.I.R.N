@@ -1,0 +1,159 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/verify",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn verify --json",
+      "writes": []
+    },
+    "result": {
+      "tools": [
+        {
+          "id": "copilot",
+          "name": "GitHub Copilot app",
+          "installed": true,
+          "status": "warn",
+          "checks": [
+            {
+              "check": "agents",
+              "status": "ok",
+              "message": "8 enabled agents rendered where the tool reads them, all parseable."
+            },
+            {
+              "check": "coordinator",
+              "status": "ok",
+              "message": "The coordinator's dispatch list matches the rendered roster."
+            },
+            {
+              "check": "mcp",
+              "status": "ok",
+              "message": "The cairn MCP server entry is present and its command exists."
+            },
+            {
+              "check": "models",
+              "status": "warn",
+              "message": "reviewer asks for the deep tier; no model is mapped for it in this tool, so the tool's default is used.",
+              "fix": "Map a model to the deep tier on Team \u203a Models."
+            },
+            {
+              "check": "drift",
+              "status": "ok",
+              "message": "No installed file changed since the install."
+            }
+          ]
+        },
+        {
+          "id": "vscode",
+          "name": "VS Code",
+          "installed": true,
+          "status": "warn",
+          "checks": [
+            {
+              "check": "agents",
+              "status": "ok",
+              "message": "8 enabled agents rendered where the tool reads them, all parseable."
+            },
+            {
+              "check": "coordinator",
+              "status": "ok",
+              "message": "The coordinator's dispatch list matches the rendered roster."
+            },
+            {
+              "check": "mcp",
+              "status": "ok",
+              "message": "The cairn MCP server entry is present and its command exists."
+            },
+            {
+              "check": "models",
+              "status": "warn",
+              "message": "reviewer asks for the deep tier; no model is mapped for it in this tool, so the tool's default is used.",
+              "fix": "Map a model to the deep tier on Team \u203a Models."
+            },
+            {
+              "check": "drift",
+              "status": "ok",
+              "message": "No installed file changed since the install."
+            }
+          ]
+        },
+        {
+          "id": "kiro",
+          "name": "Kiro",
+          "installed": true,
+          "status": "warn",
+          "checks": [
+            {
+              "check": "agents",
+              "status": "ok",
+              "message": "8 enabled agents rendered where the tool reads them, all parseable."
+            },
+            {
+              "check": "coordinator",
+              "status": "ok",
+              "message": "The coordinator's dispatch list matches the rendered roster."
+            },
+            {
+              "check": "mcp",
+              "status": "ok",
+              "message": "The cairn MCP server entry is present and its command exists."
+            },
+            {
+              "check": "models",
+              "status": "warn",
+              "message": "reviewer asks for the deep tier; no model is mapped for it in this tool, so the tool's default is used.",
+              "fix": "Map a model to the deep tier on Team \u203a Models."
+            },
+            {
+              "check": "drift",
+              "status": "ok",
+              "message": "No installed file changed since the install."
+            }
+          ]
+        },
+        {
+          "id": "claude-code",
+          "name": "Claude Code",
+          "installed": true,
+          "status": "warn",
+          "checks": [
+            {
+              "check": "agents",
+              "status": "ok",
+              "message": "8 enabled agents rendered where the tool reads them, all parseable."
+            },
+            {
+              "check": "coordinator",
+              "status": "ok",
+              "message": "The coordinator's dispatch list matches the rendered roster."
+            },
+            {
+              "check": "mcp",
+              "status": "ok",
+              "message": "The cairn MCP server entry is present and its command exists."
+            },
+            {
+              "check": "models",
+              "status": "warn",
+              "message": "reviewer asks for the deep tier; no model is mapped for it in this tool, so the tool's default is used.",
+              "fix": "Map a model to the deep tier on Team \u203a Models."
+            },
+            {
+              "check": "drift",
+              "status": "ok",
+              "message": "No installed file changed since the install."
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "ok": 16,
+        "warn": 4,
+        "fail": 0
+      }
+    }
+  }
+}

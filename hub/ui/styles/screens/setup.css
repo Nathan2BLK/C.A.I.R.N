@@ -291,3 +291,22 @@
 .pack-findings { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 .update-commits { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
 .update-commits code { font-size: var(--p-text-xs); color: var(--text-3); }
+
+/* ---------- Plan lists in a preview (doctor --fix steps, support report contents) ---------- */
+.step-list + .step-list, .setup-preview > .step-list { margin-top: var(--p-space-4); }
+.step-list .sub-head { margin-bottom: var(--p-space-2); }
+.step-items { display: flex; flex-direction: column; gap: var(--p-space-2); counter-reset: step; }
+.step-item { position: relative; padding: var(--p-space-3) var(--p-space-4) var(--p-space-3) calc(var(--p-space-4) + 22px); border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-sunk); counter-increment: step; }
+.step-item::before { content: counter(step); position: absolute; left: var(--p-space-3); top: var(--p-space-3); width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-numeric); font-size: 11px; color: var(--text-2); border: 1px solid var(--line-strong, var(--line)); }
+.step-list.is-manual .step-item, .step-list.is-never .step-item { background: transparent; }
+.step-list.is-manual .step-item::before, .step-list.is-never .step-item::before { content: ''; width: 8px; height: 8px; top: calc(var(--p-space-3) + 6px); left: calc(var(--p-space-3) + 5px); background: var(--text-3); border: 0; }
+.step-list.is-holds .step-item, .step-list.is-never .step-item { padding-top: var(--p-space-2); padding-bottom: var(--p-space-2); }
+.step-list.is-holds .step-item::before { top: var(--p-space-2); }
+.step-list.is-never .step-item::before { top: calc(var(--p-space-2) + 6px); background: var(--ok, var(--text-3)); }
+.step-head { font-size: var(--p-text-sm); }
+.step-code { display: inline-block; margin: 4px 0 2px; font-family: var(--font-code); font-size: var(--p-text-xs, 12px); color: var(--accent-ink); }
+.step-item p { max-width: 70ch; overflow-wrap: anywhere; }
+.step-item .small.muted, .step-list.is-holds .step-item .small.muted { color: var(--text-2); }
+.verify-rows .check-row { grid-template-columns: 76px minmax(0, 1fr); }
+.report-path code { display: block; padding: var(--p-space-2) var(--p-space-3); border-radius: var(--p-radius-md); background: var(--surface-sunk); font-family: var(--font-code); font-size: var(--p-text-sm); overflow-wrap: anywhere; }
+.report-holds { display: flex; flex-direction: column; gap: 4px; padding-left: 1.2em; list-style: disc; }

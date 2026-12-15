@@ -41,16 +41,24 @@ export function toolDrawer(t) {
 }
 
 // Cairn has no per-tool remove: the honest way out is rollback (the last install) or deleting the folder it wrote.
-function removeDrawer(t) {
+const VERIFY_WORD = { ok: 'OK', warn: 'Check', fail: 'Problem', info: 'Note' };
+const VERIFY_TONE = { ok: 'ok', warn: 'warn', fail: 'error' };
+
+/** Drawer with `cairn verify <tool>`: one row per check, the fix under each that is not OK. */
+export function verifyDrawer(v, cmd) {
   openDrawer({
-    title: `Take Cairn out of ${t.name}`,
-    subtitle: `${t.name} itself stays as it is`,
-    render: () => html`<div class="stack tool-drawer">
-      <p>Every install keeps a backup of the files it replaced, in <code>~/.cairn/backups</code>. To undo the last install for all your tools, run:</p>
-      <${CommandHint} cmd="cairn rollback" />
-      <p class="muted small">${t.shares ? `${t.name} reads the Copilot files in ~/.copilot: removing them takes Cairn out of the Copilot app too.`
-        : html`Cairn wrote only under <code>${t.home}</code> for ${t.name}. Deleting what it lists there removes Cairn from ${t.name}; your own settings are not touched.`}</p>
-      <p class="faint small">A one-click remove per tool is not in the hub yet.</p>
+    title: v.title,
+    subtitle: 'A static check: reads the installed files, calls nothing, costs nothing',
+    render: () => html`<div class="stack verify-drawer">
+      ${v.rows.length ? html`<ul class="check-rows verify-rows">${v.rows.map((r) => html`<li key=${r.id} class=${`check-row status-${r.status === 'fail' ? 'error' : r.status}`}>
+        <span class="check-badge"><${Badge} tone=${VERIFY_TONE[r.status] || 'info'}>${VERIFY_WORD[r.status] || r.status}</${Badge}></span>
+        <div class="check-text">
+          <h3>${r.check}</h3>
+          <p class="small muted">${r.message}</p>
+          ${r.fix ? html`<p class="check-fix small"><${Icon} name="arrowRight" size=${12} /><span>${r.fix}</span></p>` : null}
+        </div>
+      </li>`)}</ul>` : html`<p class="muted small">Nothing was checked.</p>`}
+      <${CommandHint} cmd=${cmd} />
     </div>`,
   });
 }
@@ -62,7 +70,7 @@ const ACT = {
   update: { label: 'Update…', title: 'Bring your tools up to date', verb: 'Install' },
 };
 
-function ToolRow({ t, onInstall, primary }) {
+function ToolRow({ t, onInstall, onRemove, onVerify, verifying, primary }) {
   const act = t.act ? ACT[t.act] : null;
   const inventory = t.shares
     ? html`<span>Uses the Copilot app’s files</span>`
@@ -87,12 +95,13 @@ function ToolRow({ t, onInstall, primary }) {
     <div class="tool-actions">
       ${act ? html`<${Button} size="sm" variant=${primary ? 'primary' : 'secondary'} icon=${t.act === 'repair' ? 'undo' : 'pack'} onClick=${() => onInstall(act.title, act.verb)}>${act.label}</${Button}>` : null}
       <${Button} size="sm" variant="ghost" onClick=${() => toolDrawer(t)} aria-label=${`How to start with ${t.name}`}>How to start</${Button}>
-      ${t.configured ? html`<${Button} size="sm" variant="ghost" icon="minus" onClick=${() => removeDrawer(t)} aria-label=${`Remove Cairn from ${t.name}`}>Remove…</${Button}>` : null}
+      ${t.configured && onVerify ? html`<${Button} size="sm" variant="ghost" icon="check" busy=${verifying === t.id} onClick=${() => onVerify(t)} aria-label=${`Verify that ${t.name} sees what Cairn installed`}>Verify</${Button}>` : null}
+      ${t.configured && onRemove ? html`<${Button} size="sm" variant="ghost" icon="minus" onClick=${() => onRemove(t)} aria-label=${`Remove Cairn from ${t.name}`}>Remove…</${Button}>` : null}
     </div>
   </li>`;
 }
 
-export function ToolsCard({ m, env, onInstall, onDoctor, doctorBusy }) {
+export function ToolsCard({ m, env, onInstall, onRemove, onVerify, verifying, onDoctor, doctorBusy }) {
   // Only the tools really found on this laptop get a row, side by side in a neutral order; the others
   // fold into one line, so nobody is told to start a tool they do not have.
   const shown = m.shownTools || m.tools;
@@ -112,7 +121,7 @@ export function ToolsCard({ m, env, onInstall, onDoctor, doctorBusy }) {
         <ul class="tools-none-list">${absent.map((t) => html`<li key=${t.id}><span class="tool-glyph is-sm" aria-hidden="true"><${Icon} name=${TOOL_GLYPH[t.id] || 'terminal'} size=${14} /></span><strong>${t.name}</strong><span class="faint small">${t.also}</span></li>`)}</ul>
       </div>
     </div>` : null}
-    ${shown.length ? html`<ul class="tool-list">${shown.map((t) => html`<${ToolRow} key=${t.id} t=${t} onInstall=${onInstall} primary=${t.id === firstAct} />`)}</ul>` : null}
+    ${shown.length ? html`<ul class="tool-list">${shown.map((t) => html`<${ToolRow} key=${t.id} t=${t} onInstall=${onInstall} onRemove=${onRemove} onVerify=${onVerify} verifying=${verifying} primary=${t.id === firstAct} />`)}</ul>` : null}
     ${absent.length && !none ? html`<details class="tools-absent">
       <summary><${Waymark} kind="pending" size=${14} /><span>${m.absentText}</span><span class="faint small tools-absent-how">How to add one</span></summary>
       <p class="faint small">Cairn looks for each tool’s own program (on PATH, in its install folder, the Start menu or the installed programs), not for the files Cairn writes. Install the tool, open it once, then choose Check again: it gets its own row here.</p>
@@ -251,12 +260,12 @@ function CheckRow({ c, onAction, vaultSlot, showAction = true }) {
   </li>`;
 }
 
-export function HealthCard({ m, env, onAction, onDoctor, doctorBusy, vaultSlot = null, installButtons = true }) {
+export function HealthCard({ m, env, onAction, onDoctor, doctorBusy, onFix = null, vaultSlot = null, installButtons = true }) {
   const toFix = m.counts.warn + m.counts.error;
   // One install button in the card at most (the first row that needs it); none while the checklist owns the install.
   const firstInstall = installButtons ? (m.checks.find((c) => c.action === 'install') || {}).id : null;
   return html`<${Card} id="setup-health" title="Health" count=${toFix ? `${toFix} to look at` : null} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn doctor --json"
-    actions=${html`<${Button} size="sm" variant="ghost" icon="refresh" busy=${doctorBusy} onClick=${onDoctor}>Check again</${Button}>`}>
+    actions=${html`${onFix && (toFix || m.drift.count) ? html`<${Button} size="sm" variant="secondary" icon="spark" onClick=${onFix}>Fix what can be fixed…</${Button}>` : null}<${Button} size="sm" variant="ghost" icon="refresh" busy=${doctorBusy} onClick=${onDoctor}>Check again</${Button}>`}>
     ${!m.checks.length ? html`<${EmptyState} compact icon="shield" title="Not checked yet" body="The doctor looks at Node.js, git, your tools, the installed files and the brain folder. It only reads." action=${{ label: 'Check my setup', onClick: onDoctor }} />`
       : html`<ul class="check-rows">${m.checks.map((c) => html`<${CheckRow} key=${c.id} c=${c} onAction=${onAction} vaultSlot=${vaultSlot} showAction=${c.action !== 'install' || c.id === firstInstall} />`)}</ul>`}
     ${m.drift.count ? html`<section class="setup-drift" aria-labelledby="drift-title">

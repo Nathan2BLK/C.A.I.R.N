@@ -1,0 +1,89 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/doctor-fix",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn doctor --fix --apply",
+      "writes": [
+        "rendered agent, skill and MCP files of your tools, the install manifest and packs.lock.json; every changed file is backed up first (`cairn rollback` restores them)",
+        "_brain/cache/ of this brain (the search index, rebuilt from the notes)"
+      ],
+      "plan": {
+        "findings": 3,
+        "steps": [
+          {
+            "id": "install-apply",
+            "command": "cairn install --apply",
+            "scope": "home",
+            "title": "Re-render the install",
+            "network": false,
+            "writes": "rendered agent, skill and MCP files of your tools, the install manifest and packs.lock.json; every changed file is backed up first (`cairn rollback` restores them)",
+            "fixes": [
+              {
+                "source": "doctor",
+                "rule": "installed-drift",
+                "severity": "warn",
+                "message": "2 installed file(s) differ from the last install (1 missing, 1 changed by hand or by another tool)."
+              }
+            ]
+          },
+          {
+            "id": "brain-index",
+            "command": "cairn brain index",
+            "scope": "brain",
+            "title": "Rebuild the search index",
+            "network": false,
+            "writes": "_brain/cache/ of this brain (the search index, rebuilt from the notes)",
+            "fixes": [
+              {
+                "source": "brain doctor",
+                "rule": "index-outdated",
+                "severity": "warn",
+                "message": "The search index is older than 14 notes."
+              }
+            ]
+          }
+        ],
+        "manual": [
+          {
+            "source": "brain doctor",
+            "rule": "near-duplicate",
+            "severity": "info",
+            "message": "Two current notes share 86 % of their text: Decisions/2026-11-api-cache.md and Decisions/2026-12-api-cache.md.",
+            "fix": "Merge them, or supersede the older one.",
+            "why": "not on the safe allowlist: review the fix and run it yourself"
+          }
+        ]
+      }
+    },
+    "result": {
+      "results": [
+        {
+          "id": "install-apply",
+          "command": "cairn install --apply",
+          "status": "ok",
+          "exitCode": 0,
+          "ms": 1840,
+          "output": "Installed 2 files."
+        },
+        {
+          "id": "brain-index",
+          "command": "cairn brain index",
+          "status": "ok",
+          "exitCode": 0,
+          "ms": 2210,
+          "output": "Indexed 412 notes."
+        }
+      ],
+      "after": {
+        "findings": 1,
+        "fixable": 0,
+        "manual": 1
+      }
+    }
+  }
+}
