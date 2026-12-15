@@ -10,6 +10,10 @@
 //   node scripts/hub-stress.mjs --json out.json          # the full report as JSON as well
 //   node scripts/hub-stress.mjs --ui                     # also time every screen in Chromium (needs Playwright)
 //   node scripts/hub-stress.mjs --keep                   # keep the sandbox folder (its path is printed)
+//   node scripts/hub-stress.mjs --preset ci --report-only  # print the budgets broken, exit 0 (Windows CI: numbers, no gate)
+//
+// Run at every release (scripts/release.mjs) and in CI (.github/workflows/ci.yml); on GitHub Actions the
+// table is also written to the job summary. See docs/PERFORMANCE.md for what each number means.
 //
 // Nothing outside the sandbox is read or written: CAIRN_HOME, the vault and every brain live in a temp folder.
 
@@ -36,12 +40,13 @@ const PRESETS = {
 const CI_BUDGETS = { warmGet: 400, coldGet: 4000, stall: 600, health: 250 };
 
 function args(argv) {
-  const out = { preset: 'default', json: '', ui: false, keep: false, git: true };
+  const out = { preset: 'default', json: '', ui: false, keep: false, git: true, reportOnly: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--ui') out.ui = true;
     else if (a === '--keep') out.keep = true;
     else if (a === '--no-git') out.git = false;
+    else if (a === '--report-only') out.reportOnly = true;
     else if (a.startsWith('--')) out[a.slice(2)] = argv[++i] ?? '';
   }
   const base = PRESETS[out.preset];
@@ -348,9 +353,13 @@ async function main() {
     }
     console.log(table(report));
     if (o.json) writeFileSync(o.json, `${JSON.stringify(report, null, 2)}\n`);
+    const problems = o.preset === 'ci' ? overBudget(report) : [];
     if (o.preset === 'ci') {
-      const problems = overBudget(report);
-      if (problems.length) { failed = true; console.log(`\nOver budget:\n- ${problems.join('\n- ')}`); } else console.log('\nAll within budget.');
+      if (problems.length) { failed = !o.reportOnly; console.log(`\nOver budget:\n- ${problems.join('\n- ')}`); } else console.log('\nAll within budget.');
+    }
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      const { appendFileSync } = await import('node:fs');
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Hub stress test (${o.preset}, ${process.platform})\n\n\`\`\`\n${table(report)}\n\`\`\`\n${problems.length ? `\nOver budget:\n\n- ${problems.join('\n- ')}\n` : ''}\n`);
     }
   } finally {
     if (o.keep) log(`kept: ${fixture.sandbox}`);
