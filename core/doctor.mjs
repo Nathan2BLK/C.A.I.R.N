@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { stateFileFindings } from './check/state-files.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { loadNodeSqlite } from './node-sqlite.mjs';
 import { dirname, join, resolve } from 'node:path';
@@ -8,9 +7,11 @@ import { detectTools, leadTool } from './tools/presence.mjs';
 import { readIgnoredTools } from './tools/ignored.mjs';
 import { findVault, loadVaultConfig } from './brain/config.mjs';
 import { brainOnPath, brainOnPathFindings, vaultContractFindings, vaultContractLegacyLines } from './brain/legacy.mjs';
+import { stateFileFindings } from './check/state-files.mjs';
 import { checkEngines, packEngineRequirements } from './engines/check.mjs';
 import { checkDrift } from './install/drift.mjs';
 import { markedBlocksIntact } from './install/blocks.mjs';
+import { foreignManifest } from './install/install.mjs';
 import { lockStatus } from './install/lock.mjs';
 import { manifestVersionWarning } from './install/install.mjs';
 import { userHome, vscodeConfigDirectory } from './install/paths.mjs';
@@ -350,6 +351,10 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) manifest = { files: [] };
   const newerManifest = manifestVersionWarning(manifest, `The install manifest ${manifestFile}`);
   if (newerManifest) stateFindings.push({ check: 'install', severity: 'warn', path: manifestFile, ...newerManifest, fix: 'Update Cairn. Staying on this version works: the next cairn install --apply rewrites it and keeps the newer one in a backup.' });
+  const foreign = foreignManifest(root, manifest.files);
+  if (foreign.foreign) {
+    stateFindings.push({ check: 'install', rule: 'install-manifest-foreign', severity: 'warn', path: manifestFile, message: `The install manifest lists files of another home (${foreign.example}): this Cairn home was copied or moved here.`, fix: 'Run `cairn install --apply` to install for this home; files the other home had are left as they are.' });
+  }
   stateFindings.push(...stateFileFindings(root));
   const blocks = [];
   for (const entry of Array.isArray(manifest.files) ? manifest.files : []) {

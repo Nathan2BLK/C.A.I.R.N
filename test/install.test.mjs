@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -389,4 +389,43 @@ test('install retries a rename that a locked file makes fail for a moment (Windo
     rename: () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); },
   }), /Cannot write .*stuck\.txt.*cairn rollback/);
   assert.equal(readdirSync(root).some((name) => name.includes('.cairn-')), false);
+});
+
+test('a Cairn home copied to another user: doctor names it, uninstall and the pack lock are left alone, rollback skips the other home, install takes over (CLI audit finding 40)', (t) => {
+  const root = temporary('relocated');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const first = join(root, 'first');
+  const second = join(root, 'second');
+  mkdirSync(join(first, '.claude'), { recursive: true });
+  assert.equal(run(['install', '--apply', '--home', join(first, '.cairn')], { env: sandboxEnv(first) }).status, 0);
+  cpSync(first, second, { recursive: true });
+  const home = join(second, '.cairn');
+  const env = sandboxEnv(second);
+  const lockBefore = readFileSync(join(home, 'packs.lock.json'));
+
+  const doctor = JSON.parse(run(['doctor', '--json', '--home', home], { env }).stdout);
+  const foreign = doctor.findings.find(({ rule }) => rule === 'install-manifest-foreign');
+  assert.ok(foreign, 'doctor names the copied manifest');
+  assert.ok(foreign.message.includes(first), foreign.message);
+  assert.match(foreign.fix, /cairn install --apply/);
+
+  const uninstall = run(['uninstall', '--apply', '--json', '--home', home], { env });
+  assert.equal(uninstall.status, 0, uninstall.stderr);
+  const report = JSON.parse(uninstall.stdout);
+  assert.equal(report.foreign, true);
+  assert.equal(report.removed.length, 0, 'nothing removed');
+  assert.deepEqual(readFileSync(join(home, 'packs.lock.json')), lockBefore, 'the pack lock is left as it is');
+  assert.ok(existsSync(join(first, '.claude', 'skills', 'cairn')), 'the first home keeps its files');
+
+  const rollback = run(['rollback', '--home', home], { env });
+  assert.equal(rollback.status, 0, rollback.stderr);
+  assert.equal(JSON.parse(rollback.stdout).backup, null);
+  assert.ok(JSON.parse(rollback.stdout).skipped.length > 0, 'the other home\'s backups are skipped, and named');
+
+  assert.equal(run(['install', '--apply', '--home', home], { env }).status, 0);
+  const after = JSON.parse(run(['doctor', '--json', '--home', home], { env }).stdout);
+  assert.equal(after.findings.some(({ rule }) => rule === 'install-manifest-foreign'), false);
+  const removed = JSON.parse(run(['uninstall', '--apply', '--json', '--home', home], { env }).stdout);
+  assert.ok(removed.removed.length > 0, 'uninstall works once install ran for this home');
+  assert.equal(existsSync(join(second, '.claude', 'skills', 'cairn')), false);
 });

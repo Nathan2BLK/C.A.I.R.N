@@ -62,6 +62,19 @@ export function allowedInstallRoots(home) {
   ].map((path) => resolve(path));
 }
 
+/**
+ * An install manifest (or backup manifest) written for another home: every path it lists is outside this
+ * home's install roots, as after copying ~/.cairn to another computer or user (CLI audit finding 40).
+ * Returns { foreign: false } or { foreign: true, example } (one listed path, to name the other home).
+ */
+export function foreignManifest(home, files) {
+  const paths = (Array.isArray(files) ? files : []).map((entry) => entry?.path).filter((path) => typeof path === 'string' && path);
+  if (paths.length === 0) return { foreign: false };
+  const roots = allowedInstallRoots(home);
+  const inside = paths.some((path) => roots.some((allowed) => within(allowed, resolve(path))));
+  return inside ? { foreign: false } : { foreign: true, example: paths[0] };
+}
+
 export function existingAncestor(path) {
   let candidate = resolve(path);
   while (!existsSync(candidate) && dirname(candidate) !== candidate) candidate = dirname(candidate);
@@ -445,7 +458,8 @@ export function rollback({ home, to } = {}) {
       const candidate = entries.pop();
       let candidateManifest = null;
       try { candidateManifest = readJson(join(backups, candidate, 'manifest.json')); } catch { candidateManifest = null; }
-      if (candidateManifest && Array.isArray(candidateManifest.files)) target = candidate;
+      // A backup made for another home (this one was copied or moved) cannot be restored here either.
+      if (candidateManifest && Array.isArray(candidateManifest.files) && !foreignManifest(home, candidateManifest.files).foreign) target = candidate;
       else skipped.push(candidate);
     }
     if (!target) return { restored: [], backup: null, ...(skipped.length ? { skipped } : {}) };
