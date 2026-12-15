@@ -3,5 +3,5 @@ Copyright 2026 Nathan Deblecker
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 Third-party code vendored in this repository keeps its own licence; see hub/ui/vendor/LICENSES.md.
-The hub fonts in hub/ui/fonts/ (Geologica, IBM Plex Mono) are under the SIL Open Font License 1.1;
+The hub fonts in hub/ui/fonts/ and their copies in desktop/ui/fonts/ (Geologica, IBM Plex Mono) are under the SIL Open Font License 1.1;
 their licence texts ship next to them (hub/ui/fonts/OFL-*.txt).
