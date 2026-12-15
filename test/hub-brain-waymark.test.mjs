@@ -1,0 +1,91 @@
+// The Waymark Brain screens: cairns, strata, waymarks and the empty (no brain yet) answer of /api/brain/brains.
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { createHub } from '../core/hub/server.mjs';
+import {
+  brainsModel, cairnPaths, cairnStones, characterModel, humanName, repoLabel, routeExamples, strataModel,
+} from '../hub/ui/lib/model-brain.mjs';
+
+const mock = (name) => JSON.parse(readFileSync(new URL(`../hub/ui/mock/${name}`, import.meta.url), 'utf8'));
+
+test('cairnStones grows with the notes, 1 to 6, and 0 when unknown', () => {
+  assert.equal(cairnStones(null), 0);
+  assert.equal(cairnStones(0), 1);
+  assert.ok(cairnStones(10) < cairnStones(1000));
+  assert.equal(cairnStones(10_000_000), 6);
+});
+
+test('cairnPaths draws the same stones for the same id, one per stone, the top marked', () => {
+  const a = cairnPaths('life', 4);
+  assert.equal(a.length, 4);
+  assert.deepEqual(a, cairnPaths('life', 4), 'seeded: stable between renders');
+  assert.notDeepEqual(a, cairnPaths('team-docs', 4));
+  assert.deepEqual(a.map((p) => p.top), [false, false, false, true]);
+  for (const p of a) assert.match(p.d, /^M[\d. L-]+Z$/);
+});
+
+test('humanName and repoLabel: the human name first, owner/name for a GitHub remote', () => {
+  assert.equal(humanName('team-docs'), 'Team docs');
+  assert.equal(humanName('Life admin'), 'Life admin');
+  assert.deepEqual(repoLabel('https://github.com/example/life-brain.git'), { host: 'github.com', path: 'example/life-brain', github: true });
+  assert.deepEqual(repoLabel('git@gitlab.com:team/brain.git'), { host: 'gitlab.com', path: 'team/brain', github: false });
+  assert.equal(repoLabel('C:/Users/alex/brain'), null);
+});
+
+test('strataModel: one band per zone, else per note type; small bands fold into Other; series never a status', () => {
+  const m = brainsModel(mock('brain-brains.json'));
+  const life = m.brains.find((b) => b.id === 'life');
+  const s = strataModel(life);
+  assert.equal(s.source, 'zones');
+  assert.equal(s.total, life.zones.reduce((a, z) => a + (z.files || 0), 0));
+  assert.ok(s.bands.every((b) => b.series >= 1 && b.series <= 4));
+  const own = m.brains.find((b) => b.own);
+  assert.equal(strataModel(own).bands.length, 0, 'no zones and no counts: nothing invented');
+  const typed = strataModel(own, { concept: 50, gotcha: 40, daily: 1, decision: 9, source: 1 });
+  assert.equal(typed.source, 'types');
+  assert.equal(typed.bands[0].label, 'Concept');
+  assert.ok(typed.bands.some((b) => b.other && b.count === 2));
+});
+
+test('characterModel: notes, backup waymark, health waymark and where it is kept, from the sample brains', () => {
+  const m = brainsModel(mock('brain-brains.json'));
+  const by = Object.fromEntries(m.brains.map((b) => [b.id, characterModel(b)]));
+  assert.equal(by.own.sync.kind, 'check');
+  assert.equal(by.own.sync.word, '3 not saved');
+  assert.equal(by.life.sync.kind, 'ok');
+  assert.deepEqual(by.life.kept, { kind: 'github', label: 'example/life-brain', host: 'github.com' });
+  assert.equal(by['team-docs'].sync.word, 'To pull');
+  assert.equal(by['data-pod'].health.kind, 'problem');
+  assert.equal(by['data-pod'].stones, 0);
+  assert.ok(by['data-pod'].health.detail, 'the reason and the fix stay one hover away');
+  assert.equal(by.own.privacy.word, 'Orange');
+});
+
+test('routeExamples: at most four questions, from the brains’ topics first', () => {
+  const m = brainsModel(mock('brain-brains.json'));
+  const ex = routeExamples(m.brains);
+  assert.ok(ex.length <= 4 && ex.length >= 3);
+  assert.match(ex[0], /administration/i);
+});
+
+test('GET /api/brain/brains without a brain answers an empty list (200), so the screen invites instead of erroring', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'cairn-brains-empty-'));
+  const hub = createHub({ home: join(root, 'home'), vault: null, roots: {}, uiDir: join(root, 'ui'), ledgerPath: join(root, 'ledger.jsonl') });
+  const { port } = await hub.listen(0);
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/brain/brains`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(body.data.brains, []);
+    assert.equal(body.data.connected, false);
+    assert.equal(brainsModel(body).connected, false);
+    assert.equal(brainsModel(mock('firstrun/brain-brains.json')).connected, false, 'the first-run sample matches');
+    assert.equal(brainsModel(mock('brain-brains.json')).connected, true);
+  } finally {
+    await hub.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,14 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/brains",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md.",
+    "no brain connected yet"
+  ],
+  "data": {
+    "active": null,
+    "brains": [],
+    "connected": false
+  }
+}
