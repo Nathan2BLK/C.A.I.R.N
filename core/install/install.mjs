@@ -13,6 +13,20 @@ import { readIgnoredTools } from '../tools/ignored.mjs';
 import { mcpStatus, toolPresent } from '../mcp/status.mjs';
 import { assessNodeVersion } from '../security/node-policy.mjs';
 import { retrySync } from '../fs/atomic.mjs';
+import { currentVersion } from '../version.mjs';
+
+// The install manifest (rendered/install/manifest.json) and each backup manifest: `schemaVersion` is
+// the format, `cairnVersion` the Cairn that wrote it. A newer format is read for what this Cairn
+// knows (the files it lists), with a warning; it is only replaced through a backup (docs/STABILITY.md).
+export const INSTALL_MANIFEST_VERSION = 1;
+
+/** A warning when `manifest` was written in a newer format than this Cairn writes; else null. */
+export function manifestVersionWarning(manifest, label) {
+  const version = manifest?.schemaVersion;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version <= INSTALL_MANIFEST_VERSION) return null;
+  const by = typeof manifest.cairnVersion === 'string' ? ` by Cairn ${manifest.cairnVersion}` : '';
+  return { rule: 'install-manifest-newer', message: `${label} was written${by} in a newer format (schemaVersion ${version}; this Cairn ${currentVersion()} writes ${INSTALL_MANIFEST_VERSION}): only the files it lists are read.` };
+}
 
 function timestamp() {
   return new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
@@ -122,6 +136,8 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
   } catch (error) {
     warnings.push({ rule: 'install-manifest-unreadable', message: `${error.message.replace(/\. Fix or delete it.*$/, '')}. The install manifest is rebuilt from this run; files without a Cairn marker are treated as not Cairn's.` });
   }
+  const newer = manifestVersionWarning(priorManifest, 'The install manifest');
+  if (newer) warnings.push({ ...newer, message: `${newer.message} \`cairn install --apply\` rewrites it in this Cairn's format and keeps the newer one in its backup (\`cairn rollback\` puts it back).` });
   const priorFiles = new Set((Array.isArray(priorManifest?.files) ? priorManifest.files : [])
     .map(({ path }) => resolve(path)));
   const ignored = readIgnoredTools({ home: root });
@@ -258,7 +274,8 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
   }
 
   const manifest = {
-    schemaVersion: 1,
+    schemaVersion: INSTALL_MANIFEST_VERSION,
+    cairnVersion: currentVersion(),
     files: installed.map((entry) => ({ ...entry, path: entry.path })),
   };
   const manifestBytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
@@ -368,7 +385,8 @@ export function backupAndApply(home, changes, { rename = renameSync } = {}) {
     records.push(record);
   }
   writeFileSync(join(backup, 'manifest.json'), `${JSON.stringify({
-    schemaVersion: 1,
+    schemaVersion: INSTALL_MANIFEST_VERSION,
+    cairnVersion: currentVersion(),
     createdAt: new Date().toISOString(),
     files: records,
     createdDirectories: [...createdDirectories],
@@ -405,6 +423,12 @@ export function rollback({ home, to } = {}) {
   const directory = join(backups, target);
   const manifest = readJson(join(directory, 'manifest.json'));
   if (!manifest || !Array.isArray(manifest.files)) throw new Error(`Invalid or missing backup: ${target}`);
+  // A backup made by a newer Cairn is restored when its records read as this Cairn's (path, existed,
+  // file); anything else is refused before a file is touched.
+  const newer = manifestVersionWarning(manifest, `Backup ${target}`);
+  if (newer && manifest.files.some((record) => !record || typeof record.path !== 'string' || (record.existed && typeof record.file !== 'string'))) {
+    throw new Error(`Backup ${target} was written by a newer Cairn in a format this one cannot restore; nothing was changed. Update Cairn, then run cairn rollback again.`);
+  }
   const roots = allowedInstallRoots(home);
   const validatePath = (value) => {
     const path = resolve(value);
@@ -451,5 +475,5 @@ export function rollback({ home, to } = {}) {
       if (!['ENOENT', 'ENOTEMPTY'].includes(error.code)) throw error;
     }
   }
-  return { restored: manifest.files.map(({ path }) => path), backup: target };
+  return { restored: manifest.files.map(({ path }) => path), backup: target, ...(newer ? { warnings: [newer] } : {}) };
 }

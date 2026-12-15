@@ -27,7 +27,11 @@ const temporary = (t, name) => {
   return dir;
 };
 const run = (args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: { ...process.env, CAIRN_BRAIN: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
-const readConfig = (home) => JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'));
+// Every save stamps the config's schema id (test/compat-contract.test.mjs); these tests compare the rest.
+const readConfig = (home) => {
+  const { schema, ...config } = JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'));
+  return config;
+};
 const write = (path, value) => {
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);

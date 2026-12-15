@@ -11,6 +11,7 @@ import { checkEngines, packEngineRequirements } from './engines/check.mjs';
 import { checkDrift } from './install/drift.mjs';
 import { markedBlocksIntact } from './install/blocks.mjs';
 import { lockStatus } from './install/lock.mjs';
+import { manifestVersionWarning } from './install/install.mjs';
 import { userHome, vscodeConfigDirectory } from './install/paths.mjs';
 import { cairnHome, readJson, sha256 } from './install/state.mjs';
 import { mcpStatus } from './mcp/status.mjs';
@@ -306,7 +307,10 @@ function readConfigForDoctor(root) {
     findings.push({ check: 'config', rule: 'config-invalid', severity: 'error', message: `${path}: ${error.message}`, fix: `Fix or delete ${path}` });
   }
   for (const warning of configWarnings(value)) {
-    findings.push({ check: 'config', rule: warning.rule, severity: 'warn', message: warning.message });
+    findings.push({
+      check: 'config', rule: warning.rule, severity: 'warn', message: warning.message,
+      ...(warning.rule === 'config-newer' ? { fix: 'Update Cairn to use the newer settings. Nothing is lost meanwhile: this version keeps the keys it does not know.' } : {}),
+    });
   }
   return { config: value, findings };
 }
@@ -343,6 +347,8 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     stateFindings.push({ check: 'install', rule: 'install-manifest-invalid', severity: 'warn', path: manifestFile, message: `The install manifest ${manifestFile} cannot be read (${error.reason ?? error.message})`, fix: 'cairn install --apply rebuilds it.' });
   }
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) manifest = { files: [] };
+  const newerManifest = manifestVersionWarning(manifest, `The install manifest ${manifestFile}`);
+  if (newerManifest) stateFindings.push({ check: 'install', severity: 'warn', path: manifestFile, ...newerManifest, fix: 'Update Cairn. Staying on this version works: the next cairn install --apply rewrites it and keeps the newer one in a backup.' });
   const blocks = [];
   for (const entry of Array.isArray(manifest.files) ? manifest.files : []) {
     try {

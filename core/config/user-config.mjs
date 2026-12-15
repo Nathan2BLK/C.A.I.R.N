@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { UnreadableJsonError } from '../install/state.mjs';
+import { withConfigSchema } from './schema.mjs';
 
 function configHome(home, env = process.env) {
   return resolve(home ?? env.CAIRN_HOME ?? join(homedir(), '.cairn'));
@@ -41,7 +42,8 @@ export function writeUserConfig(config, { home, env = process.env } = {}) {
   const path = userConfigPath(home, env);
   // 0600: this file can hold the active brain id and other settings; only the owner reads or writes it,
   // same as core/config.mjs's saveConfig (this module stays schema-free to keep legacy/unknown keys).
-  writeFileAtomic(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  // The schema id goes first (cairn.config/1, or the newer one the file already names).
+  writeFileAtomic(path, `${JSON.stringify(withConfigSchema(config), null, 2)}\n`, { mode: 0o600 });
   return config;
 }
 
