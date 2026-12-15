@@ -120,8 +120,6 @@ Personal body.
     const listed = await server.response(2);
     assert.deepEqual(listed.result.tools.map(({ name }) => name), [
       'brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_new',
-      'brain_append', 'brain_link', 'brain_log',
-      'brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_new',
       'brain_capture', 'brain_append', 'brain_link', 'brain_log',
     ]);
 
