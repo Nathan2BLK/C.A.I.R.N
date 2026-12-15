@@ -229,6 +229,11 @@ export function restoreBackup({ home, from, to, env = process.env } = {}) {
       notRestored: existsSync(join(work, 'cairn', 'config.json')) ? ['cairn/config.json (your Cairn settings at backup time; your current ~/.cairn/config.json stays)'] : [],
       next: `cairn config set vault ${target}`,
     };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
 const BACKUP_REF = 'refs/heads/cairn-backup';
 
 function gitQuiet(cwd, args) {
