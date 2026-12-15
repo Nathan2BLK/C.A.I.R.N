@@ -357,6 +357,20 @@ Returns the team roster from the enabled packs: name, description, tier, tools, 
   "notes": [] }
 ```
 
+### `GET /api/agents/work?days=1..90&tool=all|claude-code|copilot|kiro`
+
+How the agents shared the work (Team › Work), from the session summary the `collect` job writes (`~/.cairn/hub/sessions.json`, every 6 hours by the maintenance job `usage-collect`). It never reads a transcript and holds names, times, outcomes and counts only. `days` defaults to 30. Sessions of a tool switched off in Setup are left out.
+
+`data`: `schema` (`cairn.hub-work/1`), `days`, `since`, `tool`, `tools` (tools with sessions in the period), `summaryGenerated`; `stats` (`sessions`, `withHandoffs`, `handoffs`, `nested` (handed out by an agent, not the main one), `failed`, `medianMs` (hand-off to answer), `loops` (a `qa` run followed by a `developer` run in the same request)); `edges` (`from` → `to` with `count`, `failed`, `nested`, `medianMs`); `agents` (per agent that got work: `runs`, `failed`, `unreported`, `medianMs`, `medianTokens`, `sessions`, `kinds`: tool calls by kind `read`, `edit`, `run`, `web`, `brain`, `mcp`, `skill`, `ask`, `other`); `routes` (the six most frequent routes: per request, the agents the main agent handed work to in order, repeats folded as `times`); `sessions` (the 120 most recent with a hand-off: `harness`, `id`, `started`, `ended`, `spanMs`, `lead`, `turns`, `handoffs`, `nested`, `failed`, `open`, `agents`, `route`, `loops`, `traced`). A summary written by an older Cairn has no trace: a note says to collect again.
+
+### `GET /api/agents/work/session?tool=&id=`
+
+One session's trace: the fields of a `sessions` row, plus `turnsAt` (`ts`, `origin`, the main agent's own `kinds`), `mainKinds`, `calls` (per hand-off: `order`, `agent`, `parent` (the `order` of the run that handed it out, null for the main agent), `turn`, `ts`, `doneTs`, `ok`, `ms`, `model`, `tokens`, `toolCalls`, `kinds`) and `messages` (true when the tool's messages can be read). 400 for an id that is not a session id, 404 for a session not in the summary.
+
+### `GET /api/agents/work/messages?tool=&id=`
+
+What the agents said to each other in one session, read **on request** from the session file on this computer (in a worker), shown and never stored or logged. `data`: `schema` (`cairn.work-messages/1`), `available`, `reason` when not (`not-supported` for Kiro, which runs each sub-agent in its own session; `not-found`; `too-large` over 64 MB; `invalid-id`), `lead`, `messages` and `omitted` (over 400 messages). Each message: `kind` (`ask` you to the main agent, `brief` the work handed to an agent, `result` its answer with `ok`, `reply` the main agent's last text of a request), `from`, `to`, `n` (the hand-off it belongs to), `ts`, `text` (cut at 4,000 characters, `cut`, `length`) and `masked` (how many secret-like strings were replaced, with the rules of `core/brain/secrets.mjs`). Claude Code reads `<session>.jsonl` and its `subagents/`; Copilot reads `events.jsonl`.
+
 ### `GET /api/brain/context`
 
 Returns note counts by type, top topics and the 10 most recent notes, after the privacy filter, for the **active brain** (the own vault, or a registered brain switched to with the `brain-use` action or `cairn brain use`; see `GET /api/brain/brains` below). Without a vault it returns 404 `no_vault`. If the active brain was removed from the registry or is no longer reachable, it returns 409 `active_brain_missing` or `active_brain_unreachable` with a message naming the recovery step (`cairn brain use own`) — never a silent fall-back to the own vault, and never a silent empty result.

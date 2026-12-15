@@ -1,0 +1,501 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "agents/work",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "cairn.hub-work/1",
+    "days": 30,
+    "since": "@now(-43200m)",
+    "tool": "all",
+    "tools": [
+      "claude-code",
+      "copilot"
+    ],
+    "summaryGenerated": "@now(-20m)",
+    "stats": {
+      "sessions": 6,
+      "withHandoffs": 6,
+      "handoffs": 22,
+      "nested": 1,
+      "failed": 1,
+      "medianMs": 300000,
+      "loops": 1
+    },
+    "edges": [
+      {
+        "from": "coordinator",
+        "to": "developer",
+        "count": 6,
+        "failed": 0,
+        "nested": false,
+        "medianMs": 600000
+      },
+      {
+        "from": "coordinator",
+        "to": "qa",
+        "count": 6,
+        "failed": 1,
+        "nested": false,
+        "medianMs": 240000
+      },
+      {
+        "from": "coordinator",
+        "to": "planner",
+        "count": 5,
+        "failed": 0,
+        "nested": false,
+        "medianMs": 240000
+      },
+      {
+        "from": "coordinator",
+        "to": "committer",
+        "count": 2,
+        "failed": 0,
+        "nested": false,
+        "medianMs": 60000
+      },
+      {
+        "from": "coordinator",
+        "to": "brain-keeper",
+        "count": 1,
+        "failed": 0,
+        "nested": false,
+        "medianMs": 120000
+      },
+      {
+        "from": "coordinator",
+        "to": "docs-keeper",
+        "count": 1,
+        "failed": 0,
+        "nested": false,
+        "medianMs": 420000
+      },
+      {
+        "from": "developer",
+        "to": "explore",
+        "count": 1,
+        "failed": 0,
+        "nested": true,
+        "medianMs": 180000
+      }
+    ],
+    "agents": [
+      {
+        "agent": "developer",
+        "runs": 6,
+        "failed": 0,
+        "unreported": 0,
+        "kinds": {
+          "read": 35,
+          "edit": 40,
+          "run": 28
+        },
+        "sessions": 4,
+        "medianMs": 600000,
+        "medianTokens": 35050
+      },
+      {
+        "agent": "qa",
+        "runs": 6,
+        "failed": 1,
+        "unreported": 0,
+        "kinds": {
+          "read": 12,
+          "run": 25
+        },
+        "sessions": 4,
+        "medianMs": 240000,
+        "medianTokens": 11500
+      },
+      {
+        "agent": "planner",
+        "runs": 5,
+        "failed": 0,
+        "unreported": 0,
+        "kinds": {
+          "read": 36,
+          "brain": 9,
+          "web": 3
+        },
+        "sessions": 5,
+        "medianMs": 240000,
+        "medianTokens": 18400
+      },
+      {
+        "agent": "committer",
+        "runs": 2,
+        "failed": 0,
+        "unreported": 1,
+        "kinds": {
+          "run": 4
+        },
+        "sessions": 2,
+        "medianMs": 60000,
+        "medianTokens": 3100
+      },
+      {
+        "agent": "brain-keeper",
+        "runs": 1,
+        "failed": 0,
+        "unreported": 0,
+        "kinds": {
+          "brain": 6,
+          "read": 2
+        },
+        "sessions": 1,
+        "medianMs": 120000,
+        "medianTokens": 7000
+      },
+      {
+        "agent": "docs-keeper",
+        "runs": 1,
+        "failed": 0,
+        "unreported": 0,
+        "kinds": {
+          "read": 4,
+          "edit": 5
+        },
+        "sessions": 1,
+        "medianMs": 420000,
+        "medianTokens": 15000
+      },
+      {
+        "agent": "explore",
+        "runs": 1,
+        "failed": 0,
+        "unreported": 0,
+        "kinds": {
+          "read": 14
+        },
+        "sessions": 1,
+        "medianMs": 180000,
+        "medianTokens": 9100
+      }
+    ],
+    "routes": [
+      {
+        "steps": [
+          {
+            "agent": "developer",
+            "times": 1
+          },
+          {
+            "agent": "qa",
+            "times": 1
+          }
+        ],
+        "count": 2,
+        "sessions": 1
+      },
+      {
+        "steps": [
+          {
+            "agent": "planner",
+            "times": 1
+          },
+          {
+            "agent": "developer",
+            "times": 1
+          },
+          {
+            "agent": "qa",
+            "times": 1
+          },
+          {
+            "agent": "developer",
+            "times": 1
+          },
+          {
+            "agent": "qa",
+            "times": 1
+          }
+        ],
+        "count": 1,
+        "sessions": 1
+      },
+      {
+        "steps": [
+          {
+            "agent": "planner",
+            "times": 1
+          },
+          {
+            "agent": "developer",
+            "times": 1
+          },
+          {
+            "agent": "qa",
+            "times": 1
+          },
+          {
+            "agent": "committer",
+            "times": 1
+          }
+        ],
+        "count": 1,
+        "sessions": 1
+      },
+      {
+        "steps": [
+          {
+            "agent": "planner",
+            "times": 1
+          },
+          {
+            "agent": "developer",
+            "times": 1
+          },
+          {
+            "agent": "qa",
+            "times": 1
+          }
+        ],
+        "count": 1,
+        "sessions": 1
+      },
+      {
+        "steps": [
+          {
+            "agent": "planner",
+            "times": 1
+          },
+          {
+            "agent": "docs-keeper",
+            "times": 1
+          }
+        ],
+        "count": 1,
+        "sessions": 1
+      },
+      {
+        "steps": [
+          {
+            "agent": "brain-keeper",
+            "times": 1
+          },
+          {
+            "agent": "planner",
+            "times": 1
+          }
+        ],
+        "count": 1,
+        "sessions": 1
+      }
+    ],
+    "sessions": [
+      {
+        "harness": "claude-code",
+        "id": "b3f1c2d4-sample-export",
+        "started": "@now(-95m)",
+        "ended": "@now(-37m)",
+        "spanMs": 3480000,
+        "lead": "coordinator",
+        "turns": 2,
+        "handoffs": 7,
+        "nested": 1,
+        "failed": 0,
+        "open": 0,
+        "agents": [
+          "planner",
+          "developer",
+          "explore",
+          "qa",
+          "committer"
+        ],
+        "route": [
+          {
+            "agent": "planner",
+            "times": 1
+          },
+          {
+            "agent": "developer",
+            "times": 1
+          },
+          {
+            "agent": "qa",
+            "times": 1
+          },
+          {
+            "agent": "developer",
+            "times": 1
+          },
+          {
+            "agent": "qa",
+            "times": 1
+          }
+        ],
+        "routeMore": 0,
+        "loops": 1,
+        "traced": true
+      },
+      {
+        "harness": "copilot",
+        "id": "sample-copilot-docs",
+        "started": "@now(-300m)",
+        "ended": "@now(-285m)",
+        "spanMs": 900000,
+        "lead": "coordinator",
+        "turns": 1,
+        "handoffs": 2,
+        "nested": 0,
+        "failed": 0,
+        "open": 0,
+        "agents": [
+          "planner",
+          "docs-keeper"
+        ],
+        "route": [
+          {
+            "agent": "planner",
+            "times": 1
+          },
+          {
+            "agent": "docs-keeper",
+            "times": 1
+          }
+        ],
+        "routeMore": 0,
+        "loops": 0,
+        "traced": true
+      },
+      {
+        "harness": "claude-code",
+        "id": "c71a9e02-sample-bugfix",
+        "started": "@now(-1500m)",
+        "ended": "@now(-1446m)",
+        "spanMs": 3240000,
+        "lead": "coordinator",
+        "turns": 2,
+        "handoffs": 4,
+        "nested": 0,
+        "failed": 1,
+        "open": 0,
+        "agents": [
+          "developer",
+          "qa"
+        ],
+        "route": [
+          {
+            "agent": "developer",
+            "times": 1
+          },
+          {
+            "agent": "qa",
+            "times": 1
+          }
+        ],
+        "routeMore": 0,
+        "loops": 0,
+        "traced": true
+      },
+      {
+        "harness": "claude-code",
+        "id": "e09d55aa-sample-research",
+        "started": "@now(-3000m)",
+        "ended": "@now(-2988m)",
+        "spanMs": 720000,
+        "lead": "coordinator",
+        "turns": 1,
+        "handoffs": 2,
+        "nested": 0,
+        "failed": 0,
+        "open": 0,
+        "agents": [
+          "brain-keeper",
+          "planner"
+        ],
+        "route": [
+          {
+            "agent": "brain-keeper",
+            "times": 1
+          },
+          {
+            "agent": "planner",
+            "times": 1
+          }
+        ],
+        "routeMore": 0,
+        "loops": 0,
+        "traced": true
+      },
+      {
+        "harness": "copilot",
+        "id": "sample-copilot-feature",
+        "started": "@now(-4400m)",
+        "ended": "@now(-4360m)",
+        "spanMs": 2400000,
+        "lead": "coordinator",
+        "turns": 1,
+        "handoffs": 4,
+        "nested": 0,
+        "failed": 0,
+        "open": 1,
+        "agents": [
+          "planner",
+          "developer",
+          "qa",
+          "committer"
+        ],
+        "route": [
+          {
+            "agent": "planner",
+            "times": 1
+          },
+          {
+            "agent": "developer",
+            "times": 1
+          },
+          {
+            "agent": "qa",
+            "times": 1
+          },
+          {
+            "agent": "committer",
+            "times": 1
+          }
+        ],
+        "routeMore": 0,
+        "loops": 0,
+        "traced": true
+      },
+      {
+        "harness": "claude-code",
+        "id": "f2b7aa10-sample-plan",
+        "started": "@now(-7300m)",
+        "ended": "@now(-7272m)",
+        "spanMs": 1680000,
+        "lead": "coordinator",
+        "turns": 1,
+        "handoffs": 3,
+        "nested": 0,
+        "failed": 0,
+        "open": 0,
+        "agents": [
+          "planner",
+          "developer",
+          "qa"
+        ],
+        "route": [
+          {
+            "agent": "planner",
+            "times": 1
+          },
+          {
+            "agent": "developer",
+            "times": 1
+          },
+          {
+            "agent": "qa",
+            "times": 1
+          }
+        ],
+        "routeMore": 0,
+        "loops": 0,
+        "traced": true
+      }
+    ]
+  }
+}
