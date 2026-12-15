@@ -23,6 +23,10 @@ export function runChangelog(args = [], { path, current } = {}) {
     if (mark && (options.since !== undefined || options.last !== undefined)) throw new Error('--mark-seen records the running version; it takes no --since or --last');
     if (mark) {
       const result = markSeen({ home, ...(current ? { version: current } : {}) });
+      if (result.unchanged && !json) {
+        process.stdout.write(`Cairn ${result.version} is already marked as seen: nothing to do.\n`);
+        return 0;
+      }
       process.stdout.write(json ? `${JSON.stringify({ schema: 'cairn.changelog-seen/1', ...result }, null, 2)}\n` : `Marked Cairn ${result.version} as seen${result.previous ? ` (was ${result.previous})` : ''}: \`cairn changelog\` now shows only newer versions.\n`);
       return 0;
     }

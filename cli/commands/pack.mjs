@@ -212,6 +212,14 @@ export async function runPack(args) {
       });
       return 0;
     }
+    // Already in that state: nothing is written, and the answer says so (a second run is a no-op).
+    const current = packStatus({ home }).find((entry) => entry.name === name);
+    // An enabled pack that does not load (made for another Cairn) is not "already enabled": enable checks it.
+    if (current && current.enabled === enabled && (!enabled || (current.loaded !== false && !current.incompatible))) {
+      print({ name, enabled, unchanged: true });
+      console.error(`Pack ${name} is already ${enabled ? 'enabled' : 'disabled'}: nothing to do.`);
+      return 0;
+    }
     const result = setPackEnabled({ home, name, enabled, force });
     print(result);
     if (result.forced) console.error(`Forced: ${name} ${result.forced.version} declares Cairn ${result.forced.cairn}; this is ${result.forced.running}. It loads anyway until it changes version or is disabled.`);
