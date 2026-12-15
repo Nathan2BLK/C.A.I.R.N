@@ -40,8 +40,6 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **`cairn verify [tool] [--json]`.** A static, free proof that each installed tool (Copilot CLI, VS Code, Kiro, Claude Code) sees what Cairn installed: every enabled agent rendered where the tool reads it and parseable, the coordinator's dispatch list matching the rendered roster, the `cairn` MCP server entry present with a command that exists, each agent's model matching its tier, and no drift from the install hashes. One `ok`/`warn`/`fail` row per check with a fix; exit code 1 on a failure. `cairn doctor` shows a one-line summary (`verify` in `--json`). Guardrail: `test/verify.test.mjs`, one test per tool.
 - **`cairn backup status [--vault <dir>] [--json]`.** The last private brain backup on its remote (time, commit) and what the brain has that it does not: files added, modified or deleted, and, for a brain kept in git, the commits made since (`state`: `not-configured`, `never`, `up-to-date`, `changes`, `unknown-local`, `unreachable`, which exits 1).
 - **`cairn backup restore --to <empty dir> [--from <remote>] [--json]`.** Rebuilds a brain from its last backup into a missing or empty folder (a non-empty one is refused, nothing written), then lints it like `cairn brain lint` (exit 2 with findings). The backed-up config.json is not restored. Guardrail: `test/backup-restore.test.mjs`, against a local bare git repository.
-
-### Changed
 - `cairn backup run` records in its commit the brain commit it copied (`Vault-Head:`), when the brain is a git repository, so `backup status` can count the commits made since.
 
 ## [0.11.3] - 2026-12-14
