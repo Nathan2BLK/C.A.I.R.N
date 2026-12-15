@@ -3,6 +3,7 @@
 // and `cairn brain brains remove`; nothing is written before the person confirms a preview.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, removeBrain, upsertBrain,
@@ -21,7 +22,7 @@ import { materializeTemplate } from '../brain/templates/materialize.mjs';
 import { shippedTemplateIds } from '../brain/templates/registry.mjs';
 import { describeTemplate } from '../brain/templates/validate.mjs';
 import { SKIPPED_DIRECTORIES } from '../brain/vault.mjs';
-import { brainGitState, pushAllowed, syncSummary } from '../brain/sync.mjs';
+import { brainGitState, brainGitStateAsync, pushAllowed, syncSummary } from '../brain/sync.mjs';
 import { HubError } from './util.mjs';
 
 const KINDS = ['own', 'team', 'pod', 'provider'];
@@ -65,6 +66,33 @@ export function countFiles(root) {
   return { total, byFolder, capped };
 }
 
+/** countFiles without blocking: one directory read at a time, so the hub keeps answering during a big walk. */
+export async function countFilesAsync(root) {
+  const byFolder = {};
+  let total = 0;
+  let capped = false;
+  const walk = async (directory, top) => {
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (total >= MAX_FILES_COUNTED) { capped = true; return; }
+      if (entry.isDirectory()) {
+        if (!SKIPPED_DIRECTORIES.has(entry.name)) await walk(join(directory, entry.name), top ?? entry.name);
+      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+        total += 1;
+        const key = top ?? '';
+        byFolder[key] = (byFolder[key] ?? 0) + 1;
+      }
+    }
+  };
+  await walk(root, null);
+  return { total, byFolder, capped };
+}
+
 function cardSummary(card, counts) {
   if (!card) return null;
   // A card read from the registry (the brain folder moved or unreadable) or written by hand may lack any
@@ -100,10 +128,10 @@ function vaultName(path) {
 }
 
 // The brain's git state for the list (local only, no network), with what the person may do from here.
-function gitView(brain) {
+function gitViewOf(brain, read) {
   let state;
   try {
-    state = brainGitState(brain.path);
+    state = read();
   } catch (error) {
     return { isRepo: false, summary: 'not-repo', error: String(error.message).split('\n')[0] };
   }
@@ -111,50 +139,95 @@ function gitView(brain) {
   return { ...state, summary: syncSummary(state), canPush: push.ok && state.isRepo && state.hasRemote, pushRefusal: push.reason, canPull: !brain.managed && state.isRepo && Boolean(state.upstream) };
 }
 
+function gitView(brain) {
+  return gitViewOf(brain, () => brainGitState(brain.path));
+}
+
+async function gitViewAsync(brain) {
+  let state;
+  try {
+    state = await brainGitStateAsync(brain.path);
+  } catch (error) {
+    return gitViewOf(brain, () => { throw error; });
+  }
+  return gitViewOf(brain, () => state);
+}
+
+// One row of the list, from the brain, its file counts and its git view (both null when not read).
+function brainRow(brain, activeId, counts, git) {
+  const reachable = brain.state.reachable;
+  const ceiling = brain.privacyCeiling ?? brain.card?.privacyCeiling ?? 'orange';
+  return {
+    id: brain.id,
+    own: Boolean(brain.own),
+    name: reachable && brain.path ? vaultName(brain.path) : null,
+    kind: brain.kind,
+    access: brain.access,
+    location: brain.location,
+    encryption: brain.encryption ?? brain.card?.encryption ?? 'none',
+    privacyCeiling: ceiling,
+    policy: brain.policy,
+    repo: brain.repo ?? null,
+    path: brain.path ?? null,
+    url: brain.url ?? null,
+    urlBacked: Boolean(brain.url),
+    state: brain.state.state,
+    reachable,
+    reason: brain.state.reason ?? null,
+    fix: brain.state.fix ?? null,
+    files: counts ? counts.total : null,
+    filesCapped: counts ? counts.capped : false,
+    format: brain.format ?? 'cairn',
+    foreign: brain.format === 'foreign',
+    ...(brain.format === 'foreign' ? { foreignNotice: FOREIGN_NOTICE, classification: foreignProfile(brain).classification } : {}),
+    managed: Boolean(brain.managed),
+    ref: brain.ref ?? null,
+    commit: brain.commit ?? null,
+    cardSource: brain.cardSource,
+    cardProblems: brain.cardProblems ?? [],
+    card: cardSummary(brain.card, counts),
+    git,
+    active: brain.own ? activeId === null : brain.id === activeId,
+  };
+}
+
+const local = (brain) => brain.state.reachable && brain.path;
+const withGit = (brain) => local(brain) && !brain.url;
+
 /**
  * Every brain the hub knows, own vault first, with its card (from the brain itself when it can be
  * read, else the registry's copy) and a file count per zone. Paths are shown: the hub is local and
  * for the owner of this machine; nothing here is sent to a model.
  */
 export function brainsView(vault, activeId) {
-  const brains = knownBrains(vault).map((brain) => {
-    const reachable = brain.state.reachable;
-    const counts = reachable && brain.path ? countFiles(brain.path) : null;
-    const ceiling = brain.privacyCeiling ?? brain.card?.privacyCeiling ?? 'orange';
-    return {
-      id: brain.id,
-      own: Boolean(brain.own),
-      name: reachable && brain.path ? vaultName(brain.path) : null,
-      kind: brain.kind,
-      access: brain.access,
-      location: brain.location,
-      encryption: brain.encryption ?? brain.card?.encryption ?? 'none',
-      privacyCeiling: ceiling,
-      policy: brain.policy,
-      repo: brain.repo ?? null,
-      path: brain.path ?? null,
-      url: brain.url ?? null,
-      urlBacked: Boolean(brain.url),
-      state: brain.state.state,
-      reachable,
-      reason: brain.state.reason ?? null,
-      fix: brain.state.fix ?? null,
-      files: counts ? counts.total : null,
-      filesCapped: counts ? counts.capped : false,
-      format: brain.format ?? 'cairn',
-      foreign: brain.format === 'foreign',
-      ...(brain.format === 'foreign' ? { foreignNotice: FOREIGN_NOTICE, classification: foreignProfile(brain).classification } : {}),
-      managed: Boolean(brain.managed),
-      ref: brain.ref ?? null,
-      commit: brain.commit ?? null,
-      cardSource: brain.cardSource,
-      cardProblems: brain.cardProblems ?? [],
-      card: cardSummary(brain.card, counts),
-      git: reachable && brain.path && !brain.url ? gitView(brain) : null,
-      active: brain.own ? activeId === null : brain.id === activeId,
-    };
-  });
-  return brains;
+  return knownBrains(vault).map((brain) => brainRow(brain, activeId, local(brain) ? countFiles(brain.path) : null, withGit(brain) ? gitView(brain) : null));
+}
+
+// How many brains are read at once by brainsViewAsync (each read starts a few git processes).
+export const BRAINS_VIEW_CONCURRENCY = 6;
+
+/**
+ * brainsView for the hub: the same rows, but files are counted and git is asked without blocking
+ * the server, a few brains at a time. With dozens of brains the synchronous version kept the hub
+ * from answering anything for seconds (an empty window in the app); see scripts/hub-stress.mjs.
+ */
+export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VIEW_CONCURRENCY } = {}) {
+  const brains = knownBrains(vault);
+  const rows = new Array(brains.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < brains.length) {
+      const index = next++;
+      const brain = brains[index];
+      const [counts, git] = await Promise.all([
+        local(brain) ? countFilesAsync(brain.path) : null,
+        withGit(brain) ? gitViewAsync(brain) : null,
+      ]);
+      rows[index] = brainRow(brain, activeId, counts, git);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, brains.length) }, worker));
+  return rows;
 }
 
 /** The brain templates a new brain can start from (shipped ones only: a folder template is a CLI step). */

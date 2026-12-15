@@ -39,6 +39,9 @@ jobs:
       - run: node cli/bin/cairn.mjs check --strict --home "${RUNNER_TEMP:-/tmp}/cairn-check-default-packs"
       - run: npm run lint
       - run: npm test
+      # Hub stress test: dozens of brains, notes, agents and a large usage ledger; fails when a screen's data
+      # or a stall of the server goes over its budget (scripts/hub-stress.mjs, docs/PERFORMANCE.md).
+      - run: node scripts/hub-stress.mjs --preset ci
       # Documentation site: generated pages fresh, source links and anchors resolve (offline, no npm install, no rebuild; dist is rebuilt at release).
       - run: npm run docs:check
 
@@ -62,3 +65,6 @@ jobs:
       # Paths, line endings and file locking are what differ on Windows; the OS-independent
       # gates (security scan, lint, docs) already ran on Ubuntu.
       - run: npm test
+      # The same stress test where Cairn's users are (git and file system are slower here): numbers in the
+      # job summary, budgets reported but not a gate yet.
+      - run: node scripts/hub-stress.mjs --preset ci --report-only

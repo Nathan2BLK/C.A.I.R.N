@@ -76,7 +76,7 @@ function releaseFixture(t, { buildTool = true, notes = true } = {}) {
   writeFileSync(join(root, 'package.json'), `${JSON.stringify({
     name: 'cairn-release-test',
     version: '1.2.3',
-    scripts: { test: 'node -e ""', lint: 'node -e ""', 'docs:build': 'node scripts/fake-docs-build.mjs', 'docs:check:release': 'node -e ""' },
+    scripts: { test: 'node -e ""', lint: 'node -e ""', stress: 'node -e ""', 'docs:build': 'node scripts/fake-docs-build.mjs', 'docs:check:release': 'node -e ""' },
   }, null, 2)}\n`);
   writeFileSync(join(root, '.gitignore'), 'node_modules/\n');
   if (buildTool) {

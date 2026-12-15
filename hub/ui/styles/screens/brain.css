@@ -307,6 +307,9 @@
 
 .brains-ledger { list-style: none; margin: 0 0 var(--p-space-6); padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .brains-row { border-bottom: 1px solid var(--line); position: relative; }
+/* Rows out of view are not laid out or painted: with dozens of brains the screen stays quick (scripts/hub-stress.mjs --ui). */
+.brains-row, .brains-route-row { content-visibility: auto; contain-intrinsic-size: auto 96px; }
+.brains-route-row { contain-intrinsic-size: auto 48px; }
 .brains-row::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: transparent; }
 .brains-row.is-active::before { background: var(--accent); }
 .brains-row-link {

@@ -35,7 +35,7 @@ import { MAINTENANCE_JOBS, readMaintenanceConfig, readMaintenanceState } from '.
 import {
   brainContextView, brainHealthView, brainNoteView, brainSearchView, hiddenNote, obsidianUri, recentNotes, scanBrain, visibleNotes,
 } from './brain.mjs';
-import { brainRouteView, brainsView, brainTemplatesView } from './brains.mjs';
+import { brainRouteView, brainsViewAsync, brainTemplatesView } from './brains.mjs';
 import { readSettings, writeSettings } from './settings.mjs';
 import { brainsFolderStatus, syncBrainsFolder } from './brains-folder.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
@@ -46,8 +46,11 @@ import { packPins, packSourceOperation, packUpdateRows } from './packs-source.mj
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 import { plural } from '../plural.mjs';
 import { buildTimeline } from '../brain/timeline.mjs';
+import { applyPull, applyPush, fetchBrain } from '../brain/sync.mjs';
 
 const DAY = 86400000;
+// A snapshot dropped with another: whatever changes the brain (use, add, remove, settings, sync) changes the list.
+const INVALIDATES_TOO = { brain: ['brainsList'] };
 // A cached result older than this is called out in `notes` with its age.
 const STALE = { audit: 7 * DAY, replay: 7 * DAY, baseline: 30 * DAY, ledger: DAY };
 const MAX_PREVIEW = 8000;
@@ -164,8 +167,92 @@ function classify(entry) {
 function brainReadTarget(brain) {
   const foreign = foreignProfile(brain);
   const mine = brain.kind === 'own' && !foreign;
+  // A read-only brain may get a search index in the Cairn home (never in the brain): not a foreign brain
+  // (no index format for it), not an encrypted one, not one that may hold privacy-red notes.
+  const encryption = brain.encryption ?? brain.card?.encryption ?? 'none';
+  const ceiling = brain.privacyCeiling ?? brain.card?.privacyCeiling ?? 'orange';
   return {
     root: brain.path, audience: mine ? null : CROSS_BRAIN_AUDIENCE, readOnly: !mine || brain.access !== 'write', id: brain.id, kind: brain.kind, access: brain.access, foreign,
+    indexable: !foreign && encryption === 'none' && ceiling !== 'red',
+  };
+}
+
+/** What GET /api/install shows: the files each adapter renders, the budget, drift, pending changes and the packs. */
+export async function computeInstallView({ home, adapters, budgetAdapters }) {
+  return withPacksHome(home, () => computeInstallViewIn({ home, adapters, budgetAdapters }));
+}
+
+async function computeInstallViewIn({ home, adapters, budgetAdapters }) {
+  const notes = [];
+  const packs = installPackNames({ home: home });
+  const status = packStatus({ home: home });
+  const harnesses = [];
+  for (const adapter of adapters) {
+    let entries;
+    try {
+      entries = await adapter.render({ home: home, packs: new Set(packs) });
+    } catch (error) {
+      harnesses.push({ harness: adapter.id, error: error.message, artifacts: {} });
+      notes.push(`${adapter.id} could not be rendered: ${error.message}`);
+      continue;
+    }
+    // Internal copies under ~/.cairn/rendered are not what the harness loads; list the targets.
+    const targets = (entries ?? []).filter((entry) => !entry.name.startsWith('render:') && entry.name !== 'manifest');
+    const artifacts = { agents: [], skills: [], instructions: [], mcp: [], hooks: [] };
+    for (const entry of targets) artifacts[classify(entry)].push({ path: entry.path, operation: entry.operation ?? 'block', name: entry.name });
+    harnesses.push({ harness: adapter.id, artifacts, counts: Object.fromEntries(Object.entries(artifacts).map(([kind, list]) => [kind, list.length])) });
+    if (targets.length === 0) notes.push(`${adapter.id} renders no files of its own for this selection (it reads what another harness installs)`);
+  }
+  const skillPlan = renderedSkills(home, new Set(packs));
+  for (const { name } of skillPlan.collisions ?? []) notes.push(`personal skill ${name} is not rendered: a core skill has that name`);
+  for (const { name } of skillPlan.invalid ?? []) notes.push(`personal skill folder ${name} is not rendered: not kebab-case`);
+  for (const { name } of skillPlan.reserved ?? []) notes.push(`personal skill ${name} is not rendered: only the core pack may define that name`);
+  for (const { message } of packFindings({ home: home, packs }).findings.filter(({ severity }) => severity !== 'info')) notes.push(message);
+  let budget = null;
+  try {
+    const measured = await measureBudget({ home: home, packs, adapters: budgetAdapters });
+    budget = { packs: measured.packs, budgets: measured.budgets, findings: measured.findings,
+      harnesses: measured.harnesses.map(({ artifacts, ...item }) => item) };
+  } catch (error) {
+    notes.push(`budget not measured: ${error.message}`);
+  }
+  const drift = checkDrift({ home: home });
+  let pendingChanges = null;
+  try {
+    const preview = await runInstall({ home: home, adapters: adapters });
+    pendingChanges = { changed: preview.changed, skipped: preview.skipped };
+    for (const item of preview.skipped) notes.push(`install would skip ${item.path}: ${item.reason}`);
+  } catch (error) {
+    notes.push(`install preview failed: ${error.message}`);
+  }
+  const pins = packPins(home);
+  const updates = packUpdateRows(home);
+  // What each pack holds, so the Packs list can show it before the pack is turned on.
+  const records = new Map(readPackRecords({ home: home }).filter((record) => !record.skipRules?.includes('pack-id-taken')).map((record) => [record.id, record]));
+  return {
+    notes,
+    data: {
+      packs: {
+        enabled: packs,
+        personal: hasPersonalPack(home),
+        available: status.map((pack) => {
+          const agents = packAgents(pack.name).length;
+          const pin = pack.origin === 'external' ? pins.get(pack.name) : null;
+          return {
+            ...(pack.origin === 'external' ? { origin: 'external', ...(pin ?? {}), ...(updates.has(pack.name) ? { update: updates.get(pack.name) } : {}), ...(pack.skipped ? { skipped: true, problems: pack.problems ?? [] } : {}) } : {}),
+            name: pack.name, ...(pack.title ? { title: pack.title } : {}), version: pack.version, layer: pack.layer, enabled: pack.enabled, defaultEnabled: pack.defaultEnabled !== false,
+            contributes: Object.keys(pack.contributes ?? {}),
+            description: pack.description ?? `${pack.layer} layer: ${[agents ? `${plural(agents, 'agent')}` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,
+            descriptionSource: pack.description ? 'pack.json' : 'derived',
+            contents: packContents(records.get(pack.name)),
+          };
+        }),
+      },
+      harnesses,
+      budget,
+      drift: { checked: drift.files.length, drifted: drift.drifted },
+      pending: pendingChanges,
+    },
   };
 }
 
@@ -202,6 +289,10 @@ export class HubData {
       return { warnings: blocking(result.findings).length, findings: result.findings.length };
     }), { ttl: 10 * 60000, background: true });
     this.installSnapshot = new Snapshot(() => this.computeInstall(), { ttl: 30000 });
+    // The brains list (cards, file counts, git state of every brain): read without blocking the server,
+    // kept a few seconds so moving between screens does not start dozens of git processes again.
+    // Every brain action invalidates 'brain', which drops this one too (see invalidate).
+    this.brainsList = new Snapshot(() => (this.vault ? brainsViewAsync(this.vault, this.activeBrainInfo().id) : []), { ttl: 5000 });
   }
 
   // Pack add, update and remove (preview or apply). A git fetch can take a while, so it runs in a
@@ -209,6 +300,15 @@ export class HubData {
   async packSource(args) {
     if (!this.workers) return packSourceOperation({ home: this.home, ...args });
     return workerRunner({ kind: 'pack-source', args, context: { home: this.home }, log: () => {} });
+  }
+
+  // A brain's push, pull or fetch: network git that can take a minute. In a worker, so every screen keeps
+  // answering meanwhile (it used to freeze the whole hub). Unlike offThread, a failure is never run again
+  // inline: a refused or failed push must not be tried twice.
+  async gitWork(op, brain, message) {
+    const inline = () => (op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message }) : applyPull(brain));
+    if (!this.workers) return inline();
+    return workerRunner({ kind: 'brain-sync', args: { op, brain, message }, context: { home: this.home }, log: () => {} });
   }
 
   async offThread(kind, args, inline) {
@@ -225,6 +325,9 @@ export class HubData {
   async warm() {
     // Brains that appeared in the saved brains folder are connected first, so the first page lists them.
     if (this.vault) await syncBrainsFolder({ vault: this.vault, home: this.home });
+    // The brains list starts now but is not waited for: with many brains it would delay the start, and
+    // the first GET /api/brain/brains joins the read already under way.
+    this.brainsList.refresh();
     await Promise.all([this.brain.refresh(), this.doctor.refresh(), this.installSnapshot.refresh()]);
     this.ledger();
     this.checks.schedule();
@@ -254,7 +357,10 @@ export class HubData {
 
   // Data changed by an action: drop the snapshots it affects.
   invalidate(...names) {
-    for (const name of names) this[name]?.invalidate?.();
+    for (const name of names) {
+      this[name]?.invalidate?.();
+      for (const also of INVALIDATES_TOO[name] ?? []) this[also]?.invalidate?.();
+    }
   }
 
   settings() {
@@ -373,7 +479,10 @@ export class HubData {
   async brains() {
     if (!this.vault) return { notes: ['no brain connected yet'], data: { active: null, brains: [], connected: false, folder: null } };
     const active = this.activeBrainInfo();
-    const brains = brainsView(this.vault, active.id);
+    // A copy: the rows are cached (brainsList) and `notes` below is set per request.
+    const listed = await this.brainsList.get();
+    if (!listed.value) throw listed.error ?? new HubError(500, 'brains_failed', 'The brains could not be listed');
+    const brains = listed.value.map((row) => ({ ...row }));
     const scan = await this.brain.get();
     if (scan.value) {
       const { notes } = visibleNotes(scan.value, this.settings().settings.showRestricted);
@@ -576,7 +685,7 @@ export class HubData {
     const doctor = await this.doctor.get();
     if (doctor.error) notes.push(`doctor failed: ${doctor.error.message}`);
     const brief = buildBrief({
-      home: this.home, vault: this.vault ?? null, now: this.now(), ledgerPath: this.ledgerPath,
+      home: this.home, vault: this.vault ?? null, now: this.now(), ledgerPath: this.ledgerPath, ledger: this.ledger(),
       doctor: doctor.value ?? null, doctorError: doctor.error?.message ?? null,
     });
     return { notes, data: brief };
@@ -714,83 +823,14 @@ export class HubData {
     return { notes, data: this.withScenarioTitle({ ...rest, proposedFiles: proposed.map(({ path }) => path), preview, content: content.slice(0, MAX_PREVIEW), contentLength: content.length, contentTruncated: content.length > MAX_PREVIEW }) };
   }
 
+  // Renders every adapter, measures the budget and previews the install: hundreds of milliseconds with
+  // a few packs, seconds with many agents. Off the server's thread when workers are on (it used to stall
+  // every screen at start and again each time the 30 s snapshot refreshed).
   async computeInstall() {
-    return withPacksHome(this.home, () => this.computeInstallIn());
+    const { home, adapters, budgetAdapters } = this;
+    return this.offThread('install-view', {}, () => computeInstallView({ home, adapters, budgetAdapters }));
   }
 
-  async computeInstallIn() {
-    const notes = [];
-    const packs = installPackNames({ home: this.home });
-    const status = packStatus({ home: this.home });
-    const harnesses = [];
-    for (const adapter of this.adapters) {
-      let entries;
-      try {
-        entries = await adapter.render({ home: this.home, packs: new Set(packs) });
-      } catch (error) {
-        harnesses.push({ harness: adapter.id, error: error.message, artifacts: {} });
-        notes.push(`${adapter.id} could not be rendered: ${error.message}`);
-        continue;
-      }
-      // Internal copies under ~/.cairn/rendered are not what the harness loads; list the targets.
-      const targets = (entries ?? []).filter((entry) => !entry.name.startsWith('render:') && entry.name !== 'manifest');
-      const artifacts = { agents: [], skills: [], instructions: [], mcp: [], hooks: [] };
-      for (const entry of targets) artifacts[classify(entry)].push({ path: entry.path, operation: entry.operation ?? 'block', name: entry.name });
-      harnesses.push({ harness: adapter.id, artifacts, counts: Object.fromEntries(Object.entries(artifacts).map(([kind, list]) => [kind, list.length])) });
-      if (targets.length === 0) notes.push(`${adapter.id} renders no files of its own for this selection (it reads what another harness installs)`);
-    }
-    const skillPlan = renderedSkills(this.home, new Set(packs));
-    for (const { name } of skillPlan.collisions ?? []) notes.push(`personal skill ${name} is not rendered: a core skill has that name`);
-    for (const { name } of skillPlan.invalid ?? []) notes.push(`personal skill folder ${name} is not rendered: not kebab-case`);
-    for (const { name } of skillPlan.reserved ?? []) notes.push(`personal skill ${name} is not rendered: only the core pack may define that name`);
-    for (const { message } of packFindings({ home: this.home, packs }).findings.filter(({ severity }) => severity !== 'info')) notes.push(message);
-    let budget = null;
-    try {
-      const measured = await measureBudget({ home: this.home, packs, adapters: this.budgetAdapters });
-      budget = { packs: measured.packs, budgets: measured.budgets, findings: measured.findings,
-        harnesses: measured.harnesses.map(({ artifacts, ...item }) => item) };
-    } catch (error) {
-      notes.push(`budget not measured: ${error.message}`);
-    }
-    const drift = checkDrift({ home: this.home });
-    let pendingChanges = null;
-    try {
-      const preview = await runInstall({ home: this.home, adapters: this.adapters });
-      pendingChanges = { changed: preview.changed, skipped: preview.skipped };
-      for (const item of preview.skipped) notes.push(`install would skip ${item.path}: ${item.reason}`);
-    } catch (error) {
-      notes.push(`install preview failed: ${error.message}`);
-    }
-    const pins = packPins(this.home);
-    const updates = packUpdateRows(this.home);
-    // What each pack holds, so the Packs list can show it before the pack is turned on.
-    const records = new Map(readPackRecords({ home: this.home }).filter((record) => !record.skipRules?.includes('pack-id-taken')).map((record) => [record.id, record]));
-    return {
-      notes,
-      data: {
-        packs: {
-          enabled: packs,
-          personal: hasPersonalPack(this.home),
-          available: status.map((pack) => {
-            const agents = packAgents(pack.name).length;
-            const pin = pack.origin === 'external' ? pins.get(pack.name) : null;
-            return {
-              ...(pack.origin === 'external' ? { origin: 'external', ...(pin ?? {}), ...(updates.has(pack.name) ? { update: updates.get(pack.name) } : {}), ...(pack.skipped ? { skipped: true, problems: pack.problems ?? [] } : {}) } : {}),
-              name: pack.name, ...(pack.title ? { title: pack.title } : {}), version: pack.version, layer: pack.layer, enabled: pack.enabled, defaultEnabled: pack.defaultEnabled !== false,
-              contributes: Object.keys(pack.contributes ?? {}),
-              description: pack.description ?? `${pack.layer} layer: ${[agents ? `${plural(agents, 'agent')}` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,
-              descriptionSource: pack.description ? 'pack.json' : 'derived',
-              contents: packContents(records.get(pack.name)),
-            };
-          }),
-        },
-        harnesses,
-        budget,
-        drift: { checked: drift.files.length, drifted: drift.drifted },
-        pending: pendingChanges,
-      },
-    };
-  }
 
   // GET /api/install
   async install() {
@@ -904,6 +944,11 @@ export class HubData {
   }
 
   // GET /api/brain/search?q=&type=&limit=
+  // The folder of the Cairn home where a read-only brain's search index is kept, or null to read its notes.
+  indexHomeFor(target) {
+    return target.readOnly && target.indexable ? join(this.home, 'cache', 'brain-index') : null;
+  }
+
   async brainSearch({ q, type, limit }) {
     this.requireVault();
     if (!q || !q.trim()) throw new HubError(400, 'invalid_query', 'q is required');
@@ -911,7 +956,7 @@ export class HubData {
     if (type && !NOTE_TYPES.includes(type)) throw new HubError(400, 'invalid_query', `type must be one of ${NOTE_TYPES.join(', ')}`);
     const target = this.activeBrainTarget();
     const { hidden, results } = await brainSearchView(target.root, {
-      q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign,
+      q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign, indexHome: this.indexHomeFor(target),
     }, this.settings().settings.showRestricted);
     // Freshness and privacy come from the brain snapshot (the index does not carry them); the snapshot
     // scans the same root this search just read, so they always describe the active brain's notes.
@@ -954,6 +999,9 @@ export class HubData {
     const hits = [];
     let hidden = 0;
     for (const { id } of targets) {
+      // One brain at a time, giving the server a turn in between: a search across dozens of brains then
+      // never holds every other screen (and the app's health check) for its whole length.
+      await new Promise((resolveTurn) => setImmediate(resolveTurn));
       let target;
       try {
         target = this.brainTargetFor(id);
@@ -963,7 +1011,10 @@ export class HubData {
       }
       try {
         const found = await brainSearchView(target.root, {
-          q: query, type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign,
+          q: query, type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign, indexHome: this.indexHomeFor(target),
+          // Across every brain, FTS5 candidates first (the ladder's path for big brains) rather than scoring
+          // each note: the search box answers while typing even with dozens of brains (scripts/hub-stress.mjs).
+          strategy: 'fts',
         }, showRestricted);
         hidden += found.hidden;
         brains.push({ id: target.id, kind: target.kind, hits: found.results.length, hidden: found.hidden, active: target.id === activeId });

@@ -97,6 +97,7 @@ export default defineConfig({
                 { label: 'Transcript replay', slug: 'reference/replay' },
                 { label: 'Retrieval evaluation', slug: 'reference/retrieval-eval' },
                 { label: 'Big-brain benchmark', slug: 'reference/brain-benchmark' },
+                { label: 'Hub performance', slug: 'reference/hub-performance' },
                 { label: 'Audit and proposals', slug: 'reference/audit' },
               ],
             },

@@ -92,6 +92,11 @@ function intParam(value, name, { min, max, fallback }) {
  * The Cairn Hub server: static UI plus the JSON API, bound to 127.0.0.1 only.
  * Seams for tests: roots, ledgerPath, scenariosDir, uiDir, docsDir, runners (jobs), checkUpdate, applyUpdate, now, vault.
  */
+/** True when `adapters` are exactly the shipped install adapters: the worker thread renders with those. */
+export function usesShippedAdapters(adapters) {
+  return adapters.map((adapter) => adapter.id).join(',') === INSTALL_ADAPTERS.map((adapter) => adapter.id).join(',');
+}
+
 export function createHub({
   home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, roots = defaultRoots(), ledgerPath, scenariosDir,
   adapters = [...INSTALL_ADAPTERS], budgetAdapters = [...BUDGET_ADAPTERS],
@@ -103,7 +108,10 @@ export function createHub({
   if (!home) throw new Error('createHub requires the Cairn home');
   const data = new HubData({ home, vault, roots, ledgerPath, adapters, budgetAdapters, ...(now ? { now } : {}),
     // Doctor and checks run in a worker thread with the shipped adapters; custom adapters (tests) run inline.
-    workers: adapters.map((adapter) => adapter.id).join(',') === 'copilot,vscode,kiro',
+    // Compared with the shipped list, not a fixed string: when the Claude Code adapter joined it, a fixed
+    // 'copilot,vscode,kiro' stopped matching and doctor, checks and the brain scan ran on the server's own
+    // thread again (seconds of an empty window on Windows; test/hub-workers.test.mjs).
+    workers: usesShippedAdapters(adapters),
     ...(githubQuota ? { githubQuota } : {}) });
   // How this hub was started: `supervised` (the background service restarts it on exit code 75) and
   // `requestExit(code)`, which stops it (0) or asks for a restart (75). Plain `cairn hub` has no restart.

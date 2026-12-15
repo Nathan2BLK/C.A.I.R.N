@@ -49,8 +49,20 @@ export function BrainCairn({ id, stones, capstone = false, ghost = false, width 
   </svg>`;
 }
 
+// The range draws at most this many cairns: past it they would be a few pixels wide each and cost
+// thousands of SVG elements (80 brains: ~2 000) for a picture nobody can read.
+export const RANGE_MAX = 12;
+
+/** The brains the range draws: the shown one and the largest others, in their list order. */
+export function rangeBrains(brains, max = RANGE_MAX) {
+  if (brains.length <= max) return brains;
+  const keep = new Set([...brains].sort((a, b) => Number(b.active) - Number(a.active) || (b.notes ?? -1) - (a.notes ?? -1)).slice(0, max).map((b) => b.id));
+  return brains.filter((b) => keep.has(b.id));
+}
+
 /** The range: every brain as a cairn on one ground line, with contour lines behind. Decorative; the ledger carries the facts. */
-function Range({ brains }) {
+function Range({ brains: all }) {
+  const brains = rangeBrains(all);
   const W = 760;
   const H = 190;
   const base = 150;
@@ -59,7 +71,7 @@ function Range({ brains }) {
   const x0 = W - 40 - gap * (n - 1) - gap / 2;
   const ground = `M0 ${base + 10} C ${W * 0.3} ${base + 6}, ${W * 0.55} ${base - 2}, ${W} ${base - 6}`;
   const yAt = (x) => base + 10 - (x / W) * 16;
-  const desc = brains.map((b) => `${b.displayName}: ${b.notes === null ? 'not readable here' : `${fmtInt(b.notes)} notes`}`).join('; ');
+  const desc = `${brains.map((b) => `${b.displayName}: ${b.notes === null ? 'not readable here' : `${fmtInt(b.notes)} notes`}`).join('; ')}${all.length > brains.length ? `; and ${all.length - brains.length} more in the list below` : ''}`;
   return html`<svg class="brains-range" viewBox=${`0 0 ${W} ${H}`} role="img" aria-labelledby="brains-range-t brains-range-d" preserveAspectRatio="xMaxYMax meet">
     <title id="brains-range-t">Your brains as cairns: the more notes, the taller</title>
     <desc id="brains-range-d">${desc}</desc>

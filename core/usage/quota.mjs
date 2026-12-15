@@ -6,6 +6,7 @@
 //            refreshed its limits), plus session credits recorded since then.
 import { existsSync } from 'node:fs';
 import { readSqlite } from './sqlite.mjs';
+import { rowTime } from './ledger.mjs';
 
 const DAY = 86400000;
 export const ORANGE_AT = 0.8;
@@ -128,7 +129,7 @@ function copilotQuota({ rows, now, usage, github, ledgerUpdated }) {
   }
   if (success && success.quota.entitlement && success.quota.reset && !success.quota.unlimited) {
     const { start, end } = cycleEndingAt(success.quota.reset);
-    const recentRows = copilotRows.filter((row) => row.ts > success.at && new Date(row.ts) >= start && new Date(row.ts) <= now);
+    const recentRows = copilotRows.filter((row) => row.ts > success.at && rowTime(row) >= start.getTime() && rowTime(row) <= now.getTime());
     const recent = sum(recentRows);
     notes.push('GitHub counts every machine but lags by a few minutes; credits recorded on this laptop since the fetch are added, so the total is a lower bound for that gap');
     if (access.lastAttempt && !access.lastAttempt.ok) notes.push(`the last refresh failed (${access.lastAttempt.error}); showing the quota fetched ${success.at}`);
@@ -149,7 +150,7 @@ function copilotQuota({ rows, now, usage, github, ledgerUpdated }) {
   }
   const { start, end } = monthlyCycle(now, settings.resetDay ?? 1);
   if (settings.resetDay === null) notes.push('reset day not entered: the calendar month is assumed (GitHub resets Copilot on the 1st, 00:00 UTC)');
-  const cycleRows = copilotRows.filter((row) => new Date(row.ts) >= start && new Date(row.ts) <= now);
+  const cycleRows = copilotRows.filter((row) => rowTime(row) >= start.getTime() && rowTime(row) <= now.getTime());
   notes.push('used counts the Copilot calls recorded on this laptop (session-store.db); GitHub shows the same within minutes, plus any other machine');
   return block({
     tool: 'copilot', label: 'GitHub Copilot',
@@ -176,7 +177,7 @@ function kiroQuota({ rows, now, usage, kiro: state, ledgerUpdated }) {
   }
   if (kiro && kiro.reset) {
     const { start, end } = cycleEndingAt(kiro.reset);
-    const recentRows = kiro.fetchedAt ? kiroRows.filter((row) => row.ts > kiro.fetchedAt && new Date(row.ts) >= start && new Date(row.ts) <= now) : [];
+    const recentRows = kiro.fetchedAt ? kiroRows.filter((row) => row.ts > kiro.fetchedAt && rowTime(row) >= start.getTime() && rowTime(row) <= now.getTime()) : [];
     const recent = sum(recentRows);
     const result = block({
       tool: 'kiro', label: 'Kiro',
@@ -194,7 +195,7 @@ function kiroQuota({ rows, now, usage, kiro: state, ledgerUpdated }) {
     return result;
   }
   const { start, end } = monthlyCycle(now, 1);
-  const cycleRows = kiroRows.filter((row) => new Date(row.ts) >= start && new Date(row.ts) <= now);
+  const cycleRows = kiroRows.filter((row) => rowTime(row) >= start.getTime() && rowTime(row) <= now.getTime());
   if (kiroRows.length === 0) return { tool: 'kiro', label: 'Kiro', available: false, reason: notes[0] ?? 'no Kiro usage state (state.vscdb) and no Kiro session credits on this laptop' };
   return block({
     tool: 'kiro', label: 'Kiro',
