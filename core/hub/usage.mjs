@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { safeHomePath } from '../security/home-path.mjs';
 import { shortName } from '../transcripts/copilot.mjs';
 import { EXACT_UNITS } from '../transcripts/baseline.mjs';
+import { sessionFlow } from '../transcripts/flow.mjs';
 import { aggregateUsage, rowTime } from '../usage/ledger.mjs';
 import { plural } from '../plural.mjs';
 
@@ -32,8 +33,16 @@ export function summarizeSessions(sessions, now = new Date(), days = 90) {
     // figure the usage ledger sums for that call) and null when Copilot never recorded it for this
     // dispatch (an older session, a harness without these events, or a call still in flight) rather
     // than a share of the session's total. No message text or tool arguments.
+    // The work trace (core/transcripts/flow.mjs) adds, per hand-off, who handed it out (`parent`: the
+    // order of the run that dispatched it, null for the main agent), the turn, when it returned and the
+    // kinds of tool calls its agent made; and per turn its time, origin and the main agent's own work.
+    const flow = sessionFlow(session);
     const calls = session.dispatches.slice(0, MAX_DISPATCH_DETAIL).map((dispatch, index) => ({
       order: index + 1,
+      parent: flow.runs[index].parent !== null && flow.runs[index].parent <= MAX_DISPATCH_DETAIL ? flow.runs[index].parent : null,
+      turn: flow.runs[index].turn,
+      doneTs: dispatch.doneTs ?? null,
+      kinds: flow.runs[index].kinds,
       agent: dispatch.agent ? shortName(dispatch.agent) : null,
       ts: dispatch.ts ?? null,
       sub: Boolean(dispatch.sub),
@@ -55,6 +64,9 @@ export function summarizeSessions(sessions, now = new Date(), days = 90) {
       callsOmitted: Math.max(0, session.dispatches.length - calls.length),
       turns: session.turns.length,
       skillLoads: session.skills.length,
+      lead: flow.lead,
+      ended: flow.ended,
+      flow: { turns: flow.turns, turnsOmitted: flow.turnsOmitted, mainKinds: flow.mainKinds, unowned: flow.unowned },
     };
   }
   return { schema: SESSIONS_SCHEMA, generated: now.toISOString(), days, sessions: summary };

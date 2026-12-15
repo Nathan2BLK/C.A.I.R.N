@@ -37,6 +37,18 @@ What the team is, in one sentence, then who does what.
 
 States: loading skeletons; error with Retry; not installed (Setup link); no audit yet ("Use is not counted yet" with Run an audit; numbers show as not measured); stale audit (card freshness turns amber after 7 days); shadowed skills and other envelope notes listed under "Also worth knowing".
 
+### Work (`#/team?view=work`)
+
+How the agents shared the work, from `GET /api/agents/work`. Filters in the address: `days` (7, 30, 90), `src` (tool), `session` (`<tool>:<id>`; `workHref(tool, id)` in `lib/model-work.mjs` builds it).
+
+- **At a glance**: sessions with hand-offs, hand-offs (and how many an agent handed on), the typical run (median hand-off to answer), failed answers and review loops.
+- **Routes the work takes**: the most frequent orders of agents per request, drawn as stones on a trail.
+- **Agents at work**: runs, how they came back, typical run and tokens, and a bar of what each did (read, edit, run, brain, web, other tools, skills) in the data series colours; agents that handed work on (developer → explore).
+- **Sessions**: a list (arrow keys move) and the selected session's **trace** (`components/work-trace.mjs`): a lane for you, the main agent and each agent that got work; each run a slab from hand-off to answer, a trail from whoever handed it out and back (rose and crossed when it failed, dashed when no answer was recorded); quiet stretches longer than 2 minutes and 12 % of the session are folded. Hover or focus lights a run's trails; Enter or click selects it and shows who handed it out, time, tokens, model and its work.
+- **What they said** (Claude Code and Copilot): off by default, a switch remembered in this browser. When on, `GET /api/agents/work/messages` reads the session file at that moment: your requests, each brief, each answer and the main agent's reply, numbered by run; selecting a run scrolls to its messages. Never stored; secrets masked.
+
+States: no summary yet (teaching empty state with **Read my sessions…**, the `collect` action), no hand-offs in the period, loading skeletons, errors with retry, older summaries without a trace (note).
+
 ## Known gaps (server side)
 
 - Search needs a query: browse mode cannot list every note of one type.

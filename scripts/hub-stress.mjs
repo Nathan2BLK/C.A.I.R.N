@@ -126,6 +126,33 @@ function writeLedger(file, o) {
   writeFileSync(file, `${lines.join('\n')}\n`);
 }
 
+// The session summary the collect job writes (~/.cairn/hub/sessions.json), with a trace per session:
+// one session per ledger session, up to 12 hand-offs each, some nested, for Team › Work.
+function writeSessionsFile(home, o) {
+  const now = Date.now();
+  const tools = ['claude-code', 'copilot', 'kiro', 'claude-code'];
+  const agents = ['planner', 'developer', 'qa', 'developer', 'qa', 'committer', 'explore', 'docs-keeper', 'brain-keeper'];
+  const sessions = {};
+  for (let i = 0; i < o.sessions; i++) {
+    const tool = tools[i % tools.length];
+    const start = now - ((o.sessions - i) / o.sessions) * 90 * 86400000;
+    const iso = (min) => new Date(start + min * 60000).toISOString();
+    const n = 2 + (i % 11);
+    const calls = Array.from({ length: n }, (_, k) => ({
+      order: k + 1, agent: agents[(i + k) % agents.length], parent: k > 2 && k % 4 === 0 ? k : null, turn: Math.floor(k / 4), ts: iso(2 + k * 3), doneTs: iso(4 + k * 3),
+      sub: k > 2 && k % 4 === 0, ok: k % 13 === 7 ? false : true, model: null, tokens: 5000 + k * 900, toolCalls: 6, durationMs: 120000, durationExact: true, aiuNano: null,
+      kinds: { read: 3 + (k % 4), edit: k % 3, run: k % 2 },
+    }));
+    sessions[`${tool}:sess-${i}`] = {
+      harness: tool, id: `sess-${i}`, started: iso(0), agent: 'coordinator', dispatches: n, calls, callsOmitted: 0, turns: Math.ceil(n / 4), skillLoads: 1,
+      lead: 'coordinator', ended: iso(5 + n * 3),
+      flow: { turns: Array.from({ length: Math.ceil(n / 4) }, (_, t) => ({ ts: iso(t * 12), origin: 'user', kinds: { read: 2 } })), turnsOmitted: 0, mainKinds: { read: 4 }, unowned: 0 },
+    };
+  }
+  mkdirSync(join(home, 'hub'), { recursive: true });
+  writeFileSync(join(home, 'hub', 'sessions.json'), `${JSON.stringify({ schema: 'cairn.hub-sessions/1', generated: new Date(now).toISOString(), days: 90, sessions })}\n`);
+}
+
 export async function buildSandbox(o, log = () => {}) {
   const sandbox = mkdtempSync(join(tmpdir(), 'cairn-hub-stress-'));
   const home = join(sandbox, '.cairn');
@@ -160,6 +187,7 @@ export async function buildSandbox(o, log = () => {}) {
     writeFileSync(join(home, 'config.json'), JSON.stringify({ packs: [...new Set([...names, 'stress'])] }, null, 2));
   }
   if (o.ledger > 0) writeLedger(join(home, 'usage', 'ledger.jsonl'), o);
+  if (o.sessions > 0) writeSessionsFile(home, o);
   log(`sandbox built in ${Math.round(performance.now() - t0)} ms: ${sandbox}`);
   return { sandbox, home, vault };
 }
@@ -218,6 +246,7 @@ export const ENDPOINTS = [
   '/api/overview', '/api/brief', '/api/brain/brains', '/api/brain/context', '/api/brain/health', '/api/brain/timeline',
   '/api/brain/search?q=release%20brain', '/api/brain/search/all?q=release%20brain', '/api/brain/route?q=release',
   '/api/agents', '/api/install', '/api/usage', '/api/usage?days=90', '/api/usage/savings', '/api/quality', '/api/proposals', '/api/maintenance', '/api/settings',
+  '/api/agents/work', '/api/agents/work?days=90', '/api/agents/work/session?tool=claude-code&id=sess-0',
 ];
 
 export async function measure(o, { home, vault }, log = () => {}) {

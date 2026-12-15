@@ -82,6 +82,13 @@ export function injectToken(html, token) {
   return head ? `${html.slice(0, head.index + head[0].length)}\n${meta}${html.slice(head.index + head[0].length)}` : `${meta}\n${html}`;
 }
 
+const WORK_TOOLS = ['claude-code', 'copilot', 'kiro'];
+function toolParam(value, { all = false } = {}) {
+  if (all && (value === null || value === '' || value === 'all')) return 'all';
+  if (!WORK_TOOLS.includes(value)) throw new HubError(400, 'invalid_query', `tool must be one of ${[...(all ? ['all'] : []), ...WORK_TOOLS].join(', ')}`);
+  return value;
+}
+
 function intParam(value, name, { min, max, fallback }) {
   if (value === null || value === '') return fallback;
   if (!/^\d+$/.test(value) || Number(value) < min || Number(value) > max) throw new HubError(400, 'invalid_query', `${name} must be an integer from ${min} to ${max}`);
@@ -242,6 +249,9 @@ export function createHub({
     if (path.startsWith('/api/proposals/')) return get('proposal', () => data.proposal(decodeURIComponent(path.slice('/api/proposals/'.length))));
     if (path === '/api/install') return get('install', () => data.install());
     if (path === '/api/agents') return get('agents', () => data.agents());
+    if (path === '/api/agents/work') return get('agents/work', () => data.work(intParam(params.get('days'), 'days', { min: 1, max: 90, fallback: 30 }), toolParam(params.get('tool'), { all: true })));
+    if (path === '/api/agents/work/session') return get('agents/work/session', () => data.workSession(toolParam(params.get('tool')), params.get('id') ?? ''));
+    if (path === '/api/agents/work/messages') return get('agents/work/messages', () => data.workMessages(toolParam(params.get('tool')), params.get('id') ?? ''));
     if (path === '/api/brain/context') return get('brain/context', () => data.brainContext());
     if (path === '/api/brain/search') {
       return get('brain/search', () => data.brainSearch({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback: 10 }) }));
