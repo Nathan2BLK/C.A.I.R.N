@@ -13,6 +13,7 @@ import { brainsModel, BRAIN_TABS } from '../lib/model-brain.mjs';
 import { invalidate } from '../lib/hooks.mjs';
 import { AgentDetail } from './team-agent.mjs';
 import { toast } from './toast.mjs';
+import { openPanel } from '../lib/activity.mjs';
 
 const SCREEN_HINT = {
   home: 'What needs you, what runs today, how the goals are doing',
@@ -154,6 +155,8 @@ export function buildCommands({ s, proposals, agentsEnv, brainsEnv }) {
   ].map((c) => ({ ...c, group: 'Appearance', mode: 'action', effect: 'look' }));
 
   const help = [
+    { id: 'a:notifications', effect: 'nav', label: 'Notifications', hint: 'Finished and failed jobs, updates, what needs a look', keywords: 'bell alerts unread finished failed jobs updates', icon: 'bell', run: () => openPanel('notifications') },
+    { id: 'a:activity', effect: 'nav', label: 'Recent activity', hint: 'What happened on this laptop, day by day', keywords: 'history timeline what happened jobs sessions log', icon: 'history', run: () => openPanel('activity') },
     { id: 'a:shortcuts', label: 'Keyboard shortcuts', keywords: 'help keys', icon: 'keyboard', shortcut: '?', run: () => ui.set({ shortcuts: true }) },
     { id: 'a:docs', label: 'Open the documentation', keywords: 'docs help manual guide', icon: 'book', run: () => window.open('/docs/', '_blank', 'noopener') },
     { id: 'a:docs-api', label: 'Open the hub API reference', keywords: 'docs api reference', icon: 'book', run: () => window.open('/docs/reference/hub-api/', '_blank', 'noopener') },

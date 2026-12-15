@@ -27,6 +27,7 @@ import { Term } from '../components/term.mjs';
 import { BrainReader } from '../components/brain-reader.mjs';
 import { DataRefresh } from '../components/data-refresh.mjs';
 import { journey } from '../components/setup-journey.mjs';
+import { ActivityCard } from '../components/activity.mjs';
 
 const LEVEL = {
   attention: { kind: 'needs', word: 'Needs you' },
@@ -310,7 +311,7 @@ function SetupCard({ m, env }) {
   </${Card}>`;
 }
 
-const CARD_RENDER = { attention: AttentionCard, routines: RoutinesCard, proposals: ProposalsCard, brain: BrainCard, gates: GatesCard, sessions: SessionsCard, setup: SetupCard };
+const CARD_RENDER = { attention: AttentionCard, routines: RoutinesCard, proposals: ProposalsCard, brain: BrainCard, gates: GatesCard, sessions: SessionsCard, setup: SetupCard, activity: ActivityCard };
 
 /* ---------- Layout and edit mode ---------- */
 const SIZES = [{ value: 's', label: 'S', title: 'Small: a third' }, { value: 'm', label: 'M', title: 'Medium: half' }, { value: 'l', label: 'L', title: 'Large: two thirds' }];

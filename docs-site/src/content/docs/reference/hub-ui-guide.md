@@ -32,6 +32,7 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/model-palette.mjs` | Palette logic: `parseQuery`, `fuzzyMatch`, `rankItems`, recent items, `searchAllModel` |
 | `lib/settings.mjs` | Settings store, `hub-settings/1` mapping, presets, `HOME_CARDS` |
 | `lib/ui.mjs` | `confirmAction`, `runAction`, `trackJob`, `handleApplied`, `openDrawer` |
+| `lib/activity.mjs`, `lib/model-activity.mjs` | Live activity: follows `GET /api/jobs` for the jobs dock, the notifications read state (this browser), the drawers; view models `dockRows`, `notifications`, `activityFeed` |
 | `lib/format.mjs` | Numbers, units, dates (`fmtDate`, `fmtDateTime`, `fmtTime`, one `LOCALE`), plain-language helpers (`plural`, `plainNote`, `explainFinding`, `plainFinding`, `scenarioTitle`, `SCENARIO_CATALOG`, `unitMeta`) |
 | `components/*.mjs` | Shared components (below) |
 | `screens/*.mjs` | One module per screen |
@@ -112,6 +113,7 @@ export function UsageScreen() {
 | `DiffView` | `components/diff.mjs` | `changes: [{path, op, lines: [{type: add\|del\|ctx, text}]}], empty?` |
 | `Skeleton`, `EmptyState`, `ErrorState`, `StaleNotice` | `components/states.mjs` | `lines?/block?`; `icon, title, body, action?: {label, onClick\|href}, compact?`; `error, onRetry?, what?`; `text, onRefresh?, busy?` |
 | `Dialog`, `Drawer`, `ConfirmDialog` | `components/overlay.mjs` | Use the services in `lib/ui.mjs` rather than mounting these yourself |
+| `JobsDock`, `LiveButtons`, `LivePanels`, `ActivityCard` | `components/activity.mjs` | Mounted once in `app.mjs` (the card is an optional Home card, off in every preset). `trackJob` hands a job to the dock; a job started elsewhere shows up from `GET /api/jobs`. Sample mode: `mock/jobs.json` history, mock action jobs run for their `durationMs` |
 | `CommandPalette`, `Toaster`/`toast()` | `components/palette.mjs`, `components/toast.mjs` | `<CommandPalette open onClose proposals />`: modes (plain = jump, `>` = actions, `?` = help, `in:<brain>` = notes of one brain), items from `components/palette-commands.mjs` `buildCommands()`, logic in `lib/model-palette.mjs`, notes from `GET /api/brain/search/all`; `toast({tone, title, body?, action?, timeout?})` |
 | `Icon`, `CairnMark`, `Wordmark` | `components/icons.mjs` | `name, size?, label?` (decorative unless labelled); `size?`; `height?, label?` |
 | `Waymark` | `components/icons.mjs` | `kind: ok\|check\|problem\|needs\|info\|pending` or `tone: ok\|warn\|error\|attention\|info\|neutral`, `size? (16), label?`. Status glyph: always followed by a word |

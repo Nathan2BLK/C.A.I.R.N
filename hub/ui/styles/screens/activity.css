@@ -1,0 +1,139 @@
+/* Live activity (components/activity.mjs): the jobs dock, the top-bar activity and notification buttons,
+   the notifications centre and the recent-activity timeline (drawers), the optional Home card.
+   Prefixes: .jd- (jobs dock), .live- (top bar, corner), .nc- (notifications centre), .af- (activity feed). */
+
+/* ---------- Corner: toasts stacked above the jobs dock, bottom right ---------- */
+.live-corner {
+  position: fixed; right: var(--p-space-6); bottom: var(--p-space-6); z-index: 60;
+  display: flex; flex-direction: column; align-items: flex-end; gap: var(--p-space-2);
+  width: min(400px, calc(100vw - 48px)); pointer-events: none;
+}
+.live-corner .toaster { position: static; width: 100%; }
+.live-corner > * { pointer-events: auto; }
+.live-corner > .toaster { pointer-events: none; }
+
+/* ---------- Jobs dock ---------- */
+.jobs-dock {
+  width: min(360px, 100%);
+  background: var(--surface-raised); color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: var(--p-radius-md); box-shadow: var(--shadow-3);
+  overflow: hidden;
+}
+.jd-head {
+  display: flex; align-items: center; gap: var(--p-space-2);
+  padding: var(--p-space-2) var(--p-space-2) var(--p-space-2) var(--p-space-4);
+  background: var(--surface-sunk); border-bottom: 1px solid var(--line);
+}
+.jobs-dock.is-folded .jd-head { border-bottom: 0; }
+.jd-glyph { display: inline-flex; }
+.jd-title { flex: 1; font-size: var(--p-text-sm); font-weight: 600; }
+.jd-fold, .jd-close {
+  display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--p-radius-sm);
+  background: none; color: var(--text-3);
+}
+.jd-fold:hover, .jd-close:hover { background: var(--neutral-soft); color: var(--text); }
+.jd-list { list-style: none; margin: 0; padding: 0; max-height: 42vh; overflow: auto; }
+.jd-row {
+  position: relative; display: grid; grid-template-columns: 18px 1fr auto; gap: var(--p-space-3); align-items: start;
+  padding: var(--p-space-3) var(--p-space-3) var(--p-space-3) var(--p-space-4);
+  animation: lift var(--dur-lift) var(--ease-lift) both;
+  transition: opacity var(--dur-settle) var(--ease-settle), transform var(--dur-settle) var(--ease-settle);
+}
+.jd-row + .jd-row { border-top: 1px solid var(--line); }
+/* The painted edge says the state, as on toasts. */
+.jd-row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--line-route); }
+.jd-row.is-running::before { background: var(--accent); }
+.jd-row.is-done::before { background: var(--ok); }
+.jd-row.is-failed::before { background: var(--error); }
+/* A finished job leaves for the notifications centre: it fades toward the bell. */
+.jd-row.is-leaving { opacity: 0; transform: translateY(-6px); }
+.jd-mark { display: inline-flex; padding-top: 2px; }
+.jd-main { min-width: 0; }
+.jd-line { display: flex; align-items: baseline; gap: var(--p-space-2); margin: 0; }
+.jd-label { font-weight: 600; font-size: var(--p-text-sm); }
+.jd-time { margin-left: auto; font-size: var(--p-text-xs); color: var(--text-3); }
+.jd-step {
+  margin: 2px 0 0; font-size: var(--p-text-xs); color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.jd-row.is-failed .jd-step { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Steps as a short line of stones: one per log line, the newest breathes while the job runs. */
+.jd-trail { display: flex; gap: 4px; margin-top: var(--p-space-2); }
+.jd-trail i { width: 14px; height: 5px; border-radius: 2px; border: 1px dashed var(--line-strong); }
+.jd-trail i.is-on { background: var(--accent); border: 1px solid var(--accent); }
+.jd-trail i.is-on:has(+ i:not(.is-on)), .jd-trail i.is-on:last-child { animation: stone-breathe 1.2s var(--ease-trail) infinite alternate; }
+.jd-acts { display: flex; align-items: center; gap: var(--p-space-1); align-self: center; }
+.jd-act {
+  border: 0; background: none; padding: 4px 6px; border-radius: var(--p-radius-sm);
+  font-size: var(--p-text-xs); font-weight: 600; color: var(--accent-ink); text-decoration: none; white-space: nowrap;
+}
+.jd-act:hover { background: var(--accent-soft); }
+
+/* ---------- Top bar buttons ---------- */
+.live-buttons { display: flex; align-items: center; gap: 2px; }
+.live-btn { position: relative; }
+.live-btn.is-on { background: var(--accent-soft); color: var(--accent-ink); }
+.live-count {
+  position: absolute; top: 1px; right: 0; min-width: 16px; height: 15px; padding: 0 4px;
+  display: grid; place-items: center; border-radius: 3px;
+  background: var(--attention); color: var(--p-ink, #111); font-size: 10px; font-weight: 650; line-height: 1;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.live-dot {
+  position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 2px;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--bg);
+  animation: stone-breathe 1.2s var(--ease-trail) infinite alternate;
+}
+
+/* ---------- Notifications centre ---------- */
+.nc-group { display: flex; align-items: baseline; gap: var(--p-space-2); margin: var(--p-space-2) 0 var(--p-space-2); font-size: var(--p-text-sm); font-weight: 600; color: var(--text-2); }
+.nc-group:not(:first-child) { margin-top: var(--p-space-6); }
+.nc-list { list-style: none; margin: 0; padding: 0; }
+.nc-item {
+  position: relative; display: grid; grid-template-columns: 20px 1fr; gap: var(--p-space-3);
+  padding: var(--p-space-3) var(--p-space-2);
+  border-radius: var(--p-radius-sm);
+}
+.nc-item + .nc-item { border-top: 1px solid var(--line); }
+/* Read items step back; unread ones keep the full ink and a blaze edge. */
+.nc-item:not(.is-unread) .nc-title { font-weight: 550; color: var(--text-2); }
+.nc-item:not(.is-unread) .nc-body { color: var(--text-3); }
+.nc-item.is-unread::before { content: ""; position: absolute; left: -6px; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--attention); }
+.nc-mark { display: inline-flex; padding-top: 2px; }
+.nc-title { margin: 0; font-weight: 600; font-size: var(--p-text-sm); }
+.nc-body { margin: 2px 0 0; font-size: var(--p-text-sm); color: var(--text-2); overflow-wrap: anywhere; }
+.nc-meta { display: flex; align-items: center; gap: var(--p-space-3); margin: var(--p-space-1) 0 0; font-size: var(--p-text-xs); }
+.nc-act {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: auto;
+  border: 0; background: none; padding: 2px 6px; border-radius: var(--p-radius-sm);
+  font-size: var(--p-text-xs); font-weight: 600; color: var(--accent-ink); text-decoration: none;
+}
+.nc-act:hover { background: var(--accent-soft); }
+.nc-caught { display: flex; align-items: center; gap: var(--p-space-2); font-size: var(--p-text-sm); margin: 0 0 var(--p-space-2); }
+.nc-empty { display: grid; justify-items: center; text-align: center; gap: var(--p-space-2); padding: var(--p-space-10) var(--p-space-4); }
+.nc-empty-title { margin: var(--p-space-2) 0 0; font-weight: 600; }
+.nc-empty .faint { max-width: 34ch; font-size: var(--p-text-sm); }
+
+/* ---------- Recent activity: a timeline by day ---------- */
+.af, .af-list { list-style: none; margin: 0; padding: 0; }
+.af-day + .af-day { margin-top: var(--p-space-5); }
+.af-day-label { margin: 0 0 var(--p-space-2); font-size: var(--p-text-sm); font-weight: 600; color: var(--text-2); }
+.af-list { position: relative; }
+/* The route line through the day: solid, behind the waymarks. */
+.af-list::before { content: ""; position: absolute; left: calc(44px + var(--p-space-3) + 7px); top: 8px; bottom: 8px; width: 1px; background: var(--line-route); }
+.af-item { position: relative; display: grid; grid-template-columns: 44px 14px 1fr; gap: var(--p-space-3); align-items: start; padding: 6px 0; }
+.af-time { font-size: var(--p-text-xs); text-align: right; padding-top: 2px; }
+.af-mark { display: inline-flex; padding-top: 3px; background: var(--surface-raised); position: relative; }
+.card .af-mark { background: var(--surface-1); }
+.af-main { min-width: 0; }
+.af-title { font-size: var(--p-text-sm); font-weight: 550; color: var(--text); text-decoration: none; }
+a.af-title:hover { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.af-detail { margin: 1px 0 0; font-size: var(--p-text-xs); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.card-link { border: 0; background: none; padding: 0; }
+
+@media (max-width: 960px) {
+  .live-corner { right: var(--p-space-3); bottom: var(--p-space-3); width: calc(100vw - 24px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jd-row, .jd-trail i, .live-dot { animation: none !important; transition: none !important; }
+}

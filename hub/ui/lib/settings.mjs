@@ -31,6 +31,8 @@ export const HOME_CARDS = {
   gates: { title: 'Goals: cost and quality', defaultSize: 'm' },
   sessions: { title: 'Heaviest sessions', defaultSize: 'm' },
   setup: { title: 'Setup health', defaultSize: 's' },
+  // Off in every preset (Home's layout stays as it was); add it from Arrange home.
+  activity: { title: 'Recent activity', defaultSize: 'm' },
 };
 
 export const PRESETS = {

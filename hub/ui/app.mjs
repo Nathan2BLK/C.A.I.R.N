@@ -20,6 +20,8 @@ import { UsageScreen } from './screens/usage.mjs';
 import { QualityScreen } from './screens/quality.mjs';
 import { SetupScreen } from './screens/setup.mjs';
 import { startHubWatch } from './lib/hub-watch.mjs';
+import { startLiveActivity, openPanel } from './lib/activity.mjs';
+import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
 
 // Route name -> screen. To add a screen: add it to ROUTES in lib/router.mjs and here (see CONTRIBUTING-UI.md).
 const SCREENS = {
@@ -78,6 +80,7 @@ function App() {
   const main = useRef(null);
 
   useEffect(() => onModeChange(setMode), []);
+  useEffect(() => { startLiveActivity(); }, []);
   useEffect(() => onSettingsSaved((err) => { if (err) toast({ tone: 'error', title: 'Could not save your layout', body: err.message }); }), []);
   useEffect(() => { if (route.name !== 'home' && ui.get().editHome) ui.set({ editHome: false }); }, [route.name]);
   // The background hub restarts after an update: say so while it is away, reload when it is back on a new boot.
@@ -112,7 +115,7 @@ function App() {
   return html`<div class="app">
     <a class="skip-link" href="#main">Skip to content</a>
     <${Rail} current=${route.name} badges=${{ improvements: pending }} />
-    <${TopBar} chips=${statusChips(overview.data)} theme=${theme} dataMode=${mode}
+    <${TopBar} chips=${statusChips(overview.data)} theme=${theme} dataMode=${mode} live=${html`<${LiveButtons} />`}
       onPalette=${() => ui.set({ palette: true })} onHelp=${() => ui.set({ shortcuts: true })} onTheme=${toggleTheme} />
     <main id="main" ref=${main} tabindex="-1">
       <div class="route-enter" key=${route.name}>
@@ -131,7 +134,8 @@ function App() {
         closeConfirm();
         handleApplied(c.action, data, { invalidates: c.invalidates || ['/api/'], done: c.done, meta });
       }} />
-    <${Toaster} />
+    <${LivePanels} />
+    <div class="live-corner"><${Toaster} /><${JobsDock} /></div>
   </div>`;
 }
 

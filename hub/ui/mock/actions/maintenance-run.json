@@ -10,8 +10,10 @@
       ]
     },
     "job": {
+      "durationMs": 5000,
       "status": "done",
       "log": [
+        "Fetching each brain's remote.",
         "main: updated",
         "team-docs: unchanged"
       ],
