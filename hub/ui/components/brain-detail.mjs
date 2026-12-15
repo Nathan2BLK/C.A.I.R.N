@@ -266,16 +266,16 @@ function Decisions({ b }) {
       <${Segmented} label="Show" size="sm" value=${kind} options=${options} onChange=${setKind} />
       <p class="small faint">Newest first, from the notes’ own dates.</p>
     </div>
-    ${t.groups.length === 0 ? html`<p class="muted">Nothing of this kind yet.</p>` : html`<ol class="trail" aria-label="Decision trail">
-      ${t.groups.map((g) => html`<li class="trail-month">
-        <h3 class="trail-month-label small">${g.label}</h3>
-        <ol class="trail-items">
-          ${g.items.map((e) => html`<li class=${`trail-item settle-in${e.retired ? ' is-retired' : ''}`} data-kind=${e.kind} data-k=${String(Math.min(7, i++))}>
-            <span class="trail-day num" aria-hidden="true">${e.day}</span>
-            <span class=${`trail-mark wm-word wm-${e.mark}`}><${Waymark} kind=${e.mark} size=${16} label=${e.word} /></span>
-            <div class="trail-body">
-              <p class="trail-title">${e.path ? html`<a href=${tabHref(b.id, 'notes', `&note=${enc(e.path)}`)}>${e.title}</a>` : e.title}</p>
-              <p class="trail-meta small">
+    ${t.groups.length === 0 ? html`<p class="muted">Nothing of this kind yet.</p>` : html`<ol class="bt-list" aria-label="Decision trail">
+      ${t.groups.map((g) => html`<li class="bt-month">
+        <h3 class="bt-month-label small">${g.label}</h3>
+        <ol class="bt-items">
+          ${g.items.map((e) => html`<li class=${`bt-item settle-in${e.retired ? ' is-retired' : ''}`} data-kind=${e.kind} data-k=${String(Math.min(7, i++))}>
+            <span class="bt-day num" aria-hidden="true">${e.day}</span>
+            <span class=${`bt-mark wm-word wm-${e.mark}`}><${Waymark} kind=${e.mark} size=${16} label=${e.word} /></span>
+            <div class="bt-body">
+              <p class="bt-title">${e.path ? html`<a href=${tabHref(b.id, 'notes', `&note=${enc(e.path)}`)}>${e.title}</a>` : e.title}</p>
+              <p class="bt-meta small">
                 <span class="tag">${e.word}</span>
                 <time class="faint" datetime=${e.date}>${relDay(e.date)}</time>
                 ${e.retired ? html`<span class="muted">${e.status || 'retired'}${e.replacedBy ? `: replaced by ${e.replacedBy}` : ''}</span>` : null}
