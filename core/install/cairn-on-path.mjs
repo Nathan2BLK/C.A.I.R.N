@@ -10,6 +10,12 @@ const isFile = (path) => { try { return statSync(path).isFile(); } catch { retur
 const readText = (path) => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
 
 /** The npm package an npm launcher (cairn.cmd, cairn.ps1, cairn) starts, read from its text, or null. */
+/** The cairn.mjs a hand-written launcher starts (`node "...\\cli\\bin\\cairn.mjs" %*`), or null. */
+export function launcherTargetOf(launcherText) {
+  const match = /"([^"\r\n]*cairn\.mjs)"/i.exec(String(launcherText ?? ''));
+  return match && !/node_modules[\\/]/i.test(match[1]) && !/%dp0%|\$basedir|\$PSScriptRoot/i.test(match[1]) ? match[1] : null;
+}
+
 export function npmPackageOf(launcherText) {
   const match = /node_modules[\\/]((?:@[^\\/"'\s]+[\\/])?[^\\/"'\s]+)[\\/]/i.exec(String(launcherText ?? ''));
   return match ? match[1].replace(/\\/g, '/') : null;
@@ -48,8 +54,10 @@ export function cairnOnPath({ env = process.env, platform = process.platform, ex
   }
   const first = candidates[0] ?? null;
   const status = !first ? 'absent' : first.app ? 'app' : appShim ? 'shadowed' : 'other';
-  const npmPackage = status === 'shadowed' ? npmPackageOf(read(first.path)) : null;
-  return { status, path: first?.path ?? null, appShim, candidates, npmPackage };
+  const text = status === 'shadowed' ? read(first.path) : '';
+  const npmPackage = text ? npmPackageOf(text) : null;
+  const target = text && !npmPackage ? launcherTargetOf(text) : null;
+  return { status, path: first?.path ?? null, appShim, candidates, npmPackage, target };
 }
 
 export function cairnOnPathFindings(result) {
@@ -57,7 +65,9 @@ export function cairnOnPathFindings(result) {
   return [{
     rule: 'cairn-shadowed', severity: 'warn', file: result.path,
     message: `The \`cairn\` command your terminal and your tools run is ${result.path}, not the Cairn app's (${result.appShim}): it comes first on PATH. It may be an older Cairn, so new commands say "Unknown" and the tools' brain connection (\`cairn mcp serve\`) runs the old code.`,
-    fix: result.npmPackage
+    fix: result.target
+      ? `It is a hand-written launcher that starts ${result.target}, unknown to npm. Delete the \`cairn\` launchers in ${dirname(result.path)} (cairn, cairn.cmd, cairn.ps1), leave the clone itself, then open a new terminal and run \`cairn --version\`.`
+      : result.npmPackage
       ? `Remove the older one: \`npm uninstall -g ${result.npmPackage}\` (its npm package; \`npm uninstall -g cairn\` does nothing when the name differs), or move the Cairn app's folder before it in your user PATH. Then open a new terminal and run \`cairn --version\`.`
       : 'Remove the older one (find its package with `npm ls -g --depth=0`, then `npm uninstall -g <package>`), or move the Cairn app\'s folder before it in your user PATH. Then open a new terminal and run `cairn --version`.',
   }];

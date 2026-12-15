@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { appShimDir, cairnOnPath, cairnOnPathFindings, npmPackageOf } from '../core/install/cairn-on-path.mjs';
+import { appShimDir, cairnOnPath, cairnOnPathFindings, launcherTargetOf, npmPackageOf } from '../core/install/cairn-on-path.mjs';
 
 const LOCAL = join('C', 'Users', 'me', 'AppData', 'Local');
 const SHIM = join(LOCAL, 'Cairn', 'bin');
@@ -38,4 +38,13 @@ test('the app launcher first, no app, nothing on PATH, other platforms', () => {
   assert.equal(appShimDir({ env: { LOCALAPPDATA: LOCAL }, platform: 'linux' }), null);
   assert.deepEqual(cairnOnPathFindings({ status: 'other' }), []);
   assert.equal(cairnOnPath({ env: { PATH: '/usr/local/bin' }, platform: 'linux', exists: files('/usr/local/bin/cairn') }).status, 'other');
+});
+
+test('a hand-written launcher to an old clone is named, with the files to delete (npm does not know it)', () => {
+  const cmd = '@ECHO OFF\r\nnode "C:\\Users\\me\\Repos\\cairn\\cli\\bin\\cairn.mjs" %*\r\n';
+  assert.equal(launcherTargetOf(cmd), 'C:\\Users\\me\\Repos\\cairn\\cli\\bin\\cairn.mjs');
+  assert.equal(launcherTargetOf('"%dp0%\\node_modules\\cairn\\cli\\bin\\cairn.mjs"'), null);
+  const result = cairnOnPath({ env: env(`${NPM};${SHIM}`), platform: 'win32', exists: files(join(NPM, 'cairn.cmd'), join(SHIM, 'cairn.cmd')), read: () => cmd });
+  assert.equal(result.npmPackage, null);
+  assert.match(cairnOnPathFindings(result)[0].fix, /hand-written launcher .*Repos.*cairn\.mjs.*Delete the `cairn` launchers/);
 });
