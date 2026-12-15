@@ -480,6 +480,7 @@ The sha256 over the files sorted by path, each fed as `path\0content\0`. Text is
 Organisation content stays inside its org pack, so the public edition of Cairn is "delete the org pack".
 
 - Terms are each org pack's id plus its `identity.terms`; the guard itself names no organisation.
+- A term list that is never stored in the repository comes from the environment: `CAIRN_LEAK_TERMS` (comma-separated) and `CAIRN_LEAK_TERMS_FILE` (one term per line), set from a CI secret (see "Organisation terms" in `CONTRIBUTING.md`). `cairn lint --leak-guard`, `cairn security scan` (category `organisation-term`) and the public cut check use it; reports name these terms by number (`CAIRN_LEAK_TERMS #1`) and mask them in excerpts.
 - Every tracked or new (not ignored) file outside the org packs is searched, case-insensitively, including file paths. Binary files are skipped and listed.
 - Exceptions live in the protected `leak-allowlist.json`: `{path, term, reason, cut, max?}`. `path` is a path or simple glob, `term` a term or `*`, `cut` is what the public cut does with the file (`rewrite` or `delete`), and `max` caps how many occurrences the entry covers. Entries that no longer match are reported as stale.
 - Prefer a neutral example (`example-org`) over an allowlist entry.

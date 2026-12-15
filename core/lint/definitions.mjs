@@ -10,7 +10,7 @@ import { findSecretCategory } from '../brain/secrets.mjs';
 import { tokenize } from '../brain/text.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations, requestedServers } from '../mcp/declarations.mjs';
 import { ORG_PACKS } from '../spec/layers.mjs';
-import { ALLOWLIST_FILE, collectTerms, findTerms, globMatch, readAllowlist, runLeakGuard } from '../spec/leak-guard.mjs';
+import { ALLOWLIST_FILE, collectTerms, findTerms, globMatch, readAllowlist, runLeakGuard, termLabel } from '../spec/leak-guard.mjs';
 import { readPackRecords } from '../packs.mjs';
 import { packPresetFindings } from '../presets.mjs';
 import { checkPackManifest } from '../spec/manifest.mjs';
@@ -227,7 +227,7 @@ export function lintDefinitions({
         for (const [term, { count, line }] of hits) {
           const allowed = entries.find((item) => globMatch(item.path, repoPath) && (item.term === '*' || item.term === term));
           if (allowed && (allowed.max === undefined || count <= allowed.max)) continue;
-          fail('org-term-outside-org-pack', `${pack}/${path}`, `Organisation term "${term}" appears ${count} time(s) outside an organisation pack (first at line ${line}); organisation content stays in its own pack so the public edition can drop it.`);
+          fail('org-term-outside-org-pack', `${pack}/${path}`, `Organisation term "${termLabel(term)}" appears ${count} time(s) outside an organisation pack (first at line ${line}); organisation content stays in its own pack so the public edition can drop it.`);
         }
       }
     }

@@ -55,6 +55,17 @@ The same gate as Ubuntu (without the stress test) runs locally before every push
 git config core.hooksPath .githooks
 ```
 
+### Organisation terms (leak guard)
+
+The leak guard keeps organisation-specific words out of the public files (see [Leak guard](docs/SPEC.md#leak-guard)). Besides the terms of the organisation packs, it reads a list that is never stored in the repository:
+
+- `CAIRN_LEAK_TERMS`: terms separated by commas or new lines (case is ignored; at least 3 characters each).
+- `CAIRN_LEAK_TERMS_FILE`: the path of a file with one term per line (`#` starts a comment).
+
+`cairn lint --leak-guard`, `cairn security scan`, `npm test` (the blocking leak guard test) and `node scripts/public-cut.mjs --check` use them when they are set. Findings name a term only by its number (`CAIRN_LEAK_TERMS #2`) and mask it in excerpts, so a CI log never shows it.
+
+For the maintainer, once per repository: **Settings > Secrets and variables > Actions > New repository secret**, name `CAIRN_LEAK_TERMS`, value the comma-separated list. `ci.yml` passes it to the secret scan and to `npm test`. Forks and pull requests from forks get an empty value, so their runs check the organisation packs' terms only. Locally, export the variable in your shell or point `CAIRN_LEAK_TERMS_FILE` at a file outside the clone. Never write a term in a file of the repository, a test or a commit message: tests build their fake terms at run time.
+
 ## Versioning and releases
 
 [Semantic Versioning](https://semver.org). From 1.0, what is public (the configuration file, `--json` outputs, the hub API `cairn.hub/1`, the MCP tools, the pack manifest, the brain layout and the state files) follows [What Cairn 1.0 keeps stable](docs/STABILITY.md): a minor or patch release only adds, a breaking change needs a major, and something is deprecated for at least one minor release before a major removes it. Before 1.0, a minor bump could include breaking changes.
