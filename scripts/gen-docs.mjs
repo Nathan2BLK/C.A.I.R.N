@@ -44,6 +44,7 @@ export const PAGES = [
   { src: 'docs/howto/kiro.md', slug: 'use/tools/kiro' },
   { src: 'docs/howto/claude-code.md', slug: 'use/tools/claude-code' },
   { src: 'docs/howto/hub.md', slug: 'use/tools/hub' },
+  { src: 'docs/howto/workspace.md', slug: 'use/tools/workspace' },
   { src: 'docs/howto/desktop.md', slug: 'use/tools/desktop' },
   { src: 'hub/ui/CONTRIBUTING-UI.md', slug: 'reference/hub-ui-guide' },
   { src: 'CONTRIBUTING.md', slug: 'reference/contributing' },
@@ -61,6 +62,9 @@ export const EXCLUDED = [
   { src: 'docs/hub/screens/brain-team.md', reason: 'hub screen specification for UI developers' },
   { src: 'docs/hub/screens/setup.md', reason: 'hub screen specification for UI developers' },
   { src: 'docs/hub/screens/usage-quality.md', reason: 'hub screen specification for UI developers' },
+  { src: 'docs/workspace/RESEARCH.md', reason: 'Workspace research: the state of agent CLIs and apps it is built on' },
+  { src: 'docs/workspace/REQUIREMENTS.md', reason: 'Workspace requirements for developers' },
+  { src: 'docs/workspace/DESIGN.md', reason: 'Workspace design for developers; the how-to is published' },
   { src: 'hub/ui/vendor/LICENSES.md', reason: 'licence notices of the vendored hub UI libraries' },
 ];
 
@@ -76,6 +80,7 @@ const COMMAND_DOCS = {
   audit: ['reference/audit'],
   propose: ['reference/audit#proposal-lifecycle'],
   hub: ['use/tools/hub', 'reference/hub-api'],
+  workspace: ['use/tools/workspace', 'reference/hub-api'],
   init: ['reference/getting-started'],
   config: ['reference/getting-started'],
   install: ['reference/getting-started', 'reference/architecture#files-and-state'],

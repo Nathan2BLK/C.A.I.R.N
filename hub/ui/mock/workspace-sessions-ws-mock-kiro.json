@@ -1,0 +1,215 @@
+{
+ "schema": "cairn.hub/1",
+ "resource": "workspace/session",
+ "generatedAt": "@now(-0m)",
+ "data": {
+  "summary": {
+   "id": "ws-mock-kiro",
+   "tool": "kiro",
+   "cwd": "C:\\Users\\you\\code\\garage-log",
+   "title": "Why does the mileage chart skip December? Fix it if it is a bug.",
+   "status": "working",
+   "agentName": "cairn-coordinator",
+   "mode": "edits",
+   "model": null,
+   "toolSessionId": "k-71b2",
+   "startedAt": "@now(-4m)",
+   "updatedAt": "@now(-1m)",
+   "endedAt": null,
+   "turns": 1,
+   "agents": 1,
+   "calls": 2,
+   "files": 1,
+   "usage": {
+    "costUsd": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "cacheReadTokens": null,
+    "cacheWriteTokens": null,
+    "contextUsed": 38200,
+    "contextSize": 200000
+   },
+   "live": true,
+   "pending": 0,
+   "question": null,
+   "last": "Found it: the loop stopped at 11, so December never got a point. I changed it to run through 12 and am now checking the tests",
+   "lastSeq": 13,
+   "queued": 0,
+   "canContinue": true
+  },
+  "state": {
+   "id": "ws-mock-kiro",
+   "tool": "kiro",
+   "cwd": "C:\\Users\\you\\code\\garage-log",
+   "title": "Why does the mileage chart skip December? Fix it if it is a bug.",
+   "command": "kiro-cli acp",
+   "agentName": "cairn-coordinator",
+   "mode": "edits",
+   "model": null,
+   "toolSessionId": "k-71b2",
+   "version": "3.10.3",
+   "status": "working",
+   "startedAt": "@now(-4m)",
+   "updatedAt": "@now(-1m)",
+   "endedAt": null,
+   "endReason": null,
+   "turn": 1,
+   "turnOpen": true,
+   "turnStartedAt": "@now(-4m)",
+   "items": [
+    {
+     "id": "user-1-3",
+     "kind": "user",
+     "text": "Why does the mileage chart skip December? Fix it if it is a bug.",
+     "at": "@now(-4m)",
+     "turn": 1
+    },
+    {
+     "id": "th1",
+     "kind": "thought",
+     "agent": null,
+     "text": "The chart groups by month; December may be lost by a 0-based month index.",
+     "at": "@now(-4m)",
+     "turn": 1,
+     "streaming": false
+    },
+    {
+     "id": "k1",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-3m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "for (let m = 1; m < 12; m++) …",
+     "name": "Read src/chart.ts",
+     "toolKind": "read",
+     "title": "Read src/chart.ts",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\code\\garage-log\\src\\chart.ts"
+     ],
+     "endedAt": "@now(-3m)"
+    },
+    {
+     "id": "k2",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-2m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "for (let m = 1; m <= 12; m++) …",
+     "name": "Edit src/chart.ts",
+     "toolKind": "edit",
+     "title": "Edit src/chart.ts",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\code\\garage-log\\src\\chart.ts"
+     ],
+     "endedAt": "@now(-2m)"
+    },
+    {
+     "id": "perm-p1",
+     "kind": "permission",
+     "requestId": "p1",
+     "callId": "k2",
+     "title": "Edit src/chart.ts",
+     "detail": null,
+     "toolKind": "edit",
+     "options": [
+      {
+       "id": "yes",
+       "label": "Allow once",
+       "kind": "allow_once"
+      },
+      {
+       "id": "no",
+       "label": "Reject",
+       "kind": "reject_once"
+      }
+     ],
+     "outcome": "allowed",
+     "at": "@now(-2m)",
+     "turn": 1,
+     "agent": null,
+     "optionId": "yes",
+     "by": "cairn",
+     "resolvedAt": "@now(-2m)"
+    },
+    {
+     "id": "notice-10",
+     "kind": "notice",
+     "level": "info",
+     "text": "Accept edits: Cairn allowed this edit inside the session folder. (Edit src/chart.ts)",
+     "at": "@now(-2m)",
+     "turn": 1
+    },
+    {
+     "id": "m1",
+     "kind": "assistant",
+     "agent": null,
+     "text": "Found it: the loop stopped at 11, so December never got a point. I changed it to run through 12 and am now checking the tests",
+     "at": "@now(-1m)",
+     "turn": 1,
+     "streaming": true
+    }
+   ],
+   "index": {
+    "user-1-3": 0,
+    "th1": 1,
+    "k1": 2,
+    "k2": 3,
+    "perm-p1": 4,
+    "notice-10": 5,
+    "m1": 6
+   },
+   "agents": [
+    {
+     "id": "main",
+     "parent": null,
+     "name": "cairn-coordinator",
+     "description": null,
+     "status": "working",
+     "start": "@now(-4m)",
+     "end": null,
+     "calls": 2,
+     "kinds": {
+      "read": 1,
+      "edit": 1
+     },
+     "last": "Writing",
+     "ok": null,
+     "tokens": null,
+     "steps": 0,
+     "model": null,
+     "lastAt": "@now(-1m)"
+    }
+   ],
+   "plan": [],
+   "pending": [],
+   "usage": {
+    "costUsd": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "cacheReadTokens": null,
+    "cacheWriteTokens": null,
+    "contextUsed": 38200,
+    "contextSize": 200000
+   },
+   "live": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "steps": 0
+   },
+   "stepUsage": {},
+   "files": [
+    "C:\\Users\\you\\code\\garage-log\\src\\chart.ts"
+   ],
+   "lastSeq": 13,
+   "unknown": 0,
+   "errors": 0
+  }
+ },
+ "notes": []
+}

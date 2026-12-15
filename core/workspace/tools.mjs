@@ -1,0 +1,127 @@
+// The agent CLIs the workspace can drive, how to find them and what each supports.
+// Listed by name, none first (owner's decision 2026-12-15: users have no known hierarchy of tools).
+import { execFile } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { runProcess } from '../engines/detect.mjs';
+import { readIgnoredTools } from '../tools/ignored.mjs';
+import { resolveLaunch } from './launch.mjs';
+
+// The same pattern as core/tools/presence.mjs: VS Code's own copilot shim is not the Copilot CLI.
+const VSCODE_SHIM = /(copilot-shim|github\.copilot-chat|[\\/]microsoft vs code( insiders)?[\\/]|[\\/]visual studio code[^\\/]*\.app[\\/]|[\\/]share[\\/]code[\\/]|[\\/]\.vscode(-server)?[\\/])/i;
+
+/**
+ * Permission levels the person picks when starting a session. No level skips the person entirely:
+ * bypass modes are not offered (requirements R24).
+ *   ask    every action that needs approval comes to the person
+ *   edits  file edits inside the session folder are accepted; commands and the rest still ask
+ *   plan   the agent reads and plans; edits and commands are refused
+ */
+export const PERMISSION_LEVELS = Object.freeze(['ask', 'edits', 'plan']);
+
+export const WORKSPACE_TOOLS = Object.freeze([
+  {
+    id: 'claude-code', name: 'Claude Code', protocol: 'claude-stream', commands: ['claude'], presenceId: 'claude-code',
+    versionArgs: ['--version'], versionPattern: /(\d+)\.(\d+)\.(\d+)/,
+    supports: { resume: true, interrupt: true, cost: true, subAgents: true, models: true, approvals: true },
+    models: ['default', 'haiku', 'sonnet', 'opus'],
+    install: 'Install Claude Code from https://code.claude.com/docs/en/setup, then sign in with `claude`.',
+    unit: 'usd-estimate',
+  },
+  {
+    id: 'copilot', name: 'GitHub Copilot CLI', protocol: 'acp', commands: ['copilot'], presenceId: 'copilot', skip: VSCODE_SHIM,
+    args: ['--acp', '--stdio'], versionArgs: ['--version'], versionPattern: /(\d+)\.(\d+)\.(\d+)/,
+    supports: { resume: false, interrupt: true, cost: false, subAgents: false, models: false, approvals: true },
+    install: 'Install GitHub Copilot CLI (`npm install -g @github/copilot`, or winget), then run `copilot` once to sign in.',
+    unit: 'premium-requests',
+    note: 'Agent Client Protocol support in Copilot CLI is a public preview.',
+  },
+  {
+    id: 'kiro', name: 'Kiro CLI', protocol: 'acp', commands: ['kiro-cli'], presenceId: 'kiro',
+    args: ['acp'], versionArgs: ['--version'], versionPattern: /(\d+)\.(\d+)\.(\d+)/,
+    supports: { resume: true, interrupt: true, cost: false, subAgents: true, models: true, approvals: true },
+    install: 'Install Kiro CLI from https://kiro.dev/docs/cli/, then run `kiro-cli login`.',
+    unit: 'credits',
+  },
+  {
+    id: 'codex', name: 'Codex (ACP adapter)', protocol: 'acp', commands: ['codex-acp'], presenceId: null,
+    args: [], versionArgs: null,
+    supports: { resume: false, interrupt: true, cost: false, subAgents: false, models: false, approvals: true },
+    install: 'Install the Codex CLI and its ACP adapter (`npm install -g @zed-industries/codex-acp`).',
+    unit: 'tokens',
+    note: 'Driven through the codex-acp adapter; a native app-server driver is planned.',
+  },
+]);
+
+export const toolById = (id) => WORKSPACE_TOOLS.find((tool) => tool.id === id) ?? null;
+
+/** The Cairn agent to start as by default, when Cairn's adapter is installed in that tool. */
+export function defaultAgent(tool, { home = homedir(), exists = existsSync } = {}) {
+  if (tool.id === 'claude-code') return exists(join(home, '.claude', 'skills', 'cairn', '.claude-plugin', 'plugin.json')) || exists(join(home, '.claude', 'skills', 'cairn')) ? 'cairn:coordinator' : null;
+  if (tool.id === 'kiro') return exists(join(home, '.kiro', 'agents', 'cairn-coordinator.json')) ? 'cairn-coordinator' : null;
+  return null;
+}
+
+/**
+ * The tools of this computer for the workspace. Never throws; never starts a model.
+ * `version` asks each found CLI for its version (one short process each) unless `probe` is false.
+ */
+/** home: the person's home folder; cairnHome: Cairn's state folder (its config holds `ignoredTools`). */
+export function listWorkspaceTools({
+  home = homedir(), cairnHome, env = process.env, platform = process.platform, exists = existsSync, run = runProcess, probe = true, ignored, read,
+} = {}) {
+  const off = ignored ?? readIgnoredTools({ home: cairnHome, env });
+  const rows = [];
+  for (const tool of WORKSPACE_TOOLS) {
+    if (tool.presenceId && off.includes(tool.presenceId)) continue;
+    let launch = { ok: false, reason: 'not-found' };
+    let command = null;
+    for (const name of tool.commands) {
+      launch = resolveLaunch(name, { platform, env, exists, skip: tool.skip ?? null, ...(read ? { read } : {}) });
+      if (launch.ok || launch.reason !== 'not-found') { command = name; break; }
+    }
+    let version = null;
+    if (launch.ok && probe && tool.versionArgs) {
+      const out = run(launch.file, [...launch.prefix, ...tool.versionArgs], { timeoutMs: 6000 });
+      version = parseVersion(tool, `${out.stdout ?? ''} ${out.stderr ?? ''}`);
+    }
+    rows.push({ launch: launch.ok ? launch : null,
+      id: tool.id, name: tool.name, protocol: tool.protocol, found: launch.ok, command, path: launch.path ?? null, via: launch.via ?? null,
+      problem: launch.ok ? null : launch.reason, version, supports: { ...tool.supports }, models: tool.models ?? null,
+      defaultAgent: launch.ok ? defaultAgent(tool, { home, exists }) : null, install: tool.install, unit: tool.unit, note: tool.note ?? null,
+    });
+  }
+  return rows.sort((a, b) => Number(b.found) - Number(a.found) || a.name.localeCompare(b.name));
+}
+
+function parseVersion(tool, text) {
+  const match = tool.versionPattern?.exec(text);
+  return match ? match.slice(1, 4).join('.') : null;
+}
+
+const versionCache = new Map(); // path -> { mtimeMs, version }
+
+/** Ask one CLI for its version without blocking (6 s cap); cached while the program file is unchanged. */
+export function probeVersion(row, { exec = execFile, stat = statSync } = {}) {
+  const tool = toolById(row.id);
+  if (!row.launch || !tool?.versionArgs) return Promise.resolve(null);
+  let mtimeMs = 0;
+  try { mtimeMs = stat(row.launch.path).mtimeMs; } catch { /* keep 0 */ }
+  const cached = versionCache.get(row.launch.path);
+  if (cached && cached.mtimeMs === mtimeMs) return Promise.resolve(cached.version);
+  return new Promise((resolvePromise) => {
+    exec(row.launch.file, [...row.launch.prefix, ...tool.versionArgs], { timeout: 6000, windowsHide: true, encoding: 'utf8' }, (error, stdout, stderr) => {
+      const version = parseVersion(tool, `${stdout ?? ''} ${stderr ?? ''}`);
+      if (version || !error) versionCache.set(row.launch.path, { mtimeMs, version });
+      resolvePromise(version);
+    });
+  });
+}
+
+/** The tools with their versions, for the hub: finding is synchronous and cheap, versions are asked in parallel. */
+export async function workspaceTools(options = {}) {
+  const rows = listWorkspaceTools({ ...options, probe: false });
+  const versions = await Promise.all(rows.map((row) => (row.found ? probeVersion(row, options) : null)));
+  return rows.map(({ launch, ...row }, at) => ({ ...row, version: versions[at] }));
+}

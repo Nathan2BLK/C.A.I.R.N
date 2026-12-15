@@ -1,0 +1,79 @@
+// Hub API for the Workspace (agent sessions driven through each tool's CLI). Every route, reads included,
+// needs the hub token: sessions hold code, prompts and answers.
+//   GET  /api/workspace                                  tools and sessions
+//   GET  /api/workspace/sessions/<id>                    one session, folded (summary + state)
+//   GET  /api/workspace/sessions/<id>/events?after=&wait= events after a sequence number (long poll, wait <= 25000 ms)
+//   POST /api/workspace/sessions                         { preview, tool, cwd, text, agent, level, model, maxBudgetUsd }
+//   POST /api/workspace/sessions/<id>/<verb>             prompt { text } | answer { request, option } | interrupt | stop | continue { text } | forget
+import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
+import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
+import { HubError } from './util.mjs';
+
+const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget']);
+const ID = /^ws-[a-z0-9-]{4,40}$/;
+
+const asHub = (error) => (error instanceof WorkspaceError ? new HubError(error.status, error.code, error.message) : error);
+
+/** home: the Cairn home (~/.cairn); userHome: the person's home folder (where ~/.claude and ~/.kiro live). */
+export function createWorkspaceRoutes({ home, userHome, env = process.env, manager: given, toolsSeam } = {}) {
+  let manager = given ?? null;
+  const ensure = () => (manager ??= new WorkspaceManager({ cairnHome: home, ...(userHome ? { userHome } : {}), env }));
+  const tools = toolsSeam ?? (() => workspaceTools({ cairnHome: home, ...(userHome ? { home: userHome } : {}), env }));
+
+  async function handle({ path, method, params, req, readBody, guard, envelope, res }) {
+    if (!(path === '/api/workspace' || path.startsWith('/api/workspace/'))) return false;
+    guard(req);
+    try {
+      if (path === '/api/workspace') {
+        if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        const [toolRows, sessions] = await Promise.all([tools(), Promise.resolve(ensure().list())]);
+        envelope(res, 'workspace', { data: { tools: toolRows, sessions, levels: PERMISSION_LEVELS, limits: { live: ensure().maxLive } }, notes: [] });
+        return true;
+      }
+      if (path === '/api/workspace/sessions') {
+        if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        const body = await readBody(req);
+        const input = { tool: body.tool, cwd: body.cwd, text: body.text ?? null, agent: body.agent || null, level: body.level || 'ask', model: body.model || null, maxBudgetUsd: body.maxBudgetUsd ?? null };
+        if (body.preview) {
+          const plan = ensure().plan(input);
+          envelope(res, 'workspace/sessions', { data: { preview: true, tool: plan.tool.id, name: plan.tool.name, cwd: plan.folder, command: plan.command, level: input.level, agent: input.agent, model: input.model, warnings: plan.warnings, launcher: plan.launch.via } });
+          return true;
+        }
+        envelope(res, 'workspace/sessions', { data: { preview: false, session: ensure().start(input) } }, 201);
+        return true;
+      }
+      const match = /^\/api\/workspace\/sessions\/([^/]+)(?:\/([a-z]+))?$/.exec(path);
+      if (!match || !ID.test(match[1])) throw new HubError(404, 'not_found', `No API resource at ${path}`);
+      const [, id, verb] = match;
+      if (!verb) {
+        if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        envelope(res, 'workspace/session', { data: ensure().get(id) });
+        return true;
+      }
+      if (verb === 'events') {
+        if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        const after = Number(params.get('after') ?? 0);
+        const wait = Math.min(Math.max(Number(params.get('wait') ?? 0) || 0, 0), 25_000);
+        if (!Number.isInteger(after) || after < 0) throw new HubError(400, 'invalid_query', 'after must be a whole number');
+        envelope(res, 'workspace/events', { data: await ensure().waitEvents(id, after, wait) });
+        return true;
+      }
+      if (!VERBS.has(verb)) throw new HubError(404, 'not_found', `No API resource at ${path}`);
+      if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+      const body = await readBody(req);
+      const m = ensure();
+      const data = verb === 'prompt' ? m.prompt(id, body.text)
+        : verb === 'answer' ? m.answer(id, body.request, body.option)
+          : verb === 'interrupt' ? m.interrupt(id)
+            : verb === 'stop' ? m.stop(id)
+              : verb === 'continue' ? m.continue(id, { text: body.text })
+                : m.forget(id);
+      envelope(res, `workspace/${verb}`, { data });
+      return true;
+    } catch (error) {
+      throw asHub(error);
+    }
+  }
+
+  return { handle, stopAll: () => manager?.stopAll(), get manager() { return ensure(); } };
+}

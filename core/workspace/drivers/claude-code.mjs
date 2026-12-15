@@ -1,0 +1,264 @@
+// Claude Code driver: one `claude -p` process per session, newline JSON both ways.
+//   claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages
+//          --permission-prompt-tool stdio --permission-mode <mode> --session-id <uuid> | --resume <id>
+// Messages the person sends are `user` lines on stdin. Claude Code asks for approvals with
+// `control_request` (subtype can_use_tool) and the driver answers with a `control_response`; an interrupt
+// is a `control_request` with subtype `interrupt`. Shapes: the ones the official Agent SDKs use
+// (docs/workspace/RESEARCH.md §3.1). Unknown lines are ignored.
+import { randomUUID } from 'node:crypto';
+import { displayCommand, readLines, spawnLaunch, stopTree } from '../launch.mjs';
+
+const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan' };
+const OUTPUT_CAP = 4000;
+
+/** What a Claude Code tool call is, in plain words. */
+export function describeClaudeTool(name, input = {}) {
+  const value = input && typeof input === 'object' ? input : {};
+  const path = value.file_path || value.notebook_path || value.path || null;
+  const short = (text, max = 90) => { const s = String(text ?? '').replace(/\s+/g, ' ').trim(); return s.length > max ? `${s.slice(0, max - 1)}…` : s; };
+  switch (name) {
+    case 'Read': return { kind: 'read', title: `Read ${path ?? 'a file'}`, locations: path ? [path] : [] };
+    case 'Write': return { kind: 'edit', title: `Write ${path ?? 'a file'}`, locations: path ? [path] : [] };
+    case 'Edit': case 'MultiEdit': case 'NotebookEdit': return { kind: 'edit', title: `Edit ${path ?? 'a file'}`, locations: path ? [path] : [] };
+    case 'Bash': return { kind: 'execute', title: `Run ${short(value.command, 80) || 'a command'}`, detail: value.description ? short(value.description, 160) : null, locations: [] };
+    case 'BashOutput': case 'KillShell': case 'KillBash': return { kind: 'execute', title: name === 'BashOutput' ? 'Read command output' : 'Stop a command', locations: [] };
+    case 'Grep': return { kind: 'search', title: `Search for ${short(value.pattern, 60)}`, detail: value.path ? `in ${value.path}` : null, locations: [] };
+    case 'Glob': return { kind: 'search', title: `Find files ${short(value.pattern, 60)}`, locations: [] };
+    case 'WebFetch': return { kind: 'fetch', title: `Fetch ${short(value.url, 80)}`, locations: [] };
+    case 'WebSearch': return { kind: 'fetch', title: `Search the web for ${short(value.query, 60)}`, locations: [] };
+    case 'Agent': case 'Task': return { kind: 'agent', title: `Hand off to ${value.subagent_type || 'a sub-agent'}`, detail: value.description ? short(value.description, 160) : null, locations: [] };
+    case 'TodoWrite': return { kind: 'plan', title: 'Update the plan', locations: [] };
+    case 'Skill': return { kind: 'other', title: `Use skill ${short(value.skill || value.command || '', 60)}`.trim(), locations: [] };
+    default:
+      if (/^mcp__/.test(name)) {
+        const [, server, tool] = /^mcp__(.+?)__(.+)$/.exec(name) || [];
+        return { kind: 'mcp', title: tool ? `${tool.replace(/_/g, ' ')} (${server.replace(/^plugin_/, '').replace(/_/g, ' ')})` : name, locations: [] };
+      }
+      return { kind: 'other', title: name || 'Tool call', locations: [] };
+  }
+}
+
+function resultText(content) {
+  if (typeof content === 'string') return content.slice(0, OUTPUT_CAP);
+  if (Array.isArray(content)) return content.map((part) => (part?.type === 'text' ? part.text : part?.type === 'image' ? '[image]' : '')).join('\n').slice(0, OUTPUT_CAP);
+  return content == null ? '' : JSON.stringify(content).slice(0, OUTPUT_CAP);
+}
+
+const STOP_FOR = { success: 'end_turn', error_max_turns: 'max_turns', error_max_budget_usd: 'max_budget', error_during_execution: 'error' };
+
+/** The argv of a Claude Code session (without the program). */
+export function claudeArgs({ level = 'ask', agent = null, model = null, resume = null, sessionId = null, maxBudgetUsd = null } = {}) {
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+    '--permission-prompt-tool', 'stdio', '--permission-mode', MODE_FOR_LEVEL[level] ?? 'default'];
+  if (resume) args.push('--resume', resume); else if (sessionId) args.push('--session-id', sessionId);
+  if (agent) args.push('--agent', agent);
+  if (model && model !== 'default') args.push('--model', model);
+  if (Number.isFinite(maxBudgetUsd) && maxBudgetUsd > 0) args.push('--max-budget-usd', String(maxBudgetUsd));
+  return args;
+}
+
+/**
+ * @param {{ launch, cwd, options: { level, agent, model, resume, maxBudgetUsd }, emit: (event) => void, spawnImpl?, env? }} input
+ */
+export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl, env = process.env }) {
+  const sessionId = options.resume ? options.resume : randomUUID();
+  const args = claudeArgs({ ...options, sessionId: options.resume ? null : sessionId });
+  let child = null;
+  let stopping = false;
+  let ended = false;
+  let turn = options.turn ?? 0;
+  let busy = false;
+  const queue = [];
+  const stderr = [];
+  const currentMessage = new Map(); // parent_tool_use_id|'main' -> message id being streamed
+  const seenSteps = new Map(); // message id -> last numbers sent, so repeats send nothing
+  // Usage of one model call while it streams (message_start, message_delta, then the full assistant message).
+  const stepUsage = (id, agent, usage, model) => {
+    if (!id || !usage) return;
+    const numbers = { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, cacheReadTokens: usage.cache_read_input_tokens, cacheWriteTokens: usage.cache_creation_input_tokens };
+    const key = JSON.stringify(numbers);
+    if (seenSteps.get(id) === key) return;
+    if (seenSteps.size > 2000) seenSteps.clear();
+    seenSteps.set(id, key);
+    emit({ type: 'usage', step: id, agent: agent || null, model: model || null, ...numbers });
+  };
+  const agentCalls = new Set();
+  const pendingPermissions = new Map(); // request_id -> { input }
+  let controlSeq = 0;
+  let interrupted = false;
+
+  const write = (value) => {
+    if (!child || child.stdin.destroyed) return false;
+    child.stdin.write(`${JSON.stringify(value)}\n`);
+    return true;
+  };
+
+  function send(text) {
+    busy = true;
+    turn += 1;
+    emit({ type: 'turn.started', turn, text });
+    write({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, parent_tool_use_id: null, session_id: sessionId });
+  }
+
+  function onLine(line) {
+    let msg;
+    try { msg = JSON.parse(line); } catch { return; }
+    const parent = msg.parent_tool_use_id || null;
+    switch (msg.type) {
+      case 'system':
+        if (msg.subtype === 'init') {
+          emit({ type: 'session.info', model: msg.model ?? null, version: msg.claude_code_version ?? null, toolSessionId: msg.session_id ?? sessionId,
+            mcpServers: Array.isArray(msg.mcp_servers) ? msg.mcp_servers.map((s) => ({ name: s.name, status: s.status })) : [], capabilities: msg.capabilities ?? [] });
+          for (const failed of (msg.mcp_servers || []).filter((s) => s.status === 'failed')) emit({ type: 'notice', level: 'warn', text: `MCP server ${failed.name} did not connect.` });
+          for (const error of msg.plugin_errors || []) emit({ type: 'notice', level: 'warn', text: `Plugin ${error.plugin}: ${error.message}` });
+        } else if (msg.subtype === 'api_retry') {
+          emit({ type: 'notice', level: 'warn', text: `Claude's API answered ${msg.error_status ?? 'nothing'} (${msg.error ?? 'error'}); retry ${msg.attempt} of ${msg.max_retries} in ${Math.round((msg.retry_delay_ms ?? 0) / 1000)} s.` });
+        } else if (msg.subtype === 'permission_denied') {
+          emit({ type: 'notice', level: 'warn', text: `Refused without asking: ${msg.tool_name ?? 'a tool call'}${msg.message ? ` (${msg.message})` : ''}.` });
+        }
+        break;
+      case 'stream_event': {
+        const event = msg.event || {};
+        const key = parent || 'main';
+        if (event.type === 'message_start' && event.message?.id) {
+          currentMessage.set(key, event.message.id);
+          stepUsage(event.message.id, parent, event.message.usage, event.message.model);
+        }
+        if (event.type === 'message_delta' && event.usage && currentMessage.get(key)) stepUsage(currentMessage.get(key), parent, event.usage, null);
+        if (event.type === 'content_block_delta') {
+          const id = `${currentMessage.get(key) ?? `m${turn}`}:${event.index ?? 0}`;
+          if (event.delta?.type === 'text_delta') emit({ type: 'message.delta', id, agent: parent, text: event.delta.text });
+          else if (event.delta?.type === 'thinking_delta') emit({ type: 'thought.delta', id, agent: parent, text: event.delta.thinking });
+        }
+        break;
+      }
+      case 'assistant': {
+        const message = msg.message || {};
+        const blocks = Array.isArray(message.content) ? message.content : [];
+        if (message.id && message.usage) stepUsage(message.id, parent, message.usage, message.model);
+        blocks.forEach((block, index) => {
+          const id = `${message.id ?? `m${turn}`}:${index}`;
+          if (block.type === 'text' && block.text) emit({ type: 'message', id, agent: parent, text: block.text });
+          else if (block.type === 'thinking' && block.thinking) emit({ type: 'thought', id, agent: parent, text: block.thinking });
+          else if (block.type === 'tool_use') {
+            const described = describeClaudeTool(block.name, block.input);
+            emit({ type: 'tool.call', id: block.id, agent: parent, name: block.name, ...described, status: 'in_progress' });
+            if (described.kind === 'agent') {
+              agentCalls.add(block.id);
+              emit({ type: 'agent.started', id: block.id, parent: parent || 'main', name: block.input?.subagent_type || 'general-purpose', description: block.input?.description ?? null });
+            }
+            if (block.name === 'TodoWrite' && Array.isArray(block.input?.todos)) {
+              emit({ type: 'plan', entries: block.input.todos.map((todo) => ({ text: todo.content ?? todo.activeForm ?? '', status: todo.status })) });
+            }
+          }
+        });
+        break;
+      }
+      case 'user': {
+        const blocks = Array.isArray(msg.message?.content) ? msg.message.content : [];
+        for (const block of blocks) {
+          if (block.type !== 'tool_result') continue;
+          emit({ type: 'tool.update', id: block.tool_use_id, status: block.is_error ? 'failed' : 'completed', output: resultText(block.content) });
+          if (agentCalls.has(block.tool_use_id)) emit({ type: 'agent.ended', id: block.tool_use_id, ok: !block.is_error });
+        }
+        break;
+      }
+      case 'result': {
+        const usage = msg.usage || {};
+        emit({ type: 'usage', costUsd: msg.total_cost_usd, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens,
+          cacheReadTokens: usage.cache_read_input_tokens, cacheWriteTokens: usage.cache_creation_input_tokens });
+        const stop = interrupted ? 'cancelled' : STOP_FOR[msg.subtype] ?? (msg.subtype ? 'error' : 'end_turn');
+        const error = msg.is_error && !interrupted ? (typeof msg.result === 'string' && msg.result ? msg.result : (msg.errors || []).join('\n') || 'The run failed.') : null;
+        for (const id of pendingPermissions.keys()) emit({ type: 'permission.resolved', id, outcome: 'cancelled', by: 'tool' });
+        pendingPermissions.clear();
+        emit({ type: 'turn.ended', turn, stop, durationMs: msg.duration_ms, error });
+        busy = false;
+        interrupted = false;
+        if (queue.length) send(queue.shift());
+        break;
+      }
+      case 'control_request': {
+        const request = msg.request || {};
+        if (request.subtype === 'can_use_tool') {
+          const described = describeClaudeTool(request.tool_name, request.input);
+          pendingPermissions.set(msg.request_id, { input: request.input ?? {}, suggestions: request.permission_suggestions ?? [] });
+          const options = [{ id: 'allow', label: 'Allow', kind: 'allow_once' }];
+          if (Array.isArray(request.permission_suggestions) && request.permission_suggestions.length) options.push({ id: 'allow-session', label: 'Allow for this session', kind: 'allow_always' });
+          options.push({ id: 'deny', label: 'Deny', kind: 'reject_once' });
+          emit({ type: 'permission.request', id: msg.request_id, callId: request.tool_use_id ?? null, agent: parent, kind: described.kind,
+            title: described.title, detail: request.decision_reason || request.blocked_path || described.detail || null, options });
+        } else {
+          // A control request this driver does not know: answer with an error so Claude Code does not wait.
+          write({ type: 'control_response', response: { subtype: 'error', request_id: msg.request_id, error: `Unsupported by Cairn: ${request.subtype}` } });
+        }
+        break;
+      }
+      case 'control_cancel_request':
+        if (pendingPermissions.delete(msg.request_id)) emit({ type: 'permission.resolved', id: msg.request_id, outcome: 'cancelled', by: 'tool' });
+        break;
+      default:
+        break;
+    }
+  }
+
+  return {
+    sessionId,
+    args,
+    command: displayCommand('claude', args),
+    get alive() { return Boolean(child) && !ended; },
+    get busy() { return busy; },
+    get queued() { return queue.length; },
+    start() {
+      child = spawnLaunch(launch, args, { cwd, env: { ...env, CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' }, spawnImpl });
+      emit({ type: 'session.started', tool: 'claude-code', cwd, command: displayCommand('claude', args), toolSessionId: sessionId, agentName: options.agent ?? null, mode: options.level ?? 'ask', model: options.model ?? null, resumed: Boolean(options.resume) });
+      readLines(child.stdout, onLine);
+      // The handshake the official SDKs send first; it turns on the stdio permission and control channel.
+      write({ type: 'control_request', request_id: 'cairn-init', request: { subtype: 'initialize' } });
+      readLines(child.stderr, (line) => { stderr.push(line); if (stderr.length > 30) stderr.shift(); });
+      child.stdin.on('error', () => {});
+      child.on('error', (error) => {
+        if (ended) return;
+        ended = true;
+        emit({ type: 'session.ended', code: null, signal: null, reason: 'failed', detail: `Claude Code could not start: ${error.code ?? error.message}` });
+      });
+      child.on('close', (code, signal) => {
+        if (ended) return;
+        ended = true;
+        const reason = stopping ? 'stopped' : code === 0 ? 'done' : 'failed';
+        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? stderr.slice(-8).join('\n') || `Claude Code exited with code ${code}.` : null });
+      });
+    },
+    prompt(text) {
+      if (ended) throw new Error('This session has ended.');
+      if (busy) { queue.push(text); return { queued: queue.length }; }
+      send(text);
+      return { queued: 0 };
+    },
+    answer(requestId, optionId) {
+      const pending = pendingPermissions.get(requestId);
+      if (!pending) throw new Error('That question is no longer open.');
+      pendingPermissions.delete(requestId);
+      const allow = optionId === 'allow' || optionId === 'allow-session';
+      const response = allow
+        ? { behavior: 'allow', updatedInput: pending.input, ...(optionId === 'allow-session' && pending.suggestions.length ? { updatedPermissions: pending.suggestions } : {}) }
+        : { behavior: 'deny', message: 'The person denied this in Cairn.' };
+      write({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } });
+      emit({ type: 'permission.resolved', id: requestId, optionId, outcome: allow ? 'allowed' : 'denied', by: 'you' });
+    },
+    interrupt() {
+      if (!busy) return;
+      queue.length = 0;
+      interrupted = true;
+      controlSeq += 1;
+      write({ type: 'control_request', request_id: `cairn-interrupt-${controlSeq}`, request: { subtype: 'interrupt' } });
+    },
+    stop() {
+      if (!child || ended) return;
+      stopping = true;
+      try { child.stdin.end(); } catch { /* closed */ }
+      const timer = setTimeout(() => stopTree(child), 3000);
+      timer.unref?.();
+      child.once('close', () => clearTimeout(timer));
+    },
+  };
+}
