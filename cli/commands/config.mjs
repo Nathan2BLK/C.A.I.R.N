@@ -1,4 +1,4 @@
-import { configPath, getConfigValue, loadConfig, saveConfig, setConfigValue } from '../../core/config.mjs';
+import { configPath, getConfigValue, loadConfig, setConfigValue, updateConfig } from '../../core/config.mjs';
 
 export async function runConfig(args = []) {
   let home;
@@ -29,7 +29,7 @@ export async function runConfig(args = []) {
       const value = getConfigValue(loadConfig(options), key);
       process.stdout.write(value === undefined ? '' : `${typeof value === 'string' ? value : JSON.stringify(value)}\n`);
     } else {
-      saveConfig(setConfigValue(loadConfig(options), key, rawValue), options);
+      updateConfig((config) => setConfigValue(config, key, rawValue), options);
     }
     return 0;
   } catch (error) {

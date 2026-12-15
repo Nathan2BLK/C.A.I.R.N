@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { HubError } from './util.mjs';
 
@@ -185,17 +186,11 @@ function mergeUsage(current, patch, allowGithub) {
 /** Merge `patch` onto the current settings, validate the result, write it inside the Cairn home only. */
 export function writeSettings(home, patch, { allowGithub = false } = {}) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) invalid('settings must be a JSON object');
-  const current = readSettings(home).settings;
-  const next = validateSettings({ ...current, ...patch, usage: mergeUsage(current.usage, patch.usage, allowGithub), schema: patch.schema ?? SETTINGS_SCHEMA });
   const path = safeHomePath(home, settingsPath(home));
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = safeHomePath(home, `${path}.tmp-${process.pid}`);
-  try {
-    writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`);
-    renameSync(temporary, path);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
-  return next;
+  return withFileLock(path, () => {
+    const current = readSettings(home).settings;
+    const next = validateSettings({ ...current, ...patch, usage: mergeUsage(current.usage, patch.usage, allowGithub), schema: patch.schema ?? SETTINGS_SCHEMA });
+    writeFileAtomic(path, `${JSON.stringify(next, null, 2)}\n`);
+    return next;
+  });
 }

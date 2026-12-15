@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS } from './cards.mjs';
 import { findVault } from './config.mjs';
 import { BRAIN_FORMATS, CLASSIFICATIONS } from './foreign.mjs';
@@ -86,28 +87,39 @@ function validEntry(entry) {
 
 export function saveBrains(registry, vault = findVault()) {
   const file = brainsRegistryPath(vault);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({
+  writeFileAtomic(file, `${JSON.stringify({
     schemaVersion: SCHEMA_VERSION,
     brains: registry.brains.map(validEntry).sort((a, b) => a.id.localeCompare(b.id)),
   }, null, 2)}\n`);
   return file;
 }
 
+/**
+ * Hold the registry's lock while `fn` loads, changes and saves it: the CLI, the hub and the MCP server
+ * all write brains.json, and without it two adds at once keep only one of the two brains.
+ */
+export function withBrainsLock(vault, fn) {
+  return withFileLock(brainsRegistryPath(vault), fn);
+}
+
 export function upsertBrain(entry, vault = findVault()) {
   const brain = validEntry(entry);
-  const registry = loadBrains(vault);
-  registry.brains = registry.brains.filter(({ id }) => id !== brain.id);
-  registry.brains.push(brain);
-  return { brain, file: saveBrains(registry, vault) };
+  return withBrainsLock(vault, () => {
+    const registry = loadBrains(vault);
+    registry.brains = registry.brains.filter(({ id }) => id !== brain.id);
+    registry.brains.push(brain);
+    return { brain, file: saveBrains(registry, vault) };
+  });
 }
 
 export function removeBrain(id, vault = findVault()) {
-  const registry = loadBrains(vault);
-  const before = registry.brains.length;
-  registry.brains = registry.brains.filter((brain) => brain.id !== id);
-  if (registry.brains.length === before) throw new Error(`Brain not registered: ${id}`);
-  return saveBrains(registry, vault);
+  return withBrainsLock(vault, () => {
+    const registry = loadBrains(vault);
+    const before = registry.brains.length;
+    registry.brains = registry.brains.filter((brain) => brain.id !== id);
+    if (registry.brains.length === before) throw new Error(`Brain not registered: ${id}`);
+    return saveBrains(registry, vault);
+  });
 }
 
 export function findBrain(id, vault = findVault()) {

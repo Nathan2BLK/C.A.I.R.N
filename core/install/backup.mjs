@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { lintVaultNotes } from '../brain/lint.mjs';
 import { cairnHome, readJson } from './state.mjs';
+import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { scanForSecrets, validateGitRemote } from './security.mjs';
 
 function git(cwd, args) {
@@ -39,10 +40,12 @@ export function initBackup({ home, remote } = {}) {
   const root = cairnHome(home);
   const safeRemote = validateGitRemote(remote);
   const configPath = join(root, 'config.json');
-  const config = readJson(configPath, {});
-  config.backup = { remote: safeRemote };
   mkdirSync(root, { recursive: true });
-  writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  withFileLock(configPath, () => {
+    const config = readJson(configPath, {});
+    config.backup = { remote: safeRemote };
+    writeFileAtomic(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  });
   return { path: configPath, remote: safeRemote };
 }
 

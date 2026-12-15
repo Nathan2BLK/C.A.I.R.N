@@ -31,6 +31,7 @@ export const PAGES = [
   { src: 'docs/CHECKS.md', slug: 'reference/checks' },
   { src: 'docs/REPLAY.md', slug: 'reference/replay' },
   { src: 'docs/EVAL.md', slug: 'reference/retrieval-eval' },
+  { src: 'docs/BENCHMARK.md', slug: 'reference/brain-benchmark' },
   { src: 'docs/AUDIT.md', slug: 'reference/audit' },
   { src: 'docs/THREAT-MODEL.md', slug: 'reference/threat-model' },
   { src: 'docs/PACK-CAIRN-DECK.md', slug: 'reference/pack-cairn-deck' },

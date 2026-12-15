@@ -1,4 +1,5 @@
-import { closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync, mkdirSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
+import { writeFileAtomic } from '../fs/atomic.mjs';
 import { join, resolve } from 'node:path';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
@@ -124,8 +125,7 @@ export function readCard(vault) {
 export function writeCard(vault, card) {
   const { card: normalized, problems } = normalizeCard(card);
   if (problems.length) throw new Error(`Invalid brain card: ${problems.join('; ')}`);
-  mkdirSync(join(resolve(vault), '_brain'), { recursive: true });
-  writeFileSync(cardPath(vault), `${JSON.stringify(normalized, null, 2)}\n`);
+  writeFileAtomic(cardPath(vault), `${JSON.stringify(normalized, null, 2)}\n`);
   return normalized;
 }
 

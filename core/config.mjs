@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { withFileLock, writeFileAtomic } from './fs/atomic.mjs';
 import { cairnHome } from './install/state.mjs';
 
 const TOP_LEVEL_KEYS = new Set(['vault', 'enabledPacks', 'preferences', 'activeBrain']);
@@ -36,18 +37,20 @@ export function loadConfig(options = {}) {
 export function saveConfig(value, options = {}) {
   validateConfig(value);
   const path = configPath(options);
-  mkdirSync(resolve(path, '..'), { recursive: true });
-  const temporary = join(resolve(path, '..'), `.config-${process.pid}-${Date.now()}.tmp`);
-  try {
-    writeFileSync(temporary, `${JSON.stringify(normalizeConfig(value), null, 2)}\n`, {
-      flag: 'wx', mode: 0o600,
-    });
-    renameSync(temporary, path);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
+  writeFileAtomic(path, `${JSON.stringify(normalizeConfig(value), null, 2)}\n`, { mode: 0o600 });
   return path;
+}
+
+/**
+ * Read-modify-write of config.json under its lock (shared with core/config/user-config.mjs, the hub and
+ * the MCP server): `update(config)` returns the next config, which is validated and written atomically.
+ */
+export function updateConfig(update, options = {}) {
+  return withFileLock(configPath(options), () => {
+    const next = update(loadConfig(options));
+    saveConfig(next, options);
+    return next;
+  });
 }
 
 export function validateConfig(value) {

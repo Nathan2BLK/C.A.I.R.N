@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { readUserConfig, userConfigPath } from '../config/user-config.mjs';
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { readUserConfig, userConfigPath, withUserConfigLock } from '../config/user-config.mjs';
+import { writeFileAtomic } from '../fs/atomic.mjs';
 import { HubError } from './util.mjs';
 
 const MAX_PATH = 1024;
@@ -56,28 +57,18 @@ export function vaultPlan(raw, { home, env = process.env } = {}) {
 }
 
 /**
- * Write config.vault safely: every other key is kept as it is, the file is written to a temporary file
- * first and renamed over the old one (never half-written), and the previous value is returned for undo.
+ * Write config.vault safely: every other key is kept as it is, under config.json's lock (the CLI and the MCP
+ * server write it too), through a temporary file renamed over the old one (never half-written), and the
+ * previous value is returned for undo.
  */
 export function writeVaultConfig(path, { home, env = process.env } = {}) {
   const configFile = userConfigPath(home, env);
-  const previousText = existsSync(configFile) ? readFileSync(configFile, 'utf8') : null;
-  const config = readConfig(home, env);
-  const before = typeof config.vault === 'string' ? config.vault : null;
-  const next = { ...config, vault: path };
-  const temporary = `${configFile}.tmp-${process.pid}-${Date.now()}`;
-  mkdirSync(dirname(configFile), { recursive: true });
-  try {
-    writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
-    // The file changed while we prepared the write: refuse rather than overwrite someone else's edit.
-    const now = existsSync(configFile) ? readFileSync(configFile, 'utf8') : null;
-    if (now !== previousText) throw new HubError(409, 'refused', 'Refused: the Cairn config changed while it was being written; preview again.');
-    renameSync(temporary, configFile);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
-  return { configFile, before, after: path };
+  return withUserConfigLock({ home, env }, () => {
+    const config = readConfig(home, env);
+    const before = typeof config.vault === 'string' ? config.vault : null;
+    writeFileAtomic(configFile, `${JSON.stringify({ ...config, vault: path }, null, 2)}\n`, { mode: 0o600 });
+    return { configFile, before, after: path };
+  });
 }
 
 // ---- The main brain from a git repository (Setup step 3 with "owner/name" or a URL instead of a folder) ----
