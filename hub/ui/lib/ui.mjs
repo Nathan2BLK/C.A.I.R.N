@@ -41,7 +41,7 @@ export const ACTION_META = {
   'brain-settings': { title: 'Change a brain’s settings', verb: 'Save' },
 };
 
-const JOB_NOUN = { audit: 'Audit', replay: 'Behaviour checks', collect: 'Usage collection', baseline: 'Before and after comparison', 'brain-index': 'Brain index rebuild' };
+const JOB_NOUN = { audit: 'Audit', replay: 'Behaviour checks', collect: 'Usage collection', baseline: 'Before and after comparison', 'brain-index': 'Brain index rebuild', 'doctor-fix': 'Safe fixes' };
 
 /**
  * trackJob(jobId, name): the jobs dock shows it while it runs (lib/activity.mjs), then its result for a few

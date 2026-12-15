@@ -8,7 +8,7 @@ export const G1_TARGET = -30; // product goal: credits per session down 30% or m
 
 export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
-  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index',
+  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
   'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-settings': 'Change a brain’s settings',
 };
@@ -497,6 +497,11 @@ export function previewModel(name, data = {}, context = {}) {
 export function resultToast(name, data = {}) {
   const r = data.result || data;
   if (name.startsWith('proposal-')) return { tone: 'ok', title: { accepted: 'Accepted. Written to your personal pack.', rejected: 'Rejected. Nothing was written.', reverted: 'Reverted. The change was removed.' }[r.status] || 'Done' };
+  if (name === 'doctor-fix' && r && Array.isArray(r.results)) {
+    const failed = r.results.filter((x) => x.status === 'failed').length;
+    const manual = (r.after && r.after.manual) || 0;
+    return { tone: failed ? 'error' : manual ? 'warn' : 'ok', title: failed ? `${plural(failed, 'fix', 'fixes')} failed` : `${plural(r.results.length, 'fix', 'fixes')} done`, body: manual ? `${plural(manual, 'finding')} left for you: see Health.` : 'Health is checked again.' };
+  }
   if (name === 'doctor' && r && r.node) { const s = doctorSummary(r); return { tone: s.tone, title: s.title, body: s.body }; }
   if (name === 'update-check' && r && (r.current || r.message)) {
     const u = updateModel({ status: 'done', result: r }); return { tone: u.tone === 'info' ? 'info' : u.tone, title: u.title, body: u.body };

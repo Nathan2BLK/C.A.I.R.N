@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { HubError } from './util.mjs';
 
-export const JOB_KINDS = ['audit', 'replay', 'baseline', 'collect', 'brain-index'];
+export const JOB_KINDS = ['audit', 'replay', 'baseline', 'collect', 'brain-index', 'doctor-fix'];
 // Background maintenance kinds (maintenance.mjs); started by the scheduler or its run-now action only.
 export const MAINTENANCE_KINDS = ['brains-pull', 'brains-index', 'architecture-check', 'packs-update', 'packs-apply', 'update-check', 'update-apply', 'brain-digest-weekly', 'backup-watch'];
 const LOG_TAIL = 50;

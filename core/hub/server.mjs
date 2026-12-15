@@ -9,6 +9,7 @@ import { defaultRoots } from '../transcripts/replay.mjs';
 import { ACTION_NAMES, maintenanceView, runAction } from './actions.mjs';
 import { HubData } from './data.mjs';
 import { createDocsHandler, DEFAULT_DOCS_DIR, DOCS_PREFIX } from './docs.mjs';
+import { runDoctorFixJob } from './doctor-fix-job.mjs';
 import { JobManager } from './jobs.mjs';
 import { MaintenanceScheduler } from './maintenance.mjs';
 import { currentVersion } from '../version.mjs';
@@ -69,7 +70,7 @@ const FALLBACK_PAGE = `<!doctype html>
 <p>Endpoints: <a href="/api/overview">/api/overview</a>, <a href="/api/usage">/api/usage</a>, <a href="/api/quality">/api/quality</a>,
 <a href="/api/audit">/api/audit</a>, <a href="/api/proposals">/api/proposals</a>, <a href="/api/install">/api/install</a>,
 <a href="/api/agents">/api/agents</a>, <a href="/api/brain/context">/api/brain/context</a>, <a href="/api/brain/health">/api/brain/health</a>,
-<a href="/api/brain/brains">/api/brain/brains</a>, <a href="/api/brain/templates">/api/brain/templates</a>, <a href="/api/brain/route?q=">/api/brain/route</a>,
+<a href="/api/brain/brains">/api/brain/brains</a>, <a href="/api/brain/templates">/api/brain/templates</a>, <a href="/api/brain/timeline">/api/brain/timeline</a>, <a href="/api/brain/route?q=">/api/brain/route</a>,
 <a href="/api/settings">/api/settings</a>. See docs/hub/API.md.</p>
 </body>
 </html>
@@ -116,8 +117,12 @@ export function createHub({
   let maintenance = null;
   const jobs = new JobManager({
     context: { home, vault, roots, ledgerPath: data.ledgerPath, scenariosDir, now: now ? now().toISOString() : null },
-    runners,
-    onDone: (job) => maintenance?.finished(job),
+    // doctorFixRun (tests): the doctor-fix job runs inline with that spawn seam instead of in a worker.
+    runners: { ...(doctorFixRun ? { 'doctor-fix': (job) => runDoctorFixJob({ ...job, run: doctorFixRun }) } : {}), ...runners },
+    onDone: (job) => {
+      if (job.kind === 'doctor-fix') data.invalidate('installSnapshot', 'doctor', 'checks', 'brain');
+      maintenance?.finished(job);
+    },
   });
   maintenance = new MaintenanceScheduler({
     home, jobs, ...maintenanceOptions,
@@ -240,6 +245,7 @@ export function createHub({
     if (path === '/api/brain/health') return get('brain/health', () => data.brainHealth());
     if (path === '/api/brain/brains') return get('brain/brains', () => data.brains());
     if (path === '/api/brain/templates') return get('brain/templates', () => data.brainTemplates());
+    if (path === '/api/brain/timeline') return get('brain/timeline', () => data.brainTimeline());
     if (path === '/api/brain/route') return get('brain/route', () => data.brainRoute(params.get('q') ?? ''));
     if (path === '/api/health') {
       return get('health', () => ({ notes: [], data: { version: life.version, installedVersion: currentVersion(), bootId: life.bootId, startedAt: life.startedAt, pid: process.pid, supervised: life.supervised } }));

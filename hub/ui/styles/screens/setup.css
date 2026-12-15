@@ -297,7 +297,7 @@
 .step-list .sub-head { margin-bottom: var(--p-space-2); }
 .step-items { display: flex; flex-direction: column; gap: var(--p-space-2); counter-reset: step; }
 .step-item { position: relative; padding: var(--p-space-3) var(--p-space-4) var(--p-space-3) calc(var(--p-space-4) + 22px); border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-sunk); counter-increment: step; }
-.step-item::before { content: counter(step); position: absolute; left: var(--p-space-3); top: var(--p-space-3); width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-numeric); font-size: 11px; color: var(--text-2); border: 1px solid var(--line-strong, var(--line)); }
+.step-item::before { content: counter(step); position: absolute; left: var(--p-space-3); top: var(--p-space-3); width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-data); font-variant-numeric: var(--font-numeric); font-size: 11px; color: var(--text-2); border: 1px solid var(--line-strong, var(--line)); }
 .step-list.is-manual .step-item, .step-list.is-never .step-item { background: transparent; }
 .step-list.is-manual .step-item::before, .step-list.is-never .step-item::before { content: ''; width: 8px; height: 8px; top: calc(var(--p-space-3) + 6px); left: calc(var(--p-space-3) + 5px); background: var(--text-3); border: 0; }
 .step-list.is-holds .step-item, .step-list.is-never .step-item { padding-top: var(--p-space-2); padding-bottom: var(--p-space-2); }

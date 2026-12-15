@@ -1,0 +1,27 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/timeline",
+  "generatedAt": "@now(-1m)",
+  "notes": [],
+  "data": {
+    "schemaVersion": 1,
+    "kinds": ["decision", "release", "milestone"],
+    "since": null,
+    "classes": ["public", "internal"],
+    "entries": [
+      { "date": "2026-09-02", "kind": "decision", "title": "Keep notes as plain Markdown", "path": "Decisions/Plain Markdown.md", "status": "accepted", "retired": false, "replaced": [] },
+      { "date": "2026-09-18", "kind": "decision", "title": "One search index per brain", "path": "Decisions/One index per brain.md", "status": "superseded", "retired": true, "replaced": [], "replacedBy": { "title": "Shared index with brain filters", "path": "Decisions/Shared index.md" } },
+      { "date": "2026-10-01", "kind": "milestone", "title": "First team brain connected", "path": "Milestones/First team brain.md", "status": null, "retired": false, "replaced": [] },
+      { "date": "2026-10-14", "kind": "release", "title": "Cairn 0.8", "path": "Releases/0.8.md", "status": null, "retired": false, "replaced": [] },
+      { "date": "2026-11-05", "kind": "decision", "title": "Shared index with brain filters", "path": "Decisions/Shared index.md", "status": "accepted", "retired": false, "replaced": [{ "title": "One search index per brain", "path": "Decisions/One index per brain.md" }] },
+      { "date": "2026-11-20", "kind": "decision", "title": "Privacy red never leaves this computer", "path": "Decisions/Privacy red stays local.md", "status": "accepted", "retired": false, "replaced": [] },
+      { "date": "2026-12-09", "kind": "release", "title": "Cairn 0.9", "path": "Releases/0.9.md", "status": null, "retired": false, "replaced": [] }
+    ],
+    "chains": [
+      { "date": "2026-11-05", "by": "Shared index with brain filters", "byPath": "Decisions/Shared index.md", "replaced": "One search index per brain", "replacedPath": "Decisions/One index per brain.md" }
+    ],
+    "cut": { "count": 0, "max": 50 },
+    "skipped": { "hiddenByClassification": 2, "undated": ["Decisions/Draft naming.md"], "beforeSince": 0, "unreadable": 0 },
+    "activeBrain": { "id": null, "kind": "own" }
+  }
+}

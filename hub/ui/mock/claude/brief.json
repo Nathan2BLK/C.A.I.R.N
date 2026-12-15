@@ -98,7 +98,7 @@
         "id": "usage",
         "title": "Usage this week",
         "status": "ok",
-        "text": "6 sessions in the last 7 days: claude-code 1840000 token.",
+        "text": "6 sessions in the last 7 days: Claude Code 1.84M tokens.",
         "command": "cairn usage report --by tool",
         "at": "@now(-2h)",
         "data": {

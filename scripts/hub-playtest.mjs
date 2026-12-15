@@ -32,7 +32,7 @@ function args(argv) {
 }
 
 const ROUTES = {
-  home: '#/', improvements: '#/improvements', brain: '#/brain', 'brain-detail': '#/brain/own',
+  home: '#/', improvements: '#/improvements', brain: '#/brain', 'brain-detail': '#/brain/own', 'brain-decisions': '#/brain/own?tab=decisions',
   team: '#/team', usage: '#/usage', quality: '#/quality', setup: '#/setup', settings: '#/settings',
 };
 

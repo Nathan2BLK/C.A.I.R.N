@@ -18,6 +18,7 @@ import { cairnHome } from './install/state.mjs';
 import { listProposals } from './proposals/store.mjs';
 import { latestResultFile } from './transcripts/run.mjs';
 import { readLedgerReport } from './usage/ledger.mjs';
+import { NEUTRAL_NAME } from './tools/presence.mjs';
 
 export const BRIEF_SCHEMA = 'cairn.brief/1';
 export const BRIEF_SECTIONS = Object.freeze(['setup', 'brain', 'proposals', 'audit', 'replay', 'baseline', 'usage', 'updates', 'maintenance']);
@@ -195,6 +196,28 @@ function baselineSection(home, now) {
   return section('baseline', 'Last baseline', attention ? 'attention' : 'ok', text, command, { at, data: { g1, g2, regressions } });
 }
 
+// 1840000 -> "1.84M", 12500 -> "12.5k", 1.6 -> "1.6": short, at most three significant digits past a thousand.
+function shortAmount(value) {
+  const n = Number(value) || 0;
+  const scaled = (div, suffix) => `${Number((n / div).toPrecision(3))}${suffix}`;
+  if (Math.abs(n) >= 1e9) return scaled(1e9, 'B');
+  if (Math.abs(n) >= 1e6) return scaled(1e6, 'M');
+  if (Math.abs(n) >= 1e4) return scaled(1e3, 'k');
+  return String(Math.round(n * 100) / 100);
+}
+
+/** One tool's amount in its own unit: "1.84M tokens", "1 credit", "203 AIU" (an acronym stays as it is). */
+export function usageAmount(total, unit) {
+  const word = String(unit);
+  const one = Number(total) === 1 || /^[A-Z]+$/.test(word) || word.endsWith('s') || word.includes(' ');
+  return `${shortAmount(total)} ${one ? word : `${word}s`}`;
+}
+
+/** "Claude Code 1.84M tokens": the tool's usual name and its native units, never summed across units. */
+export function usageLine(id, units = {}) {
+  return `${NEUTRAL_NAME[id] ?? id} ${Object.entries(units).map(([unit, { total }]) => usageAmount(total, unit)).join(' + ')}`;
+}
+
 function usageSection(ledgerPath, now) {
   const command = 'cairn usage report --by tool';
   if (!existsSync(ledgerPath)) return noData('usage', 'Usage this week', 'no usage collected yet (cairn usage collect)', 'cairn usage collect');
@@ -209,7 +232,7 @@ function usageSection(ledgerPath, now) {
   const { week } = weekView({ ledger: { rows: report.rows }, now });
   const tools = Object.entries(week.tools ?? {}).sort((a, b) => b[1].sessions - a[1].sessions || a[0].localeCompare(b[0]));
   // Native units only, per tool, never added across tools or converted to money.
-  const perTool = tools.map(([id, item]) => `${id} ${Object.entries(item.units).map(([unit, { total }]) => `${Math.round(total * 100) / 100} ${unit}`).join(' + ')}`);
+  const perTool = tools.map(([id, item]) => usageLine(id, item.units));
   const stale = ageOver(mtime, now, STALE.ledger);
   const invalid = report.invalid ? ` ${plural(report.invalid, 'unreadable ledger row')} skipped.` : '';
   const text = week.sessions === 0

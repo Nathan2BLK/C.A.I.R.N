@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { BRIEF_SCHEMA, BRIEF_SECTIONS, BRIEF_STATUSES, brainChangeCounts, buildBrief, formatBrief } from '../core/brief.mjs';
+import { BRIEF_SCHEMA, BRIEF_SECTIONS, BRIEF_STATUSES, brainChangeCounts, buildBrief, formatBrief, usageAmount, usageLine } from '../core/brief.mjs';
 import { createHub } from '../core/hub/server.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
@@ -105,7 +105,7 @@ test('brief: saved results become ok or attention, with honest numbers', (t) => 
   assert.equal(by.baseline.status, 'attention');
   assert.match(by.baseline.text, /Cost per session: not met/);
   assert.equal(by.usage.data.sessions, 2, 'only the last 7 days');
-  assert.match(by.usage.text, /2 sessions in the last 7 days: claude-code 1500 token/);
+  assert.match(by.usage.text, /2 sessions in the last 7 days: Claude Code 1500 tokens/);
   assert.equal(by.updates.status, 'attention');
   assert.match(by.updates.text, /Cairn update available: 0\.12\.0/);
   assert.equal(by.maintenance.status, 'attention');
@@ -176,4 +176,13 @@ test('hub GET /api/brief: the brief in the cairn.hub/1 envelope', async (t) => {
   assert.equal(response.json.resource, 'brief');
   assert.ok(Array.isArray(response.json.notes));
   contract(response.json.data);
+});
+
+test('brief usage line: tool names and readable amounts in native units', () => {
+  assert.equal(usageLine('claude-code', { token: { total: 1840000 } }), 'Claude Code 1.84M tokens');
+  assert.equal(usageLine('copilot', { AIU: { total: 203 } }), 'GitHub Copilot 203 AIU');
+  assert.equal(usageLine('kiro', { credit: { total: 1.6 } }), 'Kiro 1.6 credits');
+  assert.equal(usageAmount(1, 'credit'), '1 credit');
+  assert.equal(usageAmount(12500, 'token'), '12.5k tokens');
+  assert.equal(usageLine('other', { token: { total: 5 }, credit: { total: 2 } }), 'other 5 tokens + 2 credits', 'units are listed, never summed');
 });

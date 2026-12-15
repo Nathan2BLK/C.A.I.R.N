@@ -249,9 +249,21 @@ const GETS = {
   'brain/search': '/api/brain/search?q=harbor',
   'brain/note': '/api/brain/note?path=Knowledge/Green%20harbor.md&mode=outline',
   'brain/health': '/api/brain/health',
+  'brain/timeline': '/api/brain/timeline',
   settings: '/api/settings',
   jobs: '/api/jobs',
 };
+
+test('GET /api/brain/timeline: the brain history, read-only, restricted notes counted and never shown', async () => {
+  const response = await s.get('/api/brain/timeline');
+  assert.equal(response.status, 200, response.text);
+  const { data } = response.json;
+  assert.deepEqual(data.kinds, ['decision', 'release', 'milestone']);
+  assert.ok(Array.isArray(data.entries) && Array.isArray(data.chains));
+  assert.ok(!response.text.includes('Red falcon'), 'a note without a shared classification stays out');
+  assert.ok(data.skipped.hiddenByClassification >= 1, 'and is counted');
+  assert.equal((await s.post('/api/brain/timeline', {})).status, 405);
+});
 
 test('every GET answers the cairn.hub/1 envelope; errors answer { schema, error }', async () => {
   for (const [resource, path] of Object.entries(GETS)) {
@@ -793,10 +805,17 @@ test('setup actions from the CLI: verify reads, uninstall one tool previews then
   const ran = [];
   const hub = await startHub(w, { doctorFixRun: (node, args) => { ran.push(args.slice(1).join(' ')); return { status: 0, stdout: 'ok', stderr: '' }; } });
   try {
-    const done = await hub.post('/api/actions/doctor-fix', {});
-    assert.equal(done.status, 200, done.text);
-    assert.equal(done.json.data.result.results.length, ran.length);
-    assert.equal(typeof done.json.data.result.after.findings, 'number');
+    // Apply runs as a job: the hub answers 202 at once and the jobs dock follows each step.
+    const started = await hub.post('/api/actions/doctor-fix', {});
+    assert.equal(started.status, 202, started.text);
+    assert.equal(started.json.data.kind, 'doctor-fix');
+    const job = await waitJob(hub.get, started.json.data.jobId);
+    assert.equal(job.status, 'done', job.error);
+    assert.equal(job.result.results.length, ran.length);
+    assert.equal(typeof job.result.after.findings, 'number');
+    assert.ok(job.log.some((line) => /Checking again/.test(line)), 'the job log says what it does');
+    const health = await hub.get('/api/jobs');
+    assert.ok(JSON.stringify(health.json).includes('doctor-fix'), 'the jobs list shows it');
   } finally { await hub.hub.close(); }
 
   const report = await s.post('/api/actions/support-report', { preview: true });

@@ -43,6 +43,7 @@ import { leadTool } from '../tools/presence.mjs';
 import { packPins, packSourceOperation, packUpdateRows } from './packs-source.mjs';
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 import { plural } from '../plural.mjs';
+import { buildTimeline } from '../brain/timeline.mjs';
 
 const DAY = 86400000;
 // A cached result older than this is called out in `notes` with its age.
@@ -374,6 +375,16 @@ export class HubData {
   }
 
   // GET /api/brain/templates: the shipped brain templates a new brain can start from.
+  // GET /api/brain/timeline: the shown brain's decisions, releases and milestones by date (`cairn brain timeline --json`).
+  // Read-only; public and internal notes only, like the CLI default; hidden and undated notes are counted.
+  brainTimeline() {
+    this.requireVault();
+    const target = this.activeBrainTarget();
+    const timeline = buildTimeline(target.root);
+    const notes = timeline.cut.count ? [`${plural(timeline.cut.count, 'older entry', 'older entries')} not shown (the newest ${timeline.cut.max} are kept)`] : [];
+    return { notes, data: { ...timeline, activeBrain: this.activeBrainInfo() } };
+  }
+
   brainTemplates() {
     return { notes: [], data: { templates: brainTemplatesView() } };
   }
