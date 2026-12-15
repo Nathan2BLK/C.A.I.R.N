@@ -568,6 +568,17 @@ cairn brain map --brain work --max 25 --format json
 - `cairn team graph` shows the coordinator, every role it may start (roles hidden from the roster are marked *by name only*), the harness agents each tool allows (dashed), and for each role its effective tier and the model each tool resolves for it (`default` means the tool's own default), grouped by the pack that brought it. It reads the same settings `cairn install` renders from. A pack that is enabled but not loaded is named on stderr.
 - `cairn brain map` reads the notes straight from the brain (no index is built), groups them by zone (or top folder), draws topic notes as hubs and keeps the most linked notes (`--max`, 40 by default, at most 500) with their strongest links (a link in a property such as `topics` counts double a mention in the text; at most twice `--max` links). Only notes labelled `public` or `internal` are drawn, whatever brain you map, since a map is made to be shown. What is left out (notes over `--max`, links cut, notes withheld by their label, links to no note) is in the title of the diagram, on stderr and in the JSON (`cut`, `withheld`, `unresolved`).
 
+### A showcase folder for a presentation
+
+`cairn showcase` puts the numbers and the three diagrams in one folder you can drop into slides:
+
+```powershell
+cairn showcase                                # ./cairn-showcase-<date>, the last 30 days
+cairn showcase --out C:\talks\cairn --days 90 --json
+```
+
+It writes `README.md` (a table of the key numbers), `numbers.json` (the same, for scripts), `team.mmd`, `brain-map.mmd` and `timeline.mmd`. It refuses a folder that already has files. Every number has its unit, the command that gives it and its date, and comes from the same function as that command: sessions and tokens (Claude Code), AIU (Copilot) or credits (Kiro) per tool, never added together; brain notes and links (`cairn brain map`); questions asked and answered and the tokens the brain avoided, labelled an estimate with its method line (`cairn usage savings`); the quality gate verdicts of the latest baseline (`cairn eval baseline`). A number without data says *no data* and why. Only notes labelled `public` or `internal` are counted or drawn. Usage rows made by `cairn demo` are called out as sample data, so a demo showcase is never taken for real use. `--home` and `--vault` point it at another Cairn home and brain, for example a `cairn demo` sandbox.
+
 ## Share
 
 Register another brain, then propose and review a share:

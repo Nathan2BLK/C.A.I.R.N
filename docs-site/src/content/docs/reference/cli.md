@@ -26,6 +26,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`service`](#cairn-service) | Run the hub in the background: start at sign-in, restart after updates, maintenance jobs |
 | [`statusline`](#cairn-statusline) | One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting |
 | [`demo`](#cairn-demo) | Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it |
+| [`showcase`](#cairn-showcase) | Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams |
 | [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install |
@@ -192,6 +193,14 @@ Create a sandbox Cairn home and sample brain to explore the hub safely; --open s
 
 ```text
 cairn demo [--dir <folder>] [--open] [--json]
+```
+
+## cairn showcase
+
+Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams.
+
+```text
+cairn showcase [--out <folder>] [--days N] [--json] [--home <dir>] [--vault <dir>]
 ```
 
 ## cairn init

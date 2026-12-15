@@ -34,6 +34,7 @@ import { runBrief } from '../commands/brief.mjs';
 import { runStatusline } from '../commands/statusline.mjs';
 import { runDemo } from '../commands/demo.mjs';
 import { runSetup } from '../commands/setup.mjs';
+import { runShowcase } from '../commands/showcase.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
@@ -62,6 +63,7 @@ Usage:
   cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
   cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
   cairn demo [--dir <folder>] [--open] [--json]
+  cairn showcase [--out <folder>] [--days N] [--json] [--home <dir>] [--vault <dir>]
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
@@ -114,6 +116,7 @@ Commands:
   service  Run the hub in the background: start at sign-in, restart after updates, maintenance jobs
   statusline One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting
   demo     Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it
+  showcase Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams
   init     Create a new user-owned brain vault (--template: work by default, life, base, or a template folder)
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
@@ -216,6 +219,7 @@ async function run(args) {
   if (command === 'statusline') return await runStatusline(rest);
   if (command === 'demo') return await runDemo(rest);
   if (command === 'setup') return await runSetup(rest);
+  if (command === 'showcase') return runShowcase(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);
