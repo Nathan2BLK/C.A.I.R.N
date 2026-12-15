@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { applyDoctorFixes, collectFindings, FIX_STEPS, fixStepFor, planDoctorFixes } from '../core/doctor-fix.mjs';
+import { applyDoctorFixes, collectFindings, FIX_STEP_TIMEOUT_MS, FIX_STEPS, fixStepFor, planDoctorFixes } from '../core/doctor-fix.mjs';
+import { GIT_TIMEOUT_MS, gitOptions } from '../core/install/backup.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
 
@@ -139,4 +140,30 @@ test('fix allowlist: only Cairn rebuild commands, the rest is manual with the re
     onStep: (step, index) => seen.push(`step ${index} ${step.id}`), onResult: (result) => seen.push(`result ${result.status}`),
   });
   assert.deepEqual(seen, ['step 0 brain-index', 'result ok']);
+});
+
+test('doctor --fix --apply bounds every step and never waits on a git prompt; a step that times out is a failed step (CLI audit finding 36)', () => {
+  const options = [];
+  const results = applyDoctorFixes({ steps: [{ id: 'brain-index', command: 'cairn brain index' }] }, {
+    home: '/h',
+    run: (_node, _args, given) => {
+      options.push(given);
+      return { status: null, signal: 'SIGTERM', stdout: '', stderr: '', error: Object.assign(new Error('spawnSync node ETIMEDOUT'), { code: 'ETIMEDOUT' }) };
+    },
+  });
+  assert.equal(options[0].timeout, FIX_STEP_TIMEOUT_MS);
+  assert.ok(FIX_STEP_TIMEOUT_MS > 0 && FIX_STEP_TIMEOUT_MS <= 30 * 60_000);
+  assert.equal(options[0].env.GIT_TERMINAL_PROMPT, '0');
+  assert.equal(results[0].status, 'failed');
+  assert.match(results[0].output, /ETIMEDOUT/);
+});
+
+test('backup git calls are bounded and never prompt for a login (CLI audit finding 36)', () => {
+  const options = gitOptions('/somewhere', { PATH: '/bin' });
+  assert.equal(options.timeout, GIT_TIMEOUT_MS);
+  assert.ok(GIT_TIMEOUT_MS > 0);
+  assert.equal(options.env.GIT_TERMINAL_PROMPT, '0');
+  assert.equal(options.env.GCM_INTERACTIVE, 'never');
+  assert.equal(options.env.PATH, '/bin');
+  assert.equal(options.windowsHide, true);
 });

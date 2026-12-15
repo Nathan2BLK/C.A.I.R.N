@@ -112,6 +112,8 @@ export function planDoctorFixes(findings, { brainAvailable = true } = {}) {
   return { steps: [...steps.values()].sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)), manual };
 }
 
+export const FIX_STEP_TIMEOUT_MS = 15 * 60_000;
+
 function tail(text, lines = 8) {
   return String(text ?? '').trim().split(/\r?\n/).filter(Boolean).slice(-lines).join('\n');
 }
@@ -125,9 +127,10 @@ export function applyDoctorFixes(plan, { home, vault, env = process.env, run = s
   for (const [index, step] of plan.steps.entries()) {
     onStep(step, index);
     const args = [CLI, ...FIX_STEPS[step.id].command, ...(home && FIX_STEPS[step.id].scope === 'home' ? ['--home', home] : [])];
-    const childEnv = { ...env, ...(home ? { CAIRN_HOME: home } : {}), ...(vault ? { CAIRN_BRAIN: vault } : {}) };
+    // A step that goes online (pack sync) never waits on a git login prompt, and none runs forever.
+    const childEnv = { ...env, GIT_TERMINAL_PROMPT: '0', ...(home ? { CAIRN_HOME: home } : {}), ...(vault ? { CAIRN_BRAIN: vault } : {}) };
     const started = Date.now();
-    const child = run(process.execPath, args, { encoding: 'utf8', env: childEnv, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
+    const child = run(process.execPath, args, { encoding: 'utf8', env: childEnv, windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: FIX_STEP_TIMEOUT_MS });
     const ok = child.status === 0 && !child.error;
     results.push({
       id: step.id,
