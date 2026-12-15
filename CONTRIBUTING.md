@@ -43,7 +43,7 @@ The workflows run on GitHub-hosted runners of a free personal account, so minute
 - **`desktop / windows installer`** on pull requests into `main` that are not drafts, manual runs and version tags: builds the installer, installs it silently, starts the app and checks its window. A same-repository pull request gets a test build (a pre-release `test-pr-N` that installed apps never propose).
 - On a version tag, **`desktop / node tests (version tags)`** runs the Node gate first (ci.yml does not run on tags), and the release is published only once all its assets are up (see Versioning and releases).
 
-**Claude Code plugin** (`.github/workflows/claude-code-plugin.yml`) validates the generated plugin with the newest Claude Code, on related pull requests, on `main` and once a week.
+**Claude Code plugin** (`.github/workflows/claude-code-plugin.yml`) validates the generated plugin with a pinned Claude Code version (`CLAUDE_CODE_VERSION`), on related pull requests, on `main` and once a week; the weekly run notes in its summary when a newer Claude Code is out. To bump, run it by hand with `version: latest`, then change the pin.
 
 **Required checks.** The `main` ruleset requires a pull request and squash merges. It does not mark any of these jobs as required, so GitHub does not block a merge when they fail: check them before you merge. Recommended required checks for the maintainers: `ubuntu / node 22`, `ubuntu / node 24`, `windows / node 24 (light)` and `desktop / rust checks`.
 
