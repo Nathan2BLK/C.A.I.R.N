@@ -655,7 +655,7 @@ export function resultSetup(action, data = {}, { tool = null, toolName = null } 
   if (action === 'tool-ignore') {
     const id = tool || null;
     const name = toolName || TOOL_NAME[id] || id || 'the tool';
-    const off = (data.ignored || []).includes(id);
+    const off = (data.ignored || r.ignored || []).includes(id);
     return off
       ? { tone: 'ok', title: `Cairn leaves ${name} alone`, body: 'It is left out of Home, Usage and every install. Files Cairn wrote there before go at the next install (with a backup); Remove… takes them out now.' }
       : { tone: 'ok', title: `${name} is used again`, body: 'Apply to my tools… installs Cairn there.' };
