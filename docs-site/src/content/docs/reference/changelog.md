@@ -12,6 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Added
 - **Team › Work: see how your agents share the work.** A new tab shows, for your Claude Code, Copilot and Kiro sessions, the routes the coordinator takes (planner → developer → QA…), each agent at work (runs, how they came back, typical time, tokens, and what it did: read, edit, run commands, brain, web), the agents that hand work on (developer → explore), review loops, and for each session a **trace**: a lane per agent, each run from hand-off to answer with the trail from whoever handed it out, failed answers marked, quiet time folded. On request, **What they said** reads that session's file to show your requests, the brief each agent got and the answer it sent back (Claude Code and Copilot; secrets masked, never stored). The collect job now keeps who handed each run out and what kind of work each agent did (names and counts only). New routes `GET /api/agents/work`, `/api/agents/work/session` and `/api/agents/work/messages` ([Hub API](/docs/reference/hub-api/)).
+- **Live work trace.** The work trace and a new step log can follow a session as it runs: open runs grow up to a now line, each running agent shows what it is doing (running a command, editing a file…), and a meter shows tokens, cost so far and how full the context window is. Made for the sessions you follow live from the Workspace screen.
 
 ## [0.12.1] - 2026-12-15
 
