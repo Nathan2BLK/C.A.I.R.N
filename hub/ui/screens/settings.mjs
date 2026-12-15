@@ -3,9 +3,9 @@
 // brain data once the private-notes choice is stored on the server.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useStore, invalidate } from '../lib/hooks.mjs';
-import { settings, ACCENTS, THEMES, PRESETS, presetLayout, toApi, settingsNotices, savedNotes } from '../lib/settings.mjs';
+import { settings, ACCENTS, THEMES, PRESETS, presetLayout, toApi, settingsNotices, savedNotes, loadSettings } from '../lib/settings.mjs';
 import { apiMode, putSettings } from '../lib/api.mjs';
-import { ui, openDrawer } from '../lib/ui.mjs';
+import { ui, openDrawer, repairFile } from '../lib/ui.mjs';
 import { supportResult } from '../lib/model-setup.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { navigate } from '../lib/router.mjs';
@@ -144,7 +144,8 @@ export function SettingsScreen({ route } = {}) {
   return html`<div class="page page-settings">
     <${PageHeader} title="Settings" lede="Make Cairn yours. Changes apply at once and save by themselves."
       sample="Sample data: your settings are saved in this browser only." />
-    ${notices.items.map((n, i) => html`<${Notice} key=${i} tone=${n.tone} className="set-notice">${n.text}</${Notice}>`)}
+    ${notices.items.map((n, i) => html`<${Notice} key=${i} tone=${n.tone} className="set-notice"
+      action=${n.repair && !mock ? { label: 'Repair…', onClick: () => repairFile(n.repair, { after: () => loadSettings() }) } : null}>${n.text}</${Notice}>`)}
     <div class="settings-grid">
       <div class="settings-main">
         <section class="set-section" id="set-appearance" aria-labelledby="set-appearance-h">

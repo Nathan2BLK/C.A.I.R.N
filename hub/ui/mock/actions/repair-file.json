@@ -1,0 +1,28 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/repair-file",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "preview": {
+      "plan": {
+        "file": "config",
+        "label": "Cairn config",
+        "path": "~/.cairn/config.json",
+        "exists": true,
+        "broken": true,
+        "reason": "it is not valid JSON (Expected double-quoted property name in JSON at position 44)",
+        "moveTo": "~/.cairn/config.json.broken-2026-12-15T09-30-00Z",
+        "after": "Cairn starts from its defaults: no brain is connected and the default packs apply until you set them again (Setup › Brain connects your brain in one step). Your notes, packs and installed files are not touched.",
+        "unchanged": "Nothing else changes; the moved file stays next to the original so you can open it or put it back."
+      },
+      "writes": ["~/.cairn/config.json", "~/.cairn/config.json.broken-2026-12-15T09-30-00Z"]
+    },
+    "result": {
+      "file": "config",
+      "label": "Cairn config",
+      "path": "~/.cairn/config.json",
+      "movedTo": "~/.cairn/config.json.broken-2026-12-15T09-30-00Z"
+    }
+  }
+}

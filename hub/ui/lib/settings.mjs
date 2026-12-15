@@ -112,7 +112,7 @@ export function toApi(s) {
 /**
  * The server's notes on GET/PUT /api/settings -> what Settings shows. An invalid settings file is a warning
  * that names it (defaults are shown, the next save keeps a copy of the old file); a kept copy is a note.
- * -> { invalid: boolean, items: [{ tone, text }] }
+ * -> { invalid: boolean, items: [{ tone, text, repair? }] } (`repair`: the file the Repair… action moves aside)
  */
 export function settingsNotices(notes = []) {
   const items = [];
@@ -122,7 +122,7 @@ export function settingsNotices(notes = []) {
     const bad = /^hub settings at (.+?) are invalid \(([\s\S]*)\); defaults are used/.exec(note);
     if (bad) {
       invalid = true;
-      items.push({ tone: 'warn', text: `Your settings file ${bad[1]} could not be read (${bad[2].replace(/\s+/g, ' ').trim()}), so Cairn shows the defaults. Your next change replaces it, and a copy of the old file is kept next to it as settings.json.broken-<date>.` });
+      items.push({ tone: 'warn', repair: 'settings', text: `Your settings file ${bad[1]} could not be read (${bad[2].replace(/\s+/g, ' ').trim()}), so Cairn shows the defaults. Repair moves it aside and starts from the defaults; your next change does the same. Either way the old file is kept next to it as settings.json.broken-<date>.` });
     } else if (/kept as /.test(note)) {
       items.push({ tone: 'info', text: `${note.charAt(0).toUpperCase()}${note.slice(1)}.` });
     }

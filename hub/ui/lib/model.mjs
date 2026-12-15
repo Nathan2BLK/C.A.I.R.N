@@ -3,6 +3,7 @@
 import { listPhrase, creditSources, leadSort, usageToolsPhrase, TOOLS, unitWord } from './model-tools.mjs';
 import { explainFinding, scenarioTitle, plainNote, plural, KIND_LABEL } from './format.mjs';
 import { doctorSummary, updateModel, setupModel } from './model-setup.mjs';
+import { repairPreview, repairToast } from './model-repair.mjs';
 
 export const G1_TARGET = -30; // product goal: credits per session down 30% or more (PRODUCT.md)
 
@@ -11,6 +12,7 @@ export const ACTION_LABEL = {
   install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
   'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-settings': 'Change a brain’s settings',
+  'repair-file': 'Repair a file',
 };
 
 /* ---------- Onboarding: one step list for Home (short form) and Setup (full form) ---------- */
@@ -340,6 +342,7 @@ function pushFix(problems) {
 }
 
 export function previewModel(name, data = {}, context = {}) {
+  if (name === 'repair-file' && data.plan) return repairPreview(data);
   const contentLines = (context.content ? String(context.content).split('\n') : []);
   if (name === 'config-vault' && data.plan && data.plan.mode === 'clone') {
     const p = data.plan;
@@ -591,6 +594,7 @@ export function resultToast(name, data = {}) {
     const manual = (r.after && r.after.manual) || 0;
     return { tone: failed ? 'error' : manual ? 'warn' : 'ok', title: failed ? `${plural(failed, 'fix', 'fixes')} failed` : `${plural(r.results.length, 'fix', 'fixes')} done`, body: manual ? `${plural(manual, 'finding')} left for you: see Health.` : 'Health is checked again.' };
   }
+  if (name === 'repair-file' && r && r.file) return repairToast(r);
   if (name === 'doctor' && r && r.node) { const s = doctorSummary(r); return { tone: s.tone, title: s.title, body: s.body }; }
   if (name === 'update-check' && r && (r.current || r.message)) {
     const u = updateModel({ status: 'done', result: r }); return { tone: u.tone === 'info' ? 'info' : u.tone, title: u.title, body: u.body };
