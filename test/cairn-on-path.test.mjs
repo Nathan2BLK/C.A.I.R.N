@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { appShimDir, cairnOnPath, cairnOnPathFindings } from '../core/install/cairn-on-path.mjs';
+import { appShimDir, cairnOnPath, cairnOnPathFindings, npmPackageOf } from '../core/install/cairn-on-path.mjs';
 
 const LOCAL = join('C', 'Users', 'me', 'AppData', 'Local');
 const SHIM = join(LOCAL, 'Cairn', 'bin');
@@ -17,7 +17,17 @@ test('an older cairn before the app launcher on PATH is reported (new commands "
   const [finding] = cairnOnPathFindings(result);
   assert.equal(finding.rule, 'cairn-shadowed');
   assert.equal(finding.severity, 'warn');
-  assert.match(finding.fix, /npm unlink -g cairn/);
+  assert.match(finding.fix, /npm ls -g --depth=0/, 'no package name known: says how to find it');
+});
+
+test('the doctor names the npm package behind the older cairn (npm uninstall -g cairn said "up to date")', () => {
+  const cmd = '@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n"%_prog%"  "%dp0%\\node_modules\\c.a.i.r.n\\cli\\bin\\cairn.mjs" %*\r\n';
+  assert.equal(npmPackageOf(cmd), 'c.a.i.r.n');
+  assert.equal(npmPackageOf('exec node "$basedir/node_modules/@scope/cairn-cli/bin/cairn.mjs" "$@"'), '@scope/cairn-cli');
+  assert.equal(npmPackageOf('nothing here'), null);
+  const result = cairnOnPath({ env: env(`${NPM};${SHIM}`), platform: 'win32', exists: files(join(NPM, 'cairn.cmd'), join(SHIM, 'cairn.cmd')), read: () => cmd });
+  assert.equal(result.npmPackage, 'c.a.i.r.n');
+  assert.match(cairnOnPathFindings(result)[0].fix, /npm uninstall -g c\.a\.i\.r\.n/);
 });
 
 test('the app launcher first, no app, nothing on PATH, other platforms', () => {

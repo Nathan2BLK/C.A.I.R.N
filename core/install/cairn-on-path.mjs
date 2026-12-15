@@ -3,10 +3,17 @@
 // that folder to the user's PATH (desktop/src-tauri/src/cli_shim.rs). An older `cairn` earlier on
 // PATH (an `npm link` of an old clone, a global npm install) then wins: new commands are "Unknown"
 // and the tools' MCP servers run the old Cairn. Read-only: lists files, starts nothing.
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 
 const isFile = (path) => { try { return statSync(path).isFile(); } catch { return false; } };
+const readText = (path) => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
+
+/** The npm package an npm launcher (cairn.cmd, cairn.ps1, cairn) starts, read from its text, or null. */
+export function npmPackageOf(launcherText) {
+  const match = /node_modules[\\/]((?:@[^\\/"'\s]+[\\/])?[^\\/"'\s]+)[\\/]/i.exec(String(launcherText ?? ''));
+  return match ? match[1].replace(/\\/g, '/') : null;
+}
 
 /** The folder of the app's launcher, or null off Windows / without LOCALAPPDATA. */
 export function appShimDir({ env = process.env, platform = process.platform } = {}) {
@@ -21,7 +28,7 @@ const sameDir = (a, b) => String(a).trim().replace(/[\\/]+$/, '').toLowerCase() 
  * status: 'app' (the app's launcher runs), 'shadowed' (another cairn comes before it), 'other' (no app
  * launcher on this computer, another cairn runs), 'absent'.
  */
-export function cairnOnPath({ env = process.env, platform = process.platform, exists = isFile } = {}) {
+export function cairnOnPath({ env = process.env, platform = process.platform, exists = isFile, read = readText } = {}) {
   const windows = platform === 'win32';
   const pathValue = env.PATH ?? env.Path ?? '';
   const extensions = windows ? [...new Set(['.ps1', ...(env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean).map((e) => e.toLowerCase())])] : [''];
@@ -41,7 +48,8 @@ export function cairnOnPath({ env = process.env, platform = process.platform, ex
   }
   const first = candidates[0] ?? null;
   const status = !first ? 'absent' : first.app ? 'app' : appShim ? 'shadowed' : 'other';
-  return { status, path: first?.path ?? null, appShim, candidates };
+  const npmPackage = status === 'shadowed' ? npmPackageOf(read(first.path)) : null;
+  return { status, path: first?.path ?? null, appShim, candidates, npmPackage };
 }
 
 export function cairnOnPathFindings(result) {
@@ -49,6 +57,8 @@ export function cairnOnPathFindings(result) {
   return [{
     rule: 'cairn-shadowed', severity: 'warn', file: result.path,
     message: `The \`cairn\` command your terminal and your tools run is ${result.path}, not the Cairn app's (${result.appShim}): it comes first on PATH. It may be an older Cairn, so new commands say "Unknown" and the tools' brain connection (\`cairn mcp serve\`) runs the old code.`,
-    fix: 'Remove the older one (an `npm link` of an old clone: `npm unlink -g cairn`), or move the Cairn app\'s folder before it in your user PATH. Then open a new terminal and run `cairn --version`.',
+    fix: result.npmPackage
+      ? `Remove the older one: \`npm uninstall -g ${result.npmPackage}\` (its npm package; \`npm uninstall -g cairn\` does nothing when the name differs), or move the Cairn app's folder before it in your user PATH. Then open a new terminal and run \`cairn --version\`.`
+      : 'Remove the older one (find its package with `npm ls -g --depth=0`, then `npm uninstall -g <package>`), or move the Cairn app\'s folder before it in your user PATH. Then open a new terminal and run `cairn --version`.',
   }];
 }
