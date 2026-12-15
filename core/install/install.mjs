@@ -12,6 +12,7 @@ import { MCP_HARNESSES } from '../mcp/declarations.mjs';
 import { readIgnoredTools } from '../tools/ignored.mjs';
 import { mcpStatus, toolPresent } from '../mcp/status.mjs';
 import { assessNodeVersion } from '../security/node-policy.mjs';
+import { retrySync } from '../fs/atomic.mjs';
 
 function timestamp() {
   return new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
@@ -59,9 +60,19 @@ export function realExistingPath(path) {
   return realpathSync(candidate);
 }
 
+// The user's MCP file is not valid JSON (a comment, a trailing comma, a typo): Cairn's entry is not added
+// and the file is left byte for byte; install goes on with the other files and lists this one as skipped.
+export class McpFileInvalid extends Error {}
+
 function mergeMcpServer(original, name, content, collection = 'mcpServers') {
-  const text = original.toString('utf8');
-  const config = text.trim() ? JSON.parse(text) : {};
+  const text = original.toString('utf8').replace(/^\uFEFF/, '');
+  let config;
+  try {
+    config = text.trim() ? JSON.parse(text) : {};
+  } catch (error) {
+    throw new McpFileInvalid(error.message);
+  }
+  if (!config || typeof config !== 'object' || Array.isArray(config)) throw new McpFileInvalid('it is not a JSON object');
   config[collection] ??= {};
   if (Array.isArray(config[collection]) || typeof config[collection] !== 'object') {
     throw new Error(`MCP configuration has an invalid ${collection} value`);
@@ -102,7 +113,15 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
   const installed = [];
   const skipped = [];
   const manifestPath = join(root, 'rendered', 'install', 'manifest.json');
-  const priorManifest = readJson(manifestPath);
+  const warnings = [];
+  // The manifest only says which files Cairn wrote before. Unreadable (a crash mid-write, a bad edit):
+  // this run rebuilds it, and a file without a Cairn marker is treated as not Cairn's.
+  let priorManifest = null;
+  try {
+    priorManifest = readJson(manifestPath);
+  } catch (error) {
+    warnings.push({ rule: 'install-manifest-unreadable', message: `${error.message.replace(/\. Fix or delete it.*$/, '')}. The install manifest is rebuilt from this run; files without a Cairn marker are treated as not Cairn's.` });
+  }
   const priorFiles = new Set((Array.isArray(priorManifest?.files) ? priorManifest.files : [])
     .map(({ path }) => resolve(path)));
   const ignored = readIgnoredTools({ home: root });
@@ -137,7 +156,16 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
       try {
         next = nextBytes(original, entry);
       } catch (error) {
-        // A tool's settings file it cannot read as JSON: the rest installs, the setting waits for the fix.
+        // A tool's settings or MCP file it cannot read as JSON: the rest installs, that entry waits for the fix.
+        if (error instanceof McpFileInvalid) {
+          skipped.push({
+            path,
+            adapter: adapter.id,
+            action: 'invalid-json',
+            reason: `${path} is not valid JSON (${error.message}): Cairn's MCP entry was not added and the file was left as it is; fix the file and run cairn install again`,
+          });
+          continue;
+        }
         if (entry.operation !== 'setting') throw error;
         skipped.push({ path, action: 'invalid', reason: `${error.message}: setting ${entry.name} not written` });
         continue;
@@ -247,8 +275,8 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
   const harnesses = adaptersFrom({ adapters }).map(({ id }) => id)
     .filter((id) => !ignored.includes(id))
     .filter((id) => MCP_HARNESSES.includes(id) && toolPresent(root, id));
-  const warnings = mcpStatus({ root, packs, harnesses, plannedManaged: true }).findings
-    .map(({ severity, ...finding }) => finding);
+  warnings.push(...mcpStatus({ root, packs, harnesses, plannedManaged: true }).findings
+    .map(({ severity, ...finding }) => finding));
   // Packs that did not load, requirements, collisions: the install renders what loads and says what it left out.
   warnings.push(...packFindings({ home: root, packs: [...packs] }).findings.filter(({ severity }) => severity !== 'info')
     .map(({ rule, pack, message }) => ({ rule, ...(pack ? { pack } : {}), message })));
@@ -313,7 +341,7 @@ export async function runInstall(options = {}) {
  * `cairn rollback` restores), then writes or deletes each file. Shared by install and uninstall.
  * Returns the backup's timestamp name.
  */
-export function backupAndApply(home, changes) {
+export function backupAndApply(home, changes, { rename = renameSync } = {}) {
   const base = join(home, 'backups', timestamp());
   let backup = base;
   // Two runs in the same second (install then uninstall) keep separate backups, sorted oldest first.
@@ -353,7 +381,13 @@ export function backupAndApply(home, changes) {
     mkdirSync(dirname(change.path), { recursive: true });
     const temporary = `${change.path}.cairn-${process.pid}`;
     writeFileSync(temporary, change.next);
-    renameSync(temporary, change.path);
+    // Windows: an antivirus or indexer holding the file makes a rename fail for a moment (EPERM, EBUSY).
+    try {
+      retrySync(() => rename(temporary, change.path));
+    } catch (error) {
+      rmSync(temporary, { force: true });
+      throw new Error(`Cannot write ${change.path} (${error.code ?? error.message}); the files written before it are in backup ${backup.split(sep).at(-1)}: run cairn rollback to undo, or try again`);
+    }
   }
   return backup.split(sep).at(-1);
 }

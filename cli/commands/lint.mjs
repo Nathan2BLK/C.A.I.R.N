@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { formatTable, lintBlocking, lintDefinitions, lintErrors } from '../../core/lint/definitions.mjs';
 import { REPO_ROOT } from '../../core/spec/leak-guard.mjs';
 
@@ -26,6 +27,16 @@ export function runLint(args) {
       else rendered = value;
     } else {
       console.error(`Unknown lint option: ${argument}`);
+      return 1;
+    }
+  }
+  // A folder that is not there lints nothing: say so rather than report a false green.
+  for (const [flag, value] of [['--root', root], ['--rendered', rendered], ['--personal', personalRoot]]) {
+    if (value === undefined) continue;
+    let folder = false;
+    try { folder = statSync(value).isDirectory(); } catch { folder = false; }
+    if (!folder) {
+      console.error(`${flag} ${value} is not a folder`);
       return 1;
     }
   }

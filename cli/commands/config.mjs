@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { configPath, getConfigValue, loadConfig, setConfigValue, updateConfig } from '../../core/config.mjs';
 
 export async function runConfig(args = []) {
@@ -9,6 +10,8 @@ export async function runConfig(args = []) {
       if (argument === '--home') {
         home = args[++index];
         if (!home || home.startsWith('--')) throw new Error('--home requires a value');
+      } else if (argument === '--json') {
+        // Output is JSON already (list) or a plain value (get): accepted for scripts that always pass it.
       } else if (argument.startsWith('--')) throw new Error(`Unknown config option: ${argument}`);
       else positional.push(argument);
     }
@@ -27,9 +30,14 @@ export async function runConfig(args = []) {
       process.stdout.write(`${JSON.stringify(loadConfig(options), null, 2)}\n`);
     } else if (action === 'get') {
       const value = getConfigValue(loadConfig(options), key);
-      process.stdout.write(value === undefined ? '' : `${typeof value === 'string' ? value : JSON.stringify(value)}\n`);
+      // Unset (null or missing) prints nothing, so `cd "$(cairn config get vault)"` never enters a folder named null.
+      process.stdout.write(value === undefined || value === null ? '' : `${typeof value === 'string' ? value : JSON.stringify(value)}\n`);
     } else {
-      updateConfig((config) => setConfigValue(config, key, rawValue), options);
+      const next = updateConfig((config) => setConfigValue(config, key, rawValue), options);
+      if (key === 'vault' && next.vault) {
+        if (next.vault !== rawValue) process.stdout.write(`vault saved as ${next.vault}\n`);
+        if (!existsSync(next.vault)) process.stderr.write(`Warning: ${next.vault} does not exist yet; Cairn finds the brain once it does (cairn init --vault "${next.vault}" creates one).\n`);
+      }
     }
     return 0;
   } catch (error) {

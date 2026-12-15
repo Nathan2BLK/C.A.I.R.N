@@ -1,10 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from './fs/atomic.mjs';
 import { validatePassthrough } from './config/passthrough.mjs';
 import { cairnHome } from './install/state.mjs';
 
-const TOP_LEVEL_KEYS = new Set(['vault', 'enabledPacks', 'preferences', 'activeBrain', 'ignoredTools']);
+// Keys `cairn config set` writes. `enabledPacks` is still read (older files) but no longer set: nothing
+// reads it; `cairn pack enable|disable` writes the enabled packs (`packs`).
+const SETTABLE_KEYS = new Set(['vault', 'preferences', 'activeBrain', 'ignoredTools']);
+const TOP_LEVEL_KEYS = new Set([...SETTABLE_KEYS, 'enabledPacks']);
 // `ignoredTools`: tool ids Cairn leaves alone even when found (core/tools/ignored.mjs).
 const TOOL_IDS = ['copilot', 'vscode', 'kiro', 'claude-code'];
 // `packs` (the enabled pack names, written by `cairn pack enable|disable`) and `personal` (the user layer switch)
@@ -26,17 +30,69 @@ export function configPath({ home, env = process.env } = {}) {
   return join(cairnHome(home, env), 'config.json');
 }
 
-export function loadConfig(options = {}) {
+/**
+ * The raw value of config.json: undefined when the file does not exist, `{}` when it is empty (0 bytes or
+ * only spaces), else the parsed JSON (a UTF-8 BOM, as Windows editors write it, is ignored). An unreadable
+ * file throws an error that names it and says how to get out.
+ */
+export function readConfigFile(options = {}) {
   const path = configPath(options);
-  if (!existsSync(path)) return emptyConfig();
-  let value;
+  if (!existsSync(path)) return undefined;
+  let text;
   try {
-    value = JSON.parse(readFileSync(path, 'utf8'));
+    text = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
   } catch (error) {
-    throw new Error(`Cannot read config ${path}: ${error.message}`);
+    throw new Error(`Cannot read config ${path}: ${error.message}. Fix or delete it (cairn doctor shows the problem).`);
   }
+  if (text.trim() === '') return {};
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`Cannot read config ${path}: ${error.message}. Fix or delete it (cairn doctor shows the problem).`);
+  }
+}
+
+export function loadConfig(options = {}) {
+  const value = readConfigFile(options);
+  if (value === undefined) return emptyConfig();
   validateConfig(value);
   return normalizeConfig(value);
+}
+
+/**
+ * The configured brain folder, read without the schema: a config that `loadConfig` refuses for another key
+ * (a wrong type somewhere else) must not disconnect the brain. Null when there is none or it cannot be read.
+ */
+export function configuredVault(options = {}) {
+  try {
+    const value = readConfigFile(options);
+    return value && typeof value.vault === 'string' && value.vault.trim() ? value.vault : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a newer Cairn (or the desktop app at another version) may have written and this version does not
+ * know: unknown top-level keys and unknown `ignoredTools` ids. They are kept and ignored; doctor lists them.
+ */
+export function configWarnings(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+  const warnings = [];
+  for (const key of Object.keys(value)) {
+    if (!STORED_KEYS.has(key)) warnings.push({ rule: 'config-unknown-key', key, message: `Unknown config key ${key}: kept and ignored by this version of Cairn` });
+  }
+  if (Array.isArray(value.ignoredTools)) {
+    for (const id of value.ignoredTools) {
+      if (typeof id === 'string' && !TOOL_IDS.includes(id)) {
+        warnings.push({ rule: 'config-unknown-key', key: 'ignoredTools', message: `ignoredTools lists ${id}, a tool this version of Cairn does not know: kept and ignored` });
+      }
+    }
+  }
+  if (value.enabledPacks !== undefined && Array.isArray(value.enabledPacks) && value.enabledPacks.length > 0) {
+    warnings.push({ rule: 'config-unused-key', key: 'enabledPacks', message: 'enabledPacks is not used: enable packs with cairn pack enable <name>' });
+  }
+  return warnings;
 }
 
 export function saveConfig(value, options = {}) {
@@ -62,9 +118,8 @@ export function validateConfig(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Config must be a JSON object');
   }
-  for (const key of Object.keys(value)) {
-    if (!STORED_KEYS.has(key)) throw new Error(`Unknown config key: ${key}`);
-  }
+  // Unknown top-level keys are not an error: a newer Cairn may have written them. They are kept (see
+  // normalizeConfig) and listed by configWarnings (cairn doctor).
   if (value.vault !== undefined && value.vault !== null &&
       (typeof value.vault !== 'string' || value.vault.trim() === '')) {
     throw new Error('Config key vault must be a path or null');
@@ -78,7 +133,8 @@ export function validateConfig(value) {
         typeof pack !== 'string' || pack.trim() === ''))) {
     throw new Error('Config key enabledPacks must be an array of non-empty strings');
   }
-  if (value.ignoredTools !== undefined && (!Array.isArray(value.ignoredTools) || value.ignoredTools.some((id) => !TOOL_IDS.includes(id)))) {
+  // Unknown tool ids (a tool a newer Cairn knows) are kept and ignored; `config set` refuses them.
+  if (value.ignoredTools !== undefined && (!Array.isArray(value.ignoredTools) || value.ignoredTools.some((id) => typeof id !== 'string' || id.trim() === ''))) {
     throw new Error(`Config key ignoredTools must list tools from ${TOOL_IDS.join(', ')}`);
   }
   if (value.preferences !== undefined &&
@@ -125,9 +181,8 @@ export function getConfigValue(config, key) {
   validateKey(key);
   if (key === PERSONAL_KEY) return config.personal?.enabled ?? true;
   if (!key.includes('.')) return config[key];
-  const [, preference] = key.split('.', 2);
-  if (!preference) throw new Error('Config key is required');
-  return config.preferences[preference];
+  // Same split as setConfigValue: `preferences.a.b` is the preference named `a.b`.
+  return config.preferences?.[key.slice('preferences.'.length)];
 }
 
 export function setConfigValue(config, key, rawValue) {
@@ -140,14 +195,14 @@ export function setConfigValue(config, key, rawValue) {
     validateConfig(next);
     return next;
   }
-  if (key === 'vault') value = value === null ? null : String(value);
+  if (key === 'vault') value = value === null ? null : absoluteVault(String(value));
   if (key === 'activeBrain') value = value === null ? null : String(value);
   if (key === 'ignoredTools' && value === null) value = [];
   if (key === 'ignoredTools' && !Array.isArray(value)) {
     value = String(value).split(',').map((item) => item.trim()).filter(Boolean);
   }
-  if (key === 'enabledPacks' && !Array.isArray(value)) {
-    value = String(value).split(',').map((item) => item.trim()).filter(Boolean);
+  if (key === 'ignoredTools' && value.some((id) => !TOOL_IDS.includes(id))) {
+    throw new Error(`Config key ignoredTools must list tools from ${TOOL_IDS.join(', ')}`);
   }
   if (key.includes('.')) {
     next.preferences[key.slice('preferences.'.length)] = value;
@@ -158,6 +213,7 @@ export function setConfigValue(config, key, rawValue) {
   return next;
 }
 
+// Known keys in their usual order, then every other key as it was (a newer Cairn's keys are never dropped).
 function normalizeConfig(value) {
   const normalized = {
     vault: value.vault ?? null,
@@ -174,11 +230,27 @@ function normalizeConfig(value) {
   if (value.passthrough !== undefined) normalized.passthrough = value.passthrough;
   if (value.brainsFolder !== undefined) normalized.brainsFolder = value.brainsFolder;
   if (value.ignoredTools !== undefined) normalized.ignoredTools = value.ignoredTools;
+  for (const [key, item] of Object.entries(value)) {
+    if (!STORED_KEYS.has(key) && !['__proto__', 'constructor', 'prototype'].includes(key)) normalized[key] = item;
+  }
   return normalized;
 }
 
+// `config set vault ./brain` or `~/brain`: stored as an absolute path, so the hub, the service, MCP and the
+// hooks (each started from another folder) find the same brain.
+function absoluteVault(value, cwd = process.cwd()) {
+  const trimmed = value.trim();
+  if (trimmed === '') return trimmed;
+  if (trimmed === '~') return homedir();
+  if (/^~[\\/]/.test(trimmed)) return join(homedir(), trimmed.slice(2));
+  // A Windows path (C:\vault) is kept as it is on every platform.
+  if (/^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith('\\\\') || isAbsolute(trimmed)) return trimmed;
+  return resolve(cwd, trimmed);
+}
+
 function validateKey(key) {
-  if (TOP_LEVEL_KEYS.has(key) || key === PERSONAL_KEY) return;
+  if (key === 'enabledPacks') throw new Error('Config key enabledPacks is not used: enable packs with cairn pack enable <name> (cairn pack list shows them)');
+  if (SETTABLE_KEYS.has(key) || key === PERSONAL_KEY) return;
   if (key.startsWith('preferences.') && key.length > 'preferences.'.length
     && !['__proto__', 'constructor', 'prototype'].includes(key.slice('preferences.'.length))) return;
   throw new Error(`Unknown config key: ${key}`);

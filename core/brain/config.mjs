@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, parse, resolve } from 'node:path';
-import { loadConfig } from '../config.mjs';
+import { configuredVault } from '../config.mjs';
 
 export const DEFAULT_ROLES = Object.freeze({
   work: 'Work',
@@ -31,12 +31,10 @@ export function findVault(start = process.cwd(), env = process.env) {
       current = dirname(current);
     }
   }
-  try {
-    const fallback = loadConfig({ env }).vault;
-    if (fallback && existsSync(fallback)) return resolve(fallback);
-  } catch {
-    // A malformed user config should not hide a usable explicit vault lookup.
-  }
+  // Read without the schema: a key this version does not know, or a wrong value elsewhere in config.json,
+  // must not disconnect the brain (cairn doctor reports the config problem).
+  const fallback = configuredVault({ env });
+  if (fallback && existsSync(fallback)) return resolve(fallback);
   return null;
 }
 

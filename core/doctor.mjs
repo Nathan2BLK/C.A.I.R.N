@@ -11,13 +11,14 @@ import { checkEngines, packEngineRequirements } from './engines/check.mjs';
 import { checkDrift } from './install/drift.mjs';
 import { markedBlocksIntact } from './install/blocks.mjs';
 import { lockStatus } from './install/lock.mjs';
-import { userHome, vscodeUserDirectory } from './install/paths.mjs';
+import { userHome, vscodeConfigDirectory } from './install/paths.mjs';
 import { cairnHome, readJson, sha256 } from './install/state.mjs';
 import { mcpStatus } from './mcp/status.mjs';
 import { installPackNames, packFindings, readPackRecords, userLayerEnabled, withPacksHome } from './packs.mjs';
 import { PERSONAL_PACK, personalKinds, personalProblems } from './personal/pack.mjs';
 import { policyReport } from './policy/org.mjs';
 import { assessNodeVersion } from './security/node-policy.mjs';
+import { configPath, configWarnings, readConfigFile, validateConfig } from './config.mjs';
 
 // Is `root` the real Cairn home of this profile (not a test or sandbox home)? Same rule as
 // core/install/paths.mjs vscodeAppData: only then are PATH, %LOCALAPPDATA% and the registry read.
@@ -35,7 +36,6 @@ const COPILOT_NAME = { app: 'GitHub Copilot app', cli: 'Copilot CLI', 'app,cli':
  */
 function toolChecks(root, { env = process.env, platform = process.platform, detectTools: detect = detectTools } = {}) {
   const home = userHome(root);
-  const vscodeUser = vscodeUserDirectory(root, env);
   let presence = {};
   try {
     presence = detect({ home, env, platform, realProfile: isRealProfile(root, env) }) || {};
@@ -53,7 +53,7 @@ function toolChecks(root, { env = process.env, platform = process.platform, dete
     {
       id: 'vscode',
       name: 'VS Code',
-      path: dirname(vscodeUser),
+      path: vscodeConfigDirectory(root, env, platform),
       artifacts: [join(home, '.copilot', 'agents', 'coordinator.agent.md'), join(home, '.copilot', 'mcp-config.json')],
     },
     {
@@ -279,6 +279,37 @@ function policyFindings(policy) {
   ];
 }
 
+/**
+ * config.json for doctor: `{}` with a `config-invalid` error when it cannot be read or breaks the schema
+ * (what `cairn config`, setup and the brain lookup refuse), and one warning per key this version does not
+ * know (kept and ignored).
+ */
+function readConfigForDoctor(root) {
+  const path = configPath({ home: root });
+  const findings = [];
+  let value;
+  try {
+    value = readConfigFile({ home: root });
+  } catch (error) {
+    findings.push({ check: 'config', rule: 'config-invalid', severity: 'error', message: `${path} is not valid JSON (${error.message.replace(/^Cannot read config [^:]*: /, '').replace(/\. Fix or delete it.*$/, '')})`, fix: `Fix or delete ${path}` });
+    return { config: {}, findings };
+  }
+  if (value === undefined) return { config: {}, findings };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    findings.push({ check: 'config', rule: 'config-invalid', severity: 'error', message: `${path} must hold a JSON object`, fix: `Fix or delete ${path}` });
+    return { config: {}, findings };
+  }
+  try {
+    validateConfig(value);
+  } catch (error) {
+    findings.push({ check: 'config', rule: 'config-invalid', severity: 'error', message: `${path}: ${error.message}`, fix: `Fix or delete ${path}` });
+  }
+  for (const warning of configWarnings(value)) {
+    findings.push({ check: 'config', rule: warning.rule, severity: 'warn', message: warning.message });
+  }
+  return { config: value, findings };
+}
+
 export function doctorReport(options = {}) {
   return withPacksHome(cairnHome(options.home), () => doctorReportIn(options));
 }
@@ -287,10 +318,24 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
   const node = assessNodeVersion();
   const root = cairnHome(home);
   const vault = explicitVault ? (existsSync(explicitVault) ? explicitVault : null) : findVault();
-  const config = readJson(join(root, 'config.json'), {});
-  const manifest = readJson(join(root, 'rendered', 'install', 'manifest.json'), { files: [] });
+  // Doctor is what people run when something is broken: a bad config or manifest is a finding, never a crash.
+  const stateFindings = [];
+  if (explicitVault && !vault) {
+    stateFindings.push({ check: 'vault', rule: 'vault-missing', severity: 'warn', message: `--vault ${explicitVault} does not exist`, fix: 'Give the folder of a brain, or leave --vault out to use the configured brain.' });
+  }
+  const { config, findings: configFindings } = readConfigForDoctor(root);
+  stateFindings.push(...configFindings);
+  const manifestFile = join(root, 'rendered', 'install', 'manifest.json');
+  let manifest;
+  try {
+    manifest = readJson(manifestFile, { files: [] });
+  } catch (error) {
+    manifest = { files: [] };
+    stateFindings.push({ check: 'install', rule: 'install-manifest-invalid', severity: 'warn', message: `The install manifest cannot be read: ${error.message.replace(/\. Fix or delete it.*$/, '')}`, fix: 'cairn install --apply rebuilds it.' });
+  }
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) manifest = { files: [] };
   const blocks = [];
-  for (const entry of manifest.files ?? []) {
+  for (const entry of Array.isArray(manifest.files) ? manifest.files : []) {
     try {
       const bytes = readFileSync(entry.path);
       blocks.push({
@@ -347,7 +392,9 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     policy = { policies: [], violations: [], findings: [{ rule: 'org-policy-check-failed', severity: 'warn', message: `Organisation policy not checked: ${error.message}` }] };
   }
   const findings = [
-    ...packInfo.items,
+    ...stateFindings,
+    // The packs' own unreadable-config finding says the same as doctor's: keep one.
+    ...packInfo.items.filter(({ rule }) => !(rule === 'config-invalid' && stateFindings.some((item) => item.rule === 'config-invalid'))),
     ...policyFindings(policy),
     ...engines.findings,
     ...mcp.findings.map((finding) => ({ check: 'mcp', ...finding })),

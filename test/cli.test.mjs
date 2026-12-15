@@ -15,8 +15,9 @@ function run(...args) {
 test('doctor --json returns a stable report shape', () => {
   const result = run('doctor', '--json');
 
-  assert.equal(result.status, 0, result.stderr);
   const report = JSON.parse(result.stdout);
+  // Exit 2 only when a finding is an error.
+  assert.equal(result.status, report.findings.some(({ severity }) => severity === 'error') ? 2 : 0, result.stderr);
   assert.equal(typeof report.node.version, 'string');
   assert.equal(typeof report.node.minimum, 'string');
   assert.equal(typeof report.node.supported, 'boolean');
@@ -169,4 +170,65 @@ test('a closed output pipe (cairn … | head -1) stops the CLI quietly; other st
   stream.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
   assert.equal(exits.length, 1);
   assert.throws(() => stream.emit('error', Object.assign(new Error('disk full'), { code: 'ENOSPC' })), /disk full/);
+});
+
+test('every command answers --help, -h and help <command> with its usage, exit 0', async () => {
+  const { COMMANDS } = await import('../cli/bin/cairn.mjs');
+  assert.ok(COMMANDS.length >= 30);
+  for (const command of COMMANDS) {
+    for (const args of [[command, '--help'], [command, '-h'], ['help', command]]) {
+      const result = run(...args);
+      assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
+      assert.match(result.stdout, new RegExp(`cairn ${command}\\b`), args.join(' '));
+      assert.match(result.stdout, /^Usage:/, args.join(' '));
+    }
+  }
+  // A subcommand with --help shows the same usage, it does not run.
+  assert.match(run('backup', 'run', '--help').stdout, /cairn backup run/);
+});
+
+test('lint rejects a missing --rendered, --root or --personal folder', () => {
+  for (const flag of ['--rendered', '--root', '--personal']) {
+    const result = run('lint', flag, join(tmpdir(), 'cairn-no-such-folder'), '--strict');
+    assert.equal(result.status, 1, flag);
+    assert.match(result.stderr, new RegExp(`${flag} .* is not a folder`));
+  }
+});
+
+test('global options before the command and --name=value are accepted', async () => {
+  const { normalizeArgs } = await import('../cli/bin/cairn.mjs');
+  assert.deepEqual(normalizeArgs(['--home', '/h', 'doctor', '--json']), ['doctor', '--json', '--home', '/h']);
+  assert.deepEqual(normalizeArgs(['--json', 'brief']), ['brief', '--json']);
+  assert.deepEqual(normalizeArgs(['doctor', '--vault=/a b', '--json']), ['doctor', '--vault', '/a b', '--json']);
+  assert.deepEqual(normalizeArgs(['brain', 'capture', '--', '--x=y']), ['brain', 'capture', '--', '--x=y']);
+  const home = mkdtempSync(join(tmpdir(), 'cairn-global-options-'));
+  try {
+    const leading = run('--home', home, 'config', 'path');
+    assert.equal(leading.status, 0, leading.stderr);
+    assert.equal(leading.stdout.trim(), join(home, 'config.json'));
+    const equals = run('config', 'path', `--home=${home}`);
+    assert.equal(equals.stdout.trim(), join(home, 'config.json'));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('--json: commands that print JSON accept it, and a failure still prints JSON on stdout', () => {
+  const home = mkdtempSync(join(tmpdir(), 'cairn-json-errors-'));
+  try {
+    for (const args of [['install', '--json'], ['config', 'list', '--json'], ['pack', 'list', '--json'], ['pack', 'info', 'dev', '--json'], ['rollback', '--json']]) {
+      const result = run(...args, '--home', home);
+      assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
+      JSON.parse(result.stdout);
+    }
+    for (const args of [['verify', 'bogus', '--json'], ['preset', 'show', 'nope', '--json'], ['backup', 'restore', '--json'], ['security', 'scan', '--path', join(home, 'nope'), '--json']]) {
+      const result = run(...args, '--home', home);
+      assert.notEqual(result.status, 0, args.join(' '));
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(typeof parsed.error.message, 'string', args.join(' '));
+      assert.ok(parsed.error.message.length > 0);
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

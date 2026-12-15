@@ -135,4 +135,17 @@ test('showcase defaults to ./cairn-showcase-<date> in the current folder', (t) =
   assert.equal(result.status, 0, result.stderr);
   const { out, day } = JSON.parse(result.stdout);
   assert.equal(realpathSync.native(out), join(dir, `cairn-showcase-${day}`));
+  // Run again the same day: the next free folder, not a refusal (finding 28).
+  const again = run(['showcase', '--home', home, '--json'], dir);
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(realpathSync.native(JSON.parse(again.stdout).out), join(dir, `cairn-showcase-${day}-2`));
+});
+
+test('showcase says why --days is refused (finding 29)', (t) => {
+  const dir = temporary(t);
+  for (const days of ['0', 'abc', '99999']) {
+    const result = run(['showcase', '--days', days, '--home', join(dir, 'home'), '--out', join(dir, 'x')], dir);
+    assert.equal(result.status, 1, days);
+    assert.match(result.stderr, /--days must be an integer from 1 to 3650/, days);
+  }
 });

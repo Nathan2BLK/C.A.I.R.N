@@ -88,7 +88,7 @@ test('backup status lists the files and commits the backup does not have yet; wi
   assert.deepEqual(report.notBackedUp.files, { added: ['Inbox/draft.md', 'Inbox/new idea.md'], modified: ['Home.md'], deleted: ['AGENTS.md'] });
   assert.equal(report.notBackedUp.count, 4);
   assert.equal(report.notBackedUp.commits, 1);
-  assert.equal(report.fix, 'cairn backup run --vault <brain>');
+  assert.equal(report.fix, `cairn backup run --vault "${brain}"`, 'the fix names the brain that was given');
   const text = run('backup', 'status', '--home', home, '--vault', brain).stdout;
   assert.match(text, /Not backed up yet in .*: 4 file\(s\), 1 commit\(s\)\./);
   assert.match(text, / {2}deleted \(1\):\n {4}AGENTS\.md/);

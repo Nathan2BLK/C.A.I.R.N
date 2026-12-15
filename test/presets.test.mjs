@@ -166,6 +166,13 @@ test('preset apply --apply adds packs through the pack enable plan, records the 
   const listed = JSON.parse(run(['preset', 'list', '--json', '--home', home]).stdout);
   assert.equal(listed.applied, 'core:manager');
   assert.equal(listed.presets.find(({ id }) => id === 'core:manager').applied, true);
+  // Applying the same preset again is idempotent: nothing to do, exit 0, the config is unchanged (finding 27).
+  const before = readFileSync(join(home, 'config.json'), 'utf8');
+  const same = run(['preset', 'apply', 'core:manager', '--apply', '--home', home]);
+  assert.equal(same.status, 0, same.stderr);
+  assert.match(same.stdout, /already applied: nothing to do/);
+  assert.equal(JSON.parse(run(['preset', 'apply', 'core:manager', '--apply', '--json', '--home', home]).stdout).alreadyApplied, true);
+  assert.equal(readFileSync(join(home, 'config.json'), 'utf8'), before);
   // Applying a second preset is refused until the first is reverted.
   const second = run(['preset', 'apply', 'life', '--apply', '--home', home]);
   assert.equal(second.status, 1);

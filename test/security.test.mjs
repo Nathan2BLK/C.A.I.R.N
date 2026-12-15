@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { NODE_VERSION_FLOORS, assessNodeVersion } from '../core/security/node-policy.mjs';
 import { runInstall } from '../core/install/install.mjs';
+import { scanDirectory } from '../core/security/scan.mjs';
+import { lstatSync, readdirSync } from 'node:fs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
 
@@ -50,8 +52,43 @@ test('security scan finds secrets without echoing their values and skips ignored
   writeFileSync(join(root, '_brain', 'cache', 'ignored.txt'), secret);
 
   const result = spawnSync(process.execPath, [cli, 'security', 'scan', '--path', root, '--json'], { encoding: 'utf8' });
-  assert.equal(result.status, 1);
+  assert.equal(result.status, 2, 'findings exit 2; 1 is kept for a scan that cannot run');
   assert.doesNotMatch(result.stdout + result.stderr, new RegExp(secret));
   const report = JSON.parse(result.stdout);
   assert.deepEqual(report.findings, [{ file: 'nested/credentials.txt', line: 2, category: 'GitHub token' }]);
+});
+
+test('security scan takes a file path, lists unreadable entries as skipped and exits 1 only when it cannot run', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cairn-security-file-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const secret = ['ghp', '_', 'B'.repeat(35), '7'].join('');
+  writeFileSync(join(root, 'one.txt'), `x\n${secret}\n`);
+  writeFileSync(join(root, 'locked.txt'), 'safe\n');
+  mkdirSync(join(root, 'private'));
+
+  const file = spawnSync(process.execPath, [cli, 'security', 'scan', '--path', join(root, 'one.txt'), '--json'], { encoding: 'utf8' });
+  assert.equal(file.status, 2, file.stderr);
+  assert.deepEqual(JSON.parse(file.stdout).findings, [{ file: 'one.txt', line: 2, category: 'GitHub token' }]);
+
+  // A locked file (EBUSY on Windows) and an unreadable folder do not stop the scan.
+  const fs = {
+    lstatSync,
+    readdirSync: (path, options) => {
+      if (path.endsWith('private')) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+      return readdirSync(path, options);
+    },
+    readFileSync: (path) => {
+      if (path.endsWith('locked.txt')) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      return readFileSync(path);
+    },
+  };
+  const report = scanDirectory(root, { fs });
+  assert.deepEqual(report.findings.map(({ file }) => file), ['one.txt']);
+  assert.deepEqual(report.skipped.sort((a, b) => a.file.localeCompare(b.file)), [
+    { file: 'locked.txt', reason: 'EBUSY' }, { file: 'private', reason: 'EACCES' },
+  ]);
+
+  const missing = spawnSync(process.execPath, [cli, 'security', 'scan', '--path', join(root, 'nope'), '--json'], { encoding: 'utf8' });
+  assert.equal(missing.status, 1);
+  assert.match(JSON.parse(missing.stdout).error.message, /does not exist/);
 });
