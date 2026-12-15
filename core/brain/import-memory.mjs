@@ -162,28 +162,28 @@ export function customAutoMemoryDir(env = process.env) {
 }
 
 /**
- * The files an import reads, in order. With no explicit source, every source found is used: the user
- * CLAUDE.md and every auto memory folder. `project` adds that project's instruction files and only its
- * auto memory folder; `from` adds one file. `user: true` adds the user CLAUDE.md to explicit sources.
+ * The files an import reads, in order. Nothing is read unless asked for (owner decision 2026-12-15):
+ * `user: true` reads the user CLAUDE.md and rule files; `allProjects: true` reads every auto memory
+ * folder and the `autoMemoryDirectory` folder; `project` reads that project's instruction files, rules
+ * and only its auto memory folder; `from` reads one file.
  */
 export function memorySources(options = {}) {
   return collectSources(options).files;
 }
 
 /** The files an import reads and the sources it had to leave out, each with its reason. */
-export function collectSources({ project, from, user = false, env = process.env } = {}) {
+export function collectSources({ project, from, user = false, allProjects = false, env = process.env } = {}) {
   const home = claudeHome(env);
   const config = claudeConfigDir(env);
   const projects = claudeProjectsDir(env);
-  const explicit = Boolean(project || from);
   const files = [];
-  if (!explicit || user) {
+  if (user) {
     const path = join(config, 'CLAUDE.md');
     if (isFile(path)) files.push({ path, kind: 'markdown', scope: 'user' });
     files.push(...rulesFiles(join(config, 'rules')));
   }
   const skipped = [];
-  const custom = project || !explicit ? customAutoMemoryDir(env) : {};
+  const custom = project || allProjects ? customAutoMemoryDir(env) : {};
   if (custom.skipped) skipped.push(custom.skipped);
   if (custom.folder) files.push(...autoMemoryFolder(custom.folder).map((file) => ({ ...file, scope: 'auto-memory' })));
   if (project) {
@@ -202,7 +202,8 @@ export function collectSources({ project, from, user = false, env = process.env 
         break;
       }
     }
-  } else if (!explicit && isDirectory(projects)) {
+  }
+  if (allProjects && isDirectory(projects)) {
     for (const entry of readdirSync(projects, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const folder = join(projects, entry.name, 'memory');
       if (entry.isDirectory() && isDirectory(folder)) {
@@ -386,10 +387,11 @@ function brainHashes(vault) {
  * written), `skip` (with the reason) or `left` (over the cap); flags list instruction-like signals.
  */
 export function importMemory(vault, {
-  project, from, user = false, apply = false, max = DEFAULT_IMPORT_MAX, env = process.env, now = new Date(),
+  project, from, user = false, allProjects = false, apply = false, max = DEFAULT_IMPORT_MAX, env = process.env, now = new Date(),
 } = {}) {
   if (!Number.isInteger(max) || max < 1 || max > 10_000) throw new Error('--max must be an integer from 1 to 10000.');
-  const { files: sources, skipped } = collectSources({ project, from, user, env });
+  if (!project && !from && !user && !allProjects) throw new Error('Say which memories to import: --user, --project <dir>, --all-projects or --from <file>. Nothing is read without one.');
+  const { files: sources, skipped } = collectSources({ project, from, user, allProjects, env });
   const run = () => ({ ...planAndWrite(vault, sources, { apply, max, now }), skippedSources: skipped });
   return apply ? withBrainWriteLock(vault, run) : run();
 }

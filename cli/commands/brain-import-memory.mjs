@@ -2,15 +2,16 @@ import { resolveRegisteredBrain } from '../../core/brain/brains.mjs';
 import { findVault } from '../../core/brain/config.mjs';
 import { DEFAULT_IMPORT_MAX, importMemory } from '../../core/brain/import-memory.mjs';
 
-const USAGE = 'Usage: cairn brain import-memory [--project <dir>] [--from <file>] [--user] [--brain ID] [--max N] [--apply] [--json]';
+const USAGE = 'Usage: cairn brain import-memory (--user | --project <dir> | --all-projects | --from <file>)... [--brain ID] [--max N] [--apply] [--json]';
 
 function parse(args) {
-  const parsed = { apply: false, json: false, user: false, max: DEFAULT_IMPORT_MAX };
+  const parsed = { apply: false, json: false, user: false, allProjects: false, max: DEFAULT_IMPORT_MAX };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === '--apply') parsed.apply = true;
     else if (argument === '--json') parsed.json = true;
     else if (argument === '--user') parsed.user = true;
+    else if (argument === '--all-projects') parsed.allProjects = true;
     else if (argument === '--dry-run') parsed.apply = false;
     else if (['--project', '--from', '--brain', '--max'].includes(argument)) {
       const value = args[++index];
@@ -21,6 +22,7 @@ function parse(args) {
       } else parsed[argument.slice(2)] = value;
     } else throw new Error(`Unknown brain import-memory option: ${argument}. ${USAGE}`);
   }
+  if (!parsed.user && !parsed.allProjects && !parsed.project && !parsed.from) throw new Error(`Say which memories to import; nothing is read without one. ${USAGE}`);
   return parsed;
 }
 
@@ -40,7 +42,7 @@ export function runBrainImportMemory(args = [], { env = process.env } = {}) {
     if (!own) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
     const vault = parsed.brain ? resolveRegisteredBrain(own, parsed.brain, { write: true }).path : own;
     const result = importMemory(vault, {
-      project: parsed.project, from: parsed.from, user: parsed.user, apply: parsed.apply, max: parsed.max, env,
+      project: parsed.project, from: parsed.from, user: parsed.user, allProjects: parsed.allProjects, apply: parsed.apply, max: parsed.max, env,
     });
     if (parsed.brain) result.brain = parsed.brain;
     if (parsed.json) {
@@ -51,7 +53,7 @@ export function runBrainImportMemory(args = [], { env = process.env } = {}) {
       process.stdout.write(`Source skipped: "${skipped.source}" (${skipped.reason})\n`);
     }
     if (!result.sources.length) {
-      process.stdout.write('No Claude memory found: no ~/.claude/CLAUDE.md, no rules and no auto memory folder. Give --project <dir> or --from <file>.\n');
+      process.stdout.write('No Claude memory found in the sources you named.\n');
       return 0;
     }
     process.stdout.write(`Sources (read only, never changed): ${result.sources.map((source) => `"${source}"`).join(', ')}\n`);

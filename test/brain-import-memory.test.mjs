@@ -109,12 +109,12 @@ test('type is guessed only from clear signals', () => {
   }
 });
 
-test('sources: user file and auto memory by default, --project narrows to that project, home resolved like Cairn', (t) => {
+test('sources: --user reads the user file, --all-projects every auto memory folder, --project narrows to that project, home resolved like Cairn', (t) => {
   const { claude, env } = setup(t);
   writeUserMemory(claude);
   writeAutoMemory(claude, '-work-proj');
   writeAutoMemory(claude, '-other');
-  const all = memorySources({ env }).map((source) => source.display);
+  const all = memorySources({ user: true, allProjects: true, env }).map((source) => source.display);
   assert.ok(all.includes('~/.claude/CLAUDE.md'));
   assert.ok(all.some((path) => path.startsWith('~/.claude/projects/-other/memory/')));
   assert.ok(all.some((path) => path.startsWith('~/.claude/projects/-work-proj/memory/')));
@@ -139,7 +139,7 @@ test('dry run writes nothing; apply writes Inbox notes with provenance; rerun im
   const folder = writeAutoMemory(claude);
   const roleBefore = readFileSync(join(folder, 'user_role.md'), 'utf8');
 
-  const plan = importMemory(vault, { env });
+  const plan = importMemory(vault, { user: true, allProjects: true, env });
   assert.equal(plan.dryRun, true);
   assert.deepEqual(inbox(vault), [], 'nothing written by a dry run');
   const byTitle = Object.fromEntries(plan.entries.map((entry) => [entry.title, entry]));
@@ -158,7 +158,7 @@ test('dry run writes nothing; apply writes Inbox notes with provenance; rerun im
   assert.equal(byTitle.Imports.reason, 'only @imports of other files');
   assert.match(plan.entries.find((entry) => entry.title === 'MEMORY.md').reason, /index/);
 
-  const applied = importMemory(vault, { env, apply: true });
+  const applied = importMemory(vault, { user: true, allProjects: true, env, apply: true });
   assert.equal(applied.imported, plan.imported);
   assert.equal(inbox(vault).length, applied.imported);
   const note = parseNote(readFileSync(join(vault, 'Inbox', 'Pitfalls.md'), 'utf8'));
@@ -174,13 +174,13 @@ test('dry run writes nothing; apply writes Inbox notes with provenance; rerun im
   assert.equal(Object.keys(state.items).length, applied.imported);
   assert.match(readFileSync(join(vault, 'log.md'), 'utf8'), /capture \| \[\[Pitfalls\]\] \(gotcha\)/);
 
-  const again = importMemory(vault, { env, apply: true });
+  const again = importMemory(vault, { user: true, allProjects: true, env, apply: true });
   assert.equal(again.imported, 0, 'idempotent');
   assert.ok(again.entries.filter((entry) => entry.reason?.startsWith('imported before')).length >= applied.imported);
 
   // Deleting an imported note does not bring it back: the state file remembers it.
   rmSync(join(vault, 'Inbox', 'Style.md'));
-  assert.equal(importMemory(vault, { env }).imported, 0);
+  assert.equal(importMemory(vault, { user: true, allProjects: true, env }).imported, 0);
 
   assert.equal(readFileSync(join(claude, 'CLAUDE.md'), 'utf8'), userText, 'source never changed');
   assert.equal(readFileSync(join(folder, 'user_role.md'), 'utf8'), roleBefore);
@@ -210,11 +210,11 @@ test('duplicates already in the brain or repeated in the sources are skipped; --
   assert.throws(() => importMemory(vault, { from, env, max: 0 }), /--max/);
 });
 
-test('cli: dry run by default, --apply writes, --json reports, unknown options refused', (t) => {
+test('cli: dry run unless --apply, --apply writes, --json reports, unknown options refused', (t) => {
   const { claude, vault, env } = setup(t);
   writeUserMemory(claude);
   const run = (args) => spawnSync(process.execPath, [cli, 'brain', 'import-memory', ...args], { encoding: 'utf8', env });
-  const dry = run([]);
+  const dry = run(['--user', '--all-projects']);
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /Sources \(read only, never changed\): "~\/\.claude\/CLAUDE\.md"/);
   assert.match(dry.stdout, /import gotcha +Pitfalls @ ~\/\.claude\/CLAUDE\.md:9 -> Inbox\/Pitfalls\.md/);
@@ -222,7 +222,7 @@ test('cli: dry run by default, --apply writes, --json reports, unknown options r
   assert.match(dry.stdout, /Nothing written\. Add --apply/);
   assert.ok(!dry.stdout.includes('abcd1234efgh5678ijkl'));
   assert.deepEqual(inbox(vault), []);
-  const applied = run(['--apply', '--json']);
+  const applied = run(['--user', '--all-projects', '--apply', '--json']);
   assert.equal(applied.status, 0, applied.stderr);
   const report = JSON.parse(applied.stdout);
   assert.equal(report.dryRun, false);
@@ -230,7 +230,7 @@ test('cli: dry run by default, --apply writes, --json reports, unknown options r
   const bad = run(['--nope']);
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /Unknown brain import-memory option: --nope/);
-  const empty = spawnSync(process.execPath, [cli, 'brain', 'import-memory'], {
+  const empty = spawnSync(process.execPath, [cli, 'brain', 'import-memory', '--user', '--all-projects'], {
     encoding: 'utf8', env: { ...env, HOME: join(env.HOME, 'none'), USERPROFILE: join(env.HOME, 'none'), CAIRN_HOME: join(env.HOME, 'none', '.cairn') },
   });
   assert.equal(empty.status, 0, empty.stderr);
@@ -240,13 +240,13 @@ test('cli: dry run by default, --apply writes, --json reports, unknown options r
 test('zone labels of the Inbox apply to imported notes', (t) => {
   const { claude, vault, env } = setup(t, { vaultConfig: { zones: [{ folder: 'Inbox', classification: 'confidential', privacy: 'red' }] } });
   writeUserMemory(claude);
-  importMemory(vault, { env, apply: true });
+  importMemory(vault, { user: true, allProjects: true, env, apply: true });
   const note = parseNote(readFileSync(join(vault, 'Inbox', 'Style.md'), 'utf8'));
   assert.equal(note.props.classification, 'confidential');
   assert.equal(note.props.privacy, 'red');
 });
 
-test('rules: ~/.claude/rules/**/*.md by default, a project\'s .claude/rules with --project, imported once', (t) => {
+test('rules: ~/.claude/rules/**/*.md with --user, a project\'s .claude/rules with --project, imported once', (t) => {
   const { claude, vault, env } = setup(t);
   mkdirSync(join(claude, 'rules', 'lang'), { recursive: true });
   writeFileSync(join(claude, 'rules', 'style.md'), '# Commits\nWrite commit messages in the imperative mood, one subject line under seventy characters.\n');
@@ -256,7 +256,7 @@ test('rules: ~/.claude/rules/**/*.md by default, a project\'s .claude/rules with
   mkdirSync(join(project, '.claude', 'rules', 'backend'), { recursive: true });
   writeFileSync(join(project, '.claude', 'rules', 'backend', 'api.md'), '# API\nEvery endpoint returns problem+json errors.\n');
 
-  const all = memorySources({ env }).map((source) => source.display);
+  const all = memorySources({ user: true, allProjects: true, env }).map((source) => source.display);
   assert.ok(all.includes('~/.claude/rules/style.md'));
   assert.ok(all.includes('~/.claude/rules/lang/python.md'), 'subfolders are read');
   assert.ok(!all.some((path) => path.endsWith('notes.txt')), 'only .md files');
@@ -266,11 +266,11 @@ test('rules: ~/.claude/rules/**/*.md by default, a project\'s .claude/rules with
   assert.deepEqual(narrowed, ['~/code/svc/.claude/rules/backend/api.md'], 'user rules only with --user');
   assert.ok(memorySources({ project, user: true, env }).some((source) => source.display === '~/.claude/rules/style.md'));
 
-  const applied = importMemory(vault, { env, apply: true });
+  const applied = importMemory(vault, { user: true, allProjects: true, env, apply: true });
   const python = applied.entries.find((entry) => entry.title === 'Python');
   assert.equal(python.status, 'import');
   assert.equal(python.source, '~/.claude/rules/lang/python.md:5', 'front matter skipped, line kept');
-  assert.equal(importMemory(vault, { env, apply: true }).imported, 0, 'idempotent');
+  assert.equal(importMemory(vault, { user: true, allProjects: true, env, apply: true }).imported, 0, 'idempotent');
 });
 
 test('autoMemoryDirectory: a custom auto memory folder from settings.json is read; bad settings are reported', (t) => {
@@ -281,7 +281,7 @@ test('autoMemoryDirectory: a custom auto memory folder from settings.json is rea
   writeFileSync(join(custom, 'editor.md'), '---\nname: Editor\ntype: user\n---\nThe user edits in Neovim with a tiling window manager.\n');
   writeFileSync(join(claude, 'settings.json'), JSON.stringify({ autoMemoryDirectory: '~/my-memory' }));
 
-  const result = importMemory(vault, { env });
+  const result = importMemory(vault, { user: true, allProjects: true, env });
   assert.ok(result.sources.includes('~/my-memory/editor.md'));
   assert.equal(result.entries.find((entry) => entry.title === 'Editor').status, 'import');
   assert.deepEqual(result.skippedSources, []);
@@ -291,11 +291,11 @@ test('autoMemoryDirectory: a custom auto memory folder from settings.json is rea
   assert.ok(!memorySources({ from: join(custom, 'editor.md'), env }).some((source) => source.display === '~/my-memory/MEMORY.md'), 'not with --from alone');
 
   writeFileSync(join(claude, 'settings.json'), JSON.stringify({ autoMemoryDirectory: custom }));
-  assert.ok(memorySources({ env }).some((source) => source.display === '~/my-memory/editor.md'), 'absolute path');
+  assert.ok(memorySources({ user: true, allProjects: true, env }).some((source) => source.display === '~/my-memory/editor.md'), 'absolute path');
 
   const reasons = (settings) => {
     writeFileSync(join(claude, 'settings.json'), settings);
-    const { files, skipped } = collectSources({ env });
+    const { files, skipped } = collectSources({ user: true, allProjects: true, env });
     assert.ok(!files.some((file) => file.display.startsWith('~/my-memory/')));
     return skipped.map((entry) => `${entry.source} ${entry.reason}`).join('\n');
   };
@@ -306,7 +306,16 @@ test('autoMemoryDirectory: a custom auto memory folder from settings.json is rea
   assert.equal(reasons(JSON.stringify({ model: 'x' })), '', 'no setting, nothing reported');
 
   writeFileSync(join(claude, 'settings.json'), '{ not json');
-  const run = spawnSync(process.execPath, [cli, 'brain', 'import-memory'], { encoding: 'utf8', env });
+  const run = spawnSync(process.execPath, [cli, 'brain', 'import-memory', '--user', '--all-projects'], { encoding: 'utf8', env });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /Source skipped: "~\/\.claude\/settings\.json" \(cannot read settings/);
+});
+
+test('nothing is read unless a source is named (owner decision 2026-12-15)', (t) => {
+  const { vault, env } = setup(t);
+  assert.throws(() => importMemory(vault, { env }), /Say which memories to import/);
+  assert.equal(memorySources({ env }).length, 0);
+  const run = spawnSync(process.execPath, [cli, 'brain', 'import-memory'], { encoding: 'utf8', env });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Say which memories to import/);
 });
