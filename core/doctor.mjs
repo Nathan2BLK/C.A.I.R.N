@@ -7,6 +7,7 @@ import { detectTools, leadTool } from './tools/presence.mjs';
 import { readIgnoredTools } from './tools/ignored.mjs';
 import { findVault, loadVaultConfig } from './brain/config.mjs';
 import { brainOnPath, brainOnPathFindings, vaultContractFindings, vaultContractLegacyLines } from './brain/legacy.mjs';
+import { cairnOnPath, cairnOnPathFindings } from './install/cairn-on-path.mjs';
 import { checkEngines, packEngineRequirements } from './engines/check.mjs';
 import { checkDrift } from './install/drift.mjs';
 import { markedBlocksIntact } from './install/blocks.mjs';
@@ -387,6 +388,7 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     mcp = { servers: [], findings: [{ rule: 'mcp-declaration-invalid', severity: 'warn', message: `MCP access not checked: ${error.message}` }] };
   }
   const brain = brainOnPath({ env });
+  const cairnCommand = cairnOnPath({ env, platform });
   let engines;
   try {
     engines = engineReport({ root, names: packInfo.packs.enabled, all: allEngines, platform, detect: detectEngine });
@@ -407,6 +409,7 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     ...engines.findings,
     ...mcp.findings.map((finding) => ({ check: 'mcp', ...finding })),
     ...brainOnPathFindings(brain).map((finding) => ({ check: 'brain', ...finding })),
+    ...cairnOnPathFindings(cairnCommand).map((finding) => ({ check: 'install', ...finding })),
     ...vaultContractFindings(vaultContractLegacyLines(vault)).map((finding) => ({ check: 'vault', ...finding })),
   ];
   return {
@@ -426,6 +429,7 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     policy: { policies: policy.policies.map(({ pack }) => pack), violations: policy.violations.length },
     engines: { checked: engines.checked, platform: engines.platform, engines: engines.engines },
     brainOnPath: brain,
+    cairnOnPath: cairnCommand,
     findings,
   };
 }
