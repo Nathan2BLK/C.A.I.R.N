@@ -97,7 +97,10 @@ async function world() {
 
 function request(port, { method = 'GET', path = '/', headers = {}, body } = {}) {
   return new Promise((resolvePromise, reject) => {
-    const req = httpRequest({ host: '127.0.0.1', port, method, path, headers: { host: `127.0.0.1:${port}`, ...headers } }, (res) => {
+    // agent: false: one connection per request. Node's default agent keeps sockets alive, and a request sent
+    // on one the hub is closing after its keep-alive timeout (5 s, reached on slow Windows runners) gets
+    // ECONNRESET; a browser retries that, this helper would not.
+    const req = httpRequest({ agent: false, host: '127.0.0.1', port, method, path, headers: { host: `127.0.0.1:${port}`, ...headers } }, (res) => {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
       res.on('end', () => {
