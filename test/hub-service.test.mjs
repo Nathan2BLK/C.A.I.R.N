@@ -150,7 +150,8 @@ test('autostart is one entry per user: another Cairn home sees it off and cannot
   assert.throws(() => disableAutostart(other, { exec }), /belongs to the Cairn home/);
   assert.throws(() => enableAutostart(other, { exec }), /belongs to the Cairn home/);
   assert.ok(existsSync(real.file), 'the real entry is kept');
-  assert.match(readFileSync(real.file, 'utf8'), new RegExp(`"--home" "${join(dir, '.cairn').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
+  // The unit quotes the path the systemd way (backslashes doubled on Windows runners): read it back instead.
+  assert.equal(autostartState(real).home, join(dir, '.cairn'), 'the real entry still points at the real home');
   enableAutostart(other, { exec, force: true });
   assert.equal(autostartEnabled(other), true, '--force points it at the other home');
   // Windows: the registry value is read the same way.
