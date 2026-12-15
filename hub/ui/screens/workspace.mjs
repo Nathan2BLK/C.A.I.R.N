@@ -17,7 +17,7 @@ import { Dialog } from '../components/overlay.mjs';
 import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
 import { Icon, Waymark } from '../components/icons.mjs';
 import { Term } from '../components/term.mjs';
-import { WorkTrace } from '../components/work-trace.mjs';
+import { WorkLog, WorkTrace } from '../components/work-trace.mjs';
 import { toast } from '../components/toast.mjs';
 
 const LIST_REFRESH_MS = 2500;
@@ -264,13 +264,13 @@ function LiveTrace({ state, live }) {
     return () => observer.disconnect();
   }, []);
   const run = selected !== null ? detail.calls.find((c) => c.order === selected) : null;
-  const log = workLog(state).filter((entry) => !run || entry.agent === run.agent).slice(-12);
+  const log = workLog(state).filter((entry) => !run || entry.agent === run.agent);
   return html`<div class="ws-trace">
     <div class="ws-trace-fit" ref=${box}><${WorkTrace} detail=${detail} selected=${selected} onSelect=${(n) => setSelected(selected === n ? null : n)} width=${width} /></div>
-    <section class="ws-log" aria-label="Latest steps">
-      <h3>${run ? `Latest steps of ${run.agent}` : 'Latest steps'}${run ? html` <button type="button" class="link-btn" onClick=${() => setSelected(null)}>Show all</button>` : null}</h3>
-      <ol>${log.map((entry, i) => html`<li key=${`${entry.ts}-${i}`} data-kind=${entry.kind}><span class="ws-log-time">${entry.ts ? fmtTime(entry.ts) : ''}</span><span class="ws-log-agent">${entry.agent}</span><span>${entry.text}</span></li>`)}</ol>
-    </section>
+    <div class="ws-log">
+      ${run ? html`<p class="small">Steps of ${run.agent} <button type="button" class="link-btn" onClick=${() => setSelected(null)}>Show all</button></p>` : null}
+      <${WorkLog} entries=${log} label=${run ? `Steps of ${run.agent}` : 'What is happening, step by step'} />
+    </div>
   </div>`;
 }
 

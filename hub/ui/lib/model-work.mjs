@@ -112,13 +112,16 @@ export function traceLayout(detail, { width = 960, labelW = 156, laneH = 46, top
   const calls = (detail && detail.calls) || [];
   const turns = ((detail && detail.turnsAt) || []).filter((t) => at(t.ts) !== null);
   const lead = (detail && detail.lead) || 'main';
-  const ended = at(detail && detail.ended);
+  // Live mode (the Workspace screen): open runs and the last turn grow up to `now`.
+  const live = Boolean(detail && detail.live && at(detail.now) !== null);
+  const nowT = live ? at(detail.now) : null;
+  const ended = live ? Math.max(nowT, at(detail.ended) ?? nowT) : at(detail && detail.ended);
   // Busy intervals: each run, and each turn of the main agent up to the last answer it waited for.
   const busy = [];
   const turnEnd = new Map();
   for (const c of calls) {
     const s = at(c.ts); if (s === null) continue;
-    const e = at(c.doneTs) ?? (c.ms ? s + c.ms : null);
+    const e = at(c.doneTs) ?? (live && c.ok === null ? Math.max(s, nowT) : c.ms ? s + c.ms : null);
     busy.push([s, e ?? s]);
     if (c.turn !== null && c.turn !== undefined) turnEnd.set(c.turn, Math.max(turnEnd.get(c.turn) || 0, e ?? s));
   }
@@ -182,7 +185,7 @@ export function traceLayout(detail, { width = 960, labelW = 156, laneH = 46, top
       n: c.order, agent: c.agent || 'unknown', label: agentLabel(c.agent), lane: lane.name, y: lane.y,
       x0, x1: Math.max(end, x0 + minBar), ok: c.ok, open, nested: Boolean(parent || c.sub), from: from.name, fromY: from.y, fromLabel: from.label,
       ms: c.ms, tokens: c.tokens, toolCalls: c.toolCalls, model: c.model || null, kinds: c.kinds || {}, turn: c.turn,
-      ts: c.ts, doneTs: c.doneTs || null,
+      ts: c.ts, doneTs: c.doneTs || null, current: c.current || null, running: live && open,
     };
   });
   const links = runs.flatMap((r) => {
@@ -200,7 +203,8 @@ export function traceLayout(detail, { width = 960, labelW = 156, laneH = 46, top
   });
   const foldMarks = folds.map((f, i) => ({ x: placed[i].x1 + gapPx / 2, ms: f.ms, text: spanText(f.ms) }));
   const ticks = placed.map((p) => ({ x: p.x0, ts: new Date(p.s).toISOString() }));
-  return { lanes, runs, links, asks, leadBars, folds: foldMarks, ticks, width, height: top + lanes.length * laneH + 8, empty: false, t0: new Date(t0).toISOString(), t1: new Date(t1).toISOString() };
+  const nowMark = live ? { x: x(nowT), ts: detail.now, leadCurrent: detail.leadCurrent || null, leadY: leadLane.y } : null;
+  return { lanes, runs, links, asks, leadBars, folds: foldMarks, ticks, width, height: top + lanes.length * laneH + 8, empty: false, live, now: nowMark, t0: new Date(t0).toISOString(), t1: new Date(t1).toISOString() };
 }
 
 // A vertical hand-off line that leans a little, so a hand-off and its answer at the same time do not overlap.
@@ -240,4 +244,38 @@ export function runWords(r) {
   const state = r.open ? 'still running or never answered' : r.ok === false ? 'came back failed' : r.ok === true ? 'answered' : 'outcome not reported';
   const time = typeof r.ms === 'number' ? ` after ${spanText(r.ms)}` : '';
   return `${r.fromLabel} handed work to ${r.label}; it ${state}${r.open ? '' : time}.`;
+}
+
+/** The tool an agent is running, in words: "Editing report.ts". */
+const DOING = { read: 'Reading', edit: 'Editing', run: 'Running', web: 'Searching the web', brain: 'Using the brain', mcp: 'Using', skill: 'Loading a skill', ask: 'Asking you', other: 'Working' };
+export function doingText(current) {
+  if (!current) return null;
+  const verb = DOING[current.kind] || 'Working';
+  const title = String(current.title || '').trim();
+  const text = title ? (current.kind === 'web' || current.kind === 'ask' || current.kind === 'other' ? title : `${verb} ${title}`) : verb;
+  return text.length > 48 ? `${text.slice(0, 47)}…` : text;
+}
+
+/** Live session totals for the meter above a live trace: tokens, cost (USD, as the tool reports it) and context use. */
+export function liveUsageModel(usage) {
+  if (!usage) return null;
+  const ctx = Number.isFinite(usage.contextUsed) && Number.isFinite(usage.contextSize) && usage.contextSize > 0 ? Math.min(1, usage.contextUsed / usage.contextSize) : null;
+  return {
+    tokens: Number.isFinite(usage.tokens) ? usage.tokens : null,
+    costUsd: Number.isFinite(usage.costUsd) ? usage.costUsd : null,
+    context: ctx,
+    contextWord: ctx === null ? null : `${Math.round(ctx * 100)} % of the context window`,
+    contextTone: ctx === null ? 'neutral' : ctx >= 0.9 ? 'error' : ctx >= 0.7 ? 'warn' : 'ok',
+  };
+}
+
+const LOG_KIND = { you: 'You', handoff: 'Hand-off', answer: 'Answer', read: 'Read', edit: 'Edit', run: 'Run', web: 'Web', mcp: 'Tool', ask: 'Question', notice: 'Note', other: 'Step' };
+export const MAX_LOG = 300;
+/** The step log of a live session (Workspace's workLog(state)): the last MAX_LOG entries with plain labels. */
+export function workLogModel(entries = []) {
+  const list = entries.slice(-MAX_LOG);
+  return {
+    omitted: Math.max(0, entries.length - list.length),
+    entries: list.map((e, i) => ({ ...e, id: `${entries.length - list.length + i}`, kindLabel: LOG_KIND[e.kind] || 'Step', agentLabel: e.agent === 'you' ? 'You' : agentLabel(e.agent) })),
+  };
 }
