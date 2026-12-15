@@ -10,8 +10,14 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
-### Changed
-- **The "ai" in c·ai·rn stands out.** In the wordmark, "ai" and the i's capstone are lit with a gradient from the accent to the second series colour (lichen to tarn by default; it follows the accent theme), in the hub's top bar, the README banners and the `cairn-deck` pack (0.4.1: `Wordmark.vue`, `logos/wordmark.svg`). The letters stay the same outlines.
+### Why update
+- **Cairn 1.0, first release candidate.** Everything Cairn keeps stable across 1.x is now written down and tested: your configuration, `--json` outputs (each names its schema), the hub API, the MCP tools, packs, brains and the state files ([What Cairn 1.0 keeps stable](/docs/reference/stability/)).
+- **Much harder to break.** A broken, empty or BOM-saved config, a truncated install manifest, a moved brain or a failed screen no longer stop Cairn: each is named with its fix, and the hub offers **Repair…**. About 320 new corner-case tests (damaged files, odd paths, interrupted writes, repeated commands) run on Linux and Windows.
+- Also new: a pack can bring its own brain, zones for brains without them, a 60-second tour, copy diagnostics, and Workspace sessions: see Added.
+
+### Compatibility
+- Brains, packs and settings are kept. Your personal pack's range is raised to accept 1.x at the next `cairn install`, with a backup first; third-party packs made for 0.x still load, with a `pack-range-major` warning.
+- This is a pre-release: installed apps are not offered it. Install it by hand from its GitHub release page, over 0.12.x. To go back to 0.12.2, install it over this one; [Troubleshooting](/docs/reference/troubleshooting/) lists the newer config keys to undo if needed.
 
 ### Added
 - **A pack can bring its own brain.** A pack declares `"contributes": { "brain": "brain/" }`: adding the pack registers that brain read-only as `pack-<id>` (**From a pack**), updating the pack updates it, removing the pack removes it. A brain you registered yourself with the same `vault_id` wins. New pack kind `brain` (`cairn.brain/1`), brain kind `pack`. See [Brains that come with a pack](/docs/reference/user-guide/#brains-that-come-with-a-pack).
@@ -35,6 +41,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **The shortcuts sheet (`?`) lists the tour and your recent palette items**, one click from opening them again.
 
 ### Changed
+- **The "ai" in c·ai·rn stands out.** In the wordmark, "ai" and the i's capstone are lit with a gradient from the accent to the second series colour (lichen to tarn by default; it follows the accent theme), in the hub's top bar, the README banners and the `cairn-deck` pack (0.4.1: `Wordmark.vue`, `logos/wordmark.svg`). The letters stay the same outlines.
 - **Ready for Cairn 1.0.** Every shipped pack, the pack index, the personal pack and packs made by `cairn pack new` now accept Cairn 1.x (`"cairn": ">=0.1 <2"`), so nothing is skipped when Cairn reaches 1.0. A personal pack written by an older Cairn with the range `>=0.8 <1` is raised by your next `cairn install` (backed up first); a range you wrote yourself is kept.
 - **Releases are published only when complete.** The release page is created as a draft, gets the installer, its checksum and signature and the update manifest, and is published (and offered to installed apps) only once all of them are there. A release candidate is a GitHub pre-release: installed apps are never offered it. A version tag runs the full test suite before anything is built.
 - **The desktop app shows the documentation.** The installer now carries the documentation site built for its version; the Documentation button no longer says to build it, and the Windows CI checks that the installed app serves `/docs/`.
