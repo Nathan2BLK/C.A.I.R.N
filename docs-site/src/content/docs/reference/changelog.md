@@ -28,6 +28,13 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Take the 60-second tour.** Home offers it once, the first time: five short stops (the screens, search, the status at the top, Setup, Settings) that work from the keyboard (Escape ends it and gives the focus back) and stay still with reduced motion. Once taken or dismissed it is never offered again (kept in your hub settings); start it again from Settings › Help and support, the palette or the shortcuts sheet.
 - **The shortcuts sheet (`?`) lists the tour and your recent palette items**, one click from opening them again.
 
+### Changed
+- **Ready for Cairn 1.0.** Every shipped pack, the pack index, the personal pack and packs made by `cairn pack new` now accept Cairn 1.x (`"cairn": ">=0.1 <2"`), so nothing is skipped when Cairn reaches 1.0. A personal pack written by an older Cairn with the range `>=0.8 <1` is raised by your next `cairn install` (backed up first); a range you wrote yourself is kept.
+- **Releases are published only when complete.** The release page is created as a draft, gets the installer, its checksum and signature and the update manifest, and is published (and offered to installed apps) only once all of them are there. A release candidate is a GitHub pre-release: installed apps are never offered it. A version tag runs the full test suite before anything is built.
+- **The desktop app shows the documentation.** The installer now carries the documentation site built for its version; the Documentation button no longer says to build it.
+- README, security policy and contributing guide describe Cairn as it is: the hub listens on `127.0.0.1` only, with the exact network calls Cairn makes; CI and the release steps as they really run. The Kiro pilot checklist is now the [Kiro checklist](/docs/reference/kiro-checklist/).
+- **Claude Code plugin check uses a pinned Claude Code** (`CLAUDE_CODE_VERSION` in its workflow) instead of the newest one, so an upstream release no longer turns it red; the weekly run says when a newer version is out.
+
 ### Fixed
 - **`cairn doctor` no longer crashes on a broken config or install manifest.** An empty, truncated, `null` or wrong-typed `~/.cairn/config.json`, or a truncated install manifest, is now a finding (`config-invalid`, `install-manifest-invalid`) with the file named and how to fix it, instead of a stack trace. `cairn doctor --vault <folder>` that does not exist says so (`vault-missing`). Doctor now exits 2 when a finding is an error, so scripts and CI can gate on it.
 - **A config written by a newer Cairn no longer disconnects your brain.** A key this version does not know (from a newer Cairn or the desktop app at another version), or a tool id it does not know in `ignoredTools`, is kept and ignored: the brain is still found, `cairn config` and setup still work, `cairn config set` keeps the key, and doctor lists it as a warning. A wrong value in another key no longer hides the configured brain either.
@@ -74,13 +81,6 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **`cairn init`** makes `Documents/cairn-brain` (else `~/cairn-brain`) when no `--vault` is given, like setup, and prints `cairn config set vault "<folder>"` quoted for the shell instead of `set CAIRN_BRAIN=`.
 - **Background service and backups.** On Linux without user systemd, `cairn service autostart on` no longer leaves a unit file that status then reports as on. Backup git calls and `doctor --fix --apply` steps are bounded in time and never wait on a login prompt. `cairn backup init` refuses a token in the remote URL (it was stored in config.json and then blocked every backup) and accepts local paths with spaces and `file://` URLs.
 - **`cairn statusline --print-config`** single-quotes a home that holds `$`, a quote or a backtick, so the shell reads it as it is.
-
-### Changed
-- **Ready for Cairn 1.0.** Every shipped pack, the pack index, the personal pack and packs made by `cairn pack new` now accept Cairn 1.x (`"cairn": ">=0.1 <2"`), so nothing is skipped when Cairn reaches 1.0. A personal pack written by an older Cairn with the range `>=0.8 <1` is raised by your next `cairn install` (backed up first); a range you wrote yourself is kept.
-- **Releases are published only when complete.** The release page is created as a draft, gets the installer, its checksum and signature and the update manifest, and is published (and offered to installed apps) only once all of them are there. A release candidate is a GitHub pre-release: installed apps are never offered it. A version tag runs the full test suite before anything is built.
-- **The desktop app shows the documentation.** The installer now carries the documentation site built for its version; the Documentation button no longer says to build it.
-- README, security policy and contributing guide describe Cairn as it is: the hub listens on `127.0.0.1` only, with the exact network calls Cairn makes; CI and the release steps as they really run. The Kiro pilot checklist is now the [Kiro checklist](/docs/reference/kiro-checklist/).
-- **Claude Code plugin check uses a pinned Claude Code** (`CLAUDE_CODE_VERSION` in its workflow) instead of the newest one, so an upstream release no longer turns it red; the weekly run says when a newer version is out.
 
 ## [0.12.2] - 2026-12-15
 
