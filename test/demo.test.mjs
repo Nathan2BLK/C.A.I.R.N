@@ -98,7 +98,7 @@ test('CLI: cairn demo changes nothing outside its folder, and the demo brain pas
   const chosen = join(root, 'tmp', 'chosen');
   const text = spawnSync(process.execPath, [CLI, 'demo', '--dir', chosen], { encoding: 'utf8', env, cwd: root });
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /cairn hub --home .*chosen.*home --vault .*chosen.*brain --port \d+/);
+  assert.match(text.stdout, /cairn hub --home .*chosen.*home'? --vault .*chosen.*brain'? --port \d+/);
   assert.match(text.stdout, /sample data only/);
   const lint = spawnSync(process.execPath, [CLI, 'brain', 'lint', '--json'], { encoding: 'utf8', env: { ...env, CAIRN_BRAIN: join(chosen, 'brain') }, cwd: root });
   assert.equal(lint.status, 0, lint.stdout + lint.stderr);
