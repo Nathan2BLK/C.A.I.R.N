@@ -1,6 +1,6 @@
 ---
 name: one-on-one
-description: Prepare a one-to-one meeting and turn its notes into follow-ups in the brain. Use before a one-to-one with a report, a peer or your own manager, and right after it to record agreements and actions.
+description: Prepare a one-to-one meeting and turn its notes into follow-ups in the brain. Use before a one-to-one with a report, a peer or your own manager, and right after it to record agreements and actions. For any other meeting, use meeting-notes.
 ---
 
 # One-on-one

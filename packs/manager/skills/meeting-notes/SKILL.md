@@ -1,6 +1,6 @@
 ---
 name: meeting-notes
-description: Turn a meeting transcript, recording summary or rough notes into decisions, actions with an owner and a date, and open questions, filed in the brain. Use right after a meeting, or when a pile of notes must become a clear record.
+description: Turn a meeting transcript, recording summary or rough notes into decisions, actions with an owner and a date, and open questions, filed in the brain. Use right after a meeting, or when a pile of notes must become a clear record. For a one-to-one, use one-on-one.
 ---
 
 # Meeting notes
