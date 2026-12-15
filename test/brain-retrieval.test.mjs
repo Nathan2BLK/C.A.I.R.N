@@ -156,6 +156,24 @@ test('brain eval meets the synthetic recall target and never returns decoys', ()
   }
 });
 
+test('brain eval uses the brain\'s own _brain/eval/queries.json when --set is not given', () => {
+  const vault = sandboxVault();
+  try {
+    mkdirSync(join(vault, '_brain', 'eval'), { recursive: true });
+    writeFileSync(join(vault, '_brain', 'eval', 'queries.json'), JSON.stringify([
+      { query: 'kubernetes readiness probe', expect: ['Knowledge/Kubernetes probes.md'] },
+    ]));
+    const result = cairn(vault, 'eval', '--json');
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.queries, 1);
+    assert.equal(report.recallAtK, 1);
+    assert.notEqual(cairn(vault, 'eval', '--set').status, 0, '--set with no file still fails');
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
 function evalChecks(vault) {
   const set = join(root, 'evals', 'brain', 'queries.json');
   const result = cairn(vault, 'eval', '--set', set, '--k', '5', '--min', '0.85', '--json');
