@@ -151,6 +151,21 @@ function selectedName(data) {
   return (raw && /^vscode-agent-/.test(raw) && display) || raw || display;
 }
 
+// The names of an event's data fields (identifier-like keys only, sorted) and the few short values that
+// say which client wrote it. Never other values: field names are Copilot's schema, values are not.
+const SHAPE_VALUES = ['producer', 'client', 'clientName', 'mode', 'agentMode', 'kind', 'source', 'copilotVersion', 'version'];
+export function dataShape(data) {
+  if (!data || typeof data !== 'object') return null;
+  const keys = Object.keys(data).filter((key) => /^[A-Za-z][\w]{0,40}$/.test(key)).sort();
+  const values = {};
+  for (const key of SHAPE_VALUES) {
+    const value = data[key];
+    if (typeof value === 'string' && /^[\w.:@/-]{1,40}$/.test(value)) values[key] = value;
+  }
+  const context = data.context && typeof data.context === 'object' ? Object.keys(data.context).filter((key) => /^[A-Za-z][\w]{0,40}$/.test(key)).sort() : null;
+  return { keys, values, ...(context ? { contextKeys: context } : {}) };
+}
+
 function startAgent(data) {
   for (const value of [data.agentName, data.selectedAgent, data.customAgent?.name, data.selectedAgent?.name]) {
     if (typeof value === 'string' && NAME_TOKEN.test(value.trim())) return shortName(value.trim());
@@ -221,11 +236,27 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
     shutdown: null,
     // How the session's agent was found (counts only), for `cairn usage agents`.
     agentEvidence: { selected: 0, deselected: 0, delegated: 0, instructed: 0, startEvent: 0 },
+    // The shape of the agent events, for `cairn usage agents --explain`: event types, agent names,
+    // flags and data key names only, never values from the person's text.
+    agentTrace: [],
+    startShape: null,
   };
+  // Tag names Copilot puts in front of the first messages (transformedContent), for --explain.
+  Object.defineProperty(session, 'injectedTags', { value: new Set(), enumerable: false });
   let current = null;
   let agent = null;
-  // `task` calls started and not yet completed: an agent selected meanwhile is the one delegated to.
-  const openTasks = new Set();
+  // `task` calls started and not yet completed (toolCallId -> agent asked for, or null): an agent
+  // selected meanwhile with that name is the one delegated to. A task interrupted before it completes
+  // (Ctrl+C, a crash, a resumed session) never logs its completion, so a selection whose name matches
+  // no open task is still the person's pick: otherwise one lost completion hid every later pick.
+  const openTasks = new Map();
+  const trace = (entry) => { if (session.agentTrace.length < 12) session.agentTrace.push(entry); };
+  const delegatedTo = (name) => {
+    if (openTasks.size === 0) return false;
+    const wanted = name ? shortName(name).toLowerCase() : null;
+    for (const asked of openTasks.values()) if (!asked || !wanted || asked === wanted) return true;
+    return false;
+  };
   const turnOfCall = new Map();
   const toolOfCall = new Map();
   // Real per-subagent-call data Copilot itself writes (confirmed against session-state/*/events.jsonl
@@ -243,6 +274,9 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
     const data = event.data && typeof event.data === 'object' ? event.data : {};
     if (event.type === 'session.start' || event.type === 'session.resume') {
       if (event.type === 'session.start') session.started ??= data.startTime ?? event.timestamp ?? null;
+      if (event.type === 'session.start') session.startShape ??= dataShape(data);
+      else openTasks.clear();
+      trace({ type: event.type, name: startAgent(data), beforeFirstMessage: session.turns.length === 0 });
       // An agent the session was started with, when the start event names one (not documented: read
       // only when present; `--agent` is otherwise logged as subagent.selected right after the start).
       const started = startAgent(data);
@@ -264,14 +298,19 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       // A selection made while a `task` call runs, or written by a sub-agent (top-level agentId), is
       // the delegated agent starting, not the person picking the session's agent: VS Code's Copilot
       // Chat logs subagent.selected only when the default agent delegates (microsoft/vscode#343405).
-      if (event.agentId || openTasks.size > 0) { session.agentEvidence.delegated += 1; continue; }
       const name = selectedName(data);
+      const delegated = Boolean(event.agentId) || delegatedTo(name);
+      trace({ type: event.type, name: name ? shortName(name) : null, agentId: Boolean(event.agentId), openTasks: openTasks.size, delegated, beforeFirstMessage: session.turns.length === 0 });
+      if (delegated) { session.agentEvidence.delegated += 1; continue; }
       session.agentEvidence.selected += 1;
       if (!name) continue;
       agent = name;
       if (!session.selectedAgents.includes(agent)) session.selectedAgents.push(agent);
     } else if (event.type === 'subagent.deselected') {
-      if (event.agentId || openTasks.size > 0) continue;
+      const deselectedName = selectedName(data);
+      const delegatedEnd = Boolean(event.agentId) || delegatedTo(deselectedName);
+      trace({ type: event.type, name: deselectedName ? shortName(deselectedName) : null, agentId: Boolean(event.agentId), openTasks: openTasks.size, delegated: delegatedEnd, beforeFirstMessage: session.turns.length === 0 });
+      if (delegatedEnd) continue;
       session.agentEvidence.deselected += 1;
       // Copilot can drop an agent picked at start-up before the first message (sign-in or MCP reload
       // race, or a folder that is not trusted: github/copilot-cli#5124): the session then runs as the
@@ -308,6 +347,9 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       // `/agent <name>` in the middle of a session writes no event: Copilot only puts the agent's
       // instructions in front of the next message (github/copilot-cli#2838). Only the name is kept.
       const instructed = instructedAgent(data.transformedContent);
+      if (session.turns.length < 3 && typeof data.transformedContent === 'string') {
+        for (const match of data.transformedContent.matchAll(/<([a-z][a-z_-]{2,40})\b/g)) session.injectedTags.add(match[1]);
+      }
       if (instructed) {
         session.agentEvidence.instructed += 1;
         agent = instructed;
@@ -336,7 +378,6 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
         continue;
       }
       if (data.toolCallId) turnOfCall.set(data.toolCallId, turn);
-      if (name === 'task' && data.toolCallId) openTasks.add(data.toolCallId);
       const tool = { name, ts: event.timestamp ?? null, sub: Boolean(parent), args: summarizeArgs(name, data.arguments), ok: null };
       if (data.toolCallId) toolOfCall.set(data.toolCallId, tool);
       Object.defineProperty(tool, RAW_ARGS, { value: data.arguments ?? null });
@@ -344,6 +385,7 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       Object.defineProperty(tool, CALL_ID, { value: data.toolCallId ?? null });
       Object.defineProperty(tool, OWNER, { value: parent ?? null });
       turn.tools.push(tool);
+      if (name === 'task' && data.toolCallId) openTasks.set(data.toolCallId, tool.args.agent ? shortName(tool.args.agent).toLowerCase() : null);
       if (name === 'task') session.dispatches.push({ agent: tool.args.agent, userIndex: turn.userIndex, ts: tool.ts, sub: tool.sub, callId: data.toolCallId ?? null });
       if (name === 'skill') {
         session.skills.push({ skill: tool.args.skill, userIndex: turn.userIndex, ts: tool.ts });

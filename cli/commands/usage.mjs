@@ -228,12 +228,13 @@ function probe(options) {
   return 0;
 }
 
-// `cairn usage agents [--since 30d] [--json]`: why sessions land under an agent or the default chat.
+// `cairn usage agents [--since 30d] [--explain] [--json]`: why sessions land under an agent or the default chat.
 function agents(options) {
-  const parsed = parseOptions(options, { '--since': 'since' });
+  const explain = options.includes('--explain');
+  const parsed = parseOptions(options.filter((option) => option !== '--explain'), { '--since': 'since' });
   const sourcePaths = paths();
   const since = parsed.since === undefined ? new Date(Date.now() - 30 * 86400000) : sinceDate(parsed.since);
-  const result = agentsReport({ roots: { copilot: sourcePaths.copilot, claudeCode: sourcePaths.claudeCode, kiro: sourcePaths.kiro }, since });
+  const result = agentsReport({ roots: { copilot: sourcePaths.copilot, claudeCode: sourcePaths.claudeCode, kiro: sourcePaths.kiro }, since, explain });
   if (parsed.json) printJson(result);
   else process.stdout.write(formatAgentsReport(result));
   return 0;

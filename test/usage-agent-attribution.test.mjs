@@ -82,6 +82,35 @@ test('copilot: a selection written by a sub-agent (top-level agentId) is ignored
   assert.deepEqual(s.turns.map((t) => t.agent), ['coordinator', 'coordinator']);
 });
 
+test('copilot: a hand-off that never logged its end (interrupted) no longer hides the agent picked later', () => {
+  const s = normalizeCopilotEvents('i', [
+    ev('session.start', { startTime: '2026-12-10T10:00:00Z' }),
+    typed('look into it', '2026-12-10T10:00:01Z'),
+    task('researcher', 't9', '2026-12-10T10:00:02Z'),
+    // Ctrl+C: no tool.execution_complete for t9.
+    ev('subagent.selected', { agentName: 'coordinator' }, '2026-12-10T10:05:00Z'),
+    typed('plan the release', '2026-12-10T10:05:01Z'),
+    typed('go on', '2026-12-10T10:06:01Z'),
+  ]);
+  assert.equal(s.agent, 'coordinator');
+  assert.equal(s.agentEvidence.selected, 1);
+  assert.equal(s.agentEvidence.delegated, 0);
+  const pick = s.agentTrace.find((entry) => entry.type === 'subagent.selected');
+  assert.deepEqual(pick, { type: 'subagent.selected', name: 'coordinator', agentId: false, openTasks: 1, delegated: false, beforeFirstMessage: false });
+});
+
+test('copilot: a resumed session forgets hand-offs left open before it stopped', () => {
+  const s = normalizeCopilotEvents('r', [
+    typed('start', '2026-12-10T10:00:01Z'),
+    task('coordinator', 't1', '2026-12-10T10:00:02Z'),
+    ev('session.resume', {}, '2026-12-10T11:00:00Z'),
+    ev('subagent.selected', { agentName: 'coordinator' }, '2026-12-10T11:00:01Z'),
+    typed('again', '2026-12-10T11:00:02Z'),
+    typed('and again', '2026-12-10T11:00:03Z'),
+  ]);
+  assert.equal(s.agent, 'coordinator');
+});
+
 test('copilot: /agent typed during a session (no event, only the instructions in transformedContent) sets the agent', () => {
   // github/copilot-cli#2838: no dedicated event; the agent's instructions precede the next message.
   const s = normalizeCopilotEvents('e', [
@@ -201,6 +230,36 @@ test('cairn usage agents: counts, evidence and hints, no message text', () => {
     const text = formatAgentsReport(report) + JSON.stringify(report);
     assert.ok(!/secret plan|You lead the team|E--Code/.test(text), 'no message text, instructions or project folders');
   } finally { rmSync(root, { recursive: true, force: true }); rmSync(copilot, { recursive: true, force: true }); }
+});
+
+test('cairn usage agents --explain: shapes per group, Copilot field names, common tags only, never text', () => {
+  const copilot = mkdtempSync(join(tmpdir(), 'cairn-agents-explain-'));
+  try {
+    const shutdown = ev('session.shutdown', { totalNanoAiu: 5, totalPremiumRequests: 1, totalApiDurationMs: 10 });
+    const write = (id, events) => { mkdirSync(join(copilot, id)); writeFileSync(join(copilot, id, 'events.jsonl'), events.map((e) => JSON.stringify(e)).join('\n')); };
+    for (const n of [1, 2, 3]) {
+      write(`plain${n}`, [
+        ev('session.start', { startTime: '2026-12-10T10:00:00Z', producer: 'copilot-agent', copilotVersion: '1.0.78', context: { cwd: 'C:/secret/folder', gitRoot: 'C:/secret' }, 'my secret key': 1 }),
+        typed('secret plan', '2026-12-10T10:00:01Z', { transformedContent: `<current_datetime>x</current_datetime><mytypedtag${n}>secret plan` }),
+        task('brain-keeper', `t${n}`, '2026-12-10T10:00:02Z'),
+        ev('subagent.selected', { agentName: 'brain-keeper' }, '2026-12-10T10:00:02.1Z'),
+        done(`t${n}`, '2026-12-10T10:00:05Z'),
+        shutdown,
+      ]);
+    }
+    write('coord', [ev('session.start', {}), ev('subagent.selected', { agentName: 'coordinator' }), typed('secret plan', '2026-12-10T10:00:01Z'), shutdown]);
+    const report = agentsReport({ roots: { copilot, claudeCode: null, kiro: null }, since: new Date('2026-01-01'), explain: true });
+    const plain = report.harnesses.copilot.explain['(default chat)'];
+    assert.equal(plain.sessions, 3);
+    assert.deepEqual(plain.traces, { 'start > selected brain-keeper [task open, delegated, after a message]': 3 });
+    assert.deepEqual(plain.startKeys, { 'context,copilotVersion,producer,startTime,context.cwd,context.gitRoot': 3 });
+    assert.deepEqual(plain.startValues, { 'copilotVersion=1.0.78': 3, 'producer=copilot-agent': 3 });
+    assert.deepEqual(plain.tags, { current_datetime: 3 }, 'a tag found in fewer than 3 sessions is not shown');
+    assert.equal(report.harnesses.copilot.explain.coordinator.sessions, 1);
+    const text = formatAgentsReport(report) + JSON.stringify(report);
+    assert.match(text, /agent events \(first 6\)/);
+    assert.ok(!/secret|mytypedtag/.test(text), 'no text, paths, odd keys or one-off tags');
+  } finally { rmSync(copilot, { recursive: true, force: true }); }
 });
 
 test('readCopilotSessions keeps the session agent across the real reader', () => {
