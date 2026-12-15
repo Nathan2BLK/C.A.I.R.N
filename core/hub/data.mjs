@@ -96,7 +96,7 @@ export function gitUserName(execFileImpl = execFile) {
  * Cleans an OS login id for display: strips a `DOMAIN\` prefix (Windows), splits on `. _ -`
  * (e.g. `jane.doe`, `jane_doe`), title-cases, and keeps only the first token.
  */
-const SYSTEM_LOGINS = new Set(['root', 'admin', 'administrator', 'administrateur', 'user', 'users', 'guest', 'default', 'defaultuser0', 'owner', 'system', 'ubuntu', 'vagrant', 'runner', 'node', 'codespace']);
+const SYSTEM_LOGINS = new Set(['root', 'admin', 'administrator', 'administrateur', 'user', 'users', 'guest', 'default', 'defaultuser0', 'owner', 'system', 'ubuntu', 'vagrant', 'runner', 'runneradmin', 'node', 'codespace']);
 export function cleanOsUsername(raw) {
   if (typeof raw !== 'string') return null;
   const noDomain = raw.includes('\\') ? raw.slice(raw.lastIndexOf('\\') + 1) : raw;

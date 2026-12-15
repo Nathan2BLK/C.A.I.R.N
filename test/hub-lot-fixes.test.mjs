@@ -155,6 +155,9 @@ test('Fix 2: cleanOsUsername strips a DOMAIN\\ prefix and splits on . _ -, keepi
   assert.equal(cleanOsUsername('alex'), 'Alex');
   assert.equal(cleanOsUsername(''), null);
   assert.equal(cleanOsUsername(null), null);
+  // GitHub's Windows CI images log in as "runneradmin": the app window once greeted "Runneradmin".
+  assert.equal(cleanOsUsername('runneradmin'), null);
+  assert.equal(cleanOsUsername('WIN-CI\\runneradmin'), null);
 });
 
 test('Fix 2: the hub-settings displayName override wins over the vault/git/OS chain, on GET /api/overview', async () => {
