@@ -191,6 +191,8 @@ cairn brief --json        # schema cairn.brief/1; the hub serves the same as GET
 | Background jobs | the hub's maintenance state | a job failed on its last run |
 
 Each section has a `status`: `ok`, `attention` or `none`. `none` means there is nothing to read yet, and its text starts with *No data* and says why; no section is ever left out. Under the desktop app, Cairn updates come with the app, and the Updates section says so.
+
+When this Cairn is newer than the version you last marked with `cairn changelog --mark-seen`, the Updates section also says how many versions have release notes you have not read, and points to `cairn changelog` (`data.releaseNotes`: `current`, `lastSeen`, `unread`). Before any `--mark-seen` it says nothing, so a first install is not nagged; the brief never marks anything seen.
 ### Digest: what changed
 
 `cairn brain digest` lists what changed in a brain over a window, to catch up after a few days away. No model, no network; titles, summaries and paths only, never note bodies.
