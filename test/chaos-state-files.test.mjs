@@ -7,7 +7,7 @@
 // stdout; for content Cairn cannot use, the file or a rule is named by at least one reader; and no
 // read-only command ever changes the file (hash before and after).
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { runCliBatch, STACK_TRACE } from './support/cli-batch.mjs';
@@ -48,7 +48,9 @@ const SILENT_OK = new Set([
 const VALID = { id: 'valid', content: (file, valid) => (file.jsonl ? `${valid.map((row) => JSON.stringify(row)).join('\n')}\n` : `${JSON.stringify(valid, null, 2)}\n`) };
 
 // Output with the scenario's own folder, dates and durations taken out, to compare two scenarios.
-const normal = (box, text) => text.split(box.root).join('<root>')
+// Windows prints the root in several spellings (8.3 short or long, JSON-escaped): the box's own folder name
+// is the only part that differs between two boxes.
+const normal = (box, text) => text.split(box.root).join('<root>').split(basename(box.root)).join('<box>')
   .replace(/\d{4}-\d\d-\d\dT[\d:.-]+Z/g, '<time>').replace(/\b\d+(\.\d+)? ?ms\b/g, '<ms>');
 
 let world;

@@ -20,7 +20,7 @@ const log = process.env.CAIRN_CRASH_LOG ?? null;
 if (root && (at > 0 || log)) {
   const original = {
     openSync: fs.openSync, writeSync: fs.writeSync, writeFileSync: fs.writeFileSync, appendFileSync: fs.appendFileSync,
-    renameSync: fs.renameSync, appendLog: fs.appendFileSync,
+    renameSync: fs.renameSync, appendLog: fs.appendFileSync, realpathNative: fs.realpathSync.native,
   };
   const fds = new Map();
   let count = 0;
@@ -28,10 +28,15 @@ if (root && (at > 0 || log)) {
   // outermost call counts.
   let depth = 0;
   const logPath = log ? resolve(log) : null;
+  const roots = [root];
+  try { roots.push(original.realpathNative(root)); } catch { /* the root is made later */ }
   const inside = (path) => {
     if (depth > 0 || (typeof path !== 'string' && !(path instanceof URL))) return false;
     const full = resolve(String(path instanceof URL ? fileURLToPath(path) : path));
-    return full !== logPath && (full === root || full.startsWith(root + sep));
+    if (full === logPath) return false;
+    // Windows: the same folder can be spelled short (RUNNER~1) or long, in any letter case.
+    const fold = (value) => (process.platform === 'win32' ? value.toLowerCase() : value);
+    return roots.some((base) => fold(full) === fold(base) || fold(full).startsWith(fold(base) + sep));
   };
   const outer = (fn) => (...args) => {
     depth += 1;
