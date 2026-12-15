@@ -293,12 +293,14 @@ function sqliteStore(vault) {
   return {
     backend: 'sqlite',
     generation,
-    files() {
-      return new Map(database.prepare('SELECT path, mtime, size, hash, indexed, type, checked FROM file_state').all()
+    // A partial scope (a write, a watcher event) reads only its own rows, by primary key: loading both
+    // tables made every small refresh grow with the brain (793 ms per ask at 50,000 notes, scripts/brain-bench.mjs).
+    files(scope) {
+      return new Map(scopedRows(database, 'SELECT path, mtime, size, hash, indexed, type, checked FROM file_state', scope)
         .map(({ path, ...state }) => [path, state]));
     },
-    notes() {
-      return new Map(database.prepare('SELECT path, hash FROM note_index').all().map(({ path, hash }) => [path, hash]));
+    notes(scope) {
+      return new Map(scopedRows(database, 'SELECT path, hash FROM note_index', scope).map(({ path, hash }) => [path, hash]));
     },
     apply(outcomes) {
       const ftsRow = database.prepare('SELECT fts_rowid, trigram_rowid FROM note_index WHERE path = ?');
@@ -372,6 +374,24 @@ function sqliteStore(vault) {
       database.close();
     },
   };
+}
+
+/**
+ * Rows of `select` (a SELECT over a table keyed by path) inside a refresh scope: every row for a full scope,
+ * otherwise the listed paths and the paths under each listed folder, found through the primary key.
+ */
+export function scopedRows(database, select, scope) {
+  if (!scope || scope.full) return database.prepare(select).all();
+  const rows = [];
+  const byPath = database.prepare(`${select} WHERE path = ?`);
+  for (const path of scope.paths) {
+    const row = byPath.get(path);
+    if (row) rows.push(row);
+  }
+  // '0' is the character after '/', so the range holds exactly the paths that start with "dir/".
+  const under = database.prepare(`${select} WHERE path >= ? AND path < ?`);
+  for (const dir of scope.dirs) rows.push(...under.all(`${dir}/`, `${dir}0`));
+  return rows;
 }
 
 function jsonStore(vault) {
@@ -547,8 +567,8 @@ function refreshIndex(vault, requestedScope, {
     const unreadable = [];
     if (scope.full || scope.paths.size || scope.dirs.length) {
       const observed = observe(vault, scope, unreadable);
-      const files = store.files();
-      const notes = store.notes();
+      const files = store.files(scope);
+      const notes = store.notes(scope);
       const candidates = new Set(observed.keys());
       for (const path of files.keys()) if (inScope(scope, path)) candidates.add(path);
       for (const path of notes.keys()) if (inScope(scope, path)) candidates.add(path);
