@@ -98,7 +98,7 @@
         "id": "usage",
         "title": "Usage this week",
         "status": "ok",
-        "text": "9 sessions in the last 7 days: copilot 203 AIU; kiro 1.6 credit.",
+        "text": "9 sessions in the last 7 days: GitHub Copilot 203 AIU; Kiro 1.6 credits.",
         "command": "cairn usage report --by tool",
         "at": "@now(-2h)",
         "data": {
