@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-15
+
 ### Why update
 - **The app can update itself again.** 0.12.0 refused the 0.12.1 update ("The update signature does not specify the version it was signed for"): the update is now signed with its version, which the app checks so that nobody can pass an older release off as a newer one.
 - **Cairn starts with many brains.** The app could stop at "The background hub did not answer within a minute": the hub now answers first and warms its caches afterwards.
