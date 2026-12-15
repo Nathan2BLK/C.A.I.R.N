@@ -67,12 +67,12 @@ test('the app pages never build markup from strings', () => {
   }
 });
 
-test('updates are proposed, never imposed: the update window only reads, installs on a click, puts off or skips', () => {
+test('updates are proposed, never imposed: the update window only reads, installs on a click, puts off or skips, switches the channel', () => {
   const capability = JSON.parse(read(tauriDir, 'capabilities', 'update.json'));
   assert.deepEqual(capability.windows, ['update']);
   assert.equal(capability.remote, undefined);
   assert.deepEqual(capability.permissions.sort(), [
-    'allow-check-update', 'allow-get-update', 'allow-install-update', 'allow-later-update', 'allow-open-releases', 'allow-skip-update',
+    'allow-check-update', 'allow-get-update', 'allow-install-update', 'allow-later-update', 'allow-open-releases', 'allow-set-update-channel', 'allow-skip-update',
     'core:event:allow-listen', 'core:event:allow-unlisten',
   ]);
   const updates = read(tauriDir, 'src', 'updates.rs');

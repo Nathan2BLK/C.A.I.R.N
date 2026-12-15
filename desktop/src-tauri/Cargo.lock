@@ -341,6 +341,7 @@ dependencies = [
 name = "cairn-desktop"
 version = "0.12.2"
 dependencies = [
+ "semver",
  "serde",
  "serde_json",
  "tauri",

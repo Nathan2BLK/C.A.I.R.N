@@ -11,6 +11,11 @@ name: Desktop app
 # marked latest and without latest.json, so installed apps are never offered it.
 # The installer ships this Cairn and a pinned, hash-checked Node.js (scripts/desktop-stage.mjs).
 #
+# Preview channel: a pull request's test build carries a preview version (0.12.3-preview.<run>.pr<N>,
+# scripts/preview-channel.mjs) and, when it is the newest, goes on the `preview` pre-release's
+# latest.json, with release candidates and final releases. Only apps where the user turned on
+# Preview versions read it; every other app reads releases/latest, which is never a pre-release.
+#
 # Updates of the app itself are signed. They are switched on only when the repository holds
 # the public key (variable CAIRN_UPDATER_PUBKEY) and the private key (secret
 # TAURI_SIGNING_PRIVATE_KEY, with TAURI_SIGNING_PRIVATE_KEY_PASSWORD). Neither key is ever in
@@ -33,6 +38,7 @@ on:
       - 'scripts/rust-notices.mjs'
       - 'scripts/release-notes.mjs'
       - 'scripts/release-version.mjs'
+      - 'scripts/preview-channel.mjs'
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -150,6 +156,14 @@ jobs:
             "updater=false" >> $env:GITHUB_OUTPUT
             Write-Host 'Signed self-updates: off (no CAIRN_UPDATER_PUBKEY variable or TAURI_SIGNING_PRIVATE_KEY secret)'
           }
+          if ('${{ github.event_name }}' -eq 'pull_request') {
+            # A test build gets its own version, above the one it starts from, for the Preview channel.
+            $base = (Get-Content -Raw desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+            $preview = node scripts/preview-channel.mjs version --base $base --run ${{ github.run_number }} --pr ${{ github.event.pull_request.number }}
+            if ($LASTEXITCODE -ne 0) { throw 'Could not compute the test build version' }
+            $stageArgs += @('--version', $preview)
+            Write-Host "Test build version: $preview"
+          }
           node @stageArgs
           if ($LASTEXITCODE -ne 0) { throw 'Staging failed' }
       - name: Build the installer
@@ -252,6 +266,8 @@ jobs:
           output-artifact-directory: desktop/signed
       - name: Collect
         id: collect
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           $name = '${{ steps.built.outputs.name }}'
           $file = "unsigned/$name"
@@ -269,19 +285,29 @@ jobs:
             # The updater signature is made on the final file (after Authenticode signing, which changes its bytes).
             # --app-version binds the signature to this version (trusted comment): the app's updater
             # has requireSignedVersion on and refuses a signature without it (0.12.1 shipped without).
-            $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+            # The app's version as built: the stage overlay's (a test build's preview version) or tauri.conf.json's.
+            $version = (Get-Content -Raw src-tauri/bundle-stage/tauri.bundle.json | ConvertFrom-Json).version
+            if (-not $version) { $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version }
             npx --yes @tauri-apps/cli@2.13.1 signer sign --app-version $version "out/$name"
             if ($LASTEXITCODE -ne 0) { throw 'Could not sign the installer for the updater' }
             $sig = Get-Content -Raw "out/$name.sig"
             $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sig.Trim()))
             if (-not $decoded.Contains("`tversion:$version")) { throw "Updater signature does not carry version $version (requireSignedVersion would refuse it)" }
+            if ('${{ github.event_name }}' -eq 'pull_request') {
+              # A test build lives on the test-pr-N pre-release (published below), under its stable name.
+              $url = "https://github.com/${{ github.repository }}/releases/download/test-pr-${{ github.event.pull_request.number }}/Cairn-setup-x64.exe"
+              $notes = ((node ../scripts/preview-channel.mjs notes --pr ${{ github.event.pull_request.number }}) -join "`n")
+            } else {
+              $url = "https://github.com/${{ github.repository }}/releases/download/v$version/$name"
+              $notes = ((node ../scripts/release-notes.mjs $version) -join "`n")
+            }
             $manifest = @{
               version  = $version
               pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-              notes    = ((node ../scripts/release-notes.mjs $version) -join "`n")
+              notes    = $notes
               platforms = @{ 'windows-x86_64' = @{
                 signature = $sig.Trim()
-                url = "https://github.com/${{ github.repository }}/releases/download/v$version/$name"
+                url = $url
               } }
             }
             $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 out/latest.json
@@ -306,8 +332,9 @@ jobs:
       - name: Publish a test build for this pull request (pre-release, never latest)
         # One link to try the app from any computer before anything is tagged: a pre-release
         # "Test build PR #N" on tag test-pr-N (replaced on every push), with the installer as a plain
-        # .exe and the CI screenshot. Never marked latest and without latest.json, so installed apps
-        # never propose it as an update. Same-repository pull requests only.
+        # .exe and the CI screenshot. Never marked latest and without latest.json of its own: only apps
+        # on the Preview channel are offered it, through the `preview` pre-release's latest.json
+        # (replaced when this build is the newest). Same-repository pull requests only.
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
@@ -316,13 +343,17 @@ jobs:
         run: |
           $tag = "test-pr-$env:PR"
           gh release delete $tag --repo ${{ github.repository }} --cleanup-tag --yes 2>$null
-          $notes = "Test build of pull request #$env:PR (commit $($env:SHA.Substring(0,7))), built and checked by CI: installed silently, the background hub started, and the app window showed the Home screen (screenshot below).`n`n**Not a release.** Install ``Cairn-setup-x64.exe`` over your current Cairn to try it; installed apps never propose test builds as updates. Replaced on every push to the pull request."
+          $notes = "Test build of pull request #$env:PR (commit $($env:SHA.Substring(0,7))), built and checked by CI: installed silently, the background hub started, and the app window showed the Home screen (screenshot below).`n`n**Not a release.** Apps with *Preview versions* turned on (tray menu) are offered it as an update; turn it off to go back to the last final release. Or install ``Cairn-setup-x64.exe`` over your current Cairn. Replaced on every push to the pull request."
           Set-Content -Encoding utf8 "$env:RUNNER_TEMP/test-notes.md" $notes
           $files = @((Get-Item out/Cairn-setup-x64.exe).FullName)
           if (Test-Path smoke/home.png) { $files += (Get-Item smoke/home.png).FullName }
           gh release create $tag @files --repo ${{ github.repository }} --target $env:SHA --prerelease --latest=false --title "Test build PR #$env:PR" --notes-file "$env:RUNNER_TEMP/test-notes.md"
           if ($LASTEXITCODE -ne 0) { throw 'Could not publish the test build' }
           Write-Host "Test build: https://github.com/${{ github.repository }}/releases/tag/$tag"
+          if (Test-Path out/latest.json) {
+            node ../scripts/preview-channel.mjs publish --repo ${{ github.repository }} --manifest out/latest.json
+            if ($LASTEXITCODE -ne 0) { throw 'Could not update the Preview channel' }
+          }
       - name: Publish on the release
         # Draft first, assets next, publish last: a failure at any point leaves at most a draft that
         # nobody sees (re-run the job to finish it), never a public release without its installer.
@@ -372,3 +403,6 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { throw 'Could not publish the release' }
           Write-Host "Published $env:TAG ($(if ($prerelease) { 'pre-release, not latest' } else { 'latest' }))"
+          # Release candidates and final releases reach the Preview channel too, when they are its newest version.
+          node ../scripts/preview-channel.mjs publish --repo $repo --manifest out/latest.json
+          if ($LASTEXITCODE -ne 0) { throw 'The release is published, but the Preview channel could not be updated' }

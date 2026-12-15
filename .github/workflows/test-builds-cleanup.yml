@@ -4,7 +4,9 @@ name: Test builds cleanup
 # pull request is merged or closed, that build has no use: this removes the pre-release and its tag, so
 # the Releases page lists the real versions and only the test builds of open pull requests.
 # It runs when a pull request closes, after each push to main (which also sweeps any build left behind)
-# and by hand. Version tags (v*) and their releases are never touched.
+# and by hand. Version tags (v*) and their releases are never touched, nor the `preview` pre-release (the
+# app's Preview channel): when the test build it offered is removed, its latest.json goes back to the
+# last final release (scripts/preview-channel.mjs repair), so preview apps never point at a missing file.
 
 on:
   pull_request:
@@ -27,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
       - name: Remove closed pull requests' test builds
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,3 +44,8 @@ jobs:
             echo "remove $tag (pull request #$pr is $state)"
             gh release delete "$tag" --repo "$REPO" --cleanup-tag --yes
           done
+      - name: Keep the Preview channel on a build that still exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/preview-channel.mjs repair --repo "$REPO"

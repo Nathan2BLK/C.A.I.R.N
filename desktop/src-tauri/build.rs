@@ -11,6 +11,7 @@ fn main() {
             "later_update",
             "skip_update",
             "open_releases",
+            "set_update_channel",
         ]),
     ))
     .expect("tauri build");

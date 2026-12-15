@@ -29,6 +29,8 @@ pub struct AppConfig {
     pub notify_updates: bool,
     /// A version the user chose to skip: it is not proposed again.
     pub skipped_version: Option<String>,
+    /// The Preview channel: also offer test builds and release candidates. Off by default.
+    pub preview_updates: bool,
 }
 
 impl Default for AppConfig {
@@ -36,6 +38,7 @@ impl Default for AppConfig {
         AppConfig {
             notify_updates: true,
             skipped_version: None,
+            preview_updates: false,
         }
     }
 }

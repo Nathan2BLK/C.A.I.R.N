@@ -484,15 +484,26 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let check_update =
         MenuItem::with_id(app, "app-update", "Check for updates…", true, None::<&str>)?;
     #[cfg(feature = "updater")]
+    let preview = CheckMenuItem::with_id(
+        app,
+        "preview-updates",
+        "Preview versions (test builds)",
+        true,
+        cairn::read_config().preview_updates,
+        None::<&str>,
+    )?;
+    #[cfg(feature = "updater")]
     let older = MenuItem::with_id(app, "older-versions", "Older versions…", true, None::<&str>)?;
     #[cfg(feature = "updater")]
     {
         items.push(&check_update);
         items.push(&notify);
+        items.push(&preview);
         items.push(&older);
         let updates = app.state::<updates::Updates>();
         *updates.notify_item.lock().unwrap() = Some(notify.clone());
         *updates.check_item.lock().unwrap() = Some(check_update.clone());
+        *updates.preview_item.lock().unwrap() = Some(preview.clone());
     }
     items.push(&separator2);
     items.push(&quit_item);
@@ -522,6 +533,18 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "app-update" => updates::check_now(app),
             #[cfg(feature = "updater")]
             "older-versions" => updates::open_releases_url(app),
+            #[cfg(feature = "updater")]
+            "preview-updates" => {
+                let on = app
+                    .state::<updates::Updates>()
+                    .preview_item
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .and_then(|i| i.is_checked().ok())
+                    .unwrap_or(false);
+                updates::set_preview(app, on);
+            }
             #[cfg(feature = "updater")]
             "notify-updates" => {
                 let on = app
@@ -613,7 +636,8 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         updates::install_update,
         updates::later_update,
         updates::skip_update,
-        updates::open_releases
+        updates::open_releases,
+        updates::set_update_channel
     ]
 }
 
@@ -704,6 +728,11 @@ fn main() {
         })
         .invoke_handler(handlers())
         .setup(move |app| {
+            // The version the app was built with (a test build carries a preview version).
+            let version = app.package_info().version.to_string();
+            update(app.handle(), |s| s.app_version = version);
+            #[cfg(feature = "updater")]
+            updates::init(app.handle());
             build_window(app.handle())?;
             build_tray(app.handle())?;
             if !background_start {
