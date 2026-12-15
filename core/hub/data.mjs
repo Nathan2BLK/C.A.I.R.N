@@ -20,6 +20,7 @@ import { listProposals, readProposal } from '../proposals/store.mjs';
 import { previewProposal, viewProposal } from '../proposals/preview.mjs';
 import { NOTE_TYPES } from '../brain/validate.mjs';
 import { readLedgerReport } from '../usage/ledger.mjs';
+import { readIgnoredTools, withoutIgnoredRows } from '../tools/ignored.mjs';
 import { GithubQuotaService } from '../usage/github-quota.mjs';
 import { quotaView, readKiroState } from '../usage/quota.mjs';
 import { latestResultFile, resultsDir } from '../transcripts/run.mjs';
@@ -260,7 +261,9 @@ export class HubData {
   ledger() {
     const read = this.files(this.ledgerPath, (file) => readLedgerReport(file));
     if (!read) return { path: this.ledgerPath, exists: false, rows: [], invalid: 0, mtime: null };
-    return { path: this.ledgerPath, exists: true, rows: read.data.rows, invalid: read.data.invalid, mtime: read.mtime };
+    // A tool switched off in Setup shows nowhere: its rows stay in the ledger file, out of every screen.
+    const rows = withoutIgnoredRows(read.data.rows, readIgnoredTools({ home: this.home }));
+    return { path: this.ledgerPath, exists: true, rows, invalid: read.data.invalid, mtime: read.mtime };
   }
 
   sessionsSummary() {
@@ -605,7 +608,7 @@ export class HubData {
     const data = retrievalSavings({ days, path: this.retrievalLedgerPath(), now: this.now() });
     const notes = [data.method];
     if (!data.exists) notes.push('no retrieval ledger yet; brain ask and search write it');
-    if (data.notMeasurable.questions > 0) notes.push(`${plural(data.notMeasurable.questions, 'question')} recorded before source note sizes were kept are not measurable and not estimated`);
+    if (data.notMeasurable.questions > 0) notes.push(data.notMeasurable.stillWritten ? `${plural(data.notMeasurable.questions, 'question')} not measurable: ${data.notMeasurable.reason}` : `${plural(data.notMeasurable.questions, 'question')} recorded before source note sizes were kept are not measurable and not estimated`);
     if (data.measured.sourcesUnreadable > 0) notes.push(`${plural(data.measured.sourcesUnreadable, 'source note')} could not be read and count as 0`);
     if (data.invalidRows > 0) notes.push(`${plural(data.invalidRows, 'invalid retrieval ledger line')} skipped`);
     return { notes, data };

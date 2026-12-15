@@ -34,11 +34,17 @@ export function loadBrains(vault = findVault()) {
   return value;
 }
 
-function validEntry(entry) {
+// A kind word Cairn does not define, as a pack or a hand edit may write in brains.json ("sibling"):
+// readable (it only orders the brain after the known kinds), never written by Cairn itself.
+const OTHER_KIND = /^[a-z][a-z0-9-]{0,31}$/;
+
+function validEntry(entry, { anyKind = false } = {}) {
   if (!entry || typeof entry.id !== 'string' || !BRAIN_ID_PATTERN.test(entry.id)) {
     throw new Error('Brain id must contain only letters, numbers, dots, underscores, and dashes.');
   }
-  if (!KINDS.has(entry.kind)) throw new Error('Brain --kind must be own, team, pod, or provider.');
+  if (!KINDS.has(entry.kind) && !(anyKind && typeof entry.kind === 'string' && OTHER_KIND.test(entry.kind))) {
+    throw new Error(anyKind ? `Brain ${entry.id} has kind ${JSON.stringify(entry.kind)} in brains.json: use own, team, pod or provider.` : 'Brain --kind must be own, team, pod, or provider.');
+  }
   if (!ACCESS.has(entry.access)) throw new Error('Brain --access must be read or write.');
   if (Boolean(entry.path) === Boolean(entry.url)) throw new Error('Brain requires exactly one of --path or --url.');
   // Optional fields, all absent on a registry written before brain cards existed (read as: a local brain,
@@ -89,7 +95,8 @@ export function saveBrains(registry, vault = findVault()) {
   const file = brainsRegistryPath(vault);
   writeFileAtomic(file, `${JSON.stringify({
     schemaVersion: SCHEMA_VERSION,
-    brains: registry.brains.map(validEntry).sort((a, b) => a.id.localeCompare(b.id)),
+    // A new brain's kind was checked by upsertBrain; one already listed keeps its kind, even a pack's own.
+    brains: registry.brains.map((entry) => validEntry(entry, { anyKind: true })).sort((a, b) => a.id.localeCompare(b.id)),
   }, null, 2)}\n`);
   return file;
 }
@@ -103,9 +110,11 @@ export function withBrainsLock(vault, fn) {
 }
 
 export function upsertBrain(entry, vault = findVault()) {
-  const brain = validEntry(entry);
   return withBrainsLock(vault, () => {
     const registry = loadBrains(vault);
+    // Editing a brain keeps a kind the registry already gave it, even one Cairn does not define.
+    const before = registry.brains.find(({ id }) => id === entry?.id);
+    const brain = validEntry(entry, { anyKind: Boolean(before) && before.kind === entry.kind });
     registry.brains = registry.brains.filter(({ id }) => id !== brain.id);
     registry.brains.push(brain);
     return { brain, file: saveBrains(registry, vault) };
@@ -125,7 +134,7 @@ export function removeBrain(id, vault = findVault()) {
 export function findBrain(id, vault = findVault()) {
   const brain = loadBrains(vault).brains.find((entry) => entry.id === id);
   if (!brain) throw new Error(`Brain not registered: ${id}`);
-  return validEntry(brain);
+  return validEntry(brain, { anyKind: true });
 }
 
 /**

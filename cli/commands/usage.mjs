@@ -127,7 +127,7 @@ function savings(options) {
     lines.push(`Measured on ${measured.questions} question(s): ${measured.tokensServed} tokens served, ${measured.tokensOfSources} tokens in the full source notes, about ${measured.tokensAvoided} tokens avoided${measured.ratio ? ` (answers ${measured.ratio}x smaller)` : ''}.`);
     if (measured.sourcesUnreadable > 0) lines.push(`${measured.sourcesUnreadable} source note(s) could not be read and count as 0 (the estimate is low).`);
   }
-  if (notMeasurable.questions > 0) lines.push(`Not measurable: ${notMeasurable.questions} question(s) (${notMeasurable.tokensServed} tokens served) recorded before source note sizes were kept.`);
+  if (notMeasurable.questions > 0) lines.push(`Not measurable: ${notMeasurable.questions} question(s) (${notMeasurable.tokensServed} tokens served)${notMeasurable.stillWritten ? `: ${notMeasurable.reason}` : ' recorded before source note sizes were kept'}.`);
   if (result.invalidRows > 0) lines.push(`${result.invalidRows} invalid ledger line(s) skipped.`);
   lines.push(`Method: ${result.method}`);
   process.stdout.write(`${lines.join('\n')}\n`);

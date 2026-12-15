@@ -48,7 +48,15 @@ test('usage savings: measured rows compared with their sources, old rows not mea
   assert.deepEqual(result.measured, {
     questions: 3, tokensServed: 1500, tokensOfSources: 7500, tokensAvoided: 5000 + 1200 + 0, ratio: 5, sourceNotes: 6, sourcesUnreadable: 1,
   });
-  assert.deepEqual(result.notMeasurable, { questions: 1, tokensServed: 900, reason: 'rows written before Cairn recorded source note sizes' });
+  assert.equal(result.notMeasurable.questions, 1);
+  assert.equal(result.notMeasurable.tokensServed, 900);
+  assert.equal(result.notMeasurable.reason, 'rows written before Cairn recorded source note sizes');
+  // Rows without sizes still arriving lately: the tools run an older Cairn, and the reason says what to do.
+  const recent = ledger([{ ts: new Date(NOW.getTime() - 3_600_000).toISOString(), op: 'search', surface: 'mcp', brain: 'own', tokens: 200, results: 2 }]);
+  const stale = retrievalSavings({ days: 7, path: recent.path, now: NOW });
+  assert.equal(stale.notMeasurable.stillWritten, true);
+  assert.deepEqual(stale.notMeasurable.surfaces, { mcp: 1 });
+  assert.match(stale.notMeasurable.reason, /the Cairn your tools start is older than this one: restart them/);
   assert.deepEqual(result.otherOperations, { query: 1 });
   assert.equal(result.invalidRows, 1);
   const empty = retrievalSavings({ days: 7, path: join(tmpdir(), 'cairn-no-such-ledger.jsonl'), now: NOW });

@@ -45,7 +45,7 @@
 .tool-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head head" "facts act"; gap: var(--p-space-3) var(--p-space-5); padding: var(--p-space-5) 0; }
 .tool-row + .tool-row { border-top: 1px solid var(--line); }
 .tool-row:first-child { padding-top: var(--p-space-1); }
-.tool-head { grid-area: head; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--p-space-3); align-items: center; }
+.tool-head { grid-area: head; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: var(--p-space-3); align-items: center; }
 .tool-glyph { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--p-radius-md); background: var(--surface-2); color: var(--text-2); border: 1px solid var(--line); }
 .tool-glyph.is-sm { width: 26px; height: 26px; }
 .tool-row.state-ready .tool-glyph { color: var(--accent-ink); border-color: var(--accent-line); }
@@ -74,7 +74,6 @@
 .tools-ignored { margin-top: var(--p-space-3); padding-top: var(--p-space-3); border-top: 1px dashed var(--line-route); }
 .tools-ignored > p:first-child { display: flex; align-items: flex-start; gap: 8px; color: var(--text-2); }
 .tools-ignored > p:first-child > svg { flex: none; margin-top: 3px; }
-.tools-ignored-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; padding-left: 14px; }
 .tools-absent + .tools-ignored { margin-top: var(--p-space-2); padding-top: 0; border-top: 0; }
 .tools-absent-how { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
 .tools-absent > p { margin: var(--p-space-2) 0 0 22px; max-width: 72ch; }
@@ -318,3 +317,10 @@
 .verify-rows .check-row { grid-template-columns: 76px minmax(0, 1fr); }
 .report-path code { display: block; padding: var(--p-space-2) var(--p-space-3); border-radius: var(--p-radius-md); background: var(--surface-sunk); font-family: var(--font-code); font-size: var(--p-text-sm); overflow-wrap: anywhere; }
 .report-holds { display: flex; flex-direction: column; gap: 4px; padding-left: 1.2em; list-style: disc; }
+
+/* Choose the tools Cairn sets up: one switch per tool, in the row head and in the "not used" list. */
+.tools-choose { margin: 0 0 var(--p-space-3); }
+.tool-head .tool-use { flex: none; }
+.tools-ignored-list { list-style: none; margin: var(--p-space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--p-space-2); }
+.tools-ignored-list li { display: flex; align-items: center; gap: var(--p-space-2); }
+.tools-ignored-list .tool-use { margin-left: auto; }

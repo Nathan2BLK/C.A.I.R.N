@@ -357,19 +357,26 @@ export async function runAction(name, body, hub) {
   }
   if (['verify', 'uninstall', 'doctor-fix', 'support-report'].includes(name)) return setupAction(name, body, hub, preview);
   if (name === 'tool-ignore') {
-    // Leave one tool alone (or use it again): config.json ignoredTools. Nothing is removed here; the
-    // preview says that the next install takes back what Cairn wrote for it (with the install backup).
+    // Leave one tool alone (or use it again): config.json ignoredTools.
     checkKeys(name, body, ['tool', 'ignore']);
     const tool = requireString(body, 'tool');
     if (!VERIFY_TOOLS.includes(tool)) bad(`tool must be one of ${VERIFY_TOOLS.join(', ')}`);
     if (typeof body.ignore !== 'boolean') bad('ignore must be true or false');
     const list = readIgnoredTools({ home });
     const next = body.ignore ? [...new Set([...list, tool])] : list.filter((id) => id !== tool);
-    const command = `cairn config set ignoredTools ${next.length ? next.join(',') : 'null'}`;
-    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, writes: ['~/.cairn/config.json'], ignored: next } };
+    // Switching a tool off also takes out at once what Cairn wrote there (the same plan as Remove…, so
+    // edited files are kept), so the tool is really left alone, not only at the next install.
+    const removal = body.ignore ? runUninstall({ home, tool }) : null;
+    const removes = removal && removal.installed ? removal.remove : [];
+    const command = [`cairn config set ignoredTools ${next.length ? next.join(',') : 'null'}`, ...(removes.length ? [`cairn uninstall --tool ${tool} --apply`] : [])].join(' && ');
+    if (preview) {
+      return { status: 200, notes: [], data: { action: name, preview: true, command, writes: ['~/.cairn/config.json', ...new Set(removes.map((item) => item.path))], ignored: next, remove: removes.map((item) => item.path) } };
+    }
     const ignored = setToolIgnored(tool, body.ignore, { home });
+    const removed = removes.length ? runUninstall({ home, tool, apply: true }) : null;
     data.invalidate('installSnapshot', 'doctor', 'checks');
-    return { status: 200, notes: [], data: { action: name, preview: false, command, ignored } };
+    const notes = removed && removed.keep.length ? [`${plural(removed.keep.length, 'item')} kept: edited since the install, or outside the folders Cairn writes to`] : [];
+    return { status: 200, notes, data: { action: name, preview: false, command, ignored, removed: removed ? removed.removed.length : 0 } };
   }
   if (name === 'doctor') {
     checkKeys(name, body, []);

@@ -86,6 +86,8 @@ function sessionModel(s, unitOrder) {
     turns: num(s.turns),
     models: s.models || [],
     rows: s.rows ?? null,
+    // false: no session log was read for it, so its agent is unknown (not "none picked").
+    transcript: s.transcript !== false,
     cost: s.cost || {},
     unit,
     value,
@@ -153,13 +155,16 @@ function callCost(c, unit) {
  */
 function agentRows(sessions) {
   const map = new Map();
-  const entry = (agent) => {
-    const key = agent || '(unknown)';
-    if (!map.has(key)) map.set(key, { key, label: agent ? roleLabel(agent) : 'No agent recorded', rows: 0, sessions: new Set(), dispatches: 0, called: 0, cost: {} });
+  // A session without an agent is one of two things: its log was read and no agent was picked (the tool's
+  // own default chat), or no log was read at all (the agent is not known). They are never merged.
+  const entry = (agent, logged = true) => {
+    const key = agent || (logged ? '(default)' : '(unknown)');
+    const label = agent ? roleLabel(agent) : logged ? 'Default chat, no agent picked' : 'Not known (no session log)';
+    if (!map.has(key)) map.set(key, { key, label, rows: 0, sessions: new Set(), dispatches: 0, called: 0, cost: {} });
     return map.get(key);
   };
   sessions.forEach((s, index) => {
-    const main = entry(s.agent);
+    const main = entry(s.agent, s.transcript !== false);
     main.sessions.add(index); main.rows += s.rows || 0; main.dispatches += s.dispatches || 0;
     const left = {};
     for (const [u, v] of Object.entries(s.cost)) left[u] = num(v) || 0;

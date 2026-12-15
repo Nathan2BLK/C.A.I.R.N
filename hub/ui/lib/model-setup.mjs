@@ -582,14 +582,17 @@ export function previewToolIgnore(data = {}, { notes = [], mock = false, tool = 
   const off = (data.ignored || []).includes(tool);
   return {
     summary: off
-      ? `Cairn stops using ${name}: no agents, skills or MCP server there, and it leaves Home, Usage and Setup’s list. ${name} itself is not touched.`
+      ? `Cairn stops using ${name}: no agents, skills or MCP server there, and it leaves Home, Usage, sessions and the brief. ${name} itself is not touched.`
       : `Cairn uses ${name} again: it comes back to Setup, Home and Usage, and Apply to my tools… installs Cairn there.`,
     groups: [], toolFiles: 0, internalFiles: 0, edited: 0, skipped: [], warning: null, command: data.command || 'cairn config set ignoredTools',
+    lists: off && data.remove && data.remove.length ? [{ id: 'remove', title: 'Files taken out', items: data.remove.map((p) => ({ code: normPath(p) })) }] : [],
     facts: off
       ? [{ icon: 'info', text: 'Saved in ~/.cairn/config.json, so every later install respects it.' },
-        { icon: 'minus', text: `Files Cairn wrote for ${name} earlier go at the next install, with a backup. Remove… takes them out now.` }]
+        (data.remove && data.remove.length
+          ? { icon: 'minus', text: `Cairn takes out the ${plural(data.remove.length, 'file')} it wrote for ${name} now; a file you edited by hand is kept.` }
+          : { icon: 'minus', text: `Cairn has no file installed for ${name}.` })]
       : [{ icon: 'info', text: 'Saved in ~/.cairn/config.json. Nothing is installed until you apply.' }],
-    empty: false, emptyText: null, lists: [],
+    empty: false, emptyText: null,
     packsAfter: null, notes: sampleNote(mock, notes.filter((n) => !/^Sample data/i.test(n))),
   };
 }

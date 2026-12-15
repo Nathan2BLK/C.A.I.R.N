@@ -26,3 +26,20 @@ export function setToolIgnored(tool, ignore, { home, env } = {}) {
   }, { home, env });
   return next;
 }
+
+// Which tool a usage row belongs to: Claude Code and Kiro have their own record; Copilot's record holds
+// the Copilot app and CLI (tool copilot) and VS Code chat (tool vscode), told apart by the row's surface.
+function rowTool(row) {
+  if (!row) return null;
+  if (row.tool === 'copilot') return row.surface === 'vscode' ? 'vscode' : 'copilot';
+  return row.tool ?? null;
+}
+
+/**
+ * Usage rows without the tools the person switched off: an ignored tool shows nowhere (Home, Usage,
+ * sessions, the brief), even when its record still holds rows. `ignored`: readIgnoredTools().
+ */
+export function withoutIgnoredRows(rows, ignored) {
+  if (!Array.isArray(rows) || !ignored || !ignored.length) return rows;
+  return rows.filter((row) => !ignored.includes(rowTool(row)));
+}
