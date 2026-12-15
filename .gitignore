@@ -9,3 +9,6 @@ test/fixtures/**/_brain/cache/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/src-tauri/bundle-stage/
+
+# Copies of the brains list written by a run with an empty CAIRN_HOME (never commit them)
+/state/

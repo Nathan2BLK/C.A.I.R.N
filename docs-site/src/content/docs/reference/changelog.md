@@ -26,6 +26,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Kiro CLI 2.x agent fields in a passthrough (`toolsSettings`, `allowedTools`, `toolAliases`, `keyboardShortcut`) are refused with the V3 way to do the same: Kiro V3 ignores them or skips the profile.
 
 ### Fixed
+- Templates (`Templates/`, or a note whose id or title is still a `{{placeholder}}`) are no longer counted as notes: no more "{{title}}" on Home, in recent activity, in the brief or in search.
+- With `CAIRN_HOME` set but empty, the copy of the brains list went to `state/brains/` in the current folder; it now goes to `~/.cairn`.
 - Several Cairn entries in one shared file (two MCP servers, several settings) now all land: each started from the file on disk and the last one won.
 - A question no brain's card matches no longer reads the main vault as empty when it is away: routing lists it as unreachable with how to fix it.
 

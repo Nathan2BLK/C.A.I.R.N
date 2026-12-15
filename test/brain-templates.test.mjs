@@ -663,7 +663,8 @@ test('a life brain created from its template routes as orange: over MCP it is pr
     const life = join(sandbox, 'life');
     assert.equal(run(['init', '--vault', own, '--owner', 'Ada', '--template', 'work']).status, 0);
     assert.equal(run(['init', '--vault', life, '--owner', 'Ada', '--template', 'life']).status, 0);
-    const added = run(['brain', 'brains', 'add', 'life', '--kind', 'own', '--path', life, '--access', 'read'], { env: { CAIRN_BRAIN: own } });
+    // Its own CAIRN_HOME: adding a brain keeps a copy of the list there, never in the repository or ~/.cairn.
+    const added = run(['brain', 'brains', 'add', 'life', '--kind', 'own', '--path', life, '--access', 'read'], { home: join(sandbox, 'home'), env: { CAIRN_BRAIN: own } });
     assert.equal(added.status, 0, added.stderr);
     assert.equal(readCard(life).card.privacyCeiling, 'orange');
     const health = readCard(life).card.zones.find((zone) => zone.folder === 'Health').vocabulary[0];
