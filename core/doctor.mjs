@@ -170,6 +170,13 @@ function vaultGitStatus(vault) {
 
 // Packs, layers and the lock as doctor reports them: what loads, what was skipped and why, whether the
 // user layer is on, and whether the lock matches the pack files on disk.
+// An enabled pack outside its `cairn` range (docs/SPEC.md, "Versioning"): what to do about it.
+function compatFix({ rule, pack }) {
+  if (rule === 'cairn-version-unsatisfied') return { fix: `Update the pack (\`cairn pack update ${pack}\`) or Cairn, or disable it (\`cairn pack disable ${pack}\`). \`cairn pack enable ${pack} --force\` loads it anyway.` };
+  if (rule === 'cairn-version-forced') return { fix: `Update the pack (\`cairn pack update ${pack}\`) to a version made for this Cairn; \`cairn pack disable ${pack}\` removes the override.` };
+  return {};
+}
+
 function packReport({ root, disableUserLayer }) {
   const configEnabled = userLayerEnabled({ home: root });
   const names = installPackNames({ home: root, userLayer: disableUserLayer ? false : undefined });
@@ -186,6 +193,7 @@ function packReport({ root, disableUserLayer }) {
   const items = findings.map((finding) => ({
     check: 'packs', rule: finding.rule, severity: finding.severity, message: finding.message,
     ...(finding.pack ? { pack: finding.pack } : {}),
+    ...(finding.pack ? compatFix(finding) : {}),
   }));
   if (!lock.ok) items.push({ check: 'packs', rule: 'lock-invalid', severity: 'error', message: `${lock.path} is not valid (${lock.problems.map((item) => `${item.path} ${item.message}`).join('; ')}).`, fix: 'Fix or delete the file, then run `cairn install --apply`.' });
   for (const { id, lockedVersion, version } of lock.drifted) {

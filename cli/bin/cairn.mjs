@@ -30,6 +30,8 @@ import { runUninstallCommand } from '../commands/uninstall.mjs';
 import { runVerify } from '../commands/verify.mjs';
 import { runBackupCommand } from '../commands/backup.mjs';
 import { runBrief } from '../commands/brief.mjs';
+import { runStatusline } from '../commands/statusline.mjs';
+import { runDemo } from '../commands/demo.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
 function printHelp() {
@@ -54,6 +56,8 @@ Usage:
   cairn propose <list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <id>> [--json] [--home <dir>]
   cairn hub [--port 4777] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]
   cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
+  cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
+  cairn demo [--dir <folder>] [--open] [--json]
   cairn install [--dry-run|--apply] [--home <dir>]
   cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
@@ -61,7 +65,7 @@ Usage:
   cairn backup status [--vault <dir>] [--json] [--home <dir>]
   cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
   cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
-  cairn pack <list|enable|disable|info> [name] [--dry-run] [--home <dir>]
+  cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--home <dir>]
   cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
   cairn pack validate [<folder>] [--strict] [--json] [--org]
   cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
@@ -74,14 +78,16 @@ Usage:
   cairn preset apply <id> [--apply] [--json] [--home <dir>]
   cairn preset revert [--dry-run] [--json] [--home <dir>]
   cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
+  cairn team graph [--format mermaid|dot|json] [--home <dir>]
   cairn rollback [--to <timestamp>] [--home <dir>]
   cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <dir>]
   cairn usage <collect|report> [options]
   cairn usage savings [--days N] [--json]
   cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
-  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
   cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
   cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
+  cairn brain map [--brain <id>] [--format mermaid|dot|json] [--max N]
   cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
   cairn help
 
@@ -97,6 +103,8 @@ Commands:
   propose  Record, accept, reject or revert evidence-backed additions to your personal pack
   hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs)
   service  Run the hub in the background: start at sign-in, restart after updates, maintenance jobs
+  statusline One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting
+  demo     Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it
   init     Create a new user-owned brain vault (--template: work by default, life, base, or a template folder)
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install
@@ -106,12 +114,13 @@ Commands:
   rollback Restore an install backup
   uninstall List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay
   brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates
+  brain    Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates
   usage    Collect and report local tool usage
   mcp      Serve the brain over MCP (cairn mcp serve)
   brand    List, summarise and check the branding of packs; print a brand's design tokens as CSS variables
   pack     List, enable or disable packs; create, validate, add, update or remove an external pack
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
-  team     Show or set each agent's model tier and each tool's tier model, and apply (render)
+  team     Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram
   hook     Process agent session lifecycle hooks
   help     Show this help`);
 }
@@ -186,6 +195,8 @@ async function run(args) {
   if (command === 'service') return await runService(rest);
   if (command === 'uninstall') return await runUninstallCommand(rest);
   if (command === 'verify') return await runVerify(rest);
+  if (command === 'statusline') return await runStatusline(rest);
+  if (command === 'demo') return await runDemo(rest);
   if (command === 'security') {
     try {
       return await runSecurity(rest);

@@ -105,6 +105,10 @@ A later layer may add artifacts; it never replaces one shipped by an earlier lay
 - Every file format has a schema id `cairn.<name>/<major>`. A major changes only for a breaking change.
 - Cairn reads the current major and the previous one, upgrading old files in memory (`core/spec/migrate/`). `cairn update` and `cairn pack migrate --write` rewrite files after a byte-exact backup (`<file>.backup-<UTC stamp>`); the writer refuses when the file changed since it was planned or the backup already exists.
 - A pack with a newer schema than this Cairn reads, or whose `cairn` range is not satisfied, is skipped with a finding (fail closed).
+- **Cairn compatibility** is the top-level `cairn` range (`"cairn": ">=0.11 <0.13"`). Absent means any Cairn for a shipped pack; an external pack must declare it (`pack-cairn-range`), and `cairn pack new` writes this minor up to the next major. Outside the range:
+  - `cairn pack validate`, `cairn pack add` and `cairn pack update` refuse the pack (`cairn-version-unsatisfied`, error) and install nothing; an update keeps the version already installed.
+  - `cairn pack enable` refuses it and says what to do. `cairn pack enable <id> --force` enables it anyway: the config records `"packCompat": {"<id>": "<pack version>"}` and the pack loads with a `cairn-version-forced` warning. The override holds only for that pack version and only when the range is the one reason the pack cannot load; a new version of the pack, or any other error, skips it again. Disabling the pack removes the override. `--force` is accepted by `pack enable` only.
+  - `cairn pack list` marks the pack `incompatible` (and `forced` when overridden) and prints a warning for each enabled one; `cairn doctor` reports `cairn-version-unsatisfied` (with `pack-skipped`) or `cairn-version-forced`, each with a `fix`.
 - Version ranges: comparators `>=`, `>`, `<=`, `<`, `=`, `^`, `~`, partial versions (`1`, `0.3`), space for "and", `||` for "or", `*` for any.
 
 ## Dependencies

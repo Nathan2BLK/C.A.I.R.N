@@ -252,6 +252,41 @@ export function readPackFolder(dir, { id, origin = 'external', grant = null } = 
   return record;
 }
 
+// `cairn pack enable <id> --force` (docs/SPEC.md, "Versioning"): the user chose to load a pack whose
+// `cairn` range leaves out this Cairn. Kept in the config as {"packCompat": {"<id>": "<pack version>"}};
+// it holds only for that version of the pack and only when the range is the one reason the pack
+// cannot load. The pack then loads with a `cairn-version-forced` warning instead of being skipped.
+export const COMPAT_KEY = 'packCompat';
+const UNSATISFIED = 'cairn-version-unsatisfied';
+
+/** The `packCompat` overrides of a config (an object of pack id to pack version), or {}. */
+export function compatOverrides(config) {
+  const value = config?.[COMPAT_KEY];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([, version]) => typeof version === 'string'));
+}
+
+function readCompatOverrides(home) {
+  try { return compatOverrides(readUserConfig({ home: packsHome(home) })); } catch { return {}; }
+}
+
+/** True when the only reason `record` cannot load is its `cairn` range (what `--force` may override). */
+export const onlyCairnRange = (record) => Boolean(record?.skip) && record.skipRules.length === 1 && record.skipRules[0] === UNSATISFIED;
+
+function applyCompat(record, overrides) {
+  if (!onlyCairnRange(record) || record.version === null || overrides[record.id] !== record.version) return record;
+  return {
+    ...record,
+    skip: false,
+    skipRules: [],
+    forced: true,
+    findings: record.findings.map((finding) => (finding.rule !== UNSATISFIED ? finding : {
+      ...finding, rule: 'cairn-version-forced', severity: 'warn',
+      message: `${finding.message} Loaded anyway: enabled with --force (config ${COMPAT_KEY}).`,
+    })),
+  };
+}
+
 const refuseRecord = (record, rule, message) => ({
   ...record,
   skip: true,
@@ -328,15 +363,16 @@ function readExternalRecords({ home, version, taken }) {
  * check (or, for an external pack, the pin) says the pack cannot load. Unreadable manifests become
  * skipped records, never throws.
  */
-export function readPackRecords({ root = packsRoot, home, external = true } = {}) {
+export function readPackRecords({ root = packsRoot, home, external = true, compat } = {}) {
   const version = cairnVersion();
+  const overrides = compat ?? readCompatOverrides(home);
   const shipped = !existsSync(root) ? [] : readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map(({ name }) => name)
     .sort((a, b) => a.localeCompare(b))
-    .map((id) => recordFor({ id, dir: join(root, id), origin: 'repo', version }));
+    .map((id) => applyCompat(recordFor({ id, dir: join(root, id), origin: 'repo', version }), overrides));
   if (!external) return shipped;
-  return [...shipped, ...readExternalRecords({ home, version, taken: new Set(shipped.map(({ id }) => id)) })];
+  return [...shipped, ...readExternalRecords({ home, version, taken: new Set(shipped.map(({ id }) => id)) }).map((record) => applyCompat(record, overrides))];
 }
 
 // Layer first; within a layer the base pack first when `baseFirst` (agents, roster, modes, MCP), else by id.
@@ -371,8 +407,8 @@ export function orderRecords(records, { baseFirst = true } = {}) {
  *   agents: object[], servers: object[], skills: Array<{pack, name, file, installed}>,
  *   builtins: Array<{pack, entries}>, modes: Array<{pack, name, route, rules}>, records: Map<string, object>}}
  */
-export function resolvePackSet(names, { root = packsRoot, home } = {}) {
-  const every = readPackRecords({ root, home });
+export function resolvePackSet(names, { root = packsRoot, home, compat } = {}) {
+  const every = readPackRecords({ root, home, compat });
   // An external folder with the id of a shipped pack never replaces it; it is only reported.
   const shadows = every.filter((record) => record.skipRules?.includes('pack-id-taken'));
   const records = every.filter((record) => !shadows.includes(record));
@@ -533,6 +569,9 @@ const definitionOf = (record) => {
     layer: record.layer,
     ...(record.origin === 'external' ? { origin: 'external', defaultEnabled: false, ...(record.source ? { source: record.source } : {}) } : {}),
     ...(record.skip ? { skipped: true, problems: record.skipRules } : {}),
+    // Out of the pack's `cairn` range: `pack list` and doctor flag it; `forced` when enabled with --force.
+    ...(record.findings?.some(({ rule }) => rule === UNSATISFIED || rule === 'cairn-version-forced') ? { incompatible: true } : {}),
+    ...(record.forced ? { forced: true } : {}),
   };
 };
 
@@ -635,22 +674,35 @@ export function packFindings({ home, packs, manifest = true } = {}) {
  * collisions (the earlier layer wins). `config` plans on top of that config instead of the file
  * (`cairn preset apply` chains several enables before writing once).
  */
-export function packToggle({ home, name, enabled, config: given }) {
-  const records = readPackRecords({ home }).filter((record) => !record.skipRules?.includes('pack-id-taken'));
+export function packToggle({ home, name, enabled, config: given, force = false }) {
   const config = given ?? readUserConfig({ home });
+  const overrides = compatOverrides(config);
+  let records = readPackRecords({ home, compat: overrides }).filter((record) => !record.skipRules?.includes('pack-id-taken'));
   const ids = records.map(({ id }) => id);
   const current = new Set(packSelection({ home, definitions: records.map(definitionOf), config }).names);
   const finish = (next, added, warnings = []) => {
     const packs = [...ids.filter((id) => next.has(id)), ...[...next].filter((id) => !ids.includes(id))];
+    const { [COMPAT_KEY]: _previous, ...rest } = config;
     return {
-      config: { ...config, packs },
+      config: { ...rest, packs, ...(Object.keys(overrides).length > 0 ? { [COMPAT_KEY]: overrides } : {}) },
       install: hasPersonalPack(cairnHome(home)) ? [...packs, PERSONAL_PACK] : packs,
       added,
       warnings,
+      ...(forced ? { forced } : {}),
     };
   };
+  let forced = null;
+  if (force && !enabled) throw new PackError('pack-force', '--force applies to pack enable only.');
+  let target = records.find((record) => record.id === name);
+  if (enabled && force && onlyCairnRange(target) && target.version !== null) {
+    // The one override --force allows: this version of the pack, outside its `cairn` range.
+    overrides[name] = target.version;
+    records = records.map((record) => applyCompat(record, overrides));
+    target = records.find((record) => record.id === name);
+    forced = { pack: name, version: target.version, cairn: target.manifest?.cairn ?? null, running: cairnVersion() };
+  }
+  if (!enabled && Object.hasOwn(overrides, name)) delete overrides[name];
   const byId = new Map(records.map((record) => [record.id, record]));
-  const target = byId.get(name);
   if (!target) {
     // A name left in the config by hand (a typo) can be removed.
     if (!enabled && current.has(name)) { current.delete(name); return finish(current, []); }
@@ -669,7 +721,12 @@ export function packToggle({ home, name, enabled, config: given }) {
     return finish(current, []);
   }
   const blockedMessages = (record) => record.findings.filter(({ severity, rule }) => severity === 'error' && rule !== 'pack-layer-claim').map(({ message }) => message);
-  if (target.skip) throw new PackError('pack-refused', `Refused: cannot enable ${name}: ${blockedMessages(target).join(' ')}`, blockedMessages(target));
+  if (target.skip) {
+    const hint = onlyCairnRange(target)
+      ? ` Use a version of ${name} made for Cairn ${cairnVersion()} (\`cairn pack update ${name}\`), or enable it anyway with \`cairn pack enable ${name} --force\`.`
+      : '';
+    throw new PackError('pack-refused', `Refused: cannot enable ${name}: ${blockedMessages(target).join(' ')}${hint}`, blockedMessages(target));
+  }
   const plan = enablePlan(name, dependencyView(records), current);
   if (plan.problems.length > 0) throw new PackError('pack-requires', `Refused: cannot enable ${name}: ${plan.problems.map(({ message }) => message).join(' ')}`, plan.problems);
   const toAdd = plan.add.includes(name) ? plan.add : [...plan.add, name];
@@ -677,7 +734,7 @@ export function packToggle({ home, name, enabled, config: given }) {
   const fresh = new Set(toAdd.filter((id) => !current.has(id)));
   const problems = [];
   for (const id of fresh) if (byId.get(id)?.skip) problems.push(...blockedMessages(byId.get(id)).map((message) => `${id}: ${message}`));
-  const resolved = resolvePackSet([...next], { home });
+  const resolved = resolvePackSet([...next], { home, compat: overrides });
   for (const finding of resolved.findings) {
     if (finding.severity !== 'error') continue;
     if (finding.rule === 'collision-same-layer' ? finding.packs.some((id) => fresh.has(id)) : fresh.has(finding.pack)) problems.push(finding.message);
@@ -690,12 +747,13 @@ export function packToggle({ home, name, enabled, config: given }) {
   return finish(next, toAdd.filter((id) => id !== name && !current.has(id)), warnings);
 }
 
-export function setPackEnabled({ home, name, enabled }) {
-  const { config, added, warnings } = packToggle({ home, name, enabled });
+export function setPackEnabled({ home, name, enabled, force = false }) {
+  const { config, added, warnings, forced } = packToggle({ home, name, enabled, force });
   writeUserConfig(config, { home });
   return {
     name,
     enabled,
+    ...(forced ? { forced } : {}),
     ...(added.length > 0 ? { added } : {}),
     ...(warnings.length > 0 ? { warnings: warnings.map(({ rule, message }) => ({ rule, message })) } : {}),
   };
