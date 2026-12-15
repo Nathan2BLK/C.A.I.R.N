@@ -1,4 +1,4 @@
-// Quality: the cost and quality goals (G1, G2), the behaviour checks, before and after Cairn, and the audit.
+// Quality: the cost and quality goals, the behaviour checks, before and after Cairn, and the audit.
 // Reads GET /api/quality, /api/audit and /api/proposals through lib/model-quality.mjs. Replay and audit run as
 // jobs at once (they only read sessions and write result files); the baseline needs a split date and a preview.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
@@ -15,6 +15,10 @@ import { Term } from '../components/term.mjs';
 import { Goals, BeforeAfter, SplitForm } from '../components/quality-goals.mjs';
 import { ScenarioList } from '../components/quality-scenarios.mjs';
 import { AuditGroups } from '../components/quality-audit.mjs';
+import { QualityTrail } from '../components/quality-trail.mjs';
+import { SubNav, replaceQuery } from '../components/subnav.mjs';
+import { useToolFacts } from '../lib/hooks.mjs';
+import { usageToolsPhrase } from '../lib/model-tools.mjs';
 import { JobProgress, JobConfirm, startJob, useJob } from '../components/quality-job.mjs';
 
 const ServerNotes = ({ notes }) => (notes.length ? html`<details class="server-notes"><summary>${plural(notes.length, 'note')} from Cairn</summary><ul>${notes.map((n) => html`<li>${plainNote(n)}</li>`)}</ul></details>` : null);
@@ -56,6 +60,7 @@ function ChecksSummary({ model }) {
 }
 
 export function QualityScreen({ route }) {
+  const toolsWord = usageToolsPhrase(useToolFacts());
   const q = useResource('/api/quality');
   const audit = useResource('/api/audit');
   const proposals = useResource('/api/proposals');
@@ -66,7 +71,8 @@ export function QualityScreen({ route }) {
   const [confirm, setConfirm] = useState(null);
   // The check filter lives in the address (#/quality?show=look).
   const show = ['all', 'look', 'pass', 'none'].includes(route && route.query && route.query.show) ? route.query.show : 'all';
-  const setShow = (v) => { const next = v === 'all' ? '#/quality' : `#/quality?show=${v}`; if (location.hash !== next) { history.replaceState(history.state, '', next); dispatchEvent(new HashChangeEvent('hashchange')); } };
+  const view = ['checks', 'compare', 'audit'].includes(route && route.query && route.query.view) ? route.query.view : 'checks';
+  const setShow = (v) => replaceQuery('quality', { show: v, view: view === 'checks' ? undefined : view });
   useEffect(() => { document.title = 'Quality · Cairn'; }, []);
   useEffect(() => {
     if (!splitOpen) return;
@@ -84,7 +90,7 @@ export function QualityScreen({ route }) {
     li.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     btn.focus({ preventScroll: true });
   };
-  const compare = () => setSplitOpen(true);
+  const compare = () => { setSplitOpen(true); replaceQuery('quality', { view: 'compare' }); };
   const submitSplit = (split) => setConfirm({ key: Date.now(), kind: 'baseline', params: { split }, title: 'Compare before and after Cairn', verb: 'Compare' });
 
   // One primary action (run the checks). The audit runs on Improvements, where its proposals are decided.
@@ -114,9 +120,11 @@ export function QualityScreen({ route }) {
 
   return html`<div class="page page-quality">
     ${head}
+    <${SubNav} label="Quality sections" base="quality" current=${view}
+      tabs=${[{ id: 'checks', label: 'Goals and checks', count: checks ? checks.counts.total : null }, { id: 'compare', label: 'Before and after' }, { id: 'audit', label: 'Audit findings', count: am ? am.counts.warn + am.counts.info || null : null }]} />
     <${JobProgress} kinds=${['replay', 'baseline', 'audit']} />
     <div class="quality-grid" key="ready">
-      <div class="span-12">
+      ${view === 'checks' ? html`<div class="span-12">
         <${Card} id="goals" title="Goals" generatedAt=${base ? base.generatedAt : undefined} staleAfter=${STALE.baseline} source="cairn eval baseline --split <date> --json"
           footer=${goals.hasBaseline ? html`<span class="faint small">Cost is alert-only: missing the cost goal never blocks anything.</span>` : null}>
           <${Goals} goals=${goals} onCompare=${compare} onUsage=${() => navigate('usage')} onJump=${jump} configured=${configured} />
@@ -127,16 +135,17 @@ export function QualityScreen({ route }) {
         <${Card} id="checks" title="Behaviour checks" count=${checks ? checks.counts.total : null} generatedAt=${checks ? checks.generatedAt : undefined} staleAfter=${STALE.replay} source="cairn eval replay --json">
           ${checks ? html`
             ${replayFresh && replayFresh.stale ? html`<${StaleNotice} text=${`These results are from ${relTime(checks.generatedAt)}. Run the checks again to include your recent sessions.`} />` : null}
+            <div class="qt-wrap"><h3 class="qt-head">Every run, oldest to latest</h3><${QualityTrail} history=${checks.history} /></div>
             <${ChecksSummary} model=${checks} />
             <${ScenarioList} model=${checks} filter=${show} onFilter=${setShow} />
-            <p class="faint small uq-foot-note">Each check replays your recorded Copilot and Kiro sessions against one rule of good teamwork. No model is called. “No evidence” means no session asked for that kind of work yet; it is not a failure.</p>
+            <p class="faint small uq-foot-note">Each check replays your recorded sessions from ${toolsWord} against one rule of good teamwork. No model is called. “No evidence” means no session asked for that kind of work yet; it is not a failure.</p>
             <${ServerNotes} notes=${notes.filter((n) => /replay/i.test(n))} />`
             : html`<${EmptyState} icon="quality" title="No behaviour checks yet"
-              body="The checks replay your recorded Copilot and Kiro sessions against 12 rules of good teamwork, such as “commits only when you ask” or “stop means stop”. They run on this laptop, call no model and cost no credits. Use “Run the checks” at the top." />`}
+              body=${`The checks replay your recorded sessions from ${toolsWord} against 12 rules of good teamwork, such as “commits only when you ask” or “stop means stop”. They run on this laptop, call no model and cost no credits. Use “Run the checks” at the top.`} />`}
         </${Card}>
-      </div>
+      </div>` : null}
 
-      <div class="span-5">
+      ${view === 'compare' ? html`<div class="span-12">
         <${Card} id="before-after" title="Before and after Cairn" generatedAt=${base ? base.generatedAt : undefined} staleAfter=${STALE.baseline} source="cairn eval baseline --split <date> --json">
           ${base ? html`
             ${baseFresh && baseFresh.stale ? html`<${StaleNotice} text=${`This comparison is from ${relTime(base.generatedAt)}. Compare again to include recent weeks.`} />` : null}
@@ -146,9 +155,9 @@ export function QualityScreen({ route }) {
           ${splitOpen ? html`<${SplitForm} initial=${defaultSplit(q.data)} onSubmit=${submitSplit} busy=${!!baselineJob} onCancel=${() => setSplitOpen(false)} />` : null}
           <${ServerNotes} notes=${notes.filter((n) => /baseline/i.test(n))} />
         </${Card}>
-      </div>
+      </div>` : null}
 
-      <div class="span-7">
+      ${view === 'audit' ? html`<div class="span-12">
         <${Card} id="audit" title="Audit findings" count=${am ? am.counts.warn + am.counts.info || null : null} generatedAt=${am ? am.generated : undefined} staleAfter=${STALE.audit} source="cairn audit --json"
           status=${audit.status === 'error' && !audit.data ? 'error' : audit.status === 'loading' && !audit.data ? 'loading' : 'ready'} error=${audit.error} onRetry=${audit.reload}
           footer=${html`<a class="card-link" href=${href('improvements')}>${am ? 'Run the audit again on Improvements' : 'Run an audit on Improvements'}<${Icon} name="arrowRight" size=${14} /></a>`}>
@@ -160,7 +169,7 @@ export function QualityScreen({ route }) {
             : html`<${EmptyState} compact icon="search" title="No audit yet"
               body="The audit looks for heavy, unused or duplicated parts of your install and for sessions missing from the usage records. It reads counts and names only, costs no credits, and the coach turns its findings into improvements you review." />`}
         </${Card}>
-      </div>
+      </div>` : null}
     </div>
     <${JobConfirm} request=${confirm} onClose=${(applied) => { setConfirm(null); if (applied) setSplitOpen(false); }} />
   </div>`;

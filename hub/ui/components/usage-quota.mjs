@@ -1,4 +1,4 @@
-// Quota cards for the Usage screen: one card per tool (Copilot, Kiro), never one total.
+// Quota cards for the Usage screen: one card per tool found on this laptop, never one total.
 // Wired in screens/usage.mjs after the numbers strip (and in the empty states); styles in styles/screens/usage-quota.css.
 // Each card: used / limit bar with the 80% and 100% marks and the projected end of cycle, reset date,
 // pace per day, money only when you entered a rate, and freshness. The Copilot card offers both ways
@@ -206,11 +206,11 @@ function QuotaCard({ card, onChanged }) {
 }
 
 /** <UsageQuota quota=${res.data.quota} onChanged=${res.reload} /> */
-export function UsageQuota({ quota, onChanged }) {
+export function UsageQuota({ quota, onChanged, sources = null, names = {} }) {
   if (!quota) {
     return html`<${Notice} tone="info" className="uqq-notice">Quotas need a newer Cairn that reports them: update Cairn and restart it.</${Notice}>`;
   }
-  const cards = quotaCards(quota);
+  const cards = quotaCards(quota, new Date(), { sources, names });
   return html`<section class="uqq" aria-label="Quota per tool">
     <div class="uqq-grid">${cards.map((card) => html`<${QuotaCard} key=${card.tool} card=${card} onChanged=${onChanged} />`)}</div>
   </section>`;

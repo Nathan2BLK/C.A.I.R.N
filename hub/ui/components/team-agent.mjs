@@ -8,7 +8,7 @@ import { Markdown } from './brain-markdown.mjs';
 import { TierBadge, StartedBy } from './team-tier.mjs';
 
 /** <AgentDetail a={agent view model} days={30} harness="all|copilot|kiro" /> */
-export function AgentDetail({ a, days = 30, harness = 'all' }) {
+export function AgentDetail({ a, days = 30, harness = 'all', tools = [] }) {
   const rows = a.usage.byHarness.filter((h) => harness === 'all' || h.harness === harness);
   // The plain one-line description first (the same words as the Team list), then the precise one from the pack.
   return html`<div class="tm-detail">
@@ -18,8 +18,11 @@ export function AgentDetail({ a, days = 30, harness = 'all' }) {
     <dl class="facts tm-facts">
       <div><dt>Tier</dt><dd><${TierBadge} tier=${a.tier} info=${a.tierInfo} />${a.tierInfo ? html`<span class="faint small">${a.tierInfo.hint.replace(/^\w+: /, '')}</span>` : null}</dd></div>
       <div><dt>Started by</dt><dd><${StartedBy} you=${a.userInvocable} /><span class="faint small">${a.userInvocable
-        ? 'Pick it in the agent picker: “coordinator” in Copilot and VS Code, “cairn-coordinator” in Kiro.'
-        : a.core ? `The coordinator dispatches it. In Kiro you can also attach it in chat with #cairn-${a.name}.` : 'The coordinator dispatches it when a task needs it.'}</span></dd></div>
+        ? 'You start it: see how in each tool below.'
+        : 'The coordinator dispatches it when a task needs it.'}</span></dd></div>
+      <div><dt>Installed in</dt><dd>${tools.length
+        ? html`<ul class="tm-installed">${tools.map((t) => html`<li><span class="tag">${t.name}</span>${a.userInvocable ? html`<span class="faint small">${t.how} <code>${t.agentId}</code></span>` : null}</li>`)}</ul>`
+        : html`<span class="faint">Run the checks in Setup to see which tools have it.</span>`}</dd></div>
       <div><dt>May use</dt><dd>${a.tools.length
         ? html`<ul class="tm-tools">${a.tools.map((t) => html`<li title=${t.id}>${t.label}</li>`)}</ul>`
         : html`<span class="faint">The tool’s default tools (none listed)</span>`}</dd></div>

@@ -191,7 +191,7 @@ export function TeamModelCard({ m }) {
   }, [agents]);
 
   return html`<${Card} id="tm-models" title="Models" count=${agents.length}
-    footer=${html`<span class="faint small">Cairn writes one model per agent file (Kiro and Copilot do not fall back on their own): of a tier's list, the first model the tool offers wins. A model id must match the tool's own name for it (Kiro /model, Copilot's model picker).</span>`}>
+    footer=${html`<span class="faint small">Cairn writes one model per agent file (tools do not fall back on their own): of a tier's list, the first model the tool offers wins. A model id must match the tool's own name for it, as its model picker shows it.</span>`}>
     <div class="card-pad tm-models-pad">
       <p class="tm-models-summary">
         <span>Lineup <strong>${lineupTitle ? tierSet : 'your own models'}</strong></span>

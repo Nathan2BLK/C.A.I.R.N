@@ -275,3 +275,24 @@ export function teamModel(env, { harness = 'all' } = {}) {
     models,
   };
 }
+
+/* ---------- The tools the team is installed in (only tools found on this laptop) ---------- */
+
+// How to start the coordinator in each tool. Never a fixed tool list in copy: callers pass the tools found.
+const OPEN_COORDINATOR = {
+  'claude-code': { how: 'Run /agents and pick', id: 'cairn:coordinator' },
+  copilot: { how: 'Pick in the agent picker', id: 'coordinator' },
+  vscode: { how: 'Pick in the Copilot agent picker', id: 'coordinator' },
+  kiro: { how: 'Pick in the agent selector', id: 'cairn-coordinator' },
+};
+
+/**
+ * teamTools(facts) -> [{ id, name, how, agentId }] the tools the team is installed in, by name
+ * (no tool first). `facts` = lib/model-tools.mjs toolsFacts(). Unknown facts: [] (say nothing rather than guess).
+ */
+export function teamTools(facts) {
+  if (!facts || !facts.known) return [];
+  const ids = facts.configured && facts.configured.length ? facts.configured : facts.present;
+  return ids.map((id) => ({ id, name: (facts.names && facts.names[id]) || HARNESS_LABEL[id] || id, how: (OPEN_COORDINATOR[id] || {}).how || 'Pick', agentId: (OPEN_COORDINATOR[id] || {}).id || 'coordinator' }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}

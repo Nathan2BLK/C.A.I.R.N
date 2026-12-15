@@ -282,3 +282,81 @@ export function usageModel(d, { requestedDays = 7, now = new Date(), audit = nul
     empty,
   };
 }
+
+/* ---------- Fuel gauges: one per tool, each in its own unit (never summed) ---------- */
+
+// One colour per tool, fixed so a tool keeps its colour on every screen. Assigned by name order
+// (Claude Code, Copilot, Kiro), which is neutral: the order on screen comes from usage, not from this.
+export const TOOL_SERIES = { 'claude-code': 1, copilot: 2, kiro: 3 };
+export const toolSeries = (source) => TOOL_SERIES[source] || 4;
+// The usage record each harness writes to (VS Code spends Copilot credits, in Copilot's record).
+const SOURCE_OF = { copilot: 'copilot', vscode: 'copilot', kiro: 'kiro', 'claude-code': 'claude-code' };
+const UNIT_OF = { copilot: 'nano_aiu', kiro: 'credit', 'claude-code': 'token' };
+export const sourceOf = (harness) => SOURCE_OF[harness] || harness;
+
+/**
+ * Quota facts of one tool for its gauge: share used, projection at reset, days left, level. Null when
+ * the tool reports no quota block or no limit (the gauge then says "No limit known", never a made-up %).
+ */
+export function gaugeQuota(q, now = new Date()) {
+  if (!q || !q.available) return null;
+  const limit = num(q.limit);
+  const used = num(q.used) || 0;
+  const daysLeft = q.reset ? Math.max(0, Math.ceil((new Date(q.reset) - now) / DAY)) : num(q.daysLeft);
+  if (!limit) return { limited: false, used, daysLeft, pace: num(q.pacePerDay), level: 'unknown' };
+  const projection = num(q.projection);
+  const scale = Math.max(limit, projection || 0, used);
+  const pct = used / limit;
+  return {
+    limited: true, used, limit, daysLeft, pace: num(q.pacePerDay), projection,
+    pct, projectionPct: projection !== null ? projection / limit : null,
+    // Positions on the meter in % of the widest of limit, projection and use, so going over stays visible.
+    bar: { used: Math.min(100, (used / scale) * 100), projection: projection !== null ? Math.min(100, (projection / scale) * 100) : null, limit: (limit / scale) * 100, warn: ((limit * 0.8) / scale) * 100 },
+    level: pct > 1 ? 'over' : q.level || 'unknown',
+  };
+}
+
+/**
+ * toolGauges(m, { tiles, quota, now }) -> one gauge per tool that is on this laptop or recorded usage:
+ * [{ source, label, series, unit, meta, total, sessions, perSession, daily[], quota, note }].
+ * `tiles` = lib/model-tools.mjs usageToolTiles() (present tools + tools with rows). Ordered by sessions in
+ * the range (the one measure every tool shares), then by name: no tool is put first by a fixed rule.
+ */
+export function toolGauges(m, { tiles = [], quota = null, now = new Date() } = {}) {
+  const sessions = (m && m.sessions) || [];
+  const series = (m && m.series) || [];
+  return tiles.map((t) => {
+    const unit = (t.values && t.values[0] && t.values[0].unit) || UNIT_OF[t.key] || null;
+    const total = t.values && t.values.length ? (t.values.find((v) => v.unit === unit) || {}).value || 0 : 0;
+    const own = sessions.filter((s) => sourceOf(s.harness) === t.key);
+    const count = own.length || t.sessions || 0;
+    const listedTotal = own.reduce((s, x) => s + (num(x.cost[unit]) || 0), 0);
+    return {
+      source: t.key, label: t.label, series: toolSeries(t.key), unit,
+      meta: unit ? unitMeta(unit) : null,
+      total, sessions: count,
+      perSession: own.length && unit ? (m.truncated ? listedTotal : total) / own.length : null,
+      daily: series.map((d) => ({ day: d.day, weekend: d.weekend, value: unit && typeof d.cost[unit] === 'number' ? d.cost[unit] : 0 })),
+      quota: gaugeQuota(quota && quota[t.key], now),
+      note: t.note || null,
+    };
+  }).sort((a, b) => b.sessions - a.sessions || a.label.localeCompare(b.label));
+}
+
+/** Session filters read from the address (#/usage?view=sessions&tool=kiro&agent=qa): unknown values dropped. */
+export function sessionFilters(query = {}, sessions = []) {
+  const tools = new Set(sessions.map((s) => sourceOf(s.harness)));
+  const agents = new Set(sessions.map((s) => s.agent || '(unknown)'));
+  return {
+    tool: tools.has(query.tool) ? query.tool : 'all',
+    agent: agents.has(query.agent) ? query.agent : 'all',
+    zero: query.zero === 'hide' ? 'hide' : 'show',
+  };
+}
+
+/** Apply sessionFilters() to the session list. */
+export function filterSessions(sessions = [], f = {}) {
+  return sessions.filter((s) => (f.tool && f.tool !== 'all' ? sourceOf(s.harness) === f.tool : true)
+    && (f.agent && f.agent !== 'all' ? (s.agent || '(unknown)') === f.agent : true)
+    && (f.zero === 'hide' ? !s.zero : true));
+}

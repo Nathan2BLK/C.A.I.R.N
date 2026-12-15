@@ -1,12 +1,12 @@
 // Sessions table for the Usage screen: sortable columns (buttons in the headers, aria-sort), a tool filter,
 // native units with exact/estimated, and zero-usage sessions labelled instead of hidden.
 import { html, useState, useMemo } from '../vendor/preact-htm.mjs';
-import { sortSessions, unitMeta, toolUnitLabel } from '../lib/model-usage.mjs';
+import { sortSessions, unitMeta, toolUnitLabel, sourceOf, filterSessions, toolSeries } from '../lib/model-usage.mjs';
 import { fmtUnit, fmtInt, relTime, fmtDate, fmtDurationMs, fmtTime, plural } from '../lib/format.mjs';
 import { useConfiguredTools } from '../lib/hooks.mjs';
 import { openDrawer } from '../lib/ui.mjs';
 import { Precision, Badge } from './badge.mjs';
-import { Segmented, Button, CommandHint } from './controls.mjs';
+import { Segmented, Button, CommandHint, Switch } from './controls.mjs';
 import { Icon } from './icons.mjs';
 
 const COLS = [
@@ -14,7 +14,7 @@ const COLS = [
   { key: 'harness', label: 'Tool', num: false, first: 'asc' },
   { key: 'agent', label: 'Agent', num: false, first: 'asc' },
   { key: 'dispatches', label: 'Hand-offs', num: true, first: 'desc' },
-  { key: 'credits', label: 'Credits', num: true, first: 'desc' },
+  { key: 'credits', label: 'Cost', num: true, first: 'desc' },
 ];
 const PAGE = 12;
 const when = (iso) => (iso ? fmtDate(iso, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'unknown');
@@ -70,7 +70,7 @@ function sessionDrawer(s, configured) {
         </table>
         </div>
         ${s.callsOmitted ? html`<p class="faint small">${plural(s.callsOmitted, 'earlier hand-off')} not shown; the session total above still counts them.</p>` : null}
-        <p class="faint small">AIU and tokens are exact: Copilot's own per-call accounting (<code>subagent.started</code>/<code>subagent.completed</code> and <code>session.usage_record</code>), summed only over the calls it recorded them for; "not recorded" means Copilot never wrote that data for this call, not zero cost. A duration marked * is read from this transcript's own start and completion timestamps rather than Copilot's own count, and can include time the call spent queued. Kiro hand-offs and older sessions without these events show outcome and timing only.</p>
+        <p class="faint small">AIU and tokens are exact: the tool's own per-call accounting, summed only over the calls it recorded them for; "not recorded" means the tool never wrote that data for this call, not zero cost. A duration marked * is read from this transcript's own start and completion timestamps, and can include time the call spent queued. Tools and older sessions without these events show outcome and timing only.</p>
       </div>` : s.dispatches ? html`<p class="faint small">This session has ${plural(s.dispatches, 'hand-off')}, but no per-call detail: collect usage again to refresh the session summary.</p>` : null}
       <p class="faint small">Cairn keeps session ids, agent names and counts only. Message text is never read into the usage records.</p>
       <${CommandHint} cmd="cairn usage report --by tool --json" />
@@ -78,29 +78,40 @@ function sessionDrawer(s, configured) {
   });
 }
 
-/** <SessionsTable sessions={[…]} unitOrder={[…]} total={n} truncated={bool} /> */
-export function SessionsTable({ sessions, unitOrder, total, truncated }) {
-  const [sort, setSort] = useState({ key: 'credits', dir: 'desc' });
-  const [tool, setTool] = useState('all');
+/**
+ * <SessionsTable sessions unitOrder total truncated filters onFilter toolNames />
+ * `filters` ({tool, agent, zero}) live in the address (lib/model-usage.mjs sessionFilters); onFilter(patch) writes them.
+ */
+export function SessionsTable({ sessions, unitOrder, total, truncated, filters = { tool: 'all', agent: 'all', zero: 'show' }, onFilter = () => {}, toolNames = {} }) {
+  const [sort, setSort] = useState({ key: 'start', dir: 'desc' });
   const [all, setAll] = useState(false);
   const configured = useConfiguredTools();
-  const harnesses = [...new Set(sessions.map((s) => s.harness))];
-  const filtered = tool === 'all' ? sessions : sessions.filter((s) => s.harness === tool);
+  const tool = filters.tool;
+  const sources = [...new Set(sessions.map((s) => sourceOf(s.harness)))].sort((a, b) => (toolNames[a] || a).localeCompare(toolNames[b] || b));
+  const agents = [...new Set(sessions.map((s) => s.agent || '(unknown)'))];
+  const agentLabel = (a) => (a === '(unknown)' ? 'Unknown' : (sessions.find((s) => s.agent === a) || {}).agentLabel || a);
+  const filtered = filterSessions(sessions, filters);
   const sorted = useMemo(() => sortSessions(filtered, sort.key, sort.dir, unitOrder), [filtered, sort.key, sort.dir]);
   const shown = all ? sorted : sorted.slice(0, PAGE);
   const zero = sessions.filter((s) => s.zero).length;
   // The credits column is one column for every unit (units are never summed); when every row shown is
   // the same tool its header can say so ("Credits (Copilot · AIU)"), otherwise it stays unit-neutral.
-  const soleUnit = tool !== 'all' && filtered.length && filtered.every((s) => s.unit === filtered[0].unit) ? filtered[0].unit : null;
-  const cols = COLS.map((c) => (c.key === 'credits' && soleUnit ? { ...c, label: `Credits (${toolUnitLabel(soleUnit, configured)})` } : c));
+  const soleUnit = filtered.length && filtered.every((s) => s.unit === filtered[0].unit) ? filtered[0].unit : null;
+  const cols = COLS.map((c) => (c.key === 'credits' && soleUnit ? { ...c, label: `Cost (${toolUnitLabel(soleUnit, configured)})` } : c));
 
   const by = (c) => setSort((s) => (s.key === c.key ? { key: c.key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key: c.key, dir: c.first }));
 
   return html`<div class="sessions">
-    <div class="sessions-tools">
-      ${harnesses.length > 1 ? html`<${Segmented} size="sm" label="Show sessions from" value=${tool} onChange=${(v) => { setTool(v); setAll(false); }}
-        options=${[{ value: 'all', label: `All · ${sessions.length}` }, ...harnesses.map((h) => ({ value: h, label: `${sessions.find((s) => s.harness === h).harnessLabel} · ${sessions.filter((s) => s.harness === h).length}` }))]} />` : null}
-      <p class="faint small">${sort.key === 'credits' ? 'Credits sort within each unit, exact AIU first: units are never compared. ' : ''}${zero ? `${zero === 1 ? '1 session has' : `${zero} sessions have`} zero usage: no credits recorded, listed so nothing is hidden.` : ''}</p>
+    <div class="sessions-tools" role="group" aria-label="Filter the sessions">
+      ${sources.length > 1 ? html`<${Segmented} size="sm" label="Tool" value=${tool} onChange=${(v) => { onFilter({ tool: v }); setAll(false); }}
+        options=${[{ value: 'all', label: `All tools · ${sessions.length}` }, ...sources.map((h) => ({ value: h, label: `${toolNames[h] || sessions.find((s) => sourceOf(s.harness) === h).harnessLabel} · ${sessions.filter((s) => sourceOf(s.harness) === h).length}` }))]} />` : null}
+      ${agents.length > 1 ? html`<label class="sessions-agent"><span class="small faint">Agent</span>
+        <select class="input input-sm" value=${filters.agent} onChange=${(e) => { onFilter({ agent: e.currentTarget.value }); setAll(false); }}>
+          <option value="all">Every agent</option>
+          ${agents.map((a) => html`<option value=${a}>${agentLabel(a)} · ${sessions.filter((s) => (s.agent || '(unknown)') === a).length}</option>`)}
+        </select></label>` : null}
+      ${zero ? html`<span class="sessions-zero"><${Switch} size="sm" checked=${filters.zero === 'hide'} onChange=${(v) => onFilter({ zero: v ? 'hide' : undefined })} label=${`Hide ${plural(zero, 'session')} with zero usage`} word=${false} /><span class="small" aria-hidden="true">Hide zero usage (${zero})</span></span>` : null}
+      <p class="faint small sessions-hint">${sort.key === 'credits' && !soleUnit ? 'Cost sorts within each tool’s unit: units are never compared.' : ''}</p>
     </div>
     <div class="table-scroll">
       <table class="data-table sessions-table">
@@ -115,14 +126,14 @@ export function SessionsTable({ sessions, unitOrder, total, truncated }) {
         </tr></thead>
         <tbody>
           ${shown.map((s) => html`<tr key=${`${s.harness}:${s.id}`} class=${s.zero ? 'is-zero' : ''}>
-            <td><span class="cell-main num" title=${when(s.start)}>${relTime(s.start)}</span><span class="cell-sub num faint truncate" title=${s.id}>${s.id}</span></td>
-            <td>${s.harnessLabel}</td>
+            <td><span class="cell-main num" title=${when(s.start)}>${relTime(s.start)}</span><code class="cell-sub faint truncate" title=${s.id}>${s.id}</code></td>
+            <td><span class="sessions-tool"><span class=${`swatch series-${toolSeries(sourceOf(s.harness))}`} aria-hidden="true"></span>${s.harnessLabel}</span></td>
             <td>${s.agentLabel || html`<span class="faint" title="No session summary yet: collect usage to add it">unknown</span>`}</td>
             <td class="is-num num">${s.dispatches ?? html`<span class="faint">–</span>`}</td>
             <td class="is-num">
               ${s.zero
                 ? html`<${Badge} tone="neutral" icon="info" title="Zero usage: the session recorded no credits, so it cost nothing.">Zero usage</${Badge}>`
-                : html`<span class="credit"><span class="num">${fmtUnit(s.unit, s.value)}</span> <span class="credit-unit">${toolUnitLabel(s.unit, configured)}</span> <${Precision} exact=${s.exact} compact /></span>
+                : html`<span class="credit" title=${s.exact ? 'Exact: reported by the tool' : 'Estimated'}><span class="num">${s.exact ? '' : '~'}${fmtUnit(s.unit, s.value)}</span>${soleUnit ? '' : html` <span class="credit-unit">${unitMeta(s.unit).label}</span>`}</span>
                   ${s.others.length ? html`<span class="cell-sub num faint">+ ${s.others.map((o) => `${fmtUnit(o.unit, o.value)} ${toolUnitLabel(o.unit, configured)}`).join(', ')}</span>` : null}`}
             </td>
             <td class="is-action"><button type="button" class="row-more" onClick=${() => sessionDrawer(s, configured)} aria-label=${`Details of session ${s.id}`} title="Details"><${Icon} name="chevronRight" size=${16} /></button></td>
@@ -131,7 +142,7 @@ export function SessionsTable({ sessions, unitOrder, total, truncated }) {
       </table>
     </div>
     <div class="sessions-foot">
-      <span class="faint small num">Showing ${fmtInt(shown.length)} of ${fmtInt(filtered.length)}${truncated ? ` (the ${fmtInt(sessions.length)} most recent of ${fmtInt(total)} sessions)` : ''}</span>
+      <span class="faint small num">Exact unless marked ~. Showing ${fmtInt(shown.length)} of ${fmtInt(filtered.length)}${truncated ? ` (the ${fmtInt(sessions.length)} most recent of ${fmtInt(total)} sessions)` : ''}</span>
       ${sorted.length > PAGE ? html`<${Button} size="sm" variant="ghost" icon=${all ? 'minus' : 'plus'} onClick=${() => setAll(!all)}>${all ? 'Show fewer' : `Show all ${sorted.length}`}</${Button}>` : null}
     </div>
   </div>`;
