@@ -219,6 +219,19 @@ test('structure queries and search never show a privacy-red note to MCP, nor an 
   });
 });
 
+test('context pack: a hit shows its updated date when the note has one, and nothing otherwise', async () => {
+  await within({}, async (vault) => {
+    addNote(vault, 'Knowledge/Dated.md', { id: 'dated', type: 'reference', summary: 'Note datée sur la rotation des sauvegardes du serveur.', updated: '2026-12-01' },
+      '# Dated\n\nRotation des sauvegardes du serveur.');
+    addNote(vault, 'Knowledge/Undated.md', { id: 'undated', type: 'reference', summary: 'Note sans date sur la rotation des sauvegardes du serveur.' },
+      '# Undated\n\nRotation des sauvegardes du serveur.');
+    const { pack } = await buildContextPack(vault, 'rotation sauvegardes serveur');
+    const byPath = Object.fromEntries(pack.results.map((hit) => [hit.path, hit]));
+    assert.equal(byPath['Knowledge/Dated.md'].updated, '2026-12-01');
+    assert.equal(byPath['Knowledge/Undated.md'].updated, undefined);
+  });
+});
+
 test('context pack: never above the budget, best first, with a confidence band and nothing dropped silently', async () => {
   const questions = JSON.parse(readFileSync(set, 'utf8')).map(({ query }) => query);
   await within({ glossary: true }, async (vault) => {

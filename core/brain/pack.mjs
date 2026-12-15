@@ -104,6 +104,8 @@ function budgetFor(vault, requested) {
  * Fit ranked entries ({ row, score, vault, plan, brain? }, best first) into one answer under the budget:
  * every hit keeps its title, summary and path; excerpts are added best first while room remains.
  */
+const DATE = /^\d{4}-\d{2}-\d{2}/;
+
 function assemblePack({ query: asked, entries, confidence, hint, budget, limit, excerpts, extra = {} }) {
   // The question is echoed back, and only the results can be trimmed: a very long question is shortened
   // to a quarter of the budget so the budget stays a guarantee.
@@ -119,6 +121,9 @@ function assemblePack({ query: asked, entries, confidence, hint, budget, limit, 
       title: String(row.title).slice(0, 120),
       type: row.type,
       summary: String(row.summary ?? '').slice(0, 240),
+      // Showing when a note was last updated lets the reader prefer the newer of two notes that disagree
+      // (StaleBench, arXiv 2611.19752). A date is about 6 tokens.
+      ...(DATE.test(String(row.updated ?? '')) ? { updated: String(row.updated).slice(0, 10) } : {}),
       classification: row.classification ?? null,
       score: Number(score.toFixed(2)),
       ...(retired ? { status: String(row.status).trim().toLocaleLowerCase() } : {}),

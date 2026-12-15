@@ -258,3 +258,11 @@ test('an unreachable or misconfigured brain is refused in words, and MCP never e
     rmSync(vault, { recursive: true, force: true });
   }
 });
+
+test('every brain tool description says what it does and when to use it (MCP description smells, arXiv 2602.14878)', async () => {
+  const { brainTools } = await import('../core/mcp/tools.mjs');
+  for (const { name, description } of brainTools) {
+    assert.match(description, /\b(Use|Prefer)\b/, `${name} gives no usage guidance`);
+    assert.ok(description.length <= 420, `${name} description stays short: ${description.length}`);
+  }
+});
