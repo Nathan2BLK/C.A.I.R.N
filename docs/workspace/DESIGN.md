@@ -102,27 +102,44 @@ Live trace in Team › Work: `workTraceDetail(state)` and `workLog(state)` in `h
 turn a live session into the shape the Team › Work trace draws (runs growing while they work, the tool each agent
 runs now, a plain step log), so the same picture serves recorded and live sessions.
 
-## 6. Terminal
+## 6. Several tools
+
+Asked by the owner on 2026-12-15: choose the CLI when several are connected, and maybe cross several CLIs,
+balancing by model. What was studied and what was built:
+
+| Idea | Verdict | Why |
+|---|---|---|
+| Choose the tool per session | Built (first version) | Tools listed by name, none first; the last one used is remembered. |
+| **Compare tools**: the same task on 2 to 4 tools at once | **Built** | Cheap (one process per tool) and useful: see how each tool and its agents work a task out, how long, and what it uses, side by side. Only *Plan only*: in one folder, agents that edit would overwrite each other. Sessions share a `group`; a strip on each session links the others with their state and figures in each tool's own unit. |
+| **Hand to another tool**: one tool plans, another carries it out | **Built** | A button on a finished turn opens New session in another tool with the task and the last answer as its brief; the person reads and edits it, approvals start at *Ask me*. |
+| Compare with edits | Next | Needs one git worktree per tool (R14), then a diff of the results. |
+| Automatic balancing between tools by model, price or quota | **Not automatic** | Each tool counts differently (plan limits, premium requests, credits) and quality varies by task, so a silent choice would be a guess and would break the "no tool comes first" decision and the traceability. Next step instead: a suggestion in New session from what Cairn already reads (quota left, usage this week), with its reason; the person picks. |
+| One agent team spanning several CLIs (a coordinator in one tool calling agents in another) | Not now | Each CLI keeps its own agents, permissions and context; passing work between them mid-turn needs a broker Cairn would have to own (an MCP bridge). The explicit hand-off covers the useful case with the person in the loop. |
+
+`POST /api/workspace/sessions` with `tools: [...]` (2 to 4, `level: "plan"`, optional `agents: { <tool>: <agent> }`)
+previews or starts a comparison; `planMany`/`startMany` in the manager check every tool before any starts.
+
+## 7. Terminal
 
 `cairn workspace tools | list | run --tool <id> --cwd <dir> "<message>"` uses the same manager: `run` prints each
 step, asks on the terminal when the agent needs approval (refuses when there is no terminal), stops after the
 first turn and keeps the history for the hub.
 
-## 7. Tests
+## 8. Tests
 
 `test/workspace.test.mjs` drives scripted fake CLIs (`test/fixtures/workspace/fake-claude.mjs`, `fake-acp.mjs`):
 reducer, shim resolution, folder rules, automatic answers, Claude and ACP sessions end to end (permission, hand-off,
 interrupt, crash, error result, sign-in failure, masking, restart and lost sessions, forget), live usage per agent,
 the trace adapter, the hub routes with the token guard, and `cairn workspace run`. Nothing calls a model.
 
-## 8. To verify on a real computer
+## 9. To verify on a real computer
 
 The fakes follow the published protocols; the first runs on a real PC must confirm: Claude Code's stdio
 permission prompt and `initialize` handshake, Copilot's `session/request_permission` options and agent selection,
 Kiro's permission flow and `session/load`. `cairn workspace run --tool <id> --cwd <empty folder> "say hello"` is
 the quickest check.
 
-## 9. Next
+## 10. Next
 
 Isolation in a new git worktree (R14), custom ACP agents from config (R3b), Codex `app-server` (R4), sessions in
 the usage ledger and quality checks once their transcripts are collected.

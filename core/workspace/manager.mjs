@@ -113,7 +113,7 @@ export class WorkspaceManager {
     try {
       events = readFileSync(this.#logPath(row.id), 'utf8').split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
     } catch { /* missing log: summary only */ }
-    const state = reduceEvents(events, { id: row.id, tool: row.tool, cwd: row.cwd, startedAt: row.startedAt });
+    const state = reduceEvents(events, { id: row.id, tool: row.tool, cwd: row.cwd, startedAt: row.startedAt, group: row.group ?? row.meta?.group ?? null });
     if (!events.length) Object.assign(state, { title: row.title, status: row.status ?? 'ended', endReason: 'lost' });
     return { state, events: events.slice(-MAX_MEMORY) };
   }
@@ -223,14 +223,35 @@ export class WorkspaceManager {
     const { tool, launch, folder, options } = this.plan(body);
     const id = `ws-${this.now().getTime().toString(36)}-${randomBytes(3).toString('hex')}`;
     const startedAt = this.now().toISOString();
-    const state = emptySession({ id, tool: tool.id, cwd: folder, startedAt, agentName: options.agent, mode: options.level, model: options.model });
-    const rec = { state, events: [], meta: { tool: tool.id, cwd: folder, agent: options.agent, level: options.level, model: options.model, maxBudgetUsd: options.maxBudgetUsd }, driver: null, waiters: new Set(), firstSeq: 1, logBytes: 0 };
+    const group = typeof body.group === 'string' && /^cmp-[a-z0-9-]{4,40}$/.test(body.group) ? body.group : null;
+    const state = emptySession({ id, tool: tool.id, cwd: folder, startedAt, agentName: options.agent, mode: options.level, model: options.model, group });
+    const rec = { state, events: [], meta: { tool: tool.id, cwd: folder, agent: options.agent, level: options.level, model: options.model, maxBudgetUsd: options.maxBudgetUsd, group }, driver: null, waiters: new Set(), firstSeq: 1, logBytes: 0 };
     mkdirSync(this.dir, { recursive: true });
     this.sessions.set(id, rec);
     rec.driver = this.#driver(tool, launch, folder, options, rec);
     rec.driver.start();
     if (typeof body.text === 'string' && body.text.trim()) rec.driver.prompt(body.text);
     return this.#summary(rec);
+  }
+
+  /**
+   * The same task on several tools at once, to compare how each one works it out. They share one folder,
+   * so only Plan only is allowed: two agents editing the same files would overwrite each other.
+   * Everything is checked before anything starts (all or nothing).
+   */
+  planMany({ tools, agents = {}, ...rest } = {}) {
+    if (!Array.isArray(tools) || tools.length < 2 || tools.length > 4 || new Set(tools).size !== tools.length) throw new WorkspaceError(400, 'invalid_tools', 'Pick two to four different tools to compare.');
+    if ((rest.level ?? 'ask') !== 'plan') throw new WorkspaceError(400, 'compare_needs_plan', 'Several tools in one folder would edit the same files: compare them in Plan only.');
+    return tools.map((tool) => this.plan({ ...rest, tool, agent: agents?.[tool] ?? null, model: null }));
+  }
+
+  startMany(body = {}) {
+    const plans = this.planMany(body);
+    const live = [...this.sessions.values()].filter((rec) => rec.driver?.alive).length;
+    if (live + plans.length > this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; comparing ${plans.length} tools would pass the limit of ${this.maxLive}.`);
+    if (typeof body.text !== 'string' || !body.text.trim()) throw new WorkspaceError(400, 'invalid_text', 'Write the task to compare.');
+    const group = `cmp-${this.now().getTime().toString(36)}-${randomBytes(2).toString('hex')}`;
+    return { group, sessions: plans.map((plan) => this.start({ ...body, tool: plan.tool.id, agent: body.agents?.[plan.tool.id] ?? null, model: null, group })) };
   }
 
   #driver(tool, launch, cwd, options, rec) {

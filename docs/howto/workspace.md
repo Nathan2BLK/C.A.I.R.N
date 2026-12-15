@@ -28,6 +28,16 @@ what needs you first, and a readable trail of what every agent does, hands off a
    tool lets you choose.
 5. **Review** shows the exact command line and what to watch for. **Start session**.
 
+## Several tools
+
+- **Compare tools** (in New session, when two or more tools are found): the same task on 2 to 4 tools at once, in
+  *Plan only* (in one folder, agents that edit would overwrite each other). Each session shows a strip with the
+  others: how far each got and what it used, in each tool's own unit.
+- **Hand to another tool**: when a turn ends, this button opens New session in another tool with the task and the
+  last answer as its brief, for example a plan from Kiro carried out by Claude Code. You read and edit the brief
+  before it starts.
+- Cairn never picks a tool for you on its own: tools are listed by name and none comes first.
+
 ## Follow and steer it
 
 - The list on the left groups sessions: **Needs you** (a question is open), **Working**, **Your turn**, **Ended**.

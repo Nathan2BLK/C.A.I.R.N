@@ -194,3 +194,18 @@
 .ws-lane-spend { display: grid; gap: 2px; margin-top: 4px; }
 .ws-lane-spend .meter-bar { width: 100%; height: 4px; }
 .ws-trace-fit { min-width: 0; overflow-x: auto; }
+
+/* Compare tools: the same task on several tools, one card each, in each tool's own unit. */
+.ws-compare { display: flex; align-items: center; gap: var(--p-space-3); margin: var(--p-space-3) var(--card-pad) 0; }
+.ws-compare ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ws-compare-label { color: var(--text-3); white-space: nowrap; }
+.ws-compare-card { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--p-radius-md); color: inherit; text-decoration: none; min-width: 150px; }
+.ws-compare-card:hover { border-color: var(--line-route); }
+.ws-compare-card.is-current { border-color: var(--accent); background: var(--surface-sunk); }
+.ws-compare-card.is-needs-you .ws-compare-tool::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; background: var(--attention); vertical-align: middle; }
+.ws-compare-tool { font-weight: 600; font-size: var(--p-text-sm); }
+.ws-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--p-radius-sm); font-size: 11px; color: var(--text-3); }
+.ws-picks { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px 20px; }
+.ws-picks legend { margin-bottom: 6px; }
+.ws-pick { display: inline-flex; flex: none; width: auto; align-items: center; gap: 8px; white-space: nowrap; font-size: var(--p-text-sm); }
+.ws-pick input { margin: 0; width: auto; }

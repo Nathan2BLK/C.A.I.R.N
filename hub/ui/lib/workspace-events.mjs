@@ -50,6 +50,7 @@ export function emptySession(meta = {}) {
     mode: meta.mode ?? null,
     model: meta.model ?? null,
     toolSessionId: meta.toolSessionId ?? null,
+    group: meta.group ?? null,
     version: null,
     status: 'starting',
     startedAt: meta.startedAt ?? null,
@@ -315,7 +316,7 @@ export function sessionSummary(state) {
   const pendingItem = state.pending.length ? state.items[state.index[`perm-${state.pending[0]}`]] : null;
   return {
     id: state.id, tool: state.tool, cwd: state.cwd, title: state.title, status: state.status, agentName: state.agentName, mode: state.mode,
-    model: state.model, toolSessionId: state.toolSessionId, startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
+    model: state.model, toolSessionId: state.toolSessionId, group: state.group ?? null, startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
     turns: state.turn, agents: state.agents.length, calls: state.agents.reduce((sum, agent) => sum + agent.calls, 0),
     files: state.files.length, usage: { ...state.usage }, live: { ...state.live }, pending: state.pending.length,
     question: pendingItem ? pendingItem.title : null,

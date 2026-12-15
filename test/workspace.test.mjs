@@ -13,7 +13,7 @@ import { claudeArgs, describeClaudeTool } from '../core/workspace/drivers/claude
 import { displayCommand, resolveLaunch, shimScript } from '../core/workspace/launch.mjs';
 import { checkFolder, WorkspaceManager } from '../core/workspace/manager.mjs';
 import { defaultAgent, listWorkspaceTools, toolById } from '../core/workspace/tools.mjs';
-import { groupSessions, usageModel, relPath, workLog, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
+import { compareModel, groupSessions, handoffText, usageModel, relPath, workLog, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
 import { applyEvent, emptySession, reduceEvents, sessionFlow, sessionSummary } from '../hub/ui/lib/workspace-events.mjs';
 
 const FIXTURES = resolve(fileURLToPath(new URL('.', import.meta.url)), 'fixtures', 'workspace');
@@ -324,6 +324,9 @@ test('hub workspace API: every route, reads included, needs the token; sessions 
   const preview = await call(port, 'POST', '/api/workspace/sessions', { preview: true, tool: 'claude-code', cwd: box.project }, hub.token);
   assert.equal(preview.status, 200);
   assert.match(preview.json.data.command, /^claude -p/);
+  const comparePreview = await call(port, 'POST', '/api/workspace/sessions', { preview: true, tools: ['claude-code', 'kiro'], cwd: box.project, level: 'plan' }, hub.token);
+  assert.deepEqual(comparePreview.json.data.runs.map((r) => r.tool), ['claude-code', 'kiro']);
+  assert.equal((await call(port, 'POST', '/api/workspace/sessions', { tools: ['claude-code', 'kiro'], cwd: box.project, level: 'ask', text: 'x' }, hub.token)).status, 400);
   const bad = await call(port, 'POST', '/api/workspace/sessions', { tool: 'claude-code', cwd: box.userHome, text: 'x' }, hub.token);
   assert.equal(bad.status, 400);
 
@@ -401,4 +404,37 @@ test('cairn workspace run: prints each step, refuses approvals with no terminal 
   assert.equal(await runWorkspace(['list', '--json', '--home', box.cairnHome], { env: {}, write: (s) => { listed += s; }, manager: make }), 0);
   assert.equal(JSON.parse(listed).sessions.length, 1);
   assert.equal(await runWorkspace(['run', '--tool', 'claude-code'], { env: {}, write: () => {}, writeErr: () => {} }), 1);
+});
+
+test('workspace compare: the same task on several tools, Plan only, all checked before any starts', async (t) => {
+  const box = sandbox(t);
+  const m = manager(t, box);
+  assert.throws(() => m.planMany({ tools: ['kiro'], cwd: box.project, level: 'plan' }), (e) => e.code === 'invalid_tools');
+  assert.throws(() => m.planMany({ tools: ['kiro', 'kiro'], cwd: box.project, level: 'plan' }), (e) => e.code === 'invalid_tools');
+  assert.throws(() => m.planMany({ tools: ['kiro', 'copilot'], cwd: box.project, level: 'edits' }), (e) => e.code === 'compare_needs_plan');
+  assert.throws(() => m.startMany({ tools: ['kiro', 'nope'], cwd: box.project, level: 'plan', text: 'x' }), (e) => e.code === 'unknown_tool');
+  assert.equal(m.list().length, 0, 'nothing started when one tool is wrong');
+  const { group, sessions } = m.startMany({ tools: ['claude-code', 'kiro'], cwd: box.project, level: 'plan', text: 'plan the export', agents: { kiro: 'cairn-coordinator' } });
+  assert.match(group, /^cmp-/);
+  assert.equal(sessions.length, 2);
+  const done = await until(() => sessions.map((s) => m.get(s.id)), (all) => all.every((g) => g.summary.status === 'ready'), { label: 'both ready' });
+  assert.ok(done.every((g) => g.summary.group === group && g.state.mode === 'plan'));
+  const cards = compareModel(m.list().filter((row) => row.group === group));
+  assert.deepEqual(cards.map((c) => c.tool), ['Claude Code', 'Kiro CLI'], 'by name, none first');
+  assert.match(cards[0].figures, /tool call/);
+  assert.match(cards[1].figures, /% context/, "Kiro's own unit: how full its context is");
+});
+
+test('workspace hand-off: another tool gets the task and the last answer as its brief', () => {
+  const state = reduceEvents([
+    { seq: 1, type: 'turn.started', at: '2026-12-15T20:00:00.000Z', text: 'Plan the export' },
+    { seq: 2, type: 'message', at: '2026-12-15T20:00:01.000Z', id: 'x', agent: 'a1', text: 'sub-agent notes' },
+    { seq: 3, type: 'message', at: '2026-12-15T20:00:02.000Z', id: 'y', text: '1. Add exportToMarkdown 2. Add the button' },
+    { seq: 4, type: 'turn.ended', at: '2026-12-15T20:00:03.000Z', turn: 1, stop: 'end_turn' },
+  ], { id: 'ws-h-1', tool: 'kiro' });
+  const brief = handoffText(state);
+  assert.match(brief, /^Kiro CLI worked on: Plan the export/);
+  assert.match(brief, /Add exportToMarkdown/);
+  assert.doesNotMatch(brief, /sub-agent notes/, 'only the lead agent\'s answer');
+  assert.equal(handoffText(reduceEvents([], { id: 'ws-h-2', tool: 'kiro' })), null);
 });

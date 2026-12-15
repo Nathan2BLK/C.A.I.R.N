@@ -33,6 +33,16 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
       if (path === '/api/workspace/sessions') {
         if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
         const body = await readBody(req);
+        if (Array.isArray(body.tools)) {
+          const many = { tools: body.tools, cwd: body.cwd, text: body.text ?? null, level: body.level || 'plan', agents: body.agents && typeof body.agents === 'object' ? body.agents : {} };
+          if (body.preview) {
+            const plans = ensure().planMany(many);
+            envelope(res, 'workspace/sessions', { data: { preview: true, compare: true, cwd: plans[0].folder, level: many.level, runs: plans.map((p) => ({ tool: p.tool.id, name: p.tool.name, command: p.command, agent: p.options.agent, warnings: p.warnings, launcher: p.launch.via })) } });
+            return true;
+          }
+          envelope(res, 'workspace/sessions', { data: { preview: false, compare: true, ...ensure().startMany(many) } }, 201);
+          return true;
+        }
         const input = { tool: body.tool, cwd: body.cwd, text: body.text ?? null, agent: body.agent || null, level: body.level || 'ask', model: body.model || null, maxBudgetUsd: body.maxBudgetUsd ?? null };
         if (body.preview) {
           const plan = ensure().plan(input);

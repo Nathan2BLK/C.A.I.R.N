@@ -633,6 +633,7 @@ Agent sessions driven through each tool's CLI ([how-to](../howto/workspace.md); 
 |---|---|---|
 | `GET /api/workspace` | | `{ tools, sessions, levels: ["ask","edits","plan"], limits: { live } }`; tools switched off in Setup are left out |
 | `POST /api/workspace/sessions` | `{ preview?, tool, cwd, text?, agent?, level?, model?, maxBudgetUsd? }` | preview: `{ command, cwd, warnings, launcher }`, nothing starts; else 201 `{ session }` |
+| `POST /api/workspace/sessions` (compare) | `{ preview?, tools: [2 to 4 ids], cwd, text, level: "plan", agents?: { <tool>: <agent> } }` | preview: `{ compare: true, runs: [{ tool, command, agent, warnings }] }`; else 201 `{ group, sessions }`; every tool is checked before any starts, and only Plan only is accepted |
 | `GET /api/workspace/sessions/<id>` | | `{ summary, state }`: the session folded by `hub/ui/lib/workspace-events.mjs` |
 | `GET /api/workspace/sessions/<id>/events` | `after=<seq>&wait=<ms ≤ 25000>` | `{ events, lastSeq, reset, status, live }`; waits until an event arrives or `wait` ends (long poll) |
 | `POST /api/workspace/sessions/<id>/prompt` | `{ text }` | queued when a turn is running (`queued: true`) |

@@ -191,3 +191,35 @@ export function workLog(state, { limit = 200 } = {}) {
   }
   return out.slice(-limit);
 }
+
+/**
+ * Cards for the sessions that got the same task (a comparison group), in a fixed order by tool name so none
+ * comes first. Figures stay in each tool's own unit: never converted, never ranked across tools.
+ */
+export function compareModel(rows = []) {
+  return [...rows].sort((a, b) => toolName(a.tool).localeCompare(toolName(b.tool))).map((row) => {
+    const meta = stateMeta(row.status);
+    const u = row.usage || {};
+    const live = row.live || {};
+    const counted = (live.inputTokens || 0) + (live.cacheWriteTokens || 0) + (live.outputTokens || 0);
+    const figures = [
+      plural(row.calls || 0, 'tool call'),
+      Number.isFinite(u.costUsd) ? usd(u.costUsd) : null,
+      counted ? `${fmtTokens(counted)} tokens` : null,
+      Number.isFinite(u.contextUsed) && u.contextSize ? `${Math.round((100 * u.contextUsed) / u.contextSize)} % context` : null,
+    ].filter(Boolean).join(', ');
+    return { id: row.id, tool: toolName(row.tool), status: row.status, state: meta.word, figures };
+  });
+}
+
+/**
+ * The brief for handing a session's result to another tool: the task, then the last answer, in plain text.
+ * The person reads and edits it in the New session dialog before anything starts.
+ */
+export function handoffText(state, { max = 6000 } = {}) {
+  if (!state) return null;
+  const last = [...state.items].reverse().find((item) => item.kind === 'assistant' && item.text && !item.agent);
+  if (!last) return null;
+  const answer = last.text.length > max ? `${last.text.slice(0, max)}\n…` : last.text;
+  return `${toolName(state.tool)} worked on: ${state.title || 'a task'}\n\nIts answer:\n${answer}\n\nContinue from here: check it and carry it out.`;
+}
