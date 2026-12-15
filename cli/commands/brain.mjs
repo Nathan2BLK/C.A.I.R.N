@@ -239,7 +239,10 @@ async function runRetrieval(subcommand, options) {
   const json = options.includes('--json');
   try {
     if (subcommand === 'eval') {
-      let set = 'evals/brain/queries.json';
+      // A brain may keep its own question set in _brain/eval/queries.json: it is the default there, so
+      // `cairn brain eval` run on a real brain measures that brain and not the repository's fixture set.
+      const own = join(vault, '_brain', 'eval', 'queries.json');
+      let set = existsSync(own) ? own : 'evals/brain/queries.json';
       let k = 5;
       let min = null;
       let strategy;

@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ## [Unreleased]
 
 ### Added
+- `cairn brain eval` uses the brain's own question set, `_brain/eval/queries.json`, when there is one and `--set` is not given. On the development brain, a 40-question set found that French questions reached only 64 % recall at 5. Bilingual aliases on the 4 missed notes brought the whole set from 90.0 % to 98.8 %.
 - `brain doctor` lists superseded notes that do not name their replacement, or name one that is missing (`superseded-unlinked`, info). Marking stale facts invalid lifted current-fact retrieval from 40 % to about 97 % in StaleBench (arXiv 2611.19752), where linking the old fact to the new one was the weakest step.
 - **`cairn brain doctor` lists notes whose text reads like orders to an AI** (`instruction-like`, info): the same signals as the `flags` on `brain_ask` excerpts, so imported pages carrying a hidden prompt can be found and cleaned. Info only: a brain never turns red for it.
 - **Claude Code: a brain note edited by hand is checked at once.** The plugin adds a `PostToolUse` hook on `Edit`, `Write` and `MultiEdit` (`cairn hook post-edit`): when the file is a note of a brain and the edit touched its front matter, the note is linted and its errors go back to Claude, which fixes them in its next step. Any other file, a body-only edit and a clean note print nothing, so work repositories are untouched. Rejecting malformed edits raised SWE-agent's resolve rate by 3 points (arXiv 2405.15793).
