@@ -10,6 +10,18 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Why update
+- **All your brains from one folder.** Setup › Brain (and Brains) takes the folder that holds your brains: Cairn finds each brain in it, connects it after you confirm, and connects the ones you add later.
+- **Choose your tools.** Every tool has a *Used by Cairn* switch in Setup; switching one off takes Cairn's files out of it at once and hides it everywhere (Home, Usage, sessions, credits, brief).
+- **Fixes from daily use**: the Brains screen no longer fails on a brain card without vocabulary, brains of a kind Cairn does not know are listed, the brain push dialog shows its buttons and why a push is blocked, and Usage › By agent tells the default chat apart from sessions with no log.
+- **The Waymark identity everywhere**: real stones in every cairn, the mark redrawn, the desktop start page, and a presentation pack (`cairn-deck` 0.4.0) drawn like the app.
+- **Many new commands** from `cairn brief`, `brain capture`, `brain digest`, `brain garden` and `brain handoff` to `cairn uninstall`, `verify`, `doctor --fix`, `setup` and `changelog`: see Added below.
+
+### Compatibility
+- Brains, packs and settings are kept; install it over 0.11.x.
+- New keys in `~/.cairn/config.json` (`ignoredTools`, `brainsFolder`) are refused by older versions: before going back to 0.11.x, run `cairn config set ignoredTools null` and `cairn brain brains folder --forget`.
+- `cairn brain import-memory` reads only the sources you name; nothing is imported on its own.
+
 ### Added
 - **One folder for all your brains.** Give Cairn the folder that holds them (Setup › Brain, the Brains screen, or `cairn brain brains folder <path> --apply`): every brain one level down is connected, read-only, after a preview, and one added to that folder later is connected when the hub starts. A brain listed under a path that no longer exists is found again; one you remove from the list stays off. Without a main brain yet, you choose which one it is. New action `brains-folder`; `GET /api/brain/brains` adds `folder`; the config gains `brainsFolder`. See [All your brains in one folder](/docs/reference/user-guide/#all-your-brains-in-one-folder).
 - Setup › Your tools: tools not found on this laptop get the **Used by Cairn** switch too, so every tool can be switched off, not only the ones found (Cairn would otherwise still write their files at the next install).
@@ -70,6 +82,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **`cairn-deck` 0.3.0: the deck in the Waymark identity.** The Slidev theme and its brand move to the hub's identity: slate (or survey paper with `colorSchema: light`), lichen for where you are, blaze for the one thing to remember, Geologica and IBM Plex Mono shipped with their OFL licences, the four-stone mark, the wordmark and the app icon in `branding/logos/`, the named motion curves (shift, lift, settle, trail) as tokens. Every layout is restyled, and four are new for a managers' talk: `trail-map` (the agenda as a trail of cairns, one per section), `trail-number` (a figure and the trail that led to it), `cost-compare` (the same work at two costs, as strata bars) and `quote` (an anecdote, told big). The cover is a contour landscape, sections are painted trail blazes, the stack builds a cairn of split stones that settle, and the progress trail is a path of small cairns. `example.md` is now a 30-minute managers' deck about Cairn.
 
 ### Changed
+- **Test builds are cleaned up.** The pre-release *Test build PR #N* (tag `test-pr-N`) of a pull request is removed once that pull request is merged or closed (workflow `test-builds-cleanup`, also after each push to main), so the Releases page lists the versions and the test builds of open pull requests only.
 - **Deck pack (cairn-deck 0.4.0) drawn like the app.** Every cairn in the slides now uses the hub's lit stones (outline, lit top face, dark underside lip, tinted from the data series, a ground shadow): the cover and closing stand a real cairn on the summit, the agenda, section trail, progress trail and journey steps use them, and the stack layout's stones are lit and tinted. The spotlight layout takes `image:` for a real screenshot in a window frame (the example deck walks the hub's own Home screen), the progress trail shows the slide number, headlines are heavier and contour lines a little stronger, as in the hub. The mark stays next to the wordmark on the cover and closing.
 
 - Setup › Your tools: each tool has a **Used by Cairn** switch, so you choose at a glance which tools Cairn sets up. Switching one off takes out at once the files Cairn wrote there (edited files are kept, and `cairn rollback` restores them) and hides that tool everywhere in the hub and the brief: Home, Usage, sessions, credits; tools you switched off are listed under the card with their switch to turn them on again. Replaces the Don't use… and Use … again buttons.
