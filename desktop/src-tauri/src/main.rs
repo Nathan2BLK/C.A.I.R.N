@@ -589,6 +589,8 @@ fn main() {
             background(app.handle(), boot);
             #[cfg(feature = "updater")]
             updates::schedule(app.handle());
+            #[cfg(feature = "updater")]
+            updates::watch_requests(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

@@ -58,6 +58,24 @@ pub fn data_dir() -> PathBuf {
     }
 }
 
+/// Cairn's own home (~/.cairn, or CAIRN_HOME), as core/install/state.mjs `cairnHome` computes it.
+pub fn cairn_home() -> PathBuf {
+    if let Some(explicit) = env::var_os("CAIRN_HOME") {
+        return PathBuf::from(explicit);
+    }
+    env::var_os("USERPROFILE")
+        .or_else(|| env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".cairn")
+}
+
+/// The file the hub writes when the person chooses Check for updates in Setup (core/install/update.mjs
+/// `requestAppUpdateCheck`): the app checks at once and opens its update window.
+pub fn update_request_path() -> PathBuf {
+    cairn_home().join("state").join("app-update-request.json")
+}
+
 pub fn config_path() -> PathBuf {
     data_dir().join("app.json")
 }
