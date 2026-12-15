@@ -11,7 +11,7 @@ import { DEFAULT_PORT } from '../../core/hub/server.mjs';
 import { openAppWindow } from '../../core/service/app-window.mjs';
 import { autostartEnabled, autostartPlan, disableAutostart, enableAutostart } from '../../core/service/autostart.mjs';
 import { launchDetached, probeService, requestStop, waitForService } from '../../core/service/client.mjs';
-import { processAlive, serviceLogPath } from '../../core/service/state.mjs';
+import { serviceLogPath, supervisorAlive } from '../../core/service/state.mjs';
 import { runSupervisor } from '../../core/service/supervisor.mjs';
 
 const USAGE = 'Usage: cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--port <n>] [--json]';
@@ -41,7 +41,7 @@ function parse(args) {
 async function ensureStarted(home, seams, log) {
   const running = await seams.probe(home);
   if (running?.health) return running;
-  if (running?.state?.supervisorPid && processAlive(running.state.supervisorPid)) {
+  if (supervisorAlive(running?.state)) {
     const waited = await seams.wait(home, { timeoutMs: 10_000 });
     if (waited?.health) return waited;
   }
@@ -126,7 +126,7 @@ export async function runService(args = [], {
         installedVersion: running?.health?.installedVersion ?? null,
         since: running?.health?.startedAt ?? null,
         state: running?.state?.status ?? null,
-        supervisor: Boolean(running?.state?.supervisorPid && processAlive(running.state.supervisorPid)),
+        supervisor: supervisorAlive(running?.state),
         autostart,
         log: serviceLogPath(home),
       };

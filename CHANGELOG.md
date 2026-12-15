@@ -6,12 +6,16 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Why update
 - **The app can update itself again.** 0.12.0 refused the 0.12.1 update ("The update signature does not specify the version it was signed for"): the update is now signed with its version, which the app checks so that nobody can pass an older release off as a newer one.
+- **Cairn starts with many brains.** The app could stop at "The background hub did not answer within a minute": the hub now answers first and warms its caches afterwards.
+- Also new: private notes no longer block a brain's backup, no brain is indispensable (a moved or absent main vault), adopt a colleague's brain in place, `cairn usage agents`, and Kiro improvements: see Added.
 
 ### Compatibility
 - Brains, packs and settings are kept; the app updates from 0.12.0 or 0.12.1 on its own, or install it over them.
 
 ### Fixed
 - **Signed self-updates carry their version.** The release workflow signs the installer with `tauri signer sign --app-version` (Tauri CLI 2.13.1) and refuses to publish a signature without the version, as the app's updater (`requireSignedVersion`) requires. 0.12.1 was signed without it, so apps on 0.12.0 could not update to it.
+- **The background hub answers before it warms up.** It listened only after warming its caches (brains folder sync, brain index, doctor, install view), which with many brains or a slow disk took longer than the minute the app waits, so the app showed "Cairn could not start". It now listens at once, warms afterwards (a page asked meanwhile joins the reads under way) and starts its maintenance jobs once warm; `service.log` says when it answered and when it was warm.
+- **The app no longer waits for a supervisor that is gone.** The background supervisor now writes a heartbeat every 15 s; the app and `cairn service` count it as running only with a heartbeat under a minute old. Before, a process id alone was checked, and Windows gives a dead supervisor's id to other processes: the app then waited a minute for a hub nobody was starting, with nothing in `service.log`.
 
 ### Added
 - **`cairn usage agents`: why a session lands under an agent or the default chat.** For each tool with session files (Copilot, Claude Code, Kiro), the sessions of the last 30 days by agent, how each agent was found, the agents a tool dropped, sessions that switched agent, session files found twice and sessions with no model call, with a hint for each known cause. Counts and agent names only, never message text: made to be pasted in a bug report. `--since`, `--json`. See [Which agent a session ran as](docs/USER-GUIDE.md#which-agent-a-session-ran-as).

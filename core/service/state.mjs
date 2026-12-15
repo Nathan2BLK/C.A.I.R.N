@@ -41,6 +41,22 @@ export function clearServiceState(home) {
   rmSync(safeHomePath(home, serviceStatePath(home)), { force: true });
 }
 
+/** How often a supervisor says it is alive, and after how long without a word it counts as gone. */
+export const HEARTBEAT_MS = 15_000;
+export const HEARTBEAT_STALE_MS = 60_000;
+
+/**
+ * True when the supervisor the state names still runs: its process exists and, for supervisors that write a
+ * heartbeat (0.12.2 and later), it wrote one recently. Windows reuses process ids, so an id alone can name an
+ * unrelated process long after the supervisor died; then the app waited for a hub nobody was starting.
+ */
+export function supervisorAlive(state, now = Date.now()) {
+  if (!state?.supervisorPid || !processAlive(state.supervisorPid)) return false;
+  if (!state.heartbeatAt) return true;
+  const at = Date.parse(state.heartbeatAt);
+  return Number.isFinite(at) && now - at < HEARTBEAT_STALE_MS;
+}
+
 /** True when a process with this id exists (signal 0 checks without touching it). */
 export function processAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;

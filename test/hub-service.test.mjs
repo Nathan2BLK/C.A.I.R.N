@@ -467,3 +467,14 @@ test('cairn service status --json says whether a supervisor is alive (the deskto
   assert.equal(status.supervisor, false);
   assert.match(status.log, /service\.log$/);
 });
+
+test('a supervisor counts as running only with a recent heartbeat: Windows reuses process ids', async () => {
+  const { supervisorAlive, HEARTBEAT_STALE_MS } = await import('../core/service/state.mjs');
+  const now = Date.parse('2026-12-15T20:00:00Z');
+  const pid = process.pid;
+  assert.equal(supervisorAlive(null, now), false);
+  assert.equal(supervisorAlive({ supervisorPid: pid }, now), true, 'supervisors before 0.12.2 write no heartbeat');
+  assert.equal(supervisorAlive({ supervisorPid: pid, heartbeatAt: new Date(now - 5_000).toISOString() }, now), true);
+  assert.equal(supervisorAlive({ supervisorPid: pid, heartbeatAt: new Date(now - HEARTBEAT_STALE_MS - 1).toISOString() }, now), false, 'a stale heartbeat means the id now names another process');
+  assert.equal(supervisorAlive({ supervisorPid: pid, heartbeatAt: 'garbage' }, now), false);
+});
