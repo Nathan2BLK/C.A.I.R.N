@@ -22,7 +22,6 @@ const ERRORS_ONLY = new Set(['mcp serve', 'service open']);
 
 // Open items owned by another thread (brain commands): `todo` with the note, never skipped silently.
 const TODO = new Map([
-  ['brain list', 'brain area (other thread): "brain list --x" says "brain brains list does not accept options" without naming --x, cli/commands/brain-bridge.mjs:559; /tmp/audit/chaos-open.md item 4'],
   ['brain search', 'brain area (other thread): "brain search --x" without a brain says "No vault found" before rejecting --x; /tmp/audit/chaos-open.md item 4'],
 ]);
 

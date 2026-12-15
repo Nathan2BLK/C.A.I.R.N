@@ -80,7 +80,6 @@ after(() => world?.cleanup());
 
 /** Open items owned by another thread (brain registry): `todo` with the note, never skipped silently. */
 const TODO = new Map([
-  ['usage-ledger/bom', 'usage area (other thread): a BOM drops the first ledger row, core/usage/ledger.mjs:69; see /tmp/audit/chaos-open.md item 1'],
 ]);
 
 function firstDifference(a, b) {

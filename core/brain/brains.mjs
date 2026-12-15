@@ -25,7 +25,7 @@ export function loadBrains(vault = findVault()) {
   if (!existsSync(file)) return { schemaVersion: SCHEMA_VERSION, brains: [] };
   let value;
   try {
-    value = JSON.parse(readFileSync(file, 'utf8'));
+    value = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   } catch (error) {
     throw new Error(`Cannot read brains registry ${file}: ${error.message}`);
   }
@@ -145,7 +145,7 @@ function pruneMirrors(dir) {
   for (const name of readdirSync(dir)) {
     if (!name.endsWith('.json')) continue;
     try {
-      const { vault } = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+      const { vault } = JSON.parse(readFileSync(join(dir, name), 'utf8').replace(/^\uFEFF/, ''));
       const rel = relative(temp, resolve(vault));
       if (!rel.startsWith('..') && !existsSync(vault)) rmSync(join(dir, name), { force: true });
     } catch { /* an unreadable copy is left alone */ }
@@ -156,7 +156,7 @@ function pruneMirrors(dir) {
 export function readMirror(vault, { env = process.env } = {}) {
   if (!vault) return null;
   try {
-    const value = JSON.parse(readFileSync(join(registryMirrorDir(env), `${pathKey(vault)}.json`), 'utf8'));
+    const value = JSON.parse(readFileSync(join(registryMirrorDir(env), `${pathKey(vault)}.json`), 'utf8').replace(/^\uFEFF/, ''));
     if (!Array.isArray(value?.brains)) return null;
     const brains = [];
     for (const entry of value.brains) {

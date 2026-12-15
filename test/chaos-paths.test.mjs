@@ -104,9 +104,7 @@ for (const variant of VARIANTS) {
   });
 }
 
-test('path matrix: a brain folder whose own name holds a quote gets a valid _brain/config.json', {
-  todo: 'brain area (other thread): {{vault_id}} is not JSON-escaped, core/brain/templates/materialize.mjs:27; /tmp/audit/chaos-open.md item 5',
-}, async () => {
+test('path matrix: a brain folder whose own name holds a quote gets a valid _brain/config.json', async () => {
   const box = layout({ id: 'quote-name', segment: 'plain' });
   const brain = join(box.root, 'brain "q" it\'s');
   const result = await cairn(['init', '--vault', brain], box);
