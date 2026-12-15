@@ -8,6 +8,11 @@ import { join } from 'node:path';
 export const USER_TEXT = Symbol('userText');
 export const RAW_ARGS = Symbol('rawArgs');
 export const TOOL_PATHS = Symbol('toolPaths');
+// Who did a tool call and which call it was, for the work trace (core/transcripts/flow.mjs): CALL_ID is the
+// harness's own tool call id (on tools and dispatches), OWNER the id of the dispatch call whose agent made
+// the call (null for the main agent). Symbols too, so ids never reach reports.
+export const CALL_ID = Symbol('callId');
+export const OWNER = Symbol('owner');
 
 const EDIT_TOOLS = new Set(['edit', 'create', 'apply_patch']);
 // Unlike the lenient `number()` the ledger readers use (which treats a missing figure as 0 cost),
@@ -248,6 +253,8 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       if (data.toolCallId) toolOfCall.set(data.toolCallId, tool);
       Object.defineProperty(tool, RAW_ARGS, { value: data.arguments ?? null });
       Object.defineProperty(tool, TOOL_PATHS, { value: editPaths(name, data.arguments) ?? [] });
+      Object.defineProperty(tool, CALL_ID, { value: data.toolCallId ?? null });
+      Object.defineProperty(tool, OWNER, { value: parent ?? null });
       turn.tools.push(tool);
       if (name === 'task') session.dispatches.push({ agent: tool.args.agent, userIndex: turn.userIndex, ts: tool.ts, sub: tool.sub, callId: data.toolCallId ?? null });
       if (name === 'skill') {
@@ -317,6 +324,7 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       }
     }
     dispatch.nanoAiu = nano;
+    Object.defineProperty(dispatch, CALL_ID, { value: dispatch.callId ?? null });
     delete dispatch.callId;
   }
   return session;

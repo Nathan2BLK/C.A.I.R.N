@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { RAW_ARGS, TOOL_PATHS, USER_TEXT, countToolsWithoutResult, markDuplicateTurns, parseJsonLines, setOutcome, shortName, summarizeArgs, userText } from './copilot.mjs';
+import { CALL_ID, OWNER, RAW_ARGS, TOOL_PATHS, USER_TEXT, countToolsWithoutResult, markDuplicateTurns, parseJsonLines, setOutcome, shortName, summarizeArgs, userText } from './copilot.mjs';
 
 // Claude Code transcripts: ~/.claude/projects/<encoded-cwd>/<session>.jsonl, one JSON object per line,
 // and <session>/subagents/agent-<agentId>.jsonl (+ agent-<agentId>.meta.json) for each sub-agent run.
@@ -123,6 +123,9 @@ function addTool(state, event, block, { turn, sub, after }) {
   const tool = { name: resolved.name, ts: event.timestamp ?? null, sub, args, ok: null };
   Object.defineProperty(tool, RAW_ARGS, { value: resolved.raw });
   Object.defineProperty(tool, TOOL_PATHS, { value: paths ?? [] });
+  Object.defineProperty(tool, CALL_ID, { value: block.id ?? null });
+  // A sub-agent run's calls belong to the dispatch that started it; 1.x side-chain lines name no run.
+  Object.defineProperty(tool, OWNER, { value: after ? after[CALL_ID] ?? null : null });
   if (block.id) {
     state.toolOfCall.set(block.id, tool);
     state.turnOfCall.set(block.id, turn);
@@ -281,6 +284,7 @@ export function normalizeClaudeEvents(id, events, { malformed = 0, subagents = [
     dispatch.durationMs = tool?.run?.durationMs ?? null;
     dispatch.durationExact = dispatch.durationMs !== null;
     dispatch.nanoAiu = null;
+    Object.defineProperty(dispatch, CALL_ID, { value: dispatch.callId ?? null });
     delete dispatch.callId;
   }
   for (const turn of session.turns) for (const tool of turn.tools) delete tool.run;
