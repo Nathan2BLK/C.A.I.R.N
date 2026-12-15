@@ -1,0 +1,338 @@
+// Workspace sessions: the one event model every driver speaks, and the reducer that folds events into the
+// state a screen shows. Pure (no DOM, no Node), shared by the hub server (core/workspace) and the UI.
+//
+// An event is { seq, at, type, ... }. `seq` grows by one per session; `at` is an ISO time.
+//   session.started  { tool, cwd, command, agentName, mode, model, toolSessionId, resumed }
+//   session.info     { model, version, toolSessionId, tools, mcpServers, capabilities, modes, models }
+//   turn.started     { turn, text }                     a message the person sent
+//   message.delta    { id, agent, text }                assistant text being written (appended)
+//   message          { id, agent, text }                assistant text, final (replaces)
+//   thought.delta    { id, agent, text } / thought { id, agent, text }
+//   tool.call        { id, agent, name, kind, title, detail, locations, status }
+//   tool.update      { id, status, title, output, locations }
+//   agent.started    { id, parent, name, description }  a sub-agent (id = the tool call that started it)
+//   agent.ended      { id, ok }
+//   plan             { entries: [{ text, status }] }
+//   permission.request  { id, callId, title, detail, kind, options: [{ id, label, kind }] }
+//   permission.resolved { id, optionId, outcome, by }   outcome: allowed | denied | cancelled
+//   usage            { costUsd, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, contextUsed, contextSize }
+//                    session totals as the tool reports them (Claude Code: at the end of each turn; ACP: usage_update).
+//   usage + step     { step, agent, model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens }
+//                    one model call while it streams (Claude Code). The same step id may come again with larger
+//                    numbers: it replaces, never adds, so live counters per agent stay exact.
+//   turn.ended       { turn, stop, durationMs, error }
+//   notice           { level: info | warn | error, text }
+//   session.ended    { code, signal, reason: done | stopped | failed | lost }
+// Unknown types are counted and otherwise ignored, so a newer driver never breaks an older screen.
+
+export const EVENT_TYPES = Object.freeze([
+  'session.started', 'session.info', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
+  'tool.call', 'tool.update', 'agent.started', 'agent.ended', 'plan', 'permission.request', 'permission.resolved',
+  'usage', 'turn.ended', 'notice', 'session.ended',
+]);
+
+/** Tool call kinds (the ACP kinds plus agent, plan and mcp). */
+export const TOOL_KINDS = Object.freeze(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'agent', 'plan', 'mcp', 'other']);
+
+/** Session states, in the order the list shows them. */
+export const SESSION_STATES = Object.freeze(['needs-you', 'working', 'starting', 'ready', 'ended', 'failed', 'stopped']);
+
+const MAX_TEXT = 200_000; // per timeline entry, so one runaway stream cannot eat the page
+
+export function emptySession(meta = {}) {
+  return {
+    id: meta.id ?? null,
+    tool: meta.tool ?? null,
+    cwd: meta.cwd ?? null,
+    title: meta.title ?? null,
+    command: meta.command ?? null,
+    agentName: meta.agentName ?? null,
+    mode: meta.mode ?? null,
+    model: meta.model ?? null,
+    toolSessionId: meta.toolSessionId ?? null,
+    group: meta.group ?? null,
+    version: null,
+    status: 'starting',
+    startedAt: meta.startedAt ?? null,
+    updatedAt: meta.startedAt ?? null,
+    endedAt: null,
+    endReason: null,
+    turn: 0,
+    turnOpen: false,
+    turnStartedAt: null,
+    items: [],
+    index: {},
+    agents: [{ id: 'main', parent: null, name: meta.agentName || 'Main agent', description: null, status: 'idle', start: meta.startedAt ?? null, end: null, calls: 0, kinds: {}, last: null, ok: null, tokens: null, steps: 0, model: null }],
+    plan: [],
+    pending: [],
+    usage: { costUsd: null, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, contextUsed: null, contextSize: null },
+    live: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, steps: 0 },
+    stepUsage: {},
+    files: [],
+    lastSeq: 0,
+    unknown: 0,
+    errors: 0,
+  };
+}
+
+const agentOf = (state, id) => state.agents.find((agent) => agent.id === (id || 'main')) || state.agents[0];
+
+function push(state, item) {
+  state.index[item.id] = state.items.length;
+  state.items.push(item);
+  return item;
+}
+
+function itemById(state, id) {
+  const at = state.index[id];
+  return at === undefined ? null : state.items[at];
+}
+
+function clip(text) {
+  const value = String(text ?? '');
+  return value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}\n… (cut at ${MAX_TEXT} characters)` : value;
+}
+
+function addFiles(state, locations) {
+  for (const path of Array.isArray(locations) ? locations : []) {
+    if (typeof path === 'string' && path && !state.files.includes(path)) state.files.push(path);
+  }
+}
+
+const STEP_KEYS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens'];
+
+/** One model call's usage: replaces the step's earlier numbers, on the agent and on the live session total. */
+function foldStep(state, event) {
+  const id = String(event.step);
+  const before = state.stepUsage[id] || null;
+  const now = { agent: before?.agent ?? (event.agent || 'main') };
+  for (const key of STEP_KEYS) now[key] = Number.isFinite(event[key]) ? Math.max(event[key], before?.[key] ?? 0) : before?.[key] ?? 0;
+  state.stepUsage[id] = now;
+  const agent = agentOf(state, now.agent);
+  agent.tokens ??= { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  for (const key of STEP_KEYS) {
+    const delta = now[key] - (before?.[key] ?? 0);
+    agent.tokens[key] += delta;
+    state.live[key] += delta;
+  }
+  if (!before) { agent.steps += 1; state.live.steps += 1; }
+  if (event.model) agent.model = event.model;
+}
+
+function deriveStatus(state) {
+  if (state.endReason) return state.endReason === 'done' ? 'ended' : state.endReason === 'lost' ? 'ended' : state.endReason;
+  if (state.pending.length) return 'needs-you';
+  if (state.turnOpen) return 'working';
+  return state.turn > 0 ? 'ready' : 'starting';
+}
+
+/**
+ * Fold one event into `state` (mutates and returns it). Events at or below `state.lastSeq` are skipped,
+ * so replaying an overlapping page is harmless.
+ */
+export function applyEvent(state, event) {
+  if (!event || typeof event !== 'object') return state;
+  if (Number.isFinite(event.seq)) {
+    if (event.seq <= state.lastSeq) return state;
+    state.lastSeq = event.seq;
+  }
+  if (event.at) state.updatedAt = event.at;
+  switch (event.type) {
+    case 'session.started':
+      for (const key of ['tool', 'cwd', 'command', 'agentName', 'mode', 'model', 'toolSessionId']) if (event[key] != null) state[key] = event[key];
+      if (!state.startedAt) state.startedAt = event.at ?? null;
+      state.agents[0].start = state.agents[0].start ?? event.at ?? null;
+      if (event.agentName) state.agents[0].name = event.agentName;
+      state.endReason = null; state.endedAt = null;
+      if (event.resumed) push(state, { id: `resume-${event.seq}`, kind: 'notice', level: 'info', text: 'Session continued.', at: event.at });
+      break;
+    case 'session.info':
+      for (const key of ['model', 'version', 'toolSessionId']) if (event[key] != null) state[key] = event[key];
+      if (Array.isArray(event.mcpServers)) state.mcpServers = event.mcpServers;
+      if (Array.isArray(event.modes)) state.modes = event.modes;
+      break;
+    case 'turn.started': {
+      state.turn = event.turn ?? state.turn + 1;
+      state.turnOpen = true;
+      state.turnStartedAt = event.at ?? null;
+      if (!state.title && event.text) state.title = String(event.text).split(/\r?\n/)[0].slice(0, 90);
+      push(state, { id: `user-${state.turn}-${event.seq ?? state.items.length}`, kind: 'user', text: clip(event.text), at: event.at, turn: state.turn });
+      const main = state.agents[0];
+      main.status = 'working';
+      break;
+    }
+    case 'message.delta':
+    case 'thought.delta': {
+      const kind = event.type === 'message.delta' ? 'assistant' : 'thought';
+      const id = event.id || `${kind}-${state.turn}`;
+      const item = itemById(state, id) || push(state, { id, kind, agent: event.agent || null, text: '', at: event.at, turn: state.turn, streaming: true });
+      item.text = clip(item.text + String(event.text ?? ''));
+      item.streaming = true;
+      touchAgent(state, event.agent, event.at, kind === 'assistant' ? 'Writing' : 'Thinking');
+      break;
+    }
+    case 'message':
+    case 'thought': {
+      const kind = event.type === 'message' ? 'assistant' : 'thought';
+      const id = event.id || `${kind}-${state.turn}-${event.seq}`;
+      const item = itemById(state, id) || push(state, { id, kind, agent: event.agent || null, text: '', at: event.at, turn: state.turn });
+      item.text = clip(event.text);
+      item.streaming = false;
+      touchAgent(state, event.agent, event.at, kind === 'assistant' ? 'Wrote a reply' : 'Thought');
+      break;
+    }
+    case 'tool.call': {
+      const existing = itemById(state, event.id);
+      const item = existing || push(state, { id: event.id, kind: 'tool', agent: event.agent || null, at: event.at, turn: state.turn, status: 'pending', output: null });
+      Object.assign(item, {
+        name: event.name ?? item.name ?? null,
+        toolKind: TOOL_KINDS.includes(event.kind) ? event.kind : item.toolKind || 'other',
+        title: event.title ?? item.title ?? event.name ?? 'Tool call',
+        detail: event.detail ?? item.detail ?? null,
+        locations: Array.isArray(event.locations) ? event.locations : item.locations || [],
+        status: event.status || item.status || 'pending',
+      });
+      addFiles(state, item.toolKind === 'edit' || item.toolKind === 'delete' || item.toolKind === 'move' ? item.locations : []);
+      if (!existing) {
+        const agent = agentOf(state, event.agent);
+        agent.calls += 1;
+        agent.kinds[item.toolKind] = (agent.kinds[item.toolKind] || 0) + 1;
+      }
+      touchAgent(state, event.agent, event.at, item.title);
+      break;
+    }
+    case 'tool.update': {
+      const item = itemById(state, event.id) || push(state, { id: event.id, kind: 'tool', agent: event.agent || null, at: event.at, turn: state.turn, toolKind: 'other', title: 'Tool call', locations: [] });
+      if (event.status) item.status = event.status;
+      if (event.title) item.title = event.title;
+      if (event.output != null) item.output = clip(event.output);
+      if (Array.isArray(event.locations) && event.locations.length) item.locations = event.locations;
+      if (['edit', 'delete', 'move'].includes(item.toolKind) && item.status === 'completed') addFiles(state, item.locations);
+      item.endedAt = ['completed', 'failed'].includes(item.status) ? event.at : item.endedAt;
+      break;
+    }
+    case 'agent.started': {
+      if (!state.agents.some((agent) => agent.id === event.id)) {
+        state.agents.push({ id: event.id, parent: event.parent || 'main', name: event.name || 'Sub-agent', description: event.description || null, status: 'working', start: event.at ?? null, end: null, calls: 0, kinds: {}, last: event.description || null, ok: null, tokens: null, steps: 0, model: null });
+      }
+      const call = itemById(state, event.id);
+      if (call) call.spawns = event.name || 'Sub-agent';
+      break;
+    }
+    case 'agent.ended': {
+      const agent = state.agents.find((a) => a.id === event.id);
+      if (agent) { agent.status = event.ok === false ? 'failed' : 'done'; agent.end = event.at ?? null; agent.ok = event.ok !== false; }
+      break;
+    }
+    case 'plan':
+      state.plan = (Array.isArray(event.entries) ? event.entries : []).map((entry) => ({ text: String(entry.text ?? ''), status: ['pending', 'in_progress', 'completed'].includes(entry.status) ? entry.status : 'pending' }));
+      break;
+    case 'permission.request':
+      if (!state.pending.includes(event.id)) state.pending.push(event.id);
+      push(state, { id: `perm-${event.id}`, kind: 'permission', requestId: event.id, callId: event.callId ?? null, title: event.title || 'Permission asked', detail: event.detail ?? null, toolKind: event.kind || 'other', options: Array.isArray(event.options) ? event.options : [], outcome: null, at: event.at, turn: state.turn, agent: event.agent || null });
+      break;
+    case 'permission.resolved': {
+      state.pending = state.pending.filter((id) => id !== event.id);
+      const item = itemById(state, `perm-${event.id}`);
+      if (item) { item.outcome = event.outcome || 'cancelled'; item.optionId = event.optionId ?? null; item.by = event.by || null; item.resolvedAt = event.at; }
+      break;
+    }
+    case 'usage':
+      if (event.step) { foldStep(state, event); break; }
+      for (const key of Object.keys(state.usage)) if (Number.isFinite(event[key])) state.usage[key] = event[key];
+      break;
+    case 'turn.ended': {
+      state.turnOpen = false;
+      for (const item of state.items) if (item.streaming) item.streaming = false;
+      // A turn that ends leaves no question open: the tool dropped it.
+      for (const id of state.pending) {
+        const item = itemById(state, `perm-${id}`);
+        if (item && !item.outcome) item.outcome = 'cancelled';
+      }
+      state.pending = [];
+      for (const agent of state.agents) if (agent.status === 'working') agent.status = agent.id === 'main' ? 'idle' : 'done';
+      const stop = event.stop || 'end_turn';
+      if (stop !== 'end_turn' || event.error) {
+        push(state, { id: `turn-end-${event.seq ?? state.items.length}`, kind: 'notice', level: event.error ? 'error' : 'info', text: event.error ? String(event.error) : stopLabel(stop), at: event.at, turn: state.turn });
+      }
+      state.lastTurnMs = Number.isFinite(event.durationMs) ? event.durationMs : state.lastTurnMs ?? null;
+      break;
+    }
+    case 'notice':
+      if (event.level === 'error') state.errors += 1;
+      push(state, { id: `notice-${event.seq ?? state.items.length}`, kind: 'notice', level: ['info', 'warn', 'error'].includes(event.level) ? event.level : 'info', text: clip(event.text), at: event.at, turn: state.turn });
+      break;
+    case 'session.ended':
+      state.endReason = ['done', 'stopped', 'failed', 'lost'].includes(event.reason) ? event.reason : (event.code === 0 ? 'done' : 'failed');
+      state.endedAt = event.at ?? null;
+      state.turnOpen = false;
+      for (const id of state.pending) {
+        const item = itemById(state, `perm-${id}`);
+        if (item && !item.outcome) item.outcome = 'cancelled';
+      }
+      state.pending = [];
+      for (const item of state.items) {
+        if (item.streaming) item.streaming = false;
+        if (item.kind === 'tool' && (item.status === 'pending' || item.status === 'in_progress')) item.status = 'cancelled';
+      }
+      for (const agent of state.agents) if (agent.status === 'working' || agent.status === 'idle') { agent.status = agent.id === 'main' ? 'done' : 'stopped'; agent.end = agent.end ?? event.at ?? null; }
+      if (state.endReason === 'failed' && event.detail) push(state, { id: `end-${event.seq ?? state.items.length}`, kind: 'notice', level: 'error', text: clip(event.detail), at: event.at, turn: state.turn });
+      break;
+    default:
+      state.unknown += 1;
+  }
+  state.status = deriveStatus(state);
+  return state;
+}
+
+function touchAgent(state, id, at, last) {
+  const agent = agentOf(state, id);
+  if (agent.status !== 'done' && agent.status !== 'failed') agent.status = 'working';
+  if (last) agent.last = String(last).slice(0, 140);
+  if (at) agent.lastAt = at;
+}
+
+export function stopLabel(stop) {
+  return ({
+    end_turn: 'Turn finished.',
+    cancelled: 'You interrupted this turn.',
+    max_tokens: 'The tool stopped: the answer reached its length limit.',
+    max_turns: 'The tool stopped: it reached its turn limit.',
+    max_budget: 'The tool stopped: the spending cap for this session was reached.',
+    refusal: 'The model declined to continue.',
+    error: 'The turn ended with an error.',
+  })[stop] || `The turn ended (${stop}).`;
+}
+
+/** Fold many events into a fresh or given state. */
+export function reduceEvents(events, meta = {}, state = emptySession(meta)) {
+  for (const event of events) applyEvent(state, event);
+  return state;
+}
+
+/** One row of the session list: what the list needs, no timeline. */
+export function sessionSummary(state) {
+  const lastText = [...state.items].reverse().find((item) => item.kind === 'assistant' && item.text)?.text ?? null;
+  const pendingItem = state.pending.length ? state.items[state.index[`perm-${state.pending[0]}`]] : null;
+  return {
+    id: state.id, tool: state.tool, cwd: state.cwd, title: state.title, status: state.status, agentName: state.agentName, mode: state.mode,
+    model: state.model, toolSessionId: state.toolSessionId, group: state.group ?? null, startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
+    turns: state.turn, agents: state.agents.length, calls: state.agents.reduce((sum, agent) => sum + agent.calls, 0),
+    files: state.files.length, usage: { ...state.usage }, live: { ...state.live }, pending: state.pending.length,
+    question: pendingItem ? pendingItem.title : null,
+    last: lastText ? lastText.replace(/\s+/g, ' ').trim().slice(-160) : null,
+    lastSeq: state.lastSeq,
+  };
+}
+
+/**
+ * The session as the Team › Work trace shape: { turns, runs: [{ n, agent, parent, start, end, ok, tokens, kinds }] }.
+ * Runs are the main agent and each sub-agent, in start order; `tokens` is null (the stream has no per-agent tokens).
+ */
+export function sessionFlow(state) {
+  const runs = state.agents.map((agent, n) => ({
+    n, id: agent.id, agent: agent.name, parent: agent.parent ? (state.agents.find((a) => a.id === agent.parent)?.name ?? null) : null,
+    parentId: agent.parent, start: agent.start, end: agent.end, ok: agent.ok, tokens: agent.tokens ? { ...agent.tokens } : null, steps: agent.steps ?? 0, model: agent.model ?? null, kinds: { ...agent.kinds }, calls: agent.calls, status: agent.status, last: agent.last,
+  }));
+  return { turns: state.turn, runs };
+}

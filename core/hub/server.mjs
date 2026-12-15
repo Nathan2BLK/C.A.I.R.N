@@ -12,6 +12,7 @@ import { createDocsHandler, DEFAULT_DOCS_DIR, DOCS_PREFIX } from './docs.mjs';
 import { runDoctorFixJob } from './doctor-fix-job.mjs';
 import { JobManager } from './jobs.mjs';
 import { MaintenanceScheduler } from './maintenance.mjs';
+import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { currentVersion } from '../version.mjs';
 import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
 
@@ -108,7 +109,7 @@ export function createHub({
   home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, roots = defaultRoots(), ledgerPath, scenariosDir,
   adapters = [...INSTALL_ADAPTERS], budgetAdapters = [...BUDGET_ADAPTERS],
   runners, checkUpdate: update = checkUpdate, applyUpdate: applyGitUpdate = applyUpdate, now, token: givenToken, githubQuota,
-  lifecycle = {}, maintenance: maintenanceOptions = {}, autostart, brainRepos, doctorFixRun, supportSeams,
+  lifecycle = {}, maintenance: maintenanceOptions = {}, autostart, brainRepos, doctorFixRun, supportSeams, workspace: workspaceSeams = {},
 } = {}) {
   const token = givenToken ?? randomBytes(32).toString('base64url');
   if (host !== HUB_HOST) throw new Error(`Refused: the hub binds ${HUB_HOST} only (asked for ${host})`);
@@ -148,6 +149,8 @@ export function createHub({
   });
   const context = { home, data, jobs, adapters, checkUpdate: update, applyUpdate: applyGitUpdate, life, maintenance, autostart, brainRepos, doctorFixRun, supportSeams };
   const handleDocs = createDocsHandler({ docsDir, mime: MIME, HubError });
+  // Workspace: agent sessions driven through the tools' CLIs (docs/workspace/DESIGN.md). Nothing starts until asked.
+  const workspace = createWorkspaceRoutes({ home, ...workspaceSeams });
   let port = null;
 
   const origins = () => [`http://${HUB_HOST}:${port}`, `http://localhost:${port}`];
@@ -231,10 +234,21 @@ export function createHub({
     if (req.headers['content-length'] !== '0' && type && !/^application\/json\b/i.test(type)) throw new HubError(415, 'unsupported_media_type', 'Send application/json');
   }
 
+  // Reads that hold private content (workspace sessions): the run token and same origin, like a write.
+  function guardToken(req) {
+    if (req.method !== 'GET') return guardWrite(req);
+    const given = Buffer.from(String(req.headers['x-cairn-token'] ?? ''));
+    const expected = Buffer.from(token);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new HubError(403, 'bad_token', 'Missing or wrong X-Cairn-Token');
+    if (req.headers.origin !== undefined && !origins().includes(req.headers.origin)) throw new HubError(403, 'bad_origin', 'Cross-origin requests are refused');
+    if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw new HubError(403, 'bad_origin', 'Cross-site requests are refused');
+  }
+
   async function handleApi(req, res, url) {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const params = url.searchParams;
     const method = req.method;
+    if (await workspace.handle({ path, method, params, req, res, readBody, guard: guardToken, envelope })) return;
     const get = (resource, action) => {
       if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
       return Promise.resolve(action()).then((result) => envelope(res, resource, result));
@@ -362,6 +376,7 @@ export function createHub({
   }
 
   async function close() {
+    workspace.stopAll();
     maintenance.stop();
     jobs.stop();
     await new Promise((resolvePromise) => {
@@ -370,5 +385,5 @@ export function createHub({
     });
   }
 
-  return { server, data, jobs, maintenance, life, token, listen, close, warm: () => data.warm(), address: () => server.address() };
+  return { server, data, jobs, maintenance, life, token, workspace, listen, close, warm: () => data.warm(), address: () => server.address() };
 }

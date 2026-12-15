@@ -1,0 +1,217 @@
+{
+ "schema": "cairn.hub/1",
+ "resource": "workspace",
+ "generatedAt": "@now(-0m)",
+ "data": {
+  "tools": [
+   {
+    "id": "claude-code",
+    "name": "Claude Code",
+    "protocol": "claude-stream",
+    "found": true,
+    "command": "claude",
+    "via": "exe",
+    "version": "2.1.347",
+    "supports": {
+     "resume": true,
+     "interrupt": true,
+     "cost": true,
+     "subAgents": true,
+     "models": true,
+     "approvals": true
+    },
+    "models": [
+     "default",
+     "haiku",
+     "sonnet",
+     "opus"
+    ],
+    "defaultAgent": "cairn:coordinator",
+    "unit": "usd-estimate",
+    "install": "Install Claude Code from https://code.claude.com/docs/en/setup, then sign in with `claude`.",
+    "note": null
+   },
+   {
+    "id": "copilot",
+    "name": "GitHub Copilot CLI",
+    "protocol": "acp",
+    "found": true,
+    "command": "copilot",
+    "via": "shim",
+    "version": "1.4.2",
+    "supports": {
+     "resume": false,
+     "interrupt": true,
+     "cost": false,
+     "subAgents": false,
+     "models": false,
+     "approvals": true
+    },
+    "models": null,
+    "defaultAgent": null,
+    "unit": "premium-requests",
+    "install": "Install GitHub Copilot CLI.",
+    "note": "Agent Client Protocol support in Copilot CLI is a public preview."
+   },
+   {
+    "id": "kiro",
+    "name": "Kiro CLI",
+    "protocol": "acp",
+    "found": true,
+    "command": "kiro-cli",
+    "via": "exe",
+    "version": "3.10.3",
+    "supports": {
+     "resume": true,
+     "interrupt": true,
+     "cost": false,
+     "subAgents": true,
+     "models": true,
+     "approvals": true
+    },
+    "models": null,
+    "defaultAgent": "cairn-coordinator",
+    "unit": "credits",
+    "install": "Install Kiro CLI.",
+    "note": null
+   },
+   {
+    "id": "codex",
+    "name": "Codex (ACP adapter)",
+    "protocol": "acp",
+    "found": false,
+    "command": null,
+    "problem": "not-found",
+    "version": null,
+    "supports": {
+     "resume": false,
+     "interrupt": true,
+     "cost": false,
+     "subAgents": false,
+     "models": false,
+     "approvals": true
+    },
+    "models": null,
+    "defaultAgent": null,
+    "unit": "tokens",
+    "install": "Install the Codex CLI and its ACP adapter (`npm install -g @zed-industries/codex-acp`).",
+    "note": "Driven through the codex-acp adapter; a native app-server driver is planned."
+   }
+  ],
+  "sessions": [
+   {
+    "id": "ws-mock-claude",
+    "tool": "claude-code",
+    "cwd": "C:\\Users\\you\\code\\trail-notes",
+    "title": "Add an export to Markdown on the notes page, with a test.",
+    "status": "needs-you",
+    "agentName": "cairn:coordinator",
+    "mode": "ask",
+    "model": "claude-sonnet-5-5",
+    "toolSessionId": "6f1c2b9e-4d0a-4c55-9a51-2b7f3e8d1c40",
+    "startedAt": "@now(-14m)",
+    "updatedAt": "@now(-5m)",
+    "endedAt": null,
+    "turns": 1,
+    "agents": 3,
+    "calls": 9,
+    "files": 3,
+    "usage": {
+     "costUsd": null,
+     "inputTokens": null,
+     "outputTokens": null,
+     "cacheReadTokens": null,
+     "cacheWriteTokens": null,
+     "contextUsed": null,
+     "contextSize": null
+    },
+    "live": true,
+    "pending": 1,
+    "question": "Run npm test -- export",
+    "last": "Code and test are written. I need to run the test suite.",
+    "lastSeq": 29,
+    "queued": 0,
+    "canContinue": true
+   },
+   {
+    "id": "ws-mock-kiro",
+    "tool": "kiro",
+    "cwd": "C:\\Users\\you\\code\\garage-log",
+    "title": "Why does the mileage chart skip December? Fix it if it is a bug.",
+    "status": "working",
+    "agentName": "cairn-coordinator",
+    "mode": "edits",
+    "model": null,
+    "toolSessionId": "k-71b2",
+    "startedAt": "@now(-4m)",
+    "updatedAt": "@now(-1m)",
+    "endedAt": null,
+    "turns": 1,
+    "agents": 1,
+    "calls": 2,
+    "files": 1,
+    "usage": {
+     "costUsd": null,
+     "inputTokens": null,
+     "outputTokens": null,
+     "cacheReadTokens": null,
+     "cacheWriteTokens": null,
+     "contextUsed": 38200,
+     "contextSize": 200000
+    },
+    "live": true,
+    "pending": 0,
+    "question": null,
+    "last": "Found it: the loop stopped at 11, so December never got a point. I changed it to run through 12 and am now checking the tests",
+    "lastSeq": 13,
+    "queued": 0,
+    "canContinue": true
+   },
+   {
+    "id": "ws-mock-copilot",
+    "tool": "copilot",
+    "cwd": "C:\\Users\\you\\code\\cairn-public",
+    "title": "Review the open changes in core/hub and list risky spots.",
+    "status": "stopped",
+    "agentName": null,
+    "mode": "plan",
+    "model": null,
+    "toolSessionId": "cp-9a",
+    "startedAt": "@now(-190m)",
+    "updatedAt": "@now(-185m)",
+    "endedAt": "@now(-185m)",
+    "turns": 1,
+    "agents": 1,
+    "calls": 1,
+    "files": 0,
+    "usage": {
+     "costUsd": null,
+     "inputTokens": null,
+     "outputTokens": null,
+     "cacheReadTokens": null,
+     "cacheWriteTokens": null,
+     "contextUsed": null,
+     "contextSize": null
+    },
+    "live": false,
+    "pending": 0,
+    "question": null,
+    "last": "One risky spot: the new route reads a session id from the path; it is checked against a strict pattern before use, which is good. Nothing else stands out.",
+    "lastSeq": 10,
+    "queued": 0,
+    "canContinue": false
+   }
+  ],
+  "levels": [
+   "ask",
+   "edits",
+   "plan"
+  ],
+  "limits": {
+   "live": 8
+  }
+ },
+ "notes": [
+  "Sample data: invented sessions in the real shapes."
+ ]
+}

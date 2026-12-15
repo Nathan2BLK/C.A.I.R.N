@@ -7,6 +7,7 @@ export const ROUTES = [
   { name: 'improvements', path: '/improvements', label: 'Improvements', short: 'Improve', icon: 'improve', group: null, key: 'i' },
   { name: 'brain', path: '/brain', label: 'Brain', icon: 'brain', group: null, key: 'b' },
   { name: 'team', path: '/team', label: 'Team', icon: 'team', group: null, key: 't' },
+  { name: 'workspace', path: '/workspace', label: 'Workspace', short: 'Sessions', icon: 'terminal', group: null, key: 'w' },
   { name: 'usage', path: '/usage', label: 'Usage', icon: 'usage', group: 'observe', key: 'u' },
   { name: 'quality', path: '/quality', label: 'Quality', icon: 'quality', group: 'observe', key: 'q' },
   { name: 'setup', path: '/setup', label: 'Setup', icon: 'setup', group: 'system', key: 's' },

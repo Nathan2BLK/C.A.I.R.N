@@ -25,6 +25,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`hub`](#cairn-hub) | Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs) |
 | [`service`](#cairn-service) | Run the hub in the background: start at sign-in, restart after updates, maintenance jobs |
 | [`statusline`](#cairn-statusline) | One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting |
+| [`workspace`](#cairn-workspace) | Drive Claude Code, Copilot CLI, Kiro CLI or Codex sessions from Cairn (the hub's Workspace from a terminal) |
 | [`demo`](#cairn-demo) | Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it |
 | [`showcase`](#cairn-showcase) | Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams |
 | [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder) |
@@ -182,6 +183,16 @@ One line for Claude Code's status bar (brain, agent, model, tokens today, propos
 ```text
 cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
 ```
+
+## cairn workspace
+
+Drive Claude Code, Copilot CLI, Kiro CLI or Codex sessions from Cairn (the hub's Workspace from a terminal).
+
+```text
+cairn workspace <tools|list|run --tool <id> --cwd <dir> [--level ask|edits|plan] [--agent <name>] "<message>"> [--json] [--home <dir>]
+```
+
+Read more: [workspace](/docs/use/tools/workspace/) · [hub api](/docs/reference/hub-api/)
 
 ## cairn demo
 

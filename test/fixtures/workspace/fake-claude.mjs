@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// A scripted stand-in for `claude -p --input-format stream-json --output-format stream-json` (tests only).
+// The prompt text picks the script: "permission" asks for a Bash approval, "agent" hands off to a sub-agent,
+// "slow" waits for an interrupt, "fail" ends with an error result, "crash" exits with code 3.
+import { createInterface } from 'node:readline';
+
+// `node --test` also runs every .mjs under test/: without the flag the tests pass, do nothing.
+if (!process.argv.includes('--cairn-fake')) process.exit(0);
+
+const args = process.argv.slice(2);
+const sessionId = args[args.indexOf('--session-id') + 1] || args[args.indexOf('--resume') + 1] || 'fake-session';
+const out = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
+let initDone = false;
+let pendingPermission = null;
+let waitingInterrupt = null;
+let n = 0;
+
+process.stderr.write(`fake claude ${args.join(' ')}\n`);
+const rl = createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.type === 'control_request' && msg.request?.subtype === 'initialize') { out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {} } }); return; }
+  if (msg.type === 'control_request' && msg.request?.subtype === 'interrupt') {
+    out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id } });
+    if (waitingInterrupt) { const done = waitingInterrupt; waitingInterrupt = null; done(); }
+    return;
+  }
+  if (msg.type === 'control_response') { if (pendingPermission) { const go = pendingPermission; pendingPermission = null; go(msg.response.response); } return; }
+  if (msg.type === 'user') turn(msg.message.content.map((c) => c.text).join(''));
+});
+rl.on('close', () => process.exit(0));
+
+function init() {
+  if (initDone) return;
+  initDone = true;
+  out({ type: 'system', subtype: 'init', session_id: sessionId, model: 'claude-sonnet-5-5', claude_code_version: '2.1.347', tools: ['Bash', 'Read'], mcp_servers: [{ name: 'cairn', status: 'connected' }, { name: 'broken', status: 'failed' }], capabilities: ['interrupt_receipt_v1'] });
+}
+
+function text(id, words, parent = null) {
+  out({ type: 'stream_event', parent_tool_use_id: parent, session_id: sessionId, event: { type: 'message_start', message: { id, model: 'claude-sonnet-5-5', usage: { input_tokens: 50, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 10 } } } });
+  for (const word of words) out({ type: 'stream_event', parent_tool_use_id: parent, session_id: sessionId, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: word } } });
+  out({ type: 'stream_event', parent_tool_use_id: parent, session_id: sessionId, event: { type: 'message_delta', usage: { output_tokens: 3 * words.length } } });
+  out({ type: 'assistant', parent_tool_use_id: parent, session_id: sessionId, message: { id, model: 'claude-sonnet-5-5', usage: { input_tokens: 50, output_tokens: 3 * words.length, cache_read_input_tokens: 0, cache_creation_input_tokens: 10 }, content: [{ type: 'text', text: words.join('') }] } });
+}
+
+function result(extra = {}) {
+  out({ type: 'result', subtype: 'success', is_error: false, duration_ms: 1200, num_turns: 1, result: 'done', session_id: sessionId, total_cost_usd: 0.0123 * n, usage: { input_tokens: 100 * n, output_tokens: 20 * n, cache_read_input_tokens: 5, cache_creation_input_tokens: 7 }, ...extra });
+}
+
+async function turn(prompt) {
+  n += 1;
+  init();
+  if (prompt.includes('crash')) { process.stderr.write('boom: something broke\n'); process.exit(3); }
+  if (prompt.includes('fail')) { out({ type: 'result', subtype: 'success', is_error: true, result: 'Invalid API key · Please run /login', session_id: sessionId, total_cost_usd: 0, usage: {} }); return; }
+  if (prompt.includes('permission')) {
+    out({ type: 'assistant', parent_tool_use_id: null, session_id: sessionId, message: { id: `m${n}a`, content: [{ type: 'tool_use', id: `tu${n}`, name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }] } });
+    out({ type: 'control_request', request_id: `perm${n}`, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'npm test' }, tool_use_id: `tu${n}`, permission_suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'session' }] } });
+    const answer = await new Promise((resolve) => { pendingPermission = resolve; });
+    out({ type: 'user', parent_tool_use_id: null, session_id: sessionId, message: { content: [{ type: 'tool_result', tool_use_id: `tu${n}`, content: answer.behavior === 'allow' ? 'All 3 tests passed' : 'denied', is_error: answer.behavior !== 'allow' }] } });
+  }
+  if (prompt.includes('agent')) {
+    out({ type: 'assistant', parent_tool_use_id: null, session_id: sessionId, message: { id: `m${n}b`, content: [{ type: 'tool_use', id: `ag${n}`, name: 'Agent', input: { subagent_type: 'cairn:planner', description: 'Plan the change', prompt: 'Plan it' } }] } });
+    out({ type: 'assistant', parent_tool_use_id: `ag${n}`, session_id: sessionId, message: { id: `m${n}c`, model: "claude-sonnet-5-5", usage: { input_tokens: 400, output_tokens: 30 }, content: [{ type: 'tool_use', id: `rd${n}`, name: 'Read', input: { file_path: '/repo/src/app.js' } }] } });
+    out({ type: 'user', parent_tool_use_id: `ag${n}`, session_id: sessionId, message: { content: [{ type: 'tool_result', tool_use_id: `rd${n}`, content: [{ type: 'text', text: 'file body' }] }] } });
+    out({ type: 'assistant', parent_tool_use_id: `ag${n}`, session_id: sessionId, message: { id: `m${n}d`, model: "claude-sonnet-5-5", usage: { input_tokens: 450, output_tokens: 60 }, content: [{ type: 'tool_use', id: `ed${n}`, name: 'Edit', input: { file_path: '/repo/src/app.js', old_string: 'a', new_string: 'b' } }] } });
+    out({ type: 'user', parent_tool_use_id: `ag${n}`, session_id: sessionId, message: { content: [{ type: 'tool_result', tool_use_id: `ed${n}`, content: 'ok' }] } });
+    out({ type: 'user', parent_tool_use_id: null, session_id: sessionId, message: { content: [{ type: 'tool_result', tool_use_id: `ag${n}`, content: 'Plan ready' }] } });
+    out({ type: 'assistant', parent_tool_use_id: null, session_id: sessionId, message: { id: `m${n}e`, content: [{ type: 'tool_use', id: `td${n}`, name: 'TodoWrite', input: { todos: [{ content: 'Write the code', status: 'in_progress' }, { content: 'Test it', status: 'pending' }] } }] } });
+  }
+  if (prompt.includes('slow')) {
+    text(`m${n}s`, ['Working', ' slowly']);
+    await new Promise((resolve) => { waitingInterrupt = resolve; });
+    result({ subtype: 'error_during_execution', is_error: true, result: '' });
+    return;
+  }
+  if (prompt.includes('secret')) { text(`m${n}k`, ['token=ghp_', 'abcdefghijklmnopqrstuvwxyz0123456789AB']); result(); return; }
+  text(`m${n}`, ['Hello', ' from', ' fake', ' Claude']);
+  result();
+}

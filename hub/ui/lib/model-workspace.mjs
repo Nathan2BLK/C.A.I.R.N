@@ -1,0 +1,225 @@
+// View models of the Workspace screen: session states in words, the session list groups, usage in each
+// tool's own unit, the agents tree and the stones (tool calls) each agent laid. Pure functions.
+import { fmtInt, fmtTokens, plural } from './format.mjs';
+
+/** State -> { word, waymark, tone }. Blaze ("needs") only for a question waiting for the person. */
+export const STATE_META = {
+  'needs-you': { word: 'Needs you', waymark: 'needs', tone: 'attention' },
+  working: { word: 'Working', waymark: 'info', tone: 'info' },
+  starting: { word: 'Starting', waymark: 'pending', tone: 'neutral' },
+  ready: { word: 'Your turn', waymark: 'ok', tone: 'ok' },
+  ended: { word: 'Ended', waymark: 'pending', tone: 'neutral' },
+  stopped: { word: 'Stopped', waymark: 'pending', tone: 'neutral' },
+  failed: { word: 'Failed', waymark: 'problem', tone: 'error' },
+};
+export const stateMeta = (status) => STATE_META[status] || STATE_META.ended;
+
+const GROUPS = [
+  { id: 'needs', label: 'Needs you', states: ['needs-you'] },
+  { id: 'working', label: 'Working', states: ['working', 'starting'] },
+  { id: 'ready', label: 'Your turn', states: ['ready'] },
+  { id: 'ended', label: 'Ended', states: ['ended', 'stopped', 'failed'] },
+];
+
+/** Sessions grouped in list order; each group newest first; empty groups left out. */
+export function groupSessions(sessions = []) {
+  const newest = (a, b) => String(b.updatedAt || b.startedAt || '').localeCompare(String(a.updatedAt || a.startedAt || ''));
+  return GROUPS.map((group) => ({ ...group, rows: sessions.filter((s) => group.states.includes(s.status)).sort(newest) })).filter((group) => group.rows.length);
+}
+
+export const TOOL_NAMES = { 'claude-code': 'Claude Code', copilot: 'Copilot CLI', kiro: 'Kiro CLI', codex: 'Codex' };
+export const toolName = (id) => TOOL_NAMES[id] || id || 'Unknown tool';
+
+export const LEVELS = [
+  { value: 'ask', label: 'Ask me', hint: 'Every action that needs approval comes to you.' },
+  { value: 'edits', label: 'Accept edits', hint: 'File edits inside the folder go ahead; commands and the rest still ask you.' },
+  { value: 'plan', label: 'Plan only', hint: 'The agent reads and plans; edits and commands are refused.' },
+];
+export const levelLabel = (value) => (LEVELS.find((l) => l.value === value) || LEVELS[0]).label;
+
+const usd = (n) => (n < 0.01 ? '< $0.01' : `$${n.toFixed(2)}`);
+
+/**
+ * Usage lines in the tool's own unit; never converted or summed across tools.
+ * @returns {{ lines: Array<{ label, value, exact }>, note: string|null, context: { used, size, ratio }|null }}
+ */
+export function usageModel(tool, usage = {}, live = null) {
+  const lines = [];
+  const counted = live ? (live.inputTokens || 0) + (live.cacheWriteTokens || 0) + (live.outputTokens || 0) : 0;
+  if (counted > 0) lines.push({ id: 'live', label: 'Counted live', value: `${fmtTokens(counted)} tokens`, exact: true, hint: `${plural(live.steps || 0, 'model call')}: input, cache writes and output, as the tool streams them.` });
+  if (Number.isFinite(usage.costUsd)) lines.push({ id: 'cost', label: 'Spent', value: usd(usage.costUsd), exact: false });
+  if (Number.isFinite(usage.inputTokens)) lines.push({ id: 'in', label: 'Tokens in', value: fmtTokens(usage.inputTokens), exact: true });
+  if (Number.isFinite(usage.outputTokens)) lines.push({ id: 'out', label: 'Tokens out', value: fmtTokens(usage.outputTokens), exact: true });
+  if (Number.isFinite(usage.cacheReadTokens) && usage.cacheReadTokens > 0) lines.push({ id: 'cache', label: 'Read from cache', value: fmtTokens(usage.cacheReadTokens), exact: true });
+  const context = Number.isFinite(usage.contextUsed) && Number.isFinite(usage.contextSize) && usage.contextSize > 0
+    ? { used: usage.contextUsed, size: usage.contextSize, ratio: Math.min(1, usage.contextUsed / usage.contextSize) } : null;
+  const note = lines.length || context ? (tool === 'claude-code' && Number.isFinite(usage.costUsd) ? "Claude Code's own estimate; your plan may cover it." : null)
+    : tool === 'claude-code'
+      ? 'Claude Code reports what it spent at the end of each turn.'
+      : `${toolName(tool)} has not reported usage yet. Usage › collect reads it from the tool's logs later.`;
+  return { lines, note, context };
+}
+
+/** A path shown relative to the session folder when it is inside it. */
+export function relPath(cwd, path) {
+  if (!cwd || !path) return path || '';
+  const norm = (p) => String(p).replace(/\\/g, '/').replace(/\/+$/, '');
+  const base = norm(cwd);
+  const full = norm(path);
+  return full.toLowerCase().startsWith(`${base.toLowerCase()}/`) ? full.slice(base.length + 1) : full;
+}
+
+/** The last segment of a folder, for compact rows. */
+export const folderName = (cwd) => String(cwd || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd || '';
+
+/** Agents in tree order with their depth; the main agent first. */
+export function agentTree(agents = []) {
+  const out = [];
+  const visit = (parent, depth) => {
+    for (const agent of agents.filter((a) => (a.parent ?? null) === parent)) {
+      out.push({ ...agent, depth });
+      visit(agent.id, depth + 1);
+    }
+  };
+  visit(null, 0);
+  for (const agent of agents) if (!out.some((a) => a.id === agent.id)) out.push({ ...agent, depth: 1 });
+  return out;
+}
+
+/** The tool calls an agent made, oldest first, as stones: { id, kind, status, title }. Capped at `max`. */
+export function stonesFor(state, agentId, max = 36) {
+  const id = agentId === 'main' ? null : agentId;
+  const calls = state.items.filter((item) => item.kind === 'tool' && (item.agent || null) === id);
+  return { stones: calls.slice(-max).map((c) => ({ id: c.id, kind: c.toolKind, status: c.status, title: c.title })), more: Math.max(0, calls.length - max) };
+}
+
+export const KIND_WORD = { read: 'Read', edit: 'Edit', delete: 'Delete', move: 'Move', search: 'Search', execute: 'Command', think: 'Think', fetch: 'Web', agent: 'Hand-off', plan: 'Plan', mcp: 'Cairn or MCP tool', other: 'Tool' };
+export const KIND_ICON = { read: 'eye', edit: 'edit', delete: 'minus', move: 'route', search: 'search', execute: 'terminal', think: 'spark', fetch: 'external', agent: 'team', plan: 'layout', mcp: 'pack', other: 'dot' };
+
+/** One line about an agent: calls by kind in words. */
+/** An agent's live consumption: tokens (input + cache writes + output) and its model, or null. */
+export function agentTokens(agent, total = 0) {
+  const t = agent.tokens;
+  if (!t) return null;
+  const tokens = (t.inputTokens || 0) + (t.cacheWriteTokens || 0) + (t.outputTokens || 0);
+  if (!tokens) return null;
+  const model = agent.model ? String(agent.model).replace(/^claude-/, '') : null;
+  return { tokens, label: `${fmtTokens(tokens)} tokens${model ? `, ${model}` : ''}`, share: total > 0 ? Math.min(1, tokens / total) : 0 };
+}
+
+export function agentLine(agent) {
+  const kinds = Object.entries(agent.kinds || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([kind, n]) => `${fmtInt(n)} ${KIND_WORD[kind]?.toLowerCase() || kind}`);
+  return agent.calls ? `${plural(agent.calls, 'tool call')}${kinds.length ? `: ${kinds.join(', ')}` : ''}` : 'No tool calls yet';
+}
+
+/** Who answered a permission question, in words. */
+export function outcomeWords(item, tool) {
+  const who = item.by === 'cairn' ? 'Cairn' : item.by === 'tool' ? toolName(tool) : 'You';
+  if (item.outcome === 'allowed') return `${item.by === 'tool' ? 'Allowed' : `Allowed by ${who === 'You' ? 'you' : who}`}`;
+  if (item.outcome === 'denied') return `Denied by ${who === 'You' ? 'you' : who}`;
+  if (item.outcome === 'cancelled') return 'Withdrawn: the turn ended before an answer';
+  return 'Waiting for your answer';
+}
+
+const TRACE_KIND = { read: 'read', search: 'read', edit: 'edit', delete: 'edit', move: 'edit', execute: 'run', fetch: 'web', mcp: 'mcp' };
+const traceKinds = (kinds = {}) => {
+  const out = { read: 0, edit: 0, run: 0, web: 0, brain: 0, mcp: 0, skill: 0, ask: 0, other: 0 };
+  for (const [kind, n] of Object.entries(kinds)) out[TRACE_KIND[kind] ?? 'other'] += n;
+  return out;
+};
+/** Tokens in Cairn's Claude Code unit: input + cache writes + output (cache reads are not counted). */
+const traceTokens = (t) => (t ? (t.inputTokens || 0) + (t.cacheWriteTokens || 0) + (t.outputTokens || 0) : null);
+
+/**
+ * A live session in the shape the Team › Work trace draws (one row per agent, one slab per run):
+ * { lead, ended, turnsAt: [{ ts, origin }], calls: [{ order, agent, parent, turn, ts, doneTs, ok, ms, tokens, toolCalls, model, kinds }] }.
+ * A run still going has no doneTs and ok null, so the trace draws it growing.
+ */
+export function workTraceDetail(state, { now = Date.now() } = {}) {
+  if (!state) return null;
+  const turnsAt = state.items.filter((item) => item.kind === 'user' && item.at).map((item) => ({ ts: item.at, origin: 'you' }));
+  const turnOf = (ts) => {
+    let turn = 0;
+    turnsAt.forEach((t, n) => { if (ts && t.ts <= ts) turn = n; });
+    return turn;
+  };
+  const subs = state.agents.filter((agent) => agent.id !== 'main');
+  const order = new Map(subs.map((agent, n) => [agent.id, n + 1]));
+  const calls = subs.map((agent) => {
+    const end = agent.end || null;
+    const ms = agent.start ? Math.max(0, Date.parse(end || new Date(now).toISOString()) - Date.parse(agent.start)) : null;
+    return {
+      order: order.get(agent.id), agent: agent.name, parent: agent.parent && agent.parent !== 'main' ? order.get(agent.parent) ?? null : null,
+      turn: turnOf(agent.start), ts: agent.start, doneTs: end, ok: end ? agent.ok !== false : null, ms: Number.isFinite(ms) ? ms : null,
+      tokens: traceTokens(agent.tokens), toolCalls: agent.calls, model: agent.model ?? null, kinds: traceKinds(agent.kinds),
+    };
+  });
+  const main = state.agents.find((agent) => agent.id === 'main');
+  const current = (id) => {
+    for (let i = state.items.length - 1; i >= 0; i -= 1) {
+      const item = state.items[i];
+      if (item.kind === 'tool' && (item.agent || 'main') === id && (item.status === 'pending' || item.status === 'in_progress') && item.toolKind !== 'agent') {
+        return { kind: TRACE_KIND[item.toolKind] ?? 'other', title: item.title };
+      }
+    }
+    return null;
+  };
+  subs.forEach((agent, n) => { calls[n].current = calls[n].doneTs ? null : current(agent.id); });
+  const live = !state.endReason && Boolean(state.turnOpen);
+  const counted = state.live ? traceTokens(state.live) : null;
+  return {
+    lead: main?.name || 'Main agent', ended: Boolean(state.endReason), turnsAt, calls,
+    live, now: new Date(now).toISOString(), leadCurrent: live ? current('main') : null,
+    usage: { tokens: counted || null, costUsd: state.usage?.costUsd ?? null, contextUsed: state.usage?.contextUsed ?? null, contextSize: state.usage?.contextSize ?? null },
+  };
+}
+
+/** A plain-language step log for the trace: [{ ts, agent, kind, text }], newest last. */
+export function workLog(state, { limit = 200 } = {}) {
+  if (!state) return [];
+  const nameOf = (id) => state.agents.find((agent) => agent.id === (id || 'main'))?.name || 'Main agent';
+  const out = [];
+  for (const item of state.items) {
+    if (item.kind === 'user') out.push({ ts: item.at, agent: 'You', kind: 'you', text: item.text });
+    else if (item.kind === 'tool') {
+      const kind = item.toolKind === 'agent' ? 'handoff' : TRACE_KIND[item.toolKind] ?? 'other';
+      const failed = item.status === 'failed' ? ' (failed)' : '';
+      out.push({ ts: item.at, agent: nameOf(item.agent), kind, text: `${item.title}${failed}` });
+    } else if (item.kind === 'permission') out.push({ ts: item.at, agent: nameOf(item.agent), kind: 'ask', text: `${item.title}: ${outcomeWords(item, state.tool)}` });
+    else if (item.kind === 'assistant' && !item.streaming) out.push({ ts: item.at, agent: nameOf(item.agent), kind: 'answer', text: String(item.text || '').split('\n')[0].slice(0, 160) });
+    else if (item.kind === 'notice') out.push({ ts: item.at, agent: toolName(state.tool), kind: 'notice', text: item.text });
+  }
+  return out.slice(-limit);
+}
+
+/**
+ * Cards for the sessions that got the same task (a comparison group), in a fixed order by tool name so none
+ * comes first. Figures stay in each tool's own unit: never converted, never ranked across tools.
+ */
+export function compareModel(rows = []) {
+  return [...rows].sort((a, b) => toolName(a.tool).localeCompare(toolName(b.tool))).map((row) => {
+    const meta = stateMeta(row.status);
+    const u = row.usage || {};
+    const live = row.live || {};
+    const counted = (live.inputTokens || 0) + (live.cacheWriteTokens || 0) + (live.outputTokens || 0);
+    const figures = [
+      plural(row.calls || 0, 'tool call'),
+      Number.isFinite(u.costUsd) ? usd(u.costUsd) : null,
+      counted ? `${fmtTokens(counted)} tokens` : null,
+      Number.isFinite(u.contextUsed) && u.contextSize ? `${Math.round((100 * u.contextUsed) / u.contextSize)} % context` : null,
+    ].filter(Boolean).join(', ');
+    return { id: row.id, tool: toolName(row.tool), status: row.status, state: meta.word, figures };
+  });
+}
+
+/**
+ * The brief for handing a session's result to another tool: the task, then the last answer, in plain text.
+ * The person reads and edits it in the New session dialog before anything starts.
+ */
+export function handoffText(state, { max = 6000 } = {}) {
+  if (!state) return null;
+  const last = [...state.items].reverse().find((item) => item.kind === 'assistant' && item.text && !item.agent);
+  if (!last) return null;
+  const answer = last.text.length > max ? `${last.text.slice(0, max)}\n…` : last.text;
+  return `${toolName(state.tool)} worked on: ${state.title || 'a task'}\n\nIts answer:\n${answer}\n\nContinue from here: check it and carry it out.`;
+}

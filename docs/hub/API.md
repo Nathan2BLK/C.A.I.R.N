@@ -625,6 +625,26 @@ Example: start a job.
 { "resource": "actions/audit", "data": { "action": "audit", "preview": false, "jobId": "6f1c...", "kind": "audit", "status": "running", "poll": "/api/jobs/6f1c..." }, "notes": [] }
 ```
 
+## Workspace
+
+Agent sessions driven through each tool's CLI ([how-to](../howto/workspace.md); design in `docs/workspace/DESIGN.md`). Every route, reads included, needs `X-Cairn-Token` and the same origin: sessions hold code, prompts and answers. A read without the token is 403.
+
+| Route | Body or query | Returns |
+|---|---|---|
+| `GET /api/workspace` | | `{ tools, sessions, levels: ["ask","edits","plan"], limits: { live } }`; tools switched off in Setup are left out |
+| `POST /api/workspace/sessions` | `{ preview?, tool, cwd, text?, agent?, level?, model?, maxBudgetUsd? }` | preview: `{ command, cwd, warnings, launcher }`, nothing starts; else 201 `{ session }` |
+| `POST /api/workspace/sessions` (compare) | `{ preview?, tools: [2 to 4 ids], cwd, text, level: "plan", agents?: { <tool>: <agent> } }` | preview: `{ compare: true, runs: [{ tool, command, agent, warnings }] }`; else 201 `{ group, sessions }`; every tool is checked before any starts, and only Plan only is accepted |
+| `GET /api/workspace/sessions/<id>` | | `{ summary, state }`: the session folded by `hub/ui/lib/workspace-events.mjs` |
+| `GET /api/workspace/sessions/<id>/events` | `after=<seq>&wait=<ms ≤ 25000>` | `{ events, lastSeq, reset, status, live }`; waits until an event arrives or `wait` ends (long poll) |
+| `POST /api/workspace/sessions/<id>/prompt` | `{ text }` | queued when a turn is running (`queued: true`) |
+| `POST /api/workspace/sessions/<id>/answer` | `{ request, option }` | answers a permission request with one of the tool's options |
+| `POST /api/workspace/sessions/<id>/interrupt` | | ends the current turn |
+| `POST /api/workspace/sessions/<id>/stop` | | stops the process tree; the history stays |
+| `POST /api/workspace/sessions/<id>/continue` | `{ text? }` | reopens an ended session in its tool (Claude Code `--resume`, ACP `session/load`) |
+| `POST /api/workspace/sessions/<id>/forget` | | deletes a stopped session's history from this computer |
+
+Errors: 400 for a bad folder (relative, missing, the home folder, a drive root, Cairn's state), tool, level, agent, model or budget; 404 for an unknown session; 409 when the tool is not found, the session is not running or cannot continue; 429 past 8 live sessions.
+
 ## Tests
 
 `test/hub.test.mjs` pins this contract, and `test/hub-integration.test.mjs` pins what the UI reads from it (the `g1.pct` ratio shown as a percent, replay failures without `detail`). They check:

@@ -19,6 +19,7 @@ import { TeamScreen } from './screens/team.mjs';
 import { UsageScreen } from './screens/usage.mjs';
 import { QualityScreen } from './screens/quality.mjs';
 import { SetupScreen } from './screens/setup.mjs';
+import { WorkspaceScreen } from './screens/workspace.mjs';
 import { startHubWatch } from './lib/hub-watch.mjs';
 import { startLiveActivity, openPanel } from './lib/activity.mjs';
 import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
@@ -29,6 +30,7 @@ const SCREENS = {
   improvements: (route) => html`<${ImprovementsScreen} route=${route} />`,
   brain: (route) => html`<${BrainScreen} route=${route} />`,
   team: (route) => html`<${TeamScreen} route=${route} />`,
+  workspace: (route) => html`<${WorkspaceScreen} route=${route} />`,
   usage: (route) => html`<${UsageScreen} route=${route} />`,
   quality: (route) => html`<${QualityScreen} route=${route} />`,
   setup: (route) => html`<${SetupScreen} route=${route} />`,

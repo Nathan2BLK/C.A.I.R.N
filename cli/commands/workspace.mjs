@@ -1,0 +1,138 @@
+// `cairn workspace`: the hub's Workspace from a terminal (scripts, checks, and trying a tool without the app).
+//   cairn workspace tools [--json] [--home <dir>]
+//   cairn workspace list [--json] [--home <dir>]
+//   cairn workspace run --tool <id> --cwd <dir> [--level ask|edits|plan] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
+// `run` starts one session, prints each step, asks you on this terminal when the agent needs approval
+// (refused when there is no terminal to ask), stops after the first turn and keeps the history for the hub.
+import { createInterface } from 'node:readline';
+import { cairnHome } from '../../core/install/state.mjs';
+import { WorkspaceManager } from '../../core/workspace/manager.mjs';
+import { PERMISSION_LEVELS, workspaceTools } from '../../core/workspace/tools.mjs';
+
+const USAGE = `Usage:
+  cairn workspace tools [--json] [--home <dir>]
+  cairn workspace list [--json] [--home <dir>]
+  cairn workspace run --tool <claude-code|copilot|kiro|codex> --cwd <dir> [--level ${PERMISSION_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"`;
+
+const VALUE_OPTIONS = new Set(['--home', '--tool', '--cwd', '--level', '--agent', '--model']);
+
+function parse(args) {
+  const options = { json: false, words: [] };
+  for (let i = 0; i < args.length; i += 1) {
+    const argument = args[i];
+    if (argument === '--json') options.json = true;
+    else if (VALUE_OPTIONS.has(argument)) {
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith('--')) throw new Error(`${argument} needs a value.`);
+      options[argument.slice(2)] = value;
+      i += 1;
+    } else if (argument.startsWith('--')) throw new Error(`Unknown workspace option: ${argument}`);
+    else options.words.push(argument);
+  }
+  return options;
+}
+
+function askLine(question, { input = process.stdin, output = process.stderr } = {}) {
+  return new Promise((done) => {
+    const rl = createInterface({ input, output });
+    rl.question(question, (answer) => { rl.close(); done(answer.trim()); });
+  });
+}
+
+/** One event as a terminal line, or null for events that only matter to the hub's screen. */
+export function eventLine(event, names = new Map()) {
+  const who = event.agent ? `[${names.get(event.agent) ?? 'sub-agent'}] ` : '';
+  switch (event.type) {
+    case 'session.started': return `Started ${event.command ?? ''}`.trim();
+    case 'session.info': return event.model ? `Model ${event.model}${event.version ? `, ${event.version}` : ''}` : null;
+    case 'message': return `${who}${event.text}`;
+    case 'tool.call': return event.status === 'completed' ? null : `${who}> ${event.title}`;
+    case 'tool.update': return event.status === 'failed' ? `  failed${event.output ? `: ${String(event.output).split('\n')[0].slice(0, 200)}` : ''}` : null;
+    case 'agent.started': names.set(event.id, event.name); return `Hand-off to ${event.name}${event.description ? `: ${event.description}` : ''}`;
+    case 'agent.ended': return `${names.get(event.id) ?? 'Sub-agent'} ${event.ok === false ? 'failed' : 'done'}`;
+    case 'plan': return `Plan: ${(event.entries || []).map((e) => `${e.status === 'completed' ? '[x]' : '[ ]'} ${e.text}`).join('  ')}`;
+    case 'permission.resolved': return `  ${event.outcome}${event.by === 'cairn' ? ' by Cairn' : ''}`;
+    case 'notice': return `${event.level === 'error' ? 'Error' : 'Note'}: ${event.text}`;
+    case 'turn.ended': return `Turn ended (${event.stop}${event.error ? `: ${event.error}` : ''}).`;
+    case 'session.ended': return `Session ${event.reason}.`;
+    default: return null;
+  }
+}
+
+export async function runWorkspace(args = [], {
+  env = process.env, write = (text) => process.stdout.write(text), writeErr = (text) => process.stderr.write(text),
+  manager: makeManager = (options) => new WorkspaceManager(options), tools = workspaceTools,
+  ask = askLine, interactive = Boolean(process.stdin.isTTY), signal = process,
+} = {}) {
+  const [verb, ...rest] = args;
+  if (!verb || verb === '--help' || verb === 'help') { write(`${USAGE}\n`); return verb ? 0 : 1; }
+  let options;
+  try { options = parse(rest); } catch (error) { writeErr(`${error.message}\n${USAGE}\n`); return 1; }
+  const home = cairnHome(options.home, env);
+
+  if (verb === 'tools') {
+    const rows = await tools({ cairnHome: home, env });
+    if (options.json) { write(`${JSON.stringify({ schema: 'cairn.workspace.tools/1', tools: rows }, null, 2)}\n`); return 0; }
+    for (const row of rows) {
+      const state = row.ignored ? 'switched off in Setup' : row.found ? `found${row.version ? `, ${row.version}` : ''}${row.via === 'shim' ? ' (npm launcher)' : ''}` : 'not found';
+      write(`${row.name.padEnd(20)} ${state}${row.found && row.defaultAgent ? `, Cairn agent ${row.defaultAgent}` : ''}\n`);
+    }
+    return 0;
+  }
+
+  if (verb === 'list') {
+    const rows = makeManager({ cairnHome: home, env }).list();
+    if (options.json) { write(`${JSON.stringify({ schema: 'cairn.workspace.sessions/1', sessions: rows }, null, 2)}\n`); return 0; }
+    if (!rows.length) { write('No workspace sessions yet. Start one in the hub (Workspace) or with `cairn workspace run`.\n'); return 0; }
+    for (const row of rows.slice(0, 30)) write(`${row.id}  ${String(row.status).padEnd(9)} ${row.tool.padEnd(11)} ${row.title ?? ''}\n`);
+    return 0;
+  }
+
+  if (verb !== 'run') { writeErr(`Unknown workspace command: ${verb}\n${USAGE}\n`); return 1; }
+  const text = options.words.join(' ').trim();
+  if (!options.tool || !options.cwd || !text) { writeErr(`run needs --tool, --cwd and a message.\n${USAGE}\n`); return 1; }
+  const manager = makeManager({ cairnHome: home, env });
+  let session;
+  try {
+    session = manager.start({ tool: options.tool, cwd: options.cwd, text, level: options.level ?? 'ask', agent: options.agent ?? null, model: options.model ?? null });
+  } catch (error) { writeErr(`${error.message}\n`); return 1; }
+  const stop = () => manager.stopAll();
+  signal?.once?.('SIGINT', stop);
+
+  const names = new Map();
+  let after = 0;
+  let code = 0;
+  const asked = new Set();
+  for (;;) {
+    const page = await manager.waitEvents(session.id, after, 1000);
+    if (page.reset) after = 0;
+    for (const event of page.events) {
+      after = Math.max(after, event.seq);
+      if (options.json) write(`${JSON.stringify(event)}\n`);
+      else { const line = eventLine(event, names); if (line) write(`${line}\n`); }
+      if (event.type === 'permission.request' && !asked.has(event.id)) {
+        asked.add(event.id);
+        const options2 = event.options || [];
+        const allow = options2.find((o) => /allow/.test(o.kind ?? o.id)) ?? options2[0];
+        const deny = options2.find((o) => /reject|deny/.test(o.kind ?? o.id)) ?? options2[options2.length - 1];
+        if (!interactive) {
+          writeErr(`Refused (no terminal to ask): ${event.title}\n`);
+          try { manager.answer(session.id, event.id, deny.id); } catch { /* the turn moved on */ }
+        } else {
+          const answer = await ask(`${event.title}${event.detail ? `\n  ${event.detail}` : ''}\nAllow? [y/N] `);
+          try { manager.answer(session.id, event.id, /^y(es)?$/i.test(answer) ? allow.id : deny.id); } catch { /* the turn moved on */ }
+        }
+      }
+      if (event.type === 'turn.ended') {
+        if (event.stop !== 'end_turn') code = 1;
+        manager.stop(session.id);
+      }
+      if (event.type === 'session.ended') {
+        if (event.reason === 'failed') code = 1;
+        signal?.off?.('SIGINT', stop);
+        if (!options.json) write(`History kept: ${session.id} (Workspace in the hub, or \`cairn workspace list\`).\n`);
+        return code;
+      }
+    }
+  }
+}

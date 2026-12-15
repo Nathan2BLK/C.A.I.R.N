@@ -33,6 +33,7 @@ import { runBackupCommand } from '../commands/backup.mjs';
 import { runBrief } from '../commands/brief.mjs';
 import { runChangelog } from '../commands/changelog.mjs';
 import { runStatusline } from '../commands/statusline.mjs';
+import { runWorkspace } from '../commands/workspace.mjs';
 import { runDemo } from '../commands/demo.mjs';
 import { runSetup } from '../commands/setup.mjs';
 import { runShowcase } from '../commands/showcase.mjs';
@@ -64,6 +65,7 @@ Usage:
   cairn hub [--port 4777] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]
   cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
   cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
+  cairn workspace <tools|list|run --tool <id> --cwd <dir> [--level ask|edits|plan] [--agent <name>] "<message>"> [--json] [--home <dir>]
   cairn demo [--dir <folder>] [--open] [--json]
   cairn showcase [--out <folder>] [--days N] [--json] [--home <dir>] [--vault <dir>]
   cairn install [--dry-run|--apply] [--home <dir>]
@@ -122,6 +124,7 @@ Commands:
   hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs)
   service  Run the hub in the background: start at sign-in, restart after updates, maintenance jobs
   statusline One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting
+  workspace Drive Claude Code, Copilot CLI, Kiro CLI or Codex sessions from Cairn (the hub's Workspace from a terminal)
   demo     Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it
   showcase Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams
   init     Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder)
@@ -225,6 +228,7 @@ async function run(args) {
   if (command === 'uninstall') return await runUninstallCommand(rest);
   if (command === 'verify') return await runVerify(rest);
   if (command === 'statusline') return await runStatusline(rest);
+  if (command === 'workspace') return await runWorkspace(rest);
   if (command === 'demo') return await runDemo(rest);
   if (command === 'setup') return await runSetup(rest);
   if (command === 'showcase') return runShowcase(rest);
