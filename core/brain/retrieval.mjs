@@ -135,14 +135,60 @@ function structureOf(props, body) {
   return { props: properties, links: links.slice(0, 500) };
 }
 
+// Notes read directly (brains searched without an index: read-only and foreign brains), kept between
+// searches in a long-running process (the hub) and read again only when a file's size or mtime changed.
+// A search across dozens of such brains used to read and parse every note of every brain each time.
+// Bounded: past RECORD_CACHE_MAX notes, the brains least recently searched are dropped first.
+const RECORD_CACHE_MAX = 60_000;
+const recordCache = new Map(); // key -> Map(file -> { size, mtimeMs, record })
+let recordCacheSize = 0;
+
+function cachedBrain(key) {
+  const hit = recordCache.get(key);
+  if (hit) {
+    recordCache.delete(key); // most recent last
+    recordCache.set(key, hit);
+  }
+  return hit ?? new Map();
+}
+
+function keepBrain(key, files) {
+  recordCacheSize -= recordCache.get(key)?.size ?? 0;
+  recordCache.delete(key);
+  recordCache.set(key, files);
+  recordCacheSize += files.size;
+  for (const [other, entries] of recordCache) {
+    if (recordCacheSize <= RECORD_CACHE_MAX || other === key) break;
+    recordCache.delete(other);
+    recordCacheSize -= entries.size;
+  }
+}
+
+/** Test seam and memory valve: forget every note read directly. */
+export function clearRecordCache() {
+  recordCache.clear();
+  recordCacheSize = 0;
+}
+
 /** Read every note directly, without the index: used for other brains and when the index is unusable. */
 function collectRecords(vault, foreign = null) {
+  const key = `${resolve(vault)}\u0000${foreign ? JSON.stringify(foreign) : ''}`;
+  const before = cachedBrain(key);
+  const after = new Map();
   const records = [];
   for (const file of foreign ? listForeignNotes(vault) : listNotes(vault)) {
-    const contents = readFileSync(file);
-    const { record } = noteRecord(toRelative(vault, file), contents.toString('utf8'), statSync(file).mtimeMs, digest(contents), foreign);
-    if (record) records.push(record);
+    let stat;
+    try { stat = statSync(file); } catch { continue; }
+    let entry = before.get(file);
+    if (!entry || entry.size !== stat.size || entry.mtimeMs !== stat.mtimeMs) {
+      const contents = readFileSync(file);
+      const { record } = noteRecord(toRelative(vault, file), contents.toString('utf8'), stat.mtimeMs, digest(contents), foreign);
+      entry = { size: stat.size, mtimeMs: stat.mtimeMs, record };
+    }
+    after.set(file, entry);
+    if (entry.record) records.push(entry.record);
   }
+  keepBrain(key, after);
   return records;
 }
 
@@ -757,6 +803,18 @@ export function describeFreshness(note) {
   return lines.join('\n');
 }
 
+// Token counts of a note, computed once per record object: a record kept by collectRecords is scored
+// again on the next search without tokenizing its body again.
+const fieldsCache = new WeakMap();
+function cachedFields(record) {
+  let fields = fieldsCache.get(record);
+  if (!fields) {
+    fields = searchableFields(record);
+    fieldsCache.set(record, fields);
+  }
+  return fields;
+}
+
 function searchableFields(record) {
   return {
     title: tokenCounts(record.title),
@@ -783,19 +841,31 @@ function editDistanceAtMostOne(left, right) {
   return edits <= 1;
 }
 
+// The stems of a field's words, kept with the field's counts (a record cached by collectRecords is scored
+// on every search: its stems are not recomputed for each query term).
+const stemsCache = new WeakMap();
+function stemsOf(counts) {
+  let stems = stemsCache.get(counts);
+  if (!stems) {
+    stems = new Set(Object.keys(counts).map(stem));
+    stemsCache.set(counts, stems);
+  }
+  return stems;
+}
+
 // An exact occurrence always beats an approximate one; more occurrences help a little, with a ceiling.
 function termScore(term, counts) {
   const exact = counts[term] ?? 0;
   if (exact) return 0.85 + 0.15 * (1 - 1 / exact);
   if (hasNoSpaceScript(term)) return 0;
   const root = stem(term);
+  // A shared stem is the best approximate match there is: answered from the field's stems, computed once.
+  if (root.length >= 3 && stemsOf(counts).has(root)) return 0.75;
+  if (term.length < 3) return 0;
   let best = 0;
   for (const candidate of Object.keys(counts)) {
-    let similarity = 0;
-    if (root.length >= 3 && stem(candidate) === root) similarity = 0.75;
-    else if (term.length >= 3 && candidate.startsWith(term)) similarity = 0.65;
-    else if (term.length >= 5 && editDistanceAtMostOne(term, candidate)) similarity = 0.55;
-    if (similarity > best) best = similarity;
+    if (candidate.startsWith(term)) return 0.65; // the next best after a shared stem
+    if (!best && term.length >= 5 && editDistanceAtMostOne(term, candidate)) best = 0.55;
   }
   return best;
 }
@@ -901,7 +971,7 @@ export function isRetired(status) {
   return typeof status === 'string' && RETIRED_STATUSES.has(status.trim().toLocaleLowerCase());
 }
 
-function rank(rows, plan, options, fieldsOf = () => undefined) {
+function rank(rows, plan, options, fieldsOf = cachedFields) {
   return rows.filter((row) => allowed(row, options))
     .map((row) => ({ row, ...scoreDetail(row, plan, fieldsOf(row)) }))
     .map((item) => (isRetired(item.row.status) ? { ...item, score: item.score * RETIRED_FACTOR, retired: true } : item))

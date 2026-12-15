@@ -6,7 +6,8 @@
 // a secret in a changed file or in a commit not pushed yet, a key or .env file, a privacy-red note
 // from a brain that is not encrypted, or when the brain is not one the person may push (a read-only
 // clone Cairn made, a foreign brain). Nothing is committed before every check passes.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseNote } from './frontmatter.mjs';
@@ -66,42 +67,60 @@ function optional(fn) {
  *     truncated, conflicts, lastCommit, upstreamCommit, unpushed[], fetchedAt }
  * `upstreamCommit.date` is when the newest commit the remote has (as last fetched) was made: the
  * closest local answer to "when did this brain last reach its backup".
+ *
+ * Written as steps that each ask for one git command, so the same logic runs synchronously
+ * (`brainGitState`, the CLI and a push or pull) and without blocking the hub (`brainGitStateAsync`).
+ * Four git commands for a clean brain (six when it has an upstream it is ahead of): each one is a new
+ * process, and on Windows a process costs tens of milliseconds, so the hub's brain list with dozens of
+ * brains used to spend seconds here (stress test: scripts/hub-stress.mjs).
  */
-export function brainGitState(path, { git = runGit } = {}) {
+function* gitStateSteps(path) {
   if (!path || !existsSync(path)) return { isRepo: false, reason: 'folder not found' };
-  const run = trimmed(git);
   let top;
+  let gitDir;
   try {
-    top = run(path, ['rev-parse', '--show-toplevel']);
+    [top, gitDir] = String(yield ['rev-parse', '--show-toplevel', '--absolute-git-dir']).split(/\r?\n/);
   } catch {
     return { isRepo: false };
   }
   // A folder inside another repository is not a brain repository of its own: its push would carry the outer repo.
   const real = (p) => { try { return realpathSync.native(resolve(p)).toLowerCase(); } catch { return resolve(p).toLowerCase(); } };
   if (real(top) !== real(path)) return { isRepo: false, reason: 'inside another git repository', top };
-  const branch = optional(() => run(path, ['symbolic-ref', '--quiet', '--short', 'HEAD'])) || null;
-  const remotes = (optional(() => run(path, ['remote'])) ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
-  const upstream = optional(() => run(path, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'])) || null;
+  // One status call gives the branch, its upstream, ahead/behind and the changes (`## branch...upstream [ahead 1, behind 2]`).
+  let raw = '';
+  try { raw = String(yield { raw: true, args: ['status', '--porcelain=v1', '-z', '--branch', '--untracked-files=all'] }); } catch { raw = ''; }
+  const [head = '', ...rest] = raw.split('\0');
+  const header = head.startsWith('## ') ? parseBranchHeader(head.slice(3)) : { branch: null, upstream: null, ahead: null, behind: null };
+  const all = parseStatus(head.startsWith('## ') ? rest.join('\0') : raw);
+  let remoteUrls = {};
+  try {
+    for (const line of String(yield ['config', '--get-regexp', '^remote\\..*\\.url$']).split(/\r?\n/)) {
+      const match = /^remote\.(.+)\.url\s+(.*)$/.exec(line.trim());
+      if (match) remoteUrls[match[1]] = match[2];
+    }
+  } catch { remoteUrls = {}; }
+  const remotes = Object.keys(remoteUrls);
+  const { branch, upstream } = header;
   const remoteName = upstream ? upstream.split('/')[0] : remotes.includes('origin') ? 'origin' : remotes[0] ?? null;
-  const remote = remoteName ? redactUrl(optional(() => run(path, ['remote', 'get-url', remoteName]))) : null;
-  const all = parseStatus(optional(() => git(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all'])) ?? '');
-  let ahead = null;
-  let behind = null;
-  if (upstream) {
-    const counts = optional(() => run(path, ['rev-list', '--left-right', '--count', `${upstream}...HEAD`]));
-    if (counts) [behind, ahead] = counts.split(/\s+/).map(Number);
-  }
-  const commit = (ref) => {
-    const line = optional(() => run(path, ['log', '-1', '--format=%H%x09%cI%x09%s', ref, '--']));
+  const remote = remoteName ? redactUrl(remoteUrls[remoteName] ?? null) : null;
+  const ahead = upstream ? header.ahead ?? 0 : null;
+  const behind = upstream ? header.behind ?? 0 : null;
+  const commit = function* (ref) {
+    let line;
+    try { line = yield ['log', '-1', '--format=%H%x09%cI%x09%s', ref, '--']; } catch { return null; }
     if (!line) return null;
-    const [hash, date, ...subject] = line.split('\t');
+    const [hash, date, ...subject] = String(line).split('\t');
     return { hash, date, subject: subject.join('\t') };
   };
-  const unpushed = upstream && ahead
-    ? (optional(() => run(path, ['log', '--format=%h%x09%s', '-n', '20', `${upstream}..HEAD`])) ?? '').split('\n').filter(Boolean)
-      .map((line) => { const [id, ...subject] = line.split('\t'); return { id, subject: subject.join('\t') }; })
-    : [];
-  const gitDir = optional(() => run(path, ['rev-parse', '--absolute-git-dir']));
+  const lastCommit = yield* commit('HEAD');
+  const upstreamCommit = upstream ? yield* commit(upstream) : null;
+  let unpushed = [];
+  if (upstream && ahead) {
+    try {
+      unpushed = String(yield ['log', '--format=%h%x09%s', '-n', '20', `${upstream}..HEAD`]).split('\n').filter(Boolean)
+        .map((line) => { const [id, ...subject] = line.split('\t'); return { id, subject: subject.join('\t') }; });
+    } catch { unpushed = []; }
+  }
   const fetchedAt = gitDir && existsSync(join(gitDir, 'FETCH_HEAD')) ? statSync(join(gitDir, 'FETCH_HEAD')).mtime.toISOString() : null;
   return {
     isRepo: true,
@@ -117,11 +136,72 @@ export function brainGitState(path, { git = runGit } = {}) {
     changeCount: all.length,
     truncated: all.length > MAX_LISTED,
     conflicts: all.filter((change) => change.op === 'conflict').length,
-    lastCommit: commit('HEAD'),
-    upstreamCommit: upstream ? commit(upstream) : null,
+    lastCommit,
+    upstreamCommit,
     unpushed,
     fetchedAt,
   };
+}
+
+/**
+ * `git status --branch` header without its "## ": `main`, `main...origin/main [ahead 1, behind 2]`,
+ * `No commits yet on main`, `HEAD (no branch)`, `main...origin/main [gone]` (the upstream was deleted:
+ * read as no upstream, like `rev-parse @{upstream}` failing).
+ */
+export function parseBranchHeader(text) {
+  const line = String(text).trim();
+  if (/^HEAD \(no branch\)/.test(line)) return { branch: null, upstream: null, ahead: null, behind: null };
+  const unborn = /^(?:No commits yet on|Initial commit on) (.+)$/.exec(line);
+  if (unborn) return { branch: unborn[1].split('...')[0], upstream: null, ahead: null, behind: null };
+  const match = /^(.+?)(?:\.\.\.(\S+))?(?: \[(.+)\])?$/.exec(line);
+  if (!match) return { branch: null, upstream: null, ahead: null, behind: null };
+  const [, branch, upstream = null, flags = ''] = match;
+  if (/\bgone\b/.test(flags)) return { branch, upstream: null, ahead: null, behind: null };
+  const count = (word) => { const m = new RegExp(`${word} (\\d+)`).exec(flags); return m ? Number(m[1]) : 0; };
+  return { branch, upstream, ahead: upstream ? count('ahead') : null, behind: upstream ? count('behind') : null };
+}
+
+// Each step yields git arguments (trimmed output) or { raw: true, args } (output as is, for -z).
+const stepArgs = (step) => (Array.isArray(step) ? { args: step, raw: false } : step);
+
+export function brainGitState(path, { git = runGit } = {}) {
+  const steps = gitStateSteps(path);
+  let next = steps.next();
+  while (!next.done) {
+    const { args, raw } = stepArgs(next.value);
+    let output;
+    try {
+      output = String(git(path, args));
+    } catch (error) {
+      next = steps.throw(error);
+      continue;
+    }
+    next = steps.next(raw ? output : output.replace(/\s+$/, ''));
+  }
+  return next.value;
+}
+
+const execFileAsync = promisify(execFile);
+const runGitAsync = (cwd, args) => execFileAsync('git', ['-C', cwd, ...args], {
+  encoding: 'utf8', windowsHide: true, timeout: 60_000, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+}).then(({ stdout }) => stdout);
+
+/** Same as brainGitState, with git run as child processes the caller awaits: the event loop keeps going meanwhile. */
+export async function brainGitStateAsync(path, { git = runGitAsync } = {}) {
+  const steps = gitStateSteps(path);
+  let next = steps.next();
+  while (!next.done) {
+    const { args, raw } = stepArgs(next.value);
+    let output;
+    try {
+      output = String(await git(path, args));
+    } catch (error) {
+      next = steps.throw(error);
+      continue;
+    }
+    next = steps.next(raw ? output : output.replace(/\s+$/, ''));
+  }
+  return next.value;
 }
 
 /** One word for the state, for a badge: clean, changes, ahead, behind, diverged, no-remote, no-upstream, not-repo. */
