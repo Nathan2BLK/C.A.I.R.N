@@ -184,3 +184,12 @@ export function checkSourceLinks({ contentRoot = CONTENT_ROOT, componentsDir = C
   }
   return { broken, handlers, checked, pages: pages.size };
 }
+
+/**
+ * Commands the CLI dispatches (cli/bin/cairn.mjs COMMANDS) that docs/USER-GUIDE.md never shows as
+ * `cairn <command>`: every command a user can type is in the guide, at least briefly.
+ */
+export function undocumentedCommands(commands, root = ROOT) {
+  const guide = readFileSync(join(root, 'docs', 'USER-GUIDE.md'), 'utf8');
+  return commands.filter((command) => command !== 'help' && !new RegExp(`\\bcairn ${command}\\b`).test(guide));
+}
