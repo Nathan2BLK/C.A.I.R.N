@@ -446,6 +446,7 @@ test('multilingual set: a phrasing in the other language (also) repairs cross-la
   const fts = await within({}, (vault) => evaluateBrain(vault, { set: alsoSet, k: 5, strategy: 'fts' }));
   assert.ok(scan.recallAtK >= 0.9, JSON.stringify(scan.misses));
   assert.ok(fts.recallAtK >= 0.9, JSON.stringify(fts.misses));
+  assert.match(scan.interval.note, /about 40 labelled questions/, 'a 12-question set is told its interval is wide');
   // The same questions without their phrasing stay weak: the gain comes from `also`, not from the set.
   const plain = join(tmpdir(), `cairn-also-plain-${process.pid}.json`);
   writeFileSync(plain, JSON.stringify(JSON.parse(readFileSync(alsoSet, 'utf8')).map(({ also, ...entry }) => entry)));

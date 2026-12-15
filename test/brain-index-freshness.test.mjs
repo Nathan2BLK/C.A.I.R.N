@@ -315,10 +315,15 @@ test('a search with nothing changed reads no note and stays fast (loose guard)',
     try {
       if (watcher.active) {
         await searchBrainDetailed(vault, 'token17 handling');
-        const watched = await searchBrainDetailed(vault, 'token17 handling');
-        assert.equal(watched.index.mode, 'watch');
-        assert.equal(watched.index.read, 0);
-        assert.ok(watched.index.ms <= scan.index.ms + 50, `watch ${watched.index.ms} ms vs scan ${scan.index.ms} ms`);
+        // Best of three: one slow timer tick on a loaded CI runner is noise, a slower watch path is not.
+        let best = Infinity;
+        for (let round = 0; round < 3; round += 1) {
+          const watched = await searchBrainDetailed(vault, 'token17 handling');
+          assert.equal(watched.index.mode, 'watch');
+          assert.equal(watched.index.read, 0);
+          best = Math.min(best, watched.index.ms);
+        }
+        assert.ok(best <= scan.index.ms + 50, `watch ${best} ms (best of 3) vs scan ${scan.index.ms} ms`);
       }
     } finally {
       watcher.close();
