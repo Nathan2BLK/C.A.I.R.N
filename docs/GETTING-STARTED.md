@@ -36,7 +36,7 @@ cairn install --dry-run
 cairn install --apply
 ```
 
-Cairn writes only beneath `~/.cairn`, `~/.copilot`, `~/.kiro`, and the VS Code user directory. Apply creates a backup before changing files. `cairn rollback` restores the latest one; unowned file conflicts require review and, only if intended, `--force`.
+Cairn writes only beneath `~/.cairn`, `~/.copilot`, `~/.kiro`, and the VS Code user directory. Apply creates a backup before changing files. `cairn rollback` restores the latest one, and `cairn uninstall` lists (then, with `--apply`, removes after a backup) everything Cairn wrote in your tools; unowned file conflicts require review and, only if intended, `--force`.
 
 ## 4. Verify an agent
 
@@ -46,7 +46,7 @@ Cairn writes only beneath `~/.cairn`, `~/.copilot`, `~/.kiro`, and the VS Code u
 | VS Code | Reload the window, open Copilot Chat in Agent mode, select a Cairn agent, and confirm the `cairn` tools are available. |
 | Kiro | Open the MCP view and confirm `cairn` is connected, then ask Kiro to show the brain context. |
 
-Kiro's installed session hooks call `cairn hook`; they provide a compact, secret-redacted vault digest at session start. Test `cairn doctor --json` if any host remains unconfigured.
+Kiro's installed session hooks call `cairn hook`; they provide a compact, secret-redacted vault digest at session start. Before opening a host, `cairn verify` checks statically that each installed tool sees its agents, the coordinator's dispatch list, the `cairn` MCP server and the models of your tiers, and prints a fix for each failing row. Test `cairn doctor --json` if any host remains unconfigured.
 
 ## 5. Use the brain
 

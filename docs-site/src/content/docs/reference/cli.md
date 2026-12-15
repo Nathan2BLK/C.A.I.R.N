@@ -24,9 +24,11 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install |
+| [`verify`](#cairn-verify) | Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail) |
 | [`update`](#cairn-update) | Check or apply updates from the git clone |
-| [`backup`](#cairn-backup) | Configure or run a private brain backup |
+| [`backup`](#cairn-backup) | Configure, run, check (status) or restore (into an empty folder) a private brain backup |
 | [`rollback`](#cairn-rollback) | Restore an install backup |
+| [`uninstall`](#cairn-uninstall) | List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay |
 | [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates |
 | [`usage`](#cairn-usage) | Collect and report local tool usage |
 | [`mcp`](#cairn-mcp) | Serve the brain over MCP (cairn mcp serve) |
@@ -168,6 +170,14 @@ cairn install [--dry-run|--apply] [--home <dir>]
 
 Read more: [getting started](/docs/reference/getting-started/) · [architecture](/docs/reference/architecture/#files-and-state)
 
+## cairn verify
+
+Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail).
+
+```text
+cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
+```
+
 ## cairn update
 
 Check or apply updates from the git clone.
@@ -180,10 +190,12 @@ Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
 
 ## cairn backup
 
-Configure or run a private brain backup.
+Configure, run, check (status) or restore (into an empty folder) a private brain backup.
 
 ```text
 cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
+cairn backup status [--vault <dir>] [--json] [--home <dir>]
+cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
 ```
 
 Read more: [user guide](/docs/reference/user-guide/)
@@ -197,6 +209,14 @@ cairn rollback [--to <timestamp>] [--home <dir>]
 ```
 
 Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
+
+## cairn uninstall
+
+List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay.
+
+```text
+cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <dir>]
+```
 
 ## cairn brain
 

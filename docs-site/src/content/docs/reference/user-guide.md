@@ -21,6 +21,26 @@ cairn install --apply
 
 `CAIRN_BRAIN` also selects a vault. `init` refuses a non-empty directory. Install is user-level and backs up changed files; `rollback` restores the latest backup or `--to <timestamp>`. Review conflicts before using `install --force`.
 
+### Verify the install
+
+```powershell
+cairn verify              # every installed tool
+cairn verify kiro --json  # one tool: copilot, vscode, kiro or claude-code
+```
+
+`cairn verify` proves, without starting any tool or calling any model, that each tool where Cairn is installed sees what Cairn installed. Per tool it prints one row per check, `ok`, `warn` or `fail`, with a fix:
+
+| Check | What it proves |
+|---|---|
+| `agents` | Every enabled agent (pack agents included) is rendered where the tool reads it (`~/.copilot/agents`, `~/.kiro/agents/cairn-<role>.json`, `~/.claude/skills/cairn/agents`) and parses, with the right name. |
+| `stale-agents` | No Cairn agent file (marked `cairn:managed-file`) is left over from a pack that is no longer enabled (warn). |
+| `dispatch` | The coordinator's dispatch list matches the rendered roster: the `## Team` list (Copilot, VS Code), the `subagent/<name>` tools (Kiro), the `Agent(...)` tool (Claude Code); each role it names has its file. |
+| `mcp` | The MCP servers the enabled packs need (the `cairn` brain server) are in the tool's config, and their command exists: an absolute path must exist, a bare `cairn` must be on PATH (warn otherwise). |
+| `models` | Each rendered agent's model is the one its tier resolves to for that tool (warn: the tiers changed since install). |
+| `drift` | The installed files and entries are unchanged since install (from the install manifest hashes): edited is warn, missing is fail. |
+
+VS Code reads what Cairn writes in `~/.copilot`, so its rows check those files. A tool Cairn is not installed for is listed as such; naming it (`cairn verify kiro`) fails. Exit code 1 when any check fails, 0 with warnings only; `--json` gives every row. `cairn doctor` shows one summary line (field `verify` in `--json`).
+
 ## Daily brain use
 
 ```powershell
@@ -483,6 +503,34 @@ cairn rollback
 ```
 
 The clone must be clean. `--apply` only fast-forwards and runs `install --apply`; it never forces or rebases. `update --check --manifest <file>` remains an offline manifest check and cannot be applied.
+
+## Uninstall
+
+```powershell
+cairn uninstall                    # dry run: lists what would go, and what would stay and why
+cairn uninstall --apply            # backs up, then removes
+cairn uninstall --apply --tool kiro
+cairn rollback                     # puts back what the last uninstall removed
+```
+
+`cairn uninstall` removes what `cairn install --apply` wrote in every tool, and only that, from the install manifest (`~/.cairn/rendered/install/manifest.json`): agents, skills, instructions, steering and hooks files, the Claude Code plugin folder `~/.claude/skills/cairn`, the `cairn` entry of each MCP config file (the other servers and settings stay; the file is re-indented, as install does), the Cairn block of a shared instructions file (the rest of the file stays), the rendered copies under `~/.cairn/rendered`, the pack lock entries install wrote, and the empty folders an install created. A file or block whose content changed since install was edited by someone: it is listed and kept unless `--force`. `--tool <copilot|vscode|kiro|claude-code>` removes one tool's entries; the next `cairn install --apply` writes them again.
+
+It is a dry run unless `--apply`. `--apply` first takes the same backup as install, so `cairn rollback` restores everything it removed. It never touches brains, `~/.cairn/config.json`, packs (the personal pack included), backups, or files Cairn did not write; the background hub service has its own `cairn service uninstall`. The output (and `--json`) lists what was removed, what was left and why, and what was already absent.
+
+### Private brain backup
+
+```powershell
+cairn backup init --remote https://example.com/you/brain-backup.git
+cairn backup run --vault C:\path\brain        # copy, check for secrets, push
+cairn backup status --vault C:\path\brain     # last backup, what is not backed up yet
+cairn backup restore --to C:\path\restored    # rebuild the brain from the backup
+```
+
+`run` copies the brain (without its `.git`; files its own `.gitignore` excludes stay out) and your `~/.cairn/config.json` into one commit, refuses when a file looks like a secret, and force-pushes it to the `cairn-backup` branch of the remote: the remote keeps the latest backup only. When the brain is a git repository, the commit records the brain commit it copied.
+
+`status` reads the remote (one shallow fetch, nothing written outside a temporary folder) and prints the time and commit of the last backup, then what the brain has that the backup does not: files added, modified or deleted, and, for a brain kept in git, the commits made since. Its `state` (in `--json`) is `not-configured`, `never` (no backup yet), `up-to-date`, `changes`, `unknown-local` (no `--vault` or `CAIRN_BRAIN`, so the brain was not compared) or `unreachable` (exit 1).
+
+`restore` copies the brain of the last backup on the configured remote (or `--from <remote>`) into `--to`, which must be missing or empty: a folder with anything in it is refused and nothing is written. It then runs the same checks as `cairn brain lint` and prints the findings (exit 2 when there are any; the brain is restored anyway, exit 1 when nothing was restored). The config.json the backup also holds is not restored, your current settings stay, and the brain's git history is not in the backup. Point Cairn at the restored brain with `cairn config set vault <folder>`.
 
 ## Agent and MCP tools
 

@@ -26,7 +26,7 @@ Your Cairn home (`%USERPROFILE%\.cairn`), your brains and your tool configuratio
 
 ## Uninstall
 
-Remove **Cairn** from Windows **Settings > Apps**. The uninstaller stops Cairn, turns sign-in start off, removes the `cairn` command and its PATH entry, then the app. Your Cairn home and your brains stay; delete them by hand if you want them gone. To also remove what Cairn installed in your tools, run `cairn rollback` before uninstalling.
+Remove **Cairn** from Windows **Settings > Apps**. The uninstaller stops Cairn, turns sign-in start off, removes the `cairn` command and its PATH entry, then the app. Your Cairn home and your brains stay; delete them by hand if you want them gone. To also remove what Cairn installed in your tools, run `cairn uninstall --apply` before uninstalling the app (`cairn uninstall` alone shows what it would remove).
 
 ## Security
 
