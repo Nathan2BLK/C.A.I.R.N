@@ -1,6 +1,6 @@
 {
   "schema": "cairn.docs-build/1",
-  "cairnVersion": "0.11.3",
-  "sourcesHash": "3b21068da8d858594096a991746ded51c8a19e3ec2a4da43aa8b2c0a49257148",
-  "sourceFiles": 74
+  "cairnVersion": "0.12.0",
+  "sourcesHash": "db1358db30a205cf17efbfadf4cf35cbf6f64e7b0020e36dc675868b3f888c34",
+  "sourceFiles": 75
 }

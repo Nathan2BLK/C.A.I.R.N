@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-15
+
 ### Why update
 - **All your brains from one folder.** Setup › Brain (and Brains) takes the folder that holds your brains: Cairn finds each brain in it, connects it after you confirm, and connects the ones you add later.
 - **Choose your tools.** Every tool has a *Used by Cairn* switch in Setup; switching one off takes Cairn's files out of it at once and hides it everywhere (Home, Usage, sessions, credits, brief).
