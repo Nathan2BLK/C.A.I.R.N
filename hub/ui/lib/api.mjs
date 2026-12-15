@@ -197,7 +197,8 @@ async function mockAction(name, body) {
     // The sample answers for the tool asked about, so the preview says the right thing.
     const ignored = body.ignore ? [body.tool] : [];
     const command = `cairn config set ignoredTools ${ignored.length ? ignored.join(',') : 'null'}`;
-    return envelope('actions/tool-ignore', body.preview ? { action: name, preview: true, command, writes: ['~/.cairn/config.json'], ignored }
+    const remove = body.ignore ? [`~/.${body.tool === 'claude-code' ? 'claude/skills/cairn' : body.tool}/agents/coordinator.md`, `~/.${body.tool === 'claude-code' ? 'claude/skills/cairn' : body.tool}/mcp.json`] : [];
+    return envelope('actions/tool-ignore', body.preview ? { action: name, preview: true, command, writes: ['~/.cairn/config.json', ...remove], ignored, remove }
       : { action: name, preview: false, command, ignored }, ['Sample data.']);
   }
   const env = await loadMockFile(`actions/${name}`);

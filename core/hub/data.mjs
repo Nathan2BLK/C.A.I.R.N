@@ -20,6 +20,7 @@ import { listProposals, readProposal } from '../proposals/store.mjs';
 import { previewProposal, viewProposal } from '../proposals/preview.mjs';
 import { NOTE_TYPES } from '../brain/validate.mjs';
 import { readLedgerReport } from '../usage/ledger.mjs';
+import { readIgnoredTools, withoutIgnoredRows } from '../tools/ignored.mjs';
 import { GithubQuotaService } from '../usage/github-quota.mjs';
 import { quotaView, readKiroState } from '../usage/quota.mjs';
 import { latestResultFile, resultsDir } from '../transcripts/run.mjs';
@@ -260,7 +261,9 @@ export class HubData {
   ledger() {
     const read = this.files(this.ledgerPath, (file) => readLedgerReport(file));
     if (!read) return { path: this.ledgerPath, exists: false, rows: [], invalid: 0, mtime: null };
-    return { path: this.ledgerPath, exists: true, rows: read.data.rows, invalid: read.data.invalid, mtime: read.mtime };
+    // A tool switched off in Setup shows nowhere: its rows stay in the ledger file, out of every screen.
+    const rows = withoutIgnoredRows(read.data.rows, readIgnoredTools({ home: this.home }));
+    return { path: this.ledgerPath, exists: true, rows, invalid: read.data.invalid, mtime: read.mtime };
   }
 
   sessionsSummary() {

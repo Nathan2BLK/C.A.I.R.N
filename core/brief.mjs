@@ -20,6 +20,7 @@ import { CHANGELOG_PATH, readChangelogReport, readSeen } from './release/changel
 import { compareVersions, parseVersion } from './spec/semver.mjs';
 import { latestResultFile } from './transcripts/run.mjs';
 import { readLedgerReport } from './usage/ledger.mjs';
+import { readIgnoredTools, withoutIgnoredRows } from './tools/ignored.mjs';
 import { NEUTRAL_NAME } from './tools/presence.mjs';
 import { currentVersion } from './version.mjs';
 
@@ -223,7 +224,7 @@ export function usageLine(id, units = {}) {
   return `${NEUTRAL_NAME[id] ?? id} ${Object.entries(units).map(([unit, { total }]) => usageAmount(total, unit)).join(' + ')}`;
 }
 
-function usageSection(ledgerPath, now) {
+function usageSection(ledgerPath, now, ignored = []) {
   const command = 'cairn usage report --by tool';
   if (!existsSync(ledgerPath)) return noData('usage', 'Usage this week', 'no usage collected yet (cairn usage collect)', 'cairn usage collect');
   let report;
@@ -234,7 +235,7 @@ function usageSection(ledgerPath, now) {
   } catch (error) {
     return section('usage', 'Usage this week', 'attention', `The usage ledger could not be read (${error.message}).`, command);
   }
-  const { week } = weekView({ ledger: { rows: report.rows }, now });
+  const { week } = weekView({ ledger: { rows: withoutIgnoredRows(report.rows, ignored) }, now });
   const tools = Object.entries(week.tools ?? {}).sort((a, b) => b[1].sessions - a[1].sessions || a[0].localeCompare(b[0]));
   // Native units only, per tool, never added across tools or converted to money.
   const perTool = tools.map(([id, item]) => usageLine(id, item.units));
@@ -358,7 +359,7 @@ export function buildBrief({ home, vault = null, now = new Date(), doctor, docto
     guarded('audit', 'Last audit', 'cairn audit', () => auditSection(root, now)),
     guarded('replay', 'Last replay', 'cairn eval replay', () => replaySection(root, now)),
     guarded('baseline', 'Last baseline', 'cairn eval baseline --split YYYY-MM-DD', () => baselineSection(root, now)),
-    guarded('usage', 'Usage this week', 'cairn usage report --by tool', () => usageSection(ledgerPath ?? defaultLedgerPath(root, env), now)),
+    guarded('usage', 'Usage this week', 'cairn usage report --by tool', () => usageSection(ledgerPath ?? defaultLedgerPath(root, env), now, readIgnoredTools({ home: root, env }))),
     guarded('updates', 'Updates', 'cairn update --check', () => updatesSection(root, now, env, release)),
     guarded('maintenance', 'Background jobs', 'cairn hub', () => maintenanceSection(root)),
   ];
