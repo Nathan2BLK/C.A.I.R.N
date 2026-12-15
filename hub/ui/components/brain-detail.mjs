@@ -126,12 +126,19 @@ function Settings({ b }) {
       <div class="bs-field"><span class="bs-label">Most private note</span><div class="bs-control">
         <${Segmented} label="Most private note it may hold" value=${v.privacyCeiling} onChange=${set('privacyCeiling')} size="sm"
           options=${['green', 'orange', 'red'].map((value) => ({ value, label: PRIVACY_WORD[value] }))} />
-        <p class="bs-hint">${v.privacyCeiling === 'red' ? 'Red: an agent opens it only when you name it, and a push refuses red notes unless the brain is encrypted.' : v.privacyCeiling === 'orange' ? 'Orange: personal notes, kept out of shared outputs.' : 'Green: every note may be read and quoted.'}</p>
+        <p class="bs-hint">${v.privacyCeiling === 'red' ? 'Red: an agent opens it only when you name it; what a push does with red notes is set below.' : v.privacyCeiling === 'orange' ? 'Orange: personal notes, kept out of shared outputs.' : 'Green: every note may be read and quoted.'}</p>
       </div></div>
       ${field('encryption', 'Encryption', 'How its remote copy is encrypted, if it is. Cairn does not encrypt by itself.',
         html`<select id=${id('encryption')} class="input bs-short" value=${v.encryption} onChange=${(e) => set('encryption')(e.currentTarget.value)}>
           ${['none', 'git-crypt', 'sops', 'age', 'other'].map((value) => html`<option value=${value} selected=${value === v.encryption}>${value === 'none' ? 'None' : value}</option>`)}
         </select>`)}
+      <div class="bs-field"><span class="bs-label">Private notes on push</span><div class="bs-control">
+        <${Segmented} label="What a push does with private (red) notes" value=${v.privateNotes} onChange=${set('privateNotes')} size="sm"
+          options=${[{ value: 'auto', label: 'Private repository only' }, { value: 'local', label: 'Keep on this computer' }, { value: 'block', label: 'Encrypted only' }]} />
+        <p class="bs-hint">${v.privateNotes === 'local' ? 'Red notes are never committed: a push sends the rest and leaves them here.'
+          : v.privateNotes === 'block' ? 'Strict: red notes leave only encrypted (git-crypt, sops). A push stops on any other.'
+            : 'Red notes go only to a repository a stranger cannot read; Cairn checks it anonymously at each push. If it is public or cannot be checked, you choose to keep them here.'}</p>
+      </div></div>
       ${form.registry ? html`<div class="bs-field"><span class="bs-label">Agents may write</span><div class="bs-control">
         <${Switch} checked=${v.access === 'write'} disabled=${form.accessLocked} label="Agents may write notes here" word=${['Read and write', 'Read only']} onChange=${(on) => set('access')(on ? 'write' : 'read')} />
         <p class="bs-hint">${form.accessLocked ? 'This brain is read-only in Cairn (a clone or another format).' : 'On: the brain keeper may add notes here.'}</p>
@@ -199,7 +206,7 @@ function Backup({ b, reload }) {
       <ul class="brain-checks small">
         <li><${Waymark} kind="ok" size=${14} /> Lines that look like a password, a key or a token (named by file and line, never shown).</li>
         <li><${Waymark} kind="ok" size=${14} /> Key, certificate and <code class="code">.env</code> files.</li>
-        <li><${Waymark} kind="ok" size=${14} /> Privacy-red notes, unless the brain is encrypted.</li>
+        <li><${Waymark} kind="ok" size=${14} /> Private (privacy-red) notes: they go only to a repository nobody else can read (checked anonymously at each push, never with your login) or encrypted; otherwise you can keep them on this computer and push the rest.</li>
         <li><${Waymark} kind="ok" size=${14} /> Commits made earlier and not pushed yet; on a first push, every file.</li>
       </ul>
       <p class="small faint">One finding stops the push before anything is committed. Same in a terminal: <${CommandHint} cmd=${b.own ? 'cairn brain sync --push' : `cairn brain sync --brain ${b.id} --push`} /></p>

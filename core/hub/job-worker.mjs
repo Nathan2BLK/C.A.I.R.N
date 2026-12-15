@@ -142,8 +142,8 @@ async function run({ kind, args, context }) {
   if (kind === 'brain-scan') return scanBrain(args.vault, { audience: args.audience ?? null, foreign: args.foreign ?? null });
   if (kind === 'brain-sync') {
     const { applyPull, applyPush, fetchBrain } = await import('../brain/sync.mjs');
-    const { op, brain, message } = args;
-    return op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message }) : applyPull(brain);
+    const { op, brain, message, keepPrivateLocal = false } = args;
+    return op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message, keepPrivateLocal: keepPrivateLocal === true }) : applyPull(brain);
   }
   if (kind === 'install-view') {
     const { computeInstallView } = await import('./data.mjs');

@@ -425,8 +425,8 @@ function runBrains(options) {
     }
     if (command === 'add') {
       const id = rest.shift();
-      if (!id) throw new Error('Usage: cairn brain brains add <id> (--path <dir> | --git <https-url> [--ref <tag|branch|commit>]) [--kind own|team|pod|provider] [--access read|write] [--format cairn|foreign] [--classification public|internal|confidential|restricted] [--location local|git|encrypted-git|remote] [--encryption none|git-crypt|sops|age|other] [--policy auto|confirm|explicit] [--privacy-ceiling green|orange|red] [--repo <address>]');
-      const parsed = parseOptions(rest, new Set(['--kind', '--path', '--url', '--git', '--ref', '--access', '--format', '--classification', '--location', '--encryption', '--policy', '--privacy-ceiling', '--repo']));
+      if (!id) throw new Error('Usage: cairn brain brains add <id> (--path <dir> | --git <https-url> [--ref <tag|branch|commit>]) [--kind own|team|pod|provider] [--access read|write] [--format cairn|foreign] [--classification public|internal|confidential|restricted] [--location local|git|encrypted-git|remote] [--encryption none|git-crypt|sops|age|other] [--private-notes auto|local|block] [--policy auto|confirm|explicit] [--privacy-ceiling green|orange|red] [--repo <address>]');
+      const parsed = parseOptions(rest, new Set(['--kind', '--path', '--url', '--git', '--ref', '--access', '--format', '--classification', '--location', '--encryption', '--private-notes', '--policy', '--privacy-ceiling', '--repo']));
       // Adding an id that exists updates it: what is not given again keeps its value.
       const previous = loadBrains(vault).brains.find((brain) => brain.id === id) ?? {};
       const given = (option, key) => (parsed.values.has(option) ? { [key]: parsed.values.get(option) } : {});
@@ -462,6 +462,7 @@ function runBrains(options) {
         ...given('--classification', 'classification'),
         ...given('--location', 'location'),
         ...given('--encryption', 'encryption'),
+        ...given('--private-notes', 'privateNotes'),
         ...given('--policy', 'policy'),
         ...given('--privacy-ceiling', 'privacyCeiling'),
         ...given('--repo', 'repo'),

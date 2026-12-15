@@ -314,7 +314,8 @@ const OP = { 'append-block': 'append', append: 'append', create: 'create', write
 function pushFix(problems) {
   const kinds = new Set(problems.map((x) => x.rule));
   const out = [];
-  if (kinds.has('privacy-red')) out.push('for a red note: lower its privacy if it may leave this computer, or list it in the brain’s .gitignore so it stays here');
+  if (kinds.has('privacy-red')) out.push('for a private (red) note: keep it on this computer (button below), make the repository private, or encrypt the brain');
+  if (kinds.has('privacy-red-committed')) out.push('for a private note already committed: make the repository private, or undo that commit in a terminal (git reset HEAD~1)');
   if (kinds.has('secret')) out.push('for a secret: remove it from the note (keep it in your password manager)');
   if (kinds.has('risky-file')) out.push('for a key or .env file: move it out of the brain or list it in .gitignore');
   return out.length ? `To push, ${out.join('; ')}. Then open this again.` : null;
@@ -402,7 +403,7 @@ export function previewModel(name, data = {}, context = {}) {
   }
   if (name === 'brain-settings' && data.plan) {
     const p = data.plan;
-    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', access: 'Access' };
+    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', privateNotes: 'Private notes on push', access: 'Access' };
     const show = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : '(empty)') : v === null || v === undefined || v === '' ? '(empty)' : String(v));
     const lines = (p.diff || []).flatMap((d) => [{ type: 'del', text: `${NAME[d.field] || d.field}: ${show(d.before)}` }, { type: 'add', text: `${NAME[d.field] || d.field}: ${show(d.after)}` }]);
     return {
@@ -437,7 +438,7 @@ export function previewModel(name, data = {}, context = {}) {
     return {
       summary: p.blocked
         ? `${p.id === 'own' ? 'Your main vault' : p.id} cannot be saved now: nothing was committed or pushed.`
-        : `Saves ${files.length ? `${files.length === 1 ? '1 changed file' : `${files.length} changed files`} in one commit (“${p.message}”)` : 'nothing new locally'}${commits.length ? ` and ${commits.length === 1 ? '1 earlier commit' : `${commits.length} earlier commits`}` : ''}, then pushes to ${p.target || st.remoteName || 'the remote'}${st.remote ? ` (${st.remote})` : ''}. Checked first: ${p.checked === 1 ? '1 file' : `${p.checked || 0} files`} for secrets, key files and privacy-red notes.`,
+        : `Saves ${files.length ? `${files.length === 1 ? '1 changed file' : `${files.length} changed files`} in one commit (“${p.message}”)` : 'nothing new locally'}${commits.length ? ` and ${commits.length === 1 ? '1 earlier commit' : `${commits.length} earlier commits`}` : ''}, then pushes to ${p.target || st.remoteName || 'the remote'}${st.remote ? ` (${st.remote})` : ''}. Checked first: ${p.checked === 1 ? '1 file' : `${p.checked || 0} files`} for secrets, key files and privacy-red notes.${p.privateNotes && p.privateNotes.keptLocal && p.privateNotes.keptLocal.length ? ` ${p.privateNotes.keptLocal.length === 1 ? '1 private note stays' : `${p.privateNotes.keptLocal.length} private notes stay`} on this computer.` : ''}`,
       changes, more: files.length > 40 ? files.length - 40 : 0,
       command: data.command || null, reversible: false,
       undo: 'A push cannot be taken back from here: once on the remote, the notes are there. Their history stays in git.',
@@ -447,6 +448,8 @@ export function previewModel(name, data = {}, context = {}) {
       blocked: p.blocked ? (problems.length ? `${problems.length === 1 ? '1 file' : `${problems.length} files`} must not leave this computer as they are` : p.blocked) : null,
       blockedList: problems,
       blockedFix: pushFix(p.problems || []),
+      retryWith: p.privateNotes && p.privateNotes.canKeepLocal
+        ? { label: `Push the rest, keep the ${p.privateNotes.count === 1 ? 'private note' : 'private notes'} here`, params: { keepPrivateLocal: true } } : null,
       job: false,
     };
   }

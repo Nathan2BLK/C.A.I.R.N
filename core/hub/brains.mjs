@@ -8,7 +8,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, removeBrain, upsertBrain,
 } from '../brain/brains.mjs';
-import { ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
+import { ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
 import {
   CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile,
 } from '../brain/foreign.mjs';
@@ -165,6 +165,7 @@ function brainRow(brain, activeId, counts, git) {
     access: brain.access,
     location: brain.location,
     encryption: brain.encryption ?? brain.card?.encryption ?? 'none',
+    privateNotes: brain.privateNotes ?? brain.card?.privateNotes ?? 'auto',
     privacyCeiling: ceiling,
     policy: brain.policy,
     repo: brain.repo ?? null,
@@ -597,7 +598,7 @@ export function applyBrainRemove(plan, { vault }) {
 /* ---------- Brain settings: what a brain is about (its card) and how Cairn treats it (its registry line) ---------- */
 
 const CARD_FIELDS = ['scope', 'topics', 'vocabulary', 'languages'];
-const REGISTRY_FIELDS = ['policy', 'privacyCeiling', 'encryption', 'access'];
+const REGISTRY_FIELDS = ['policy', 'privacyCeiling', 'encryption', 'privateNotes', 'access'];
 const MAX_WORDS = 200;
 
 function wordsOf(value, key) {
@@ -613,7 +614,8 @@ function wordsOf(value, key) {
  * Check a brain-settings request and say what it would change, without writing anything.
  *   scope, topics, vocabulary, languages      the card: written into the brain (_brain/card.json) when Cairn may
  *                                             write there, else kept in the registry's copy (foreign, cloned, read-only)
- *   policy, privacyCeiling, encryption, access  the registry line (not for your main vault: it is always opened first)
+ *   policy, privacyCeiling, encryption, privateNotes, access  the registry line (policy and access not for your
+ *                                             main vault: it is always opened first; its other rules live in its card)
  */
 export function brainSettingsPlan(body, { vault }) {
   const id = typeof body.id === 'string' ? body.id.trim() : '';
@@ -625,8 +627,8 @@ export function brainSettingsPlan(body, { vault }) {
   const registryChange = {};
   for (const key of REGISTRY_FIELDS.filter((k) => given.includes(k))) {
     if (brain.own && (key === 'policy' || key === 'access')) bad('refused', `Your main vault has no ${key} to set: Cairn always reads it first, with every note it holds.`);
-    const list = { policy: POLICIES, privacyCeiling: PRIVACY_LEVELS, encryption: ENCRYPTIONS, access: ACCESS }[key];
-    registryChange[key] = choice(body, key, list, brain[key]);
+    const list = { policy: POLICIES, privacyCeiling: PRIVACY_LEVELS, encryption: ENCRYPTIONS, privateNotes: PRIVATE_NOTE_RULES, access: ACCESS }[key];
+    registryChange[key] = choice(body, key, list, brain[key] ?? brain.card?.[key]);
   }
   if (registryChange.access === 'write' && (brain.managed || brain.format === 'foreign')) {
     bad('refused', brain.managed ? 'A brain cloned by Cairn is read-only: edit it in its own repository.' : 'A foreign brain (not Cairn-native) is read-only: Cairn never writes to it.');
@@ -646,20 +648,24 @@ export function brainSettingsPlan(body, { vault }) {
   let cardTarget = null;
   let nextCard = null;
   const notes = [];
-  if (Object.keys(cardChange).length || registryChange.privacyCeiling || registryChange.encryption) {
+  if (Object.keys(cardChange).length || registryChange.privacyCeiling || registryChange.encryption || registryChange.privateNotes) {
     const base = before ?? (reachable ? suggestCard(brain.path, { foreign: brain.format === 'foreign' ? foreignProfile(brain) : null, name: brain.id }).card : { scope: '', topics: [], vocabulary: [], languages: [] });
     nextCard = {
       ...base, ...cardChange,
       ...(registryChange.privacyCeiling ? { privacyCeiling: registryChange.privacyCeiling } : {}),
       ...(registryChange.encryption ? { encryption: registryChange.encryption } : {}),
+      ...(registryChange.privateNotes ? { privateNotes: registryChange.privateNotes } : {}),
     };
     cardTarget = writable && reachable ? 'brain' : 'registry';
     if (!before) notes.push('This brain had no card: the one written starts from what Cairn found in its notes, with your changes on top.');
     if (cardTarget === 'registry') notes.push(brain.managed || brain.format === 'foreign' ? 'Cairn never writes into this brain: its card is kept in the registry.' : 'This brain is read-only for Cairn: its card is kept in the registry, not written into the brain.');
   }
   if (registryChange.policy === 'auto' && (registryChange.privacyCeiling ?? brain.privacyCeiling) === 'red') notes.push('A brain that may hold privacy-red notes is opened by an agent only when named, whatever its policy.');
+  const rule = registryChange.privateNotes ?? brain.privateNotes ?? brain.card?.privateNotes ?? 'auto';
   if ((registryChange.privacyCeiling ?? brain.privacyCeiling) === 'red' && (registryChange.encryption ?? brain.encryption ?? 'none') === 'none' && ['git', 'encrypted-git'].includes(brain.location)) {
-    notes.push('Privacy-red notes in a git brain without encryption are refused at push time: Commit and push will stop on them.');
+    notes.push(rule === 'local' ? 'Privacy-red notes stay on this computer: a push leaves them out.'
+      : rule === 'block' ? 'Privacy-red notes in a git brain without encryption are refused at push time: Commit and push will stop on them.'
+        : 'Privacy-red notes are pushed only to a repository nobody else can read (checked at each push); otherwise you choose to keep them here.');
   }
   const diff = [];
   for (const key of Object.keys(registryChange)) {

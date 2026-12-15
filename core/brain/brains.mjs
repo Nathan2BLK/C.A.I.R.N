@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
-import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS } from './cards.mjs';
+import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES } from './cards.mjs';
 import { findVault } from './config.mjs';
 import { BRAIN_FORMATS, CLASSIFICATIONS } from './foreign.mjs';
 
@@ -59,6 +59,9 @@ function validEntry(entry, { anyKind = false } = {}) {
   }
   if (entry.encryption !== undefined && !ENCRYPTIONS.includes(entry.encryption)) {
     throw new Error(`Brain --encryption must be one of ${ENCRYPTIONS.join(', ')}.`);
+  }
+  if (entry.privateNotes !== undefined && !PRIVATE_NOTE_RULES.includes(entry.privateNotes)) {
+    throw new Error(`Brain --private-notes must be one of ${PRIVATE_NOTE_RULES.join(', ')}.`);
   }
   if (entry.privacyCeiling !== undefined && !PRIVACY_LEVELS.includes(entry.privacyCeiling)) {
     throw new Error('Brain --privacy-ceiling must be green, orange or red.');
