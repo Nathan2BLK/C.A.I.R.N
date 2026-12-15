@@ -219,7 +219,7 @@ function BrainNotes({ embedded = false }) {
   function openHealth(part) {
     openDrawer({
       title: 'Brain health',
-      subtitle: health && health.vault ? `Vault ${health.vault.id || 'unnamed'} · ${fmtInt(health.files)} files scanned` : 'GET /api/brain/health',
+      subtitle: health && health.vault ? `Vault ${health.vault.id || 'unnamed'}, ${plural(health.files, 'file')} scanned` : 'GET /api/brain/health',
       render: () => (health ? html`<${BrainHealthDetails} h=${health} hidden=${hidden} showRestricted=${s.showRestricted} />` : html`<${Skeleton} lines=${6} />`),
     });
     if (part) setTimeout(() => { const el = document.getElementById(`bh-${part}`); if (el) el.scrollIntoView({ block: 'start' }); }, 80);
@@ -230,7 +230,7 @@ function BrainNotes({ embedded = false }) {
   function openInDrawer(card) {
     openDrawer({
       title: card.title || 'Note',
-      subtitle: `${card.typeLabel || 'Note'} · ${card.path}`,
+      subtitle: `${card.typeLabel || 'Note'}, ${card.path}`,
       render: () => html`<${BrainReader} key=${card.path} note=${card} inDrawer onOpenNote=${openTarget} />`,
     });
   }

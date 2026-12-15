@@ -26,9 +26,9 @@
 .set-name .input { width: 100%; }
 
 .set-sticky { position: sticky; top: var(--p-space-4); display: flex; flex-direction: column; gap: var(--p-space-4); }
-.set-nav { display: flex; flex-wrap: wrap; gap: 6px; }
-.set-nav a { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--p-text-xs); color: var(--text-2); text-decoration: none; }
-.set-nav a:hover { color: var(--text); border-color: var(--line-strong); }
+.set-nav { display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--line); } /* ST3: a section nav like Setup's, not pills */
+.set-nav a { padding: 5px 12px; margin-left: -1px; border-left: 2px solid transparent; border-radius: 0 var(--p-radius-xs) var(--p-radius-xs) 0; font-size: var(--p-text-sm); color: var(--text-2); text-decoration: none; }
+.set-nav a:hover { color: var(--text); border-left-color: var(--line-strong); background: var(--surface-1); }
 
 /* The live preview: a tiny Home drawn with the same tokens, so it follows theme, accent and density. */
 .set-preview { display: grid; grid-template-columns: 22px minmax(0, 1fr); height: 196px; border: 1px solid var(--line-strong); border-radius: var(--p-radius-lg, 10px); overflow: hidden; background: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
@@ -66,3 +66,11 @@
 /* A background job's controls sit on one line: switch, how often, run now. */
 #set-background .setting-stack { flex-direction: row; align-items: center; flex-wrap: wrap; gap: var(--p-space-3); }
 #set-background .field-select { width: auto; min-width: 120px; }
+
+/* ST1: every control starts on the same column, so the switches line up down the page. */
+.page-settings .setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 23rem); align-items: center; column-gap: var(--p-space-6); }
+.page-settings .setting-control { display: flex; justify-content: flex-start; min-width: 0; }
+.page-settings .setting-stack { align-items: flex-start; }
+#set-background .setting-stack { display: grid; grid-template-columns: 4rem 9.5rem auto; justify-items: start; align-items: center; gap: var(--p-space-3); }
+#set-background .setting-stack > .btn:only-child { grid-column: 1 / -1; }
+@media (max-width: 1000px) { .page-settings .setting { grid-template-columns: minmax(0, 1fr); row-gap: var(--p-space-3); } }

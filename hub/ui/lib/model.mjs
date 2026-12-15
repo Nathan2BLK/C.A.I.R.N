@@ -28,8 +28,8 @@ export const ONBOARDING_STEPS = [
     body: 'Paste the path of your Obsidian vault or an empty folder, or give its GitHub repository (owner/name) and Cairn clones it for you, so the team can search and keep notes. Skip it if you only want the agents.' },
   { id: 'open', title: 'Start a session with the coordinator', manual: true, short: 'In your tool, pick the coordinator and ask it something.',
     body: 'In Claude Code pick “cairn:coordinator”; in Copilot or VS Code pick “coordinator”; in Kiro pick “cairn-coordinator”. Always in a new session. Ask it to “search my brain for” a topic you know.' },
-  { id: 'collect', title: 'Collect your usage', short: 'Counts credits from your session files. Free.',
-    body: 'Reads the session files your tools already write, to count credits per session. Message text is never read or stored, and it costs nothing.' },
+  { id: 'collect', title: 'Collect your usage', short: 'Counts what each session used, in each tool’s own unit (tokens, credits). Free.',
+    body: 'Reads the session files your tools already write, to count what each session used (tokens for Claude Code, credits for the others). Message text is never read or stored, and it costs nothing.' },
   { id: 'replay', title: 'Run the behaviour checks', short: 'Replays your sessions against 12 rules. Free.',
     body: 'Replays your recorded sessions against 12 rules of good teamwork, on this laptop. No model is called and it costs no credits.' },
 ];
@@ -122,7 +122,7 @@ export function healthChips(h = {}) {
       ? { tone: 'neutral', icon: 'clock', value: 'Not run', title: 'The setup check has not run yet. Open Setup to run it.' }
       : h.doctor === 'error' ? { tone: 'error', icon: 'cross', value: 'Blocked', title: 'Something blocks Cairn. Open Setup to see what.' }
         : issues && issues.length === 1 && issues[0] === 'vault' ? { tone: 'warn', icon: 'alert', value: 'Connect brain', title: 'No brain folder is connected. Open Setup to connect one.' }
-          : issues && issues.length ? { tone: 'warn', icon: 'alert', value: `${fmtCount(issues.length)} to fix`, title: 'cairn doctor found something to look at. Open Setup for the one-line fixes.' }
+          : issues && issues.length ? { tone: 'warn', icon: 'alert', value: `${fmtCount(issues.length)} to check`, title: 'cairn doctor found something to look at. Open Setup for the one-line fixes.' }
             : h.doctor === 'ok' || (issues && !issues.length) ? { tone: 'ok', icon: 'check', value: 'Healthy', title: 'cairn doctor finds nothing to fix' }
               : { tone: 'warn', icon: 'alert', value: 'To check', title: 'cairn doctor found something to look at. Open Setup for the one-line fixes.' };
     chips.push({ id: 'setup', label: 'Setup', href: '#/setup', ...setup });
@@ -131,14 +131,17 @@ export function healthChips(h = {}) {
       : h.drift > 0 ? { id: 'install', tone: 'warn', icon: 'alert', label: 'Files', value: `${fmtCount(h.drift)} changed`, href: '#/setup', title: 'Installed files changed by hand since the install. Open Setup to repair them.' }
         : { id: 'install', tone: 'ok', icon: 'check', label: 'Files', value: 'Unchanged', href: '#/setup', title: 'Installed files match what Cairn wrote.' });
   }
-  chips.push(h.check === null || h.check === undefined
+  // Nothing installed: there are no agent files to judge, so never "Clean" (K1).
+  chips.push(h.installed === false
+    ? { id: 'checks', tone: 'neutral', icon: 'clock', label: 'Agent files', value: 'Not installed', href: '#/setup', title: 'No agent files yet: they are written when you install Cairn in a tool.' }
+    : h.check === null || h.check === undefined
     ? { id: 'checks', tone: 'neutral', icon: 'clock', label: 'Agent files', value: 'Not run', href: '#/setup', title: 'cairn check (agent definitions and size budgets) has no result yet.' }
     : h.check === 'ok' ? { id: 'checks', tone: 'ok', icon: 'check', label: 'Agent files', value: 'Clean', href: '#/setup', title: 'cairn check: agent definitions and size budgets are clean.' }
       : { id: 'checks', tone: h.check === 'error' ? 'error' : 'warn', icon: 'alert', label: 'Agent files', value: h.check === 'error' ? 'Check failed' : 'Warnings', href: '#/setup', title: 'cairn check reports warnings about agent definitions or size budgets.' });
   const open = chips.filter((c) => c.tone !== 'ok' && c.tone !== 'neutral');
   const summary = h.installed === false ? { ...chips[0], id: 'summary' }
-    : open.length ? { id: 'summary', tone: open.some((c) => c.tone === 'error') ? 'error' : 'warn', icon: 'alert', label: 'Status', value: `${fmtCount(open.length)} to check`, href: open[0].href, title: open.map((c) => `${c.label}: ${c.value}`).join(' · ') }
-      : { id: 'summary', tone: 'ok', icon: 'check', label: 'Status', value: 'All good', href: '#/setup', title: chips.map((c) => `${c.label}: ${c.value}`).join(' · ') };
+    : open.length ? { id: 'summary', tone: open.some((c) => c.tone === 'error') ? 'error' : 'warn', icon: 'alert', label: 'Status', value: `${fmtCount(open.length)} to check`, href: open[0].href, title: open.map((c) => `${c.label}: ${c.value}`).join('; ') }
+      : { id: 'summary', tone: 'ok', icon: 'check', label: 'Status', value: 'All good', href: '#/setup', title: chips.map((c) => `${c.label}: ${c.value}`).join('; ') };
   return { chips, summary };
 }
 const fmtCount = (n) => String(n);
@@ -192,11 +195,18 @@ const LEVEL_ORDER = { attention: 0, error: 1, warn: 2, info: 3 };
  * name, else `git config user.name`, else the cleaned OS login id), so the client does not re-derive
  * it. `owner` (a raw login id) and "there" remain the fallback for an older server or missing data.
  */
+// Built-in and service accounts are not people: greet without a name rather than "Welcome, root".
+export const SYSTEM_ACCOUNTS = new Set(['root', 'admin', 'administrator', 'administrateur', 'user', 'users', 'guest', 'default', 'defaultuser0', 'owner', 'system', 'ubuntu', 'vagrant', 'runner', 'node', 'codespace', 'unknown']);
 export function greetingName(d = {}) {
   const real = (v) => (typeof v === 'string' && v.trim() && v.trim().toLowerCase() !== 'unknown' ? v.trim() : null);
   const override = real(d.overriddenName);
   if (override) return override.split(/\s+/)[0];
-  return real(d.displayName) || real(d.owner) || 'there';
+  const name = real(d.displayName);
+  if (name && !SYSTEM_ACCOUNTS.has(name.toLowerCase())) return name;
+  // A raw login id ("asmith"): skip system accounts, and capitalise an all-lower-case login so it reads as a name.
+  const login = real(d.owner);
+  if (!login || SYSTEM_ACCOUNTS.has(login.toLowerCase())) return 'there';
+  return login === login.toLowerCase() ? login.charAt(0).toUpperCase() + login.slice(1) : login;
 }
 
 /**

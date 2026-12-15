@@ -35,7 +35,8 @@ export function trailDays(sessions = [], now = new Date(), n = TRAIL_DAYS) {
 }
 
 /**
- * trailGround(days, brain) -> { levels[], start, end, known, touched }
+ * trailGround(days, brain) -> { levels[], changed[], start, end, known, touched }
+ * changed[i]: notes written or changed on day i (the trail's day card shows it).
  * The ground rises with the brain. With `brain.history` ([{ day, notes }]) the levels are real note counts;
  * otherwise each day rises by the notes written or changed that day (from `brain.recent[].updated`), ending
  * at today's count. `known` false: only the end count is real, so the start is not labelled.
@@ -50,7 +51,8 @@ export function trailGround(days, brain = {}) {
     const first = levels.find((v) => v !== null) ?? notes;
     const filled = levels.map((v) => (v === null ? first : v));
     filled[filled.length - 1] = notes || filled[filled.length - 1];
-    return { levels: filled, start: filled[0], end: filled[filled.length - 1], known: true, touched: Math.max(0, filled[filled.length - 1] - filled[0]) };
+    const changed = filled.map((v, i) => (i === 0 ? 0 : Math.max(0, v - filled[i - 1])));
+    return { levels: filled, changed, start: filled[0], end: filled[filled.length - 1], known: true, touched: Math.max(0, filled[filled.length - 1] - filled[0]) };
   }
   const touchedByDay = new Map();
   for (const r of (brain && brain.recent) || []) {
@@ -61,7 +63,7 @@ export function trailGround(days, brain = {}) {
   const touched = inWindow.reduce((s, v) => s + v, 0);
   let level = notes - touched;
   const levels = inWindow.map((v) => (level += v));
-  return { levels, start: notes - touched, end: notes, known: false, touched };
+  return { levels, changed: inWindow, start: notes - touched, end: notes, known: false, touched };
 }
 
 /** trailSummary(days) -> { total, activeDays, busiest: [day], busiestCount, today, quiet } for words and the chart's text alternative. */

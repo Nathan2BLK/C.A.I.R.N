@@ -222,7 +222,7 @@ Split stone: small, firm radii (2, 4, 6, and 10 for panels). Counts, badges and 
 - **StatStrip:** one instrument with hairline dividers between cells, a route-weight rule on top; figures in Geologica 500 at 36 px with SHRP 100.
 - **Meter** (`.meter-bar`): solid fill = use so far; dashed outline = projection; ticks at 25/50/75 % cut in the ground colour; one meter per tool in its own unit, coloured `--series-n`. Never a combined bar.
 - **Inputs:** `.input`, `.field-input`, `.field-select`, `textarea.input`: a sunk well with a hairline, accent ring on focus. **Switch:** sunk track, the knob a small split stone that settles. **Segmented:** sunk track, raised selection. **Checkbox:** 3 px square. **Slider:** accent fill, slab thumb.
-- **Overlays:** dialog, drawer, palette, toast lift in 8 px and fade (`lift`), on `--surface-raised` with `--shadow-3`. The palette's active row and the rail's current page carry the 3 px blaze bar.
+- **Overlays:** dialog, drawer, palette, toast lift in 8 px and fade (`lift`), on `--surface-raised` with `--shadow-3`. The palette's active row and the rail's current page carry a 3 px accent (lichen) bar: blaze stays the one alarm, for "needs you" only.
 - **States:** skeletons in stone tones that breathe slowly; empty states with the stones motif and one action; errors say what happened and how to fix it, with the "wrong way" waymark.
 - **Term:** a dotted underline; the definition in the shared tooltip (`.term-tip`, `.has-tip > .tip`).
 
@@ -237,7 +237,7 @@ Split stone: small, firm radii (2, 4, 6, and 10 for panels). Counts, badges and 
 | trail | `cubic-bezier(.65,0,.35,1)` | 900 ms | a line drawing itself |
 
 - Utilities in `base.css`: `.settle-in`, `.lift-in`, `.fade-in`, `.trail-draw` (SVG path with `pathLength="1"`), `.grow-x`; stagger with `data-k="0..7"` (60 ms).
-- A screen arrives with a short settle (`.route-enter`, keyed by route). The rail's current blaze settles in.
+- A screen arrives with a short settle (`.route-enter`, keyed by route). The rail's current-page bar settles in.
 - One authored arrival per session; nothing loops, nothing animates on a timer (spinners and skeletons excepted).
 - `prefers-reduced-motion`: every duration is 0 and charts render in their final state.
 

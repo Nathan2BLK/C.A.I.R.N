@@ -74,7 +74,7 @@ function Preview({ item, q }) {
         ${item.updated ? html`<div><dt>Updated</dt><dd>${relDay(item.updated)}</dd></div>` : null}
         ${item.classification ? html`<div><dt>Shared as</dt><dd>${item.classification}</dd></div>` : null}
       </dl>
-      <p class="pal-pv-keys faint small"><${Kbd}>Enter</${Kbd}> read it here · <${Kbd}>${keyCaps('Ctrl')[0]}</${Kbd}><${Kbd}>Enter</${Kbd}> Obsidian</p>
+      <p class="pal-pv-keys faint small"><${Kbd}>Enter</${Kbd}> read it here, <${Kbd}>${keyCaps('Ctrl')[0]}</${Kbd}><${Kbd}>Enter</${Kbd}> Obsidian</p>
     </aside>`;
   }
   if (item.kind === 'help') {
@@ -239,7 +239,7 @@ function PaletteBody({ onClose, proposals, inputRef }) {
         class=${`pal-mode ${parsed.mode === id ? 'is-on' : ''}`} aria-pressed=${String(parsed.mode === id)} onClick=${() => setMode(prefix)}>
         ${prefix ? html`<span class="pal-mode-key">${prefix}</span>` : null}${label}</button>`)}
       ${parsed.brain ? html`<span class="tag pal-filter"><${Icon} name="brain" size=${12} /> only in ${brainNames[parsed.brain] || parsed.brain}</span>` : null}
-      <span class="pal-modes-end faint">${parsed.mode === 'jump' && noteView ? `${noteView.hits.length} ${noteView.hits.length === 1 ? 'note' : 'notes'} · ${noteView.brains.length} ${noteView.brains.length === 1 ? 'brain' : 'brains'} searched` : ''}</span>
+      <span class="pal-modes-end faint">${parsed.mode === 'jump' && noteView ? `${noteView.hits.length} ${noteView.hits.length === 1 ? 'note' : 'notes'} in ${noteView.brains.length} ${noteView.brains.length === 1 ? 'brain' : 'brains'} searched` : ''}</span>
     </div>
     <div class=${`pal-body ${items.length ? '' : 'is-empty'}`}>
       <div class="pal-results" ref=${listRef}>

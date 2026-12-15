@@ -2,7 +2,7 @@
    way- for the two Home components). Shared pieces (facts, card, meter-bar, tag, waymarks) stay in components.css. */
 
 /* ---------- Hero: a full-width landscape; the greeting stands at the trailhead ---------- */
-.hm-hero { position: relative; display: grid; min-height: 300px; margin: calc(var(--page-pad-y) * -1) 0 0; }
+.hm-hero { position: relative; display: grid; min-height: 440px; margin: calc(var(--page-pad-y) * -1) 0 var(--p-space-2); }
 .hm-hero > * { grid-area: 1 / 1; }
 .hm-hero-text { position: relative; z-index: 1; align-self: start; padding: var(--p-space-8) 0 var(--p-space-4); max-width: 470px; }
 .hm-head { display: block; margin: 0; }
@@ -21,8 +21,11 @@
 .hm-note { margin-top: var(--p-space-4); font-size: var(--p-text-xs); color: var(--text-3); max-width: 40ch; }
 
 .hm-trail { align-self: end; min-width: 0; margin: 0 calc(var(--page-pad-x) * -1); pointer-events: none; }
+.trail-wrap { position: relative; }
 .trail { display: block; width: 100%; height: auto; overflow: visible; }
-.trail .trail-cairn { pointer-events: auto; }
+.trail .trail-cairn { pointer-events: auto; cursor: default; }
+.trail:focus-visible { box-shadow: none; outline: 2px solid transparent; }
+.trail:focus-visible .trail-cairn.is-active .trail-day { fill: var(--accent-ink); text-decoration: underline; }
 .trail .trail-hit { fill: transparent; }
 .trail-ground { fill: var(--strata-1); }
 .trail-strata path { stroke: var(--contour); stroke-width: 1; }
@@ -31,15 +34,34 @@
 .trail-cairn.is-past .trail-stone { fill: var(--stone-past); stroke: var(--stone-past); }
 .trail-stone.is-cap { fill: var(--stone-today); stroke: var(--stone-today); }
 .trail-stone.is-ghost { fill: none; stroke: var(--accent); stroke-dasharray: 3 2.5; stroke-width: 1.3; }
-.trail-cairn:hover .trail-stone:not(.is-cap) { fill: var(--stone-edge); stroke: var(--stone-edge); }
+.trail-stone.series-1 { fill: var(--series-1); stroke: var(--series-1); } .trail-stone.series-2 { fill: var(--series-2); stroke: var(--series-2); }
+.trail-stone.series-3 { fill: var(--series-3); stroke: var(--series-3); } .trail-stone.series-4 { fill: var(--series-4); stroke: var(--series-4); }
+.trail-cairn.is-past .trail-stone[class*="series-"] { opacity: 0.55; }
+.trail-stone.is-cap { stroke: var(--text); stroke-width: 1.6; }
+.trail.has-active .trail-cairn:not(.is-active) .trail-stone { opacity: 0.35; }
+.trail-cairn.is-active .trail-stone { opacity: 1; }
+.trail-cairn.is-active .trail-day { fill: var(--text); font-weight: 600; }
+/* The day card: raised surface, drawn inside the SVG */
+.trail-card { pointer-events: none; animation: fade var(--dur-shift) var(--ease-shift) both; }
+.trail-card-box { fill: var(--surface-raised); stroke: var(--line-strong); stroke-width: 1; filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.28)); }
+.trail-card-pin { fill: var(--surface-raised); }
+.trail-card-title { font-size: 13px; font-weight: 600; fill: var(--text); }
+.trail-card-sub { font-size: 12px; fill: var(--text-2); }
+.trail-card-line { font-size: 12px; fill: var(--text-2); }
+.trail-card-line.is-quiet { fill: var(--text-3); }
+.trail-card-num { font-size: 12px; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; }
+.trail-card-sw { fill: var(--stone); }
+.trail-card-sw.series-1 { fill: var(--series-1); } .trail-card-sw.series-2 { fill: var(--series-2); }
+.trail-card-sw.series-3 { fill: var(--series-3); } .trail-card-sw.series-4 { fill: var(--series-4); }
+@media (forced-colors: active) { .trail:focus-visible { outline-color: Highlight; } }
 .trail-rest { stroke: var(--line-route); stroke-width: 2; stroke-linecap: round; }
-.trail-day { font-size: 11px; fill: var(--text-3); }
-.trail-day.is-weekend { fill: var(--line-route); }
+.trail-day { font-size: 12px; fill: var(--text-3); }
+.trail-day.is-weekend { fill: var(--text-3); opacity: 0.7; }
 .trail-day.is-today { fill: var(--text); font-weight: 600; }
 .trail-val { font-size: 13px; font-weight: 600; fill: var(--text); }
 .trail-val.is-quiet { font-weight: 500; fill: var(--text-3); font-size: 11px; }
-.trail-val.is-invite { font-weight: 500; fill: var(--text-2); font-size: 12px; }
-.trail-axis { font-size: 11px; fill: var(--text-3); }
+.trail-val.is-invite { font-weight: 500; fill: var(--text-2); font-size: 13px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.trail-axis { font-size: 12px; fill: var(--text-3); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 
 /* Arrival, once per page load: the ground line draws, then each day's stones settle in order, today's capstone last. */
 .trail.is-arriving .trail-line { stroke-dasharray: 1; animation: trail-draw var(--dur-trail) var(--ease-trail) both; }
@@ -91,8 +113,11 @@ a.hm-readout-label:hover { color: var(--text); text-decoration: underline; text-
 .hm-credits-empty { font-size: var(--p-text-sm); color: var(--text-2); max-width: 52ch; }
 
 /* ---------- Grid of cards ---------- */
-.home-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--grid-gap); align-items: start; }
-.slot { min-width: 0; }
+.home-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--grid-gap); align-items: stretch; }
+.slot { min-width: 0; display: flex; flex-direction: column; }
+.slot > .card { flex: 1; display: flex; flex-direction: column; }
+.slot > .card > .card-body { flex: 1; }
+.slot > .card > .card-foot, .slot > .card > footer { margin-top: auto; }
 .slot.size-s { grid-column: span 4; }
 .slot.size-m { grid-column: span 6; }
 .slot.size-l { grid-column: span 8; }
@@ -118,6 +143,9 @@ a.hm-readout-label:hover { color: var(--text); text-decoration: underline; text-
 .hm-need:first-child { border-top: 0; padding-top: 0; }
 .hm-need .wm { margin-top: 3px; }
 .hm-need.is-top::before { content: ""; position: absolute; left: calc(var(--card-pad) * -1); top: 0; bottom: var(--p-space-3); width: 3px; border-radius: 0 2px 2px 0; background: var(--attention); }
+.hm-also { margin-top: var(--p-space-4); padding-top: var(--p-space-3); border-top: 1px solid var(--line); font-size: var(--p-text-xs); font-weight: 600; color: var(--text-3); }
+.hm-needs.is-also .hm-need:first-child { padding-top: var(--p-space-2); }
+.hm-needs-clear { display: flex; align-items: center; gap: var(--p-space-2); color: var(--text-2); }
 .hm-need-title { font-size: var(--p-text-md); font-weight: 550; line-height: 1.4; }
 .hm-need-msg { font-size: var(--p-text-sm); color: var(--text-3); margin-top: 2px; max-width: 62ch; }
 .hm-need.is-top .hm-need-msg { color: var(--text-2); }
@@ -151,7 +179,7 @@ button.way-name:hover { text-decoration: underline; text-underline-offset: 3px; 
 .mini-proposals { display: flex; flex-direction: column; gap: 6px; }
 .mini-proposal { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 12px; border-radius: var(--p-radius-md); background: var(--surface-2); color: inherit; text-decoration: none; border: 1px solid transparent; transition: border-color var(--dur-shift) var(--ease-shift), background-color var(--dur-shift) var(--ease-shift); }
 .mini-proposal:hover { border-color: var(--line-strong); background: var(--surface-3); }
-.mini-proposal-kind { font-size: var(--p-text-2xs); font-weight: 600; color: var(--attention); }
+.mini-proposal-kind { font-size: var(--p-text-2xs); font-weight: 600; color: var(--text-2); }
 .mini-proposal-title { grid-column: 1 / -1; font-size: var(--p-text-sm); font-weight: 500; line-height: 1.35; }
 .mini-proposal-age { grid-row: 1; grid-column: 2; font-size: var(--p-text-2xs); }
 .mini-proposal.is-skel { display: block; padding: var(--p-space-2) var(--p-space-3); }

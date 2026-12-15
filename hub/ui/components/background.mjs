@@ -60,7 +60,7 @@ export function BackgroundCard() {
         <${Button} size="sm" variant="ghost" icon="play" busy=${busy === `${job.id}-run`} disabled=${job.lastStatus === 'running'}
           onClick=${() => run(`${job.id}-run`, 'maintenance-run', { job: job.id }, { job: job.title })}>Run now</${Button}>
       </${Row}>`)}
-      <p class="muted small">Jobs run one at a time, at low priority, never while another Cairn job runs, and only while Cairn runs. Everything is off until you turn it on.</p>
+      <p class="muted small">Jobs run one at a time, at low priority, never while another Cairn job runs, and only while Cairn runs. A new job starts off; you choose which run.</p>
     </div>` : null}
   </${Card}>`;
 }

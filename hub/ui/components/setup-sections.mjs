@@ -23,7 +23,7 @@ export function toolDrawer(t) {
   const byKind = Object.entries(t.files.reduce((acc, f) => { (acc[f.kind] = acc[f.kind] || []).push(f); return acc; }, {}));
   openDrawer({
     title: `Start with ${t.name}`,
-    subtitle: t.shares ? `${t.also} · reads ~/.copilot` : `${t.also} · ${t.home}`,
+    subtitle: t.shares ? `${t.also}, reads ~/.copilot` : `${t.also}, ${t.home}`,
     render: () => html`<div class="stack tool-drawer">
       <ol class="tool-steps">${t.start.map((s, i) => html`<li><span class="tool-step-n num" aria-hidden="true">${i + 1}</span><p>${s}</p></li>`)}</ol>
       ${t.tip ? html`<p class="tool-tip"><${Icon} name="info" size=${14} /><span>${t.tip}</span></p>` : null}
@@ -86,7 +86,7 @@ function ToolRow({ t, onInstall, primary }) {
     </dl>
     <div class="tool-actions">
       ${act ? html`<${Button} size="sm" variant=${primary ? 'primary' : 'secondary'} icon=${t.act === 'repair' ? 'undo' : 'pack'} onClick=${() => onInstall(act.title, act.verb)}>${act.label}</${Button}>` : null}
-      <${Button} size="sm" variant="ghost" iconRight="arrowRight" onClick=${() => toolDrawer(t)} aria-label=${`How to start with ${t.name}`}>How to start</${Button}>
+      <${Button} size="sm" variant="ghost" onClick=${() => toolDrawer(t)} aria-label=${`How to start with ${t.name}`}>How to start</${Button}>
       ${t.configured ? html`<${Button} size="sm" variant="ghost" icon="minus" onClick=${() => removeDrawer(t)} aria-label=${`Remove Cairn from ${t.name}`}>Remove…</${Button}>` : null}
     </div>
   </li>`;
@@ -149,7 +149,7 @@ export function BrainCard({ m, env }) {
         <li><${Waymark} kind="info" size=${14} /><span>Private repositories work through git’s own sign-in. Cairn keeps no password or token.</span></li>
         <li><${Waymark} kind="info" size=${14} /><span>You see the change before it is saved; no restart needed.</span></li>
       </ul>
-      ${backup ? html`<h2 class="sub-head">Backup</h2><p class="small muted">${backup.detail}</p>${backup.link ? html`<a class="card-link" href=${backup.link.href}>${backup.link.label}<${Icon} name="arrowRight" size=${14} /></a>` : null}` : null}
+      ${backup ? html`<h2 class="sub-head">Backup</h2><p class="small muted">${backup.detail}</p>${backup.link ? html`<a class="card-link" href=${backup.link.href}>${backup.link.label}</a>` : null}` : null}
       <p class="small muted">More brains (team, personal) are added on the <a href=${href('brain')}>Brain</a> screen.</p>
     </aside>
   </div>`;
@@ -214,7 +214,7 @@ function PackRow({ p, onToggle, onSource }) {
             <span class="switch-word">${p.enabled ? 'On' : 'Off'}</span>
           </button>`
         : html`<span class="pack-fixed small">${p.enabled ? html`<${Badge} tone="ok">On</${Badge}>` : html`<${Badge} tone="neutral">${p.kind === 'external' ? 'Off' : 'Empty'}</${Badge}>`}
-            ${p.kind === 'personal' ? html`<a class="card-link" href=${href('improvements')}>Improvements<${Icon} name="arrowRight" size=${14} /></a>` : p.kind === 'external' ? html`<span class="faint">Update or remove it</span>` : html`<span class="faint">Always on</span>`}</span>`}
+            ${p.kind === 'personal' ? html`<a class="card-link" href=${href('improvements')}>Improvements</a>` : p.kind === 'external' ? html`<span class="faint">Update or remove it</span>` : html`<span class="faint">Always on</span>`}</span>`}
     </div>
   </li>`;
 }
@@ -299,7 +299,7 @@ export function BudgetCard({ m, env }) {
           <span class="budget-val"><span class="num">${fmtInt(r.words)}</span><span class="faint"> / <span class="num">${fmtInt(r.limit)}</span> words</span></span>
         </div>
         <${Meter} words=${r.words} limit=${r.limit} label=${`${r.tool}: ${fmtInt(r.words)} of ${fmtInt(r.limit)} always-loaded words`} />
-        <p class="budget-parts faint small">${r.status === 'ok' ? null : html`<${Badge} tone="warn">Over the limit</${Badge}> `}${r.parts.map((p) => `${p.label} ${fmtInt(p.words)} of ${fmtInt(p.limit)}`).join(' · ')}</p>
+        <p class="budget-parts faint small">${r.status === 'ok' ? null : html`<${Badge} tone="warn">Over the limit</${Badge}> `}${r.parts.map((p) => `${p.label} ${fmtInt(p.words)} of ${fmtInt(p.limit)}`).join('; ')}</p>
       </li>`)}</ul>
       ${!b.rows.length ? html`<p class="faint small">Nothing measured yet: the words are counted once Cairn is installed in a tool.</p>` : null}
       <p class="faint small">The tick marks the limit.${b.rows.some((r) => r.harness === 'copilot') ? ' VS Code loads the Copilot files, so it shares their row.' : ''}</p>`}

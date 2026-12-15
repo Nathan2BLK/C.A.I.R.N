@@ -92,7 +92,9 @@ test('Fix 1: hub/ui/lib/settings.mjs toApi() round-trips through the real server
 
 test('Fix 2: greetingName (client) trusts the server-resolved displayName as-is (no re-splitting); the override is raw client text and still gets trim + first-word', () => {
   assert.equal(greetingName({ owner: 'asmith', displayName: 'Alex' }), 'Alex');
-  assert.equal(greetingName({ owner: 'asmith', displayName: null }), 'asmith');
+  assert.equal(greetingName({ owner: 'asmith', displayName: null }), 'Asmith'); // H6: a bare login id is capitalised so it reads as a name
+  assert.equal(greetingName({ owner: 'root', displayName: null }), 'there'); // H6: system accounts are never a name
+  assert.equal(greetingName({ owner: 'Administrator', displayName: 'Administrator' }), 'there');
   assert.equal(greetingName({ owner: 'unknown' }), 'there');
   // The server already resolves this to one first name (core/hub/data.mjs resolveGreetingName); the
   // client must not re-derive it, so a multi-word value here is shown verbatim, not split.
@@ -106,7 +108,7 @@ test('Fix 2: greetingName (client) trusts the server-resolved displayName as-is 
 test('Fix 2: a whitespace-only settings override is not a name: falls through instead of "Good morning, null"', () => {
   // Before the fix, `pick(d.overriddenName)` returned null and greetingName returned that null outright.
   assert.equal(greetingName({ owner: 'alice', displayName: 'Alice', overriddenName: '   ' }), 'Alice');
-  assert.equal(greetingName({ owner: 'alice', displayName: null, overriddenName: '   ' }), 'alice');
+  assert.equal(greetingName({ owner: 'alice', displayName: null, overriddenName: '   ' }), 'Alice');
   assert.notEqual(greetingName({ owner: 'alice', overriddenName: '   ' }), null);
 });
 
@@ -127,6 +129,9 @@ test('Fix 2: resolveGreetingName falls back to the cleaned OS login id when git 
   assert.equal(await resolveGreetingName(null, { gitLookup: noGit, osUsername: 'jane.doe' }), 'Jane');
   assert.equal(await resolveGreetingName(null, { gitLookup: noGit, osUsername: 'CORP\\jsmith' }), 'Jsmith');
   assert.equal(await resolveGreetingName(null, { gitLookup: noGit, osUsername: null }), null);
+  // H6: built-in accounts are not names; the hub then says "Welcome to Cairn" with no name.
+  assert.equal(await resolveGreetingName(null, { gitLookup: noGit, osUsername: 'root' }), null);
+  assert.equal(await resolveGreetingName(null, { gitLookup: noGit, osUsername: 'DESKTOP-1\\Administrator' }), null);
 });
 
 test('Fix 2: resolveGreetingName never throws, even when the git lookup rejects', async () => {

@@ -271,7 +271,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .cmd-hint:hover { color: var(--text-2); border-color: var(--line); background: var(--surface-sunk); }
 /* Settings > "Show commands": the command behind each card shows only when asked for. */
 :root:not([data-commands="on"]) .cmd-hint.is-source,
-:root:not([data-commands="on"]) .card-foot.is-source-only { display: none; }
+:root:not([data-commands="on"]) .card-foot.is-source-only,
+:root:not([data-commands="on"]) .cli-line { display: none; }
 
 /* Inputs: a sunk well with a hairline; the accent rings it on focus. .input, .field-input, .field-select, textarea. */
 .field { display: flex; flex-direction: column; gap: 6px; }

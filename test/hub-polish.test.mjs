@@ -20,10 +20,11 @@ test('status chips tell the truth: not installed, not run, never an endless "Run
   const notInstalled = healthChips({ installed: false, doctor: 'warn', drift: 0, check: null, issues: ['vault'] });
   assert.equal(notInstalled.chips[0].value, 'Not installed');
   assert.equal(notInstalled.summary.value, 'Not installed', 'the narrow-window chip says it too');
+  assert.equal(notInstalled.chips.find((c) => c.id === 'checks').value, 'Not installed', 'K1: no agent files to call Clean before anything is installed');
   const fresh = healthChips({ installed: true, doctor: null, drift: null, check: null });
   assert.deepEqual(fresh.chips.map((c) => c.value), ['Not run', 'Not run', 'Not run']);
   const warn = healthChips({ installed: true, doctor: 'warn', drift: 2, check: 'warn', issues: ['drift', 'search'] });
-  assert.deepEqual(warn.chips.map((c) => c.value), ['2 to fix', '2 changed', 'Warnings']);
+  assert.deepEqual(warn.chips.map((c) => c.value), ['2 to check', '2 changed', 'Warnings'] /* K2: one verb in the wide and narrow top bar */);
   assert.equal(warn.summary.value, '3 to check');
   assert.equal(healthChips({ installed: true, doctor: 'warn', drift: 0, check: 'ok', issues: ['vault'] }).chips[0].value, 'Connect brain');
   assert.equal(healthChips({ installed: true, doctor: 'ok', drift: 0, check: 'ok', issues: [] }).summary.value, 'All good');
