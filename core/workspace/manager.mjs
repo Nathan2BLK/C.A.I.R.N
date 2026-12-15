@@ -303,4 +303,13 @@ export class WorkspaceManager {
   stopAll() {
     for (const rec of this.sessions.values()) { try { rec.driver?.stop(); } catch { /* keep stopping the others */ } }
   }
+
+  /** Stop every session and wait until their processes are gone (at most `timeoutMs`). */
+  async close({ timeoutMs = 6000 } = {}) {
+    this.stopAll();
+    const end = Date.now() + timeoutMs;
+    while ([...this.sessions.values()].some((rec) => rec.driver?.alive) && Date.now() < end) {
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  }
 }

@@ -31,20 +31,25 @@ async function until(read, check, { timeout = 8000, label = 'condition' } = {}) 
   }
 }
 
+// Cleanup runs in one hook, processes first: Windows cannot delete a folder a live process works in.
 function sandbox(t) {
   const root = mkdtempSync(join(tmpdir(), 'cairn-workspace-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const before = [];
+  t.after(async () => {
+    for (const step of before.reverse()) await step();
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
   const userHome = join(root, 'home');
   const cairnHome = join(userHome, '.cairn');
   const project = join(userHome, 'project');
   mkdirSync(cairnHome, { recursive: true });
   mkdirSync(project, { recursive: true });
-  return { root, userHome, cairnHome, project };
+  return { root, userHome, cairnHome, project, before };
 }
 
 function manager(t, box, options = {}) {
   const m = new WorkspaceManager({ cairnHome: box.cairnHome, userHome: box.userHome, resolve: fakeResolve(options.extra), ...options });
-  t.after(() => m.stopAll());
+  box.before.push(() => m.close());
   return m;
 }
 
@@ -308,7 +313,7 @@ test('hub workspace API: every route, reads included, needs the token; sessions 
   const roots = { copilot: join(box.root, 'no-copilot'), kiro: join(box.root, 'no-kiro'), vscode: join(box.root, 'no-vscode') };
   const hub = createHub({ home: box.cairnHome, vault: null, roots, uiDir: ui, ledgerPath: join(box.cairnHome, 'usage', 'ledger.jsonl'), workspace: { manager: m, toolsSeam } });
   const { port } = await hub.listen(0);
-  t.after(() => hub.close());
+  box.before.push(async () => { await m.close(); await hub.close(); });
 
   assert.equal((await call(port, 'GET', '/api/workspace')).status, 403, 'a read without the token is refused');
   const list = await call(port, 'GET', '/api/workspace', undefined, hub.token);
