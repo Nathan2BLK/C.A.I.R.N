@@ -91,6 +91,10 @@ test('git update: the newest final tag is available, not the release candidate g
   execFileSync('git', ['commit', '-am', 'release'], { cwd: source });
   for (const tag of ['v98.0.0-rc.1', 'v98.0.0', 'v99.0.0-rc.1']) execFileSync('git', ['tag', tag], { cwd: source });
   execFileSync('git', ['push', 'origin', 'HEAD:main', '--tags'], { cwd: source });
+  // A final release does not take release candidates (on a candidate, newer candidates are offered).
+  const saved = process.env.CAIRN_TEST_VERSION;
+  process.env.CAIRN_TEST_VERSION = '0.0.1';
+  t.after(() => { if (saved === undefined) delete process.env.CAIRN_TEST_VERSION; else process.env.CAIRN_TEST_VERSION = saved; });
   const checked = checkUpdate({ repository: clone });
   assert.equal(checked.latestTag, 'v98.0.0');
   assert.equal(checked.available, '98.0.0');
