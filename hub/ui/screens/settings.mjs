@@ -6,6 +6,7 @@ import { useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
 import { settings, ACCENTS, PRESETS, presetLayout, toApi, settingsNotices, savedNotes, themeOptions, loadSettings } from '../lib/settings.mjs';
 import { apiMode, putSettings } from '../lib/api.mjs';
 import { ui, openDrawer, repairFile } from '../lib/ui.mjs';
+import { startTour } from '../lib/tour.mjs';
 import { supportResult } from '../lib/model-setup.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { navigate } from '../lib/router.mjs';
@@ -206,6 +207,9 @@ export function SettingsScreen({ route } = {}) {
         <section class="set-section" id="set-support" aria-labelledby="set-support-h">
           <h2 class="set-h" id="set-support-h">Help and support</h2>
           <div class="settings-rows">
+            <${Setting} title="The 60-second tour" body="Five short stops: the screens, search, the status at the top, Setup and Settings. Escape ends it at any time.">
+              <${Button} size="sm" variant="secondary" icon="route" onClick=${(e) => startTour({ from: e.currentTarget })}>Take the 60-second tour</${Button}>
+            </${Setting}>
             <${Setting} title="Support report" body="One file with what someone helping you needs: versions, the doctor report, packs and recent logs. Names, paths and tokens are replaced; it stays on this laptop until you share it.">
               <${Button} size="sm" variant="secondary" icon="note" onClick=${openReport}>Create a support report…</${Button}>
             </${Setting}>

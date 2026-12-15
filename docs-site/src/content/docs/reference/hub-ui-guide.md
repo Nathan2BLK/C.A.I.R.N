@@ -29,7 +29,8 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/hooks.mjs` | `useResource`, `invalidate`, `createStore`/`useStore`, `useNow`, `useMediaQuery` |
 | `lib/router.mjs` | `ROUTES`, `href`, `navigate`, `useRoute` |
 | `lib/shortcuts.mjs` | `SHORTCUTS`: the one shortcut registry (shortcuts sheet and the palette's help mode); add a key here |
-| `lib/model-palette.mjs` | Palette logic: `parseQuery`, `fuzzyMatch`, `rankItems`, recent items, `searchAllModel` |
+| `lib/model-palette.mjs` | Palette logic: `parseQuery`, `fuzzyMatch`, `rankItems`, recent items (`recentRows` for the shortcuts sheet), `searchTermFromPath` (the not-found search), `searchAllModel` |
+| `lib/tour.mjs`, `components/tour.mjs` | The 60-second tour: `TOUR_STEPS` (five coach marks on the shell), `startTour`/`endTour`, `shouldOfferTour`; `CoachMarks` (mounted once in `app.mjs`) and `TourOffer` (Home only). Offered and done are the `tour` key of the hub settings |
 | `lib/model-repair.mjs` | "Repair…" for an unreadable config, hub settings or maintenance file: `repairPreview`, `repairToast`, `repairableFinding`; open it with `repairFile(file)` from `lib/ui.mjs` |
 | `lib/settings.mjs` | Settings store, `hub-settings/1` mapping, presets, `HOME_CARDS` |
 | `lib/ui.mjs` | `confirmAction`, `runAction`, `trackJob`, `handleApplied`, `openDrawer` |
@@ -120,7 +121,7 @@ export function UsageScreen() {
 | `Skeleton`, `EmptyState`, `ErrorState`, `CrashState`, `StaleNotice` | `components/states.mjs` | `lines?/block?`; `icon, title, body, action?: {label, onClick\|href}, compact?`; `error, onRetry?, what?` (full size adds "Copy diagnostics"); `error, what, onRetry, compact?`; `text, onRefresh?, busy?` |
 | `Dialog`, `Drawer`, `ConfirmDialog` | `components/overlay.mjs` | Use the services in `lib/ui.mjs` rather than mounting these yourself |
 | `JobsDock`, `LiveButtons`, `LivePanels`, `ActivityCard` | `components/activity.mjs` | Mounted once in `app.mjs` (the card is an optional Home card, off in every preset). `trackJob` hands a job to the dock; a job started elsewhere shows up from `GET /api/jobs`. Sample mode: `mock/jobs.json` history, mock action jobs run for their `durationMs` |
-| `CommandPalette`, `Toaster`/`toast()` | `components/palette.mjs`, `components/toast.mjs` | `<CommandPalette open onClose proposals />`: modes (plain = jump, `>` = actions, `?` = help, `in:<brain>` = notes of one brain), items from `components/palette-commands.mjs` `buildCommands()`, logic in `lib/model-palette.mjs`, notes from `GET /api/brain/search/all`; `toast({tone, title, body?, action?, timeout?})` |
+| `CommandPalette`, `Toaster`/`toast()` | `components/palette.mjs`, `components/toast.mjs` | `<CommandPalette open onClose proposals query? />` (`query` fills the input: open it pre-filled with `ui.set({ palette: true, paletteQuery })`): modes (plain = jump, `>` = actions, `?` = help, `in:<brain>` = notes of one brain), items from `components/palette-commands.mjs` `buildCommands()`, logic in `lib/model-palette.mjs`, notes from `GET /api/brain/search/all`; `toast({tone, title, body?, action?, timeout?})` |
 | `Icon`, `CairnMark`, `Wordmark` | `components/icons.mjs` | `name, size?, label?` (decorative unless labelled); `size?`; `height?, label?` |
 | `Waymark` | `components/icons.mjs` | `kind: ok\|check\|problem\|needs\|info\|pending` or `tone: ok\|warn\|error\|attention\|info\|neutral`, `size? (16), label?`. Status glyph: always followed by a word |
 | `Stones` | `components/icons.mjs` | `placed (0..4), size?, settle?`: the stacked-stone motif (empty states use it) |

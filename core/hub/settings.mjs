@@ -28,6 +28,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   showRestricted: false,
   showCommands: false,
   displayName: null,
+  // The first-run tour: null (never offered), 'offered' (Home offered it once), 'done' (taken or dismissed).
+  tour: null,
   usage: DEFAULT_USAGE,
 });
 
@@ -36,6 +38,7 @@ const ENUMS = {
   density: ['comfortable', 'compact'],
   layoutPreset: ['focus', 'overview', 'ops', 'custom'],
 };
+export const TOUR_STATES = ['offered', 'done'];
 const CARD = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SIZES = ['S', 'M', 'L'];
 
@@ -129,6 +132,7 @@ export function validateSettings(value) {
   if (typeof value.showRestricted !== 'boolean') invalid('showRestricted must be true or false');
   if (value.showCommands !== undefined && typeof value.showCommands !== 'boolean') invalid('showCommands must be true or false');
   const displayName = validateDisplayName(value.displayName);
+  if (value.tour !== undefined && value.tour !== null && !TOUR_STATES.includes(value.tour)) invalid(`tour must be null or one of ${TOUR_STATES.join(', ')}`);
   if (!Array.isArray(value.layout) || value.layout.length > MAX_LAYOUT_CARDS) invalid(`layout must be an array of at most ${MAX_LAYOUT_CARDS} cards`);
   const seen = new Set();
   const layout = value.layout.map((card, index) => {
@@ -151,6 +155,7 @@ export function validateSettings(value) {
     showRestricted: value.showRestricted,
     showCommands: value.showCommands === true,
     displayName,
+    tour: value.tour ?? null,
     usage: validateUsage(value.usage),
   };
 }

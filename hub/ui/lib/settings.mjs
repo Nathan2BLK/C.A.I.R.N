@@ -55,7 +55,7 @@ export const PRESETS = {
 
 export const presetLayout = (name) => (PRESETS[name] || PRESETS.overview).cards.map(([id, size]) => ({ id, size }));
 
-const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false, displayName: null };
+const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false, displayName: null, tour: null };
 export const settings = createStore({ ...DEFAULTS, loaded: false });
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -101,6 +101,7 @@ export function fromApi(raw = {}) {
     showRestricted: !!raw.showRestricted,
     showCommands: raw.showCommands === true,
     displayName: typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName.trim() : null,
+    tour: raw.tour === 'offered' || raw.tour === 'done' ? raw.tour : null,
   };
 }
 
@@ -116,6 +117,7 @@ export function toApi(s) {
     showRestricted: !!s.showRestricted,
     showCommands: !!s.showCommands,
     displayName: s.displayName || null,
+    tour: s.tour === 'offered' || s.tour === 'done' ? s.tour : null,
   };
 }
 

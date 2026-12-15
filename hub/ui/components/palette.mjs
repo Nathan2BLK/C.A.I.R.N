@@ -98,9 +98,9 @@ function Preview({ item, q }) {
   </aside>`;
 }
 
-function PaletteBody({ onClose, proposals, inputRef }) {
+function PaletteBody({ onClose, proposals, inputRef, initialQuery = '' }) {
   const s = useStore(settings);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => String(initialQuery || '').slice(0, 200));
   const [active, setActive] = useState(0);
   const [recent, setRecent] = useState(loadRecent);
   const [notes, setNotes] = useState({ status: 'idle', env: null, q: '' });
@@ -200,7 +200,7 @@ function PaletteBody({ onClose, proposals, inputRef }) {
     if (item.kind === 'help') { if (item.run) { item.run(); setActive(0); inputRef.current && inputRef.current.focus(); } return; }
     const entry = item.kind === 'note'
       ? { id: item.id, kind: 'note', note: { title: item.title, path: item.path, brain: item.brain, brainKey: item.brainKey, brainName: item.brainName, active: item.active, typeLabel: item.typeLabel, type: item.type, summary: item.summary, classification: item.classification, updated: item.updated } }
-      : { id: item.id, kind: 'command' };
+      : { id: item.id, kind: 'command', label: item.label };
     const next = pushRecent(recent, entry);
     setRecent(next); saveRecent(next);
     onClose();
@@ -289,10 +289,11 @@ function PaletteBody({ onClose, proposals, inputRef }) {
 }
 
 /**
- * <CommandPalette open onClose proposals />
- * The body (and its data: agents, brains, the global note search) mounts only while open.
+ * <CommandPalette open onClose proposals query? />
+ * The body (and its data: agents, brains, the global note search) mounts only while open. `query` fills the
+ * input when it opens (the not-found screen's "Search for …", a recent item of the shortcuts sheet).
  */
-export function CommandPalette({ open, onClose, proposals }) {
+export function CommandPalette({ open, onClose, proposals, query = '' }) {
   const ref = useRef(null);
   const input = useRef(null);
   const opener = useRef(null);
@@ -302,7 +303,8 @@ export function CommandPalette({ open, onClose, proposals }) {
     if (!el) return;
     if (open && !el.open) {
       opener.current = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
-      el.showModal(); if (input.current) input.current.focus();
+      el.showModal();
+      if (input.current) { input.current.focus(); if (query) input.current.select(); }
     }
     if (!open && el.open) {
       el.close();
@@ -321,6 +323,6 @@ export function CommandPalette({ open, onClose, proposals }) {
   }, [onClose]);
 
   return html`<dialog ref=${ref} class="palette pal" aria-label="Command palette">
-    ${open ? html`<${PaletteBody} onClose=${onClose} proposals=${proposals} inputRef=${input} />` : null}
+    ${open ? html`<${PaletteBody} onClose=${onClose} proposals=${proposals} inputRef=${input} initialQuery=${query} />` : null}
   </dialog>`;
 }
