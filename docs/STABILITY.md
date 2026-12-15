@@ -72,7 +72,7 @@ Each section says what is stable, how it is versioned, and what happens when an 
 | File | Format | Older Cairn meets a newer file |
 | --- | --- | --- |
 | `packs.lock.json` | `cairn.packs-lock/1`; `x-` keys are kept | Install reports `lock-invalid`, leaves the file as it is and writes no lock until it is fixed |
-| `hub/settings.json` | `hub-settings/1` | The hub uses its defaults and says so in `notes`; the first save keeps the unreadable file as `settings.json.bak-<time>` before writing |
+| `hub/settings.json` | `hub-settings/1` | The hub uses its defaults and says so in `notes`; the first save keeps the unreadable file as `settings.json.broken-<time>` before writing |
 | `hub/service.json` (background hub) | `cairn.hub-service/1` | Read as "not running"; the next start writes it again |
 | `state/changelog.json` (release notes you have read) | `schemaVersion: 1` | Ignored if unreadable; the brief then says nothing about unread notes until `cairn changelog --mark-seen` writes it again |
 | `backups/<time>/manifest.json`, `rendered/install/manifest.json` | `schemaVersion: 1` | `cairn rollback` restores the files a backup lists (the version is not checked yet, see below) |

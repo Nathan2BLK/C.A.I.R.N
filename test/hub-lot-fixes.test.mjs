@@ -362,12 +362,12 @@ test('hub settings written by a newer Cairn are kept in a backup before the firs
     assert.equal(read.stored, false);
     assert.match(read.notes[0], /invalid/);
     writeSettings(t.home, { schema: 'hub-settings/1', displayName: 'Alex' });
-    const backups = readdirSync(join(t.home, 'hub')).filter((name) => name.startsWith('settings.json.bak-'));
+    const backups = readdirSync(join(t.home, 'hub')).filter((name) => name.startsWith('settings.json.broken-'));
     assert.equal(backups.length, 1);
     assert.equal(readFileSync(join(t.home, 'hub', backups[0]), 'utf8'), newer, 'the newer file is kept byte for byte');
     assert.equal(readSettings(t.home).settings.displayName, 'Alex');
     writeSettings(t.home, { schema: 'hub-settings/1', displayName: 'Sam' });
-    assert.equal(readdirSync(join(t.home, 'hub')).filter((name) => name.startsWith('settings.json.bak-')).length, 1, 'a valid file is not backed up again');
+    assert.equal(readdirSync(join(t.home, 'hub')).filter((name) => name.startsWith('settings.json.broken-')).length, 1, 'a valid file is not backed up again');
   } finally {
     t.cleanup();
   }
