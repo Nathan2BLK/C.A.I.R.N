@@ -25,6 +25,11 @@ import { MAINTENANCE_IDS, maintenanceManaged, writeMaintenanceJob } from './main
 import { APP_MANAGED_MESSAGE, appManaged } from '../install/update.mjs';
 import { autostartEnabled, autostartPlan, disableAutostart, enableAutostart } from '../service/autostart.mjs';
 import { plural } from '../plural.mjs';
+import { runUninstall } from '../install/uninstall.mjs';
+import { VERIFY_TOOLS, verifyInstall } from '../verify/verify.mjs';
+import { applyDoctorFixes, collectFindings, planDoctorFixes } from '../doctor-fix.mjs';
+import { brainDoctor } from '../brain/doctor.mjs';
+import { writeSupportReport } from '../support/report.mjs';
 
 // Sign-in start of the background hub (core/service/autostart.mjs); `hub.autostart` replaces it in tests.
 function autostartOf(hub) {
@@ -135,7 +140,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brain-sync', 'brain-settings', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brain-sync', 'brain-settings', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -230,6 +235,102 @@ function githubAccessAction(body, hub, preview) {
   } };
 }
 
+// What a support report holds, said before it is written (core/support/report.mjs).
+const SUPPORT_PARTS = Object.freeze([
+  'Versions: Cairn, Node.js, the operating system',
+  'The doctor report: tools found, install state, findings',
+  'Enabled packs with their versions',
+  'A brain summary: ids, kinds and counts, never note titles or text',
+  'The last 50 lines of the background hub log, and the last background job results',
+]);
+const SUPPORT_NEVER = Object.freeze([
+  'Your home folder, user and machine names, emails, tokens and logins in addresses are replaced',
+  'The file is scanned for secrets before it is written; any finding refuses the write',
+  'Nothing is sent anywhere: you choose whether to share the file',
+]);
+
+// Doctor and brain doctor findings, as `cairn doctor --fix` reads them (cli/commands/doctor.mjs).
+async function doctorFixFindings(data) {
+  data.doctor.invalidate();
+  const { value: report, error } = await data.doctor.get();
+  if (error) throw error;
+  const brainPath = report.vault?.v2 ? report.vault.path : null;
+  let brain = null;
+  if (brainPath) {
+    try {
+      brain = await brainDoctor(brainPath);
+    } catch (error) {
+      brain = { findings: [{ rule: 'brain-doctor-failed', severity: 'warn', message: `The brain doctor could not run: ${error.message}` }] };
+    }
+  }
+  return { findings: collectFindings(report, brain), brainPath };
+}
+
+function toolArg(name, body, required) {
+  checkKeys(name, body, ['tool']);
+  if (body.tool === undefined && !required) return undefined;
+  const tool = requireString(body, 'tool');
+  if (!VERIFY_TOOLS.includes(tool)) bad(`tool must be one of ${VERIFY_TOOLS.join(', ')}`);
+  return tool;
+}
+
+/**
+ * Setup actions from the CLI: verify (read-only), uninstall from one tool, doctor --fix and the support
+ * report. Each write previews first; uninstall and the install fix take the install backup.
+ */
+async function setupAction(name, body, hub, preview) {
+  const { home, data } = hub;
+  if (name === 'verify') {
+    const tool = toolArg(name, body, false);
+    const command = `cairn verify${tool ? ` ${tool}` : ''} --json`;
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, writes: [] } };
+    return { status: 200, notes: [], data: { action: name, preview: false, command, result: verifyInstall({ home, ...(tool ? { tool } : {}) }) } };
+  }
+  if (name === 'uninstall') {
+    const tool = toolArg(name, body, true);
+    const command = `cairn uninstall --tool ${tool} --apply`;
+    if (preview) {
+      const plan = runUninstall({ home, tool });
+      if (!plan.installed) return { status: 200, notes: ['Cairn is not installed: nothing to remove'], data: { action: name, preview: true, command, plan } };
+      return { status: 200, notes: [], data: { action: name, preview: true, command, writes: [...new Set(plan.remove.map((item) => item.path))], plan } };
+    }
+    const result = runUninstall({ home, tool, apply: true });
+    data.invalidate('installSnapshot', 'doctor', 'checks');
+    const notes = result.keep.length ? [`${plural(result.keep.length, 'item')} kept: edited since the install, or outside the folders Cairn writes to`] : [];
+    return { status: 200, notes, data: { action: name, preview: false, command, result } };
+  }
+  if (name === 'doctor-fix') {
+    checkKeys(name, body, []);
+    const before = await doctorFixFindings(data);
+    const plan = planDoctorFixes(before.findings, { brainAvailable: Boolean(before.brainPath) });
+    if (preview) {
+      return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn doctor --fix --apply',
+        writes: plan.steps.map((step) => step.writes), plan: { findings: before.findings.length, steps: plan.steps, manual: plan.manual } } };
+    }
+    const results = applyDoctorFixes(plan, { home, vault: before.brainPath ?? data.vault ?? undefined, ...(hub.doctorFixRun ? { run: hub.doctorFixRun } : {}) });
+    data.invalidate('installSnapshot', 'doctor', 'checks', 'brain');
+    const after = await doctorFixFindings(data);
+    const left = planDoctorFixes(after.findings, { brainAvailable: Boolean(after.brainPath) });
+    const failed = results.filter(({ status }) => status === 'failed').length;
+    return { status: 200, notes: failed ? [`${plural(failed, 'fix', 'fixes')} failed: see each result`] : [],
+      data: { action: name, preview: false, command: 'cairn doctor --fix --apply', result: { results, after: { findings: after.findings.length, fixable: left.steps.reduce((sum, step) => sum + step.fixes.length, 0), manual: left.manual.length } } } };
+  }
+  // support-report
+  checkKeys(name, body, []);
+  const where = '~/.cairn/support/cairn-report-<time>.json';
+  if (preview) {
+    return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn doctor --report', writes: [where], plan: { contains: SUPPORT_PARTS, never: SUPPORT_NEVER, where } } };
+  }
+  let written;
+  try {
+    written = writeSupportReport({ home, vault: data.vault ?? undefined, ...(hub.supportSeams ?? {}) });
+  } catch (error) {
+    throw new HubError(409, 'report_refused', String(error.message));
+  }
+  return { status: 200, notes: ['Read it before you share it: only you know what else in it is private.'],
+    data: { action: name, preview: false, command: 'cairn doctor --report', result: { path: written.path, bytes: written.bytes, redaction: written.redaction, contains: SUPPORT_PARTS } } };
+}
+
 /**
  * POST /api/actions/<name>. `hub` carries home, data (HubData), jobs (JobManager), adapters and
  * checkUpdate. Returns { status, notes, data }. Arguments are validated; none reaches a shell.
@@ -246,6 +347,7 @@ export async function runAction(name, body, hub) {
     const started = hub.jobs.start(name, args);
     return { status: 202, notes: [], data: { action: name, preview: false, jobId: started.id, kind: name, status: started.status, poll: `/api/jobs/${started.id}` } };
   }
+  if (['verify', 'uninstall', 'doctor-fix', 'support-report'].includes(name)) return setupAction(name, body, hub, preview);
   if (name === 'doctor') {
     checkKeys(name, body, []);
     if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn doctor --json', writes: [] } };
