@@ -396,7 +396,13 @@ export class HubData {
   }
 
   ledger() {
-    const read = this.files(this.ledgerPath, (file) => readLedgerReport(file));
+    let read;
+    try {
+      read = this.files(this.ledgerPath, (file) => readLedgerReport(file));
+    } catch (error) {
+      // A ledger that cannot be read (a folder in its place, no permission) is no usage, never a hub that cannot start.
+      return { path: this.ledgerPath, exists: true, rows: [], invalid: 0, mtime: null, error: error.code ?? error.message };
+    }
     if (!read) return { path: this.ledgerPath, exists: false, rows: [], invalid: 0, mtime: null };
     // A tool switched off in Setup shows nowhere: its rows stay in the ledger file, out of every screen.
     const rows = withoutIgnoredRows(read.data.rows, readIgnoredTools({ home: this.home }));
@@ -412,11 +418,16 @@ export class HubData {
   }
 
   latestAudit() {
+    const path = latestAuditPath(this.home);
+    let read;
     try {
-      return this.files(latestAuditPath(this.home));
+      read = this.files(path);
     } catch (error) {
-      return { error: error.message };
+      return { error: `${path}: ${error.code === 'EISDIR' ? 'a folder is in its place' : error.message}` };
     }
+    // Parsed, but not an audit (null, a list, a hand edit): unreadable as well, never a crash further on.
+    if (read && (!read.data || typeof read.data !== 'object' || Array.isArray(read.data))) return { error: `${path}: not an audit result (a JSON object is expected)` };
+    return read;
   }
 
   latestResult(prefix) {
@@ -843,8 +854,9 @@ export class HubData {
   audit() {
     const audit = this.latestAudit();
     if (!audit) return { notes: ['no audit yet; run the audit action'], data: null };
-    if (audit.error) throw new HubError(500, 'audit_unreadable', `The latest audit is unreadable: ${audit.error}`);
-    const notes = (audit.data.notRun ?? []).map(({ check, harness, reason }) => `audit check ${check}${harness ? ` (${harness})` : ''} not run: ${reason}`);
+    // 409 like every Cairn file that cannot be read (util.mjs toHubError): the file is named, the fix is to run the audit again.
+    if (audit.error) throw new HubError(409, 'audit_unreadable', `The latest audit is unreadable: ${audit.error}. Run the audit again to replace it.`);
+    const notes = (Array.isArray(audit.data.notRun) ? audit.data.notRun : []).filter((item) => item && typeof item === 'object').map(({ check, harness, reason }) => `audit check ${check}${harness ? ` (${harness})` : ''} not run: ${reason}`);
     this.stale(notes, 'the audit', audit.data.generated, STALE.audit);
     return { notes, data: audit.data };
   }
@@ -866,7 +878,14 @@ export class HubData {
 
   // GET /api/proposals/:id
   proposal(id) {
-    const stored = readProposal(this.home, id);
+    let stored;
+    try {
+      stored = readProposal(this.home, id);
+    } catch (error) {
+      if (/^(Unknown proposal|Invalid proposal id)/.test(error.message)) throw error;
+      // The file is there but cannot be read: 409 naming it (like an unreadable audit), never a 500.
+      throw new HubError(409, 'proposal_unreadable', `Proposal ${id} cannot be read (proposals/${id}.json: ${error.code === 'EISDIR' ? 'a folder is in its place' : error.message}). Delete the file or fix it.`);
+    }
     // Recomputed protected/checks and no secret in any text or value (see viewProposal).
     const proposal = viewProposal({ home: this.home, proposal: stored });
     const content = String(proposal.content ?? '');
@@ -904,7 +923,7 @@ export class HubData {
     const notes = [];
     const packs = installPackNames({ home: this.home });
     const audit = this.latestAudit();
-    const unusedChecks = audit?.data ? (audit.data.checks ?? []).filter(({ check }) => check === 'unused') : [];
+    const unusedChecks = audit?.data && Array.isArray(audit.data.checks) ? audit.data.checks.filter((item) => item?.check === 'unused') : [];
     if (!audit) notes.push('usage counts unavailable: no audit yet (run the audit action)');
     else if (audit.error) notes.push(`usage counts unavailable: the latest audit is unreadable (${audit.error})`);
     else {

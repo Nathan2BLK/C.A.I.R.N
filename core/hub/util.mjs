@@ -65,7 +65,8 @@ export function ageText(fromIso, now = new Date()) {
 /** Parsed file cached by path, size and mtime: an unchanged file is not read again. `parse` gets the path. */
 export function fileCache() {
   const entries = new Map();
-  return function read(path, parse = (file) => JSON.parse(readFileSync(file, 'utf8'))) {
+  // The default parser ignores a UTF-8 BOM (a file saved by a Windows editor).
+  return function read(path, parse = (file) => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))) {
     if (!path || !existsSync(path)) return null;
     const stat = statSync(path);
     const key = `${stat.size}:${stat.mtimeMs}`;
