@@ -71,7 +71,7 @@ work.
 The redistributable theme is in `packs/cairn-deck/branding/theme/`. Its identity is **Waymark**: a
 talk is a trail of cairns. The cover is a contour landscape with the mark on the summit, each
 section slide paints a trail blaze and shows the trail walked so far (one cairn per section, its
-stones the slides of that section), the stack layout builds a cairn of split stones that settle one
+stones the slides of that section), the stack layout builds a cairn of worn stones that settle one
 by one, and a thin progress trail of small cairns at the bottom of each slide shows where the room
 is. Lichen marks where you are; blaze orange marks the one thing to remember, at most once per
 slide. It provides:

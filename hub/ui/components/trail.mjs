@@ -4,6 +4,7 @@
 // Data comes from lib/model-home.mjs (trailDays, trailGround, trailSummary).
 import { html, useState, useRef } from '../vendor/preact-htm.mjs';
 import { plural, fmtInt, fmtDate } from '../lib/format.mjs';
+import { cairn, stone, seeded, groundShadow } from '../lib/stones.mjs';
 
 const W = 1300;
 const H = 400;
@@ -12,30 +13,13 @@ const X1 = 1226;
 const BASE = 352;
 const RISE = 120;
 const MAX_STONES = 8;
-const STONE_W = 50;
-const STONE_H = 12.5;
+const STONE_W = 46;
+const STONE_H = 17;
+const PILE_H = 112; // tallest pile: more stones get thinner, the pile no taller
 const SAFE_R = W - 44; // labels stay inside the page padding on the right
 const CARD_W = 220;
 
 let arrived = false; // one authored arrival per page load: later renders show the final state at once
-
-// Seeded random from a string, so a day's stones keep their shape between renders.
-function seeded(key) {
-  let h = 2166136261;
-  for (const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  let s = (h >>> 0) % 2147483646 + 1;
-  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
-}
-
-// One stone: an irregular split-slab hexagon centred on (cx, cy).
-function stonePath(cx, cy, w, h, rnd) {
-  const j = () => rnd() - 0.5;
-  const pts = [
-    [-0.5 + j() * 0.06, 0.15 + j() * 0.2], [-0.36 + j() * 0.08, -0.5], [0.12 + j() * 0.2, -0.56 + j() * 0.1],
-    [0.5 + j() * 0.05, -0.12 + j() * 0.2], [0.42 + j() * 0.06, 0.5], [-0.2 + j() * 0.2, 0.55],
-  ];
-  return `M${pts.map(([x, y]) => `${(cx + x * w).toFixed(1)} ${(cy + y * h).toFixed(1)}`).join(' L')}Z`;
-}
 
 // A smooth line through points (Catmull-Rom as cubic Béziers).
 function smooth(all) {
@@ -122,22 +106,15 @@ export function Trail({ days = [], ground = null, summary = null, toolNames = {}
     : quiet ? 'No session recorded in the last 14 days yet. Each stone will be one working session.'
       : `One cairn per day; each stone is one session. ${plural(summary.total, 'session')} in 14 days on ${plural(summary.activeDays, 'day')}${summary.busiestCount > 1 ? `, busiest ${summary.busiest.slice(0, 2).map(longDay).join(' and ')} with ${summary.busiestCount}` : ''}. ${plural(summary.today, 'session')} today.${ground && ground.end ? ` The ground rises with your brain, now ${fmtInt(ground.end)} notes.` : ''}`;
 
-  // Stones of one day, base first, grouped by tool (the busiest tool at the base), each in its tool's colour.
+  // Stones of one day, base first, grouped by tool (the busiest tool at the base), each tinted by its tool.
   const stacks = days.map((d, i) => {
-    const x = xs[i]; let y = pts[i][1] + 2;
-    const rnd = seeded(d.day);
+    const x = xs[i]; const base = pts[i][1] + 3;
     const order = Object.entries(d.bySource).sort((a, b) => (b[1] - a[1]) || String(a[0]).localeCompare(String(b[0]))).flatMap(([src, c]) => Array.from({ length: c }, () => src));
     const shown = Math.min(d.sessions, MAX_STONES);
-    const stones = [];
-    for (let k = 0; k < shown; k++) {
-      const w = STONE_W - Math.min(k, 5) * 5 + (rnd() - 0.5) * 5; const h = STONE_H - Math.min(k, 5) * 0.6;
-      const off = (rnd() - 0.5) * 6;
-      const cap = d.isToday && k === shown - 1;
-      const series = toolSeries[order[k]] || 0;
-      stones.push({ cap, series, d: stonePath(x + off, y - h / 2, w, h, rnd), k });
-      y -= h + 2.5;
-    }
-    return { x, top: y, stones };
+    const stones = cairn(d.day, shown, { cx: x, base, w: STONE_W, h: STONE_H, maxHeight: PILE_H })
+      .map((st, k) => ({ ...st, k, cap: d.isToday && k === shown - 1, series: toolSeries[order[k]] || 0 }));
+    const top = stones.length ? Math.min(...stones.map((st) => st.top)) - 2 : base;
+    return { x, base, top, stones };
   });
   const changedOf = (i) => (ground && Array.isArray(ground.changed) ? ground.changed[i] ?? 0 : null);
   const shownDay = active ?? focusDay;
@@ -174,13 +151,16 @@ export function Trail({ days = [], ground = null, summary = null, toolNames = {}
         onMouseEnter=${() => setActive(i)} onMouseLeave=${() => setActive(null)}>
         <rect class="trail-hit" x=${x - 26} y="40" width="52" height=${H - 40} />
         ${d.sessions === 0 && !loading ? html`<path class="trail-rest" d=${`M${x - 4} ${pts[i][1] + 0.5}h8`} />` : null}
-        ${stones.map((st) => html`<path class=${`trail-stone ${st.series ? `series-${st.series}` : ''} ${st.cap ? 'is-cap' : ''}`} data-k=${String(st.k)} d=${st.d} />`)}
+        ${stones.length ? html`<path class="trail-shadow" d=${groundShadow(x, stacks[i].base, STONE_W)} />` : null}
+        ${stones.map((st) => html`<g class=${`trail-stone ${st.series ? `tint-${st.series}` : ''} ${st.cap ? 'is-cap' : ''}`} data-k=${String(st.k)}>
+          <path class="stone-body" d=${st.body} /><path class="stone-face" d=${st.face} /><path class="stone-edge" d=${st.edge} />
+        </g>`)}
         <text class=${`trail-day ${d.isWeekend ? 'is-weekend' : ''} ${d.isToday ? 'is-today' : ''}`} x=${x} y=${H - 12} text-anchor="middle">${label}</text>
         ${!loading && d.sessions > 1 && shownDay !== i && (d.sessions > MAX_STONES || (summary && d.sessions === summary.busiestCount)) ? html`<text class="trail-val is-quiet" x=${x} y=${y - 8} text-anchor="middle">${fmtInt(d.sessions)}</text>` : null}
       </g>`;
     })}
     ${!loading && days.length && days[n - 1].sessions === 0 && shownDay === null ? html`<g class="trail-invite">
-      <path class="trail-stone is-ghost" d=${stonePath(xs[n - 1], pts[n - 1][1] - 4, STONE_W, STONE_H, seeded('ghost'))} />
+      <path class="trail-stone is-ghost" d=${stone(seeded('ghost'), { cx: xs[n - 1], cy: pts[n - 1][1] - 4, w: STONE_W, h: STONE_H }).body} />
       <text class="trail-val is-invite" x=${Math.min(SAFE_R, xs[n - 1] + 26)} y=${inviteY} text-anchor="end">${quiet ? 'Your first session places the first stone' : 'Today’s first stone goes here'}</text>
     </g>` : null}
     ${!loading && shownDay !== null && days[shownDay] ? html`<${DayCard} d=${days[shownDay]} x=${xs[shownDay]} top=${stacks[shownDay].top} changed=${changedOf(shownDay)} toolNames=${toolNames} toolSeries=${toolSeries} left=${left} />` : null}

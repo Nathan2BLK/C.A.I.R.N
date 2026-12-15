@@ -1,4 +1,4 @@
-// Waymark shapes, shared by the layouts: split stones, contour rings, smooth ground lines and the
+// Waymark shapes, shared by the layouts: worn stones, contour rings, smooth ground lines and the
 // trail of sections. Everything is seeded, so a slide draws the same stones on every render, in the
 // editor, the presenter view and the export alike.
 
@@ -10,18 +10,62 @@ export function seeded(seed = 7) {
   return () => (state = (state * 16807) % 2147483647) / 2147483647
 }
 
-/** One split-slab stone: an irregular hexagon in a unit box (0..1), flat top and bottom faces. */
-export function stoneOutline(seed: number): Point[] {
+// One worn slab, as the Cairn Hub draws it (hub/ui/lib/stones.mjs): a squashed superellipse with jittered,
+// rounded edges, flatter underneath where it rests on the stone below. Points in a unit box (0..1).
+function slabPoints(seed: number, count = 14): Point[] {
   const r = seeded(seed * 97 + 13)
   const j = () => r() - 0.5
-  return [
-    [0.0 + r() * 0.04, 0.58 + j() * 0.22],
-    [0.1 + j() * 0.08, 0.04 + r() * 0.08],
-    [0.58 + j() * 0.24, 0.0],
-    [0.95 + r() * 0.05, 0.3 + j() * 0.22],
-    [0.92 - r() * 0.05, 1.0],
-    [0.3 + j() * 0.24, 0.97 + r() * 0.03],
-  ]
+  const e = 2.6 + r() * 0.9
+  const lean = j() * 0.18
+  const raw: Point[] = []
+  for (let i = 0; i < count; i += 1) {
+    const t = (i / count) * Math.PI * 2
+    const c = Math.cos(t)
+    const s = Math.sin(t)
+    let x = Math.sign(c) * Math.abs(c) ** (2 / e)
+    let y = Math.sign(s) * Math.abs(s) ** (2 / e)
+    const k = 1 + j() * 0.12
+    x *= k
+    y *= k * (1 + lean * x)
+    if (y > 0) y *= 0.82
+    raw.push([x, y])
+  }
+  const xs = raw.map((p) => p[0])
+  const ys = raw.map((p) => p[1])
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  return raw.map(([x, y]) => [(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)])
+}
+
+// A closed Catmull-Rom curve through the points, as cubic Bézier segments (no corners).
+function closedSmooth(points: Point[]): string {
+  const n = points.length
+  const f = (v: number) => v.toFixed(1)
+  let d = `M${f(points[0][0])} ${f(points[0][1])}`
+  for (let i = 0; i < n; i += 1) {
+    const p0 = points[(i - 1 + n) % n]
+    const p1 = points[i]
+    const p2 = points[(i + 1) % n]
+    const p3 = points[(i + 2) % n]
+    d += ` C${f(p1[0] + (p2[0] - p0[0]) / 6)} ${f(p1[1] + (p2[1] - p0[1]) / 6)} ${f(p2[0] - (p3[0] - p1[0]) / 6)} ${f(p2[1] - (p3[1] - p1[1]) / 6)} ${f(p2[0])} ${f(p2[1])}`
+  }
+  return `${d}Z`
+}
+
+/** One stone's outline in a unit box (0..1): a rounded worn slab, 28 points for a smooth polygon. */
+export function stoneOutline(seed: number): Point[] {
+  const pts = slabPoints(seed)
+  const n = pts.length
+  const out: Point[] = []
+  for (let i = 0; i < n; i += 1) {
+    const p0 = pts[(i - 1 + n) % n]
+    const p1 = pts[i]
+    const p2 = pts[(i + 1) % n]
+    const p3 = pts[(i + 2) % n]
+    out.push(p1)
+    // The curve's midpoint between p1 and p2 (Catmull-Rom at t = 0.5).
+    out.push([0, 1].map((a) => (-p0[a] + 9 * p1[a] + 9 * p2[a] - p3[a]) / 16) as Point)
+  }
+  return out
 }
 
 /** The stone as a CSS clip-path, for an HTML block that holds text. */
@@ -29,9 +73,9 @@ export function stoneClip(seed: number): string {
   return `polygon(${stoneOutline(seed).map(([x, y]) => `${(x * 100).toFixed(1)}% ${(y * 100).toFixed(1)}%`).join(', ')})`
 }
 
-/** The stone as an SVG path in a box (x, y, w, h). */
+/** The stone as an SVG path in a box (x, y, w, h): rounded, the same family as the Hub's stones. */
 export function stonePath(x: number, y: number, w: number, h: number, seed: number): string {
-  return `M${stoneOutline(seed).map(([px, py]) => `${(x + px * w).toFixed(1)} ${(y + py * h).toFixed(1)}`).join(' L')}Z`
+  return closedSmooth(slabPoints(seed).map(([px, py]) => [x + px * w, y + py * h]))
 }
 
 /**
@@ -49,7 +93,7 @@ export function cairnStones(cx: number, ground: number, width: number, count: nu
     const x = cx - w / 2 + off
     y -= h
     stones.push({ d: stonePath(x, y, w, h, seed * 11 + k), x, y, w, h })
-    y -= Math.max(1.2, width * 0.035)
+    y += h * 0.1 // each stone sits a little into the one below
   }
   return stones
 }

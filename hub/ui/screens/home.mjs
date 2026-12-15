@@ -4,6 +4,7 @@
 // when no routine is recorded) and /api/install (first run: what Cairn found) through lib/model-home.mjs.
 // On a first run it shows the onboarding steps (the same list as Setup) as a cairn that grows.
 import { html, useState, useEffect } from '../vendor/preact-htm.mjs';
+import { cairn } from '../lib/stones.mjs';
 import { useResource, useStore, useNow, invalidate, useMediaQuery } from '../lib/hooks.mjs';
 import { settings, updateSettings, HOME_CARDS, PRESETS, presetLayout } from '../lib/settings.mjs';
 import { ui, openDrawer, runAction } from '../lib/ui.mjs';
@@ -434,14 +435,7 @@ const STEP_ACTION = {
 
 // The setup cairn: one stone per step, the base first. Placed stones are solid, the next one is outlined in
 // the accent, the rest are dashed ("not yet"). It is the one progress indicator of the first run.
-const CAIRN_STONES = [
-  'M14 182 20 170 52 166 98 168 116 175 113 186 70 190 26 189Z',
-  'M22 160 29 150 60 146 96 148 108 155 104 163 66 166 32 165Z',
-  'M30 139 36 130 62 127 92 129 101 135 97 142 64 145 38 144Z',
-  'M38 119 43 111 66 108 88 110 95 116 91 122 64 124 44 123Z',
-  'M45 100 50 93 68 90 84 92 89 97 86 103 66 105 50 104Z',
-  'M52 83 56 76 69 73 80 75 84 80 81 85 67 87 56 86Z',
-];
+const CAIRN_STONES = cairn('setup-cairn', 6, { cx: 65, base: 192, w: 104, h: 22, taper: 0.11 }).map((st) => st.body);
 function SetupCairn({ steps }) {
   const done = steps.filter((s) => s.status !== 'todo').length;
   const next = steps.findIndex((s) => s.status === 'todo');

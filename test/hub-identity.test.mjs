@@ -64,7 +64,7 @@ test('brand components: the four-stone mark, the outlined wordmark and the wayma
   assert.deepEqual(WAYMARK_KINDS.sort(), ['check', 'info', 'needs', 'ok', 'pending', 'problem']);
   for (const tone of ['ok', 'warn', 'error', 'attention', 'info', 'neutral']) assert.ok(WAYMARK_KINDS.includes(TONE_WAYMARK[tone]), tone);
   const favicon = read('favicon.svg');
-  assert.match(favicon, /M20\.9 15\.6/, 'favicon carries the capstone');
+  assert.match(favicon, /M30\.3 13\.2/, 'favicon carries the capstone');
 });
 
 test('accent and theme labels are the mineral names; stored values stay the same', () => {

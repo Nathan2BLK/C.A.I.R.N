@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Builds a cairn bottom-up, one stone per click: foundations first, the payoff on top. Each stone
-// is an irregular split slab, set a little off the one below, and settles when it lands; the
+// is a worn slab with rounded edges, set a little off the one below, and settles when it lands; the
 // newest stone is lichen. frontmatter: stones: [{ title, detail? }] from the bottom (3-5).
 // Slot: headline and one short line.
 import { computed } from 'vue'

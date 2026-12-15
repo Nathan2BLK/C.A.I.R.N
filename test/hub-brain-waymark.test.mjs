@@ -24,7 +24,7 @@ test('cairnPaths draws the same stones for the same id, one per stone, the top m
   assert.deepEqual(a, cairnPaths('life', 4), 'seeded: stable between renders');
   assert.notDeepEqual(a, cairnPaths('team-docs', 4));
   assert.deepEqual(a.map((p) => p.top), [false, false, false, true]);
-  for (const p of a) assert.match(p.d, /^M[\d. L-]+Z$/);
+  for (const p of a) { assert.match(p.d, /^M[\d. C-]+Z$/, 'a rounded outline: curves only, no corners'); assert.ok(p.face && p.edge); }
 });
 
 test('humanName and repoLabel: the human name first, owner/name for a GitHub remote', () => {
