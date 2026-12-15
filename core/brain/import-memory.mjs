@@ -1,7 +1,9 @@
 // `cairn brain import-memory`: seeds a brain from the memories a person already keeps for Claude, so a
 // new brain does not start empty. Sources are read, never written: the user CLAUDE.md, a project's
 // CLAUDE.md / .claude/CLAUDE.md / CLAUDE.local.md, Claude Code auto memory folders
-// (~/.claude/projects/<project>/memory/: a MEMORY.md index plus one topic file per memory) and any
+// (~/.claude/projects/<project>/memory/: a MEMORY.md index plus one topic file per memory, or the folder
+// `autoMemoryDirectory` names in ~/.claude/settings.json), Claude Code rule files (~/.claude/rules/**/*.md
+// and a project's .claude/rules/**/*.md) and any
 // Markdown or text file given with --from (a memory export pasted from a chat app). Each memory item
 // becomes one Inbox note through the same write path as `brain capture` (UUIDv7 id, the brain's
 // restrictive labels, secret guard, log entries, lock). Guardrails: items that look like secrets are
@@ -103,12 +105,73 @@ function autoMemoryFolder(directory) {
   return files;
 }
 
+/** Every .md file under a rules folder, recursively (symlinks followed once), sorted for a stable order. */
+function rulesFiles(directory) {
+  const files = [];
+  const visited = new Set();
+  const walk = (folder) => {
+    const key = realPath(folder);
+    if (visited.has(key)) return;
+    visited.add(key);
+    let entries;
+    try {
+      entries = readdirSync(folder, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const path = join(folder, entry.name);
+      if (isDirectory(path)) walk(path);
+      else if (entry.name.toLowerCase().endsWith('.md') && isFile(path)) files.push(path);
+    }
+  };
+  if (isDirectory(directory)) walk(directory);
+  return files.map((path) => ({ path, kind: 'markdown', scope: 'rules' }));
+}
+
+/**
+ * The custom auto memory folder from Claude Code's user settings (`autoMemoryDirectory`, absolute or
+ * `~/...`). Returns { folder } or { skipped: { source, reason } }, or {} when there is none.
+ */
+export function customAutoMemoryDir(env = process.env) {
+  const home = claudeHome(env);
+  const path = join(claudeConfigDir(env), 'settings.json');
+  const source = displayPath(path, home);
+  if (!isFile(path)) return {};
+  let settings;
+  try {
+    settings = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (error) {
+    return { skipped: { source, reason: `cannot read settings: ${error.message}` } };
+  }
+  if (!settings || typeof settings !== 'object' || !('autoMemoryDirectory' in settings)) return {};
+  const value = settings.autoMemoryDirectory;
+  if (typeof value !== 'string' || !value.trim()) {
+    return { skipped: { source, reason: 'autoMemoryDirectory is not a path string' } };
+  }
+  const raw = value.trim();
+  let folder;
+  if (raw === '~') folder = home;
+  else if (/^~[\\/]/.test(raw)) folder = join(home, raw.slice(2));
+  else if (isAbsolute(raw)) folder = resolve(raw);
+  else return { skipped: { source, reason: `autoMemoryDirectory must be absolute or start with ~/: "${raw}"` } };
+  if (!isDirectory(folder)) {
+    return { skipped: { source: displayPath(folder, home), reason: 'autoMemoryDirectory folder not found' } };
+  }
+  return { folder };
+}
+
 /**
  * The files an import reads, in order. With no explicit source, every source found is used: the user
  * CLAUDE.md and every auto memory folder. `project` adds that project's instruction files and only its
  * auto memory folder; `from` adds one file. `user: true` adds the user CLAUDE.md to explicit sources.
  */
-export function memorySources({ project, from, user = false, env = process.env } = {}) {
+export function memorySources(options = {}) {
+  return collectSources(options).files;
+}
+
+/** The files an import reads and the sources it had to leave out, each with its reason. */
+export function collectSources({ project, from, user = false, env = process.env } = {}) {
   const home = claudeHome(env);
   const config = claudeConfigDir(env);
   const projects = claudeProjectsDir(env);
@@ -117,7 +180,12 @@ export function memorySources({ project, from, user = false, env = process.env }
   if (!explicit || user) {
     const path = join(config, 'CLAUDE.md');
     if (isFile(path)) files.push({ path, kind: 'markdown', scope: 'user' });
+    files.push(...rulesFiles(join(config, 'rules')));
   }
+  const skipped = [];
+  const custom = project || !explicit ? customAutoMemoryDir(env) : {};
+  if (custom.skipped) skipped.push(custom.skipped);
+  if (custom.folder) files.push(...autoMemoryFolder(custom.folder).map((file) => ({ ...file, scope: 'auto-memory' })));
   if (project) {
     const root = resolve(project);
     if (!isDirectory(root)) throw new Error(`--project: not a folder: "${root}"`);
@@ -125,6 +193,7 @@ export function memorySources({ project, from, user = false, env = process.env }
       const path = join(root, name);
       if (isFile(path)) files.push({ path, kind: 'markdown', scope: 'project' });
     }
+    files.push(...rulesFiles(join(root, '.claude', 'rules')));
     const candidates = [...new Set([gitRoot(root), root, realPath(root)].filter(Boolean))];
     for (const candidate of candidates) {
       const folder = join(projects, encodeProjectPath(candidate), 'memory');
@@ -148,12 +217,13 @@ export function memorySources({ project, from, user = false, env = process.env }
   }
   // One file reached twice (a symlink, or --from naming a detected file) is read once.
   const seen = new Set();
-  return files.filter((file) => {
+  const unique = files.filter((file) => {
     const key = process.platform === 'win32' ? realPath(file.path).toLowerCase() : realPath(file.path);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   }).map((file) => ({ ...file, display: displayPath(file.path, home) }));
+  return { files: unique, skipped };
 }
 
 function stripFrontMatter(lines) {
@@ -319,8 +389,8 @@ export function importMemory(vault, {
   project, from, user = false, apply = false, max = DEFAULT_IMPORT_MAX, env = process.env, now = new Date(),
 } = {}) {
   if (!Number.isInteger(max) || max < 1 || max > 10_000) throw new Error('--max must be an integer from 1 to 10000.');
-  const sources = memorySources({ project, from, user, env });
-  const run = () => planAndWrite(vault, sources, { apply, max, now });
+  const { files: sources, skipped } = collectSources({ project, from, user, env });
+  const run = () => ({ ...planAndWrite(vault, sources, { apply, max, now }), skippedSources: skipped });
   return apply ? withBrainWriteLock(vault, run) : run();
 }
 
