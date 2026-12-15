@@ -10,6 +10,18 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ### Fixed
 - **Usage › By agent no longer puts coordinator sessions in the default chat.** Copilot sessions where the agent was chosen with `/agent <name>` (Copilot writes no event for it, only the agent's instructions before the next message: Cairn reads the name, never the text) or named by the start event now count under that agent, and a session's agent is the one most of the messages you typed ran under. An agent Copilot selects while a hand-off runs (VS Code) is no longer taken for the session's agent. An agent Copilot dropped before the first message (a folder that is not trusted, or a start-up race) has its own line, *Default chat: Copilot dropped the agent picked*, instead of hiding in the default chat. Claude Code sessions started without `--agent` say so. The breakdown now covers every session of the window, not only the 50 most recent.
 - **Quality no longer says “Not enough data” for Claude Code without saying why.** Each tool of the cost goal says what is missing (no session before Cairn, too few since). When the latest checks or comparison were made before Cairn could read a tool you have (Claude Code before 0.12.0), Quality says so with a button to run them again. A Claude Code session with no model reply no longer counts as a session missing from the usage records, and a session file present in two project folders counts once.
+
+## [0.12.1] - 2026-12-15
+
+### Why update
+- **No more empty windows.** With many brains the hub could stay blank for seconds on Windows; the Brains screen, search across brains and the usage views now answer at once.
+- **Check for updates works from Setup.** In the app, Setup › Updates › Check for updates now opens the app's update window with the release notes.
+
+### Compatibility
+- Brains, packs and settings are kept; install it over 0.12.0.
+- Going back to 0.12.0 is safe: no new config key. The search index in `~/.cairn/cache/brain-index/` can be deleted at any time.
+
+### Fixed
 - **The hub no longer shows empty windows with many brains.** Doctor, `cairn check` and the install view ran on the hub's own thread again since the Claude Code adapter shipped (seconds without any answer on Windows); they are back in a worker. The Brains list asks git four times per brain instead of about ten, without blocking, a few brains at a time. The search box across brains uses an index kept in `~/.cairn/cache/brain-index/` for brains Cairn only reads (never written into the brain; not for foreign, encrypted or privacy-red brains) and no longer holds the hub while it searches. Home, Brief, Usage and Team read a large usage ledger 3 to 15 times faster. A brain push, pull or fetch no longer freezes the hub. The Brains screen draws at most 12 cairns in its picture. Measured by the new stress test (`npm run stress`, `scripts/hub-stress.mjs`, [Hub performance](docs/PERFORMANCE.md)): with 80 brains, the first Brains screen went from 9 s to under 0.5 s and a search across 60 000 notes from 15 s to 0.7 s.
 - **Setup › Updates › Check for updates now asks the Cairn app.** In the desktop app the button only showed a message and the app checked on its own two minutes after it started and every six hours. The hub now leaves a request in `~/.cairn/state/app-update-request.json`; the app (0.12.1 and later) sees it within seconds, checks and opens its update window with the release notes. Nothing installs without your click. Older apps: tray icon › Check for updates.
 
