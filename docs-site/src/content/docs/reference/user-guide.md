@@ -457,6 +457,18 @@ The limits are set in `_brain/config.json`; an invalid value falls back to its d
 ```
 
 `staleDays` is merged over the defaults (decision 180 days, gotcha 365, procedure 120, topic never; other types never unless set; `null` turns a type off). There is no `--propose`: Cairn proposals write only the personal pack and its config, never brain notes, so the garden prints the commands instead and refuses the flag with that explanation. The commands act on the brain `CAIRN_BRAIN` points to.
+### `cairn brain timeline`: a project's history for a presentation
+
+```powershell
+cairn brain timeline                                   # Mermaid timeline of decisions, releases and milestones
+cairn brain timeline --format md --since 2026-01-01    # a Markdown list
+cairn brain timeline --types decision --format json --max 100
+cairn brain timeline --brain team
+```
+
+A note counts as a kind when its `type` is that kind, a tag names it, or a folder does (`Releases/v1.0.md` is a release). Its date is `date`, `decided`, `released`, `released_on` or `created` (the first one set), else the date in its id. A note with `supersedes` shows the chain: *Use SQLite, replaced Use Postgres on 2026-03-10* (`chains` in `--json`). Paste the Mermaid output in a Markdown file, a slide or the Mermaid live editor; labels are made safe (one line, no `:`, `;`, `#`, `%%`, brackets or quotes, at most 80 characters) and Markdown output escapes formatting characters.
+
+Only `public` and `internal` notes are shown, and a replaced note that is not is named *a note not shown here*. `--all-classes` shows the others too, for your own brain only (another brain is always read up to internal). At most 50 entries are kept, the most recent ones (`--max`, up to 500). Nothing is dropped silently: entries cut by the cap, notes hidden by classification, before `--since` or without a date are counted, on stderr for Mermaid (so the diagram stays pasteable), at the end of the Markdown list, and in `cut` and `skipped` in `--json`.
 
 ## Start from a profile
 
