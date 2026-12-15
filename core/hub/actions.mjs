@@ -6,10 +6,11 @@ import { acceptProposal, rejectProposal, revertProposal } from '../proposals/app
 import { previewProposal } from '../proposals/preview.mjs';
 import { readProposal } from '../proposals/store.mjs';
 import { runInstall } from '../install/install.mjs';
+import { assertPolicyAllows } from '../policy/org.mjs';
 import { installPackNames, listPackDefinitions, packSelection, packToggle, selectedPackModels, setPackEnabled, withPacksHome } from '../packs.mjs';
 import { packPresetTiers } from '../config/pack-models.mjs';
 import { packCheckArgs, packSourceArgs, packSourceError } from './packs-source.mjs';
-import { updateUserConfig } from '../config/user-config.mjs';
+import { readUserConfig, updateUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
 import {
   applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan,
@@ -154,6 +155,16 @@ function updateError(error, code) {
   return new HubError(409, code, /^Refused:/.test(message) ? message : `Refused: ${message}`);
 }
 
+// An organisation policy (core/policy/org.mjs) refusing a change, as a 409 with the policy's reason.
+function guardPolicy({ home, after, action }) {
+  try {
+    assertPolicyAllows({ home, after, action });
+  } catch (error) {
+    if (error.code === 'policy-refused') throw new HubError(409, 'policy_refused', error.message);
+    throw error;
+  }
+}
+
 function teamModelPlan(body) {
   checkKeys('team-model', body, ['tierOverrides', 'modelMappings', 'agentModels', 'available', 'tierSet', 'preset', 'savePreset', 'deletePreset']);
   const patch = {};
@@ -274,6 +285,7 @@ export async function runAction(name, body, hub) {
     if (!listPackDefinitions({ home }).some((entry) => entry.name === pack)) throw new HubError(404, 'not_found', `Unknown pack: ${pack}`);
     const enabled = name === 'pack-enable';
     const toggle = packToggle({ home, name: pack, enabled });
+    guardPolicy({ home, after: toggle.config, action: `${enabled ? 'enabling' : 'disabling'} pack ${pack}` });
     if (preview) {
       const install = await runInstall({ home, adapters: hub.adapters, packs: toggle.install });
       return { status: 200, notes: [...toggle.warnings.map(({ message }) => message), ...install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`)],
@@ -353,6 +365,7 @@ export async function runAction(name, body, hub) {
       .filter((tool) => !same(current.available[tool], next.available[tool])).length;
     const tierSetChanged = (current.tierSet ?? null) !== (next.tierSet ?? null);
     const counts = { tierChanges, mappingChanges, agentModelChanges, availableChanges, tierSetChanged };
+    guardPolicy({ home, after: { ...readUserConfig({ home }), models: next }, action: 'the team model change' });
     if (preview) {
       const install = await runInstall({ home, adapters: hub.adapters, models: next });
       return { status: 200, notes: install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`),

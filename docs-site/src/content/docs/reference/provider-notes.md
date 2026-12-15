@@ -27,6 +27,34 @@ Run `cairn doctor` after `cairn install --apply` to see which tools are configur
 - **Packs and skills**: every enabled pack that loads contributes its skills, agents and MCP servers, in layer order (core, org, contribution), then by pack id; the old fixed skill list is gone, so a community pack's skills render on Copilot and Kiro without an adapter change. A name two packs define is kept from the earlier layer (a `collision-cross-layer` warning names both); two packs of one layer never both load (the later id is skipped with an error finding). A pack that cannot load (unreadable files, refused kind, unsatisfied `cairn` range, unmet `requires`, a name that breaks the kebab-case grammar) is skipped and listed by `cairn check`, `cairn doctor` and the `warnings` of `cairn install` (`pack-skipped` and the rule that caused it; see [SPEC.md](/docs/reference/extension-spec/), "Finding rules"); the other packs render normally. See [SPEC.md](/docs/reference/extension-spec/).
 - **Roster**: the coordinator's `## Team` list is generated from the enabled packs (core roles, then `### <pack>` groups). Harness built-in agents (Copilot: `code-review`, `explore`, `general-purpose`, `research`, `rubber-duck`, `security-review`, `task`, observed in session logs; Kiro: none recorded, **unverified**) are listed only if a pack allows them in `builtins.json`; the shipped allowlist is empty, so the coordinator is told to dispatch only Cairn roles.
 
+## Native tool options (passthrough)
+
+Cairn never limits the tool: any native option of an agent file that Cairn does not model can be set per tool and per agent in the `passthrough` block of `~/.cairn/config.json`, and every `cairn install --apply` writes it again. `*` applies to every agent; a role's own entry wins over it. Values are plain JSON.
+
+```json
+{
+  "passthrough": {
+    "claude-code": { "agents": { "*": { "color": "blue" }, "qa": { "effort": "high", "maxTurns": 40 } } },
+    "copilot": { "agents": { "coordinator": { "argument-hint": "What should the team do?" } } },
+    "vscode": { "agents": { "*": { "target": "vscode" } } },
+    "kiro": { "allow": ["model"], "agents": { "*": { "keyboardShortcut": "ctrl+shift+c" }, "qa": { "model": "<a Kiro model id>" } } }
+  }
+}
+```
+
+- Markdown agents (Copilot, Claude Code) get each key as a frontmatter line after Cairn's own (`key: <JSON value>`, valid YAML); Kiro agents get each key as a JSON field after Cairn's own. Keys are written sorted, so two renders stay byte-identical (`cairn check`, render determinism).
+- VS Code reads the agent files the Copilot adapter writes (`~/.copilot/agents`), so `vscode` keys go into those files after the `copilot` ones; a key both blocks set to different values is refused for `vscode`.
+- Keys Cairn owns are refused, never dropped silently: `cairn install --dry-run` (and `--apply`) lists `passthrough.applied` (file, agent, keys) and `passthrough.refused` (tool, agent or `*`, key, reason), with a `passthrough-refused` warning each; a role no enabled pack renders is listed in `passthrough.unknownAgents` with a `passthrough-unknown-agent` warning. A value carrying the Cairn managed marker is refused too.
+- `model` is Cairn's (tiers, `cairn team model`) unless the tool's block says `"allow": ["model"]`; the passthrough value then replaces Cairn's (one `model` key).
+- The schema is checked whenever the config is read (`cairn config`, the hub, install): an unknown tool, an unknown key beside `agents` and `allow`, a role name that is not kebab-case, an option name that is not a plain identifier, or a value over 8 KiB is an error.
+
+| Tool | Cairn sets (owned, refused in passthrough) | Passthrough can set (examples from each tool's documentation; Cairn does not check names) | Impossible through Cairn |
+|---|---|---|---|
+| Claude Code (`~/.claude/skills/cairn/agents/<role>.md`) | `name`, `description`, `tools`, `disallowedTools` (dispatch allowlist), `model` (unless allowed), the body and its marker | `color`, `effort`, `maxTurns`, `permissionMode`, `skills`, `mcpServers`, `hooks`, `memory`, `isolation`, `background`, `initialPrompt`, any future frontmatter key | The plugin manifest, hooks and `~/.claude/settings.json` (the user's own file; Cairn writes only the plugin folder) |
+| Copilot (`~/.copilot/agents/<role>.agent.md`) | `name`, `description`, `tools` (allowlist with `<server>/*`), `user-invocable`, `model` (unless allowed), the body and its marker | `target`, `mcp-servers`, `disable-model-invocation`, `argument-hint`, `handoffs`, `metadata`, any future frontmatter key | Skills, instructions and `mcp-config.json` options (not agent files) |
+| VS Code (same files as Copilot) | as Copilot | as Copilot (merged after `copilot`) | A VS Code-only agent file: VS Code has none of its own here |
+| Kiro (`~/.kiro/agents/cairn-<role>.json`) | `name`, `description`, `prompt`, `tools`, `permissions` (subagent allow/deny), `resources` (Cairn rules and skills), `model` (unless allowed) | `allowedTools`, `toolAliases`, `toolsSettings`, `mcpServers`, `hooks`, `keyboardShortcut`, `welcomeMessage`, `includeMcpJson`, `useLegacyMcpJson`, any future field | Steering, skills, `settings/mcp.json` and `hooks/cairn.json` (not agent files) |
+
 ## Copilot desktop app
 
 Where to look: **Customization** page.

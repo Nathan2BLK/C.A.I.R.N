@@ -5,7 +5,8 @@ import { blockHash, replaceMarkedBlock } from './blocks.mjs';
 import { checkDrift } from './drift.mjs';
 import { userHome, vscodeUserDirectory } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
-import { installPackNames, packFindings, withPacksHome } from '../packs.mjs';
+import { installPackNames, packFindings, selectedPackAgents, withPacksHome } from '../packs.mjs';
+import { passthroughReport, readPassthrough } from '../config/passthrough.mjs';
 import { planPackLock } from './lock.mjs';
 import { MCP_HARNESSES } from '../mcp/declarations.mjs';
 import { mcpStatus, toolPresent } from '../mcp/status.mjs';
@@ -207,7 +208,16 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
   const lock = planPackLock({ home: root, packs });
   changes.push(...lock.changes);
   warnings.push(...lock.warnings);
-  return { home: root, changes, manifest, skipped, warnings, lock: lock.lock };
+  // The user's native tool options (config `passthrough`): what each agent file gets, and every key
+  // refused or aimed at a role no enabled pack renders, so nothing is dropped silently.
+  const passthrough = passthroughReport(readPassthrough({ home: root }), selectedPackAgents(packs).map(({ name }) => name));
+  for (const { tool, agent, key, reason } of passthrough.refused) {
+    warnings.push({ rule: 'passthrough-refused', message: `passthrough ${tool}.agents.${agent}.${key} is not applied: ${reason}.` });
+  }
+  for (const { tool, agent } of passthrough.unknownAgents) {
+    warnings.push({ rule: 'passthrough-unknown-agent', message: `passthrough ${tool}.agents.${agent} names no rendered agent; nothing is applied for it.` });
+  }
+  return { home: root, changes, manifest, skipped, warnings, lock: lock.lock, passthrough };
 }
 
 export async function runInstall(options = {}) {
@@ -227,9 +237,10 @@ export async function runInstall(options = {}) {
       skipped: plan.skipped,
       warnings: plan.warnings,
       lock: plan.lock,
+      passthrough: plan.passthrough,
     };
   }
-  if (plan.changes.length === 0) return { applied: true, node, changed: [], skipped: plan.skipped, warnings: plan.warnings, lock: plan.lock, backup: null };
+  if (plan.changes.length === 0) return { applied: true, node, changed: [], skipped: plan.skipped, warnings: plan.warnings, lock: plan.lock, passthrough: plan.passthrough, backup: null };
   const backup = backupAndApply(plan.home, plan.changes);
   return {
     applied: true,
@@ -239,6 +250,7 @@ export async function runInstall(options = {}) {
     skipped: plan.skipped,
     warnings: plan.warnings,
     lock: plan.lock,
+    passthrough: plan.passthrough,
     modifiedSinceInstall: plan.changes.filter((change) => change.modifiedSinceInstall).map(({ path }) => path),
     backup,
   };

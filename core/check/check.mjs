@@ -5,6 +5,7 @@ import { renderedSkills } from '../../adapters/skills.mjs';
 import { lintDefinitions } from '../lint/definitions.mjs';
 import { packFindings, withPacksHome } from '../packs.mjs';
 import { personalRoot, personalProblems } from '../personal/pack.mjs';
+import { policyReport } from '../policy/org.mjs';
 import { measureBudget } from './budget.mjs';
 import { kiroConformance } from './kiro.mjs';
 
@@ -116,6 +117,16 @@ export function packCheckFindings({ home, packs }) {
   }));
 }
 
+// Organisation policy (core/policy/org.mjs): a policy.json outside an org pack, an invalid policy, and
+// every violation of the current config.
+export function policyCheckFindings({ home }) {
+  const report = policyReport({ home: resolve(home) });
+  return [
+    ...report.findings.map(({ rule, severity, pack, message }) => ({ check: 'policy', rule, severity, file: pack ? `packs/${pack}/policy.json` : 'config.json', message })),
+    ...report.violations.map(({ rule, pack, message, reason }) => ({ check: 'policy', rule, severity: 'warn', file: 'config.json', message: `${message} (org policy of ${pack}${reason ? `: ${reason}` : ''})` })),
+  ];
+}
+
 // The Kiro render of this install, checked for dispatch and file formats (./kiro.mjs).
 export async function kiroFindings({ home, packs, adapters }) {
   const adapter = (adapters ?? []).find(({ id }) => id === 'kiro');
@@ -138,7 +149,8 @@ async function runChecksIn({ home, packs, adapters, root }) {
   const personal = personalFindings({ home, packs });
   const packChecks = packCheckFindings({ home, packs });
   const kiro = await kiroFindings({ home, packs, adapters });
-  const findings = [...lint, ...packChecks, ...budget.findings, ...determinism.findings, ...personal, ...kiro];
+  const policy = policyCheckFindings({ home });
+  const findings = [...lint, ...packChecks, ...budget.findings, ...determinism.findings, ...personal, ...kiro, ...policy];
   return { packs: budget.packs, findings, lint: { count: lint.length }, budget, determinism };
 }
 

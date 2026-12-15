@@ -17,6 +17,7 @@ import { runHook } from '../commands/hook.mjs';
 import { runBrand } from '../commands/brand.mjs';
 import { runPack } from '../commands/pack.mjs';
 import { runPreset } from '../commands/preset.mjs';
+import { runPolicy } from '../commands/policy.mjs';
 import { runTeam } from '../commands/team.mjs';
 import { runSecurity } from '../commands/security.mjs';
 import { runLint } from '../commands/lint.mjs';
@@ -78,6 +79,7 @@ Usage:
   cairn preset <list|show <id>> [--json] [--home <dir>]
   cairn preset apply <id> [--apply] [--json] [--home <dir>]
   cairn preset revert [--dry-run] [--json] [--home <dir>]
+  cairn policy [--json] [--home <dir>]
   cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn team graph [--format mermaid|dot|json] [--home <dir>]
   cairn rollback [--to <timestamp>] [--home <dir>]
@@ -121,6 +123,7 @@ Commands:
   brand    List, summarise and check the branding of packs; print a brand's design tokens as CSS variables
   pack     List, enable or disable packs; create, validate, add, update or remove an external pack
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
+  policy   Show the organisation policy of the installed org packs and every violation of the current config
   team     Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram
   hook     Process agent session lifecycle hooks
   help     Show this help`);
@@ -192,6 +195,7 @@ async function run(args) {
   if (command === 'brand') return runBrand(rest);
   if (command === 'pack') return await runPack(rest);
   if (command === 'preset') return await runPreset(rest);
+  if (command === 'policy') return runPolicy(rest);
   if (command === 'team') return await runTeam(rest);
   if (command === 'hook') return await runHook(rest);
   if (command === 'lint') return runLint(rest);

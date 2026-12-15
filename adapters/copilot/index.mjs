@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { renderableAgent } from '../../core/agents/roster.mjs';
 import { agentModel, effectiveTier, readModelsConfig } from '../../core/config/models.mjs';
 import { withPackModels } from '../../core/config/pack-models.mjs';
+import { agentPassthrough, FILE_TOOLS, frontmatterLines, readPassthrough } from '../../core/config/passthrough.mjs';
 import { sha256 } from '../../core/install/state.mjs';
 import { selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '../../core/packs.mjs';
 import { copilotTools } from '../capabilities.mjs';
@@ -20,7 +21,10 @@ function userHome(cairnRoot) {
 // Only the coordinator is offered in the agent picker; specialists are dispatched by it.
 export const isUserInvocable = (agent) => agent.name === 'coordinator';
 
-function agentFile(agent, servers, model) {
+// `extra` are the user's passthrough options (core/config/passthrough.mjs), after Cairn's own keys.
+function agentFile(agent, servers, cairnModel, { model: userModel, ...extra } = {}) {
+  // A passthrough `model` exists only when the user allowed it; it then replaces Cairn's (one key, not two).
+  const model = userModel !== undefined ? userModel : cairnModel;
   // Copilot and VS Code treat `tools` as an allowlist: MCP servers need explicit `<server>/*` entries.
   const tools = copilotTools(agent, { servers });
   return `---
@@ -29,6 +33,7 @@ description: ${JSON.stringify(agent.description)}
 ${tools ? `tools: [${tools.join(', ')}]\n` : ''}\
 user-invocable: ${isUserInvocable(agent)}
 ${model ? `model: ${JSON.stringify(model)}\n` : ''}\
+${frontmatterLines(extra).map((line) => `${line}\n`).join('')}\
 ---
 
 <!-- cairn:managed-file -->
@@ -45,18 +50,20 @@ export const copilotAdapter = Object.freeze({
   render(options) {
     return withDefaultPacksHome(resolve(options.home), () => this.renderIn(options));
   },
-  async renderIn({ home, packs = new Set(DEFAULT_PACKS), models }) {
+  async renderIn({ home, packs = new Set(DEFAULT_PACKS), models, passthrough }) {
     const root = resolve(home);
     const user = userHome(root);
     const rendered = join(root, 'rendered', 'copilot');
     const servers = availableServers(packs);
+    const native = passthrough ?? readPassthrough({ home: root });
     // The user's tiers layered on the tier set and catalogues the enabled packs contribute.
     const modelConfig = withPackModels(models ?? readModelsConfig({ home: root }), selectedPackModels(packs));
     const generated = selectedPackAgents(packs).map((agent) => ({
       relative: join('agents', `${agent.name}.agent.md`),
       target: join(user, '.copilot', 'agents', `${agent.name}.agent.md`),
       content: agentFile(renderableAgent(agent, { packs, harness: 'copilot' }), servers,
-        agentModel('copilot', agent.name, effectiveTier(agent.name, agent.tier, modelConfig), modelConfig)),
+        agentModel('copilot', agent.name, effectiveTier(agent.name, agent.tier, modelConfig), modelConfig),
+        agentPassthrough(native, FILE_TOOLS.copilot, agent.name).set),
       operation: 'file',
     }));
     const instructionText = renderedInstructions(root, packs, instructions);

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { withFileLock, writeFileAtomic } from './fs/atomic.mjs';
+import { validatePassthrough } from './config/passthrough.mjs';
 import { cairnHome } from './install/state.mjs';
 
 const TOP_LEVEL_KEYS = new Set(['vault', 'enabledPacks', 'preferences', 'activeBrain']);
@@ -8,7 +9,8 @@ const TOP_LEVEL_KEYS = new Set(['vault', 'enabledPacks', 'preferences', 'activeB
 // are stored but not set through `cairn config set`, except `personal.enabled`. `models` (written by
 // `cairn team model`) and `preset` (the preset `cairn preset apply` recorded) are kept the same way.
 // `packCompat` (written by `cairn pack enable --force`) maps a pack id to the pack version enabled outside its `cairn` range.
-const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup', 'packs', 'personal', 'models', 'preset', 'packCompat']);
+// `passthrough` (native tool options Cairn does not model, core/config/passthrough.mjs) is edited by hand.
+const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup', 'packs', 'personal', 'models', 'preset', 'packCompat', 'passthrough']);
 const PERSONAL_KEY = 'personal.enabled';
 
 function emptyConfig() {
@@ -98,6 +100,13 @@ export function validateConfig(value) {
   if (value.preset !== undefined && value.preset !== null && (typeof value.preset !== 'object' || Array.isArray(value.preset) || typeof value.preset.id !== 'string')) {
     throw new Error('Config key preset must be an object with an id');
   }
+  if (value.passthrough !== undefined) {
+    try {
+      validatePassthrough(value.passthrough);
+    } catch (error) {
+      throw new Error(`Config key ${error.message}`);
+    }
+  }
   return true;
 }
 
@@ -147,6 +156,7 @@ function normalizeConfig(value) {
   if (value.models !== undefined) normalized.models = value.models;
   if (value.preset !== undefined) normalized.preset = value.preset;
   if (value.packCompat !== undefined) normalized.packCompat = value.packCompat;
+  if (value.passthrough !== undefined) normalized.passthrough = value.passthrough;
   return normalized;
 }
 

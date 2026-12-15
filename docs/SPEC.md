@@ -482,6 +482,36 @@ cairn pack disable river-tools && cairn install --apply && cairn pack remove riv
 - An external pack is a contribution-layer pack: it adds agents, skills, instructions, coordinator modes, MCP declarations, templates, branding, presets and connections, and never replaces what an earlier layer ships.
 - **An organisation pack kept in its own private repository** is added with `cairn pack add <source> --org`. Only the user grants the org layer, at add time; it is recorded in the lock (`"layer": "org"`), kept by `cairn pack update`, and the pack's own `"layer": "org"` claim is then accepted. A pack that claims `org` and is added without `--org` is refused with a message saying so. An org pack still never replaces a core pack, and wins a name collision against contribution packs.
 
+## Organisation policy
+
+An organisation pack (added with `cairn pack add <source> --org`, or an org pack Cairn ships) may ship `policy.json` at its root, schema `cairn.org-policy/1`. It sets rules for the install it is added to:
+
+```json
+{
+  "schema": "cairn.org-policy/1",
+  "reason": "Acme security review 2026-11",
+  "packs": { "allowed": ["core", "dev", "brain-skill", "acme-org"], "required": ["acme-org"], "forbidden": ["life"] },
+  "models": { "maxTier": "standard", "allowed": { "kiro": ["k-standard"], "copilot": ["gpt-x"] }, "reason": "Approved models only" },
+  "presets": { "required": ["developer"] },
+  "cairn": { "minVersion": "0.12.0" }
+}
+```
+
+- Every section is optional. Each may carry its own `reason`; the top-level `reason` is used otherwise. Keys starting with `x-` are kept and ignored; any other unknown key makes the policy invalid.
+- **Packs.** `forbidden`: never enabled. `allowed`: when set, the only packs that may be enabled (the base pack, the personal pack and the policy's own pack are always allowed). `required`: always enabled (disabling one is refused).
+- **Models.** `maxTier` (`light`, `standard`, `deep`): no agent's effective tier above it. `allowed`, per tool (`copilot`, `kiro`, `claude-code`): the model ids an agent may be rendered with. An agent with no model for a tool runs the tool's own default, which Cairn does not know: it is not checked.
+- **Presets.** `required`: one of these presets (`cairn preset apply`) must be the one applied; `developer` matches that preset of any pack, `core:developer` only that one. Applying another preset is refused.
+- **Cairn.** `minVersion`: the lowest Cairn version.
+
+The policy applies while its org pack is installed and loads (pinned, valid), **enabled or not**: disabling the pack does not lift it, `cairn pack remove` does. Several org packs with a policy each apply all their rules.
+
+- `cairn policy [--json]` shows the effective policies and every violation of the current config (`pack`, `rule`, `subject`, `message`, `reason`); it exits 1 when there is a violation or an invalid policy.
+- `cairn pack enable|disable` (and `--dry-run`), `cairn preset apply` (and its dry run), `cairn team model set-*`, `preset`, `use-tiers`, and the hub's pack and team-model actions refuse a change that **adds** a violation, with the policy's reason (`policy-refused`; the hub answers 409). A violation the config already has does not block an unrelated change: it is listed until fixed.
+- `cairn doctor` (`policy` and `findings[]`, `check: policy`) and `cairn check` report the violations as warnings.
+- **Only org packs declare a policy.** A `policy.json` in any other pack is never applied: `cairn pack validate` (and so `pack add`) warns `org-policy-not-org`, and `cairn policy`, `doctor` and `check` list it. An org pack's invalid policy is an error (`org-policy-invalid`) in the contract and is not applied (a policy is applied whole or not at all); an org pack that does not load has its policy reported as `org-policy-not-loaded`.
+- Rules reported: `policy-pack-forbidden`, `policy-pack-not-allowed`, `policy-pack-required`, `policy-model-tier`, `policy-model-not-allowed`, `policy-preset-required`, `policy-cairn-version`.
+- A policy governs what Cairn changes; it is not a sandbox. Someone who edits `~/.cairn/config.json` by hand is not stopped, but `cairn doctor`, `cairn check` and `cairn policy` say so.
+
 ## Pack contract
 
 `cairn pack validate [<folder>] [--strict] [--json] [--org]` checks a pack folder against the contract `cairn.pack-contract/1`. `cairn pack add` and `cairn pack update` run the same check and install nothing unless it passes (fail closed). Errors fail the check; `--strict` (used by the scaffolded CI) also fails on warnings.
