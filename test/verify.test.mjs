@@ -8,11 +8,20 @@ import { fileURLToPath } from 'node:url';
 import { INSTALL_ADAPTERS } from '../adapters/index.mjs';
 import { runInstall } from '../core/install/install.mjs';
 import { frontmatter, verifyInstall } from '../core/verify/verify.mjs';
+import { bareKiroEntry } from './support/kiro-launcher.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
 const adapters = [...INSTALL_ADAPTERS];
 
 // A fake home with every tool installed, and a PATH whose only entry holds a `cairn` command.
+// The PATH checks are about a bare `cairn` entry, which Windows installs do not render: set it.
+function bareKiro(root) {
+  const file = join(root, '.kiro', 'settings', 'mcp.json');
+  const config = JSON.parse(readFileSync(file, 'utf8'));
+  config.mcpServers.cairn = bareKiroEntry(config.mcpServers.cairn);
+  writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+}
+
 async function installed(t) {
   const root = mkdtempSync(join(tmpdir(), 'cairn-verify-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -89,6 +98,7 @@ test('verify kiro: an unparseable agent and a coordinator that cannot start a ro
   const result = verify({ tool: 'kiro' });
   assert.match(row(result, 'kiro', 'agents').items.join('\n'), /developer: cannot be read/);
   assert.match(row(result, 'kiro', 'dispatch').items.join('\n'), /cairn-planner: in the roster, not in its subagent\/<name> tools/);
+  bareKiro(root);
   const offPath = verifyInstall({ home, tool: 'kiro', env: { PATH: join(root, 'nowhere') } });
   assert.equal(row(offPath, 'kiro', 'mcp').status, 'warn');
   assert.match(row(offPath, 'kiro', 'mcp').items[0], /"cairn" is not on this PATH/);
@@ -155,6 +165,7 @@ test('verify kiro on Windows: a cairn entry that only finds the .cmd shim warns,
   const windowsOnly = join(root, 'winbin');
   mkdirSync(windowsOnly);
   writeFileSync(join(windowsOnly, 'cairn.cmd'), '@echo off\r\n');
+  bareKiro(root);
   const shim = verifyInstall({ home, tool: 'kiro', env: { PATH: windowsOnly, PATHEXT: '.EXE;.cmd' }, platform: 'win32' });
   assert.equal(row(shim, 'kiro', 'mcp').status, 'warn');
   assert.match(row(shim, 'kiro', 'mcp').items.join('\n'), /\.cmd shim here, which Kiro cannot start without a shell/);

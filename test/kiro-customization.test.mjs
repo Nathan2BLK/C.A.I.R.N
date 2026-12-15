@@ -20,6 +20,7 @@ import { checkDrift } from '../core/install/drift.mjs';
 import { runUninstall } from '../core/install/uninstall.mjs';
 import { declarationProblems } from '../core/mcp/declarations.mjs';
 import { brainTools, READ_ONLY_BRAIN_TOOLS } from '../core/mcp/tools.mjs';
+import { kiroCairnEntry } from './support/kiro-launcher.mjs';
 
 // Built at run time so the repository's own secret scan never sees a token-shaped string.
 const FAKE_TOKEN = ['ghp', '0123456789abcdefghijklmnopqrstuvwxyzAB'].join('_');
@@ -89,7 +90,7 @@ test('passthrough kiro.mcp: native fields merge into the managed entry; how it s
   await install(home);
   const config = readJson(join(root, '.kiro', 'settings', 'mcp.json'));
   assert.deepEqual(config.mcpServers.mine, { command: 'keep' }, 'the user\'s own server is untouched');
-  assert.equal(config.mcpServers.cairn.command, 'cairn');
+  assert.equal(config.mcpServers.cairn.command, kiroCairnEntry({ command: 'cairn' }).command);
   assert.equal(config.mcpServers.cairn.timeout, 120000);
   assert.deepEqual(config.mcpServers.cairn.env, { TOKEN: '${CAIRN_TOKEN}' });
   assert.deepEqual(config.mcpServers.ghost, undefined, 'a server Cairn does not manage is never created');

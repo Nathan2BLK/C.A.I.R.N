@@ -16,6 +16,7 @@ import { MAX_CONFIG_BYTES, mcpStatus } from '../core/mcp/status.mjs';
 import { packMcpServers, selectedMcpServers } from '../core/packs.mjs';
 import { ORG_PACKS } from '../core/spec/layers.mjs';
 import { useExamplePacks } from './support/example-packs.mjs';
+import { kiroCairnEntry } from './support/kiro-launcher.mjs';
 
 // Organisation-pack behaviour is tested on the neutral fixture pack; the real one tests itself in its own folder.
 useExamplePacks();
@@ -74,7 +75,7 @@ test('mcp: a core-only selection keeps the cairn server (requested by the coordi
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.copilot', 'mcp-config.json'), 'utf8')).mcpServers.cairn,
     { type: 'stdio', command: 'cairn', args: ['mcp', 'serve'] });
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.kiro', 'settings', 'mcp.json'), 'utf8')).mcpServers.cairn,
-    { command: 'cairn', args: ['mcp', 'serve'], autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] });
+    kiroCairnEntry({ command: 'cairn', args: ['mcp', 'serve'], autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] }));
   const report = doctorReport({ home, env: { PATH: '' } });
   assert.deepEqual(report.findings.filter(({ check }) => check === 'mcp'), []);
 });
@@ -183,7 +184,7 @@ test('adapters: the managed cairn MCP entry is rendered from its declaration, by
     mcpServers: { cairn: { type: 'stdio', command: 'cairn', args: ['mcp', 'serve'] } },
   }, null, 2)}\n`);
   // Kiro: the read-only brain tools run without a prompt (autoApprove); every write still asks.
-  const kiroCairn = { command: 'cairn', args: ['mcp', 'serve'], autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] };
+  const kiroCairn = kiroCairnEntry({ command: 'cairn', args: ['mcp', 'serve'], autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] });
   assert.deepEqual(pick(kiro, 'cairn').map(({ content }) => content), [JSON.stringify(kiroCairn)]);
   assert.equal(pick(kiro, 'render:settings/mcp.json')[0].content, `${JSON.stringify({ mcpServers: { cairn: kiroCairn } }, null, 2)}\n`);
   const withOrg = await copilotAdapter.render({ home, packs: new Set(['core', 'dev', 'brain-skill', 'example-org']) });

@@ -9,6 +9,7 @@ import { copilotAdapter } from '../adapters/copilot/index.mjs';
 import { kiroAdapter } from '../adapters/kiro/index.mjs';
 import { vscodeAdapter } from '../adapters/vscode/index.mjs';
 import { rollback, runInstall } from '../core/install/install.mjs';
+import { kiroCairnEntry } from './support/kiro-launcher.mjs';
 
 const adapters = [copilotAdapter, vscodeAdapter, kiroAdapter];
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
@@ -46,7 +47,7 @@ test('adapter rendering is deterministic and has per-tool manifests', async (t) 
   const renderedCopilotMcp = JSON.parse(readFileSync(join(home, 'rendered', 'copilot', 'mcp-config.json'), 'utf8'));
   assert.equal(renderedCopilotMcp.mcpServers.cairn.command, 'cairn');
   const renderedKiroMcp = JSON.parse(readFileSync(join(home, 'rendered', 'kiro', 'settings', 'mcp.json'), 'utf8'));
-  assert.deepEqual(renderedKiroMcp.mcpServers.cairn.args, ['mcp', 'serve']);
+  assert.deepEqual(renderedKiroMcp.mcpServers.cairn.args, kiroCairnEntry({ command: 'cairn', args: ['mcp', 'serve'] }).args);
 });
 
 test('install preserves user content outside marked instructions', async (t) => {
@@ -120,7 +121,7 @@ test('install writes only under the selected user home and merges valid MCP JSON
   assert.deepEqual(copilot.mcpServers.cairn, { type: 'stdio', command: 'cairn', args: ['mcp', 'serve'] });
   assert.deepEqual(copilot.mcpServers.existing, { command: 'keep' });
   const kiro = JSON.parse(readFileSync(join(selectedHome, '.kiro', 'settings', 'mcp.json'), 'utf8'));
-  assert.deepEqual(kiro.mcpServers.cairn, { command: 'cairn', args: ['mcp', 'serve'], autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] });
+  assert.deepEqual(kiro.mcpServers.cairn, kiroCairnEntry({ command: 'cairn', args: ['mcp', 'serve'], autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] }));
   const vscode = JSON.parse(readFileSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User', 'mcp.json'), 'utf8'));
   assert.deepEqual(vscode.servers, { existing: { type: 'stdio', command: 'keep' } });
   assert.equal(existsSync(join(selectedHome, 'AppData', 'Roaming', 'Code', 'User', 'prompts')), false);
