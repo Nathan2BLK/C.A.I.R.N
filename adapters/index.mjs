@@ -6,4 +6,4 @@ import { vscodeAdapter } from './vscode/index.mjs';
 // The adapters `cairn install` renders, in install order. One list, so a new tool is wired once.
 export const INSTALL_ADAPTERS = Object.freeze([copilotAdapter, vscodeAdapter, kiroAdapter, claudeCodeAdapter]);
 // The adapters whose rendered files the context budget measures (core/check/budget.mjs BUDGET_HARNESSES).
-export const BUDGET_ADAPTERS = Object.freeze([copilotAdapter, kiroAdapter]);
+export const BUDGET_ADAPTERS = Object.freeze([copilotAdapter, kiroAdapter, claudeCodeAdapter]);

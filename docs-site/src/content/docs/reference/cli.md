@@ -109,9 +109,9 @@ Read more: [checks](/docs/reference/checks/)
 Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline.
 
 ```text
-cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>] [--json] [--out <file>] [--no-write] [--home <dir>] [--strict]
+cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--json] [--out <file>] [--no-write] [--home <dir>] [--strict]
 cairn eval compare <old.json> <new.json> [--json]
-cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--sessions <dir>] [--kiro-sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--json] [--out <file>] [--home <dir>] [--strict] [--no-collect]
+cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--json] [--out <file>] [--home <dir>] [--strict] [--no-collect]
 ```
 
 Read more: [replay](/docs/reference/replay/) · [retrieval eval](/docs/reference/retrieval-eval/)

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import test from 'node:test';
 import { copilotAdapter } from '../adapters/copilot/index.mjs';
+import { claudeCodeAdapter } from '../adapters/claude-code/index.mjs';
 import { kiroAdapter } from '../adapters/kiro/index.mjs';
 import { main } from '../cli/bin/cairn.mjs';
 import { runAudit, writeLatestAudit } from '../core/audit/audit.mjs';
@@ -124,7 +125,7 @@ test('proposal lifecycle: new -> accept -> render -> revert restores exactly; no
     assert.ok(fileOf(kiro, '.kiro', 'skills', 'flaky-triage', 'SKILL.md'));
 
     // Budget counts the personal pack as an advisory pack addition.
-    const budget = await measureBudget({ home: w.home, packs: installPackNames({ home: w.home }), adapters: [copilotAdapter, kiroAdapter] });
+    const budget = await measureBudget({ home: w.home, packs: installPackNames({ home: w.home }), adapters: [copilotAdapter, kiroAdapter, claudeCodeAdapter] });
     for (const harness of budget.harnesses) {
       const personal = harness.packAdditions.find(({ pack }) => pack === 'personal');
       assert.ok(personal.words > 0 && personal.limit === 200, `${harness.harness} counts personal words`);

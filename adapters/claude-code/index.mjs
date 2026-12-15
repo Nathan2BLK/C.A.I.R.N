@@ -9,6 +9,7 @@ import { sha256 } from '../../core/install/state.mjs';
 import { requestedServers, serverEntry } from '../../core/mcp/declarations.mjs';
 import { selectedMcpServers, selectedModes, selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '../../core/packs.mjs';
 import { currentVersion } from '../../core/version.mjs';
+import { PERSONAL_HEADING } from '../../core/personal/pack.mjs';
 import { availableServers, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
 import {
@@ -25,6 +26,42 @@ const MARKER = '<!-- cairn:managed-file -->';
 
 const packRoot = fileURLToPath(new URL('../../packs/core/', import.meta.url));
 const instructions = readFileSync(join(packRoot, 'instructions.md'), 'utf8').trimEnd();
+
+// The operating rules start with the core heading, or the personal heading when the core pack is off.
+export const RULES_HEADINGS = Object.freeze([instructions.split(/\r?\n/)[0], PERSONAL_HEADING]);
+
+/**
+ * Reads back an agent file this adapter wrote, for the context budget: `{ name, description, prompt,
+ * rules }`. `prompt` is the agent's own part of the body (marker, title, contract, Claude Code note);
+ * `rules` is the operating rules appended to every agent (null when none were rendered). Only the
+ * first frontmatter block is read; values are the JSON strings agentFile() writes.
+ */
+export function agentFileParts(content) {
+  const text = String(content);
+  const header = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
+  const field = (key) => {
+    const line = header ? new RegExp(`^${key}:\\s*(.*)$`, 'm').exec(header[1]) : null;
+    if (!line) return null;
+    try { return JSON.parse(line[1]); } catch { return line[1].trim(); }
+  };
+  const body = header ? text.slice(header[0].length) : text;
+  let start = -1;
+  for (const heading of RULES_HEADINGS) {
+    // Line endings follow the pack files, which may be CRLF in a Windows checkout.
+    const at = Math.max(body.lastIndexOf(`\n${heading}\n`), body.lastIndexOf(`\n${heading}\r\n`));
+    if (at >= 0) {
+      start = at + 1;
+      break;
+    }
+  }
+  return {
+    name: field('name'),
+    description: field('description'),
+    frontmatter: header ? header[0] : '',
+    prompt: start >= 0 ? body.slice(0, start) : body,
+    rules: start >= 0 ? body.slice(start).trimEnd() : null,
+  };
+}
 
 function userHome(cairnRoot) {
   return basename(cairnRoot) === '.cairn' ? dirname(cairnRoot) : cairnRoot;

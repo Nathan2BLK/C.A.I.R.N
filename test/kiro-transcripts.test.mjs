@@ -109,7 +109,7 @@ test('replay over mixed harnesses: Copilot and Kiro sessions together, failures 
   const result = runReplay({ sessionsDir, kiroSessionsDir: kiroRoot, scenariosDir });
   assert.equal(result.kiroSessions.read, 2);
   assert.deepEqual(result.kiroSessions.unmappedTools, { kiro_powers: 1, semantic_rename: 1 });
-  assert.deepEqual(result.harnesses.map((item) => [item.harness, item.status, item.read ?? true]), [['copilot', 'supported', true], ['kiro', 'supported', true], ['vscode', 'unsupported', true]]);
+  assert.deepEqual(result.harnesses.map((item) => [item.harness, item.status, item.read ?? true]), [['copilot', 'supported', true], ['kiro', 'supported', true], ['claude-code', 'supported', false], ['vscode', 'unsupported', true]]);
   const byId = Object.fromEntries(result.scenarios.map((item) => [item.id, item]));
   assert.deepEqual([byId['dsl-no-tool'].matched, byId['dsl-no-tool'].fail], [3, 2]);
   const kiroFailure = byId['dsl-no-tool'].failures.find((item) => item.harness === 'kiro');

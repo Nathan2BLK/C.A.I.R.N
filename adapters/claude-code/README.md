@@ -44,4 +44,5 @@ claude --plugin-dir /tmp/cairn-plugin --agent cairn:coordinator
 
 `cairn install` renders this adapter with the others (adapters/index.mjs). Only `~/.claude/skills/cairn` is an install root; Cairn never edits `~/.claude/settings.json` or `CLAUDE.md` files. `claude-code` is a harness for MCP declarations (the `cairn` server is written inline in plugin.json; servers the user adds in `~/.claude.json` count as configured), for the roster (packs may allow built-in agents such as `Explore`) and for model mappings (`modelMappings["claude-code"]`; without one the tier alias is used). User guide: [docs/howto/claude-code.md](../../docs/howto/claude-code.md).
 
-Not wired yet: reading Claude Code transcripts for `cairn eval replay`, the usage ledger and the context budget.
+Claude Code transcripts feed the usage ledger and `cairn eval replay` / `cairn eval baseline` (`core/transcripts/claude-code.mjs`, [docs/REPLAY.md](../../docs/REPLAY.md#claude-code)). Not wired yet: the context budget.
+The context budget (`cairn budget`, `cairn check`) measures this plugin as Claude Code loads it: the operating rules once, the coordinator prompt, and the agent and skill lists ([docs/CHECKS.md](../../docs/CHECKS.md#claude-code)); `agentFileParts()` reads an agent file back for it. Claude Code transcripts feed the usage ledger. Not wired yet: reading them for `cairn eval replay`.

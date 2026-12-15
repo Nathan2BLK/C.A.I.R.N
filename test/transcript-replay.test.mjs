@@ -123,7 +123,7 @@ test('manual, no-evidence and invalid scenarios are reported with their reason',
     [1, 1, 1, 24, 12],
   );
   assert.equal(result.sessions.malformedLines, 2);
-  assert.deepEqual(result.harnesses.map((item) => [item.harness, item.status]), [['copilot', 'supported'], ['kiro', 'supported'], ['vscode', 'unsupported']]);
+  assert.deepEqual(result.harnesses.map((item) => [item.harness, item.status]), [['copilot', 'supported'], ['kiro', 'supported'], ['claude-code', 'supported'], ['vscode', 'unsupported']]);
   // --sessions names one Copilot directory: the Kiro root is not read, and that is reported.
   assert.equal(result.harnesses[1].read, false);
   assert.equal(result.kiroSessions, null);
