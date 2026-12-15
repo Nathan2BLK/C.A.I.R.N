@@ -70,6 +70,8 @@ function releaseFixture(t, { buildTool = true, notes = true } = {}) {
   mkdirSync(join(root, 'scripts'));
   cpSync(fileURLToPath(new URL('../scripts/release.mjs', import.meta.url)), join(root, 'scripts', 'release.mjs'));
   cpSync(fileURLToPath(new URL('../scripts/release-notes.mjs', import.meta.url)), join(root, 'scripts', 'release-notes.mjs'));
+  mkdirSync(join(root, 'core', 'release'), { recursive: true });
+  cpSync(fileURLToPath(new URL('../core/release/notes.mjs', import.meta.url)), join(root, 'core', 'release', 'notes.mjs'));
   writeFileSync(join(root, 'scripts', 'fake-docs-build.mjs'), "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';\nmkdirSync('docs-site/dist', { recursive: true });\nwriteFileSync('docs-site/dist/built.txt', JSON.parse(readFileSync('package.json', 'utf8')).version);\n");
   writeFileSync(join(root, 'package.json'), `${JSON.stringify({
     name: 'cairn-release-test',

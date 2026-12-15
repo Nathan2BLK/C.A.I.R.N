@@ -697,6 +697,17 @@ cairn rollback
 
 The clone must be clean. `--apply` only fast-forwards and runs `install --apply`; it never forces or rebases. `update --check --manifest <file>` remains an offline manifest check and cannot be applied.
 
+### What changed since you last looked
+
+```powershell
+cairn changelog              # notes since the version you marked as seen
+cairn changelog --mark-seen  # record the running version as seen
+cairn changelog --since 0.11.0 --json
+cairn changelog --last 3
+```
+
+`cairn changelog` prints the release notes of the Cairn that is running, from its own `CHANGELOG.md` (no network): each version after the one you last marked as seen, up to this one, newest first, with **Why update** and **Compatibility** first, then Added, Changed and Fixed. Nothing is marked by reading: `--mark-seen` records the running version in `~/.cairn/state/changelog.json`. Before the first `--mark-seen` it shows this version only. `--since <version>` and `--last N` choose another window. What it leaves out is listed under *Not shown*, with the reason: the `Unreleased` section, versions newer than this Cairn, versions before the window. A version without a Why update or Compatibility section says so. `--json` gives the same as data.
+
 ## Uninstall
 
 ```powershell

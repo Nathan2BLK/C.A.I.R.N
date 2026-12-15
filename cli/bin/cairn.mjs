@@ -31,6 +31,7 @@ import { runUninstallCommand } from '../commands/uninstall.mjs';
 import { runVerify } from '../commands/verify.mjs';
 import { runBackupCommand } from '../commands/backup.mjs';
 import { runBrief } from '../commands/brief.mjs';
+import { runChangelog } from '../commands/changelog.mjs';
 import { runStatusline } from '../commands/statusline.mjs';
 import { runDemo } from '../commands/demo.mjs';
 import { runSetup } from '../commands/setup.mjs';
@@ -48,6 +49,7 @@ Usage:
   cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
   cairn doctor --report [--out <file>] [--json] [--home <dir>] [--vault <dir>]
   cairn brief [--json] [--home <dir>] [--vault <dir>]
+  cairn changelog [--since <version>|--last N] [--json] [--home <dir>] | cairn changelog --mark-seen [--home <dir>]
   cairn doctor --fix [--apply] [--json] [--home <dir>] [--vault <dir>]
   cairn security scan [--path <dir>] [--json]
   cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
@@ -107,6 +109,7 @@ Commands:
   doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them
   setup    Guided first run: checks, brain (configured, attached or new), preset, install preview then apply, verify, next steps; asks only in a terminal (no terminal and no --yes: prints the plan, exit 2)
   brief    Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network)
+  changelog  Release notes of this Cairn since the version you last marked as seen (--mark-seen); Why update and Compatibility first (no network)
   security Scan a directory for secret patterns
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
   budget   Show always-loaded word budgets per harness for the enabled packs
@@ -198,6 +201,7 @@ async function run(args) {
 
   if (command === 'brain') return await runBrain(rest);
   if (command === 'brief') return runBrief(rest);
+  if (command === 'changelog') return runChangelog(rest);
   if (command === 'init') return await runInit(rest);
   if (command === 'config') return await runConfig(rest);
   if (command === 'usage') return await runUsage(rest);
