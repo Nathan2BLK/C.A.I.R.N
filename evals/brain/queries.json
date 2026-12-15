@@ -23,5 +23,21 @@
   {"query":"mobile reconnect conflict replay","expect":["Projects/Mobile Offline Mode.md"],"notes":"multi-term"},
   {"query":"invoice events payment ledger","expect":["Projects/Billing Rewrite.md"],"notes":"multi-term"},
   {"query":"developer service catalog runbooks","expect":["Projects/Developer Portal.md"],"notes":"paraphrase"},
-  {"query":"PostgreSQL replica connection capacity","expect":["Systems/Database Tier.md","Procedures/Database Capacity Review.md"],"notes":"multiple relevant notes"}
+  {"query":"PostgreSQL replica connection capacity","expect":["Systems/Database Tier.md","Procedures/Database Capacity Review.md"],"notes":"multiple relevant notes"},
+  {"query":"dates shift by an hour on the build server","expect":["Gotchas/Node Time Zones.md"],"notes":"symptom"},
+  {"query":"UTC parsing in Node","expect":["Gotchas/Node Time Zones.md"],"notes":"alias"},
+  {"query":"queue keeps growing faster than consumers can drain it","expect":["Knowledge/Backpressure.md"],"notes":"symptom"},
+  {"query":"flow control for slow producers","expect":["Knowledge/Backpressure.md"],"notes":"alias"},
+  {"query":"users still see old data after an update","expect":["Knowledge/Cache Invalidation.md"],"notes":"symptom"},
+  {"query":"purge the cache when the source changes","expect":["Knowledge/Cache Invalidation.md"],"notes":"paraphrase"},
+  {"query":"revert a bad release to the last good build","expect":["Procedures/Release Rollback.md"],"notes":"paraphrase"},
+  {"query":"rollback deploy","expect":["Procedures/Release Rollback.md"],"notes":"alias"},
+  {"query":"where are attachments stored","expect":["Systems/Object Store.md"],"notes":"question"},
+  {"query":"S3 compatible blob storage","expect":["Systems/Object Store.md"],"notes":"alias"},
+  {"query":"how many database connections will we need next year","expect":["Procedures/Database Capacity Review.md"],"notes":"question"},
+  {"query":"SSO gateway for partner applications","expect":["Systems/Identity Gateway.md"],"notes":"alias"},
+  {"query":"append-only event log with snapshots","expect":["Knowledge/Event Sourcing.md"],"notes":"paraphrase"},
+  {"query":"who leads communications during an outage","expect":["Procedures/Incident Command.md"],"notes":"question"},
+  {"query":"expiring TLS certificates","expect":["Procedures/Certificate Renewal.md"],"notes":"paraphrase"},
+  {"query":"get data back after an accidental deletion","expect":["Procedures/Restore From Backup.md"],"notes":"symptom"}
 ]

@@ -169,7 +169,7 @@ function evalChecks(vault) {
     assert.ok(low <= report[metric] && report[metric] <= high && low >= 0 && high <= 1, `${metric} interval`);
   }
   assert.equal(report.interval.level, 0.95);
-  assert.match(report.interval.note, /about 40 labelled questions/);
+  assert.equal(report.interval.note, undefined, 'the shipped set has the recommended 40 questions or more');
   const again = JSON.parse(cairn(vault, 'eval', '--set', set, '--k', '5', '--json').stdout);
   assert.deepEqual(again.interval, report.interval, 'the interval is reproducible');
   for (const query of report.results) {
