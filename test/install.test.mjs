@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { replaceMarkedBlock } from '../core/install/blocks.mjs';
 import { backupAndApply, rollback, runInstall } from '../core/install/install.mjs';
-import { applyUpdate, checkUpdate } from '../core/install/update.mjs';
+import { applyUpdate, checkUpdate, compare, latestReleaseTag } from '../core/install/update.mjs';
 import { vscodeConfigDirectory } from '../core/install/paths.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
@@ -54,6 +54,48 @@ test('git update checks a fetched upstream and shows release changelog entries',
   assert.deepEqual(checked.incoming.map(({ subject }) => subject), ['release'], 'the commits a fast-forward would bring');
   assert.match(checked.upstreamCommit, /^[0-9a-f]{40}$/);
   assert.equal(JSON.parse(readFileSync(join(clone, 'package.json'), 'utf8')).version, '0.0.1');
+});
+
+test('update: versions compare in semver order and a release candidate never hides its final release', () => {
+  assert.ok(compare('1.0.0', '1.0.0-rc.1') > 0);
+  assert.ok(compare('1.0.0-rc.2', '1.0.0-rc.10') < 0);
+  assert.ok(compare('1.0.0-rc.1', '0.12.1') > 0);
+  assert.equal(compare('1.0.0', '1.0.0'), 0);
+  assert.ok(compare('1.10.0', '1.9.0') > 0);
+  const tags = ['v0.12.1', 'v1.0.0-rc.1', 'v1.0.0', 'v1.0.0-rc.2', 'v1.1.0-beta.1', 'test-pr-12', 'nightly'];
+  assert.equal(latestReleaseTag(tags, '0.12.1'), 'v1.0.0', 'a final release is never offered a pre-release');
+  assert.equal(latestReleaseTag(['v0.12.1', 'v1.0.0-rc.1'], '0.12.1'), 'v0.12.1');
+  assert.equal(latestReleaseTag(tags, '1.0.0-rc.1'), 'v1.1.0-beta.1', 'someone on a pre-release follows pre-releases');
+  assert.equal(latestReleaseTag(['v1.0.0-rc.1', 'v1.0.0-rc.2'], '1.0.0-rc.1'), 'v1.0.0-rc.2');
+  assert.equal(latestReleaseTag(['nightly'], '1.0.0'), null);
+});
+
+test('git update: the newest final tag is available, not the release candidate git sorts first', (t) => {
+  const root = temporary('update-rc');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const remote = join(root, 'origin.git');
+  const source = join(root, 'source');
+  const clone = join(root, 'clone');
+  execFileSync('git', ['init', '--bare', remote]);
+  execFileSync('git', ['clone', remote, source]);
+  execFileSync('git', ['config', 'user.name', 'Cairn Test'], { cwd: source });
+  execFileSync('git', ['config', 'user.email', 'cairn@example.invalid'], { cwd: source });
+  writeFileSync(join(source, 'package.json'), '{"version":"0.0.1"}\n');
+  writeFileSync(join(source, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n## [0.0.1] - 2026-12-04\n\n- First\n');
+  execFileSync('git', ['add', '.'], { cwd: source });
+  execFileSync('git', ['commit', '-m', 'initial'], { cwd: source });
+  execFileSync('git', ['push', 'origin', 'HEAD:main'], { cwd: source });
+  execFileSync('git', ['--git-dir', remote, 'symbolic-ref', 'HEAD', 'refs/heads/main']);
+  execFileSync('git', ['clone', remote, clone]);
+  writeFileSync(join(source, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n## [98.0.0] - 2026-12-20\n\n- Final\n\n## [98.0.0-rc.1] - 2026-12-10 (pre-release)\n\n- Candidate\n\n## [0.0.1] - 2026-12-04\n\n- First\n');
+  execFileSync('git', ['commit', '-am', 'release'], { cwd: source });
+  for (const tag of ['v98.0.0-rc.1', 'v98.0.0', 'v99.0.0-rc.1']) execFileSync('git', ['tag', tag], { cwd: source });
+  execFileSync('git', ['push', 'origin', 'HEAD:main', '--tags'], { cwd: source });
+  const checked = checkUpdate({ repository: clone });
+  assert.equal(checked.latestTag, 'v98.0.0');
+  assert.equal(checked.available, '98.0.0');
+  assert.deepEqual(checked.changelog.map(({ version }) => version), ['98.0.0', '98.0.0-rc.1'], 'a pre-release heading is its own section');
+  assert.match(checked.changelog[0].changes, /^- Final$/);
 });
 
 test('git update apply fast-forwards and then installs with backup machinery', async (t) => {

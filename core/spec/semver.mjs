@@ -23,9 +23,18 @@ function comparePre(a, b) {
   for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
     if (left[index] === undefined) return -1;
     if (right[index] === undefined) return 1;
-    const numeric = /^\d+$/.test(left[index]) && /^\d+$/.test(right[index]);
-    const order = numeric ? Number(left[index]) - Number(right[index]) : left[index].localeCompare(right[index]);
-    if (order !== 0) return Math.sign(order);
+    // semver 2.0.0 §11: numeric identifiers compare numerically and sort before alphanumeric ones;
+    // alphanumeric ones compare in ASCII order (so "RC" < "beta"), never by locale.
+    const leftNumeric = /^\d+$/.test(left[index]);
+    const rightNumeric = /^\d+$/.test(right[index]);
+    if (leftNumeric && rightNumeric) {
+      const order = Number(left[index]) - Number(right[index]);
+      if (order !== 0) return Math.sign(order);
+    } else if (leftNumeric !== rightNumeric) {
+      return leftNumeric ? -1 : 1;
+    } else if (left[index] !== right[index]) {
+      return left[index] < right[index] ? -1 : 1;
+    }
   }
   return 0;
 }
