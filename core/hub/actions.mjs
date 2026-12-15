@@ -435,12 +435,12 @@ export async function runAction(name, body, hub) {
     return { status: 200, notes: [restart ? 'the hub restarts in a few seconds; this page reloads by itself' : 'the hub stops in a moment'], data: { action: name, preview: false, result: { [restart ? 'restarting' : 'stopping']: true } } };
   }
   if (name === 'maintenance-set') {
-    checkKeys(name, body, ['job', 'enabled', 'everyHours']);
+    checkKeys(name, body, ['job', 'enabled', 'everyHours', 'settings']);
     const job = requireString(body, 'job');
     if (!MAINTENANCE_IDS.includes(job)) bad(`job must be one of ${MAINTENANCE_IDS.join(', ')}`);
     if (body.enabled === true && maintenanceManaged(job)) throw new HubError(409, 'update_managed', `Refused: ${APP_MANAGED_MESSAGE}`);
     if (preview) return { status: 200, notes: [], data: { action: name, preview: true, writes: ['~/.cairn/hub/maintenance.json'] } };
-    const saved = writeMaintenanceJob(home, job, { enabled: body.enabled, everyHours: body.everyHours });
+    const saved = writeMaintenanceJob(home, job, { enabled: body.enabled, everyHours: body.everyHours, settings: body.settings });
     return { status: 200, notes: [], data: { action: name, preview: false, result: { job, ...saved } } };
   }
   if (name === 'maintenance-run') {

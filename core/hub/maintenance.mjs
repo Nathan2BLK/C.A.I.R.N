@@ -32,6 +32,11 @@ export const MAINTENANCE_JOBS = Object.freeze({
     detail: 'Fetches the upstream of your Cairn clone and tells you when a newer version is there. Changes nothing.' },
   'update-apply': { kind: 'update-apply', everyHours: 24, title: 'Install Cairn updates',
     detail: 'Fast-forwards your Cairn clone, reinstalls your tools with a backup, then restarts the hub on the new version.' },
+  'brain-digest-weekly': { kind: 'brain-digest-weekly', everyHours: 168, title: 'Weekly brain digest',
+    detail: 'Writes one note per week into your own brain\'s Journal: notes created and updated last week by type (from their dates), and the titles of the new decisions and gotchas. Once per week; never into another brain.' },
+  'backup-watch': { kind: 'backup-watch', everyHours: 24, title: 'Watch the brain backup',
+    detail: 'Reads the backup remote of your private brain backup and flags it when the last backup is older than the days you set, or when the remote cannot be read. Skipped while backup is not set up. Changes nothing.',
+    settings: { maxAgeDays: { default: 7, min: 1, max: 90, label: 'Flag a backup older than (days)' } } },
 });
 export const MAINTENANCE_IDS = Object.keys(MAINTENANCE_JOBS);
 
@@ -42,7 +47,12 @@ export const maintenanceManaged = (id, env = process.env) => APP_UPDATED.has(id)
 export const maintenanceConfigPath = (home) => join(resolve(home), 'hub', 'maintenance.json');
 export const maintenanceStatePath = (home) => join(resolve(home), 'hub', 'maintenance-state.json');
 
-const defaults = () => Object.fromEntries(MAINTENANCE_IDS.map((id) => [id, { enabled: false, everyHours: MAINTENANCE_JOBS[id].everyHours }]));
+// A job's own settings (`settings` in MAINTENANCE_JOBS): whole numbers within [min, max], defaults otherwise.
+const settingDefaults = (id) => Object.fromEntries(Object.entries(MAINTENANCE_JOBS[id].settings ?? {}).map(([key, spec]) => [key, spec.default]));
+const validSetting = (spec, value) => Number.isInteger(value) && value >= spec.min && value <= spec.max;
+const defaults = () => Object.fromEntries(MAINTENANCE_IDS.map((id) => [id, {
+  enabled: false, everyHours: MAINTENANCE_JOBS[id].everyHours, ...(MAINTENANCE_JOBS[id].settings ? { settings: settingDefaults(id) } : {}),
+}]));
 
 function readJsonFile(path) {
   if (!existsSync(path)) return null;
@@ -73,6 +83,12 @@ export function readMaintenanceConfig(home) {
       if (!jobs[id] || !value || typeof value !== 'object') continue;
       if (typeof value.enabled === 'boolean') jobs[id].enabled = value.enabled;
       if (INTERVALS.includes(value.everyHours)) jobs[id].everyHours = value.everyHours;
+      for (const [key, spec] of Object.entries(MAINTENANCE_JOBS[id].settings ?? {})) {
+        const stored = value.settings?.[key];
+        if (stored === undefined) continue;
+        if (validSetting(spec, stored)) jobs[id].settings[key] = stored;
+        else notes.push(`${id}: setting ${key} must be a whole number from ${spec.min} to ${spec.max}; the default ${spec.default} is used`);
+      }
     }
   }
   return { jobs, notes };
@@ -88,6 +104,16 @@ export function writeMaintenanceJob(home, id, patch) {
   if (patch.everyHours !== undefined) {
     if (!INTERVALS.includes(patch.everyHours)) throw new HubError(400, 'invalid_arguments', `everyHours must be one of ${INTERVALS.join(', ')}`);
     jobs[id].everyHours = patch.everyHours;
+  }
+  if (patch.settings !== undefined) {
+    const specs = MAINTENANCE_JOBS[id].settings ?? {};
+    if (!patch.settings || typeof patch.settings !== 'object' || Array.isArray(patch.settings)) throw new HubError(400, 'invalid_arguments', 'settings must be an object');
+    for (const [key, value] of Object.entries(patch.settings)) {
+      const spec = specs[key];
+      if (!spec) throw new HubError(400, 'invalid_arguments', `${id} has no setting ${key}${Object.keys(specs).length ? ` (known: ${Object.keys(specs).join(', ')})` : ''}`);
+      if (!validSetting(spec, value)) throw new HubError(400, 'invalid_arguments', `${key} must be a whole number from ${spec.min} to ${spec.max}`);
+      jobs[id].settings[key] = value;
+    }
   }
   writeJsonFile(home, maintenanceConfigPath(home), { schema: MAINTENANCE_SCHEMA, jobs });
   return jobs[id];
@@ -108,6 +134,8 @@ function summarize(id, result) {
   if (id === 'packs-apply') return result.updated?.length ? `${plural(result.updated.length, 'pack')} updated${result.held?.length ? `, ${plural(result.held.length, 'major update')} left for you` : ''}${result.failed?.length ? `, ${result.failed.length} failed` : ''}` : result.held?.length ? `${plural(result.held.length, 'major update')} left for you` : 'nothing to install';
   if (id === 'update-check') return result.update ? `update available: ${result.available ?? `${plural(result.behind, 'new commit')}`}` : 'up to date';
   if (id === 'update-apply') return result.applied ? `updated to ${result.available ?? 'the newest commit'}` : (result.reason ?? 'nothing to install');
+  if (id === 'brain-digest-weekly') return result.written ? `${result.week}: ${result.created} created, ${result.updated} updated` : result.reason === 'exists' ? `${result.week} already written` : `skipped: ${result.reason}`;
+  if (id === 'backup-watch') return result.skipped ? `skipped: ${result.reason}` : result.attention ? `attention: ${result.attention}` : `last backup ${result.ageDays} day(s) ago`;
   return null;
 }
 
@@ -167,7 +195,8 @@ export class MaintenanceScheduler {
   run(id, { trigger = 'manual' } = {}) {
     const spec = MAINTENANCE_JOBS[id];
     if (!spec) throw new HubError(400, 'invalid_arguments', `Unknown maintenance job: ${id}`);
-    const job = this.jobs.start(spec.kind, { maintenance: id });
+    const settings = readMaintenanceConfig(this.home).jobs[id].settings;
+    const job = this.jobs.start(spec.kind, { maintenance: id, ...(settings ? { settings } : {}) });
     this.running.set(job.id, id);
     this.record(id, { lastRun: this.now().toISOString(), lastStatus: 'running', trigger, jobId: job.id });
     return job;
@@ -177,7 +206,10 @@ export class MaintenanceScheduler {
     const id = this.running.get(job.id);
     if (!id) return;
     this.running.delete(job.id);
-    this.record(id, { lastStatus: job.status, finishedAt: job.finishedAt, summary: job.status === 'done' ? summarize(id, job.result) : null, error: job.error ?? null,
+    // `attention`: the job ran but found something the user should act on (backup-watch); shown with the
+    // job and as a Home alert, like a failure, until a later run finds nothing.
+    const attention = job.status === 'done' && typeof job.result?.attention === 'string' ? job.result.attention : null;
+    this.record(id, { lastStatus: job.status, finishedAt: job.finishedAt, summary: job.status === 'done' ? summarize(id, job.result) : null, error: job.error ?? null, attention,
       ...(id === 'update-check' && job.status === 'done' ? { update: job.result ? { update: Boolean(job.result.update), available: job.result.available ?? null, behind: job.result.behind ?? 0 } : null } : {}) });
     if (id === 'update-apply' && job.status === 'done' && job.result?.applied) this.onUpdateApplied(job.result);
   }
@@ -203,7 +235,8 @@ export class MaintenanceScheduler {
             enabled: false, everyHours: jobs[id].everyHours, lastRun: null, lastStatus: null, summary: null, error: null, nextRun: null };
         }
         return { id, title: MAINTENANCE_JOBS[id].title, detail: MAINTENANCE_JOBS[id].detail, enabled: jobs[id].enabled, everyHours: jobs[id].everyHours,
-          lastRun: last.lastRun ?? null, lastStatus: last.lastStatus ?? null, summary: last.summary ?? null, error: last.error ?? null, nextRun: next,
+          lastRun: last.lastRun ?? null, lastStatus: last.lastStatus ?? null, summary: last.summary ?? null, error: last.error ?? null, attention: last.attention ?? null, nextRun: next,
+          ...(MAINTENANCE_JOBS[id].settings ? { settings: jobs[id].settings, settingsSpec: MAINTENANCE_JOBS[id].settings } : {}),
           ...(last.update !== undefined ? { update: last.update } : {}) };
       }),
       intervals: INTERVALS,

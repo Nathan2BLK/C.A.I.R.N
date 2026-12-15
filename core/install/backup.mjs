@@ -229,6 +229,51 @@ export function restoreBackup({ home, from, to, env = process.env } = {}) {
       notRestored: existsSync(join(work, 'cairn', 'config.json')) ? ['cairn/config.json (your Cairn settings at backup time; your current ~/.cairn/config.json stays)'] : [],
       next: `cairn config set vault ${target}`,
     };
+const BACKUP_REF = 'refs/heads/cairn-backup';
+
+function gitQuiet(cwd, args) {
+  return execFileSync('git', args, {
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 120_000,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+  }).trim();
+}
+
+const lastLine = (error) => String(error?.stderr || error?.message || error).trim().split(/\r?\n/).filter(Boolean).at(-1)
+  ?.replace(/https:\/\/[^/@\s]+@/g, 'https://') ?? 'git failed';
+
+/**
+ * When the last private brain backup was made: reads the `cairn-backup` branch of the configured
+ * remote (the one `cairn backup run` pushes to; `ls-remote`, then a depth-1 fetch of that commit
+ * into a temporary folder for its date). Writes nothing outside that folder.
+ * Returns { configured, remote, reachable, lastBackup (ISO or null), commit, error }.
+ */
+export function lastBackup({ home, env = process.env, git = gitQuiet } = {}) {
+  const config = readJson(join(cairnHome(home, env), 'config.json'), {}) ?? {};
+  if (!config.backup?.remote) return { configured: false, remote: null, reachable: null, lastBackup: null, commit: null, error: null };
+  let remote;
+  try {
+    remote = validateGitRemote(config.backup.remote);
+  } catch (error) {
+    return { configured: true, remote: null, reachable: false, lastBackup: null, commit: null, error: error.message };
+  }
+  const work = join(tmpdir(), `cairn-backup-watch-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  try {
+    mkdirSync(work, { recursive: true });
+    git(work, ['init', '--quiet']);
+    let heads;
+    try {
+      heads = git(work, ['ls-remote', remote, BACKUP_REF]);
+    } catch (error) {
+      return { configured: true, remote, reachable: false, lastBackup: null, commit: null, error: lastLine(error) };
+    }
+    const commit = heads.split(/\s+/)[0] || null;
+    if (!commit) return { configured: true, remote, reachable: true, lastBackup: null, commit: null, error: null };
+    try {
+      git(work, ['fetch', '--quiet', '--no-tags', '--depth', '1', remote, BACKUP_REF]);
+      return { configured: true, remote, reachable: true, lastBackup: git(work, ['log', '-1', '--format=%cI', 'FETCH_HEAD']), commit, error: null };
+    } catch (error) {
+      return { configured: true, remote, reachable: false, lastBackup: null, commit, error: lastLine(error) };
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

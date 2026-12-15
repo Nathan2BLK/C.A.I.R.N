@@ -30,6 +30,7 @@ import { CROSS_BRAIN_AUDIENCE } from '../brain/retrieval.mjs';
 import { RETRIEVAL_LEDGER, retrievalSavings } from '../brain/retrieval-usage.mjs';
 import { loadBrains, resolveActiveBrain, resolveRegisteredBrain } from '../brain/brains.mjs';
 import { foreignProfile } from '../brain/foreign.mjs';
+import { MAINTENANCE_JOBS, readMaintenanceConfig, readMaintenanceState } from './maintenance.mjs';
 import {
   brainContextView, brainHealthView, brainNoteView, brainSearchView, hiddenNote, obsidianUri, recentNotes, scanBrain, visibleNotes,
 } from './brain.mjs';
@@ -511,6 +512,19 @@ export class HubData {
     if (!ledger.exists || ageMs(ledger.mtime, now) > STALE.ledger) alerts.push({ level: 'info', message: ledger.exists ? `The usage ledger is ${ageText(ledger.mtime, now)}` : 'No usage collected yet', action: 'collect' });
     if (pending > 0) alerts.push({ level: 'info', message: `${plural(pending, 'proposal')} waiting for review`, action: null });
     if (brain?.lint.errors > 0) alerts.push({ level: 'warn', message: `${plural(brain.lint.errors, 'brain lint error')}`, action: null });
+    if (pending > 0) alerts.push({ level: 'info', message: `${pending} proposal(s) waiting for review`, action: null });
+    if (brain?.lint.errors > 0) alerts.push({ level: 'warn', message: `${brain.lint.errors} brain lint error(s)`, action: null });
+    // A background job that ran but asks for the user (backup-watch), while that job is still on.
+    try {
+      const { jobs: configured } = readMaintenanceConfig(this.home);
+      for (const [id, last] of Object.entries(readMaintenanceState(this.home).jobs)) {
+        if (MAINTENANCE_JOBS[id] && configured[id]?.enabled && typeof last?.attention === 'string' && last.attention) {
+          alerts.push({ level: 'warn', message: `${MAINTENANCE_JOBS[id].title}: ${last.attention}`, action: null, maintenance: id });
+        }
+      }
+    } catch (error) {
+      notes.push(`background job results could not be read: ${error.message}`);
+    }
     notes.push('automations are not recorded yet (no `cairn runs`); automations is empty');
 
     return {
