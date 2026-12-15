@@ -1,5 +1,7 @@
 import { INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { doctorReport, previewWithoutUserLayer } from '../../core/doctor.mjs';
+import { verifyInstall } from '../../core/verify/verify.mjs';
+import { writeSupportReport } from '../../core/support/report.mjs';
 
 const ADAPTERS = INSTALL_ADAPTERS;
 
@@ -10,6 +12,19 @@ export async function runDoctor({ json = false, home, vault, disableUserLayer = 
   const { drift } = report;
   // M4: the same render without the personal pack. Nothing is written; the pack's files stay as they are.
   if (disableUserLayer) report.packs.userLayer.preview = await previewWithoutUserLayer({ home, adapters });
+  // `cairn verify` in short: one status per installed tool; `cairn verify` gives the rows and fixes.
+  try {
+    const verified = verifyInstall({ home });
+    report.verify = {
+      status: verified.status,
+      summary: verified.summary,
+      tools: verified.tools.filter(({ installed }) => installed).map(({ id, status, checks }) => ({
+        id, status, failing: checks.filter((row) => row.status !== 'ok').map(({ check, status: rowStatus }) => `${check}:${rowStatus}`),
+      })),
+    };
+  } catch (error) {
+    report.verify = { status: 'error', error: error.message, summary: { ok: 0, warn: 0, fail: 0 }, tools: [] };
+  }
 
   if (json) {
     console.log(JSON.stringify(report, null, 2));
@@ -55,6 +70,11 @@ export async function runDoctor({ json = false, home, vault, disableUserLayer = 
         'Needed by': requiredBy.map(({ pack, range, optional }) => `${pack}${range === '*' ? '' : ` ${range}`}${optional ? ' (optional)' : ''}`).join(', ') || '-',
       })));
     }
+    const { verify } = report;
+    if (verify.status === 'error') console.log(`Verify: not run (${verify.error})`);
+    else if (verify.tools.length > 0) {
+      console.log(`Verify (cairn verify for details): ${verify.tools.map(({ id, status }) => `${id} ${status}`).join(', ')}; ${verify.summary.ok} ok, ${verify.summary.warn} warn, ${verify.summary.fail} fail.`);
+    } else console.log('Verify: Cairn is not installed in any tool yet.');
     if (report.findings.length === 0) console.log('No findings.');
     for (const finding of report.findings) {
       console.log(`${finding.severity.padEnd(4)}  ${finding.rule}  ${finding.message}`);
@@ -63,5 +83,25 @@ export async function runDoctor({ json = false, home, vault, disableUserLayer = 
     }
   }
 
+  return 0;
+}
+
+/** `cairn doctor --report [--out <file>]`: writes the redacted support bundle (core/support/report.mjs). */
+export function runDoctorReport({ json = false, home, vault, out, ...seams } = {}) {
+  let result;
+  try {
+    result = writeSupportReport({ home, vault, out, ...seams });
+  } catch (error) {
+    console.error(error.message);
+    return 1;
+  }
+  const reminder = 'Read it before you share it: names, paths, emails and tokens were replaced, but only you know what else in it is private.';
+  if (json) console.log(JSON.stringify({ path: result.path, bytes: result.bytes, redaction: result.redaction, scan: result.scan, reminder }, null, 2));
+  else {
+    const counts = Object.entries(result.redaction.counts).filter(([, count]) => count > 0).map(([kind, count]) => `${count} ${kind}`).join(', ');
+    console.log(`Support report written to ${result.path}`);
+    console.log(`Redacted: ${counts || 'nothing to replace'}.`);
+    console.log(reminder);
+  }
   return 0;
 }

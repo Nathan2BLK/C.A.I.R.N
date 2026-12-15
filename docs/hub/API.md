@@ -137,6 +137,26 @@ The aggregate for the first screen. It answers in less than a second from cached
 }
 ```
 
+### `GET /api/brief`
+
+The same brief as `cairn brief --json` (schema `cairn.brief/1`; see the user guide, *Today brief*), computed from the cached doctor report and saved files. It never goes online: the update section reads the last cached check of the background job.
+
+- `sections`: always the nine sections, in this order: `setup`, `brain`, `proposals`, `audit`, `replay`, `baseline`, `usage`, `updates`, `maintenance`. Each has `id`, `title`, `status` (`ok`, `attention`, or `none` when there is no data; its `text` then starts with *No data* and says why), a one-line `text`, the `command` that shows more, `at` (when its source was generated, or `null`) and, for most, small `data` counts.
+- `status`: `attention` when any section needs attention, else `ok`, else `none`; `counts` per status.
+- `brain` counts notes created or updated since yesterday from their own dates; no titles.
+
+```json
+{ "schema": "cairn.hub/1", "resource": "brief", "generatedAt": "2026-12-14T08:00:00.000Z",
+  "data": { "schema": "cairn.brief/1", "generatedAt": "2026-12-14T08:00:00.000Z", "day": "2026-12-14", "status": "attention",
+    "counts": { "ok": 5, "attention": 2, "none": 2 },
+    "sections": [
+      { "id": "setup", "title": "Setup health", "status": "ok", "text": "Healthy: Cairn set up in 1 AI tool(s), nothing drifted.", "command": "cairn doctor", "at": null, "data": { "issues": 0, "tools": 1, "configured": 1, "drift": 0 } },
+      { "id": "proposals", "title": "Pending proposals", "status": "attention", "text": "1 proposal(s) waiting for your review.", "command": "cairn propose list", "at": null, "data": { "pending": 1, "total": 3, "unreadable": 0 } },
+      { "id": "baseline", "title": "Last baseline", "status": "none", "text": "No data: no baseline report saved yet.", "command": "cairn eval baseline --split YYYY-MM-DD", "at": null }
+    ] },
+  "notes": [] }
+```
+
 ### `GET /api/usage?days=7..90`
 
 Returns ledger rows for the window by day, model and tool, plus the 50 most recent sessions. `days` defaults to 7, and a value outside 7..90 returns 400.
@@ -215,6 +235,30 @@ No local file holds a fresh Copilot quota, so the quota comes from one of two pl
    - Only numbers and dates are cached, in `~/.cairn/usage/github-quota.json`: entitlement, remaining, used, reset, plan, unlimited and overage. The login is not cached.
    - On any failure (gh missing or signed out, HTTP 401/403/404, network, proxy, timeout, unexpected answer), the last good GitHub quota is kept, or else the hand-entered values are used. The reason is in `github.lastAttempt.error` and `notes`.
    - Revoking (`grant: false`) turns it off, waits for a fetch in flight, and deletes the cache. That fetch's answer is never written.
+
+### `GET /api/usage/savings?days=1..365`
+
+What the brain saved, the same estimate as `cairn usage savings --json` (schema `cairn.usage-savings/1`), read from the retrieval ledger next to the usage ledger (`retrieval.jsonl`; `CAIRN_RETRIEVAL_LEDGER` moves it). `days` defaults to 30; a value outside 1..365 returns 400. No UI reads it yet.
+
+- `questions`: brain `ask` and `search` calls in the window; `answered`: those that returned results. `query` calls are counted apart in `otherOperations`.
+- `measured`: only rows that record the size of their source notes. `tokensServed` (tokens the answers returned), `tokensOfSources` (tokens of the full notes they came from, each note once per answer), `tokensAvoided` (per answer, sources minus served, never below 0), `ratio` (sources ÷ served, `null` when nothing is measurable), `sourceNotes`, `sourcesUnreadable` (counted as 0, so the estimate is low).
+- `notMeasurable`: rows written before source sizes were recorded. They are counted, never estimated.
+- `estimate` is always `true` and `method` says how in one line; `notes` repeats it.
+
+```json
+{
+  "data": {
+    "schema": "cairn.usage-savings/1", "estimate": true,
+    "method": "Estimate: for each brain ask or search, tokens of the full source notes ... minus the tokens the answer returned; not billed tokens.",
+    "ledger": "~/.cairn/usage/retrieval.jsonl", "exists": true, "days": 30, "since": "2026-11-14T09:00:00.000Z",
+    "questions": 42, "answered": 39,
+    "measured": { "questions": 30, "tokensServed": 36000, "tokensOfSources": 210000, "tokensAvoided": 175000, "ratio": 5.8, "sourceNotes": 120, "sourcesUnreadable": 0 },
+    "notMeasurable": { "questions": 12, "tokensServed": 14000, "reason": "rows written before Cairn recorded source note sizes" },
+    "otherOperations": { "query": 3 }, "invalidRows": 0
+  },
+  "notes": ["Estimate: ...", "12 question(s) recorded before source note sizes were kept are not measurable and not estimated"]
+}
+```
 
 ### `GET /api/quality`
 

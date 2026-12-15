@@ -5,6 +5,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { PRIVACY_LEVELS, readCard } from './cards.mjs';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote, serializeNote } from './frontmatter.mjs';
 import { displayId, uuidv7 } from './id.mjs';
@@ -165,6 +166,18 @@ function assertValid(props) {
   }
 }
 
+// A journal is as private as the brain allows, never more: a red journal in a brain whose ceiling is
+// orange (the default) made `brain doctor` report the brain above its ceiling after its first log entry.
+function journalPrivacy(vault) {
+  let ceiling = 'orange';
+  try {
+    ceiling = readCard(vault).card?.privacyCeiling ?? 'orange';
+  } catch {
+    ceiling = 'orange';
+  }
+  return PRIVACY_LEVELS.includes(ceiling) ? ceiling : 'orange';
+}
+
 function privacyFor(classification) {
   return classification === 'public' ? 'green' : classification === 'confidential' ? 'red' : 'orange';
 }
@@ -288,7 +301,7 @@ function appendLogPlan(vault, plans, message, now = new Date()) {
       origin: config.vault_id,
       visibility: 'personal',
       classification: 'restricted',
-      privacy: 'red',
+      privacy: journalPrivacy(vault),
       created: day,
       updated: day,
     };
@@ -301,10 +314,28 @@ function appendLogPlan(vault, plans, message, now = new Date()) {
   }
 }
 
-export function createBrainNote(vault, options, now = new Date()) {
+// Validation findings an Inbox capture may carry: the Inbox is the raw layer (never linted or indexed),
+// where a thought waits to be sorted. Each one relaxed is returned, so the caller says so out loud.
+const INBOX_RELAXED = new Set(['MISSING_REQUIRED:type', 'INVALID_SUMMARY_LENGTH:summary', 'MISSING_SOURCES:sources']);
+
+function uniqueInboxFile(vault, folder, title) {
+  const name = safeName(title);
+  let file = join(vault, folder, `${name}.md`);
+  for (let suffix = 2; existsSync(file); suffix += 1) file = join(vault, folder, `${name} ${suffix}.md`);
+  return file;
+}
+
+/**
+ * Everything `createBrainNote` would write, without writing it: the note's path, properties and exact
+ * text, plus the log entries. `options.inbox` files the note in the vault's Inbox (raw layer) instead
+ * of its type's folder: the type may be absent, and a short summary or missing sources are allowed
+ * there and listed in `relaxed`; a name already taken gets a number instead of an error.
+ */
+export function planBrainNote(vault, options, now = new Date()) {
   const config = loadVaultConfig(vault);
+  const inbox = options.inbox === true;
   const role = TYPE_ROLES[options.type];
-  if (!role) throw new Error(`Unknown type '${options.type}'.`);
+  if (!role && !(inbox && !options.type)) throw new Error(`Unknown type '${options.type}'.`);
   if (!options.title) throw new Error('The --title option is required.');
   if (!options.summary) throw new Error('The --summary option is required.');
   assertNoSecrets(JSON.stringify(options));
@@ -316,7 +347,8 @@ export function createBrainNote(vault, options, now = new Date()) {
   const zones = loadVaultZones(vault);
   const folder = options.zone
     ? findZone(zones, options.zone).folder
-    : options.type === 'daily' ? config.roles.journal : config.roles[role];
+    : inbox ? config.roles.inbox
+      : options.type === 'daily' ? config.roles.journal : config.roles[role];
   const zone = zoneOfPath(zones, `${folder}/note.md`);
   const classification = options.classification ?? zone?.classification ?? 'restricted';
   const privacy = options.privacy ?? zone?.privacy ?? privacyFor(classification);
@@ -328,7 +360,7 @@ export function createBrainNote(vault, options, now = new Date()) {
   const day = localDate(now);
   const props = {
     id: uuidv7(now.getTime()),
-    type: options.type,
+    ...(options.type ? { type: options.type } : {}),
     summary,
     owner: config.owner,
     origin: config.vault_id,
@@ -345,32 +377,54 @@ export function createBrainNote(vault, options, now = new Date()) {
   if (options.source?.length) props.sources = normalizeList(options.source, 'sources');
   if (options.topic?.length) props.topics = normalizeList(options.topic, 'topics');
   applyAssignments(props, options.set ?? []);
-  if (SOURCE_REQUIRED.has(props.type) && (!Array.isArray(props.sources) || props.sources.length === 0)) {
-    throw new Error(`Type '${props.type}' requires at least one --source.`);
-  }
-  assertValid(props);
-
-  const candidates = noteFiles(vault, config.roles).map(noteInfo);
-  const normalizedTitle = safeName(title).toLowerCase();
-  const duplicate = candidates.find((note) =>
-    note.title.toLowerCase() === normalizedTitle
-      || basename(note.path, '.md').toLowerCase() === normalizedTitle
-      || (note.props.type === props.type && similarity(note.title, title) >= 0.75)
-      || (note.props.type === props.type && similarity(note.props.summary ?? '', summary) >= 0.8)
-  );
-  if (duplicate && !options.force) {
-    throw new Error(`Possible duplicate: ${duplicate.rel}. Use --force if the note is distinct.`);
+  let relaxed = [];
+  if (inbox) {
+    const findings = validateNote(props).map(({ code, field }) => `${code}:${field}`);
+    if (SOURCE_REQUIRED.has(props.type) && props.status !== 'superseded'
+      && (!Array.isArray(props.sources) || props.sources.length === 0)) findings.push('MISSING_SOURCES:sources');
+    const refused = findings.filter((finding) => !INBOX_RELAXED.has(finding));
+    if (refused.length) throw new Error(`Note schema validation failed: ${refused.join(', ')}`);
+    relaxed = findings;
+  } else {
+    if (SOURCE_REQUIRED.has(props.type) && (!Array.isArray(props.sources) || props.sources.length === 0)) {
+      throw new Error(`Type '${props.type}' requires at least one --source.`);
+    }
+    assertValid(props);
   }
 
-  const file = join(vault, folder, `${safeName(title)}.md`);
-  if (existsSync(file) && !options.force) throw new Error(`Note already exists: ${relativePath(vault, file)}`);
+  let file;
+  if (inbox) file = uniqueInboxFile(vault, folder, title);
+  else {
+    const candidates = noteFiles(vault, config.roles).map(noteInfo);
+    const normalizedTitle = safeName(title).toLowerCase();
+    const duplicate = candidates.find((note) =>
+      note.title.toLowerCase() === normalizedTitle
+        || basename(note.path, '.md').toLowerCase() === normalizedTitle
+        || (note.props.type === props.type && similarity(note.title, title) >= 0.75)
+        || (note.props.type === props.type && similarity(note.props.summary ?? '', summary) >= 0.8)
+    );
+    if (duplicate && !options.force) {
+      throw new Error(`Possible duplicate: ${duplicate.rel}. Use --force if the note is distinct.`);
+    }
+    file = join(vault, folder, `${safeName(title)}.md`);
+    if (existsSync(file) && !options.force) throw new Error(`Note already exists: ${relativePath(vault, file)}`);
+  }
   const body = options.body ?? defaultBody(options.type, title);
   const text = serializeNote(props, body.startsWith('#') ? body : `# ${title}\n\n${body}`, PROP_ORDER);
   assertNoSecrets(text);
   const plans = [{ path: file, before: existsSync(file) ? readFileSync(file) : null, after: Buffer.from(text) }];
-  appendLogPlan(vault, plans, `new | [[${safeName(title)}]] (${options.type})`, now);
-  const index = commitAndIndex(vault, plans);
-  return { rel: relativePath(vault, file), id: props.id, displayId: displayId(props.id), index };
+  const linkName = basename(file, '.md');
+  appendLogPlan(vault, plans, `${inbox ? 'capture' : 'new'} | [[${linkName}]] (${options.type ?? 'untyped'})`, now);
+  return {
+    rel: relativePath(vault, file), id: props.id, displayId: displayId(props.id), props, text, relaxed,
+    also: plans.slice(1).map((plan) => relativePath(vault, plan.path)), plans,
+  };
+}
+
+export function createBrainNote(vault, options, now = new Date()) {
+  const plan = planBrainNote(vault, options, now);
+  const index = commitAndIndex(vault, plan.plans);
+  return { rel: plan.rel, id: plan.id, displayId: plan.displayId, index, ...(options.inbox ? { relaxed: plan.relaxed } : {}) };
 }
 
 function updateNote(vault, reference, mutate) {

@@ -90,8 +90,10 @@ function primaryUnit(units) {
 function sessionRows(rows, summary) {
   const sessions = new Map();
   for (const row of rows) {
-    const id = key(row.tool, row.session_id);
-    const entry = sessions.get(id) ?? { harness: row.tool, session: row.session_id, start: row.ts, last: row.ts, models: new Set(), cost: {}, rows: 0 };
+    // A Claude Code sub-agent reply counts under the session that started it.
+    const session = row.parent_session_id ?? row.session_id;
+    const id = key(row.tool, session);
+    const entry = sessions.get(id) ?? { harness: row.tool, session, start: row.ts, last: row.ts, models: new Set(), cost: {}, rows: 0 };
     if (row.ts < entry.start) entry.start = row.ts;
     if (row.ts > entry.last) entry.last = row.ts;
     entry.models.add(row.model);
@@ -163,7 +165,7 @@ export function weekView({ ledger, now = new Date(), summary, top = 5, preferToo
   for (const row of rows) {
     const id = row.tool ?? 'copilot';
     tools[id] ??= { sessions: new Set(), rows: [] };
-    tools[id].sessions.add(row.session_id);
+    tools[id].sessions.add(row.parent_session_id ?? row.session_id);
     tools[id].rows.push(row);
   }
   const perTool = Object.fromEntries(Object.entries(tools).map(([id, { sessions, rows: toolRows }]) => {

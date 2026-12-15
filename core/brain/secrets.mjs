@@ -27,3 +27,23 @@ export function assertNoSecrets(text) {
   const category = findSecretCategory(text);
   if (category) throw new Error(`Refused: content looks like a ${category}. Remove it or reference where it is stored.`);
 }
+
+/**
+ * Replaces every match of the secret rules in `text` with `[redacted: <category>]`.
+ * Returns { text, count, categories }. URL credentials keep the scheme and host, losing only the login.
+ */
+export function redactSecrets(text) {
+  let result = String(text);
+  let count = 0;
+  const categories = new Set();
+  for (const [category, pattern] of SECRET_RULES) {
+    const global = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
+    result = result.replace(global, (match) => {
+      count += 1;
+      categories.add(category);
+      if (category === 'URL credentials') return match.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@]*@$/i, '$1[redacted]@');
+      return `[redacted: ${category}]`;
+    });
+  }
+  return { text: result, count, categories: [...categories] };
+}

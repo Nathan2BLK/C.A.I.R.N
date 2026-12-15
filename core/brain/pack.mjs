@@ -23,6 +23,7 @@ const ENVELOPE_TOKENS = 80;
 export const EXCERPT_FLOOR = 0.3;
 
 function clip(text, tokens) {
+  if (tokens <= 0) return '';
   if (estimateTokens(text) <= tokens) return text;
   let end = Math.min(text.length, tokens * 4);
   while (end > 0 && estimateTokens(text.slice(0, end)) > tokens - 1) end = Math.floor(end * 0.9);
@@ -103,7 +104,10 @@ function budgetFor(vault, requested) {
  * Fit ranked entries ({ row, score, vault, plan, brain? }, best first) into one answer under the budget:
  * every hit keeps its title, summary and path; excerpts are added best first while room remains.
  */
-function assemblePack({ query, entries, confidence, hint, budget, limit, excerpts, extra = {} }) {
+function assemblePack({ query: asked, entries, confidence, hint, budget, limit, excerpts, extra = {} }) {
+  // The question is echoed back, and only the results can be trimmed: a very long question is shortened
+  // to a quarter of the budget so the budget stays a guarantee.
+  const query = estimateTokens(asked) > Math.floor(budget / 4) ? clip(asked, Math.floor(budget / 4)) : asked;
   const top = entries.slice(0, limit);
   let remaining = budget - ENVELOPE_TOKENS - estimateTokens(query) - (hint ? estimateTokens(hint) : 0)
     - estimateTokens(JSON.stringify(extra));
@@ -131,8 +135,10 @@ function assemblePack({ query, entries, confidence, hint, budget, limit, excerpt
       if (position > 0 && top[position].score < EXCERPT_FLOOR * top[0].score) continue;
       const passage = bestPassage(bodyOf(top[position].vault, top[position].row), top[position].plan);
       if (!passage) continue;
-      const excerpt = clip(passage.text, room - (passage.section ? estimateTokens(passage.section) + 6 : 0));
-      if (passage.section) head.section = passage.section.slice(0, 120);
+      const section = passage.section ? passage.section.slice(0, 120) : '';
+      const excerpt = clip(passage.text, room - (section ? estimateTokens(section) + 6 : 0));
+      if (!excerpt) continue;
+      if (section) head.section = section;
       head.excerpt = excerpt;
       const signals = instructionSignals(excerpt);
       if (signals.length) head.flags = signals;

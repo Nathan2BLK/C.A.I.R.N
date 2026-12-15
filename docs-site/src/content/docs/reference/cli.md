@@ -11,7 +11,8 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 
 | Command | What it does |
 |---|---|
-| [`doctor`](#cairn-doctor) | Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine |
+| [`doctor`](#cairn-doctor) | Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle |
+| [`brief`](#cairn-brief) | Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network) |
 | [`security`](#cairn-security) | Scan a directory for secret patterns |
 | [`lint`](#cairn-lint) | Check shipped agent, skill and pack definitions (warnings; --strict fails) |
 | [`budget`](#cairn-budget) | Show always-loaded word budgets per harness for the enabled packs |
@@ -24,9 +25,11 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install |
+| [`verify`](#cairn-verify) | Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail) |
 | [`update`](#cairn-update) | Check or apply updates from the git clone |
-| [`backup`](#cairn-backup) | Configure or run a private brain backup |
+| [`backup`](#cairn-backup) | Configure, run, check (status) or restore (into an empty folder) a private brain backup |
 | [`rollback`](#cairn-rollback) | Restore an install backup |
+| [`uninstall`](#cairn-uninstall) | List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay |
 | [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates |
 | [`usage`](#cairn-usage) | Collect and report local tool usage |
 | [`mcp`](#cairn-mcp) | Serve the brain over MCP (cairn mcp serve) |
@@ -39,13 +42,24 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 
 ## cairn doctor
 
-Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine.
+Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle.
 
 ```text
 cairn doctor [--json] [--home <dir>] [--vault <dir>] [--disable-user-layer] [--engines]
+cairn doctor --report [--out <file>] [--json] [--home <dir>] [--vault <dir>]
 ```
 
 Read more: [troubleshooting](/docs/reference/troubleshooting/) · [quick start](/docs/use/quick-start/) · [extension spec](/docs/reference/extension-spec/#engines)
+
+## cairn brief
+
+Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network).
+
+```text
+cairn brief [--json] [--home <dir>] [--vault <dir>]
+```
+
+Read more: [user guide](/docs/reference/user-guide/#today-brief) · [hub api](/docs/reference/hub-api/)
 
 ## cairn security
 
@@ -168,6 +182,14 @@ cairn install [--dry-run|--apply] [--home <dir>]
 
 Read more: [getting started](/docs/reference/getting-started/) · [architecture](/docs/reference/architecture/#files-and-state)
 
+## cairn verify
+
+Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail).
+
+```text
+cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
+```
+
 ## cairn update
 
 Check or apply updates from the git clone.
@@ -180,10 +202,12 @@ Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
 
 ## cairn backup
 
-Configure or run a private brain backup.
+Configure, run, check (status) or restore (into an empty folder) a private brain backup.
 
 ```text
 cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
+cairn backup status [--vault <dir>] [--json] [--home <dir>]
+cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
 ```
 
 Read more: [user guide](/docs/reference/user-guide/)
@@ -198,12 +222,22 @@ cairn rollback [--to <timestamp>] [--home <dir>]
 
 Read more: [user guide](/docs/reference/user-guide/#update-and-recover)
 
+## cairn uninstall
+
+List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay.
+
+```text
+cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <dir>]
+```
+
 ## cairn brain
 
 Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates.
 
 ```text
-cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|connect|sync> [options]
+cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
+cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
 cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
 ```
 
@@ -215,6 +249,7 @@ Collect and report local tool usage.
 
 ```text
 cairn usage <collect|report> [options]
+cairn usage savings [--days N] [--json]
 cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
 ```
 

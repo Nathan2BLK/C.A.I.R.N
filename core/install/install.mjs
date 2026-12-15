@@ -23,12 +23,12 @@ function hasCairnMarker(content) {
   return /cairn:managed-file/.test(Buffer.from(content).toString('utf8'));
 }
 
-function within(root, path) {
+export function within(root, path) {
   const rel = relative(root, path);
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
-function allowedInstallRoots(home) {
+export function allowedInstallRoots(home) {
   const root = cairnHome(home);
   const user = userHome(root);
   return [
@@ -41,13 +41,13 @@ function allowedInstallRoots(home) {
   ].map((path) => resolve(path));
 }
 
-function existingAncestor(path) {
+export function existingAncestor(path) {
   let candidate = resolve(path);
   while (!existsSync(candidate) && dirname(candidate) !== candidate) candidate = dirname(candidate);
   return candidate;
 }
 
-function realExistingPath(path) {
+export function realExistingPath(path) {
   let candidate = path;
   while (!existsSync(candidate)) {
     const parent = dirname(candidate);
@@ -230,10 +230,32 @@ export async function runInstall(options = {}) {
     };
   }
   if (plan.changes.length === 0) return { applied: true, node, changed: [], skipped: plan.skipped, warnings: plan.warnings, lock: plan.lock, backup: null };
-  let backup = join(plan.home, 'backups', timestamp());
-  if (existsSync(backup)) backup = `${backup}-${process.pid}`;
+  const backup = backupAndApply(plan.home, plan.changes);
+  return {
+    applied: true,
+    node,
+    home: plan.home,
+    changed: plan.changes.map(({ path }) => path),
+    skipped: plan.skipped,
+    warnings: plan.warnings,
+    lock: plan.lock,
+    modifiedSinceInstall: plan.changes.filter((change) => change.modifiedSinceInstall).map(({ path }) => path),
+    backup,
+  };
+}
+
+/**
+ * Backs up the current bytes of every planned change in `<home>/backups/<timestamp>` (the backup
+ * `cairn rollback` restores), then writes or deletes each file. Shared by install and uninstall.
+ * Returns the backup's timestamp name.
+ */
+export function backupAndApply(home, changes) {
+  const base = join(home, 'backups', timestamp());
+  let backup = base;
+  // Two runs in the same second (install then uninstall) keep separate backups, sorted oldest first.
+  for (let count = 1; existsSync(backup); count += 1) backup = `${base}-${process.pid}${count > 1 ? `-${count}` : ''}`;
   const createdDirectories = new Set();
-  for (const change of plan.changes) {
+  for (const change of changes) {
     let directory = dirname(change.path);
     while (!existsSync(directory)) {
       createdDirectories.add(resolve(directory));
@@ -244,7 +266,7 @@ export async function runInstall(options = {}) {
   }
   mkdirSync(join(backup, 'files'), { recursive: true });
   const records = [];
-  for (const change of plan.changes) {
+  for (const change of changes) {
     const record = {
       path: change.path,
       existed: change.previousExists,
@@ -259,27 +281,17 @@ export async function runInstall(options = {}) {
     files: records,
     createdDirectories: [...createdDirectories],
   }, null, 2)}\n`);
-  for (const change of plan.changes) {
-    mkdirSync(dirname(change.path), { recursive: true });
+  for (const change of changes) {
     if (change.operation === 'delete') {
       rmSync(change.path, { force: true });
       continue;
     }
+    mkdirSync(dirname(change.path), { recursive: true });
     const temporary = `${change.path}.cairn-${process.pid}`;
     writeFileSync(temporary, change.next);
     renameSync(temporary, change.path);
   }
-  return {
-    applied: true,
-    node,
-    home: plan.home,
-    changed: plan.changes.map(({ path }) => path),
-    skipped: plan.skipped,
-    warnings: plan.warnings,
-    lock: plan.lock,
-    modifiedSinceInstall: plan.changes.filter((change) => change.modifiedSinceInstall).map(({ path }) => path),
-    backup: backup.split(sep).at(-1),
-  };
+  return backup.split(sep).at(-1);
 }
 
 export function rollback({ home, to } = {}) {

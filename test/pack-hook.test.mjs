@@ -169,7 +169,13 @@ test('post-edit hook: a note edited by hand gets its lint errors back; any other
   assert.match(answer.reason, /Knowledge\/Broken\.md now has \d+ error/);
   assert.match(answer.reason, /brain_new/);
 
-  for (const other of [join(repository, 'README.md'), join(vault, 'Knowledge', 'notes.txt')]) {
+  const big = run(['hook', 'post-edit', '--harness', 'claude-code'], {
+    cwd: root, env, input: JSON.stringify({ tool_name: 'Write', cwd: root, tool_input: { file_path: join(vault, 'Knowledge', 'Broken.md'), content: 'x'.repeat(200_000) } }),
+  });
+  assert.equal(JSON.parse(big.stdout).decision, 'block', 'a large Write payload is still read whole');
+  mkdirSync(join(vault, '_brain', 'notes'), { recursive: true });
+  writeFileSync(join(vault, '_brain', 'notes', 'scratch.md'), '---\nfoo: bar\n---\n');
+  for (const other of [join(repository, 'README.md'), join(vault, 'Knowledge', 'notes.txt'), join(vault, '_brain', 'notes', 'scratch.md')]) {
     const quiet = edit(other, repository);
     assert.equal(quiet.status, 0);
     assert.equal(quiet.stdout, '', `${other} is not a brain note`);

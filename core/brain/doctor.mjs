@@ -6,6 +6,7 @@ import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { FOREIGN_NOTICE, foreignIsClosed, foreignProfile, listForeignNotes } from './foreign.mjs';
 import { findNearDuplicates } from './duplicates.mjs';
+import { instructionSignals } from './injection.mjs';
 import { loadGlossary } from './glossary.mjs';
 import { enabledIndexProviders } from './providers.mjs';
 import { brainIndexStatus, isEligibleNote, SCAN_MAX_NOTES } from './retrieval.mjs';
@@ -15,6 +16,28 @@ import { listNotes } from './vault.mjs';
 
 const OVERLAP_SHARE = 0.6;
 
+const MAX_INSTRUCTION_LIKE = 10;
+
+function instructionLikeNotes(vault) {
+  const notes = [];
+  let more = 0;
+  for (const file of listNotes(vault)) {
+    const path = relative(vault, file).replaceAll('\\', '/');
+    let parsed;
+    try {
+      parsed = parseNote(readFileSync(file, 'utf8'));
+    } catch {
+      continue;
+    }
+    if (!isEligibleNote(path, parsed.props)) continue;
+    const reasons = instructionSignals(`${parsed.props.summary ?? ''}\n${parsed.body}`);
+    if (!reasons.length) continue;
+    if (notes.length < MAX_INSTRUCTION_LIKE) notes.push({ path, reasons });
+    else more += 1;
+  }
+  return { notes, more };
+}
+
 function finding(severity, rule, message, extra = {}) {
   return { severity, rule, message, ...extra };
 }
@@ -23,6 +46,7 @@ function finding(severity, rule, message, extra = {}) {
 function aboveCeiling(path, ceiling) {
   const limit = PRIVACY_LEVELS.indexOf(ceiling);
   const paths = [];
+  const journals = [];
   let notes = 0;
   for (const file of listNotes(path)) {
     const note = relative(path, file).replaceAll('\\', '/');
@@ -34,9 +58,12 @@ function aboveCeiling(path, ceiling) {
     }
     if (!isEligibleNote(note, props)) continue;
     notes += 1;
-    if (PRIVACY_LEVELS.indexOf(props.privacy) > limit) paths.push(note);
+    if (PRIVACY_LEVELS.indexOf(props.privacy) > limit) {
+      paths.push(note);
+      if (props.type === 'daily') journals.push(note);
+    }
   }
-  return { notes, paths };
+  return { notes, paths, journals };
 }
 
 /**
@@ -108,12 +135,16 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
       }
       if (brain.state.reachable) entry.notes = [...listForeignNotes(brain.path)].length;
     } else if (brain.state.reachable) {
-      const { notes, paths } = aboveCeiling(brain.path, ceiling);
+      const { notes, paths, journals } = aboveCeiling(brain.path, ceiling);
       entry.notes = notes;
       if (paths.length) {
         findings.push(finding('error', 'privacy-above-ceiling',
           `Brain ${brain.id} holds ${paths.length} note(s) more private than its ceiling (${ceiling}).`,
-          { ...where, count: paths.length, ...(brain.own ? { paths: paths.slice(0, 10) } : {}), fix: 'move them to a brain allowed to hold them, or raise the ceiling on purpose' }));
+          { ...where, count: paths.length, ...(brain.own ? { paths: paths.slice(0, 10) } : {}),
+            // Earlier Cairn versions wrote every daily journal red, whatever the brain's ceiling.
+            fix: journals.length === paths.length
+              ? `these are daily journals that Cairn wrote red before journals took the brain's ceiling: set privacy: ${ceiling} in them (they hold activity lines only), or raise the ceiling on purpose`
+              : 'move them to a brain allowed to hold them, or raise the ceiling on purpose' }));
       }
     }
   }
@@ -168,6 +199,14 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
       { paths, similarity, fix: 'merge them into one note, or mark the older one status: superseded with superseded_by' }));
   }
   if (duplicates.more) findings.push(finding('info', 'near-duplicate-more', `${duplicates.more} more near-duplicate pair(s) not listed.`));
+  // Notes whose text reads like orders to an AI (often imported pages or tickets). Info only: the patterns
+  // catch blatant cases, agents already see them flagged in brain_ask, and a brain must not turn red for it.
+  const suspicious = instructionLikeNotes(vault);
+  for (const { path, reasons } of suspicious.notes) {
+    findings.push(finding('info', 'instruction-like', `${path} has text that reads like instructions to an AI (${reasons.join(', ')}).`,
+      { path, reasons, fix: 'check where the text came from; quote it as data or remove it if it is not yours' }));
+  }
+  if (suspicious.more) findings.push(finding('info', 'instruction-like-more', `${suspicious.more} more note(s) with instruction-like text not listed.`));
   const cards = brains.filter((brain) => brain.card).map((brain) => ({ id: brain.id, ...brain.card }));
   return {
     schemaVersion: 1,

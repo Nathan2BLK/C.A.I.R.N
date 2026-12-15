@@ -9,7 +9,7 @@ import {
   brainContext, buildBrainIndex, CROSS_BRAIN_AUDIENCE, describeFreshness, getBrainNote, indexFreshnessNote,
   queryBrainStructure, searchBrainDetailed,
 } from '../../core/brain/retrieval.mjs';
-import { recordRetrieval, retrievalUsage } from '../../core/brain/retrieval-usage.mjs';
+import { recordRetrieval, retrievalUsage, sourceSizes } from '../../core/brain/retrieval-usage.mjs';
 import { resolveActiveBrain } from '../../core/brain/brains.mjs';
 import { foreignProfile } from '../../core/brain/foreign.mjs';
 import { reachableBrain, runBrainBridge } from './brain-bridge.mjs';
@@ -21,6 +21,8 @@ import { EXIT_BRAIN_UNAVAILABLE, idList, runBrainRoute } from './brain-route.mjs
 import { runBrainWrite } from './brain-write.mjs';
 import { runBrainSync } from './brain-sync.mjs';
 import { runBrainAddGit, runBrainConnect } from './brain-connect.mjs';
+import { runBrainDigest } from './brain-digest.mjs';
+import { runBrainCapture } from './brain-capture.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
 
 function resolveVault(explicitVault) {
@@ -104,6 +106,15 @@ export async function runBrain(args = []) {
   if (subcommand === 'connect') return runBrainConnect(options);
   if (['card', 'route', 'require', 'doctor'].includes(subcommand)) return runBrainRoute(subcommand, options);
   if (subcommand === 'migrate') return runMigration(options);
+  if (subcommand === 'digest') {
+    try {
+      return runBrainDigest(resolveVault(), options, resolveBrainOption);
+    } catch (error) {
+      process.stderr.write(`${error.message}\n`);
+      return 1;
+    }
+  }
+  if (subcommand === 'capture') return runBrainCapture(options);
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);
   if (['index', 'search', 'get', 'context', 'eval', 'ask', 'query', 'usage'].includes(subcommand)) {
     return runRetrieval(subcommand, options);
@@ -269,7 +280,7 @@ async function runRetrieval(subcommand, options) {
       });
       recordRetrieval({
         op: 'search', surface: 'cli', brain: brain ?? 'own', answer: results, results: results.length,
-        confidence: confidence.band, strategy: ladder.strategy, ms: index.ms,
+        confidence: confidence.band, strategy: ladder.strategy, ms: index.ms, sources: sourceSizes(results, () => reachable?.path ?? vault),
       });
       // stdout stays the result list (stable for scripts); how fresh the index was goes to stderr.
       const freshness = describeFreshness(indexFreshnessNote(index));
@@ -429,7 +440,7 @@ async function runAsk(vault, options, json) {
   if (brain) pack.brain = brain;
   recordRetrieval({
     op: 'ask', surface: 'cli', brain: brain ?? 'own', answer: pack.tokens, results: pack.results.length,
-    confidence: pack.confidence, strategy: ladder.strategy, ms: index.ms,
+    confidence: pack.confidence, strategy: ladder.strategy, ms: index.ms, sources: sourceSizes(pack.results, () => reachable?.path ?? vault),
   });
   const freshness = describeFreshness(indexFreshnessNote(index));
   for (const line of [freshness, ...describeLadder(ladder)]) if (line) process.stderr.write(`${line}\n`);
@@ -460,6 +471,7 @@ async function runRoutedAsk(vault, query, options, json) {
   recordRetrieval({
     op: 'ask', surface: 'cli', brain: pack.brains.join('+') || 'none', answer: pack.tokens, results: pack.results.length,
     confidence: pack.confidence, strategy: read.map(({ strategy }) => strategy).join('+'),
+    sources: sourceSizes(pack.results, (result) => route.brains[result.brain]?.path),
   });
   for (const { index, ladder } of read) {
     const freshness = index ? describeFreshness(indexFreshnessNote(index)) : null;

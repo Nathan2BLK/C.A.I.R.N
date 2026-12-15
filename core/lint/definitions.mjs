@@ -70,11 +70,21 @@ function parseFrontmatter(text) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text.replace(/^\uFEFF/, ''));
   if (!match) return null;
   const data = {};
-  for (const line of match[1].split(/\r?\n/)) {
-    const pair = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+  const lines = match[1].split(/\r?\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    const pair = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(lines[index]);
     if (!pair) continue;
     let value = pair[2].trim();
-    if (/^(".*"|'.*')$/.test(value)) value = value.slice(1, -1);
+    // YAML block scalars (`>`, `|`, with `-` or `+`): the value is the indented lines that follow.
+    const block = /^([>|])[-+]?$/.exec(value);
+    if (block) {
+      const body = [];
+      while (index + 1 < lines.length && (/^\s+\S/.test(lines[index + 1]) || lines[index + 1].trim() === '')) {
+        index += 1;
+        body.push(lines[index].trim());
+      }
+      value = block[1] === '>' ? body.filter(Boolean).join(' ') : body.join('\n').trim();
+    } else if (/^(".*"|'.*')$/.test(value)) value = value.slice(1, -1);
     data[pair[1]] = value;
   }
   return data;

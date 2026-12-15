@@ -4,7 +4,7 @@ import { watchBrainVault } from '../brain/retrieval.mjs';
 import { brainTools, callBrainTool } from './tools.mjs';
 
 const SUPPORTED_PROTOCOLS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
-const WRITE_TOOLS = new Set(['brain_new', 'brain_append', 'brain_link', 'brain_log']);
+const WRITE_TOOLS = new Set(['brain_new', 'brain_capture', 'brain_append', 'brain_link', 'brain_log']);
 const require = createRequire(import.meta.url);
 const serverPackage = require('../../package.json');
 

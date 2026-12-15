@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { userInfo } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { claudeCodeModel } from '../../adapters/claude-code/tools.mjs';
 import { renderedSkills } from '../../adapters/skills.mjs';
 import { isUserInvocable } from '../../adapters/copilot/index.mjs';
@@ -24,8 +24,10 @@ import { GithubQuotaService } from '../usage/github-quota.mjs';
 import { quotaView, readKiroState } from '../usage/quota.mjs';
 import { latestResultFile, resultsDir } from '../transcripts/run.mjs';
 import { currentVersion } from '../version.mjs';
+import { buildBrief } from '../brief.mjs';
 import { readUserConfig } from '../config/user-config.mjs';
 import { CROSS_BRAIN_AUDIENCE } from '../brain/retrieval.mjs';
+import { RETRIEVAL_LEDGER, retrievalSavings } from '../brain/retrieval-usage.mjs';
 import { loadBrains, resolveActiveBrain, resolveRegisteredBrain } from '../brain/brains.mjs';
 import { foreignProfile } from '../brain/foreign.mjs';
 import {
@@ -529,6 +531,18 @@ export class HubData {
     };
   }
 
+  // GET /api/brief: the same brief as `cairn brief --json`, from the cached doctor report and saved files.
+  async brief() {
+    const notes = [];
+    const doctor = await this.doctor.get();
+    if (doctor.error) notes.push(`doctor failed: ${doctor.error.message}`);
+    const brief = buildBrief({
+      home: this.home, vault: this.vault ?? null, now: this.now(), ledgerPath: this.ledgerPath,
+      doctor: doctor.value ?? null, doctorError: doctor.error?.message ?? null,
+    });
+    return { notes, data: brief };
+  }
+
   // GET /api/usage?days= (the quota block always covers the current cycle, whatever `days` is)
   usage(days) {
     const ledger = this.ledger();
@@ -545,6 +559,23 @@ export class HubData {
     if (this.githubQuota.schedule(settings.usage.copilot.github.enabled)) view.notes.push('refreshing the Copilot quota from GitHub in the background (opted in; at most every 15 minutes)');
     view.data.quota = quotaView({ rows: ledger.rows, now, usage: settings.usage, kiro, github: this.githubQuota.read(), ledgerUpdated: ledger.mtime ?? null });
     return view;
+  }
+
+  // The retrieval ledger next to the usage ledger, as the CLI writes it; CAIRN_RETRIEVAL_LEDGER moves it.
+  retrievalLedgerPath(env = process.env) {
+    const named = env.CAIRN_RETRIEVAL_LEDGER;
+    return named && named !== 'off' ? named : join(dirname(this.ledgerPath), RETRIEVAL_LEDGER);
+  }
+
+  // GET /api/usage/savings: what the brain saved, an estimate from the retrieval ledger (cairn usage savings).
+  usageSavings(days) {
+    const data = retrievalSavings({ days, path: this.retrievalLedgerPath(), now: this.now() });
+    const notes = [data.method];
+    if (!data.exists) notes.push('no retrieval ledger yet; brain ask and search write it');
+    if (data.notMeasurable.questions > 0) notes.push(`${data.notMeasurable.questions} question(s) recorded before source note sizes were kept are not measurable and not estimated`);
+    if (data.measured.sourcesUnreadable > 0) notes.push(`${data.measured.sourcesUnreadable} source note(s) could not be read and count as 0`);
+    if (data.invalidRows > 0) notes.push(`${data.invalidRows} invalid retrieval ledger line(s) skipped`);
+    return { notes, data };
   }
 
   // GET /api/quality: saved results only, never recomputed.

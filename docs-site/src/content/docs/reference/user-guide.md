@@ -21,6 +21,26 @@ cairn install --apply
 
 `CAIRN_BRAIN` also selects a vault. `init` refuses a non-empty directory. Install is user-level and backs up changed files; `rollback` restores the latest backup or `--to <timestamp>`. Review conflicts before using `install --force`.
 
+### Verify the install
+
+```powershell
+cairn verify              # every installed tool
+cairn verify kiro --json  # one tool: copilot, vscode, kiro or claude-code
+```
+
+`cairn verify` proves, without starting any tool or calling any model, that each tool where Cairn is installed sees what Cairn installed. Per tool it prints one row per check, `ok`, `warn` or `fail`, with a fix:
+
+| Check | What it proves |
+|---|---|
+| `agents` | Every enabled agent (pack agents included) is rendered where the tool reads it (`~/.copilot/agents`, `~/.kiro/agents/cairn-<role>.json`, `~/.claude/skills/cairn/agents`) and parses, with the right name. |
+| `stale-agents` | No Cairn agent file (marked `cairn:managed-file`) is left over from a pack that is no longer enabled (warn). |
+| `dispatch` | The coordinator's dispatch list matches the rendered roster: the `## Team` list (Copilot, VS Code), the `subagent/<name>` tools (Kiro), the `Agent(...)` tool (Claude Code); each role it names has its file. |
+| `mcp` | The MCP servers the enabled packs need (the `cairn` brain server) are in the tool's config, and their command exists: an absolute path must exist, a bare `cairn` must be on PATH (warn otherwise). |
+| `models` | Each rendered agent's model is the one its tier resolves to for that tool (warn: the tiers changed since install). |
+| `drift` | The installed files and entries are unchanged since install (from the install manifest hashes): edited is warn, missing is fail. |
+
+VS Code reads what Cairn writes in `~/.copilot`, so its rows check those files. A tool Cairn is not installed for is listed as such; naming it (`cairn verify kiro`) fails. Exit code 1 when any check fails, 0 with warnings only; `--json` gives every row. `cairn doctor` shows one summary line (field `verify` in `--json`).
+
 ## Daily brain use
 
 ```powershell
@@ -44,6 +64,24 @@ cairn brain log "..."
 ```
 
 Writes validate notes and refuse secret-like content. Use `--json` on supported read commands when a script needs structured output.
+
+### Capture a thought
+
+`cairn brain capture` puts a thought into the brain in one command, through the same safe write path as `brain new` (UUIDv7 id, front matter, zone labels, secret guard, log entries, index refresh). No model.
+
+```powershell
+cairn brain capture "Call the insurer about the windscreen"           # into the Inbox
+cairn brain capture "Decision: we keep Postgres for the ledger"         # typed decision, still in the Inbox
+Get-Clipboard | cairn brain capture --from-stdin --title "Meeting notes"
+cairn brain capture "..." --type procedure --summary "..." --source "[[Runbook]]"   # filed in Procedures
+cairn brain capture "..." --dry-run                                      # prints the exact file, writes nothing
+cairn brain capture "..." --brain team --json                            # a registered brain with access: write
+```
+
+- **Title**: `--title`, or the first line of the text (heading mark removed, first letter capitalised, at most 80 characters). **Summary**: `--summary`, or the whole text on one line, cut at a word to 200 characters. The note body is the full text you gave.
+- **Type**: only from `--type`, or from an explicit prefix at the start of the text: `TODO` makes a `work-item`, and `<Type>:` (for example `Decision:`, `Gotcha:`, `Procedure:`, `Reference:`, `Person:`, `Work-item:`) makes that type; the prefix is then left out of the title and summary. The output names the rule that matched (`starts with "Decision:"`), or says that none did and the note stays untyped. Nothing else is guessed.
+- **Where**: without `--type`, always the Inbox (`roles.inbox`, `Inbox` by default), even when a prefix gave the type: the Inbox is the raw layer, sorted later, never linted or indexed. There a note may have no type yet, a summary shorter than 40 characters or no source; each of these is listed (`relaxed`), never hidden. A name already taken in the Inbox gets a number (`Buy milk 2.md`). With `--type`, the note is filed in its type's folder and validated like `brain new`: a 40 to 200 character summary, a `--source` for decisions, gotchas, concepts, references, procedures and systems, and the duplicate check.
+- **Labels**: the zone's labels when the vault has zones, otherwise `restricted` / `orange`, `personal`. Text that looks like a secret is refused before anything is written or previewed.
 
 ### Link raw working files into the graph
 
@@ -78,7 +116,7 @@ cairn brain usage --days 30                                        # what retrie
 
 How the words are matched:
 
-1. **Lexical, always.** Text and questions are lower-cased and stripped of accents (`declaration impots` finds `Déclaration d'impôts`), French and English function words are ignored, plurals and common endings meet (`factures` and `facture`, `journaux` and `journal`). Up to 2000 notes, every note is scored (exact and typo-tolerant, a few milliseconds). Above, SQLite FTS5 picks up to 200 candidates by BM25 (title 8, summary 6, tags 4, body 1) and only those are scored, so a large brain stays fast. `--strategy scan|fts` forces one path; `retrieval.strategy` sets it per brain. A note whose `status` is `superseded`, `deprecated`, `archived` or `obsolete` is still found but its score is multiplied by 0.35, so the current note on the same words comes first; search and `brain_ask` results show its `status`, and `brain get` adds a `notice` (with `supersededBy` when the note has `superseded_by: "[[New note]]"`). An outdated passage misleads an agent more than no passage at all, so retiring a note is the way to keep it without it winning.
+1. **Lexical, always.** Text and questions are lower-cased and stripped of accents (`declaration impots` finds `Déclaration d'impôts`), French and English function words are ignored, plurals and common endings meet (`factures` and `facture`, `journaux` and `journal`). Up to 2000 notes, every note is scored (exact and typo-tolerant, a few milliseconds). Above, SQLite FTS5 picks up to 200 candidates by BM25 (title 8, summary 6, tags 4, body 1; a note's `aliases`, `topics` and `systems` count as tags) and only those are scored, so a large brain stays fast. `--strategy scan|fts` forces one path; `retrieval.strategy` sets it per brain. A note whose `status` is `superseded`, `deprecated`, `archived` or `obsolete` is still found but its score is multiplied by 0.35, so the current note on the same words comes first; search and `brain_ask` results show its `status`, and `brain get` adds a `notice` (with `supersededBy` when the note has `superseded_by: "[[New note]]"`). An outdated passage misleads an agent more than no passage at all, so retiring a note is the way to keep it without it winning.
 
    **Other phrasings (`also`).** `brain search` and `brain ask` take `--also "<phrasing>"` (repeatable, up to 3; MCP: `also: [...]`): each phrasing is searched on the same path and the rankings are fused by reciprocal rank, each note keeping the passages of the phrasing that found it. Its use is a question asked in one language about notes written in another: on the multilingual eval set, cross-language recall at 5 goes from 42 % to 100 % when the agent adds the question in the other language (`evals/brain/queries-multilingual-also.json`), without a glossary or embeddings. Agents are told to do so in the brain skill and the brain-keeper contract.
 
@@ -97,7 +135,49 @@ Across languages, be honest about the limit: without a glossary or a provider, o
 
 Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/usage/retrieval.jsonl` (next to the model usage ledger; `CAIRN_USAGE_DIR` moves both, `CAIRN_RETRIEVAL_LEDGER=off` disables it): time, operation, brain id, estimated tokens returned, number of results, confidence. Never the question, never note content. `cairn brain usage` sums it.
 
+`cairn usage savings [--days N] [--json]` turns that ledger into an estimate of what the brain saved, for a presentation or the hub (`GET /api/usage/savings`): the questions asked to the brain (`ask` and `search`) and how many it answered, the tokens the answers returned, the tokens of the full notes they came from (whole files, with the same estimator as the budgets), the tokens avoided and the ratio. It is labelled an estimate, with its method in one line. `ask` and `search` rows record the size of their source notes (`source_tokens`, `source_notes`, `source_missing`) since this version; older rows are reported as *not measurable*, never guessed.
+
 Search is always current: every write through Cairn updates the index, and each search first picks up notes added, edited, renamed or deleted elsewhere (Obsidian, git, sync). When that happened, `cairn brain search` says so on stderr; if the index cannot be refreshed it answers from the last index and prints `Index may be stale: <reason>`. `cairn brain index` is only needed to re-hash every note on purpose.
+
+## Today brief
+
+`cairn brief` says what to look at today, in one line per section, each with the command that shows more. It reads only what Cairn already saved: no model, no network.
+
+```powershell
+cairn brief
+cairn brief --json        # schema cairn.brief/1; the hub serves the same as GET /api/brief
+```
+
+| Section | Read from | Attention when |
+|---|---|---|
+| Setup health | `cairn doctor` | Node unsupported, installed files changed, an instruction block edited, no brain, no full-text search, no AI tool, or an AI tool without Cairn |
+| Brain changes | the own brain's note dates (`created`, `updated`) since yesterday: counts per type, no titles | a note file could not be read |
+| Pending proposals | `cairn propose list` | a proposal waits for review, or a proposal file is unreadable |
+| Last audit | `~/.cairn/audit/latest.json` | warnings, or older than 7 days |
+| Last replay | the latest `replay-*.json` | a failing scenario, or older than 7 days |
+| Last baseline | the latest `baseline-*.json` | a gate `not met`, a check that got worse, or older than 30 days |
+| Usage this week | the usage ledger, last 7 days, per tool in its own unit (never added, never money) | the ledger was not collected for a day, or has unreadable rows |
+| Updates | the last cached update check of the hub's background job (and the pack update check); never fetched by the brief | a Cairn or pack update is available |
+| Background jobs | the hub's maintenance state | a job failed on its last run |
+
+Each section has a `status`: `ok`, `attention` or `none`. `none` means there is nothing to read yet, and its text starts with *No data* and says why; no section is ever left out. Under the desktop app, Cairn updates come with the app, and the Updates section says so.
+### Digest: what changed
+
+`cairn brain digest` lists what changed in a brain over a window, to catch up after a few days away. No model, no network; titles, summaries and paths only, never note bodies.
+
+```powershell
+cairn brain digest                      # the last 7 days, today included
+cairn brain digest --days 1             # today only
+cairn brain digest --since 2026-12-01 --json
+cairn brain digest --brain team         # a registered brain (public/internal notes only)
+cairn brain digest --all --budget 3000  # the own vault and every registered brain
+```
+
+- A note counts as **created** when its `created` date, or git (a file added in a commit), falls in the window; **updated** when its `updated` date does, or when git shows a commit touching it. A note changed in git without a newer `updated` date is marked so. A typed note with neither date falls back to its file time, and says so.
+- Notes are grouped by type, **decisions, gotchas, releases and procedures first** (marked `*`), then the other types alphabetically, newest first in each group. Inbox and working files are included and marked.
+- **State changes** list the notes in the window whose `status` says they stopped being current (`superseded`, `deprecated`, `archived`, `retired`, `obsolete`, `done`, `closed`, `cancelled`) or that `supersedes` another note.
+- When the brain is a git repository, files removed in the window are listed by name (own vault only), and the output says how many commits were read; otherwise it says git was not read and why.
+- Nothing is left out silently: private notes (MCP), notes above the classification ceiling (another brain), unreadable files and changed files without a type are counted under `notShown`. `--all` lists every brain it could not read, with the reason. `--budget` fits each brain's part into a share of the budget (summaries go first, then the least important notes) and `cut` says how many notes and summaries were cut, per type.
 
 ## Brain templates
 
@@ -327,6 +407,7 @@ One read-only check of everything retrieval depends on; it creates and repairs n
 | `red-unencrypted` | warn | May hold `red` notes and lives in a git repository without encryption. |
 | `retrieval-setting`, `glossary`, `index-provider`, `trigram-unsupported` | warn | A setting that is ignored, and why. |
 | `near-duplicate` | warn | Two current notes of your brain share 80 % or more of their text (word 5-gram shingles, Jaccard): each is a distractor for the other in every answer. Merge them, or mark the older one `status: superseded` with `superseded_by`. Retired notes and notes under about a dozen words are not compared; at most 20 pairs are listed (`near-duplicate-more` counts the rest). |
+| `instruction-like` | info | A note's text reads like orders to an AI (ignore-instructions phrasing in English or French, addressing the AI, chat role tags, send-to-a-web-address, hidden characters), usually from an imported page or ticket. Check where it came from; quote it as data or remove it. At most 10 notes are listed (`instruction-like-more` counts the rest). The patterns catch blatant cases only, so no finding does not prove a brain clean. |
 | `card-copy-stale`, `cards-overlap`, `red-needs-name`, `index-missing`, `index-outdated`, `typos-reduced`, `index-json` | info | Worth knowing; each comes with its fix. |
 
 It also prints what routing costs (0 model tokens; the size of the cards on disk) and how search runs (strategy, index, trigram mode, token budget, glossary, providers).
@@ -358,6 +439,8 @@ cairn usage report --by day
 ```
 
 Usage is local. Reports group by `day`, `model`, or `tool` and do not convert native cost units. For Claude Code, which records cache reads and writes apart, each group also gets `cache_hit_rate`: the share of input tokens read from the prompt cache. Caching saves 41 to 80 % of an agent loop's cost in published measurements, so a rate that drops means something keeps changing the start of the prompt (a date, a reordered tool list, a model switch mid-session).
+
+Claude Code usage is in tokens, exact from its transcripts, and is never added to Copilot AIU or Kiro credits. `cairn usage report` also lists each Claude Code session: models, tokens by kind (input, output, cache writes, cache reads apart), sub-agents and the Cairn agents (`cairn:<role>`) that ran; `--json` has them under `claudeCode`. See [usage sources](/docs/reference/usage-sources/).
 
 A pack can also come from its own git repository, yours or someone else's, public or private:
 
@@ -484,6 +567,34 @@ cairn rollback
 
 The clone must be clean. `--apply` only fast-forwards and runs `install --apply`; it never forces or rebases. `update --check --manifest <file>` remains an offline manifest check and cannot be applied.
 
+## Uninstall
+
+```powershell
+cairn uninstall                    # dry run: lists what would go, and what would stay and why
+cairn uninstall --apply            # backs up, then removes
+cairn uninstall --apply --tool kiro
+cairn rollback                     # puts back what the last uninstall removed
+```
+
+`cairn uninstall` removes what `cairn install --apply` wrote in every tool, and only that, from the install manifest (`~/.cairn/rendered/install/manifest.json`): agents, skills, instructions, steering and hooks files, the Claude Code plugin folder `~/.claude/skills/cairn`, the `cairn` entry of each MCP config file (the other servers and settings stay; the file is re-indented, as install does), the Cairn block of a shared instructions file (the rest of the file stays), the rendered copies under `~/.cairn/rendered`, the pack lock entries install wrote, and the empty folders an install created. A file or block whose content changed since install was edited by someone: it is listed and kept unless `--force`. `--tool <copilot|vscode|kiro|claude-code>` removes one tool's entries; the next `cairn install --apply` writes them again.
+
+It is a dry run unless `--apply`. `--apply` first takes the same backup as install, so `cairn rollback` restores everything it removed. It never touches brains, `~/.cairn/config.json`, packs (the personal pack included), backups, or files Cairn did not write; the background hub service has its own `cairn service uninstall`. The output (and `--json`) lists what was removed, what was left and why, and what was already absent.
+
+### Private brain backup
+
+```powershell
+cairn backup init --remote https://example.com/you/brain-backup.git
+cairn backup run --vault C:\path\brain        # copy, check for secrets, push
+cairn backup status --vault C:\path\brain     # last backup, what is not backed up yet
+cairn backup restore --to C:\path\restored    # rebuild the brain from the backup
+```
+
+`run` copies the brain (without its `.git`; files its own `.gitignore` excludes stay out) and your `~/.cairn/config.json` into one commit, refuses when a file looks like a secret, and force-pushes it to the `cairn-backup` branch of the remote: the remote keeps the latest backup only. When the brain is a git repository, the commit records the brain commit it copied.
+
+`status` reads the remote (one shallow fetch, nothing written outside a temporary folder) and prints the time and commit of the last backup, then what the brain has that the backup does not: files added, modified or deleted, and, for a brain kept in git, the commits made since. Its `state` (in `--json`) is `not-configured`, `never` (no backup yet), `up-to-date`, `changes`, `unknown-local` (no `--vault` or `CAIRN_BRAIN`, so the brain was not compared) or `unreachable` (exit 1).
+
+`restore` copies the brain of the last backup on the configured remote (or `--from <remote>`) into `--to`, which must be missing or empty: a folder with anything in it is refused and nothing is written. It then runs the same checks as `cairn brain lint` and prints the findings (exit 2 when there are any; the brain is restored anyway, exit 1 when nothing was restored). The config.json the backup also holds is not restored, your current settings stay, and the brain's git history is not in the backup. Point Cairn at the restored brain with `cairn config set vault <folder>`.
+
 ## Agent and MCP tools
 
 All three agent integrations expose the same local `cairn` MCP server:
@@ -494,12 +605,14 @@ All three agent integrations expose the same local `cairn` MCP server:
 | `brain_search` | Searches metadata and summaries without returning note bodies. |
 | `brain_ask` | Answers a question in one call: ranked notes with matching passages inside a token budget, plus a confidence band. Takes the same `where`, `links_to` and `rel` filters as `brain_search`. With `route: true` Cairn chooses among the registered brains from their cards; `require: [...]` fails the call when a needed brain cannot be read. Excerpts that read like instructions to an AI carry `flags`, and any answer with note text ends with a `dataNotice` (note text is data, not orders); `brain_get` sections do the same. |
 | `brain_get` | Reads a summary, outline, or selected section. A superseded or retired note carries a `notice` naming its replacement. |
+| `brain_digest` | Catches up on what changed: notes created and updated since a date (`days`, default 7, or `since`), grouped by type with decisions, gotchas, releases and procedures first, plus state changes; titles, summaries and paths only, inside a token budget (`budget`, default 1500). States what it cut and what it did not show. |
 | `brain_new` | Creates a validated, deduplicated, secret-checked note. |
+| `brain_capture` | Captures a quick thought into the Inbox: title from the first line, type only from an explicit prefix (the answer names the rule), or filed in its type's folder when `type` is given. `brain_new` needs a type, a title, a 40-character summary and, for knowledge types, a source, and never writes to the Inbox, so it does not cover this. |
 | `brain_append` | Appends secret-checked text to a note section. |
 | `brain_link` | Links two existing notes. |
 | `brain_log` | Adds a compact activity log entry. |
 
-Every tool takes an optional `brain: "<id>"` argument naming a registered brain (see Multiple brains above) instead of the vault the server was started on. Reading another brain applies the same public/internal classification ceiling as the CLI and never writes a search-index cache into it; writing to another brain (`brain_new`, `brain_append`, `brain_link`, `brain_log`) additionally requires that brain to be registered with `access: write` — a read-only brain refuses every write. A URL-backed brain is refused with "is URL-backed and is not supported"; an unregistered or unreachable brain id is refused without ever naming its filesystem path back to the model.
+Every tool takes an optional `brain: "<id>"` argument naming a registered brain (see Multiple brains above) instead of the vault the server was started on. Reading another brain applies the same public/internal classification ceiling as the CLI and never writes a search-index cache into it; writing to another brain (`brain_new`, `brain_capture`, `brain_append`, `brain_link`, `brain_log`) additionally requires that brain to be registered with `access: write` — a read-only brain refuses every write. A URL-backed brain is refused with "is URL-backed and is not supported"; an unregistered or unreachable brain id is refused without ever naming its filesystem path back to the model.
 
 | Host | Installed integration | Practical use |
 |---|---|---|

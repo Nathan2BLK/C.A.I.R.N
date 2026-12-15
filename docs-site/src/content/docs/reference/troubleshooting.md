@@ -16,6 +16,17 @@ cairn brain info --json
 
 Do not include credentials, tokens, private note bodies, or full private config files when sharing diagnostics.
 
+To send everything at once, write a support bundle:
+
+```powershell
+cairn doctor --report                      # ~/.cairn/support/cairn-report-<time>.json
+cairn doctor --report --out report.json    # or a file you choose; --json prints where and what was redacted
+```
+
+It is one JSON file (schema `cairn.support-bundle/1`): Cairn, Node and OS versions, the `cairn doctor --json` report, the install state (installed files, changed blocks, drift, lock, tools present and configured), the enabled packs with their versions, a brain summary (registered brain ids, kinds, access, location, note counts; never note titles, bodies or brain paths), the last 50 lines of the hub service log (and of its previous file) and the last background job results (`hub/maintenance-state.json`). Hub job logs live in memory only and are not in it. What it could not include is listed in `omitted`.
+
+Everything is redacted before it is written: your home folder becomes `~` (a Cairn home outside it `<cairn-home>`), your user name `<user>` (a common account name such as `user` or `admin` only inside paths), the machine name `<machine>`, emails `<email>`, and every match of Cairn's secret rules (tokens, keys, connection strings, URL logins) `[redacted: <kind>]`. The file is then scanned again with `cairn security scan`'s rules, and a leftover finding refuses the write. `redaction` in the file counts what was replaced. Read it before you share it: only you know what else in it is private, such as a project name in a folder.
+
 ## Common problems
 
 | Symptom | Action |
@@ -27,7 +38,10 @@ Do not include credentials, tokens, private note bodies, or full private config 
 | `cairn` MCP is not listed | Run `cairn install --apply`, restart or reload the agent tool, and check its MCP panel. |
 | Copilot or Kiro says the command is missing | Ensure the same `cairn` launcher visible in the terminal is also visible to the desktop process; restart it after changing `PATH`. |
 | Install reports an unowned conflict | Inspect the existing file. Only use `--force` if overwriting it is intentional. |
+| A tool does not show a Cairn agent, or the coordinator cannot start a role | Run `cairn verify` (or `cairn verify <tool>`): each failing row names the file and the fix, usually `cairn install --apply`. |
+| You lost a brain, or set up a new computer | `cairn backup restore --to <empty folder>` (add `--from <remote>` on a computer without your Cairn config) rebuilds it from its last backup and lints it; `cairn backup status --vault <brain>` shows what the last backup lacks. |
 | An install changed the wrong thing | Run `cairn rollback`, or target a known timestamp with `rollback --to <timestamp>`. |
+| You want Cairn out of your tools | `cairn uninstall` lists what it wrote; `cairn uninstall --apply` removes it after a backup (`cairn rollback` undoes it). Edited files are kept unless `--force`. |
 | `cairn doctor` shows a `Drift` row | An installed file was modified or removed since Cairn wrote it (warning only). Review the diff against the rendered copy under `rendered/`, then run `cairn install --apply` to restore it; the previous bytes are backed up. |
 | `cairn doctor` reports `engine-missing` or `engine-version` | A tool an enabled pack needs (Slidev, python-pptx, Pandoc, Playwright's Chromium) is absent or outside the required versions. Cairn installs nothing: run the commands on the `fix` line, then `cairn doctor` again. `cairn doctor --engines` lists every known engine. |
 | Update reports a dirty clone | Commit or stash Cairn clone changes. `cairn update --apply` never commits or discards them. |

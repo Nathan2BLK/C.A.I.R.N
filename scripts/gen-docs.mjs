@@ -65,6 +65,7 @@ export const EXCLUDED = [
 // Where to read more about each CLI command (site slugs, optional anchor).
 const COMMAND_DOCS = {
   doctor: ['reference/troubleshooting', 'use/quick-start', 'reference/extension-spec#engines'],
+  brief: ['reference/user-guide#today-brief', 'reference/hub-api'],
   security: ['reference/threat-model'],
   lint: ['reference/definition-lint'],
   budget: ['reference/checks#budgets'],

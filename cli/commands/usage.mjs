@@ -1,5 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { claudeTotals, summarizeClaudeSessions } from '../../core/usage/claude-code.mjs';
+import { retrievalSavings } from '../../core/brain/retrieval-usage.mjs';
 import { collectUsage } from '../../core/usage/collect.mjs';
 import { aggregateUsage, readLedger } from '../../core/usage/ledger.mjs';
 import {
@@ -67,15 +69,30 @@ function collect(options) {
   return 0;
 }
 
+function formatClaudeSessions({ totals, sessions }) {
+  const t = totals.tokens;
+  const lines = [
+    `Claude Code (tokens, exact): ${totals.sessions} session(s), ${t.total} tokens (input ${t.input}, output ${t.output}, cache writes ${t.cache_write}; cache reads ${t.cache_read} apart), ${totals.subagents} sub-agent(s), Cairn agents in ${totals.cairn_sessions} session(s)`,
+  ];
+  for (const s of sessions) {
+    const extra = s.subagents_unattributed ? ` + ${s.subagents_unattributed} sub-agent reply(ies) without an id` : '';
+    lines.push(`  ${s.session_id} ${s.first_ts.slice(0, 10)}: ${s.tokens.total} tokens, ${s.models.join(', ')}, ${s.subagents} sub-agent(s)${extra}${s.cairn ? `, Cairn: ${s.cairn_agents.join(', ')}` : ''}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 function report(options) {
   const parsed = parseOptions(options, { '--by': 'by' });
   const by = parsed.by ?? 'day';
   if (!['day', 'model', 'tool'].includes(by)) {
     throw new Error(`Unknown report group: ${by}`);
   }
-  const groups = aggregateUsage(readLedger(paths().ledger), by);
+  const rows = readLedger(paths().ledger);
+  const groups = aggregateUsage(rows, by);
   const note = 'Native units are kept separate; no currency conversion is inferred.';
-  if (parsed.json) printJson({ schema: 'cairn.usage-report/1', by, note, groups });
+  const sessions = summarizeClaudeSessions(rows);
+  const claudeCode = { unit: 'token', exact: true, totals: claudeTotals(sessions), sessions };
+  if (parsed.json) printJson({ schema: 'cairn.usage-report/1', by, note, groups, claudeCode });
   else {
     process.stdout.write(`${note}\n`);
     for (const group of groups) {
@@ -83,7 +100,31 @@ function report(options) {
       process.stdout.write(`${group.key}: ${costs || '0'}${group.cache_hit_rate !== undefined ? ` (prompt cache hit ${Math.round(group.cache_hit_rate * 100)} %)` : ''}\n`);
     }
     if (groups.length === 0) process.stdout.write('No usage collected.\n');
+    if (sessions.length > 0) process.stdout.write(formatClaudeSessions(claudeCode));
   }
+  return 0;
+}
+
+function savings(options) {
+  const parsed = parseOptions(options, { '--days': 'days' });
+  const days = parsed.days === undefined ? 30 : Number(parsed.days);
+  if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error('usage savings --days must be an integer from 1 to 3650');
+  const result = retrievalSavings({ days });
+  if (parsed.json) {
+    printJson(result);
+    return 0;
+  }
+  const { measured, notMeasurable } = result;
+  const lines = [`Brain savings, last ${days} day(s), estimate: ${result.questions} question(s) to the brain, ${result.answered} answered from it.`];
+  if (!result.exists) lines.push(`No retrieval ledger yet (${result.ledger}). Brain ask and search write it.`);
+  if (measured.questions > 0) {
+    lines.push(`Measured on ${measured.questions} question(s): ${measured.tokensServed} tokens served, ${measured.tokensOfSources} tokens in the full source notes, about ${measured.tokensAvoided} tokens avoided${measured.ratio ? ` (answers ${measured.ratio}x smaller)` : ''}.`);
+    if (measured.sourcesUnreadable > 0) lines.push(`${measured.sourcesUnreadable} source note(s) could not be read and count as 0 (the estimate is low).`);
+  }
+  if (notMeasurable.questions > 0) lines.push(`Not measurable: ${notMeasurable.questions} question(s) (${notMeasurable.tokensServed} tokens served) recorded before source note sizes were kept.`);
+  if (result.invalidRows > 0) lines.push(`${result.invalidRows} invalid ledger line(s) skipped.`);
+  lines.push(`Method: ${result.method}`);
+  process.stdout.write(`${lines.join('\n')}\n`);
   return 0;
 }
 
@@ -160,6 +201,7 @@ export function runUsage(args = []) {
     if (subcommand === 'collect') return collect(options);
     if (subcommand === 'report') return report(options);
     if (subcommand === 'probe') return probe(options);
+    if (subcommand === 'savings') return savings(options);
     throw new Error(`Unknown usage command: ${subcommand ?? ''}`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
