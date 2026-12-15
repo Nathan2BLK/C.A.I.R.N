@@ -332,3 +332,24 @@ test('a search with nothing changed reads no note and stays fast (loose guard)',
     rmSync(vault, { recursive: true, force: true });
   }
 });
+
+test('a partial refresh reads only its own index rows: listed paths and whole folders, never a sibling prefix', async (t) => {
+  let DatabaseSync;
+  try {
+    ({ DatabaseSync } = await import('node:sqlite'));
+  } catch {
+    t.skip('node:sqlite is not available');
+    return;
+  }
+  const { scopedRows } = await import('../core/brain/retrieval.mjs');
+  const database = new DatabaseSync(':memory:');
+  database.exec('CREATE TABLE file_state (path TEXT PRIMARY KEY, hash TEXT)');
+  const insert = database.prepare('INSERT INTO file_state(path, hash) VALUES (?, ?)');
+  for (const path of ['Know/a.md', 'Knowledge/b.md', 'Knowledge/deep/c.md', 'Knowledge-old/d.md', 'Other/e.md']) insert.run(path, 'h');
+  const paths = (scope) => scopedRows(database, 'SELECT path FROM file_state', scope).map(({ path }) => path).sort();
+  assert.deepEqual(paths({ full: true }), ['Know/a.md', 'Knowledge-old/d.md', 'Knowledge/b.md', 'Knowledge/deep/c.md', 'Other/e.md']);
+  assert.deepEqual(paths({ full: false, paths: new Set(['Other/e.md', 'Missing.md']), dirs: [] }), ['Other/e.md']);
+  assert.deepEqual(paths({ full: false, paths: new Set(), dirs: ['Knowledge'] }), ['Knowledge/b.md', 'Knowledge/deep/c.md']);
+  assert.deepEqual(paths({ full: false, paths: new Set(), dirs: ['Know'] }), ['Know/a.md']);
+  database.close();
+});
