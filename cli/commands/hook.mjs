@@ -5,11 +5,11 @@ import { parseNote } from '../../core/brain/frontmatter.mjs';
 import { lintNoteFile } from '../../core/brain/lint.mjs';
 import { findSecretCategory } from '../../core/brain/secrets.mjs';
 import { isEligibleNote } from '../../core/brain/retrieval.mjs';
-import { listNotes } from '../../core/brain/vault.mjs';
+import { isListedNotePath, listNotes } from '../../core/brain/vault.mjs';
 
 const MAX_DIGEST_LENGTH = 1500;
 
-function readInput() {
+function readInput({ waitMs = 50, maxLength = 32_768 } = {}) {
   return new Promise((resolveInput) => {
     let input = '';
     let finished = false;
@@ -21,11 +21,11 @@ function readInput() {
       process.stdin.removeAllListeners();
       resolveInput(input);
     };
-    const timer = setTimeout(finish, 50);
+    const timer = setTimeout(finish, waitMs);
     process.stdin.setEncoding('utf8');
     process.stdin.on('data', (chunk) => {
       input += chunk;
-      if (input.length > 32_768) finish();
+      if (input.length > maxLength) finish();
     });
     process.stdin.once('end', finish);
     process.stdin.once('error', finish);
@@ -152,7 +152,9 @@ function touchesFrontMatter(tool, input) {
  */
 async function postEdit(harness) {
   try {
-    const input = await readInput();
+    // A Write payload carries the whole file: wait for the end of input (the hook has 10 s) and accept
+    // a large body, or a big note would be skipped silently.
+    const input = await readInput({ waitMs: 3000, maxLength: 8_388_608 });
     const payload = input.trim() ? JSON.parse(input) : {};
     const toolInput = payload.tool_input ?? {};
     const given = toolInput.file_path ?? toolInput.path;
@@ -162,6 +164,7 @@ async function postEdit(harness) {
     const file = resolve(cwd, given);
     const vault = findVault(dirname(file), { ...process.env, CAIRN_BRAIN: '' });
     if (!vault || !containsPath(vault, file) || resolve(vault) === resolve(file)) return 0;
+    if (!isListedNotePath(relative(vault, file))) return 0;
     const errors = lintNoteFile(vault, file).filter((finding) => finding.severity === 'error');
     if (!errors.length) return 0;
     const path = relative(vault, file).replaceAll('\\', '/');

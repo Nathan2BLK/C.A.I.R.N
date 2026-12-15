@@ -34,6 +34,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Only the tools you have.** Setup's *Your tools* lists the tools found on this laptop (*2 of 2 ready*), by name; the others fold into one line (*Not on this laptop: ...*), with a note when Cairn's files from an earlier install remain. Health, onboarding, Usage and the always-loaded words name only those tools.
 - **No tool comes first by default.** Cairn does not rank your tools: they are listed by name, and one is put forward (*Most used*) only when it did strictly the most sessions this week. Home's credits tile shows the single tool you have, the most used one, or, when usage does not decide, every tool side by side, each in its own unit, with a bar of who did the sessions. Units are never added together, and no tool's unit is preferred for the week's trend.
 
+### Fixed
+- Review fixes for this cycle: the post-edit hook ignores files under `_brain/`, `.git/` and `.obsidian/` and reads a large Write payload whole; `brain_ask` keeps its budget with a very long question (the echoed question is shortened) and never sends an over-long excerpt when a section heading fills the room; skill lint reads YAML block-scalar descriptions (`description: >-`); the hidden-character flag no longer fires on the zero-width joiners of ordinary Persian, Arabic, Hebrew, Indic text and emoji.
+
 ## [0.11.3] - 2026-12-14
 
 ### Why update
