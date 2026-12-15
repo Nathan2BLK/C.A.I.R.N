@@ -10,7 +10,7 @@
 // uninstall puts it back.
 import { execFileSync } from 'node:child_process';
 import {
-  chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync,
+  chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,8 +38,11 @@ function git(cwd, args, { input } = {}) {
 
 /** The repository that holds the vault: its top folder, hooks folder, and where the vault sits in it. */
 export function guardRepository(vault) {
-  const root = resolve(vault);
-  if (!existsSync(root)) throw new Error(`No such folder: ${vault}`);
+  if (!existsSync(resolve(vault))) throw new Error(`No such folder: ${vault}`);
+  // Real long paths on both sides: on Windows a temp or profile folder can be given in its 8.3 short form
+  // (C:\Users\RUNNER~1\...) while git reports the long one, and relative() between them would be wrong.
+  const real = (path) => (existsSync(path) ? realpathSync.native(path) : path);
+  const root = real(resolve(vault));
   // Inside a hook Git may export GIT_DIR relative to the repository top, where the hook runs.
   const cwd = process.env.GIT_DIR ? process.cwd() : root;
   let top;
@@ -48,9 +51,10 @@ export function guardRepository(vault) {
   } catch {
     throw new Error(`${vault} is not in a git repository: the guard is a git hook (run git init there first).`);
   }
-  const hooks = resolve(cwd, git(cwd, ['rev-parse', '--git-path', 'hooks']).trim());
-  const inside = slashes(relative(resolve(top), root)) || '.';
-  return { top: resolve(top), hooks, hook: join(hooks, HOOK), chained: join(hooks, CHAINED_HOOK), vault: inside };
+  const hooks = real(resolve(cwd, git(cwd, ['rev-parse', '--git-path', 'hooks']).trim()));
+  top = real(resolve(top));
+  const inside = slashes(relative(top, root)) || '.';
+  return { top, hooks, hook: join(hooks, HOOK), chained: join(hooks, CHAINED_HOOK), vault: inside };
 }
 
 /** The sh text of the hook. Paths are absolute with forward slashes; `vault` is relative to the repository top. */
