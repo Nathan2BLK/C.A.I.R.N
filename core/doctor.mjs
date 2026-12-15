@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { stateFileFindings } from './check/state-files.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { loadNodeSqlite } from './node-sqlite.mjs';
 import { dirname, join, resolve } from 'node:path';
@@ -13,7 +14,7 @@ import { markedBlocksIntact } from './install/blocks.mjs';
 import { lockStatus } from './install/lock.mjs';
 import { manifestVersionWarning } from './install/install.mjs';
 import { userHome, vscodeConfigDirectory } from './install/paths.mjs';
-import { cairnHome, readJson, sha256 } from './install/state.mjs';
+import { cairnHome, envCairnHome, readJson, sha256 } from './install/state.mjs';
 import { mcpStatus } from './mcp/status.mjs';
 import { installPackNames, packFindings, readPackRecords, userLayerEnabled, withPacksHome } from './packs.mjs';
 import { PERSONAL_PACK, personalKinds, personalProblems } from './personal/pack.mjs';
@@ -24,7 +25,7 @@ import { configPath, configWarnings, readConfigFile, validateConfig } from './co
 // Is `root` the real Cairn home of this profile (not a test or sandbox home)? Same rule as
 // core/install/paths.mjs vscodeAppData: only then are PATH, %LOCALAPPDATA% and the registry read.
 function isRealProfile(root, env) {
-  return resolve(root) === resolve(env.CAIRN_HOME ?? join(homedir(), '.cairn'));
+  return resolve(root) === resolve(envCairnHome(env) ?? join(homedir(), '.cairn'));
 }
 
 const COPILOT_NAME = { app: 'GitHub Copilot app', cli: 'Copilot CLI', 'app,cli': 'GitHub Copilot app and CLI' };
@@ -349,6 +350,7 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) manifest = { files: [] };
   const newerManifest = manifestVersionWarning(manifest, `The install manifest ${manifestFile}`);
   if (newerManifest) stateFindings.push({ check: 'install', severity: 'warn', path: manifestFile, ...newerManifest, fix: 'Update Cairn. Staying on this version works: the next cairn install --apply rewrites it and keeps the newer one in a backup.' });
+  stateFindings.push(...stateFileFindings(root));
   const blocks = [];
   for (const entry of Array.isArray(manifest.files) ? manifest.files : []) {
     try {

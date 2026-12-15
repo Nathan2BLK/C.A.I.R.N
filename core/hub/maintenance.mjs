@@ -68,7 +68,7 @@ const defaults = () => Object.fromEntries(MAINTENANCE_IDS.map((id) => [id, {
 
 function readJsonFile(path) {
   if (!existsSync(path)) return null;
-  try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return undefined; }
+  try { return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')); } catch { return undefined; }
 }
 
 function writeJsonFile(home, path, value) {

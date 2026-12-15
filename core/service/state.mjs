@@ -15,7 +15,7 @@ export function readServiceState(home) {
   const path = serviceStatePath(home);
   if (!existsSync(path)) return null;
   try {
-    const value = JSON.parse(readFileSync(path, 'utf8'));
+    const value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     return value?.schema === SERVICE_SCHEMA ? value : null;
   } catch {
     return null;
