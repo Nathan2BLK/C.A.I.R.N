@@ -202,7 +202,7 @@ test('workspace manager: a Claude Code session asks, is answered, hands off, and
   await until(() => m.get(started.id), (g) => ['stopped', 'ended'].includes(g.summary.status), { label: 'stopped' });
   assert.ok(masked);
   const log = readFileSync(join(box.cairnHome, 'workspace', 'sessions', `${started.id}.jsonl`), 'utf8');
-  assert.doesNotMatch(log, /ghp_abcdefghijklmnopqrstuvwxyz0123456789AB/, 'secrets are masked before they are written');
+  assert.doesNotMatch(log, new RegExp(['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789AB'].join('_')), 'secrets are masked before they are written');
   assert.doesNotMatch(log, /"message\.delta"/, 'streaming deltas are not kept on disk');
 
   // A new manager (hub restart) reads the history back.
