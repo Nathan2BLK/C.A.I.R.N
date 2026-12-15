@@ -39,7 +39,7 @@
     "mono": "\"IBM Plex Mono\", \"Cascadia Mono\", Consolas, \"SF Mono\", ui-monospace, Menlo, monospace"
   },
   "logos": {
-    "mark": "logos/mark.svg: four flat split stones, each set a little off the one below, capstone in the accent. One colour (currentColor) plus the capstone; never more than two tones. Clear space is the capstone height on every side; no horizon arc, no shadow. Works down to 16 px. Theme component: CairnMark.",
+    "mark": "logos/mark.svg: four worn slabs (flat, rounded edges), each set a little off the one below, capstone in the accent. One colour (currentColor) plus the capstone; never more than two tones. Clear space is the capstone height on every side; no horizon arc, no shadow. Works down to 16 px. Theme component: CairnMark.",
     "markDuotone": "logos/mark-duotone.svg: the mark in quartz with a lichen capstone, for slate grounds outside the theme.",
     "wordmark": "logos/wordmark.svg: lowercase cairn lettered from Geologica 600 at sharpness 100, outlined; the tittle of the i is a split capstone (class capstone, in the accent). Always lowercase; never retype it in a font. Theme component: Wordmark.",
     "appIcon": "logos/app-icon.svg: slate tile, three contour lines of the hill, the quartz cairn with a lichen capstone. For app and file icons only, not on slides."
@@ -48,7 +48,7 @@
   "identity": {
     "idea": "Waymark: a talk is a trail of cairns. Each section is a cairn, each idea a stone set on it. Contour lines are the texture, trail blazes the status glyphs; lichen marks where you are, blaze the one thing to remember.",
     "signatures": [
-      "stack: a cairn of split stones built bottom-up, one per idea, each settling on the one below",
+      "stack: a cairn of worn stones built bottom-up, one per idea, each settling on the one below",
       "the progress trail is a path of small cairns, one per section",
       "section slides are painted trail blazes; the cover is a contour landscape",
       "waymarks for status: two bars ok, bent bar check, X problem, square needs you",

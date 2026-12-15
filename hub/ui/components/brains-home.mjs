@@ -31,13 +31,20 @@ export function RepoGlyph({ size = 16 }) {
   </svg>`;
 }
 
+// One stone of a brain's cairn: the slab, its lit face and its shaded lip (lib/stones.mjs).
+function Stone({ p, className = '', k = 0 }) {
+  return html`<g class=${`brain-stone ${className}`} data-k=${String(Math.min(7, k))}>
+    <path class="stone-body" d=${p.d} /><path class="stone-face" d=${p.face} /><path class="stone-edge" d=${p.edge} />
+  </g>`;
+}
+
 /** <BrainCairn id stones capstone? ghost? /> one brain's cairn, the same stones every time for the same id. */
 export function BrainCairn({ id, stones, capstone = false, ghost = false, width = 64, height = 64, settle = true }) {
   const n = Math.max(1, stones || 0);
-  const paths = cairnPaths(id, n, { cx: 32, base: 58, w: 46, h: 10 });
+  const paths = cairnPaths(id, n, { cx: 32, base: 58, w: 46, h: 12 });
   return html`<svg class=${`brain-cairn ${ghost ? 'is-ghost' : ''}`} width=${width} height=${height} viewBox="0 0 64 64" aria-hidden="true">
     <path class="brain-cairn-ground" d="M4 59.5h56" />
-    ${paths.map((p, i) => html`<path class=${`brain-stone ${p.top && capstone ? 'is-cap' : ''} ${settle ? 'settle-in' : ''}`} data-k=${String(Math.min(7, i))} d=${p.d} />`)}
+    ${paths.map((p, i) => html`<${Stone} p=${p} className=${`${p.top && capstone ? 'is-cap' : ''} ${settle ? 'settle-in' : ''}`} k=${i} />`)}
   </svg>`;
 }
 
@@ -63,7 +70,7 @@ function Range({ brains }) {
       const stones = Math.max(1, b.character.stones);
       const paths = cairnPaths(b.id, stones, { cx, base: by, w: Math.min(76, gap * 0.62), h: 16 });
       return html`<g class=${`brains-range-cairn ${b.reachable ? '' : 'is-ghost'} ${b.active ? 'is-active' : ''}`}>
-        ${paths.map((p, k) => html`<path class=${`brain-stone settle-in ${p.top && b.active ? 'is-cap' : ''}`} data-k=${String(Math.min(7, i + k))} d=${p.d} />`)}
+        ${paths.map((p, k) => html`<${Stone} p=${p} className=${`settle-in ${p.top && b.active ? 'is-cap' : ''}`} k=${i + k} />`)}
         <text class="brains-range-name" x=${cx} y=${by + 22} text-anchor="middle">${b.displayName}</text>
         <text class="brains-range-count" x=${cx} y=${by + 37} text-anchor="middle">${b.notes === null ? 'not here' : `${fmtInt(b.notes)} notes`}</text>
       </g>`;

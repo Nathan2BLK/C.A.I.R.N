@@ -1,4 +1,5 @@
 // View models for the Brain screen: /api/brain/context, /search, /note and /health (docs/hub/API.md).
+import { cairn as stoneCairn } from './stones.mjs';
 import { plainNote } from './format.mjs';
 // Screens never read raw API fields; when the brain contract moves, only this file changes.
 // Pure functions only (no DOM), so test/hub-ui-brain-team.test.mjs can run them under Node.
@@ -767,36 +768,13 @@ export function cairnStones(files) {
   return Math.max(1, Math.min(6, Math.round(Math.log10(files + 1) * 2)));
 }
 
-/** A small seeded random (Park-Miller): the same brain id always draws the same stones. */
-export function seeded(text) {
-  let s = 7;
-  for (const c of String(text || '')) s = (s * 31 + c.charCodeAt(0)) % 2147483647;
-  if (s <= 0) s += 2147483646;
-  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
-}
-
 /**
- * cairnPaths(id, n, { cx, base, w, h }) -> [{ d, top }] n split-slab stones stacked on a ground line at `base`,
- * each a little narrower and set a little off the one below (a hand-built trail cairn, not a spa stack).
+ * cairnPaths(id, n, { cx, base, w, h }) -> [{ d, face, edge, top }] n worn slabs (lib/stones.mjs) stacked on a
+ * ground line at `base`, each a little narrower and set a little off the one below: the same stones as the
+ * Home trail, and the same ones every time for the same brain.
  */
 export function cairnPaths(id, n, { cx = 40, base = 60, w = 46, h = 11 } = {}) {
-  const rnd = seeded(id);
-  const out = [];
-  let y = base;
-  for (let i = 0; i < n; i += 1) {
-    const sw = w * (1 - i * 0.12) * (0.92 + rnd() * 0.12);
-    const sh = h * (0.9 + rnd() * 0.2);
-    const x = cx + (rnd() - 0.5) * w * 0.14;
-    const cy = y - sh / 2;
-    const j = () => (rnd() - 0.5);
-    const pts = [
-      [-0.5 + j() * 0.06, 0.15 + j() * 0.2], [-0.36 + j() * 0.08, -0.5], [0.12 + j() * 0.2, -0.56 + j() * 0.1],
-      [0.5 + j() * 0.05, -0.12 + j() * 0.2], [0.42 + j() * 0.06, 0.5], [-0.2 + j() * 0.2, 0.55],
-    ];
-    out.push({ d: `M${pts.map(([px, py]) => `${(x + px * sw).toFixed(1)} ${(cy + py * sh).toFixed(1)}`).join(' L')}Z`, top: i === n - 1 });
-    y -= sh + 1.6;
-  }
-  return out;
+  return stoneCairn(id, n, { cx, base, w, h }).map((s, i) => ({ d: s.body, face: s.face, edge: s.edge, top: i === n - 1 }));
 }
 
 /** Waymark kind and short word for a brain's backup state (git, read locally). */

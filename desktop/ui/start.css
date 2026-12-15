@@ -225,7 +225,7 @@ ul { list-style: none; }
 }
 .panels { width: 100%; display: grid; justify-items: center; }
 
-/* ---------- Logo: the Waymark cairn, four split stones and a lichen capstone, on a slate tile ---------- */
+/* ---------- Logo: the Waymark cairn, four worn slabs and a lichen capstone, on a slate tile ---------- */
 .logo {
   position: relative;
   width: var(--logo-size); height: var(--logo-size);

@@ -199,7 +199,7 @@ Split stone: small, firm radii (2, 4, 6, and 10 for panels). Counts, badges and 
 ## Iconography and waymarks
 
 - Line icons (`Icon`): 24 grid, 1.6 stroke, round caps. No tool brand logos.
-- **Mark** (`CairnMark`): four flat split stones, each set a little off the one below; the capstone (`.mark-cap`) takes the accent. **Wordmark** (`Wordmark`): lowercase "cairn" outlined from Geologica 600/SHRP 100, the tittle of the i is the capstone.
+- **Mark** (`CairnMark`): four worn slabs (flat, rounded edges, the same stones as the Home trail and the Brains range, from `lib/stones.mjs`), each set a little off the one below; the capstone (`.mark-cap`) takes the accent. **Wordmark** (`Wordmark`): lowercase "cairn" outlined from Geologica 600/SHRP 100, the tittle of the i is the capstone.
 - **Waymarks** (`Waymark`, 16 px, always followed by a word):
 
 | Glyph | Meaning | Kind | Tone |

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A small cairn: `count` split stones, widest at the bottom. state: past (stones of a walked
+// A small cairn: `count` worn stones, widest at the bottom. state: past (stones of a walked
 // section), current (stones plus a lichen capstone: you are here), ahead (dashed: not yet walked),
 // plan (stones, no cap). `settle` lets the stones land one after another when the slide opens.
 import { computed } from 'vue'

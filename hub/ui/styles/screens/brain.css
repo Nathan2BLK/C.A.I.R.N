@@ -292,12 +292,14 @@
 .brains-range { width: 100%; height: auto; max-height: 220px; display: block; overflow: visible; }
 .brains-range-ground { fill: none; stroke: var(--line-route); stroke-width: 1.4; }
 .brains-range-strata { fill: var(--strata-1); opacity: .7; }
-.brain-stone { fill: var(--stone); stroke: var(--stone-edge); stroke-width: .8; stroke-linejoin: round; transform-box: fill-box; transform-origin: 50% 100%; }
-.brain-stone.is-cap { fill: var(--stone-today); stroke: var(--stone-today); }
-.is-ghost .brain-stone, .brain-cairn.is-ghost .brain-stone { fill: none; stroke: var(--stone-past); stroke-dasharray: 3 2; }
-.brains-range-cairn:not(.is-active) .brain-stone:not(.is-cap) { fill: var(--stone-past); stroke: var(--stone-past); }
-.brains-range-cairn.is-active .brain-stone:not(.is-cap) { fill: var(--stone); }
-.brains-range-cairn.is-ghost .brain-stone { fill: none; }
+.brain-stone { --tint: var(--stone); transform-box: fill-box; transform-origin: 50% 100%; }
+.brain-stone .stone-body { fill: var(--tint); stroke: color-mix(in oklab, var(--tint) 68%, #000); stroke-width: .8; stroke-linejoin: round; }
+.brain-stone .stone-face { fill: color-mix(in oklab, var(--tint) 70%, #fff); opacity: .55; }
+.brain-stone .stone-edge { fill: color-mix(in oklab, var(--tint) 55%, #000); opacity: .5; }
+.brain-stone.is-cap { --tint: var(--stone-today); }
+.brains-range-cairn:not(.is-active) .brain-stone:not(.is-cap) { --tint: var(--stone-past); }
+.is-ghost .brain-stone .stone-body, .brain-cairn.is-ghost .brain-stone .stone-body { fill: none; stroke: var(--stone-past); stroke-dasharray: 3 2; }
+.is-ghost .brain-stone .stone-face, .is-ghost .brain-stone .stone-edge { display: none; }
 .brains-range-name { fill: var(--text); font-size: 13px; font-weight: 600; }
 .brains-range-count { fill: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 .brain-cairn { display: block; overflow: visible; }
