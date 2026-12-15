@@ -42,7 +42,7 @@ function fixtureRoot(t, presets = {}) {
   const root = temporary(t, 'preset-packs');
   for (const entry of readdirSync(REAL_PACKS, { withFileTypes: true })) if (entry.isDirectory()) cpSync(join(REAL_PACKS, entry.name), join(root, entry.name), { recursive: true });
   const dir = join(root, 'fixture-presets');
-  write(join(dir, 'pack.json'), { schema: 'cairn.pack/2', name: 'fixture-presets', version: '1.0.0', cairn: '>=0.1 <1', contributes: { presets: 'presets/' } });
+  write(join(dir, 'pack.json'), { schema: 'cairn.pack/2', name: 'fixture-presets', version: '1.0.0', cairn: '>=0.1 <2', contributes: { presets: 'presets/' } });
   for (const [name, value] of Object.entries(presets)) write(join(dir, 'presets', `${name}.json`), value);
   const restore = usePacksRoot(root);
   t.after(restore);
@@ -112,7 +112,7 @@ test('preset-ref: shape, references, requirements, disabling, size and secrets a
 
 test('preset-ref: requirements must be satisfiable and a core preset cannot enable a later layer', (t) => {
   const root = fixtureRoot(t);
-  write(join(root, 'needy-pack', 'pack.json'), { schema: 'cairn.pack/2', name: 'needy-pack', version: '1.0.0', cairn: '>=0.1 <1', requires: { packs: { 'absent-pack': '>=1' } }, contributes: {} });
+  write(join(root, 'needy-pack', 'pack.json'), { schema: 'cairn.pack/2', name: 'needy-pack', version: '1.0.0', cairn: '>=0.1 <2', requires: { packs: { 'absent-pack': '>=1' } }, contributes: {} });
   const found = check(preset('needy', { packs: { enable: ['needy-pack'] } }));
   assert.ok(errors(found).some((message) => /requirements cannot be met: needy-pack requires absent-pack/.test(message)), errors(found).join(' '));
   assert.ok(errors(found).some((message) => /core preset cannot enable needy-pack from the later contribution layer/.test(message)));

@@ -19,7 +19,7 @@ A pack is a folder with a `pack.json` and the files it contributes.
   "schema": "cairn.pack/2",
   "name": "example-org",
   "version": "0.3.0",
-  "cairn": ">=0.6 <1",
+  "cairn": ">=0.6 <2",
   "layer": "org",
   "title": "Example organisation",
   "description": "Tools and templates for the Example organisation.",
@@ -111,7 +111,7 @@ A later layer may add artifacts; it never replaces one shipped by an earlier lay
 - Every file format has a schema id `cairn.<name>/<major>`. A major changes only for a breaking change.
 - Cairn reads the current major and the previous one, upgrading old files in memory (`core/spec/migrate/`). `cairn update` and `cairn pack migrate --write` rewrite files after a byte-exact backup (`<file>.backup-<UTC stamp>`); the writer refuses when the file changed since it was planned or the backup already exists.
 - A pack with a newer schema than this Cairn reads, or whose `cairn` range is not satisfied, is skipped with a finding (fail closed).
-- **Cairn compatibility** is the top-level `cairn` range (`"cairn": ">=0.11 <0.13"`). Absent means any Cairn for a shipped pack; an external pack must declare it (`pack-cairn-range`), and `cairn pack new` writes this minor up to the next major. Outside the range:
+- **Cairn compatibility** is the top-level `cairn` range (`"cairn": ">=0.11 <0.13"`). Absent means any Cairn for a shipped pack; an external pack must declare it (`pack-cairn-range`), and `cairn pack new` writes this minor up to the next major (a pack made on 0.x accepts 1.x: below 2). Outside the range:
   - `cairn pack validate`, `cairn pack add` and `cairn pack update` refuse the pack (`cairn-version-unsatisfied`, error) and install nothing; an update keeps the version already installed.
   - `cairn pack enable` refuses it and says what to do. `cairn pack enable <id> --force` enables it anyway: the config records `"packCompat": {"<id>": "<pack version>"}` and the pack loads with a `cairn-version-forced` warning. The override holds only for that pack version and only when the range is the one reason the pack cannot load; a new version of the pack, or any other error, skips it again. Disabling the pack removes the override. `--force` is accepted by `pack enable` only.
   - `cairn pack list` marks the pack `incompatible` (and `forced` when overridden) and prints a warning for each enabled one; `cairn doctor` reports `cairn-version-unsatisfied` (with `pack-skipped`) or `cairn-version-forced`, each with a `fix`.
@@ -418,6 +418,7 @@ Only the `core` pack may define the agent `coach` and the skill `proposal-review
 
 - `~/.cairn/packs/personal` counts as present when it has content of any kind the personal layer allows (instructions, skills, MCP declarations, built-ins, templates, notes), not only the kinds adapters render today.
 - `cairn install --apply` gives it a `pack.json` (`cairn.pack/2`, layer `personal`) when it has none, and migrates a `cairn.pack/1` one; both go through the install backup, so `cairn rollback` restores them. An unusable `pack.json` is left as it is, reported, and the pack is not locked.
+- The personal `pack.json` gets the range `>=0.8 <2`. A range an older Cairn wrote there (`>=0.8 <1`) is raised to it by the next `cairn install` (info `personal-manifest-upgraded`, the previous file is in the install backup), so your own rules and skills keep loading after 1.0. A range you wrote yourself is never changed.
 - The user layer can be switched off: `cairn config set personal.enabled false` (every render, check, budget and install then leaves the personal pack out), or `cairn doctor --disable-user-layer` for a one-off re-render that lists the rendered files that would change. Neither touches the pack's files.
 
 ## Names, identity and protected names

@@ -4,7 +4,7 @@
   "title": "Cairn core",
   "description": "The coordinator, the brain keeper, the researcher and the coach, with the base rules and session skills. Always on.",
   "version": "0.1.0",
-  "cairn": ">=0.1 <1",
+  "cairn": ">=0.1 <2",
   "layer": "core",
   "contributes": {
     "agents": "agents.json",

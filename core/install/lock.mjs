@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { PERSONAL_PACK, defaultPersonalManifest, hasPersonalPack, personalRoot } from '../personal/pack.mjs';
+import { LEGACY_PERSONAL_RANGES, PERSONAL_CAIRN_RANGE, PERSONAL_PACK, defaultPersonalManifest, hasPersonalPack, personalRoot } from '../personal/pack.mjs';
 import { resolvePackSet } from '../packs.mjs';
 import { contentHash, hashDirectory } from '../spec/hash.mjs';
 import { LockError, isExternalSource, lockPath, readLock, removeLockEntry, serializeLock, upsertLockEntry } from '../spec/lock.mjs';
@@ -51,11 +51,22 @@ function personalPlan(root, home) {
     warnings.push({ rule: 'personal-manifest-invalid', pack: PERSONAL_PACK, message: `Personal pack.json is not usable (${plan.message}); it was left as it is and the pack is not locked.` });
     return { text: null, change: null, warnings };
   }
-  const text = plan.content;
-  const checked = checkPackManifest({ manifest: JSON.parse(text.replace(/^\uFEFF/, '')), dirName: PERSONAL_PACK, origin: 'home', cairnVersion: version });
+  let text = plan.content;
+  let changed = plan.changed;
+  const parsed = JSON.parse(text.replace(/^\uFEFF/, ''));
+  // A `cairn` range Cairn itself wrote in an older version (">=0.8 <1") is upgraded in place, so the
+  // personal rules and skills keep loading after a major update. A range the user wrote is kept.
+  if (parsed && typeof parsed === 'object' && LEGACY_PERSONAL_RANGES.includes(parsed.cairn)) {
+    const previous = parsed.cairn;
+    parsed.cairn = PERSONAL_CAIRN_RANGE;
+    text = `${JSON.stringify(parsed, null, 2)}\n`;
+    changed = true;
+    warnings.push({ rule: 'personal-manifest-upgraded', severity: 'info', pack: PERSONAL_PACK, message: `Personal pack.json: the Cairn range "${previous}" written by an older Cairn was raised to "${PERSONAL_CAIRN_RANGE}"; the previous file is in the install backup.` });
+  }
+  const checked = checkPackManifest({ manifest: parsed, dirName: PERSONAL_PACK, origin: 'home', cairnVersion: version });
   for (const finding of checked.findings.filter(({ severity }) => severity !== 'info')) warnings.push({ rule: finding.rule, pack: PERSONAL_PACK, message: `Personal pack.json: ${finding.message}` });
   if (checked.skip) return { text: null, change: null, warnings };
-  const change = plan.changed
+  const change = changed
     ? { path: manifestPath, previousExists: true, previous: Buffer.from(original), next: Buffer.from(text), adapter: 'install', name: 'personal-manifest', operation: 'file' }
     : null;
   return { text, change, warnings };

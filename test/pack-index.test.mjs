@@ -21,7 +21,7 @@ const temporary = (t) => {
 };
 const entry = (extra = {}) => ({
   id: 'reseau', title: 'Réseau et sécurité', description: 'Outils pour le réseau.', repository: 'https://example.org/team/reseau',
-  tags: ['network', 'Sécurité'], cairn: '>=0.11 <1', maintainer: 'Example team', ...extra,
+  tags: ['network', 'Sécurité'], cairn: '>=0.11 <2', maintainer: 'Example team', ...extra,
 });
 const fixture = (packs) => ({ schema: PACK_INDEX_SCHEMA, packs });
 

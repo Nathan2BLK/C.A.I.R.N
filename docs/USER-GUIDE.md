@@ -607,7 +607,7 @@ The default index is [`docs/pack-index.json`](https://github.com/Nathan2BLK/C.A.
   "packs": [
     { "id": "river-tools", "title": "River tools", "description": "What it does.",
       "repository": "https://example.com/me/river-tools", "tags": ["rivers"],
-      "cairn": ">=0.11 <1", "maintainer": "Me", "ref": "v0.1.0" }
+      "cairn": ">=0.11 <2", "maintainer": "Me", "ref": "v0.1.0" }
   ]
 }
 ```
