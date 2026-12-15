@@ -42,7 +42,7 @@ function copilotFamilyProblems(record, entries, user) {
   const declaredKeys = new Set(Object.keys(record.agents.frontmatter));
   const declaredTools = new Set(Object.keys(record.tools.values));
   const agentPath = locationPattern(record.agents.location, user);
-  const agents = entries.filter(({ name, operation }) => operation === 'file' && /^file:agents\//.test(name ?? ''));
+  const agents = entries.filter(({ name, operation }) => operation === 'file' && /^file:agents\//.test(slash(name ?? '')));
   if (agents.length === 0) problems.push('no agent file rendered');
   for (const { path, content } of agents) {
     if (!agentPath.test(slash(path))) problems.push(`agent file ${slash(path)} is not at ${record.agents.location}`);
@@ -74,7 +74,7 @@ function mcpProblems(record, entries, user) {
       if (!(key in server) && !gaps.has(key)) problems.push(`MCP server ${name}: required field "${key}" is missing and not listed in knownGaps`);
     }
   }
-  for (const { content } of entries.filter(({ name }) => /^render:.*mcp/.test(name ?? ''))) {
+  for (const { content } of entries.filter(({ name }) => /^render:.*mcp/.test(slash(name ?? '')))) {
     const keys = Object.keys(JSON.parse(content));
     if (keys.join() !== record.mcp.topLevelKey) problems.push(`MCP config top-level keys ${keys.join(', ')}, declared ${record.mcp.topLevelKey}`);
   }
@@ -83,7 +83,7 @@ function mcpProblems(record, entries, user) {
 
 function skillProblems(record, entries, user) {
   const pattern = locationPattern(record.skills.location, user);
-  return entries.filter(({ name, operation }) => operation === 'file' && /^file:skills\//.test(name ?? ''))
+  return entries.filter(({ name, operation }) => operation === 'file' && /^file:skills\//.test(slash(name ?? '')))
     .filter(({ path }) => !pattern.test(slash(path)))
     .map(({ path }) => `skill ${slash(path)} is not at ${record.skills.location}`);
 }
@@ -95,7 +95,7 @@ function kiroProblems(record, entries, user) {
   const declaredTools = new Set(Object.keys(record.tools.values));
   const agentPath = locationPattern(record.agents.location, user);
   const toolOk = (tool) => declaredTools.has(tool) || /^@[A-Za-z0-9._-]+$/.test(tool) || /^subagent\/[a-z0-9-]+$/.test(tool);
-  const agents = entries.filter(({ name, operation }) => operation === 'file' && /^file:agents\//.test(name ?? ''));
+  const agents = entries.filter(({ name, operation }) => operation === 'file' && /^file:agents\//.test(slash(name ?? '')));
   if (agents.length === 0) problems.push('no agent file rendered');
   for (const { path, content } of agents) {
     if (!agentPath.test(slash(path))) problems.push(`agent file ${slash(path)} is not at ${record.agents.location}`);
