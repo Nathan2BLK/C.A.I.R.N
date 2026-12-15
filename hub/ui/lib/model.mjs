@@ -310,6 +310,16 @@ const OP = { 'append-block': 'append', append: 'append', create: 'create', write
  * Accepts the API shapes: proposal plan, job preview {command, writes}, install dry run {result.changed}, pack plan {install.changed}.
  * context.content: proposal text to show as the lines of the change.
  */
+/** How to clear what stops a brain push, from the kinds of problem found (privacy-red, secret, risky-file). */
+function pushFix(problems) {
+  const kinds = new Set(problems.map((x) => x.rule));
+  const out = [];
+  if (kinds.has('privacy-red')) out.push('for a red note: lower its privacy if it may leave this computer, or list it in the brain’s .gitignore so it stays here');
+  if (kinds.has('secret')) out.push('for a secret: remove it from the note (keep it in your password manager)');
+  if (kinds.has('risky-file')) out.push('for a key or .env file: move it out of the brain or list it in .gitignore');
+  return out.length ? `To push, ${out.join('; ')}. Then open this again.` : null;
+}
+
 export function previewModel(name, data = {}, context = {}) {
   const contentLines = (context.content ? String(context.content).split('\n') : []);
   if (name === 'config-vault' && data.plan && data.plan.mode === 'clone') {
@@ -380,7 +390,7 @@ export function previewModel(name, data = {}, context = {}) {
     }
     if (p.op === 'pull') {
       return {
-        summary: p.blocked ? `${p.id} cannot be updated now.` : `Brings the commits from ${st.upstream || 'the remote'} into ${where}, only if nothing diverged. Your notes are never overwritten.`,
+        summary: p.blocked ? `${p.id === 'own' ? 'Your main vault' : p.id} cannot be updated now.` : `Brings the commits from ${st.upstream || 'the remote'} into ${where}, only if nothing diverged. Your notes are never overwritten.`,
         changes: [], command: data.command || null, reversible: false, undo: null, followUp: null,
         notes: (data.notes || p.notes || []).map(plainNote), blocked: p.blocked || null, job: false,
       };
@@ -395,13 +405,18 @@ export function previewModel(name, data = {}, context = {}) {
     const problems = (p.problems || []).map((x) => x.message);
     return {
       summary: p.blocked
-        ? `${p.id} cannot be saved now.`
+        ? `${p.id === 'own' ? 'Your main vault' : p.id} cannot be saved now: nothing was committed or pushed.`
         : `Saves ${files.length ? `${files.length === 1 ? '1 changed file' : `${files.length} changed files`} in one commit (“${p.message}”)` : 'nothing new locally'}${commits.length ? ` and ${commits.length === 1 ? '1 earlier commit' : `${commits.length} earlier commits`}` : ''}, then pushes to ${p.target || st.remoteName || 'the remote'}${st.remote ? ` (${st.remote})` : ''}. Checked first: ${p.checked === 1 ? '1 file' : `${p.checked || 0} files`} for secrets, key files and privacy-red notes.`,
       changes, more: files.length > 40 ? files.length - 40 : 0,
       command: data.command || null, reversible: false,
       undo: 'A push cannot be taken back from here: once on the remote, the notes are there. Their history stays in git.',
       followUp: null,
-      notes: [...problems, ...(data.notes || p.notes || []).map(plainNote)], blocked: p.blocked || null, job: false,
+      notes: (data.notes || p.notes || []).map(plainNote),
+      // Files that stop the push are listed in the alert itself, with how to clear them, not lost among the notes.
+      blocked: p.blocked ? (problems.length ? `${problems.length === 1 ? '1 file' : `${problems.length} files`} must not leave this computer as they are` : p.blocked) : null,
+      blockedList: problems,
+      blockedFix: pushFix(p.problems || []),
+      job: false,
     };
   }
   if (name === 'brain-use' && data.plan) {

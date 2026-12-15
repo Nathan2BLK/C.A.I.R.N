@@ -1,0 +1,100 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/brain-sync",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "preview": {
+      "plan": {
+        "op": "push",
+        "id": "own",
+        "path": "~/Brains/main",
+        "message": "Save the main vault from Cairn (@day(0))",
+        "state": {
+          "upstream": "origin/main",
+          "remoteName": "origin",
+          "remote": "github.com/you/brain"
+        },
+        "files": [
+          {
+            "path": "Knowledge/Release checklist.md",
+            "op": "add"
+          },
+          {
+            "path": "Knowledge/Pairing notes on the search index.md",
+            "op": "add"
+          },
+          {
+            "path": "Knowledge/How we name branches.md",
+            "op": "add"
+          },
+          {
+            "path": "Maps/Inbox.base",
+            "op": "add"
+          },
+          {
+            "path": "Maps/Needs attention.base",
+            "op": "add"
+          },
+          {
+            "path": "Maps/Projects.md",
+            "op": "add"
+          },
+          {
+            "path": "Journal/2026-12-08.md",
+            "op": "add"
+          },
+          {
+            "path": "Journal/2026-12-11.md",
+            "op": "add"
+          },
+          {
+            "path": "Journal/2026-12-12.md",
+            "op": "add"
+          },
+          {
+            "path": "Journal/2026-12-13.md",
+            "op": "add"
+          },
+          {
+            "path": "Journal/2026-12-14.md",
+            "op": "add"
+          },
+          {
+            "path": "Projects/Garden shed.md",
+            "op": "add"
+          },
+          {
+            "path": "Projects/Reading list.md",
+            "op": "add"
+          }
+        ],
+        "commits": [],
+        "target": "origin/main",
+        "checked": 13,
+        "problems": [
+          {
+            "file": "Journal/2026-12-08.md",
+            "rule": "privacy-red",
+            "message": "Journal/2026-12-08.md is a privacy-red note and this brain is not encrypted: it would leave this computer in clear"
+          },
+          {
+            "file": "Journal/2026-12-11.md",
+            "rule": "privacy-red",
+            "message": "Journal/2026-12-11.md is a privacy-red note and this brain is not encrypted: it would leave this computer in clear"
+          }
+        ],
+        "blocked": "2 files must not leave this computer as they are",
+        "notes": [
+          "This brain is not encrypted: the remote stores these notes as they are. Keep it private."
+        ],
+        "command": "git -C \"~/Brains/main\" add -A && git -C \"~/Brains/main\" commit -m \"Save the main vault from Cairn\" && git -C \"~/Brains/main\" push"
+      },
+      "command": "git -C \"~/Brains/main\" add -A && git -C \"~/Brains/main\" commit -m \"Save the main vault from Cairn\" && git -C \"~/Brains/main\" push"
+    },
+    "result": {
+      "op": "push",
+      "pushed": true
+    }
+  }
+}

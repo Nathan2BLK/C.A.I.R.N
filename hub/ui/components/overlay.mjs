@@ -143,7 +143,6 @@ export function ConfirmDialog({ open, action, params = {}, context = {}, title, 
     ${preview.status === 'error' ? html`<${ErrorState} error=${preview.error} onRetry=${loadPreview} what="the preview" />` : null}
     ${preview.status === 'ready' ? html`<div class="preview">
       <p class="preview-summary"><${Icon} name="info" size=${16} /> <span>${d.summary}</span></p>
-      ${d.blocked ? html`<p class="preview-blocked" role="alert"><${Icon} name="alert" size=${16} /> <span>This cannot run now: ${d.blocked}.</span></p>` : null}
       <${DiffView} changes=${d.changes || []} />
       ${d.more ? html`<p class="faint small">and ${plural(d.more, 'more file')}.</p>` : null}
       <ul class="preview-facts">
@@ -151,7 +150,12 @@ export function ConfirmDialog({ open, action, params = {}, context = {}, title, 
         ${d.followUp ? html`<li><${Icon} name="arrowRight" size=${14} /> ${d.followUp.note}</li>` : null}
         ${(d.notes || []).map((n) => html`<li><${Icon} name="info" size=${14} /> ${n}</li>`)}
       </ul>
-      ${reason ? html`<label class="field">
+      ${d.blocked ? html`<div class="preview-blocked" role="alert"><${Icon} name="alert" size=${16} /> <div>
+        <span>This cannot run now: ${d.blocked}.</span>
+        ${d.blockedList && d.blockedList.length ? html`<ul>${d.blockedList.map((x) => html`<li>${x}</li>`)}</ul>` : null}
+        ${d.blockedFix ? html`<p class="preview-fix">${d.blockedFix}</p>` : null}
+      </div></div>` : null}
+      ${reason && !(d && d.blocked) ? html`<label class="field">
         <span class="field-label">${reason.label}${reason.required ? '' : html` <span class="faint">(optional)</span>`}</span>
         <textarea class="input" rows="2" value=${reasonText} onInput=${(e) => setReasonText(e.currentTarget.value)} placeholder=${reason.placeholder || ''}></textarea>
       </label>` : null}
