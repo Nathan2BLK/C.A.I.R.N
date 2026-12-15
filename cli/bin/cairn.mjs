@@ -140,9 +140,9 @@ Commands:
   workspace Drive Claude Code, Copilot CLI, Kiro CLI or Codex sessions from Cairn (the hub's Workspace from a terminal)
   demo     Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it
   showcase Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams
-  init     Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder)
+  init     Create a new user-owned brain vault (default folder: Documents/cairn-brain, else ~/cairn-brain, as setup; --template: work by default, life, product, base, or a template folder)
   config   Read or update user Cairn configuration
-  install  Preview or apply the user-level install
+  install  Preview or apply the user-level install into every supported tool (setup writes only into the detected ones)
   verify   Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail). --live starts the tool and spends credits: shows the cost, runs only with --yes
   update   Check or apply updates from the git clone
   backup   Configure, run, check (status) or restore (into an empty folder) a private brain backup

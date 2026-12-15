@@ -13,7 +13,7 @@ cairn install --dry-run
 cairn install --apply
 ```
 
-`CAIRN_BRAIN` also selects a vault. `init` refuses a non-empty directory. Install is user-level and backs up changed files; `rollback` restores the latest backup or `--to <timestamp>`. Review conflicts before using `install --force`.
+`CAIRN_BRAIN` also selects a vault. `init` refuses a non-empty directory; without `--vault` it makes `Documents/cairn-brain` (or `~/cairn-brain` when there is no Documents folder), the folder `cairn setup` uses, and prints the `cairn config set vault "<folder>"` line to run next. `cairn install --apply` writes into every tool Cairn supports (Copilot, VS Code, Kiro, Claude Code), present on this computer or not; `cairn setup` writes only into the tools it detects, or the ones named with `--tools`. A Cairn home copied from another computer or user is named by `cairn doctor` (`install-manifest-foreign`): uninstall and rollback leave the other home's files alone until `cairn install --apply` has run here. Install is user-level and backs up changed files; `rollback` restores the latest backup or `--to <timestamp>`. Review conflicts before using `install --force`.
 
 `cairn setup` does all of this in one guided run (checks, brain, preset, install preview then apply, verify). Every command answers `cairn <command> --help` (or `cairn help <command>`) with its usage. `--home <dir>`, `--vault <dir>` and `--json` may also come before the command, and `--name=value` is the same as `--name value`. With `--json`, a command that fails still prints JSON on stdout: `{"error":{"message":...}}`.
 
