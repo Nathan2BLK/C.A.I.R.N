@@ -647,7 +647,7 @@ cairn install --apply
 cairn pack update river-tools --ref v0.2.0
 ```
 
-A pack declares the Cairn versions it works with (`"cairn": ">=0.11 <0.13"` in its `pack.json`). Outside that range `cairn pack add`, `update`, `validate` and `enable` refuse it and `cairn pack list` and `cairn doctor` flag it; `cairn pack enable <name> --force` loads that version anyway (see [Versioning](SPEC.md#versioning)).
+A pack declares the Cairn versions it works with (`"cairn": ">=0.11 <0.13"` in its `pack.json`). Outside that range `cairn pack add`, `update`, `validate` and `enable` refuse it and `cairn pack list` and `cairn doctor` flag it; `cairn pack enable <name> --force` loads that version anyway (see [Versioning](SPEC.md#versioning)). One case loads without `--force`: a pack added with `cairn pack add` whose range ends in an earlier major of Cairn (`"<1"` on Cairn 1.x) keeps working, with a `pack-range-major` warning in `cairn pack list` and `cairn doctor` and the fix: `cairn pack update <name>` for a version made for this major, or `cairn pack disable <name>` if it misbehaves. A pack that needs a newer Cairn than yours is still skipped.
 
 `cairn pack add` checks the pack against the pack contract before it installs anything, never enables it for you, and pins its version and content: if the files change afterwards the pack stops loading until `cairn pack update` validates it again. `cairn pack new <id>` creates a pack repository of your own and `cairn pack validate` checks it. See [the extension model](SPEC.md#external-packs).
 
