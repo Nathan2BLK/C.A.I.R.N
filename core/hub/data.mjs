@@ -605,7 +605,7 @@ export class HubData {
     const data = retrievalSavings({ days, path: this.retrievalLedgerPath(), now: this.now() });
     const notes = [data.method];
     if (!data.exists) notes.push('no retrieval ledger yet; brain ask and search write it');
-    if (data.notMeasurable.questions > 0) notes.push(`${plural(data.notMeasurable.questions, 'question')} recorded before source note sizes were kept are not measurable and not estimated`);
+    if (data.notMeasurable.questions > 0) notes.push(data.notMeasurable.stillWritten ? `${plural(data.notMeasurable.questions, 'question')} not measurable: ${data.notMeasurable.reason}` : `${plural(data.notMeasurable.questions, 'question')} recorded before source note sizes were kept are not measurable and not estimated`);
     if (data.measured.sourcesUnreadable > 0) notes.push(`${plural(data.measured.sourcesUnreadable, 'source note')} could not be read and count as 0`);
     if (data.invalidRows > 0) notes.push(`${plural(data.invalidRows, 'invalid retrieval ledger line')} skipped`);
     return { notes, data };

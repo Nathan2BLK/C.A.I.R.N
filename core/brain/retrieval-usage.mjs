@@ -170,6 +170,10 @@ export function retrievalSavings({ days = 30, path, env = process.env, now = new
   const served = sum(measured, (row) => row.tokens);
   const sources = sum(measured, (row) => row.source_tokens);
   const avoided = sum(measured, (row) => Math.max(0, row.source_tokens - row.tokens));
+  const latestOld = old.reduce((latest, row) => (typeof row.ts === 'string' && (!latest || row.ts > latest) ? row.ts : latest), null);
+  const oldSurfaces = {};
+  for (const row of old) oldSurfaces[row.surface || 'unknown'] = (oldSurfaces[row.surface || 'unknown'] ?? 0) + 1;
+  const stillWritten = Boolean(latestOld) && Date.parse(latestOld) > now.getTime() - 86_400_000;
   const otherOps = {};
   for (const row of all) if (!SAVINGS_OPS.has(row.op)) otherOps[row.op] = (otherOps[row.op] ?? 0) + 1;
   return {
@@ -195,7 +199,14 @@ export function retrievalSavings({ days = 30, path, env = process.env, now = new
     notMeasurable: {
       questions: old.length,
       tokensServed: sum(old, (row) => row.tokens),
-      reason: old.length ? 'rows written before Cairn recorded source note sizes' : null,
+      latest: latestOld,
+      surfaces: oldSurfaces,
+      stillWritten,
+      reason: !old.length ? null
+        // Rows without sizes written lately mean the Cairn a tool starts (its MCP server) is older than this
+        // one: it keeps writing unmeasurable rows until the tool restarts or Cairn is applied to it again.
+        : stillWritten ? `still written in the last day${oldSurfaces.mcp ? ' by your tools' : ''}, so ${oldSurfaces.mcp ? 'the Cairn your tools start is older than this one: restart them (VS Code, Kiro, Claude Code), or apply Cairn to your tools again from Setup' : 'an older Cairn command line is still in use: update it'}`
+          : 'rows written before Cairn recorded source note sizes',
     },
     otherOperations: otherOps,
     invalidRows: invalid,
