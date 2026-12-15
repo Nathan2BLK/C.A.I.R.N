@@ -1,4 +1,5 @@
-import { loadBrains } from './brains.mjs';
+import { existsSync } from 'node:fs';
+import { loadBrains, readMirror } from './brains.mjs';
 import { brainState, cardTerms, readCard } from './cards.mjs';
 import { contentTerms, stem } from './text.mjs';
 
@@ -21,9 +22,28 @@ function effectiveCard(brain, state) {
 /**
  * Every brain Cairn knows from this vault, own vault first, with what routing needs: card, access policy,
  * whether it can be read now. Reads one small JSON file per reachable brain and no note.
+ *
+ * Never fails on the list itself: when the main vault is not here (an unplugged drive, a moved folder) or its
+ * _brain/brains.json cannot be read, the brains come from this machine's copy of the list (brains.mjs) and the
+ * main vault's row says what is wrong (`registry`: { source: 'vault'|'copy'|'none', problem? }).
  */
-export function knownBrains(vault) {
-  const ownCard = readCard(vault);
+export function knownBrains(vault, { env = process.env } = {}) {
+  const here = Boolean(vault) && existsSync(vault);
+  const ownCard = here ? readCard(vault) : { card: null, problems: [] };
+  let registered = [];
+  const registry = { source: 'vault', problem: null, savedAt: null };
+  try {
+    registered = here ? loadBrains(vault).brains : null;
+  } catch (error) {
+    registry.problem = error.message;
+    registered = null;
+  }
+  if (registered === null) {
+    const copy = readMirror(vault, { env });
+    registered = copy?.brains ?? [];
+    registry.source = copy ? 'copy' : 'none';
+    registry.savedAt = copy?.savedAt ?? null;
+  }
   const brains = [{
     id: OWN_BRAIN,
     kind: 'own',
@@ -32,12 +52,18 @@ export function knownBrains(vault) {
     access: 'write',
     location: 'local',
     policy: 'auto',
-    state: { state: 'ok', reachable: true },
+    state: here ? { state: 'ok', reachable: true } : {
+      state: 'missing',
+      reachable: false,
+      reason: 'your main vault is not on this computer now',
+      fix: 'reconnect its drive or folder, or make another brain your main one (Brains › a brain › Settings › Make it the main vault)',
+    },
     card: ownCard.card,
     cardSource: ownCard.card ? 'brain' : 'none',
     cardProblems: ownCard.problems,
+    registry,
   }];
-  for (const brain of loadBrains(vault).brains) {
+  for (const brain of registered) {
     const state = brainState(brain);
     const { card, source, problems } = effectiveCard(brain, state);
     brains.push({
@@ -118,7 +144,12 @@ export function routeQuestion(vault, question, {
     || kindRank(a.kind) - kindRank(b.kind) || a.id.localeCompare(b.id));
   if (!selected.length && !named.length) {
     const own = skipped.findIndex((entry) => entry.fallback);
-    if (own >= 0) {
+    if (own >= 0 && !byId.get(OWN_BRAIN)?.state.reachable) {
+      // The main vault is the fallback, but it is not here: said, never read as an empty answer.
+      const [entry] = skipped.splice(own, 1);
+      const main = byId.get(OWN_BRAIN);
+      unreachable.push({ id: entry.id, kind: entry.kind, state: main.state.state, reason: main.state.reason, fix: main.state.fix, required: false });
+    } else if (own >= 0) {
       skipped.splice(own, 1);
       selected.push({ id: OWN_BRAIN, kind: 'own', score: 0, why: 'no card matched: personal brain first' });
     }

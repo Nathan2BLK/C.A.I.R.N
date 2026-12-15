@@ -13,7 +13,7 @@ import {
   contentTerms, fold, hasNoSpaceScript, noSpaceRuns, stem, tokenize, trigrams,
 } from './text.mjs';
 import { isListedNotePath, isRawLayerFile, listNotes } from './vault.mjs';
-import { foreignProps, listForeignNotes, readForeignNote } from './foreign.mjs';
+import { foreignProps, legacyProfile, listForeignNotes, readForeignNote } from './foreign.mjs';
 
 const CACHE_DIRECTORY = join('_brain', 'cache');
 const SQLITE_INDEX = 'index.sqlite';
@@ -76,8 +76,10 @@ function tokenCounts(value) {
 
 // `foreign` (a profile from foreignProfile) reads a brain that does not follow Cairn's format: every page
 // is a note, with best-effort properties and the brain's declared privacy and classification as a floor.
-function noteRecord(path, text, mtime, hash, foreign = null) {
+// `legacy` (an adopted brain's profile, see legacyProfile) reads a note without a Cairn id the same way.
+function noteRecord(path, text, mtime, hash, foreign = null, legacy = null) {
   const raw = parseNote(text);
+  if (!foreign && legacy && !raw.props?.id && !isRawLayerFile(path, raw.props) && !/^(templates\/|journal\/|log\.md$)/i.test(path)) foreign = legacy;
   const parsed = foreign ? { ...raw, props: foreignProps(path, raw, foreign) } : raw;
   const type = parsed.props.type ? String(parsed.props.type) : null;
   if (!foreign && !isEligibleNote(path, parsed.props)) return { record: null, type };
@@ -173,7 +175,8 @@ export function clearRecordCache() {
 
 /** Read every note directly, without the index: used for other brains and when the index is unusable. */
 function collectRecords(vault, foreign = null) {
-  const key = `${resolve(vault)}\u0000${foreign ? JSON.stringify(foreign) : ''}`;
+  const legacy = foreign ? null : legacyProfile(vault);
+  const key = `${resolve(vault)}\u0000${foreign ? JSON.stringify(foreign) : ''}\u0000${legacy ? JSON.stringify(legacy) : ''}`;
   const before = cachedBrain(key);
   const after = new Map();
   const records = [];
@@ -183,7 +186,7 @@ function collectRecords(vault, foreign = null) {
     let entry = before.get(file);
     if (!entry || entry.size !== stat.size || entry.mtimeMs !== stat.mtimeMs) {
       const contents = readFileSync(file);
-      const { record } = noteRecord(toRelative(vault, file), contents.toString('utf8'), stat.mtimeMs, digest(contents), foreign);
+      const { record } = noteRecord(toRelative(vault, file), contents.toString('utf8'), stat.mtimeMs, digest(contents), foreign, legacy);
       entry = { size: stat.size, mtimeMs: stat.mtimeMs, record };
     }
     after.set(file, entry);
@@ -591,7 +594,7 @@ function observe(vault, scope, unreadable) {
   return observed;
 }
 
-function reconcile(vault, path, seen, known, hash, { verify, now, stats, unreadable }) {
+function reconcile(vault, path, seen, known, hash, { verify, now, stats, unreadable, legacy = null }) {
   const indexed = hash !== undefined;
   const gone = () => {
     if (indexed) stats.removed += 1;
@@ -623,7 +626,7 @@ function reconcile(vault, path, seen, known, hash, { verify, now, stats, unreada
   if (!indexed && known && !known.indexed && known.hash === contentHash) {
     return { path, state: { ...state, indexed: 0, type: known.type ?? null }, record: undefined };
   }
-  const { record, type } = noteRecord(path, contents.toString('utf8'), seen.mtime, contentHash);
+  const { record, type } = noteRecord(path, contents.toString('utf8'), seen.mtime, contentHash, null, legacy);
   if (record) stats[indexed ? 'updated' : 'added'] += 1;
   else if (indexed) stats.removed += 1;
   return { path, state: { ...state, indexed: record ? 1 : 0, type }, record: record ?? (indexed ? null : undefined) };
@@ -655,9 +658,10 @@ function refreshIndex(vault, requestedScope, {
       for (const path of notes.keys()) if (inScope(scope, path)) candidates.add(path);
       const now = Date.now();
       const outcomes = [];
+      const legacy = legacyProfile(vault);
       for (const path of candidates) {
         const outcome = reconcile(vault, path, observed.get(path), files.get(path), notes.get(path), {
-          verify, now, stats, unreadable,
+          verify, now, stats, unreadable, legacy,
         });
         if (outcome) outcomes.push(outcome);
       }

@@ -8,8 +8,10 @@
 // clone Cairn made, a foreign brain). Nothing is committed before every check passes.
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { devNull, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { PRIVATE_NOTE_RULES } from './cards.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { scanText } from '../security/scan.mjs';
 
@@ -250,9 +252,12 @@ function allCommittedFiles(path, git) {
  * Check what a push would send, file by file (current content on disk):
  *   secrets          a line that looks like a key, token or password (category only, never the text)
  *   risky            a key, .env or credentials file
- *   red              a note labelled privacy red, when the brain is not encrypted
+ *   red              a note labelled privacy red that would leave in clear (see `redOk`)
+ * `redOk(file)` says whether a red note may leave as it is (the brain is encrypted, the file is, or the
+ * remote is private); without it, `encrypted` alone decides, as before. Red notes are also listed in
+ * `found.red` when `found` is given, so the caller can offer to keep them on this computer.
  */
-export function checkOutgoing(path, files, { encrypted = false } = {}) {
+export function checkOutgoing(path, files, { encrypted = false, redOk = null, found = null } = {}) {
   const problems = [];
   for (const file of files) {
     const full = join(path, file);
@@ -269,12 +274,127 @@ export function checkOutgoing(path, files, { encrypted = false } = {}) {
     for (const finding of scanText(text)) {
       problems.push({ file, line: finding.line, rule: 'secret', message: `${file}:${finding.line} looks like a ${finding.category}` });
     }
-    if (!encrypted && file.toLowerCase().endsWith('.md')) {
-      const privacy = optional(() => parseNote(text).props?.privacy);
-      if (privacy === 'red') problems.push({ file, rule: 'privacy-red', message: `${file} is a privacy-red note and this brain is not encrypted: it would leave this computer in clear` });
+    if (file.toLowerCase().endsWith('.md') && isRedNote(text)) {
+      found?.red?.push(file);
+      const ok = redOk ? redOk(file) : encrypted;
+      if (!ok) problems.push({ file, rule: 'privacy-red', message: `${file} is a privacy-red note and this brain is not encrypted: it would leave this computer in clear` });
     }
   }
   return problems;
+}
+
+/** A note whose front matter says privacy red (any case, quoted or not). A note that cannot be parsed is not red. */
+export function isRedNote(text) {
+  const privacy = optional(() => parseNote(text).props?.privacy);
+  return typeof privacy === 'string' && privacy.trim().toLowerCase() === 'red';
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Private notes and where they go. A privacy-red note may leave this computer when the remote cannot
+// be read by just anyone (a private repository, a folder on this machine or a share), or when the file
+// is encrypted on the remote (git-crypt covers it, or it is a sops file). Otherwise the person chooses:
+// keep those notes on this computer (the rest is pushed), make the repository private, or encrypt it.
+//   privateNotes  'auto'  (default) red notes go only to a private remote or encrypted
+//                 'local' red notes never leave this computer: they are kept out of every commit
+//                 'block' the strict rule: red notes leave only encrypted, whatever the remote
+export const PRIVATE_NOTES = PRIVATE_NOTE_RULES;
+
+/** An https address anyone could read the repository from, for a remote URL; null for a local or unknown one. */
+export function publicReadUrl(url) {
+  const value = String(url ?? '').trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value)) return redactUrl(value);
+  const scp = /^[\w.-]+@([\w.-]+):(?!\/\/)(.+)$/.exec(value);
+  if (scp) return `https://${scp[1]}/${scp[2].replace(/^\/+/, '')}`;
+  const ssh = /^ssh:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(value);
+  if (ssh) return `https://${ssh[1]}/${ssh[2]}`;
+  return null;
+}
+
+/** 'local' for a folder or file:// remote (this machine or a share), else null (needs a network check). */
+function localRemote(url) {
+  const value = String(url ?? '').trim();
+  if (!value) return null;
+  if (/^file:\/\//i.test(value) || /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('/') || value.startsWith('\\\\') || value.startsWith('.')) return 'local';
+  return null;
+}
+
+const NOT_ANONYMOUS = /authentication|could not read username|terminal prompts disabled|\b40[134]\b|not found|denied|forbidden|unauthori[sz]ed|invalid username|repository .* does not exist/i;
+
+/**
+ * Can anyone read this remote? 'public' (an anonymous read worked), 'private' (the remote asked who we
+ * are or hid the repository), 'local' (a folder: this machine or a share), 'unknown' (no network, an
+ * unknown kind of address). The check is one anonymous `git ls-remote`: no credential helper, no
+ * prompt, no token, so it sees what a stranger sees. Never throws. Errors lean safe: a proxy that signs
+ * in by itself makes a private repository look public (private notes are then kept back), never the reverse.
+ */
+export function remoteVisibility(url, { git = runGit, timeout = 20_000 } = {}) {
+  const local = localRemote(url);
+  if (local) return { visibility: local, checked: 'folder' };
+  const https = publicReadUrl(url);
+  if (!https) return { visibility: 'unknown', reason: 'not an https or ssh address' };
+  try {
+    git(tmpdir(), ['-c', 'credential.helper=', '-c', 'core.askPass=', 'ls-remote', '--heads', https], {
+      timeout,
+      // No configuration that could carry a login: no system or global file (an http.extraHeader token,
+      // a URL rewrite), no config passed in the environment. A proxy set in the environment still works.
+      env: {
+        GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '', GCM_INTERACTIVE: 'never',
+        GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_COUNT: '0',
+      },
+    });
+    return { visibility: 'public', checked: https };
+  } catch (error) {
+    const reason = gitError(error);
+    if (NOT_ANONYMOUS.test(reason)) return { visibility: 'private', checked: https };
+    return { visibility: 'unknown', reason, checked: https };
+  }
+}
+
+/** Files git-crypt encrypts on the remote (`filter=git-crypt` in .gitattributes), among `files`. */
+function gitCryptFiles(path, files, git) {
+  if (!files.length) return new Set();
+  const raw = optional(() => git(path, ['check-attr', '-z', 'filter', '--', ...files])) ?? '';
+  const parts = String(raw).split('\0');
+  const covered = new Set();
+  for (let index = 0; index + 2 < parts.length; index += 3) {
+    if (parts[index + 2] === 'git-crypt') covered.add(parts[index]);
+  }
+  return covered;
+}
+
+/** How the brain's own folder is encrypted, from what is in it (not from a label): 'git-crypt', 'sops' or null. */
+export function detectEncryption(path) {
+  if (!path) return null;
+  if (existsSync(join(path, '.git', 'git-crypt'))) return 'git-crypt';
+  try {
+    if (/filter=git-crypt/.test(readFileSync(join(path, '.gitattributes'), 'utf8'))) return 'git-crypt';
+  } catch { /* no .gitattributes */ }
+  if (existsSync(join(path, '.sops.yaml')) || existsSync(join(path, '.sops.yml'))) return 'sops';
+  return null;
+}
+
+const EXCLUDE_START = '# cairn: private notes kept on this computer (never pushed)';
+const EXCLUDE_END = '# cairn: end';
+
+/** Keep these untracked files out of git for good: a block of .git/info/exclude Cairn owns and rewrites. */
+export function keepOutOfGit(path, files, { git = runGit } = {}) {
+  if (!files.length) return null;
+  const gitDir = String(git(path, ['rev-parse', '--absolute-git-dir'])).trim();
+  const file = join(gitDir, 'info', 'exclude');
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch { text = ''; }
+  const start = text.indexOf(EXCLUDE_START);
+  const end = start >= 0 ? text.indexOf(EXCLUDE_END, start) : -1;
+  const before = start >= 0 ? text.slice(0, start) : text;
+  const after = start >= 0 && end >= 0 ? text.slice(end + EXCLUDE_END.length).replace(/^\r?\n/, '') : '';
+  const kept = start >= 0 && end >= 0 ? text.slice(start + EXCLUDE_START.length, end).split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
+  // Each path anchored at the brain root, special characters escaped, so it matches that file only.
+  const line = (f) => `/${f.replace(/([\\*?[\]!#])/g, '\\$1').replace(/^ /, '\\ ')}`;
+  const all = [...new Set([...kept, ...files.map(line)])].sort();
+  mkdirSync(join(gitDir, 'info'), { recursive: true });
+  writeFileSync(file, `${before}${before && !before.endsWith('\n') ? '\n' : ''}${EXCLUDE_START}\n${all.join('\n')}\n${EXCLUDE_END}\n${after}`);
+  return file;
 }
 
 function message(raw, brain) {
@@ -285,13 +405,17 @@ function message(raw, brain) {
 /**
  * What a push would do, without changing anything: the files it commits, the commits it sends, where,
  * and why it cannot run (blocked) when it cannot. `brain` is a registry entry or the main vault
- * ({ id, path, own, kind, access, managed, format, encryption }).
+ * ({ id, path, own, kind, access, managed, format, encryption, privateNotes }).
+ *
+ * Private (privacy-red) notes: see PRIVATE_NOTES. `keepPrivateLocal: true` applies the 'local' rule
+ * to this push only (the person picked "Push without my private notes"). `visibility` is a test seam:
+ * (url) => { visibility }, the anonymous remote check by default (only run when a red note is outgoing).
  */
-export function pushPlan(brain, { message: asked, git = runGit } = {}) {
+export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal = false, visibility = null } = {}) {
   const state = brainGitState(brain.path, { git });
   const id = brain.id;
   const commitMessage = message(asked, brain);
-  const base = { op: 'push', id, path: brain.path, state, message: commitMessage, files: [], commits: state.unpushed ?? [], problems: [], blocked: null, notes: [] };
+  const base = { op: 'push', id, path: brain.path, state, message: commitMessage, files: [], commits: state.unpushed ?? [], problems: [], blocked: null, notes: [], privateNotes: null };
   const allowed = pushAllowed(brain);
   const block = (reason) => ({ ...base, blocked: reason });
   if (!allowed.ok) return block(allowed.reason);
@@ -300,44 +424,112 @@ export function pushPlan(brain, { message: asked, git = runGit } = {}) {
   if (state.detached) return block('the brain is not on a branch (detached HEAD)');
   if (state.conflicts) return block('the brain has unresolved merge conflicts');
   if (state.behind) return block(`the remote has ${state.behind === 1 ? '1 commit' : `${state.behind} commits`} this brain does not have: pull first`);
-  const files = (state.changeCount > MAX_LISTED
+  const allFiles = (state.changeCount > MAX_LISTED
     ? parseStatus(optional(() => git(brain.path, ['status', '--porcelain=v1', '-z', '--untracked-files=all'])) ?? '')
     : state.changes);
-  if (!files.length && !state.ahead && state.upstream) return block('nothing to push: the remote already has everything');
-  const encrypted = Boolean(brain.encryption && brain.encryption !== 'none');
-  const outgoing = new Set([
-    ...files.filter((change) => change.op !== 'delete').map((change) => change.path),
+  if (!allFiles.length && !state.ahead && state.upstream) return block('nothing to push: the remote already has everything');
+  // The registry line wins over the brain's own card (the main vault has only its card).
+  const askedRule = brain.privateNotes ?? brain.card?.privateNotes;
+  const rule = keepPrivateLocal ? 'local' : PRIVATE_NOTES.includes(askedRule) ? askedRule : 'auto';
+  const declared = brain.encryption ?? brain.card?.encryption;
+  const label = declared && declared !== 'none' ? declared : null;
+  const detected = detectEncryption(brain.path);
+  const working = allFiles.filter((change) => change.op !== 'delete').map((change) => change.path);
+  // Already committed and not on the remote yet (or the whole history on a first push): cannot be left out any more.
+  const committed = new Set([
     ...changedSinceUpstream(brain.path, state.upstream, git),
-    // No upstream yet: the first push sends the whole history, so every tracked file is checked.
     ...(state.upstream ? [] : allCommittedFiles(brain.path, git)),
   ]);
-  const problems = checkOutgoing(brain.path, [...outgoing], { encrypted });
+  const outgoing = [...new Set([...working, ...committed])];
+  // One pass over the outgoing files: secrets and key files are problems at once; red notes are collected,
+  // then each is judged by the rule below (a batch git-crypt check, and the remote checked at most once).
+  const found = { red: [] };
+  const problems = checkOutgoing(brain.path, outgoing, { redOk: () => true, found });
+  const red = found.red;
+  // A git-crypt label is checked against .gitattributes; sops, age and other labels cannot be checked per file and are trusted.
+  const cryptCovered = red.length && (label === 'git-crypt' || detected === 'git-crypt') ? gitCryptFiles(brain.path, red, git) : new Set();
+  const trustLabel = Boolean(label) && label !== 'git-crypt';
+  const encryptedOnRemote = (file) => trustLabel || cryptCovered.has(file) || ENCRYPTED_FILE.test(file);
+  let remote = null;
+  const remoteCheck = () => {
+    if (remote) return remote;
+    const url = optional(() => String(git(brain.path, ['remote', 'get-url', state.remoteName])).trim()) ?? state.remote;
+    remote = { ...(visibility ? visibility(url) : remoteVisibility(url)), remote: redactUrl(url) };
+    return remote;
+  };
+  const kept = [];
+  const redOk = (file) => {
+    if (encryptedOnRemote(file)) return true;
+    if (rule === 'block') return false;
+    if (rule === 'local' && !committed.has(file)) { kept.push(file); return true; }
+    if (rule === 'local') return false;
+    const { visibility: seen } = remoteCheck();
+    return seen === 'private' || seen === 'local';
+  };
+  for (const file of red) {
+    if (!redOk(file)) problems.push({ file, rule: 'privacy-red', message: `${file} is a privacy-red note and this brain is not encrypted: it would leave this computer in clear` });
+  }
+  for (const problem of problems) {
+    if (problem.rule !== 'privacy-red') continue;
+    if (committed.has(problem.file)) {
+      problem.rule = 'privacy-red-committed';
+      problem.message = `${problem.file} is a privacy-red note already in a commit not pushed yet: it cannot be left out any more (make the repository private, or undo that commit)`;
+    } else if (remote?.visibility === 'public') {
+      problem.message = `${problem.file} is a privacy-red note and anyone can read this repository: keep it on this computer, or make the repository private`;
+    } else if (rule !== 'block' && remote) {
+      problem.message = `${problem.file} is a privacy-red note and Cairn could not check that the repository is private (${remote.reason ?? 'no answer'}): keep it on this computer, or try again online`;
+    }
+  }
+  const keptSet = new Set(kept);
+  const files = allFiles.filter((change) => !keptSet.has(change.path));
+  const keptLocalUntracked = kept.filter((file) => allFiles.some((change) => change.path === file && change.op === 'add'));
   const plan = {
     ...base,
     files,
     target: state.upstream ?? `${state.remoteName}/${state.branch}`,
     setUpstream: !state.upstream,
     problems,
-    checked: outgoing.size,
+    checked: outgoing.length,
+    privateNotes: {
+      rule,
+      count: red.length,
+      encrypted: red.filter(encryptedOnRemote).length,
+      keptLocal: kept,
+      remote: remote ? { visibility: remote.visibility, checked: remote.checked ?? null, reason: remote.reason ?? null } : null,
+      // Whether "Push without my private notes" would unblock this push (every refused red note can still be left out).
+      canKeepLocal: rule !== 'local' && problems.length > 0 && problems.every((p) => p.rule === 'privacy-red'),
+      encryption: { label, detected },
+    },
     command: [
-      ...(files.length ? [`git -C "${brain.path}" add -A`, `git -C "${brain.path}" commit -m "${commitMessage.replace(/"/g, "'")}"`] : []),
+      ...(files.length ? [`git -C "${brain.path}" add -A${kept.length ? ` -- . ${kept.map((f) => `":(exclude,literal)${f}"`).join(' ')}` : ''}`, `git -C "${brain.path}" commit -m "${commitMessage.replace(/"/g, "'")}"`] : []),
       state.upstream ? `git -C "${brain.path}" push` : `git -C "${brain.path}" push -u ${state.remoteName} HEAD`,
     ].join(' && '),
   };
+  if (!files.length && !state.ahead && state.upstream && !problems.length) {
+    return { ...plan, blocked: `nothing to push: only private notes changed, and they stay on this computer` };
+  }
   if (problems.length) plan.blocked = `${problems.length === 1 ? '1 file' : `${problems.length} files`} must not leave this computer as they are (${problems.slice(0, 3).map((p) => p.message).join('; ')}${problems.length > 3 ? '; …' : ''})`;
-  if (!encrypted) plan.notes.push('This brain is not encrypted: the remote stores these notes as they are. Keep it private.');
+  if (kept.length) plan.notes.push(`${kept.length === 1 ? '1 private note stays' : `${kept.length} private notes stay`} on this computer: ${kept.slice(0, 5).join(', ')}${kept.length > 5 ? ', …' : ''}.${keptLocalUntracked.length ? ' Git will not list them again.' : ''}`);
+  const sentRed = red.length - kept.length - problems.filter((p) => p.rule.startsWith('privacy-red')).length;
+  if (sentRed > 0 && remote && ['private', 'local'].includes(remote.visibility) && red.some((f) => !encryptedOnRemote(f))) {
+    plan.notes.push(`${sentRed === 1 ? '1 private note goes' : `${sentRed} private notes go`} to ${remote.visibility === 'local' ? 'a folder remote' : 'a private repository'} (checked just now: a stranger cannot read it). Whoever you share the repository with can.`);
+  }
+  if (!label && !detected) plan.notes.push('This brain is not encrypted: the remote stores these notes as they are. Keep it private.');
   return plan;
 }
 
 /** Commit everything the plan listed and push it. Re-checks first: anything new since the preview is checked too. */
-export function applyPush(brain, { message: asked, git = runGit } = {}) {
-  const plan = pushPlan(brain, { message: asked, git });
+export function applyPush(brain, { message: asked, git = runGit, keepPrivateLocal = false, visibility = null } = {}) {
+  const plan = pushPlan(brain, { message: asked, git, keepPrivateLocal, visibility });
   if (plan.blocked) throw Object.assign(new Error(`Refused: ${plan.blocked}.`), { code: 'refused', plan });
   const run = trimmed(git);
+  const kept = plan.privateNotes?.keptLocal ?? [];
   let committed = null;
   try {
     if (plan.files.length) {
-      run(brain.path, ['add', '-A']);
+      run(brain.path, ['add', '-A', '--', '.', ...kept.map((file) => `:(exclude,literal)${file}`)]);
+      // A kept note that was staged before (by hand) is unstaged, so it cannot slip into this commit.
+      if (kept.length) optional(() => run(brain.path, ['rm', '--cached', '--quiet', '--ignore-unmatch', '--', ...kept.filter((file) => !isTracked(brain.path, file, git))]));
       run(brain.path, ['commit', '--quiet', '-m', plan.message]);
       committed = run(brain.path, ['rev-parse', 'HEAD']);
     }
@@ -349,7 +541,14 @@ export function applyPush(brain, { message: asked, git = runGit } = {}) {
       : /authentication|permission|denied|403|could not read/i.test(reason) ? ' Sign in to the remote once from a terminal (git push in the brain folder) so your credential manager remembers you.' : '';
     throw Object.assign(new Error(`${committed ? 'Committed locally, but the push failed' : 'Nothing was pushed'}: ${reason}.${hint}`), { code: 'push_failed', committed });
   }
-  return { id: plan.id, committed, files: plan.files.length, commits: plan.commits.length + (committed ? 1 : 0), target: plan.target, state: brainGitState(brain.path, { git }) };
+  // New private notes kept on this computer stop showing as changes.
+  const untrackedKept = kept.filter((file) => !isTracked(brain.path, file, git));
+  if (untrackedKept.length) optional(() => keepOutOfGit(brain.path, untrackedKept, { git }));
+  return { id: plan.id, committed, files: plan.files.length, commits: plan.commits.length + (committed ? 1 : 0), target: plan.target, keptLocal: kept, state: brainGitState(brain.path, { git }) };
+}
+
+function isTracked(path, file, git) {
+  return optional(() => { git(path, ['ls-files', '--error-unmatch', '--', file]); return true; }) ?? false;
 }
 
 /** Bring the remote's commits (fast-forward only; local changes are never touched). */

@@ -86,6 +86,8 @@ export function Drawer({ open, title, subtitle, onClose, children, actions }) {
  *   reason={{label, required}} onClose onDone={(data) => …} />
  * 1. POST {preview:true, …params}; previewModel() (lib/model.mjs) turns the reply into summary, changes, command, blocked.
  * 2. The confirm button applies the same action without preview. Nothing changes before step 2.
+ *    A blocked preview may offer another way (previewModel's `retryWith`: { label, params }): the button
+ *    previews again with those params added, and the confirm button then applies that version.
  *    onDone receives the action data; a job reply carries jobId and the caller tracks it.
  */
 export function ConfirmDialog({ open, action, params = {}, context = {}, title, verb = 'Confirm', tone = 'primary', reason, onClose, onDone }) {
@@ -93,18 +95,21 @@ export function ConfirmDialog({ open, action, params = {}, context = {}, title, 
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);
   const [reasonText, setReasonText] = useState('');
+  const [extra, setExtra] = useState(null);
+  const sent = { ...params, ...(extra || {}) };
 
   const loadPreview = async () => {
     setPreview({ status: 'loading' });
     try {
-      const env = await runAction(action, { ...params, preview: true });
+      const env = await runAction(action, { ...sent, preview: true });
       setPreview({ status: 'ready', data: previewModel(action, env.data, context) });
     } catch (error) { setPreview({ status: 'error', error }); }
   };
 
   useEffect(() => {
     if (open) { setApplyError(null); setReasonText(''); loadPreview(); }
-  }, [open, action, JSON.stringify(params)]);
+  }, [open, action, JSON.stringify(params), JSON.stringify(extra)]);
+  useEffect(() => { if (!open) setExtra(null); }, [open]);
 
   // The confirm button is disabled while the preview loads; it takes focus as soon as it can be used
   // (a reason field, when the action asks for one, comes first).
@@ -121,7 +126,7 @@ export function ConfirmDialog({ open, action, params = {}, context = {}, title, 
   const apply = async (then = null) => {
     setApplying(true); setApplyError(null);
     try {
-      const env = await runAction(action, { ...params, ...(reason ? { reason: reasonText.trim() || undefined } : {}) });
+      const env = await runAction(action, { ...sent, ...(reason ? { reason: reasonText.trim() || undefined } : {}) });
       setApplying(false);
       onDone && onDone(env.data, { then });
     } catch (error) { setApplying(false); setApplyError(error); }
@@ -154,6 +159,7 @@ export function ConfirmDialog({ open, action, params = {}, context = {}, title, 
         <span>This cannot run now: ${d.blocked}.</span>
         ${d.blockedList && d.blockedList.length ? html`<ul>${d.blockedList.map((x) => html`<li>${x}</li>`)}</ul>` : null}
         ${d.blockedFix ? html`<p class="preview-fix">${d.blockedFix}</p>` : null}
+        ${d.retryWith ? html`<p class="row"><${Button} variant="secondary" size="sm" onClick=${() => setExtra({ ...(extra || {}), ...d.retryWith.params })}>${d.retryWith.label}</${Button}></p>` : null}
       </div></div>` : null}
       ${reason && !(d && d.blocked) ? html`<label class="field">
         <span class="field-label">${reason.label}${reason.required ? '' : html` <span class="faint">(optional)</span>`}</span>
