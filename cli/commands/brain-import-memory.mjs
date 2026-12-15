@@ -47,8 +47,11 @@ export function runBrainImportMemory(args = [], { env = process.env } = {}) {
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
       return 0;
     }
+    for (const skipped of result.skippedSources ?? []) {
+      process.stdout.write(`Source skipped: "${skipped.source}" (${skipped.reason})\n`);
+    }
     if (!result.sources.length) {
-      process.stdout.write('No Claude memory found: no ~/.claude/CLAUDE.md and no auto memory folder. Give --project <dir> or --from <file>.\n');
+      process.stdout.write('No Claude memory found: no ~/.claude/CLAUDE.md, no rules and no auto memory folder. Give --project <dir> or --from <file>.\n');
       return 0;
     }
     process.stdout.write(`Sources (read only, never changed): ${result.sources.map((source) => `"${source}"`).join(', ')}\n`);

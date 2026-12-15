@@ -144,6 +144,7 @@ The same brief as `cairn brief --json` (schema `cairn.brief/1`; see the user gui
 - `sections`: always the nine sections, in this order: `setup`, `brain`, `proposals`, `audit`, `replay`, `baseline`, `usage`, `updates`, `maintenance`. Each has `id`, `title`, `status` (`ok`, `attention`, or `none` when there is no data; its `text` then starts with *No data* and says why), a one-line `text`, the `command` that shows more, `at` (when its source was generated, or `null`) and, for most, small `data` counts.
 - `status`: `attention` when any section needs attention, else `ok`, else `none`; `counts` per status.
 - `brain` counts notes created or updated since yesterday from their own dates; no titles.
+- `updates.data.releaseNotes`: `{ current, lastSeen, unread }` when this Cairn is newer than the version marked by `cairn changelog --mark-seen` (`unread` counts the versions in its local CHANGELOG.md, `null` if it cannot be read), else `null` (also before any `--mark-seen`). Read only; the brief never writes it.
 
 ```json
 { "schema": "cairn.hub/1", "resource": "brief", "generatedAt": "2026-12-14T08:00:00.000Z",

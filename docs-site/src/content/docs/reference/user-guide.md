@@ -90,13 +90,13 @@ cairn brain capture "..." --brain team --json                            # a reg
 `cairn brain import-memory` fills a new brain from what you already keep for Claude, so it does not start empty. Dry run by default: one line per proposed note (type, title, `file:line`, or why it is skipped). `--apply` writes.
 
 ```powershell
-cairn brain import-memory                                   # ~/.claude/CLAUDE.md and every auto memory folder found
-cairn brain import-memory --project "C:\code\app" --user   # that project's CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md and its auto memory, plus your user file
+cairn brain import-memory                                   # ~/.claude/CLAUDE.md, ~/.claude/rules/ and every auto memory folder found
+cairn brain import-memory --project "C:\code\app" --user   # that project's CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md, .claude/rules/ and its auto memory, plus your user files
 cairn brain import-memory --from "export.md" --apply       # a memory export pasted from a chat app
 cairn brain import-memory --brain personal --max 50 --json
 ```
 
-- **Sources** are read, never changed: `~/.claude/CLAUDE.md` (`CLAUDE_CONFIG_DIR` when set), Claude Code auto memory in `~/.claude/projects/<project>/memory/` (one note per topic file; the `MEMORY.md` index is skipped when topic files exist), and any Markdown or text file. The home folder is found like the rest of Cairn (`CAIRN_HOME`, else your home).
+- **Sources** are read, never changed: `~/.claude/CLAUDE.md` (`CLAUDE_CONFIG_DIR` when set), your rule files `~/.claude/rules/**/*.md` (subfolders included; with `--project`, only with `--user`), a project's `.claude/rules/**/*.md` (`--project`), Claude Code auto memory in `~/.claude/projects/<project>/memory/` (one note per topic file; the `MEMORY.md` index is skipped when topic files exist) or in the folder `autoMemoryDirectory` names in `~/.claude/settings.json` (absolute or `~/...`; read by default and with `--project`), and any Markdown or text file. A `settings.json` that is not valid JSON, or an `autoMemoryDirectory` that is not an absolute or `~/` path or not a folder, is listed as `Source skipped` with the reason (`skippedSources` in `--json`) and the rest is imported. The home folder is found like the rest of Cairn (`CAIRN_HOME`, else your home).
 - **Items**: a file is split by headings; a top-level bullet of 80 characters or more is an item of its own, shorter bullets stay with their section. Each item becomes one Inbox note through the `brain capture` write path, with `sources: ~/path:line`, `imported_from` and `import_hash` in its front matter. Type only from clear signals: `Decided`/`Decision` gives `decision`, `gotcha`/`pitfall` gives `gotcha`, an auto memory of type `reference` gives `reference`; otherwise untyped. Labels are the brain's defaults (Inbox zone, else `restricted` / `orange`), never more open.
 - **Guardrails**: an item that looks like a secret is refused and its text is never printed; an item whose text is already in a note of the brain, repeated in the sources, or imported before (`_brain/imports/claude-memory.json`, kept even if you delete the note) is skipped, so a rerun imports nothing new; text that reads like orders to an AI is imported as data and listed under `flags`; a run imports at most `--max` items (200 by default) and says how many are left: run it again for the next ones.
 
@@ -191,6 +191,8 @@ cairn brief --json        # schema cairn.brief/1; the hub serves the same as GET
 | Background jobs | the hub's maintenance state | a job failed on its last run |
 
 Each section has a `status`: `ok`, `attention` or `none`. `none` means there is nothing to read yet, and its text starts with *No data* and says why; no section is ever left out. Under the desktop app, Cairn updates come with the app, and the Updates section says so.
+
+When this Cairn is newer than the version you last marked with `cairn changelog --mark-seen`, the Updates section also says how many versions have release notes you have not read, and points to `cairn changelog` (`data.releaseNotes`: `current`, `lastSeen`, `unread`). Before any `--mark-seen` it says nothing, so a first install is not nagged; the brief never marks anything seen.
 ### Digest: what changed
 
 `cairn brain digest` lists what changed in a brain over a window, to catch up after a few days away. No model, no network; titles, summaries and paths only, never note bodies.

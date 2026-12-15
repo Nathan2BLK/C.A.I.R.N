@@ -16,9 +16,12 @@ import { weekView } from './hub/usage.mjs';
 import { appManaged } from './install/update.mjs';
 import { cairnHome } from './install/state.mjs';
 import { listProposals } from './proposals/store.mjs';
+import { CHANGELOG_PATH, readChangelogReport, readSeen } from './release/changelog.mjs';
+import { compareVersions, parseVersion } from './spec/semver.mjs';
 import { latestResultFile } from './transcripts/run.mjs';
 import { readLedgerReport } from './usage/ledger.mjs';
 import { NEUTRAL_NAME } from './tools/presence.mjs';
+import { currentVersion } from './version.mjs';
 
 export const BRIEF_SCHEMA = 'cairn.brief/1';
 export const BRIEF_SECTIONS = Object.freeze(['setup', 'brain', 'proposals', 'audit', 'replay', 'baseline', 'usage', 'updates', 'maintenance']);
@@ -242,8 +245,40 @@ function usageSection(ledgerPath, now) {
     { at: mtime, data: { sessions: week.sessions, units: week.units, tools: Object.fromEntries(tools.map(([id, item]) => [id, { sessions: item.sessions, units: item.units }])) } });
 }
 
-function updatesSection(home, now, env) {
+/**
+ * Release notes not read yet: null when nothing was ever marked seen (a first install is not nagged),
+ * when this Cairn is not newer than the version marked seen, or when either version cannot be read.
+ * Reads the state file and the local CHANGELOG.md only; never writes, never goes online.
+ */
+export function unreadReleaseNotes(home, { version = currentVersion(), changelogPath = CHANGELOG_PATH } = {}) {
+  const seen = readSeen(home);
+  const current = parseVersion(version);
+  const last = seen && parseVersion(seen.version);
+  if (!current || !last || compareVersions(current, last) <= 0) return null;
+  let unread = null;
+  try {
+    unread = readChangelogReport({ path: changelogPath, current: version, home }).versions.length;
+  } catch {
+    unread = null;
+  }
+  return { current: version, lastSeen: seen.version, unread };
+}
+
+function releaseNotesText(notes) {
+  if (!notes) return '';
+  const what = notes.unread ? `${plural(notes.unread, 'version')} with release notes you have not read` : 'release notes you have not read';
+  return ` Since ${notes.lastSeen}: ${what} (cairn changelog).`;
+}
+
+function updatesSection(home, now, env, release = {}) {
   const command = 'cairn update --check';
+  let releaseNotes = null;
+  try {
+    releaseNotes = unreadReleaseNotes(home, release);
+  } catch {
+    releaseNotes = null;
+  }
+  const notesText = releaseNotesText(releaseNotes);
   const jobs = readMaintenanceState(home).jobs ?? {};
   const packs = jobs['packs-update'];
   const packMatch = /(\d+) update\(s\) available/.exec(packs?.lastStatus === 'done' ? packs.summary ?? '' : '');
@@ -251,22 +286,22 @@ function updatesSection(home, now, env) {
   const packText = packs?.lastStatus === 'done' ? ` Packs: ${packs.summary} (${age(packs.finishedAt, now) ?? 'date unknown'}).` : '';
   if (appManaged(env)) {
     return section('updates', 'Updates', packUpdates ? 'attention' : 'none',
-      `The Cairn app checks for Cairn updates itself.${packText || ' Packs: No data: no pack update check recorded.'}`, packUpdates ? 'cairn pack outdated' : command,
-      { data: { cairn: null, packUpdates, appManaged: true } });
+      `The Cairn app checks for Cairn updates itself.${packText || ' Packs: No data: no pack update check recorded.'}${notesText}`, packUpdates ? 'cairn pack outdated' : command,
+      { data: { cairn: null, packUpdates, appManaged: true, releaseNotes } });
   }
   const check = jobs['update-check'];
   if (!check?.update || check.lastStatus !== 'done') {
     const why = check?.lastStatus === 'failed' ? `the last update check failed (${check.error ?? 'no reason recorded'})` : 'no update check recorded (the hub job "Check for Cairn updates" keeps one; this brief never goes online)';
-    return section('updates', 'Updates', packUpdates ? 'attention' : 'none', `No data: ${why}.${packText}`, command, { data: { cairn: null, packUpdates } });
+    return section('updates', 'Updates', packUpdates ? 'attention' : 'none', `No data: ${why}.${packText}${notesText}`, command, { data: { cairn: null, packUpdates, releaseNotes } });
   }
   const at = check.finishedAt ?? check.lastRun ?? null;
   const stale = ageOver(at, now, STALE.updateCheck);
   const cairn = check.update.update
     ? `Cairn update available: ${check.update.available ?? `${plural(check.update.behind, 'new commit')}`}`
     : 'Cairn is up to date';
-  const text = `${cairn} (checked ${age(at, now) ?? 'at an unknown date'}).${packText}${stale ? ' The check is older than a week.' : ''}`;
+  const text = `${cairn} (checked ${age(at, now) ?? 'at an unknown date'}).${packText}${stale ? ' The check is older than a week.' : ''}${notesText}`;
   return section('updates', 'Updates', check.update.update || packUpdates ? 'attention' : 'ok', text, command,
-    { at, data: { cairn: check.update, packUpdates } });
+    { at, data: { cairn: check.update, packUpdates, releaseNotes } });
 }
 
 function maintenanceSection(home) {
@@ -293,7 +328,7 @@ function maintenanceSection(home) {
  * The brief. `doctor` is a doctor report already computed (the hub passes its cached one); when it is
  * undefined, doctor runs here. `doctorError` says why there is none.
  */
-export function buildBrief({ home, vault = null, now = new Date(), doctor, doctorError = null, ledgerPath, env = process.env } = {}) {
+export function buildBrief({ home, vault = null, now = new Date(), doctor, doctorError = null, ledgerPath, env = process.env, release = {} } = {}) {
   const root = cairnHome(home);
   let report = doctor;
   let failure = doctorError;
@@ -322,7 +357,7 @@ export function buildBrief({ home, vault = null, now = new Date(), doctor, docto
     guarded('replay', 'Last replay', 'cairn eval replay', () => replaySection(root, now)),
     guarded('baseline', 'Last baseline', 'cairn eval baseline --split YYYY-MM-DD', () => baselineSection(root, now)),
     guarded('usage', 'Usage this week', 'cairn usage report --by tool', () => usageSection(ledgerPath ?? defaultLedgerPath(root, env), now)),
-    guarded('updates', 'Updates', 'cairn update --check', () => updatesSection(root, now, env)),
+    guarded('updates', 'Updates', 'cairn update --check', () => updatesSection(root, now, env, release)),
     guarded('maintenance', 'Background jobs', 'cairn hub', () => maintenanceSection(root)),
   ];
   const counts = Object.fromEntries(BRIEF_STATUSES.map((status) => [status, sections.filter((item) => item.status === status).length]));

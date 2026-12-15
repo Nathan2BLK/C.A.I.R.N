@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import { BRIEF_SCHEMA, BRIEF_SECTIONS, BRIEF_STATUSES, brainChangeCounts, buildBrief, formatBrief, usageAmount, usageLine } from '../core/brief.mjs';
+import { BRIEF_SCHEMA, BRIEF_SECTIONS, BRIEF_STATUSES, brainChangeCounts, buildBrief, formatBrief, unreadReleaseNotes, usageAmount, usageLine } from '../core/brief.mjs';
 import { createHub } from '../core/hub/server.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
@@ -130,6 +130,40 @@ test('brief: under the desktop app, updates come from the app and the brief says
   assert.equal(updates.status, 'none');
   assert.match(updates.text, /The Cairn app checks for Cairn updates itself/);
   assert.match(updates.text, /No data/);
+});
+
+const CHANGELOG = [
+  '# Changelog', '', '## [Unreleased]', '', '### Added', '- next', '',
+  '## [0.14.0] - 2026-12-10', '', '### Why update', 'x', '',
+  '## [0.13.0] - 2026-11-10', '', '### Why update', 'x', '',
+  '## [0.12.0] - 2026-10-10', '', '### Why update', 'x', '',
+].join('\n');
+
+test('brief: unread release notes are counted since the version marked seen, never on a first install', (t) => {
+  const { root, home } = sandbox(t);
+  const changelogPath = join(root, 'CHANGELOG.md');
+  writeFileSync(changelogPath, CHANGELOG);
+  const release = { version: '0.14.0', changelogPath };
+  const updates = () => buildBrief({ home, now: NOW, doctor: null, env: ENV, release }).sections.find(({ id }) => id === 'updates');
+  const seenFile = join(home, 'state', 'changelog.json');
+
+  const first = updates();
+  assert.equal(first.data.releaseNotes, null, 'no state file: first install, nothing said');
+  assert.doesNotMatch(first.text, /cairn changelog/);
+  assert.equal(existsSync(seenFile), false, 'the brief never writes the seen state');
+
+  json(seenFile, { schemaVersion: 1, lastSeen: '0.12.0', markedAt: '2026-10-11T00:00:00.000Z' });
+  const behind = updates();
+  assert.deepEqual(behind.data.releaseNotes, { current: '0.14.0', lastSeen: '0.12.0', unread: 2 });
+  assert.match(behind.text, /Since 0\.12\.0: 2 versions with release notes you have not read \(cairn changelog\)\./);
+  assert.equal(behind.status, 'none', 'unread notes alone do not change the status');
+  assert.equal(behind.command, 'cairn update --check', 'existing keys unchanged');
+
+  json(seenFile, { schemaVersion: 1, lastSeen: '0.14.0' });
+  assert.equal(updates().data.releaseNotes, null, 'up to date: nothing said');
+  assert.equal(unreadReleaseNotes(home, { version: '0.13.0', changelogPath }), null, 'seen newer than running: nothing said');
+  json(seenFile, '{');
+  assert.equal(unreadReleaseNotes(home, release), null, 'unreadable state: nothing said');
 });
 
 test('brainChangeCounts: counts typed notes from their own dates only', (t) => {

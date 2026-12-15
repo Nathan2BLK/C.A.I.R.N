@@ -9,7 +9,7 @@ import test from 'node:test';
 import { parseNote } from '../core/brain/frontmatter.mjs';
 import { isUuidv7 } from '../core/brain/id.mjs';
 import {
-  encodeProjectPath, guessImportType, importMemory, IMPORT_STATE, memorySources, splitMemoryText,
+  collectSources, encodeProjectPath, guessImportType, importMemory, IMPORT_STATE, memorySources, splitMemoryText,
 } from '../core/brain/import-memory.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
@@ -244,4 +244,69 @@ test('zone labels of the Inbox apply to imported notes', (t) => {
   const note = parseNote(readFileSync(join(vault, 'Inbox', 'Style.md'), 'utf8'));
   assert.equal(note.props.classification, 'confidential');
   assert.equal(note.props.privacy, 'red');
+});
+
+test('rules: ~/.claude/rules/**/*.md by default, a project\'s .claude/rules with --project, imported once', (t) => {
+  const { claude, vault, env } = setup(t);
+  mkdirSync(join(claude, 'rules', 'lang'), { recursive: true });
+  writeFileSync(join(claude, 'rules', 'style.md'), '# Commits\nWrite commit messages in the imperative mood, one subject line under seventy characters.\n');
+  writeFileSync(join(claude, 'rules', 'lang', 'python.md'), '---\npaths:\n  - "**/*.py"\n---\n# Python\nUse type hints on every public function.\n');
+  writeFileSync(join(claude, 'rules', 'notes.txt'), 'not a rule file\n');
+  const project = join(env.HOME, 'code', 'svc');
+  mkdirSync(join(project, '.claude', 'rules', 'backend'), { recursive: true });
+  writeFileSync(join(project, '.claude', 'rules', 'backend', 'api.md'), '# API\nEvery endpoint returns problem+json errors.\n');
+
+  const all = memorySources({ env }).map((source) => source.display);
+  assert.ok(all.includes('~/.claude/rules/style.md'));
+  assert.ok(all.includes('~/.claude/rules/lang/python.md'), 'subfolders are read');
+  assert.ok(!all.some((path) => path.endsWith('notes.txt')), 'only .md files');
+  assert.ok(!all.some((path) => path.includes('code/svc')), 'project rules only with --project');
+
+  const narrowed = memorySources({ project, env }).map((source) => source.display);
+  assert.deepEqual(narrowed, ['~/code/svc/.claude/rules/backend/api.md'], 'user rules only with --user');
+  assert.ok(memorySources({ project, user: true, env }).some((source) => source.display === '~/.claude/rules/style.md'));
+
+  const applied = importMemory(vault, { env, apply: true });
+  const python = applied.entries.find((entry) => entry.title === 'Python');
+  assert.equal(python.status, 'import');
+  assert.equal(python.source, '~/.claude/rules/lang/python.md:5', 'front matter skipped, line kept');
+  assert.equal(importMemory(vault, { env, apply: true }).imported, 0, 'idempotent');
+});
+
+test('autoMemoryDirectory: a custom auto memory folder from settings.json is read; bad settings are reported', (t) => {
+  const { claude, vault, env } = setup(t);
+  const custom = join(env.HOME, 'my-memory');
+  mkdirSync(custom, { recursive: true });
+  writeFileSync(join(custom, 'MEMORY.md'), '- [Editor](editor.md)\n');
+  writeFileSync(join(custom, 'editor.md'), '---\nname: Editor\ntype: user\n---\nThe user edits in Neovim with a tiling window manager.\n');
+  writeFileSync(join(claude, 'settings.json'), JSON.stringify({ autoMemoryDirectory: '~/my-memory' }));
+
+  const result = importMemory(vault, { env });
+  assert.ok(result.sources.includes('~/my-memory/editor.md'));
+  assert.equal(result.entries.find((entry) => entry.title === 'Editor').status, 'import');
+  assert.deepEqual(result.skippedSources, []);
+  const project = join(env.HOME, 'code', 'other');
+  mkdirSync(project, { recursive: true });
+  assert.ok(memorySources({ project, env }).some((source) => source.display === '~/my-memory/editor.md'), 'with --project too');
+  assert.ok(!memorySources({ from: join(custom, 'editor.md'), env }).some((source) => source.display === '~/my-memory/MEMORY.md'), 'not with --from alone');
+
+  writeFileSync(join(claude, 'settings.json'), JSON.stringify({ autoMemoryDirectory: custom }));
+  assert.ok(memorySources({ env }).some((source) => source.display === '~/my-memory/editor.md'), 'absolute path');
+
+  const reasons = (settings) => {
+    writeFileSync(join(claude, 'settings.json'), settings);
+    const { files, skipped } = collectSources({ env });
+    assert.ok(!files.some((file) => file.display.startsWith('~/my-memory/')));
+    return skipped.map((entry) => `${entry.source} ${entry.reason}`).join('\n');
+  };
+  assert.match(reasons('{ not json'), /^~\/\.claude\/settings\.json cannot read settings/);
+  assert.match(reasons(JSON.stringify({ autoMemoryDirectory: 42 })), /not a path string/);
+  assert.match(reasons(JSON.stringify({ autoMemoryDirectory: 'relative/dir' })), /must be absolute or start with ~\//);
+  assert.match(reasons(JSON.stringify({ autoMemoryDirectory: '~/missing' })), /^~\/missing autoMemoryDirectory folder not found/);
+  assert.equal(reasons(JSON.stringify({ model: 'x' })), '', 'no setting, nothing reported');
+
+  writeFileSync(join(claude, 'settings.json'), '{ not json');
+  const run = spawnSync(process.execPath, [cli, 'brain', 'import-memory'], { encoding: 'utf8', env });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /Source skipped: "~\/\.claude\/settings\.json" \(cannot read settings/);
 });
