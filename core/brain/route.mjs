@@ -4,6 +4,8 @@ import { contentTerms, stem } from './text.mjs';
 
 // Personal first (decision D67): the owner's vault, then brains the owner holds, then shared ones.
 const KIND_ORDER = ['own', 'team', 'pod', 'provider'];
+// A kind Cairn does not define (written by a pack or by hand) sorts after the known ones.
+const kindRank = (kind) => { const i = KIND_ORDER.indexOf(kind); return i === -1 ? KIND_ORDER.length : i; };
 export const OWN_BRAIN = 'own';
 export const DEFAULT_MAX_BRAINS = 3;
 
@@ -49,7 +51,7 @@ export function knownBrains(vault) {
       cardProblems: problems,
     });
   }
-  return brains.sort((a, b) => (KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)) || (a.own ? -1 : b.own ? 1 : a.id.localeCompare(b.id)));
+  return brains.sort((a, b) => (kindRank(a.kind) - kindRank(b.kind)) || (a.own ? -1 : b.own ? 1 : a.id.localeCompare(b.id)));
 }
 
 function privacyCeiling(brain) {
@@ -113,7 +115,7 @@ export function routeQuestion(vault, question, {
     selected.push({ ...note(brain), score, why: asked ? 'named' : `matched ${matched.length} word(s) of its card` });
   }
   selected.sort((a, b) => (b.why === 'named') - (a.why === 'named') || b.score - a.score
-    || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.id.localeCompare(b.id));
+    || kindRank(a.kind) - kindRank(b.kind) || a.id.localeCompare(b.id));
   if (!selected.length && !named.length) {
     const own = skipped.findIndex((entry) => entry.fallback);
     if (own >= 0) {
