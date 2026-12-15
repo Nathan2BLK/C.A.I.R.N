@@ -21,9 +21,9 @@ Small commits, each one passing tests. Never commit secrets, generated files or 
 ## Pull requests
 
 - Squash-merge, so `main` stays one commit per change.
-- CI (`npm test`, `npm run lint`) must be green.
+- CI must be green before merging (see [CI and local gate](#ci-and-local-gate)).
 - Behavior changes need a test. Update `CHANGELOG.md` under `Unreleased`.
-- Changes to the protected core need a CODEOWNERS review (see `.github/CODEOWNERS`).
+- Changes to the protected core (the paths in `.github/CODEOWNERS`) should be reviewed by a code owner. GitHub does not enforce that review today.
 
 ## Every feature ships its guardrail
 
@@ -36,14 +36,26 @@ Cairn must never drift from what we expect without someone noticing. So every fe
 
 ## CI and local gate
 
-CI (`.github/workflows/ci.yml`) runs on GitHub-hosted runners of a free personal account, so minutes are limited and Windows minutes count double:
+The workflows run on GitHub-hosted runners of a free personal account, so minutes are limited and Windows minutes count double.
 
-- **Ubuntu, Node 22 and 24**, on every push to `main` and every pull request: the secret scan (`cairn security scan`), `cairn check --strict` (definition lint, budgets, render determinism), `npm run lint`, `npm test` and `npm run docs:check`.
-- **Windows, Node 24, tests only**, on pull requests into `main` that are not drafts, after Ubuntu is green. Keep a pull request in draft while iterating, and mark it ready for review when it is about to merge: Windows then runs once per push.
+**CI** (`.github/workflows/ci.yml`):
+
+- **`ubuntu / node 22`** and **`ubuntu / node 24`**, on every push to `main` and every pull request: the secret scan (`cairn security scan`), `cairn check --strict` (definition lint, budgets, render determinism), `npm run lint`, `npm test`, the hub stress test (`scripts/hub-stress.mjs --preset ci`, a gate here) and `npm run docs:check`.
+- **`windows / node 24 (light)`**, on pull requests into `main` that are not drafts (and manual runs), after Ubuntu is green: `npm test`, then the stress test with `--report-only` (numbers in the job summary, not a gate). Keep a pull request in draft while iterating, and mark it ready for review when it is about to merge: Windows then runs once per push. A pull request opened directly as ready runs Windows at once; one that stays in draft never does, so run the workflow by hand if needed.
+
+**Desktop app** (`.github/workflows/desktop.yml`), for changes to `desktop/`, the hub or the release scripts:
+
+- **`desktop / rust checks`** on Ubuntu: `cargo fmt --check`, `clippy` with and without the updater, `cargo test`.
+- **`desktop / windows installer`** on pull requests into `main` that are not drafts, manual runs and version tags: builds the installer, installs it silently, starts the app and checks its window. A same-repository pull request gets a test build (a pre-release `test-pr-N` that installed apps never propose).
+- On a version tag, **`desktop / node tests (version tags)`** runs the Node gate first (ci.yml does not run on tags), and the release is published only once all its assets are up (see Versioning and releases).
+
+**Claude Code plugin** (`.github/workflows/claude-code-plugin.yml`) validates the generated plugin with the newest Claude Code, on related pull requests, on `main` and once a week.
+
+**Required checks.** The `main` ruleset requires a pull request and squash merges. It does not mark any of these jobs as required, so GitHub does not block a merge when they fail: check them before you merge. Recommended required checks for the maintainers: `ubuntu / node 22`, `ubuntu / node 24`, `windows / node 24 (light)` and `desktop / rust checks`.
 
 `docs:check` is offline and needs no install: it fails when a generated documentation page is stale (fix: `npm run docs:gen`), when a Markdown file under `docs/` is neither published nor excluded in `scripts/gen-docs.mjs`, or when an internal link or anchor of the site sources is broken. It does not check the built site: `docs-site/dist` is rebuilt at release.
 
-The same gate runs locally before every push once the hook is enabled for a clone:
+The same gate as Ubuntu (without the stress test) runs locally before every push once the hook is enabled for a clone:
 
 ```
 git config core.hooksPath .githooks
@@ -51,20 +63,23 @@ git config core.hooksPath .githooks
 
 ## Versioning and releases
 
-[Semantic Versioning](https://semver.org). While below 1.0, a minor bump may include breaking changes.
+[Semantic Versioning](https://semver.org). From 1.0, what is public (the configuration file, `--json` outputs, the hub API `cairn.hub/1`, the MCP tools, the pack manifest, the brain layout and the state files) follows [What Cairn 1.0 keeps stable](/docs/reference/stability/): a minor or patch release only adds, a breaking change needs a major, and something is deprecated for at least one minor release before a major removes it. Before 1.0, a minor bump could include breaking changes.
+
 Release (direct commits on `main` are not allowed, so the release commit goes through a PR):
 
 1. Once per clone, install the documentation build tool: `npm ci --prefix docs-site` (needs the npm registry; it stays in `docs-site/node_modules` and is never a Cairn runtime dependency). Without it the release stops before changing anything.
-2. On a clean, up-to-date `main`: `npm run release -- patch|minor`. It runs tests and lint, moves `Unreleased` to a dated version, bumps `package.json`, rebuilds the documentation site for that version (`npm run docs:build`, then `npm run docs:check:release`: dist built from the current sources and version, every built link and anchor resolves), commits `chore: release vX.Y.Z` with `docs-site/` and creates a local tag.
+2. On a clean, up-to-date `main`: `npm run release -- <patch|minor|major|X.Y.Z|X.Y.Z-rc.N>`. It checks the release notes and that every shipped pack accepts the new version, runs tests, lint and the stress test, moves `Unreleased` to a dated version, bumps `package.json` and the desktop app, rebuilds the documentation site for that version (`npm run docs:build`, then `npm run docs:check:release`: dist built from the current sources and version, every built link and anchor resolves), commits `chore: release vX.Y.Z` with `docs-site/` and creates a local tag. `patch`, `minor` and `major` finish a pre-release (`1.0.0-rc.2` then `major` gives `1.0.0`).
 3. Delete the local tag (`git tag -d vX.Y.Z`), move the commit to a `release/X.Y.Z` branch, reset `main` to `origin/main`, push the branch and open a PR.
-4. After the squash-merge, tag the merged commit on `main` with `vX.Y.Z` and push the tag. The **Desktop app** workflow then publishes the Windows installer on the GitHub release.
+4. After the squash-merge, tag the merged commit on `main` with `vX.Y.Z` and push the tag. The **Desktop app** workflow runs the Node tests, builds and checks the installer, creates the GitHub release as a draft, uploads the installer, its `.sha256` and `.sig`, `latest.json` and `Cairn-setup-x64.exe`, checks they are all there, and only then publishes the release and marks it latest. A failure leaves at most a draft: re-run the job.
+
+**Pre-releases** (`npm run release -- 1.0.0-rc.1`): the changelog gets `## [1.0.0-rc.1] - <date> (pre-release)` and keeps the notes in `Unreleased` for the final release. The tag `v1.0.0-rc.1` is published as a GitHub pre-release, never marked latest and without `latest.json`, so installed apps are never offered it; testers install it by hand.
 
 Release notes: updates are proposed, never imposed. The desktop app shows each version's notes and people decide from them, and they can stay on or go back to any older version. So the `Unreleased` section must have, besides `Added`/`Changed`/`Fixed`:
 - `### Why update`: what this version brings to the person using it, in a few plain lines.
 - `### Compatibility`: what it means for their brains, packs and settings (kept as they are, migrated, or what to check), and whether going back to the previous version is safe.
 
 `npm run release` refuses without them; `node scripts/release-notes.mjs X.Y.Z` prints the notes as the app and the release page show them.
-Schema and manifest formats carry their own version fields; changing them is a minor bump at least and needs a migration note.
+Schema and manifest formats carry their own version fields. Adding to a format is a minor bump with a note under Compatibility; a new schema number that older Cairn versions cannot read follows [What Cairn 1.0 keeps stable](/docs/reference/stability/) (read the previous number, migrate it, and a major release for a breaking change).
 
 ## Licence and sign-off
 

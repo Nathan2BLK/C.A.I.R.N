@@ -1,5 +1,5 @@
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { relative, resolve, sep } from 'node:path';
+import { lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { basename, dirname, relative, resolve, sep } from 'node:path';
 import { findSecretCategory } from '../brain/secrets.mjs';
 
 const SKIPPED_DIRECTORIES = new Set(['.git', 'node_modules']);
@@ -20,27 +20,56 @@ export function scanText(text) {
   return findings;
 }
 
-function findingsForFile(root, path) {
-  const bytes = readFileSync(path);
+const MAX_BYTES = 5 * 1024 * 1024;
+const NATIVE = { readFileSync, readdirSync, lstatSync };
+
+function findingsForFile(root, path, fs) {
+  const bytes = fs.readFileSync(path);
   if (bytes.includes(0)) return [];
   const file = relative(root, path).split(sep).join('/');
   return scanText(bytes.toString('utf8')).map((finding) => ({ file, ...finding }));
 }
 
-export function scanDirectory(path = process.cwd()) {
-  const root = resolve(path);
+/**
+ * Secret findings in a folder (every file under it, but .git, node_modules and a brain's _brain/cache) or
+ * in one file. A file or folder that cannot be read (no permission, locked by another program on Windows)
+ * does not stop the scan: it is listed in `skipped` with the reason. `fs` is a test seam.
+ * Returns { path, findings: [{ file, line, category }], skipped: [{ file, reason }] }.
+ */
+export function scanDirectory(path = process.cwd(), { fs = NATIVE } = {}) {
+  const target = resolve(path);
   const findings = [];
+  const skipped = [];
+  const stat = statSync(target);
+  const root = stat.isDirectory() ? target : dirname(target);
+  const name = (entry) => relative(root, entry).split(sep).join('/') || basename(entry);
+  const scanFile = (file) => {
+    try {
+      if (fs.lstatSync(file).size <= MAX_BYTES) findings.push(...findingsForFile(root, file, fs));
+      else skipped.push({ file: name(file), reason: 'larger than 5 MB' });
+    } catch (error) {
+      skipped.push({ file: name(file), reason: error.code ?? error.message });
+    }
+  };
   const visit = (directory) => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    let entries;
+    try {
+      entries = fs.readdirSync(directory, { withFileTypes: true });
+    } catch (error) {
+      skipped.push({ file: name(directory), reason: error.code ?? error.message });
+      return;
+    }
+    for (const entry of entries) {
       const path = resolve(directory, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
         if (!ignoredDirectory(root, path)) visit(path);
       } else if (entry.isFile()) {
-        if (lstatSync(path).size <= 5 * 1024 * 1024) findings.push(...findingsForFile(root, path));
+        scanFile(path);
       }
     }
   };
-  visit(root);
-  return { path: root, findings };
+  if (stat.isDirectory()) visit(root);
+  else scanFile(target);
+  return { path: target, findings, skipped };
 }

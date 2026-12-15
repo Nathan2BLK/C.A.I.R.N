@@ -3,6 +3,7 @@
 // Pure functions, no DOM: the Setup screen and test/hub-setup-model.test.mjs both import this file.
 import { fmtInt, plural } from './format.mjs';
 import { toolsFacts, leadSort, listPhrase } from './model-tools.mjs';
+import { PLATFORM, examplePath, gitInstallHint } from './platform.mjs';
 
 export const ALWAYS_LOADED_LIMIT = 1850;
 
@@ -292,9 +293,13 @@ function backupCheck(backup) {
 }
 
 /** Doctor report -> checks with a status, a one-line detail and the one-line fix. */
-export function healthChecks(doctor, { pending = [], tools = [] } = {}) {
+export function healthChecks(doctor, { pending = [], tools = [], platform = PLATFORM } = {}) {
   if (!doctor) return [];
   const checks = [];
+  // A config or install manifest that cannot be read (half-written by a crash or a full disk): first, named, with its fix.
+  for (const f of (doctor.findings || []).filter((x) => x && (x.rule === 'config-invalid' || x.rule === 'install-manifest-invalid'))) {
+    checks.push({ id: f.rule === 'config-invalid' ? 'config' : 'manifest', title: f.rule === 'config-invalid' ? 'Cairn config' : 'Install record', status: 'error', detail: f.message, fix: f.fix || 'Fix or remove the file, then check again.' });
+  }
   const node = doctor.node || {};
   checks.push(node.supported === false
     ? { id: 'node', title: 'Node.js', status: 'error', detail: `Version ${node.version || 'unknown'} is not supported.`, fix: node.message || `Install Node.js ${node.minimum || 'LTS'} or later, then check again.` }
@@ -327,8 +332,12 @@ export function healthChecks(doctor, { pending = [], tools = [] } = {}) {
   }
 
   const vault = doctor.vault || {};
-  if (!vault.found) {
-    checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: 'No brain (Obsidian vault) found. The agents work, but cannot search your notes.', fix: 'Connect it in Setup › Brain, from GitHub or a folder on this laptop. No restart needed.', command: 'cairn config set vault C:\\path\\brain', action: 'vault' });
+  if (!vault.found && vault.missing) {
+    // Configured but out of reach: name the place, never invite a "first" brain.
+    const where = normPath(vault.missingPath || vault.path || '');
+    checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: `Brain folder not found at ${where}. It may have moved, or sit on a drive that is not plugged in.`, fix: 'Plug the drive back in and check again, or connect the brain at its new place in Setup › Brain.', command: `cairn config set vault ${examplePath(platform)}`, action: 'vault', missing: true, path: where });
+  } else if (!vault.found) {
+    checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: 'No brain (Obsidian vault) found. The agents work, but cannot search your notes.', fix: 'Connect it in Setup › Brain, from GitHub or a folder on this laptop. No restart needed.', command: `cairn config set vault ${examplePath(platform)}`, action: 'vault' });
   } else if (vault.schemaVersion !== 2) {
     checks.push({ id: 'vault', title: 'Brain folder', status: 'warn', detail: `${normPath(vault.path)} uses schema ${vault.schemaVersion ?? 'unknown'}; Cairn expects 2.`, fix: 'Preview the migration, then apply it on a clean git tree.', command: 'cairn brain migrate --to 2' });
   } else {
@@ -341,7 +350,7 @@ export function healthChecks(doctor, { pending = [], tools = [] } = {}) {
   const git = doctor.git || {};
   checks.push(git.available
     ? { id: 'git', title: 'Git', status: 'ok', detail: `${String(git.version || 'Installed').replace(/^git version\s*/i, 'Version ')}.` }
-    : { id: 'git', title: 'Git', status: 'warn', detail: 'Git is not installed.', fix: 'Install Git for Windows. Updates and brain backup need it.' });
+    : { id: 'git', title: 'Git', status: 'warn', detail: 'Git is not installed.', fix: `${gitInstallHint(platform)} Updates and brain backup need it.` });
   const backup = doctor.backup || {};
   checks.push(backupCheck(backup));
   return checks;
@@ -430,7 +439,9 @@ export function setupModel(d = {}, { notes = [], version = null } = {}) {
     drift: { count: driftFiles.length, checked, files: driftFiles },
     pending: pending.map((c) => ({ path: normPath(c.path), action: c.action || 'update' })), skipped,
     budget: presentBudget(budgetModel(d.budget), facts), installed, vaultFound, firstRun: !installed || !vaultFound, headline,
-    notes: notes.filter((n) => !KNOWN_NOTE.test(n)),
+    // An unreadable config or manifest already has its own Health row: its echoes (every tool that could not
+    // render because of it) fold into that row instead of repeating it five times under "Also reported".
+    notes: notes.filter((n) => !KNOWN_NOTE.test(n) && !(checks.some((c) => c.id === 'config' || c.id === 'manifest') && /\b(config|manifest)\.json is not valid JSON|Config unreadable/.test(n))),
   };
 }
 
@@ -446,6 +457,13 @@ const GROUP = {
   cairn: { title: 'Cairn’s own copies', home: '~/.cairn', order: 4, internal: true },
 };
 
+// The tool folder a path sits in (".../.copilot", ".../.cairn"), else the fixed label of its group.
+const GROUP_DIR = { copilot: /^(.*?\/\.copilot)(\/|$)/, kiro: /^(.*?\/\.kiro)(\/|$)/, 'claude-code': /^(.*?\/\.claude)(\/|$)/, cairn: /^(.*?\/\.cairn)(\/|$)/i };
+function groupHome(tool, path) {
+  const m = GROUP_DIR[tool] && GROUP_DIR[tool].exec(path);
+  return m ? m[1] : (GROUP[tool] || GROUP.other).home;
+}
+
 /** Changed paths -> groups per tool; Cairn's internal copies come last and are marked internal. */
 export function groupChanges(changed = []) {
   const groups = new Map();
@@ -453,7 +471,8 @@ export function groupChanges(changed = []) {
     const path = normPath(typeof c === 'string' ? c : c.path);
     const action = (typeof c === 'string' ? 'update' : c.action) || 'update';
     const tool = toolOfPath(path);
-    if (!groups.has(tool)) groups.set(tool, { id: tool, ...GROUP[tool], items: [] });
+    // The header names the folder really written ("/tmp/demo/home/.copilot" under --home), not a fixed "~/.copilot".
+    if (!groups.has(tool)) groups.set(tool, { id: tool, ...GROUP[tool], home: groupHome(tool, path), items: [] });
     groups.get(tool).items.push({ path, action, verb: (c && c.verb) || VERB[action] || 'Changes', edited: !!(c && c.note) });
   }
   return [...groups.values()].sort((a, b) => a.order - b.order);

@@ -9,12 +9,12 @@
 import { cairnHome } from '../../core/install/state.mjs';
 import { DEFAULT_PORT } from '../../core/hub/server.mjs';
 import { openAppWindow } from '../../core/service/app-window.mjs';
-import { autostartEnabled, autostartPlan, disableAutostart, enableAutostart } from '../../core/service/autostart.mjs';
+import { autostartPlan, autostartState, disableAutostart, enableAutostart } from '../../core/service/autostart.mjs';
 import { launchDetached, probeService, requestStop, waitForService } from '../../core/service/client.mjs';
-import { serviceLogPath, supervisorAlive } from '../../core/service/state.mjs';
+import { clearServiceState, serviceLogPath, supervisorAlive } from '../../core/service/state.mjs';
 import { runSupervisor } from '../../core/service/supervisor.mjs';
 
-const USAGE = 'Usage: cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--port <n>] [--json]';
+const USAGE = 'Usage: cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--port <n>] [--vault <dir>] [--force] [--json]';
 
 function parse(args) {
   const [command, ...more] = args;
@@ -28,6 +28,7 @@ function parse(args) {
   for (let index = 0; index < rest.length; index += 1) {
     const argument = rest[index];
     if (argument === '--json') options.json = true;
+    else if (argument === '--force') options.force = true;
     else if (argument === '--home' || argument === '--port' || argument === '--vault') {
       const value = rest[++index];
       if (!value || value.startsWith('--')) throw new Error(`${argument} requires a value`);
@@ -38,14 +39,20 @@ function parse(args) {
   return options;
 }
 
-async function ensureStarted(home, seams, log) {
+async function ensureStarted(home, seams, log, { port, vault } = {}) {
   const running = await seams.probe(home);
-  if (running?.health) return running;
+  if (running?.health) {
+    if (port !== undefined && running.state?.port !== port) log(`The background hub already runs on ${running.state.url}: --port ${port} applies at its next start (cairn service stop, then start).`);
+    return running;
+  }
   if (supervisorAlive(running?.state)) {
     const waited = await seams.wait(home, { timeoutMs: 10_000 });
     if (waited?.health) return waited;
   }
-  seams.launch({ home });
+  // A "failed" state left by an earlier supervisor that is gone: start fresh, so the wait below does not
+  // read the old state and report a failure while the new hub starts.
+  if (running?.state && !supervisorAlive(running.state)) seams.clear(home);
+  seams.launch({ home, ...(port !== undefined ? { port } : {}), ...(vault ? { vault } : {}) });
   log('Starting the Cairn hub in the background...');
   const started = await seams.wait(home);
   if (!started?.health) throw new Error(`The background hub did not answer. See ${serviceLogPath(home)}, or run cairn service run to see it in this terminal.`);
@@ -54,9 +61,10 @@ async function ensureStarted(home, seams, log) {
 
 export async function runService(args = [], {
   log = console.log, probe = probeService, wait = waitForService, launch = launchDetached, stop = requestStop,
-  supervise = runSupervisor, openWindow = openAppWindow, plan = autostartPlan, enable = enableAutostart, disable = disableAutostart, enabled = autostartEnabled,
+  supervise = runSupervisor, openWindow = openAppWindow, plan = autostartPlan, enable = enableAutostart, disable = disableAutostart, state: autostart = autostartState,
+  enabled = null, clear = clearServiceState,
 } = {}) {
-  const seams = { probe, wait, launch };
+  const seams = { probe, wait, launch, clear };
   let options;
   try {
     options = parse(args);
@@ -67,20 +75,22 @@ export async function runService(args = [], {
       if (running?.health) throw new Error(`Refused: the background hub already runs on ${running.state.url}. Stop it first with cairn service stop.`);
       return await supervise({ home, port: options.port ?? DEFAULT_PORT, vault: options.vault });
     }
+    const where = { port: options.port, vault: options.vault };
+    const planFor = () => plan({ home, ...(options.port !== undefined ? { port: options.port } : {}), ...(options.vault ? { vault: options.vault } : {}) });
     if (command === 'start') {
-      const { state, health } = await ensureStarted(home, seams, log);
+      const { state, health } = await ensureStarted(home, seams, log, where);
       log(`Cairn Hub runs in the background on ${state.url} (Cairn ${health.version}). Open it with cairn service open.`);
       return 0;
     }
     if (command === 'open') {
-      const { state } = await ensureStarted(home, seams, log);
+      const { state } = await ensureStarted(home, seams, log, where);
       const opened = openWindow(state.url);
       log(`Opened ${state.url}${opened.app ? ' as an app window' : ''}.`);
       return 0;
     }
     if (command === 'stop' || command === 'restart') {
       const running = await probe(home);
-      if (!running?.health) { log('The background hub is not running.'); return command === 'stop' ? 0 : (await runService(['start', '--home', home], { log, probe, wait, launch, stop, supervise, openWindow, plan, enable, disable, enabled })); }
+      if (!running?.health) { log('The background hub is not running.'); return command === 'stop' ? 0 : (await runService(['start', '--home', home, ...(options.port !== undefined ? ['--port', String(options.port)] : [])], { log, probe, wait, launch, stop, supervise, openWindow, plan, enable, disable, state: autostart, enabled, clear })); }
       if (!(await stop(home, { restart: command === 'restart' }))) throw new Error('The background hub did not accept the request; see cairn service status.');
       if (command === 'restart') {
         const previous = running.health.bootId;
@@ -96,19 +106,34 @@ export async function runService(args = [], {
       return 0;
     }
     if (command === 'install') {
-      const steps = enable(plan({ home }));
-      for (const step of steps) log(`Sign-in start: ${step}`);
-      const { state } = await ensureStarted(home, seams, log);
-      log(`Cairn Hub runs in the background on ${state.url} and starts when you sign in. Turn it off with cairn service uninstall or in the hub's Settings.`);
+      // Sign-in start that belongs to another Cairn home is left alone (said, not fatal): the hub still starts.
+      let signIn = true;
+      try {
+        const steps = enable(planFor(), { force: Boolean(options.force) });
+        for (const step of steps) log(`Sign-in start: ${step}`);
+      } catch (error) {
+        signIn = false;
+        log(`Sign-in start not changed: ${error.message}`);
+      }
+      const { state } = await ensureStarted(home, seams, log, where);
+      log(signIn
+        ? `Cairn Hub runs in the background on ${state.url} and starts when you sign in. Turn it off with cairn service uninstall or in the hub's Settings.`
+        : `Cairn Hub runs in the background on ${state.url}.`);
       return 0;
     }
     if (command === 'autostart') {
-      const steps = options.value ? enable(plan({ home })) : disable(plan({ home }));
+      const force = Boolean(options.force);
+      const steps = options.value ? enable(planFor(), { force }) : disable(planFor(), { force });
       log(options.value ? `Start at sign-in is on${steps.length ? ` (${steps.join(', ')})` : ''}.` : 'Start at sign-in is off.');
       return 0;
     }
     if (command === 'uninstall') {
-      const steps = disable(plan({ home }));
+      let steps = [];
+      try {
+        steps = disable(planFor(), { force: Boolean(options.force) });
+      } catch (error) {
+        log(`Sign-in start not removed: ${error.message}`);
+      }
       for (const step of steps) log(`Removed: ${step}`);
       const running = await probe(home);
       if (running?.health) await stop(home, { restart: false });
@@ -117,8 +142,9 @@ export async function runService(args = [], {
     }
     if (command === 'status') {
       const running = await probe(home);
-      let autostart = null;
-      try { autostart = enabled(plan({ home })); } catch { /* unknown on this platform */ }
+      let signIn = null;
+      try { signIn = enabled ? { on: Boolean(enabled(plan({ home }))) } : autostart(plan({ home })); } catch { /* unknown on this platform */ }
+      const autostartOn = signIn === null ? null : Boolean(signIn.on);
       const status = {
         running: Boolean(running?.health),
         url: running?.health ? running.state.url : null,
@@ -127,14 +153,15 @@ export async function runService(args = [], {
         since: running?.health?.startedAt ?? null,
         state: running?.state?.status ?? null,
         supervisor: supervisorAlive(running?.state),
-        autostart,
+        autostart: autostartOn,
+        ...(signIn?.other ? { autostartHome: signIn.home } : {}),
         log: serviceLogPath(home),
       };
       if (options.json) log(JSON.stringify(status, null, 2));
       else {
         log(status.running ? `Running on ${status.url} (Cairn ${status.version}, since ${status.since}).` : status.state === 'failed' ? 'Stopped after repeated errors: see the log, then run cairn service start.' : 'Not running.');
         if (status.running && status.installedVersion && status.installedVersion !== status.version) log(`Cairn ${status.installedVersion} is installed: the hub moves to it at its next restart (cairn service restart).`);
-        log(`Start at sign-in: ${autostart === null ? 'unknown' : autostart ? 'on' : 'off'}. Log: ${status.log}`);
+        log(`Start at sign-in: ${autostartOn === null ? 'unknown' : autostartOn ? 'on' : signIn.other ? `off for this home (on for ${signIn.home ?? 'another Cairn home'})` : 'off'}. Log: ${status.log}`);
       }
       return 0;
     }

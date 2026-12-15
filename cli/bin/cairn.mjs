@@ -33,13 +33,22 @@ import { runBackupCommand } from '../commands/backup.mjs';
 import { runBrief } from '../commands/brief.mjs';
 import { runChangelog } from '../commands/changelog.mjs';
 import { runStatusline } from '../commands/statusline.mjs';
+import { runWorkspace } from '../commands/workspace.mjs';
 import { runDemo } from '../commands/demo.mjs';
 import { runSetup } from '../commands/setup.mjs';
 import { runShowcase } from '../commands/showcase.mjs';
 import { isEntry } from '../../core/entry.mjs';
 
-function printHelp() {
-  console.log(`Cairn ${currentVersion()}
+// Every command `run()` dispatches. The global help, `cairn <command> --help`, `cairn help <command>` and
+// scripts/docs-check.mjs (every command is in docs/USER-GUIDE.md) read this list.
+export const COMMANDS = Object.freeze([
+  'setup', 'init', 'config', 'doctor', 'brief', 'changelog', 'security', 'lint', 'budget', 'check', 'eval', 'audit',
+  'propose', 'hub', 'service', 'statusline', 'demo', 'showcase', 'install', 'verify', 'update', 'backup', 'rollback',
+  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'pack', 'preset', 'policy', 'team', 'hook',
+]);
+
+function helpText() {
+  return `Cairn ${currentVersion()}
 
 Usage:
   cairn --version
@@ -51,26 +60,28 @@ Usage:
   cairn brief [--json] [--home <dir>] [--vault <dir>]
   cairn changelog [--since <version>|--last N] [--json] [--home <dir>] | cairn changelog --mark-seen [--home <dir>]
   cairn doctor --fix [--apply] [--json] [--home <dir>] [--vault <dir>]
-  cairn security scan [--path <dir>] [--json]
+  cairn security scan [--path <dir|file>] [--json]
   cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
   cairn budget [--json] [--home <dir>]
   cairn check [--strict] [--json] [--home <dir>]
   cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--json] [--out <file>] [--no-write] [--home <dir>] [--strict]
   cairn eval compare <old.json> <new.json> [--json]
   cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--ledger <file>]   [--json] [--out <file>] [--home <dir>] [--strict] [--no-collect]
-    cairn audit [--days N] [--json] [--home <dir>] [--no-collect]
+  cairn audit [--days N] [--json] [--home <dir>] [--no-collect]
   cairn propose new --from-audit <finding-id> --kind <instruction-add|skill-add|note> --file <draft.md> [--home <dir>]
   cairn propose <list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <id>> [--json] [--home <dir>]
   cairn hub [--port 4777] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]
   cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
   cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
+  cairn workspace <tools|list|run --tool <id> --cwd <dir> [--level ask|edits|plan] [--agent <name>] "<message>"> [--json] [--home <dir>]
   cairn demo [--dir <folder>] [--open] [--json]
   cairn showcase [--out <folder>] [--days N] [--json] [--home <dir>] [--vault <dir>]
-  cairn install [--dry-run|--apply] [--home <dir>]
+  cairn install [--dry-run|--apply] [--force] [--json] [--home <dir>]
   cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
   cairn verify --live claude-code [--yes] [--timeout <seconds>] [--json] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
-  cairn backup <init|run> [--remote <url>] [--home <dir>] [--vault <dir>]
+  cairn backup init --remote <url> [--json] [--home <dir>]
+  cairn backup run [--vault <dir>] [--json] [--home <dir>]
   cairn backup status [--vault <dir>] [--json] [--home <dir>]
   cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
   cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
@@ -90,7 +101,9 @@ Usage:
   cairn policy [--json] [--home <dir>]
   cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn team graph [--format mermaid|dot|json] [--home <dir>]
-  cairn rollback [--to <timestamp>] [--home <dir>]
+  cairn rollback [--to <timestamp>] [--json] [--home <dir>]
+  cairn mcp serve [--vault <dir>]
+  cairn hook <session-start|session-stop|post-edit> [--harness <id>]
   cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <dir>]
   cairn usage <collect|report> [options]
   cairn usage savings [--days N] [--json]
@@ -105,14 +118,16 @@ Usage:
   cairn brain handoff ["<what was done>"|--from-stdin] [--title T] [--next "<step>"]... [--files a,b] [--branches x,y] [--machine NAME] [--dry-run] [--json]
   cairn brain handoff <--latest|--close> [--json]
   cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
-  cairn help
+  cairn help [<command>] | cairn <command> --help
+
+Global options: --home <dir> (the Cairn home, default ~/.cairn), --vault <dir> and --json go after the command, or before it; --name=value is the same as --name value.
 
 Commands:
-  doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them
+  doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them; exit 2 when a finding is an error
   setup    Guided first run: checks, brain (configured, attached or new), preset, install preview then apply, verify, next steps; asks only in a terminal (no terminal and no --yes: prints the plan, exit 2)
   brief    Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network)
   changelog  Release notes of this Cairn since the version you last marked as seen (--mark-seen); Why update and Compatibility first (no network)
-  security Scan a directory for secret patterns
+  security Scan a directory or a file for secret patterns (exit 2 on findings, 1 when the scan cannot run)
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
   budget   Show always-loaded word budgets per harness for the enabled packs
   check    Run lint, budgets and render determinism (warnings; --strict fails)
@@ -122,6 +137,7 @@ Commands:
   hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs)
   service  Run the hub in the background: start at sign-in, restart after updates, maintenance jobs
   statusline One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting
+  workspace Drive Claude Code, Copilot CLI, Kiro CLI or Codex sessions from Cairn (the hub's Workspace from a terminal)
   demo     Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it
   showcase Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams
   init     Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder)
@@ -140,15 +156,106 @@ Commands:
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
   policy   Show the organisation policy of the installed org packs and every violation of the current config
   team     Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram
-  hook     Process agent session lifecycle hooks
-  help     Show this help`);
+  hook     Process agent session lifecycle hooks (run by the agent tools; never fails)
+  help     Show this help, or one command's usage`;
+}
+
+function printHelp() {
+  console.log(helpText());
+}
+
+/** The usage lines and the description of one command, from the global help. */
+export function commandHelp(command) {
+  const text = helpText();
+  const usage = text.split('\n').filter((line) => new RegExp(`^\\s*cairn ${command}(\\s|$)`).test(line)
+    || line.includes(`| cairn ${command} `));
+  const description = text.split('\n').find((line) => new RegExp(`^  ${command}\\s{2,}`).test(line));
+  const lines = ['Usage:', ...usage.map((line) => `  ${line.trim()}`)];
+  if (description) lines.push('', `${command}: ${description.replace(new RegExp(`^  ${command}\\s+`), '')}`);
+  lines.push('', 'Global options: --home <dir>, --vault <dir>, --json (where the command takes them); --name=value works too.');
+  return lines.join('\n');
+}
+
+// Options every command takes may also come before the command: `cairn --home X doctor`.
+const LEADING_OPTIONS = new Map([['--home', true], ['--vault', true], ['--json', false]]);
+
+/** `--name=value` becomes `--name value`, and leading global options move after the command. */
+export function normalizeArgs(args) {
+  const out = [];
+  let passthrough = false;
+  for (const argument of args) {
+    if (passthrough || typeof argument !== 'string') { out.push(argument); continue; }
+    if (argument === '--') { passthrough = true; out.push(argument); continue; }
+    const match = /^(--[A-Za-z][\w-]*)=([\s\S]*)$/.exec(argument);
+    if (match) out.push(match[1], match[2]);
+    else out.push(argument);
+  }
+  const leading = [];
+  while (out.length && LEADING_OPTIONS.has(out[0])) {
+    const takesValue = LEADING_OPTIONS.get(out[0]);
+    if (takesValue && (out[1] === undefined || out[1].startsWith('-'))) break;
+    leading.push(...out.splice(0, takesValue ? 2 : 1));
+  }
+  if (!out.length) return [];
+  if (!leading.length) return out;
+  return [out[0], ...out.slice(1), ...leading];
+}
+
+function wantsHelp(rest) {
+  const end = rest.indexOf('--');
+  return (end === -1 ? rest : rest.slice(0, end)).some((argument) => argument === '--help' || argument === '-h');
 }
 
 // External packs are read from the Cairn home of the running command: `--home <dir>` when given.
-export async function main(args) {
+export async function main(rawArgs) {
+  const args = normalizeArgs(rawArgs);
   const at = args.indexOf('--home');
   const home = at >= 0 && args[at + 1] && !args[at + 1].startsWith('--') ? args[at + 1] : undefined;
-  return home === undefined ? run(args) : withPacksHome(cairnHome(home), () => run(args));
+  const json = wantsJson(args);
+  const watch = json ? watchOutput() : null;
+  let code;
+  // Last line of defence: a user sees one line saying what went wrong, never a stack trace
+  // (CAIRN_DEBUG=1 prints it for a bug report).
+  try {
+    code = home === undefined ? await run(args) : await withPacksHome(cairnHome(home), () => run(args));
+  } catch (error) {
+    if (process.env.CAIRN_DEBUG) console.error(error?.stack ?? error);
+    else console.error(`cairn: ${error?.message ?? error}`);
+    code = 1;
+  } finally {
+    watch?.restore();
+  }
+  // With --json, a failure that printed nothing on stdout still gives JSON there: {"error":{"message"}}.
+  if (watch && code !== 0 && !watch.stdout) {
+    const message = watch.stderr.trim().replace(/^cairn: /, '') || `cairn exited with code ${code}`;
+    process.stdout.write(`${JSON.stringify({ error: { message, exitCode: code } }, null, 2)}\n`);
+  }
+  return code;
+}
+
+function wantsJson(args) {
+  const end = args.indexOf('--');
+  return (end === -1 ? args : args.slice(0, end)).includes('--json');
+}
+
+// Notes whether anything went to stdout and keeps what went to stderr (still printed as usual).
+function watchOutput() {
+  const state = { stdout: false, stderr: '' };
+  const out = process.stdout.write;
+  const err = process.stderr.write;
+  process.stdout.write = function write(chunk, ...rest) {
+    if (chunk && chunk.length) state.stdout = true;
+    return out.call(this, chunk, ...rest);
+  };
+  process.stderr.write = function write(chunk, ...rest) {
+    if (state.stderr.length < 8192) state.stderr += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
+    return err.call(this, chunk, ...rest);
+  };
+  state.restore = () => {
+    process.stdout.write = out;
+    process.stderr.write = err;
+  };
+  return state;
 }
 
 async function run(args) {
@@ -156,6 +263,16 @@ async function run(args) {
 
   if (command === '--version' || command === '-v' || command === 'version') {
     console.log(currentVersion());
+    return 0;
+  }
+
+  // `cairn <command> --help`, `cairn <command> -h` and `cairn help <command>`: that command's usage, exit 0.
+  if (command === 'help' && COMMANDS.includes(rest[0])) {
+    console.log(commandHelp(rest[0]));
+    return 0;
+  }
+  if (COMMANDS.includes(command) && wantsHelp(rest)) {
+    console.log(commandHelp(command));
     return 0;
   }
 
@@ -225,6 +342,7 @@ async function run(args) {
   if (command === 'uninstall') return await runUninstallCommand(rest);
   if (command === 'verify') return await runVerify(rest);
   if (command === 'statusline') return await runStatusline(rest);
+  if (command === 'workspace') return await runWorkspace(rest);
   if (command === 'demo') return await runDemo(rest);
   if (command === 'setup') return await runSetup(rest);
   if (command === 'showcase') return runShowcase(rest);
@@ -267,6 +385,8 @@ async function run(args) {
           return next;
         };
         if (argument === '--home') home = value();
+        // The output is JSON already: --json is accepted for scripts that always pass it.
+        else if (argument === '--json') continue;
         else if (command === 'rollback' && argument === '--to') to = value();
         else if (command === 'backup' && subcommand === 'init' && argument === '--remote') remote = value();
         else if (command === 'update' && argument === '--manifest') manifest = value();
@@ -300,7 +420,12 @@ async function run(args) {
       } else if (subcommand === 'init') result = initBackup({ home, remote });
       else if (subcommand === 'run') result = runBackup({ home, vault });
       else throw new Error('backup requires init, run, status or restore');
-      console.log(JSON.stringify(await result, null, 2));
+      const output = await result;
+      console.log(JSON.stringify(output, null, 2));
+      if (subcommand === 'run' && output.skipped?.length) {
+        const files = [...new Set(output.skipped.map(({ file }) => file))];
+        console.error(`Warning: ${files.length} file(s) not backed up because they look like they hold a secret: ${output.skipped.map(({ file, line, category }) => `${file}:${line} (${category})`).join(', ')}. Move the secret out of the brain, then run the backup again.`);
+      }
       return 0;
     } catch (error) {
       console.error(error.message);

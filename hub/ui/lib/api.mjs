@@ -315,6 +315,34 @@ export async function putSettings(settings) {
 
 export function setMockOverride(name, fn) { mockOverrides.set(name, fn); }
 
+/**
+ * Workspace requests (agent sessions). Every one carries the hub token, reads included: sessions hold code
+ * and prompts. `body` makes it a POST. Sample-data mode answers from mock/workspace*.json and starts nothing.
+ */
+export async function workspaceRequest(path, body) {
+  if (state.mode === 'mock') return mockWorkspace(path, body);
+  return liveFetch(path, body === undefined
+    ? { headers: { 'X-Cairn-Token': token() } }
+    : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() }, body: JSON.stringify(body) });
+}
+
+async function mockWorkspace(path, body) {
+  const clean = path.split('?')[0];
+  if (body === undefined) {
+    if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
+    return mockGet(clean);
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  if (clean === '/api/workspace/sessions' && body.preview) {
+    const level = { ask: 'default', edits: 'acceptEdits', plan: 'plan' }[body.level] || 'default';
+    const command = body.tool === 'claude-code'
+      ? `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-prompt-tool stdio --permission-mode ${level}${body.agent ? ` --agent ${body.agent}` : ''}`
+      : body.tool === 'kiro' ? 'kiro-cli acp' : body.tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp';
+    return envelope('workspace/sessions', { preview: true, tool: body.tool, cwd: body.cwd || 'C:\\Users\\you\\code\\project', command, level: body.level, agent: body.agent, warnings: ['Sample data: nothing starts on this laptop.'] });
+  }
+  throw new ApiError('Sample data: no session starts or changes. Open Cairn on your own data to use the workspace.', { status: 409, resource: clean });
+}
+
 /** waitJob(id, {onTick}) polls GET /api/jobs/:id every second until the job is done or failed (10 min cap). */
 export async function waitJob(id, { onTick, intervalMs = 1000, timeoutMs = 600000 } = {}) {
   const until = Date.now() + timeoutMs;

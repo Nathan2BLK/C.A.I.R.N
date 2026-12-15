@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
-import { HubError } from './util.mjs';
+import { HubError, keepBrokenCopy } from './util.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 export const MAX_LAYOUT_CARDS = 50;
@@ -117,7 +117,8 @@ function validateDisplayName(value) {
 /** Full validation of a settings object; returns a normalized copy. Unknown keys are refused. */
 export function validateSettings(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('settings must be a JSON object');
-  for (const key of Object.keys(value)) if (!(key in DEFAULT_SETTINGS)) invalid(`unknown settings key: ${key}`);
+  // Own keys only: inherited names (toString, constructor, __proto__) are unknown keys too.
+  for (const key of Object.keys(value)) if (!Object.hasOwn(DEFAULT_SETTINGS, key)) invalid(`unknown settings key: ${key}`);
   if (value.schema !== SETTINGS_SCHEMA) invalid(`schema must be ${SETTINGS_SCHEMA}`);
   for (const [key, allowed] of Object.entries(ENUMS)) {
     if (!allowed.includes(value[key])) invalid(`${key} must be one of ${allowed.join(', ')}`);
@@ -183,13 +184,22 @@ function mergeUsage(current, patch, allowGithub) {
   return { copilot, kiro: { ...current.kiro, ...(patch.kiro ?? {}) } };
 }
 
-/** Merge `patch` onto the current settings, validate the result, write it inside the Cairn home only. */
-export function writeSettings(home, patch, { allowGithub = false } = {}) {
+/**
+ * Merge `patch` onto the current settings, validate the result, write it inside the Cairn home only.
+ * A settings file that exists but is invalid is copied to settings.json.broken-<date> before the first save
+ * replaces it, so a hand edit gone wrong is never lost; `kept` (an array) receives that copy's path.
+ */
+export function writeSettings(home, patch, { allowGithub = false, kept = null } = {}) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) invalid('settings must be a JSON object');
   const path = safeHomePath(home, settingsPath(home));
   return withFileLock(path, () => {
-    const current = readSettings(home).settings;
+    const read = readSettings(home);
+    const current = read.settings;
     const next = validateSettings({ ...current, ...patch, usage: mergeUsage(current.usage, patch.usage, allowGithub), schema: patch.schema ?? SETTINGS_SCHEMA });
+    if (!read.stored && existsSync(path)) {
+      const copy = keepBrokenCopy(path);
+      if (Array.isArray(kept)) kept.push(copy);
+    }
     writeFileAtomic(path, `${JSON.stringify(next, null, 2)}\n`);
     return next;
   });

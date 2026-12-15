@@ -96,12 +96,20 @@ export async function runPreset(args) {
     }
     if (command === 'apply') {
       const write = Boolean(values['--apply']);
-      if (write) {
-        const plan = applyPreset(id, { home });
-        if (json) print({ ...plan, applied: true }); else printPlan(plan, { applied: true });
-      } else {
-        const { config, ...plan } = planPreset(id, { home });
-        if (json) print({ ...plan, applied: false, dryRun: true }); else printPlan(plan, { applied: false });
+      try {
+        if (write) {
+          const plan = applyPreset(id, { home });
+          if (json) print({ ...plan, applied: true }); else printPlan(plan, { applied: true });
+        } else {
+          const { config, ...plan } = planPreset(id, { home });
+          if (json) print({ ...plan, applied: false, dryRun: true }); else printPlan(plan, { applied: false });
+        }
+      } catch (error) {
+        // Re-running the same apply is idempotent: nothing to do, exit 0.
+        if (!error.alreadyApplied) throw error;
+        const { id: applied, version } = error.alreadyApplied;
+        if (json) print({ id: applied, version, applied: true, changed: false, alreadyApplied: true });
+        else console.log(`Preset ${applied} ${version} is already applied: nothing to do. \`cairn preset revert\` undoes it.`);
       }
       return 0;
     }

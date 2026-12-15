@@ -99,7 +99,7 @@ Error:
 | 403 | `bad_host`, `bad_token`, `bad_origin`, `restricted` |
 | 404 | `not_found`, `unknown_action`, `no_vault` |
 | 405 | `method_not_allowed` |
-| 409 | `refused` (a core safety refusal, for example a proposal in the wrong state or a link under the Cairn home), `job_running` (also carries `jobId`), `update_check_failed` |
+| 409 | `refused` (a core safety refusal, for example a proposal in the wrong state or a link under the Cairn home), `job_running` (also carries `jobId`), `update_check_failed`, `config_unreadable` (a Cairn file such as `~/.cairn/config.json` or the install manifest is not valid JSON; the message names the file and says to fix or remove it) |
 | 413 | `body_too_large` |
 | 415 | `unsupported_media_type` |
 | 500 | `internal`, `brain_scan_failed`, `install_failed`, `audit_unreadable` |
@@ -130,8 +130,9 @@ The aggregate for the first screen. It answers in less than a second from cached
 - `health.installed`: `true` when Cairn is installed in at least one tool (a configured tool or install-tracked files), `false` when not, `null` when doctor has not run. The top bar says "Not installed" instead of a doctor verdict.
 - `tools`: the AI tools really on this laptop, or `null` when doctor has not run. `present` lists the tool ids whose own program was found (on PATH, in its install folder, the Start menu, an app package or the installed programs; Cairn's own `~/.copilot`, `~/.kiro` and `~/.claude` files never count), `lead` the tool put forward, or `null`: the only present tool, or the present tool with strictly the most sessions in the last 7 days; no tool comes first by a fixed order, `configured` the present tools with Cairn's files, `names` each tool's display name (the Copilot row is named after what was found: app, CLI or both).
 - `usage.week.tools`: per usage record (`copilot`, which VS Code shares, `kiro`, ...) its `sessions`, main `unit` and `units` (never added across tools). `usage.week.trendUnit` follows the lead tool when there is one, else an exact unit with the most rows.
-- `health.issues`: what doctor wants looked at, as ids (`node`, `drift`, `blocks`, `vault`, `search`, `tools` = a tool on this laptop without Cairn while another has it), or `null` when doctor has not run. The top bar turns it into "2 to fix" or "Connect brain".
-- `alerts[].action`: the name of a `POST /api/actions/<name>` action that addresses the alert, or `null`. An alert raised by a background job's `attention` also has `maintenance` (the job id); it stays while that job is on and its last run asked for attention.
+- `health.issues`: what doctor wants looked at, as ids (`node`, `config` = the Cairn config cannot be read, `drift`, `blocks`, `vault`, `search`, `tools` = a tool on this laptop without Cairn while another has it), or `null` when doctor has not run. The top bar turns it into "2 to fix" or "Connect brain".
+- `alerts[].level`: `attention` (needs the person: Cairn is not installed in any AI tool yet), `error` (something blocks Cairn: the setup check failed, the config or the install record cannot be read, an unsupported Node.js), `warn` or `info`. `health.doctor` is `error` when the config cannot be read.
+- `alerts[].action`: the name of a `POST /api/actions/<name>` action that addresses the alert, or `null`. An alert that leads to a screen instead has `route` and `routeId` (a configured brain that is not reachable: `route: "setup"`, `routeId: "brain"`). An alert raised by a background job's `attention` also has `maintenance` (the job id); it stays while that job is on and its last run asked for attention. A latest audit that cannot be read is a `warn` alert ("run it again"), not "No audit yet".
 - `sources`: when each input was generated.
 
 ```json
@@ -335,7 +336,7 @@ Returns the saved `~/.cairn/audit/latest.json` as is (schema `cairn.audit/1`, se
 
 ### `GET /api/proposals` and `GET /api/proposals/:id`
 
-The list carries no content. The detail endpoint adds the content (preview of up to 8000 characters) with `contentLength` and `contentTruncated`.
+The list carries no content. An unknown id answers 404 `not_found`, and an id with a malformed `%` sequence 400 `bad_path`. The detail endpoint adds the content (preview of up to 8000 characters) with `contentLength` and `contentTruncated`.
 A proposal drafted from a behaviour check (`evidence.check: "replay"`) also carries `scenario: { id, title }`: the same display name the Quality screen shows (shared catalog, else the replay result title, else `null`; the hub never makes a title up from the id).
 
 New proposals are `cairn.proposal/2` (`history`, `author`, `protected`, `checks`, `config`, `bytesHash` are added; older `/1` files are served as before). In the list, `files` is still the list of files accept wrote. The detail endpoint adds `proposedFiles` (paths only) and `preview`, the frozen preview descriptor `cairn.proposal-preview/1` (summary, `changes`, `touches`, `checks`, `blocked`, `protected`, `undo`; see `docs/AUDIT.md`), or `null` with a note when the kind cannot be described. The `proposal-accept` preview carries the same descriptor as `plan.preview`; `plan.files` keeps its shape.
@@ -517,7 +518,7 @@ Which brains an agent would open for a question, with the same rules as MCP `bra
 
 Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/settings.json`, and every write goes through the safe-path check, so a link under the Cairn home is refused with 409 `refused`.
 
-`PUT` takes a partial or full object. It is merged onto the current settings and validated as a whole, and unknown keys are refused with 400 `invalid_settings`. It needs the token. An invalid stored file is reported in `notes`, and the defaults are used until the settings are saved again.
+`PUT` takes a partial or full object. It is merged onto the current settings and validated as a whole, and unknown keys are refused with 400 `invalid_settings`. It needs the token. An invalid stored file is reported in `notes`, and the defaults are used until the settings are saved again. The first save over an invalid file first keeps it as `settings.json.broken-<UTC time>` next to it (never overwriting an earlier copy), and that save's `notes` name the copy. Keys are checked as own keys: inherited names such as `toString` or `__proto__` are unknown keys (400).
 
 | Key | Values | Default |
 |---|---|---|
@@ -547,7 +548,7 @@ The running hub process: `version` (the code it runs), `installedVersion` (the c
 
 ### `GET /api/maintenance`
 
-The background maintenance jobs and how the hub runs. `jobs[]`: `id`, `title`, `detail`, `enabled`, `everyHours` (one of `intervals`), `lastRun`, `lastStatus` (`running`, `done`, `failed`, or `interrupted` when the hub stopped during the run), `summary`, `error`, `attention` (a job that ran but asks for you, such as `backup-watch` finding an old backup; `null` once a later run finds nothing), `nextRun`, and for a job with settings `settings` (the values in use) and `settingsSpec` (each setting's `default`, `min`, `max`, `label`). `service`: `supervised`, `version`, `startedAt`, `autostart` (`available`, `kind` = `registry-run`, `launch-agent` or `systemd-user`, `enabled`). Config is `~/.cairn/hub/maintenance.json`, last runs `~/.cairn/hub/maintenance-state.json`; every job is off until turned on.
+The background maintenance jobs and how the hub runs. `jobs[]`: `id`, `title`, `detail`, `enabled`, `everyHours` (one of `intervals`), `lastRun`, `lastStatus` (`running`, `done`, `failed`, or `interrupted` when the hub stopped during the run), `summary`, `error`, `attention` (a job that ran but asks for you, such as `backup-watch` finding an old backup; `null` once a later run finds nothing), `nextRun`, and for a job with settings `settings` (the values in use) and `settingsSpec` (each setting's `default`, `min`, `max`, `label`). `service`: `supervised`, `version`, `startedAt`, `autostart` (`available`, `kind` = `registry-run`, `launch-agent` or `systemd-user`, `enabled`). Config is `~/.cairn/hub/maintenance.json`, last runs `~/.cairn/hub/maintenance-state.json`; every job is off until turned on. When the config is not valid JSON, `notes` names it, every job reads as off, and the next `maintenance-set` keeps the old file as `maintenance.json.broken-<UTC time>` before writing.
 
 | Job | Runs |
 |---|---|
@@ -598,7 +599,7 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 |---|---|---|---|
 | `audit` | `days` 1..365 (30) | job: `cairn audit` (collect, then audit, then `~/.cairn/audit/latest.json`) | command and files written |
 | `replay` | `since` YYYY-MM-DD (optional) | job: `cairn eval replay`, then `~/.cairn/evals/results/replay-<date>.json` | command and files written |
-| `baseline` | `split` YYYY-MM-DD (required) | job: `cairn eval baseline --split`, then `~/.cairn/evals/results/baseline-<date>.json` | command and files written |
+| `baseline` | `split` YYYY-MM-DD (required, today or earlier in UTC; a later day is refused with 400 at the preview) | job: `cairn eval baseline --split`, then `~/.cairn/evals/results/baseline-<date>.json` | command and files written |
 | `collect` | none | job: `cairn usage collect` plus the session summary `~/.cairn/hub/sessions.json` (agent names and counts only) | command and files written |
 | `brain-index` | none | job: `cairn brain index` (rebuilds the search index in `<vault>/_brain/cache`; notes are only read). Without a vault: 404 `no_vault` | command and files written |
 | `doctor` | none | `cairn doctor --json` (refreshes the cached doctor) | command |
@@ -659,6 +660,26 @@ Example: start a job.
 ```json
 { "resource": "actions/audit", "data": { "action": "audit", "preview": false, "jobId": "6f1c...", "kind": "audit", "status": "running", "poll": "/api/jobs/6f1c..." }, "notes": [] }
 ```
+
+## Workspace
+
+Agent sessions driven through each tool's CLI ([how-to](/docs/use/tools/workspace/); design in `docs/workspace/DESIGN.md`). Every route, reads included, needs `X-Cairn-Token` and the same origin: sessions hold code, prompts and answers. A read without the token is 403.
+
+| Route | Body or query | Returns |
+|---|---|---|
+| `GET /api/workspace` | | `{ tools, sessions, levels: ["ask","edits","plan"], limits: { live } }`; tools switched off in Setup are left out |
+| `POST /api/workspace/sessions` | `{ preview?, tool, cwd, text?, agent?, level?, model?, maxBudgetUsd? }` | preview: `{ command, cwd, warnings, launcher }`, nothing starts; else 201 `{ session }` |
+| `POST /api/workspace/sessions` (compare) | `{ preview?, tools: [2 to 4 ids], cwd, text, level: "plan", agents?: { <tool>: <agent> } }` | preview: `{ compare: true, runs: [{ tool, command, agent, warnings }] }`; else 201 `{ group, sessions }`; every tool is checked before any starts, and only Plan only is accepted |
+| `GET /api/workspace/sessions/<id>` | | `{ summary, state }`: the session folded by `hub/ui/lib/workspace-events.mjs` |
+| `GET /api/workspace/sessions/<id>/events` | `after=<seq>&wait=<ms ≤ 25000>` | `{ events, lastSeq, reset, status, live }`; waits until an event arrives or `wait` ends (long poll) |
+| `POST /api/workspace/sessions/<id>/prompt` | `{ text }` | queued when a turn is running (`queued: true`) |
+| `POST /api/workspace/sessions/<id>/answer` | `{ request, option }` | answers a permission request with one of the tool's options |
+| `POST /api/workspace/sessions/<id>/interrupt` | | ends the current turn |
+| `POST /api/workspace/sessions/<id>/stop` | | stops the process tree; the history stays |
+| `POST /api/workspace/sessions/<id>/continue` | `{ text? }` | reopens an ended session in its tool (Claude Code `--resume`, ACP `session/load`) |
+| `POST /api/workspace/sessions/<id>/forget` | | deletes a stopped session's history from this computer |
+
+Errors: 400 for a bad folder (relative, missing, the home folder, a drive root, Cairn's state), tool, level, agent, model or budget; 404 for an unknown session; 409 when the tool is not found, the session is not running or cannot continue; 429 past 8 live sessions.
 
 ## Tests
 

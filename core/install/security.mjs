@@ -17,6 +17,19 @@ export function validateGitRemote(remote) {
   throw new Error('Backup remote must be an HTTPS, SSH, or local git URL');
 }
 
+/** Line-level secret findings, [{ line, category }] (never the matched text); [] for a binary file. */
+export function scanLinesForSecrets(bytes) {
+  const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
+  if (text.includes('\0')) return [];
+  const findings = [];
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
+    for (const { code, pattern } of SECRET_PATTERNS) {
+      if (pattern.test(line)) findings.push({ line: index + 1, category: code });
+    }
+  }
+  return findings;
+}
+
 export function scanForSecrets(bytes) {
   const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
   if (text.includes('\0')) return [];

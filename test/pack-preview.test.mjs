@@ -37,7 +37,7 @@ test('pack contents: a shipped pack lists its agents, skills, modes and needs be
 test('pack contents: folded skill descriptions, a skipped pack, and no record', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'cairn-pack-preview-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, 'pack.json'), JSON.stringify({ schema: 'cairn.pack/2', name: 'demo', version: '0.1.0', cairn: '>=0.1 <1', contributes: { skills: 'skills/' } }));
+  writeFileSync(join(dir, 'pack.json'), JSON.stringify({ schema: 'cairn.pack/2', name: 'demo', version: '0.1.0', cairn: '>=0.1 <2', contributes: { skills: 'skills/' } }));
   mkdirSync(join(dir, 'skills', 'fold'), { recursive: true });
   writeFileSync(join(dir, 'skills', 'fold', 'SKILL.md'), '---\r\nname: fold\r\ndescription: >\r\n  First line\r\n  second line.\r\n---\r\n# Fold\r\n');
   const record = readPackFolder(dir, { id: 'demo' });

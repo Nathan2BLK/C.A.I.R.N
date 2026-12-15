@@ -1,6 +1,6 @@
 # Usage sources: capability map
 
-Status: **confirmed by test on Nathan's machine, 2026-12-08** (method in [TEST-PROTOCOL.md](TEST-PROTOCOL.md): `cairn usage probe snapshot`, one short message in one interface, `cairn usage probe diff`, and each tool's own UI value noted). Read only field names, keys, dates and numeric usage or quota values: no message content, prompts, answers or credentials. Microsoft Copilot (`Microsoft.Copilot_*`, Microsoft 365) is a different product and is never read.
+Status: **confirmed by test on the maintainer's machine, 2026-12-08** (method in [TEST-PROTOCOL.md](TEST-PROTOCOL.md): `cairn usage probe snapshot`, one short message in one interface, `cairn usage probe diff`, and each tool's own UI value noted). Read only field names, keys, dates and numeric usage or quota values: no message content, prompts, answers or credentials. Microsoft Copilot (`Microsoft.Copilot_*`, Microsoft 365) is a different product and is never read.
 
 ## Units
 
@@ -76,7 +76,7 @@ Kiro is fine for Cairn: per-turn credits are exact and immediate, and the quota 
 ## Open points
 
 1. The 0.028 Kiro credit gap seen before the tests (session credits 0.8623 against 0.89) is still unexplained. The UI shows Kiro's own figure.
-2. `copilot_internal/user` has not been called on this machine yet. The first real call, after Nathan opts in, validates the parsing: `used = entitlement − quota_remaining + overage_count`.
+2. `copilot_internal/user` has not been called on this machine yet. The first real call, after a user opts in, validates the parsing: `used = entitlement − quota_remaining + overage_count`.
 3. The Chat panel versus Agent view cost difference for the same message (cache) needs a token-detail check.
 
 ## Which agent a session ran as (Copilot)

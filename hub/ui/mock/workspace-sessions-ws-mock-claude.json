@@ -1,0 +1,418 @@
+{
+ "schema": "cairn.hub/1",
+ "resource": "workspace/session",
+ "generatedAt": "@now(-0m)",
+ "data": {
+  "summary": {
+   "id": "ws-mock-claude",
+   "tool": "claude-code",
+   "cwd": "C:\\Users\\you\\code\\trail-notes",
+   "title": "Add an export to Markdown on the notes page, with a test.",
+   "status": "needs-you",
+   "agentName": "cairn:coordinator",
+   "mode": "ask",
+   "model": "claude-sonnet-5-5",
+   "toolSessionId": "6f1c2b9e-4d0a-4c55-9a51-2b7f3e8d1c40",
+   "startedAt": "@now(-14m)",
+   "updatedAt": "@now(-5m)",
+   "endedAt": null,
+   "turns": 1,
+   "agents": 3,
+   "calls": 9,
+   "files": 3,
+   "usage": {
+    "costUsd": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "cacheReadTokens": null,
+    "cacheWriteTokens": null,
+    "contextUsed": null,
+    "contextSize": null
+   },
+   "live": true,
+   "pending": 1,
+   "question": "Run npm test -- export",
+   "last": "Code and test are written. I need to run the test suite.",
+   "lastSeq": 29,
+   "queued": 0,
+   "canContinue": true
+  },
+  "state": {
+   "id": "ws-mock-claude",
+   "tool": "claude-code",
+   "cwd": "C:\\Users\\you\\code\\trail-notes",
+   "title": "Add an export to Markdown on the notes page, with a test.",
+   "command": "claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-prompt-tool stdio --permission-mode default --agent cairn:coordinator",
+   "agentName": "cairn:coordinator",
+   "mode": "ask",
+   "model": "claude-sonnet-5-5",
+   "toolSessionId": "6f1c2b9e-4d0a-4c55-9a51-2b7f3e8d1c40",
+   "version": "2.1.347",
+   "status": "needs-you",
+   "startedAt": "@now(-14m)",
+   "updatedAt": "@now(-5m)",
+   "endedAt": null,
+   "endReason": null,
+   "turn": 1,
+   "turnOpen": true,
+   "turnStartedAt": "@now(-14m)",
+   "items": [
+    {
+     "id": "user-1-3",
+     "kind": "user",
+     "text": "Add an export to Markdown on the notes page, with a test.",
+     "at": "@now(-14m)",
+     "turn": 1
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "agent": null,
+     "text": "I will look at how the notes page is built, then plan the change with the planner.",
+     "at": "@now(-13m)",
+     "turn": 1,
+     "streaming": false
+    },
+    {
+     "id": "t1",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-13m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "2 notes: \"Notes page layout\", \"Export formats we support\"",
+     "name": "mcp__plugin_cairn_cairn__brain_search",
+     "toolKind": "mcp",
+     "title": "brain search (cairn)",
+     "detail": null,
+     "locations": [],
+     "endedAt": "@now(-13m)"
+    },
+    {
+     "id": "ag1",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-12m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "Plan: 1. add exportToMarkdown in src/lib/export.ts 2. a button on the notes page 3. a unit test.",
+     "name": "Agent",
+     "toolKind": "agent",
+     "title": "Hand off to cairn:planner",
+     "detail": "Plan the Markdown export",
+     "locations": [],
+     "spawns": "cairn:planner",
+     "endedAt": "@now(-10m)"
+    },
+    {
+     "id": "t2",
+     "kind": "tool",
+     "agent": "ag1",
+     "at": "@now(-12m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "export function NotesPage() { … }",
+     "name": "Read",
+     "toolKind": "read",
+     "title": "Read src/pages/notes.tsx",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\code\\trail-notes\\src\\pages\\notes.tsx"
+     ],
+     "endedAt": "@now(-12m)"
+    },
+    {
+     "id": "t3",
+     "kind": "tool",
+     "agent": "ag1",
+     "at": "@now(-11m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "src/lib/export.ts:12: export function exportToCsv",
+     "name": "Grep",
+     "toolKind": "search",
+     "title": "Search for exportTo",
+     "detail": null,
+     "locations": [],
+     "endedAt": "@now(-11m)"
+    },
+    {
+     "id": "ag2",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-9m)",
+     "turn": 1,
+     "status": "in_progress",
+     "output": null,
+     "name": "Agent",
+     "toolKind": "agent",
+     "title": "Hand off to cairn:developer",
+     "detail": "Implement the export",
+     "locations": [],
+     "spawns": "cairn:developer"
+    },
+    {
+     "id": "t4",
+     "kind": "tool",
+     "agent": "ag2",
+     "at": "@now(-8m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "The file was updated.",
+     "name": "Edit",
+     "toolKind": "edit",
+     "title": "Edit src/lib/export.ts",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\code\\trail-notes\\src\\lib\\export.ts"
+     ],
+     "endedAt": "@now(-8m)"
+    },
+    {
+     "id": "t5",
+     "kind": "tool",
+     "agent": "ag2",
+     "at": "@now(-7m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "The file was updated.",
+     "name": "Edit",
+     "toolKind": "edit",
+     "title": "Edit src/pages/notes.tsx",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\code\\trail-notes\\src\\pages\\notes.tsx"
+     ],
+     "endedAt": "@now(-7m)"
+    },
+    {
+     "id": "t6",
+     "kind": "tool",
+     "agent": "ag2",
+     "at": "@now(-6m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "File created.",
+     "name": "Write",
+     "toolKind": "edit",
+     "title": "Write src/lib/export.test.ts",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\code\\trail-notes\\src\\lib\\export.test.ts"
+     ],
+     "endedAt": "@now(-6m)"
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "agent": "ag2",
+     "text": "Code and test are written. I need to run the test suite.",
+     "at": "@now(-5m)",
+     "turn": 1,
+     "streaming": false
+    },
+    {
+     "id": "t7",
+     "kind": "tool",
+     "agent": "ag2",
+     "at": "@now(-5m)",
+     "turn": 1,
+     "status": "pending",
+     "output": null,
+     "name": "Bash",
+     "toolKind": "execute",
+     "title": "Run npm test -- export",
+     "detail": "Run the export tests",
+     "locations": []
+    },
+    {
+     "id": "perm-perm-1",
+     "kind": "permission",
+     "requestId": "perm-1",
+     "callId": "t7",
+     "title": "Run npm test -- export",
+     "detail": "npm test -- export",
+     "toolKind": "execute",
+     "options": [
+      {
+       "id": "allow",
+       "label": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "id": "allow-session",
+       "label": "Allow for this session",
+       "kind": "allow_always"
+      },
+      {
+       "id": "deny",
+       "label": "Deny",
+       "kind": "reject_once"
+      }
+     ],
+     "outcome": null,
+     "at": "@now(-5m)",
+     "turn": 1,
+     "agent": "ag2"
+    }
+   ],
+   "index": {
+    "user-1-3": 0,
+    "a1": 1,
+    "t1": 2,
+    "ag1": 3,
+    "t2": 4,
+    "t3": 5,
+    "ag2": 6,
+    "t4": 7,
+    "t5": 8,
+    "t6": 9,
+    "a2": 10,
+    "t7": 11,
+    "perm-perm-1": 12
+   },
+   "agents": [
+    {
+     "id": "main",
+     "parent": null,
+     "name": "cairn:coordinator",
+     "description": null,
+     "status": "working",
+     "start": "@now(-14m)",
+     "end": null,
+     "calls": 3,
+     "kinds": {
+      "mcp": 1,
+      "agent": 2
+     },
+     "last": "Hand off to cairn:developer",
+     "ok": null,
+     "tokens": {
+      "inputTokens": 18400,
+      "outputTokens": 420,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 6200
+     },
+     "steps": 1,
+     "model": "claude-sonnet-5-5",
+     "lastAt": "@now(-9m)"
+    },
+    {
+     "id": "ag1",
+     "parent": "main",
+     "name": "cairn:planner",
+     "description": "Plan the Markdown export",
+     "status": "done",
+     "start": "@now(-12m)",
+     "end": "@now(-10m)",
+     "calls": 2,
+     "kinds": {
+      "read": 1,
+      "search": 1
+     },
+     "last": "Search for exportTo",
+     "ok": true,
+     "tokens": {
+      "inputTokens": 22100,
+      "outputTokens": 1850,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 9800
+     },
+     "steps": 1,
+     "model": "claude-opus-5-5",
+     "lastAt": "@now(-11m)"
+    },
+    {
+     "id": "ag2",
+     "parent": "main",
+     "name": "cairn:developer",
+     "description": "Implement the export and its test",
+     "status": "working",
+     "start": "@now(-9m)",
+     "end": null,
+     "calls": 4,
+     "kinds": {
+      "edit": 3,
+      "execute": 1
+     },
+     "last": "Run npm test -- export",
+     "ok": null,
+     "tokens": {
+      "inputTokens": 31800,
+      "outputTokens": 3900,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 4100
+     },
+     "steps": 1,
+     "model": "claude-sonnet-5-5",
+     "lastAt": "@now(-5m)"
+    }
+   ],
+   "plan": [
+    {
+     "text": "Add exportToMarkdown in src/lib/export.ts",
+     "status": "completed"
+    },
+    {
+     "text": "Add the Export button on the notes page",
+     "status": "in_progress"
+    },
+    {
+     "text": "Write the unit test and run it",
+     "status": "pending"
+    }
+   ],
+   "pending": [
+    "perm-1"
+   ],
+   "usage": {
+    "costUsd": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "cacheReadTokens": null,
+    "cacheWriteTokens": null,
+    "contextUsed": null,
+    "contextSize": null
+   },
+   "live": {
+    "inputTokens": 72300,
+    "outputTokens": 6170,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 20100,
+    "steps": 3
+   },
+   "stepUsage": {
+    "mm1": {
+     "agent": "main",
+     "inputTokens": 18400,
+     "outputTokens": 420,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 6200
+    },
+    "mp1": {
+     "agent": "ag1",
+     "inputTokens": 22100,
+     "outputTokens": 1850,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 9800
+    },
+    "md1": {
+     "agent": "ag2",
+     "inputTokens": 31800,
+     "outputTokens": 3900,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 4100
+    }
+   },
+   "files": [
+    "C:\\Users\\you\\code\\trail-notes\\src\\lib\\export.ts",
+    "C:\\Users\\you\\code\\trail-notes\\src\\pages\\notes.tsx",
+    "C:\\Users\\you\\code\\trail-notes\\src\\lib\\export.test.ts"
+   ],
+   "lastSeq": 29,
+   "unknown": 0,
+   "errors": 0
+  }
+ },
+ "notes": []
+}

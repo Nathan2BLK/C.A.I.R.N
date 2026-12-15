@@ -132,7 +132,8 @@ export async function runPack(args) {
     const { values, positional } = options(args);
     const [command, name, ...extra] = positional;
     if (!Object.hasOwn(ALLOWED, command ?? '')) throw new Error(USAGE);
-    const unknown = Object.keys(values).filter((key) => !ALLOWED[command].includes(key));
+    // Every pack command prints JSON (or takes --json to): --json is accepted everywhere.
+    const unknown = Object.keys(values).filter((key) => key !== '--json' && !ALLOWED[command].includes(key));
     if (unknown.length > 0) throw new Error(`${unknown.join(', ')} does not apply to pack ${command}`);
     const home = values['--home'];
     const dryRun = Boolean(values['--dry-run']);

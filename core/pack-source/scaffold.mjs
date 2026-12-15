@@ -17,11 +17,14 @@ export const SCAFFOLD_KINDS = Object.freeze(['skills', 'agents', 'instructions',
 
 const titleOf = (id) => id.split('-').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
 
-/** The Cairn range a new pack declares: this minor and later, below the next major (0.x: below 1). */
+/**
+ * The Cairn range a new pack declares: this minor and later, below the next major. A pack made on
+ * 0.x also accepts 1.x (below 2): 1.0 keeps the 0.x pack contract (docs/STABILITY.md).
+ */
 export function cairnRangeFor(version = currentVersion()) {
   const parsed = parseVersion(version);
-  if (!parsed) return '>=0.1 <1';
-  return `>=${parsed.major}.${parsed.minor} <${parsed.major + 1}`;
+  if (!parsed) return '>=0.1 <2';
+  return `>=${parsed.major}.${parsed.minor} <${Math.max(parsed.major + 1, 2)}`;
 }
 
 function workflow() {

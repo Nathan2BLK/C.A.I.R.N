@@ -10,7 +10,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { diffGenerated, generate, printReport, ROOT } from './gen-docs.mjs';
-import { BUILD_INFO, checkLinks, checkSourceLinks, DIST_DIR, sourcesHash } from './docs-site-lib.mjs';
+import { BUILD_INFO, checkLinks, checkSourceLinks, DIST_DIR, sourcesHash, undocumentedCommands } from './docs-site-lib.mjs';
+import { COMMANDS } from '../cli/bin/cairn.mjs';
 
 const release = process.argv.includes('--release');
 const problems = [];
@@ -27,6 +28,12 @@ if (stale.length || missing.length || orphaned.length) fix.add('npm run docs:gen
 if (report.unmapped.length) { problems.push(`Markdown neither published nor excluded: ${report.unmapped.join(', ')}`); fix.add('add it to PAGES or EXCLUDED in scripts/gen-docs.mjs'); }
 if (report.missingSources.length) problems.push(`published sources that no longer exist: ${report.missingSources.join(', ')}`);
 console.log(`Generated pages: ${files.size} checked, ${stale.length + missing.length + orphaned.length} out of date.`);
+
+// 1b. Every command the CLI dispatches is in the user guide
+const undocumented = undocumentedCommands(COMMANDS);
+for (const command of undocumented) problems.push(`cairn ${command} is not in docs/USER-GUIDE.md`);
+if (undocumented.length) fix.add('add the command to docs/USER-GUIDE.md (Other commands lists the short ones)');
+console.log(`User guide: ${COMMANDS.length - undocumented.length} of ${COMMANDS.length} commands shown.`);
 
 // 2. Source links
 const sources = checkSourceLinks();

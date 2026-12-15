@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { composeTemplate } from '../../core/brain/templates/compose.mjs';
 import { materializeTemplate } from '../../core/brain/templates/materialize.mjs';
@@ -42,13 +42,23 @@ export async function runInit(args = []) {
       else throw new Error(`Unknown init option: ${args[index]}`);
       if (args[index] !== '--git') index += 1;
     }
+    if (existsSync(vault) && !statSync(vault).isDirectory()) {
+      throw new Error(`Refusing to initialize ${vault}: it is a file, not a folder`);
+    }
     if (existsSync(vault) && readdirSync(vault).length > 0) {
       throw new Error(`Refusing to initialize non-empty directory: ${vault}`);
     }
     const composed = loadTemplate(template);
     materializeTemplate(composed, vault, { owner, record: template !== null });
-    if (git) execFileSync('git', ['init', '--quiet', vault]);
     process.stdout.write(`Initialized Cairn vault at ${vault}\n`);
+    // The brain is made: a missing git is a warning, never a half-made brain that a re-run refuses.
+    if (git) {
+      try {
+        execFileSync('git', ['init', '--quiet', vault], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      } catch (error) {
+        process.stderr.write(`Warning: git init skipped (${error.code === 'ENOENT' ? 'git not found' : String(error.stderr || error.message).trim().split(/\r?\n/)[0]}). Install git, then run: git init "${vault}"\n`);
+      }
+    }
     if (template !== null) process.stdout.write(`Template: ${composed.id} ${composed.version} (${composed.zones.length} zones)\n`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

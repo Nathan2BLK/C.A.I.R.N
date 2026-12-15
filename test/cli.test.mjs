@@ -15,8 +15,9 @@ function run(...args) {
 test('doctor --json returns a stable report shape', () => {
   const result = run('doctor', '--json');
 
-  assert.equal(result.status, 0, result.stderr);
   const report = JSON.parse(result.stdout);
+  // Exit 2 only when a finding is an error.
+  assert.equal(result.status, report.findings.some(({ severity }) => severity === 'error') ? 2 : 0, result.stderr);
   assert.equal(typeof report.node.version, 'string');
   assert.equal(typeof report.node.minimum, 'string');
   assert.equal(typeof report.node.supported, 'boolean');
@@ -70,6 +71,9 @@ function releaseFixture(t, { buildTool = true, notes = true } = {}) {
   mkdirSync(join(root, 'scripts'));
   cpSync(fileURLToPath(new URL('../scripts/release.mjs', import.meta.url)), join(root, 'scripts', 'release.mjs'));
   cpSync(fileURLToPath(new URL('../scripts/release-notes.mjs', import.meta.url)), join(root, 'scripts', 'release-notes.mjs'));
+  cpSync(fileURLToPath(new URL('../scripts/release-version.mjs', import.meta.url)), join(root, 'scripts', 'release-version.mjs'));
+  mkdirSync(join(root, 'core', 'spec'), { recursive: true });
+  cpSync(fileURLToPath(new URL('../core/spec/semver.mjs', import.meta.url)), join(root, 'core', 'spec', 'semver.mjs'));
   mkdirSync(join(root, 'core', 'release'), { recursive: true });
   cpSync(fileURLToPath(new URL('../core/release/notes.mjs', import.meta.url)), join(root, 'core', 'release', 'notes.mjs'));
   writeFileSync(join(root, 'scripts', 'fake-docs-build.mjs'), "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';\nmkdirSync('docs-site/dist', { recursive: true });\nwriteFileSync('docs-site/dist/built.txt', JSON.parse(readFileSync('package.json', 'utf8')).version);\n");
@@ -107,6 +111,36 @@ test('release bumps, moves Unreleased, rebuilds the docs site, commits and tags 
   assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
     'v1.2.4');
   assert.equal(execFileSync('git', ['show', 'HEAD:docs-site/dist/built.txt'], { cwd: root, encoding: 'utf8' }), '1.2.4', 'the release commit ships the site built for the new version');
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '');
+});
+
+test('release major and an explicit pre-release: 1.0.0-rc.1 is marked and keeps the notes, then 2.0.0', (t) => {
+  const root = releaseFixture(t);
+  mkdirSync(join(root, 'desktop', 'src-tauri'), { recursive: true });
+  writeFileSync(join(root, 'desktop', 'src-tauri', 'tauri.conf.json'), '{\n  "version": "1.2.3"\n}\n');
+  execFileSync('git', ['add', '.'], { cwd: root });
+  execFileSync('git', ['commit', '-m', 'desktop'], { cwd: root });
+  execFileSync(process.execPath, [join(root, 'scripts', 'release.mjs'), '2.0.0-rc.1'], { cwd: root, stdio: 'pipe' });
+  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '2.0.0-rc.1');
+  assert.match(readFileSync(join(root, 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8'), /"version": "2\.0\.0-rc\.1"/);
+  const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  assert.match(changelog, /## \[Unreleased\]\n\n### Added\n- Release workflow[\s\S]*## \[2\.0\.0-rc\.1\] - \d{4}-\d{2}-\d{2} \(pre-release\)\n/);
+  assert.equal(execFileSync('git', ['log', '-1', '--pretty=%s'], { cwd: root, encoding: 'utf8' }).trim(), 'chore: release v2.0.0-rc.1 (pre-release)');
+  assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), 'v2.0.0-rc.1');
+  execFileSync(process.execPath, [join(root, 'scripts', 'release.mjs'), 'major'], { cwd: root, stdio: 'pipe' });
+  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '2.0.0', 'major finishes the pre-release');
+  assert.match(readFileSync(join(root, 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8'), /"version": "2\.0\.0"/);
+  assert.match(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'), /## \[Unreleased\]\n\n## \[2\.0\.0\] - /);
+  assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), 'v2.0.0');
+});
+
+test('release refuses an unknown kind and a version that is not newer, before any change', (t) => {
+  const root = releaseFixture(t);
+  for (const arg of ['huge', '1.2.3', '1.0.0']) {
+    const result = spawnSync(process.execPath, [join(root, 'scripts', 'release.mjs'), arg], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 2, arg);
+    assert.match(result.stderr, /patch\|minor\|major/);
+  }
   assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '');
 });
 
@@ -169,4 +203,65 @@ test('a closed output pipe (cairn … | head -1) stops the CLI quietly; other st
   stream.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
   assert.equal(exits.length, 1);
   assert.throws(() => stream.emit('error', Object.assign(new Error('disk full'), { code: 'ENOSPC' })), /disk full/);
+});
+
+test('every command answers --help, -h and help <command> with its usage, exit 0', async () => {
+  const { COMMANDS } = await import('../cli/bin/cairn.mjs');
+  assert.ok(COMMANDS.length >= 30);
+  for (const command of COMMANDS) {
+    for (const args of [[command, '--help'], [command, '-h'], ['help', command]]) {
+      const result = run(...args);
+      assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
+      assert.match(result.stdout, new RegExp(`cairn ${command}\\b`), args.join(' '));
+      assert.match(result.stdout, /^Usage:/, args.join(' '));
+    }
+  }
+  // A subcommand with --help shows the same usage, it does not run.
+  assert.match(run('backup', 'run', '--help').stdout, /cairn backup run/);
+});
+
+test('lint rejects a missing --rendered, --root or --personal folder', () => {
+  for (const flag of ['--rendered', '--root', '--personal']) {
+    const result = run('lint', flag, join(tmpdir(), 'cairn-no-such-folder'), '--strict');
+    assert.equal(result.status, 1, flag);
+    assert.match(result.stderr, new RegExp(`${flag} .* is not a folder`));
+  }
+});
+
+test('global options before the command and --name=value are accepted', async () => {
+  const { normalizeArgs } = await import('../cli/bin/cairn.mjs');
+  assert.deepEqual(normalizeArgs(['--home', '/h', 'doctor', '--json']), ['doctor', '--json', '--home', '/h']);
+  assert.deepEqual(normalizeArgs(['--json', 'brief']), ['brief', '--json']);
+  assert.deepEqual(normalizeArgs(['doctor', '--vault=/a b', '--json']), ['doctor', '--vault', '/a b', '--json']);
+  assert.deepEqual(normalizeArgs(['brain', 'capture', '--', '--x=y']), ['brain', 'capture', '--', '--x=y']);
+  const home = mkdtempSync(join(tmpdir(), 'cairn-global-options-'));
+  try {
+    const leading = run('--home', home, 'config', 'path');
+    assert.equal(leading.status, 0, leading.stderr);
+    assert.equal(leading.stdout.trim(), join(home, 'config.json'));
+    const equals = run('config', 'path', `--home=${home}`);
+    assert.equal(equals.stdout.trim(), join(home, 'config.json'));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('--json: commands that print JSON accept it, and a failure still prints JSON on stdout', () => {
+  const home = mkdtempSync(join(tmpdir(), 'cairn-json-errors-'));
+  try {
+    for (const args of [['install', '--json'], ['config', 'list', '--json'], ['pack', 'list', '--json'], ['pack', 'info', 'dev', '--json'], ['rollback', '--json']]) {
+      const result = run(...args, '--home', home);
+      assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
+      JSON.parse(result.stdout);
+    }
+    for (const args of [['verify', 'bogus', '--json'], ['preset', 'show', 'nope', '--json'], ['backup', 'restore', '--json'], ['security', 'scan', '--path', join(home, 'nope'), '--json']]) {
+      const result = run(...args, '--home', home);
+      assert.notEqual(result.status, 0, args.join(' '));
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(typeof parsed.error.message, 'string', args.join(' '));
+      assert.ok(parsed.error.message.length > 0);
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

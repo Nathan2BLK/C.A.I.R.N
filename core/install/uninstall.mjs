@@ -31,7 +31,7 @@ function readManifest(root) {
   try {
     manifest = readJson(path);
   } catch (error) {
-    throw new Error(`The install manifest ${path} is not valid JSON (${error.message}); nothing was removed. Run \`cairn install --apply\` to rewrite it first.`);
+    throw new Error(`The install manifest could not be read (${error.message.replace(/\. Fix or delete it.*$/, '')}); nothing was removed. Run \`cairn install --apply\` to rewrite it (install rebuilds an unreadable manifest), then uninstall again.`);
   }
   const files = Array.isArray(manifest?.files) ? manifest.files.filter((entry) => entry && typeof entry.path === 'string') : [];
   return { path, exists: manifest !== null, manifest, files };

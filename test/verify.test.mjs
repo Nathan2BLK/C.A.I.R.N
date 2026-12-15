@@ -27,6 +27,14 @@ async function installed(t) {
   return { root, home, env, verify: (options = {}) => verifyInstall({ home, env, ...options }) };
 }
 
+// Kiro's `cairn` MCP entry as a bare command, whatever this platform installed (Node and the CLI file on Windows).
+function bareKiroEntry(root) {
+  const file = join(root, '.kiro', 'settings', 'mcp.json');
+  const config = JSON.parse(readFileSync(file, 'utf8'));
+  config.mcpServers.cairn = { ...config.mcpServers.cairn, command: 'cairn', args: ['mcp', 'serve'] };
+  writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+}
+
 const tool = (result, id) => result.tools.find((entry) => entry.id === id);
 const row = (result, id, check) => tool(result, id).checks.find((entry) => entry.check === check);
 
@@ -89,6 +97,7 @@ test('verify kiro: an unparseable agent and a coordinator that cannot start a ro
   const result = verify({ tool: 'kiro' });
   assert.match(row(result, 'kiro', 'agents').items.join('\n'), /developer: cannot be read/);
   assert.match(row(result, 'kiro', 'dispatch').items.join('\n'), /cairn-planner: in the roster, not in its subagent\/<name> tools/);
+  bareKiroEntry(root);
   const offPath = verifyInstall({ home, tool: 'kiro', env: { PATH: join(root, 'nowhere') } });
   assert.equal(row(offPath, 'kiro', 'mcp').status, 'warn');
   assert.match(row(offPath, 'kiro', 'mcp').items[0], /"cairn" is not on this PATH/);
@@ -155,13 +164,14 @@ test('verify kiro on Windows: a cairn entry that only finds the .cmd shim warns,
   const windowsOnly = join(root, 'winbin');
   mkdirSync(windowsOnly);
   writeFileSync(join(windowsOnly, 'cairn.cmd'), '@echo off\r\n');
+  bareKiroEntry(root);
   const shim = verifyInstall({ home, tool: 'kiro', env: { PATH: windowsOnly, PATHEXT: '.EXE;.cmd' }, platform: 'win32' });
   assert.equal(row(shim, 'kiro', 'mcp').status, 'warn');
   assert.match(row(shim, 'kiro', 'mcp').items.join('\n'), /\.cmd shim here, which Kiro cannot start without a shell/);
   assert.match(row(shim, 'kiro', 'mcp').fix, /cairn install --apply/);
   const file = join(root, '.kiro', 'settings', 'mcp.json');
   const config = JSON.parse(readFileSync(file, 'utf8'));
-  config.mcpServers.cairn = { ...config.mcpServers.cairn, command: process.execPath, args: [cli, ...config.mcpServers.cairn.args] };
+  config.mcpServers.cairn = { ...config.mcpServers.cairn, command: process.execPath, args: [cli, 'mcp', 'serve'] };
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
   assert.equal(row(verifyInstall({ home, tool: 'kiro', env, platform: 'win32' }), 'kiro', 'mcp').status, 'ok');
 });
