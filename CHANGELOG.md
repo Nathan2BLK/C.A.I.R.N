@@ -92,6 +92,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Fixed
 
+- Usage › By agent put two different things under "No agent recorded": sessions whose log was read and where no agent was picked (the tool's own default chat), and sessions with no log read at all. They are now two rows, "Default chat, no agent picked" and "Not known (no session log)", and the note says to pick the coordinator to work with Cairn's team.
 - Usage › What your brain saved said every unmeasurable question was "written before Cairn recorded source note sizes", even when such questions kept arriving. When they were written in the last day it now says so: the Cairn your tools start (their MCP server) is older than the hub, and restarting the tools or applying Cairn to them again from Setup fixes it. `cairn usage savings` and the API (`notMeasurable.latest`, `surfaces`, `stillWritten`) say the same.
 - Saving a brain to its remote: the dialog's buttons stay in view however long the command is (a long path pushed them out of the window), changed files show as one compact list, and when the push cannot run the reason sits just above the buttons with each file at fault and how to clear it (a privacy-red note: lower its privacy or list it in .gitignore). The commit message field hides while nothing can be pushed.
 - Home › Today showed Copilot usage in its raw unit ("37400B nano_aius"); it now reads "37.4k AIU", as Usage does.

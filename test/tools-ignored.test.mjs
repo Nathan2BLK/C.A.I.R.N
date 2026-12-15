@@ -77,3 +77,18 @@ test('usage by agent: a recorded hand-off cost moves from the caller to the agen
   assert.equal(value('coordinator'), 4e9, 'the coordinator keeps only its own share');
   assert.equal(value('developer'), 6e9, 'the developer gets its recorded hand-off cost');
 });
+
+test('usage by agent: no agent picked and no session log read are two different rows', async () => {
+  const { usageModel } = await import('../hub/ui/lib/model-usage.mjs');
+  const d = {
+    days: 7, units: { nano_aiu: { total: 6e9, exact: true } }, byTool: [{ key: 'copilot', rows: 2, cost: { nano_aiu: 6e9 } }],
+    sessions: [
+      { id: 'a', harness: 'copilot', agent: null, transcript: true, rows: 1, cost: { nano_aiu: 4e9 } },
+      { id: 'b', harness: 'copilot', agent: null, transcript: false, rows: 1, cost: { nano_aiu: 2e9 } },
+    ],
+  };
+  const m = usageModel(d, { now: new Date('2026-12-15T10:00:00Z') });
+  const rows = m.byAgent.flatMap((g) => g.rows ?? g.items ?? []);
+  assert.equal(rows.find((r) => r.key === '(default)')?.label, 'Default chat, no agent picked');
+  assert.equal(rows.find((r) => r.key === '(unknown)')?.label, 'Not known (no session log)');
+});
