@@ -585,7 +585,7 @@
 /* The path: one dashed line the waymarks sit on. */
 .bt-items::before { content: ""; position: absolute; left: 51px; top: 6px; bottom: 6px; border-left: 2px dashed var(--line-strong, var(--line)); }
 .bt-item { position: relative; display: grid; grid-template-columns: 36px 32px 1fr; align-items: start; gap: 4px var(--p-space-2); padding: 6px 0; }
-.bt-day { text-align: right; padding-top: 3px; color: var(--text-2); font-family: var(--font-numeric); font-size: 1.05rem; }
+.bt-day { text-align: right; padding-top: 3px; color: var(--text-2); font-family: var(--font-data); font-variant-numeric: var(--font-numeric); font-size: 1.05rem; }
 .bt-mark { position: relative; z-index: 1; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--bg); border: 1px solid var(--line); }
 .bt-item[data-kind="decision"] .bt-mark { border-width: 2px; }
 .bt-body { min-width: 0; padding: 2px 0 var(--p-space-2); }
