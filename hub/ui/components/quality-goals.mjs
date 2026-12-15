@@ -44,7 +44,7 @@ function CostGoal({ g, onCompare, onUsage, configured }) {
         ${g.units.map((u) => html`<li><span>${toolUnitLabel(u.unit, configured)}</span> <${Precision} exact=${u.meta.exact} compact />
           <span class="num">${u.pctPercent === null ? 'not measured' : fmtSignedPct(u.pctPercent, 1)}</span>
           <span class="faint num">${u.beforeSessions} → ${u.afterSessions} sessions</span>
-          <${StatusBadge} status=${u.verdict} /></li>`)}
+          <${StatusBadge} status=${u.verdict} />${u.why ? html`<span class="faint small goal-unit-why">${u.why}</span>` : null}</li>`)}
       </ul>` : null}
       ${g.coverage ? html`<p class="faint small">${g.coverage}</p>` : null}
       <p class="goal-scale faint small">The arc fills with the drop in credits; the tick marks the 30% goal.</p>

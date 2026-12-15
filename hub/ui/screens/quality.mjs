@@ -4,10 +4,10 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useConfiguredTools } from '../lib/hooks.mjs';
 import { navigate, href } from '../lib/router.mjs';
-import { goalsModel, scenariosModel, baselineModel, auditModel, defaultSplit, STALE } from '../lib/model-quality.mjs';
+import { goalsModel, scenariosModel, baselineModel, auditModel, defaultSplit, unreadTools, STALE } from '../lib/model-quality.mjs';
 import { freshness, fmtPct, plural, relTime, plainNote } from '../lib/format.mjs';
 import { Card } from '../components/card.mjs';
-import { PageHeader } from '../components/page.mjs';
+import { Notice, PageHeader } from '../components/page.mjs';
 import { Button } from '../components/controls.mjs';
 import { EmptyState, ErrorState, Skeleton, StaleNotice } from '../components/states.mjs';
 import { Icon } from '../components/icons.mjs';
@@ -18,7 +18,7 @@ import { AuditGroups } from '../components/quality-audit.mjs';
 import { QualityTrail } from '../components/quality-trail.mjs';
 import { SubNav, replaceQuery } from '../components/subnav.mjs';
 import { useToolFacts } from '../lib/hooks.mjs';
-import { usageToolsPhrase } from '../lib/model-tools.mjs';
+import { usageToolsPhrase, toolNames } from '../lib/model-tools.mjs';
 import { JobProgress, JobConfirm, startJob, useJob } from '../components/quality-job.mjs';
 
 const ServerNotes = ({ notes }) => (notes.length ? html`<details class="server-notes"><summary>${plural(notes.length, 'note')} from Cairn</summary><ul>${notes.map((n) => html`<li>${plainNote(n)}</li>`)}</ul></details>` : null);
@@ -59,8 +59,21 @@ function ChecksSummary({ model }) {
   </div>`;
 }
 
+// A tool on this laptop that the latest checks or comparison did not read: say so, and how to add it.
+function UnreadTools({ items, onChecks, onCompare }) {
+  if (!items.length) return null;
+  const checks = items.filter((i) => i.in.includes('checks')).map((i) => i.tool);
+  const comparison = items.filter((i) => i.in.includes('comparison')).map((i) => i.tool);
+  const parts = [checks.length ? `the behaviour checks did not read ${toolNames(checks)}` : null, comparison.length ? `the before and after comparison did not read ${toolNames(comparison)}` : null].filter(Boolean);
+  const action = checks.length ? { label: 'Run the checks again', onClick: onChecks } : { label: 'Compare again…', onClick: onCompare };
+  return html`<${Notice} tone="info" className="quality-unread" action=${action}>
+    Not counted yet: ${parts.join(', and ')}. These results were made before Cairn could read ${toolNames(items.map((i) => i.tool))} or before it was set up, so its sessions are missing and its goals say “Not enough data”.
+  </${Notice}>`;
+}
+
 export function QualityScreen({ route }) {
-  const toolsWord = usageToolsPhrase(useToolFacts());
+  const facts = useToolFacts();
+  const toolsWord = usageToolsPhrase(facts);
   const q = useResource('/api/quality');
   const audit = useResource('/api/audit');
   const proposals = useResource('/api/proposals');
@@ -117,6 +130,7 @@ export function QualityScreen({ route }) {
   const replayFresh = checks ? freshness(checks.generatedAt, STALE.replay) : null;
   const baseFresh = base ? freshness(base.generatedAt, STALE.baseline) : null;
   const notes = realNotes(q.env);
+  const unread = unreadTools(q.data, facts.present);
 
   return html`<div class="page page-quality">
     ${head}
@@ -124,6 +138,7 @@ export function QualityScreen({ route }) {
       tabs=${[{ id: 'checks', label: 'Goals and checks', count: checks ? checks.counts.total : null }, { id: 'compare', label: 'Before and after' }, { id: 'audit', label: 'Audit findings', count: am ? am.counts.warn + am.counts.info || null : null }]} />
     <${JobProgress} kinds=${['replay', 'baseline', 'audit']} />
     <div class="quality-grid" key="ready">
+      ${unread.length ? html`<div class="span-12"><${UnreadTools} items=${unread} onChecks=${runChecks} onCompare=${compare} /></div>` : null}
       ${view === 'checks' ? html`<div class="span-12">
         <${Card} id="goals" title="Goals" generatedAt=${base ? base.generatedAt : undefined} staleAfter=${STALE.baseline} source="cairn eval baseline --split <date> --json"
           footer=${goals.hasBaseline ? html`<span class="faint small">Cost is alert-only: missing the cost goal never blocks anything.</span>` : null}>

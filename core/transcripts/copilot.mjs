@@ -109,7 +109,11 @@ export const SHUTDOWN_TOTALS = ['totalNanoAiu', 'totalPremiumRequests', 'totalAp
 
 // A session whose shutdown totals are all 0 made no model call: no ledger row is expected.
 // A session without a shutdown event (running, crashed, or Kiro) is not zero-usage.
-export const isZeroUsage = (session) => Boolean(session?.shutdown) && SHUTDOWN_TOTALS.every((key) => session.shutdown[key] === 0);
+// A Claude Code session with no real model reply (opened and closed, or only Claude Code's own
+// placeholder replies) is zero-usage too: `modelReplies` is 0 (core/transcripts/claude-code.mjs).
+export const isZeroUsage = (session) => (session?.harness === 'claude-code'
+  ? session.modelReplies === 0
+  : Boolean(session?.shutdown) && SHUTDOWN_TOTALS.every((key) => session.shutdown[key] === 0));
 
 // Tool outcome: `ok` is true or false from the harness result, null when no result
 // was recorded. `failure` is a short code kept only when it looks like an enum
@@ -139,6 +143,62 @@ function copilotOutcome(tool, data) {
   else setOutcome(tool, data.success, data.error && typeof data.error === 'object' ? data.error.code : undefined);
 }
 
+// VS Code reports an opaque "vscode-agent-<hash>" id; its display name is the agent's name. The
+// resolved label, never the raw id, is what session.agent, selectedAgents and every turn keep.
+function selectedName(data) {
+  const raw = typeof data.agentName === 'string' && data.agentName ? data.agentName : null;
+  const display = typeof data.agentDisplayName === 'string' && data.agentDisplayName ? data.agentDisplayName : null;
+  return (raw && /^vscode-agent-/.test(raw) && display) || raw || display;
+}
+
+function startAgent(data) {
+  for (const value of [data.agentName, data.selectedAgent, data.customAgent?.name, data.selectedAgent?.name]) {
+    if (typeof value === 'string' && NAME_TOKEN.test(value.trim())) return shortName(value.trim());
+  }
+  return null;
+}
+
+const NAME_TOKEN = /^[\w.:-]{1,64}$/;
+/**
+ * The agent named by an `<agent_instructions>` block Copilot puts in front of a message after
+ * `/agent <name>` (user.message data.transformedContent). The block's format is not documented, so
+ * the name is read, in order, from a name attribute, from a Cairn agent file's own heading (the
+ * managed-file marker then "# <name>"), or from a one-word first heading. A block with no readable
+ * name gives "(custom agent)": an agent was picked, which one is not known. Null without a block.
+ * Nothing but the name is kept; the instructions themselves are never stored.
+ */
+export function instructedAgent(transformed) {
+  if (typeof transformed !== 'string' || !transformed.includes('<agent_instructions')) return null;
+  const block = /<agent_instructions\b([^>]*)>([\s\S]*?)(?:<\/agent_instructions>|$)/.exec(transformed);
+  if (!block) return null;
+  const attr = /\b(?:name|agent|agentName|agent_name)\s*=\s*["']([^"']+)["']/.exec(block[1]);
+  if (attr && NAME_TOKEN.test(attr[1].trim())) return shortName(attr[1].trim());
+  const body = block[2];
+  const cairn = /<!--\s*cairn:managed-file\s*-->\s*#\s+([^\s#][^\n]*)/.exec(body);
+  if (cairn && NAME_TOKEN.test(cairn[1].trim())) return shortName(cairn[1].trim());
+  const heading = /^\s*(?:---[\s\S]*?---\s*)?#\s+([^\n]+)/.exec(body);
+  if (heading && NAME_TOKEN.test(heading[1].trim())) return shortName(heading[1].trim());
+  return '(custom agent)';
+}
+
+/**
+ * The agent a session ran as: the one most of the messages the person typed ran under (the first of
+ * them on a tie), else most of its messages of any origin, else the agent still selected at the end
+ * (`fallback`) for a session with no message. Not merely the first agent selected: a selection
+ * Copilot dropped before any message left the session in the default chat. null = default chat.
+ */
+export function leadAgent(turns, fallback = null) {
+  const own = turns.filter((turn) => !turn.duplicate);
+  const typed = own.filter((turn) => turn.origin === 'user');
+  const pool = typed.length > 0 ? typed : own;
+  if (pool.length === 0) return fallback ?? null;
+  const counts = new Map();
+  for (const turn of pool) counts.set(turn.agent ?? null, (counts.get(turn.agent ?? null) ?? 0) + 1);
+  let best = pool[0].agent ?? null;
+  for (const [name, count] of counts) if (count > counts.get(best)) best = name;
+  return best;
+}
+
 export function countToolsWithoutResult(session) {
   return session.turns.reduce((sum, turn) => sum + turn.tools.filter((tool) => tool.ok === null).length, 0);
 }
@@ -159,9 +219,13 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
     toolsWithoutResult: 0,
     // Totals from session.shutdown events (numbers only); null when the session has none.
     shutdown: null,
+    // How the session's agent was found (counts only), for `cairn usage agents`.
+    agentEvidence: { selected: 0, deselected: 0, delegated: 0, instructed: 0, startEvent: 0 },
   };
   let current = null;
   let agent = null;
+  // `task` calls started and not yet completed: an agent selected meanwhile is the one delegated to.
+  const openTasks = new Set();
   const turnOfCall = new Map();
   const toolOfCall = new Map();
   // Real per-subagent-call data Copilot itself writes (confirmed against session-state/*/events.jsonl
@@ -177,8 +241,16 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
   const usageRowsByAgentId = new Map(); // agentId -> [{ ts, nano, complete }]
   for (const event of events) {
     const data = event.data && typeof event.data === 'object' ? event.data : {};
-    if (event.type === 'session.start') {
-      session.started ??= data.startTime ?? event.timestamp ?? null;
+    if (event.type === 'session.start' || event.type === 'session.resume') {
+      if (event.type === 'session.start') session.started ??= data.startTime ?? event.timestamp ?? null;
+      // An agent the session was started with, when the start event names one (not documented: read
+      // only when present; `--agent` is otherwise logged as subagent.selected right after the start).
+      const started = startAgent(data);
+      if (started && session.turns.length === 0) {
+        session.agentEvidence.startEvent += 1;
+        agent = started;
+        if (!session.selectedAgents.includes(agent)) session.selectedAgents.push(agent);
+      }
     } else if (event.type === 'session.shutdown') {
       // A resumed session can shut down more than once: totals add up, a non-number makes the total unknown (null).
       const totals = session.shutdown ?? { events: 0, totalNanoAiu: 0, totalPremiumRequests: 0, totalApiDurationMs: 0 };
@@ -189,15 +261,22 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       }
       session.shutdown = totals;
     } else if (event.type === 'subagent.selected') {
-      const raw = data.agentName ?? null;
-      // VS Code reports an opaque "vscode-agent-<hash>" id; its display name is the agent's name.
-      // The resolved label, never the raw id, is what session.agent, selectedAgents and every turn
-      // keep: the raw hash is meaningless outside this one event and would show up as "unknown"-like
-      // noise (an id nothing downstream recognizes) in the sessions table and the by-agent breakdown.
-      agent = /^vscode-agent-/.test(String(raw)) && data.agentDisplayName ? data.agentDisplayName : raw;
-      session.agent ??= agent;
-      if (agent && !session.selectedAgents.includes(agent)) session.selectedAgents.push(agent);
+      // A selection made while a `task` call runs, or written by a sub-agent (top-level agentId), is
+      // the delegated agent starting, not the person picking the session's agent: VS Code's Copilot
+      // Chat logs subagent.selected only when the default agent delegates (microsoft/vscode#343405).
+      if (event.agentId || openTasks.size > 0) { session.agentEvidence.delegated += 1; continue; }
+      const name = selectedName(data);
+      session.agentEvidence.selected += 1;
+      if (!name) continue;
+      agent = name;
+      if (!session.selectedAgents.includes(agent)) session.selectedAgents.push(agent);
     } else if (event.type === 'subagent.deselected') {
+      if (event.agentId || openTasks.size > 0) continue;
+      session.agentEvidence.deselected += 1;
+      // Copilot can drop an agent picked at start-up before the first message (sign-in or MCP reload
+      // race, or a folder that is not trusted: github/copilot-cli#5124): the session then runs as the
+      // default chat. The picked name is kept apart so the hub can say why, never as the session's agent.
+      if (agent && session.turns.length === 0) session.droppedAgent = agent;
       agent = null;
     } else if (event.type === 'subagent.started') {
       if (data.toolCallId) subagentByCall.set(data.toolCallId, { agentId: event.agentId ?? null, model: data.model ?? null, startTs: event.timestamp ?? null });
@@ -226,6 +305,14 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       }
     } else if (event.type === 'user.message') {
       const text = userText(typeof data.content === 'string' ? data.content : '');
+      // `/agent <name>` in the middle of a session writes no event: Copilot only puts the agent's
+      // instructions in front of the next message (github/copilot-cli#2838). Only the name is kept.
+      const instructed = instructedAgent(data.transformedContent);
+      if (instructed) {
+        session.agentEvidence.instructed += 1;
+        agent = instructed;
+        if (!session.selectedAgents.includes(agent)) session.selectedAgents.push(agent);
+      }
       current = {
         userIndex: session.turns.length,
         eventId: event.id ?? null,
@@ -249,6 +336,7 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
         continue;
       }
       if (data.toolCallId) turnOfCall.set(data.toolCallId, turn);
+      if (name === 'task' && data.toolCallId) openTasks.add(data.toolCallId);
       const tool = { name, ts: event.timestamp ?? null, sub: Boolean(parent), args: summarizeArgs(name, data.arguments), ok: null };
       if (data.toolCallId) toolOfCall.set(data.toolCallId, tool);
       Object.defineProperty(tool, RAW_ARGS, { value: data.arguments ?? null });
@@ -262,6 +350,7 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
         if (!turn.skills.includes(tool.args.skill)) turn.skills.push(tool.args.skill);
       }
     } else if (event.type === 'tool.execution_complete') {
+      if (data.toolCallId) openTasks.delete(data.toolCallId);
       const tool = data.toolCallId ? toolOfCall.get(data.toolCallId) : undefined;
       if (tool) {
         copilotOutcome(tool, data);
@@ -276,6 +365,8 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
     }
   }
   session.started ??= events[0]?.timestamp ?? null;
+  session.agent = leadAgent(session.turns, agent);
+  if (session.agent) delete session.droppedAgent;
   session.toolsWithoutResult = countToolsWithoutResult(session);
   // How many dispatches (toolCallIds) share each agentId: confirmed 1 on this machine's real
   // sessions, but the event format gives no guarantee of that, so a shared id falls back to

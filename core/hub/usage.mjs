@@ -6,6 +6,7 @@ import { EXACT_UNITS } from '../transcripts/baseline.mjs';
 import { sessionFlow } from '../transcripts/flow.mjs';
 import { aggregateUsage, rowTime } from '../usage/ledger.mjs';
 import { plural } from '../plural.mjs';
+import { agentCostRows } from '../../hub/ui/lib/agent-cost.mjs';
 
 const DAY = 86400000;
 export const SESSIONS_SCHEMA = 'cairn.hub-sessions/1';
@@ -58,7 +59,11 @@ export function summarizeSessions(sessions, now = new Date(), days = 90) {
       harness: session.harness ?? 'copilot',
       id: session.id,
       started: session.started ?? null,
-      agent: agents[0] ?? null,
+      agent: session.agent ? shortName(session.agent) : null,
+      // An agent picked at start that Copilot dropped before the first message (the session ran as the default chat).
+      ...(session.droppedAgent ? { droppedAgent: shortName(session.droppedAgent) } : {}),
+      // Every agent the session ran under (the lead first), so a session that switched is not shown as one agent only.
+      agents: [...new Set(agents)],
       dispatches: session.dispatches.length,
       calls,
       callsOmitted: Math.max(0, session.dispatches.length - calls.length),
@@ -123,6 +128,7 @@ function sessionRows(rows, summary) {
       lastActivity: entry.last,
       models: [...entry.models].sort(),
       agent: transcript?.agent ?? null,
+      droppedAgent: transcript?.droppedAgent ?? null,
       dispatches: transcript?.dispatches ?? null,
       calls: transcript?.calls ?? [],
       callsOmitted: transcript?.callsOmitted ?? 0,
@@ -163,6 +169,8 @@ export function usageView({ ledger, days, now = new Date(), summary }) {
       byTool: aggregateUsage(rows, 'tool'),
       sessions: sessions.slice(0, MAX_SESSIONS).map(({ transcript, ...session }) => session),
       sessionCount: sessions.length,
+      // Cost by agent over every session of the window, not only the listed ones (hub/ui/lib/agent-cost.mjs).
+      byAgent: summary ? agentCostRows(sessions) : null,
       summaryGenerated: summary?.generated ?? null,
     },
   };

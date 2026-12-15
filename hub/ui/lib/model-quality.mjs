@@ -97,6 +97,46 @@ function g2Reason(g) {
   return before !== null && after !== null ? `Checks passed went from ${pct1(before)} to ${pct1(after)}, with no check slipping.` : null;
 }
 
+// Why one unit (one tool) of the cost goal is not measured, in plain words; null when it is measured.
+export function unitReason(u, min = MIN_SESSIONS) {
+  if (!u || u.verdict !== 'insufficient data') return null;
+  const before = num(u.beforeSessions) ?? 0;
+  const after = num(u.afterSessions) ?? 0;
+  const s = (n) => (n === 1 ? '1 session' : `${n} sessions`);
+  if (before < min && after < min) return `Needs ${min} sessions before Cairn and ${min} after; has ${before} and ${after}.`;
+  if (before < min) {
+    return before === 0
+      ? `No session of this tool before Cairn to compare with${u.unit === 'token' ? ' (Claude Code deletes its session files after 30 days unless cleanupPeriodDays is raised)' : ''}. The goal is measured for the tools you used before.`
+      : `Needs ${min} sessions before Cairn; has ${s(before)}.`;
+  }
+  if (after < min) return `Needs ${min} sessions since Cairn; has ${s(after)} so far.`;
+  if (/before credits per session is 0/.test(u.reason || '')) return 'Nothing was spent in this unit before Cairn, so there is nothing to compare with.';
+  return u.reason || null;
+}
+
+// Tools whose session files a check could read but that the latest results did not read.
+const READ_TOOLS = ['claude-code', 'copilot', 'kiro'];
+/**
+ * unreadTools(quality, present) -> [{ tool, in: ['checks'|'comparison'] }]: a tool present on this
+ * laptop (`present`: tool ids) that the latest behaviour checks or before/after comparison did not
+ * read, because the result was made by an older Cairn, before the tool was set up, or the run skipped it.
+ * Running them again includes it. VS Code's chat has no reader yet and is never listed.
+ */
+export function unreadTools(q, present = []) {
+  const wanted = READ_TOOLS.filter((id) => present.includes(id));
+  const missing = new Map();
+  const scan = (label, harnesses) => {
+    if (!Array.isArray(harnesses)) return;
+    for (const id of wanted) {
+      const entry = harnesses.find((h) => h && h.harness === id);
+      if (!entry || entry.read === false) missing.set(id, [...(missing.get(id) || []), label]);
+    }
+  };
+  if (q && q.replay) scan('checks', q.replay.harnesses);
+  if (q && q.baseline) scan('comparison', q.baseline.harnesses);
+  return [...missing.entries()].map(([tool, where]) => ({ tool, in: where }));
+}
+
 /**
  * goalsModel(quality) -> { g1, g2, hasBaseline }
  * g1: { verdict, pct (percent, negative = fewer credits), unit, exact, units[], reason, coverage, targetPct }
@@ -107,7 +147,8 @@ export function goalsModel(q) {
   const gates = (b && b.gates) || null;
   const g1in = gates && gates.g1;
   const g2in = gates && gates.g2;
-  const units = ((g1in && g1in.units) || []).map((u) => ({ ...u, meta: unitMeta(u.unit), pctPercent: num(u.pct) === null ? null : u.pct * 100 }));
+  const min = (g1in && g1in.minSessions) || MIN_SESSIONS;
+  const units = ((g1in && g1in.units) || []).map((u) => ({ ...u, meta: unitMeta(u.unit), pctPercent: num(u.pct) === null ? null : u.pct * 100, why: unitReason(u, min) }));
   const main = units.find((u) => u.unit === 'nano_aiu' && u.pctPercent !== null) || units.find((u) => u.pctPercent !== null) || units[0] || null;
   const g1 = {
     verdict: gates ? verdictOf(g1in) : 'insufficient data',
