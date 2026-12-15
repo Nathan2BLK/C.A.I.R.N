@@ -48,7 +48,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `cairn backup run` records in its commit the brain commit it copied (`Vault-Head:`), when the brain is a git repository, so `backup status` can count the commits made since.
 
 ### Fixed
-- **Logging no longer turns a brain red.** `brain_log` created each daily journal with `privacy: red`, above the default orange ceiling of a brain, so `brain doctor` reported `privacy-above-ceiling` after the first log entry. A new journal now takes the brain's own ceiling (orange by default, red only where the brain's card allows red). Existing red journals keep their label; lower it by hand if the brain should stay orange.
+- **Logging no longer turns a brain red.** `brain_log` created each daily journal with `privacy: red`, above the default orange ceiling of a brain, so `brain doctor` reported `privacy-above-ceiling` after the first log entry. A new journal now takes the brain's own ceiling (orange by default, red only where the brain's card allows red). Existing red journals keep their label; `brain doctor` now says when the only notes above the ceiling are such journals, and gives the fix.
 - Review fixes for this cycle: the post-edit hook ignores files under `_brain/`, `.git/` and `.obsidian/` and reads a large Write payload whole; `brain_ask` keeps its budget with a very long question (the echoed question is shortened) and never sends an over-long excerpt when a section heading fills the room; skill lint reads YAML block-scalar descriptions (`description: >-`); the hidden-character flag no longer fires on the zero-width joiners of ordinary Persian, Arabic, Hebrew, Indic text and emoji.
 
 ## [0.11.3] - 2026-12-14

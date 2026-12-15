@@ -46,6 +46,7 @@ function finding(severity, rule, message, extra = {}) {
 function aboveCeiling(path, ceiling) {
   const limit = PRIVACY_LEVELS.indexOf(ceiling);
   const paths = [];
+  const journals = [];
   let notes = 0;
   for (const file of listNotes(path)) {
     const note = relative(path, file).replaceAll('\\', '/');
@@ -57,9 +58,12 @@ function aboveCeiling(path, ceiling) {
     }
     if (!isEligibleNote(note, props)) continue;
     notes += 1;
-    if (PRIVACY_LEVELS.indexOf(props.privacy) > limit) paths.push(note);
+    if (PRIVACY_LEVELS.indexOf(props.privacy) > limit) {
+      paths.push(note);
+      if (props.type === 'daily') journals.push(note);
+    }
   }
-  return { notes, paths };
+  return { notes, paths, journals };
 }
 
 /**
@@ -131,12 +135,16 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
       }
       if (brain.state.reachable) entry.notes = [...listForeignNotes(brain.path)].length;
     } else if (brain.state.reachable) {
-      const { notes, paths } = aboveCeiling(brain.path, ceiling);
+      const { notes, paths, journals } = aboveCeiling(brain.path, ceiling);
       entry.notes = notes;
       if (paths.length) {
         findings.push(finding('error', 'privacy-above-ceiling',
           `Brain ${brain.id} holds ${paths.length} note(s) more private than its ceiling (${ceiling}).`,
-          { ...where, count: paths.length, ...(brain.own ? { paths: paths.slice(0, 10) } : {}), fix: 'move them to a brain allowed to hold them, or raise the ceiling on purpose' }));
+          { ...where, count: paths.length, ...(brain.own ? { paths: paths.slice(0, 10) } : {}),
+            // Earlier Cairn versions wrote every daily journal red, whatever the brain's ceiling.
+            fix: journals.length === paths.length
+              ? `these are daily journals that Cairn wrote red before journals took the brain's ceiling: set privacy: ${ceiling} in them (they hold activity lines only), or raise the ceiling on purpose`
+              : 'move them to a brain allowed to hold them, or raise the ceiling on purpose' }));
       }
     }
   }

@@ -266,6 +266,11 @@ test('a brain that logs its work stays within its own privacy ceiling', () => {
     assert.match(readFileSync(join(vault, 'Journal', journal), 'utf8'), /^privacy: orange$/m, 'the default ceiling, not red');
     const doctor = JSON.parse(cairn(vault, 'doctor', '--json').stdout);
     assert.deepEqual(doctor.findings.filter((finding) => finding.rule === 'privacy-above-ceiling'), []);
+    // A journal written red by an earlier version is named as such, with the fix.
+    const file = join(vault, 'Journal', journal);
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/^privacy: orange$/m, 'privacy: red'));
+    const older = JSON.parse(cairn(vault, 'doctor', '--json').stdout).findings.find((finding) => finding.rule === 'privacy-above-ceiling');
+    assert.match(older.fix, /daily journals that Cairn wrote red.*privacy: orange/);
   } finally {
     rmSync(vault, { recursive: true, force: true });
   }
