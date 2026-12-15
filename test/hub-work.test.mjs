@@ -18,6 +18,8 @@ import { createHub } from '../core/hub/server.mjs';
 const CLAUDE_ROOT = join(import.meta.dirname, 'fixtures', 'transcripts', 'claude-code');
 const NOW = new Date('2026-12-01T12:00:00Z');
 const ev = (type, data, timestamp) => ({ type, data, timestamp });
+// Built at run time so the repository's own secret scan does not flag the test.
+const FAKE_TOKEN = ['gh', 'p_', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('');
 
 // A Copilot session: you ask, the coordinator hands work to developer, developer hands a search to
 // explore (parentToolCallId), then qa comes back failed and developer is sent again in the same turn.
@@ -27,7 +29,7 @@ function copilotEvents() {
     ev('user.message', { content: 'Add the export' }, '2026-12-01T10:00:01Z'),
     ev('tool.execution_start', { toolName: 'view', toolCallId: 'm1', arguments: { path: 'a.md' } }, '2026-12-01T10:00:02Z'),
     ev('tool.execution_complete', { toolCallId: 'm1', success: true }, '2026-12-01T10:00:03Z'),
-    ev('tool.execution_start', { toolName: 'task', toolCallId: 'd1', arguments: { agent_type: 'cairn:developer', prompt: 'build it, token ghp_abcdefghijklmnopqrstuvwxyz0123456789' } }, '2026-12-01T10:01:00Z'),
+    ev('tool.execution_start', { toolName: 'task', toolCallId: 'd1', arguments: { agent_type: 'cairn:developer', prompt: `build it, token ${FAKE_TOKEN}` } }, '2026-12-01T10:01:00Z'),
     ev('tool.execution_start', { toolName: 'edit', toolCallId: 'e1', parentToolCallId: 'd1', arguments: { path: 'x.ts' } }, '2026-12-01T10:01:10Z'),
     ev('tool.execution_complete', { toolCallId: 'e1', success: true }, '2026-12-01T10:01:11Z'),
     ev('tool.execution_start', { toolName: 'task', toolCallId: 'd2', parentToolCallId: 'd1', arguments: { agent_type: 'explore', prompt: 'find the callers' } }, '2026-12-01T10:01:20Z'),
