@@ -36,6 +36,7 @@ import { collectFindings, planDoctorFixes } from '../doctor-fix.mjs';
 import { brainDoctor } from '../brain/doctor.mjs';
 import { writeSupportReport } from '../support/report.mjs';
 import { readIgnoredTools, setToolIgnored } from '../tools/ignored.mjs';
+import { REPAIR_FILES, applyRepair, repairPlan } from './repair.mjs';
 
 // Sign-in start of the background hub (core/service/autostart.mjs); `hub.autostart` replaces it in tests.
 function autostartOf(hub) {
@@ -157,7 +158,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore', 'repair-file'];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org }) {
@@ -392,6 +393,21 @@ export async function runAction(name, body, hub) {
     data.invalidate('installSnapshot', 'doctor', 'checks');
     const notes = removed && removed.keep.length ? [`${plural(removed.keep.length, 'item')} kept: edited since the install, or outside the folders Cairn writes to`] : [];
     return { status: 200, notes, data: { action: name, preview: false, command, ignored, removed: removed ? removed.removed.length : 0 } };
+  }
+  if (name === 'repair-file') {
+    // An unreadable config.json, hub settings or maintenance.json: moved aside as <file>.broken-<time>, then
+    // the defaults apply for that file only (core/hub/repair.mjs). A file that reads fine is never moved.
+    checkKeys(name, body, ['file']);
+    const file = requireString(body, 'file');
+    if (!REPAIR_FILES.includes(file)) bad(`file must be one of ${REPAIR_FILES.join(', ')}`);
+    const now = typeof data.now === 'function' ? data.now() : new Date();
+    if (preview) {
+      const plan = repairPlan(home, file, { now });
+      return { status: 200, notes: [], data: { action: name, preview: true, plan, writes: [plan.path, plan.moveTo] } };
+    }
+    const result = applyRepair(home, file, { now });
+    if (file === 'config') data.invalidate('installSnapshot', 'doctor', 'checks', 'brain');
+    return { status: 200, notes: [`${result.path} was moved to ${result.movedTo}`], data: { action: name, preview: false, result } };
   }
   if (name === 'doctor') {
     checkKeys(name, body, []);

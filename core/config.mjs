@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from './fs/atomic.mjs';
 import { validatePassthrough } from './config/passthrough.mjs';
+import { configSchemaWarning, withConfigSchema } from './config/schema.mjs';
 import { cairnHome, UnreadableJsonError } from './install/state.mjs';
 
 // Keys `cairn config set` writes. `enabledPacks` is still read (older files) but no longer set: nothing
@@ -16,7 +17,8 @@ const TOOL_IDS = ['copilot', 'vscode', 'kiro', 'claude-code'];
 // `cairn team model`) and `preset` (the preset `cairn preset apply` recorded) are kept the same way.
 // `packCompat` (written by `cairn pack enable --force`) maps a pack id to the pack version enabled outside its `cairn` range.
 // `passthrough` (native tool options Cairn does not model, core/config/passthrough.mjs) is edited by hand.
-const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'backup', 'packs', 'personal', 'models', 'preset', 'packCompat', 'passthrough', 'brainsFolder']);
+// `schema` (cairn.config/1, core/config/schema.mjs) is written on save.
+const STORED_KEYS = new Set([...TOP_LEVEL_KEYS, 'schema', 'backup', 'packs', 'personal', 'models', 'preset', 'packCompat', 'passthrough', 'brainsFolder']);
 // `brainsFolder` ({ path, skip }, written by `cairn brain brains folder` and the hub): core/hub/brains-folder.mjs.
 const PERSONAL_KEY = 'personal.enabled';
 
@@ -79,6 +81,8 @@ export function configuredVault(options = {}) {
 export function configWarnings(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
   const warnings = [];
+  const schema = configSchemaWarning(value);
+  if (schema) warnings.push(schema);
   for (const key of Object.keys(value)) {
     if (!STORED_KEYS.has(key)) warnings.push({ rule: 'config-unknown-key', key, message: `Unknown config key ${key}: kept and ignored by this version of Cairn` });
   }
@@ -98,7 +102,7 @@ export function configWarnings(value) {
 export function saveConfig(value, options = {}) {
   validateConfig(value);
   const path = configPath(options);
-  writeFileAtomic(path, `${JSON.stringify(normalizeConfig(value), null, 2)}\n`, { mode: 0o600 });
+  writeFileAtomic(path, `${JSON.stringify(withConfigSchema(normalizeConfig(value)), null, 2)}\n`, { mode: 0o600 });
   return path;
 }
 
@@ -230,6 +234,7 @@ function normalizeConfig(value) {
   if (value.passthrough !== undefined) normalized.passthrough = value.passthrough;
   if (value.brainsFolder !== undefined) normalized.brainsFolder = value.brainsFolder;
   if (value.ignoredTools !== undefined) normalized.ignoredTools = value.ignoredTools;
+  if (value.schema !== undefined) normalized.schema = value.schema;
   for (const [key, item] of Object.entries(value)) {
     if (!STORED_KEYS.has(key) && !['__proto__', 'constructor', 'prototype'].includes(key)) normalized[key] = item;
   }

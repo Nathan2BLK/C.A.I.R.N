@@ -4,7 +4,7 @@
 // PATH (an `npm link` of an old clone, a global npm install) then wins: new commands are "Unknown"
 // and the tools' MCP servers run the old Cairn. Read-only: lists files, starts nothing.
 import { readFileSync, statSync } from 'node:fs';
-import { delimiter, dirname, join } from 'node:path';
+import { posix, win32 } from 'node:path';
 
 const isFile = (path) => { try { return statSync(path).isFile(); } catch { return false; } };
 const readText = (path) => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
@@ -24,7 +24,7 @@ export function npmPackageOf(launcherText) {
 /** The folder of the app's launcher, or null off Windows / without LOCALAPPDATA. */
 export function appShimDir({ env = process.env, platform = process.platform } = {}) {
   if (platform !== 'win32' || !env.LOCALAPPDATA) return null;
-  return join(env.LOCALAPPDATA, 'Cairn', 'bin');
+  return win32.join(env.LOCALAPPDATA, 'Cairn', 'bin');
 }
 
 const sameDir = (a, b) => String(a).trim().replace(/[\\/]+$/, '').toLowerCase() === String(b).trim().replace(/[\\/]+$/, '').toLowerCase();
@@ -36,6 +36,8 @@ const sameDir = (a, b) => String(a).trim().replace(/[\\/]+$/, '').toLowerCase() 
  */
 export function cairnOnPath({ env = process.env, platform = process.platform, exists = isFile, read = readText } = {}) {
   const windows = platform === 'win32';
+  // Paths of the platform asked about, not of the one running (tests ask about Windows from Linux and back).
+  const { join, dirname, delimiter } = windows ? win32 : posix;
   const pathValue = env.PATH ?? env.Path ?? '';
   const extensions = windows ? [...new Set(['.ps1', ...(env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean).map((e) => e.toLowerCase())])] : [''];
   const directories = pathValue.split(windows ? ';' : delimiter).map((d) => d.trim().replace(/^"(.*)"$/, '$1').trim().replace(/(?<=.)[\\/]+$/, '')).filter(Boolean);
@@ -66,7 +68,7 @@ export function cairnOnPathFindings(result) {
     rule: 'cairn-shadowed', severity: 'warn', file: result.path,
     message: `The \`cairn\` command your terminal and your tools run is ${result.path}, not the Cairn app's (${result.appShim}): it comes first on PATH. It may be an older Cairn, so new commands say "Unknown" and the tools' brain connection (\`cairn mcp serve\`) runs the old code.`,
     fix: result.target
-      ? `It is a hand-written launcher that starts ${result.target}, unknown to npm. Delete the \`cairn\` launchers in ${dirname(result.path)} (cairn, cairn.cmd, cairn.ps1), leave the clone itself, then open a new terminal and run \`cairn --version\`.`
+      ? `It is a hand-written launcher that starts ${result.target}, unknown to npm. Delete the \`cairn\` launchers in ${(/^[A-Za-z]:|\\/.test(result.path) ? win32 : posix).dirname(result.path)} (cairn, cairn.cmd, cairn.ps1), leave the clone itself, then open a new terminal and run \`cairn --version\`.`
       : result.npmPackage
       ? `Remove the older one: \`npm uninstall -g ${result.npmPackage}\` (its npm package; \`npm uninstall -g cairn\` does nothing when the name differs), or move the Cairn app's folder before it in your user PATH. Then open a new terminal and run \`cairn --version\`.`
       : 'Remove the older one (find its package with `npm ls -g --depth=0`, then `npm uninstall -g <package>`), or move the Cairn app\'s folder before it in your user PATH. Then open a new terminal and run `cairn --version`.',

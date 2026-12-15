@@ -195,7 +195,7 @@ function toStored(proposal) {
 export function readProposal(home, id) {
   const path = pathFor(home, id);
   if (!existsSync(path)) throw new Error(`Unknown proposal: ${id}`);
-  return normalizeProposal(JSON.parse(readFileSync(path, 'utf8')), id);
+  return normalizeProposal(JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')), id);
 }
 
 export function proposalExists(home, id) {
@@ -219,7 +219,7 @@ export function listProposals(home) {
   if (!existsSync(directory)) return { proposals, unreadable };
   for (const name of readdirSync(directory).filter((file) => file.endsWith('.json')).sort()) {
     try {
-      proposals.push(normalizeProposal(JSON.parse(readFileSync(join(directory, name), 'utf8')), name.slice(0, -'.json'.length)));
+      proposals.push(normalizeProposal(JSON.parse(readFileSync(join(directory, name), 'utf8').replace(/^\uFEFF/, '')), name.slice(0, -'.json'.length)));
     } catch {
       unreadable.push(name);
     }

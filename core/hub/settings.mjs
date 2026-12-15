@@ -28,6 +28,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   showRestricted: false,
   showCommands: false,
   displayName: null,
+  // The first-run tour: null (never offered), 'offered' (Home offered it once), 'done' (taken or dismissed).
+  tour: null,
   usage: DEFAULT_USAGE,
 });
 
@@ -36,6 +38,7 @@ const ENUMS = {
   density: ['comfortable', 'compact'],
   layoutPreset: ['focus', 'overview', 'ops', 'custom'],
 };
+export const TOUR_STATES = ['offered', 'done'];
 const CARD = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SIZES = ['S', 'M', 'L'];
 
@@ -129,6 +132,7 @@ export function validateSettings(value) {
   if (typeof value.showRestricted !== 'boolean') invalid('showRestricted must be true or false');
   if (value.showCommands !== undefined && typeof value.showCommands !== 'boolean') invalid('showCommands must be true or false');
   const displayName = validateDisplayName(value.displayName);
+  if (value.tour !== undefined && value.tour !== null && !TOUR_STATES.includes(value.tour)) invalid(`tour must be null or one of ${TOUR_STATES.join(', ')}`);
   if (!Array.isArray(value.layout) || value.layout.length > MAX_LAYOUT_CARDS) invalid(`layout must be an array of at most ${MAX_LAYOUT_CARDS} cards`);
   const seen = new Set();
   const layout = value.layout.map((card, index) => {
@@ -151,20 +155,65 @@ export function validateSettings(value) {
     showRestricted: value.showRestricted,
     showCommands: value.showCommands === true,
     displayName,
+    tour: value.tour ?? null,
     usage: validateUsage(value.usage),
   };
 }
 
-/** Stored settings, or the defaults with a note when the file is missing or invalid (never dropped silently). */
+// Keys a newer Cairn may write next to the ones this version knows: top-level keys, and blocks of
+// `usage` (another tool's quota). They are kept as they are on every save, never sent to the hub UI,
+// and still refused when a client sends them (PUT /api/settings validates the patch on its own keys).
+const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
+function splitNewer(value) {
+  if (!plainObject(value)) return { known: value, newer: null };
+  const known = {};
+  const newer = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (FORBIDDEN.has(key)) continue;
+    if (Object.hasOwn(DEFAULT_SETTINGS, key)) known[key] = item;
+    else newer[key] = item;
+  }
+  if (plainObject(value.usage)) {
+    const usage = {};
+    const newerUsage = {};
+    for (const [key, item] of Object.entries(value.usage)) {
+      if (FORBIDDEN.has(key)) continue;
+      if (Object.hasOwn(DEFAULT_USAGE, key)) usage[key] = item;
+      else newerUsage[key] = item;
+    }
+    known.usage = usage;
+    if (Object.keys(newerUsage).length > 0) newer.usage = newerUsage;
+  }
+  return { known, newer: Object.keys(newer).length > 0 ? newer : null };
+}
+
+const newerKeys = (newer) => [
+  ...Object.keys(newer).filter((key) => key !== 'usage'),
+  ...Object.keys(newer.usage ?? {}).map((key) => `usage.${key}`),
+];
+
+/**
+ * Stored settings, or the defaults with a note when the file is missing or invalid (never dropped silently).
+ * Keys a newer Cairn wrote are left out of `settings`, named in `notes` and returned as `newer`, so the
+ * next save writes them back.
+ */
 export function readSettings(home) {
   const path = settingsPath(home);
   if (!existsSync(path)) return { settings: { ...DEFAULT_SETTINGS, layout: [], usage: defaultUsage() }, notes: [], stored: false };
+  let raw;
   try {
-    return { settings: validateSettings(JSON.parse(readFileSync(path, 'utf8'))), notes: [], stored: true };
+    raw = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    const { known, newer } = splitNewer(raw);
+    const settings = validateSettings(known);
+    const notes = newer ? [`hub settings at ${path} hold keys a newer Cairn wrote (${newerKeys(newer).join(', ')}); they are kept as they are and ignored by this version`] : [];
+    return { settings, notes, stored: true, ...(newer ? { newer } : {}) };
   } catch (error) {
+    const newerSchema = plainObject(raw) && typeof raw.schema === 'string' && raw.schema !== SETTINGS_SCHEMA;
     return {
       settings: { ...DEFAULT_SETTINGS, layout: [], usage: defaultUsage() },
-      notes: [`hub settings at ${path} are invalid (${error.message}); defaults are used until they are saved again`],
+      notes: [newerSchema
+        ? `hub settings at ${path} are invalid for this Cairn: they use ${raw.schema} and it reads ${SETTINGS_SCHEMA} (probably written by a newer Cairn). Defaults are used; the file is kept as a copy before the next save replaces it`
+        : `hub settings at ${path} are invalid (${error.message}); defaults are used until they are saved again`],
       stored: false,
     };
   }
@@ -175,6 +224,7 @@ export function readSettings(home) {
 function mergeUsage(current, patch, allowGithub) {
   if (patch === undefined) return current;
   if (!plainObject(patch)) invalid('usage must be an object');
+  for (const key of Object.keys(patch)) if (!Object.hasOwn(DEFAULT_USAGE, key)) invalid(`usage has an unknown key: ${key}`);
   const github = patch.copilot?.github;
   if (github !== undefined && !allowGithub && JSON.stringify(github) !== JSON.stringify(current.copilot.github)) {
     invalid('usage.copilot.github is set by the usage-quota-access action (grant or revoke), not by PUT /api/settings');
@@ -200,7 +250,10 @@ export function writeSettings(home, patch, { allowGithub = false, kept = null } 
       const copy = keepBrokenCopy(path);
       if (Array.isArray(kept)) kept.push(copy);
     }
-    writeFileAtomic(path, `${JSON.stringify(next, null, 2)}\n`);
+    // Keys a newer Cairn wrote go back as they were; the patch itself was checked on known keys only.
+    const { usage: newerUsage, ...newerTop } = read.newer ?? {};
+    const stored = { ...next, ...newerTop, ...(newerUsage ? { usage: { ...next.usage, ...newerUsage } } : {}) };
+    writeFileAtomic(path, `${JSON.stringify(stored, null, 2)}\n`);
     return next;
   });
 }

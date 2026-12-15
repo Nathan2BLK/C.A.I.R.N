@@ -23,6 +23,9 @@ const MAX_NOTES_WALK = 100_000;
 // Account names too common to replace as words: replaced only as a path segment.
 const COMMON_NAMES = new Set(['user', 'users', 'root', 'admin', 'administrator', 'runner', 'test', 'home', 'owner', 'guest']);
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// A string longer than this is cut before it is redacted: a bundle is read by a person, and the email and
+// secret patterns take quadratic time on one huge run of word characters (a 5 MB state file hung doctor --report).
+export const MAX_REDACTED_STRING = 16_384;
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -61,7 +64,8 @@ export function createRedactor({ userHome = homedir(), cairnHome: cairnRoot, use
   const host = typeof machine === 'string' ? machine.trim() : '';
   if (host.length >= 3 && !COMMON_NAMES.has(host.toLowerCase()) && host !== 'localhost') add('machine', new RegExp(`\\b${escape(host)}\\b`, 'gi'), '<machine>');
 
-  const text = (value) => {
+  const text = (whole) => {
+    const value = whole.length > MAX_REDACTED_STRING ? `${whole.slice(0, MAX_REDACTED_STRING)}… [${whole.length - MAX_REDACTED_STRING} characters cut]` : whole;
     const secrets = redactSecrets(value);
     let result = secrets.text;
     counts.secrets += secrets.count;

@@ -30,7 +30,7 @@ export function runShowcase(args = [], { cwd = process.cwd(), now = new Date(), 
     const showcase = buildShowcase({ home: options.home, vault: options.vault, days: options.days, now, env });
     const { dir, written } = writeShowcase(showcase, options.out ?? freeFolder(cwd, `cairn-showcase-${showcase.day}`));
     const { files, ...result } = showcase;
-    if (options.json) process.stdout.write(`${JSON.stringify({ ...result, out: dir, written }, null, 2)}\n`);
+    if (options.json) process.stdout.write(`${JSON.stringify({ schema: 'cairn.showcase/1', ...result, out: dir, written }, null, 2)}\n`);
     else {
       const missing = result.numbers.filter(({ value }) => value === null).length;
       process.stdout.write(`Showcase written to ${dir}: ${written.length} files, ${result.numbers.length - missing} number(s), ${missing} without data.\n`);

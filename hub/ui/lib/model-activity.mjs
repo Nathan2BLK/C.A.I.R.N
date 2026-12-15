@@ -51,13 +51,25 @@ function trimLead(text, kind) {
 const lastLine = (job) => { const log = Array.isArray(job && job.log) ? job.log.filter((l) => String(l).trim()) : []; return log.length ? plainNote(log[log.length - 1]) : null; };
 const errorText = (e) => plainNote((e && (e.message || e)) || 'The job stopped with no message; see the job log.');
 
+/**
+ * The last log lines of a job, as the dock shows them under a failure: { lines, omitted } with blank lines
+ * dropped and each line cut at 400 characters; null when the job logged nothing.
+ */
+export function logTail(job, max = 50) {
+  const lines = (Array.isArray(job && job.log) ? job.log : []).map((l) => String(l ?? '').replace(/\s+$/, '')).filter((l) => l.trim());
+  if (!lines.length) return null;
+  const kept = lines.slice(-max).map((l) => (l.length > 400 ? `${l.slice(0, 399)}…` : l));
+  return { lines: kept, omitted: Math.max(0, Number(job.logOmitted) || 0) + (lines.length - kept.length) };
+}
+
 /** How long a finished job stays in the dock before it leaves for the notifications centre. */
 export const DOCK_LINGER_MS = 6000;
 
 /**
  * The jobs dock: every running job, plus jobs that ended in the last DOCK_LINGER_MS (done) or that failed
  * and were not dismissed. Running first (oldest first: the one that has waited longest), then ended ones.
- * Rows: {id, kind, label, state: running|done|failed, glyph, elapsed, step, steps, href, see, leaving, retry}.
+ * Rows: {id, kind, label, state: running|done|failed, glyph, elapsed, step, steps, href, see, leaving, retry, log}
+ * (`log`: logTail() for a failed job, else null).
  * `messages` maps a job id to the result line trackJob already wrote (resultMessage), when there is one.
  */
 export function dockRows(jobs = [], { now = new Date(), dismissed = new Set(), messages = {} } = {}) {
@@ -84,6 +96,8 @@ export function dockRows(jobs = [], { now = new Date(), dismissed = new Set(), m
       href: meta.href, see: meta.see,
       leaving: !running && j.status === 'done' && ended !== null && t - ended > DOCK_LINGER_MS - 1200,
       retry: j.status === 'failed' ? RETRY_ACTION[j.kind] || null : null,
+      // A failed job opens its last log lines in place (the API keeps the last 50): no trip to a terminal.
+      log: j.status === 'failed' ? logTail(j) : null,
       started,
     });
   }

@@ -24,7 +24,7 @@ export function maintenanceNotices(notes = []) {
   return (Array.isArray(notes) ? notes : []).map((raw) => String(raw || '')).filter(Boolean).map((note) => {
     const bad = /^(.*maintenance\.json) is not valid JSON/.exec(note);
     return bad
-      ? { tone: 'warn', text: `Your background jobs file ${bad[1]} could not be read, so every job shows as off. Turning a job on saves a fresh file and keeps a copy of the old one next to it as maintenance.json.broken-<date>.` }
+      ? { tone: 'warn', repair: 'maintenance', text: `Your background jobs file ${bad[1]} could not be read, so every job shows as off. Repair moves it aside and starts from the defaults; turning a job on does the same. Either way the old file is kept next to it as maintenance.json.broken-<date>.` }
       : { tone: 'info', text: `${note.charAt(0).toUpperCase()}${note.slice(1)}.` };
   });
 }

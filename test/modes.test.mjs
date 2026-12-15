@@ -155,7 +155,7 @@ test('migration: a config that still lists team is read as core, dev and creativ
   // Reading migrates nothing on disk; the next enable or disable writes the migrated list.
   assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).packs, ['team', 'brain-skill']);
   assert.deepEqual(setPackEnabled({ home, name: 'creative', enabled: false }), { name: 'creative', enabled: false });
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { packs: ['brain-skill', 'core', 'dev'], vault: 'kept' });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { schema: 'cairn.config/1', packs: ['brain-skill', 'core', 'dev'], vault: 'kept' });
   assert.deepEqual(packSelection({ home }).problems, []);
 
   // The old name answers with the new ones wherever a command takes a pack name.

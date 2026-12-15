@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { envCairnHome } from './state.mjs';
 
 export function userHome(cairnRoot) {
   return basename(cairnRoot) === '.cairn' ? dirname(cairnRoot) : cairnRoot;
@@ -7,7 +8,7 @@ export function userHome(cairnRoot) {
 
 export function vscodeAppData(cairnRoot, env = process.env) {
   const root = resolve(cairnRoot);
-  const defaultRoot = resolve(env.CAIRN_HOME ?? join(homedir(), '.cairn'));
+  const defaultRoot = resolve(envCairnHome(env) ?? join(homedir(), '.cairn'));
   if (root === defaultRoot && env.APPDATA) return resolve(env.APPDATA);
   return join(userHome(root), 'AppData', 'Roaming');
 }
@@ -26,6 +27,6 @@ export function vscodeConfigDirectory(cairnRoot, env = process.env, platform = p
   if (platform === 'win32') return join(vscodeAppData(root, env), 'Code');
   const home = userHome(root);
   if (platform === 'darwin') return join(home, 'Library', 'Application Support', 'Code');
-  const realProfile = root === resolve(env.CAIRN_HOME ?? join(homedir(), '.cairn'));
+  const realProfile = root === resolve(envCairnHome(env) ?? join(homedir(), '.cairn'));
   return join(realProfile && env.XDG_CONFIG_HOME ? env.XDG_CONFIG_HOME : join(home, '.config'), 'Code');
 }

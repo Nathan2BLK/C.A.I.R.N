@@ -28,9 +28,9 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`workspace`](#cairn-workspace) | Drive Claude Code, Copilot CLI, Kiro CLI or Codex sessions from Cairn (the hub's Workspace from a terminal) |
 | [`demo`](#cairn-demo) | Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it |
 | [`showcase`](#cairn-showcase) | Write a folder for a presentation: key numbers with unit, source and date (README.md, numbers.json), team, brain map and timeline diagrams |
-| [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder) |
+| [`init`](#cairn-init) | Create a new user-owned brain vault (default folder: Documents/cairn-brain, else ~/cairn-brain, as setup; --template: work by default, life, product, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
-| [`install`](#cairn-install) | Preview or apply the user-level install |
+| [`install`](#cairn-install) | Preview or apply the user-level install into every supported tool (setup writes only into the detected ones) |
 | [`verify`](#cairn-verify) | Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail). --live starts the tool and spends credits: shows the cost, runs only with --yes |
 | [`update`](#cairn-update) | Check or apply updates from the git clone |
 | [`backup`](#cairn-backup) | Configure, run, check (status) or restore (into an empty folder) a private brain backup |
@@ -212,7 +212,7 @@ cairn showcase [--out <folder>] [--days N] [--json] [--home <dir>] [--vault <dir
 
 ## cairn init
 
-Create a new user-owned brain vault (--template: work by default, life, product, base, or a template folder).
+Create a new user-owned brain vault (default folder: Documents/cairn-brain, else ~/cairn-brain, as setup; --template: work by default, life, product, base, or a template folder).
 
 ```text
 cairn init [--vault <dir>] [--owner <name>] [--template <id|folder>] [--git]
@@ -232,7 +232,7 @@ Read more: [getting started](/docs/reference/getting-started/)
 
 ## cairn install
 
-Preview or apply the user-level install.
+Preview or apply the user-level install into every supported tool (setup writes only into the detected ones).
 
 ```text
 cairn install [--dry-run|--apply] [--force] [--json] [--home <dir>]
@@ -346,7 +346,7 @@ Read more: [extension spec](/docs/reference/extension-spec/#branding) · [pack c
 List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack.
 
 ```text
-cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--home <dir>]
+cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
 cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
 cairn pack validate [<folder>] [--strict] [--json] [--org]
 cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]

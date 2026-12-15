@@ -8,8 +8,16 @@ import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { scanLinesForSecrets, validateGitRemote } from './security.mjs';
 import { configuredVault } from '../config.mjs';
 
+// Every git call of backup run, status and restore: never a credential prompt (a remote that needs a login
+// fails with git's message instead of hanging the command or popping a window), and a bound on the time.
+export const GIT_TIMEOUT_MS = 300_000;
+export const gitOptions = (cwd, env = process.env) => ({
+  cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: GIT_TIMEOUT_MS,
+  env: { ...env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+});
+
 function git(cwd, args) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return execFileSync('git', args, gitOptions(cwd)).trim();
 }
 
 // The brain to back up: --vault, then CAIRN_BRAIN, then the brain in config.json (`vault`, what setup writes).

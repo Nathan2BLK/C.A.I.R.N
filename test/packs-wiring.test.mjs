@@ -206,7 +206,7 @@ test('packs: requires is enforced at enable, disable and render (M7)', async (t)
   assert.equal(dry.code, 0);
   assert.deepEqual(JSON.parse(dry.out).added, ['base-extra']);
   const applied = await runCli(['pack', 'enable', 'needs-extra', '--home', home]);
-  assert.deepEqual(JSON.parse(applied.out), { name: 'needs-extra', enabled: true, added: ['base-extra'] });
+  assert.deepEqual(JSON.parse(applied.out), { schema: 'cairn.pack-enable/1', name: 'needs-extra', enabled: true, added: ['base-extra'] });
   assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).packs, ['base-extra', 'brain-skill', 'core', 'needs-extra']);
 
   // Disable refuses while a dependent is enabled.

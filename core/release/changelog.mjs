@@ -23,7 +23,7 @@ export function readSeen(home) {
   const path = seenPath(home);
   if (!existsSync(path)) return null;
   try {
-    const value = JSON.parse(readFileSync(path, 'utf8'));
+    const value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     return parseVersion(value?.lastSeen) ? { version: value.lastSeen, markedAt: typeof value.markedAt === 'string' ? value.markedAt : null } : null;
   } catch {
     return null;
@@ -34,6 +34,8 @@ export function markSeen({ home, version = currentVersion(), now = new Date() } 
   if (!parseVersion(version)) throw new Error(`Not a version: ${version}`);
   const previous = readSeen(home);
   const path = seenPath(home);
+  // Marked already: the file is left as it is (a second run changes nothing, not even the date).
+  if (previous?.version === version) return { path, version, previous: version, unchanged: true };
   mkdirSync(dirname(path), { recursive: true });
   writeFileAtomic(path, `${JSON.stringify({ schemaVersion: 1, lastSeen: version, markedAt: now.toISOString() }, null, 2)}\n`);
   return { path, version, previous: previous?.version ?? null };

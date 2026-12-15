@@ -3,6 +3,7 @@ import { configPath, getConfigValue, loadConfig, setConfigValue, updateConfig } 
 
 export async function runConfig(args = []) {
   let home;
+  let json = false;
   const positional = [];
   try {
     for (let index = 0; index < args.length; index += 1) {
@@ -11,7 +12,8 @@ export async function runConfig(args = []) {
         home = args[++index];
         if (!home || home.startsWith('--')) throw new Error('--home requires a value');
       } else if (argument === '--json') {
-        // Output is JSON already (list) or a plain value (get): accepted for scripts that always pass it.
+        // list prints JSON already; with --json, get, path and set print JSON too (a script can parse every answer).
+        json = true;
       } else if (argument.startsWith('--')) throw new Error(`Unknown config option: ${argument}`);
       else positional.push(argument);
     }
@@ -25,17 +27,22 @@ export async function runConfig(args = []) {
     }
     const options = { home };
     if (action === 'path') {
-      process.stdout.write(`${configPath(options)}\n`);
+      process.stdout.write(json ? `${JSON.stringify({ path: configPath(options) }, null, 2)}\n` : `${configPath(options)}\n`);
     } else if (action === 'list') {
       process.stdout.write(`${JSON.stringify(loadConfig(options), null, 2)}\n`);
     } else if (action === 'get') {
       const value = getConfigValue(loadConfig(options), key);
+      if (json) {
+        process.stdout.write(`${JSON.stringify({ key, value: value ?? null }, null, 2)}\n`);
+        return 0;
+      }
       // Unset (null or missing) prints nothing, so `cd "$(cairn config get vault)"` never enters a folder named null.
       process.stdout.write(value === undefined || value === null ? '' : `${typeof value === 'string' ? value : JSON.stringify(value)}\n`);
     } else {
       const next = updateConfig((config) => setConfigValue(config, key, rawValue), options);
+      if (json) process.stdout.write(`${JSON.stringify({ key, value: getConfigValue(next, key) ?? null }, null, 2)}\n`);
       if (key === 'vault' && next.vault) {
-        if (next.vault !== rawValue) process.stdout.write(`vault saved as ${next.vault}\n`);
+        if (next.vault !== rawValue && !json) process.stdout.write(`vault saved as ${next.vault}\n`);
         if (!existsSync(next.vault)) process.stderr.write(`Warning: ${next.vault} does not exist yet; Cairn finds the brain once it does (cairn init --vault "${next.vault}" creates one).\n`);
       }
     }

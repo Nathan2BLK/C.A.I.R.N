@@ -3,8 +3,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+/**
+ * CAIRN_HOME from the environment, or undefined when it is not set or blank: `CAIRN_HOME=` (an empty export
+ * in a shell profile, a test that clears it) means "the default", never "the current folder".
+ */
+export function envCairnHome(env = process.env) {
+  const value = env?.CAIRN_HOME;
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
 export function cairnHome(explicit, env = process.env) {
-  return resolve(explicit ?? env.CAIRN_HOME ?? join(homedir(), '.cairn'));
+  return resolve(explicit ?? envCairnHome(env) ?? join(homedir(), '.cairn'));
 }
 
 export function sha256(bytes) {

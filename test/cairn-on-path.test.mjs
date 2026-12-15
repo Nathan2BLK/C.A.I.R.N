@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { win32 } from 'node:path';
+
+const { join } = win32;
 import test from 'node:test';
 import { appShimDir, cairnOnPath, cairnOnPathFindings, launcherTargetOf, npmPackageOf } from '../core/install/cairn-on-path.mjs';
 

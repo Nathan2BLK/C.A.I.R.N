@@ -37,8 +37,9 @@ function describe(preview) {
   return lines.join('\n');
 }
 
-function print(options, value, text) {
-  console.log(options.json ? JSON.stringify(value, null, 2) : text);
+// --json: every answer carries a schema id; a value's own `schema` is never replaced.
+function print(options, value, text, schema = 'cairn.proposal/1') {
+  console.log(options.json ? JSON.stringify({ schema, ...value }, null, 2) : text);
 }
 
 export function runPropose(args = []) {
@@ -63,7 +64,7 @@ export function runPropose(args = []) {
       const proposals = stored.map(view);
       const lines = proposals.length ? proposals.map(summary) : ['No proposals.'];
       for (const name of unreadable) lines.push(`unreadable: ${name}`);
-      print(options, { proposals: proposals.map(({ content, files, ...item }) => item), unreadable }, lines.join('\n'));
+      print(options, { proposals: proposals.map(({ content, files, ...item }) => item), unreadable }, lines.join('\n'), 'cairn.proposals/1');
       return 0;
     }
     if (!['show', 'accept', 'reject', 'revert'].includes(command) || !id) throw new Error(usage());

@@ -34,12 +34,12 @@ export async function runVerify(args, { env, platform, live } = {}) {
     const options = parse(args);
     if (options.live) {
       const result = verifyLive({ tool: options.tool, home: options.home, yes: options.yes, timeoutSeconds: options.timeout, ...(env ? { env } : {}), ...(platform ? { platform } : {}), ...live });
-      if (options.json) console.log(JSON.stringify(result, null, 2));
+      if (options.json) console.log(JSON.stringify({ schema: 'cairn.verify-live/1', ...result }, null, 2));
       else console.log(formatLive(result));
       return result.exitCode;
     }
     const result = verifyInstall({ home: options.home, tool: options.tool, env, platform });
-    if (options.json) console.log(JSON.stringify(result, null, 2));
+    if (options.json) console.log(JSON.stringify({ schema: 'cairn.verify/1', ...result }, null, 2));
     else console.log(formatVerify(result));
     return result.ok ? 0 : 1;
   } catch (error) {

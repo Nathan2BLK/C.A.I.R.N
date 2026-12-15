@@ -98,3 +98,23 @@ export function satisfies(text, range) {
   if (!alternatives) throw new Error(`Invalid version range: ${range}`);
   return alternatives.some((bounds) => bounds.every(([op, bound]) => holds(op, compareVersions(value, bound))));
 }
+
+/**
+ * True when `text` misses `range` only because the range ends in an earlier major than `text`:
+ * "<1" or "^0.8" on 1.x. Some alternative of the range must have every lower bound met (this Cairn
+ * is not too old) and fail only on upper bounds below the major of `text`. An exact pin ("=0.12.1")
+ * or a range that leaves out an older Cairn is never "outgrown". Throws like `satisfies`.
+ */
+export function outgrownByMajor(text, range) {
+  const value = parseVersion(text);
+  if (!value) throw new Error(`Invalid version: ${text}`);
+  const alternatives = parseRange(range);
+  if (!alternatives) throw new Error(`Invalid version range: ${range}`);
+  if (satisfies(text, range)) return false;
+  // The last major an upper bound lets in: "<1.0.0" ends in major 0, "<1.2.0" and "<=1.4.0" in major 1.
+  const lastMajor = (op, bound) => (op === '<' && bound.minor === 0 && bound.patch === 0 && bound.pre === null ? bound.major - 1 : bound.major);
+  return alternatives.some((bounds) => {
+    const failing = bounds.filter(([op, bound]) => !holds(op, compareVersions(value, bound)));
+    return failing.length > 0 && failing.every(([op, bound]) => (op === '<' || op === '<=') && lastMajor(op, bound) < value.major);
+  });
+}

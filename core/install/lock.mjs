@@ -141,7 +141,9 @@ export function planPackLock({ home, packs }) {
   const previous = current.exists ? readFileSync(path) : Buffer.alloc(0);
   const empty = lock.packs.length === 0 && !current.exists;
   let change = 'unchanged';
-  if (!empty && !previous.equals(Buffer.from(next))) {
+  // A lock that differs only by a UTF-8 BOM (saved by a Windows editor) is the same lock: left as it is.
+  const same = previous.equals(Buffer.from(next)) || previous.toString('utf8').replace(/^\uFEFF/, '') === next;
+  if (!empty && !same) {
     change = current.exists ? 'updated' : 'created';
     changes.push({ path, previousExists: current.exists, previous, next: Buffer.from(next), adapter: 'install', name: 'packs-lock', operation: 'file' });
   }

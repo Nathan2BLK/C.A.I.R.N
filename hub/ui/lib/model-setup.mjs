@@ -1,6 +1,7 @@
 // Setup view models: GET /api/install (+ the overview version) and the replies of the doctor, install,
 // pack-enable, pack-disable and update-check actions -> what the Setup screen draws (docs/hub/API.md).
 // Pure functions, no DOM: the Setup screen and test/hub-setup-model.test.mjs both import this file.
+import { repairableFinding } from './model-repair.mjs';
 import { fmtInt, plural } from './format.mjs';
 import { toolsFacts, leadSort, listPhrase } from './model-tools.mjs';
 import { PLATFORM, examplePath, gitInstallHint } from './platform.mjs';
@@ -298,7 +299,11 @@ export function healthChecks(doctor, { pending = [], tools = [], platform = PLAT
   const checks = [];
   // A config or install manifest that cannot be read (half-written by a crash or a full disk): first, named, with its fix.
   for (const f of (doctor.findings || []).filter((x) => x && (x.rule === 'config-invalid' || x.rule === 'install-manifest-invalid'))) {
-    checks.push({ id: f.rule === 'config-invalid' ? 'config' : 'manifest', title: f.rule === 'config-invalid' ? 'Cairn config' : 'Install record', status: 'error', detail: f.message, fix: f.fix || 'Fix or remove the file, then check again.' });
+    // A config that cannot be read at all can be moved aside from here (Repair…, previewed); one wrong value is fixed by hand.
+    const repair = repairableFinding(f);
+    checks.push({ id: f.rule === 'config-invalid' ? 'config' : 'manifest', title: f.rule === 'config-invalid' ? 'Cairn config' : 'Install record', status: 'error', detail: f.message,
+      fix: repair ? 'Repair moves it aside (kept next to it) and starts from the defaults; or fix it by hand, then check again.' : f.fix || 'Fix or remove the file, then check again.',
+      ...(repair ? { action: 'repair-file', actionLabel: 'Repair…', repair } : {}) });
   }
   const node = doctor.node || {};
   checks.push(node.supported === false

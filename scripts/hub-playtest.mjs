@@ -33,7 +33,7 @@ function args(argv) {
 
 const ROUTES = {
   home: '#/', improvements: '#/improvements', brain: '#/brain', 'brain-detail': '#/brain/own', 'brain-decisions': '#/brain/own?tab=decisions',
-  team: '#/team', usage: '#/usage', quality: '#/quality', setup: '#/setup', settings: '#/settings',
+  team: '#/team', 'team-work': '#/team/work', workspace: '#/workspace', usage: '#/usage', quality: '#/quality', setup: '#/setup', settings: '#/settings',
 };
 
 const TYPES = { '.woff2': 'font/woff2', '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };

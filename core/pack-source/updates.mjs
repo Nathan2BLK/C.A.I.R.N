@@ -99,7 +99,7 @@ export function readPackUpdates({ home } = {}) {
   const path = join(cairnHome(home), UPDATES_FILE);
   if (!existsSync(path)) return null;
   try {
-    const value = JSON.parse(readFileSync(path, 'utf8'));
+    const value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     return value?.schema === UPDATES_SCHEMA && Array.isArray(value.packs) ? value : null;
   } catch {
     return null;

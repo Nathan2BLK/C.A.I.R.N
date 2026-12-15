@@ -160,3 +160,25 @@ test('backup restore exits 2 when the restored brain has lint findings, and refu
   assert.match(restored.stdout, /Brain lint: \d+ finding\(s\):\n {2}Knowledge\/broken\.md: MISSING_REQUIRED/);
   assert.ok(existsSync(join(root, 'restored', 'Knowledge', 'broken.md')), 'restored anyway: the findings are reported, not hidden');
 });
+
+test('backup init: a local remote with spaces or a file:// URL works; a token in the URL is refused before it is stored (CLI audit finding 37)', (t) => {
+  const { root, home, brain, run } = setup(t);
+  const spaced = join(root, 'My Drive', 'brain backup.git');
+  mkdirSync(join(root, 'My Drive'), { recursive: true });
+  git(root, ['init', '--quiet', '--bare', spaced]);
+  const init = run('backup', 'init', '--remote', spaced, '--home', home);
+  assert.equal(init.status, 0, init.stderr);
+  const backedUp = run('backup', 'run', '--home', home, '--vault', brain);
+  assert.equal(backedUp.status, 0, backedUp.stderr);
+  assert.equal(JSON.parse(run('backup', 'status', '--home', home, '--vault', brain, '--json').stdout).state, 'up-to-date');
+  if (process.platform !== 'win32') assert.equal(run('backup', 'init', '--remote', `file://${spaced}`, '--home', home).status, 0, 'file:// is a local remote');
+
+  // Built at run time: no literal credential in the repository.
+  const token = ['gh', 'p_', 'A1b2C3d4'.repeat(5)].join('');
+  for (const remote of [`https://github.com/me/brain.git?token=${token}`, 'https://github.com/me/brain.git?access_token=abcdef', 'https://github.com/me/brain.git#x']) {
+    const refused = run('backup', 'init', '--remote', remote, '--home', home);
+    assert.equal(refused.status, 1, remote);
+    assert.match(refused.stderr, /must not (contain embedded credentials|have a query string)/);
+    assert.doesNotMatch(readFileSync(join(home, 'config.json'), 'utf8'), /token=|access_token|#x/, 'never stored');
+  }
+});
