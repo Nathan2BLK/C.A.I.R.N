@@ -22,6 +22,9 @@ import { UsageQuota } from '../components/usage-quota.mjs';
 import { JobProgress, JobConfirm, useJob } from '../components/quality-job.mjs';
 import { FuelGauges } from '../components/usage-gauges.mjs';
 import { SubNav, replaceQuery } from '../components/subnav.mjs';
+import { savingsModel, fmtRatio } from '../lib/model-brief.mjs';
+import { fmtTokens } from '../lib/format.mjs';
+import { href } from '../lib/router.mjs';
 
 const VIEWS = ['overview', 'sessions', 'budgets'];
 
@@ -91,6 +94,33 @@ function Coverage({ m, toolsWord = 'your AI tools' }) {
   </${Card}>`;
 }
 
+// What the brain saved: tokens agents did not read because the brain answered with a part of a note.
+// Brain tokens, an estimate: it sits apart from the tools' units and is never added to them.
+function Savings({ res, days }) {
+  const sm = res.data ? savingsModel(res.data, { requestedDays: days }) : null;
+  const body = res.status === 'error' && !res.data
+    ? html`<p class="faint small">Could not read the brain’s retrieval records${res.error && res.error.message ? `: ${res.error.message}` : ''}. <button type="button" class="link-btn" onClick=${res.reload}>Try again</button></p>`
+    : !sm ? html`<${Skeleton} lines=${3} label="Loading what your brain saved" />`
+      : sm.state !== 'ok' ? html`<div class="us-saved-empty"><${Waymark} kind="pending" size=${14} /><p>${sm.line}${sm.state === 'none' ? html` <a href=${href('brain')}>Open the brain</a>` : null}</p></div>`
+        : html`<div class="us-saved">
+          <div class="us-saved-fig">
+            <p><span class="figure figure-lg num">≈${fmtTokens(sm.avoided)}</span><span class="figure-unit">tokens not read</span></p>
+            <p class="faint small">in ${plural(sm.days, 'day')}, over ${plural(sm.measured, 'measured question')} · estimate</p>
+          </div>
+          <div class="us-saved-bars" role="img" aria-label=${`Full source notes ${fmtTokens(sm.sources)} tokens; answers returned ${fmtTokens(sm.served)} tokens`}>
+            <p class="us-saved-row"><span>Whole notes</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="us-saved-track" width="100" height="8" /><rect class="us-saved-full grow-x" width="100" height="8" /></svg><span class="num">${fmtTokens(sm.sources)}</span></p>
+            <p class="us-saved-row"><span>Brain answers</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="us-saved-track" width="100" height="8" /><rect class="us-saved-part grow-x" width=${Math.max(1.5, (sm.share || 0) * 100)} height="8" /></svg><span class="num">${fmtTokens(sm.served)}</span></p>
+            <p class="faint small">${sm.ratio ? html`Answers are <b class="num">${fmtRatio(sm.ratio)}</b> smaller than the notes they came from. ` : null}${plural(sm.answered, 'question')} of ${fmtInt(sm.questions)} found something.${sm.notMeasurable ? ` ${plural(sm.notMeasurable, 'older question')} not measured, so the figure is low.` : ''}</p>
+          </div>
+        </div>`;
+  return html`<${Card} id="savings" title="What your brain saved" generatedAt=${res.env ? res.env.generatedAt : undefined} source=${`cairn usage savings --days ${days} --json`}
+    actions=${html`<span class="tag is-dashed">brain tokens, not credits</span>`}>
+    ${body}
+    ${sm ? html`<details class="server-notes us-saved-method"><summary>How this is estimated</summary><p class="small">${sm.method}</p>
+      <p class="small faint">Counted in brain tokens, apart from each tool’s own unit: never added to credits or usage tokens.</p></details>` : null}
+  </${Card}>`;
+}
+
 function Loading() {
   return html`<div aria-busy="true">
     <div class="kpi-strip is-loading"><${Skeleton} lines=${2} /></div>
@@ -118,6 +148,7 @@ export function UsageScreen({ route }) {
   const view = VIEWS.includes(query.view) ? query.view : 'overview';
   const res = useResource(`/api/usage?days=${days}`);
   const audit = useResource('/api/audit');
+  const savings = useResource(`/api/usage/savings?days=${days}`);
   const [dayCursor, setDayCursor] = useState(null);
   const job = useJob('collect');
   const toolFacts = useToolFacts();
@@ -196,6 +227,7 @@ export function UsageScreen({ route }) {
               : html`<p class="faint">Nothing recorded in this range.</p>`}
           </${Card}>
         </div>
+        <div class="span-12"><${Savings} res=${savings} days=${days} /></div>
         <div class="span-6">
           <${Card} id="by-agent" title="By agent" count=${m.coverage.withSummary ? m.agentCount : null}>
             <${UnitBars} groups=${m.coverage.withSummary ? m.byAgent : []} byUnit=${byUnit} partWord="an agent name" label="Cost by agent" empty="No session in this window has an agent name yet. Agent names come from the session summary that collecting writes: collect usage to add it." />

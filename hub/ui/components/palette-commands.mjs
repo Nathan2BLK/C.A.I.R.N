@@ -50,6 +50,7 @@ const toSection = (route, selectors, hash) => () => {
 
 // Sections of a screen: [route, label, selectors, keywords, hash?]. Cards carry data-card=<id>.
 const SECTIONS = [
+  ['home', 'Today’s brief', ['[data-card=brief]'], 'brief today daily summary status'],
   ['home', 'Needs you', ['[data-card=attention]'], 'attention alerts problems'],
   ['home', 'Routines today', ['[data-card=routines]'], 'routines jobs schedule today'],
   ['home', 'Goals: cost and quality', ['[data-card=gates]'], 'goals gates g1 g2'],
@@ -59,6 +60,7 @@ const SECTIONS = [
   ['usage', 'Sessions', ['[data-card=sessions]'], 'sessions list'],
   ['usage', 'Usage per day', ['[data-card=trend]'], 'trend chart day'],
   ['usage', 'Usage by agent', ['[data-card=by-agent]'], 'agent breakdown'],
+  ['usage', 'What your brain saved', ['[data-card=savings]'], 'brain savings tokens avoided retrieval estimate'],
   ['usage', 'Usage by model', ['[data-card=by-model]'], 'model breakdown'],
   ['quality', 'Goals', ['[data-card=goals]'], 'baseline goals'],
   ['quality', 'Behaviour checks', ['[data-card=checks]'], 'replay scenarios'],

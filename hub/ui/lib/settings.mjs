@@ -24,6 +24,8 @@ export const THEMES = [
 
 // Home cards. size: s = 4 of 12 columns, m = 6, l = 8 (under 1280 px: s = 6, l = 12).
 export const HOME_CARDS = {
+  // A band, not a grid card: it always sits under the hero (band: true), one line per source of the day.
+  brief: { title: 'Today’s brief', defaultSize: 'l', band: true },
   attention: { title: 'Needs you', defaultSize: 'm' },
   routines: { title: 'Routines', defaultSize: 'm' },
   proposals: { title: 'Improvements waiting', defaultSize: 's' },
@@ -36,8 +38,8 @@ export const HOME_CARDS = {
 };
 
 export const PRESETS = {
-  focus: { label: 'Focus', hint: 'What needs you and what runs today', cards: [['attention', 'l'], ['proposals', 's'], ['routines', 'l'], ['setup', 's']] },
-  overview: { label: 'Overview', hint: 'The calm default: a bit of everything', cards: [['attention', 'm'], ['routines', 'm'], ['brain', 'l'], ['proposals', 's']] },
+  focus: { label: 'Focus', hint: 'What needs you and what runs today', cards: [['brief', 'l'], ['attention', 'l'], ['proposals', 's'], ['routines', 'l'], ['setup', 's']] },
+  overview: { label: 'Overview', hint: 'The calm default: a bit of everything', cards: [['brief', 'l'], ['attention', 'm'], ['routines', 'm'], ['brain', 'l'], ['proposals', 's']] },
   ops: { label: 'Ops', hint: 'Cost, quality and the machinery', cards: [['gates', 'm'], ['sessions', 'm'], ['routines', 'l'], ['setup', 's'], ['attention', 'm'], ['proposals', 'm']] },
 };
 
@@ -78,6 +80,8 @@ function accentFromHex(hex) {
 export function fromApi(raw = {}) {
   const preset = ['focus', 'overview', 'ops', 'custom'].includes(raw.layoutPreset) ? raw.layoutPreset : 'overview';
   const layout = Array.isArray(raw.layout) ? raw.layout.filter((c) => c && HOME_CARDS[c.card]).map((c) => ({ id: c.card, size: String(c.size || 'M').toLowerCase(), hidden: !!c.hidden })) : [];
+  // Layouts saved before the Today brief existed get it once; hiding it keeps an entry with hidden: true.
+  if (layout.length && !layout.some((c) => c.id === 'brief')) layout.unshift({ id: 'brief', size: 'l', hidden: false });
   return {
     theme: ['dark', 'light', 'system'].includes(raw.theme) ? raw.theme : DEFAULTS.theme,
     density: raw.density === 'compact' ? 'compact' : 'comfortable',

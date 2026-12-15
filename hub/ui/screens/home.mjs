@@ -11,6 +11,7 @@ import { navigate, href } from '../lib/router.mjs';
 import { overviewModel, proposalTitle, healthChips } from '../lib/model.mjs';
 import { trailDays, trailGround, trailSummary, toolMeters, waylog, dayLine, sinceLastVisit, brainStrata } from '../lib/model-home.mjs';
 import { listPhrase, USAGE_SOURCE } from '../lib/model-tools.mjs';
+import { briefModel, savingsModel, savedReadout } from '../lib/model-brief.mjs';
 import { roleLabel } from '../lib/model-team.mjs';
 import { typeLabel, brainNoteHash } from '../lib/model-brain.mjs';
 import { fmtUnit, fmtInt, fmtPct, fmtSignedPct, greeting, longDate, relTime, relDay, plural, toolUnitLabel, fmtDate, fmtDayTime, VERDICT, KIND_LABEL } from '../lib/format.mjs';
@@ -132,7 +133,7 @@ function costWord(m) {
   return 'credits';
 }
 
-function Readouts({ m, meters, summary, loadingUsage }) {
+function Readouts({ m, meters, summary, loadingUsage, saved }) {
   const g1Tone = VERDICT[m.g1.status] ? VERDICT[m.g1.status].tone : 'neutral';
   const g2Tone = VERDICT[m.g2.status] ? VERDICT[m.g2.status].tone : 'neutral';
   const sessions = summary ? summary.total : m.sessions;
@@ -147,7 +148,43 @@ function Readouts({ m, meters, summary, loadingUsage }) {
       verdict=${m.replay ? { tone: g2Tone, word: m.g2.reason } : null}
       foot=${m.replay ? `behaviour checks passed, ${relTime(m.replay.generatedAt || m.sources.replay)}` : 'The behaviour checks have not run yet.'} />
     <${Readout} label="Brain" to=${href('brain')} figure=${m.brain.notes ? fmtInt(m.brain.notes) : '–'}
-      foot=${m.brain.notes ? `notes, ${plural(m.brainTouched, 'note')} changed lately` : 'No brain connected yet.'} />
+      foot=${m.brain.notes ? html`notes, ${plural(m.brainTouched, 'note')} changed lately${saved ? html`<span class="hm-saved"><span class="num">${saved}</span>, estimated</span>` : null}` : 'No brain connected yet.'} />
+  </section>`;
+}
+
+/* ---------- Today's brief: nine sources, one glyph and one line each, under the hero ---------- */
+function BriefRow({ r, showCommands }) {
+  return html`<li class=${`hm-brief-row is-${r.status}`} key=${r.id}>
+    <a class="hm-brief-link" href=${href(r.route, r.routeId)} title=${`${r.title}: ${r.text} Open ${r.where}.`}>
+      <${Waymark} kind=${r.kind} size=${14} label=${r.word} />
+      <span class="hm-brief-title">${r.short}</span>
+      <span class="hm-brief-text">${r.text}</span>
+    </a>
+    ${showCommands && r.command ? html`<code class="hm-brief-cmd">${r.command}</code>` : null}
+  </li>`;
+}
+
+function TodayBrief({ res, showCommands, editing, onHide }) {
+  const b = res.data ? briefModel(res.data) : null;
+  if (res.status === 'error' && !res.data) {
+    return html`<section class="hm-brief is-error" data-card="brief" aria-label="Today’s brief">
+      <p class="hm-brief-lead"><span class="hm-brief-h">Today</span></p>
+      <p class="faint small">The brief could not be read${res.error && res.error.message ? `: ${res.error.message}` : ''}. <button type="button" class="link-btn" onClick=${res.reload}>Try again</button></p>
+    </section>`;
+  }
+  return html`<section class=${`hm-brief ${editing ? 'is-editing' : ''}`} data-card="brief" aria-labelledby="brief-h" aria-busy=${!b}>
+    <div class="hm-brief-lead">
+      <h2 class="hm-brief-h" id="brief-h">Today</h2>
+      ${b ? html`<p class="hm-brief-headline">${b.headline}</p>
+        <p class="hm-brief-counts" aria-label=${`${b.counts.attention} need you, ${b.counts.ok} on track, ${b.counts.none} without data`}>
+          ${b.counts.attention ? html`<span><${Waymark} kind="needs" size=${12} /><span class="num">${b.counts.attention}</span></span>` : null}
+          <span><${Waymark} kind="ok" size=${12} /><span class="num">${b.counts.ok}</span></span>
+          ${b.counts.none ? html`<span><${Waymark} kind="pending" size=${12} /><span class="num">${b.counts.none}</span></span>` : null}
+        </p>` : null}
+      ${editing ? html`<${IconButton} size="sm" icon="eyeOff" label="Hide the brief" onClick=${onHide} />` : null}
+    </div>
+    ${b ? html`<ol class="hm-brief-list">${b.rows.map((r) => html`<${BriefRow} r=${r} showCommands=${showCommands} />`)}</ol>`
+      : html`<div class="hm-brief-list is-loading"><${Skeleton} lines=${3} label="Loading today’s brief" /></div>`}
   </section>`;
 }
 
@@ -517,6 +554,9 @@ export function HomeScreen() {
   const firstRunMaybe = res.data && !(ticks.homeSkip) && (!res.data.health || res.data.health.installed !== true || (res.data.onboarding && res.data.onboarding.complete === false));
   const install = useResource('/api/install', { skip: !firstRunMaybe });
   const proposals = useResource('/api/proposals');
+  const briefShown = s.home.some((c) => c.id === 'brief' && !c.hidden);
+  const brief = useResource('/api/brief', { skip: !briefShown });
+  const savings = useResource('/api/usage/savings?days=30');
 
   useEffect(() => { document.title = 'Home · Cairn'; }, []);
 
@@ -538,7 +578,7 @@ export function HomeScreen() {
   const digest = sinceLastVisit({ last: lastVisit, now, sessions, notes: m.brain.recent, proposals: proposals.data ? proposals.data.proposals : [] });
 
   const layout = s.home;
-  const visible = layout.filter((c) => !c.hidden && HOME_CARDS[c.id]);
+  const visible = layout.filter((c) => !c.hidden && HOME_CARDS[c.id] && !HOME_CARDS[c.id].band);
   const save = (home) => updateSettings({ home, preset: 'custom' });
   const move = (id, d) => {
     const vis = visible.map((c) => c.id); const i = vis.indexOf(id); const j = i + d;
@@ -559,7 +599,8 @@ export function HomeScreen() {
   return html`<div class="page page-home">
     <${Hero} m=${m} now=${now} days=${days} ground=${ground} summary=${summary} loadingTrail=${!usage.data && usage.status === 'loading'}
       digest=${digest} onSeen=${markSeen} onArrange=${toggleEdit} editing=${editing} refresh=${res} />
-    <${Readouts} m=${m} meters=${meters} summary=${summary} loadingUsage=${!usage.data && usage.status === 'loading'} />
+    ${briefShown ? html`<${TodayBrief} res=${brief} showCommands=${s.showCommands} editing=${editing} onHide=${() => hide('brief')} />` : null}
+    <${Readouts} m=${m} meters=${meters} summary=${summary} loadingUsage=${!usage.data && usage.status === 'loading'} saved=${savings.data ? savedReadout(savingsModel(savings.data, { requestedDays: 30 })) : null} />
     ${editing ? html`<${LayoutBar} preset=${s.preset} layout=${layout} onPreset=${(p) => updateSettings({ preset: p, home: presetLayout(p) })} onAdd=${add} onReset=${() => updateSettings({ preset: 'overview', home: presetLayout('overview') })} />` : null}
     <div class=${`home-grid ${editing ? 'is-editing' : ''}`}>
       ${visible.map((item, i) => {

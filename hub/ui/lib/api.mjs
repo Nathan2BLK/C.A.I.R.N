@@ -94,6 +94,7 @@ async function mockGet(path) {
   if (mockOverrides.has(name)) env = mockOverrides.get(name)(env);
   env = withMockVault(name, env);
   if (name === 'usage') env = mockUsageRange(env, Number(query.get('days')) || 7);
+  if (name === 'usage-savings') env = mockSavingsRange(env, Number(query.get('days')) || 30);
   if (name === 'proposals') { env = applyProposalOverrides(env); env.data.pending = env.data.proposals.filter((p) => p.status === 'proposed').length; }
   if (name === 'overview' && env.data.proposals && proposalStatus.size) {
     const decided = [...proposalStatus.values()].filter((p) => p.status !== 'proposed').length;
@@ -149,6 +150,16 @@ function withMockVault(name, env) {
   if (name === 'install' && d.doctor) d.doctor.vault = { path: mockVault, found: true, schemaVersion: 2, v2: true };
   if (name === 'overview' && d.health && Array.isArray(d.health.issues)) d.health.issues = d.health.issues.filter((i) => i !== 'vault');
   return { ...env, data: d };
+}
+
+// Sample savings hold 30 days; a shorter or longer range scales the counts so each range tab differs.
+function mockSavingsRange(env, days) {
+  const d = env.data || {};
+  const have = Number(d.days) || 30;
+  if (days === have || !d.exists) return { ...env, data: { ...d, days } };
+  const k = Math.min(days, 90) / have;
+  const sc = (o) => Object.fromEntries(Object.entries(o || {}).map(([key, v]) => [key, typeof v === 'number' && key !== 'ratio' ? Math.round(v * k) : v]));
+  return { ...env, data: { ...d, days, questions: Math.round(d.questions * k), answered: Math.round(d.answered * k), measured: sc(d.measured), notMeasurable: sc(d.notMeasurable) } };
 }
 
 // Sample usage holds 30 days; each range shows its own days so the range picked matches the numbers shown.
