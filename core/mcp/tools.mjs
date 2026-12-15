@@ -331,10 +331,8 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       if (optionalString(args, 'brain')) throw new Error('Invalid argument: use brain, or route/require, not both');
       // A brain that cannot be read stops the call (BrainUnavailableError): its message names brain ids
       // and what to do, never a path.
-      const { pack, read } = await buildRoutedPack(vault, query.slice(0, 1_000), {
-        budget, limit, type: typeof args.type === 'string' ? args.type : null, mcp: true, require: required, ...structureArguments(args), ...alsoArgument(args),
       const { pack, read, route } = await buildRoutedPack(vault, query.slice(0, 1_000), {
-        budget, limit, type: typeof args.type === 'string' ? args.type : null, mcp: true, require: required, ...structureArguments(args),
+        budget, limit, type: typeof args.type === 'string' ? args.type : null, mcp: true, require: required, ...structureArguments(args), ...alsoArgument(args),
       });
       recordRetrieval({
         op: 'ask', surface: 'mcp', brain: pack.brains.join('+') || 'none', answer: pack.tokens, results: pack.results.length,
