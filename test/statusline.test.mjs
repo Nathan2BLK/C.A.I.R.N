@@ -97,6 +97,15 @@ test('statusline: reads the session from stdin, never fails, and --print-config 
   const snippet = statuslineConfig({ node: 'C:\\Program Files\\nodejs\\node.exe', entry: 'C:\\cairn\\cli\\bin\\statusline.mjs' });
   assert.deepEqual(snippet, { statusLine: { type: 'command', command: '"C:/Program Files/nodejs/node.exe" "C:/cairn/cli/bin/statusline.mjs"', padding: 0 } });
   assert.equal(statuslineConfig({ node: '/x/$(evil)/node' }).statusLine.command, 'cairn statusline', 'a path a shell could expand falls back to the shim');
+  // CLI audit finding 30: a home with $, a quote or a backtick is single-quoted, and the shell gives it back unchanged.
+  for (const home of ['/tmp/my $HOME dir', "/tmp/it's `x` \"q\"", '/tmp/$(touch pwned)']) {
+    const { command } = statuslineConfig({ home }).statusLine;
+    assert.match(command, /^cairn statusline --home '/);
+    if (process.platform !== 'win32') {
+      const echoed = spawnSync('sh', ['-c', command.replace(/^cairn statusline --home /, 'printf %s ')], { encoding: 'utf8' });
+      assert.equal(echoed.stdout, home, `the shell reads ${JSON.stringify(home)} back as it is`);
+    }
+  }
   const before = readdirSync(root).sort();
   const printed = spawnSync(process.execPath, [CLI, 'statusline', '--print-config', '--home', root], { encoding: 'utf8', env: { ...process.env, HOME: root, USERPROFILE: root } });
   assert.equal(printed.status, 0);
