@@ -123,13 +123,17 @@ export function ToolsCard({ m, env, onInstall, onRemove, onVerify, onIgnore, ver
         <ul class="tools-none-list">${absent.map((t) => html`<li key=${t.id}><span class="tool-glyph is-sm" aria-hidden="true"><${Icon} name=${TOOL_GLYPH[t.id] || 'terminal'} size=${14} /></span><strong>${t.name}</strong><span class="faint small">${t.also}</span></li>`)}</ul>
       </div>
     </div>` : null}
-    ${shown.length && onIgnore ? html`<p class="faint small tools-choose">Choose the tools Cairn sets up: switch one off and Cairn removes its files there (you see them first) and leaves that tool alone.</p>` : null}
+    ${shown.length && onIgnore ? html`<p class="faint small tools-choose">Choose the tools Cairn sets up, found on this laptop or not: switch one off and Cairn removes its files there (you see them first) and leaves that tool alone.</p>` : null}
     ${shown.length ? html`<ul class="tool-list">${shown.map((t) => html`<${ToolRow} key=${t.id} t=${t} onInstall=${onInstall} onRemove=${onRemove} onVerify=${onVerify} onIgnore=${onIgnore} verifying=${verifying} primary=${t.id === firstAct} />`)}</ul>` : null}
     ${absent.length && !none ? html`<details class="tools-absent">
       <summary><${Waymark} kind="pending" size=${14} /><span>${m.absentText}</span><span class="faint small tools-absent-how">How to add one</span></summary>
       <p class="faint small">Cairn looks for each tool’s own program (on PATH, in its install folder, the Start menu or the installed programs), not for the files Cairn writes. Install the tool, open it once, then choose Check again: it gets its own row here.</p>
       ${leftover.length ? html`<p class="faint small">Cairn’s files for ${leftover.map((t) => t.name).join(' and ')} are still in your profile from an earlier install. They do nothing without the tool; <code>cairn rollback</code> removes them.</p>` : null}
     </details>` : null}
+    ${absent.length && !none && onIgnore ? html`<ul class="tools-ignored-list tools-absent-list" aria-label="Tools not on this laptop">${absent.map((t) => html`<li key=${t.id}>
+      <span class="tool-glyph is-sm" aria-hidden="true"><${Icon} name=${TOOL_GLYPH[t.id] || 'terminal'} size=${14} /></span><strong>${t.name}</strong><span class="faint small">not on this laptop</span>
+      <${Switch} className="tool-use" checked=${true} word=${['Used by Cairn', 'Not used']} label=${`Use ${t.name} with Cairn`} onChange=${() => onIgnore(t, true)} />
+    </li>`)}</ul>` : null}
     ${ignored.length ? html`<div class="tools-ignored">
       <p class="small"><${Waymark} kind="pending" size=${14} /><span>Not used with Cairn, as you asked: ${ignored.map((t, i) => html`${i ? ', ' : ''}<strong>${t.name}</strong>${t.found ? html` <span class="faint">(on this laptop)</span>` : null}`)}. Cairn installs nothing there and leaves it out of Home and Usage.</span></p>
       ${onIgnore ? html`<ul class="tools-ignored-list">${ignored.map((t) => html`<li key=${t.id}>

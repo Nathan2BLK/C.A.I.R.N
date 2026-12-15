@@ -324,3 +324,5 @@
 .tools-ignored-list { list-style: none; margin: var(--p-space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--p-space-2); }
 .tools-ignored-list li { display: flex; align-items: center; gap: var(--p-space-2); }
 .tools-ignored-list .tool-use { margin-left: auto; }
+.tools-absent-list { margin-top: var(--p-space-2); }
+.tools-absent + .tools-absent-list { margin-top: var(--p-space-2); }
