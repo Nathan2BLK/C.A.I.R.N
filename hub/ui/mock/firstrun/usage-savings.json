@@ -1,0 +1,36 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "usage-savings",
+  "data": {
+    "schema": "cairn.usage-savings/1",
+    "estimate": true,
+    "method": "Estimate: for each brain ask or search, tokens of the full source notes the answer came from (each note once per answer) minus the tokens the answer returned; not billed tokens.",
+    "ledger": "~/.cairn/usage/retrieval.jsonl",
+    "exists": false,
+    "days": 30,
+    "since": "@now(-30d)",
+    "questions": 0,
+    "answered": 0,
+    "measured": {
+      "questions": 0,
+      "tokensServed": 0,
+      "tokensOfSources": 0,
+      "tokensAvoided": 0,
+      "ratio": null,
+      "sourceNotes": 0,
+      "sourcesUnreadable": 0
+    },
+    "notMeasurable": {
+      "questions": 0,
+      "tokensServed": 0,
+      "reason": null
+    },
+    "otherOperations": {
+      "query": 0
+    },
+    "invalidRows": 0
+  },
+  "notes": [
+    "Estimate: for each brain ask or search, tokens of the full source notes the answer came from (each note once per answer) minus the tokens the answer returned; not billed tokens."
+  ]
+}

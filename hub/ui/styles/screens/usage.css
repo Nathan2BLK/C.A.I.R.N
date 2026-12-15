@@ -303,3 +303,18 @@
 .usage-first .uqq { margin-top: var(--p-space-4); }
 .usage-first .uqq-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
 .usage-first .uqq-reason { max-width: 72ch; }
+
+/* ---------- What your brain saved: brain tokens, an estimate, kept apart from the tools' units ---------- */
+.us-saved { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: var(--p-space-6); align-items: center; }
+.us-saved-fig .figure-unit { margin-left: 6px; }
+.us-saved-bars { display: flex; flex-direction: column; gap: var(--p-space-2); }
+.us-saved-row { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) 4.5em; align-items: center; gap: var(--p-space-3); font-size: var(--p-text-sm); color: var(--text-2); }
+.us-saved-row svg { width: 100%; height: var(--meter-h, 8px); display: block; }
+.us-saved-row .num { text-align: right; color: var(--text); font-weight: 600; }
+.us-saved-track { fill: var(--neutral-soft); }
+.us-saved-full { fill: var(--stone); }
+.us-saved-part { fill: var(--accent); }
+.us-saved-empty { display: flex; gap: var(--p-space-2); align-items: baseline; color: var(--text-2); font-size: var(--p-text-sm); }
+.us-saved-method { margin-top: var(--p-space-3); }
+.us-saved-method p + p { margin-top: var(--p-space-1); }
+@media (max-width: 1000px) { .us-saved { grid-template-columns: 1fr; gap: var(--p-space-3); } }
