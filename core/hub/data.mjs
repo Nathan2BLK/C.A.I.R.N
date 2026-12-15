@@ -293,7 +293,12 @@ export class HubData {
     // The brains list (cards, file counts, git state of every brain): read without blocking the server,
     // kept a few seconds so moving between screens does not start dozens of git processes again.
     // Every brain action invalidates 'brain', which drops this one too (see invalidate).
-    this.brainsList = new Snapshot(() => (this.vault ? brainsViewAsync(this.vault, this.activeBrainInfo().id, { roots: this.brainRoots() }) : []), { ttl: 5000 });
+    // With the main vault away (missingMain), the same rows come from this computer's copy of the list.
+    this.brainsList = new Snapshot(() => {
+      if (this.vault) return brainsViewAsync(this.vault, this.activeBrainInfo().id, { roots: this.brainRoots() });
+      const missing = this.missingMain();
+      return missing ? brainsViewAsync(missing, null, { roots: this.brainRoots() }) : [];
+    }, { ttl: 5000 });
   }
 
   // Pack add, update and remove (preview or apply). A git fetch can take a while, so it runs in a
@@ -501,7 +506,9 @@ export class HubData {
       // show, from this computer's copy of the list, and any of them can become the main vault.
       const missing = this.missingMain();
       if (missing) {
-        const brains = await brainsViewAsync(missing, null);
+        const listed = await this.brainsList.get();
+        if (!listed.value) throw listed.error ?? new HubError(500, 'brains_failed', 'The brains could not be listed');
+        const brains = listed.value.map((row) => ({ ...row }));
         const own = brains.find((b) => b.own);
         return {
           notes: ['your main vault is not on this computer now'],

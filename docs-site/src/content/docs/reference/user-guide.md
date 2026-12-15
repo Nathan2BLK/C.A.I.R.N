@@ -459,7 +459,15 @@ cairn brain sync --push -m "Notes of the day" --yes
 cairn brain sync --brain life --pull
 ```
 
-Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated), is a key or `.env` file, or is a privacy-red note while the brain is not encrypted. Commits not pushed yet are checked too, and a first push checks every tracked file. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet. Git signs in with your credential manager; Cairn never asks for a password.
+Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated) or is a key or `.env` file. Commits not pushed yet are checked too, and a first push checks every tracked file.
+
+**Private (privacy-red) notes** follow the brain's **Private notes on push** rule (Settings tab, `--private-notes` on `brain brains add`, `privateNotes` in `_brain/card.json` for the main vault):
+
+- **Private repository only** (`auto`, the default): red notes go to a remote a stranger cannot read. Cairn checks it at each push that carries one, anonymously (`git ls-remote` with no credential helper, no prompt, no token): if the repository answers without a login it is public; a folder or share remote counts as private. If it is public, or cannot be checked (offline), the push stops and offers **Push the rest, keep the private notes here** (`--keep-private-local`).
+- **Keep on this computer** (`local`): red notes are never committed; a push sends the rest. New ones are added to `.git/info/exclude` (a block Cairn owns), so git stops listing them.
+- **Encrypted only** (`block`): the strict rule; a red note leaves only encrypted.
+
+A file encrypted on the remote always passes: one covered by `filter=git-crypt` in `.gitattributes` (checked, not taken from the brain's label) or a `.sops.*` file. A `sops`, `age` or `other` encryption label is trusted as declared. A red note already in a commit not pushed yet cannot be left out any more: make the repository private, or undo that commit. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet. Git signs in with your credential manager; Cairn never asks for a password.
 
 ### `cairn brain guard`: stop a secret before it is committed
 
@@ -723,6 +731,15 @@ cairn brain brains folder --forget                             # stop looking th
 - A brain listed under a folder that is gone (you moved it, or the list came from another computer) is found again by its name.
 - No main brain yet? Choose which one it is (`--main <subfolder>` in a terminal).
 
+### When a brain moves, or the main vault is away
+
+No brain is indispensable, the main vault included:
+
+- **A brain moved** (a renamed parent folder, a brain moved into the brains folder): Cairn records each brain's `vault_id` when it is registered and looks for a missing brain next to where it was, in the brains folder and next to the main vault. Found by its `vault_id` or its repository at exactly one place, it is linked again when the hub starts; found by its name only, or at two places, its page offers **Link it there…**. In a terminal: `cairn brain brains relink` lists them, `--apply` links the sure ones, `relink <id> --path <folder> --apply` picks one. Only the registry line changes.
+- **The main vault is away** (an unplugged drive, a moved folder): the list of brains lives in it, so Cairn keeps a copy on this computer at every change (`~/.cairn/state/brains/`). The Brains screen still lists every other brain, says the main vault is missing, and offers to make another brain the main vault. Plug it back and reload: everything is as before.
+- **Another brain becomes the main vault** (Brains › a brain › Settings › **Make it the main vault…**, Setup › Brain, or `cairn brain brains main <id> --apply`): the list of brains moves with it, the old main vault stays in the list as a brain of its own, and the same steps bring you back.
+- A `brains.json` that cannot be read (edited by hand) no longer empties the list: the copy is shown and the problem named; Cairn never writes over the broken file.
+
 ### Read-only copies
 
 Register a brain straight from its git repository: Cairn clones it into its home (`~/.cairn/brains/<id>`), read-only, pinned at the commit it read, and never pushes. Git signs in with your credential manager, as for `cairn pack add`; the address is https (`owner/name` works for GitHub), without a password in it.
@@ -743,7 +760,17 @@ A brain that does not follow Cairn's format (no `_brain` folder, unknown or miss
 - **privacy fails closed**: its pages count as `red` and `confidential` until you declare what it holds, so no agent reads it at first. Declare it once you know: `cairn brain add pod --privacy-ceiling orange --classification internal`. A page's own label counts only when it is stricter;
 - **flagged everywhere**: `brain list` shows `foreign: not Cairn-native, limited support`, the hub shows a *Not Cairn-native* badge, `cairn brain doctor` reports `foreign-brain` (and `foreign-closed` while nothing is declared).
 
-Cairn suggests its card from its pages and keeps it in the registry only, so questions are routed to it like any other brain (`brain ask --route`, MCP `brain_ask` with `route`). For full support, convert it into Cairn notes instead (an OKF bundle: `cairn brain import --format okf --from <folder>`).
+Cairn suggests its card from its pages and keeps it in the registry only, so questions are routed to it like any other brain (`brain ask --route`, MCP `brain_ask` with `route`). For full support, convert it into Cairn notes instead (an OKF bundle: `cairn brain import --format okf --from <folder>`), or adopt it in place.
+
+#### Adopt a brain in place
+
+A colleague's brain, a wiki export or an older vault can become a Cairn brain where it is, without rewriting a note: its page › Settings › **Adopt it…**, or `cairn brain brains adopt <id> --privacy-ceiling orange --classification internal --apply`. Cairn writes `_brain/config.json` (with `"conformance": "tolerant"`) and `_brain/card.json`, nothing else. Then:
+
+- it is searched with an index, can be written to (turn **Agents may write** on) and can be made the main vault;
+- its older notes (no Cairn `id`) are read best effort, as a foreign brain's, with the privacy and classification you declared as their floor (red and confidential when you declared none);
+- `cairn brain lint` and the hub report each older note once, as a warning (`LEGACY_NOTE`), never as an error; new notes follow Cairn's format and are checked as usual.
+
+To undo, delete its `_brain` folder: it reads as foreign again.
 
 ## Ingest
 
