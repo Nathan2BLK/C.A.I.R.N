@@ -5,6 +5,8 @@ import {
 import { runInstall } from '../../core/install/install.mjs';
 import { packPresetTiers } from '../../core/config/pack-models.mjs';
 import { installPackNames, selectedPackModels, withPacksHome } from '../../core/packs.mjs';
+import { teamDiagram, teamGraph } from '../../core/agents/graph.mjs';
+import { DIAGRAM_FORMATS, toDot, toMermaid } from '../../core/diagram/render.mjs';
 
 const USAGE = `Usage: cairn team model <list|set-tier|set-model|set-available|set-agent-model|use-tiers|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn team model list [--json]
@@ -16,7 +18,8 @@ const USAGE = `Usage: cairn team model <list|set-tier|set-model|set-available|se
   cairn team model preset <name>
   cairn team model save-preset <name> [agent=tier ...]
   cairn team model delete-preset <name>
-  cairn team model apply [--dry-run]`;
+  cairn team model apply [--dry-run]
+       cairn team graph [--format mermaid|dot|json] [--home <dir>]`;
 
 // What the enabled packs (external ones included, from the Cairn home) contribute: catalogues, tier sets, presets.
 function packModelsFor(home) {
@@ -156,9 +159,40 @@ async function runTeamModel(args) {
   }
 }
 
+const GRAPH_USAGE = 'Usage: cairn team graph [--format mermaid|dot|json] [--home <dir>]';
+
+// `cairn team graph`: who the coordinator may dispatch to, each role's tier and model per tool, and its pack.
+function runTeamGraph(args) {
+  try {
+    let home;
+    let format = 'mermaid';
+    for (let index = 0; index < args.length; index += 1) {
+      const argument = args[index];
+      if (argument === '--home' || argument === '--format') {
+        const value = args[++index];
+        if (!value || value.startsWith('--')) throw new Error(`${argument} requires a value`);
+        if (argument === '--home') home = value; else format = value;
+      } else if (argument === '--json') format = 'json';
+      else throw new Error(`Unknown team graph option: ${argument}\n${GRAPH_USAGE}`);
+    }
+    if (!DIAGRAM_FORMATS.includes(format)) throw new Error(`--format must be ${DIAGRAM_FORMATS.join(', ')} (${format})`);
+    const graph = home ? withPacksHome(home, () => teamGraph({ home })) : teamGraph({});
+    if (format === 'json') process.stdout.write(`${JSON.stringify(graph, null, 2)}\n`);
+    else process.stdout.write((format === 'dot' ? toDot : toMermaid)(teamDiagram(graph)));
+    // Packs that are enabled but not loaded leave their roles out: say so, never silently.
+    for (const { pack, rules } of graph.packs.skipped) process.stderr.write(`note: pack ${pack} is enabled but not loaded (${rules.join(', ')}); its roles are not in the graph.\n`);
+    if (!graph.coordinator) process.stderr.write('note: no coordinator is loaded (is the core pack enabled?); the graph has no dispatch edges.\n');
+    return 0;
+  } catch (error) {
+    console.error(error.message);
+    return 1;
+  }
+}
+
 export async function runTeam(args) {
   const [sub, ...rest] = args;
   if (sub === 'model') return runTeamModel(rest);
+  if (sub === 'graph') return runTeamGraph(rest);
   console.error(USAGE);
   return 1;
 }

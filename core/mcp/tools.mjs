@@ -40,14 +40,14 @@ const STRUCTURE_WHERE = {
 };
 
 export const brainTools = [
-  tool('brain_context', 'Get a compact map of the vault: counts, topics, and recent notes.', {
+  tool('brain_context', 'Get a compact map of the vault: counts, topics, and recent notes. Use it once at the start to learn what the brain covers; it answers no question (use brain_ask for that).', {
     type: 'object',
     additionalProperties: false,
     properties: {
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
     },
   }),
-  tool('brain_search', 'Search note metadata without returning note bodies.', {
+  tool('brain_search', 'List notes matching words or front matter filters, with titles, summaries and paths but no note bodies. Use it to find or count notes; to answer a question, brain_ask is one call instead of a search then several reads.', {
     type: 'object',
     additionalProperties: false,
     required: ['query'],
@@ -80,7 +80,7 @@ export const brainTools = [
       require: { type: 'array', items: { type: 'string', minLength: 1 }, maxItems: 10, description: 'Brain ids this task cannot do without. If one cannot be read, the call fails and says which, instead of answering without it.' },
     },
   }),
-  tool('brain_get', 'Read one note progressively as a summary, outline, or selected section.', {
+  tool('brain_get', 'Read one note progressively as a summary, outline, or selected section. Use it after brain_ask or brain_search when you need more of one note; start with outline, then read only the section you need rather than the whole note.', {
     type: 'object',
     additionalProperties: false,
     required: ['note'],
@@ -91,7 +91,7 @@ export const brainTools = [
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
     },
   }),
-  tool('brain_digest', 'Catch up on what changed in the brain: notes created and updated since a date (decisions, gotchas, releases and procedures first), state changes (superseded, archived...), titles, summaries and paths only, inside a token budget. The answer says what was cut and what was not shown.', {
+  tool('brain_digest', 'Catch up on what changed in the brain: notes created and updated since a date (decisions, gotchas, releases and procedures first), state changes (superseded, archived...), titles, summaries and paths only, inside a token budget. The answer says what was cut and what was not shown. Use it when returning after a break, not to answer a question.', {
     type: 'object',
     additionalProperties: false,
     properties: {
@@ -101,7 +101,7 @@ export const brainTools = [
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.' },
     },
   }),
-  tool('brain_new', 'Create a validated, deduplicated, secret-checked brain note.', {
+  tool('brain_new', 'Create a validated, deduplicated, secret-checked brain note. Use it for a new, verified fact that no note holds yet; to add to an existing note, use brain_append. Fails on a possible duplicate (the answer names it) or when the note already exists.', {
     type: 'object',
     additionalProperties: false,
     required: ['type', 'title', 'summary'],
@@ -133,7 +133,7 @@ export const brainTools = [
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.' },
     },
   }),
-  tool('brain_append', 'Append secret-checked text to a section of an existing note.', {
+  tool('brain_append', 'Append secret-checked text to a section of an existing note (Log by default; the section is created when missing). Use it to add to a note, not to create one. It does not edit or remove text already there.', {
     type: 'object',
     additionalProperties: false,
     required: ['note', 'text'],
@@ -144,7 +144,7 @@ export const brainTools = [
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.' },
     },
   }),
-  tool('brain_link', 'Link one existing note to another through validated note properties.', {
+  tool('brain_link', 'Link one existing note to another through validated note properties. Use it when two notes are related and neither links the other yet; both notes must already exist.', {
     type: 'object',
     additionalProperties: false,
     required: ['note', 'target'],
@@ -154,7 +154,7 @@ export const brainTools = [
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.' },
     },
   }),
-  tool('brain_log', 'Append a compact, secret-checked activity log entry.', {
+  tool('brain_log', 'Append a compact, secret-checked activity log entry to log.md and today\'s journal. Use it to record work done, one line per entry; knowledge that should be found later goes in a note (brain_new), not in the log.', {
     type: 'object',
     additionalProperties: false,
     required: ['message'],

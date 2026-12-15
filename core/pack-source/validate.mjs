@@ -95,7 +95,9 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
   for (const finding of record.findings) {
     // The layer claim is checked below against the layer the pack is added as, with a clearer message.
     if (finding.rule === 'schema-migrate' || finding.rule === 'pack-layer-claim') continue;
-    add(finding.rule, finding.severity, finding.message, 'pack.json');
+    // A pack made for another Cairn: say what to do, since `pack add` and `pack update` stop here.
+    const hint = finding.rule === 'cairn-version-unsatisfied' ? ' Use a version of the pack made for this Cairn (another --ref), or update Cairn.' : '';
+    add(finding.rule, finding.severity, `${finding.message}${hint}`, 'pack.json');
   }
   const manifest = record.manifest;
   if (!manifest) return done(null);

@@ -22,6 +22,8 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`propose`](#cairn-propose) | Record, accept, reject or revert evidence-backed additions to your personal pack |
 | [`hub`](#cairn-hub) | Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs) |
 | [`service`](#cairn-service) | Run the hub in the background: start at sign-in, restart after updates, maintenance jobs |
+| [`statusline`](#cairn-statusline) | One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting |
+| [`demo`](#cairn-demo) | Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it |
 | [`init`](#cairn-init) | Create a new user-owned brain vault (--template: work by default, life, base, or a template folder) |
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install |
@@ -31,12 +33,13 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`rollback`](#cairn-rollback) | Restore an install backup |
 | [`uninstall`](#cairn-uninstall) | List (dry run) or remove what install wrote in each tool, after a backup; brains, config and packs stay |
 | [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates |
+| [`brain`](#cairn-brain) | Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates |
 | [`usage`](#cairn-usage) | Collect and report local tool usage |
 | [`mcp`](#cairn-mcp) | Serve the brain over MCP (cairn mcp serve) |
 | [`brand`](#cairn-brand) | List, summarise and check the branding of packs; print a brand's design tokens as CSS variables |
 | [`pack`](#cairn-pack) | List, enable or disable packs; create, validate, add, update or remove an external pack |
 | [`preset`](#cairn-preset) | List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset |
-| [`team`](#cairn-team) | Show or set each agent's model tier and each tool's tier model, and apply (render) |
+| [`team`](#cairn-team) | Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram |
 | [`hook`](#cairn-hook) | Process agent session lifecycle hooks |
 | [`help`](#cairn-help) | Show this help |
 
@@ -152,6 +155,22 @@ Run the hub in the background: start at sign-in, restart after updates, maintena
 cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
 ```
 
+## cairn statusline
+
+One line for Claude Code's status bar (brain, agent, model, tokens today, proposals); --print-config prints the setting.
+
+```text
+cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
+```
+
+## cairn demo
+
+Create a sandbox Cairn home and sample brain to explore the hub safely; --open starts the hub on it.
+
+```text
+cairn demo [--dir <folder>] [--open] [--json]
+```
+
 ## cairn init
 
 Create a new user-owned brain vault (--template: work by default, life, base, or a template folder).
@@ -235,9 +254,24 @@ cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <di
 Inspect, migrate, lint, retrieve from and exchange a brain vault; list, show, validate or scaffold brain templates.
 
 ```text
-cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
 cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
 cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
+cairn brain map [--brain <id>] [--format mermaid|dot|json] [--max N]
+cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
+```
+
+Read more: [user guide](/docs/reference/user-guide/#daily-brain-use) · [brain](/docs/build/brain/)
+
+## cairn brain
+
+Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates.
+
+```text
+cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list> [options]
+cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
+cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
+cairn brain map [--brain <id>] [--format mermaid|dot|json] [--max N]
 cairn brain template <list|show <id|folder>|validate <id|folder>|new <id> [--dir <folder>] [--extends <id>] [--zones "A,B"]> [--json]
 ```
 
@@ -276,7 +310,7 @@ Read more: [extension spec](/docs/reference/extension-spec/#branding) · [pack c
 List, enable or disable packs; create, validate, add, update or remove an external pack.
 
 ```text
-cairn pack <list|enable|disable|info> [name] [--dry-run] [--home <dir>]
+cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--home <dir>]
 cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
 cairn pack validate [<folder>] [--strict] [--json] [--org]
 cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
@@ -301,10 +335,11 @@ cairn preset revert [--dry-run] [--json] [--home <dir>]
 
 ## cairn team
 
-Show or set each agent's model tier and each tool's tier model, and apply (render).
+Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram.
 
 ```text
 cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
+cairn team graph [--format mermaid|dot|json] [--home <dir>]
 ```
 
 ## cairn hook
