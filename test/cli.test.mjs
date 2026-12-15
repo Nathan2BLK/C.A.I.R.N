@@ -71,6 +71,9 @@ function releaseFixture(t, { buildTool = true, notes = true } = {}) {
   mkdirSync(join(root, 'scripts'));
   cpSync(fileURLToPath(new URL('../scripts/release.mjs', import.meta.url)), join(root, 'scripts', 'release.mjs'));
   cpSync(fileURLToPath(new URL('../scripts/release-notes.mjs', import.meta.url)), join(root, 'scripts', 'release-notes.mjs'));
+  cpSync(fileURLToPath(new URL('../scripts/release-version.mjs', import.meta.url)), join(root, 'scripts', 'release-version.mjs'));
+  mkdirSync(join(root, 'core', 'spec'), { recursive: true });
+  cpSync(fileURLToPath(new URL('../core/spec/semver.mjs', import.meta.url)), join(root, 'core', 'spec', 'semver.mjs'));
   mkdirSync(join(root, 'core', 'release'), { recursive: true });
   cpSync(fileURLToPath(new URL('../core/release/notes.mjs', import.meta.url)), join(root, 'core', 'release', 'notes.mjs'));
   writeFileSync(join(root, 'scripts', 'fake-docs-build.mjs'), "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';\nmkdirSync('docs-site/dist', { recursive: true });\nwriteFileSync('docs-site/dist/built.txt', JSON.parse(readFileSync('package.json', 'utf8')).version);\n");
@@ -108,6 +111,36 @@ test('release bumps, moves Unreleased, rebuilds the docs site, commits and tags 
   assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
     'v1.2.4');
   assert.equal(execFileSync('git', ['show', 'HEAD:docs-site/dist/built.txt'], { cwd: root, encoding: 'utf8' }), '1.2.4', 'the release commit ships the site built for the new version');
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '');
+});
+
+test('release major and an explicit pre-release: 1.0.0-rc.1 is marked and keeps the notes, then 2.0.0', (t) => {
+  const root = releaseFixture(t);
+  mkdirSync(join(root, 'desktop', 'src-tauri'), { recursive: true });
+  writeFileSync(join(root, 'desktop', 'src-tauri', 'tauri.conf.json'), '{\n  "version": "1.2.3"\n}\n');
+  execFileSync('git', ['add', '.'], { cwd: root });
+  execFileSync('git', ['commit', '-m', 'desktop'], { cwd: root });
+  execFileSync(process.execPath, [join(root, 'scripts', 'release.mjs'), '2.0.0-rc.1'], { cwd: root, stdio: 'pipe' });
+  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '2.0.0-rc.1');
+  assert.match(readFileSync(join(root, 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8'), /"version": "2\.0\.0-rc\.1"/);
+  const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  assert.match(changelog, /## \[Unreleased\]\n\n### Added\n- Release workflow[\s\S]*## \[2\.0\.0-rc\.1\] - \d{4}-\d{2}-\d{2} \(pre-release\)\n/);
+  assert.equal(execFileSync('git', ['log', '-1', '--pretty=%s'], { cwd: root, encoding: 'utf8' }).trim(), 'chore: release v2.0.0-rc.1 (pre-release)');
+  assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), 'v2.0.0-rc.1');
+  execFileSync(process.execPath, [join(root, 'scripts', 'release.mjs'), 'major'], { cwd: root, stdio: 'pipe' });
+  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '2.0.0', 'major finishes the pre-release');
+  assert.match(readFileSync(join(root, 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8'), /"version": "2\.0\.0"/);
+  assert.match(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'), /## \[Unreleased\]\n\n## \[2\.0\.0\] - /);
+  assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), 'v2.0.0');
+});
+
+test('release refuses an unknown kind and a version that is not newer, before any change', (t) => {
+  const root = releaseFixture(t);
+  for (const arg of ['huge', '1.2.3', '1.0.0']) {
+    const result = spawnSync(process.execPath, [join(root, 'scripts', 'release.mjs'), arg], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 2, arg);
+    assert.match(result.stderr, /patch\|minor\|major/);
+  }
   assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '');
 });
 
