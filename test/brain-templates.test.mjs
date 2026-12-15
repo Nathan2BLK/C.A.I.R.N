@@ -10,6 +10,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { classificationGate } from '../cli/commands/brain-exchange.mjs';
+import { shellWord } from '../cli/commands/init.mjs';
 import { normalizeCard, readCard } from '../core/brain/cards.mjs';
 import { DEFAULT_ROLES, loadVaultConfig } from '../core/brain/config.mjs';
 import { parseNote } from '../core/brain/frontmatter.mjs';
@@ -108,7 +109,7 @@ test('brain templates: a plain cairn init is byte-identical to vault-template wi
     const owner = 'Ada "L" Lovelace';
     const result = run(['init', '--vault', vault, '--owner', owner]);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, `Initialized Cairn vault at ${vault}\nNext steps:\n  set CAIRN_BRAIN=${vault}\n  cairn install --dry-run\n`);
+    assert.equal(result.stdout, `Initialized Cairn vault at ${vault}\nNext steps:\n  cairn config set vault ${shellWord(vault)}\n  cairn install --dry-run\n`);
 
     // What init has always produced, computed here from vault-template alone.
     const expected = new Map();

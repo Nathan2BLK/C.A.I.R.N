@@ -102,6 +102,26 @@ test('findVault precedence is CAIRN_BRAIN then cwd then configured vault', () =>
   }
 });
 
+test('init without --vault makes the brain where setup does, never in the working folder, and prints copyable next steps (finding 26)', () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'cairn-init-default-'));
+  try {
+    const home = join(sandbox, 'user home');
+    const cwd = join(sandbox, 'elsewhere');
+    mkdirSync(cwd, { recursive: true });
+    mkdirSync(join(home, 'Documents'), { recursive: true });
+    const result = run(['init'], { cwd, env: { HOME: home, USERPROFILE: home } });
+    assert.equal(result.status, 0, result.stderr);
+    const brain = join(home, 'Documents', 'cairn-brain');
+    assert.ok(existsSync(join(brain, '_brain', 'config.json')), 'Documents/cairn-brain, like setup');
+    assert.equal(existsSync(join(cwd, 'brain')), false, 'nothing in the working folder');
+    assert.doesNotMatch(result.stdout, /set CAIRN_BRAIN=/, 'no cmd.exe-only syntax');
+    const quoted = process.platform === 'win32' ? `"${brain}"` : `'${brain}'`;
+    assert.ok(result.stdout.includes(`cairn config set vault ${quoted}`), result.stdout);
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
 test('init --git without git makes the brain and warns instead of leaving a half-made one (finding 25)', () => {
   const sandbox = mkdtempSync(join(tmpdir(), 'cairn-init-nogit-'));
   try {
