@@ -9,3 +9,5 @@
 /hub/** @Nathan2BLK
 /.github/** @Nathan2BLK
 /leak-allowlist.json @Nathan2BLK
+/desktop/** @Nathan2BLK
+/scripts/** @Nathan2BLK

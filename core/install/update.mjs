@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,16 +5,14 @@ import { compareVersions, parseVersion } from '../spec/semver.mjs';
 import { currentVersion } from '../version.mjs';
 import { cairnHome, readJson } from './state.mjs';
 import { fetchHint } from '../pack-source/add.mjs';
+import { git as safeGit } from '../security/git.mjs';
 
 const sourceRepository = fileURLToPath(new URL('../..', import.meta.url));
 
-function git(cwd, args, options = {}) {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    ...options,
-  }).trim();
+// Cairn's own install folder: the code running now came from it, so its git config is not second-guessed
+// (check: false), but git still runs by absolute path, without hooks, a prompt or a pager.
+function git(cwd, args, { timeout = 120_000 } = {}) {
+  return String(safeGit(cwd, args, { timeout, check: false })).trim();
 }
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -24,7 +21,7 @@ const INCOMING_MAX = 30;
 // The network step: never waits on a password prompt; a failure says why in plain words.
 function fetchUpstream(repository, remote) {
   try {
-    git(repository, ['fetch', '--tags', '--prune', remote], { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, timeout: 120_000 });
+    git(repository, ['fetch', '--tags', '--prune', '--no-recurse-submodules', '--', remote], { timeout: 120_000 });
   } catch (error) {
     const stderr = String(error.stderr ?? error.message ?? '').replace(/https:\/\/[^/@\s]+@/g, 'https://');
     let url = '';
@@ -206,7 +203,7 @@ export async function applyUpdate(options = {}) {
     if (options.target !== result.upstreamCommit) throw new Error(`The upstream moved since the preview (now ${result.upstreamCommit.slice(0, 12)}); check again before updating.`);
     git(repository, ['merge', '--ff-only', options.target]);
   } else {
-    git(repository, ['pull', '--ff-only', tracking.remote, tracking.branch]);
+    git(repository, ['pull', '--ff-only', '--no-recurse-submodules', '--', tracking.remote, tracking.branch]);
   }
   const install = options.install ? await options.install() : null;
   return { ...result, applied: true, install };

@@ -36,6 +36,8 @@ export const PAGES = [
   { src: 'docs/PERFORMANCE.md', slug: 'reference/hub-performance' },
   { src: 'docs/AUDIT.md', slug: 'reference/audit' },
   { src: 'docs/THREAT-MODEL.md', slug: 'reference/threat-model' },
+  { src: 'docs/SECURITY-STANDARDS.md', slug: 'reference/security-standards' },
+  { src: 'docs/security/AUDIT-2026-12.md', slug: 'reference/security-audit-2026-12' },
   { src: 'docs/PACK-CAIRN-DECK.md', slug: 'reference/pack-cairn-deck' },
   { src: 'docs/usage/SOURCES.md', slug: 'reference/usage-sources' },
   { src: 'docs/usage/TEST-PROTOCOL.md', slug: 'reference/usage-test-protocol' },
@@ -73,7 +75,7 @@ export const EXCLUDED = [
 const COMMAND_DOCS = {
   doctor: ['reference/troubleshooting', 'use/quick-start', 'reference/extension-spec#engines'],
   brief: ['reference/user-guide#today-brief', 'reference/hub-api'],
-  security: ['reference/threat-model'],
+  security: ['reference/threat-model', 'reference/security-standards'],
   lint: ['reference/definition-lint'],
   budget: ['reference/checks#budgets'],
   check: ['reference/checks'],

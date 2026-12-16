@@ -1,17 +1,15 @@
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { applyCarry, carryPlan, loadBrains } from '../brain/brains.mjs';
 import { readUserConfig, userConfigPath, withUserConfigLock } from '../config/user-config.mjs';
 import { writeFileAtomic } from '../fs/atomic.mjs';
 import { HubError } from './util.mjs';
+import { isInside } from '../security/real-path.mjs';
 
 const MAX_PATH = 1024;
 const bad = (code, message) => { throw new HubError(400, code, message); };
 
-const inside = (root, path) => {
-  const rel = relative(root, path);
-  return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
-};
+const inside = (root, path) => isInside(root, path, { allowEqual: true });
 
 /**
  * Check a folder the person wants as their brain. Returns { path, kind, notes } where kind is

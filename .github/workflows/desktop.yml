@@ -11,15 +11,24 @@ name: Desktop app
 # marked latest and without latest.json, so installed apps are never offered it.
 # The installer ships this Cairn and a pinned, hash-checked Node.js (scripts/desktop-stage.mjs).
 #
-# Preview channel: a pull request's test build carries a preview version (0.12.3-preview.<run>.pr<N>,
-# scripts/preview-channel.mjs) and, when it is the newest, goes on the `preview` pre-release's
-# latest.json, with release candidates and final releases. Only apps where the user turned on
-# Preview versions read it; every other app reads releases/latest, which is never a pre-release.
+# Updates of the app itself are signed. They are switched on when the repository holds the public
+# key (variable CAIRN_UPDATER_PUBKEY); the private key (secret TAURI_SIGNING_PRIVATE_KEY, with
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD) signs version tags only. Neither key is ever in the
+# repository: without the public key the app builds without its updater (people install new versions by hand).
 #
-# Updates of the app itself are signed. They are switched on only when the repository holds
-# the public key (variable CAIRN_UPDATER_PUBKEY) and the private key (secret
-# TAURI_SIGNING_PRIVATE_KEY, with TAURI_SIGNING_PRIVATE_KEY_PASSWORD). Neither key is ever in
-# the repository: without them the app builds without its updater (people install new versions by hand).
+# Who sees what. Pull requests run this file from their own branch, so the jobs they reach
+# (rust, windows, test-build) get no secret and the build gets a read-only token. Signing is the
+# `sign` job: version tags only, environment `release` (the secrets live there), each secret set on
+# the one step that uses it. Publishing is the `publish` job (tags) and the `test-build` job (pull
+# requests): the only jobs with a token that can write releases; they run no build tooling.
+# No checkout keeps its token (persist-credentials: false), and tag builds restore no cache.
+#
+# Preview channel (opt-in in the app: Preview versions). A same-repository pull request's test build
+# carries a preview version (0.12.3-preview.<run>.pr<N>, scripts/preview-channel.mjs) and is signed in
+# the `sign-preview` job (environment `preview`) with a second key that never signs a release: only
+# apps with Preview versions on trust it (its public key, variable CAIRN_PREVIEW_PUBKEY, is built in).
+# The newest test build goes on the `preview` pre-release as latest.json; the newest release candidate
+# or release, signed with the release key, as release.json (publish job). Other apps never read them.
 #
 # Releases are gated: a version tag fails without signed self-updates, and, once Authenticode signing
 # is set up (SignPath variables and token, or CAIRN_REQUIRE_AUTHENTICODE=true), without a valid
@@ -35,6 +44,7 @@ on:
       - '.github/workflows/desktop.yml'
       - 'scripts/release.mjs'
       - 'scripts/desktop-stage.mjs'
+      - 'scripts/desktop-ui-smoke.mjs'
       - 'scripts/rust-notices.mjs'
       - 'scripts/release-notes.mjs'
       - 'scripts/release-version.mjs'
@@ -43,28 +53,41 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: desktop-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+
+env:
+  # The Tauri CLI and playwright-core are fetched from npm at an exact version, without install
+  # scripts (neither needs one; the CLI's only dependencies are its prebuilt binaries, pinned to the
+  # same version): a new release of either never runs here unreviewed. The CLI is 2.13.1, the version
+  # whose `--app-version` signing option the updater signature relies on since 0.12.2 (see the `sign` job).
+  TAURI_CLI_VERSION: 2.13.1
+  PLAYWRIGHT_CORE_VERSION: 1.65.2
 
 jobs:
   rust:
     name: desktop / rust checks
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: desktop/src-tauri
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: System libraries for the webview
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
-      - uses: actions/cache@v4
+      # Not on version tags: a tag build uses nothing that a pull request could have written into the cache.
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning] skipped on tags (the `if` above)
         with:
           path: |
             ~/.cargo/registry
@@ -82,7 +105,7 @@ jobs:
         run: |
           node ../../scripts/rust-notices.mjs --target x86_64-pc-windows-msvc --out "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
           grep -q '^tauri ' "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: THIRD-PARTY-NOTICES
           path: ${{ runner.temp }}/THIRD-PARTY-NOTICES.txt
@@ -95,16 +118,22 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+          package-manager-cache: false
       - run: node cli/bin/cairn.mjs security scan --path .
       - run: node cli/bin/cairn.mjs check --strict --home "${RUNNER_TEMP:-/tmp}/cairn-check-default-packs"
       - run: npm test
       - run: npm run docs:check
 
+  # Builds and smoke-tests the installer. Read-only token, no secret: pull requests reach this job.
   windows:
     name: desktop / windows installer
     # `tests` runs on version tags only; elsewhere it is skipped and the installer still builds.
@@ -118,11 +147,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      name: ${{ steps.built.outputs.name }}
+      updater: ${{ steps.stage.outputs.updater }}
+      version: ${{ steps.stage.outputs.version }}
+      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
     env:
       UPDATER_PUBKEY: ${{ vars.CAIRN_UPDATER_PUBKEY }}
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     defaults:
       run:
         shell: pwsh
@@ -130,11 +162,17 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
         working-directory: .
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - uses: actions/cache@v4
+          package-manager-cache: false
+      # Not on version tags: the installer that gets signed is built from a clean state, never from
+      # a cache (compiled build scripts in target/) that a pull request build could have written.
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning] skipped on tags (the `if` above)
         with:
           path: |
             ~/.cargo/registry
@@ -144,30 +182,46 @@ jobs:
       - name: Stage Cairn and Node.js (pinned, hash-checked)
         id: stage
         working-directory: .
+        env:
+          REPOSITORY: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN: ${{ github.run_number }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           $stageArgs = @('scripts/desktop-stage.mjs', '--platform', 'win-x64')
-          if ($env:UPDATER_PUBKEY -and $env:TAURI_SIGNING_PRIVATE_KEY) {
-            $stageArgs += @('--updater-pubkey', $env:UPDATER_PUBKEY, '--updater-endpoint', 'https://github.com/${{ github.repository }}/releases/latest/download/latest.json')
-            "features=--features updater" >> $env:GITHUB_OUTPUT
+          # The build only embeds the public key; the installer is signed for the updater by the `sign` job.
+          if ($env:UPDATER_PUBKEY) {
+            $stageArgs += @('--updater-pubkey', $env:UPDATER_PUBKEY, '--updater-endpoint', "https://github.com/$env:REPOSITORY/releases/latest/download/latest.json")
             "updater=true" >> $env:GITHUB_OUTPUT
             Write-Host 'Signed self-updates: on'
           } else {
-            "features=" >> $env:GITHUB_OUTPUT
             "updater=false" >> $env:GITHUB_OUTPUT
-            Write-Host 'Signed self-updates: off (no CAIRN_UPDATER_PUBKEY variable or TAURI_SIGNING_PRIVATE_KEY secret)'
+            Write-Host 'Signed self-updates: off (no CAIRN_UPDATER_PUBKEY variable)'
           }
-          if ('${{ github.event_name }}' -eq 'pull_request') {
+          $version = (Get-Content -Raw desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ($env:EVENT -eq 'pull_request') {
             # A test build gets its own version, above the one it starts from, for the Preview channel.
-            $base = (Get-Content -Raw desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
-            $preview = node scripts/preview-channel.mjs version --base $base --run ${{ github.run_number }} --pr ${{ github.event.pull_request.number }}
+            $version = node scripts/preview-channel.mjs version --base $version --run $env:RUN --pr $env:PR
             if ($LASTEXITCODE -ne 0) { throw 'Could not compute the test build version' }
-            $stageArgs += @('--version', $preview)
-            Write-Host "Test build version: $preview"
+            $stageArgs += @('--version', $version)
           }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "App version: $version"
           node @stageArgs
           if ($LASTEXITCODE -ne 0) { throw 'Staging failed' }
+      - name: Install the Tauri CLI (exact version, no install scripts)
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --prefix "$env:RUNNER_TEMP/tauri-cli" "@tauri-apps/cli@$env:TAURI_CLI_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the Tauri CLI' }
       - name: Build the installer
-        run: npx --yes @tauri-apps/cli@2.13.0 build --bundles nsis --config src-tauri/bundle-stage/tauri.bundle.json ${{ steps.stage.outputs.features }}
+        env:
+          UPDATER: ${{ steps.stage.outputs.updater }}
+          # Public, built in: the key test builds are signed with, trusted on the Preview channel only.
+          CAIRN_PREVIEW_PUBKEY: ${{ vars.CAIRN_PREVIEW_PUBKEY }}
+        run: |
+          $features = @(if ($env:UPDATER -eq 'true') { '--features', 'updater' })
+          node "$env:RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --bundles nsis --config src-tauri/bundle-stage/tauri.bundle.json @features
+          if ($LASTEXITCODE -ne 0) { throw 'The build failed' }
       - name: Find the installer
         id: built
         run: |
@@ -176,22 +230,16 @@ jobs:
           New-Item -ItemType Directory -Force unsigned | Out-Null
           Copy-Item $setup.FullName unsigned/
           "name=$($setup.Name)" >> $env:GITHUB_OUTPUT
-          # Authenticode signing through SignPath (free for open source, SignPath Foundation certificate)
-          # runs on version tags once the repository holds its settings; see docs/CODE-SIGNING.md.
-          $ready = '${{ vars.SIGNPATH_ORGANIZATION_ID }}' -and '${{ vars.SIGNPATH_PROJECT_SLUG }}' -and '${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}' -and $env:SIGNPATH_API_TOKEN
-          $tag = '${{ github.ref }}'.StartsWith('refs/tags/v')
-          "authenticode=$(if ($ready -and $tag) { 'true' } else { 'false' })" >> $env:GITHUB_OUTPUT
-          Write-Host "Authenticode signing: $(if ($ready -and $tag) { 'on' } elseif ($ready) { 'configured (runs on version tags)' } else { 'off (no SignPath settings)' })"
-        env:
-          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
       - name: Smoke test the installer (silent install, start the hub, stop it)
         timeout-minutes: 8
         # What a user does: install, open the app. Cairn.exe --smoke-test runs the window's start
         # sequence without a window (bundled Cairn found through the long-path prefix, status read,
         # background hub started by the app and answering on loopback). A release never ships an app
         # that cannot start.
+        env:
+          NAME: ${{ steps.built.outputs.name }}
         run: |
-          $setup = Get-Item "unsigned/${{ steps.built.outputs.name }}"
+          $setup = Get-Item "unsigned/$env:NAME"
           $root = Join-Path $env:RUNNER_TEMP 'cairn-smoke'
           $app = Join-Path $root 'app'
           $profile = Join-Path $root 'profile'
@@ -213,13 +261,19 @@ jobs:
       - name: Smoke test the app window (opens like a person opens it, shows the Home screen)
         # The real window (WebView2, like on every Windows PC) is opened with a debugging port; the
         # script waits for "Welcome to Cairn", saves a screenshot and fails on a blank screen or page errors.
+        # The app opens that port only with CAIRN_WEBVIEW_DEBUG_PORT and the machine-wide marker
+        # HKLM\SOFTWARE\Cairn CiWebviewDebug = 1, which needs administrator rights (this runner has them,
+        # a program running as a user does not): the shipped binary is tested, users never get the port.
         timeout-minutes: 8
         run: |
           $root = Join-Path $env:RUNNER_TEMP 'cairn-smoke'
           $app = Join-Path $root 'app'
           $profile = Join-Path $root 'profile'
           New-Item -ItemType Directory -Force smoke | Out-Null
-          npm install --no-save --no-package-lock --prefix .. playwright-core@1 | Out-Null
+          npm install --no-save --no-package-lock --ignore-scripts --prefix .. "playwright-core@$env:PLAYWRIGHT_CORE_VERSION" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install playwright-core' }
+          New-Item -Path 'HKLM:\SOFTWARE\Cairn' -Force | Out-Null
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Cairn' -Name 'CiWebviewDebug' -PropertyType DWord -Value 1 -Force | Out-Null
           $env:USERPROFILE = $profile
           $env:HOME = $profile
           $env:CAIRN_WEBVIEW_DEBUG_PORT = '9333'
@@ -229,6 +283,7 @@ jobs:
             $code = $LASTEXITCODE
           } finally {
             Stop-Process -Id $window.Id -Force -ErrorAction SilentlyContinue
+            Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Cairn' -Name 'CiWebviewDebug' -ErrorAction SilentlyContinue
             $env:CAIRN_DISTRIBUTION = 'desktop-app'
             & (Join-Path $app 'node/node.exe') (Join-Path $app 'cairn/cli/bin/cairn.mjs') service stop | Out-Null
             $log = Join-Path $profile '.cairn/hub/service.log'
@@ -237,41 +292,96 @@ jobs:
           if ($code -ne 0) { throw 'The installed app window did not show the Home screen' }
       - name: Keep the app screenshot
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cairn-desktop-screenshot
           path: desktop/smoke/*
           if-no-files-found: ignore
           retention-days: 14
-      - name: Upload the unsigned installer for signing
+      # The installer as built and smoke-tested: signed by `sign` on a version tag, published as a test
+      # build by `test-build` on a pull request.
+      - name: Keep the unsigned installer
         id: unsigned
-        if: steps.built.outputs.authenticode == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cairn-desktop-windows-unsigned
           path: desktop/unsigned/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 14
+
+  # Version tags only. The environment `release` holds the signing secrets (it can require an approval
+  # and admit only v* tags); each secret is set on the single step that uses it. Read-only token.
+  sign:
+    name: desktop / sign the release (version tags)
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    timeout-minutes: 80
+    environment: release
+    permissions:
+      contents: read
+      # SignPath reads this run's job details and downloads the unsigned installer artifact.
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: desktop
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cairn-desktop-windows-unsigned
+          path: desktop/unsigned
+      # Authenticode signing through SignPath (free for open source, SignPath Foundation certificate)
+      # runs once the repository holds its settings; see docs/CODE-SIGNING.md.
+      - name: Authenticode signing configured?
+        id: authenticode
+        env:
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+        # The token is not read here (each secret only reaches the step that uses it): with the three
+        # variables set and no SIGNPATH_API_TOKEN, the SignPath step fails and nothing is published.
+        run: |
+          $ready = [bool]($env:SIGNPATH_ORGANIZATION_ID -and $env:SIGNPATH_PROJECT_SLUG -and $env:SIGNPATH_SIGNING_POLICY_SLUG)
+          "enabled=$(if ($ready) { 'true' } else { 'false' })" >> $env:GITHUB_OUTPUT
+          Write-Host "Authenticode signing: $(if ($ready) { 'on' } else { 'off (no SignPath settings)' })"
       - name: Sign the installer (SignPath, approved by hand)
-        if: steps.built.outputs.authenticode == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
+        if: steps.authenticode.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
-          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          github-artifact-id: ${{ needs.windows.outputs.artifact-id }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: desktop/signed
-      - name: Collect
+      - name: Install the Tauri CLI (exact version, no install scripts)
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --prefix "$env:RUNNER_TEMP/tauri-cli" "@tauri-apps/cli@$env:TAURI_CLI_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the Tauri CLI' }
+      - name: Collect and check
         id: collect
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          NAME: ${{ needs.windows.outputs.name }}
+          UPDATER: ${{ needs.windows.outputs.updater }}
+          AUTHENTICODE: ${{ steps.authenticode.outputs.enabled }}
+          REQUIRE_AUTHENTICODE: ${{ vars.CAIRN_REQUIRE_AUTHENTICODE }}
+          TAG: ${{ github.ref_name }}
         run: |
-          $name = '${{ steps.built.outputs.name }}'
+          $name = $env:NAME
           $file = "unsigned/$name"
-          if ('${{ steps.built.outputs.authenticode }}' -eq 'true') { $file = "signed/$name" }
+          if ($env:AUTHENTICODE -eq 'true') { $file = "signed/$name" }
           if (-not (Test-Path $file)) { throw "Missing $file" }
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item $file "out/$name"
@@ -281,91 +391,95 @@ jobs:
           "$hash  $name" | Set-Content -Encoding ascii "out/$name.sha256"
           $authenticode = (Get-AuthenticodeSignature "out/$name").Status
           Write-Host "Authenticode signature of the installer: $authenticode"
-          if ('${{ steps.stage.outputs.updater }}' -eq 'true') {
-            # The updater signature is made on the final file (after Authenticode signing, which changes its bytes).
-            # --app-version binds the signature to this version (trusted comment): the app's updater
-            # has requireSignedVersion on and refuses a signature without it (0.12.1 shipped without).
-            # The app's version as built: the stage overlay's (a test build's preview version) or tauri.conf.json's.
-            $version = (Get-Content -Raw src-tauri/bundle-stage/tauri.bundle.json | ConvertFrom-Json).version
-            if (-not $version) { $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version }
-            npx --yes @tauri-apps/cli@2.13.1 signer sign --app-version $version "out/$name"
-            if ($LASTEXITCODE -ne 0) { throw 'Could not sign the installer for the updater' }
-            $sig = Get-Content -Raw "out/$name.sig"
-            $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sig.Trim()))
-            if (-not $decoded.Contains("`tversion:$version")) { throw "Updater signature does not carry version $version (requireSignedVersion would refuse it)" }
-            if ('${{ github.event_name }}' -eq 'pull_request') {
-              # A test build lives on the test-pr-N pre-release (published below), under its stable name.
-              $url = "https://github.com/${{ github.repository }}/releases/download/test-pr-${{ github.event.pull_request.number }}/Cairn-setup-x64.exe"
-              $notes = ((node ../scripts/preview-channel.mjs notes --pr ${{ github.event.pull_request.number }}) -join "`n")
-            } else {
-              $url = "https://github.com/${{ github.repository }}/releases/download/v$version/$name"
-              $notes = ((node ../scripts/release-notes.mjs $version) -join "`n")
-            }
-            $manifest = @{
-              version  = $version
-              pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-              notes    = $notes
-              platforms = @{ 'windows-x86_64' = @{
-                signature = $sig.Trim()
-                url = $url
-              } }
-            }
-            $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 out/latest.json
+          $appVersion = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ("v$appVersion" -ne $env:TAG) { throw "The app says $appVersion but the tag is $env:TAG" }
+          # Release gate: a release never loses a signature it had before.
+          if ($env:UPDATER -ne 'true') { throw 'Release refused: signed self-updates are off (CAIRN_UPDATER_PUBKEY variable missing)' }
+          $required = $env:REQUIRE_AUTHENTICODE -eq 'true'
+          if (($required -or $env:AUTHENTICODE -eq 'true') -and $authenticode -ne 'Valid') {
+            throw "Release refused: the installer's Authenticode signature is $authenticode (CAIRN_REQUIRE_AUTHENTICODE or SignPath is set)"
           }
-          if ('${{ github.ref }}'.StartsWith('refs/tags/v')) {
-            $appVersion = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
-            if ("v$appVersion" -ne '${{ github.ref_name }}') { throw "The app says $appVersion but the tag is ${{ github.ref_name }}" }
-            # Release gate: a release never loses a signature it had before.
-            if ('${{ steps.stage.outputs.updater }}' -ne 'true') { throw 'Release refused: signed self-updates are off (CAIRN_UPDATER_PUBKEY variable or TAURI_SIGNING_PRIVATE_KEY secret missing)' }
-            $required = '${{ vars.CAIRN_REQUIRE_AUTHENTICODE }}' -eq 'true'
-            if (($required -or '${{ steps.built.outputs.authenticode }}' -eq 'true') -and $authenticode -ne 'Valid') {
-              throw "Release refused: the installer's Authenticode signature is $authenticode (CAIRN_REQUIRE_AUTHENTICODE or SignPath is set)"
-            }
+      - name: Sign the installer for the updater
+        # The only step that sees the updater key. The signature is made on the final file (after
+        # Authenticode signing, which changes its bytes). --app-version binds the signature to this
+        # version (trusted comment): the app's updater has requireSignedVersion on and refuses a
+        # signature without it (0.12.1 shipped without).
+        env:
+          NAME: ${{ needs.windows.outputs.name }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Release refused: signed self-updates are off (TAURI_SIGNING_PRIVATE_KEY secret missing)' }
+          $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          node "$env:RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" signer sign --app-version $version "out/$env:NAME"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not sign the installer for the updater' }
+      - name: Write latest.json
+        env:
+          NAME: ${{ needs.windows.outputs.name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          $name = $env:NAME
+          $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          $sig = Get-Content -Raw "out/$name.sig"
+          $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sig.Trim()))
+          if (-not $decoded.Contains("`tversion:$version")) { throw "Updater signature does not carry version $version (requireSignedVersion would refuse it)" }
+          $manifest = @{
+            version  = $version
+            pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            notes    = ((node ../scripts/release-notes.mjs $version) -join "`n")
+            platforms = @{ 'windows-x86_64' = @{
+              signature = $sig.Trim()
+              url = "https://github.com/$env:REPOSITORY/releases/download/v$version/$name"
+            } }
           }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 out/latest.json
           Get-ChildItem out | Format-Table Name, Length
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cairn-desktop-windows
           path: desktop/out/*
           if-no-files-found: error
           retention-days: 14
-      - name: Publish a test build for this pull request (pre-release, never latest)
-        # One link to try the app from any computer before anything is tagged: a pre-release
-        # "Test build PR #N" on tag test-pr-N (replaced on every push), with the installer as a plain
-        # .exe and the CI screenshot. Never marked latest and without latest.json of its own: only apps
-        # on the Preview channel are offered it, through the `preview` pre-release's latest.json
-        # (replaced when this build is the newest). Same-repository pull requests only.
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          $tag = "test-pr-$env:PR"
-          gh release delete $tag --repo ${{ github.repository }} --cleanup-tag --yes 2>$null
-          $notes = "Test build of pull request #$env:PR (commit $($env:SHA.Substring(0,7))), built and checked by CI: installed silently, the background hub started, and the app window showed the Home screen (screenshot below).`n`n**Not a release.** Apps with *Preview versions* turned on (tray menu) are offered it as an update; turn it off to go back to the last final release. Or install ``Cairn-setup-x64.exe`` over your current Cairn. Replaced on every push to the pull request."
-          Set-Content -Encoding utf8 "$env:RUNNER_TEMP/test-notes.md" $notes
-          $files = @((Get-Item out/Cairn-setup-x64.exe).FullName)
-          if (Test-Path smoke/home.png) { $files += (Get-Item smoke/home.png).FullName }
-          gh release create $tag @files --repo ${{ github.repository }} --target $env:SHA --prerelease --latest=false --title "Test build PR #$env:PR" --notes-file "$env:RUNNER_TEMP/test-notes.md"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the test build' }
-          Write-Host "Test build: https://github.com/${{ github.repository }}/releases/tag/$tag"
-          if (Test-Path out/latest.json) {
-            node ../scripts/preview-channel.mjs publish --repo ${{ github.repository }} --manifest out/latest.json
-            if ($LASTEXITCODE -ne 0) { throw 'Could not update the Preview channel' }
-          }
+
+  # Version tags only, after `sign`. The only job of a tag run with a token that can write releases;
+  # it builds nothing and sees no signing secret.
+  publish:
+    name: desktop / publish the release (version tags)
+    needs: [windows, sign]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cairn-desktop-windows
+          path: desktop/out
       - name: Publish on the release
         # Draft first, assets next, publish last: a failure at any point leaves at most a draft that
         # nobody sees (re-run the job to finish it), never a public release without its installer.
         # A pre-release tag (a "-" in the version) becomes a GitHub pre-release, never latest, and
         # its latest.json is not uploaded: releases/latest/download/latest.json stays on the last
         # final release, so installed apps are not offered the pre-release.
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+          NAME: ${{ needs.windows.outputs.name }}
         run: |
-          $repo = '${{ github.repository }}'
+          $repo = $env:REPOSITORY
           $version = $env:TAG.TrimStart('v')
           $prerelease = $version.Contains('-')
           $notes = (node ../scripts/release-notes.mjs $version) -join "`n"
@@ -378,7 +492,7 @@ jobs:
           Set-Content -Encoding utf8 "$env:RUNNER_TEMP/notes.md" $notes
           $files = @(Get-ChildItem out | Where-Object { -not ($prerelease -and $_.Name -eq 'latest.json') })
           $expected = @($files | ForEach-Object { $_.Name })
-          foreach ($required in @('${{ steps.built.outputs.name }}', 'Cairn-setup-x64.exe', '${{ steps.built.outputs.name }}.sha256', '${{ steps.built.outputs.name }}.sig')) {
+          foreach ($required in @($env:NAME, 'Cairn-setup-x64.exe', "$env:NAME.sha256", "$env:NAME.sig")) {
             if ($expected -notcontains $required) { throw "Release refused: $required was not built" }
           }
           if (-not $prerelease -and $expected -notcontains 'latest.json') { throw 'Release refused: latest.json was not built' }
@@ -403,6 +517,142 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { throw 'Could not publish the release' }
           Write-Host "Published $env:TAG ($(if ($prerelease) { 'pre-release, not latest' } else { 'latest' }))"
-          # Release candidates and final releases reach the Preview channel too, when they are its newest version.
-          node ../scripts/preview-channel.mjs publish --repo $repo --manifest out/latest.json
+          # Release candidates and releases reach the Preview channel too (release.json), when newest.
+          node ../scripts/preview-channel.mjs publish --repo $repo --manifest out/latest.json --asset release.json
           if ($LASTEXITCODE -ne 0) { throw 'The release is published, but the Preview channel could not be updated' }
+
+  # Same-repository pull requests: signs the test build with the preview key (environment `preview`),
+  # which only apps on the Preview channel trust, and writes its latest.json. Read-only token.
+  sign-preview:
+    name: desktop / sign the test build (Preview channel)
+    needs: windows
+    if: >-
+      !cancelled() && needs.windows.result == 'success' && needs.windows.outputs.updater == 'true' &&
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.CAIRN_PREVIEW_PUBKEY != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: preview
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cairn-desktop-windows-unsigned
+          path: unsigned
+      - name: Install the Tauri CLI (exact version, no install scripts)
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --prefix "$env:RUNNER_TEMP/tauri-cli" "@tauri-apps/cli@$env:TAURI_CLI_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the Tauri CLI' }
+      - name: Sign the test build with the preview key
+        env:
+          NAME: ${{ needs.windows.outputs.name }}
+          VERSION: ${{ needs.windows.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PREVIEW_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_PREVIEW_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'No TAURI_PREVIEW_SIGNING_PRIVATE_KEY secret in the preview environment' }
+          $version = $env:VERSION
+          New-Item -ItemType Directory -Force preview | Out-Null
+          Copy-Item "unsigned/$env:NAME" preview/Cairn-setup-x64.exe
+          node "$env:RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" signer sign --app-version $version preview/Cairn-setup-x64.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Could not sign the test build' }
+      - name: Write latest.json
+        env:
+          VERSION: ${{ needs.windows.outputs.version }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          $version = $env:VERSION
+          $sig = Get-Content -Raw preview/Cairn-setup-x64.exe.sig
+          $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sig.Trim()))
+          if (-not $decoded.Contains("`tversion:$version")) { throw "Updater signature does not carry version $version" }
+          $manifest = @{
+            version  = $version
+            pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            notes    = ((node scripts/preview-channel.mjs notes --pr $env:PR) -join "`n")
+            platforms = @{ 'windows-x86_64' = @{
+              signature = $sig.Trim()
+              url = "https://github.com/$env:REPOSITORY/releases/download/test-pr-$env:PR/Cairn-setup-x64.exe"
+            } }
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 preview/latest.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cairn-desktop-preview
+          path: preview/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # One link to try the app from any computer before anything is tagged: a pre-release
+  # "Test build PR #N" on tag test-pr-N (replaced on every push), with the installer as a plain
+  # .exe and the CI screenshot. Never marked latest and without latest.json, so installed apps
+  # never propose it as an update. Same-repository pull requests only. It builds nothing: it only
+  # downloads what `windows` built with a read-only token.
+  test-build:
+    name: desktop / test build for this pull request
+    needs: [windows, sign-preview]
+    # `windows` follows the skipped `tests` job on pull requests, and a job after a skipped one is
+    # skipped too unless its condition checks the results itself.
+    if: >-
+      !cancelled() && needs.windows.result == 'success' &&
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cairn-desktop-windows-unsigned
+          path: unsigned
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: cairn-desktop-screenshot
+          path: smoke
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.sign-preview.result == 'success'
+        with:
+          name: cairn-desktop-preview
+          path: preview
+      - name: Publish a test build for this pull request (pre-release, never latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          NAME: ${{ needs.windows.outputs.name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          $tag = "test-pr-$env:PR"
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item "unsigned/$env:NAME" out/Cairn-setup-x64.exe
+          gh release delete $tag --repo $env:REPOSITORY --cleanup-tag --yes 2>$null
+          $notes = "Test build of pull request #$env:PR (commit $($env:SHA.Substring(0,7))), built and checked by CI: installed silently, the background hub started, and the app window showed the Home screen (screenshot below).`n`n**Not a release.** Apps with *Preview versions* turned on (tray menu) are offered it as an update; turn it off to go back to the last final release. Or install ``Cairn-setup-x64.exe`` over your current Cairn. Replaced on every push to the pull request."
+          Set-Content -Encoding utf8 "$env:RUNNER_TEMP/test-notes.md" $notes
+          $files = @((Get-Item out/Cairn-setup-x64.exe).FullName)
+          if (Test-Path smoke/home.png) { $files += (Get-Item smoke/home.png).FullName }
+          gh release create $tag @files --repo $env:REPOSITORY --target $env:SHA --prerelease --latest=false --title "Test build PR #$env:PR" --notes-file "$env:RUNNER_TEMP/test-notes.md"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the test build' }
+          Write-Host "Test build: https://github.com/$env:REPOSITORY/releases/tag/$tag"
+          if (Test-Path preview/latest.json) {
+            node scripts/preview-channel.mjs publish --repo $env:REPOSITORY --manifest preview/latest.json --asset latest.json
+            if ($LASTEXITCODE -ne 0) { throw 'Could not update the Preview channel' }
+          }

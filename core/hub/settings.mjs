@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { HubError, keepBrokenCopy } from './util.mjs';
+import { UNSAFE_KEYS } from '../security/safe-keys.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 export const MAX_LAYOUT_CARDS = 50;
@@ -163,7 +164,7 @@ export function validateSettings(value) {
 // Keys a newer Cairn may write next to the ones this version knows: top-level keys, and blocks of
 // `usage` (another tool's quota). They are kept as they are on every save, never sent to the hub UI,
 // and still refused when a client sends them (PUT /api/settings validates the patch on its own keys).
-const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
+const FORBIDDEN = new Set(UNSAFE_KEYS);
 function splitNewer(value) {
   if (!plainObject(value)) return { known: value, newer: null };
   const known = {};

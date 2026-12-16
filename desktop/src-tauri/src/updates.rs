@@ -7,8 +7,10 @@
 //! releases page, and the installer accepts an older version over a newer one.
 //!
 //! Preview channel (tray menu › Preview versions, off by default): the app also reads the `preview`
-//! pre-release's latest.json, where CI puts test builds of pull requests and release candidates
-//! (scripts/preview-channel.mjs). Same signature checks, same window, nothing installs by itself.
+//! pre-release, where CI puts the newest test build of a pull request (latest.json, signed with a
+//! separate preview key that only this channel trusts) and the newest release candidate or release
+//! (release.json, release key), see scripts/preview-channel.mjs. Same window, same checks of a
+//! signature bound to its version; nothing installs by itself.
 //! Turning it off while a test build is installed proposes the last final release, even though its
 //! version is lower: one click back to stable.
 //!
@@ -77,7 +79,7 @@ impl Updates {
             view: Mutex::new(UpdateView {
                 phase: UpdatePhase::None,
                 current_version: env!("CARGO_PKG_VERSION").to_string(),
-                channel: channel_name(cairn::read_config().preview_updates),
+                channel: channel_name(cairn::read_config().preview_updates && preview_available()),
                 version: None,
                 date: None,
                 notes: None,
@@ -244,23 +246,84 @@ pub async fn check(app: &AppHandle, asked: bool) {
     }
 }
 
-/// Asks the channel's manifest: the configured endpoint (stable) or the Preview channel's. CI also puts
-/// every final release on the Preview channel when it is the newest, so preview users get those too.
-async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
-    let preview = cairn::read_config().preview_updates;
+/// The Preview channel's public key, built in by CI (variable CAIRN_PREVIEW_PUBKEY). Test builds are
+/// signed with its private key, which never signs a release: only apps on the Preview channel trust it.
+/// Without it (a local build) the channel is not offered.
+pub const PREVIEW_PUBKEY: Option<&str> = option_env!("CAIRN_PREVIEW_PUBKEY");
+
+pub fn preview_available() -> bool {
+    PREVIEW_PUBKEY.is_some_and(|key| !key.trim().is_empty())
+}
+
+/// The newest release candidate or final release, signed with the release key (the `preview`
+/// pre-release's release.json), then the last final release if that file is not there.
+const PREVIEW_RELEASES: &str =
+    "https://github.com/Nathan2BLK/C.A.I.R.N/releases/download/preview/release.json";
+const STABLE_MANIFEST: &str =
+    "https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/latest.json";
+
+fn url(text: &str) -> Result<tauri::Url, String> {
+    text.parse().map_err(|e| format!("{e}"))
+}
+
+async fn ask(
+    app: &AppHandle,
+    preview: bool,
+    endpoints: Option<Vec<tauri::Url>>,
+    pubkey: Option<&str>,
+) -> Result<Option<Update>, String> {
     let comparator = move |current: semver::Version,
                            release: tauri_plugin_updater::RemoteRelease| {
         wanted(preview, &current, &release.version)
     };
     let mut builder = app.updater_builder().version_comparator(comparator);
-    if preview {
-        let manifest = PREVIEW_MANIFEST.parse().map_err(|e| format!("{e}"))?;
-        builder = builder
-            .endpoints(vec![manifest])
-            .map_err(|e| e.to_string())?;
+    if let Some(endpoints) = endpoints {
+        builder = builder.endpoints(endpoints).map_err(|e| e.to_string())?;
+    }
+    if let Some(key) = pubkey {
+        builder = builder.pubkey(key.trim());
     }
     let updater = builder.build().map_err(|e| e.to_string())?;
     updater.check().await.map_err(|e| e.to_string())
+}
+
+/// Stable: the configured endpoint (the last final release). Preview: the newest test build (signed
+/// with the preview key) and the newest release (signed with the release key); the higher wins.
+async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
+    let preview = cairn::read_config().preview_updates && preview_available();
+    if !preview {
+        return ask(app, false, None, None).await;
+    }
+    let releases = ask(
+        app,
+        true,
+        Some(vec![url(PREVIEW_RELEASES)?, url(STABLE_MANIFEST)?]),
+        None,
+    )
+    .await;
+    let builds = ask(
+        app,
+        true,
+        Some(vec![url(PREVIEW_MANIFEST)?]),
+        PREVIEW_PUBKEY,
+    )
+    .await;
+    match (releases, builds) {
+        (Ok(a), Ok(b)) => Ok(match (a, b) {
+            (Some(a), Some(b)) => Some(if newer(&b.version, &a.version) { b } else { a }),
+            (a, b) => a.or(b),
+        }),
+        // One source unreachable (no test build published yet, say): the other one answers.
+        (Ok(found), Err(_)) | (Err(_), Ok(found)) => Ok(found),
+        (Err(e), Err(_)) => Err(e),
+    }
+}
+
+fn newer(a: &str, b: &str) -> bool {
+    match (semver::Version::parse(a), semver::Version::parse(b)) {
+        (Ok(a), Ok(b)) => a > b,
+        _ => false,
+    }
 }
 
 /// Starts an install only from Available, and moves to Downloading in the same step (under the view's
@@ -388,6 +451,7 @@ pub fn set_notify(app: &AppHandle, on: bool) {
 /// Tray menu › Preview versions, or the update window's link: saves the channel and checks at once,
 /// so turning it on shows the newest test build and turning it off proposes the last final release.
 pub fn set_preview(app: &AppHandle, on: bool) {
+    let on = on && preview_available();
     let mut config = cairn::read_config();
     config.preview_updates = on;
     config.skipped_version = None;

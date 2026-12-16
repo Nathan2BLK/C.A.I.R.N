@@ -1,12 +1,10 @@
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { isInside } from './real-path.mjs';
 
 const refuse = (message) => { throw new Error(`Refused: ${message}`); };
 
-const inside = (root, path) => {
-  const rel = relative(root, path);
-  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
-};
+const inside = (root, path) => isInside(root, path);
 
 /**
  * Resolve `target` (relative to `base`, default the Cairn home) for a write or delete

@@ -1,9 +1,8 @@
-import { execFileSync } from 'node:child_process';
 import {
   existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { PRIVACY_LEVELS, readCard } from './cards.mjs';
 import { loadVaultConfig } from './config.mjs';
@@ -14,6 +13,8 @@ import { retrySync, withFileLock } from '../fs/atomic.mjs';
 import { assertNoSecrets } from './secrets.mjs';
 import { findZone, loadVaultZones, weakerThanZone, zoneOfPath } from './templates/zones.mjs';
 import { validateNote } from './validate.mjs';
+import { git as safeGit } from '../security/git.mjs';
+import { assertWritableInside, isInside, portableStem } from '../security/real-path.mjs';
 
 const TYPE_ROLES = {
   decision: 'knowledge',
@@ -54,7 +55,10 @@ function safeName(title) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!name || name === '.' || name === '..') throw new Error('Title does not produce a valid file name.');
-  return name.slice(0, 120);
+  // The same name on every machine the vault reaches: no trailing dot or space, no Windows device name.
+  const stem = portableStem(name.slice(0, 120));
+  if (!stem) throw new Error(`Title "${name}" is a name Windows keeps for a device (CON, PRN, AUX, NUL, COM1-9, LPT1-9): choose another title.`);
+  return stem;
 }
 
 function fileFormat(buffer) {
@@ -73,10 +77,7 @@ function relativePath(vault, path) {
   return relative(vault, path).replaceAll('\\', '/');
 }
 
-function insideVault(vault, path) {
-  const rel = relative(vault, path);
-  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
-}
+const insideVault = (vault, path) => isInside(vault, path);
 
 function resolvedVaultFile(vault, reference) {
   const root = realpathSync(vault);
@@ -239,9 +240,12 @@ export function withBrainWriteLock(vault, fn) {
   return withFileLock(join(resolve(vault), '_brain', 'cache', 'writes'), fn);
 }
 
-function commitPlans(plans) {
+// Every file is checked against the vault first (resolveInside): a role folder or a title can never lead
+// outside it, through '..', a link, a junction or a Windows device name.
+function commitPlans(plans, vault) {
   const staged = [];
   const committed = [];
+  for (const plan of plans) assertWritableInside(vault, plan.path);
   try {
     for (const plan of plans) {
       mkdirSync(dirname(plan.path), { recursive: true });
@@ -274,7 +278,7 @@ function commitPlans(plans) {
 
 // Every note write goes through here, so the search index never lags behind what Cairn wrote.
 function commitAndIndex(vault, plans) {
-  commitPlans(plans);
+  commitPlans(plans, vault);
   return indexWrittenNotes(vault, plans.map((plan) => plan.rel ?? relativePath(vault, plan.path)));
 }
 
@@ -360,11 +364,6 @@ export function planBrainNote(vault, options, now = new Date()) {
   const zone = zoneOfPath(zones, `${folder}/note.md`);
   const classification = options.classification ?? zone?.classification ?? 'restricted';
   const privacy = options.privacy ?? zone?.privacy ?? privacyFor(classification);
-  // Fail closed: a note labelled below its zone could be read from another brain or through MCP.
-  const weaker = weakerThanZone(zone, { classification, privacy });
-  if (weaker.length > 0) {
-    throw new Error(`Zone ${zone.folder} requires at least classification ${zone.classification ?? 'any'} and privacy ${zone.privacy ?? 'any'}; ${weaker.join(' and ')} would be weaker. File the note in another zone, or keep the zone labels.`);
-  }
   const day = localDate(now);
   const props = {
     id: uuidv7(now.getTime()),
@@ -385,6 +384,12 @@ export function planBrainNote(vault, options, now = new Date()) {
   if (options.source?.length) props.sources = normalizeList(options.source, 'sources');
   if (options.topic?.length) props.topics = normalizeList(options.topic, 'topics');
   applyAssignments(props, options.set ?? []);
+  // Fail closed: a note labelled below its zone could be read from another brain or through MCP. Checked
+  // after `set`, which could otherwise lower the labels the zone asks for (privacy=green).
+  const weaker = weakerThanZone(zone, { classification: props.classification, privacy: props.privacy });
+  if (weaker.length > 0) {
+    throw new Error(`Zone ${zone.folder} requires at least classification ${zone.classification ?? 'any'} and privacy ${zone.privacy ?? 'any'}; ${weaker.join(' and ')} would be weaker. File the note in another zone, or keep the zone labels.`);
+  }
   let relaxed = [];
   if (inbox) {
     const findings = validateNote(props).map(({ code, field }) => `${code}:${field}`);
@@ -415,7 +420,8 @@ export function planBrainNote(vault, options, now = new Date()) {
       throw new Error(`Possible duplicate: ${duplicate.rel}. Use --force if the note is distinct.`);
     }
     file = join(vault, folder, `${safeName(title)}.md`);
-    if (existsSync(file) && !options.force) throw new Error(`Note already exists: ${relativePath(vault, file)}`);
+    // `overwrite: false` (MCP): `force` only passes the duplicate heuristic, an existing file is never replaced.
+    if (existsSync(file) && (!options.force || options.overwrite === false)) throw new Error(`Note already exists: ${relativePath(vault, file)}`);
   }
   const body = options.body ?? defaultBody(options.type, title);
   const text = serializeNote(props, body.startsWith('#') ? body : `# ${title}\n\n${body}`, PROP_ORDER);
@@ -550,7 +556,7 @@ export function markBrainCurated(vault, now = new Date()) {
 function markBrainCuratedLocked(vault, now) {
   let commit;
   try {
-    commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: vault, encoding: 'utf8' }).trim();
+    commit = String(safeGit(vault, ['rev-parse', 'HEAD'])).trim();
   } catch {
     throw new Error('Vault is not a git repository.');
   }
@@ -559,6 +565,6 @@ function markBrainCuratedLocked(vault, now) {
   const format = before ? fileFormat(before) : { bom: false, eol: '\n', text: '' };
   const previous = before ? JSON.parse(format.text || '{}') : {};
   const state = { ...previous, curated_commit: commit, curated_at: now.toISOString() };
-  commitPlans([{ path, before, after: encoded(format, `${JSON.stringify(state, null, 2)}\n`) }]);
+  commitPlans([{ path, before, after: encoded(format, `${JSON.stringify(state, null, 2)}\n`) }], vault);
   return { commit, displayId: commit.slice(0, 8) };
 }

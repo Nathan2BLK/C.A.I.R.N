@@ -4,14 +4,15 @@
 // same signature checks as final releases. Installed apps on the default (Stable) channel never see
 // them: they read releases/latest/download/latest.json, and GitHub's "latest" is never a pre-release.
 //
-// The channel is one GitHub pre-release on tag `preview` (never latest) whose only asset is the
-// latest.json that preview apps read. desktop.yml replaces it after each test build of a same-repository
-// pull request, each release candidate and each final release, only when the new version is higher.
-// test-builds-cleanup.yml repoints it at the last final release when the test build it named is gone.
+// The channel is one GitHub pre-release on tag `preview` (never latest) with two update manifests that
+// preview apps read: latest.json, the newest test build of a same-repository pull request, signed with
+// the preview key that only those apps trust; release.json, the newest release candidate or release,
+// signed with the release key. desktop.yml replaces each only when the new version is higher.
+// test-builds-cleanup.yml removes latest.json when the test build it names is gone.
 //
 //   node scripts/preview-channel.mjs version --base <x.y.z[-pre]> --run <n> --pr <n>
 //   node scripts/preview-channel.mjs notes --pr <n> [--title <text>] [--changelog <path>]
-//   node scripts/preview-channel.mjs publish --repo <owner/name> --manifest <latest.json>
+//   node scripts/preview-channel.mjs publish --repo <owner/name> --manifest <file> --asset latest.json|release.json
 //   node scripts/preview-channel.mjs repair --repo <owner/name>
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,7 +23,9 @@ import { versionSection } from '../core/release/notes.mjs';
 
 export const PREVIEW_TAG = 'preview';
 export const PREVIEW_ASSET = 'latest.json';
-export const PREVIEW_NOTES = 'The Preview channel of the Cairn app: test builds of pull requests and release candidates, offered as updates only to apps where *Preview versions* is turned on (tray menu). Not a release: its only file is the update manifest those apps read. Final releases stay the default download.';
+export const RELEASES_ASSET = 'release.json';
+export const ASSETS = [PREVIEW_ASSET, RELEASES_ASSET];
+export const PREVIEW_NOTES = 'The Preview channel of the Cairn app: test builds of pull requests and release candidates, offered as updates only to apps where *Preview versions* is turned on (tray menu). Not a release: its files are the update manifests those apps read (latest.json: the newest test build, signed with the preview key; release.json: the newest release candidate or release). Final releases stay the default download.';
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -99,13 +102,13 @@ function gh(args, { allowFail = false } = {}) {
   }
 }
 
-function readChannel(repo, dir) {
-  if (gh(['release', 'download', PREVIEW_TAG, '--repo', repo, '--pattern', PREVIEW_ASSET, '--dir', dir, '--clobber'], { allowFail: true }) === null) return null;
-  try { return JSON.parse(readFileSync(join(dir, PREVIEW_ASSET), 'utf8')); } catch { return null; }
+function readChannel(repo, dir, asset) {
+  if (gh(['release', 'download', PREVIEW_TAG, '--repo', repo, '--pattern', asset, '--dir', dir, '--clobber'], { allowFail: true }) === null) return null;
+  try { return JSON.parse(readFileSync(join(dir, asset), 'utf8')); } catch { return null; }
 }
 
-function writeChannel(repo, manifest, dir) {
-  const file = join(dir, 'upload', PREVIEW_ASSET);
+function writeChannel(repo, manifest, dir, asset) {
+  const file = join(dir, 'upload', asset);
   mkdirSync(join(dir, 'upload'), { recursive: true });
   writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
   if (gh(['release', 'view', PREVIEW_TAG, '--repo', repo, '--json', 'tagName'], { allowFail: true }) === null) {
@@ -115,29 +118,29 @@ function writeChannel(repo, manifest, dir) {
   }
 }
 
-function publish(repo, manifestPath) {
+function publish(repo, manifestPath, asset) {
+  if (!ASSETS.includes(asset)) throw new Error(`--asset must be one of ${ASSETS.join(', ')}`);
   const next = JSON.parse(readFileSync(manifestPath, 'utf8'));
   if (!parseVersion(next.version)) throw new Error(`${manifestPath} has no version`);
   const dir = mkdtempSync(join(tmpdir(), 'cairn-preview-'));
   try {
-    const current = readChannel(repo, dir);
-    if (!shouldReplace(current, next)) return `kept ${current.version} (not lower than ${next.version})`;
-    writeChannel(repo, next, dir);
-    return `preview channel now offers ${next.version}${current?.version ? ` (was ${current.version})` : ''}`;
+    const current = readChannel(repo, dir, asset);
+    if (!shouldReplace(current, next)) return `kept ${asset} ${current.version} (not lower than ${next.version})`;
+    writeChannel(repo, next, dir, asset);
+    return `preview channel ${asset} now offers ${next.version}${current?.version ? ` (was ${current.version})` : ''}`;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 function repair(repo) {
   const dir = mkdtempSync(join(tmpdir(), 'cairn-preview-'));
   try {
-    const current = readChannel(repo, dir);
+    const current = readChannel(repo, dir, PREVIEW_ASSET);
     const tag = testBuildTag(current);
-    if (!tag) return `nothing to do (${current?.version ?? 'no manifest'})`;
+    if (!tag) return `nothing to do (${current?.version ?? 'no test build on the channel'})`;
     if (gh(['release', 'view', tag, '--repo', repo, '--json', 'tagName'], { allowFail: true }) !== null) return `nothing to do (${tag} is still there)`;
-    gh(['release', 'download', '--repo', repo, '--pattern', PREVIEW_ASSET, '--dir', join(dir, 'stable'), '--clobber']);
-    const stable = JSON.parse(readFileSync(join(dir, 'stable', PREVIEW_ASSET), 'utf8'));
-    writeChannel(repo, stable, dir);
-    return `${tag} is gone: preview channel back on the last final release ${stable.version}`;
+    // Preview apps then get the newest release (release.json) until the next test build.
+    gh(['release', 'delete-asset', PREVIEW_TAG, PREVIEW_ASSET, '--repo', repo, '--yes']);
+    return `${tag} is gone: removed it from the preview channel`;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -152,7 +155,7 @@ function main(argv) {
       try { changelog = readFileSync(path, 'utf8'); } catch { /* notes without the changelog */ }
       return previewNotes({ pr: option('--pr'), title: option('--title') ?? process.env.PR_TITLE ?? '', changelog });
     }
-    case 'publish': return publish(option('--repo'), option('--manifest'));
+    case 'publish': return publish(option('--repo'), option('--manifest'), option('--asset') ?? PREVIEW_ASSET);
     case 'repair': return repair(option('--repo'));
     default: throw new Error('usage: node scripts/preview-channel.mjs version|notes|publish|repair ...');
   }

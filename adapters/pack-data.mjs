@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { selectedMcpServers, selectedPackAgents } from '../core/packs.mjs';
 import { requestedServers, serverEntry } from '../core/mcp/declarations.mjs';
+import { launchedEntry } from './cairn-launcher.mjs';
 
 // Shared adapter rendering of pack data (managed MCP servers). Nothing here is hard-coded per pack.
 
@@ -17,9 +18,10 @@ export function availableServers(packs) {
  * enabled agent requests it or when its own pack is enabled (brain-skill's skill needs `cairn` even
  * without agents). One `mcp` install entry per server (merged into the tool's config by name) and
  * one rendered file with all of them. `extra(name)` adds native fields to one server's entry;
- * `entry(value)` rewrites Cairn's own entry first (the Kiro launcher on Windows).
+ * `entry(value)` rewrites the declared entry first: by default a `cairn` command becomes the absolute
+ * launcher (adapters/cairn-launcher.mjs), so no tool config ever gets a bare `cairn`.
  */
-export function managedMcpEntries({ packs, harness, relative, target, extra = () => ({}), entry = (value) => value }) {
+export function managedMcpEntries({ packs, harness, relative, target, extra = () => ({}), entry = (value) => launchedEntry(value) }) {
   const requested = new Set(selectedPackAgents(packs).flatMap(({ tools }) => requestedServers(tools)));
   const enabled = new Set(packs);
   const servers = selectedMcpServers(packs)

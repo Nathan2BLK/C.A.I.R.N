@@ -40,6 +40,19 @@ function Preview({ p }) {
       <dt>Content hash</dt><dd><code title=${p.pin.sha256}>${p.pin.sha256.slice(0, 16)}…</code></dd>
     </dl>` : null}
     <ul class="preview-facts">${p.facts.map((f) => html`<li><${Icon} name=${f.icon} size=${14} /> <span>${f.text}</span></li>`)}</ul>
+    <${Capabilities} c=${p.capabilities} />
+  </div>`;
+}
+
+// What the pack can make your tools do: MCP commands, auto-approve requests, skills that pre-approve tools
+// or run commands, agent tools. For an update, what it adds (+) and drops (-).
+function Capabilities({ c }) {
+  if (!c) return null;
+  const rows = [...c.list.map((text) => ['', text]), ...c.added.map((text) => ['+', text]), ...c.removed.map((text) => ['-', text])];
+  if (!rows.length) return null;
+  return html`<div class="pack-capabilities small">
+    <p class="field-label">${c.list.length ? 'What it can make your tools do once enabled' : 'What changes in what it can do'}</p>
+    <ul class="pack-findings">${rows.map(([mark, text]) => html`<li>${mark ? html`<code>${mark}</code> ` : null}${text}</li>`)}</ul>
   </div>`;
 }
 
@@ -92,7 +105,9 @@ export function PackSourceDialog({ request, onClose, onApplied }) {
     setApplying(true); setApplyError(null);
     const p = check.preview;
     // Pin to what was previewed: if the source changed in between, the server refuses (hash mismatch).
-    const body = { ...check.asked, ...(kind !== 'pack-remove' && p.pin && p.pin.sha256 ? { sha256: p.pin.sha256 } : {}) };
+    const body = { ...check.asked, ...(kind !== 'pack-remove' && p.pin && p.pin.sha256 ? { sha256: p.pin.sha256 } : {}),
+      // The capability diff was shown in the preview: confirming is the user's OK for what it adds.
+      ...(kind === 'pack-update' && p.capabilities && p.capabilities.grew ? { yes: true } : {}) };
     try {
       const env = await postAction(kind, body);
       setApplying(false);

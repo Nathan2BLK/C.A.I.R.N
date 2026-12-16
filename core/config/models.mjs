@@ -1,4 +1,5 @@
 import { readUserConfig, updateUserConfig } from './user-config.mjs';
+import { assertSafeKeys, ownValue, unsafeKey } from '../security/safe-keys.mjs';
 
 // Per-agent model tier and per-tool tier->model mapping, stored at the `models` key of the
 // user-level ~/.cairn/config.json (the same file core/packs.mjs extends with `packs`; see
@@ -259,6 +260,7 @@ export function writeModelsConfig(models, { home, env } = {}) {
  * name (that override is removed, the built-in itself is never deletable).
  */
 export function mergeModelsPatch(current, patch = {}, { packPresets = {}, packTierSets = null } = {}) {
+  assertSafeKeys(patch, 'models', { fail: invalid });
   let tierOverrides = { ...current.tierOverrides };
   let activePreset = current.activePreset;
   let tierSet = current.tierSet ?? null;
@@ -269,7 +271,7 @@ export function mergeModelsPatch(current, patch = {}, { packPresets = {}, packTi
 
   if (patch.preset !== undefined && patch.preset !== null) {
     const available = allPresets(current, packPresets);
-    if (!(patch.preset in available)) invalid(`unknown preset "${patch.preset}"`);
+    if (ownValue(available, patch.preset) === undefined) invalid(`unknown preset "${patch.preset}"`);
     tierOverrides = { ...available[patch.preset] };
     activePreset = patch.preset;
   }
@@ -320,13 +322,13 @@ export function mergeModelsPatch(current, patch = {}, { packPresets = {}, packTi
   let presets = { ...current.presets };
   if (patch.savePreset !== undefined) {
     const { name, overrides } = patch.savePreset ?? {};
-    if (typeof name !== 'string' || !name) invalid('savePreset.name must be a non-empty string');
+    if (typeof name !== 'string' || !name || unsafeKey(name)) invalid('savePreset.name must be a non-empty string (not __proto__, constructor or prototype)');
     presets = { ...presets, [name]: validTierMap(overrides ?? tierOverrides, `savePreset.${name}`) };
   }
   if (patch.deletePreset !== undefined) {
     const name = patch.deletePreset;
     if (typeof name !== 'string' || !name) invalid('deletePreset must be a non-empty string');
-    if (!(name in presets)) invalid(name in BUILTIN_PRESETS ? `"${name}" is a built-in preset and cannot be deleted` : `unknown preset "${name}"`);
+    if (ownValue(presets, name) === undefined) invalid(ownValue(BUILTIN_PRESETS, name) !== undefined ? `"${name}" is a built-in preset and cannot be deleted` : `unknown preset "${name}"`);
     presets = { ...presets };
     delete presets[name];
     if (activePreset === name) activePreset = null;

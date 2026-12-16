@@ -106,24 +106,29 @@ async function run({ kind, args, context }) {
     return { available: result.available, failed: result.failed, checkedAt: result.checkedAt };
   }
   if (kind === 'packs-apply') {
-    // A new major version is never installed unattended: it waits for the user in Setup › Packs.
+    // Never installed unattended, left for the user in Setup › Packs: a new major version, a moved tag, and
+    // an update that can do more than the installed version (a new MCP command, auto-approve request,
+    // skill or agent tool: core/pack-source/capabilities.mjs). Those are `held` with what needs review.
     const check = checkPackUpdates({ home });
-    const held = check.packs.filter((row) => row.update && row.major).map((row) => row.id);
+    const majors = check.packs.filter((row) => row.update && row.major).map((row) => row.id);
     const ids = check.packs.filter((row) => row.update && !row.major).map((row) => row.id);
     if (ids.length === 0) {
-      log(held.length ? `Major updates left for you: ${held.join(', ')}.` : 'No pack update to install.');
-      return { updated: [], failed: [], held, reinstalled: false };
+      log(majors.length ? `Major updates left for you: ${majors.join(', ')}.` : 'No pack update to install.');
+      return { updated: [], failed: [], held: majors, review: [], reinstalled: false };
     }
-    const result = applyPackUpdates({ home, ids, check });
+    const result = applyPackUpdates({ home, ids, check, yes: false });
     for (const item of result.updated) log(`${item.id}: ${item.from.version} -> ${item.to.version}`);
     for (const item of result.failed) log(`${item.id}: not updated (${item.message})`);
+    for (const item of result.held) log(`${item.id}: needs your review (${item.message.replace(/^Refused: /, '')})`);
+    const held = [...majors, ...result.held.map(({ id }) => id)];
+    const review = result.held.map(({ id, code, message, capabilities }) => ({ id, code, message: message.replace(/^Refused: /, ''), ...(capabilities ? { added: capabilities.added } : {}) }));
     const enabled = packSelection({ home }).names;
     const reinstall = result.updated.some((item) => item.changed && enabled.includes(item.id));
     if (reinstall) {
       const install = await runInstall({ home, adapters: [...INSTALL_ADAPTERS], apply: true });
       log(`Reinstalled for your tools: ${plural(install.changed.length, 'file')} changed.`);
     }
-    return { updated: result.updated.map(({ id, from, to }) => ({ id, from: from.version, to: to.version })), failed: result.failed.map(({ id, message }) => ({ id, message })), held, reinstalled: reinstall };
+    return { updated: result.updated.map(({ id, from, to }) => ({ id, from: from.version, to: to.version })), failed: result.failed.map(({ id, message }) => ({ id, message })), held, review, reinstalled: reinstall };
   }
   if (kind === 'update-check') {
     const result = checkUpdate({ fetch: true });

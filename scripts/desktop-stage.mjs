@@ -10,9 +10,10 @@
 //                                  [--version <x.y.z-preview.<run>.pr<n>>]
 //
 // With an updater key the overlay also turns on signed app updates (the CI passes the repository's
-// public key; the private key never leaves the CI secret). With --version the overlay gives the app that
-// version instead of tauri.conf.json's: test builds of pull requests carry a preview version
-// (scripts/preview-channel.mjs) so apps on the Preview channel can be offered them as updates.
+// public key). The build itself never signs (no createUpdaterArtifacts), so it needs no private key:
+// CI signs the final installer for the updater in a separate, tag-only job (.github/workflows/desktop.yml).
+// With --version the overlay gives the app that version instead of tauri.conf.json's: test builds of
+// pull requests carry a preview version (scripts/preview-channel.mjs) for the app's Preview channel.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -97,7 +98,6 @@ async function main(argv) {
   if (pubkey) {
     const endpoint = option('--updater-endpoint');
     if (!endpoint?.startsWith('https://')) throw new Error('--updater-endpoint must be an https URL');
-    overlay.bundle.createUpdaterArtifacts = true;
     overlay.plugins = { updater: { pubkey, endpoints: [endpoint], requireSignedVersion: true } };
   }
   const version = option('--version');

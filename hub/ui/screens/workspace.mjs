@@ -350,7 +350,9 @@ function TrailItem({ item, state, onAnswer, busy }) {
           <${Waymark} kind=${open ? 'needs' : item.outcome === 'allowed' ? 'ok' : 'pending'} size=${14} />
           <span><strong>${open ? `${toolName(state.tool)} asks:` : ''}</strong> ${item.title}</span>
         </div>
+        ${item.command ? html`<pre class="ws-output">${item.command}</pre>` : null}
         ${item.detail ? html`<pre class="ws-output">${item.detail}</pre>` : null}
+        ${item.agentNote ? html`<p class="ws-call-detail">Written by the agent: “${item.agentNote}”</p>` : null}
         ${open
           ? html`<div class="ws-ask-options">
             ${item.options.map((o) => html`<${Button} key=${o.id} size="sm" variant=${o.kind.startsWith('allow') ? (o.kind === 'allow_once' ? 'secondary' : 'ghost') : 'danger'}

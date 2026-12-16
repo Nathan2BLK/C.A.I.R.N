@@ -2,7 +2,7 @@ import { BUDGET_ADAPTERS, INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyUpdate, checkUpdate } from '../install/update.mjs';
 import { defaultRoots } from '../transcripts/replay.mjs';
@@ -15,6 +15,7 @@ import { MaintenanceScheduler } from './maintenance.mjs';
 import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { currentVersion } from '../version.mjs';
 import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
+import { isInside } from '../security/real-path.mjs';
 
 // One encoded part of an API path; a malformed "%" sequence is the caller's mistake (400), never a 500.
 function decodePathPart(part) {
@@ -62,10 +63,8 @@ const MIME = {
   '.xml': 'application/xml; charset=utf-8',
 };
 
-const inside = (root, path) => {
-  const rel = relative(root, path);
-  return rel !== '' && !rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel);
-};
+// Strictly below `root` (the one containment check: security/real-path.mjs).
+const inside = (root, path) => isInside(root, path);
 
 // Shown when no UI is built into hub/ui: no inline script or style (the CSP forbids both).
 const FALLBACK_PAGE = `<!doctype html>
@@ -234,85 +233,101 @@ export function createHub({
     });
   }
 
-  // State-changing requests: run token, same origin, JSON only.
-  function guardWrite(req) {
-    const given = Buffer.from(String(req.headers['x-cairn-token'] ?? ''));
-    const expected = Buffer.from(token);
-    if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new HubError(403, 'bad_token', 'Missing or wrong X-Cairn-Token');
-    if (req.headers.origin !== undefined && !origins().includes(req.headers.origin)) throw new HubError(403, 'bad_origin', 'Cross-origin requests are refused');
-    if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw new HubError(403, 'bad_origin', 'Cross-site requests are refused');
-    const type = String(req.headers['content-type'] ?? '');
-    if (req.headers['content-length'] !== '0' && type && !/^application\/json\b/i.test(type)) throw new HubError(415, 'unsupported_media_type', 'Send application/json');
-  }
+  const read = (resource, action) => async ({ params, match, res }) => envelope(res, resource, await action(params, match));
+  const days = (params, fallback, max, min = 1) => intParam(params.get('days'), 'days', { min, max, fallback });
+  const limit = (params, fallback) => intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback });
+  const workspaceRoute = ({ path, method, params, req, res }) => workspace.handle({ path, method, params, req, res, readBody, envelope });
 
-  // Reads that hold private content (workspace sessions): the run token and same origin, like a write.
-  function guardToken(req) {
-    if (req.method !== 'GET') return guardWrite(req);
-    const given = Buffer.from(String(req.headers['x-cairn-token'] ?? ''));
+  // Every API route and who may call it. A request that matches no row is 404 (405 when only the method
+  // differs); the guard decision lives here, so a route cannot ship without one (test/hub-guard.test.mjs).
+  //   auth 'open': a read the UI makes without the token (still same-origin only, see guardRequest);
+  //   auth 'token': needs X-Cairn-Token. Every write is 'token'; so are reads that hold sessions or prompts.
+  const routes = [
+    { method: 'GET', path: '/api/overview', auth: 'open', handle: read('overview', () => data.overview()) },
+    { method: 'GET', path: '/api/brief', auth: 'open', handle: read('brief', () => data.brief()) },
+    { method: 'GET', path: '/api/usage', auth: 'open', handle: read('usage', (params) => data.usage(days(params, 7, 90, 7))) },
+    { method: 'GET', path: '/api/usage/savings', auth: 'open', handle: read('usage/savings', (params) => data.usageSavings(days(params, 30, 365))) },
+    { method: 'GET', path: '/api/quality', auth: 'open', handle: read('quality', () => data.quality()) },
+    { method: 'GET', path: '/api/audit', auth: 'open', handle: read('audit', () => data.audit()) },
+    { method: 'GET', path: '/api/proposals', auth: 'open', handle: read('proposals', () => data.proposals()) },
+    { method: 'GET', path: /^\/api\/proposals\/(.+)$/, auth: 'open', handle: read('proposal', (params, match) => data.proposal(decodePathPart(match[1]))) },
+    { method: 'GET', path: '/api/install', auth: 'open', handle: read('install', () => data.install()) },
+    { method: 'GET', path: '/api/agents', auth: 'open', handle: read('agents', () => data.agents()) },
+    { method: 'GET', path: '/api/agents/work', auth: 'open', handle: read('agents/work', (params) => data.work(days(params, 30, 90), toolParam(params.get('tool'), { all: true }))) },
+    { method: 'GET', path: '/api/agents/work/session', auth: 'open', handle: read('agents/work/session', (params) => data.workSession(toolParam(params.get('tool')), params.get('id') ?? '')) },
+    { method: 'GET', path: '/api/agents/work/messages', auth: 'open', handle: read('agents/work/messages', (params) => data.workMessages(toolParam(params.get('tool')), params.get('id') ?? '')) },
+    { method: 'GET', path: '/api/brain/context', auth: 'open', handle: read('brain/context', () => data.brainContext()) },
+    { method: 'GET', path: '/api/brain/search', auth: 'open', handle: read('brain/search', (params) => data.brainSearch({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 10) })) },
+    { method: 'GET', path: '/api/brain/search/all', auth: 'open', handle: read('brain/search/all', (params) => data.brainSearchAll({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 20) })) },
+    { method: 'GET', path: '/api/brain/note', auth: 'open', handle: read('brain/note', (params) => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '', brain: params.get('brain') ?? '' })) },
+    { method: 'GET', path: '/api/brain/health', auth: 'open', handle: read('brain/health', () => data.brainHealth()) },
+    { method: 'GET', path: '/api/brain/brains', auth: 'open', handle: read('brain/brains', () => data.brains()) },
+    { method: 'GET', path: '/api/brain/templates', auth: 'open', handle: read('brain/templates', () => data.brainTemplates()) },
+    { method: 'GET', path: '/api/brain/timeline', auth: 'open', handle: read('brain/timeline', () => data.brainTimeline()) },
+    { method: 'GET', path: '/api/brain/route', auth: 'open', handle: read('brain/route', (params) => data.brainRoute(params.get('q') ?? '')) },
+    { method: 'GET', path: '/api/health', auth: 'open', handle: read('health', () => ({ notes: [], data: { version: life.version, installedVersion: currentVersion(), bootId: life.bootId, startedAt: life.startedAt, pid: process.pid, supervised: life.supervised } })) },
+    { method: 'GET', path: '/api/maintenance', auth: 'open', handle: read('maintenance', () => maintenanceView(context)) },
+    { method: 'GET', path: '/api/jobs', auth: 'open', handle: read('jobs', () => ({ notes: [], data: { jobs: jobs.list() } })) },
+    { method: 'GET', path: /^\/api\/jobs\/(.+)$/, auth: 'open', handle: read('job', (params, match) => ({ notes: [], data: jobs.get(match[1]) })) },
+    { method: 'GET', path: '/api/settings', auth: 'open', handle: ({ res }) => { const { settings, notes } = data.settings(); return envelope(res, 'settings', { data: settings, notes }); } },
+    { method: 'PUT', path: '/api/settings', auth: 'token', handle: async ({ req, res }) => envelope(res, 'settings', data.saveSettings(await readBody(req))) },
+    { method: 'POST', path: /^\/api\/actions\/(.+)$/, when: (match) => ACTION_NAMES.includes(match[1]), auth: 'token',
+      handle: async ({ match, req, res }) => { const result = await runAction(match[1], await readBody(req), context); return envelope(res, `actions/${match[1]}`, result, result.status); } },
+    // Workspace sessions hold code, prompts and answers: reads need the token too.
+    { method: 'GET', path: /^\/api\/workspace(\/.*)?$/, auth: 'token', handle: workspaceRoute },
+    { method: 'POST', path: /^\/api\/workspace(\/.*)?$/, auth: 'token', handle: workspaceRoute },
+  ];
+
+  const matchRoute = (row, path) => {
+    if (typeof row.path === 'string') return row.path === path ? [path] : null;
+    const match = row.path.exec(path);
+    return match && (!row.when || row.when(match)) ? match : null;
+  };
+
+  const sameToken = (value) => {
+    const given = Buffer.from(String(value ?? ''));
     const expected = Buffer.from(token);
-    if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new HubError(403, 'bad_token', 'Missing or wrong X-Cairn-Token');
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  };
+
+  /**
+   * The one request policy, for every request (static files, docs and the API):
+   *   - a browser request from another site is refused (Sec-Fetch-Site present and not same-origin/none),
+   *     GETs included; only a top-level navigation may open a page (never the API);
+   *   - an API request with an Origin must come from the hub itself;
+   *   - auth 'token' needs X-Cairn-Token; a body (POST, PUT) must be JSON.
+   */
+  function guardRequest(req, { api = false, auth = 'open' } = {}) {
+    const site = req.headers['sec-fetch-site'];
+    if (site && !['same-origin', 'none'].includes(site)) {
+      const navigation = !api && req.headers['sec-fetch-mode'] === 'navigate' && (req.method === 'GET' || req.method === 'HEAD');
+      if (!navigation) throw new HubError(403, 'bad_origin', 'Cross-site requests are refused');
+    }
+    if (!api) return;
     if (req.headers.origin !== undefined && !origins().includes(req.headers.origin)) throw new HubError(403, 'bad_origin', 'Cross-origin requests are refused');
-    if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw new HubError(403, 'bad_origin', 'Cross-site requests are refused');
+    if (auth === 'token' && !sameToken(req.headers['x-cairn-token'])) throw new HubError(403, 'bad_token', 'Missing or wrong X-Cairn-Token');
+    if (req.method === 'POST' || req.method === 'PUT') {
+      const type = String(req.headers['content-type'] ?? '');
+      if (req.headers['content-length'] !== '0' && type && !/^application\/json\b/i.test(type)) throw new HubError(415, 'unsupported_media_type', 'Send application/json');
+    }
   }
 
   async function handleApi(req, res, url) {
     const path = url.pathname.replace(/\/+$/, '') || '/';
-    const params = url.searchParams;
     const method = req.method;
-    if (await workspace.handle({ path, method, params, req, res, readBody, guard: guardToken, envelope })) return;
-    const get = (resource, action) => {
-      if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
-      return Promise.resolve(action()).then((result) => envelope(res, resource, result));
-    };
-    if (path === '/api/overview') return get('overview', () => data.overview());
-    if (path === '/api/brief') return get('brief', () => data.brief());
-    if (path === '/api/usage') return get('usage', () => data.usage(intParam(params.get('days'), 'days', { min: 7, max: 90, fallback: 7 })));
-    if (path === '/api/usage/savings') return get('usage/savings', () => data.usageSavings(intParam(params.get('days'), 'days', { min: 1, max: 365, fallback: 30 })));
-    if (path === '/api/quality') return get('quality', () => data.quality());
-    if (path === '/api/audit') return get('audit', () => data.audit());
-    if (path === '/api/proposals') return get('proposals', () => data.proposals());
-    if (path.startsWith('/api/proposals/')) return get('proposal', () => data.proposal(decodePathPart(path.slice('/api/proposals/'.length))));
-    if (path === '/api/install') return get('install', () => data.install());
-    if (path === '/api/agents') return get('agents', () => data.agents());
-    if (path === '/api/agents/work') return get('agents/work', () => data.work(intParam(params.get('days'), 'days', { min: 1, max: 90, fallback: 30 }), toolParam(params.get('tool'), { all: true })));
-    if (path === '/api/agents/work/session') return get('agents/work/session', () => data.workSession(toolParam(params.get('tool')), params.get('id') ?? ''));
-    if (path === '/api/agents/work/messages') return get('agents/work/messages', () => data.workMessages(toolParam(params.get('tool')), params.get('id') ?? ''));
-    if (path === '/api/brain/context') return get('brain/context', () => data.brainContext());
-    if (path === '/api/brain/search') {
-      return get('brain/search', () => data.brainSearch({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback: 10 }) }));
+    let pathMatched = false;
+    for (const row of routes) {
+      const match = matchRoute(row, path);
+      if (!match) continue;
+      pathMatched = true;
+      if (row.method !== method) continue;
+      guardRequest(req, { api: true, auth: row.auth });
+      return row.handle({ path, method, params: url.searchParams, match, req, res });
     }
-    if (path === '/api/brain/search/all') {
-      return get('brain/search/all', () => data.brainSearchAll({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback: 20 }) }));
-    }
-    if (path === '/api/brain/note') return get('brain/note', () => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '', brain: params.get('brain') ?? '' }));
-    if (path === '/api/brain/health') return get('brain/health', () => data.brainHealth());
-    if (path === '/api/brain/brains') return get('brain/brains', () => data.brains());
-    if (path === '/api/brain/templates') return get('brain/templates', () => data.brainTemplates());
-    if (path === '/api/brain/timeline') return get('brain/timeline', () => data.brainTimeline());
-    if (path === '/api/brain/route') return get('brain/route', () => data.brainRoute(params.get('q') ?? ''));
-    if (path === '/api/health') {
-      return get('health', () => ({ notes: [], data: { version: life.version, installedVersion: currentVersion(), bootId: life.bootId, startedAt: life.startedAt, pid: process.pid, supervised: life.supervised } }));
-    }
-    if (path === '/api/maintenance') return get('maintenance', () => maintenanceView(context));
-    if (path === '/api/jobs') return get('jobs', () => ({ notes: [], data: { jobs: jobs.list() } }));
-    if (path.startsWith('/api/jobs/')) return get('job', () => ({ notes: [], data: jobs.get(path.slice('/api/jobs/'.length)) }));
-    if (path === '/api/settings') {
-      if (method === 'GET') {
-        const { settings, notes } = data.settings();
-        return envelope(res, 'settings', { data: settings, notes });
-      }
-      if (method !== 'PUT') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
-      guardWrite(req);
-      return envelope(res, 'settings', data.saveSettings(await readBody(req)));
-    }
-    if (path.startsWith('/api/actions/')) {
-      const name = path.slice('/api/actions/'.length);
-      if (!ACTION_NAMES.includes(name)) throw new HubError(404, 'unknown_action', `Unknown action: ${name}`);
-      if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
-      guardWrite(req);
-      const result = await runAction(name, await readBody(req), context);
-      return envelope(res, `actions/${name}`, result, result.status);
-    }
+    // Unknown routes and methods get the same-origin check too, before saying what exists.
+    guardRequest(req, { api: true });
+    if (pathMatched) throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+    if (path.startsWith('/api/actions/')) throw new HubError(404, 'unknown_action', `Unknown action: ${path.slice('/api/actions/'.length)}`);
     throw new HubError(404, 'not_found', `No API resource at ${path}`);
   }
 
@@ -355,6 +370,8 @@ export function createHub({
       // DNS rebinding: only our own host:port is served.
       if (!hosts().includes(String(req.headers.host ?? '').toLowerCase())) throw new HubError(403, 'bad_host', 'Requests must use the hub address (127.0.0.1 or localhost with its port)');
       const url = new URL(req.url, `http://${HUB_HOST}:${port}`);
+      const api = url.pathname === '/api' || url.pathname.startsWith('/api/');
+      if (!api) guardRequest(req);
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) await handleApi(req, res, url);
       else if (url.pathname === DOCS_PREFIX || url.pathname.startsWith(`${DOCS_PREFIX}/`)) handleDocs(req, res, url, send);
       else handleStatic(req, res, url);
@@ -396,5 +413,6 @@ export function createHub({
     });
   }
 
-  return { server, data, jobs, maintenance, life, token, workspace, listen, close, warm: () => data.warm(), address: () => server.address() };
+  const routeTable = routes.map(({ method, path, auth }) => ({ method, path: typeof path === 'string' ? path : path.source, auth }));
+  return { server, data, jobs, maintenance, life, token, workspace, routes: routeTable, listen, close, warm: () => data.warm(), address: () => server.address() };
 }

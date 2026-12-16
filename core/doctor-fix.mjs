@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { childEnv } from './security/child-env.mjs';
 
 // `cairn doctor --fix`: turns doctor findings that have a safe, deterministic fix into a plan of Cairn
 // commands, and runs them with `--apply`. A step is on the allowlist only when it is a Cairn command that
@@ -128,9 +129,9 @@ export function applyDoctorFixes(plan, { home, vault, env = process.env, run = s
     onStep(step, index);
     const args = [CLI, ...FIX_STEPS[step.id].command, ...(home && FIX_STEPS[step.id].scope === 'home' ? ['--home', home] : [])];
     // A step that goes online (pack sync) never waits on a git login prompt, and none runs forever.
-    const childEnv = { ...env, GIT_TERMINAL_PROMPT: '0', ...(home ? { CAIRN_HOME: home } : {}), ...(vault ? { CAIRN_BRAIN: vault } : {}) };
+    const stepEnv = { ...childEnv(env), GIT_TERMINAL_PROMPT: '0', ...(home ? { CAIRN_HOME: home } : {}), ...(vault ? { CAIRN_BRAIN: vault } : {}) };
     const started = Date.now();
-    const child = run(process.execPath, args, { encoding: 'utf8', env: childEnv, windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: FIX_STEP_TIMEOUT_MS });
+    const child = run(process.execPath, args, { encoding: 'utf8', env: stepEnv, windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: FIX_STEP_TIMEOUT_MS });
     const ok = child.status === 0 && !child.error;
     results.push({
       id: step.id,

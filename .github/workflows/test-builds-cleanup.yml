@@ -5,8 +5,8 @@ name: Test builds cleanup
 # the Releases page lists the real versions and only the test builds of open pull requests.
 # It runs when a pull request closes, after each push to main (which also sweeps any build left behind)
 # and by hand. Version tags (v*) and their releases are never touched, nor the `preview` pre-release (the
-# app's Preview channel): when the test build it offered is removed, its latest.json goes back to the
-# last final release (scripts/preview-channel.mjs repair), so preview apps never point at a missing file.
+# app's Preview channel): when the test build it offered is removed, its latest.json is removed
+# (scripts/preview-channel.mjs repair): preview apps then get the newest release until the next test build.
 
 on:
   pull_request:
@@ -15,9 +15,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: read
+permissions: {}
 
 concurrency:
   group: test-builds-cleanup
@@ -28,8 +26,13 @@ jobs:
     name: remove test builds of closed pull requests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write # delete the test pre-releases and their tags
+      pull-requests: read # read whether each pull request is still open
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Remove closed pull requests' test builds
         env:
           GH_TOKEN: ${{ github.token }}

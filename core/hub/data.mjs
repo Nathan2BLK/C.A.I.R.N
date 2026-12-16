@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { gitAsync } from '../security/git.mjs';
 import { existsSync, readdirSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -86,16 +86,19 @@ const firstWord = (value) => value.trim().split(/\s+/)[0];
  * `git config user.name`, read with a short timeout and a safe failure (no git, no config, timeout,
  * non-zero exit): all resolve to null, never throw and never hang the overview request.
  */
-export function gitUserName(execFileImpl = execFile) {
+export function gitUserName(execFileImpl = null) {
   return new Promise((resolveName) => {
     let settled = false;
     const finish = (value) => { if (!settled) { settled = true; resolveName(value); } };
     const guard = setTimeout(() => finish(null), 800);
     try {
-      execFileImpl('git', ['config', 'user.name'], { timeout: 700, windowsHide: true }, (error, stdout) => {
+      const done = (error, stdout) => {
         clearTimeout(guard);
-        finish(!error && stdout ? stdout.trim() || null : null);
-      });
+        finish(!error && stdout ? String(stdout).trim() || null : null);
+      };
+      // Read outside any repository (the hub's own working folder could be one): the person's global name.
+      if (execFileImpl) execFileImpl('git', ['config', 'user.name'], { timeout: 700, windowsHide: true }, done);
+      else gitAsync(null, ['config', 'user.name'], { timeout: 700 }).then((out) => done(null, out), (error) => done(error));
     } catch {
       clearTimeout(guard);
       finish(null);

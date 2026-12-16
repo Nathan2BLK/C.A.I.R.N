@@ -1,8 +1,9 @@
 //! Where Cairn and its Node runtime live, and running the Cairn CLI without a console window.
 //!
 //! The installer ships both inside the app (`<resources>/cairn` and `<resources>/node`), so the app
-//! needs nothing else on the computer. A developer can point the app at a Cairn clone instead with
-//! `CAIRN_REPO` (and Node on PATH, or `CAIRN_NODE`). Nothing here goes through a shell: every
+//! needs nothing else on the computer. In a debug build (`cargo run`, `tauri dev`) a developer can point
+//! the app at a Cairn clone instead with `CAIRN_REPO` (and Node on PATH, or `CAIRN_NODE`); release builds,
+//! the ones that ship, ignore both. Nothing here goes through a shell: every
 //! program is called by its absolute path with an argument list.
 
 use serde::{Deserialize, Serialize};
@@ -121,6 +122,8 @@ pub fn is_cairn_repo(repo: &Path) -> bool {
             .is_file()
 }
 
+// Used only for a developer's clone, which release builds do not accept (see `developer_clone`).
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 fn exe_names(name: &str) -> Vec<String> {
     if cfg!(windows) {
         vec![format!("{name}.exe"), format!("{name}.cmd")]
@@ -130,6 +133,7 @@ fn exe_names(name: &str) -> Vec<String> {
 }
 
 /// A program on PATH, as an absolute path (never a bare name handed to the OS to resolve later).
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 pub fn which(name: &str) -> Option<PathBuf> {
     let path = env::var_os("PATH")?;
     for dir in env::split_paths(&path) {
@@ -147,6 +151,7 @@ pub fn which(name: &str) -> Option<PathBuf> {
 }
 
 /// Node for a developer run against a clone: CAIRN_NODE, then PATH, then the usual install folders.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 pub fn find_node() -> Option<PathBuf> {
     if let Some(node) = env::var_os("CAIRN_NODE").map(PathBuf::from) {
         if node.is_absolute() && node.is_file() {
@@ -199,22 +204,39 @@ pub fn plain_path(path: &Path) -> PathBuf {
     }
 }
 
+/// A developer's clone (`CAIRN_REPO`, Node from `CAIRN_NODE` or PATH), in debug builds only.
+#[cfg(debug_assertions)]
+fn developer_clone() -> Result<Option<Cairn>, String> {
+    let Some(repo) = env::var_os("CAIRN_REPO").map(PathBuf::from) else {
+        return Ok(None);
+    };
+    if !is_cairn_repo(&repo) {
+        return Err(format!(
+            "CAIRN_REPO={} is not a Cairn folder.",
+            repo.display()
+        ));
+    }
+    let node =
+        find_node().ok_or("CAIRN_REPO is set but Node.js was not found (set CAIRN_NODE).")?;
+    Ok(Some(Cairn {
+        node,
+        repo,
+        bundled: false,
+    }))
+}
+
+/// Release builds (what the installer ships) always run the Cairn and Node.js of their own install
+/// folder. An environment value (a user-level `HKCU\Environment` entry needs no admin) must not turn
+/// the signed app into a launcher for any Node script, so `CAIRN_REPO` and `CAIRN_NODE` are ignored.
+#[cfg(not(debug_assertions))]
+fn developer_clone() -> Result<Option<Cairn>, String> {
+    Ok(None)
+}
+
 /// The Cairn the app runs: the copy shipped in its resources, or a developer's clone.
 pub fn locate(resources: Option<&Path>) -> Result<Cairn, String> {
-    if let Some(repo) = env::var_os("CAIRN_REPO").map(PathBuf::from) {
-        if !is_cairn_repo(&repo) {
-            return Err(format!(
-                "CAIRN_REPO={} is not a Cairn folder.",
-                repo.display()
-            ));
-        }
-        let node =
-            find_node().ok_or("CAIRN_REPO is set but Node.js was not found (set CAIRN_NODE).")?;
-        return Ok(Cairn {
-            node,
-            repo,
-            bundled: false,
-        });
+    if let Some(cairn) = developer_clone()? {
+        return Ok(cairn);
     }
     let resources = plain_path(resources.ok_or("The app cannot find its own files.")?);
     let repo = resources.join("cairn");

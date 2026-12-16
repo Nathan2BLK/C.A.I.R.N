@@ -568,7 +568,7 @@ export function resolvePackSet(names, { root = packsRoot, home, compat } = {}) {
       .sort((a, b) => a.pack.localeCompare(b.pack)),
     findings,
     agents: loaded.flatMap((record) => record.artifacts.agents.filter(({ name }) => kept(record.id, 'agent', name)).map((agent) => ({ ...agent, pack: record.id }))),
-    servers: loaded.flatMap((record) => record.artifacts.servers.filter(({ name }) => kept(record.id, 'mcp', name)).map((server) => ({ ...server, pack: record.id }))),
+    servers: loaded.flatMap((record) => record.artifacts.servers.filter(({ name }) => kept(record.id, 'mcp', name)).map((server) => ({ ...server, pack: record.id, origin: record.origin }))),
     skills: skillOrder.flatMap((record) => record.artifacts.skills.map(({ name, file }) => ({ pack: record.id, name, file, installed: kept(record.id, 'skill', name) }))),
     builtins: loaded.map((record) => ({ pack: record.id, entries: record.artifacts.builtins })),
     modes: loaded.flatMap((record) => record.artifacts.modes.filter(({ name }) => kept(record.id, 'mode', name)).map((mode) => ({ ...mode, pack: record.id }))),

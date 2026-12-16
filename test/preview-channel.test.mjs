@@ -44,18 +44,25 @@ test('the manifest names its test build, and the notes say what the build is', (
   assert.doesNotMatch(notes, /Old\./);
 });
 
-test('desktop workflow: test builds get a preview version and reach the Preview channel; releases too', () => {
+test('desktop workflow: test builds get a preview version, the preview key, and reach the Preview channel; releases too', () => {
   const workflow = read('.github', 'workflows', 'desktop.yml');
-  assert.match(workflow, /preview-channel\.mjs version --base \$base --run \$\{\{ github\.run_number \}\} --pr/);
-  assert.match(workflow, /\$stageArgs \+= @\('--version', \$preview\)/);
-  // Signed with the version the app was built with (the overlay's), never tauri.conf.json's alone.
-  const collect = workflow.slice(workflow.indexOf('- name: Collect'));
-  assert.ok(collect.indexOf('bundle-stage/tauri.bundle.json') < collect.indexOf('signer sign'));
-  assert.match(collect, /releases\/download\/test-pr-\$\{\{ github\.event\.pull_request\.number \}\}\/Cairn-setup-x64\.exe/);
-  const testBuild = workflow.slice(workflow.indexOf('- name: Publish a test build'), workflow.indexOf('- name: Publish on the release'));
-  assert.match(testBuild, /preview-channel\.mjs publish --repo/);
-  const release = workflow.slice(workflow.indexOf('- name: Publish on the release'));
-  assert.ok(release.indexOf("--draft=false --prerelease=false --latest") < release.indexOf('preview-channel.mjs publish'), 'the channel is updated once the release is out');
+  assert.match(workflow, /preview-channel\.mjs version --base \$version --run \$env:RUN --pr \$env:PR/);
+  assert.match(workflow, /\$stageArgs \+= @\('--version', \$version\)/);
+  assert.match(workflow, /CAIRN_PREVIEW_PUBKEY: \$\{\{ vars\.CAIRN_PREVIEW_PUBKEY \}\}/, 'the preview public key is built in');
+  // The preview key signs test builds only, in its own job and environment; the release key never reaches a pull request.
+  const signPreview = workflow.slice(workflow.indexOf('\n  sign-preview:'), workflow.indexOf('\n  test-build:'));
+  assert.match(signPreview, /environment: preview/);
+  assert.match(signPreview, /secrets\.TAURI_PREVIEW_SIGNING_PRIVATE_KEY\b/);
+  assert.doesNotMatch(signPreview, /secrets\.TAURI_SIGNING_PRIVATE_KEY\b/);
+  assert.match(signPreview, /signer sign --app-version \$version/);
+  assert.match(signPreview, /releases\/download\/test-pr-\$env:PR\/Cairn-setup-x64\.exe/);
+  const sign = workflow.slice(workflow.indexOf('\n  sign:'), workflow.indexOf('\n  publish:'));
+  assert.match(sign, /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  const testBuild = workflow.slice(workflow.indexOf('\n  test-build:'));
+  assert.match(testBuild, /preview-channel\.mjs publish --repo \$env:REPOSITORY --manifest preview\/latest\.json --asset latest\.json/);
+  const publish = workflow.slice(workflow.indexOf('\n  publish:'), workflow.indexOf('\n  sign-preview:'));
+  assert.ok(publish.indexOf('--draft=false --prerelease=false --latest') < publish.indexOf('preview-channel.mjs publish'), 'the channel is updated once the release is out');
+  assert.match(publish, /--asset release\.json/);
   const cleanup = read('.github', 'workflows', 'test-builds-cleanup.yml');
   assert.match(cleanup, /preview-channel\.mjs repair --repo/);
   assert.doesNotMatch(cleanup, /release delete "?preview/);
@@ -64,6 +71,8 @@ test('desktop workflow: test builds get a preview version and reach the Preview 
 test('the app: a Preview versions switch, a command the update window may call, the preview manifest', () => {
   const updates = read('desktop', 'src-tauri', 'src', 'updates.rs');
   assert.match(updates, /releases\/download\/preview\/latest\.json/);
+  assert.match(updates, /releases\/download\/preview\/release\.json/);
+  assert.match(updates, /option_env!\("CAIRN_PREVIEW_PUBKEY"\)/);
   assert.match(read('desktop', 'src-tauri', 'src', 'main.rs'), /"preview-updates"/);
   assert.match(read('desktop', 'src-tauri', 'build.rs'), /"set_update_channel"/);
   assert.match(read('desktop', 'src-tauri', 'capabilities', 'update.json'), /"allow-set-update-channel"/);

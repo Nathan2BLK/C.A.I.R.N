@@ -791,16 +791,22 @@ export function packSourcePreview(action, data = {}) {
     { icon: 'shield', text: 'Checked against the pack contract: nothing in it replaces Cairn’s rules, and nothing from it is run.' },
     { icon: 'pack', text: `Pinned by version and content hash in ~/.cairn/packs.lock.json${pin.commit ? ` (commit ${pin.commit.slice(0, 12)})` : ''}. If the files change later, Cairn stops loading it until you update it.` },
   ];
+  // What the pack can make your tools do (core/pack-source/capabilities.mjs): every capability for an add,
+  // what an update adds or drops. `grew`: confirming the update is the user's OK for what it adds.
+  const caps = data.capabilities || {};
+  const capabilities = action === 'pack-add' ? { list: caps.facts || [], added: [], removed: [], grew: false }
+    : { list: [], added: caps.added || [], removed: caps.removed || [], grew: Boolean(caps.grew) };
   if (action === 'pack-add') {
     if (plan.layer === 'org') facts.push({ icon: 'info', text: 'Added as an organization pack: its rules sit above community packs and below Cairn core.' });
     facts.push({ icon: 'arrowRight', text: 'It is added turned off. Turn it on with its switch: you see the files it writes first.' });
-    return { id: pack.id, command, warnings, pin, facts,
+    return { id: pack.id, command, warnings, pin, facts, capabilities,
       summary: `${pack.title || pack.id} ${pack.version || ''} meets the pack contract${counts.length ? `: ${counts.join(', ')}` : ''}.`.replace(/\s+/g, ' ') };
   }
   const from = plan.from || {};
   const to = plan.to || {};
   facts.push({ icon: 'arrowRight', text: plan.changed ? 'If the pack is on, Cairn installs it again for your tools, with a backup.' : 'The content is the same: only the pin is refreshed.' });
-  return { id: pack.id, command, warnings, pin, facts,
+  if (capabilities.grew) warnings.unshift('This version can do more than the one installed (listed below). Update only if you trust what it adds.');
+  return { id: pack.id, command, warnings, pin, facts, capabilities,
     summary: plan.changed ? `Moves ${pack.id} from ${from.version}${from.ref ? ` (${from.ref})` : ''} to ${to.version}${to.ref ? ` (${to.ref})` : ''}.` : `${pack.id} is already at ${to.version}${to.ref ? ` (${to.ref})` : ''}: nothing new.` };
 }
 

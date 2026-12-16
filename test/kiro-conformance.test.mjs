@@ -113,9 +113,12 @@ test('kiro: the hook file is a v1 document (session start, post-compact digest, 
   assert.equal(document.version, 'v1');
   assert.deepEqual(Object.keys(document), ['version', 'hooks']);
   assert.deepEqual(document.hooks.map(({ trigger }) => trigger), ['SessionStart', 'PostCompact', 'PostToolUse', 'SessionEnd']);
-  assert.equal(document.hooks[0].action.command, 'cairn hook session-start --harness kiro');
-  assert.equal(document.hooks[1].action.command, 'cairn hook session-start --harness kiro');
-  assert.deepEqual([document.hooks[2].matcher, document.hooks[2].action.command], ['write', 'cairn hook post-edit --harness kiro']);
+  // Every hook starts Node and the CLI file by absolute path (adapters/cairn-launcher.mjs), never a bare cairn.
+  assert.match(document.hooks[0].action.command, /cairn\.mjs"? hook session-start --harness kiro$/);
+  assert.equal(document.hooks[1].action.command, document.hooks[0].action.command);
+  assert.equal(document.hooks[2].matcher, 'write');
+  assert.match(document.hooks[2].action.command, /cairn\.mjs"? hook post-edit --harness kiro$/);
+  for (const hook of document.hooks) assert.doesNotMatch(hook.action.command, /^cairn /);
   for (const hook of document.hooks) assert.equal(hook.timeout, 10, `${hook.name} has a bounded timeout`);
   assert.match(entry.content, /cairn:managed-file/);
 });

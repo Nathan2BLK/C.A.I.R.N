@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { childEnv } from '../security/child-env.mjs';
 import { currentVersion } from '../version.mjs';
 import { clearServiceState, HEARTBEAT_MS, serviceLogPath, updateServiceState } from './state.mjs';
 
@@ -66,7 +67,7 @@ export async function runSupervisor({
     while (!stopping) {
       const args = [cli, 'hub', '--supervised', '--no-open', '--home', home, ...(port !== undefined ? ['--port', String(port)] : []), ...(vault ? ['--vault', vault] : [])];
       child = spawnChild(node, args, {
-        env: { ...process.env, CAIRN_HUB_TOKEN: token, CAIRN_HOME: home },
+        env: { ...childEnv(process.env), CAIRN_HUB_TOKEN: token, CAIRN_HOME: home },
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
       });

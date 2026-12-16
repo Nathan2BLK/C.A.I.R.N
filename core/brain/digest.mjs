@@ -1,12 +1,13 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join, relative } from 'node:path';
 
 import { listForeignNotes, readForeignNote } from './foreign.mjs';
 import { parseNote } from './frontmatter.mjs';
+import { isRed } from './labels.mjs';
 import { classificationAllowed } from './retrieval.mjs';
 import { estimateTokens } from './text.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
+import { git as safeGit } from '../security/git.mjs';
 
 // What changed in a brain over a window of days, from each note's own `created` / `updated` dates and,
 // when the brain is a git repository, from git history. No model, no network: titles, summaries and
@@ -68,12 +69,12 @@ export function gitChanges(vault, since) {
   if (!existsSync(join(vault, '.git'))) return { used: false, reason: 'not a git repository' };
   let output;
   try {
-    output = execFileSync('git', [
-      '-c', 'core.quotePath=false', 'log', '-z', '--relative', '--name-status', '--no-renames',
+    output = safeGit(vault, [
+      '-c', 'core.quotePath=false', 'log', '-z', '--relative', '--name-status', '--no-renames', '--no-ext-diff', '--no-textconv',
       `--since=${since}T00:00:00`, '--format=%x01%H%x09%cs', '--', '*.md',
-    ], { cwd: vault, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+    ], { timeout: GIT_TIMEOUT_MS });
   } catch (error) {
-    const reason = error.code === 'ENOENT' ? 'git is not installed' : 'git log failed';
+    const reason = error.code === 'ENOENT' ? 'git is not installed' : error.code === 'unsafe-git-config' ? 'its own git settings would run a program: git not used' : 'git log failed';
     return { used: false, reason };
   }
   const files = new Map();
@@ -173,7 +174,7 @@ export function brainDigest(vault, {
       || Boolean(tracked) || Boolean(mtimeDay && mtimeDay >= since && mtimeDay <= until);
     if (!createdInWindow && !updatedInWindow) continue;
     // Counted before anything about the note is used, so a hidden note never shapes the visible output.
-    if (mcp && props.privacy === 'red') { hidden.private += 1; continue; }
+    if (mcp && isRed(props)) { hidden.private += 1; continue; }
     if (!classificationAllowed(props.classification ?? null, audience)) { hidden.classification += 1; continue; }
     const fromDates = (created && created >= since) || (updated && updated >= since);
     const status = props.status ? String(props.status) : null;

@@ -498,7 +498,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     {
         items.push(&check_update);
         items.push(&notify);
-        items.push(&preview);
+        if updates::preview_available() {
+            items.push(&preview);
+        }
         items.push(&older);
         let updates = app.state::<updates::Updates>();
         *updates.notify_item.lock().unwrap() = Some(notify.clone());
@@ -573,17 +575,45 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// CI only: the window's DevTools port on loopback, so the installer smoke test can check that the
+/// Home screen shows (scripts/desktop-ui-smoke.mjs). That port is unauthenticated: any local program or
+/// user could drive the window and the hub token through it. So an environment value alone
+/// (`CAIRN_WEBVIEW_DEBUG_PORT`, which a user-level `HKCU\Environment` entry sets with no admin rights)
+/// is not enough: the machine must also carry the marker `HKLM\SOFTWARE\Cairn` `CiWebviewDebug` = 1,
+/// which only an administrator can write (the GitHub runner is one; the CI workflow sets it).
+/// This is not a separate CI build on purpose: the smoke test keeps opening the very binary that the
+/// installer ships to users.
+fn webview_debug_port() -> Option<u16> {
+    let port = std::env::var("CAIRN_WEBVIEW_DEBUG_PORT")
+        .ok()?
+        .trim()
+        .parse::<u16>()
+        .ok()?;
+    machine_allows_webview_debug().then_some(port)
+}
+
+#[cfg(windows)]
+fn machine_allows_webview_debug() -> bool {
+    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
+    use winreg::RegKey;
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(r"SOFTWARE\Cairn", KEY_READ)
+        .and_then(|key| key.get_value::<u32, _>("CiWebviewDebug"))
+        .is_ok_and(|value| value == 1)
+}
+
+#[cfg(not(windows))]
+fn machine_allows_webview_debug() -> bool {
+    false
+}
+
 fn build_window(app: &AppHandle) -> tauri::Result<()> {
     let port = shared(app).port.clone();
     let nav_app = app.clone();
     let new_app = app.clone();
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
-    // CI only: CAIRN_WEBVIEW_DEBUG_PORT opens the window's DevTools port on loopback so the installer
-    // smoke test can check that the Home screen shows (scripts/desktop-ui-smoke.mjs). Unset for users.
-    if let Some(port) = std::env::var("CAIRN_WEBVIEW_DEBUG_PORT")
-        .ok()
-        .and_then(|value| value.trim().parse::<u16>().ok())
-    {
+    // CI only (see webview_debug_port): the installer smoke test opens the window's DevTools port.
+    if let Some(port) = webview_debug_port() {
         builder = builder.additional_browser_args(&format!(
             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
         ));

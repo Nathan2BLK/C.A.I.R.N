@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote, serializeNote } from './frontmatter.mjs';
 import { displayId, uuidv7 } from './id.mjs';
+import { isRed, privacyOf } from './labels.mjs';
 import { assertNoSecrets } from './secrets.mjs';
 import { validateNote } from './validate.mjs';
 import { commitBrainEdits } from './write.mjs';
@@ -83,7 +84,7 @@ export function readHandoff(file) {
     machine: parsed.props.machine ? String(parsed.props.machine) : null,
     at: parsed.props.handoff_at ? String(parsed.props.handoff_at) : null,
     date: parsed.props.created ? String(parsed.props.created) : null,
-    privacy: parsed.props.privacy ?? null,
+    privacy: privacyOf(parsed.props),
     done: (parts.done ?? []).join('\n').trim(),
     next,
     files: bullets(parts.files),
@@ -114,7 +115,7 @@ export function listHandoffs(vault) {
 export function latestHandoff(vault, { mcp = false } = {}) {
   const { handoffs, unreadable } = listHandoffs(vault);
   const open = handoffs.filter((handoff) => handoff.status === 'open');
-  const visible = mcp ? open.filter((handoff) => handoff.privacy !== 'red') : open;
+  const visible = mcp ? open.filter((handoff) => !isRed(handoff)) : open;
   return {
     schemaVersion: HANDOFF_SCHEMA,
     handoff: visible[0] ?? null,
