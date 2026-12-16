@@ -16,6 +16,7 @@ import { Segmented, Button, Switch, Field, CopyButton } from '../components/cont
 import { PLATFORM, osName } from '../lib/platform.mjs';
 import { Icon } from '../components/icons.mjs';
 import { BackgroundCard } from '../components/background.mjs';
+import { ForecastDays } from '../components/forecast-days.mjs';
 
 const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false };
 
@@ -100,7 +101,7 @@ function Preview({ s }) {
   </div>`;
 }
 
-const SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['privacy', 'Privacy and data'], ['support', 'Help and support'], ['background', 'Background jobs']];
+const SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['forecast', 'Usage forecast'], ['privacy', 'Privacy and data'], ['support', 'Help and support'], ['background', 'Background jobs']];
 
 // Where the support report went and what was replaced in it.
 function reportDrawer(r, mock) {
@@ -182,6 +183,14 @@ export function SettingsScreen({ route } = {}) {
                   options=${Object.entries(PRESETS).map(([value, p]) => ({ value, label: p.label, title: p.hint }))} />
                 <${Button} size="sm" variant="ghost" icon="layout" onClick=${() => { navigate('home'); ui.set({ editHome: true }); }}>${s.preset === 'custom' ? 'Custom layout: edit on Home' : 'Move, resize or hide cards on Home'}</${Button}>
               </div>
+            </${Setting}>
+          </div>
+        </section>
+        <section class="set-section" id="set-forecast" aria-labelledby="set-forecast-h">
+          <h2 class="set-h" id="set-forecast-h">Usage forecast</h2>
+          <div class="settings-rows">
+            <${Setting} title="Days you do not work" body="The quota forecast on Usage counts only the other days: the pace is per working day, and only working days before the reset add to the projection. Weekends and holidays then no longer make it look as if you will run out.">
+              <${ForecastDays} value=${s.forecastDays} onChange=${(forecastDays) => save({ forecastDays }, ['/api/usage'])} />
             </${Setting}>
           </div>
         </section>

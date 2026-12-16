@@ -35,6 +35,40 @@ export function cycleEndingAt(reset) {
   return { start: resetOn(end.getUTCFullYear(), end.getUTCMonth() - 1, end.getUTCDate(), timeMs), end };
 }
 
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/** True when the calendar has days to leave out of the forecast. */
+export const hasSkippedDays = (calendar) => Boolean(calendar && ((calendar.skipWeekdays?.length ?? 0) > 0 || (calendar.skipDates?.length ?? 0) > 0));
+
+/** Whether the local day `date` (YYYY-MM-DD; weekday from it) is left out by the calendar. */
+export function isSkippedDay(date, calendar) {
+  if (!calendar) return false;
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  if (calendar.skipWeekdays?.includes(weekday)) return true;
+  return (calendar.skipDates ?? []).some((range) => range.from <= date && date <= (range.to ?? range.from));
+}
+
+/**
+ * Days between `from` and `to` (Dates or ms) that count for the forecast: each local day (shifted by
+ * `tzOffsetMinutes` from UTC) counts for the part of it inside the span, unless the calendar leaves it
+ * out. Returns { active, skipped } in days (fractions at the ends).
+ */
+export function countDays(from, to, calendar, tzOffsetMinutes = 0) {
+  const offset = tzOffsetMinutes * 60000;
+  let t = Number(from);
+  const end = Number(to);
+  let active = 0;
+  let skipped = 0;
+  for (let guard = 0; t < end && guard < 1000; guard += 1) {
+    const dayStart = Math.floor((t + offset) / DAY) * DAY - offset;
+    const next = Math.min(dayStart + DAY, end);
+    if (isSkippedDay(isoDay(dayStart + offset), calendar)) skipped += (next - t) / DAY;
+    else active += (next - t) / DAY;
+    t = next;
+  }
+  return { active, skipped };
+}
+
 /**
  * Pace (credits per day since the cycle started; at least one day, so the first hours do not
  * explode it) and the projection to the end of the cycle at that pace. Level from the projection:
@@ -42,17 +76,23 @@ export function cycleEndingAt(reset) {
  * During the first LOW_CONFIDENCE_DAYS of a cycle the level is 'early' (lowConfidence), unless use
  * is already over the limit (red: a fact, not a projection).
  */
-export function projectQuota({ used, limit, start, end, now }) {
-  const elapsedRaw = (now - start) / DAY;
+export function projectQuota({ used, limit, start, end, now, calendar = null, tzOffsetMinutes = 0 }) {
+  const daysLeft = Math.max((end - now) / DAY, 0);
+  // Days you said you do not work (weekends, holidays) count neither in the pace nor in the days left:
+  // the pace is per working day and only working days ahead add to the projection.
+  const skipping = hasSkippedDays(calendar);
+  const past = skipping ? countDays(start, now, calendar, tzOffsetMinutes) : { active: (now - start) / DAY, skipped: 0 };
+  const ahead = skipping ? countDays(now, end, calendar, tzOffsetMinutes) : { active: daysLeft, skipped: 0 };
+  const elapsedRaw = past.active;
   const lowConfidence = elapsedRaw < LOW_CONFIDENCE_DAYS;
   const elapsed = Math.max(elapsedRaw, 1);
-  const daysLeft = Math.max((end - now) / DAY, 0);
   const pacePerDay = used / elapsed;
-  const projection = used + pacePerDay * daysLeft;
+  const projection = used + pacePerDay * Math.max(ahead.active, 0);
   const pct = limit ? used / limit : null;
   const projectionPct = limit ? projection / limit : null;
   const level = !limit ? 'unknown' : pct > RED_AT ? 'red' : lowConfidence ? 'early' : projectionPct > RED_AT ? 'red' : projectionPct > ORANGE_AT ? 'orange' : 'ok';
-  return { lowConfidence, pacePerDay: round(pacePerDay, 4), projection: round(projection, 4), pct: round(pct, 4), projectionPct: round(projectionPct, 4), level, daysLeft: round(daysLeft, 2) };
+  return { lowConfidence, pacePerDay: round(pacePerDay, 4), projection: round(projection, 4), pct: round(pct, 4), projectionPct: round(projectionPct, 4), level, daysLeft: round(daysLeft, 2),
+    workdays: skipping ? { elapsed: round(past.active, 2), left: round(ahead.active, 2), skippedLeft: round(ahead.skipped, 2) } : null };
 }
 
 /** Kiro's usage state from state.vscdb (key kiro.kiroAgent): null when absent, { error } when unreadable. Numbers and dates only. */
@@ -92,8 +132,8 @@ function money(rate, used, projection) {
   return { currency: rate.currency, perCredit: rate.amount, used: round(used * rate.amount, 2), projection: round(projection * rate.amount, 2) };
 }
 
-function block(base, { used, limit, start, end, now, rate }) {
-  const projection = projectQuota({ used, limit, start, end, now });
+function block(base, { used, limit, start, end, now, rate, calendar = null, tzOffsetMinutes = 0 }) {
+  const projection = projectQuota({ used, limit, start, end, now, calendar, tzOffsetMinutes });
   return {
     ...base,
     unit: 'credit',
@@ -109,7 +149,7 @@ function block(base, { used, limit, start, end, now, rate }) {
   };
 }
 
-function copilotQuota({ rows, now, usage, github, ledgerUpdated }) {
+function copilotQuota({ rows, now, usage, github, ledgerUpdated, tz = 0 }) {
   const copilotRows = rows.filter((row) => row.tool === 'copilot' && row.unit === 'nano_aiu');
   const settings = usage.copilot;
   const access = {
@@ -142,7 +182,7 @@ function copilotQuota({ rows, now, usage, github, ledgerUpdated }) {
       plan: success.quota.plan,
       github: access,
       notes,
-    }, { used: success.quota.used + recent, limit: success.quota.entitlement, start, end, now, rate: settings.rate });
+    }, { used: success.quota.used + recent, limit: success.quota.entitlement, start, end, now, rate: settings.rate, calendar: usage.calendar, tzOffsetMinutes: tz });
   }
   if (settings.github.enabled && !expired) {
     notes.push(success?.quota.unlimited ? 'GitHub reports an unlimited quota; no percentage applies'
@@ -161,10 +201,10 @@ function copilotQuota({ rows, now, usage, github, ledgerUpdated }) {
     plan: null,
     github: access,
     notes,
-  }, { used: sum(cycleRows), limit: settings.entitlement, start, end, now, rate: settings.rate });
+  }, { used: sum(cycleRows), limit: settings.entitlement, start, end, now, rate: settings.rate, calendar: usage.calendar, tzOffsetMinutes: tz });
 }
 
-function kiroQuota({ rows, now, usage, kiro: state, ledgerUpdated }) {
+function kiroQuota({ rows, now, usage, kiro: state, ledgerUpdated, tz = 0 }) {
   let kiro = state;
   const kiroRows = rows.filter((row) => row.tool === 'kiro');
   const notes = [];
@@ -186,7 +226,7 @@ function kiroQuota({ rows, now, usage, kiro: state, ledgerUpdated }) {
       source: { used: 'kiro+ledger', limit: 'kiro', reset: 'kiro' },
       freshness: { asOf: latest(recentRows) ?? kiro.fetchedAt, fetchedAt: kiro.fetchedAt, ledgerUpdated },
       notes: ['Kiro updates its own count when it refreshes its limits (usage panel opened, reload); session credits recorded since then are added, so the total is a lower bound until Kiro refreshes'],
-    }, { used: kiro.used + recent, limit: kiro.limit, start, end, now, rate: usage.kiro.rate });
+    }, { used: kiro.used + recent, limit: kiro.limit, start, end, now, rate: usage.kiro.rate, calendar: usage.calendar, tzOffsetMinutes: tz });
     const over = result.limit ? Math.max(0, result.projection - result.limit) : 0;
     result.overage = kiro.overageRate === null ? null : {
       perCredit: kiro.overageRate, currency: kiro.currency ?? 'USD', cap: kiro.overageCap, current: kiro.currentOverages,
@@ -205,14 +245,18 @@ function kiroQuota({ rows, now, usage, kiro: state, ledgerUpdated }) {
     freshness: { asOf: latest(cycleRows), fetchedAt: null, ledgerUpdated },
     overage: null,
     notes: notes.length ? notes : ['Kiro usage state not found (state.vscdb): pace from session credits only, calendar month assumed; open Kiro once to get its limit and reset date'],
-  }, { used: sum(cycleRows), limit: null, start, end, now, rate: usage.kiro.rate });
+  }, { used: sum(cycleRows), limit: null, start, end, now, rate: usage.kiro.rate, calendar: usage.calendar, tzOffsetMinutes: tz });
 }
 
 /** The `quota` block of GET /api/usage. */
-export function quotaView({ rows, now, usage, kiro = null, github = null, ledgerUpdated = null }) {
+export function quotaView({ rows, now, usage, kiro = null, github = null, ledgerUpdated = null, tzOffsetMinutes = -now.getTimezoneOffset() }) {
+  const tz = tzOffsetMinutes;
+  const calendar = usage.calendar ?? null;
   return {
-    copilot: copilotQuota({ rows, now, usage, github, ledgerUpdated }),
-    kiro: kiroQuota({ rows, now, usage, kiro, ledgerUpdated }),
+    copilot: copilotQuota({ rows, now, usage, github, ledgerUpdated, tz }),
+    kiro: kiroQuota({ rows, now, usage, kiro, ledgerUpdated, tz }),
+    // Days left out of the forecast (Settings › Usage forecast), echoed so the cards can say so.
+    calendar: hasSkippedDays(calendar) ? calendar : null,
     thresholds: { orange: ORANGE_AT, red: RED_AT },
     note: 'Copilot and Kiro credits are different units and are never added together',
   };
