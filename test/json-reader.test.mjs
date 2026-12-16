@@ -12,9 +12,9 @@ import { loadVaultConfig } from '../core/brain/config.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const PRODUCT = ['core', 'cli', 'adapters', 'brain-adapters', 'scripts', 'hub'];
-// Browser code (hub/ui) cannot import core/fs; these files are being reworked in another change and move
-// to the shared reader there. An entry that no longer has a raw parse fails below, so the list only shrinks.
-const ALLOWED = new Set(['core/fs/json.mjs', 'core/lint/definitions.mjs']);
+// Browser code (hub/ui) cannot import core/fs. Only the reader itself may call JSON.parse; an entry that
+// no longer has a raw parse fails below, so the list only shrinks.
+const ALLOWED = new Set(['core/fs/json.mjs']);
 
 function files(dir) {
   const out = [];

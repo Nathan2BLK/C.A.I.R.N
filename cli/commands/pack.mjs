@@ -123,7 +123,7 @@ async function packSearch(terms, values) {
 function printValidation(report) {
   const mark = { error: 'ERROR', warn: 'warn ', info: 'info ' };
   if (report.pack) console.log(`${report.pack.id} ${report.pack.version ?? '?'}  ${report.pack.sha256 ?? ''}`);
-  for (const finding of report.findings) console.log(`${mark[finding.severity]} ${finding.rule}: ${finding.message}`);
+  for (const finding of report.findings) console.log(`${mark[finding.severity]} ${finding.rule}${finding.file ? ` (${finding.file})` : ''}: ${finding.message}`);
   console.log(report.ok ? `Valid: meets ${report.contract}.` : `Not valid: does not meet ${report.contract}.`);
 }
 

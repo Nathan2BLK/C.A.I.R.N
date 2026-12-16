@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { applyUpdate, checkUpdate } from '../install/update.mjs';
 import { defaultRoots } from '../transcripts/replay.mjs';
 import { ACTION_NAMES, maintenanceView, runAction } from './actions.mjs';
+import { authorView } from './author.mjs';
 import { HubData } from './data.mjs';
 import { createDocsHandler, DEFAULT_DOCS_DIR, DOCS_PREFIX } from './docs.mjs';
 import { runDoctorFixJob } from './doctor-fix-job.mjs';
@@ -256,6 +257,7 @@ export function createHub({
     { method: 'GET', path: /^\/api\/proposals\/(.+)$/, auth: 'open', handle: read('proposal', (params, match) => data.proposal(decodePathPart(match[1]))) },
     { method: 'GET', path: '/api/install', auth: 'open', handle: read('install', () => data.install()) },
     { method: 'GET', path: '/api/agents', auth: 'open', handle: read('agents', () => data.agents()) },
+    { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => authorView(home)) },
     { method: 'GET', path: '/api/agents/work', auth: 'open', handle: read('agents/work', (params) => data.work(days(params, 30, 90), toolParam(params.get('tool'), { all: true }))) },
     { method: 'GET', path: '/api/agents/work/session', auth: 'token', handle: read('agents/work/session', (params) => data.workSession(toolParam(params.get('tool')), params.get('id') ?? '')) },
     { method: 'GET', path: '/api/agents/work/messages', auth: 'token', handle: read('agents/work/messages', (params) => data.workMessages(toolParam(params.get('tool')), params.get('id') ?? '')) },
