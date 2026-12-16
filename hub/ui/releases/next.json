@@ -1,0 +1,41 @@
+{
+  "schema": "cairn.release-story/1",
+  "version": "next",
+  "headline": "See your brains, run your sessions, know what is new",
+  "summary": "A map of every brain, agent sessions you start and follow from the app, and this page: what each version brings, with a button to try it.",
+  "highlights": [
+    {
+      "id": "brain-map",
+      "title": "A map of every brain",
+      "pitch": "Every note as a stone and the links between them, coloured by zone, type or age. Hover a note to light its neighbours, ask for the path between two notes, or replay how the brain grew. Hubs, bridges and orphans are listed at a glance, and private notes never show.",
+      "image": { "name": "brain-map", "alt": "The Map tab of a brain: notes as stones grouped by zone, with the links between them.", "shot": { "route": "#/brain/own?tab=map", "wait": 2200 } },
+      "try": { "label": "Open the Map", "href": "#/brain/own?tab=map" },
+      "docs": "docs/howto/hub.md#what-you-find-there"
+    },
+    {
+      "id": "workspace",
+      "title": "Start a session in one click",
+      "pitch": "The Sessions screen opens on a new session with your last tool, folder and approvals already chosen. Change them as chips above the message box, read in one sentence what will happen, and follow each agent's trace live. Sessions keep the names their tools give them.",
+      "image": { "name": "workspace", "alt": "The Sessions screen: a new session with tool, folder, approvals and model as chips above the message box.", "shot": { "route": "#/workspace" } },
+      "try": { "label": "Open Sessions", "href": "#/workspace" },
+      "docs": "docs/howto/workspace.md#start-a-session"
+    },
+    {
+      "id": "whats-new",
+      "title": "What's new, in the app",
+      "pitch": "This page. After an update the spark button in the top bar carries a dot: each version shows its best features first, with a picture and a button to try them, and everything else folded below.",
+      "image": { "name": "whats-new", "alt": "The What's new page: the installed version first, its features as cards with pictures and Try it buttons.", "shot": { "route": "#/whats-new", "wait": 1400 } },
+      "try": { "label": "See every version", "href": "#/whats-new" }
+    },
+    {
+      "id": "security",
+      "title": "Checked for security on every change",
+      "pitch": "A full security audit before 1.0, and the rules it produced now run on every change: private notes stay private however their label is written, packs show what they can do before they do more, and agent sessions cannot approve their own requests.",
+      "figures": [
+        { "value": "41", "label": "written security standards" },
+        { "value": "5", "label": "automatic checks in CI" }
+      ],
+      "docs": "docs/SECURITY-STANDARDS.md"
+    }
+  ]
+}

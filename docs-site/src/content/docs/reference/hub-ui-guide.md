@@ -36,6 +36,7 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/ui.mjs` | `confirmAction`, `runAction`, `trackJob`, `handleApplied`, `openDrawer` |
 | `lib/activity.mjs`, `lib/model-activity.mjs` | Live activity: follows `GET /api/jobs` for the jobs dock, the notifications read state (this browser), the drawers; view models `dockRows`, `notifications`, `activityFeed` |
 | `lib/model-work.mjs` | Team › Work: `workModel`, `traceLayout` (lanes, runs, folds of quiet time), `messagesModel`, `workHref(tool, id)` (the address of one session's trace); live mode: `doingText`, `liveUsageModel`, `workLogModel`; `workSteps` (the steps of a busy session), `shownMessages` |
+| `lib/model-whats-new.mjs` | What's new: `whatsNewModel` (entries, recent and earlier versions, the side trail, Coming next), `whatsNewButton` (the top-bar dot), `whatsNewOffer` (Home's line after an update), `versionId` |
 | `lib/platform.mjs` | `PLATFORM` (`windows`, `mac`, `linux`), `osName`, `examplePath`, `copyPathHint`, `gitInstallHint`: OS-aware wording and example paths (never a `C:\` path on macOS or Linux) |
 | `lib/diagnostics.mjs` | `diagnosticsText({ error, kind })` for "Copy diagnostics": version, OS, screen, failing request; paths folded to `~`, quoted text left out |
 | `lib/format.mjs` | Numbers, units, dates (`fmtDate`, `fmtDateTime`, `fmtTime`, one `LOCALE`), plain-language helpers (`plural`, `plainNote`, `explainFinding`, `plainFinding`, `scenarioTitle`, `SCENARIO_CATALOG`, `unitMeta`) |
@@ -48,7 +49,7 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 
 ## Add a screen
 
-1. The route already exists in `lib/router.mjs` (`ROUTES`): name, path, label, icon, rail group and `g` key. Add one there only for a new top-level screen.
+1. The route already exists in `lib/router.mjs` (`ROUTES`): name, path, label, icon, rail group and `g` key. Add one there only for a new top-level screen; `group: 'none'` keeps it off the rail (What's new opens from the top bar).
 2. Create `screens/<name>.mjs` exporting `<Name>Screen({ route })`:
 
 ```js

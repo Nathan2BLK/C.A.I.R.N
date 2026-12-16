@@ -6,6 +6,8 @@
 // `cairn changelog`); this script re-exports it.
 //
 //   node scripts/release-notes.mjs <version> [--changelog <path>]
+//   node scripts/release-notes.mjs <version> --github [--repo <owner/name>]   the GitHub release body
+//     (banner, highlights, compatibility, folded sections, links: core/release/github-notes.mjs)
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,9 +19,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const [version, ...rest] = process.argv.slice(2);
   const at = rest.indexOf('--changelog');
   const path = at === -1 ? fileURLToPath(new URL('../CHANGELOG.md', import.meta.url)) : resolve(rest[at + 1]);
+  const repoAt = rest.indexOf('--repo');
+  const repository = repoAt === -1 ? null : rest[repoAt + 1];
   try {
-    if (!version) throw new Error('usage: node scripts/release-notes.mjs <version> [--changelog <path>]');
-    process.stdout.write(`${releaseNotes(readFileSync(path, 'utf8'), version)}\n`);
+    if (!version || version.startsWith('--')) throw new Error('usage: node scripts/release-notes.mjs <version> [--changelog <path>] [--github [--repo <owner/name>]]');
+    if (repository !== null && !/^[\w.-]+\/[\w.-]+$/.test(repository ?? '')) throw new Error('--repo needs owner/name');
+    const changelog = readFileSync(path, 'utf8');
+    // The GitHub layout is loaded only when asked: release.mjs runs this script with the parser alone.
+    const github = rest.includes('--github') ? (await import('../core/release/github-notes.mjs')).githubReleaseNotes : null;
+    process.stdout.write(github ? github(changelog, version, { repository }) : `${releaseNotes(changelog, version)}\n`);
   } catch (error) {
     console.error(error.message);
     process.exit(1);

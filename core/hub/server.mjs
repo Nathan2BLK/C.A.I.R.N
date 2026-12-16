@@ -14,6 +14,8 @@ import { JobManager } from './jobs.mjs';
 import { MaintenanceScheduler } from './maintenance.mjs';
 import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { currentVersion } from '../version.mjs';
+import { CHANGELOG_PATH, markSeen } from '../release/changelog.mjs';
+import { readWhatsNew } from '../release/whats-new.mjs';
 import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
 import { isInside } from '../security/real-path.mjs';
 
@@ -106,7 +108,7 @@ function intParam(value, name, { min, max, fallback }) {
 
 /**
  * The Cairn Hub server: static UI plus the JSON API, bound to 127.0.0.1 only.
- * Seams for tests: roots, ledgerPath, scenariosDir, uiDir, docsDir, runners (jobs), checkUpdate, applyUpdate, now, vault.
+ * Seams for tests: roots, ledgerPath, scenariosDir, uiDir, docsDir, changelogPath, runners (jobs), checkUpdate, applyUpdate, now, vault.
  */
 /** True when `adapters` are exactly the shipped install adapters: the worker thread renders with those. */
 export function usesShippedAdapters(adapters) {
@@ -114,7 +116,7 @@ export function usesShippedAdapters(adapters) {
 }
 
 export function createHub({
-  home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, roots = defaultRoots(), ledgerPath, scenariosDir,
+  home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, changelogPath = CHANGELOG_PATH, roots = defaultRoots(), ledgerPath, scenariosDir,
   adapters = [...INSTALL_ADAPTERS], budgetAdapters = [...BUDGET_ADAPTERS],
   runners, checkUpdate: update = checkUpdate, applyUpdate: applyGitUpdate = applyUpdate, now, token: givenToken, githubQuota,
   lifecycle = {}, maintenance: maintenanceOptions = {}, autostart, brainRepos, doctorFixRun, supportSeams, workspace: workspaceSeams = {},
@@ -270,6 +272,14 @@ export function createHub({
     { method: 'GET', path: '/api/maintenance', auth: 'open', handle: read('maintenance', () => maintenanceView(context)) },
     { method: 'GET', path: '/api/jobs', auth: 'open', handle: read('jobs', () => ({ notes: [], data: { jobs: jobs.list() } })) },
     { method: 'GET', path: /^\/api\/jobs\/(.+)$/, auth: 'open', handle: read('job', (params, match) => ({ notes: [], data: jobs.get(match[1]) })) },
+    // What's new: the release notes of the running Cairn (CHANGELOG.md), read locally. Opening the page marks
+    // them read, the same state as `cairn changelog --mark-seen` (the brief stops mentioning them).
+    { method: 'GET', path: '/api/changelog', auth: 'open', handle: read('changelog', () => ({ notes: [], data: readWhatsNew({ path: changelogPath, home, docsDir: join(docsDir, 'index.html') }) })) },
+    { method: 'POST', path: '/api/changelog/seen', auth: 'token', handle: async ({ req, res }) => {
+      await readBody(req);
+      const marked = markSeen({ home });
+      return envelope(res, 'changelog/seen', { notes: [], data: { lastSeen: marked.version, previous: marked.previous, changed: !marked.unchanged } });
+    } },
     { method: 'GET', path: '/api/settings', auth: 'open', handle: ({ res }) => { const { settings, notes } = data.settings(); return envelope(res, 'settings', { data: settings, notes }); } },
     { method: 'PUT', path: '/api/settings', auth: 'token', handle: async ({ req, res }) => envelope(res, 'settings', data.saveSettings(await readBody(req))) },
     { method: 'POST', path: /^\/api\/actions\/(.+)$/, when: (match) => ACTION_NAMES.includes(match[1]), auth: 'token',

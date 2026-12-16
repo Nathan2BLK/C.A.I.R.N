@@ -363,3 +363,4 @@ button.way-name:hover { text-decoration: underline; text-underline-offset: 3px; 
 .hm-routine-h { font-size: var(--p-text-sm); font-weight: 600; margin: 0; }
 /* What needs you may wrap to a second line, so its reason is not cut. */
 .hm-brief-row.is-attention .hm-brief-text { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.hm-whats-new { margin: 0 0 var(--p-space-4); max-width: 80ch; }

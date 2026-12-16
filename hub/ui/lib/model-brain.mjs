@@ -439,7 +439,8 @@ export function parseInline(text = '') {
     else if (m[5] !== undefined) out.push({ t: 'wiki', target: m[5].trim(), text: (m[6] || m[5]).trim() });
     else if (m[7] !== undefined) {
       const href = m[8];
-      if (/^(https?:|mailto:)/i.test(href)) out.push({ t: 'link', href, text: m[7] });
+      // The hub's own documentation (/docs/…, linked from release notes) is a link too; other paths stay text.
+      if (/^(https?:|mailto:)/i.test(href) || /^\/docs\/(?!.*\.\.)[^\\]*$/.test(href)) out.push({ t: 'link', href, text: m[7] });
       else out.push({ t: 'text', text: m[7] });
     } else if (m[9] !== undefined || m[10] !== undefined) out.push({ t: 'strong', children: parseInline(m[9] ?? m[10]) });
     else out.push({ t: 'em', children: parseInline(m[11] ?? m[12]) });
