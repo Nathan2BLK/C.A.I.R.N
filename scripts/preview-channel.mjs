@@ -59,14 +59,16 @@ export function compareVersions(a, b) {
 
 /**
  * The version a test build carries: above the version it starts from, below the next final release.
- * 0.12.2 -> 0.12.3-preview.<run>.pr<n>; 1.0.0-rc.1 -> 1.0.0-rc.1.preview.<run>.pr<n>. The workflow run
+ * 0.12.2 -> 0.12.3-preview.<run>.pr<n>; 1.0.0-rc.1 -> 1.0.0-rc.1.preview.<run>.pr<n>; a manual
+ * run on main (pr "main") ends in .main instead. The workflow run
  * number only grows, so a newer build is always a higher version.
  */
 export function previewVersion(base, run, pr) {
   const v = parseVersion(base);
   if (!v) throw new Error(`not a version: ${base}`);
-  if (!/^\d+$/.test(String(run)) || !/^\d+$/.test(String(pr))) throw new Error('run and pull request must be numbers');
-  const tail = `preview.${Number(run)}.pr${Number(pr)}`;
+  if (!/^\d+$/.test(String(run))) throw new Error('the run must be a number');
+  if (String(pr) !== 'main' && !/^\d+$/.test(String(pr))) throw new Error('the pull request must be a number, or main');
+  const tail = `preview.${Number(run)}.${String(pr) === 'main' ? 'main' : `pr${Number(pr)}`}`;
   return v.pre.length ? `${v.major}.${v.minor}.${v.patch}-${v.pre.join('.')}.${tail}` : `${v.major}.${v.minor}.${v.patch + 1}-${tail}`;
 }
 
@@ -74,7 +76,8 @@ export const isPreviewBuild = (version) => (parseVersion(version)?.pre ?? []).in
 
 /** What the update window shows for a test build: which pull request, then the unreleased changes. */
 export function previewNotes({ pr, title, changelog }) {
-  const head = `**Test build of pull request #${pr}**${title ? `: ${String(title).trim().slice(0, 200)}` : ''}. Not a release: it comes from the Preview channel. Turn *Preview versions* off in the tray menu to go back to the last final release.`;
+  const what = String(pr) === 'main' ? '**Preview build of main**: everything merged so far, before its release' : `**Test build of pull request #${pr}**${title ? `: ${String(title).trim().slice(0, 200)}` : ''}`;
+  const head = `${what}. Not a release: it comes from the Preview channel. Turn *Preview versions* off in the tray menu to go back to the last final release.`;
   const unreleased = changelog ? versionSection(changelog, 'Unreleased') : null;
   return unreleased ? `${head}\n\n${unreleased}` : head;
 }
