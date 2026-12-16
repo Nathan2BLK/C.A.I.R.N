@@ -18,6 +18,7 @@ import { measureBudget } from '../core/check/budget.mjs';
 import { rollback, runInstall } from '../core/install/install.mjs';
 import { lintDefinitions } from '../core/lint/definitions.mjs';
 import { scaffoldPack } from '../core/pack-source/scaffold.mjs';
+import { writeOwnText } from './support/own-text.mjs';
 import { validatePack } from '../core/pack-source/validate.mjs';
 import {
   BASE_PACK, PackError, installPackNames, packFindings, packSelection, packStatus, packToggle, renamedPackMessage,
@@ -450,7 +451,7 @@ test('pack contract: a pack adds modes, it never takes a shipped mode name; the 
   const made = scaffoldPack({ id: 'river-tools', dir, kinds: ['skills', 'modes'] });
   assert.ok(made.files.includes('modes.json'));
   assert.equal(JSON.parse(readFileSync(join(dir, 'pack.json'), 'utf8')).contributes.modes, 'modes.json');
-  const report = validatePack(dir, { strict: true });
+  const report = validatePack(writeOwnText(dir), { strict: true });
   assert.equal(report.ok, true, JSON.stringify(report.findings));
   assert.deepEqual(report.pack.modes, ['RIVER_TOOLS_TASK']);
   assert.deepEqual(report.findings.filter(({ rule }) => rule === 'pack-modes').map(({ severity }) => severity), ['info'], 'whoever adds the pack is told the coordinator changes');
