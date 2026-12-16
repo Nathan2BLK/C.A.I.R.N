@@ -11,6 +11,7 @@ import { appManaged } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
 import { retrySync } from '../fs/atomic.mjs';
 import { ownValue } from '../security/safe-keys.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 /**
  * A job's last run time in ms, or null when there is none to trust: a value that is not a date, or one in
@@ -69,7 +70,7 @@ const defaults = () => Object.fromEntries(MAINTENANCE_IDS.map((id) => [id, {
 
 function readJsonFile(path) {
   if (!existsSync(path)) return null;
-  try { return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')); } catch { return undefined; }
+  try { return parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')); } catch { return undefined; }
 }
 
 function writeJsonFile(home, path, value) {

@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseJson } from '../core/fs/json.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const MANIFEST = join(ROOT, 'desktop', 'src-tauri', 'Cargo.toml');
@@ -23,7 +24,7 @@ export function cargoMetadata({ target = DEFAULT_TARGET, manifest = MANIFEST, ru
   const output = run('cargo', ['metadata', '--format-version', '1', '--locked', '--manifest-path', manifest, '--filter-platform', target], {
     encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
   });
-  return JSON.parse(output);
+  return parseJson(output);
 }
 
 /**

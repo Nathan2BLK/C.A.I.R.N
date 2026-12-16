@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { findVault } from '../../core/brain/config.mjs';
+import { noVaultError } from '../../core/config.mjs';
 import {
   applyLinkRaw, BACKUP_NOTE, formatPlan, planLinkRaw,
 } from '../../core/brain/link-raw.mjs';
@@ -30,7 +31,7 @@ export function runBrainLinkRaw(args = []) {
       } else throw new Error(`Unknown option: ${argument}. ${USAGE}`);
     }
     vault ??= findVault();
-    if (!vault) throw new Error('No vault found. Pass --vault <dir>, set CAIRN_BRAIN or run inside a v2 vault.');
+    if (!vault) throw noVaultError('Pass --vault <dir>, set CAIRN_BRAIN or run inside a v2 vault.');
 
     const plan = planLinkRaw(vault, { exclude, obsidianIgnore });
     let result = null;

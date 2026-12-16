@@ -12,6 +12,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | Command | What it does |
 |---|---|
 | [`doctor`](#cairn-doctor) | Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them; exit 2 when a finding is an error |
+| [`logs`](#cairn-logs) | Read the local diagnostic journal (event codes, timings and versions only, never notes, paths or messages); summary lists problems as LOG-xx findings; on, off, detailed (for 24 h) control it |
 | [`setup`](#cairn-setup) | Guided first run: checks, brain (configured, attached or new), preset, install preview then apply, verify, next steps; asks only in a terminal (no terminal and no --yes: prints the plan, exit 2) |
 | [`brief`](#cairn-brief) | Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network) |
 | [`changelog`](#cairn-changelog) | Release notes of this Cairn since the version you last marked as seen (--mark-seen); Why update and Compatibility first (no network) |
@@ -40,6 +41,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`usage`](#cairn-usage) | Collect and report local tool usage; estimate brain savings; price Claude Code tokens with another model (whatif) |
 | [`mcp`](#cairn-mcp) | Serve the brain over MCP (cairn mcp serve) |
 | [`brand`](#cairn-brand) | List, summarise and check the branding of packs; print a brand's design tokens as CSS variables |
+| [`new`](#cairn-new) | Create an agent, skill, mode, rule, brain template or pack with Cairn's checks as you go (asks in a terminal); list, change or remove what you made |
 | [`pack`](#cairn-pack) | List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack |
 | [`preset`](#cairn-preset) | List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset |
 | [`policy`](#cairn-policy) | Show the organisation policy of the installed org packs and every violation of the current config |
@@ -58,6 +60,15 @@ cairn doctor --fix [--apply] [--json] [--home <dir>] [--vault <dir>]
 ```
 
 Read more: [troubleshooting](/docs/reference/troubleshooting/) · [quick start](/docs/use/quick-start/) · [extension spec](/docs/reference/extension-spec/#engines)
+
+## cairn logs
+
+Read the local diagnostic journal (event codes, timings and versions only, never notes, paths or messages); summary lists problems as LOG-xx findings; on, off, detailed (for 24 h) control it.
+
+```text
+cairn logs [--since <30m|2h|7d>] [--level error|warn|info|debug] [--source <name>] [--limit N] [--follow] [--json] [--home <dir>]
+cairn logs <summary|status|on|off|detailed|path> [--days N] [--hours N] [--json] [--home <dir>]
+```
 
 ## cairn setup
 
@@ -340,6 +351,17 @@ cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [-
 ```
 
 Read more: [extension spec](/docs/reference/extension-spec/#branding) · [pack cairn deck](/docs/reference/pack-cairn-deck/)
+
+## cairn new
+
+Create an agent, skill, mode, rule, brain template or pack with Cairn's checks as you go (asks in a terminal); list, change or remove what you made.
+
+```text
+cairn new [<skill|agent|mode|rule|brain-template|pack> [<name>]] [--pack <id> | --dir <pack folder> | --personal] [--<field> <value>]... [--from <draft.json>] [--edit <name>] [--check] [--dry-run] [--no-publish] [--yes] [--json] [--home <dir>]
+cairn new list [--json] [--home <dir>]
+cairn new remove <skill|agent|mode|rule|brain-template> <name> [--pack <id> | --personal] [--dry-run] [--home <dir>]
+cairn new guide [<kind>] [--json]
+```
 
 ## cairn pack
 

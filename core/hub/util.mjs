@@ -1,6 +1,7 @@
 import { constants as fsConstants, copyFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { plural } from '../plural.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const HUB_SCHEMA = 'cairn.hub/1';
 
@@ -66,7 +67,7 @@ export function ageText(fromIso, now = new Date()) {
 export function fileCache() {
   const entries = new Map();
   // The default parser ignores a UTF-8 BOM (a file saved by a Windows editor).
-  return function read(path, parse = (file) => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))) {
+  return function read(path, parse = (file) => parseJson(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))) {
     if (!path || !existsSync(path)) return null;
     const stat = statSync(path);
     const key = `${stat.size}:${stat.mtimeMs}`;

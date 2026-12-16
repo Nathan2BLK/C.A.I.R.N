@@ -17,6 +17,7 @@
 
 mod cairn;
 mod cli_shim;
+mod journal;
 #[cfg(feature = "updater")]
 mod updates;
 
@@ -81,6 +82,10 @@ fn open_outside(app: &AppHandle, url: &Url) {
     }
 }
 
+/// When the app process started: `app.start` records how long Cairn took to be ready.
+static STARTED: std::sync::LazyLock<std::time::Instant> =
+    std::sync::LazyLock::new(std::time::Instant::now);
+
 fn shared(app: &AppHandle) -> tauri::State<'_, Shared> {
     app.state::<Shared>()
 }
@@ -105,6 +110,17 @@ fn note(app: &AppHandle, line: impl Into<String>) {
 }
 
 fn fail(app: &AppHandle, message: impl Into<String>) {
+    fail_as(app, "start-failed", message);
+}
+
+/// The start page shows the message; the diagnostic journal keeps only `code` (never the message, which
+/// can hold paths).
+fn fail_as(app: &AppHandle, code: &str, message: impl Into<String>) {
+    journal::event(
+        "app.hub.fail",
+        "error",
+        serde_json::json!({ "error": code }),
+    );
     let message = message.into();
     update(app, |s| {
         s.phase = Phase::Error;
@@ -144,7 +160,7 @@ fn boot(app: AppHandle) {
     let resources = app.path().resource_dir().ok();
     let cairn = match cairn::locate(resources.as_deref()) {
         Ok(found) => found,
-        Err(error) => return fail(&app, error),
+        Err(error) => return fail_as(&app, "not-found", error),
     };
     if !cairn.bundled {
         let version = cairn::node_version(&cairn.node);
@@ -153,8 +169,9 @@ fn boot(app: AppHandle) {
             .map(cairn::node_supported)
             .unwrap_or(false)
         {
-            return fail(
+            return fail_as(
                 &app,
+                "node-unsupported",
                 format!(
                     "Node.js {} at {} is not a supported version (22.23.4+, 24.22.1+ or 26.12.1+).",
                     version.unwrap_or_else(|| "?".into()),
@@ -210,22 +227,32 @@ fn start_cairn(app: &AppHandle) {
         s.log.push("Starting Cairn in the background…".into());
     });
     if let Err(error) = ensure_running(&cairn) {
-        return fail(app, format!("Cairn did not start: {error}"));
+        return fail_as(
+            app,
+            "start-timeout",
+            format!("Cairn did not start: {error}"),
+        );
     }
     match cairn::status(&cairn) {
         Ok(status) if status.running => {
-            let Some(url) = status.url.as_deref().and_then(cairn::safe_hub_url) else {
-                return fail(
+            // The launch address first (it opens the screens with access), the plain one from an older CLI.
+            let address = status.open_url.as_deref().or(status.url.as_deref());
+            let Some(url) = address.and_then(cairn::safe_hub_url) else {
+                return fail_as(
                     app,
+                    "bad-address",
                     "Cairn answered with an address that is not on this computer; it was not opened.",
                 );
             };
             if let Some(item) = shared(app).autostart_item.lock().unwrap().as_ref() {
                 let _ = item.set_checked(status.autostart.unwrap_or(false));
             }
+            // Shown and logged without the launch key.
+            let mut shown = url.clone();
+            shown.set_query(None);
             update(app, |s| {
                 s.phase = Phase::Ready;
-                s.url = Some(url.to_string());
+                s.url = Some(shown.to_string());
                 s.cairn_version = status.version.clone();
                 s.log.push(format!(
                     "Cairn {} is running.",
@@ -233,15 +260,21 @@ fn start_cairn(app: &AppHandle) {
                 ));
             });
             *shared(app).port.lock().unwrap() = url.port();
+            journal::event(
+                "app.start",
+                "info",
+                serde_json::json!({ "ms": STARTED.elapsed().as_millis() as u64 }),
+            );
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.navigate(url);
             }
         }
-        Ok(_) => fail(
+        Ok(_) => fail_as(
             app,
+            "no-answer",
             "Cairn started but does not answer yet. Try again in a moment.",
         ),
-        Err(error) => fail(app, error),
+        Err(error) => fail_as(app, "status-failed", error),
     }
 }
 
@@ -358,14 +391,76 @@ fn watch_hub(app: &AppHandle) {
                 }
                 HubHealth::Down(message) => {
                     misses = 0;
-                    fail(&app, message);
+                    fail_as(&app, "hub-down", message);
                 }
             }
         }
     });
 }
 
+// ---- diagnostics ----
+
+/// Writes the support report (`cairn doctor --report`: versions, doctor, packs, the diagnostic journal,
+/// recent logs; names, paths and tokens replaced) and shows it in the file manager. Works while the hub
+/// is down: the report needs only Node and Cairn's files. Returns the report's path.
+fn export_report(app: &AppHandle) -> Result<String, String> {
+    let Some(cairn) = current_cairn(app) else {
+        journal::event(
+            "app.export",
+            "error",
+            serde_json::json!({ "ok": false, "error": "no-cairn" }),
+        );
+        return Err("Cairn's files were not found, so the report cannot be written. Reinstall Cairn, then try again.".into());
+    };
+    let answer = cairn
+        .call(&["doctor", "--report", "--json"])
+        .map_err(|error| {
+            journal::event(
+                "app.export",
+                "error",
+                serde_json::json!({ "ok": false, "error": "report-failed" }),
+            );
+            format!(
+                "The report could not be written: {}",
+                error.lines().next().unwrap_or("unknown error")
+            )
+        })?;
+    let path = serde_json::from_str::<serde_json::Value>(&answer)
+        .ok()
+        .and_then(|value| value.get("path").and_then(|p| p.as_str()).map(String::from))
+        .ok_or_else(|| {
+            journal::event(
+                "app.export",
+                "error",
+                serde_json::json!({ "ok": false, "error": "bad-answer" }),
+            );
+            "The report was written, but Cairn did not say where.".to_string()
+        })?;
+    journal::event("app.export", "info", serde_json::json!({ "ok": true }));
+    let _ = app.opener().reveal_item_in_dir(&path);
+    Ok(path)
+}
+
+/// Tray menu: Export diagnostics… The start page shows where the file went.
+fn export_from_tray(app: &AppHandle) {
+    background(app, |app| match export_report(&app) {
+        Ok(path) => note(
+            &app,
+            format!("Diagnostics saved to {path}. Read it before you share it."),
+        ),
+        Err(error) => note(&app, error),
+    });
+}
+
 // ---- commands for the bundled start page only (see capabilities/default.json) ----
+
+/// The start page's Export diagnostics button (shown when Cairn could not start).
+#[tauri::command]
+async fn export_diagnostics(app: AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || export_report(&app))
+        .await
+        .map_err(|error| error.to_string())?
+}
 
 #[tauri::command]
 fn get_state(app: AppHandle) -> AppState {
@@ -421,7 +516,7 @@ fn restart_cairn(app: &AppHandle) {
         };
         note(&app, "Restarting Cairn…");
         if let Err(e) = cairn.call(&["service", "restart"]) {
-            return fail(&app, format!("Restart failed: {e}"));
+            return fail_as(&app, "restart-failed", format!("Restart failed: {e}"));
         }
         start_cairn(&app);
     });
@@ -465,6 +560,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         false,
         None::<&str>,
     )?;
+    let export = MenuItem::with_id(app, "export", "Export diagnostics…", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit Cairn", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let separator2 = PredefinedMenuItem::separator(app)?;
@@ -508,6 +604,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         *updates.preview_item.lock().unwrap() = Some(preview.clone());
     }
     items.push(&separator2);
+    items.push(&export);
     items.push(&quit_item);
     let menu = Menu::with_items(app, &items)?;
     *shared(app).autostart_item.lock().unwrap() = Some(autostart.clone());
@@ -530,6 +627,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     .unwrap_or(false);
                 set_autostart(app, on);
             }
+            "export" => export_from_tray(app),
             "quit" => quit(app),
             #[cfg(feature = "updater")]
             "app-update" => updates::check_now(app),
@@ -653,7 +751,7 @@ fn uninstall_cleanup() {
 
 #[cfg(not(feature = "updater"))]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![get_state, retry]
+    tauri::generate_handler![get_state, retry, export_diagnostics]
 }
 
 #[cfg(feature = "updater")]
@@ -661,6 +759,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         get_state,
         retry,
+        export_diagnostics,
         updates::get_update,
         updates::check_update,
         updates::install_update,
@@ -730,6 +829,7 @@ fn main() {
             .unwrap_or_else(|| "cairn-smoke.txt".into());
         std::process::exit(smoke_test(&report));
     }
+    std::sync::LazyLock::force(&STARTED);
     let background_start = std::env::args().any(|arg| arg == "--background");
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {

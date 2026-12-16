@@ -23,6 +23,7 @@ import { createBrainNote, planBrainNote, withBrainWriteLock } from './write.mjs'
 import { writeFileAtomic } from '../fs/atomic.mjs';
 import { userHome } from '../install/paths.mjs';
 import { cairnHome } from '../install/state.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const DEFAULT_IMPORT_MAX = 200;
 export const IMPORT_STATE = '_brain/imports/claude-memory.json';
@@ -140,7 +141,7 @@ export function customAutoMemoryDir(env = process.env) {
   if (!isFile(path)) return {};
   let settings;
   try {
-    settings = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    settings = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
   } catch (error) {
     return { skipped: { source, reason: `cannot read settings: ${error.message}` } };
   }
@@ -356,7 +357,7 @@ function readState(vault) {
   const path = join(vault, IMPORT_STATE);
   if (!existsSync(path)) return { version: 1, items: {} };
   try {
-    const state = JSON.parse(readFileSync(path, 'utf8'));
+    const state = parseJson(readFileSync(path, 'utf8'));
     return { version: 1, items: state && typeof state.items === 'object' && state.items ? state.items : {} };
   } catch (error) {
     throw new Error(`Cannot read ${IMPORT_STATE}: ${error.message}. Fix or remove it, then rerun.`);

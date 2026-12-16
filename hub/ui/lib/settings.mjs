@@ -1,6 +1,7 @@
 // Personal settings: theme, density, accent, Home layout. Applied to <html> as data attributes;
 // stored by the server as hub-settings/1 (GET/PUT /api/settings, docs/hub/API.md).
 import { createStore } from './hooks.mjs';
+import { normalizeCalendar } from './forecast-days.mjs';
 import { get, putSettings } from './api.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
@@ -102,6 +103,9 @@ export function fromApi(raw = {}) {
     showCommands: raw.showCommands === true,
     displayName: typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName.trim() : null,
     tour: raw.tour === 'offered' || raw.tour === 'done' ? raw.tour : null,
+    // Days left out of the usage forecast (usage.calendar). Absent until read from the server, so a
+    // save made before then never sends (and wipes) them.
+    ...(raw.usage && typeof raw.usage === 'object' ? { forecastDays: normalizeCalendar(raw.usage.calendar) } : {}),
   };
 }
 
@@ -118,6 +122,8 @@ export function toApi(s) {
     showCommands: !!s.showCommands,
     displayName: s.displayName || null,
     tour: s.tour === 'offered' || s.tour === 'done' ? s.tour : null,
+    // Only usage.calendar: the server merges usage one key deep, so the quotas entered elsewhere stay.
+    ...(s.forecastDays ? { usage: { calendar: normalizeCalendar(s.forecastDays) } } : {}),
   };
 }
 

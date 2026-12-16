@@ -7,6 +7,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from '
 import { join, relative, sep } from 'node:path';
 import { checkManifest, error, isPortableName } from './manifest.mjs';
 import { FILES_DIR, locateShipped, locateTemplate, MANIFEST_FILE } from './registry.mjs';
+import { parseJson } from '../../fs/json.mjs';
 
 export const MAX_FILE_BYTES = 1024 * 1024;
 export const MAX_TOTAL_BYTES = 16 * 1024 * 1024;
@@ -79,9 +80,17 @@ export function listTemplateFiles(filesRoot, templateDir = null) {
 
 function readManifest(dir) {
   const file = join(dir, MANIFEST_FILE);
-  if (lstatSync(file).isSymbolicLink()) return { manifest: null, findings: [error('SYMLINK', `${MANIFEST_FILE} is a link.`, { path: MANIFEST_FILE })] };
+  // Read first, then refuse a link: the text of a link is never parsed (no check-then-read race).
+  let text;
   try {
-    const manifest = JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    text = readFileSync(file, 'utf8');
+  } catch (cause) {
+    if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) text = null;
+    else throw cause;
+  }
+  if (text === null || lstatSync(file).isSymbolicLink()) return { manifest: null, findings: [error('SYMLINK', `${MANIFEST_FILE} is a link.`, { path: MANIFEST_FILE })] };
+  try {
+    const manifest = parseJson(text);
     return { manifest, findings: checkManifest(manifest) };
   } catch (cause) {
     return { manifest: null, findings: [error('MANIFEST_UNREADABLE', `${MANIFEST_FILE} is not valid JSON: ${cause.message}`, { path: MANIFEST_FILE })] };

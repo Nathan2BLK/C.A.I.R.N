@@ -5,6 +5,7 @@ import { withFileLock, writeFileAtomic } from './fs/atomic.mjs';
 import { validatePassthrough } from './config/passthrough.mjs';
 import { configSchemaWarning, withConfigSchema } from './config/schema.mjs';
 import { cairnHome, UnreadableJsonError } from './install/state.mjs';
+import { parseJson } from './fs/json.mjs';
 
 // Keys `cairn config set` writes. `enabledPacks` is still read (older files) but no longer set: nothing
 // reads it; `cairn pack enable|disable` writes the enabled packs (`packs`).
@@ -48,7 +49,7 @@ export function readConfigFile(options = {}) {
   }
   if (text.trim() === '') return {};
   try {
-    return JSON.parse(text);
+    return parseJson(text);
   } catch (error) {
     throw new UnreadableJsonError(path, error);
   }
@@ -72,6 +73,20 @@ export function configuredVault(options = {}) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The error of a command that found no brain. When the Cairn config exists but cannot be read, it says so
+ * (its path, the reason, the fix) instead of a bare "No vault found": the brain is configured there, and a
+ * broken file is what hides it.
+ */
+export function noVaultError(hint = 'Set CAIRN_BRAIN or run inside a v2 vault.', options = {}) {
+  try {
+    readConfigFile(options);
+  } catch (error) {
+    return new Error(`No vault found: ${error.message}`);
+  }
+  return new Error(`No vault found. ${hint}`);
 }
 
 /**
@@ -269,7 +284,7 @@ function parseValue(rawValue) {
   if (/^-?\d+(\.\d+)?$/.test(rawValue)) return Number(rawValue);
   if (rawValue.startsWith('[') || rawValue.startsWith('{') || rawValue.startsWith('"')) {
     try {
-      return JSON.parse(rawValue);
+      return parseJson(rawValue);
     } catch {
       // Plain strings, including paths and preferences, are valid values.
     }

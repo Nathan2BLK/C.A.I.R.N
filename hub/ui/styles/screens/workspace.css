@@ -209,3 +209,59 @@
 .ws-picks legend { margin-bottom: 6px; }
 .ws-pick { display: inline-flex; flex: none; width: auto; align-items: center; gap: 8px; white-space: nowrap; font-size: var(--p-text-sm); }
 .ws-pick input { margin: 0; width: auto; }
+
+/* ---------- New session draft and settings chips ----------
+   A new session opens at once; its settings sit as chips above the message box, each opening a small panel.
+   The same chips show a running session's settings: approvals and the Claude Code model stay changeable. */
+.ws-row-new { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.ws-row-new .icon { margin-top: 2px; color: var(--accent-ink); }
+.ws-subtitle { margin-top: 4px; font-size: var(--p-text-xs); color: var(--text-3); overflow-wrap: anywhere; }
+
+.ws-draft-body { flex: 1; display: flex; flex-direction: column; gap: var(--p-space-3); padding: var(--p-space-6) var(--card-pad); min-height: 280px; }
+.ws-draft-lead { max-width: 68ch; }
+.ws-draft-sentence { font-size: var(--p-text-lg); line-height: 1.45; color: var(--text); }
+.ws-draft-hint { margin-top: var(--p-space-2); font-size: var(--p-text-sm); color: var(--text-3); max-width: 68ch; }
+.ws-draft-check { max-width: 78ch; }
+.ws-draft-check > summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--p-text-sm); color: var(--text-2); }
+.ws-draft-check[open] > summary { color: var(--text); }
+.ws-draft-check .ws-preview { margin-top: var(--p-space-2); }
+.ws-draft .notice { max-width: 78ch; }
+
+.ws-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-chip { position: relative; }
+.ws-chip > summary, .ws-chip.is-locked {
+  display: inline-flex; align-items: baseline; gap: 6px; min-height: 28px; padding: 4px 10px;
+  border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-2);
+  font-size: var(--p-text-xs); color: var(--text); white-space: nowrap; max-width: 280px;
+}
+.ws-chip > summary { list-style: none; cursor: pointer; transition: border-color var(--dur-shift) var(--ease-shift); }
+.ws-chip > summary::-webkit-details-marker { display: none; }
+.ws-chip > summary:hover { border-color: var(--line-route); }
+.ws-chip > summary .icon { align-self: center; color: var(--text-3); }
+.ws-chip[open] > summary { border-color: var(--accent-line); background: var(--surface-raised); }
+.ws-chip.is-attention > summary { border-color: var(--attention); }
+.ws-chip.is-locked { color: var(--text-2); background: transparent; border-style: dashed; cursor: default; }
+.ws-chip-label { color: var(--text-3); }
+.ws-chip-value { font-weight: 550; overflow: hidden; text-overflow: ellipsis; }
+.ws-chip-panel {
+  position: absolute; z-index: 30; left: 0; bottom: calc(100% + 6px); width: 300px; max-height: 360px; overflow-y: auto;
+  display: grid; gap: var(--p-space-2); padding: var(--p-space-2);
+  background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--p-radius-md); box-shadow: var(--shadow-2);
+}
+.ws-chip.is-wide .ws-chip-panel { width: 380px; }
+.ws-chip-note { font-size: var(--p-text-2xs); color: var(--text-3); padding: 0 6px; line-height: 1.45; }
+.ws-choices { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.ws-choice {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; width: 100%; padding: 7px 8px;
+  border: 0; border-radius: var(--p-radius-sm); background: transparent; font: inherit; font-size: var(--p-text-sm); color: var(--text); text-align: left; cursor: pointer;
+}
+.ws-choice:hover:not(:disabled) { background: var(--surface-2); }
+.ws-choice:disabled { color: var(--text-3); cursor: not-allowed; }
+.ws-choice.is-on { font-weight: 600; }
+.ws-choice-mark { color: var(--accent-ink); padding-top: 2px; }
+.ws-choice-text { display: grid; gap: 2px; min-width: 0; }
+.ws-choice-hint { font-size: var(--p-text-2xs); font-weight: 400; color: var(--text-3); overflow-wrap: anywhere; }
+.ws-folder { display: grid; gap: 6px; padding: 4px 2px; }
+.ws-folder-row { display: flex; gap: 6px; }
+.ws-folder-row .input { flex: 1; min-width: 0; }
+@media (prefers-reduced-motion: reduce) { .ws-chip > summary { transition: none; } }

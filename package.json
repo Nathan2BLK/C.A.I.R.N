@@ -13,6 +13,7 @@
   },
   "scripts": {
     "test": "node --test",
+    "test:fast": "node scripts/test-fast.mjs",
     "e2e": "node --test test/e2e-clean-profile.test.mjs",
     "lint": "node --test --test-name-pattern=^lint test/cli.test.mjs",
     "security": "node cli/bin/cairn.mjs security scan --path . && node --test test/security-standards.test.mjs test/workflow-security.test.mjs test/hub-guard.test.mjs",

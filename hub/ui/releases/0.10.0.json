@@ -1,0 +1,30 @@
+{
+  "schema": "cairn.release-story/1",
+  "version": "0.10.0",
+  "headline": "Several brains, and packs you can read before you add them",
+  "summary": "Keep more than one brain side by side, see what a pack holds before you turn it on, and give each agent the model tier it needs.",
+  "highlights": [
+    {
+      "id": "brains",
+      "title": "Several brains, side by side",
+      "pitch": "Work, life, a colleague's brain: register them all and read each one in the hub, with its own privacy rules.",
+      "image": { "name": "brains", "alt": "Several brains listed side by side.", "shot": { "route": "#/brain" } },
+      "try": { "label": "Open Brains", "href": "#/brain" },
+      "docs": "docs/USER-GUIDE.md#multiple-brains"
+    },
+    {
+      "id": "packs",
+      "title": "Read a pack before you turn it on",
+      "pitch": "Setup › Packs shows what a pack holds, its agents, skills and models, before anything changes. Add, update and remove a pack from its repository.",
+      "image": { "name": "packs", "alt": "Setup › Packs with each pack and what it holds.", "shot": { "route": "#/setup/packs" } },
+      "try": { "label": "Open Packs", "href": "#/setup/packs" }
+    },
+    {
+      "id": "models",
+      "title": "The right model for each agent",
+      "pitch": "Model tiers became a hierarchy, tool then tier then agent, and packs can ship their own model catalogues and presets.",
+      "image": { "name": "models", "alt": "Team › Models: the tiers and which agent uses each.", "shot": { "route": "#/team?view=models" } },
+      "try": { "label": "Open Models", "href": "#/team?view=models" }
+    }
+  ]
+}

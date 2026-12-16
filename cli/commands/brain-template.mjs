@@ -2,7 +2,7 @@
 // In Cairn the word "template" alone names a creative template (a pack kind), so brain templates
 // are always addressed under `cairn brain template`.
 import { composeTemplate } from '../../core/brain/templates/compose.mjs';
-import { shippedTemplateIds } from '../../core/brain/templates/registry.mjs';
+import { availableTemplateIds, packTemplates } from '../../core/brain/templates/registry.mjs';
 import { DEFAULT_EXTENDS, scaffoldTemplate } from '../../core/brain/templates/scaffold.mjs';
 import { describeTemplate, validateTemplate } from '../../core/brain/templates/validate.mjs';
 
@@ -40,19 +40,20 @@ const labels = (zone) => (zone.defaults ? [zone.defaults.classification, zone.de
 
 function list(options) {
   if (options.positional.length > 0) throw new Error('brain template list takes no argument');
-  const templates = shippedTemplateIds().map((id) => describeTemplate(composeTemplate(id)));
+  const fromPacks = new Map(packTemplates().map((found) => [found.ref, found.pack]));
+  const templates = availableTemplateIds().map((ref) => ({ ...describeTemplate(composeTemplate(ref)), id: ref, pack: fromPacks.get(ref) ?? null }));
   if (options.json) {
     printJson({
       schemaVersion: 1,
-      templates: templates.map(({ id, title, description, version, extends: base, zones, ownZones, files }) => ({
-        id, title, description, version, extends: base, zones: zones.length, ownZones, files,
+      templates: templates.map(({ id, pack, title, description, version, extends: base, zones, ownZones, files }) => ({
+        id, pack, title, description, version, extends: base, zones: zones.length, ownZones, files,
       })),
     });
     return 0;
   }
   process.stdout.write(`${table([
-    ['ID', 'TITLE', 'VERSION', 'ZONES', 'EXTENDS'],
-    ...templates.map((template) => [template.id, template.title, template.version, template.zones.length, template.extends ?? '-']),
+    ['ID', 'TITLE', 'VERSION', 'ZONES', 'EXTENDS', 'FROM'],
+    ...templates.map((template) => [template.id, template.title, template.version, template.zones.length, template.extends ?? '-', template.pack ? `${template.pack} pack` : 'Cairn']),
   ])}\n\n`);
   for (const template of templates) process.stdout.write(`${template.id}: ${template.description}\n`);
   process.stdout.write('\nCreate a vault from one: cairn init --template <id> --vault <dir>\n');

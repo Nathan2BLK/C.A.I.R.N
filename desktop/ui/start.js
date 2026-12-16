@@ -31,6 +31,7 @@
     errorDetails: $('error-details'),
     errorLog: $('error-log'),
     actionError: $('action-error'),
+    actionNote: $('action-note'),
     footApp: $('foot-app'),
     footPreview: $('foot-preview')
   };
@@ -238,8 +239,8 @@
 
   // ---------- actions ----------
 
-  // The app has two commands, get_state and retry. Only retry is behind a button.
-  var COMMANDS = { 'retry': 'retry' };
+  // The app has three commands: get_state, retry and export_diagnostics. Retry and export are buttons.
+  var COMMANDS = { 'retry': 'retry', 'export': 'export_diagnostics' };
   var buttons = Array.prototype.slice.call(document.querySelectorAll('button[data-action]'));
   var busyButton = null;
   var busyTimer = 0;
@@ -272,9 +273,31 @@
     el.actionError.textContent = '';
   }
 
+  // Export answers with the report's path (no new state): say where it went, then free the buttons.
+  function exportDiagnostics(button) {
+    hideActionError();
+    el.actionNote.hidden = true;
+    lockButtons(button, 120000);
+    var call;
+    try {
+      call = Promise.resolve(bridge.invoke('export_diagnostics'));
+    } catch (error) {
+      call = Promise.reject(error);
+    }
+    call.then(function (path) {
+      releaseButtons();
+      el.actionNote.textContent = 'Diagnostics saved to ' + text(path) + '. Read the file before you share it: it holds versions, checks and event codes, never your notes.';
+      el.actionNote.hidden = false;
+    }, function (error) {
+      releaseButtons();
+      showActionError(text(error) || 'The diagnostics could not be exported.');
+    });
+  }
+
   function run(button) {
     var command = COMMANDS[button.getAttribute('data-action')];
     if (!command || busyButton) return;
+    if (command === 'export_diagnostics') return exportDiagnostics(button);
     hideActionError();
     focusNext = true;
     // The app answers with a new state, which releases the button.
@@ -363,6 +386,7 @@
           return Promise.resolve(current);
         }
         if (name === 'retry') play();
+        if (name === 'export_diagnostics') return Promise.resolve('C:\\Users\\you\\.cairn\\support\\cairn-report-sample.json');
         return Promise.resolve(null);
       },
       listen: function (fn) { handler = fn; return Promise.resolve(function () {}); }

@@ -22,8 +22,9 @@ import { SkillsDeck } from '../components/team-skills.mjs';
 import { TeamGraph } from '../components/team-graph.mjs';
 import { SubNav } from '../components/subnav.mjs';
 import { WorkView } from '../components/team-work.mjs';
+import { CreateView } from '../components/team-create.mjs';
 
-const VIEWS = ['team', 'work', 'models', 'skills'];
+const VIEWS = ['team', 'work', 'models', 'skills', 'create'];
 
 const AUDIT_STALE_MIN = 7 * 1440; // the audit is stale after 7 days (docs/hub/API.md, Freshness)
 const INVALIDATES = ['/api/agents', '/api/audit', '/api/overview', '/api/proposals'];
@@ -151,7 +152,8 @@ export function TeamScreen({ route }) {
         : `Your Cairn team lives in ${where}: you talk to the coordinator, and it hands each part of the work to the right specialist.`}
       actions=${html`
         ${options && m.measured && view === 'team' ? html`<${Segmented} size="sm" label="Count use in" value=${harness} onChange=${setHarness} options=${options} />` : null}
-        ${m && m.measured && view === 'team' ? html`<${IconButton} icon="refresh" label="Count the use again (runs an audit)" onClick=${runAudit} />` : null}`} />
+        ${m && m.measured && view === 'team' ? html`<${IconButton} icon="refresh" label="Count the use again (runs an audit)" onClick=${runAudit} />` : null}
+        ${view !== 'create' ? html`<a class="btn btn-secondary btn-md" href="#/team?view=create"><${Icon} name="plus" size=${16} /><span>Create your own</span></a>` : null}`} />
 
     ${res.status === 'loading' && !res.env ? html`<div class="tm-loading" aria-busy="true">
       <div class="tm-lead"><div class="tm-lead-main"><${Skeleton} lines=${4} /></div><div class="tm-lead-side"><${Skeleton} lines=${5} /></div></div>
@@ -165,7 +167,7 @@ export function TeamScreen({ route }) {
       action=${{ label: 'Install in Setup', href: href('setup') }} />` : null}
 
     ${m && !m.empty ? html`<${SubNav} label="Team sections" base="team" current=${view} query=${{ tool: harness }}
-      tabs=${[{ id: 'team', label: 'Agents', count: m.agents.length }, { id: 'work', label: 'Work' }, { id: 'models', label: 'Models' }, { id: 'skills', label: 'Skills', count: m.skills.filter((x) => x.installed).length }]} />` : null}
+      tabs=${[{ id: 'team', label: 'Agents', count: m.agents.length }, { id: 'work', label: 'Work' }, { id: 'models', label: 'Models' }, { id: 'skills', label: 'Skills', count: m.skills.filter((x) => x.installed).length }, { id: 'create', label: 'Create' }]} />` : null}
 
     ${m && !m.empty && view === 'team' ? html`<div class="tm-stack">
       ${m.noAudit ? html`<div class="tm-notice"><${EmptyState} compact icon="usage" title="Use is not counted yet"
@@ -194,6 +196,8 @@ export function TeamScreen({ route }) {
     </div>` : null}
 
     ${m && !m.empty && view === 'work' ? html`<${WorkView} query=${query} />` : null}
+
+    ${res.env && view === 'create' ? html`<${CreateView} query=${query} />` : null}
 
     ${m && !m.empty && view === 'models' ? html`<div class="tm-stack"><${TeamModelCard} m=${m} /></div>` : null}
 

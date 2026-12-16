@@ -9,6 +9,7 @@ import { displayCommand, readLines, spawnLaunch, stopTree } from '../launch.mjs'
 import { currentVersion } from '../../version.mjs';
 import { editsAllowed } from '../../security/edit-scope.mjs';
 import { assertArgv } from '../argv-values.mjs';
+import { parseJson } from '../../fs/json.mjs';
 
 const OUTPUT_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -166,7 +167,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       case 'current_mode_update':
         emit({ type: 'notice', level: 'info', text: `Mode: ${update.currentModeId}` });
         break;
-      default: break; // available_commands_update, config_option_update, session_info_update, user_message_chunk
+      case 'session_info_update':
+        if (typeof update.title === 'string' && update.title.trim()) emit({ type: 'session.info', toolTitle: update.title.trim().slice(0, 200) });
+        break;
+      default: break; // available_commands_update, config_option_update, user_message_chunk
     }
   }
 
@@ -200,7 +204,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
 
   function onLine(line) {
     let msg;
-    try { msg = JSON.parse(line); } catch { return; }
+    try { msg = parseJson(line); } catch { return; }
     if (msg.method && msg.id !== undefined && msg.id !== null) return onRequest(msg);
     if (msg.method) {
       if (msg.method === 'session/update') onUpdate(msg.params?.update);
@@ -322,6 +326,12 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       permissions.delete(requestId);
       write({ id: pending.rpcId, result: { outcome: { outcome: 'selected', optionId } } });
       emit({ type: 'permission.resolved', id: requestId, optionId, outcome: option.kind.startsWith('allow') ? 'allowed' : 'denied', by: 'you' });
+    },
+    /** Approvals change at once: Cairn answers by the new level from the next request on. The model is fixed at start. */
+    configure({ level } = {}) {
+      if (!level) return;
+      options.level = level;
+      emit({ type: 'session.settings', mode: level });
     },
     interrupt() {
       queue.length = 0;

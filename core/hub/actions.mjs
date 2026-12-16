@@ -1,3 +1,4 @@
+import { brainAlias, errorInfo, logEvent, logStatus, MAX_DETAILED_HOURS, writeLogConfig } from '../log/events.mjs';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { externalIndexDir } from '../brain/retrieval.mjs';
@@ -20,6 +21,7 @@ import {
   applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan, applyBrainRelink, brainRelinkPlan, applyBrainAdopt, brainAdoptPlan,
 } from './brains.mjs';
 import { HubError } from './util.mjs';
+import { AUTHOR_ACTIONS, authorAction } from './author.mjs';
 import { knownBrains } from '../brain/route.mjs';
 import { pullPlan, pushPlan } from '../brain/sync.mjs';
 import { applyVaultRepo, vaultPlan, vaultRepoPlan, writeVaultConfig } from './vault.mjs';
@@ -159,7 +161,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore', 'repair-file'];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'diagnostics-set', 'tool-ignore', 'repair-file', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -271,6 +273,7 @@ const SUPPORT_PARTS = Object.freeze([
   'The doctor report: tools found, install state, findings',
   'Enabled packs with their versions',
   'A brain summary: ids, kinds and counts, never note titles or text',
+  'The diagnostic journal of the last 7 days: problems found (LOG-01 ...) and event codes, timings and versions, never notes, paths or messages',
   'The last 50 lines of the background hub log, and the last background job results',
 ]);
 const SUPPORT_NEVER = Object.freeze([
@@ -357,6 +360,19 @@ async function setupAction(name, body, hub, preview) {
     data: { action: name, preview: false, command: 'cairn doctor --report', result: { path: written.path, bytes: written.bytes, redaction: written.redaction, contains: SUPPORT_PARTS } } };
 }
 
+// Settings › Help and support › Diagnostic journal: on or off, and detailed mode for some hours.
+function diagnosticsAction(name, body, { home }, preview) {
+  checkKeys(name, body, ['enabled', 'detailedHours']);
+  if (body.enabled !== undefined && typeof body.enabled !== 'boolean') bad('enabled must be true or false');
+  if (body.detailedHours !== undefined && (!Number.isInteger(body.detailedHours) || body.detailedHours < 0 || body.detailedHours > MAX_DETAILED_HOURS)) bad(`detailedHours must be a whole number from 0 to ${MAX_DETAILED_HOURS}`);
+  const command = body.detailedHours !== undefined ? `cairn logs detailed --hours ${body.detailedHours}` : `cairn logs ${body.enabled === false ? 'off' : 'on'}`;
+  if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, writes: [inHome(home, 'logs/config.json')] } };
+  writeLogConfig(home, { enabled: body.enabled, detailedHours: body.detailedHours });
+  const status = logStatus(home);
+  logEvent('log.config', { enabled: status.enabled, detailed: status.detailed, hours: body.detailedHours }, { home });
+  return { status: 200, notes: [], data: { action: name, preview: false, command, result: status } };
+}
+
 /**
  * POST /api/actions/<name>. `hub` carries home, data (HubData), jobs (JobManager), adapters and
  * checkUpdate. Returns { status, notes, data }. Arguments are validated; none reaches a shell.
@@ -374,6 +390,8 @@ export async function runAction(name, body, hub) {
     return { status: 202, notes: [], data: { action: name, preview: false, jobId: started.id, kind: name, status: started.status, poll: `/api/jobs/${started.id}` } };
   }
   if (['verify', 'uninstall', 'doctor-fix', 'support-report'].includes(name)) return setupAction(name, body, hub, preview);
+  if (name === 'diagnostics-set') return diagnosticsAction(name, body, hub, preview);
+  if (AUTHOR_ACTIONS.includes(name)) return authorAction(name, body, hub);
   if (name === 'tool-ignore') {
     // Leave one tool alone (or use it again): config.json ignoredTools.
     checkKeys(name, body, ['tool', 'ignore']);
@@ -767,7 +785,11 @@ export async function runAction(name, body, hub) {
     if (op === 'fetch') {
       if (preview) return { status: 200, notes: [], data: { action: name, preview: true, plan: { op, id }, command: `git -C "${brain.path}" fetch`, writes: ['nothing: only the remote-tracking refs'] } };
       let result;
-      try { result = await data.gitWork('fetch', brain, null); } catch (error) { fail(error); }
+      const started = performance.now();
+      try { result = await data.gitWork('fetch', brain, null); } catch (error) {
+        logEvent('brain.sync', { op, brain: brainAlias(home, id), ok: false, ms: performance.now() - started, ...errorInfo(error) }, { home, level: 'warn' });
+        fail(error);
+      }
       data.invalidate('brain');
       return { status: 200, notes: [], data: { action: name, preview: false, result } };
     }
@@ -777,7 +799,12 @@ export async function runAction(name, body, hub) {
       return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command ?? null, writes: plan.blocked ? [] : [op === 'push' ? `${plan.target} (the remote)` : brain.path] } };
     }
     let result;
-    try { result = await data.gitWork(op, brain, body.reason, { keepPrivateLocal }); } catch (error) { fail(error); }
+    const started = performance.now();
+    try { result = await data.gitWork(op, brain, body.reason, { keepPrivateLocal }); } catch (error) {
+      logEvent('brain.sync', { op, brain: brainAlias(home, id), ok: false, ms: performance.now() - started, ...errorInfo(error) }, { home, level: 'error' });
+      fail(error);
+    }
+    logEvent('brain.sync', { op, brain: brainAlias(home, id), ok: true, ms: performance.now() - started }, { home });
     data.invalidate('brain');
     return { status: 200, notes: [], data: { action: name, preview: false, result } };
   }

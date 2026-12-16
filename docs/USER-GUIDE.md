@@ -32,6 +32,7 @@ cairn statusline --print-config   # the Claude Code status bar setting; cairn st
 cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
 cairn mcp serve             # the brain over MCP (the tools start it; see Agent and MCP tools)
 cairn hook session-start    # run by the agent tools' session hooks; never fails
+cairn logs --level error    # the local diagnostic journal (see Troubleshooting); summary, status, on, off, detailed
 ```
 
 **One set of secret rules.** `cairn security scan`, the brain write guard (new, capture, append, set, handoff, ingest), export and share, `cairn brain guard`, the push checks of `cairn brain sync`, `cairn backup run` and the MCP answers all use the same rules. They find: private key headers (PEM, OpenSSH, PGP, PuTTY); GitHub, GitLab, Bitbucket, Atlassian, Slack, Hugging Face, Stripe, SendGrid, npm and PyPI tokens; AWS access keys (`AKIA`, `ASIA`); Azure storage and Service Bus connection strings, SAS signatures and client secrets; Google API keys and OAuth tokens; OpenAI and Anthropic keys; JWTs; Slack and Discord webhooks; credentials in a URL; `Authorization: Bearer` and `Basic` headers; and a value of 12 characters or more with a letter and a digit (or a quoted value with a digit or mixed case, or a quoted passphrase) assigned to a name such as `password`, `secret`, `token`, `api_key`, `access_key`, `private_key` or `credential`, prefix and suffix included (`DB_PASSWORD=`, `"client_secret":`, `aws_secret_access_key =`). Placeholders (`${VAR}`, `<your key>`, `changeme`, an all-capitals variable name, an example or file name) are not findings. Invisible characters (zero-width, bidi marks) and full-width letters do not hide a secret. Findings name the file, the line and the kind of secret, never the value.
@@ -367,6 +368,20 @@ finance/
 
 `cairn brain template validate <id|folder> [--json]` is the gate, and `cairn init --template <folder>` runs it first and creates nothing when it fails. It refuses: a manifest that does not match the schema (an unknown field included), a zone without a folder or a folder without a zone, an unknown colour, a path that leaves the folder, any link, a file name Windows cannot hold or two names that differ only by case, code or plugin files (`.js`, `.ps1`, `.obsidian/plugins/` and the like), files over 1 MB, anything that looks like a secret, and a composed vault that fails `cairn brain lint`, breaks the vault contract (`AGENTS.md` must name the Cairn brain tools), has two notes with one id, or whose Home, bookmarks or Bases point at something the composition removed. The exit code is 0 when the template is valid, 2 when it has findings, 1 for a usage error.
 
+### Offer a template in a pack
+
+A pack can bring brain templates, so everyone who adds it can start a brain of that shape. The guided way writes it for you and checks it:
+
+```powershell
+cairn new brain-template finance --pack my-team --title "Finance brain" --description "..." --scope "..." --zones "Accounts [private]: bank accounts and cards (bank, card) | Taxes [sensitive]: returns and notices (tax) | Budget [team]: shared budget (budget, spending)"
+cairn brain template list      # finance ... my-team pack
+cairn init --template finance --vault D:\brains\finance
+```
+
+Each zone line is `Folder [level]: what it holds (words, that, route, questions, there)`. The level sets who may read its notes: `private` (default: restricted, orange), `sensitive` (restricted, red), `team` (internal, green). Hub: Team › Create › **Brain template**, or ask the coach. The template always extends a shipped one (`base` by default), so the new brain has everything a Cairn brain needs (`_brain/`, `AGENTS.md`, Home, Inbox, Journal, Maps, note templates, the card); a zone that repeats one of those is refused. It must pass the template gate above to be saved.
+
+In a pack, templates live in `brain-templates/<id>/` and the manifest lists them: `"contributes": { "brainTemplates": "brain-templates/" }`. `cairn pack validate` runs the template gate on each one and refuses an id that is not its folder name. Templates of enabled packs show in `cairn brain template list`, `cairn init --template` and the hub's Add a brain. When a pack template has the id of another, use `<pack>:<id>`.
+
 ## Multiple brains
 
 Register another vault (your own, or one a teammate published) as a brain, pick one as the active default, or read any registered brain for a single command with `--brain`:
@@ -593,6 +608,12 @@ Usage is local. Reports group by `day`, `model`, or `tool` and do not convert na
 
 Claude Code usage is in tokens, exact from its transcripts, and is never added to Copilot AIU or Kiro credits. `cairn usage report` also lists each Claude Code session: models, tokens by kind (input, output, cache writes, cache reads apart), sub-agents and the Cairn agents (`cairn:<role>`) that ran; `--json` has them under `claudeCode`. See [usage sources](usage/SOURCES.md).
 
+### Leave weekends and holidays out of the forecast
+
+The quota cards on **Usage** project where your Copilot or Kiro credits will be at the reset, at the pace you have kept so far. If you do not work at weekends or go on holiday, that projection is too high: the pace already includes the days you rested and the days ahead count as if you will work them all.
+
+In **Settings › Usage forecast**, mark the weekdays you do not work (or click *Weekends off*) and add periods off (a first day, an optional last day and a name). The forecast then counts only working days: the pace is per working day, and only the working days before the reset add to the projection. The quota card shows *Days off* with what is left out and how many working days remain. Days are those of this computer's time zone; past periods can be cleared in one click. It changes only the forecast, never what was used.
+
 ### Find a pack
 
 ```powershell
@@ -674,6 +695,34 @@ cairn pack sync                # on a new computer (after copying packs.lock.jso
 ```
 
 How a pack follows its repository depends on what it was added at: a version tag (`--ref v0.1.0`) is proposed the newest version tag (a new major version is flagged), a branch (`--ref main`, or no `--ref`) its newest commit, any other tag only if it was moved, and a full commit id never moves. `cairn pack sync` accepts only the exact content that was pinned: if the repository no longer holds it, it says so and `cairn pack update` lets you review what it holds now. The last check is kept in `~/.cairn/packs-updates.json`; the hub shows it in Setup › Packs (**Check for updates**, then **Update to …** on each pack, with a preview).
+
+## Create your own agents, skills, modes, rules and brain templates
+
+Cairn helps you make what your team is missing, and checks it against its own practices before anything is saved. There are three ways in; they share the same checks.
+
+**With the coach (easiest).** Say what you need in your own words: type `/create` in Claude Code, Copilot or Kiro chat with the Cairn coordinator, or open the hub's Team › Create and use **Create it with the coach** (start it in the Workspace or copy it to your tool). The coach asks what it needs, picks the smallest kind that fits, writes it with you, runs `cairn new ... --check` until it is clean, shows you the file and what it costs, and saves only when you say yes.
+
+**In the hub.** Team › Create › pick a kind: a guided form with help and an example for each field, Cairn's checks beside it as you type (what must be fixed, what to improve, the words it adds to every turn) and the file it will write. **What you made** lists your creations to change or remove.
+
+**In a terminal.**
+
+```powershell
+cairn new                      # asks what to create, then each field, checking as you go
+cairn new skill release-check  # the same interview for one kind
+cairn new agent sql-reviewer --pack my-team --description "..." --roster "..." --tier standard --tools read,search --purpose "..." --workflow "Read the query | Check deletes" --output "Findings | VERDICT"
+cairn new skill --from draft.json --check --json   # check a draft without saving (what the coach runs)
+cairn new guide agent          # every field, with help and an example
+cairn new list                 # what you made
+cairn new agent --edit sql-reviewer --pack my-team --roster "..."
+cairn new remove agent sql-reviewer --pack my-team
+cairn install --apply          # then start a new session in your tool
+```
+
+Which kind? A **rule** is one line every session follows. A **skill** is a procedure loaded only when a task needs it. An **agent** is a specialist with its own context, tools and tier; the coordinator reads its roster line on every turn to decide to hand it work. A **mode** is a fixed route between agents for one kind of request. A **brain template** is the shape of a new brain, offered by a pack (see [Offer a template in a pack](#offer-a-template-in-a-pack)). A **pack** bundles them to share.
+
+Where it goes: skills and rules go to your personal pack by default (yours only). Agents and modes live in a pack: Cairn keeps yours in your workshop, `<Cairn home>/workshop/<id>` (`my-team` unless you name it), and validates, adds, pins and turns it on each time you save. Shipped packs are never changed, so an update never overwrites your work. To share a workshop pack, push its folder to a repository; others add it with `cairn pack add <url>`.
+
+What the checks enforce: kebab-case names that are not taken, a description and roster line that say "Use when ...", a roster line of at most 20 words, the fewest tools (a specialist never gets `dispatch`), a real tier, no secrets, no template text left, and the word budgets (coordinator 1000, rules 600, skill list 800, agent contract 700, skill body 1500). Errors (`x`) block a save. Warnings (`!`) are Cairn's practices: fix them, or save anyway on purpose (`--force`, or the hub's checkbox).
 
 ## Brands and creative tools
 

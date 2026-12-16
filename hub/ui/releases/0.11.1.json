@@ -1,0 +1,32 @@
+{
+  "schema": "cairn.release-story/1",
+  "version": "0.11.1",
+  "headline": "Cairn becomes an app",
+  "summary": "The first version with the Windows app: one download, nothing else to set up, updates proposed with their notes, and a Brains screen to see and save each brain.",
+  "highlights": [
+    {
+      "id": "app",
+      "title": "Install Cairn like any app",
+      "pitch": "One download for Windows, no admin rights and nothing else to install. Cairn runs in the background, lives in the tray, and proposes each new version with its notes: you choose when.",
+      "image": { "name": "home", "alt": "The Cairn app's Home screen.", "shot": { "route": "#/" } },
+      "try": { "label": "Go Home", "href": "#/" },
+      "docs": "docs/howto/desktop.md"
+    },
+    {
+      "id": "brains",
+      "title": "A screen for your brains",
+      "pitch": "One tile per brain and a page for each, with an overview, its notes, settings, backup and health, plus a live Which brain answers? tester, each explained in plain words.",
+      "image": { "name": "brains", "alt": "The Brains screen: one tile per brain.", "shot": { "route": "#/brain" } },
+      "try": { "label": "Open Brains", "href": "#/brain" },
+      "docs": "docs/USER-GUIDE.md#the-brains-screen"
+    },
+    {
+      "id": "backup",
+      "title": "See and save each brain's backup",
+      "pitch": "Each brain shows its remote, what is not saved yet and when the remote last got it. Commit and push, pull or check from Cairn, after a preview and a check for secrets.",
+      "image": { "name": "backup", "alt": "A brain's Backup tab: remote, branch, unsaved changes and the push button.", "shot": { "route": "#/brain/own?tab=backup" } },
+      "try": { "label": "Open Backup", "href": "#/brain/own?tab=backup" },
+      "docs": "docs/USER-GUIDE.md#cairn-brain-sync-save-a-brain-to-its-remote"
+    }
+  ]
+}

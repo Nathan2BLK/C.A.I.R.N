@@ -6,6 +6,7 @@ import {
 import { basename, dirname, join } from 'node:path';
 import { buildCard, CARD_PATH } from './card.mjs';
 import { generateExplorerCss } from './explorer.mjs';
+import { parseJson } from '../../fs/json.mjs';
 
 export const EXPLORER_SNIPPET = '.obsidian/snippets/cairn-explorer.css';
 
@@ -44,7 +45,7 @@ export function configZones(zones) {
 
 function recordTemplate(vault, composed, vaultId) {
   const configFile = join(vault, '_brain', 'config.json');
-  const config = JSON.parse(readFileSync(configFile, 'utf8'));
+  const config = parseJson(readFileSync(configFile, 'utf8'));
   // A zone may take over a role, so `cairn brain new --type <t>` files that type there by default.
   const roles = { ...config.roles };
   for (const zone of composed.zones) for (const role of zone.roles ?? []) roles[role] = zone.folder;

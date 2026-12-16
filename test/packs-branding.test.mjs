@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import path from 'node:path';
 import test from 'node:test';
 import {
   packBranding, readBranding, resolvePackSet, selectedBranding,
 } from '../core/packs.mjs';
+import { playwrightDir, playwrightInstallCommand, themeArg } from '../packs/cairn-deck/tools/theme-path.mjs';
 import { fileURLToPath } from 'node:url';
 import { useExamplePacks } from './support/example-packs.mjs';
 
@@ -140,6 +142,33 @@ test('cairn-deck theme has the Slidev layout contract and exact internal mark ge
     assert.ok(source.includes(value), `source mark contains ${value}`);
     assert.ok(mark.includes(value), `theme mark contains ${value}`);
   }
+});
+
+test('deck-check passes the theme relative to the deck with forward slashes, on posix and Windows paths', () => {
+  assert.equal(themeArg('/w/deck/slides.md', '/r/packs/cairn-deck/branding/theme', path.posix), '../../r/packs/cairn-deck/branding/theme');
+  assert.equal(themeArg('/r/decks/a/slides.md', '/r/packs/theme', path.posix), '../../packs/theme');
+  assert.equal(themeArg('/r/decks/slides.md', '/r/decks/theme', path.posix), './theme');
+  assert.equal(themeArg('/r/decks/slides.md', '/r/decks', path.posix), '.');
+  const win = themeArg('C:\\Users\\me\\deck\\slides.md', 'C:\\Users\\me\\Repos\\C.A.I.R.N\\packs\\cairn-deck\\branding\\theme', path.win32);
+  assert.equal(win, '../Repos/C.A.I.R.N/packs/cairn-deck/branding/theme');
+  assert.equal(themeArg('C:\\d\\slides.md', 'C:\\d\\theme', path.win32), './theme');
+  assert.ok(!win.includes('\\') && !/^[A-Za-z]:/.test(win));
+  assert.throws(() => themeArg('C:\\d\\slides.md', 'D:\\theme', path.win32), /another drive/);
+  assert.equal(playwrightDir({ CAIRN_PLAYWRIGHT_DIR: '/x/pw' }, '/home/u', path.posix), path.posix.resolve('/x/pw'));
+  assert.equal(playwrightDir({}, '/home/u', path.posix),   '/home/u/.cairn-playwright');
+    assert.match(playwrightInstallCommand('/home/u/.cairn-playwright'), /npm install --prefix "\/home\/u\/\.cairn-playwright" playwright-chromium@1\.57\.0/);
+});
+
+test('cairn-deck spotlight gives each instance its own mask id and reports a zone key it does not know', () => {
+  const source = readFileSync(join(ROOT, 'packs/cairn-deck/branding/theme/layouts/spotlight.vue'), 'utf8');
+  assert.ok(!/<mask id=/.test(source) && !/url\(#cairn-spot\)/.test(source), 'no fixed mask id');
+  assert.match(source, /<mask :id="maskId">/);
+  assert.match(source, /:mask="`url\(#\$\{maskId\}\)`"/);
+  assert.match(source, /maskId = `cairn-spot-\$\{\+\+spotCount\}`/);
+  assert.match(source, /<script lang="ts">\s*let spotCount = 0/, 'the counter lives at module level, shared by instances');
+  assert.match(source, /console\.error\(`spotlight zone/);
+  assert.match(source, /ZONE_KEYS = \['x', 'y', 'w', 'h', 'note'\]/);
+  assert.match(readFileSync(join(ROOT, 'packs/cairn-deck/branding/theme/LAYOUTS.md'), 'utf8'), /Quote a note that\s+contains a comma/);
 });
 
 test('cairn-deck contains no private asset payloads or theme dependencies; its only third-party files are the OFL fonts', () => {

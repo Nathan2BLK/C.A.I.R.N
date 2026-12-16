@@ -6,6 +6,7 @@ import { userHome } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
 import { cairnOwns } from './mcp-ownership.mjs';
 import { isExternalSource, lockPath, readLock, removeLockEntry, serializeLock } from '../spec/lock.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // `cairn uninstall`: removes what `cairn install --apply` wrote, and only that. The install manifest
 // (~/.cairn/rendered/install/manifest.json) lists every file, marked block and MCP entry with its
@@ -121,7 +122,7 @@ export function planUninstall({ home, tool, force = false } = {}) {
     }
     if (operation === 'setting') {
       if (state.json === undefined) {
-        try { state.json = JSON.parse(state.text.replace(/^\uFEFF/, '') || '{}'); } catch { state.json = null; }
+        try { state.json = parseJson(state.text.replace(/^\uFEFF/, '') || '{}'); } catch { state.json = null; }
       }
       if (!state.json || typeof state.json !== 'object' || Array.isArray(state.json)) {
         keep.push({ ...item, reason: 'the settings file is not valid JSON: left as it is, remove the setting by hand' });
@@ -139,7 +140,7 @@ export function planUninstall({ home, tool, force = false } = {}) {
     }
     if (operation === 'mcp') {
       if (state.json === undefined) {
-        try { state.json = JSON.parse(state.text.replace(/^﻿/, '') || '{}'); } catch { state.json = null; }
+        try { state.json = parseJson(state.text.replace(/^﻿/, '') || '{}'); } catch { state.json = null; }
       }
       if (!state.json || typeof state.json !== 'object' || Array.isArray(state.json)) {
         keep.push({ ...item, reason: 'the config file is not valid JSON: left as it is, remove the entry by hand' });

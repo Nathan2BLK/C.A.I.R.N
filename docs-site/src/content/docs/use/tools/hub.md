@@ -10,8 +10,10 @@ Cairn shows what it does for you (your AI team, your notes, what your sessions c
 
 There are two ways to open it, and both show the same screens:
 
-- **The Cairn desktop app** (Windows): Cairn in its own window, with a Start menu entry and a tray icon. See [How to install the Cairn desktop app](/docs/use/tools/desktop/).
-- **`cairn hub` in a terminal** (macOS, Linux, or Windows without the app): the same screens in a browser tab. The next section explains how.
+- **The Cairn desktop app** (Windows): the standard way. Cairn in its own window, with a Start menu entry and a tray icon. See [How to install the Cairn desktop app](/docs/use/tools/desktop/).
+- **`cairn hub` in a terminal** (macOS and Linux, which have no app yet, or Windows without the app): the same screens in a browser tab. The next section explains how. Where the app is installed, `cairn hub` tells you to open the app; `cairn hub --browser` opens a browser tab anyway.
+
+Typing `http://127.0.0.1:4777/` in a browser by hand shows only a page that says to open Cairn from the app: the screens get their access only from an address Cairn opens for you (the app, or `cairn hub`). That keeps other web pages and programs on your computer from acting as you. The documentation at `/docs/` stays open.
 
 Prerequisite for `cairn hub`: Cairn is cloned and Node is installed (see [Getting started](/docs/reference/getting-started/), steps 1 and 2). You do not need to run the install first: Cairn can do it for you from the Setup screen.
 
@@ -25,10 +27,10 @@ Prerequisite for `cairn hub`: Cairn is cloned and Node is installed (see [Gettin
    ```
 
    Without the `cairn` launcher, use the path of your Cairn copy: `node C:\path\to\Cairn\cli\bin\cairn.mjs hub`.
-3. Your browser opens Cairn at `http://127.0.0.1:4777/`. If another program uses that port, Cairn takes the next free one and prints the address to open.
+3. Your browser opens Cairn at `http://127.0.0.1:4777/` (the first address carries a one-time `?launch=` key that gives this tab access; it disappears from the address bar at once). If another program uses that port, Cairn takes the next free one.
 4. Leave the terminal window open while you use Cairn. To stop it, click in the terminal and press **Ctrl+C** (or close the window).
 
-Useful options: `--no-open` (do not open the browser), `--vault C:\path\brain` (read this brain folder), `--port 4800` (another port).
+Useful options: `--no-open` (do not open the browser; prints the address with its launch key instead), `--browser` (open a browser tab even where the desktop app is installed), `--vault C:\path\brain` (read this brain folder), `--port 4800` (another port).
 
 ## Keep it running in the background
 
@@ -41,7 +43,7 @@ cairn service install
 - Cairn now runs in the background, without a window, and starts again each time you sign in (no admin rights: on Windows a value under `HKCU\...\CurrentVersion\Run`, on macOS a LaunchAgent, on Linux a systemd user unit).
 - On Windows a **Cairn** shortcut appears in the Start menu: it opens Cairn as an app window (Edge or Chrome without tabs or address bar), and starts it first if needed.
 - After an update (Setup, or the maintenance job), Cairn restarts on the new version by itself and the open page reloads. No Ctrl+C, no relaunch.
-- `cairn hub` now simply opens the Cairn that already runs in the background.
+- `cairn hub` now simply opens the Cairn that already runs in the background (in a browser tab on macOS and Linux; on Windows with the app installed, it points you to the app, and `--browser` opens a tab).
 - **Settings > Background and maintenance** turns start at sign-in on or off, and each maintenance job (pull connected brains, reindex, check the setup, collect usage stats, check for and install Cairn updates, write a weekly brain digest into your Journal, watch that your private brain backup is recent) with how often it runs. All are off until you turn them on. They run one at a time, at low priority, and only while Cairn runs.
 - **Weekly brain digest** writes `Journal/Weekly digest 2026-W50.md` (for example) into your own brain once per week: notes created and updated the week before by type, and the titles of new decisions and gotchas. **Watch the brain backup** flags, on the job and in Home's alerts, a private brain backup (`cairn backup`) older than 7 days (the `maxAgeDays` setting, 1 to 90) or a backup remote that cannot be read; it is skipped while backup is not set up.
 
@@ -59,6 +61,7 @@ Other commands: `cairn service status` (running? which version? sign-in start on
 | **Quality** | The cost goal (30% fewer credits per session than before Cairn) and the quality goal (the team behaves at least as well), the 12 behaviour checks and the audit findings. Running the checks costs no credits. |
 | **Setup** | Install Cairn into Copilot, VS Code, Kiro and Claude Code, turn packs on or off, check this laptop and see if an update exists. |
 | **Settings** | Theme, density, accent colour, which cards Home shows, whether private notes are shown, start at sign-in and the background maintenance jobs. |
+| **What's new** | The release notes of every version installed, newest first: why it is worth having, what it means for your brains, packs and settings, then everything that changed, folded; what is merged but not released yet shows as *Coming next*. Open it with the spark button in the top bar (a dot on it after an update), `g n` or Ctrl+K. Opening it marks the notes read. |
 
 Press **Ctrl+K** anywhere to jump to a screen, run an action or search your notes. Press **?** to see all shortcuts.
 

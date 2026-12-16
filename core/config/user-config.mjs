@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { UnreadableJsonError, envCairnHome } from '../install/state.mjs';
 import { withConfigSchema } from './schema.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 function configHome(home, env = process.env) {
   return resolve(home ?? envCairnHome(env) ?? join(homedir(), '.cairn'));
@@ -27,7 +28,7 @@ export function readUserConfig({ home, env = process.env } = {}) {
   if (text.trim() === '') return {};
   let value;
   try {
-    value = JSON.parse(text);
+    value = parseJson(text);
   } catch (error) {
     throw new UnreadableJsonError(path, error);
   }

@@ -6,6 +6,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { parseJson } from '../fs/json.mjs';
 
 export const STATUSLINE_SCHEMA = 'cairn.statusline/1';
 export const FALLBACK_LINE = 'cairn';
@@ -19,7 +20,7 @@ const SEPARATOR = ' | ';
 const cairnHome = (home, env) => resolve(home ?? (env.CAIRN_HOME?.trim() ? env.CAIRN_HOME : undefined) ?? join(homedir(), '.cairn'));
 
 function readJson(path) {
-  return JSON.parse(readFileSync(path, 'utf8').replace(/^﻿/, ''));
+  return parseJson(readFileSync(path, 'utf8').replace(/^﻿/, ''));
 }
 
 // The Claude Code plugin name Cairn installs (`cairn`), from the adapter's capabilities file.
@@ -65,7 +66,7 @@ export function todayTokens(ledger, now = new Date()) {
   for (const line of lines) {
     if (!line.includes('"claude-code"')) continue;
     let row;
-    try { row = JSON.parse(line); } catch { continue; }
+    try { row = parseJson(line); } catch { continue; }
     if (row?.tool !== 'claude-code' || typeof row.ts !== 'string') continue;
     const when = new Date(row.ts);
     if (!Number.isFinite(when.getTime()) || localDay(when) !== today) continue;

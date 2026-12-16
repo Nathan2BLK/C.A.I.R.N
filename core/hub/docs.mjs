@@ -11,6 +11,7 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { currentVersion } from '../version.mjs';
 import { isInside } from '../security/real-path.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const DOCS_PREFIX = '/docs';
 export const DEFAULT_DOCS_DIR = fileURLToPath(new URL('../../docs-site/dist/', import.meta.url));
@@ -81,7 +82,7 @@ const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&am
 /** The Cairn version the site was built for (dist/_cairn/build.json), or null when unknown. */
 export function builtVersion(docsDir) {
   try {
-    return JSON.parse(readFileSync(join(docsDir, '_cairn', 'build.json'), 'utf8')).cairnVersion ?? null;
+    return parseJson(readFileSync(join(docsDir, '_cairn', 'build.json'), 'utf8')).cairnVersion ?? null;
   } catch {
     return null;
   }

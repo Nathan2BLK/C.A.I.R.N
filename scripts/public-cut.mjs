@@ -17,6 +17,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALLOWLIST_FILE, collectTerms, globMatch, readAllowlist, runLeakGuard } from '../core/spec/leak-guard.mjs';
 import { ORG_PACKS } from '../core/spec/layers.mjs';
+import { parseJson } from '../core/fs/json.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -53,7 +54,7 @@ export function exportPublicCut(out, { root = ROOT, plan = publicCutPlan(root) }
   // The allowlist of the cut keeps only the entries whose files are still there.
   const allowlistPath = join(out, ALLOWLIST_FILE);
   if (existsSync(allowlistPath)) {
-    const allowlist = JSON.parse(readFileSync(allowlistPath, 'utf8'));
+    const allowlist = parseJson(readFileSync(allowlistPath, 'utf8'));
     allowlist.entries = (allowlist.entries ?? []).filter(({ cut }) => cut !== 'delete');
     writeFileSync(allowlistPath, `${JSON.stringify(allowlist, null, 2)}\n`);
   }

@@ -1,3 +1,4 @@
+import { errorInfo, logEvent } from '../log/events.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,9 @@ import { currentVersion } from '../version.mjs';
 import { cairnHome, readJson } from './state.mjs';
 import { fetchHint } from '../pack-source/add.mjs';
 import { git as safeGit } from '../security/git.mjs';
+import { spawnSync } from 'node:child_process';
+import { childEnv } from '../security/child-env.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const sourceRepository = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -137,7 +141,19 @@ export const APP_CHECK_REQUESTED = {
 };
 
 // `fetch: false` compares with the upstream ref as last fetched and makes no network call (the hub uses it).
-export function checkUpdate({ manifest, repository = sourceRepository, env = process.env, fetch = true } = {}) {
+export function checkUpdate(options = {}) {
+  const started = performance.now();
+  try {
+    const result = checkUpdateNow(options);
+    if (!result.managed) logEvent('update.check', { ok: true, available: Boolean(result.update), ms: performance.now() - started }, { env: options.env, level: 'debug' });
+    return result;
+  } catch (error) {
+    logEvent('update.check', { ok: false, ms: performance.now() - started, ...errorInfo(error) }, { env: options.env, level: 'warn' });
+    throw error;
+  }
+}
+
+function checkUpdateNow({ manifest, repository = sourceRepository, env = process.env, fetch = true } = {}) {
   const source = manifest ?? env.CAIRN_UPDATE_MANIFEST;
   const current = currentVersion();
   if (!source && appManaged(env)) {
@@ -187,6 +203,18 @@ export function checkUpdate({ manifest, repository = sourceRepository, env = pro
 }
 
 export async function applyUpdate(options = {}) {
+  const started = performance.now();
+  try {
+    const result = await applyUpdateNow(options);
+    if (result.applied) logEvent('update.apply', { ok: true, from: result.current, to: result.available ?? undefined, ms: performance.now() - started }, { env: options.env });
+    return result;
+  } catch (error) {
+    logEvent('update.apply', { ok: false, ms: performance.now() - started, ...errorInfo(error) }, { env: options.env, level: 'error' });
+    throw error;
+  }
+}
+
+async function applyUpdateNow(options = {}) {
   const result = checkUpdate(options);
   if (result.managed) throw Object.assign(new Error(`Refused: ${APP_MANAGED_MESSAGE}`), { code: 'app-managed' });
   if (result.offline) {
@@ -207,4 +235,27 @@ export async function applyUpdate(options = {}) {
   }
   const install = options.install ? await options.install() : null;
   return { ...result, applied: true, install };
+}
+
+const CLI_FILE = fileURLToPath(new URL('../../cli/bin/cairn.mjs', import.meta.url));
+
+/**
+ * `cairn install --apply` in a new Node process, for after `git pull`: the process that pulled still runs
+ * the code it loaded before the pull, so its adapters would render the new pack files with the old code.
+ * The child loads the updated files. Returns the install result (its --json answer); throws with the
+ * child's error when it fails (the pull stays: run `cairn install --apply` again, or `cairn rollback`).
+ */
+export function installInFreshProcess({ home, run = spawnSync, cli = CLI_FILE } = {}) {
+  const args = [cli, 'install', '--apply', ...(home ? ['--home', home] : [])];
+  const child = run(process.execPath, args, { encoding: 'utf8', env: childEnv(process.env), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  if (child.error) throw new Error(`The update was pulled, but the install could not start (${child.error.message}): run cairn install --apply.`);
+  if (child.status !== 0) {
+    const reason = String(child.stderr || child.stdout || '').trim().split(/\r?\n/).slice(-3).join(' ');
+    throw new Error(`The update was pulled, but the install failed${reason ? ` (${reason})` : ''}: fix it, then run cairn install --apply (cairn rollback undoes the last install).`);
+  }
+  try {
+    return parseJson(child.stdout);
+  } catch {
+    return { applied: true, output: String(child.stdout).trim().slice(0, 2000) };
+  }
 }

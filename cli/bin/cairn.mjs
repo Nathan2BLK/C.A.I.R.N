@@ -6,7 +6,7 @@ import { runBrain } from '../commands/brain.mjs';
 import { runMcp } from '../commands/mcp.mjs';
 import { initBackup, runBackup } from '../../core/install/backup.mjs';
 import { rollback, runInstall } from '../../core/install/install.mjs';
-import { applyUpdate, checkUpdate } from '../../core/install/update.mjs';
+import { applyUpdate, checkUpdate, installInFreshProcess } from '../../core/install/update.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
 import { withPacksHome } from '../../core/packs.mjs';
 import { currentVersion } from '../../core/version.mjs';
@@ -16,6 +16,7 @@ import { runInit } from '../commands/init.mjs';
 import { runHook } from '../commands/hook.mjs';
 import { runBrand } from '../commands/brand.mjs';
 import { runPack } from '../commands/pack.mjs';
+import { runNew } from '../commands/new.mjs';
 import { runPreset } from '../commands/preset.mjs';
 import { runPolicy } from '../commands/policy.mjs';
 import { runTeam } from '../commands/team.mjs';
@@ -38,13 +39,15 @@ import { runDemo } from '../commands/demo.mjs';
 import { runSetup } from '../commands/setup.mjs';
 import { runShowcase } from '../commands/showcase.mjs';
 import { isEntry } from '../../core/entry.mjs';
+import { runLogs } from '../commands/logs.mjs';
+import { errorInfo, logEvent } from '../../core/log/events.mjs';
 
 // Every command `run()` dispatches. The global help, `cairn <command> --help`, `cairn help <command>` and
 // scripts/docs-check.mjs (every command is in docs/USER-GUIDE.md) read this list.
 export const COMMANDS = Object.freeze([
   'setup', 'init', 'config', 'doctor', 'brief', 'changelog', 'security', 'lint', 'budget', 'check', 'eval', 'audit',
   'propose', 'hub', 'service', 'statusline', 'demo', 'showcase', 'install', 'verify', 'update', 'backup', 'rollback',
-  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'pack', 'preset', 'policy', 'team', 'hook',
+  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'preset', 'policy', 'team', 'hook', 'logs',
 ]);
 
 function helpText() {
@@ -60,6 +63,8 @@ Usage:
   cairn brief [--json] [--home <dir>] [--vault <dir>]
   cairn changelog [--since <version>|--last N] [--json] [--home <dir>] | cairn changelog --mark-seen [--home <dir>]
   cairn doctor --fix [--apply] [--json] [--home <dir>] [--vault <dir>]
+  cairn logs [--since <30m|2h|7d>] [--level error|warn|info|debug] [--source <name>] [--limit N] [--follow] [--json] [--home <dir>]
+  cairn logs <summary|status|on|off|detailed|path> [--days N] [--hours N] [--json] [--home <dir>]
   cairn security scan [--path <dir|file>] [--json]
   cairn lint [definitions] [--strict] [--json] [--rendered <dir>] [--root <packs dir>] [--personal <dir>] [--leak-guard]
   cairn budget [--json] [--home <dir>]
@@ -85,6 +90,10 @@ Usage:
   cairn backup status [--vault <dir>] [--json] [--home <dir>]
   cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
   cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
+  cairn new [<skill|agent|mode|rule|brain-template|pack> [<name>]] [--pack <id> | --dir <pack folder> | --personal] [--<field> <value>]... [--from <draft.json>] [--edit <name>] [--check] [--dry-run] [--no-publish] [--yes] [--json] [--home <dir>]
+  cairn new list [--json] [--home <dir>]
+  cairn new remove <skill|agent|mode|rule|brain-template> <name> [--pack <id> | --personal] [--dry-run] [--home <dir>]
+  cairn new guide [<kind>] [--json]
   cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
   cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
   cairn pack validate [<folder>] [--strict] [--json] [--org]
@@ -124,6 +133,7 @@ Global options: --home <dir> (the Cairn home, default ~/.cairn), --vault <dir> a
 
 Commands:
   doctor   Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them; exit 2 when a finding is an error
+  logs     Read the local diagnostic journal (event codes, timings and versions only, never notes, paths or messages); summary lists problems as LOG-xx findings; on, off, detailed (for 24 h) control it
   setup    Guided first run: checks, brain (configured, attached or new), preset, install preview then apply, verify, next steps; asks only in a terminal (no terminal and no --yes: prints the plan, exit 2)
   brief    Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network)
   changelog  Release notes of this Cairn since the version you last marked as seen (--mark-seen); Why update and Compatibility first (no network)
@@ -152,6 +162,7 @@ Commands:
   usage    Collect and report local tool usage; estimate brain savings; price Claude Code tokens with another model (whatif)
   mcp      Serve the brain over MCP (cairn mcp serve)
   brand    List, summarise and check the branding of packs; print a brand's design tokens as CSS variables
+  new      Create an agent, skill, mode, rule, brain template or pack with Cairn's checks as you go (asks in a terminal); list, change or remove what you made
   pack     List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
   policy   Show the organisation policy of the installed org packs and every violation of the current config
@@ -213,7 +224,9 @@ export async function main(rawArgs) {
   const home = at >= 0 && args[at + 1] && !args[at + 1].startsWith('--') ? args[at + 1] : undefined;
   const json = wantsJson(args);
   const watch = json ? watchOutput() : null;
+  const started = performance.now();
   let code;
+  let failure = null;
   // Last line of defence: a user sees one line saying what went wrong, never a stack trace
   // (CAIRN_DEBUG=1 prints it for a bug report).
   try {
@@ -222,15 +235,63 @@ export async function main(rawArgs) {
     if (process.env.CAIRN_DEBUG) console.error(error?.stack ?? error);
     else console.error(`cairn: ${error?.message ?? error}`);
     code = 1;
+    failure = error;
   } finally {
     watch?.restore();
   }
+  logCommand(args, { home, code, failure, json, ms: performance.now() - started });
   // With --json, a failure that printed nothing on stdout still gives JSON there: {"error":{"message"}}.
   if (watch && code !== 0 && !watch.stdout) {
     const message = watch.stderr.trim().replace(/^cairn: /, '') || `cairn exited with code ${code}`;
     process.stdout.write(`${JSON.stringify({ schema: 'cairn.error/1', error: { message, exitCode: code } }, null, 2)}\n`);
   }
   return code;
+}
+
+// Called by tools many times a minute: in the journal only when they fail, or in detailed mode.
+const FREQUENT = new Set(['hook', 'statusline', 'mcp']);
+
+/**
+ * One line per command in the diagnostic journal (core/log/events.mjs): the command, its subcommand when
+ * the help names it, the exit code and the time it took. Never the other arguments: they may be paths,
+ * note titles or text a person typed.
+ */
+export function commandEvent(args, { code, failure = null, json = false, ms }) {
+  const [command, rest0] = args;
+  const known = COMMANDS.includes(command) ? command : 'unknown';
+  let sub;
+  if (known !== 'unknown' && typeof rest0 === 'string' && /^[a-z][a-z-]{0,31}$/.test(rest0)) {
+    if (subcommandsOf(known).has(rest0)) sub = rest0;
+  }
+  // The desktop app asks `service status` every 15 seconds: like hooks, a line only when it fails.
+  const frequent = FREQUENT.has(known) || known === 'logs' || (known === 'service' && sub === 'status');
+  const level = failure ? 'error' : code !== 0 ? 'warn' : frequent ? 'debug' : 'info';
+  return { level, fields: { command: known, sub, exit: code, ms, json, ...(failure ? errorInfo(failure) : {}) } };
+}
+
+const subcommands = new Map();
+/** The subcommand words the help names for a command: `cairn brain <info|lint|…>`, `cairn backup run`. */
+export function subcommandsOf(command) {
+  if (!subcommands.has(command)) {
+    const words = new Set();
+    for (const line of helpText().split('\n')) {
+      const match = new RegExp(`cairn ${command} (<[^>]+>|[a-z][a-z-]*)`).exec(line);
+      if (!match) continue;
+      for (const choice of match[1].replace(/[<>]/g, '').split('|')) {
+        const word = choice.trim().split(/\s+/)[0];
+        if (/^[a-z][a-z-]*$/.test(word)) words.add(word);
+      }
+    }
+    subcommands.set(command, words);
+  }
+  return subcommands.get(command);
+}
+
+function logCommand(args, { home, ...result }) {
+  // The hub and the background service write their own start and stop lines.
+  if (args[0] === undefined || ['--version', '-v', 'version', 'help', '--help', '-h'].includes(args[0])) return;
+  const { level, fields } = commandEvent(args, result);
+  logEvent('cli.command', fields, { home, level });
 }
 
 function wantsJson(args) {
@@ -319,6 +380,7 @@ async function run(args) {
   }
 
   if (command === 'brain') return await runBrain(rest);
+  if (command === 'logs') return await runLogs(rest);
   if (command === 'brief') return runBrief(rest);
   if (command === 'changelog') return runChangelog(rest);
   if (command === 'init') return await runInit(rest);
@@ -326,6 +388,7 @@ async function run(args) {
   if (command === 'usage') return await runUsage(rest);
   if (command === 'mcp') return await runMcp(rest);
   if (command === 'brand') return runBrand(rest);
+  if (command === 'new') return await runNew(rest);
   if (command === 'pack') return await runPack(rest);
   if (command === 'preset') return await runPreset(rest);
   if (command === 'policy') return runPolicy(rest);
@@ -412,9 +475,8 @@ async function run(args) {
         result = apply
           ? applyUpdate({
             manifest,
-            install: () => runInstall({
-              home, apply: true, adapters: [...INSTALL_ADAPTERS],
-            }),
+            // In a new process: this one still runs the code it loaded before the pull.
+            install: () => installInFreshProcess({ home }),
           })
           : checkUpdate({ manifest });
       } else if (subcommand === 'init') result = initBackup({ home, remote });
@@ -453,6 +515,11 @@ export function quietOnBrokenPipe(stream, exit = (code) => process.exit(code)) {
 
 if (isEntry(import.meta.url)) {
   quietOnBrokenPipe(process.stdout);
+  // A crash that escapes main() (an error thrown in a callback) still leaves a line in the journal.
+  process.on('uncaughtExceptionMonitor', (error) => {
+    const at = process.argv.indexOf('--home');
+    logEvent('cli.crash', { command: COMMANDS.includes(process.argv[2]) ? process.argv[2] : 'unknown', ...errorInfo(error) }, { home: at > 0 ? process.argv[at + 1] : undefined, level: 'error' });
+  });
   process.exitCode = await main(process.argv.slice(2));
 // The background hub (cairn service) reads the exit code to restart it: exit now, whatever handles remain.
 if (process.argv[2] === 'hub' && process.argv.includes('--supervised')) process.exit(process.exitCode);

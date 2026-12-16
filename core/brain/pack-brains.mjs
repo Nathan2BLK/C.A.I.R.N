@@ -11,9 +11,10 @@ import { join, resolve } from 'node:path';
 import { readPackRecords } from '../packs.mjs';
 import { loadBrains, saveBrains, withBrainsLock } from './brains.mjs';
 import { readCard } from './cards.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const vaultIdAt = (path) => {
-  try { return JSON.parse(readFileSync(join(path, '_brain', 'config.json'), 'utf8')).vault_id ?? null; } catch { return null; }
+  try { return parseJson(readFileSync(join(path, '_brain', 'config.json'), 'utf8')).vault_id ?? null; } catch { return null; }
 };
 
 /** The brains the installed packs bring: [{ pack, path, vaultId, title }]. Packs Cairn skipped bring none. */

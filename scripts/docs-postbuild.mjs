@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path';
 import { BUILD_INFO, DIST_DIR, listFiles, ROOT, sourcesHash } from './docs-site-lib.mjs';
 import { readFileSync } from 'node:fs';
+import { parseJson } from '../core/fs/json.mjs';
 
 // Starlight bundles its own Pagefind UI (ui-core) and loads only pagefind.js, its worker, wasm and index files.
 const UNUSED_PAGEFIND = ['pagefind-ui.js', 'pagefind-ui.css', 'pagefind-component-ui.js', 'pagefind-component-ui.css', 'pagefind-modular-ui.js', 'pagefind-modular-ui.css', 'pagefind-highlight.js'];
@@ -19,7 +20,7 @@ for (const name of UNUSED_PAGEFIND) {
   if (existsSync(file)) { removed.push(`pagefind/${name}`); rmSync(file); }
 }
 const { hash, files } = sourcesHash();
-const cairnVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+const cairnVersion = parseJson(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const info = join(DIST_DIR, BUILD_INFO);
 mkdirSync(dirname(info), { recursive: true });
 writeFileSync(info, `${JSON.stringify({ schema: 'cairn.docs-build/1', cairnVersion, sourcesHash: hash, sourceFiles: files }, null, 2)}\n`);

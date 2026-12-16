@@ -11,6 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import tls from 'node:tls';
 import { safeHomePath } from '../security/home-path.mjs';
 import { resolveExecutable } from '../security/executable.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const GITHUB_API_HOST = 'api.github.com';
 export const GITHUB_QUOTA_PATH = '/copilot_internal/user';
@@ -172,7 +173,7 @@ export async function fetchGithubQuota({ getToken = ghToken, transport = httpsGe
     if (response.status < 200 || response.status >= 300) throw new QuotaError(`GitHub answered HTTP ${response.status}`);
     let json;
     try {
-      json = JSON.parse(response.body);
+      json = parseJson(response.body);
     } catch {
       throw new QuotaError('GitHub answered with something that is not JSON');
     }
@@ -190,7 +191,7 @@ export function readGithubQuota(home) {
   const path = githubQuotaPath(home);
   if (!existsSync(path)) return null;
   try {
-    const value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    const value = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     return value?.schema === GITHUB_QUOTA_SCHEMA ? value : null;
   } catch {
     return null;

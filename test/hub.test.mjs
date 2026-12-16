@@ -121,7 +121,8 @@ async function startHub(w, extra = {}) {
   await hub.warm();
   const { port } = await hub.listen(0);
   const post = (path, body, headers = {}) => request(port, { method: 'POST', path, body, headers: { 'content-type': 'application/json', 'x-cairn-token': hub.token, ...headers } });
-  return { hub, port, get: (path, headers) => request(port, { path, headers }), post };
+  // GETs carry the token as the UI does (reads of notes, search excerpts and session traces need it).
+  return { hub, port, get: (path, headers) => request(port, { path, headers: { 'x-cairn-token': hub.token, ...headers } }), post };
 }
 
 async function waitJob(get, id) {
@@ -198,8 +199,22 @@ test('POST and PUT need the run token, the hub origin and a body of at most 64 K
   assert.equal((await s.get('/api/actions/doctor')).status, 405);
 });
 
-test('index.html gets the run token; static paths cannot leave hub/ui; MIME types are set', async () => {
-  const index = await s.get('/');
+test('index.html gets the run token only after a launch; static paths cannot leave hub/ui; MIME types are set', async () => {
+  // A browser tab opened by hand (no launch key, no cookie): the locked page, no token.
+  const locked = await s.get('/');
+  assert.equal(locked.status, 200);
+  assert.match(locked.text, /Open Cairn from its app/);
+  assert.equal(locked.text.includes(s.hub.token), false);
+  assert.equal((await s.get(`/?launch=${'x'.repeat(43)}`)).status, 403, 'a wrong launch key is refused');
+  // The launch address sets an HttpOnly cookie and drops the key from the address.
+  const launch = new URL(s.hub.launchUrl());
+  const opened = await s.get(`${launch.pathname}${launch.search}`);
+  assert.equal(opened.status, 303);
+  assert.equal(opened.headers.location, '/');
+  const cookie = String(opened.headers['set-cookie']).split(';')[0];
+  assert.match(String(opened.headers['set-cookie']), /HttpOnly; SameSite=Strict/);
+  assert.equal(String(opened.headers['set-cookie']).includes(s.hub.token), false, 'the cookie holds the launch key, not the token');
+  const index = await s.get('/', { cookie });
   assert.equal(index.status, 200);
   assert.match(index.headers['content-type'], /^text\/html/);
   assert.ok(index.text.includes(`<meta name="cairn-token" content="${s.hub.token}">`));
@@ -207,7 +222,8 @@ test('index.html gets the run token; static paths cannot leave hub/ui; MIME type
   const script = await s.get('/app.js');
   assert.equal(script.status, 200);
   assert.equal(script.headers['content-type'], 'text/javascript; charset=utf-8');
-  assert.equal((await s.get('/some/client/route')).text.includes('cairn-token'), true, 'client routes get the app');
+  assert.equal((await s.get('/some/client/route', { cookie })).text.includes('cairn-token'), true, 'client routes get the app');
+  assert.equal((await s.get('/some/client/route')).text.includes('cairn-token'), false, 'not without the cookie');
   assert.equal((await s.get('/missing.png')).status, 404);
   for (const path of ['/../secret.txt', '/%2e%2e/secret.txt', '/..%2fsecret.txt', '/%2e%2e%5csecret.txt', '/..%5c..%5csecret.txt', '/%00', '/.git/config', '/%2fsecret.txt', '/C:%5cWindows%5cwin.ini']) {
     const response = await s.get(path);
@@ -220,7 +236,8 @@ test('a missing UI serves the built-in fallback page with the token', async () =
   const hub = createHub({ home: w.home, vault: w.vault, roots: w.roots, ledgerPath: w.ledgerPath, uiDir: join(w.root, 'no-ui') });
   const { port } = await hub.listen(0);
   try {
-    const page = await request(port, { path: '/' });
+    const launch = await request(port, { path: new URL(hub.launchUrl()).search.replace(/^/, '/') });
+    const page = await request(port, { path: '/', headers: { cookie: String(launch.headers['set-cookie']).split(';')[0] } });
     assert.equal(page.status, 200);
     assert.match(page.text, /no UI is installed/);
     assert.ok(page.text.includes(hub.token));
@@ -852,4 +869,13 @@ test('setup actions from the CLI: verify reads, uninstall one tool previews then
   assert.equal(written.status, 200, written.text);
   assert.equal(readdirSync(join(w.home, 'support')).length, 1);
   assert.ok(written.json.data.result.bytes > 0);
+});
+
+test('reads that return what people wrote need the token: notes, search excerpts, session traces and messages', async () => {
+  for (const path of ['/api/brain/note?path=x.md', '/api/brain/search?q=a', '/api/brain/search/all?q=a', '/api/agents/work/session?tool=kiro&id=x', '/api/agents/work/messages?tool=kiro&id=x']) {
+    const response = await request(s.port, { path });
+    assert.equal(response.status, 403, path);
+    assert.equal(response.json.error.code, 'bad_token', path);
+  }
+  assert.equal((await request(s.port, { path: '/api/overview' })).status, 200, 'summaries stay open to the same-origin page');
 });

@@ -1,4 +1,5 @@
 import { findVault } from '../../core/brain/config.mjs';
+import { noVaultError } from '../../core/config.mjs';
 import {
   guardStatus, installGuard, runGuard, uninstallGuard,
 } from '../../core/brain/guard.mjs';
@@ -59,7 +60,7 @@ export function runBrainGuard(args = []) {
   }
   try {
     const vault = options.vault ?? findVault();
-    if (!vault) throw new Error('No vault found. Pass --vault <dir>, set CAIRN_BRAIN or run inside a vault.');
+    if (!vault) throw noVaultError('Pass --vault <dir>, set CAIRN_BRAIN or run inside a vault.');
     if (options.action === 'run') {
       const report = runGuard(vault, { strict: options.strict });
       if (options.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

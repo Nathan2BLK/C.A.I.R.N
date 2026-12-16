@@ -56,6 +56,7 @@ function Facts({ card }) {
     ${card.limitText ? html`<div><dt>Quota</dt><dd><span class="num">${card.limitText} ${card.unitWord}</span>${card.limitSource ? html`<span class="faint small">${card.limitSource}</span>` : null}</dd></div>` : null}
     <div><dt>At this pace</dt><dd><span class="num">${card.projectionText}</span></dd></div>
     <div><dt>Pace</dt><dd><span class="num">${card.paceText}</span><span class="faint small">since the cycle started</span></dd></div>
+    ${card.daysOffText ? html`<div><dt>Days off</dt><dd><span>${card.daysOffText}</span><a class="faint small" href="#/settings/forecast">Change in Settings</a></dd></div>` : null}
     ${card.moneyText ? html`<div><dt>Money</dt><dd><span class="num">${card.moneyText}</span></dd></div>` : null}
     ${card.reportedText ? html`<div><dt>Reported</dt><dd><span class="num">${card.reportedText}</span>${card.recentText ? html`<span class="faint small">${card.recentText}</span>` : null}</dd></div>` : null}
   </dl>

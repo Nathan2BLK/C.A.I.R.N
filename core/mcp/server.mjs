@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 
 import { watchBrainVault } from '../brain/retrieval.mjs';
 import { brainTools, callBrainTool } from './tools.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const SUPPORTED_PROTOCOLS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 const WRITE_TOOLS = new Set(['brain_new', 'brain_capture', 'brain_append', 'brain_link', 'brain_log', 'brain_handoff_write']);
@@ -36,7 +37,10 @@ function toolError(name, cause) {
     return {
       content: [{
         type: 'text',
-        text: secretRefusal ? 'Write refused by the secret guard.' : 'Write failed safely; no input was echoed.',
+        // The real reason (duplicate, exists, schema, no write access, zone, ceiling) so the agent can fix its
+        // call; absolute paths and tokens are scrubbed. Only a secret-guard refusal stays generic: its message
+        // could quote the secret.
+        text: secretRefusal ? 'Write refused by the secret guard.' : `Write failed: ${safeMessage(cause)}`,
       }],
       isError: true,
     };
@@ -50,13 +54,14 @@ function toolError(name, cause) {
   };
 }
 
-function safeMessage(cause) {
+export function safeMessage(cause) {
   const message = String(cause?.message ?? 'Unknown error');
   return message
     .replace(/gh[po]_[A-Za-z0-9_]+/g, '[redacted]')
     // Absolute paths (Windows drive, UNC, or POSIX) never leave the server: a brain id or note name
     // is useful to the model, a filesystem layout on the user's machine is not.
-    .replace(/(?:[A-Za-z]:\\|\\\\|\/)[^\s'"]+/g, '[path]')
+    // A POSIX path starts the word (`/home/me/x`), so a vault-relative note path (`Knowledge/a.md`) stays.
+    .replace(/(?:[A-Za-z]:[\\/]|\\\\|(?<![\w.@~-])\/)[^\s'"]+/g, '[path]')
     .slice(0, 300);
 }
 
@@ -101,7 +106,7 @@ export async function serveMcp({ vault, input = process.stdin, output = process.
   const submit = async (text) => {
     let request;
     try {
-      request = JSON.parse(text);
+      request = parseJson(text);
     } catch {
       writeMessage(output, error(null, -32700, 'Parse error'));
       return;

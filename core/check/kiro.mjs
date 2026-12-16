@@ -7,6 +7,7 @@ const AGENT_FILE = /^file:agents\/(.+)\.json$/;
 const COORDINATOR = 'cairn-coordinator';
 
 import { parseNote } from '../brain/frontmatter.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Fields of a Kiro V3 agent profile (CLI V3 / IDE 1.0); the CLI 2.x legacy ones are refused because
 // V3 ignores them (toolsSettings) or skips the profile (allowedTools without permissions).
@@ -69,7 +70,7 @@ export function kiroConformance(entries) {
     const match = AGENT_FILE.exec(name ?? '');
     if (!match) continue;
     try {
-      agents.set(match[1], JSON.parse(content));
+      agents.set(match[1], parseJson(content));
     } catch (error) {
       add('kiro-agent-field', `agents/${match[1]}.json`, `Not valid JSON: ${error.message}`);
     }
@@ -156,7 +157,7 @@ export function kiroConformance(entries) {
   const hooks = (entries ?? []).find(({ name }) => name === 'file:hooks/cairn.json');
   if (hooks) {
     let document = null;
-    try { document = JSON.parse(hooks.content); } catch (error) { add('kiro-hooks', 'hooks/cairn.json', `Not valid JSON: ${error.message}`); }
+    try { document = parseJson(hooks.content); } catch (error) { add('kiro-hooks', 'hooks/cairn.json', `Not valid JSON: ${error.message}`); }
     if (document) {
       if (document.version !== 'v1') add('kiro-hooks', 'hooks/cairn.json', `Hook file version must be "v1" (found ${JSON.stringify(document.version)}).`);
       for (const key of Object.keys(document)) if (!['version', 'hooks'].includes(key)) add('kiro-hooks', 'hooks/cairn.json', `"${key}" is not a hook file field.`);
@@ -248,7 +249,7 @@ function mcpFindings(entries) {
     if (operation !== 'mcp') continue;
     const file = `settings/mcp.json#${name}`;
     let entry;
-    try { entry = JSON.parse(content); } catch (error) { out.push(finding('kiro-mcp', file, `Not valid JSON: ${error.message}`)); continue; }
+    try { entry = parseJson(content); } catch (error) { out.push(finding('kiro-mcp', file, `Not valid JSON: ${error.message}`)); continue; }
     if (!isObject(entry)) { out.push(finding('kiro-mcp', file, 'A server entry must be an object.')); continue; }
     const local = typeof entry.command === 'string' && entry.command.trim();
     const remote = typeof entry.url === 'string' && entry.url.trim();
@@ -275,7 +276,7 @@ function settingFindings(entries, agents) {
     if (operation !== 'setting') continue;
     const file = `settings/cli.json#${name}`;
     let value;
-    try { value = JSON.parse(content); } catch (error) { out.push(finding('kiro-setting', file, `Not valid JSON: ${error.message}`)); continue; }
+    try { value = parseJson(content); } catch (error) { out.push(finding('kiro-setting', file, `Not valid JSON: ${error.message}`)); continue; }
     if (['chat.agentEngine', 'acp.agentEngine'].includes(name) && value !== 'v3') {
       out.push(finding('kiro-setting', file, `${name} ${JSON.stringify(value)}: Cairn's agents and hooks are V3 files that other engines skip or ignore.`));
     }
@@ -297,7 +298,7 @@ function workflowFindings(entries, agents) {
     if (!match) continue;
     const file = `workflows/${match[1]}.workflow.json`;
     let recipe;
-    try { recipe = JSON.parse(content); } catch (error) { out.push(finding('kiro-workflow', file, `Not valid JSON: ${error.message}`)); continue; }
+    try { recipe = parseJson(content); } catch (error) { out.push(finding('kiro-workflow', file, `Not valid JSON: ${error.message}`)); continue; }
     if (!isObject(recipe)) { out.push(finding('kiro-workflow', file, 'A recipe must be an object.')); continue; }
     if (recipe.name !== match[1]) out.push(finding('kiro-workflow', file, `Recipe name ${JSON.stringify(recipe.name)} differs from its file name.`));
     const inputs = isObject(recipe.inputs) ? Object.keys(recipe.inputs) : [];

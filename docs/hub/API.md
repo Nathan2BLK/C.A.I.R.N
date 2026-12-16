@@ -5,12 +5,13 @@ The contract between `cairn hub` (the local server) and the hub UI. The UI reads
 ## Server
 
 ```
-cairn hub [--port 4777] [--no-open] [--home <dir>] [--vault <dir>]
+cairn hub [--port 4777] [--no-open] [--browser] [--home <dir>] [--vault <dir>]
 ```
 
 - Binds `127.0.0.1` only. Any other `--host` is refused. A busy port is reported and the next 5 ports are tried.
 - Serves the prebuilt UI from `hub/ui/` in the Cairn install. When `hub/ui/index.html` is missing, it serves a built-in page that lists the endpoints.
-- `index.html` gets a per-run random token: `<meta name="cairn-token" content="...">`. Send it back as `X-Cairn-Token` on every `POST` and `PUT`.
+- `index.html` gets a per-run random token, `<meta name="cairn-token" content="...">`, only when Cairn itself sent the client: `GET /?launch=<key>` (the address the desktop app opens, and `cairn hub` opens in a browser; `cairn service status --json` gives it as `openUrl`) answers 303 to the same page without the key and sets the cookie `cairn_hub` (HttpOnly, SameSite=Strict, the key, never the token). The page with the cookie gets the token; without it, a short page that says to open Cairn from the app, and no token. A wrong key is 403 `bad_launch`. The key is derived from the token (`core/hub/launch.mjs`), so it changes when the token does.
+- Send the token back as `X-Cairn-Token`. The UI sends it on every call.
 - Serves the documentation site from `docs-site/dist` at `/docs/` (built at each release and committed; `/docs` redirects to `/docs/`, a missing page gets the site's 404 page, and without a built site `/docs/` answers 404 with how to build it). When the site was built for another Cairn version than the one running, each page starts with a short notice saying both versions.
 - Paths without an extension that are not files return `index.html`, so client-side routes work. A missing asset returns 404. Dot segments, backslashes, NUL bytes and links leading outside `hub/ui/` are refused.
 - Opens the default browser unless you pass `--no-open`. Ctrl+C stops the server and any running jobs.
@@ -36,7 +37,7 @@ A private repository is read with your git credential manager: the hub never ask
 | Bind | `127.0.0.1` only |
 | Host check (DNS rebinding) | `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; otherwise 403 `bad_host` |
 | Every request (pages, files, `/docs`, the API) | One guard (`guardRequest` in `core/hub/server.mjs`). `Sec-Fetch-Site`, if present, must be `same-origin` or `none`, reads included (403 `bad_origin`); only a top-level navigation (`Sec-Fetch-Mode: navigate`) from elsewhere may open a page, never the API. On the API, `Origin`, if present, must be the hub origin (403 `bad_origin`). Each API route has a row in the server's route table saying whether it needs the token; a request matching no row is 404, or 405 when only the method differs |
-| Reads (`GET`) | No token, except `/api/workspace/**` (see Workspace). The UI sends the token only on writes and workspace calls |
+| Reads (`GET`) | No token, except reads that return what people wrote: `/api/brain/note`, `/api/brain/search`, `/api/brain/search/all`, `/api/agents/work/session`, `/api/agents/work/messages` and `/api/workspace/**` (403 `bad_token` without it). The UI sends the token on every call |
 | Writes (`POST`, `PUT`) | `X-Cairn-Token` must equal the run token (403 `bad_token`); `Origin`, if present, must be the hub origin, and `Sec-Fetch-Site`, if present, must be `same-origin` or `none` (403 `bad_origin`); body must be a JSON object (400 `invalid_json`; a non-JSON `Content-Type` gets 415) of at most 64 KB (413 `body_too_large`) |
 | Headers on every response | `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `X-Frame-Options: DENY` |
 | Documentation (`/docs`) | Same headers and path rules (no dot segment, backslash or NUL; nothing outside `docs-site/dist`). The app's CSP above is unchanged; `/docs` responses get their own policy: `default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-hashes' <hashes>; script-src 'self' 'wasm-unsafe-eval' <hashes>; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. The hashes are the `sha256` of each inline script and inline style attribute of that page, computed when it is served (the site generator inlines a few). Never `'unsafe-inline'`. `'wasm-unsafe-eval'` lets the search compile its WebAssembly; it does not allow JavaScript `eval`. Other files under `/docs` get the same policy without hashes (the search runs in a worker, which takes its policy from its own response). Pages never receive the run token |
@@ -63,7 +64,7 @@ Error:
 | Status | Codes |
 |---|---|
 | 400 | `invalid_query`, `invalid_arguments`, `invalid_json`, `invalid_settings`, `bad_path` |
-| 403 | `bad_host`, `bad_token`, `bad_origin`, `restricted` |
+| 403 | `bad_host`, `bad_token`, `bad_origin`, `bad_launch`, `restricted` |
 | 404 | `not_found`, `unknown_action`, `no_vault` |
 | 405 | `method_not_allowed` |
 | 409 | `refused` (a core safety refusal, for example a proposal in the wrong state or a link under the Cairn home), `job_running` (also carries `jobId`), `update_check_failed`, `config_unreadable` (a Cairn file such as `~/.cairn/config.json` or the install manifest is not valid JSON; the message names the file and says to fix or remove it; the `repair-file` action can move it aside), `nothing_to_repair` (`repair-file` on a file that is missing or reads fine) |
@@ -202,7 +203,8 @@ The quota block always covers the current billing cycle, whatever `days` is. Cop
 | `usedReported`, `recent` | the figure the tool reported (`null` when none) and `{ credits, since }` added from the ledger after it (rows of this cycle only). Their sum is a lower bound while the tool's own count lags. A snapshot whose reset has passed is **stale and dropped**: Kiro falls back to this cycle's session credits on a calendar month (no limit until Kiro refreshes), Copilot to the values you entered, and `notes` says "snapshot stale" |
 | `limit`, `needsQuota` | the monthly quota, or `null` with `needsQuota: true`. Without a limit there is no `pct`, no `projectionPct` and the level is `unknown`: the UI shows the pace and asks for the quota |
 | `cycleStart`, `reset` | cycle bounds (UTC); `daysLeft` |
-| `pacePerDay` | credits per day since the cycle started (the first day counts as one full day) |
+| `pacePerDay` | credits per day since the cycle started (the first day counts as one full day); per working day when `usage.calendar` leaves days out |
+| `workdays` | `null`, or `{ elapsed, left, skippedLeft }` in days when `usage.calendar` leaves days out: working days since the cycle started and before the reset, and days off before the reset. Only working days ahead add to `projection`. Local days (the hub computer's time zone) |
 | `projection`, `projectionPct` | credits at the reset at the current pace, and as a share of the limit |
 | `pct` | `used / limit` (ratio) |
 | `level` | `ok`, `orange` (projection above 80 %), `red` (projection or use above 100 %), `early` (first 2 days of the cycle: the projection is not trusted; red only if use is already over the limit), `unknown` (no limit) |
@@ -360,6 +362,10 @@ Returns the team roster from the enabled packs: name, description, tier, tools, 
   "notes": [] }
 ```
 
+### `GET /api/author`
+
+What you can create in Team › Create and what you already made (the same core as `cairn new`, `core/author/`): `kinds` (skill, agent, mode, rule, brain-template, pack, each with `label`, `what`, `pick`, `cost`, `targets` and `fields`: `id`, `type` text|long|list|choice|choices|boolean, `required`, `advanced`, `label`, `help`, `example`, `options`, `explain`), `targets`, `limits` (the word and line limits the checks use), `creations` (`personal`: your personal skills and rules; `packs`: each pack in the workshop `~/.cairn/workshop/<id>` with its `items` and whether it is `added`), `words` (what the coordinator, the instructions and the skill list load on every turn now) and `packs` (your workshop pack ids). Open like `/api/agents`: names and descriptions only.
+
 ### `GET /api/agents/work?days=1..90&tool=all|claude-code|copilot|kiro`
 
 How the agents shared the work (Team › Work), from the session summary the `collect` job writes (`~/.cairn/hub/sessions.json`, every 6 hours by the maintenance job `usage-collect`). It never reads a transcript and holds names, times, outcomes and counts only. `days` defaults to 30. Sessions of a tool switched off in Setup are left out.
@@ -471,7 +477,7 @@ A brain of kind `own` (yours: a life brain, a finance brain) is read like the ow
 
 ### `GET /api/brain/templates`
 
-The shipped brain templates a new brain can start from (`brain-add` with `template`): `id`, `title`, `description`, `version`, `extends`, `privacyCeiling` (of the card it makes), routable `zones` (`folder`, `title`, `purpose`, default `privacy`) and `usable`.
+The brain templates a new brain can start from (`brain-add` with `template`), shipped ones first, then those of enabled packs: `id` (for a pack template whose id is taken, `<pack>:<id>`), `pack` (the pack that offers it, null for Cairn's), `title`, `description`, `version`, `extends`, `privacyCeiling` (of the card it makes), routable `zones` (`folder`, `title`, `purpose`, default `privacy`) and `usable`.
 
 ### `GET /api/brain/timeline`
 
@@ -484,6 +490,12 @@ Which brains an agent would open for a question, with the same rules as MCP `bra
 ### `GET /api/brain/graph?brain=`
 
 The brain explorer's map (`cairn.brain-graph/1`, built by `core/brain/graph.mjs` in a worker, kept 20 seconds per brain, dropped by any brain action). `brain` is a registered brain id or `own` (the main vault); without it, the active brain. Any readable brain answers without switching the active one; an unknown id is 404 `brain_not_found`, an unreachable one 409 `brain_unreachable`. Visibility is that brain's own: privacy red behind `showRestricted` for a brain of your own, only `public` and `internal` for a shared brain, the declared floor for a foreign brain. `data`: `nodes` (`id` = path, `title`, `type`, `group` = zone or top folder, `updated`, `created`, `summary` cut at 280 characters, `topics`, `privacy`, `classification`), `links` (directed: `source`, `target`, `rels` = frontmatter property names or `mentions`, `weight`), `wanted` (links to a note nobody wrote: `id` `?<name>`, `title`, `refs`, `from`), `groups` (`name`, `zone`, `notes`), `total`, `cut` (`notes` over `max`, 4,000), `hidden` (`notes`, and `links` to them: dropped, never shown as wanted), `skipped` (`files`, `attachments`), `brain` (`id`, `kind`). The *Map* tab of a brain's page reads it.
+
+### `GET /api/changelog` and `POST /api/changelog/seen`
+
+What's new (`cairn.whats-new/1`, built by `core/release/whats-new.mjs` from the `CHANGELOG.md` of the running Cairn; no network). `data`: `current`, `lastSeen` (the version last read: `cairn changelog --mark-seen` or this page; null when never), `unread` (versions newer than `lastSeen`; with no `lastSeen`, the running version), `newerInFile` (versions in the file above the running one, left out), `docs` (`local` when links lead to this hub's `/docs/`, `github` otherwise), `repository`, `versions` (newest first: `version`, `date`, `installed`, `isNew`, `prerelease`, `intro`, `highlights` = the *Why update* bullets as `{title, body}` with the bold lead as `title`, `compatibility` = strings, `sections` = `{title, kind: added|changed|fixed|security|removed|docs|other, items: [{title, body}]}`, `total`, `story` = the release story of `hub/ui/releases/<version>.json` or null: `headline`, `summary`, `highlights` = `{id, title, pitch, image?: {alt, dark, light} (paths under the hub UI), figures, chart?: {label, items}, try?: {label, href}, docs?}`), `upcoming` (Unreleased shaped the same, with the story of `next.json`, minus every line already in a released version; null when nothing is left). Text is the changelog's Markdown with links to repository files rewritten. The *What's new* page and the top bar's spark button read it.
+
+`POST /api/changelog/seen` (token): marks the running version's notes read (`~/.cairn/state/changelog.json`, the file `cairn changelog --mark-seen` writes). `data`: `lastSeen`, `previous`, `changed` (false when it was already marked). The *What's new* page calls it when it opens.
 
 ### `GET /api/settings` and `PUT /api/settings`
 
@@ -506,6 +518,7 @@ Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/se
 | `usage.copilot.resetDay` | `null` or 1..31 (clamped to short months; 00:00 UTC). `resetDate: "YYYY-MM-DD"` is accepted and stored as its day | `null` (calendar month) |
 | `usage.copilot.rate`, `usage.kiro.rate` | `null` or `{ "amount": >0..1000, "currency": "EUR" }` per credit; money is shown only when set | `null` |
 | `usage.copilot.github` | `{ enabled, grantedAt }`, written only by the `usage-quota-access` action; a `PUT` that changes it gets 400 `invalid_settings` | `{ "enabled": false, "grantedAt": null }` |
+| `usage.calendar` | `{ skipWeekdays, skipDates }`: days left out of the quota forecast. `skipWeekdays`: weekdays 0 (Sunday) to 6 (Saturday), at most 6. `skipDates`: at most 60 `{ from, to, label }` (`YYYY-MM-DD`, `to` defaults to `from`, a year at most, `label` up to 60 characters or `null`). A `PUT` with `usage.calendar` replaces it whole; `quota.calendar` echoes it (or `null` when nothing is left out) | `{ "skipWeekdays": [], "skipDates": [] }` |
 
 `usage` is merged one level deep, so `{ "usage": { "copilot": { "entitlement": 50000 } } }` keeps the Kiro rate, and a `PUT` without `usage` keeps it whole. A settings file written before `usage` existed loads with the defaults.
 
@@ -517,6 +530,10 @@ Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/se
 ### `GET /api/health`
 
 The running hub process: `version` (the code it runs), `installedVersion` (the code on disk now; differs after an update until the next restart), `bootId` (new at every start: the page reloads when it changes), `startedAt`, `pid` and `supervised` (`true` when it runs under `cairn service`, which restarts it).
+
+### `GET /api/diagnostics`
+
+The diagnostic journal (`~/.cairn/logs`, see [Troubleshooting](../TROUBLESHOOTING.md#the-diagnostic-journal)): `enabled`, `disabledBy` (`config` or `CAIRN_LOG`), `detailed`, `detailedUntil`, `files`, `bytes`, `oldest`, `retentionDays`, `maxBytes`, `path`, and `summary` (`cairn.log-summary/1`: counts per level, versions seen, `findings` `LOG-01`... with event, subject, error code, count, first and last time, and `recentErrors`). Event codes and numbers only: no note, path or message.
 
 ### `GET /api/maintenance`
 
@@ -579,6 +596,10 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `proposal-reject` | `id`, `reason` (500 characters at most) | reject | plan |
 | `proposal-revert` | `id` | revert what accept wrote | plan: files to remove |
 | `pack-enable`, `pack-disable` | `name` | write the config, then `cairn install --apply` (with backup) | the next `packs` list and the install changes it implies |
+| `author-check` | `kind` (skill, agent, mode, rule, brain-template, pack), `draft` (the kind's fields; text, lists of text, booleans; 16 KB per field), `target` (`{ kind: 'personal' }` or `{ kind: 'pack', pack: '<id>' }`), `editing` (the name being changed) | nothing: the live checks of Team › Create, the rules `cairn lint` and `cairn pack validate` apply plus required fields, taken names, look-alike skills and the every-turn cost | `ok` (no error), `clean` (no warning), `findings` (`severity`, `rule`, `field`, `message`), `file` (`file`: where it goes, `content`: what goes in it), `impact` (words now, added, limit) |
+| `author-save` | as `author-check`, plus `force` (boolean: save with warnings on purpose) | `cairn new <kind>`: writes the personal pack, or a workshop pack (made on first use) which is then validated, added or updated, pinned and turned on. Errors return the plan with `ok: false`; warnings without `force` are 409 `author_not_clean` with `findings` | the plan: `check`, `target`, `writes` |
+| `author-load` | `kind`, `name`, `target` | nothing: reads a creation back as a draft for editing | `draft`, `editing`, `target` |
+| `author-remove` | `kind`, `name`, `target` | `cairn new remove`: removes it and publishes the pack again | `changes` |
 | `pack-add` | `source` (git https URL or folder, 1024 characters at most), `ref`, `sha256`, `org` (boolean) | `cairn pack add`: fetch, check against the pack contract, copy to `~/.cairn/packs/<id>` and pin in `packs.lock.json`. The pack starts off | `cairn pack add --dry-run` result: `added` (id, version, content hash, agents, skills, `capabilities`), `ref`, `commit`, `layer`, warnings; and `capabilities`: what the pack can make your tools do once enabled, `{ mcp: [{ name, command or url }], autoApprove: [{ server, tools }], skills: [{ name, allowedTools?, hooks?, shell? }], agents: [{ name, tools }], facts: [one sentence each] }` |
 | `pack-update` | `id`, `ref`, `sha256`, `yes` (boolean: you confirm what the preview's `capabilities.added` lists) | `cairn pack update` from the pinned git source; when the pack is on and changed, `cairn install --apply` (with backup). An update that can do more than the installed version (a new MCP command, auto-approve request, skill that pre-approves tools or runs commands, agent tool) is refused with 409 `needs_review` (`reason: pack-capabilities-grew`, `capabilities`) unless `yes` is true | `from`, `to`, `changed`, and `capabilities`: `{ added, removed, grew }` (facts, as for `pack-add`) |
 | `pack-remove` | `id` | `cairn pack remove` (refused while the pack is on) | what is removed |
@@ -587,6 +608,7 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `verify` | `tool` (optional: `copilot`, `vscode`, `kiro` or `claude-code`) | `cairn verify [tool] --json`: reads the installed files only (agents rendered and parseable, coordinator roster, `cairn` MCP entry, models per tier, drift); writes nothing | command |
 | `uninstall` | `tool` (required: `copilot`, `vscode`, `kiro` or `claude-code`) | `cairn uninstall --tool <tool> --apply`: removes what the install wrote for that tool only (files, Cairn blocks, the `cairn` MCP entry) after the install backup (`cairn rollback` restores it). A file or block edited since the install is kept (no `--force` from the hub); brains, config, packs and backups are never touched | plan: `remove` (path, `tool`, `kind`: `file`, `block`, `mcp entry` or `state`), `keep` (with `reason`), `gone`, `folders`, `never` |
 | `doctor-fix` | none | `cairn doctor --fix --apply`: runs only the allowlisted Cairn commands (`install --apply`, `pack sync`, `brain card sync`, `brain index`) one by one, then checks again. Runs as a `doctor-fix` job (202 + `jobId`, like `collect`; the job log has one line per step); the job result: `command`, `results` (id, command, status, exitCode, ms, output tail) and `after` (`findings`, `fixable`, `manual`) | plan: `findings`, `steps` (title, command, what each fixes and writes, `network`), `manual` (finding, fix, `why`) |
+| `diagnostics-set` | `enabled` (boolean), `detailedHours` (0 to 72; 0 ends detailed mode) | `cairn logs on`, `off` or `detailed --hours N`: writes `~/.cairn/logs/config.json`. Result: the journal status | the command and the file it writes |
 | `support-report` | none | `cairn doctor --report`: writes one redacted JSON file in `~/.cairn/support/` (home, user and machine names, emails, tokens replaced; scanned for secrets, a finding refuses with 409 `report_refused`). Nothing is sent. Result: `path`, `bytes`, `redaction` counts, `contains` | plan: `contains`, `never`, `where` |
 | `tool-ignore` | `tool` (`copilot`, `vscode`, `kiro`, `claude-code`), `ignore` (true or false) | Leave one tool alone, or use it again: writes `ignoredTools` in `~/.cairn/config.json` (`cairn config set ignoredTools`). Nothing is removed at once; the next install renders nothing for an ignored tool and takes back what Cairn wrote there. Result: `ignored` (the new list) | `command`, `writes`, `ignored` |
 | `update-check` | `fetch` (boolean, default false) | `cairn update --check`: with `fetch: true`, git fetches the clone's upstream first (no password prompt; a failure is 502 `fetch_failed` with `hint`); otherwise offline. The result adds `upstreamCommit` and `incoming` (up to 30 commits: `id`, `subject`) | command |
@@ -643,10 +665,11 @@ Agent sessions driven through each tool's CLI ([how-to](../howto/workspace.md); 
 | `GET /api/workspace` | | `{ tools, sessions, levels: ["ask","edits","plan"], limits: { live } }`; tools switched off in Setup are left out |
 | `POST /api/workspace/sessions` | `{ preview?, tool, cwd, text?, agent?, level?, model?, maxBudgetUsd? }` | preview: `{ command, cwd, warnings, launcher }`, nothing starts; else 201 `{ session }` |
 | `POST /api/workspace/sessions` (compare) | `{ preview?, tools: [2 to 4 ids], cwd, text, level: "plan", agents?: { <tool>: <agent> } }` | preview: `{ compare: true, runs: [{ tool, command, agent, warnings }] }`; else 201 `{ group, sessions }`; every tool is checked before any starts, and only Plan only is accepted |
-| `GET /api/workspace/sessions/<id>` | | `{ summary, state }`: the session folded by `hub/ui/lib/workspace-events.mjs` |
+| `GET /api/workspace/sessions/<id>` | | `{ summary, state }`: the session folded by `hub/ui/lib/workspace-events.mjs`. `toolTitle` is the name the tool gave the session, when it gave one (`title` stays Cairn's: the first message) |
 | `GET /api/workspace/sessions/<id>/events` | `after=<seq>&wait=<ms ≤ 25000>` | `{ events, lastSeq, reset, status, live }`; waits until an event arrives or `wait` ends (long poll) |
 | `POST /api/workspace/sessions/<id>/prompt` | `{ text }` | queued when a turn is running (`queued: true`) |
 | `POST /api/workspace/sessions/<id>/answer` | `{ request, option }` | answers a permission request with one of the tool's options. A `permission.request` event carries `title` (Cairn's words), `command` (the tool's whole command or input, never cut), `agentNote` (the agent's own description, shown as written by the agent) and `detail` |
+| `POST /api/workspace/sessions/<id>/settings` | `{ level?, model? }` | changes approvals (every tool) or the model (Claude Code only; other tools 409 `model_fixed`) while the session runs; returns the summary. 400 `nothing_to_change` with neither. The trail gets a `session.settings` event |
 | `POST /api/workspace/sessions/<id>/interrupt` | | ends the current turn |
 | `POST /api/workspace/sessions/<id>/stop` | | stops the process tree; the history stays |
 | `POST /api/workspace/sessions/<id>/continue` | `{ text? }` | reopens an ended session in its tool (Claude Code `--resume`, ACP `session/load`) |

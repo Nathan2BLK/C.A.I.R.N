@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseJson } from '../fs/json.mjs';
 
 function number(value) {
   return Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -28,7 +29,7 @@ function parseLines(path) {
   const events = [];
   for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
     try {
-      const event = JSON.parse(line);
+      const event = parseJson(line);
       if (event && typeof event === 'object') events.push(event);
     } catch {
       // Local agent logs are append-only. Ignore incomplete or malformed lines.

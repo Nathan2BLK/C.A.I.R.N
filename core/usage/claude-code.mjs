@@ -10,6 +10,7 @@
 // honest measure; Cairn never converts them to money.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { parseJson } from '../fs/json.mjs';
 
 export const CLAUDE_UNIT = 'token';
 
@@ -52,7 +53,7 @@ function subagentFile(path) {
   const name = basename(path, '.jsonl');
   let agentType = null;
   try {
-    const meta = JSON.parse(readFileSync(join(dir, `${name}.meta.json`), 'utf8'));
+    const meta = parseJson(readFileSync(join(dir, `${name}.meta.json`), 'utf8'));
     if (typeof meta?.agentType === 'string' && meta.agentType) agentType = meta.agentType;
   } catch { /* no manifest (older Claude Code): the lines may still name the agent */ }
   return { parent: basename(dirname(dir)), agentId: name.replace(/^agent-/, ''), agentType };
@@ -84,7 +85,7 @@ export function collectClaudeCode({ root, since = new Date(0) }) {
       const hasUsage = line.includes('"usage"');
       if (!hasUsage && !line.includes('"agentSetting"')) continue;
       let event;
-      try { event = JSON.parse(line); } catch { continue; }
+      try { event = parseJson(line); } catch { continue; }
       if (!hasUsage) { sessionAgent = lineAgent(event) ?? sessionAgent; continue; }
       if (event?.type !== 'assistant') continue;
       const message = event.message ?? {};

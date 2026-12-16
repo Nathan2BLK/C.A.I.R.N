@@ -11,9 +11,11 @@ import test from 'node:test';
 import { createHub } from '../core/hub/server.mjs';
 import { upsertBrain } from '../core/brain/brains.mjs';
 
+// Search excerpts and note text need the hub token (the UI sends it with every call).
+let hubToken = '';
 function call(port, path) {
   return new Promise((done, reject) => {
-    const req = httpRequest({ host: '127.0.0.1', port, method: 'GET', path, headers: { host: `127.0.0.1:${port}` } }, (res) => {
+    const req = httpRequest({ host: '127.0.0.1', port, method: 'GET', path, headers: { host: `127.0.0.1:${port}`, 'x-cairn-token': hubToken } }, (res) => {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
       res.on('end', () => done({ status: res.statusCode, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
@@ -54,6 +56,7 @@ async function startHub(t, { showRestricted }) {
   const hub = createHub({
     home, vault, roots: { copilot: join(sandbox, 'x1'), kiro: join(sandbox, 'x2'), vscode: join(sandbox, 'x3') }, uiDir: ui, ledgerPath: join(home, 'usage', 'ledger.jsonl'),
   });
+  hubToken = hub.token;
   await hub.warm();
   const { port } = await hub.listen(0);
   t.after(() => hub.close());

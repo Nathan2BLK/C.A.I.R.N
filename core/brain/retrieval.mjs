@@ -15,6 +15,7 @@ import {
 } from './text.mjs';
 import { isListedNotePath, isRawLayerFile, listNotes } from './vault.mjs';
 import { foreignProps, legacyProfile, listForeignNotes, readForeignNote } from './foreign.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const CACHE_DIRECTORY = join('_brain', 'cache');
 const SQLITE_INDEX = 'index.sqlite';
@@ -521,7 +522,7 @@ function jsonStore(vault) {
   let index = null;
   if (existsSync(indexPath)) {
     try {
-      index = JSON.parse(readFileSync(indexPath, 'utf8'));
+      index = parseJson(readFileSync(indexPath, 'utf8'));
     } catch (error) {
       throw new CorruptIndexError(`index.json is unreadable: ${error.message}`);
     }
@@ -821,7 +822,7 @@ export function brainIndexStatus(vault) {
   if (!status.exists) return status;
   try {
     if (backend === 'json') {
-      const index = JSON.parse(readFileSync(cachePath(vault, JSON_INDEX), 'utf8'));
+      const index = parseJson(readFileSync(cachePath(vault, JSON_INDEX), 'utf8'));
       return { ...status, notes: index.documents?.length ?? 0, current: index.schemaVersion === JSON_SCHEMA_VERSION };
     }
     const database = new (loadSqlite().DatabaseSync)(cachePath(vault, SQLITE_INDEX));
@@ -1003,7 +1004,7 @@ function scoreDetail(record, plan, fields = searchableFields(record)) {
 function parsed(value, fallback) {
   if (typeof value !== 'string') return value ?? fallback;
   try {
-    return JSON.parse(value);
+    return parseJson(value);
   } catch {
     return fallback;
   }
@@ -1153,7 +1154,7 @@ function searchSqlite(vault, query, plan, options) {
 }
 
 function searchJson(vault, plan, options) {
-  const index = JSON.parse(readFileSync(cachePath(vault, JSON_INDEX), 'utf8'));
+  const index = parseJson(readFileSync(cachePath(vault, JSON_INDEX), 'utf8'));
   return {
     ranked: rank(index.documents, plan, options, (document) => document.fields),
     strategy: 'scan',
@@ -1184,7 +1185,7 @@ function rowsByPaths(vault, paths, backend) {
     }
   }
   const wanted = new Set(paths);
-  return JSON.parse(readFileSync(cachePath(vault, JSON_INDEX), 'utf8')).documents.filter(({ path }) => wanted.has(path));
+  return parseJson(readFileSync(cachePath(vault, JSON_INDEX), 'utf8')).documents.filter(({ path }) => wanted.has(path));
 }
 
 // Ranked low to high; a cross-brain `audience` ceiling only allows classifications at or below it,
@@ -1459,7 +1460,7 @@ export async function queryBrainStructure(vault, options = {}) {
         } finally {
           database.close();
         }
-      } else rows = JSON.parse(readFileSync(cachePath(vault, JSON_INDEX), 'utf8')).documents;
+      } else rows = parseJson(readFileSync(cachePath(vault, JSON_INDEX), 'utf8')).documents;
     } catch (error) {
       rows = collectRecords(vault);
       index.fallback = 'direct-scan';

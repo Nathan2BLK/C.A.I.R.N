@@ -1,1 +1,23 @@
+# Every text file is checked out with LF line endings, on Windows too. Tests, packs and templates
+# compare and ship text byte for byte, so a CRLF checkout (core.autocrlf=true, the Git for Windows
+# default) must not change them. Binary files are left alone.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.bmp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.pdf binary
+*.zip binary
+*.exe binary
+*.dll binary
+
+# The built documentation site is shipped as is.
 docs-site/dist/** -text

@@ -1,3 +1,4 @@
+import { logEvent } from '../../core/log/events.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,14 +11,16 @@ import { updateServiceState } from '../../core/service/state.mjs';
 import { childEnv, takeSecret } from '../../core/security/child-env.mjs';
 import { constants as osConstants, setPriority } from 'node:os';
 import { resolveExecutable } from '../../core/security/executable.mjs';
+import { desktopAppInstalled, launchUrl } from '../../core/hub/launch.mjs';
 
-const USAGE = 'Usage: cairn hub [--port <n>] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]';
+const USAGE = 'Usage: cairn hub [--port <n>] [--no-open] [--browser] [--foreground] [--home <dir>] [--vault <dir>]';
 
 function parse(args) {
   const options = { port: DEFAULT_PORT, open: true };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === '--no-open') options.open = false;
+    else if (argument === '--browser') options.browser = true; // open the screens in a browser even where the app is installed
     else if (argument === '--supervised') options.supervised = true; // started by `cairn service run`
     else if (argument === '--foreground') options.foreground = true;
     else if (['--port', '--home', '--vault', '--host'].includes(argument)) {
@@ -89,7 +92,7 @@ export function openBrowser(url, platform = process.platform) {
  * Under the service (--supervised) it returns 75 to be started again (after an update), else 0.
  * Seams: waitForStop (default: SIGINT/SIGTERM), open, log, probe, and createHub's.
  */
-export async function runHub(args = [], { waitForStop, open = openBrowser, log = console.log, probe = probeService, ...seams } = {}) {
+export async function runHub(args = [], { waitForStop, open = openBrowser, log = console.log, probe = probeService, appInstalled = desktopAppInstalled, ...seams } = {}) {
   let options;
   let hub;
   let requested = null;
@@ -102,8 +105,13 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
     if (!options.supervised && !options.portGiven && !options.foreground) {
       const running = await probe(home);
       if (running?.health && running.state?.url) {
+        // Where the desktop app is installed it is the way in: a browser only on request (--browser).
+        if (options.open && !options.browser && appInstalled()) {
+          log(`Cairn already runs in the background (Cairn ${running.health.version}): open the Cairn app. To open it in a browser instead: cairn hub --browser.`);
+          return 0;
+        }
         log(`Cairn Hub already runs in the background on ${running.state.url} (Cairn ${running.health.version}).${options.open ? ' Opening it.' : ''}`);
-        if (options.open) open(running.state.url);
+        if (options.open) open(launchUrl(running.state.url, running.state.token));
         return 0;
       }
     }
@@ -122,6 +130,7 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
     const { url, port } = await hub.listen(options.port, { onBusy: (busy) => log(`Port ${busy} is in use; trying ${busy + 1}.`) });
     if (options.supervised) updateServiceState(home, { port, url, childPid: process.pid, bootId: hub.life.bootId, version: hub.life.version, status: 'running' });
     log(`Cairn Hub on ${url} (127.0.0.1 only; answering in ${Date.now() - started} ms). ${options.supervised ? 'Running in the background.' : 'Press Ctrl+C to stop.'}`);
+    logEvent('hub.start', { port, ms: Date.now() - started, supervised: Boolean(options.supervised), node: process.versions.node }, { home });
     try {
       await hub.warm();
       log(`Cairn Hub warmed up in ${Date.now() - started} ms.`);
@@ -131,7 +140,8 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
     hub.maintenance.start();
     if (!vault) log(missingVaultLine(home) ?? 'No brain vault found: connect one on the Setup screen, or set CAIRN_BRAIN or pass --vault <dir>.');
     if (options.port !== 0 && port !== options.port) log(`Note: port ${options.port} was busy; the hub uses ${port}.`);
-    if (options.open) open(url);
+    if (options.open) open(hub.launchUrl());
+    else if (!options.supervised) log(`Not opened (--no-open). Open the screens with this address (it gives access; a plain ${url} shows no data): ${hub.launchUrl()}`);
   } catch (error) {
     console.error(error.message);
     await hub?.close();
@@ -151,7 +161,9 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
       process.on('SIGTERM', stop);
     }
   });
+  const stopping = Date.now();
   await hub.close();
+  logEvent('hub.stop', { ms: Date.now() - stopping }, { home: cairnHome(options.home) });
   const restart = requested === 75 && options.supervised;
   log(restart ? 'Cairn Hub restarting.' : 'Cairn Hub stopped.');
   return restart ? 75 : 0;
