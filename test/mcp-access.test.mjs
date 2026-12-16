@@ -17,8 +17,9 @@ import { packMcpServers, selectedMcpServers } from '../core/packs.mjs';
 import { ORG_PACKS } from '../core/spec/layers.mjs';
 import { useExamplePacks } from './support/example-packs.mjs';
 import { launchedEntry } from '../adapters/cairn-launcher.mjs';
-// What the Kiro `cairn` MCP entry starts on this platform: Node and the CLI file on Windows, `cairn` elsewhere.
+// What every `cairn` MCP entry starts: Node and the CLI file by absolute path, on every platform (F2).
 const kiroStart = launchedEntry({ command: 'cairn', args: ['mcp', 'serve'] }, kiroMcpLauncher());
+const cairnStart = { type: 'stdio', ...launchedEntry({ command: 'cairn', args: ['mcp', 'serve'] }) };
 
 // Organisation-pack behaviour is tested on the neutral fixture pack; the real one tests itself in its own folder.
 useExamplePacks();
@@ -75,7 +76,7 @@ test('mcp: a core-only selection keeps the cairn server (requested by the coordi
   const applied = await runInstall({ home, adapters, apply: true });
   assert.deepEqual(applied.warnings, []);
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.copilot', 'mcp-config.json'), 'utf8')).mcpServers.cairn,
-    { type: 'stdio', command: 'cairn', args: ['mcp', 'serve'] });
+    cairnStart);
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.kiro', 'settings', 'mcp.json'), 'utf8')).mcpServers.cairn,
     { ...kiroStart, autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] });
   const report = doctorReport({ home, env: { PATH: '' } });
@@ -181,9 +182,9 @@ test('adapters: the managed cairn MCP entry is rendered from its declaration, by
   const kiro = await kiroAdapter.render({ home, packs });
   const pick = (entries, name) => entries.filter((entry) => entry.name === name);
   assert.deepEqual(pick(copilot, 'cairn').map(({ content, operation }) => [content, operation]),
-    [[JSON.stringify({ type: 'stdio', command: 'cairn', args: ['mcp', 'serve'] }), 'mcp']]);
+    [[JSON.stringify(cairnStart), 'mcp']]);
   assert.equal(pick(copilot, 'render:mcp-config.json')[0].content, `${JSON.stringify({
-    mcpServers: { cairn: { type: 'stdio', command: 'cairn', args: ['mcp', 'serve'] } },
+    mcpServers: { cairn: cairnStart },
   }, null, 2)}\n`);
   // Kiro: the read-only brain tools run without a prompt (autoApprove); every write still asks.
   const kiroCairn = { ...kiroStart, autoApprove: ['brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest'] };

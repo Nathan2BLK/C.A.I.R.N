@@ -20,7 +20,7 @@ const optionalString = (body, name, max = 1024) => {
 
 /** Checked arguments of pack-add, pack-update or pack-remove (the body without `preview`). */
 export function packSourceArgs(name, body) {
-  const allowed = { 'pack-add': ['source', 'ref', 'sha256', 'org'], 'pack-update': ['id', 'ref', 'sha256'], 'pack-remove': ['id'] }[name];
+  const allowed = { 'pack-add': ['source', 'ref', 'sha256', 'org'], 'pack-update': ['id', 'ref', 'sha256', 'yes'], 'pack-remove': ['id'] }[name];
   for (const key of Object.keys(body)) if (key !== 'preview' && !allowed.includes(key)) bad(`unknown argument for ${name}: ${key}`);
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
   const ref = optionalString(body, 'ref', 200);
@@ -34,13 +34,15 @@ export function packSourceArgs(name, body) {
   }
   const id = optionalString(body, 'id', 64);
   if (!id || !ID.test(id)) bad('id is required: the name of an added pack');
-  return name === 'pack-update' ? { op: 'update', id, ref, sha256 } : { op: 'remove', id };
+  // `yes`: the user saw the preview's capability diff and confirms an update that can do more.
+  if (body.yes !== undefined && typeof body.yes !== 'boolean') bad('yes must be true or false');
+  return name === 'pack-update' ? { op: 'update', id, ref, sha256, ...(body.yes === true ? { yes: true } : {}) } : { op: 'remove', id };
 }
 
 /** Runs one operation; `dryRun` fetches and checks without writing. Used in the job worker too. */
 export function packSourceOperation({ home, op, dryRun = false, ...args }) {
   if (op === 'add') return addPack({ home, source: args.source, ref: args.ref, sha256: args.sha256, org: args.org, dryRun });
-  if (op === 'update') return updatePack({ home, id: args.id, ref: args.ref, sha256: args.sha256, dryRun });
+  if (op === 'update') return updatePack({ home, id: args.id, ref: args.ref, sha256: args.sha256, yes: args.yes === true, dryRun });
   if (op === 'remove') return removePack({ home, id: args.id, dryRun });
   if (op === 'check') return checkPackUpdates({ home, ids: args.id ? [args.id] : undefined });
   throw new Error(`Unknown pack source operation: ${op}`);
@@ -51,6 +53,7 @@ const STATUS = {
   'fetch-failed': [502, 'fetch_failed'],
   'pack-invalid': [422, 'pack_invalid'], 'hash-mismatch': [422, 'pack_invalid'], 'pack-id-changed': [422, 'pack_invalid'],
   'pack-unknown': [404, 'not_found'],
+  'pack-capabilities-grew': [409, 'needs_review'], 'pack-commit-moved': [409, 'needs_review'],
 };
 
 /** A refusal of core/pack-source (in this thread or from the worker) as a HubError; other errors pass through. */
@@ -59,7 +62,7 @@ export function packSourceError(error) {
   const [status, code] = STATUS[error.code] ?? [409, 'refused'];
   const findings = (error.findings ?? error.report?.findings ?? []).filter(({ severity }) => severity === 'error')
     .map(({ rule, severity, message }) => ({ rule, severity, message }));
-  return new HubError(status, code, error.message, { reason: error.code, ...(error.hint ? { hint: error.hint } : {}), ...(findings.length ? { findings } : {}) });
+  return new HubError(status, code, error.message, { reason: error.code, ...(error.hint ? { hint: error.hint } : {}), ...(findings.length ? { findings } : {}), ...(error.capabilities ? { capabilities: error.capabilities } : {}) });
 }
 
 /** Checked arguments of pack-check: an optional pack id (every git pack when absent). */

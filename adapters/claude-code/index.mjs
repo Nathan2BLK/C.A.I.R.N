@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { cairnLauncher, launchedEntry } from '../cairn-launcher.mjs';
+import { cairnCommandLine, cairnLauncher, launchedEntry } from '../cairn-launcher.mjs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withModes } from '../../core/agents/modes.mjs';
@@ -115,14 +115,18 @@ function bundledServers(packs, agents) {
 // in Git Bash on Windows, so the plugin always goes through the shared launcher (adapters/cairn-launcher.mjs).
 export { cairnLauncher };
 
+// Claude Code runs hooks through a POSIX shell (Git Bash on Windows). A path that shell would expand
+// cannot be written safely: the hook is then left out rather than written as a bare `cairn`.
 function hooksConfig(launcher) {
   const { events, timeoutSeconds } = CLAUDE_CODE.hooks;
-  return Object.fromEntries(Object.entries(events).map(([event, spec]) => {
+  return Object.fromEntries(Object.entries(events).flatMap(([event, spec]) => {
     const { command, matcher } = typeof spec === 'string' ? { command: spec } : spec;
-    return [event, [{
+    const line = cairnCommandLine(command, launcher, { shell: 'posix' });
+    if (!line) return [];
+    return [[event, [{
       ...(matcher ? { matcher } : {}),
-      hooks: [{ type: 'command', command: command.replace(/^cairn /, `${launcher.shell} `), timeout: timeoutSeconds }],
-    }]];
+      hooks: [{ type: 'command', command: line, timeout: timeoutSeconds }],
+    }]]];
   }));
 }
 

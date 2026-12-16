@@ -4,6 +4,7 @@ import { removeMarkedBlock } from './blocks.mjs';
 import { allowedInstallRoots, backupAndApply, foreignManifest, insideRealRoots, realExistingPath, within } from './install.mjs';
 import { userHome } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
+import { cairnOwns } from './mcp-ownership.mjs';
 import { isExternalSource, lockPath, readLock, removeLockEntry, serializeLock } from '../spec/lock.mjs';
 
 // `cairn uninstall`: removes what `cairn install --apply` wrote, and only that. The install manifest
@@ -146,9 +147,12 @@ export function planUninstall({ home, tool, force = false } = {}) {
       }
       const collection = ['mcpServers', 'servers'].find((key) => state.json[key] && typeof state.json[key] === 'object' && Object.hasOwn(state.json[key], entry.name));
       if (!collection) { gone.push({ ...item, reason: 'entry already absent' }); removedEntries.add(entry); continue; }
+      // Only the entry Cairn wrote: a server the user put under that name since is theirs.
+      const replaced = !cairnOwns(state.json[collection][entry.name], entry);
+      if (replaced && !force) { keep.push({ ...item, reason: 'the entry under this name is not the one Cairn wrote: kept (use --force to remove it; a backup is taken first)' }); continue; }
       delete state.json[collection][entry.name];
       state.jsonChanged = true;
-      remove.push(item);
+      remove.push({ ...item, ...(replaced ? { note: 'not the entry Cairn wrote; removed because of --force' } : {}) });
       removedEntries.add(entry);
       continue;
     }

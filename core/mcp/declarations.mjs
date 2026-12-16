@@ -162,6 +162,23 @@ export function loadPackDeclarations(packDir, pack) {
   });
 }
 
+// The tools of Cairn's own MCP server that only read the brain (MCP `readOnlyHint`, core/mcp/tools.mjs).
+export const READ_ONLY_BRAIN_TOOLS = Object.freeze([
+  'brain_context', 'brain_search', 'brain_ask', 'brain_get', 'brain_digest', 'brain_handoff_latest',
+]);
+
+/**
+ * The tools Kiro may run without asking (`autoApprove`) for one declaration: only Cairn's own brain read
+ * tools, from a declaration of a pack shipped with Cairn (CORE_MCP_PACKS; an external pack cannot take
+ * those ids). A third-party pack's `readOnlyTools` is its own word about its own server: it is shown in
+ * the pack capabilities, never auto-approved. The user opts in for a server explicitly with the Kiro
+ * passthrough (`passthrough.kiro.mcp.<server>.autoApprove` in ~/.cairn/config.json).
+ */
+export function trustedAutoApprove(declaration) {
+  if (!CORE_MCP_PACKS.includes(declaration?.pack) || declaration?.origin === 'external') return [];
+  return (declaration.readOnlyTools ?? []).filter((tool) => READ_ONLY_BRAIN_TOOLS.includes(tool));
+}
+
 /** The tool-config entry Cairn writes (managed) or suggests (snippet), per harness. Never from user config. */
 export function serverEntry(declaration, harness) {
   if (declaration.transport === 'http') {
@@ -171,7 +188,8 @@ export function serverEntry(declaration, harness) {
   entry.command = declaration.command;
   entry.args = declaration.args ?? [];
   // Kiro runs the tools a server lists in `autoApprove` without a prompt (kiro.dev/docs/mcp/configuration):
-  // only the tools the declaration names as read-only, so every write still asks.
-  if (harness === 'kiro' && declaration.readOnlyTools?.length) entry.autoApprove = [...declaration.readOnlyTools];
+  // only Cairn's own brain read tools (trustedAutoApprove), so every write and every pack's tool still asks.
+  const approved = harness === 'kiro' ? trustedAutoApprove(declaration) : [];
+  if (approved.length) entry.autoApprove = approved;
   return entry;
 }
