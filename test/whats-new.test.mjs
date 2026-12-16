@@ -103,7 +103,7 @@ test('whats-new: versions up to the running one, newest first; Unreleased minus 
   const after = whatsNewReport({ changelog: CHANGELOG, current: '1.0.0-rc.1', home: cairn, storiesDir: NO_STORIES });
   assert.equal(after.lastSeen, '0.12.0');
   assert.deepEqual(after.versions.map((v) => v.isNew), [true, false]);
-  assert.match(after.versions[0].sections[2].items[0].body, /github\.com\/Nathan2BLK\/C\.A\.I\.R\.N\/blob\/main\/docs\/THREAT-MODEL\.md/);
+  assert.ok(after.versions[0].sections[2].items[0].body.includes('(https://github.com/Nathan2BLK/C.A.I.R.N/blob/main/docs/THREAT-MODEL.md)'));
 
   const released = whatsNewReport({ changelog: CHANGELOG.replace('- **Brand new.** Merged after the pre-release.\n', ''), current: '1.0.0-rc.1', home: cairn, storiesDir: NO_STORIES });
   assert.equal(released.upcoming, null, 'only lines already released: no Coming next');
@@ -111,7 +111,7 @@ test('whats-new: versions up to the running one, newest first; Unreleased minus 
 
 test('whats-new: the GitHub release body', () => {
   const body = githubReleaseNotes(CHANGELOG, '1.0.0-rc.1', { repository: 'someone/fork', storiesDir: NO_STORIES });
-  assert.match(body, /raw\.githubusercontent\.com\/someone\/fork\/v1\.0\.0-rc\.1\/docs\/readme\/release-notes-light\.svg/);
+  assert.ok(body.includes('"https://raw.githubusercontent.com/someone/fork/v1.0.0-rc.1/docs/readme/release-notes-light.svg"'));
   assert.match(body, /> \[!NOTE\]\n> \*\*Pre-release, for testing\.\*\*/);
   assert.match(body, /## Why update\n\n- \*\*The big one\.\*\* It is big \(\[Stability\]\(https:\/\/github\.com\/someone\/fork\/blob\/v1\.0\.0-rc\.1\/docs\/STABILITY\.md#scope\)\)\./);
   assert.match(body, /## Your brains, packs and settings\n\n- Brains, packs and settings are kept\./);
