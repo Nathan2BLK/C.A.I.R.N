@@ -41,12 +41,13 @@ The contract between `cairn hub` (the local server) and the hub UI. The UI reads
 ## Server
 
 ```
-cairn hub [--port 4777] [--no-open] [--home <dir>] [--vault <dir>]
+cairn hub [--port 4777] [--no-open] [--browser] [--home <dir>] [--vault <dir>]
 ```
 
 - Binds `127.0.0.1` only. Any other `--host` is refused. A busy port is reported and the next 5 ports are tried.
 - Serves the prebuilt UI from `hub/ui/` in the Cairn install. When `hub/ui/index.html` is missing, it serves a built-in page that lists the endpoints.
-- `index.html` gets a per-run random token: `<meta name="cairn-token" content="...">`. Send it back as `X-Cairn-Token` on every `POST` and `PUT`.
+- `index.html` gets a per-run random token, `<meta name="cairn-token" content="...">`, only when Cairn itself sent the client: `GET /?launch=<key>` (the address the desktop app opens, and `cairn hub` opens in a browser; `cairn service status --json` gives it as `openUrl`) answers 303 to the same page without the key and sets the cookie `cairn_hub` (HttpOnly, SameSite=Strict, the key, never the token). The page with the cookie gets the token; without it, a short page that says to open Cairn from the app, and no token. A wrong key is 403 `bad_launch`. The key is derived from the token (`core/hub/launch.mjs`), so it changes when the token does.
+- Send the token back as `X-Cairn-Token`. The UI sends it on every call.
 - Serves the documentation site from `docs-site/dist` at `/docs/` (built at each release and committed; `/docs` redirects to `/docs/`, a missing page gets the site's 404 page, and without a built site `/docs/` answers 404 with how to build it). When the site was built for another Cairn version than the one running, each page starts with a short notice saying both versions.
 - Paths without an extension that are not files return `index.html`, so client-side routes work. A missing asset returns 404. Dot segments, backslashes, NUL bytes and links leading outside `hub/ui/` are refused.
 - Opens the default browser unless you pass `--no-open`. Ctrl+C stops the server and any running jobs.
@@ -72,7 +73,7 @@ A private repository is read with your git credential manager: the hub never ask
 | Bind | `127.0.0.1` only |
 | Host check (DNS rebinding) | `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; otherwise 403 `bad_host` |
 | Every request (pages, files, `/docs`, the API) | One guard (`guardRequest` in `core/hub/server.mjs`). `Sec-Fetch-Site`, if present, must be `same-origin` or `none`, reads included (403 `bad_origin`); only a top-level navigation (`Sec-Fetch-Mode: navigate`) from elsewhere may open a page, never the API. On the API, `Origin`, if present, must be the hub origin (403 `bad_origin`). Each API route has a row in the server's route table saying whether it needs the token; a request matching no row is 404, or 405 when only the method differs |
-| Reads (`GET`) | No token, except `/api/workspace/**` (see Workspace). The UI sends the token only on writes and workspace calls |
+| Reads (`GET`) | No token, except reads that return what people wrote: `/api/brain/note`, `/api/brain/search`, `/api/brain/search/all`, `/api/agents/work/session`, `/api/agents/work/messages` and `/api/workspace/**` (403 `bad_token` without it). The UI sends the token on every call |
 | Writes (`POST`, `PUT`) | `X-Cairn-Token` must equal the run token (403 `bad_token`); `Origin`, if present, must be the hub origin, and `Sec-Fetch-Site`, if present, must be `same-origin` or `none` (403 `bad_origin`); body must be a JSON object (400 `invalid_json`; a non-JSON `Content-Type` gets 415) of at most 64 KB (413 `body_too_large`) |
 | Headers on every response | `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `X-Frame-Options: DENY` |
 | Documentation (`/docs`) | Same headers and path rules (no dot segment, backslash or NUL; nothing outside `docs-site/dist`). The app's CSP above is unchanged; `/docs` responses get their own policy: `default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-hashes' <hashes>; script-src 'self' 'wasm-unsafe-eval' <hashes>; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. The hashes are the `sha256` of each inline script and inline style attribute of that page, computed when it is served (the site generator inlines a few). Never `'unsafe-inline'`. `'wasm-unsafe-eval'` lets the search compile its WebAssembly; it does not allow JavaScript `eval`. Other files under `/docs` get the same policy without hashes (the search runs in a worker, which takes its policy from its own response). Pages never receive the run token |
@@ -99,7 +100,7 @@ Error:
 | Status | Codes |
 |---|---|
 | 400 | `invalid_query`, `invalid_arguments`, `invalid_json`, `invalid_settings`, `bad_path` |
-| 403 | `bad_host`, `bad_token`, `bad_origin`, `restricted` |
+| 403 | `bad_host`, `bad_token`, `bad_origin`, `bad_launch`, `restricted` |
 | 404 | `not_found`, `unknown_action`, `no_vault` |
 | 405 | `method_not_allowed` |
 | 409 | `refused` (a core safety refusal, for example a proposal in the wrong state or a link under the Cairn home), `job_running` (also carries `jobId`), `update_check_failed`, `config_unreadable` (a Cairn file such as `~/.cairn/config.json` or the install manifest is not valid JSON; the message names the file and says to fix or remove it; the `repair-file` action can move it aside), `nothing_to_repair` (`repair-file` on a file that is missing or reads fine) |
