@@ -400,7 +400,7 @@ Returns the team roster from the enabled packs: name, description, tier, tools, 
 
 ### `GET /api/author`
 
-What you can create in Team › Create and what you already made (the same core as `cairn new`, `core/author/`): `kinds` (skill, agent, mode, rule, pack, each with `label`, `what`, `pick`, `cost`, `targets` and `fields`: `id`, `type` text|long|list|choice|choices|boolean, `required`, `advanced`, `label`, `help`, `example`, `options`, `explain`), `targets`, `limits` (the word and line limits the checks use), `creations` (`personal`: your personal skills and rules; `packs`: each pack in the workshop `~/.cairn/workshop/<id>` with its `items` and whether it is `added`), `words` (what the coordinator, the instructions and the skill list load on every turn now) and `packs` (your workshop pack ids). Open like `/api/agents`: names and descriptions only.
+What you can create in Team › Create and what you already made (the same core as `cairn new`, `core/author/`): `kinds` (skill, agent, mode, rule, brain-template, pack, each with `label`, `what`, `pick`, `cost`, `targets` and `fields`: `id`, `type` text|long|list|choice|choices|boolean, `required`, `advanced`, `label`, `help`, `example`, `options`, `explain`), `targets`, `limits` (the word and line limits the checks use), `creations` (`personal`: your personal skills and rules; `packs`: each pack in the workshop `~/.cairn/workshop/<id>` with its `items` and whether it is `added`), `words` (what the coordinator, the instructions and the skill list load on every turn now) and `packs` (your workshop pack ids). Open like `/api/agents`: names and descriptions only.
 
 ### `GET /api/agents/work?days=1..90&tool=all|claude-code|copilot|kiro`
 
@@ -513,7 +513,7 @@ A brain of kind `own` (yours: a life brain, a finance brain) is read like the ow
 
 ### `GET /api/brain/templates`
 
-The shipped brain templates a new brain can start from (`brain-add` with `template`): `id`, `title`, `description`, `version`, `extends`, `privacyCeiling` (of the card it makes), routable `zones` (`folder`, `title`, `purpose`, default `privacy`) and `usable`.
+The brain templates a new brain can start from (`brain-add` with `template`), shipped ones first, then those of enabled packs: `id` (for a pack template whose id is taken, `<pack>:<id>`), `pack` (the pack that offers it, null for Cairn's), `title`, `description`, `version`, `extends`, `privacyCeiling` (of the card it makes), routable `zones` (`folder`, `title`, `purpose`, default `privacy`) and `usable`.
 
 ### `GET /api/brain/timeline`
 
@@ -622,7 +622,7 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `proposal-reject` | `id`, `reason` (500 characters at most) | reject | plan |
 | `proposal-revert` | `id` | revert what accept wrote | plan: files to remove |
 | `pack-enable`, `pack-disable` | `name` | write the config, then `cairn install --apply` (with backup) | the next `packs` list and the install changes it implies |
-| `author-check` | `kind` (skill, agent, mode, rule, pack), `draft` (the kind's fields; text, lists of text, booleans; 16 KB per field), `target` (`{ kind: 'personal' }` or `{ kind: 'pack', pack: '<id>' }`), `editing` (the name being changed) | nothing: the live checks of Team › Create, the rules `cairn lint` and `cairn pack validate` apply plus required fields, taken names, look-alike skills and the every-turn cost | `ok` (no error), `clean` (no warning), `findings` (`severity`, `rule`, `field`, `message`), `file` (`file`: where it goes, `content`: what goes in it), `impact` (words now, added, limit) |
+| `author-check` | `kind` (skill, agent, mode, rule, brain-template, pack), `draft` (the kind's fields; text, lists of text, booleans; 16 KB per field), `target` (`{ kind: 'personal' }` or `{ kind: 'pack', pack: '<id>' }`), `editing` (the name being changed) | nothing: the live checks of Team › Create, the rules `cairn lint` and `cairn pack validate` apply plus required fields, taken names, look-alike skills and the every-turn cost | `ok` (no error), `clean` (no warning), `findings` (`severity`, `rule`, `field`, `message`), `file` (`file`: where it goes, `content`: what goes in it), `impact` (words now, added, limit) |
 | `author-save` | as `author-check`, plus `force` (boolean: save with warnings on purpose) | `cairn new <kind>`: writes the personal pack, or a workshop pack (made on first use) which is then validated, added or updated, pinned and turned on. Errors return the plan with `ok: false`; warnings without `force` are 409 `author_not_clean` with `findings` | the plan: `check`, `target`, `writes` |
 | `author-load` | `kind`, `name`, `target` | nothing: reads a creation back as a draft for editing | `draft`, `editing`, `target` |
 | `author-remove` | `kind`, `name`, `target` | `cairn new remove`: removes it and publishes the pack again | `changes` |

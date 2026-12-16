@@ -21,6 +21,8 @@ import { cairnHome } from '../install/state.mjs';
 import { authorContext, workshopPacks, workshopRoot } from './context.mjs';
 import { checkDraft } from './check.mjs';
 import { agentDraft, agentEntry, modeEntry, ruleLine, skillDraft, skillText } from './build.mjs';
+import { templateDraft, templateFiles, TEMPLATES_DIR } from './brain-template.mjs';
+import { TEMPLATE_ID_PATTERN } from '../brain/templates/manifest.mjs';
 
 export class AuthorError extends Error {
   constructor(code, message, details = {}) {
@@ -150,6 +152,36 @@ function plannedWrites({ kind, draft, place, editing, packMeta }) {
     const content = at >= 0 ? lines.join('\n') : `${before.replace(/\s*$/, '')}${before.trim() ? '\n' : ''}${line}\n`;
     writes.push({ path: file, content: content.endsWith('\n') ? content : `${content}\n`, action: existsSync(file) ? 'update' : 'create' });
   }
+  if (kind === 'brain-template') {
+    const where = contributed(manifest, 'brainTemplates', TEMPLATES_DIR);
+    if (!where.path.endsWith('/')) throw new AuthorError('target', `contributes.brainTemplates is ${where.path}: it must be a folder.`);
+    if (where.declare) declare('brainTemplates', TEMPLATES_DIR);
+    const id = String(draft.id).trim();
+    const dir = join(place.dir, where.path, id);
+    const old = editing ? join(place.dir, where.path, editing) : dir;
+    const files = templateFiles(draft);
+    const zoneDirs = new Set(files.filter(({ always }) => !always).map(({ rel }) => rel.split('/')[1]));
+    for (const file of files) {
+      const path = join(dir, file.rel);
+      const before = join(old, file.rel);
+      // The template.json is rewritten; an index note the author already edited is kept as it is.
+      if (file.always || !existsSync(before)) writes.push({ path, content: file.content, action: existsSync(path) ? 'update' : 'create' });
+      else if (old !== dir) writes.push({ path, content: readText(before), action: 'create' });
+    }
+    if (existsSync(join(old, 'files'))) {
+      for (const entry of readdirSync(join(old, 'files'), { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        if (!zoneDirs.has(entry.name)) removes.push(join(old, 'files', entry.name));
+        else if (old !== dir) {
+          for (const inner of readdirSync(join(old, 'files', entry.name))) {
+            const rel = `files/${entry.name}/${inner}`;
+            if (!files.some((file) => file.rel === rel)) writes.push({ path: join(dir, rel), content: readText(join(old, rel)), action: 'create' });
+          }
+        }
+      }
+    }
+    if (old !== dir && existsSync(old)) removes.push(old);
+  }
   if (manifest && (!place.exists || JSON.stringify(manifest) !== JSON.stringify(readJson(manifestPath)))) {
     writes.push({ path: manifestPath, content: json(manifest), action: place.exists ? 'update' : 'create', manifest: true });
   }
@@ -162,7 +194,7 @@ function plannedWrites({ kind, draft, place, editing, packMeta }) {
  */
 export function planSave({ home, kind, draft = {}, target, editing = null, context } = {}) {
   const root = cairnHome(home);
-  if (editing !== null && editing !== undefined && (kind === 'skill' || kind === 'agent') && !KEBAB.test(String(editing))) {
+  if (editing !== null && editing !== undefined && ((kind === 'skill' || kind === 'agent') ? !KEBAB.test(String(editing)) : kind === 'brain-template' && !TEMPLATE_ID_PATTERN.test(String(editing)))) {
     throw new AuthorError('not_found', `No ${kind} named ${JSON.stringify(editing)}.`);
   }
   const ctx = context ?? authorContext({ home: root });
@@ -242,7 +274,7 @@ export function saveDraft({ home, kind, draft = {}, target, editing = null, dryR
     writes: plan.writes.map(({ path, action, content }) => ({ path: shown(path), action, ...(dryRun ? { content } : {}) })),
     removes: plan.removes.map(shown),
     published,
-    next: dryRun ? [] : ['cairn install --apply'],
+    next: dryRun ? [] : kind === 'brain-template' ? [`cairn init --template ${String(draft.id).trim()} --vault <new folder>`] : ['cairn install --apply'],
   };
 }
 
@@ -285,6 +317,16 @@ export function removeCreation({ home, kind, name, target, dryRun = false } = {}
     const lines = text.split('\n');
     if (!lines.some((existing) => existing.trim() === line)) throw new AuthorError('not_found', 'No such rule.');
     changes.push({ path: file, content: lines.filter((existing) => existing.trim() !== line).join('\n') });
+  } else if (kind === 'brain-template') {
+    const path = manifest?.contributes?.brainTemplates;
+    const dir = typeof path === 'string' ? join(place.dir, path, String(name)) : null;
+    if (!TEMPLATE_ID_PATTERN.test(String(name)) || !dir || !inside(place.dir, dir) || !existsSync(join(dir, 'template.json'))) throw new AuthorError('not_found', `No brain template ${name} in ${place.pack}.`);
+    changes.push({ remove: dir });
+    const left = readdirSync(join(place.dir, path), { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name !== name);
+    if (left.length === 0) {
+      const { brainTemplates: _dropped, ...rest } = manifest.contributes;
+      changes.push({ remove: join(place.dir, path) }, { path: join(place.dir, 'pack.json'), content: json({ ...manifest, contributes: rest }) });
+    }
   } else throw new AuthorError('kind', `Cannot remove a ${kind} here.`);
   if (!dryRun) {
     for (const change of changes) {
@@ -342,6 +384,12 @@ export function listCreations({ home } = {}) {
     if (typeof rulesPath === 'string' && existsSync(join(dir, rulesPath))) {
       for (const line of readText(join(dir, rulesPath)).split('\n').filter((item) => /^\s*[-*]\s+\S/.test(item))) items.push({ kind: 'rule', name: line.replace(/^\s*[-*]\s+/, '').trim(), target });
     }
+    const templatesPath = manifest.contributes?.brainTemplates;
+    if (typeof templatesPath === 'string' && existsSync(join(dir, templatesPath))) {
+      for (const entry of readdirSync(join(dir, templatesPath), { withFileTypes: true }).filter((item) => item.isDirectory())) {
+        try { items.push({ kind: 'brain-template', name: entry.name, description: readJson(join(dir, templatesPath, entry.name, 'template.json')).description ?? '', target }); } catch { /* listed by validate */ }
+      }
+    }
     const locked = lock.packs.find((entry) => entry.id === id);
     return { id, title: manifest.title ?? id, description: manifest.description ?? '', dir, added: Boolean(locked), items };
   });
@@ -360,6 +408,12 @@ export function loadDraft({ home, kind, name, target } = {}) {
     const file = join(base, name, 'SKILL.md');
     if (!inside(place.dir, file) || !existsSync(file)) throw new AuthorError('not_found', `No skill ${name} in ${place.pack}.`);
     return { kind, draft: skillDraft(readText(file)), editing: name, target: { kind: place.kind, pack: place.pack } };
+  }
+  if (kind === 'brain-template') {
+    const path = manifest?.contributes?.brainTemplates;
+    const file = typeof path === 'string' ? join(place.dir, path, String(name), 'template.json') : null;
+    if (!TEMPLATE_ID_PATTERN.test(String(name)) || !file || !inside(place.dir, file) || !existsSync(file)) throw new AuthorError('not_found', `No brain template ${name} in ${place.pack}.`);
+    return { kind, draft: templateDraft(readJson(file)), editing: String(name), target: { kind: place.kind, pack: place.pack } };
   }
   const key = kind === 'agent' ? 'agents' : 'modes';
   const path = manifest?.contributes?.[key];

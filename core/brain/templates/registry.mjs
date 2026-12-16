@@ -1,10 +1,11 @@
-// Where brain templates live. For now every template ships with Cairn, under `brain-templates/<id>/`.
-// A template is addressed by id (shipped) or by folder (one being written, or later one a pack brings):
-// either way it is a folder with a `template.json`, so nothing here needs to change when packs
-// start contributing templates.
+// Where brain templates live: shipped with Cairn under `brain-templates/<id>/`, offered by an enabled pack
+// (`contributes.brainTemplates: "brain-templates/"`, one folder per template), or any folder that holds a
+// `template.json` (one being written). An id names a shipped template first, then a pack's; `<pack>:<id>`
+// names one pack's template when two packs use the same id.
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { packSelection, readPackRecords } from '../../packs.mjs';
 import { TEMPLATE_ID_PATTERN } from './manifest.mjs';
 
 export const TEMPLATES_ROOT = fileURLToPath(new URL('../../../brain-templates', import.meta.url));
@@ -39,17 +40,59 @@ function shipped(id) {
 }
 
 /**
- * Resolves a template reference: a shipped id first, else a folder holding a `template.json`.
- * @returns {{dir: string, filesRoot: string, shipped: boolean, verbatim: boolean}}
+ * The brain templates enabled packs offer: [{ id, ref, pack, dir }], by pack then id. `ref` is how to name
+ * it: the id alone when no shipped template and no earlier pack uses it, else `<pack>:<id>`.
+ * A pack that cannot be read offers none (its problem is reported by `cairn pack list`).
  */
-export function locateTemplate(reference, { cwd = process.cwd() } = {}) {
+export function packTemplates({ home } = {}) {
+  let records = [];
+  let enabled = new Set();
+  try {
+    records = readPackRecords({ home });
+    enabled = new Set(packSelection({ home }).names);
+  } catch { return []; }
+  const taken = new Set(shippedTemplateIds());
+  const out = [];
+  for (const record of records) {
+    if (record.skip || !record.dir || !enabled.has(record.id)) continue;
+    const entry = (record.contributes ?? []).find(({ kind }) => kind === 'brain-template');
+    if (!entry) continue;
+    const root = resolve(record.dir, entry.path);
+    if (!existsSync(root) || !statSync(root).isDirectory()) continue;
+    for (const item of readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!item.isDirectory() || !TEMPLATE_ID_PATTERN.test(item.name) || !existsSync(join(root, item.name, MANIFEST_FILE))) continue;
+      const ref = taken.has(item.name) ? `${record.id}:${item.name}` : item.name;
+      taken.add(item.name);
+      out.push({ id: item.name, ref, pack: record.id, dir: join(root, item.name) });
+    }
+  }
+  return out;
+}
+
+/** Every template name `cairn init --template` takes without a folder: shipped ids, then the packs' refs. */
+export function availableTemplateIds({ home } = {}) {
+  return [...shippedTemplateIds(), ...packTemplates({ home }).map(({ ref }) => ref)];
+}
+
+const fromPack = (found) => ({ dir: found.dir, filesRoot: join(found.dir, FILES_DIR), shipped: false, verbatim: false, pack: found.pack });
+
+/**
+ * Resolves a template reference: a shipped id first, then a template an enabled pack offers (`<id>` or
+ * `<pack>:<id>`), else a folder holding a `template.json`.
+ * @returns {{dir: string, filesRoot: string, shipped: boolean, verbatim: boolean, pack?: string}}
+ */
+export function locateTemplate(reference, { cwd = process.cwd(), home } = {}) {
   const text = String(reference ?? '').trim();
   if (text && shippedTemplateIds().includes(text)) return shipped(text);
+  if (text && (TEMPLATE_ID_PATTERN.test(text) || /^[a-z0-9][a-z0-9-]*:[a-z][a-z0-9-]*$/.test(text))) {
+    const found = packTemplates({ home }).find(({ ref, pack, id }) => ref === text || `${pack}:${id}` === text);
+    if (found) return fromPack(found);
+  }
   const folder = text ? resolve(cwd, text) : null;
   if (folder && existsSync(join(folder, MANIFEST_FILE)) && statSync(folder).isDirectory()) {
     return { dir: folder, filesRoot: join(folder, FILES_DIR), shipped: false, verbatim: false };
   }
-  throw new Error(`Unknown brain template: ${text || '(none)'}. Available: ${shippedTemplateIds().join(', ')}. A folder that contains a ${MANIFEST_FILE} is accepted too.`);
+  throw new Error(`Unknown brain template: ${text || '(none)'}. Available: ${availableTemplateIds({ home }).join(', ')}. A folder that contains a ${MANIFEST_FILE} is accepted too.`);
 }
 
 /** A base template named by `extends` is always a shipped one: a template never pulls in a folder by path. */

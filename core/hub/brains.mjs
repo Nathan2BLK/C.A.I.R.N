@@ -18,7 +18,7 @@ import { knownBrains, OWN_BRAIN, routeQuestion } from '../brain/route.mjs';
 import { composeTemplate } from '../brain/templates/compose.mjs';
 import { buildCard } from '../brain/templates/card.mjs';
 import { materializeTemplate } from '../brain/templates/materialize.mjs';
-import { shippedTemplateIds } from '../brain/templates/registry.mjs';
+import { availableTemplateIds, packTemplates } from '../brain/templates/registry.mjs';
 import { describeTemplate } from '../brain/templates/validate.mjs';
 import { SKIPPED_DIRECTORIES } from '../brain/vault.mjs';
 import { brainGitState, brainGitStateAsync, pushAllowed, syncSummary } from '../brain/sync.mjs';
@@ -258,10 +258,11 @@ export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VI
   return withMoved(rows, vault, roots);
 }
 
-/** The brain templates a new brain can start from (shipped ones only: a folder template is a CLI step). */
-export function brainTemplatesView() {
-  return shippedTemplateIds().map((id) => {
-    const composed = composeTemplate(id);
+/** The brain templates a new brain can start from: shipped ones, then those enabled packs offer (a folder template is a CLI step). */
+export function brainTemplatesView({ home } = {}) {
+  const fromPacks = new Map(packTemplates({ home }).map((found) => [found.ref, found.pack]));
+  return availableTemplateIds({ home }).map((id) => {
+    const composed = composeTemplate(id, { home });
     const described = describeTemplate(composed);
     let ceiling = 'orange';
     try {
@@ -270,7 +271,8 @@ export function brainTemplatesView() {
       ceiling = 'orange';
     }
     return {
-      id: described.id,
+      id,
+      pack: fromPacks.get(id) ?? null,
       title: described.title,
       description: described.description,
       version: described.version,
@@ -410,8 +412,9 @@ export function brainAddPlan(body, { vault, home, userHome } = {}) {
   if (create) {
     if (format === 'foreign') bad('invalid_arguments', 'a brain made from a template is a Cairn brain; format foreign is for a folder that already exists');
     format = 'cairn';
-    if (!shippedTemplateIds().includes(templateId)) bad('invalid_arguments', `Unknown brain template ${templateId}; pick one of ${shippedTemplateIds().join(', ')}`);
-    const composed = composeTemplate(templateId);
+    const available = availableTemplateIds({ home });
+    if (!available.includes(templateId)) bad('invalid_arguments', `Unknown brain template ${templateId}; pick one of ${available.join(', ')}`);
+    const composed = composeTemplate(templateId, { home });
     if (composed.findings.length) throw new HubError(409, 'template_unusable', `Brain template ${templateId} is not usable: ${composed.findings.map((f) => f.message).join('; ')}`);
     template = composed;
     card = buildCard(composed);
@@ -517,7 +520,7 @@ export function brainAddPlan(body, { vault, home, userHome } = {}) {
     format: clone && askedFormat === 'auto' ? 'auto' : format,
     foreign,
     owner,
-    template: template ? { id: template.id, title: template.title, version: template.version, files: template.files.size, zones: card.zones?.length ?? 0 } : null,
+    template: template ? { id: template.id, ref: templateId, title: template.title, version: template.version, files: template.files.size, zones: card.zones?.length ?? 0 } : null,
     card: cardSummary(card, null),
     entry,
     git,
@@ -574,7 +577,7 @@ export async function applyBrainAdd(plan, { vault, home, git: gitSeam } = {}) {
     }
   }
   if (plan.mode === 'create') {
-    const composed = composeTemplate(plan.template.id);
+    const composed = composeTemplate(plan.template.ref ?? plan.template.id, { home });
     if (existsSync(plan.path) && readdirSync(plan.path).length > 0) throw new HubError(409, 'refused', 'Refused: the folder is no longer empty; preview again.');
     materializeTemplate(composed, plan.path, { owner: plan.owner, record: true });
     if (plan.git) {
