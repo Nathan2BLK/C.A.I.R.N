@@ -1,3 +1,4 @@
+import { errorInfo, logEvent } from '../log/events.mjs';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, parse, relative, resolve, sep } from 'node:path';
@@ -138,7 +139,19 @@ export function initBackup({ home, remote } = {}) {
   return { path: configPath, remote: safeRemote };
 }
 
-export function runBackup({ home, vault, env = process.env, visibility = null } = {}) {
+export function runBackup(options = {}) {
+  const started = performance.now();
+  try {
+    const result = backupNow(options);
+    logEvent('backup.run', { ok: true, skipped: result.skipped?.length ?? 0, ms: performance.now() - started }, { home: options.home, env: options.env });
+    return result;
+  } catch (error) {
+    logEvent('backup.run', { ok: false, ms: performance.now() - started, ...errorInfo(error) }, { home: options.home, env: options.env, level: 'error' });
+    throw error;
+  }
+}
+
+function backupNow({ home, vault, env = process.env, visibility = null } = {}) {
   const root = cairnHome(home, env);
   const configPath = join(root, 'config.json');
   const config = readJson(configPath);

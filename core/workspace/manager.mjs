@@ -6,6 +6,7 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSy
 import { homedir } from 'node:os';
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import { redactSecrets } from '../brain/secrets.mjs';
+import { logEvent } from '../log/events.mjs';
 import { applyEvent, emptySession, reduceEvents, sessionSummary } from '../../hub/ui/lib/workspace-events.mjs';
 import { createAcpDriver } from './drivers/acp.mjs';
 import { createClaudeDriver } from './drivers/claude-code.mjs';
@@ -175,11 +176,25 @@ export class WorkspaceManager {
     });
   }
 
+  // The diagnostic journal: the tool, how the session ended and how long it ran; never the folder or the text.
+  #journal(rec, event) {
+    if (event.type === 'session.started') {
+      logEvent('workspace.session.start', { tool: rec.state.tool, level: rec.state.mode, resumed: Boolean(event.resumed) }, { home: this.cairnHome });
+    } else if (event.type === 'session.ended') {
+      const failed = event.reason === 'failed' || event.reason === 'lost';
+      logEvent('workspace.session.end', {
+        tool: rec.state.tool, reason: event.reason, exit: event.code ?? undefined, turns: rec.state.turn,
+        ms: rec.state.startedAt ? Math.max(0, Date.parse(event.at) - Date.parse(rec.state.startedAt)) : undefined,
+      }, { home: this.cairnHome, level: failed ? 'error' : 'info' });
+    }
+  }
+
   // ---- acting ----
   #emitFor(rec) {
     return (event) => {
       const full = mask({ ...event, seq: rec.state.lastSeq + 1, at: this.now().toISOString() });
       applyEvent(rec.state, full);
+      this.#journal(rec, full);
       rec.events.push(full);
       if (rec.events.length > MAX_MEMORY) { rec.events.splice(0, rec.events.length - MAX_MEMORY); rec.firstSeq = rec.events[0].seq; }
       if (!PERSISTED_SKIP.has(full.type) && rec.logBytes < MAX_LOG_BYTES) {

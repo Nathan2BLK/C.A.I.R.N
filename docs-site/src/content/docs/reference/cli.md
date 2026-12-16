@@ -12,6 +12,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | Command | What it does |
 |---|---|
 | [`doctor`](#cairn-doctor) | Check Node, detected agent tools and the engines (Slidev, Pandoc...) enabled packs require; --engines checks every known engine; --report writes a redacted support bundle; --fix plans the safe fixes, --fix --apply runs them; exit 2 when a finding is an error |
+| [`logs`](#cairn-logs) | Read the local diagnostic journal (event codes, timings and versions only, never notes, paths or messages); summary lists problems as LOG-xx findings; on, off, detailed (for 24 h) control it |
 | [`setup`](#cairn-setup) | Guided first run: checks, brain (configured, attached or new), preset, install preview then apply, verify, next steps; asks only in a terminal (no terminal and no --yes: prints the plan, exit 2) |
 | [`brief`](#cairn-brief) | Today's brief: setup health, brain changes, proposals, last verdicts, usage, updates, background jobs (no network) |
 | [`changelog`](#cairn-changelog) | Release notes of this Cairn since the version you last marked as seen (--mark-seen); Why update and Compatibility first (no network) |
@@ -59,6 +60,15 @@ cairn doctor --fix [--apply] [--json] [--home <dir>] [--vault <dir>]
 ```
 
 Read more: [troubleshooting](/docs/reference/troubleshooting/) · [quick start](/docs/use/quick-start/) · [extension spec](/docs/reference/extension-spec/#engines)
+
+## cairn logs
+
+Read the local diagnostic journal (event codes, timings and versions only, never notes, paths or messages); summary lists problems as LOG-xx findings; on, off, detailed (for 24 h) control it.
+
+```text
+cairn logs [--since <30m|2h|7d>] [--level error|warn|info|debug] [--source <name>] [--limit N] [--follow] [--json] [--home <dir>]
+cairn logs <summary|status|on|off|detailed|path> [--days N] [--hours N] [--json] [--home <dir>]
+```
 
 ## cairn setup
 

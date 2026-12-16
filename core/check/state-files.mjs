@@ -35,6 +35,8 @@ export const STATE_FILE_CHECKS = Object.freeze([
     effect: 'no pack update is shown until the next check', fix: 'Run `cairn pack outdated` (it rewrites the file), or delete it.' },
   { path: 'usage/github-quota.json', check: schemaIs('cairn.github-quota/1'),
     effect: 'the GitHub quota reads as never fetched', fix: 'Delete the file: the next quota read writes it again.' },
+  { path: 'logs/config.json', check: schemaIs('cairn.log-config/1'),
+    effect: 'the diagnostic journal uses its defaults (on, not detailed)', fix: 'Run `cairn logs on` (it rewrites the file), or delete it.' },
 ]);
 
 function problemOf(path, check) {

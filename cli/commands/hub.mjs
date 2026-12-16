@@ -1,3 +1,4 @@
+import { logEvent } from '../../core/log/events.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -129,6 +130,7 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
     const { url, port } = await hub.listen(options.port, { onBusy: (busy) => log(`Port ${busy} is in use; trying ${busy + 1}.`) });
     if (options.supervised) updateServiceState(home, { port, url, childPid: process.pid, bootId: hub.life.bootId, version: hub.life.version, status: 'running' });
     log(`Cairn Hub on ${url} (127.0.0.1 only; answering in ${Date.now() - started} ms). ${options.supervised ? 'Running in the background.' : 'Press Ctrl+C to stop.'}`);
+    logEvent('hub.start', { port, ms: Date.now() - started, supervised: Boolean(options.supervised), node: process.versions.node }, { home });
     try {
       await hub.warm();
       log(`Cairn Hub warmed up in ${Date.now() - started} ms.`);
@@ -159,7 +161,9 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
       process.on('SIGTERM', stop);
     }
   });
+  const stopping = Date.now();
   await hub.close();
+  logEvent('hub.stop', { ms: Date.now() - stopping }, { home: cairnHome(options.home) });
   const restart = requested === 75 && options.supervised;
   log(restart ? 'Cairn Hub restarting.' : 'Cairn Hub stopped.');
   return restart ? 75 : 0;

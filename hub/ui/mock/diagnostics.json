@@ -1,0 +1,80 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "diagnostics",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "path": "~/.cairn/logs",
+    "enabled": true,
+    "disabledBy": null,
+    "detailed": false,
+    "detailedUntil": null,
+    "files": 6,
+    "bytes": 184320,
+    "oldest": "2026-12-10",
+    "retentionDays": 14,
+    "maxBytes": 20971520,
+    "summary": {
+      "schema": "cairn.log-summary/1",
+      "window": {
+        "days": 7,
+        "from": "@now(-168h)",
+        "to": "@now(0m)",
+        "events": 412
+      },
+      "counts": {
+        "error": 3,
+        "warn": 2,
+        "info": 407,
+        "debug": 0
+      },
+      "versions": [
+        {
+          "version": "1.0.0-rc.2",
+          "first": "@now(-30h)",
+          "last": "@now(-1h)"
+        }
+      ],
+      "findings": [
+        {
+          "id": "LOG-01",
+          "event": "brain.sync",
+          "level": "error",
+          "title": "A brain sync (push, pull or fetch) failed",
+          "subject": {},
+          "error": "git-auth",
+          "count": 2,
+          "first": "@now(-26h)",
+          "last": "@now(-3h)",
+          "versions": [
+            "1.0.0-rc.2"
+          ],
+          "frames": [
+            "core/brain/sync.mjs:607"
+          ]
+        },
+        {
+          "id": "LOG-02",
+          "event": "hub.request.slow",
+          "level": "warn",
+          "title": "The hub answered slowly",
+          "subject": {
+            "route": "/api/usage"
+          },
+          "error": null,
+          "count": 2,
+          "first": "@now(-20h)",
+          "last": "@now(-5h)",
+          "versions": [
+            "1.0.0-rc.2"
+          ],
+          "frames": null
+        }
+      ],
+      "droppedFields": 0,
+      "recentErrors": []
+    }
+  }
+}
