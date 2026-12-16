@@ -282,7 +282,7 @@ jobs:
           if (Test-Path $hookLog) { Write-Host '--- cairn-install-hook.log'; Get-Content $hookLog } else { Write-Host 'No cairn-install-hook.log' }
           if (-not $busy.HasExited) {
             # Same script by hand, to tell a hook that did not run from a script that does not work.
-            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ../desktop/src-tauri/windows/stop-running.ps1 -Folder $app
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File src-tauri/windows/stop-running.ps1 -Folder $app
             Write-Host "stop-running.ps1 by hand: exit $LASTEXITCODE"
             if (Test-Path $stopLog) { Get-Content $stopLog }
             if (-not $busy.HasExited) { $busy.Kill() }
