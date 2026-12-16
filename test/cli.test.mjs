@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,6 +72,7 @@ function releaseFixture(t, { buildTool = true, notes = true } = {}) {
   cpSync(fileURLToPath(new URL('../scripts/release.mjs', import.meta.url)), join(root, 'scripts', 'release.mjs'));
   cpSync(fileURLToPath(new URL('../scripts/release-notes.mjs', import.meta.url)), join(root, 'scripts', 'release-notes.mjs'));
   cpSync(fileURLToPath(new URL('../scripts/release-version.mjs', import.meta.url)), join(root, 'scripts', 'release-version.mjs'));
+  cpSync(fileURLToPath(new URL('../scripts/release-story.mjs', import.meta.url)), join(root, 'scripts', 'release-story.mjs'));
   mkdirSync(join(root, 'core', 'spec'), { recursive: true });
   cpSync(fileURLToPath(new URL('../core/spec/semver.mjs', import.meta.url)), join(root, 'core', 'spec', 'semver.mjs'));
   mkdirSync(join(root, 'core', 'release'), { recursive: true });
@@ -120,9 +121,17 @@ test('release major and an explicit pre-release: 1.0.0-rc.1 is marked and keeps 
   const root = releaseFixture(t);
   mkdirSync(join(root, 'desktop', 'src-tauri'), { recursive: true });
   writeFileSync(join(root, 'desktop', 'src-tauri', 'tauri.conf.json'), '{\n  "version": "1.2.3"\n}\n');
+  // The next release's story and a picture: a pre-release copies them, the final release takes them.
+  mkdirSync(join(root, 'hub', 'ui', 'releases', 'img', 'next'), { recursive: true });
+  writeFileSync(join(root, 'hub', 'ui', 'releases', 'next.json'), '{"schema":"cairn.release-story/1","version":"next","headline":"Two","highlights":[]}\n');
+  writeFileSync(join(root, 'hub', 'ui', 'releases', 'img', 'next', 'a-dark.jpg'), 'jpg');
   execFileSync('git', ['add', '.'], { cwd: root });
   execFileSync('git', ['commit', '-m', 'desktop'], { cwd: root });
   execFileSync(process.execPath, [join(root, 'scripts', 'release.mjs'), '2.0.0-rc.1'], { cwd: root, stdio: 'pipe' });
+  const releases = join(root, 'hub', 'ui', 'releases');
+  assert.equal(JSON.parse(readFileSync(join(releases, '2.0.0-rc.1.json'), 'utf8')).version, '2.0.0-rc.1');
+  assert.ok(existsSync(join(releases, 'img', '2.0.0-rc.1', 'a-dark.jpg')));
+  assert.ok(existsSync(join(releases, 'next.json')), 'a pre-release keeps next for the final release');
   assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '2.0.0-rc.1');
   assert.match(readFileSync(join(root, 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8'), /"version": "2\.0\.0-rc\.1"/);
   const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
@@ -134,6 +143,19 @@ test('release major and an explicit pre-release: 1.0.0-rc.1 is marked and keeps 
   assert.match(readFileSync(join(root, 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8'), /"version": "2\.0\.0"/);
   assert.match(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'), /## \[Unreleased\]\n\n## \[2\.0\.0\] - /);
   assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), 'v2.0.0');
+  assert.equal(JSON.parse(readFileSync(join(releases, '2.0.0.json'), 'utf8')).version, '2.0.0');
+  assert.ok(existsSync(join(releases, 'img', '2.0.0', 'a-dark.jpg')));
+  assert.ok(!existsSync(join(releases, 'next.json')) && !existsSync(join(releases, 'img', 'next')), 'the final release takes next');
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '', 'committed in the release');
+});
+
+test('release refuses a final minor or major without its release story, before any change', (t) => {
+  const root = releaseFixture(t);
+  const result = spawnSync(process.execPath, [join(root, 'scripts', 'release.mjs'), 'minor'], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /1\.3\.0 needs its release story[\s\S]*hub\/ui\/releases\/next\.json[\s\S]*release-art\.mjs next/);
+  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '1.2.3');
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(), '');
 });
 
 test('release refuses an unknown kind and a version that is not newer, before any change', (t) => {

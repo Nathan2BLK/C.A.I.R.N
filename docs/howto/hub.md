@@ -55,6 +55,7 @@ Other commands: `cairn service status` (running? which version? sign-in start on
 | **Quality** | The cost goal (30% fewer credits per session than before Cairn) and the quality goal (the team behaves at least as well), the 12 behaviour checks and the audit findings. Running the checks costs no credits. |
 | **Setup** | Install Cairn into Copilot, VS Code, Kiro and Claude Code, turn packs on or off, check this laptop and see if an update exists. |
 | **Settings** | Theme, density, accent colour, which cards Home shows, whether private notes are shown, start at sign-in and the background maintenance jobs. |
+| **What's new** | The release notes of every version installed, newest first: why it is worth having, what it means for your brains, packs and settings, then everything that changed, folded; what is merged but not released yet shows as *Coming next*. Open it with the spark button in the top bar (a dot on it after an update), `g n` or Ctrl+K. Opening it marks the notes read. |
 
 Press **Ctrl+K** anywhere to jump to a screen, run an action or search your notes. Press **?** to see all shortcuts.
 

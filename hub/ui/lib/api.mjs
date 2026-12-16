@@ -88,6 +88,14 @@ async function mockGet(path) {
     const saved = localStorage.getItem('cairn.hub.settings/1');
     if (saved) return envelope('settings', JSON.parse(saved), ['Saved in this browser (sample data mode).']);
   }
+  if (name === 'changelog') {
+    const read = localStorage.getItem('cairn.hub.changelog-seen');
+    if (read) {
+      const env = await loadMockFile(name);
+      const versions = env.data.versions.map((v) => ({ ...v, isNew: false }));
+      return { ...env, generatedAt: new Date().toISOString(), data: { ...env.data, lastSeen: env.data.current, unread: 0, versions } };
+    }
+  }
   if (/^jobs\//.test(name)) return mockJob(name.slice(5));
   if (name === 'jobs') return mockJobList();
   let env = await loadMockFile(name);
@@ -336,6 +344,19 @@ export async function putSettings(settings) {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() },
     body: JSON.stringify(settings),
+  });
+}
+
+/** What's new: marks the release notes of the running Cairn as read (POST /api/changelog/seen). */
+export async function markChangelogSeen() {
+  if (state.mode === 'mock') {
+    localStorage.setItem('cairn.hub.changelog-seen', '1');
+    return envelope('changelog/seen', { changed: true }, ['Saved in this browser (sample data mode).']);
+  }
+  return liveFetch('/api/changelog/seen', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() },
+    body: '{}',
   });
 }
 

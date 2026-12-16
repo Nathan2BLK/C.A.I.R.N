@@ -40,7 +40,7 @@ test('hub UI: loads nothing from the network (CSP default-src self)', () => {
 test('hub UI: every route has a screen, every stylesheet link exists, vendored code is licensed', () => {
   const routes = [...readFileSync(join(ui, 'lib', 'router.mjs'), 'utf8').matchAll(/name: '([a-z-]+)', path:/g)].map((match) => match[1]);
   const app = readFileSync(join(ui, 'app.mjs'), 'utf8');
-  for (const name of routes) assert.match(app, new RegExp(`\\b${name}: \\(`), `route ${name} has a screen in app.mjs`);
+  for (const name of routes) assert.match(app, new RegExp(`(?:\\b${name}|'${name}'): \\(`), `route ${name} has a screen in app.mjs`);
   const html = readFileSync(join(ui, 'index.html'), 'utf8');
   for (const [, href] of html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)) {
     assert.ok(all.some((path) => rel(path) === href), `stylesheet ${href} exists`);
