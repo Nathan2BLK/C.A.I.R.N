@@ -144,15 +144,16 @@ function files({ id, title, description, kinds, version }) {
 }
 
 /**
- * Creates the pack repository `id` in `dir` (default ./<id>).
+ * Creates the pack repository `id` in `dir` (default ./<id>). `empty`: no example files at all, for
+ * `cairn new`, which then writes the person's own agents, skills, modes and rules into it.
  * @returns {{id: string, path: string, files: string[], next: string[]}}
  */
-export function scaffoldPack({ id, dir, title, description, kinds = ['skills'], version } = {}) {
+export function scaffoldPack({ id, dir, title, description, kinds = ['skills'], version, empty = false } = {}) {
   const problem = packIdProblem(id);
   if (problem) throw new Error(problem.message);
   const wanted = [...new Set(kinds)];
   const unknown = wanted.filter((kind) => !SCAFFOLD_KINDS.includes(kind));
-  if (unknown.length > 0 || wanted.length === 0) throw new Error(`--kinds takes a comma-separated list of ${SCAFFOLD_KINDS.join(', ')}${unknown.length ? ` (unknown: ${unknown.join(', ')})` : ''}`);
+  if (unknown.length > 0 || (wanted.length === 0 && !empty)) throw new Error(`--kinds takes a comma-separated list of ${SCAFFOLD_KINDS.join(', ')}${unknown.length ? ` (unknown: ${unknown.join(', ')})` : ''}`);
   const path = resolve(dir ?? id);
   if (existsSync(path) && readdirSync(path).length > 0) throw new Error(`Refused: ${path} already exists and is not empty.`);
   const name = title ?? titleOf(id);

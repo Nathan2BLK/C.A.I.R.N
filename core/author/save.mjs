@@ -1,0 +1,367 @@
+// Writes a checked draft where it belongs, then makes Cairn use it:
+// - personal (skills, rules): the personal pack in the Cairn home; the next install renders it.
+// - a pack (agents, modes, skills, rules): a pack folder, by default one of the user's packs in the
+//   workshop (<Cairn home>/workshop/<id>, made on first use). Saving publishes it: the folder is
+//   validated against the pack contract, added (or updated) and pinned like any external pack, and
+//   enabled. What loads is always what was checked; the workshop copy stays the one you edit.
+// Nothing is written while a check error remains. `dryRun` returns the same plan without writing.
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { writeFileAtomic } from '../fs/atomic.mjs';
+import { addPack, currentLock, updatePack } from '../pack-source/add.mjs';
+import { scaffoldPack } from '../pack-source/scaffold.mjs';
+import { validatePack } from '../pack-source/validate.mjs';
+import { MODES_SCHEMA } from '../agents/modes.mjs';
+import { packSelection, setPackEnabled, withPacksHome } from '../packs.mjs';
+import { PERSONAL_PACK, personalRoot } from '../personal/pack.mjs';
+import { canonicalName } from '../spec/protected.mjs';
+import { cairnHome } from '../install/state.mjs';
+import { authorContext, workshopPacks, workshopRoot } from './context.mjs';
+import { checkDraft } from './check.mjs';
+import { agentDraft, agentEntry, modeEntry, ruleLine, skillDraft, skillText } from './build.mjs';
+
+export class AuthorError extends Error {
+  constructor(code, message, details = {}) {
+    super(message);
+    this.name = 'AuthorError';
+    this.code = code;
+    Object.assign(this, details);
+  }
+}
+
+const readText = (path) => readFileSync(path, 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n');
+const readJson = (path) => JSON.parse(readText(path));
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const inside = (root, path) => {
+  const rel = relative(resolve(root), resolve(path));
+  return rel !== '' && !rel.startsWith('..') && !rel.split(sep).includes('..');
+};
+
+/**
+ * Where a draft goes, resolved to a folder. `target`: { kind: 'personal' } | { kind: 'pack', pack: id }
+ * (a workshop pack, made when missing) | { kind: 'folder', path } (a pack folder you keep elsewhere).
+ */
+export function resolveTarget({ home, target, kind }) {
+  const root = cairnHome(home);
+  const wanted = target ?? (kind === 'skill' || kind === 'rule' ? { kind: 'personal' } : { kind: 'pack', pack: 'my-team' });
+  if (wanted.kind === 'personal') return { kind: 'personal', pack: PERSONAL_PACK, dir: personalRoot(root), exists: true };
+  if (wanted.kind === 'pack') {
+    const id = String(wanted.pack ?? '').trim();
+    if (!id) throw new AuthorError('target', 'Name the pack to save into.');
+    const dir = join(workshopRoot(root), id);
+    return { kind: 'pack', pack: id, dir, exists: existsSync(join(dir, 'pack.json')) };
+  }
+  if (wanted.kind === 'folder') {
+    const dir = resolve(String(wanted.path ?? ''));
+    if (!existsSync(join(dir, 'pack.json'))) throw new AuthorError('target', `${dir} is not a pack folder (no pack.json). Make one with \`cairn new pack\`.`);
+    let pack;
+    try { pack = readJson(join(dir, 'pack.json')).name; } catch (error) { throw new AuthorError('target', `${dir}/pack.json cannot be read: ${error.message}`); }
+    return { kind: 'folder', pack, dir, exists: true };
+  }
+  throw new AuthorError('target', `Unknown target ${JSON.stringify(wanted.kind)}: personal, pack or folder.`);
+}
+
+// The path a kind lives at in a pack, from pack.json `contributes` (or the default), and the manifest change.
+function contributed(manifest, key, fallback) {
+  const path = manifest.contributes?.[key];
+  return typeof path === 'string' ? { path, declare: false } : { path: fallback, declare: true };
+}
+
+// The keys a draft manages; any other key of a definition being edited (a mode's flow, an agent's
+// extra settings) is kept as it was.
+const MANAGED = { agent: ['name', 'description', 'tier', 'tools', 'roster', 'contract'], mode: ['name', 'route', 'rules'] };
+function upsert(list, entry, editing, kind) {
+  const at = list.findIndex((item) => canonicalName(String(item?.name ?? '')) === canonicalName(String(editing ?? entry.name)));
+  if (at < 0) { list.push(entry); return 'create'; }
+  const kept = Object.fromEntries(Object.entries(list[at] ?? {}).filter(([key]) => !MANAGED[kind].includes(key)));
+  list[at] = { ...entry, ...kept };
+  return 'update';
+}
+
+/** The writes (and removals) that put `draft` into the target folder. Pure but for reading the folder. */
+function plannedWrites({ kind, draft, place, editing, packMeta }) {
+  const writes = [];
+  const removes = [];
+  const manifestPath = join(place.dir, 'pack.json');
+  let manifest = place.kind === 'personal' ? null : place.exists ? readJson(manifestPath) : null;
+  const declare = (key, path) => { manifest = { ...manifest, contributes: { ...(manifest.contributes ?? {}), [key]: path } }; };
+  if (place.kind !== 'personal' && !place.exists) {
+    manifest = { schema: 'cairn.pack/2', name: place.pack, title: packMeta?.title ?? null, description: packMeta?.description ?? null, contributes: {} };
+  }
+  if (kind === 'skill') {
+    const name = String(draft.name).trim();
+    let base = join(place.dir, 'skills');
+    if (manifest) {
+      const where = contributed(manifest, 'skills', 'skills/');
+      if (!where.path.endsWith('/')) throw new AuthorError('target', `The pack keeps a single skill (contributes.skills is ${where.path}): add skills to a pack whose contributes.skills is a folder.`);
+      base = join(place.dir, where.path);
+      if (where.declare) declare('skills', 'skills/');
+    }
+    const file = join(base, name, 'SKILL.md');
+    writes.push({ path: file, content: skillText(draft), action: existsSync(file) ? 'update' : 'create' });
+    if (editing && canonicalName(editing) !== canonicalName(name)) removes.push(join(base, editing));
+  }
+  if (kind === 'agent') {
+    const where = contributed(manifest, 'agents', 'agents.json');
+    if (where.declare) declare('agents', 'agents.json');
+    const entry = agentEntry(draft);
+    if (where.path.endsWith('/')) {
+      const file = join(place.dir, where.path, `${entry.name}.json`);
+      const old = editing ? join(place.dir, where.path, `${editing}.json`) : file;
+      const value = existsSync(old) ? readJson(old) : { schemaVersion: 1, agents: [] };
+      value.agents = Array.isArray(value.agents) ? value.agents : [];
+      upsert(value.agents, entry, editing, 'agent');
+      writes.push({ path: file, content: json(value), action: existsSync(file) ? 'update' : 'create' });
+      if (editing && canonicalName(editing) !== canonicalName(entry.name)) removes.push(join(place.dir, where.path, `${editing}.json`));
+    } else {
+      const file = join(place.dir, where.path);
+      const value = existsSync(file) ? readJson(file) : { schemaVersion: 1, agents: [] };
+      value.agents = Array.isArray(value.agents) ? value.agents : [];
+      const action = upsert(value.agents, entry, editing, 'agent');
+      writes.push({ path: file, content: json(value), action });
+    }
+  }
+  if (kind === 'mode') {
+    const where = contributed(manifest, 'modes', 'modes.json');
+    if (where.declare) declare('modes', 'modes.json');
+    const file = join(place.dir, where.path);
+    const value = existsSync(file) ? readJson(file) : { schema: MODES_SCHEMA, modes: [] };
+    value.modes = Array.isArray(value.modes) ? value.modes : [];
+    const action = upsert(value.modes, modeEntry(draft), editing, 'mode');
+    writes.push({ path: file, content: json(value), action });
+  }
+  if (kind === 'rule') {
+    let file = join(place.dir, 'instructions.md');
+    if (manifest) {
+      const where = contributed(manifest, 'instructions', 'instructions.md');
+      if (where.declare) declare('instructions', 'instructions.md');
+      file = join(place.dir, where.path);
+    }
+    const line = ruleLine(draft);
+    const before = existsSync(file) ? readText(file) : (manifest ? `## ${manifest.title || manifest.name}\n` : '');
+    const lines = before.split('\n');
+    const at = editing ? lines.findIndex((existing) => existing.trim() === ruleLine({ text: editing }).trim()) : -1;
+    if (editing && at < 0) throw new AuthorError('not_found', 'The rule to change is no longer there; it may have been edited elsewhere.');
+    if (at >= 0) lines[at] = line;
+    const content = at >= 0 ? lines.join('\n') : `${before.replace(/\s*$/, '')}${before.trim() ? '\n' : ''}${line}\n`;
+    writes.push({ path: file, content: content.endsWith('\n') ? content : `${content}\n`, action: existsSync(file) ? 'update' : 'create' });
+  }
+  if (manifest && (!place.exists || JSON.stringify(manifest) !== JSON.stringify(readJson(manifestPath)))) {
+    writes.push({ path: manifestPath, content: json(manifest), action: place.exists ? 'update' : 'create', manifest: true });
+  }
+  return { writes, removes };
+}
+
+/**
+ * The plan for a draft: the check, the folder it goes to and the files written. `ok` false: nothing
+ * would be written (an error is left in `check.findings`).
+ */
+export function planSave({ home, kind, draft = {}, target, editing = null, context } = {}) {
+  const root = cairnHome(home);
+  const ctx = context ?? authorContext({ home: root });
+  const place = kind === 'pack' ? null : resolveTarget({ home: root, target, kind });
+  const check = checkDraft({ kind, draft, context: ctx, target: place ? { kind: place.kind === 'folder' ? 'pack' : place.kind, pack: place.pack } : null, editing });
+  if (kind === 'pack') {
+    const id = String(draft.id ?? '').trim();
+    const dir = target?.kind === 'folder' ? resolve(String(target.path ?? id)) : join(workshopRoot(root), id);
+    return { ok: check.ok && !(existsSync(dir) && readdirSync(dir).length > 0), check, target: { kind: target?.kind === 'folder' ? 'folder' : 'workshop', pack: id, dir, exists: existsSync(dir) }, writes: [], removes: [], ...(existsSync(dir) && readdirSync(dir).length > 0 ? { refused: `${dir} already exists and is not empty.` } : {}) };
+  }
+  if (!check.ok) return { ok: false, check, target: place, writes: [], removes: [] };
+  const { writes, removes } = plannedWrites({ kind, draft, place, editing });
+  return { ok: true, check, target: place, writes, removes };
+}
+
+/** Publishes a pack folder: validate, add or update (pinned), enable. Returns what happened. */
+export function publishPack({ home, dir, id }) {
+  const root = cairnHome(home);
+  const report = validatePack(dir);
+  if (!report.ok) {
+    throw new AuthorError('pack_invalid', `The pack ${id} does not meet the pack contract; nothing was added: ${report.findings.filter(({ severity }) => severity === 'error').map(({ message }) => message).join(' ')}`, { findings: report.findings });
+  }
+  return withPacksHome(root, () => {
+    const { lock } = currentLock(root);
+    const locked = lock.packs.find((entry) => entry.id === id);
+    const step = locked ? updatePack({ home: root, id, source: dir, yes: true }) : addPack({ home: root, source: dir });
+    const enabled = packSelection({ home: root }).names.includes(id);
+    if (!enabled) setPackEnabled({ home: root, name: id, enabled: true });
+    return {
+      pack: id, action: locked ? 'updated' : 'added', enabled: true, newlyEnabled: !enabled,
+      capabilities: step.capabilities ?? step.added?.capabilities ?? null,
+      warnings: report.findings.filter(({ severity }) => severity === 'warn').map(({ rule, message, file }) => ({ rule, message, ...(file ? { file } : {}) })),
+    };
+  });
+}
+
+/**
+ * Saves a draft: plan, write, publish. `publish: false` writes the files only (a pack folder you will
+ * add later). Throws AuthorError('invalid') with the findings while a check error remains.
+ */
+export function saveDraft({ home, kind, draft = {}, target, editing = null, dryRun = false, publish = true, packMeta } = {}) {
+  const root = cairnHome(home);
+  const plan = planSave({ home: root, kind, draft, target, editing });
+  if (!plan.ok) {
+    if (plan.refused) throw new AuthorError('exists', plan.refused, { check: plan.check });
+    throw new AuthorError('invalid', `Not saved: ${plan.check.findings.filter(({ severity }) => severity === 'error').map(({ message }) => message).join(' ')}`, { check: plan.check });
+  }
+  const shown = (path) => path;
+  if (kind === 'pack') {
+    const id = String(draft.id).trim();
+    if (dryRun) return { dryRun, kind, check: plan.check, target: plan.target, writes: [], next: [`cairn new agent --pack ${id}`] };
+    const made = scaffoldPack({ id, dir: plan.target.dir, title: draft.title || undefined, description: draft.description || undefined, kinds: [], empty: true });
+    return { dryRun, kind, check: plan.check, target: plan.target, writes: made.files.map((file) => ({ path: join(made.path, file), action: 'create' })), published: null,
+      next: [`cairn new agent --pack ${id}`, `cairn new skill --pack ${id}`, `git -C ${made.path} init`] };
+  }
+  const place = plan.target;
+  if (!dryRun) {
+    if (place.kind === 'pack' && !place.exists) {
+      scaffoldPack({ id: place.pack, dir: place.dir, title: packMeta?.title, description: packMeta?.description ?? 'My own agents, skills, modes and rules for Cairn.', kinds: [], empty: true });
+      // The scaffold wrote pack.json: plan again on top of it, so `contributes` keeps what it declared.
+      const again = planSave({ home: root, kind, draft, target: { kind: 'pack', pack: place.pack }, editing });
+      plan.writes = again.writes;
+      plan.removes = again.removes;
+    }
+    for (const write of plan.writes) {
+      mkdirSync(dirname(write.path), { recursive: true });
+      writeFileAtomic(write.path, write.content);
+    }
+    for (const path of plan.removes) {
+      if (inside(place.dir, path) && existsSync(path)) rmSync(path, { recursive: statSync(path).isDirectory(), force: true });
+    }
+  }
+  let published = null;
+  if (!dryRun && publish && place.kind !== 'personal') published = publishPack({ home: root, dir: place.dir, id: place.pack });
+  return {
+    dryRun, kind, check: plan.check, target: { kind: place.kind, pack: place.pack, dir: shown(place.dir) },
+    writes: plan.writes.map(({ path, action, content }) => ({ path: shown(path), action, ...(dryRun ? { content } : {}) })),
+    removes: plan.removes.map(shown),
+    published,
+    next: dryRun ? [] : ['cairn install --apply'],
+  };
+}
+
+/** Removes one creation (a personal skill or rule, or an agent, skill, mode or rule of a workshop pack), then publishes. */
+export function removeCreation({ home, kind, name, target, dryRun = false } = {}) {
+  const root = cairnHome(home);
+  const place = resolveTarget({ home: root, target, kind });
+  if (!place.exists) throw new AuthorError('not_found', `There is no pack ${place.pack} in your workshop.`);
+  const manifest = place.kind === 'personal' ? null : readJson(join(place.dir, 'pack.json'));
+  const changes = [];
+  if (kind === 'skill') {
+    const base = manifest ? join(place.dir, manifest.contributes?.skills ?? 'skills/') : join(place.dir, 'skills');
+    const dir = join(base, name);
+    if (!existsSync(join(dir, 'SKILL.md')) || !inside(place.dir, dir)) throw new AuthorError('not_found', `No skill ${name} in ${place.pack}.`);
+    changes.push({ remove: dir });
+  } else if (kind === 'agent' || kind === 'mode') {
+    const key = kind === 'agent' ? 'agents' : 'modes';
+    const path = manifest?.contributes?.[key];
+    if (typeof path !== 'string') throw new AuthorError('not_found', `${place.pack} has no ${key}.`);
+    if (path.endsWith('/')) {
+      const file = join(place.dir, path, `${name}.json`);
+      if (!existsSync(file)) throw new AuthorError('not_found', `No ${kind} ${name} in ${place.pack}.`);
+      changes.push({ remove: file });
+    } else {
+      const file = join(place.dir, path);
+      const value = readJson(file);
+      const list = value[key] ?? [];
+      const kept = list.filter((item) => canonicalName(String(item?.name ?? '')) !== canonicalName(name));
+      if (kept.length === list.length) throw new AuthorError('not_found', `No ${kind} ${name} in ${place.pack}.`);
+      if (kept.length === 0) {
+        const { [key]: _dropped, ...rest } = manifest.contributes;
+        changes.push({ remove: file }, { path: join(place.dir, 'pack.json'), content: json({ ...manifest, contributes: rest }) });
+      } else changes.push({ path: file, content: json({ ...value, [key]: kept }) });
+    }
+  } else if (kind === 'rule') {
+    const file = join(place.dir, manifest?.contributes?.instructions ?? 'instructions.md');
+    const text = existsSync(file) ? readText(file) : '';
+    const line = ruleLine({ text: name }).trim();
+    const lines = text.split('\n');
+    if (!lines.some((existing) => existing.trim() === line)) throw new AuthorError('not_found', 'No such rule.');
+    changes.push({ path: file, content: lines.filter((existing) => existing.trim() !== line).join('\n') });
+  } else throw new AuthorError('kind', `Cannot remove a ${kind} here.`);
+  if (!dryRun) {
+    for (const change of changes) {
+      if (change.remove) rmSync(change.remove, { recursive: true, force: true });
+      else writeFileAtomic(change.path, change.content);
+    }
+  }
+  const published = !dryRun && place.kind !== 'personal' ? publishPack({ home: root, dir: place.dir, id: place.pack }) : null;
+  return { dryRun, kind, name, target: { kind: place.kind, pack: place.pack, dir: place.dir }, changes: changes.map((c) => c.remove ?? c.path), published, next: dryRun ? [] : ['cairn install --apply'] };
+}
+
+/** Everything the user created: personal skills and rules, and what each workshop pack holds. */
+export function listCreations({ home } = {}) {
+  const root = cairnHome(home);
+  const personal = personalRoot(root);
+  const skills = [];
+  const skillsDir = join(personal, 'skills');
+  if (existsSync(skillsDir)) {
+    for (const entry of readdirSync(skillsDir, { withFileTypes: true }).filter((item) => item.isDirectory())) {
+      const file = join(skillsDir, entry.name, 'SKILL.md');
+      if (!existsSync(file)) continue;
+      const draft = skillDraft(readText(file));
+      skills.push({ kind: 'skill', name: entry.name, description: draft.description, userOnly: draft.userOnly, target: { kind: 'personal' } });
+    }
+  }
+  const rulesFile = join(personal, 'instructions.md');
+  const rules = existsSync(rulesFile)
+    ? readText(rulesFile).split('\n').filter((line) => /^\s*[-*]\s+\S/.test(line)).map((line) => ({ kind: 'rule', name: line.replace(/^\s*[-*]\s+/, '').trim(), target: { kind: 'personal' } }))
+    : [];
+  const { lock } = (() => { try { return currentLock(root); } catch { return { lock: { packs: [] } }; } })();
+  const packs = workshopPacks(root).map(({ id, dir }) => {
+    let manifest = {};
+    try { manifest = readJson(join(dir, 'pack.json')); } catch { manifest = {}; }
+    const target = { kind: 'pack', pack: id };
+    const items = [];
+    const agentsPath = manifest.contributes?.agents;
+    const agentFiles = typeof agentsPath !== 'string' ? [] : agentsPath.endsWith('/')
+      ? (existsSync(join(dir, agentsPath)) ? readdirSync(join(dir, agentsPath)).filter((name) => name.endsWith('.json')).map((name) => join(dir, agentsPath, name)) : [])
+      : [join(dir, agentsPath)];
+    for (const file of agentFiles) {
+      try { for (const agent of readJson(file).agents ?? []) items.push({ kind: 'agent', name: agent.name, description: agent.description ?? '', tier: agent.tier ?? null, target }); } catch { /* listed by validate */ }
+    }
+    const skillsPath = manifest.contributes?.skills;
+    if (typeof skillsPath === 'string' && skillsPath.endsWith('/') && existsSync(join(dir, skillsPath))) {
+      for (const entry of readdirSync(join(dir, skillsPath), { withFileTypes: true }).filter((item) => item.isDirectory())) {
+        const file = join(dir, skillsPath, entry.name, 'SKILL.md');
+        if (existsSync(file)) items.push({ kind: 'skill', name: entry.name, description: skillDraft(readText(file)).description, target });
+      }
+    }
+    const modesPath = manifest.contributes?.modes;
+    if (typeof modesPath === 'string' && existsSync(join(dir, modesPath))) {
+      try { for (const mode of readJson(join(dir, modesPath)).modes ?? []) items.push({ kind: 'mode', name: mode.name, description: mode.route ?? '', target }); } catch { /* listed by validate */ }
+    }
+    const rulesPath = manifest.contributes?.instructions;
+    if (typeof rulesPath === 'string' && existsSync(join(dir, rulesPath))) {
+      for (const line of readText(join(dir, rulesPath)).split('\n').filter((item) => /^\s*[-*]\s+\S/.test(item))) items.push({ kind: 'rule', name: line.replace(/^\s*[-*]\s+/, '').trim(), target });
+    }
+    const locked = lock.packs.find((entry) => entry.id === id);
+    return { id, title: manifest.title ?? id, description: manifest.description ?? '', dir, added: Boolean(locked), items };
+  });
+  return { personal: [...skills, ...rules], packs, workshop: workshopRoot(root) };
+}
+
+/** A saved definition back to a draft, for editing. */
+export function loadDraft({ home, kind, name, target } = {}) {
+  const root = cairnHome(home);
+  const place = resolveTarget({ home: root, target, kind });
+  if (kind === 'rule') return { kind, draft: { text: name }, editing: name, target: { kind: place.kind, pack: place.pack } };
+  const manifest = place.kind === 'personal' ? null : readJson(join(place.dir, 'pack.json'));
+  if (kind === 'skill') {
+    const base = manifest ? join(place.dir, manifest.contributes?.skills ?? 'skills/') : join(place.dir, 'skills');
+    const file = join(base, name, 'SKILL.md');
+    if (!inside(place.dir, file) || !existsSync(file)) throw new AuthorError('not_found', `No skill ${name} in ${place.pack}.`);
+    return { kind, draft: skillDraft(readText(file)), editing: name, target: { kind: place.kind, pack: place.pack } };
+  }
+  const key = kind === 'agent' ? 'agents' : 'modes';
+  const path = manifest?.contributes?.[key];
+  if (typeof path !== 'string') throw new AuthorError('not_found', `${place.pack} has no ${key}.`);
+  const files = path.endsWith('/') ? readdirSync(join(place.dir, path)).filter((file) => file.endsWith('.json')).map((file) => join(place.dir, path, file)) : [join(place.dir, path)];
+  for (const file of files) {
+    const found = (readJson(file)[key] ?? []).find((item) => canonicalName(String(item?.name ?? '')) === canonicalName(name));
+    if (found) {
+      const draft = kind === 'agent' ? agentDraft(found) : { name: found.name, route: found.route ?? '', rules: found.rules ?? [] };
+      return { kind, draft, editing: found.name, target: { kind: place.kind, pack: place.pack } };
+    }
+  }
+  throw new AuthorError('not_found', `No ${kind} ${name} in ${place.pack}.`);
+}
