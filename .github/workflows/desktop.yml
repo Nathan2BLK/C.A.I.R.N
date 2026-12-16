@@ -503,7 +503,11 @@ jobs:
   test-build:
     name: desktop / test build for this pull request
     needs: windows
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # `windows` follows the skipped `tests` job on pull requests, and a job after a skipped one is
+    # skipped too unless its condition checks the results itself.
+    if: >-
+      !cancelled() && needs.windows.result == 'success' &&
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
