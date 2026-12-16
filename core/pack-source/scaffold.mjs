@@ -24,7 +24,11 @@ const titleOf = (id) => id.split('-').map((word) => word[0].toUpperCase() + word
 export function cairnRangeFor(version = currentVersion()) {
   const parsed = parseVersion(version);
   if (!parsed) return '>=0.1 <2';
-  return `>=${parsed.major}.${parsed.minor} <${Math.max(parsed.major + 1, 2)}`;
+  const upper = `<${Math.max(parsed.major + 1, 2)}`;
+  // A pre-release sorts before its release: ">=1.0" refuses 1.0.0-rc.1. On a pre-release, start at the
+  // first pre-release of that version, so the pack loads on this Cairn and on the final release.
+  if (parsed.pre) return `>=${parsed.major}.${parsed.minor}.${parsed.patch}-0 ${upper}`;
+  return `>=${parsed.major}.${parsed.minor} ${upper}`;
 }
 
 function workflow() {
