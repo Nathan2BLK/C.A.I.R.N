@@ -278,6 +278,16 @@ jobs:
           if ($install.ExitCode -ne 0) { throw "Update over a running Cairn failed with code $($install.ExitCode)" }
           $stopLog = Join-Path $env:TEMP 'cairn-install-stop.log'
           if (Test-Path $stopLog) { Write-Host '--- cairn-install-stop.log'; Get-Content $stopLog } else { Write-Host 'No cairn-install-stop.log: the pre-install hook did not run its stop step' }
+          $hookLog = Join-Path $env:TEMP 'cairn-install-hook.log'
+          if (Test-Path $hookLog) { Write-Host '--- cairn-install-hook.log'; Get-Content $hookLog } else { Write-Host 'No cairn-install-hook.log' }
+          if (-not $busy.HasExited) {
+            # Same script by hand, to tell a hook that did not run from a script that does not work.
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ../desktop/src-tauri/windows/stop-running.ps1 -Folder $app
+            Write-Host "stop-running.ps1 by hand: exit $LASTEXITCODE"
+            if (Test-Path $stopLog) { Get-Content $stopLog }
+            if (-not $busy.HasExited) { $busy.Kill() }
+            throw 'The installer left the bundled node.exe running: an update would fail with "Error opening file for writing"'
+          }
           if (-not $busy.WaitForExit(5000)) { $busy.Kill(); throw 'The installer left the bundled node.exe running: an update would fail with "Error opening file for writing"' }
           & (Join-Path $app 'node/node.exe') --version
           if ($LASTEXITCODE -ne 0) { throw 'node.exe does not run after the update' }

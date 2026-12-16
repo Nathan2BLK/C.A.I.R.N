@@ -26,9 +26,23 @@
     InitPluginsDir
     File "/oname=$PLUGINSDIR\cairn-stop-running.ps1" "${CAIRN_HOOKS_DIR}\stop-running.ps1"
     Push $R9
+    Push $R8
     nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cairn-stop-running.ps1" -Folder "$INSTDIR"'
     Pop $R9
+    ; One line per run next to the script's own log, so a failed update can be explained.
+    FileOpen $R8 "$TEMP\cairn-install-hook.log" a
+    FileSeek $R8 0 END
+    FileWrite $R8 "pre-install: stop-running.ps1 in $INSTDIR returned $R9$\r$\n"
+    FileClose $R8
+    Pop $R8
     Pop $R9
+  ${Else}
+    Push $R8
+    FileOpen $R8 "$TEMP\cairn-install-hook.log" a
+    FileSeek $R8 0 END
+    FileWrite $R8 "pre-install: nothing in $INSTDIR yet$\r$\n"
+    FileClose $R8
+    Pop $R8
   ${EndIf}
 !macroend
 
