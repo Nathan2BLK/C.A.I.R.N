@@ -15,6 +15,7 @@ import { checkVaultContract } from './contract.mjs';
 import { error } from './manifest.mjs';
 import { materializeTemplate } from './materialize.mjs';
 import { shippedTemplateIds } from './registry.mjs';
+import { parseJson } from '../../fs/json.mjs';
 
 function secretFindings(root, label) {
   return scanDirectory(root).findings.map(({ file, line, category }) => error('SECRET', `${label}${file}:${line} looks like a ${category}.`, { path: file }));
@@ -54,7 +55,7 @@ function navigationFindings(vault) {
       }
       (item?.items ?? []).forEach(visit);
     };
-    try { visit(JSON.parse(readFileSync(bookmarks, 'utf8'))); } catch (cause) {
+    try { visit(parseJson(readFileSync(bookmarks, 'utf8'))); } catch (cause) {
       findings.push(error('BOOKMARKS_UNREADABLE', `bookmarks.json is not valid JSON: ${cause.message}`, { path: '.obsidian/bookmarks.json' }));
     }
   }
@@ -93,7 +94,7 @@ function composedVaultFindings(vault) {
   const recommended = join(vault, '_brain', 'obsidian', 'recommended.json');
   if (existsSync(recommended)) {
     try {
-      for (const finding of lintRecommended(JSON.parse(readFileSync(recommended, 'utf8'))).findings) {
+      for (const finding of lintRecommended(parseJson(readFileSync(recommended, 'utf8'))).findings) {
         findings.push(error(finding.code, finding.message, { path: finding.file }));
       }
     } catch (cause) {

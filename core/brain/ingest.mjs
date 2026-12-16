@@ -10,6 +10,7 @@ import { uuidv7 } from './id.mjs';
 import { assertNoSecrets } from './secrets.mjs';
 import { listNotes } from './vault.mjs';
 import { assertWritableInside, isReservedName, portableStem } from '../security/real-path.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const cleanKey = (value) => {
@@ -33,7 +34,7 @@ function atomicWrite(vault, path, value) {
 
 function readJson(path, fallback) {
   try {
-    return JSON.parse(readFileSync(path, 'utf8'));
+    return parseJson(readFileSync(path, 'utf8'));
   } catch (error) {
     if (error.code === 'ENOENT') return structuredClone(fallback);
     throw new Error(`Cannot read ${path}: ${error.message}`);

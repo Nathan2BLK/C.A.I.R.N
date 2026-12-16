@@ -4,6 +4,7 @@
 // result yet), so nothing crashes. Doctor names such a file here, once, with what Cairn does instead.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseJson } from '../fs/json.mjs';
 
 // A larger file is not parsed by doctor (it is not damaged for that): the ledger grows with use.
 const MAX_CHECKED_BYTES = 32 * 1024 * 1024;
@@ -54,7 +55,7 @@ function problemOf(path, check) {
   if (!text.trim()) return null;
   let value;
   try {
-    value = JSON.parse(text);
+    value = parseJson(text);
   } catch (error) {
     return `is not valid JSON (${error.message})`;
   }
@@ -78,7 +79,7 @@ function ledgerProblem(path) {
     if (!line.trim()) continue;
     rows += 1;
     try {
-      const row = JSON.parse(line);
+      const row = parseJson(line);
       if (!(isObject(row) && typeof row.tool === 'string' && typeof row.session_id === 'string' && typeof row.ts === 'string'
         && Number.isFinite(new Date(row.ts).getTime()) && typeof row.model === 'string' && typeof row.unit === 'string')) invalid += 1;
     } catch {

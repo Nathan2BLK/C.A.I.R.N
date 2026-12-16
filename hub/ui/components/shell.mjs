@@ -4,7 +4,8 @@ import { Icon, CairnMark, Wordmark, Waymark } from './icons.mjs';
 import { Kbd, Button } from './controls.mjs';
 import { Dialog } from './overlay.mjs';
 import { ROUTES, href } from '../lib/router.mjs';
-import { useNow } from '../lib/hooks.mjs';
+import { useNow, useResource } from '../lib/hooks.mjs';
+import { whatsNewButton } from '../lib/model-whats-new.mjs';
 import { clock, weekdayDate } from '../lib/format.mjs';
 import { SHORTCUTS, keyCaps } from '../lib/shortcuts.mjs';
 
@@ -49,6 +50,17 @@ export function Clock({ zones = [] }) {
     <span class="clock-date">${weekdayDate(now)}</span>
     ${zones.map((z) => html`<span class="clock-zone"><span class="faint">${z.label}</span> <span class="num">${clock(now, z.tz)}</span></span>`)}
   </div>`;
+}
+
+/**
+ * <WhatsNewButton current? /> The top bar's way to the release notes (#/whats-new), with a dot while a version's
+ * notes are unread (after an update, for example). Reading the page clears it.
+ */
+export function WhatsNewButton({ current = false }) {
+  const res = useResource('/api/changelog');
+  const b = whatsNewButton(res.data);
+  return html`<a class=${`icon-btn whats-new-btn ${b.dot ? 'has-dot' : ''}`} href=${href('whats-new')} aria-label=${b.label} title=${b.label}
+    aria-current=${current ? 'page' : undefined}><${Icon} name="spark" size=${18} />${b.dot ? html`<span class="whats-new-dot" aria-hidden="true"></span>` : null}</a>`;
 }
 
 /** <TopBar chips={vnode[]} onPalette onHelp onTheme theme dataMode live? /> `live`: the activity and notifications buttons. */

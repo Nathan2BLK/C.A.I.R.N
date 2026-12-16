@@ -439,7 +439,8 @@ export function parseInline(text = '') {
     else if (m[5] !== undefined) out.push({ t: 'wiki', target: m[5].trim(), text: (m[6] || m[5]).trim() });
     else if (m[7] !== undefined) {
       const href = m[8];
-      if (/^(https?:|mailto:)/i.test(href)) out.push({ t: 'link', href, text: m[7] });
+      // The hub's own documentation (/docs/…, linked from release notes) is a link too; other paths stay text.
+      if (/^(https?:|mailto:)/i.test(href) || /^\/docs\/(?!.*\.\.)[^\\]*$/.test(href)) out.push({ t: 'link', href, text: m[7] });
       else out.push({ t: 'text', text: m[7] });
     } else if (m[9] !== undefined || m[10] !== undefined) out.push({ t: 'strong', children: parseInline(m[9] ?? m[10]) });
     else out.push({ t: 'em', children: parseInline(m[11] ?? m[12]) });
@@ -642,7 +643,7 @@ export function brainsModel(env) {
 export function brainTemplatesModel(env) {
   const list = (env && env.data && env.data.templates) || [];
   return list.filter((t) => t.usable !== false).map((t) => ({
-    id: t.id, title: t.title || t.id, description: t.description || '', version: t.version || '',
+    id: t.id, pack: t.pack || null, title: t.title || t.id, description: t.description || '', version: t.version || '',
     zones: (t.zones || []).map((z) => ({ folder: z.folder, title: z.title || z.folder, privacy: z.privacy || null })),
     ceiling: t.privacyCeiling || 'orange',
   }));

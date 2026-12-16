@@ -2,11 +2,12 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { defineBrainAdapter } from '../../core/brain-adapter.mjs';
 import { yamlScalar } from '../../core/brain/frontmatter.mjs';
+import { parseJson } from '../../core/fs/json.mjs';
 
 function inlineValue(value) {
   const text = String(value).trim();
   if (text.startsWith('"')) {
-    try { return JSON.parse(text); } catch { return text.slice(1, -1); }
+    try { return parseJson(text); } catch { return text.slice(1, -1); }
   }
   if (text.startsWith("'") && text.endsWith("'")) return text.slice(1, -1).replaceAll("''", "'");
   if (text.startsWith('[') && text.endsWith(']')) {

@@ -11,6 +11,7 @@ import { isRed } from '../../core/brain/labels.mjs';
 import { isEligibleNote } from '../../core/brain/retrieval.mjs';
 import { isListedNotePath, listNotes } from '../../core/brain/vault.mjs';
 import { isInside } from '../../core/security/real-path.mjs';
+import { parseJson } from '../../core/fs/json.mjs';
 
 const MAX_DIGEST_LENGTH = 1500;
 
@@ -139,7 +140,7 @@ export async function runHook(args) {
   let payload = {};
   try {
     const input = await readInput();
-    if (input.trim()) payload = JSON.parse(input);
+    if (input.trim()) payload = parseJson(input);
   } catch {
     payload = {};
   }
@@ -188,7 +189,7 @@ async function postEdit(harness) {
     // A Write payload carries the whole file: wait for the end of input (the hook has 10 s) and accept
     // a large body, or a big note would be skipped silently.
     const input = await readInput({ waitMs: 3000, maxLength: 8_388_608 });
-    const payload = input.trim() ? JSON.parse(input) : {};
+    const payload = input.trim() ? parseJson(input) : {};
     const toolInput = payload.tool_input ?? {};
     const given = toolInput.file_path ?? toolInput.path;
     if (typeof given !== 'string' || extname(given).toLowerCase() !== '.md') return 0;

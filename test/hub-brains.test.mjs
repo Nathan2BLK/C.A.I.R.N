@@ -114,7 +114,7 @@ test('GET /api/brain/brains lists own plus registered brains; brain-use switches
     assert.ok(!recentTitles.includes('Pod secret note'), JSON.stringify(recentTitles));
     assert.ok(!recentTitles.includes('Own note'), JSON.stringify(recentTitles));
 
-    const search1 = await call(port, 'GET', '/api/brain/search?q=note');
+    const search1 = await call(port, 'GET', '/api/brain/search?q=note', undefined, hub.token);
     assert.equal(search1.status, 200, JSON.stringify(search1.json));
     const searchTitles = search1.json.data.results.map((result) => result.title);
     assert.ok(searchTitles.includes('Pod public note'), JSON.stringify(searchTitles));
@@ -124,10 +124,10 @@ test('GET /api/brain/brains lists own plus registered brains; brain-use switches
     // Reading another brain never writes a cache in it.
     assert.equal(existsSync(join(pod, '_brain', 'cache')), false);
 
-    const note1 = await call(port, 'GET', '/api/brain/note?path=Knowledge%2FPod%20public%20note.md');
+    const note1 = await call(port, 'GET', '/api/brain/note?path=Knowledge%2FPod%20public%20note.md', undefined, hub.token);
     assert.equal(note1.status, 200, JSON.stringify(note1.json));
     assert.equal(note1.json.data.title, 'Pod public note');
-    const secret1 = await call(port, 'GET', '/api/brain/note?path=Knowledge%2FPod%20secret%20note.md');
+    const secret1 = await call(port, 'GET', '/api/brain/note?path=Knowledge%2FPod%20secret%20note.md', undefined, hub.token);
     assert.equal(secret1.status, 404, JSON.stringify(secret1.json));
 
     const health = await call(port, 'GET', '/api/brain/health');

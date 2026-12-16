@@ -13,7 +13,7 @@ Generated from `packs/*/pack.json`, `agents.json` and each `SKILL.md`. A pack is
 |---|---|---|---|---|
 | [`brain-skill`](#brain-skill) | core | yes | 0 | 1 |
 | [`cairn-deck`](#cairn-deck) | core | no (opt-in) | 0 | 0 |
-| [`core`](#core) | core | yes | 4 | 3 |
+| [`core`](#core) | core | yes | 4 | 5 |
 | [`creative`](#creative) | core | no (opt-in) | 2 | 7 |
 | [`dev`](#dev) | core | yes | 5 | 4 |
 | [`life`](#life) | core | no (opt-in) | 0 | 3 |
@@ -46,13 +46,15 @@ Layer `core`, version `0.1.0`, enabled by default.
 | `coordinator` | standard | read, search, edit, run, cairn, dispatch | Own the conversation, triage work, dispatch specialists, enforce gates and report outcomes. Use as the default entry point for any request. |
 | `brain-keeper` | standard | read, search, edit-brain, cairn | Recall and curate durable knowledge through the Cairn brain interface. Use when a task needs prior knowledge or a durable note. |
 | `researcher` | standard | read, search, web | Researches external and current information in primary sources and returns cited findings without editing. Use when a question depends on documentation, releases or the web. |
-| `coach` | deep | read, search, edit-docs | Propose improvements to agent, skill and instruction definitions from observed evidence. Use when an agent misbehaves, repeats friction or a definition needs review. |
+| `coach` | deep | read, search, edit-docs, run | Create and improve agent, skill, mode, rule and pack definitions with Cairn's checks. Use when the user wants a new agent, skill, mode, rule or pack, or one misbehaves or needs review. |
 
 ### Skills in core
 
 | Skill | What it does |
 |---|---|
 | `audit` | Evidence-gated focused or full agent-team audit. Focused mode investigates one workflow incident; full mode rates the complete team after major milestones or explicit request. |
+| `create` | Create an agent, skill, mode, rule, brain template or pack for the user's Cairn team, checked against Cairn's practices before it is saved. Use when the user asks for a new one, or to change one they made. |
+| `product-audit` | Audit Cairn as installed and used on this computer (setup, tools, checks, brains, usage) and write a ranked report of what fails, misleads or is missing, with one proposed change each. Use before a release candidate, after an update, or when Cairn keeps getting in the way. Not for one agent or skill definition (that is the coach's audit). |
 | `session-close` | Close substantial work with one exact resume point, updating only the documentation dimensions that changed. Use at the end of a session that produced state worth preserving. |
 | `session-start` | Resume work from the shortest current context. Use at the start of a session; expand context and validation only when the requested task needs them. |
 

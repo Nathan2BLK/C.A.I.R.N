@@ -1,7 +1,7 @@
 // Hash router: "#/improvements/<id>" -> { name: 'improvements', params: { id } }.
 import { useState, useEffect } from '../vendor/preact-htm.mjs';
 
-// Order is the rail order. group: null = main, 'observe', 'system'. `short` is the rail label (12 px, fits 64 px).
+// Order is the rail order. group: null = main, 'observe', 'system'; 'none' = a screen the rail does not show. `short` is the rail label (12 px, fits 64 px).
 export const ROUTES = [
   { name: 'home', path: '/', label: 'Home', icon: 'home', group: null, key: 'h' },
   { name: 'improvements', path: '/improvements', label: 'Improvements', short: 'Improve', icon: 'improve', group: null, key: 'i' },
@@ -12,6 +12,8 @@ export const ROUTES = [
   { name: 'quality', path: '/quality', label: 'Quality', icon: 'quality', group: 'observe', key: 'q' },
   { name: 'setup', path: '/setup', label: 'Setup', icon: 'setup', group: 'system', key: 's' },
   { name: 'settings', path: '/settings', label: 'Settings', icon: 'settings', group: 'system', key: ',' },
+  // Not on the rail: the top bar's "What's new" button, the palette and `g n` open it.
+  { name: 'whats-new', path: '/whats-new', label: "What's new", icon: 'spark', group: 'none', key: 'n' },
 ];
 
 // One path segment, decoded; a malformed "%" sequence (a hand-edited bookmark, "100% uptime" pasted raw)

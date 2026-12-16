@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { safeHomePath } from '../security/home-path.mjs';
 import { scanText } from '../security/scan.mjs';
 import { contentHash as canonicalFilesHash } from '../spec/hash.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Proposal store. `cairn.proposal/2` is written for every new proposal; `cairn.proposal/1` files
 // (one `content` string) are read, normalised in memory and, when a decision changes them, saved
@@ -195,7 +196,7 @@ function toStored(proposal) {
 export function readProposal(home, id) {
   const path = pathFor(home, id);
   if (!existsSync(path)) throw new Error(`Unknown proposal: ${id}`);
-  return normalizeProposal(JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')), id);
+  return normalizeProposal(parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')), id);
 }
 
 export function proposalExists(home, id) {
@@ -219,7 +220,7 @@ export function listProposals(home) {
   if (!existsSync(directory)) return { proposals, unreadable };
   for (const name of readdirSync(directory).filter((file) => file.endsWith('.json')).sort()) {
     try {
-      proposals.push(normalizeProposal(JSON.parse(readFileSync(join(directory, name), 'utf8').replace(/^\uFEFF/, '')), name.slice(0, -'.json'.length)));
+      proposals.push(normalizeProposal(parseJson(readFileSync(join(directory, name), 'utf8').replace(/^\uFEFF/, '')), name.slice(0, -'.json'.length)));
     } catch {
       unreadable.push(name);
     }

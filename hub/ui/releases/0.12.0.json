@@ -1,0 +1,70 @@
+{
+  "schema": "cairn.release-story/1",
+  "version": "0.12.0",
+  "headline": "All your brains, the tools you choose, one identity",
+  "summary": "Point Cairn at the folder that holds your brains, pick the tools it works in, and meet the Waymark look in every screen.",
+  "highlights": [
+    {
+      "id": "brains-folder",
+      "title": "All your brains from one folder",
+      "pitch": "Give Cairn the folder that holds your brains: it finds each one, connects it after you confirm, and connects the ones you add later on its own.",
+      "image": {
+        "name": "brains-folder",
+        "alt": "Setup › Brain with the folder that holds every brain.",
+        "shot": {
+          "route": "#/setup/brain"
+        }
+      },
+      "try": {
+        "label": "Set the brains folder",
+        "href": "#/setup/brain"
+      },
+      "docs": "docs/USER-GUIDE.md#all-your-brains-in-one-folder"
+    },
+    {
+      "id": "tools",
+      "title": "Choose your tools",
+      "pitch": "Every AI tool has a Used by Cairn switch. Turn one off and Cairn takes its files out of it at once and hides it everywhere: Home, Usage, sessions and the brief.",
+      "image": {
+        "name": "tools",
+        "alt": "Setup › Tools with a Used by Cairn switch for each tool.",
+        "shot": {
+          "route": "#/setup/tools"
+        }
+      },
+      "try": {
+        "label": "Open Tools",
+        "href": "#/setup/tools"
+      },
+      "docs": "docs/USER-GUIDE.md#leave-a-tool-alone"
+    },
+    {
+      "id": "waymark",
+      "title": "The Waymark look, everywhere",
+      "pitch": "Real stones in every cairn, a redrawn mark, a start page for the app and a presentation pack drawn like the app itself.",
+      "image": {
+        "name": "home",
+        "alt": "Home in the Waymark identity: the fortnight trail of stones and the week at a glance.",
+        "shot": {
+          "route": "#/"
+        }
+      },
+      "try": {
+        "label": "Go Home",
+        "href": "#/"
+      }
+    },
+    {
+      "id": "commands",
+      "title": "Ten new commands",
+      "pitch": "From cairn brief and brain capture to digest, garden, handoff, verify, doctor --fix, setup, uninstall and changelog: the daily moves of a brain now have their command.",
+      "figures": [
+        {
+          "value": "10",
+          "label": "new commands"
+        }
+      ],
+      "docs": "docs/USER-GUIDE.md#daily-brain-use"
+    }
+  ]
+}

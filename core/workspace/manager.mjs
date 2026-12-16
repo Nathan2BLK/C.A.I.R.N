@@ -11,8 +11,10 @@ import { createAcpDriver } from './drivers/acp.mjs';
 import { createClaudeDriver } from './drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch } from './launch.mjs';
 import { PERMISSION_LEVELS, toolById } from './tools.mjs';
+import { toolTitle } from './titles.mjs';
 import { validAgent, validModel, validToolSessionId } from './argv-values.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const MAX_LIVE = 8;
 export const MAX_MEMORY = 5000;
@@ -55,7 +57,7 @@ export function checkFolder(cwd, { home = homedir(), cairnHome = join(home, '.ca
 
 export class WorkspaceManager {
   /** cairnHome: Cairn's state folder (~/.cairn); userHome: the person's home folder. */
-  constructor({ cairnHome, userHome = homedir(), env = process.env, platform = process.platform, spawnImpl, now = () => new Date(), resolve: resolveSeam, maxLive = MAX_LIVE } = {}) {
+  constructor({ cairnHome, userHome = homedir(), env = process.env, platform = process.platform, spawnImpl, now = () => new Date(), resolve: resolveSeam, maxLive = MAX_LIVE, titleOf = null, titleDelays = [1500, 8000] } = {}) {
     this.cairnHome = cairnHome ?? env.CAIRN_HOME ?? join(userHome, '.cairn');
     this.home = userHome;
     this.env = env;
@@ -64,6 +66,8 @@ export class WorkspaceManager {
     this.now = now;
     this.resolveLaunch = resolveSeam ?? ((name, options) => resolveLaunch(name, { platform, env, ...options }));
     this.maxLive = maxLive;
+    this.titleOf = titleOf ?? ((tool, sessionId) => toolTitle(tool, sessionId, { home: userHome }));
+    this.titleDelays = titleDelays;
     this.dir = join(this.cairnHome, 'workspace', 'sessions');
     this.sessions = new Map(); // id -> record
     this.index = this.#readIndex();
@@ -75,7 +79,7 @@ export class WorkspaceManager {
   #logPath(id) { return join(this.dir, `${id}.jsonl`); }
   #readIndex() {
     try {
-      const value = JSON.parse(readFileSync(this.#indexPath(), 'utf8'));
+      const value = parseJson(readFileSync(this.#indexPath(), 'utf8'));
       return Array.isArray(value?.sessions) ? value.sessions.filter((row) => row && /^ws-[a-z0-9-]+$/.test(row.id)) : [];
     } catch { return []; }
   }
@@ -110,7 +114,7 @@ export class WorkspaceManager {
   #loadState(row) {
     let events = [];
     try {
-      events = readFileSync(this.#logPath(row.id), 'utf8').split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
+      events = readFileSync(this.#logPath(row.id), 'utf8').split('\n').filter(Boolean).map((line) => { try { return parseJson(line); } catch { return null; } }).filter(Boolean);
     } catch { /* missing log: summary only */ }
     const state = reduceEvents(events, { id: row.id, tool: row.tool, cwd: row.cwd, startedAt: row.startedAt, group: row.group ?? row.meta?.group ?? null });
     if (!events.length) Object.assign(state, { title: row.title, status: row.status ?? 'ended', endReason: 'lost' });
@@ -183,11 +187,42 @@ export class WorkspaceManager {
         rec.logBytes += line.length;
         try { appendFileSync(this.#logPath(rec.state.id), line); } catch { /* disk full or read-only: live view still works */ }
       }
-      if (['session.started', 'session.info', 'turn.started', 'turn.ended', 'session.ended', 'permission.request'].includes(full.type)) {
+      if (full.type === 'turn.ended' || full.type === 'session.ended') this.#probeTitle(rec);
+      if (['session.started', 'session.info', 'session.settings', 'turn.started', 'turn.ended', 'session.ended', 'permission.request'].includes(full.type)) {
         try { this.#upsertIndex(sessionSummary(rec.state), { ...rec.meta, toolSessionId: rec.state.toolSessionId ?? rec.meta.toolSessionId ?? null }); } catch { /* best effort */ }
       }
       for (const wake of [...rec.waiters]) wake();
     };
+  }
+
+  /**
+   * Look for the name the tool gave the session in its own files, a little after a turn ends (tools write
+   * their generated title late); emit it once it differs. ACP agents that send session_info_update need none.
+   */
+  #probeTitle(rec) {
+    for (const delay of this.titleDelays) {
+      const timer = setTimeout(() => {
+        const id = rec.state.toolSessionId ?? rec.meta.toolSessionId;
+        let title = null;
+        try { title = this.titleOf(rec.state.tool, id); } catch { title = null; }
+        if (title && title !== rec.state.toolTitle) this.#emitFor(rec)({ type: 'session.info', toolTitle: title });
+      }, delay);
+      timer.unref?.();
+    }
+  }
+
+  /** Change approvals (every tool) or the model (Claude Code) while a session runs. */
+  configure(id, { level = null, model = null } = {}) {
+    const rec = this.#liveDriver(id);
+    if (level !== null && !PERMISSION_LEVELS.includes(level)) throw new WorkspaceError(400, 'invalid_level', `Permission level must be one of ${PERMISSION_LEVELS.join(', ')}.`);
+    const tool = toolById(rec.state.tool);
+    if (model !== null && tool?.protocol !== 'claude-stream') throw new WorkspaceError(409, 'model_fixed', `${tool?.name ?? 'This tool'} keeps the model it started with; start a new session to change it.`);
+    if (model !== null && model !== 'default' && !validModel(model)) throw new WorkspaceError(400, 'invalid_model', 'Model names start with a letter or digit and use letters, digits and ". : / @ - _ [ ]".');
+    if (level === null && model === null) throw new WorkspaceError(400, 'nothing_to_change', 'Send level or model.');
+    rec.driver.configure({ ...(level ? { level } : {}), ...(model ? { model } : {}) });
+    if (level) rec.meta.level = level;
+    if (model) rec.meta.model = model === 'default' ? null : model;
+    return this.#summary(rec);
   }
 
   /** What starting would do: tool, folder, command line, permission level. Throws when it cannot start. */

@@ -94,9 +94,22 @@ All routes need the hub token, reads included (sessions hold code and prompts). 
 - **Right**: agents as lanes (nested by who handed off to whom) with a pebble per tool call, status and duration,
   **live tokens and model per agent** with its share of the session; usage in the tool's own unit (never converted
   or summed across tools); files changed; how to open the same session in the tool.
-- **Composer**: Ctrl Enter sends; continue an ended session when the tool can.
-- **New session dialog**: tool, folder (recent folders remembered in the browser), task, approvals, agent, model;
-  Review shows the exact command and warnings before Start.
+- **Composer**: Ctrl Enter sends; continue an ended session when the tool can. Above it, the session's settings as
+  chips: **Approvals** changes for every tool while the session runs (`POST .../settings`; Claude Code gets a
+  `set_permission_mode` control request, ACP tools get Cairn's own auto-answers by the new level), **Model** changes
+  in Claude Code (`set_model`, from its next turn); tool, folder and agent are fixed once started and say so.
+- **New session is a draft, not a form** (since 2026-12-16): the screen opens on it (`#/workspace` or
+  `#/workspace/new`), with defaults from the last session started in this browser (tool, approvals, folder) or the
+  first tool found, the Cairn coordinator when installed, the tool's default model. Each setting is a chip above the
+  message box that opens a small panel (tool or Compare tools, folder with recent folders, approvals, agent, model).
+  One sentence says what sending will do; Cairn checks the command as settings change (debounced preview) and shows
+  it on request with its warnings; the first message starts the session. "New session here" and "Hand to another
+  tool" open the same draft, filled in.
+- **Session names**: a session shows the name its tool gave it when there is one (`toolTitle`), with Cairn's own
+  title (the first message) under it. ACP agents send it live (`session_info_update`, stable in ACP since
+  2026-03); Claude Code writes it to its transcript (`custom-title` from /rename wins over the generated
+  `ai-title`); Copilot CLI keeps a `summary:` in `~/.copilot/session-state/<id>/workspace.yaml`. Cairn reads the
+  files after each turn (`core/workspace/titles.mjs`, small tail reads, never throws).
 
 Live trace in Team › Work: `workTraceDetail(state)` and `workLog(state)` in `hub/ui/lib/model-workspace.mjs`
 turn a live session into the shape the Team › Work trace draws (runs growing while they work, the tool each agent

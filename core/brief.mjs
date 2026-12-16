@@ -23,6 +23,7 @@ import { readLedgerReport } from './usage/ledger.mjs';
 import { readIgnoredTools, withoutIgnoredRows } from './tools/ignored.mjs';
 import { NEUTRAL_NAME } from './tools/presence.mjs';
 import { currentVersion } from './version.mjs';
+import { parseJson } from './fs/json.mjs';
 
 export const BRIEF_SCHEMA = 'cairn.brief/1';
 export const BRIEF_SECTIONS = Object.freeze(['setup', 'brain', 'proposals', 'audit', 'replay', 'baseline', 'usage', 'updates', 'maintenance']);
@@ -50,7 +51,7 @@ function age(at, now) {
 }
 
 function readJson(file) {
-  return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  return parseJson(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
 }
 
 function setupSection(report, error) {

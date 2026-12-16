@@ -88,6 +88,14 @@ async function mockGet(path) {
     const saved = localStorage.getItem('cairn.hub.settings/1');
     if (saved) return envelope('settings', JSON.parse(saved), ['Saved in this browser (sample data mode).']);
   }
+  if (name === 'changelog') {
+    const read = localStorage.getItem('cairn.hub.changelog-seen');
+    if (read) {
+      const env = await loadMockFile(name);
+      const versions = env.data.versions.map((v) => ({ ...v, isNew: false }));
+      return { ...env, generatedAt: new Date().toISOString(), data: { ...env.data, lastSeen: env.data.current, unread: 0, versions } };
+    }
+  }
   if (/^jobs\//.test(name)) return mockJob(name.slice(5));
   if (name === 'jobs') return mockJobList();
   let env = await loadMockFile(name);
@@ -192,6 +200,7 @@ function mockUsageRange(env, days) {
 async function mockAction(name, body) {
   await new Promise((r) => setTimeout(r, body.preview ? 300 : 500));
   if (name.startsWith('proposal-')) return mockProposalAction(name, body);
+  if (name.startsWith('author-')) return mockAuthorAction(name, body);
   if (name === 'config-vault') return mockVaultAction(body);
   if (name === 'tool-ignore') {
     // The sample answers for the tool asked about, so the preview says the right thing.
@@ -236,6 +245,29 @@ async function mockJobList() {
   return envelope('jobs', { jobs: [...mine, ...history] }, ['Sample data: jobs started here finish by themselves.']);
 }
 
+// Team › Create in sample mode: required fields only (the real checks run in Cairn), nothing is written.
+async function mockAuthorAction(name, body) {
+  const catalog = (await loadMockFile('author')).data;
+  const kind = catalog.kinds.find((k) => k.id === body.kind) || catalog.kinds[0];
+  const notes = ['Sample data: the real checks run in Cairn; nothing is written here.'];
+  if (name === 'author-load') {
+    const items = [...(catalog.creations.personal || []), ...(catalog.creations.packs || []).flatMap((p) => p.items)];
+    const item = items.find((i) => i.kind === body.kind && i.name === body.name) || {};
+    const draft = body.kind === 'rule' ? { text: body.name } : { name: body.name, ...(item.description ? { description: item.description } : {}) };
+    return envelope('actions/author-load', { action: name, preview: true, kind: body.kind, draft, editing: body.name, target: body.target }, notes);
+  }
+  if (name === 'author-remove') return envelope('actions/author-remove', { action: name, preview: Boolean(body.preview), changes: [] }, notes);
+  const draft = body.draft || {};
+  const usesAdvanced = kind.fields.some((f) => f.advanced && draft[f.id]);
+  const findings = kind.fields.filter((f) => f.required && !(usesAdvanced && ['purpose', 'workflow', 'rules', 'output', 'steps', 'done'].includes(f.id)) && !(Array.isArray(draft[f.id]) ? draft[f.id].length : draft[f.id]))
+    .map((f) => ({ severity: 'error', rule: 'required', field: f.id, message: `${f.label} is required.` }));
+  const ok = findings.length === 0;
+  if (name === 'author-save') {
+    return envelope('actions/author-save', { action: name, preview: false, kind: body.kind, check: { ok, clean: ok, findings }, published: body.kind === 'skill' || body.kind === 'rule' ? null : { pack: body.target?.pack || 'my-team', action: 'updated', enabled: true }, install: body.kind !== 'pack' }, notes);
+  }
+  return envelope('actions/author-check', { action: name, preview: true, kind: body.kind, ok, clean: ok, findings, impact: {}, file: null }, notes);
+}
+
 async function mockProposalAction(name, body) {
   const detail = (await mockGet(`/api/proposals/${body.id}`)).data;
   const verb = name.replace('proposal-', '');
@@ -260,7 +292,9 @@ async function mockProposalAction(name, body) {
 async function liveFetch(path, init) {
   let res;
   try {
-    res = await fetch(path, { cache: 'no-store', ...init });
+    // Every call carries the hub token: reads of session traces, messages and notes need it too.
+    const headers = { 'X-Cairn-Token': token(), ...(init?.headers || {}) };
+    res = await fetch(path, { cache: 'no-store', ...init, headers });
   } catch (err) {
     throw new ApiError('Cairn is not reachable.', { status: 0, resource: path, detail: String(err) });
   }
@@ -313,6 +347,19 @@ export async function putSettings(settings) {
   });
 }
 
+/** What's new: marks the release notes of the running Cairn as read (POST /api/changelog/seen). */
+export async function markChangelogSeen() {
+  if (state.mode === 'mock') {
+    localStorage.setItem('cairn.hub.changelog-seen', '1');
+    return envelope('changelog/seen', { changed: true }, ['Saved in this browser (sample data mode).']);
+  }
+  return liveFetch('/api/changelog/seen', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() },
+    body: '{}',
+  });
+}
+
 export function setMockOverride(name, fn) { mockOverrides.set(name, fn); }
 
 /**
@@ -333,6 +380,12 @@ async function mockWorkspace(path, body) {
     return mockGet(clean);
   }
   await new Promise((r) => setTimeout(r, 300));
+  if (clean === '/api/workspace/sessions' && body.preview && Array.isArray(body.tools)) {
+    const names = { 'claude-code': 'Claude Code', copilot: 'GitHub Copilot CLI', kiro: 'Kiro CLI', codex: 'Codex' };
+    const runs = body.tools.map((tool) => ({ tool, name: names[tool] || tool, agent: body.agents?.[tool] || null, warnings: ['Sample data: nothing starts on this laptop.'],
+      command: tool === 'claude-code' ? 'claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode plan' : tool === 'kiro' ? 'kiro-cli acp' : tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp' }));
+    return envelope('workspace/sessions', { preview: true, compare: true, cwd: body.cwd, level: 'plan', runs });
+  }
   if (clean === '/api/workspace/sessions' && body.preview) {
     const level = { ask: 'default', edits: 'acceptEdits', plan: 'plan' }[body.level] || 'default';
     const command = body.tool === 'claude-code'

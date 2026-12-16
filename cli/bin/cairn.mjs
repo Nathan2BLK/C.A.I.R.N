@@ -6,7 +6,7 @@ import { runBrain } from '../commands/brain.mjs';
 import { runMcp } from '../commands/mcp.mjs';
 import { initBackup, runBackup } from '../../core/install/backup.mjs';
 import { rollback, runInstall } from '../../core/install/install.mjs';
-import { applyUpdate, checkUpdate } from '../../core/install/update.mjs';
+import { applyUpdate, checkUpdate, installInFreshProcess } from '../../core/install/update.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
 import { withPacksHome } from '../../core/packs.mjs';
 import { currentVersion } from '../../core/version.mjs';
@@ -16,6 +16,7 @@ import { runInit } from '../commands/init.mjs';
 import { runHook } from '../commands/hook.mjs';
 import { runBrand } from '../commands/brand.mjs';
 import { runPack } from '../commands/pack.mjs';
+import { runNew } from '../commands/new.mjs';
 import { runPreset } from '../commands/preset.mjs';
 import { runPolicy } from '../commands/policy.mjs';
 import { runTeam } from '../commands/team.mjs';
@@ -44,7 +45,7 @@ import { isEntry } from '../../core/entry.mjs';
 export const COMMANDS = Object.freeze([
   'setup', 'init', 'config', 'doctor', 'brief', 'changelog', 'security', 'lint', 'budget', 'check', 'eval', 'audit',
   'propose', 'hub', 'service', 'statusline', 'demo', 'showcase', 'install', 'verify', 'update', 'backup', 'rollback',
-  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'pack', 'preset', 'policy', 'team', 'hook',
+  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'preset', 'policy', 'team', 'hook',
 ]);
 
 function helpText() {
@@ -85,6 +86,10 @@ Usage:
   cairn backup status [--vault <dir>] [--json] [--home <dir>]
   cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
   cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
+  cairn new [<skill|agent|mode|rule|brain-template|pack> [<name>]] [--pack <id> | --dir <pack folder> | --personal] [--<field> <value>]... [--from <draft.json>] [--edit <name>] [--check] [--dry-run] [--no-publish] [--yes] [--json] [--home <dir>]
+  cairn new list [--json] [--home <dir>]
+  cairn new remove <skill|agent|mode|rule|brain-template> <name> [--pack <id> | --personal] [--dry-run] [--home <dir>]
+  cairn new guide [<kind>] [--json]
   cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
   cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
   cairn pack validate [<folder>] [--strict] [--json] [--org]
@@ -152,6 +157,7 @@ Commands:
   usage    Collect and report local tool usage; estimate brain savings; price Claude Code tokens with another model (whatif)
   mcp      Serve the brain over MCP (cairn mcp serve)
   brand    List, summarise and check the branding of packs; print a brand's design tokens as CSS variables
+  new      Create an agent, skill, mode, rule, brain template or pack with Cairn's checks as you go (asks in a terminal); list, change or remove what you made
   pack     List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
   policy   Show the organisation policy of the installed org packs and every violation of the current config
@@ -326,6 +332,7 @@ async function run(args) {
   if (command === 'usage') return await runUsage(rest);
   if (command === 'mcp') return await runMcp(rest);
   if (command === 'brand') return runBrand(rest);
+  if (command === 'new') return await runNew(rest);
   if (command === 'pack') return await runPack(rest);
   if (command === 'preset') return await runPreset(rest);
   if (command === 'policy') return runPolicy(rest);
@@ -412,9 +419,8 @@ async function run(args) {
         result = apply
           ? applyUpdate({
             manifest,
-            install: () => runInstall({
-              home, apply: true, adapters: [...INSTALL_ADAPTERS],
-            }),
+            // In a new process: this one still runs the code it loaded before the pull.
+            install: () => installInFreshProcess({ home }),
           })
           : checkUpdate({ manifest });
       } else if (subcommand === 'init') result = initBackup({ home, remote });

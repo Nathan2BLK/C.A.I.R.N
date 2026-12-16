@@ -5,6 +5,7 @@ import {
   buildTimeline, dayOf, DEFAULT_MAX, DEFAULT_TYPES, timelineMarkdown, timelineMermaid, timelineNotices,
 } from '../../core/brain/timeline.mjs';
 import { reachableBrain } from './brain-bridge.mjs';
+import { noVaultError } from '../../core/config.mjs';
 
 const USAGE = 'Usage: cairn brain timeline [--brain <id>] [--types decision,release,milestone] [--since YYYY-MM-DD] [--format mermaid|md|json] [--max N] [--all-classes]';
 const FORMATS = new Set(['mermaid', 'md', 'json']);
@@ -61,7 +62,7 @@ export function runBrainTimeline(args = []) {
   }
   try {
     const vault = findVault();
-    if (!vault) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
+    if (!vault) throw noVaultError('Set CAIRN_BRAIN or run inside a v2 vault.');
     const chosen = target(vault, options.brain);
     // Another brain is read up to internal, as everywhere else in Cairn: --all-classes is for your own brain.
     if (options.allClasses && !chosen.own) throw new Error(`--all-classes reads confidential and restricted notes: only for your own brain, not ${chosen.id}.`);

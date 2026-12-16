@@ -14,6 +14,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { loadBrains, withBrainsLock, saveBrains } from './brains.mjs';
 import { git as safeGit } from '../security/git.mjs';
 import { samePlace } from '../security/real-path.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const MAX_DIRS = 500;
 const samePath = (a, b) => samePlace(a, b); // links and junctions followed (security/real-path.mjs)
@@ -21,7 +22,7 @@ const lastPart = (path) => String(path).split(/[\\/]/).filter(Boolean).pop() ?? 
 
 /** vault_id from a brain folder's _brain/config.json, or null. */
 export function vaultIdAt(path) {
-  try { return JSON.parse(readFileSync(join(path, '_brain', 'config.json'), 'utf8')).vault_id ?? null; } catch { return null; }
+  try { return parseJson(readFileSync(join(path, '_brain', 'config.json'), 'utf8')).vault_id ?? null; } catch { return null; }
 }
 
 /** A repository address reduced to host/owner/name, lower case, so https, ssh and .git spellings compare equal. */

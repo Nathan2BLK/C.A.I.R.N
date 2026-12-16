@@ -154,9 +154,11 @@ test('textOf and validSessionId', () => {
   assert.ok(!validSessionId('..'));
 });
 
+// Session traces and messages need the hub token (the UI sends it with every call).
+let hubToken = '';
 function request(port, path) {
   return new Promise((resolvePromise, reject) => {
-    httpRequest({ host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}` } }, (res) => {
+    httpRequest({ host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}`, 'x-cairn-token': hubToken } }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => { const text = Buffer.concat(chunks).toString('utf8'); let json = null; try { json = JSON.parse(text); } catch { /* not json */ } resolvePromise({ status: res.statusCode, json, text }); });
@@ -175,6 +177,7 @@ test('GET /api/agents/work, /session and /messages; ignored tools stay hidden', 
   writeSessionsSummary(home, summarizeSessions(sessions.map((s) => ({ ...s, started: recent.toISOString(), dispatches: s.dispatches.map((d) => Object.assign(d, { ts: recent.toISOString() })) })), recent, 90));
   assert.ok(sessionsSummaryPath(home));
   const hub = createHub({ home, vault: null, roots: { copilot: join(root, 'no-copilot'), kiro: join(root, 'no-kiro'), claudeCode: CLAUDE_ROOT }, uiDir: ui });
+  hubToken = hub.token;
   const { port } = await hub.listen(0);
   try {
     const work = await request(port, '/api/agents/work?days=7');

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { INSTALL_ADAPTERS } from '../adapters/index.mjs';
+import { pluginDirectory } from '../adapters/claude-code/index.mjs';
 import { runInstall } from '../core/install/install.mjs';
 import { frontmatter, verifyInstall } from '../core/verify/verify.mjs';
 
@@ -45,7 +46,8 @@ test('verify: a fresh install is ok for every tool, with one row per check', asy
   assert.equal(result.ok, true);
   assert.deepEqual(result.tools.map(({ id, installed: present }) => [id, present]), [['copilot', true], ['vscode', true], ['kiro', true], ['claude-code', true]]);
   for (const entry of result.tools) {
-    assert.deepEqual(entry.checks.map(({ check }) => check).filter((check) => check !== 'shared'), ['agents', 'stale-agents', 'dispatch', 'mcp', 'models', 'drift']);
+    const hooks = ['kiro', 'claude-code'].includes(entry.id) ? ['hooks'] : [];
+    assert.deepEqual(entry.checks.map(({ check }) => check).filter((check) => check !== 'shared'), ['agents', 'stale-agents', 'dispatch', 'mcp', ...hooks, 'models', 'drift']);
   }
   assert.equal(result.summary.fail, 0);
 });
@@ -174,4 +176,35 @@ test('verify kiro on Windows: a cairn entry that only finds the .cmd shim warns,
   config.mcpServers.cairn = { ...config.mcpServers.cairn, command: process.execPath, args: [cli, 'mcp', 'serve'] };
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
   assert.equal(row(verifyInstall({ home, tool: 'kiro', env, platform: 'win32' }), 'kiro', 'mcp').status, 'ok');
+});
+
+test('verify hooks: a bare cairn, a missing program or a missing hook file fails (Kiro, Claude Code)', async (t) => {
+  const { root, home, verify } = await installed(t);
+  assert.equal(row(verify(), 'kiro', 'hooks').status, 'ok');
+  assert.equal(row(verify(), 'claude-code', 'hooks').status, 'ok');
+  const kiroFile = join(root, '.kiro', 'hooks', 'cairn.json');
+  const kiro = JSON.parse(readFileSync(kiroFile, 'utf8'));
+  kiro.hooks[0].action.command = 'cairn hook session-start --harness kiro';
+  kiro.hooks[1].action.command = '"/no/such/node" "/no/such/cairn.mjs" hook session-start';
+  writeFileSync(kiroFile, `\uFEFF${JSON.stringify(kiro)}`);
+  const failed = row(verify(), 'kiro', 'hooks');
+  assert.equal(failed.status, 'fail');
+  assert.match(failed.items.join('\n'), /bare "cairn"/);
+  assert.match(failed.items.join('\n'), /program \/no\/such\/node does not exist/);
+  unlinkSync(kiroFile);
+  assert.equal(row(verify(), 'kiro', 'hooks').status, 'fail');
+  const plugin = join(pluginDirectory(home), '.claude-plugin', 'plugin.json');
+  const pluginFile = JSON.parse(readFileSync(plugin, 'utf8'));
+  const [event] = Object.keys(pluginFile.hooks);
+  pluginFile.hooks[event][0].hooks[0].command = 'cairn hook session-start';
+  writeFileSync(plugin, JSON.stringify(pluginFile));
+  assert.equal(row(verify(), 'claude-code', 'hooks').status, 'fail');
+});
+
+test('verify: a backup copy of a Cairn agent left in the agents folder is reported as left over', async (t) => {
+  const { root, verify } = await installed(t);
+  writeFileSync(join(root, '.kiro', 'agents', 'coordinator.json.bak.1765890000'), '{"name":"coordinator"}');
+  const stale = row(verify(), 'kiro', 'stale-agents');
+  assert.equal(stale.status, 'warn');
+  assert.match(stale.items.join('\n'), /coordinator\.json\.bak\.1765890000/);
 });

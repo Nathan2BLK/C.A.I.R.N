@@ -9,6 +9,7 @@ import { useResource, useStore, useNow, invalidate, useMediaQuery } from '../lib
 import { settings, updateSettings, HOME_CARDS, PRESETS, presetLayout } from '../lib/settings.mjs';
 import { ui, openDrawer, runAction } from '../lib/ui.mjs';
 import { navigate, href } from '../lib/router.mjs';
+import { whatsNewOffer } from '../lib/model-whats-new.mjs';
 import { overviewModel, proposalTitle, healthChips } from '../lib/model.mjs';
 import { trailDays, trailGround, trailSummary, toolMeters, waylog, dayLine, sinceLastVisit, brainStrata } from '../lib/model-home.mjs';
 import { listPhrase, USAGE_SOURCE } from '../lib/model-tools.mjs';
@@ -601,6 +602,7 @@ export function HomeScreen() {
     <${Hero} m=${m} now=${now} days=${days} ground=${ground} summary=${summary} loadingTrail=${!usage.data && usage.status === 'loading'}
       digest=${digest} onSeen=${markSeen} onArrange=${toggleEdit} editing=${editing} refresh=${res} />
     <${TourOffer} />
+    <${WhatsNewOffer} />
     ${briefShown ? html`<${TodayBrief} res=${brief} showCommands=${s.showCommands} editing=${editing} onHide=${() => hide('brief')} />` : null}
     <${Readouts} m=${m} meters=${meters} summary=${summary} loadingUsage=${!usage.data && usage.status === 'loading'} saved=${savings.data ? savedReadout(savingsModel(savings.data, { requestedDays: 30 })) : null} />
     ${editing ? html`<${LayoutBar} preset=${s.preset} layout=${layout} onPreset=${(p) => updateSettings({ preset: p, home: presetLayout(p) })} onAdd=${add} onReset=${() => updateSettings({ preset: 'overview', home: presetLayout('overview') })} />` : null}
@@ -616,6 +618,14 @@ export function HomeScreen() {
     </div>
     ${usage.status === 'error' && !usage.data ? html`<p class="faint small hm-foot-note">The trail and the meters need usage records: ${usage.error && usage.error.message ? usage.error.message : 'they could not be read'}. <button type="button" class="link-btn" onClick=${usage.reload}>Try again</button></p>` : null}
   </div>`;
+}
+
+// After an update: one line pointing to What's new, until its notes are read (opening the page reads them).
+function WhatsNewOffer() {
+  const res = useResource('/api/changelog');
+  const offer = whatsNewOffer(res.data);
+  if (!offer) return null;
+  return html`<${Notice} tone="info" icon="spark" className="hm-whats-new" action=${{ label: offer.action, onClick: () => navigate('whats-new') }}>${offer.text}</${Notice}>`;
 }
 
 export function refreshHome() { invalidate('/api/overview'); }

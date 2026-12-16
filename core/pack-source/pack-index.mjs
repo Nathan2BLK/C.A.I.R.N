@@ -11,6 +11,7 @@ import { fold } from '../brain/text.mjs';
 import { getPacksRoot } from '../packs.mjs';
 import { NAME_GRAMMAR } from '../spec/protected.mjs';
 import { isValidRange } from '../spec/semver.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const PACK_INDEX_SCHEMA = 'cairn.pack-index/1';
 export const DEFAULT_PACK_INDEX = fileURLToPath(new URL('../../docs/pack-index.json', import.meta.url));
@@ -71,7 +72,7 @@ export function packIndexProblems(index) {
 function parseIndex(body, source) {
   let index;
   try {
-    index = JSON.parse(body);
+    index = parseJson(body);
   } catch (error) {
     throw new PackIndexError(`Refused: the pack index ${source} is not valid JSON (${error.message})`);
   }

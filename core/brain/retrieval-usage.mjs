@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { estimateTokens } from './text.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // The retrieval stream of the usage ledger: one line per brain search, next to `ledger.jsonl` (the model
 // usage rows), so "what does the brain cost me in context" has a measured answer. It records how many tokens
@@ -112,7 +113,7 @@ export function readRetrievalRows(path, since = new Date(0)) {
     for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
       if (!line.trim()) continue;
       try {
-        const row = JSON.parse(line);
+        const row = parseJson(line);
         if (typeof row?.ts === 'string' && Number.isFinite(new Date(row.ts).getTime()) && Number.isFinite(row.tokens)
           && typeof row.op === 'string') {
           if (new Date(row.ts) >= since) rows.push(row);

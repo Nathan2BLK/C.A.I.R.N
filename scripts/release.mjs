@@ -5,7 +5,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { missingSections } from './release-notes.mjs';
+import { applyStory, storyPlan } from './release-story.mjs';
 import { DESKTOP_VERSION_FILES, USAGE, bumpDesktopText, nextVersion, packsRefusing, releaseChangelog } from './release-version.mjs';
+import { parseJson } from '../core/fs/json.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const kind = process.argv[2];
@@ -23,7 +25,7 @@ function run(command, args) {
 }
 
 const packagePath = resolve(root, 'package.json');
-const packageJson = JSON.parse(readFileSync(packagePath, 'utf8'));
+const packageJson = parseJson(readFileSync(packagePath, 'utf8'));
 // patch, minor, major or an explicit version (1.0.0, 1.0.0-rc.1): checked before anything runs.
 let next;
 try {
@@ -54,6 +56,13 @@ const changelogPath = resolve(root, 'CHANGELOG.md');
 const date = new Date().toISOString().slice(0, 10);
 const released = releaseChangelog(readFileSync(changelogPath, 'utf8'), version, date, { missing: missingSections });
 
+// A final release that is not a patch opens What's new and its GitHub page with its story (hub/ui/releases/).
+const story = storyPlan(root, version);
+if (story.refuse) {
+  console.error(story.refuse);
+  process.exit(1);
+}
+
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 run(npm, ['test']);
 run(npm, ['run', 'lint']);
@@ -74,6 +83,7 @@ writeFileSync(changelogPath, released);
 // The desktop app carries the same version: the installer, its updater manifest and the
 // tag all name one number.
 const desktopFiles = bumpDesktopVersion(version);
+const storyFiles = applyStory(story, version, { prerelease });
 
 // Rebuild the site for this version (regenerates the reference pages, including the changelog) and check it.
 try {
@@ -84,7 +94,7 @@ try {
   throw error;
 }
 
-git('add', 'package.json', 'CHANGELOG.md', 'docs-site', ...desktopFiles);
+git('add', 'package.json', 'CHANGELOG.md', 'docs-site', ...desktopFiles, ...storyFiles);
 git('commit', '-m', `chore: release v${version}${prerelease ? ' (pre-release)' : ''}`);
 git('tag', `v${version}`);
 console.log(`Released v${version}`);

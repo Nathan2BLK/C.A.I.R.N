@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { contentTerms, fold, stem } from './text.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const MAX_GROUPS = 2_000;
 const MAX_TERMS_PER_GROUP = 12;
@@ -24,7 +25,7 @@ export function loadGlossary(vault) {
   if (!existsSync(file)) return empty;
   let value;
   try {
-    value = JSON.parse(readFileSync(file, 'utf8'));
+    value = parseJson(readFileSync(file, 'utf8'));
   } catch (error) {
     return { ...empty, problems: [`glossary.json is not valid JSON (${error.message}); it is ignored`] };
   }

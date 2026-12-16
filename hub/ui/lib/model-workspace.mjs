@@ -223,3 +223,25 @@ export function handoffText(state, { max = 6000 } = {}) {
   const answer = last.text.length > max ? `${last.text.slice(0, max)}\n…` : last.text;
   return `${toolName(state.tool)} worked on: ${state.title || 'a task'}\n\nIts answer:\n${answer}\n\nContinue from here: check it and carry it out.`;
 }
+
+/** The name a session goes by: the tool's own name for it when the tool gave one, else Cairn's (the first message). */
+export const sessionName = (s) => s?.toolTitle || s?.title || 'New session';
+
+/**
+ * One plain sentence saying what sending the first message will do, for the new-session draft.
+ * @param {{ tools: Array<{ id, name }>, compare: boolean, level: string, agent: string|null, model: string|null, folder: string }} draft
+ */
+export function draftSentence({ tools = [], compare = false, level = 'ask', agent = null, model = null, folder = '' } = {}) {
+  const names = tools.map((t) => t.name || toolName(t.id));
+  if (!names.length) return 'Pick a tool to start.';
+  const where = folder ? `in ${folderName(folder)}` : 'in the folder you choose';
+  if (compare) {
+    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+    return `${list} each get the same task ${where}, side by side, in Plan only: they read and plan, nothing is edited.`;
+  }
+  const who = agent ? `as ${agent}` : "with the tool's own agent";
+  const how = level === 'plan' ? 'reads and plans; edits and commands are refused'
+    : level === 'edits' ? 'edits files in the folder without asking; commands still ask you'
+      : 'asks you before anything that needs approval';
+  return `${names[0]} starts ${where} ${who}${model && model !== 'default' ? ` on ${model}` : ''}, and ${how}.`;
+}

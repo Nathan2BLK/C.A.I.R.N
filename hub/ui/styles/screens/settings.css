@@ -79,3 +79,18 @@
 .set-notice { margin-bottom: var(--p-space-4); }
 .save-status.is-warn { border-color: var(--warn); }
 .save-status.is-warn .icon { color: var(--warn); }
+
+/* Usage forecast: days left out (components/forecast-days.mjs). */
+#set-forecast .setting { flex-wrap: wrap; }
+.fcd { display: flex; flex-direction: column; gap: var(--p-space-3); min-width: min(100%, 26rem); }
+.fcd-week { display: flex; flex-wrap: wrap; align-items: center; gap: var(--p-space-2); }
+.fcd-day { min-width: 2.75rem; padding: var(--p-space-1) var(--p-space-2); border: 1px solid var(--line-strong); border-radius: var(--p-radius-sm); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.fcd-day:hover { border-color: var(--accent); }
+.fcd-day.is-off { background: var(--surface-sunk); color: var(--text-3); text-decoration: line-through; }
+.fcd-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fcd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--p-space-1); }
+.fcd-list li { display: flex; align-items: center; gap: var(--p-space-2); }
+.fcd-list li.is-past { opacity: 0.6; }
+.fcd-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--p-space-2); }
+.fcd-add .field { min-width: 9rem; }
+.fcd > .btn { align-self: flex-start; }

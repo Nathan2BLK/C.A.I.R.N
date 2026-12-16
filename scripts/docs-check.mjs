@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { diffGenerated, generate, printReport, ROOT } from './gen-docs.mjs';
 import { BUILD_INFO, checkLinks, checkSourceLinks, DIST_DIR, sourcesHash, undocumentedCommands } from './docs-site-lib.mjs';
 import { COMMANDS } from '../cli/bin/cairn.mjs';
+import { parseJson } from '../core/fs/json.mjs';
 
 const release = process.argv.includes('--release');
 const problems = [];
@@ -48,9 +49,9 @@ if (release) {
     problems.push(`docs-site/dist/${BUILD_INFO} is missing: the site was never built with npm run docs:build`);
     fix.add('npm run docs:build');
   } else {
-    const info = JSON.parse(readFileSync(infoPath, 'utf8'));
+    const info = parseJson(readFileSync(infoPath, 'utf8'));
     const { hash, files: count } = sourcesHash();
-    const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+    const version = parseJson(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
     if (info.sourcesHash !== hash) { problems.push(`docs-site/dist is stale: built from sources ${String(info.sourcesHash).slice(0, 12)}, current sources are ${hash.slice(0, 12)} (${count} files)`); fix.add('npm run docs:build'); }
     if (info.cairnVersion !== version) { problems.push(`docs-site/dist was built for Cairn ${info.cairnVersion}, the package is ${version}`); fix.add('npm run docs:build'); }
     if (info.sourcesHash === hash && info.cairnVersion === version) console.log(`Build: dist matches the current sources (${hash.slice(0, 12)}) and Cairn v${version}.`);

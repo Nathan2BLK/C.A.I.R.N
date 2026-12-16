@@ -31,10 +31,11 @@ import { runBrainImportMemory } from './brain-import-memory.mjs';
 import { evaluateBrain } from '../../core/brain/eval.mjs';
 import { brainDiagram, brainMap, DEFAULT_MAP_MAX, mapOmissions } from '../../core/brain/map.mjs';
 import { DIAGRAM_FORMATS, toDot, toMermaid } from '../../core/diagram/render.mjs';
+import { noVaultError } from '../../core/config.mjs';
 
 function resolveVault(explicitVault) {
   const vault = explicitVault ?? findVault();
-  if (!vault) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
+  if (!vault) throw noVaultError('Set CAIRN_BRAIN or run inside a v2 vault.');
   return vault;
 }
 
@@ -354,6 +355,8 @@ async function runRetrieval(subcommand, options) {
       if (freshness) process.stderr.write(`${freshness}\n`);
       if (brain) for (const result of results) result.brain = brain;
       if (json) printJson(results);
+      // No hit is said, on stderr (stdout stays the result list for scripts), never a silent blank.
+      else if (results.length === 0) process.stderr.write(`No results for "${query}"${brain ? ` in brain ${brain}` : ''}. Try other words, --also <phrasing>, or cairn brain ask.\n`);
       else for (const result of results) {
         process.stdout.write(`${brain ? `[${brain}] ` : ''}${result.title} [${result.type}] — ${result.summary}\n`);
         process.stdout.write(`  ${result.path} (classification: ${result.classification ?? 'unset'}, score: ${result.score.toFixed(3)})\n`);

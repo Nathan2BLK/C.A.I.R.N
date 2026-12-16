@@ -3,7 +3,9 @@
 //
 // An event is { seq, at, type, ... }. `seq` grows by one per session; `at` is an ISO time.
 //   session.started  { tool, cwd, command, agentName, mode, model, toolSessionId, resumed }
-//   session.info     { model, version, toolSessionId, tools, mcpServers, capabilities, modes, models }
+//   session.info     { model, version, toolSessionId, toolTitle, tools, mcpServers, capabilities, modes, models }
+//                    toolTitle: the name the tool gave the session (Claude Code's title, ACP session_info_update)
+//   session.settings { mode, model }                    approvals or model changed while the session runs
 //   turn.started     { turn, text }                     a message the person sent
 //   message.delta    { id, agent, text }                assistant text being written (appended)
 //   message          { id, agent, text }                assistant text, final (replaces)
@@ -26,7 +28,7 @@
 // Unknown types are counted and otherwise ignored, so a newer driver never breaks an older screen.
 
 export const EVENT_TYPES = Object.freeze([
-  'session.started', 'session.info', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
+  'session.started', 'session.info', 'session.settings', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
   'tool.call', 'tool.update', 'agent.started', 'agent.ended', 'plan', 'permission.request', 'permission.resolved',
   'usage', 'turn.ended', 'notice', 'session.ended',
 ]);
@@ -50,6 +52,7 @@ export function emptySession(meta = {}) {
     mode: meta.mode ?? null,
     model: meta.model ?? null,
     toolSessionId: meta.toolSessionId ?? null,
+    toolTitle: meta.toolTitle ?? null,
     group: meta.group ?? null,
     version: null,
     status: 'starting',
@@ -74,6 +77,8 @@ export function emptySession(meta = {}) {
     errors: 0,
   };
 }
+
+const MODE_WORDS = { ask: 'Ask me', edits: 'Accept edits', plan: 'Plan only' };
 
 const agentOf = (state, id) => state.agents.find((agent) => agent.id === (id || 'main')) || state.agents[0];
 
@@ -147,10 +152,17 @@ export function applyEvent(state, event) {
       if (event.resumed) push(state, { id: `resume-${event.seq}`, kind: 'notice', level: 'info', text: 'Session continued.', at: event.at });
       break;
     case 'session.info':
-      for (const key of ['model', 'version', 'toolSessionId']) if (event[key] != null) state[key] = event[key];
+      for (const key of ['model', 'version', 'toolSessionId', 'toolTitle']) if (event[key] != null) state[key] = event[key];
       if (Array.isArray(event.mcpServers)) state.mcpServers = event.mcpServers;
       if (Array.isArray(event.modes)) state.modes = event.modes;
       break;
+    case 'session.settings': {
+      const changes = [];
+      if (event.mode && event.mode !== state.mode) { state.mode = event.mode; changes.push(`approvals: ${MODE_WORDS[event.mode] ?? event.mode}`); }
+      if (event.model !== undefined && event.model !== state.model) { state.model = event.model; changes.push(`model: ${event.model ?? 'the tool’s default'}`); }
+      if (changes.length) push(state, { id: `set-${event.seq}`, kind: 'notice', level: 'info', at: event.at ?? null, turn: state.turn, text: `You changed ${changes.join(', ')}.` });
+      break;
+    }
     case 'turn.started': {
       state.turn = event.turn ?? state.turn + 1;
       state.turnOpen = true;
@@ -316,7 +328,7 @@ export function sessionSummary(state) {
   const pendingItem = state.pending.length ? state.items[state.index[`perm-${state.pending[0]}`]] : null;
   return {
     id: state.id, tool: state.tool, cwd: state.cwd, title: state.title, status: state.status, agentName: state.agentName, mode: state.mode,
-    model: state.model, toolSessionId: state.toolSessionId, group: state.group ?? null, startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
+    model: state.model, toolSessionId: state.toolSessionId, toolTitle: state.toolTitle ?? null, group: state.group ?? null, startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
     turns: state.turn, agents: state.agents.length, calls: state.agents.reduce((sum, agent) => sum + agent.calls, 0),
     files: state.files.length, usage: { ...state.usage }, live: { ...state.live }, pending: state.pending.length,
     question: pendingItem ? pendingItem.title : null,

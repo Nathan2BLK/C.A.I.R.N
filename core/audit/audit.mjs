@@ -16,6 +16,7 @@ import { auditKiroSteering } from './checks/steering.mjs';
 import { auditUnused } from './checks/unused.mjs';
 import { notRun } from './finding.mjs';
 import { inventory } from './inventory.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const AUDIT_SCHEMA = 'cairn.audit/1';
 const DAY = 86400000;
@@ -121,7 +122,7 @@ export function writeLatestAudit(home, result) {
 export function readLatestAudit(home) {
   const path = latestAuditPath(home);
   if (!existsSync(path)) return null;
-  return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+  return parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 }
 
 /**

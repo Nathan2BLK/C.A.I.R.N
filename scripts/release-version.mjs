@@ -4,6 +4,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareVersions, parseVersion, satisfies } from '../core/spec/semver.mjs';
+import { parseJson } from '../core/fs/json.mjs';
 
 export const RELEASE_KINDS = Object.freeze(['patch', 'minor', 'major']);
 export const USAGE = 'Usage: npm run release -- <patch|minor|major|X.Y.Z|X.Y.Z-rc.N>';
@@ -76,7 +77,7 @@ export function packsRefusing(root, version) {
   try { ids = readdirSync(join(root, 'packs')); } catch { return refusing; }
   for (const id of ids) {
     let manifest;
-    try { manifest = JSON.parse(readFileSync(join(root, 'packs', id, 'pack.json'), 'utf8')); } catch { continue; }
+    try { manifest = parseJson(readFileSync(join(root, 'packs', id, 'pack.json'), 'utf8')); } catch { continue; }
     if (typeof manifest.cairn === 'string' && !satisfies(version, manifest.cairn)) refusing.push(`${id} (${manifest.cairn})`);
   }
   return refusing;

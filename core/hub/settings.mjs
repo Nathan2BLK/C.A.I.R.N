@@ -4,6 +4,7 @@ import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { HubError, keepBrokenCopy } from './util.mjs';
 import { UNSAFE_KEYS } from '../security/safe-keys.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 export const MAX_LAYOUT_CARDS = 50;
@@ -15,9 +16,13 @@ export const MAX_DISPLAY_NAME = 80;
 export const DEFAULT_USAGE = Object.freeze({
   copilot: Object.freeze({ entitlement: null, resetDay: null, rate: null, github: Object.freeze({ enabled: false, grantedAt: null }) }),
   kiro: Object.freeze({ rate: null }),
+  // Days left out of the usage forecast: weekdays (0 Sunday to 6 Saturday) and date ranges (holidays).
+  calendar: Object.freeze({ skipWeekdays: Object.freeze([]), skipDates: Object.freeze([]) }),
 });
+export const MAX_SKIP_DATES = 60;
+export const MAX_SKIP_LABEL = 60;
 
-const defaultUsage = () => ({ copilot: { entitlement: null, resetDay: null, rate: null, github: { enabled: false, grantedAt: null } }, kiro: { rate: null } });
+const defaultUsage = () => ({ copilot: { entitlement: null, resetDay: null, rate: null, github: { enabled: false, grantedAt: null } }, kiro: { rate: null }, calendar: { skipWeekdays: [], skipDates: [] } });
 
 export const DEFAULT_SETTINGS = Object.freeze({
   schema: SETTINGS_SCHEMA,
@@ -76,10 +81,42 @@ function validResetDay(copilot) {
   return day;
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const realDate = (value) => typeof value === 'string' && ISO_DATE.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+
+/** usage.calendar: weekdays and date ranges left out of the forecast. At least one weekday stays a working day. */
+export function validateCalendar(value) {
+  if (value === undefined || value === null) return { skipWeekdays: [], skipDates: [] };
+  onlyKeys(value, 'usage.calendar', ['skipWeekdays', 'skipDates']);
+  const weekdays = value.skipWeekdays ?? [];
+  if (!Array.isArray(weekdays) || weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) invalid('usage.calendar.skipWeekdays must be a list of weekdays from 0 (Sunday) to 6 (Saturday)');
+  const skipWeekdays = [...new Set(weekdays)].sort((a, b) => a - b);
+  if (skipWeekdays.length > 6) invalid('usage.calendar.skipWeekdays must leave at least one working day in the week');
+  const ranges = value.skipDates ?? [];
+  if (!Array.isArray(ranges)) invalid('usage.calendar.skipDates must be a list of { from, to, label }');
+  if (ranges.length > MAX_SKIP_DATES) invalid(`usage.calendar.skipDates has at most ${MAX_SKIP_DATES} entries`);
+  const skipDates = ranges.map((range, index) => {
+    const name = `usage.calendar.skipDates[${index}]`;
+    onlyKeys(range, name, ['from', 'to', 'label']);
+    if (!realDate(range.from)) invalid(`${name}.from must be a date YYYY-MM-DD`);
+    const to = range.to === undefined || range.to === null || range.to === '' ? range.from : range.to;
+    if (!realDate(to)) invalid(`${name}.to must be a date YYYY-MM-DD`);
+    if (to < range.from) invalid(`${name}.to must be on or after from`);
+    if ((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86400000 > 366) invalid(`${name} spans more than a year`);
+    let label = null;
+    if (range.label !== undefined && range.label !== null) {
+      if (typeof range.label !== 'string') invalid(`${name}.label must be text`);
+      label = range.label.trim().slice(0, MAX_SKIP_LABEL) || null;
+    }
+    return { from: range.from, to, label };
+  }).sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+  return { skipWeekdays, skipDates };
+}
+
 /** The usage block of hub-settings/1 (quota inputs); missing means the defaults. */
 export function validateUsage(value) {
   if (value === undefined || value === null) return defaultUsage();
-  onlyKeys(value, 'usage', ['copilot', 'kiro']);
+  onlyKeys(value, 'usage', ['copilot', 'kiro', 'calendar']);
   const copilot = value.copilot ?? {};
   onlyKeys(copilot, 'usage.copilot', ['entitlement', 'resetDay', 'resetDate', 'rate', 'github']);
   if (copilot.entitlement !== undefined && copilot.entitlement !== null
@@ -105,6 +142,7 @@ export function validateUsage(value) {
       github,
     },
     kiro: { rate: validRate(kiro.rate, 'usage.kiro.rate') },
+    calendar: validateCalendar(value.calendar),
   };
 }
 
@@ -203,7 +241,7 @@ export function readSettings(home) {
   if (!existsSync(path)) return { settings: { ...DEFAULT_SETTINGS, layout: [], usage: defaultUsage() }, notes: [], stored: false };
   let raw;
   try {
-    raw = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    raw = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     const { known, newer } = splitNewer(raw);
     const settings = validateSettings(known);
     const notes = newer ? [`hub settings at ${path} hold keys a newer Cairn wrote (${newerKeys(newer).join(', ')}); they are kept as they are and ignored by this version`] : [];
@@ -232,7 +270,7 @@ function mergeUsage(current, patch, allowGithub) {
   }
   const copilot = { ...current.copilot, ...(patch.copilot ?? {}) };
   if (patch.copilot && 'resetDate' in patch.copilot) delete copilot.resetDay;
-  return { copilot, kiro: { ...current.kiro, ...(patch.kiro ?? {}) } };
+  return { copilot, kiro: { ...current.kiro, ...(patch.kiro ?? {}) }, calendar: patch.calendar === undefined ? current.calendar : patch.calendar };
 }
 
 /**

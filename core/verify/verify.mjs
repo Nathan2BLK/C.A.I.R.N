@@ -2,7 +2,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { pluginDirectory } from '../../adapters/claude-code/index.mjs';
 import { CLAUDE_CODE, claudeCodeModel, scopedAgent } from '../../adapters/claude-code/tools.mjs';
-import { kiroAgentName } from '../../adapters/kiro/index.mjs';
+import { KIRO_HOOK_LINES, kiroAgentName } from '../../adapters/kiro/index.mjs';
+import { isBareCairn } from '../../adapters/cairn-launcher.mjs';
 import { managedMcpEntries } from '../../adapters/pack-data.mjs';
 import { COORDINATOR, dispatchableRoles, rosterNames } from '../agents/roster.mjs';
 import { requestedServers } from '../mcp/declarations.mjs';
@@ -11,6 +12,7 @@ import { withPackModels } from '../config/pack-models.mjs';
 import { checkDrift } from '../install/drift.mjs';
 import { userHome } from '../install/paths.mjs';
 import { cairnHome, readJson } from '../install/state.mjs';
+import { parseJson, readJsonFile } from '../fs/json.mjs';
 import { installPackNames, selectedMcpServers, selectedPackAgents, selectedPackModels, withPacksHome } from '../packs.mjs';
 
 // `cairn verify`: a static, free proof that each tool really sees what Cairn installed. Nothing is
@@ -35,7 +37,7 @@ export function frontmatter(text) {
     if (!pair) continue;
     let value = pair[2].trim();
     if (/^"/.test(value)) {
-      try { value = JSON.parse(value); } catch { return null; }
+      try { value = parseJson(value); } catch { return null; }
     }
     fields[pair[1]] = value;
   }
@@ -50,7 +52,7 @@ function agentLayout(tool, user, plugin) {
       folder: join(user, '.kiro', 'agents'),
       owned: (file, text) => file.startsWith('cairn-') && file.endsWith('.json') && /cairn:managed-file/.test(text),
       parse: (text) => {
-        const value = JSON.parse(text.replace(/^﻿/, ''));
+        const value = parseJson(text.replace(/^﻿/, ''));
         if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not a JSON object');
         return { name: value.name, model: value.model ?? null, tools: Array.isArray(value.tools) ? value.tools : [] };
       },
@@ -108,6 +110,9 @@ function staleRow(tool, layout, agents) {
       let text = '';
       try { text = readFileSync(path, 'utf8'); } catch { continue; }
       if (layout.owned(file, text)) stale.push(path);
+      // A backup copy left next to the agents (`coordinator.json.bak.<time>`, `cairn-x.md.bak`): not read by
+      // the tool, but it holds an old roster and looks like a second coordinator to a person.
+      else if (/\.bak(?:[.-]|$)/i.test(file) && (/^(?:cairn-|coordinator)/i.test(file) || /cairn:managed-file/.test(text))) stale.push(path);
     }
   }
   if (stale.length === 0) return { check: 'stale-agents', status: 'ok', message: 'No Cairn agent file left over from a pack that is no longer enabled.' };
@@ -216,7 +221,7 @@ function mcpRow(tool, packs, user, plugin, env, platform) {
   if (expected.length === 0) return { check: 'mcp', status: 'ok', message: 'No enabled pack asks for a Cairn MCP server here.' };
   if (!existsSync(file)) return { check: 'mcp', status: 'fail', message: `${file} is missing: the ${expected.join(', ')} server(s) are not configured.`, fix: REINSTALL };
   try {
-    const config = JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    const config = parseJson(readFileSync(file, 'utf8').replace(/^﻿/, ''));
     servers = config?.mcpServers ?? config?.servers ?? {};
   } catch (error) {
     return { check: 'mcp', status: 'fail', message: `${file} is not valid JSON (${error.message}): ${NAMES[tool]} reads no server from it.`, fix: `fix the JSON by hand, then ${REINSTALL}` };
@@ -233,6 +238,55 @@ function mcpRow(tool, packs, user, plugin, env, platform) {
   if (warnings.length > 0 && warnings.every((warning) => warning.includes(' shim here'))) return { check: 'mcp', status: 'warn', message: `MCP server entries present in ${file}; ${NAMES[tool]} cannot start their command without a shell.`, items: warnings, fix: `${REINSTALL}, then restart the tool` };
   if (warnings.length > 0) return { check: 'mcp', status: 'warn', message: `MCP server entries present in ${file}; a command was not found on PATH.`, items: warnings, fix: 'put the cairn command on PATH (the desktop app does it; from a clone: npm link), then restart the tool' };
   return { check: 'mcp', status: 'ok', message: `${expected.join(', ')} configured in ${file}, command found.` };
+}
+
+// The words of a hook command line: "quoted" parts or plain runs.
+const commandWords = (line) => [...String(line).matchAll(/"([^"]*)"|(\S+)/g)].map((match) => match[1] ?? match[2]);
+
+// Hooks Cairn wrote must start Node and the Cairn CLI by absolute path, and both must exist. A bare `cairn`
+// depends on the PATH of the process that starts the tool (and on Windows runs a cairn.cmd of the open
+// folder first); a missing file means every session runs a hook that fails, and the tool shows nothing.
+function hookCommandProblems(label, command) {
+  if (typeof command !== 'string' || !command.trim()) return [`${label}: no command`];
+  if (isBareCairn(command)) return [`${label}: runs a bare "${commandWords(command)[0]}" that is looked up on PATH (${command})`];
+  const [program, script] = commandWords(command);
+  const problems = [];
+  if (!looksAbsolute(program ?? '')) problems.push(`${label}: program "${program}" is not an absolute path`);
+  else if (!existsSync(program)) problems.push(`${label}: program ${program} does not exist`);
+  if (script && /\.(?:m?js|cjs)$/i.test(script) && looksAbsolute(script) && !existsSync(script)) problems.push(`${label}: script ${script} does not exist`);
+  return problems;
+}
+
+function hooksRow(tool, user, plugin) {
+  let file;
+  let hooks;
+  let expected;
+  try {
+    if (tool === 'kiro') {
+      file = join(user, '.kiro', 'hooks', 'cairn.json');
+      if (!existsSync(file)) return { check: 'hooks', status: 'fail', message: `${file} is missing: the brain digest and the note lint never run in Kiro.`, fix: REINSTALL };
+      const value = readJsonFile(file);
+      hooks = (Array.isArray(value?.hooks) ? value.hooks : [])
+        .filter((hook) => /cairn:managed-file/.test(hook?.description ?? ''))
+        .map((hook) => ({ label: hook.name ?? hook.trigger ?? '?', command: hook?.action?.command }));
+      expected = KIRO_HOOK_LINES.length;
+    } else if (tool === 'claude-code') {
+      file = join(plugin, '.claude-plugin', 'plugin.json');
+      if (!existsSync(file)) return { check: 'hooks', status: 'fail', message: `${file} is missing: no Cairn hook runs in Claude Code.`, fix: REINSTALL };
+      const value = readJsonFile(file);
+      hooks = Object.entries(value?.hooks ?? {}).flatMap(([event, groups]) => (Array.isArray(groups) ? groups : [])
+        .flatMap((group) => (Array.isArray(group?.hooks) ? group.hooks : []).map((hook) => ({ label: event, command: hook?.command }))));
+      expected = Object.keys(CLAUDE_CODE.hooks.events).length;
+    } else {
+      return null;
+    }
+  } catch (error) {
+    return { check: 'hooks', status: 'fail', message: `${file} cannot be read (${error.message}): ${NAMES[tool]} runs no Cairn hook.`, fix: `fix or delete the file, then ${REINSTALL}` };
+  }
+  const problems = hooks.flatMap(({ label, command }) => hookCommandProblems(label, command));
+  if (problems.length > 0) return { check: 'hooks', status: 'fail', message: `${problems.length} Cairn hook command(s) in ${file} cannot start Cairn: the hooks fail at every session, silently.`, items: problems, fix: `${REINSTALL}, then restart ${NAMES[tool]}` };
+  if (hooks.length < expected) return { check: 'hooks', status: 'warn', message: `${hooks.length} of ${expected} Cairn hook(s) in ${file}; the others were left out (a path the shell cannot take safely) or removed.`, fix: REINSTALL };
+  return { check: 'hooks', status: 'ok', message: `${hooks.length} hook(s) start Node and the Cairn CLI by absolute path; both exist.` };
 }
 
 function modelsRow(tool, agents, read, modelConfig) {
@@ -315,6 +369,8 @@ function verifyIn({ home, tool, env = process.env, platform = process.platform }
     checks.push(staleRow(id, layout, agents));
     checks.push(dispatchRow(id, packs, agents, read));
     checks.push(mcpRow(id, packs, user, plugin, env, platform));
+    const hooks = hooksRow(id, user, plugin);
+    if (hooks) checks.push(hooks);
     if (MODEL_TOOLS.includes(id)) checks.push(modelsRow(id, agents, read, modelConfig));
     else checks.push({ check: 'models', status: 'ok', message: 'Uses the Copilot agent files and their models (checked under copilot).' });
     checks.push(driftRow(id === 'vscode' ? 'copilot' : id, drift));

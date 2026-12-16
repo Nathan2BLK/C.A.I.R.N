@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { sessionFiles } from '../usage/kiro.mjs';
 import { CALL_ID, OWNER, RAW_ARGS, TOOL_PATHS, USER_TEXT, countToolsWithoutResult, markDuplicateTurns, parseJsonLines, setOutcome, summarizeArgs, userText } from './copilot.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Kiro tool name -> the canonical name scenarios use (Copilot names). Names not in
 // this table are kept as-is and counted in the report under `unmappedTools`.
@@ -218,7 +219,7 @@ function readMeta(directory) {
   const file = join(directory, 'session.json');
   if (!existsSync(file)) return {};
   try {
-    const value = JSON.parse(readFileSync(file, 'utf8'));
+    const value = parseJson(readFileSync(file, 'utf8'));
     return { createdAt: value?.createdAt ?? null, agentMode: value?.agentMode ?? null };
   } catch {
     return { invalid: true };

@@ -214,7 +214,9 @@ fn start_cairn(app: &AppHandle) {
     }
     match cairn::status(&cairn) {
         Ok(status) if status.running => {
-            let Some(url) = status.url.as_deref().and_then(cairn::safe_hub_url) else {
+            // The launch address first (it opens the screens with access), the plain one from an older CLI.
+            let address = status.open_url.as_deref().or(status.url.as_deref());
+            let Some(url) = address.and_then(cairn::safe_hub_url) else {
                 return fail(
                     app,
                     "Cairn answered with an address that is not on this computer; it was not opened.",
@@ -223,9 +225,12 @@ fn start_cairn(app: &AppHandle) {
             if let Some(item) = shared(app).autostart_item.lock().unwrap().as_ref() {
                 let _ = item.set_checked(status.autostart.unwrap_or(false));
             }
+            // Shown and logged without the launch key.
+            let mut shown = url.clone();
+            shown.set_query(None);
             update(app, |s| {
                 s.phase = Phase::Ready;
-                s.url = Some(url.to_string());
+                s.url = Some(shown.to_string());
                 s.cairn_version = status.version.clone();
                 s.log.push(format!(
                     "Cairn {} is running.",

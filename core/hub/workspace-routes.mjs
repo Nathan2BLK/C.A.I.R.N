@@ -6,11 +6,12 @@
 //   GET  /api/workspace/sessions/<id>/events?after=&wait= events after a sequence number (long poll, wait <= 25000 ms)
 //   POST /api/workspace/sessions                         { preview, tool, cwd, text, agent, level, model, maxBudgetUsd }
 //   POST /api/workspace/sessions/<id>/<verb>             prompt { text } | answer { request, option } | interrupt | stop | continue { text } | forget
+//                                                        | settings { level, model }: change approvals (any tool) or model (Claude Code) mid-session
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
 import { HubError } from './util.mjs';
 
-const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget']);
+const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget', 'settings']);
 const ID = /^ws-[a-z0-9-]{4,40}$/;
 
 const asHub = (error) => (error instanceof WorkspaceError ? new HubError(error.status, error.code, error.message) : error);
@@ -77,7 +78,8 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
           : verb === 'interrupt' ? m.interrupt(id)
             : verb === 'stop' ? m.stop(id)
               : verb === 'continue' ? m.continue(id, { text: body.text })
-                : m.forget(id);
+                : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null })
+                  : m.forget(id);
       envelope(res, `workspace/${verb}`, { data });
       return true;
     } catch (error) {

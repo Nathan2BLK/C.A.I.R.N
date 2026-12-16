@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { isMcpCapability, ALL_TOOLS, assertCapabilities } from '../capabilities.mjs';
 import { requestedServers } from '../../core/mcp/declarations.mjs';
+import { parseJson } from '../../core/fs/json.mjs';
 
 // Everything this adapter assumes about Claude Code lives in capabilities.json, with the date it
 // was last checked against the official documentation. When Claude Code renames a tool, a hook
 // event or a frontmatter field, that file is the single place to edit; the conformance test
 // (test/claude-code-adapter.test.mjs) fails when the generator emits anything it does not list.
 export const CLAUDE_CODE = Object.freeze(
-  JSON.parse(readFileSync(new URL('./capabilities.json', import.meta.url), 'utf8')),
+  parseJson(readFileSync(new URL('./capabilities.json', import.meta.url), 'utf8')),
 );
 
 export const PLUGIN_NAME = CLAUDE_CODE.plugin.name;

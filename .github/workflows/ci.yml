@@ -57,6 +57,28 @@ jobs:
       # Documentation site: generated pages fresh, source links and anchors resolve (offline, no npm install, no rebuild; dist is rebuilt at release).
       - run: npm run docs:check
 
+  # The release notes stay current as pull requests merge: one that changes what Cairn ships adds a line
+  # under Unreleased in CHANGELOG.md (scripts/changelog-check.mjs; label "no changelog" when no one will notice).
+  changelog:
+    name: changelog
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          package-manager-cache: false
+          node-version: '24'
+      - name: Changelog has the change
+        run: node scripts/changelog-check.mjs --base HEAD^1
+        env:
+          CAIRN_PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          CAIRN_PR_ACTOR: ${{ github.event.pull_request.user.login }}
+
   windows:
     name: windows / node 24 (light)
     needs: ubuntu
@@ -68,6 +90,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
+      # Tests make their own git repositories (backups, pack clones) without .gitattributes; with the
+      # runner's autocrlf=true their checkouts would turn LF into CRLF. Cairn's own files are LF via .gitattributes.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

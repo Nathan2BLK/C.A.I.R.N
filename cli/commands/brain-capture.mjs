@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolveRegisteredBrain } from '../../core/brain/brains.mjs';
 import { captureBrainNote } from '../../core/brain/capture.mjs';
 import { findVault } from '../../core/brain/config.mjs';
+import { noVaultError } from '../../core/config.mjs';
 
 const USAGE = 'Usage: cairn brain capture [text] [--type T] [--title T] [--summary S] [--source S] [--brain ID] [--from-stdin] [--dry-run] [--json]';
 
@@ -36,7 +37,7 @@ export function runBrainCapture(args = [], { stdin = () => readFileSync(0, 'utf8
   try {
     const parsed = parse(args);
     const own = findVault();
-    if (!own) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
+    if (!own) throw noVaultError('Set CAIRN_BRAIN or run inside a v2 vault.');
     const vault = parsed.brain ? resolveRegisteredBrain(own, parsed.brain, { write: true }).path : own;
     const text = parsed.stdin ? stdin() : parsed.text.join(' ');
     const result = captureBrainNote(vault, {

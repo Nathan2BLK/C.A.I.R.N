@@ -52,6 +52,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       cancelled.delete(s);
       return out({ id, result: { stopReason: 'cancelled' } });
     }
+    if (text.includes('title')) update(s, { sessionUpdate: 'session_info_update', title: '  Fix the login bug  ', updatedAt: new Date().toISOString() });
     update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello' } });
     update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ' from ACP' } });
     update(s, { sessionUpdate: 'usage_update', used: 1200, size: 200000, cost: { amount: 0.02, currency: 'USD' } });
