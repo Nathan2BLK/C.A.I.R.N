@@ -1,9 +1,5 @@
-const SECRET_PATTERNS = [
-  { code: 'PRIVATE_KEY', pattern: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
-  { code: 'GITHUB_TOKEN', pattern: /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/ },
-  { code: 'AWS_ACCESS_KEY', pattern: /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/ },
-  { code: 'GENERIC_SECRET', pattern: /\b(?:api[_-]?key|client[_-]?secret|access[_-]?token|password)\s*[:=]\s*["'][^"'\r\n]{8,}["']/i },
-];
+// The secret rules are the shared ones (core/security/secrets.mjs): backup used to keep its own four.
+import { findSecretCategory, scanText } from '../security/secrets.mjs';
 
 // A query or fragment key that carries a credential (`?token=…`, `#access_token=…`).
 const CREDENTIAL_PARAMETER = /[?#&](?:[\w-]*token|key|secret|password|passwd|pwd|auth[\w-]*|sig|signature)=/i;
@@ -12,7 +8,7 @@ export function validateGitRemote(remote) {
   if (typeof remote !== 'string' || remote.trim() === '') throw new Error('Backup remote is required');
   const value = remote.trim();
   if (/[\u0000-\u001f]/.test(value)) throw new Error('Backup remote must be one line without control characters');
-  if (/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/\s]+@/.test(value)) {
+  if (/[A-Za-z][A-Za-z0-9+.-]{0,30}:\/\/[^/\s]+@/.test(value)) {
     throw new Error('Backup remote must not contain embedded credentials');
   }
   // A token in the query string, or anywhere in the URL (CLI audit finding 37): it would be stored in
@@ -29,21 +25,19 @@ export function validateGitRemote(remote) {
   throw new Error('Backup remote must be an HTTPS, SSH, or local git URL');
 }
 
+const asText = (bytes) => (Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes));
+
 /** Line-level secret findings, [{ line, category }] (never the matched text); [] for a binary file. */
 export function scanLinesForSecrets(bytes) {
-  const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
+  const text = asText(bytes);
   if (text.includes('\0')) return [];
-  const findings = [];
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
-    for (const { code, pattern } of SECRET_PATTERNS) {
-      if (pattern.test(line)) findings.push({ line: index + 1, category: code });
-    }
-  }
-  return findings;
+  return scanText(text);
 }
 
+/** The kinds of secret found in a text ([] for none or a binary file). */
 export function scanForSecrets(bytes) {
-  const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
+  const text = asText(bytes);
   if (text.includes('\0')) return [];
-  return SECRET_PATTERNS.filter(({ pattern }) => pattern.test(text)).map(({ code }) => code);
+  const category = findSecretCategory(text);
+  return category ? [category] : [];
 }

@@ -4,12 +4,13 @@
 // `gh auth token` at call time, sent only to api.github.com over HTTPS, and never stored or logged.
 // Only the quota numbers are cached, in ~/.cairn/usage/github-quota.json.
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import tls from 'node:tls';
 import { safeHomePath } from '../security/home-path.mjs';
+import { resolveExecutable } from '../security/executable.mjs';
 
 export const GITHUB_API_HOST = 'api.github.com';
 export const GITHUB_QUOTA_PATH = '/copilot_internal/user';
@@ -28,20 +29,7 @@ class QuotaError extends Error {}
  * only .exe and .com are accepted (a .cmd or .bat would need a shell).
  */
 export function findOnPath(name, { env = process.env, cwd = process.cwd(), platform = process.platform } = {}) {
-  const here = resolve(cwd).toLowerCase();
-  const dirs = String(env.PATH ?? env.Path ?? '').split(delimiter).filter((dir) => dir && isAbsolute(dir) && resolve(dir).toLowerCase() !== here);
-  const names = platform === 'win32' ? ['.exe', '.com'].map((ext) => `${name}${ext}`) : [name];
-  for (const dir of dirs) {
-    for (const file of names) {
-      const path = join(dir, file);
-      try {
-        if (statSync(path).isFile()) return path;
-      } catch {
-        // not here
-      }
-    }
-  }
-  return null;
+  return resolveExecutable(name, { env, cwd, platform });
 }
 
 /** The gh CLI token, read at call time from the gh found on PATH. Errors never carry the command output. */

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { loadVaultConfig } from './config.mjs';
 import { foreignProfile } from './foreign.mjs';
 import { parseNote } from './frontmatter.mjs';
+import { redactSecrets } from '../security/secrets.mjs';
 import { CROSS_BRAIN_AUDIENCE, retrieveFromBrain } from './retrieval.mjs';
 import { describeMissing, OWN_BRAIN, routeQuestion } from './route.mjs';
 import { estimateTokens, stem, tokenize } from './text.mjs';
@@ -141,7 +142,8 @@ function assemblePack({ query: asked, entries, confidence, hint, budget, limit, 
       const passage = bestPassage(bodyOf(top[position].vault, top[position].row), top[position].plan);
       if (!passage) continue;
       const section = passage.section ? passage.section.slice(0, 120) : '';
-      const excerpt = clip(passage.text, room - (section ? estimateTokens(section) + 6 : 0));
+      // Redacted before it is cut, so a secret at the cut is never sent in part.
+      const excerpt = clip(redactSecrets(passage.text).text, room - (section ? estimateTokens(section) + 6 : 0));
       if (!excerpt) continue;
       if (section) head.section = section;
       head.excerpt = excerpt;

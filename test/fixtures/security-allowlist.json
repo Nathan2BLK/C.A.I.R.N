@@ -1,0 +1,93 @@
+{
+  "SEC-01": [
+    {
+      "file": "core/engines/detect.mjs",
+      "match": "{ ...options, shell: true }",
+      "reason": "Windows npm .cmd shims start only through cmd.exe. Only the registry's constant version probes take this path; this test checks every shim probe is plain characters."
+    },
+    {
+      "file": "core/engines/detect.mjs",
+      "match": "shell: Boolean(probe.shim) && platform === 'win32'",
+      "reason": "Caller side of the reviewed shim probe above: shell only for registry probes marked shim, on Windows."
+    },
+    {
+      "file": "core/verify/live.mjs",
+      "match": "{ ...options, shell: true }",
+      "reason": "cairn verify --live on Windows when claude is an npm .cmd shim. Every argument is a constant or a model id checked by SAFE_ARG (no quotes, %, &, |, ^); this test checks liveCommand refuses others."
+    },
+    {
+      "file": "core/verify/live.mjs",
+      "match": "shell: platform === 'win32' && /\\.(cmd|bat)$/i.test(program)",
+      "reason": "Caller side of the reviewed live check above: shell only for a .cmd/.bat program on Windows."
+    },
+    {
+      "file": "scripts/release.mjs",
+      "match": "shell: process.platform === 'win32' && command.endsWith('.cmd')",
+      "reason": "Maintainer release script: npm.cmd on Windows with constant arguments only (this test checks every run() call)."
+    },
+    {
+      "file": "packs/cairn-deck/tools/deck-check.mjs",
+      "match": "shell: process.platform === 'win32'",
+      "reason": "Developer tool a deck author runs by hand on their own deck: the deck and theme paths come from that person's own command line, no other party supplies them. Follow-up: start npm-cli.js with Node instead of a shell."
+    }
+  ],
+  "SEC-06": [],
+  "SEC-07": [],
+  "SEC-11": [],
+  "SEC-15": [
+    {
+      "file": "core/usage/github-quota.mjs",
+      "match": "this.fetch = () => fetch({ now",
+      "reason": "A local function named fetch (the quota reader), not the global fetch. It uses node:https to api.github.com, which never follows a redirect."
+    },
+    {
+      "file": "core/usage/github-quota.mjs",
+      "match": "`http://${raw}`",
+      "reason": "Parses an HTTPS_PROXY value written without a scheme; the proxy is only used for a CONNECT tunnel, the request itself stays TLS to api.github.com."
+    }
+  ],
+  "SEC-22": [
+    {
+      "file": "core/config/pack-models.mjs",
+      "match": "export function mergePackModels",
+      "reason": "Merges model catalogues from installed pack files into fresh objects; a __proto__ key could only change the prototype of that one result object (no global pollution). Follow-up: use ownValue/assertSafeKeys here too."
+    }
+  ],
+  "SEC-31": [
+    {
+      "file": "adapters/claude-code/capabilities.json",
+      "match": "\"SessionStart\": \"cairn hook session-start",
+      "reason": "Hook line template: the leading cairn is replaced by the absolute Node + CLI launcher when written (adapters/cairn-launcher.mjs cairnCommandLine); never written bare."
+    },
+    {
+      "file": "adapters/claude-code/capabilities.json",
+      "match": "\"SessionEnd\": \"cairn hook session-stop",
+      "reason": "Hook line template: the leading cairn is replaced by the absolute Node + CLI launcher when written (adapters/cairn-launcher.mjs cairnCommandLine); never written bare."
+    },
+    {
+      "file": "adapters/claude-code/capabilities.json",
+      "match": "\"command\": \"cairn hook post-edit",
+      "reason": "Hook line template: the leading cairn is replaced by the absolute Node + CLI launcher when written (adapters/cairn-launcher.mjs cairnCommandLine); never written bare."
+    },
+    {
+      "file": "adapters/kiro/index.mjs",
+      "match": "'cairn hook session-start --harness kiro'",
+      "reason": "Hook line template: the leading cairn is replaced by the absolute Node + CLI launcher when written (adapters/cairn-launcher.mjs cairnCommandLine); never written bare. Two hooks (SessionStart, PostCompact) share this line."
+    },
+    {
+      "file": "adapters/kiro/index.mjs",
+      "match": "'cairn hook post-edit --harness kiro'",
+      "reason": "Hook line template: the leading cairn is replaced by the absolute Node + CLI launcher when written (adapters/cairn-launcher.mjs cairnCommandLine); never written bare."
+    },
+    {
+      "file": "adapters/kiro/index.mjs",
+      "match": "'cairn hook session-stop --harness kiro'",
+      "reason": "Hook line template: the leading cairn is replaced by the absolute Node + CLI launcher when written (adapters/cairn-launcher.mjs cairnCommandLine); never written bare."
+    },
+    {
+      "file": "packs/brain-skill/mcp/cairn.json",
+      "match": "\"command\": \"cairn\"",
+      "reason": "Portable pack file: the install rewrites \"cairn\" to the absolute launcher before writing the MCP entry (test/security-install-e.test.mjs)."
+    }
+  ]
+}

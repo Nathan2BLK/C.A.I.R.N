@@ -309,30 +309,38 @@ test('kiro render of every shipped pack: no conformance finding, deterministic, 
   assert.ok(steering.content.length < 40_000, 'the always-loaded Cairn rules stay under the IDE warning');
 });
 
-test('Kiro MCP entry: on Windows it names Node and the CLI file (no shell finds cairn.cmd); elsewhere cairn stays; hooks keep cairn', async (t) => {
-  const { launchedEntry } = await import('../adapters/cairn-launcher.mjs');
-  const windows = { platform: 'win32', node: 'C:\\Program Files\\nodejs\\node.exe', cli: 'E:\\Cairn\\cli\\bin\\cairn.mjs' };
-  assert.deepEqual(kiroMcpLauncher(windows), { command: 'C:/Program Files/nodejs/node.exe', args: ['E:/Cairn/cli/bin/cairn.mjs'], shell: '"C:/Program Files/nodejs/node.exe" "E:/Cairn/cli/bin/cairn.mjs"' });
-  assert.equal(kiroMcpLauncher({ platform: 'linux' }).command, 'cairn');
-  assert.equal(kiroMcpLauncher({ platform: 'darwin' }).command, 'cairn');
-  assert.equal(kiroMcpLauncher({ ...windows, node: 'C:/a$b/node.exe' }).command, 'cairn', 'a path a shell could expand falls back to cairn');
+test('Kiro MCP entry and hooks name Node and the CLI file by absolute path on every platform, never a bare cairn (F2)', async (t) => {
+  const { launchedEntry, isBareCairn } = await import('../adapters/cairn-launcher.mjs');
+  const windows = { platform: 'win32', node: 'C:\\Program Files\\nodejs\\node.exe', cli: 'C:\\Users\\ana\\cairn\\cli\\bin\\cairn.mjs' };
+  assert.deepEqual(kiroMcpLauncher(windows), { command: 'C:/Program Files/nodejs/node.exe', args: ['C:/Users/ana/cairn/cli/bin/cairn.mjs'], shell: '"C:/Program Files/nodejs/node.exe" "C:/Users/ana/cairn/cli/bin/cairn.mjs"' });
+  for (const platform of ['linux', 'darwin']) assert.ok(!isBareCairn(kiroMcpLauncher({ platform }).command), platform);
+  assert.equal(kiroMcpLauncher({ ...windows, node: 'C:/a$b/node.exe' }).command, 'C:/a$b/node.exe', 'no shell starts the MCP server: any path works');
   assert.deepEqual(launchedEntry({ command: 'npx', args: ['x'] }, kiroMcpLauncher(windows)), { command: 'npx', args: ['x'] }, 'a server that is not cairn is left as is');
-  assert.deepEqual(launchedEntry({ command: 'cairn' }, kiroMcpLauncher(windows)).args, ['E:/Cairn/cli/bin/cairn.mjs'], 'an entry without args gets the CLI file');
+  assert.deepEqual(launchedEntry({ command: 'cairn' }, kiroMcpLauncher(windows)).args, ['C:/Users/ana/cairn/cli/bin/cairn.mjs'], 'an entry without args gets the CLI file');
 
   const home = join(temporary(t, 'kiro-win'), '.cairn');
   const passthrough = { kiro: { mcp: { cairn: { timeout: 120000 } } } };
   const entries = await kiroAdapter.render({ home, packs: new Set(['core', 'brain-skill']), passthrough, launcher: windows });
   const cairn = JSON.parse(entries.find(({ operation, name }) => operation === 'mcp' && name === 'cairn').content);
   assert.equal(cairn.command, 'C:/Program Files/nodejs/node.exe');
-  assert.equal(cairn.args[0], 'E:/Cairn/cli/bin/cairn.mjs');
+  assert.equal(cairn.args[0], 'C:/Users/ana/cairn/cli/bin/cairn.mjs');
   assert.deepEqual(cairn.args.slice(1), ['mcp', 'serve'], 'Cairn\'s own arguments follow the CLI file');
   assert.equal(cairn.timeout, 120000, 'the passthrough still applies');
   assert.deepEqual(cairn.autoApprove, [...READ_ONLY_BRAIN_TOOLS]);
+  // Kiro runs hooks through cmd.exe on Windows, which looks in the workspace folder before PATH.
   const hooks = JSON.parse(entries.find(({ path }) => path.replaceAll('\\', '/').endsWith('hooks/cairn.json')).content).hooks;
-  assert.ok(hooks.length > 0);
-  for (const hook of hooks) assert.match(hook.action.command, /^cairn /, 'Kiro runs hooks through a shell, which finds the shim');
-  const posix = await kiroAdapter.render({ home, packs: new Set(['core', 'brain-skill']), launcher: { platform: 'linux' } });
-  assert.equal(JSON.parse(posix.find(({ operation, name }) => operation === 'mcp' && name === 'cairn').content).command, 'cairn');
+  assert.equal(hooks.length, 4);
+  for (const hook of hooks) {
+    assert.ok(!isBareCairn(hook.action.command), hook.action.command);
+    assert.match(hook.action.command, /^"C:\\Program Files\\nodejs\\node\.exe" C:\\Users\\ana\\cairn\\cli\\bin\\cairn\.mjs hook /, 'cmd.exe line: backslashes, quotes only where needed');
+  }
+  const unsafe = await kiroAdapter.render({ home, packs: new Set(['core']), launcher: { ...windows, cli: 'C:/Users/%USER%/cli/bin/cairn.mjs' } });
+  assert.deepEqual(JSON.parse(unsafe.find(({ path }) => path.replaceAll('\\', '/').endsWith('hooks/cairn.json')).content).hooks, [], 'a path cmd.exe would expand leaves the hooks out, never a bare cairn');
+
+  const posix = await kiroAdapter.render({ home, packs: new Set(['core', 'brain-skill']), launcher: { platform: 'linux', node: '/usr/bin/node', cli: '/opt/cairn/cli/bin/cairn.mjs' } });
+  assert.equal(JSON.parse(posix.find(({ operation, name }) => operation === 'mcp' && name === 'cairn').content).command, '/usr/bin/node');
+  const posixHooks = JSON.parse(posix.find(({ path }) => path.replaceAll('\\', '/').endsWith('hooks/cairn.json')).content).hooks;
+  assert.equal(posixHooks[0].action.command, '"/usr/bin/node" "/opt/cairn/cli/bin/cairn.mjs" hook session-start --harness kiro');
 });
 
 test('Kiro Crew: Cairn skills also go to the Crew skills folder, only when Crew is installed; KIROCREW_HOME is honoured', async (t) => {

@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { engineFor } from './registry.mjs';
+import { isAbsolute } from 'node:path';
+import { resolveExecutable } from '../security/executable.mjs';
 
 export const DETECT_TIMEOUT_MS = 8000;
 
@@ -16,7 +18,10 @@ export function runProcess(command, args, { timeoutMs = DETECT_TIMEOUT_MS, shell
   const options = { encoding: 'utf8', timeout: timeoutMs, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1024 * 1024 };
   // Through a shell the command is one string (Node warns about separate arguments there). Only the
   // registry's constant npm-shim probes take this path, and a test pins them to plain characters.
-  const result = shell ? spawnSync([command, ...args].join(' '), { ...options, shell: true }) : spawnSync(command, args, options);
+  // A bare name is resolved from absolute PATH folders only (never a program in the working folder).
+  const program = shell || isAbsolute(command) ? command : resolveExecutable(command);
+  if (!program) return { status: null, stdout: '', stderr: '', error: 'ENOENT', timedOut: false };
+  const result = shell ? spawnSync([command, ...args].join(' '), { ...options, shell: true }) : spawnSync(program, args, options);
   return {
     status: result.status,
     stdout: result.stdout ?? '',

@@ -2,12 +2,12 @@
 // organisation pack, so the public edition is "delete packs/<org pack>". This file names no
 // organisation: terms come from the org packs (their id and pack.json `identity.terms`).
 // Matching is a case-insensitive substring search; exceptions live in leak-allowlist.json.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findSecretCategory } from '../brain/secrets.mjs';
 import { ORG_PACKS } from './layers.mjs';
+import { git as safeGit } from '../security/git.mjs';
 
 export const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const ALLOWLIST_FILE = 'leak-allowlist.json';
@@ -190,10 +190,11 @@ function excerpt(line, column) {
  * `root` is not a git work tree (said in `source`).
  */
 export function listRepoFiles(root = REPO_ROOT) {
-  const env = { ...process.env };
-  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR']) delete env[name];
+  const env = {};
+  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR']) env[name] = undefined;
   try {
-    const output = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
+    // Cairn's own source tree: its config is not second-guessed (check: false).
+    const output = String(safeGit(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { env, check: false }));
     return { source: 'git', files: [...new Set(output.split('\0').filter(Boolean))].sort() };
   } catch {
     const files = [];

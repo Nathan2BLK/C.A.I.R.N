@@ -4,6 +4,7 @@ import { loadBrains } from './brains.mjs';
 import { cardTerms, PRIVACY_LEVELS } from './cards.mjs';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
+import { privacyOf } from './labels.mjs';
 import { FOREIGN_NOTICE, foreignIsClosed, foreignProfile, listForeignNotes } from './foreign.mjs';
 import { findNearDuplicates } from './duplicates.mjs';
 import { instructionSignals } from './injection.mjs';
@@ -100,7 +101,7 @@ function aboveCeiling(path, ceiling) {
     }
     if (!isEligibleNote(note, props)) continue;
     notes += 1;
-    if (PRIVACY_LEVELS.indexOf(props.privacy) > limit) {
+    if (PRIVACY_LEVELS.indexOf(privacyOf(props)) > limit) {
       paths.push(note);
       if (props.type === 'daily') journals.push(note);
     }
@@ -116,6 +117,9 @@ function aboveCeiling(path, ceiling) {
  */
 export async function brainDoctor(vault, { providerOptions } = {}) {
   const findings = [];
+  try {
+    for (const problem of loadVaultConfig(vault).findings ?? []) findings.push(finding('warn', problem.code, problem.message, { fix: 'Use a folder name inside the vault in _brain/config.json.' }));
+  } catch { /* an unreadable config is reported by the checks below */ }
   const brains = knownBrains(vault);
   const registry = new Map(loadBrains(vault).brains.map((brain) => [brain.id, brain]));
   const report = [];

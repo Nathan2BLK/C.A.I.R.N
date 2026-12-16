@@ -24,8 +24,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Wind
 
 [features]
 # Signed updates of the app, Cairn included (it ships inside the app), proposed and never imposed.
-# Built in CI only when the public key (variable CAIRN_UPDATER_PUBKEY) and the signing key (secret)
-# are configured.
+# Built in CI when the public key (variable CAIRN_UPDATER_PUBKEY) is configured; the private key only
+# signs version tags, in a separate job (.github/workflows/desktop.yml).
 updater = ["dep:tauri-plugin-updater", "dep:time"]
 
 [profile.release]

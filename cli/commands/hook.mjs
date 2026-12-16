@@ -1,12 +1,16 @@
 import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
-import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
+import { findVault, loadVaultConfig, trustedVault } from '../../core/brain/config.mjs';
+import { registeredBrains } from '../../core/brain/brains.mjs';
+import { DATA_NOTICE, instructionSignals } from '../../core/brain/injection.mjs';
 import { parseNote } from '../../core/brain/frontmatter.mjs';
 import { lintNoteFile } from '../../core/brain/lint.mjs';
 import { findSecretCategory } from '../../core/brain/secrets.mjs';
 import { latestHandoff } from '../../core/brain/handoff.mjs';
+import { isRed } from '../../core/brain/labels.mjs';
 import { isEligibleNote } from '../../core/brain/retrieval.mjs';
 import { isListedNotePath, listNotes } from '../../core/brain/vault.mjs';
+import { isInside } from '../../core/security/real-path.mjs';
 
 const MAX_DIGEST_LENGTH = 1500;
 
@@ -44,11 +48,7 @@ function titleFor(path, parsed) {
   return safeText(parsed.props.title ?? parsed.body.match(/^#\s+(.+)$/m)?.[1] ?? basename(path, extname(path)), 96);
 }
 
-function containsPath(parent, child) {
-  const difference = relative(resolve(parent), resolve(child));
-  return difference === '' || (difference !== '..' && !difference.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`)
-    && !isAbsolute(difference));
-}
+const containsPath = (parent, child) => isInside(parent, child, { allowEqual: true });
 
 function digest(vault, cwd) {
   const config = loadVaultConfig(vault);
@@ -58,7 +58,7 @@ function digest(vault, cwd) {
   for (const file of listNotes(vault)) {
     const path = relative(vault, file).replaceAll('\\', '/');
     const parsed = parseNote(readFileSync(file, 'utf8'));
-    if (!isEligibleNote(path, parsed.props) || parsed.props.privacy === 'red') continue;
+    if (!isEligibleNote(path, parsed.props) || isRed(parsed.props)) continue;
     const note = {
       title: titleFor(path, parsed),
       summary: safeText(parsed.props.summary ?? '', 120),
@@ -94,6 +94,14 @@ function digest(vault, cwd) {
       next: handoff.next.filter((step) => !step.done).slice(0, 3).map(({ step }) => safeText(step, 120)),
     };
   }
+  // The same treatment the MCP tools give brain text (core/mcp/tools.mjs): flags for instruction-like
+  // text and the data notice, so a note never reads as Cairn's own instructions.
+  const flags = instructionSignals([
+    ...[...result.recent, ...(result.system ? [result.system] : [])].map(({ title, summary }) => `${title}\n${summary}`),
+    ...(result.handoff ? [result.handoff.title, ...result.handoff.next] : []),
+  ].join('\n'));
+  if (flags.length) result.flags = flags;
+  result.dataNotice = DATA_NOTICE;
   for (let summaryLength = 120; JSON.stringify(result).length > MAX_DIGEST_LENGTH && summaryLength > 20; summaryLength -= 20) {
     for (const note of result.recent) note.summary = note.summary.slice(0, summaryLength);
     if (result.system) result.system.summary = result.system.summary.slice(0, summaryLength);
@@ -137,8 +145,12 @@ export async function runHook(args) {
   }
   try {
     const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
-    const vault = findVault(cwd);
+    // Only the chosen vault or one of its registered brains, never a `_brain/config.json` a cloned
+    // repository ships in a parent folder (that one is named, not read).
+    const registered = (chosen) => registeredBrains(chosen).brains.map(({ path }) => path).filter(Boolean);
+    const { vault, unregistered } = trustedVault(cwd, { registered });
     const output = vault ? digest(vault, cwd) : { vault: null, notes: 0, recent: [] };
+    if (unregistered) output.notice = `Found an unregistered brain at ${safeText(unregistered, 200)}; it was not read. Run \`cairn brain add\` to use it.`;
     console.log(harnessOutput(harness, output));
   } catch {
     console.log(harnessOutput(harness, { vault: null, notes: 0, recent: [] }));

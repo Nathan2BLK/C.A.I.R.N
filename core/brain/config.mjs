@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, join, parse, resolve } from 'node:path';
+import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { configuredVault } from '../config.mjs';
+import { relativeProblem } from '../security/real-path.mjs';
 
 export const DEFAULT_ROLES = Object.freeze({
   work: 'Work',
@@ -17,25 +18,61 @@ export const DEFAULT_ROLES = Object.freeze({
   attachments: 'Attachments',
 });
 
-export function findVault(start = process.cwd(), env = process.env) {
+/** Why `folder` cannot name a folder in a vault (a role or a zone), or null. */
+export function folderProblem(folder) {
+  if (typeof folder !== 'string') return 'is not text';
+  const problem = relativeProblem(folder.replace(/[\\/]+$/, ''), { windows: true });
+  return problem ? problem.replace(/^it /, '') : null;
+}
+
+/** The nearest folder at or above `start` that holds `_brain/config.json`, or null. Says nothing about trust. */
+export function discoverVault(start = process.cwd()) {
+  let current = resolve(start);
+  if (!existsSync(current)) return null;
+  if (parse(current).base && !statSync(current).isDirectory()) current = dirname(current);
+  const root = parse(current).root;
+  while (true) {
+    if (existsSync(join(current, '_brain', 'config.json'))) return current;
+    if (current === root) return null;
+    current = dirname(current);
+  }
+}
+
+/** The vault the user chose: CAIRN_BRAIN, else `vault` in ~/.cairn/config.json, when it exists. */
+export function chosenVault(env = process.env) {
   const configured = env.CAIRN_BRAIN;
   if (configured && existsSync(configured)) return resolve(configured);
-
-  let current = resolve(start);
-  if (existsSync(current)) {
-    if (parse(current).base && !statSync(current).isDirectory()) current = dirname(current);
-    const root = parse(current).root;
-    while (true) {
-      if (existsSync(join(current, '_brain', 'config.json'))) return current;
-      if (current === root) break;
-      current = dirname(current);
-    }
-  }
   // Read without the schema: a key this version does not know, or a wrong value elsewhere in config.json,
   // must not disconnect the brain (cairn doctor reports the config problem).
   const fallback = configuredVault({ env });
-  if (fallback && existsSync(fallback)) return resolve(fallback);
-  return null;
+  return fallback && existsSync(fallback) ? resolve(fallback) : null;
+}
+
+// For commands the user runs: CAIRN_BRAIN, then a vault above `start`, then the configured vault. Code that
+// runs unattended in a folder the user may not trust (the session hooks) uses trustedVault instead.
+export function findVault(start = process.cwd(), env = process.env) {
+  const configured = env.CAIRN_BRAIN;
+  if (configured && existsSync(configured)) return resolve(configured);
+  return discoverVault(start) ?? chosenVault({ ...env, CAIRN_BRAIN: '' });
+}
+
+/**
+ * The vault a session hook may read for `start`: never one found in an arbitrary parent folder (a cloned
+ * repository can ship its own `_brain/config.json` and handoff notes). The chosen vault (CAIRN_BRAIN or the
+ * configured one), or a vault above `start` that is the chosen one or one of its registered brains
+ * (`registered(vault)`: their paths). Returns { vault, unregistered }: `unregistered` is a vault found above
+ * `start` and ignored.
+ */
+export function trustedVault(start = process.cwd(), { env = process.env, registered = () => [] } = {}) {
+  const chosen = chosenVault(env);
+  const found = discoverVault(start);
+  if (!found) return { vault: chosen, unregistered: null };
+  const same = (a, b) => relative(resolve(a), resolve(b)) === '';
+  if (chosen && same(found, chosen)) return { vault: chosen, unregistered: null };
+  let paths = [];
+  try { paths = chosen ? registered(chosen) : []; } catch { paths = []; }
+  if (paths.some((path) => typeof path === 'string' && same(path, found))) return { vault: found, unregistered: null };
+  return { vault: chosen, unregistered: found };
 }
 
 export function loadVaultConfig(vaultRoot) {
@@ -67,6 +104,20 @@ export function loadVaultConfig(vaultRoot) {
     if (missing.length > 0) throw new Error(`Vault config removes required role(s): ${missing.join(', ')}`);
     roles = { ...raw.roles };
   }
+  // A role folder is a relative path inside the vault, the same on every machine: never absolute, no '..',
+  // no Windows device name. A bad one is dropped (a required role falls back to its default) and reported.
+  const findings = [];
+  for (const [role, folder] of Object.entries(roles)) {
+    const problem = folderProblem(folder);
+    if (!problem) continue;
+    findings.push({ code: 'role-invalid', role, message: `Role ${role} in _brain/config.json is ignored: ${problem}.` });
+    if (role in DEFAULT_ROLES) roles[role] = DEFAULT_ROLES[role];
+    else delete roles[role];
+  }
+  for (const zone of Array.isArray(raw.zones) ? raw.zones : []) {
+    const problem = folderProblem(zone?.folder);
+    if (problem) findings.push({ code: 'zone-invalid', zone: typeof zone?.folder === 'string' ? zone.folder : null, message: `A zone in _brain/config.json is ignored: its folder ${problem}.` });
+  }
 
   return {
     vault_id: raw.vault_id ?? basename(vault),
@@ -74,6 +125,7 @@ export function loadVaultConfig(vaultRoot) {
     schema_version: raw.schema_version ?? 1,
     roles,
     retrieval: retrievalSettings(raw.retrieval),
+    ...(findings.length ? { findings } : {}),
     // Optional name to greet the owner with (the hub); `owner` stays the login id.
     ...(typeof raw.display_name === 'string' && raw.display_name.trim() ? { display_name: raw.display_name.trim() } : {}),
   };

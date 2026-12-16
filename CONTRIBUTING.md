@@ -19,6 +19,14 @@ Small commits, each one passing tests. Never commit secrets, generated files or 
 - Behavior changes need a test. Update `CHANGELOG.md` under `Unreleased`.
 - Changes to the protected core (the paths in `.github/CODEOWNERS`) should be reviewed by a code owner. GitHub does not enforce that review today.
 
+Before you ask for a review, check:
+
+- [ ] Tests pass (`npm test`), and `npm run lint`, `npm run docs:check` and `npm run security` are clean.
+- [ ] The change follows the [Security standards](docs/SECURITY-STANDARDS.md). An exception is an entry with a reason in `test/fixtures/security-allowlist.json`, named in the PR description; a rule that is review only is answered in the description too.
+- [ ] A change to an MCP tool's name, description or schema updates `test/fixtures/mcp-tools.snapshot.json` (`UPDATE_SNAPSHOTS=1 node --test test/security-standards.test.mjs`) and says why.
+- [ ] A new network call, port, process or file outside the vault is listed in [SECURITY.md](SECURITY.md) and the [Hub API](docs/hub/API.md).
+- [ ] `CHANGELOG.md` has an entry under `Unreleased`.
+
 ## Every feature ships its guardrail
 
 Cairn must never drift from what we expect without someone noticing. So every feature comes with a deterministic check that fails, or reports, when the feature misbehaves:
@@ -34,7 +42,7 @@ The workflows run on GitHub-hosted runners of a free personal account, so minute
 
 **CI** (`.github/workflows/ci.yml`):
 
-- **`ubuntu / node 22`** and **`ubuntu / node 24`**, on every push to `main` and every pull request: the secret scan (`cairn security scan`), `cairn check --strict` (definition lint, budgets, render determinism), `npm run lint`, `npm test`, the hub stress test (`scripts/hub-stress.mjs --preset ci`, a gate here) and `npm run docs:check`.
+- **`ubuntu / node 22`** and **`ubuntu / node 24`**, on every push to `main` and every pull request: the **Security gate** (`npm run security`: the secret scan, the [Security standards](docs/SECURITY-STANDARDS.md) checks, the workflow guards and the hub request guard), `cairn check --strict` (definition lint, budgets, render determinism), `npm run lint`, `npm test`, the hub stress test (`scripts/hub-stress.mjs --preset ci`, a gate here) and `npm run docs:check`.
 - **`windows / node 24 (light)`**, on pull requests into `main` that are not drafts (and manual runs), after Ubuntu is green: `npm test`, then the stress test with `--report-only` (numbers in the job summary, not a gate). Keep a pull request in draft while iterating, and mark it ready for review when it is about to merge: Windows then runs once per push. A pull request opened directly as ready runs Windows at once; one that stays in draft never does, so run the workflow by hand if needed.
 
 **Desktop app** (`.github/workflows/desktop.yml`), for changes to `desktop/`, the hub or the release scripts:

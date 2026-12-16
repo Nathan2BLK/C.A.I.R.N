@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { userHome, vscodeUserDirectory } from '../install/paths.mjs';
 import { selectedMcpServers, selectedPackAgents } from '../packs.mjs';
 import { requestedServers, serverEntry } from './declarations.mjs';
+import { launchedEntry } from '../../adapters/cairn-launcher.mjs';
 
 // Which MCP servers the enabled agents request, and whether each tool's MCP config has them.
 // Only the server names (keys) of a config are read; values (URLs, headers, tokens) never are,
@@ -113,7 +114,7 @@ export function mcpStatus({ root, packs, harnesses, plannedManaged = false, env 
         rule: 'mcp-missing', severity: 'warn', harness, server, agents: requestedBy, file: primary.path,
         message: `${requestedBy.map((name) => `agent ${name}`).join(', ')} request${requestedBy.length > 1 ? '' : 's'} mcp:${server}, not configured in ${primary.path}.`,
         fix: declaration.managed ? 'Run `cairn install --apply`.' : declaration.configure,
-        snippet: JSON.stringify({ [primary.collection]: { [server]: serverEntry(declaration, harness === 'vscode' ? 'copilot' : harness) } }),
+        snippet: JSON.stringify({ [primary.collection]: { [server]: launchedEntry(serverEntry(declaration, harness === 'vscode' ? 'copilot' : harness)) } }),
       });
     }
     servers.push({ server, agents: requestedBy, declared: true, managed: declaration.managed, pack: declaration.pack, status });

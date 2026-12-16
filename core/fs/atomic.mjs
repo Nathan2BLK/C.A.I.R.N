@@ -41,6 +41,14 @@ export function retrySync(operation, { retryMs = RETRY_MS, codes = RETRY_CODES }
   }
 }
 
+/**
+ * The permission bits a rewrite of `path` keeps: the file's own mode (never wider on POSIX), or `fallback`
+ * for a new file (0600: a config or backup that may hold the user's tokens is private by default).
+ */
+export function keptMode(path, fallback = 0o600) {
+  try { return statSync(path).mode & 0o777; } catch { return fallback; }
+}
+
 /** Write `data` to `path` with a temporary file in the same folder and one rename. Returns `path`. */
 export function writeFileAtomic(path, data, { mode, encoding = 'utf8', retryMs = RETRY_MS } = {}) {
   const target = resolve(path);

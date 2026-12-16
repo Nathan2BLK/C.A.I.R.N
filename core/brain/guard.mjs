@@ -8,7 +8,6 @@
 // slashes, like the Claude Code adapter's `cairnLauncher`: a bare `cairn` would not start from Git Bash
 // on Windows. An existing hook that is not Cairn's is kept: it is moved aside and run first, and
 // uninstall puts it back.
-import { execFileSync } from 'node:child_process';
 import {
   chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
@@ -18,6 +17,7 @@ import { conformance, lintNoteText } from './lint.mjs';
 import { isRiskyFile } from './sync.mjs';
 import { loadVaultZones } from './templates/zones.mjs';
 import { isListedNotePath } from './vault.mjs';
+import { git as safeGit } from '../security/git.mjs';
 import { scanText } from '../security/scan.mjs';
 
 export const GUARD_MARKER = '# cairn-brain-guard v1';
@@ -29,10 +29,11 @@ const slashes = (path) => path.replaceAll('\\', '/');
 // A path a shell could expand or that would break the quoting is refused rather than half-quoted.
 const UNSAFE = /["$`\\\n\r]/;
 
+// The person's own repository, read only (rev-parse, the staged list, staged blobs): absolute git, no
+// pager or prompt. The hooks folder is left alone (hooks: true): the guard asks git where hooks live.
 function git(cwd, args, { input } = {}) {
-  return execFileSync('git', args, {
-    cwd, input, ...(input === undefined ? { encoding: 'utf8' } : {}), stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  return safeGit(cwd, args, {
+    input, encoding: input === undefined ? 'utf8' : 'buffer', maxBuffer: 256 * 1024 * 1024, hooks: true, check: false,
   });
 }
 

@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import {
   existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, win32 } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { DEFAULT_ROLES } from './config.mjs';
 import { uuidv7 } from './id.mjs';
 import { parseNote, yamlScalar } from './frontmatter.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
+import { git as safeGit } from '../security/git.mjs';
+import { resolveInside } from '../security/real-path.mjs';
 
 const MANIFEST = join('_brain', 'migration-2.json');
 // The newest brain layout this Cairn knows (note-v2). A brain whose `_brain/config.json` says more was
@@ -138,11 +139,9 @@ function inferOwner(vault, notes) {
   const existing = mostCommonProperty(notes, 'owner');
   if (existing) return existing;
   if (process.env.USERNAME) return process.env.USERNAME;
-  const configured = spawnSync('git', ['-C', vault, 'config', 'user.email'], { encoding: 'utf8' });
-  if (configured.status === 0 && configured.stdout.trim()) {
-    return configured.stdout.trim().split('@')[0].toLowerCase();
-  }
-  return 'unknown';
+  let email = '';
+  try { email = String(safeGit(vault, ['config', 'user.email'])).trim(); } catch { email = ''; }
+  return email ? email.split('@')[0].toLowerCase() : 'unknown';
 }
 
 function loadConfig(vault) {
@@ -153,20 +152,14 @@ function loadConfig(vault) {
   return { raw, value: JSON.parse(text) };
 }
 
+// A path from the plan or from a rollback manifest (which can arrive with a pull): relative, inside the
+// vault as text and where it really leads, with no link or junction on the way (resolveInside).
 function safeTarget(root, path) {
-  if (typeof path !== 'string' || !path
-    || isAbsolute(path) || win32.isAbsolute(path) || /^[A-Za-z]:/.test(path)) {
-    throw new Error(`Unsafe migration path: ${path}`);
+  try {
+    return resolveInside(root, path);
+  } catch (error) {
+    throw new Error(`Unsafe migration path: ${path} (${error.message})`);
   }
-  const parts = path.replaceAll('\\', '/').split('/');
-  if (parts.includes('..')) throw new Error(`Unsafe migration path: ${path}`);
-  const target = resolve(root, path);
-  const fromRoot = relative(root, target);
-  if (!fromRoot || fromRoot === '..' || fromRoot.startsWith(`..${win32.sep}`)
-    || fromRoot.startsWith('../') || isAbsolute(fromRoot) || win32.isAbsolute(fromRoot)) {
-    throw new Error(`Unsafe migration path: ${path}`);
-  }
-  return target;
 }
 
 function buildPlan(vault) {
@@ -218,9 +211,14 @@ function buildPlan(vault) {
 }
 
 function gitStatus(vault) {
-  const result = spawnSync('git', ['-C', vault, 'status', '--porcelain'], { encoding: 'utf8' });
-  if (result.status !== 0) throw new Error(`Migration requires a git worktree at ${vault}`);
-  return result.stdout.trim();
+  let output;
+  try {
+    output = safeGit(vault, ['status', '--porcelain']);
+  } catch (error) {
+    if (error.code === 'unsafe-git-config') throw error;
+    throw new Error(`Migration requires a git worktree at ${vault}`);
+  }
+  return String(output).trim();
 }
 
 function writeFileAtomic(path, contents) {

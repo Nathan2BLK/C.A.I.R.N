@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CLASSIFICATIONS, PRIVACY_LEVELS } from './manifest.mjs';
+import { folderProblem } from '../config.mjs';
 
 /**
  * @returns {Array<{folder: string, classification?: string, privacy?: string}>} empty when the
@@ -21,7 +22,8 @@ export function loadVaultZones(vaultRoot) {
   }
   if (!Array.isArray(raw?.zones)) return [];
   return raw.zones
-    .filter((zone) => zone && typeof zone.folder === 'string' && zone.folder.length > 0)
+    // A folder that is not a plain relative path in the vault is ignored (loadVaultConfig reports it).
+    .filter((zone) => zone && typeof zone.folder === 'string' && zone.folder.length > 0 && !folderProblem(zone.folder))
     .map((zone) => ({
       folder: zone.folder,
       ...(CLASSIFICATIONS.includes(zone.classification) ? { classification: zone.classification } : {}),

@@ -1,4 +1,11 @@
+import { classificationOf, LABEL_KEYS, privacyOf, strictest } from './labels.mjs';
+
 const RE_BLOCK_SCALAR = /^[>|][0-9+-]*$/;
+const RE_KEY = /^[A-Za-z_][\w-]*$/;
+// Characters a plain scalar must never carry: C0 and C1 controls (CR and LF would start a new key), the
+// Unicode line and paragraph separators, and invisible format characters (zero-width, bidi overrides).
+const RE_UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/u;
+const RE_UNSAFE_GLOBAL = /[\u007f-\u009f\u2028\u2029\p{Cf}]/gu;
 
 export function unquote(value) {
   const text = value.trim();
@@ -36,10 +43,21 @@ export function splitInline(value) {
   return values;
 }
 
+/**
+ * One value written as YAML. A value that could be misread is written as a JSON string (which YAML
+ * reads back the same): every control character, line or paragraph separator and invisible format
+ * character is escaped, so a value can never add a key to the front matter.
+ */
 export function yamlScalar(value) {
   const text = String(value);
+  if (RE_UNSAFE.test(text)) {
+    // Escaped by UTF-16 unit, so a character outside the basic plane becomes its surrogate pair.
+    const escape = (character) => Array.from({ length: character.length }, (_, index) => `\\u${character.charCodeAt(index).toString(16).padStart(4, '0')}`).join('');
+    return JSON.stringify(text).replace(RE_UNSAFE_GLOBAL, escape);
+  }
   if (
     text === '' ||
+    /^'|'$/.test(text) ||
     /^[\s\[\]{}>|*&!%@`#,?:-]|[:#]\s|\s$|^(true|false|null|yes|no)$/i.test(text) ||
     text.includes('"') ||
     /^\[\[/.test(text)
@@ -62,6 +80,9 @@ export function parseNote(input) {
 
   const props = {};
   const errors = [];
+  // Every value a label key was given: written twice, the strictest wins (labels.mjs), never the last.
+  const labelValues = new Map();
+  const seen = new Set();
   let listKey = null;
   for (const line of match[1].split('\n')) {
     const item = line.match(/^\s+-\s*(.*)$/);
@@ -79,6 +100,8 @@ export function parseNote(input) {
 
     const [, key, raw] = keyValue;
     listKey = null;
+    if (seen.has(key)) errors.push('DUPLICATE_KEY');
+    seen.add(key);
     if (RE_BLOCK_SCALAR.test(raw.trim())) {
       props[key] = raw.trim();
       errors.push('MULTILINE_YAML');
@@ -90,6 +113,10 @@ export function parseNote(input) {
     } else {
       props[key] = unquote(raw);
     }
+    if (Object.hasOwn(LABEL_KEYS, key)) labelValues.set(key, [...(labelValues.get(key) ?? []), props[key]]);
+  }
+  for (const [key, values] of labelValues) {
+    if (values.length > 1) props[key] = strictest(LABEL_KEYS[key], values);
   }
 
   const parsed = {
@@ -109,6 +136,7 @@ export function serializeNote(props, body, order = []) {
   const lines = ['---'];
 
   for (const key of keys) {
+    if (!RE_KEY.test(key)) throw new Error(`Refused: front matter key ${JSON.stringify(key.slice(0, 40))} is not a plain name.`);
     const value = props[key];
     if (value === undefined || value === null) continue;
     if (Array.isArray(value)) {
@@ -125,5 +153,11 @@ export function serializeNote(props, body, order = []) {
 
   lines.push('---');
   const normalizedBody = String(body).replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^\n+/, '');
-  return `${lines.join('\n')}\n${normalizedBody}`;
+  const text = `${lines.join('\n')}\n${normalizedBody}`;
+  // Read it back: the labels on disk must be the labels given (catches any value that escaped quoting).
+  const reread = parseNote(text).props;
+  if (privacyOf(reread) !== privacyOf(props) || classificationOf(reread) !== classificationOf(props)) {
+    throw new Error('Refused: the note would not keep its privacy or classification labels as written.');
+  }
+  return text;
 }

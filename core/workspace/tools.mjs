@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { runProcess } from '../engines/detect.mjs';
 import { readIgnoredTools } from '../tools/ignored.mjs';
+import { childEnv } from '../security/child-env.mjs';
 import { resolveLaunch } from './launch.mjs';
 
 // The same pattern as core/tools/presence.mjs: VS Code's own copilot shim is not the Copilot CLI.
@@ -103,7 +104,7 @@ function parseVersion(tool, text) {
 const versionCache = new Map(); // path -> { mtimeMs, version }
 
 /** Ask one CLI for its version without blocking (6 s cap); cached while the program file is unchanged. */
-export function probeVersion(row, { exec = execFile, stat = statSync } = {}) {
+export function probeVersion(row, { exec = execFile, stat = statSync, env = process.env } = {}) {
   const tool = toolById(row.id);
   if (!row.launch || !tool?.versionArgs) return Promise.resolve(null);
   let mtimeMs = 0;
@@ -111,7 +112,7 @@ export function probeVersion(row, { exec = execFile, stat = statSync } = {}) {
   const cached = versionCache.get(row.launch.path);
   if (cached && cached.mtimeMs === mtimeMs) return Promise.resolve(cached.version);
   return new Promise((resolvePromise) => {
-    exec(row.launch.file, [...row.launch.prefix, ...tool.versionArgs], { timeout: 6000, windowsHide: true, encoding: 'utf8' }, (error, stdout, stderr) => {
+    exec(row.launch.file, [...row.launch.prefix, ...tool.versionArgs], { timeout: 6000, windowsHide: true, encoding: 'utf8', env: childEnv(env) }, (error, stdout, stderr) => {
       const version = parseVersion(tool, `${stdout ?? ''} ${stderr ?? ''}`);
       if (version || !error) versionCache.set(row.launch.path, { mtimeMs, version });
       resolvePromise(version);

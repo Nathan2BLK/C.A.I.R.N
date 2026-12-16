@@ -49,7 +49,7 @@ Independently of Authenticode, every installer the app downloads as an update ca
 
 1. Apply at [signpath.org/apply](https://signpath.org/apply) (Build system: GitHub Actions).
 2. Once accepted, in SignPath: link the predefined *GitHub.com* trusted build system to the project, install the SignPath GitHub App on this repository, create an artifact configuration that signs the `*-setup.exe` inside the uploaded artifact, a release signing policy with manual approval, and an API token for a submitter.
-3. In the repository settings: variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`, secret `SIGNPATH_API_TOKEN`. Version tags then send the installer to SignPath and wait for the approval before publishing.
+3. In the repository settings: variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`, secret `SIGNPATH_API_TOKEN` in the environment **release** (only the SignPath step of the tag-only `sign` job reads it). Version tags then send the installer to SignPath and wait for the approval before publishing.
 4. After the first signed release, set the variable `CAIRN_REQUIRE_AUTHENTICODE` to `true`: a release whose installer is not validly signed then fails instead of shipping unsigned.
 
 ---

@@ -1,5 +1,4 @@
 // What each background maintenance job does. Runs inside the job worker thread (job-worker.mjs).
-import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadBrains, upsertBrain } from '../brain/brains.mjs';
@@ -9,11 +8,9 @@ import { buildBrainIndex } from '../brain/retrieval.mjs';
 import { plural } from '../plural.mjs';
 import { writeWeeklyDigest } from '../brain/weekly-digest.mjs';
 import { lastBackup } from '../install/backup.mjs';
+import { git as safeGit, repoConfigProblems } from '../security/git.mjs';
 
-const runGit = (cwd, args, timeout = 120_000) => execFileSync('git', ['-C', cwd, ...args], {
-  encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout,
-  env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
-}).trim();
+const runGit = (cwd, args, timeout = 120_000) => String(safeGit(cwd, args, { timeout })).trim();
 
 const firstLine = (error) => String(error.stderr || error.message || error).trim().split('\n').at(-1).replace(/https:\/\/[^/@\s]+@/g, 'https://');
 
@@ -21,12 +18,16 @@ const firstLine = (error) => String(error.stderr || error.message || error).trim
  * Fast-forward a folder the user owns to its upstream: only when it is a git repository with an upstream,
  * has no local changes, and has not diverged. Returns { status: updated|unchanged|skipped, reason?, from?, to? }.
  */
-export function fastForward(path, { git = runGit } = {}) {
+export function fastForward(path, { git = runGit, configProblems = repoConfigProblems } = {}) {
   if (!existsSync(join(path, '.git'))) return { status: 'skipped', reason: 'not a git repository' };
+  // A brain folder Cairn did not create may carry a git config that runs a program on fetch or merge
+  // (core.sshCommand, a filter, credential.helper...): such a brain is never pulled in the background.
+  const unsafe = configProblems(path);
+  if (unsafe.length) return { status: 'skipped', reason: `its own git settings would run a program (${unsafe.map((p) => p.key).join(', ')}); pull it by hand after checking them`, unsafe: unsafe.map((p) => p.key) };
   try {
     if (git(path, ['status', '--porcelain'])) return { status: 'skipped', reason: 'local changes (commit or stash them; Cairn never overwrites them)' };
     try { git(path, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']); } catch { return { status: 'skipped', reason: 'no upstream branch' }; }
-    git(path, ['fetch', '--quiet']);
+    git(path, ['fetch', '--quiet', '--no-recurse-submodules']);
     const [ahead, behind] = git(path, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}']).split(/\s+/).map(Number);
     if (!behind) return { status: 'unchanged' };
     if (ahead) return { status: 'skipped', reason: `diverged from its upstream (${plural(ahead, 'local commit')} not pushed)` };

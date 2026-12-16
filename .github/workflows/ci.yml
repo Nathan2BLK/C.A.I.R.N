@@ -30,14 +30,20 @@ jobs:
         # Each line stays at or above its patched floor in core/security/node-policy.mjs.
         node: ['22', '24']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          package-manager-cache: false
           node-version: ${{ matrix.node }}
       - run: node --version
       # CAIRN_LEAK_TERMS: the organisation term list, kept only as a repository secret (CONTRIBUTING.md,
       # "Organisation terms"). Empty on forks: the guards then check the org packs' terms only.
-      - run: node cli/bin/cairn.mjs security scan --path .
+      # Security gate: the secret scan, then the checks of docs/SECURITY-STANDARDS.md, the workflow
+      # guards and the hub request guard.
+      - name: Security gate
+        run: npm run security
         env:
           CAIRN_LEAK_TERMS: ${{ secrets.CAIRN_LEAK_TERMS }}
       - run: node cli/bin/cairn.mjs check --strict --home "${RUNNER_TEMP:-/tmp}/cairn-check-default-packs"
@@ -63,9 +69,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          package-manager-cache: false
           node-version: '24'
       - run: node --version
       # Paths, line endings and file locking are what differ on Windows; the OS-independent

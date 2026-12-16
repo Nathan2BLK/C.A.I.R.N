@@ -505,7 +505,7 @@ test('maintenance: pack update jobs are off by default, run in a worker, and rec
   scheduler.finished({ ...apply, status: 'done', finishedAt: clock.toISOString(), result: { updated: [{ id: 'a' }], failed: [], held: ['b'], reinstalled: true } });
   const state = readMaintenanceState(home).jobs;
   assert.equal(state['packs-update'].summary, '2 updates available');
-  assert.equal(state['packs-apply'].summary, '1 pack updated, 1 major update left for you');
+  assert.equal(state['packs-apply'].summary, '1 pack updated, 1 update needs your review');
 });
 
 test('maintenance worker: packs-update and packs-apply run in a worker; with no pack from git, nothing is asked or changed', async (t) => {
@@ -516,7 +516,7 @@ test('maintenance worker: packs-update and packs-apply run in a worker; with no 
   assert.deepEqual([checked.available, checked.failed], [0, 0]);
   assert.match(lines.join('\n'), /Every pack is up to date/);
   const applied = await workerRunner({ kind: 'packs-apply', args: {}, context: { home }, log: (line) => lines.push(line) });
-  assert.deepEqual(applied, { updated: [], failed: [], held: [], reinstalled: false });
+  assert.deepEqual(applied, { updated: [], failed: [], held: [], review: [], reinstalled: false });
 });
 
 test('cairn service status --json says whether a supervisor is alive (the desktop app waits for it instead of starting a second one)', async (t) => {

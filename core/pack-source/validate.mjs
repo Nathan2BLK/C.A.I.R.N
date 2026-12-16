@@ -11,6 +11,7 @@ import { packPolicyFindings } from '../policy/org.mjs';
 import { scanDirectory } from '../security/scan.mjs';
 import { hashDirectory } from '../spec/hash.mjs';
 import { ACTIVE_KINDS } from '../spec/kinds.mjs';
+import { capabilitiesOf } from './capabilities.mjs';
 import { PACK_SCHEMA } from '../spec/migrate/schema.mjs';
 import { PROTECTED_OWNER, canonicalName, protectedNames } from '../spec/protected.mjs';
 
@@ -57,7 +58,8 @@ function shippedNames() {
  * Checks the pack folder `dir` against the contract.
  * @returns {{contract: string, ok: boolean, path: string,
  *   pack: null | {id, version, title, description, cairn, sha256, files: number, bytes: number,
- *     contributes: Record<string, string>, agents: string[], skills: string[], modes: string[], mcp: Array<{name, managed, command?}>},
+ *     contributes: Record<string, string>, agents: string[], skills: string[], modes: string[], mcp: Array<{name, managed, command?}>,
+ *     capabilities: {mcp, autoApprove, skills, agents, facts} (core/pack-source/capabilities.mjs)},
  *   findings: Array<{rule, severity: 'error'|'warn'|'info', message, file?}>}}
  * `ok` is false when any finding is an error (`strict`: or a warning). `layer: 'org'` checks the
  * pack as an organisation pack its user trusts (`cairn pack add --org`); the default is contribution.
@@ -159,6 +161,12 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
   }
   if (artifacts.modes.length > 0) add('pack-modes', 'info', `The pack adds coordinator modes (${names.mode.join(', ')}); their routes and rules are loaded in the coordinator on every turn once the pack is enabled.`);
   if (artifacts.builtins.length > 0) add('pack-builtins', 'warn', 'The pack allows harness built-in agents (builtins); the user sees them in the roster once the pack is enabled.');
+  const capabilities = capabilitiesOf(artifacts);
+  for (const skill of capabilities.skills) {
+    const what = [skill.allowedTools ? `pre-approves tools (allowed-tools: ${skill.allowedTools})` : null, skill.hooks ? 'declares hooks' : null,
+      skill.shell ? `runs a shell command when it loads (${skill.shell})` : null].filter(Boolean).join(', ');
+    add('pack-skill-capabilities', 'warn', `Skill "${skill.name}" ${what}: a tool that loads it can run commands without asking. Read it before you enable the pack.`);
+  }
   for (const server of artifacts.servers) {
     if (server.managed) add('pack-mcp-managed', 'warn', `MCP server "${server.name}" is managed: enabling the pack writes its command into the user's tool configuration (${[server.command, ...(server.args ?? [])].filter(Boolean).join(' ') || server.url || 'no command'}).`);
   }
@@ -197,5 +205,6 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
     skills: names.skill,
     modes: names.mode,
     mcp: artifacts.servers.map(({ name, managed, command, args, url }) => ({ name, managed: Boolean(managed), ...(command ? { command: [command, ...(args ?? [])].join(' ') } : {}), ...(url ? { url } : {}) })),
+    capabilities,
   });
 }

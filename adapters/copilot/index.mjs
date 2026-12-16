@@ -10,6 +10,7 @@ import { selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '..
 import { copilotTools } from '../capabilities.mjs';
 import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
+import { cairnLauncher, launchedEntry } from '../cairn-launcher.mjs';
 
 const packRoot = fileURLToPath(new URL('../../packs/core/', import.meta.url));
 const instructions = readFileSync(join(packRoot, 'instructions.md'), 'utf8').trimEnd();
@@ -50,7 +51,8 @@ export const copilotAdapter = Object.freeze({
   render(options) {
     return withDefaultPacksHome(resolve(options.home), () => this.renderIn(options));
   },
-  async renderIn({ home, packs = new Set(DEFAULT_PACKS), models, passthrough }) {
+  // `launcher` ({ node, cli }) is a test seam; the default is the Node and CLI running this install.
+  async renderIn({ home, packs = new Set(DEFAULT_PACKS), models, passthrough, launcher }) {
     const root = resolve(home);
     const user = userHome(root);
     const rendered = join(root, 'rendered', 'copilot');
@@ -80,8 +82,12 @@ export const copilotAdapter = Object.freeze({
         content: skillFile(entry.content),
         operation: 'file',
       });
+    // Copilot CLI and VS Code (which shares this file) start the server from the workspace folder: the
+    // entry names Node and the Cairn CLI by absolute path, never a bare `cairn` looked up there first.
+    const start = cairnLauncher(launcher);
     generated.push(...managedMcpEntries({
       packs, harness: 'copilot', relative: 'mcp-config.json', target: join(user, '.copilot', 'mcp-config.json'),
+      entry: (value) => launchedEntry(value, start),
     }));
 
     const manifest = {

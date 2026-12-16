@@ -9,15 +9,18 @@ import { parseNote, serializeNote } from './frontmatter.mjs';
 import { uuidv7 } from './id.mjs';
 import { assertNoSecrets } from './secrets.mjs';
 import { listNotes } from './vault.mjs';
+import { assertWritableInside, isReservedName, portableStem } from '../security/real-path.mjs';
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const cleanKey = (value) => {
   const cleaned = String(value || 'UNKNOWN').replace(/[^A-Za-z0-9_.~-]/g, '_');
-  return /^\.+$/.test(cleaned) ? '_' : cleaned;
+  return /^\.+$/.test(cleaned) ? '_' : isReservedName(cleaned) ? `${cleaned}_` : cleaned;
 };
 const today = () => new Date().toISOString().slice(0, 10);
 
-function atomicWrite(path, value) {
+// Every ingest write stays in the vault (resolveInside: no '..', link, junction or device name on the way).
+function atomicWrite(vault, path, value) {
+  assertWritableInside(vault, path);
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;
   try {
@@ -279,7 +282,7 @@ export async function syncConfluence(vault, {
       entry.distilled_hash = previous.distilled_hash;
     }
     manifest.pages[id] = entry;
-    atomicWrite(join(vault, '_brain', 'sources', 'confluence', page.space, `${id}.md`), page.text);
+    atomicWrite(vault, join(vault, '_brain', 'sources', 'confluence', page.space, `${id}.md`), page.text);
     if (kind === 'unchanged') report.unchanged += 1;
     else report[kind].push({ id, title: page.title, space: page.space });
   }
@@ -292,7 +295,7 @@ export async function syncConfluence(vault, {
     report.removed.push({ id, title: entry.title, space: entry.space });
   }
   manifest.updated = now.toISOString();
-  atomicWrite(confluenceManifestPath(vault), `${JSON.stringify(manifest)}\n`);
+  atomicWrite(vault, confluenceManifestPath(vault), `${JSON.stringify(manifest)}\n`);
   updateConfluencePointers(vault, report);
   return report;
 }
@@ -391,7 +394,7 @@ export async function syncJira(vault, {
       const previous = manifest.issues[issue.key];
       const { kind, text, entry } = jiraIssueEntry(issue, baseUrl, previous, now);
       manifest.issues[issue.key] = entry;
-      atomicWrite(join(vault, '_brain', 'sources', 'jira', `${issue.key}.md`), text);
+      atomicWrite(vault, join(vault, '_brain', 'sources', 'jira', `${issue.key}.md`), text);
       if (kind === 'unchanged') report.unchanged += 1;
       else report[kind].push({ id: issue.key, title: entry.summary });
     }
@@ -405,7 +408,7 @@ export async function syncJira(vault, {
     report.removed.push({ id: key, title: entry.summary });
   }
   manifest.updated = now.toISOString();
-  atomicWrite(jiraManifestPath(vault), `${JSON.stringify(manifest)}\n`);
+  atomicWrite(vault, jiraManifestPath(vault), `${JSON.stringify(manifest)}\n`);
   return report;
 }
 
@@ -462,17 +465,17 @@ function sourcePointers(vault) {
 
 function updateConfluencePointers(vault, report) {
   const pointers = sourcePointers(vault);
-  for (const item of report.changed) patchSourceStatus(pointers, item.id, 'stale');
-  for (const item of report.removed) patchSourceStatus(pointers, item.id, 'removed');
+  for (const item of report.changed) patchSourceStatus(vault, pointers, item.id, 'stale');
+  for (const item of report.removed) patchSourceStatus(vault, pointers, item.id, 'removed');
 }
 
-function patchSourceStatus(pointers, id, sourceStatus) {
+function patchSourceStatus(vault, pointers, id, sourceStatus) {
   const pointer = pointers.get(String(id));
   if (!pointer) return;
   const props = { ...pointer.props, source_status: sourceStatus, updated: today() };
   const text = serializeNote(props, pointer.body);
   assertNoSecrets(text);
-  atomicWrite(pointer.file, text);
+  atomicWrite(vault, pointer.file, text);
 }
 
 function resolveCached(vault, id, connector = null) {
@@ -530,7 +533,8 @@ export function planIngest(vault, id = null, { connector = null, limit = 10 } = 
 function safeName(value) {
   const name = String(value).replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!name) throw new Error('Item title does not produce a valid file name');
-  return name.slice(0, 100);
+  // No trailing dot or space and no Windows device name (CON, NUL...): the same file on every machine.
+  return portableStem(name.slice(0, 100)) ?? `${name.slice(0, 99)}_`;
 }
 
 function writeConfluencePointer(vault, entry) {
@@ -558,7 +562,7 @@ function writeConfluencePointer(vault, entry) {
   if (!existing && existsSync(file)) {
     file = join(vault, config.roles.sources, 'Confluence', `${safeName(`${entry.title} (Confluence ${entry.id})`)}.md`);
   }
-  atomicWrite(file, text);
+  atomicWrite(vault, file, text);
   return relative(vault, file).replaceAll('\\', '/');
 }
 
@@ -610,7 +614,7 @@ function writeJiraHub(vault, entry) {
     jira_status: entry.status, state: entry.state,
   }, body);
   assertNoSecrets(text);
-  atomicWrite(file, text);
+  atomicWrite(vault, file, text);
   return relative(vault, file).replaceAll('\\', '/');
 }
 
@@ -637,7 +641,7 @@ export function doneIngest(vault, id, { connector = null, skip = false, hub = fa
     }
   }
   found.manifest.updated = new Date().toISOString();
-  atomicWrite(found.connector === 'confluence' ? confluenceManifestPath(vault) : jiraManifestPath(vault),
+  atomicWrite(vault, found.connector === 'confluence' ? confluenceManifestPath(vault) : jiraManifestPath(vault),
     `${JSON.stringify(found.manifest)}\n`);
   return { connector: found.connector, id, skipped: skip, path: pointer };
 }

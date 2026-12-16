@@ -14,6 +14,7 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join, relative } from 'node:path';
 import { parseNote } from './frontmatter.mjs';
+import { strictest } from './labels.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
 
 export const BRAIN_FORMATS = ['cairn', 'foreign'];
@@ -76,7 +77,9 @@ export function* listForeignNotes(root, { max = MAX_FOREIGN_FILES } = {}) {
   yield* walk(root);
 }
 
-const stricter = (list, own, floor) => (list.indexOf(own) > list.indexOf(floor) ? own : floor);
+// A page's own label counts only when stricter; one Cairn cannot read (`RED`, a list, a typo) counts as the
+// strictest level (labels.mjs), never as absent.
+const stricter = (list, own, floor) => strictest(list, own, floor);
 const listOf = (value) => (Array.isArray(value) ? value : value === undefined || value === null || value === '' ? [] : [value])
   .filter((item) => item !== null && typeof item !== 'object').map(String);
 

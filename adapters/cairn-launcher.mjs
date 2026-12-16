@@ -1,24 +1,77 @@
 import { fileURLToPath } from 'node:url';
 
-// How a tool starts the Cairn CLI. Several tools start MCP servers without a shell (Claude Code,
-// Kiro CLI and IDE) and cannot start the `cairn.cmd` shim of a global npm install on Windows by its
-// bare name. The launcher names the Node that runs this install and the CLI file of this Cairn, both
-// absolute (every install renders again, so the paths follow a moved or updated Cairn). Forward
-// slashes work for Windows and Git Bash. A path a shell could expand falls back to `cairn`.
+// How a tool starts the Cairn CLI: the one place that builds the command Cairn writes into a tool's
+// configuration (MCP server entries and hooks, for every host).
+//
+// The command is always absolute: the Node that runs this install and the CLI file of this Cairn. A bare
+// `cairn` is never written. On Windows a bare name is looked up in the current folder before PATH (cmd.exe
+// for a hook, CreateProcess for an `.exe`/`.com`), so a repository that holds its own `cairn.cmd` or
+// `cairn.exe` would run as soon as a tool starts a session in it. Several tools also start MCP servers
+// without a shell and could not start the `cairn.cmd` shim of a global npm install by name anyway. Every
+// install renders again, so the paths follow a moved or updated Cairn (or Node).
+//
+// Forward slashes work for Windows and Git Bash (a cmd.exe line gets backslashes). `command` + `args` go to a tool that starts the
+// process itself (no shell, no quoting). `shell` is the same command for a tool that runs a command line:
+// `posix` (bash, sh, Git Bash: Claude Code hooks, Kiro hooks on macOS and Linux) or `cmd` (cmd.exe: Kiro
+// hooks on Windows). A path that a shell would expand or that would break the quoting cannot be written
+// safely for that shell: `shellCommand` then returns null and the caller leaves the hook out.
 export const CLI_FILE = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
-const slashes = (path) => path.replaceAll('\\', '/');
+const slashes = (path) => String(path).replaceAll('\\', '/');
 
-export function cairnLauncher({ node = process.execPath, cli = CLI_FILE } = {}) {
-  const paths = [slashes(node), slashes(cli)];
-  if (paths.some((path) => /["$`\\\n]/.test(path))) return { command: 'cairn', args: [], shell: 'cairn' };
-  return { command: paths[0], args: [paths[1]], shell: paths.map((path) => `"${path}"`).join(' ') };
+// Inside double quotes: bash expands $ and `, \ escapes; a quote or a line break ends the string.
+const POSIX_UNSAFE = /["$`\\\n\r]/;
+// cmd.exe expands %VAR% even inside quotes (and !VAR! with delayed expansion); a quote ends the string.
+const CMD_UNSAFE = /["%!\n\r]/;
+// A path made only of these needs no quotes in cmd.exe (fewer quotes also keep `cmd /c` without /s from
+// stripping the first and last one of a line that holds more than two).
+const CMD_PLAIN = /^[A-Za-z0-9_.\\:+@#,=~-]+$/;
+
+/** Quotes `path` for one shell, or null when that shell cannot take it safely. */
+export function quoteForShell(path, shell = 'posix') {
+  const value = slashes(path);
+  if (shell === 'cmd') {
+    // Backslashes for cmd.exe: a quoted program path is then checked as a plain Windows path.
+    const windows = value.replaceAll('/', '\\');
+    if (CMD_UNSAFE.test(windows)) return null;
+    return CMD_PLAIN.test(windows) ? windows : `"${windows}"`;
+  }
+  if (shell !== 'posix') throw new Error(`Unknown shell: ${shell}`);
+  return POSIX_UNSAFE.test(value) ? null : `"${value}"`;
 }
 
-// The bare command, for platforms where `cairn` on PATH starts without a shell.
-export const BARE_LAUNCHER = Object.freeze({ command: 'cairn', args: [], shell: 'cairn' });
+/** The absolute command that starts this Cairn: `{ command, args, shell }` (`shell`: the posix line, or null). */
+export function cairnLauncher({ node = process.execPath, cli = CLI_FILE } = {}) {
+  const launcher = { command: slashes(node), args: [slashes(cli)] };
+  return Object.freeze({ ...launcher, shell: shellCommand(launcher, [], { shell: 'posix' }) });
+}
 
-// An MCP entry that starts `cairn`, rewritten to start it through the launcher. Other entries as is.
-export function launchedEntry(entry, launcher) {
-  if (entry.command !== 'cairn' || launcher.command === 'cairn') return entry;
+/**
+ * The command line that runs `cairn <args>` through `launcher` in one shell, or null when a path cannot be
+ * quoted safely for it. `args` are Cairn's own fixed words (never text from a pack or a note).
+ */
+export function shellCommand(launcher, args = [], { shell = 'posix' } = {}) {
+  const parts = [launcher.command, ...launcher.args].map((part) => quoteForShell(part, shell));
+  if (parts.some((part) => part === null)) return null;
+  for (const arg of args) if (!/^[A-Za-z0-9_.:=-]+$/.test(arg)) throw new Error(`Not a plain argument: ${arg}`);
+  return [...parts, ...args].join(' ');
+}
+
+/** The shell a host runs hook command lines with on `platform`. */
+export const hookShell = (platform = process.platform) => (platform === 'win32' ? 'cmd' : 'posix');
+
+// An MCP entry that starts `cairn` (Cairn's own server, or any pack file that says `cairn`), rewritten to
+// start it through the launcher: shipped pack files stay portable, the written entry is absolute.
+export function launchedEntry(entry, launcher = cairnLauncher()) {
+  if (entry.command !== 'cairn') return entry;
   return { ...entry, command: launcher.command, args: [...launcher.args, ...(entry.args ?? [])] };
+}
+
+/** True when a written command is the bare `cairn` (or `cairn.cmd`/`cairn.exe`) a tool would look up by name. */
+export const isBareCairn = (command) => /^cairn(\.(cmd|bat|exe|com))?$/i.test(String(command ?? '').trim().split(/\s+/)[0] ?? '');
+
+/** A `cairn <words>` line from a hook table, rendered absolute for one shell (null: not safely writable). */
+export function cairnCommandLine(line, launcher = cairnLauncher(), { shell = 'posix' } = {}) {
+  const [program, ...words] = String(line).trim().split(/\s+/);
+  if (program !== 'cairn') throw new Error(`A hook line starts with cairn: ${line}`);
+  return shellCommand(launcher, words, { shell });
 }

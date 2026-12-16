@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep, isAbsolute } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { adaptersFrom } from './adapters.mjs';
 import { blockHash, replaceMarkedBlock } from './blocks.mjs';
 import { checkDrift } from './drift.mjs';
@@ -13,8 +13,10 @@ import { MCP_HARNESSES } from '../mcp/declarations.mjs';
 import { readIgnoredTools } from '../tools/ignored.mjs';
 import { mcpStatus, toolPresent } from '../mcp/status.mjs';
 import { assessNodeVersion } from '../security/node-policy.mjs';
-import { retrySync } from '../fs/atomic.mjs';
+import { keptMode, retrySync } from '../fs/atomic.mjs';
 import { currentVersion } from '../version.mjs';
+import { isInside } from '../security/real-path.mjs';
+import { cairnOwns, mayWriteMcpEntry, mcpLaunchHash } from './mcp-ownership.mjs';
 
 // The install manifest (rendered/install/manifest.json) and each backup manifest: `schemaVersion` is
 // the format, `cairnVersion` the Cairn that wrote it. A newer format is read for what this Cairn
@@ -44,10 +46,8 @@ function hasCairnMarker(content) {
   return /cairn:managed-file/.test(Buffer.from(content).toString('utf8'));
 }
 
-export function within(root, path) {
-  const rel = relative(root, path);
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
-}
+/** `path` is `root` or below it (security/real-path.mjs isInside). */
+export const within = (root, path) => isInside(root, path, { allowEqual: true });
 
 export function allowedInstallRoots(home) {
   const root = cairnHome(home);
@@ -113,7 +113,10 @@ export function realExistingPath(path) {
 // and the file is left byte for byte; install goes on with the other files and lists this one as skipped.
 export class McpFileInvalid extends Error {}
 
-function mergeMcpServer(original, name, content, collection = 'mcpServers') {
+// The name of a pack's managed server is taken by the user's own entry in that file: Cairn does not write it.
+export class McpNameTaken extends Error {}
+
+function mergeMcpServer(original, name, content, collection = 'mcpServers', recorded = null) {
   const text = original.toString('utf8').replace(/^\uFEFF/, '');
   let config;
   try {
@@ -126,7 +129,10 @@ function mergeMcpServer(original, name, content, collection = 'mcpServers') {
   if (Array.isArray(config[collection]) || typeof config[collection] !== 'object') {
     throw new Error(`MCP configuration has an invalid ${collection} value`);
   }
-  config[collection][name] = JSON.parse(content);
+  const next = JSON.parse(content);
+  const existing = Object.hasOwn(config[collection], name) ? config[collection][name] : undefined;
+  if (!mayWriteMcpEntry(existing, next, recorded)) throw new McpNameTaken(name);
+  config[collection][name] = next;
   return Buffer.from(`${JSON.stringify(config, null, 2)}\n`);
 }
 
@@ -140,9 +146,9 @@ export function mergeSetting(original, name, content) {
   return Buffer.from(`${JSON.stringify(config, null, 2)}\n`);
 }
 
-function nextBytes(original, entry) {
+function nextBytes(original, entry, recorded) {
   if (entry.operation === 'file') return Buffer.from(entry.content);
-  if (entry.operation === 'mcp') return mergeMcpServer(original, entry.name, entry.content, entry.collection);
+  if (entry.operation === 'mcp') return mergeMcpServer(original, entry.name, entry.content, entry.collection, recorded);
   if (entry.operation === 'setting') return mergeSetting(original, entry.name, entry.content);
   return Buffer.from(replaceMarkedBlock(original.toString('utf8'), entry.name, entry.content, entry.style));
 }
@@ -175,6 +181,10 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
   if (newer) warnings.push({ ...newer, message: `${newer.message} \`cairn install --apply\` rewrites it in this Cairn's format and keeps the newer one in its backup (\`cairn rollback\` puts it back).` });
   const priorFiles = new Set((Array.isArray(priorManifest?.files) ? priorManifest.files : [])
     .map(({ path }) => resolve(path)));
+  // The MCP entries Cairn wrote before, by file and server name: only those it may replace or take back.
+  const priorMcp = new Map((Array.isArray(priorManifest?.files) ? priorManifest.files : [])
+    .filter((item) => item?.operation === 'mcp' && item.path && item.name)
+    .map((item) => [`${resolve(item.path)}\0${item.name}`, item]));
   const ignored = readIgnoredTools({ home: root });
   for (const adapter of adaptersFrom({ adapters })) {
     if (!adapter || typeof adapter.id !== 'string' || typeof adapter.render !== 'function') {
@@ -205,8 +215,20 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
       }
       let next;
       try {
-        next = nextBytes(original, entry);
+        next = nextBytes(original, entry, priorMcp.get(`${path}\0${entry.name}`));
       } catch (error) {
+        // F3: a pack's managed server never replaces the user's own server of the same name.
+        if (error instanceof McpNameTaken) {
+          skipped.push({
+            path,
+            adapter: adapter.id,
+            action: 'conflict',
+            code: 'pack-mcp-name-taken',
+            name: entry.name,
+            reason: `${path} already has your own MCP server named "${entry.name}": Cairn did not replace it. Rename or remove your entry (or disable the pack that declares "${entry.name}"), then run cairn install again`,
+          });
+          continue;
+        }
         // A tool's settings or MCP file it cannot read as JSON: the rest installs, that entry waits for the fix.
         if (error instanceof McpFileInvalid) {
           skipped.push({
@@ -243,6 +265,7 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
             ? sha256(next)
             : blockHash(entry.content.replace(/\n$/, '')),
         operation: entry.operation ?? 'block',
+        ...(entry.operation === 'mcp' ? { launchHash: mcpLaunchHash(JSON.parse(entry.content)) } : {}),
       });
     }
   }
@@ -276,6 +299,8 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
       try { config = JSON.parse(previous.toString('utf8')); } catch { continue; }
       const collection = ['servers', 'mcpServers'].find((key) => config?.[key]?.[entry.name]);
       if (!collection) continue;
+      // Only the entry Cairn wrote: a server the user put back under that name stays.
+      if (!cairnOwns(config[collection][entry.name], entry)) continue;
       delete config[collection][entry.name];
       changes.push({
         path,
@@ -408,7 +433,9 @@ export function backupAndApply(home, changes, { rename = renameSync } = {}) {
       directory = parent;
     }
   }
-  mkdirSync(join(backup, 'files'), { recursive: true });
+  // Backups hold copies of the user's tool configs (their own MCP servers' tokens too): private on POSIX.
+  mkdirSync(join(home, 'backups'), { recursive: true, mode: 0o700 });
+  mkdirSync(join(backup, 'files'), { recursive: true, mode: 0o700 });
   const records = [];
   for (const change of changes) {
     const record = {
@@ -416,7 +443,7 @@ export function backupAndApply(home, changes, { rename = renameSync } = {}) {
       existed: change.previousExists,
       file: encodedBackupName(change.path),
     };
-    if (change.previousExists) writeFileSync(join(backup, 'files', record.file), change.previous);
+    if (change.previousExists) writeFileSync(join(backup, 'files', record.file), change.previous, { mode: 0o600 });
     records.push(record);
   }
   writeFileSync(join(backup, 'manifest.json'), `${JSON.stringify({
@@ -425,7 +452,7 @@ export function backupAndApply(home, changes, { rename = renameSync } = {}) {
     createdAt: new Date().toISOString(),
     files: records,
     createdDirectories: [...createdDirectories],
-  }, null, 2)}\n`);
+  }, null, 2)}\n`, { mode: 0o600 });
   for (const change of changes) {
     if (change.operation === 'delete') {
       rmSync(change.path, { force: true });
@@ -433,7 +460,11 @@ export function backupAndApply(home, changes, { rename = renameSync } = {}) {
     }
     mkdirSync(dirname(change.path), { recursive: true });
     const temporary = `${change.path}.cairn-${process.pid}`;
-    writeFileSync(temporary, change.next);
+    // A rewrite keeps the file's own mode (never wider); a new tool config that can hold the user's MCP
+    // servers or settings is created 0600, other new files with the default mode.
+    const fallback = ['mcp', 'setting'].includes(change.operation) ? 0o600 : 0o666;
+    rmSync(temporary, { force: true });
+    writeFileSync(temporary, change.next, { mode: change.previousExists ? keptMode(change.path, fallback) : fallback });
     // Windows: an antivirus or indexer holding the file makes a rename fail for a moment (EPERM, EBUSY).
     try {
       retrySync(() => rename(temporary, change.path));

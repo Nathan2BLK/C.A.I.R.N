@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { loadNodeSqlite } from './node-sqlite.mjs';
 import { dirname, join, resolve } from 'node:path';
@@ -23,6 +22,7 @@ import { PERSONAL_PACK, personalKinds, personalProblems } from './personal/pack.
 import { policyReport } from './policy/org.mjs';
 import { assessNodeVersion } from './security/node-policy.mjs';
 import { configPath, configWarnings, readConfigFile, validateConfig } from './config.mjs';
+import { git as safeGit } from './security/git.mjs';
 
 // Is `root` the real Cairn home of this profile (not a test or sandbox home)? Same rule as
 // core/install/paths.mjs vscodeAppData: only then are PATH, %LOCALAPPDATA% and the registry read.
@@ -108,14 +108,14 @@ function sqliteCheck() {
 
 function gitCheck() {
   try {
-    return { available: true, version: execFileSync('git', ['--version'], { encoding: 'utf8' }).trim() };
+    return { available: true, version: String(safeGit(null, ['--version'])).trim() };
   } catch {
     return { available: false };
   }
 }
 
 function git(cwd, args) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return String(safeGit(cwd, args)).trim();
 }
 
 /**
