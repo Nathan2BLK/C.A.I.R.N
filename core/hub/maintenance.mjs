@@ -10,6 +10,7 @@ import { HubError, keepBrokenCopy } from './util.mjs';
 import { appManaged } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
 import { retrySync } from '../fs/atomic.mjs';
+import { ownValue } from '../security/safe-keys.mjs';
 
 /**
  * A job's last run time in ms, or null when there is none to trust: a value that is not a date, or one in
@@ -107,7 +108,7 @@ export function readMaintenanceConfig(home) {
 }
 
 export function writeMaintenanceJob(home, id, patch) {
-  if (!MAINTENANCE_JOBS[id]) throw new HubError(400, 'invalid_arguments', `Unknown maintenance job: ${id}. Known: ${MAINTENANCE_IDS.join(', ')}`);
+  if (!ownValue(MAINTENANCE_JOBS, id)) throw new HubError(400, 'invalid_arguments', `Unknown maintenance job: ${id}. Known: ${MAINTENANCE_IDS.join(', ')}`);
   const { jobs } = readMaintenanceConfig(home);
   if (patch.enabled !== undefined) {
     if (typeof patch.enabled !== 'boolean') throw new HubError(400, 'invalid_arguments', 'enabled must be true or false');
@@ -121,7 +122,7 @@ export function writeMaintenanceJob(home, id, patch) {
     const specs = MAINTENANCE_JOBS[id].settings ?? {};
     if (!patch.settings || typeof patch.settings !== 'object' || Array.isArray(patch.settings)) throw new HubError(400, 'invalid_arguments', 'settings must be an object');
     for (const [key, value] of Object.entries(patch.settings)) {
-      const spec = specs[key];
+      const spec = ownValue(specs, key);
       if (!spec) throw new HubError(400, 'invalid_arguments', `${id} has no setting ${key}${Object.keys(specs).length ? ` (known: ${Object.keys(specs).join(', ')})` : ''}`);
       if (!validSetting(spec, value)) throw new HubError(400, 'invalid_arguments', `${key} must be a whole number from ${spec.min} to ${spec.max}`);
       jobs[id].settings[key] = value;

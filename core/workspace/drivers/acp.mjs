@@ -7,7 +7,8 @@
 // already send are accepted too (`agent_message`, `plan_update`, a `tool_call_update` that opens a call).
 import { displayCommand, readLines, spawnLaunch, stopTree } from '../launch.mjs';
 import { currentVersion } from '../../version.mjs';
-import { isAbsolute, relative } from 'node:path';
+import { editsAllowed } from '../../security/edit-scope.mjs';
+import { assertArgv } from '../argv-values.mjs';
 
 const OUTPUT_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -34,30 +35,37 @@ function inputSummary(raw) {
   try { return JSON.stringify(raw).slice(0, 200); } catch { return null; }
 }
 
+/** The whole command or input of a permission request: an approval card shows all of it, never a cut. */
+export function fullInput(raw) {
+  if (raw == null) return null;
+  if (typeof raw === 'string') return raw;
+  if (typeof raw.command === 'string') return raw.command;
+  if (Array.isArray(raw.command)) return raw.command.join(' ');
+  try { return JSON.stringify(raw, null, 2); } catch { return null; }
+}
+
+const PERMISSION_TITLE = { read: 'Read files', edit: 'Edit files', delete: 'Delete files', move: 'Move files', search: 'Search', execute: 'Run a command', fetch: 'Go online' };
+
 const pathsOf = (locations) => (Array.isArray(locations) ? locations.map((loc) => loc?.path).filter((p) => typeof p === 'string') : []);
 
-/** True when every path is inside `cwd` (absolute paths only; a relative path is taken as inside). */
-export function insideFolder(cwd, paths) {
-  if (!paths.length) return false;
-  return paths.every((path) => {
-    if (!isAbsolute(path)) return !path.split(/[\\/]/).includes('..');
-    const rel = relative(cwd, path);
-    return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
-  });
+/** True when every path may be edited without asking: absolute, really inside `cwd`, not a protected file. */
+export function insideFolder(cwd, paths, seams) {
+  return editsAllowed(cwd, paths, seams);
 }
 
 /**
  * What Cairn answers on its own for a permission level, or null to ask the person.
- * plan: edits, deletes, moves and commands are refused. edits: file edits inside the session folder are accepted.
+ * plan: edits, deletes, moves and commands are refused. edits: file edits inside the session folder are accepted,
+ * except files that run code or configure a tool (core/security/edit-scope.mjs).
  */
-export function autoAnswer(level, toolCall, options, cwd) {
+export function autoAnswer(level, toolCall, options, cwd, seams) {
   const kind = toolCall?.kind ?? 'other';
   const pick = (...kinds) => options.find((option) => kinds.includes(option.kind)) ?? null;
   if (level === 'plan' && ['edit', 'delete', 'move', 'execute'].includes(kind)) {
     const reject = pick('reject_once', 'reject_always');
     return reject ? { option: reject, outcome: 'denied', why: 'Plan only: Cairn refused this change.' } : null;
   }
-  if (level === 'edits' && kind === 'edit' && insideFolder(cwd, pathsOf(toolCall.locations))) {
+  if (level === 'edits' && kind === 'edit' && insideFolder(cwd, pathsOf(toolCall.locations), seams)) {
     const allow = pick('allow_once');
     return allow ? { option: allow, outcome: 'allowed', why: 'Accept edits: Cairn allowed this edit inside the session folder.' } : null;
   }
@@ -68,6 +76,8 @@ export function autoAnswer(level, toolCall, options, cwd) {
  * @param {{ launch, tool: { id, name, args }, cwd, options: { level, agent, model, resume }, emit, spawnImpl?, env?, requestTimeoutMs? }} input
  */
 export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnImpl, env = process.env, requestTimeoutMs = 120_000 }) {
+  // Agent, model and resume id go in session requests, not argv; they follow the same rules anyway.
+  assertArgv({ agent: options.agent ?? null, model: options.model ?? null, resume: options.resume ?? null });
   const args = [...(tool.args ?? [])];
   const command = displayCommand(tool.commandName ?? tool.id, args);
   let child = null;
@@ -169,9 +179,12 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       permissionSeq += 1;
       const id = `p${permissionSeq}`;
       const kind = KNOWN_KINDS.has(call.kind) ? call.kind : 'other';
-      const title = call.title || 'Permission asked';
+      // The title is Cairn's words; the agent's own title is `agentNote`, and `command` is its whole input.
+      const title = PERMISSION_TITLE[kind] ?? 'Use a tool';
+      const where = pathsOf(call.locations);
       const auto = autoAnswer(options.level ?? 'ask', call, offered, cwd);
-      emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, kind, title, detail: inputSummary(call.rawInput), options: offered });
+      emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, kind, title, detail: where.length ? where.join('\n') : null,
+        command: fullInput(call.rawInput), agentNote: call.title ?? null, options: offered });
       if (auto) {
         write({ id: msg.id, result: { outcome: { outcome: 'selected', optionId: auto.option.id } } });
         emit({ type: 'permission.resolved', id, optionId: auto.option.id, outcome: auto.outcome, by: 'cairn' });

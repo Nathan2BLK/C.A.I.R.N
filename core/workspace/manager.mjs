@@ -4,13 +4,15 @@
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, parse, relative, resolve } from 'node:path';
+import { isAbsolute, join, parse, resolve } from 'node:path';
 import { redactSecrets } from '../brain/secrets.mjs';
 import { applyEvent, emptySession, reduceEvents, sessionSummary } from '../../hub/ui/lib/workspace-events.mjs';
 import { createAcpDriver } from './drivers/acp.mjs';
 import { createClaudeDriver } from './drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch } from './launch.mjs';
 import { PERMISSION_LEVELS, toolById } from './tools.mjs';
+import { validAgent, validModel, validToolSessionId } from './argv-values.mjs';
+import { isInside, realPathOf } from '../security/real-path.mjs';
 
 export const MAX_LIVE = 8;
 export const MAX_MEMORY = 5000;
@@ -44,13 +46,10 @@ export function checkFolder(cwd, { home = homedir(), cairnHome = join(home, '.ca
   try { real = realpathSync.native(resolve(raw)); } catch { throw new WorkspaceError(400, 'invalid_folder', `No folder at ${raw}.`); }
   if (!statSync(real).isDirectory()) throw new WorkspaceError(400, 'invalid_folder', `${raw} is a file, not a folder.`);
   if (parse(real).root === real || real === parse(real).root.replace(/[\\/]$/, '')) throw new WorkspaceError(400, 'invalid_folder', 'Refused: a whole drive is too wide for an agent session. Pick a project folder.');
-  let homeReal = home;
-  try { homeReal = realpathSync.native(home); } catch { /* keep */ }
-  if (real === homeReal) throw new WorkspaceError(400, 'invalid_folder', 'Refused: your home folder is too wide for an agent session. Pick a project folder.');
-  let cairn = cairnHome;
-  try { cairn = realpathSync.native(cairnHome); } catch { /* not created yet */ }
-  const rel = relative(cairn, real);
-  if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) throw new WorkspaceError(400, 'invalid_folder', "Refused: that is Cairn's own state folder.");
+  const homeReal = realPathOf(home) ?? home;
+  if (isInside(real, homeReal, { allowEqual: true })) throw new WorkspaceError(400, 'invalid_folder', 'Refused: your home folder is too wide for an agent session. Pick a project folder.');
+  const cairn = realPathOf(cairnHome) ?? cairnHome;
+  if (isInside(cairn, real, { allowEqual: true }) || isInside(real, cairn)) throw new WorkspaceError(400, 'invalid_folder', "Refused: that is Cairn's own state folder.");
   return real;
 }
 
@@ -132,7 +131,7 @@ export class WorkspaceManager {
 
   #canContinue(state, meta) {
     const tool = toolById(state.tool);
-    return Boolean(tool?.supports.resume && (state.toolSessionId || meta?.toolSessionId));
+    return Boolean(tool?.supports.resume && validToolSessionId(state.toolSessionId || meta?.toolSessionId));
   }
 
   #record(id) {
@@ -197,8 +196,8 @@ export class WorkspaceManager {
     if (!tool) throw new WorkspaceError(400, 'unknown_tool', `Unknown tool ${toolId}.`);
     if (!PERMISSION_LEVELS.includes(level)) throw new WorkspaceError(400, 'invalid_level', `Permission level must be one of ${PERMISSION_LEVELS.join(', ')}.`);
     if (text !== undefined && text !== null && (typeof text !== 'string' || text.length > MAX_TEXT_IN)) throw new WorkspaceError(400, 'invalid_text', `The message must be text of at most ${MAX_TEXT_IN} characters.`);
-    if (agent !== null && (typeof agent !== 'string' || !/^[\w:.-]{1,80}$/.test(agent))) throw new WorkspaceError(400, 'invalid_agent', 'Agent names use letters, digits, ":", ".", "_" and "-".');
-    if (model !== null && (typeof model !== 'string' || !/^[\w.:/@[\]-]{1,80}$/.test(model))) throw new WorkspaceError(400, 'invalid_model', 'Model names use letters, digits and ". : / @ - _ [ ]".');
+    if (agent !== null && !validAgent(agent)) throw new WorkspaceError(400, 'invalid_agent', 'Agent names start with a letter or digit and use letters, digits, ":", ".", "_" and "-".');
+    if (model !== null && !validModel(model)) throw new WorkspaceError(400, 'invalid_model', 'Model names start with a letter or digit and use letters, digits and ". : / @ - _ [ ]".');
     if (maxBudgetUsd !== null && (!Number.isFinite(maxBudgetUsd) || maxBudgetUsd <= 0 || maxBudgetUsd > 1000)) throw new WorkspaceError(400, 'invalid_budget', 'The spending cap must be a number of dollars from 0.01 to 1000.');
     const folder = checkFolder(cwd, { home: this.home, cairnHome: this.cairnHome });
     let launch = { ok: false, reason: 'not-found' };
@@ -268,6 +267,7 @@ export class WorkspaceManager {
     if (rec.driver?.alive) throw new WorkspaceError(409, 'running', 'This session is still running.');
     const tool = toolById(rec.state.tool);
     const toolSessionId = rec.state.toolSessionId ?? rec.meta.toolSessionId;
+    if (toolSessionId && !validToolSessionId(toolSessionId)) throw new WorkspaceError(409, 'cannot_continue', 'The tool\'s session id is not one Cairn can pass on; start a new session.');
     if (!tool?.supports.resume || !toolSessionId) throw new WorkspaceError(409, 'cannot_continue', `${tool?.name ?? 'This tool'} cannot reopen this session; start a new one.`);
     const live = [...this.sessions.values()].filter((r) => r.driver?.alive).length;
     if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; stop one first.`);

@@ -37,6 +37,7 @@ import { brainDoctor } from '../brain/doctor.mjs';
 import { writeSupportReport } from '../support/report.mjs';
 import { readIgnoredTools, setToolIgnored } from '../tools/ignored.mjs';
 import { REPAIR_FILES, applyRepair, repairPlan } from './repair.mjs';
+import { assertSafeKeys } from '../security/safe-keys.mjs';
 
 // Sign-in start of the background hub (core/service/autostart.mjs); `hub.autostart` replaces it in tests.
 function autostartOf(hub) {
@@ -188,6 +189,7 @@ function guardPolicy({ home, after, action }) {
 }
 
 function teamModelPlan(body) {
+  assertSafeKeys(body, 'team-model', { fail: bad });
   checkKeys('team-model', body, ['tierOverrides', 'modelMappings', 'agentModels', 'available', 'tierSet', 'preset', 'savePreset', 'deletePreset']);
   const patch = {};
   if (body.tierOverrides !== undefined) {
@@ -788,7 +790,7 @@ export async function runAction(name, body, hub) {
   if (name === 'brain-relink') {
     checkKeys(name, body, ['id', 'path']);
     data.requireVault();
-    const plan = brainRelinkPlan(body, { vault: data.vault });
+    const plan = brainRelinkPlan(body, { vault: data.vault, home });
     if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
     const result = applyBrainRelink(plan, { vault: data.vault });
     data.invalidate('brain');

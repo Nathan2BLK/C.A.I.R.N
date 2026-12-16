@@ -135,11 +135,11 @@ test('workspace tools: absent tools are listed as not found, the Cairn coordinat
 });
 
 test('workspace claude driver: flags follow the approval level, tool calls get readable titles', () => {
-  assert.deepEqual(claudeArgs({ level: 'plan', sessionId: 'x' }).slice(0, 1), ['-p']);
+  assert.deepEqual(claudeArgs({ level: 'plan', sessionId: 'a1b2c3d4-0000' }).slice(0, 1), ['-p']);
   assert.ok(claudeArgs({ level: 'plan' }).join(' ').includes('--permission-mode plan'));
   assert.ok(claudeArgs({ level: 'edits' }).join(' ').includes('--permission-mode acceptEdits'));
   assert.ok(claudeArgs({ level: 'ask', agent: 'cairn:coordinator' }).join(' ').includes('--agent cairn:coordinator'));
-  assert.ok(claudeArgs({ resume: 'abc' }).join(' ').includes('--resume abc'));
+  assert.ok(claudeArgs({ resume: 'abc12345-ef' }).join(' ').includes('--resume abc12345-ef'));
   assert.ok(claudeArgs({ level: 'ask' }).includes('--permission-prompt-tool'));
   assert.equal(describeClaudeTool('Bash', { command: 'npm test' }).kind, 'execute');
   assert.equal(describeClaudeTool('Edit', { file_path: '/p/a.ts' }).kind, 'edit');

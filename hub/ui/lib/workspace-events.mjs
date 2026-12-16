@@ -229,7 +229,7 @@ export function applyEvent(state, event) {
       break;
     case 'permission.request':
       if (!state.pending.includes(event.id)) state.pending.push(event.id);
-      push(state, { id: `perm-${event.id}`, kind: 'permission', requestId: event.id, callId: event.callId ?? null, title: event.title || 'Permission asked', detail: event.detail ?? null, toolKind: event.kind || 'other', options: Array.isArray(event.options) ? event.options : [], outcome: null, at: event.at, turn: state.turn, agent: event.agent || null });
+      push(state, { id: `perm-${event.id}`, kind: 'permission', requestId: event.id, callId: event.callId ?? null, title: event.title || 'Permission asked', detail: event.detail ?? null, command: typeof event.command === 'string' ? event.command : null, agentNote: typeof event.agentNote === 'string' ? event.agentNote : null, toolKind: event.kind || 'other', options: Array.isArray(event.options) ? event.options : [], outcome: null, at: event.at, turn: state.turn, agent: event.agent || null });
       break;
     case 'permission.resolved': {
       state.pending = state.pending.filter((id) => id !== event.id);

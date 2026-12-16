@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { openBrowser } from '../../cli/commands/hub.mjs';
+import { childEnv } from '../security/child-env.mjs';
 
 export function appBrowser({ platform = process.platform, env = process.env, exists = existsSync } = {}) {
   const candidates = [];
@@ -21,7 +22,7 @@ export function appBrowser({ platform = process.platform, env = process.env, exi
 export function openAppWindow(url, { platform = process.platform, env = process.env, exists = existsSync, spawnProcess = spawn, fallback = openBrowser } = {}) {
   const browser = appBrowser({ platform, env, exists });
   if (!browser) { fallback(url, platform); return { app: false }; }
-  const child = spawnProcess(browser, [`--app=${url}`], { detached: true, stdio: 'ignore', shell: false });
+  const child = spawnProcess(browser, [`--app=${url}`], { detached: true, stdio: 'ignore', shell: false, env: childEnv(env) });
   child.on?.('error', () => fallback(url, platform));
   child.unref?.();
   return { app: true, browser };

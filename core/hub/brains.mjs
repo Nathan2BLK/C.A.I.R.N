@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
   BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, removeBrain, upsertBrain,
 } from '../brain/brains.mjs';
@@ -26,6 +26,7 @@ import { brainGitState, brainGitStateAsync, pushAllowed, syncSummary } from '../
 import { findMovedBrain, relinkBrain, takenFolders } from '../brain/relocate.mjs';
 import { adoptPlan, applyAdopt } from '../brain/adopt.mjs';
 import { HubError } from './util.mjs';
+import { overlaps, samePlace } from '../security/real-path.mjs';
 
 const KINDS = ['own', 'team', 'pod', 'provider'];
 const ACCESS = ['read', 'write'];
@@ -33,10 +34,9 @@ const MAX_PATH = 1024;
 const MAX_FILES_COUNTED = 50000;
 const bad = (code, message) => { throw new HubError(400, code, message); };
 
-const inside = (root, path) => {
-  const rel = relative(root, path);
-  return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
-};
+// Containment and sameness are checked on real paths (links and junctions followed): a link to the vault or
+// to ~/.cairn is the vault or ~/.cairn (core/security/real-path.mjs).
+const registeredAt = (vault, path) => loadBrains(vault).brains.find((brain) => brain.path && samePlace(brain.path, path));
 
 /**
  * Markdown files of a brain, in total and per top-level folder, without reading one: a cheap count
@@ -381,10 +381,10 @@ export function brainAddPlan(body, { vault, home, userHome } = {}) {
       const into = typeof body.into === 'string' && body.into.trim() ? body.into.trim().replace(/^"(.*)"$/, '$1') : null;
       if (into && !isAbsolute(into)) bad('not_absolute', `Use a full path for the folder to clone into (got "${into}")`);
       path = resolve(into ?? defaultCloneParent(userHome ? { home: userHome } : {}), id);
-      if (inside(resolve(vault), path) || inside(path, resolve(vault))) bad('refused', 'This folder is your main vault, inside it or around it: a second brain needs its own folder.');
-      if (home && (inside(resolve(home), path) || inside(path, resolve(home)))) bad('refused', 'A brain you edit cannot live inside the Cairn home (~/.cairn). Pick another folder to clone into.');
+      if (overlaps(vault, path)) bad('refused', 'This folder is your main vault, inside it or around it: a second brain needs its own folder.');
+      if (home && overlaps(home, path)) bad('refused', 'A brain you edit cannot live inside the Cairn home (~/.cairn). Pick another folder to clone into.');
       if (existsSync(path) && (!statSync(path).isDirectory() || readdirSync(path).length > 0)) throw new HubError(409, 'exists', `${path} already exists. If it is already a clone, choose "An existing folder" instead; else pick another name or folder.`);
-      const other = loadBrains(vault).brains.find((brain) => brain.path && resolve(brain.path) === path);
+      const other = registeredAt(vault, path);
       if (other) throw new HubError(409, 'exists', `This folder is already registered as ${other.id}.`);
       folderKind = 'working-copy';
       notes.push(`Cairn clones ${url}${ref ? ` (branch ${ref})` : ''} into ${path} as a normal git clone you edit. It is pulled fast-forward only ("Pull connected brains"), never over your changes, and pushed only when you ask (its Backup tab). Git signs in with your credential manager; Cairn never asks for or stores a password or token.`);
@@ -401,9 +401,9 @@ export function brainAddPlan(body, { vault, home, userHome } = {}) {
     if (format === 'auto') notes.push('Its format is checked after the clone: a repository that does not follow Cairn\'s format is registered as a foreign brain (read-only, limited support).');
   } else {
     path = folderPath(body.path);
-    if (inside(resolve(vault), path) || inside(path, resolve(vault))) bad('refused', 'This folder is your main vault, inside it or around it: a second brain needs its own folder.');
-    if (home && (inside(resolve(home), path) || inside(path, resolve(home)))) bad('refused', 'A brain cannot live inside the Cairn home (~/.cairn), nor contain it. Pick another folder.');
-    const other = loadBrains(vault).brains.find((brain) => brain.path && resolve(brain.path) === path);
+    if (overlaps(vault, path)) bad('refused', 'This folder is your main vault, inside it or around it: a second brain needs its own folder.');
+    if (home && overlaps(home, path)) bad('refused', 'A brain cannot live inside the Cairn home (~/.cairn), nor contain it. Pick another folder.');
+    const other = registeredAt(vault, path);
     if (other) throw new HubError(409, 'exists', `This folder is already registered as ${other.id}.`);
   }
 
@@ -752,7 +752,7 @@ export function brainRouteView(vault, question) {
  * brain-relink: point a registered brain whose folder moved at its new folder. Registration only: the
  * folder and its notes are not touched. `path` is the new folder (absolute); it must not be another brain.
  */
-export function brainRelinkPlan(body, { vault }) {
+export function brainRelinkPlan(body, { vault, home = null }) {
   const id = typeof body.id === 'string' ? body.id.trim() : '';
   if (!BRAIN_ID_PATTERN.test(id)) bad('invalid_arguments', 'id must be a registered brain id');
   if (typeof body.path !== 'string' || !body.path.trim() || body.path.length > MAX_PATH || body.path.includes('\0')) bad('invalid_arguments', 'path must be the full path of the brain’s new folder');
@@ -760,6 +760,11 @@ export function brainRelinkPlan(body, { vault }) {
   if (!isAbsolute(given)) bad('not_absolute', `Use the full path (got "${given}")`);
   const to = resolve(given);
   if (!existsSync(to) || !statSync(to).isDirectory()) bad('not_found', `No folder at ${to}.`);
+  // Same answer (409 refused) as relinkBrain gives, checked here on real paths first.
+  if (overlaps(vault, to)) throw new HubError(409, 'refused', 'Refused: this folder is your main vault, inside it or around it: a brain needs its own folder.');
+  if (home && overlaps(home, to)) throw new HubError(409, 'refused', 'Refused: a brain cannot live inside the Cairn home (~/.cairn), nor contain it. Pick another folder.');
+  const elsewhere = loadBrains(vault).brains.find((brain) => brain.id !== id && brain.path && samePlace(brain.path, to));
+  if (elsewhere) throw new HubError(409, 'exists', `This folder is already registered as ${elsewhere.id}.`);
   const entry = loadBrains(vault).brains.find((brain) => brain.id === id);
   if (!entry) throw new HubError(404, 'not_found', `No brain named ${id}.`);
   if (entry.url || entry.managed) bad('refused', `${id} is ${entry.url ? 'URL-backed' : 'a clone Cairn manages (update it instead)'}: it is not linked to a folder you move.`);
