@@ -70,6 +70,8 @@ A private repository is read with your git credential manager: the hub never ask
 |---|---|
 | Bind | `127.0.0.1` only |
 | Host check (DNS rebinding) | `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; otherwise 403 `bad_host` |
+| Every request (pages, files, `/docs`, the API) | One guard (`guardRequest` in `core/hub/server.mjs`). `Sec-Fetch-Site`, if present, must be `same-origin` or `none`, reads included (403 `bad_origin`); only a top-level navigation (`Sec-Fetch-Mode: navigate`) from elsewhere may open a page, never the API. On the API, `Origin`, if present, must be the hub origin (403 `bad_origin`). Each API route has a row in the server's route table saying whether it needs the token; a request matching no row is 404, or 405 when only the method differs |
+| Reads (`GET`) | No token, except `/api/workspace/**` (see Workspace). The UI sends the token only on writes and workspace calls |
 | Writes (`POST`, `PUT`) | `X-Cairn-Token` must equal the run token (403 `bad_token`); `Origin`, if present, must be the hub origin, and `Sec-Fetch-Site`, if present, must be `same-origin` or `none` (403 `bad_origin`); body must be a JSON object (400 `invalid_json`; a non-JSON `Content-Type` gets 415) of at most 64 KB (413 `body_too_large`) |
 | Headers on every response | `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `X-Frame-Options: DENY` |
 | Documentation (`/docs`) | Same headers and path rules (no dot segment, backslash or NUL; nothing outside `docs-site/dist`). The app's CSP above is unchanged; `/docs` responses get their own policy: `default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-hashes' <hashes>; script-src 'self' 'wasm-unsafe-eval' <hashes>; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. The hashes are the `sha256` of each inline script and inline style attribute of that page, computed when it is served (the site generator inlines a few). Never `'unsafe-inline'`. `'wasm-unsafe-eval'` lets the search compile its WebAssembly; it does not allow JavaScript `eval`. Other files under `/docs` get the same policy without hashes (the search runs in a worker, which takes its policy from its own response). Pages never receive the run token |
@@ -675,13 +677,15 @@ Agent sessions driven through each tool's CLI ([how-to](/docs/use/tools/workspac
 | `GET /api/workspace/sessions/<id>` | | `{ summary, state }`: the session folded by `hub/ui/lib/workspace-events.mjs` |
 | `GET /api/workspace/sessions/<id>/events` | `after=<seq>&wait=<ms ≤ 25000>` | `{ events, lastSeq, reset, status, live }`; waits until an event arrives or `wait` ends (long poll) |
 | `POST /api/workspace/sessions/<id>/prompt` | `{ text }` | queued when a turn is running (`queued: true`) |
-| `POST /api/workspace/sessions/<id>/answer` | `{ request, option }` | answers a permission request with one of the tool's options |
+| `POST /api/workspace/sessions/<id>/answer` | `{ request, option }` | answers a permission request with one of the tool's options. A `permission.request` event carries `title` (Cairn's words), `command` (the tool's whole command or input, never cut), `agentNote` (the agent's own description, shown as written by the agent) and `detail` |
 | `POST /api/workspace/sessions/<id>/interrupt` | | ends the current turn |
 | `POST /api/workspace/sessions/<id>/stop` | | stops the process tree; the history stays |
 | `POST /api/workspace/sessions/<id>/continue` | `{ text? }` | reopens an ended session in its tool (Claude Code `--resume`, ACP `session/load`) |
 | `POST /api/workspace/sessions/<id>/forget` | | deletes a stopped session's history from this computer |
 
-Errors: 400 for a bad folder (relative, missing, the home folder, a drive root, Cairn's state), tool, level, agent, model or budget; 404 for an unknown session; 409 when the tool is not found, the session is not running or cannot continue; 429 past 8 live sessions.
+Agent and model names start with a letter or digit (`--x` is refused). A session is continued only when the tool's session id matches `^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$`. At level `edits`, ACP edits are accepted without asking only for absolute paths that really lead inside the session folder (links and junctions followed) and never for `.git/`, `.claude/`, `.kiro/`, `.vscode/`, `.github/workflows/`, `.husky/`, `.mcp.json`, `.env*`, `package.json` and similar tool config files (`core/security/edit-scope.mjs`); those are asked. Agent processes, git and every other child get an environment without the hub token.
+
+Errors: 400 for a bad folder (relative, missing, the home folder or a folder that contains it, a drive root, Cairn's state), tool, level, agent, model or budget; 404 for an unknown session; 409 when the tool is not found, the session is not running or cannot continue; 429 past 8 live sessions.
 
 ## Tests
 

@@ -7,6 +7,7 @@
 // (docs/workspace/RESEARCH.md §3.1). Unknown lines are ignored.
 import { randomUUID } from 'node:crypto';
 import { displayCommand, readLines, spawnLaunch, stopTree } from '../launch.mjs';
+import { assertArgv } from '../argv-values.mjs';
 
 const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan' };
 const OUTPUT_CAP = 4000;
@@ -20,13 +21,14 @@ export function describeClaudeTool(name, input = {}) {
     case 'Read': return { kind: 'read', title: `Read ${path ?? 'a file'}`, locations: path ? [path] : [] };
     case 'Write': return { kind: 'edit', title: `Write ${path ?? 'a file'}`, locations: path ? [path] : [] };
     case 'Edit': case 'MultiEdit': case 'NotebookEdit': return { kind: 'edit', title: `Edit ${path ?? 'a file'}`, locations: path ? [path] : [] };
-    case 'Bash': return { kind: 'execute', title: `Run ${short(value.command, 80) || 'a command'}`, detail: value.description ? short(value.description, 160) : null, locations: [] };
+    // The title is cut; `command` is the whole command (approval cards show it), `agentNote` the agent's own words.
+    case 'Bash': return { kind: 'execute', title: `Run ${short(value.command, 80) || 'a command'}`, command: typeof value.command === 'string' ? value.command : null, agentNote: value.description ? short(value.description, 160) : null, locations: [] };
     case 'BashOutput': case 'KillShell': case 'KillBash': return { kind: 'execute', title: name === 'BashOutput' ? 'Read command output' : 'Stop a command', locations: [] };
     case 'Grep': return { kind: 'search', title: `Search for ${short(value.pattern, 60)}`, detail: value.path ? `in ${value.path}` : null, locations: [] };
     case 'Glob': return { kind: 'search', title: `Find files ${short(value.pattern, 60)}`, locations: [] };
     case 'WebFetch': return { kind: 'fetch', title: `Fetch ${short(value.url, 80)}`, locations: [] };
     case 'WebSearch': return { kind: 'fetch', title: `Search the web for ${short(value.query, 60)}`, locations: [] };
-    case 'Agent': case 'Task': return { kind: 'agent', title: `Hand off to ${value.subagent_type || 'a sub-agent'}`, detail: value.description ? short(value.description, 160) : null, locations: [] };
+    case 'Agent': case 'Task': return { kind: 'agent', title: `Hand off to ${value.subagent_type || 'a sub-agent'}`, agentNote: value.description ? short(value.description, 160) : null, locations: [] };
     case 'TodoWrite': return { kind: 'plan', title: 'Update the plan', locations: [] };
     case 'Skill': return { kind: 'other', title: `Use skill ${short(value.skill || value.command || '', 60)}`.trim(), locations: [] };
     default:
@@ -50,6 +52,7 @@ const STOP_FOR = { success: 'end_turn', error_max_turns: 'max_turns', error_max_
 export function claudeArgs({ level = 'ask', agent = null, model = null, resume = null, sessionId = null, maxBudgetUsd = null } = {}) {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     '--permission-prompt-tool', 'stdio', '--permission-mode', MODE_FOR_LEVEL[level] ?? 'default'];
+  assertArgv({ agent, model, resume, sessionId });
   if (resume) args.push('--resume', resume); else if (sessionId) args.push('--session-id', sessionId);
   if (agent) args.push('--agent', agent);
   if (model && model !== 'default') args.push('--model', model);
@@ -141,8 +144,8 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
           if (block.type === 'text' && block.text) emit({ type: 'message', id, agent: parent, text: block.text });
           else if (block.type === 'thinking' && block.thinking) emit({ type: 'thought', id, agent: parent, text: block.thinking });
           else if (block.type === 'tool_use') {
-            const described = describeClaudeTool(block.name, block.input);
-            emit({ type: 'tool.call', id: block.id, agent: parent, name: block.name, ...described, status: 'in_progress' });
+            const { command: _command, agentNote, ...described } = describeClaudeTool(block.name, block.input);
+            emit({ type: 'tool.call', id: block.id, agent: parent, name: block.name, ...described, detail: described.detail ?? agentNote ?? null, status: 'in_progress' });
             if (described.kind === 'agent') {
               agentCalls.add(block.id);
               emit({ type: 'agent.started', id: block.id, parent: parent || 'main', name: block.input?.subagent_type || 'general-purpose', description: block.input?.description ?? null });
@@ -186,7 +189,8 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
           if (Array.isArray(request.permission_suggestions) && request.permission_suggestions.length) options.push({ id: 'allow-session', label: 'Allow for this session', kind: 'allow_always' });
           options.push({ id: 'deny', label: 'Deny', kind: 'reject_once' });
           emit({ type: 'permission.request', id: msg.request_id, callId: request.tool_use_id ?? null, agent: parent, kind: described.kind,
-            title: described.title, detail: request.decision_reason || request.blocked_path || described.detail || null, options });
+            title: described.title, detail: request.decision_reason || request.blocked_path || described.detail || null,
+            command: described.command ?? null, agentNote: described.agentNote ?? null, options });
         } else {
           // A control request this driver does not know: answer with an error so Claude Code does not wait.
           write({ type: 'control_response', response: { subtype: 'error', request_id: msg.request_id, error: `Unsupported by Cairn: ${request.subtype}` } });
