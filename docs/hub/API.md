@@ -202,7 +202,8 @@ The quota block always covers the current billing cycle, whatever `days` is. Cop
 | `usedReported`, `recent` | the figure the tool reported (`null` when none) and `{ credits, since }` added from the ledger after it (rows of this cycle only). Their sum is a lower bound while the tool's own count lags. A snapshot whose reset has passed is **stale and dropped**: Kiro falls back to this cycle's session credits on a calendar month (no limit until Kiro refreshes), Copilot to the values you entered, and `notes` says "snapshot stale" |
 | `limit`, `needsQuota` | the monthly quota, or `null` with `needsQuota: true`. Without a limit there is no `pct`, no `projectionPct` and the level is `unknown`: the UI shows the pace and asks for the quota |
 | `cycleStart`, `reset` | cycle bounds (UTC); `daysLeft` |
-| `pacePerDay` | credits per day since the cycle started (the first day counts as one full day) |
+| `pacePerDay` | credits per day since the cycle started (the first day counts as one full day); per working day when `usage.calendar` leaves days out |
+| `workdays` | `null`, or `{ elapsed, left, skippedLeft }` in days when `usage.calendar` leaves days out: working days since the cycle started and before the reset, and days off before the reset. Only working days ahead add to `projection`. Local days (the hub computer's time zone) |
 | `projection`, `projectionPct` | credits at the reset at the current pace, and as a share of the limit |
 | `pct` | `used / limit` (ratio) |
 | `level` | `ok`, `orange` (projection above 80 %), `red` (projection or use above 100 %), `early` (first 2 days of the cycle: the projection is not trusted; red only if use is already over the limit), `unknown` (no limit) |
@@ -506,6 +507,7 @@ Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/se
 | `usage.copilot.resetDay` | `null` or 1..31 (clamped to short months; 00:00 UTC). `resetDate: "YYYY-MM-DD"` is accepted and stored as its day | `null` (calendar month) |
 | `usage.copilot.rate`, `usage.kiro.rate` | `null` or `{ "amount": >0..1000, "currency": "EUR" }` per credit; money is shown only when set | `null` |
 | `usage.copilot.github` | `{ enabled, grantedAt }`, written only by the `usage-quota-access` action; a `PUT` that changes it gets 400 `invalid_settings` | `{ "enabled": false, "grantedAt": null }` |
+| `usage.calendar` | `{ skipWeekdays, skipDates }`: days left out of the quota forecast. `skipWeekdays`: weekdays 0 (Sunday) to 6 (Saturday), at most 6. `skipDates`: at most 60 `{ from, to, label }` (`YYYY-MM-DD`, `to` defaults to `from`, a year at most, `label` up to 60 characters or `null`). A `PUT` with `usage.calendar` replaces it whole; `quota.calendar` echoes it (or `null` when nothing is left out) | `{ "skipWeekdays": [], "skipDates": [] }` |
 
 `usage` is merged one level deep, so `{ "usage": { "copilot": { "entitlement": 50000 } } }` keeps the Kiro rate, and a `PUT` without `usage` keeps it whole. A settings file written before `usage` existed loads with the defaults.
 

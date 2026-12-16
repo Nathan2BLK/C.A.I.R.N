@@ -599,6 +599,12 @@ Usage is local. Reports group by `day`, `model`, or `tool` and do not convert na
 
 Claude Code usage is in tokens, exact from its transcripts, and is never added to Copilot AIU or Kiro credits. `cairn usage report` also lists each Claude Code session: models, tokens by kind (input, output, cache writes, cache reads apart), sub-agents and the Cairn agents (`cairn:<role>`) that ran; `--json` has them under `claudeCode`. See [usage sources](/docs/reference/usage-sources/).
 
+### Leave weekends and holidays out of the forecast
+
+The quota cards on **Usage** project where your Copilot or Kiro credits will be at the reset, at the pace you have kept so far. If you do not work at weekends or go on holiday, that projection is too high: the pace already includes the days you rested and the days ahead count as if you will work them all.
+
+In **Settings › Usage forecast**, mark the weekdays you do not work (or click *Weekends off*) and add periods off (a first day, an optional last day and a name). The forecast then counts only working days: the pace is per working day, and only the working days before the reset add to the projection. The quota card shows *Days off* with what is left out and how many working days remain. Days are those of this computer's time zone; past periods can be cleared in one click. It changes only the forecast, never what was used.
+
 ### Find a pack
 
 ```powershell

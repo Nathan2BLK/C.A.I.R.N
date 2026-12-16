@@ -2,6 +2,7 @@
 // testable in Node (test/hub-ui-usage-quota.test.mjs). Copilot and Kiro stay separate cards; their credits are never added together.
 import { unitWord, toolSeries, toolName } from '../lib/model-tools.mjs';
 import { fmtDate, LOCALE, plural, relTime } from '../lib/format.mjs';
+import { calendarSummary } from '../lib/forecast-days.mjs';
 
 const nf = (digits) => new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const DAY = 86400000;
@@ -60,7 +61,7 @@ export function nextResetDate(q) {
 export function quotaCards(quota, now = new Date(), { sources = null, names = {} } = {}) {
   if (!quota) return [];
   const list = sources || ['copilot', 'kiro'];
-  return list.map((tool) => (quota[tool] ? cardModel(quota[tool], tool, now, names[tool]) : noQuotaCard(tool, names[tool]))).filter(Boolean);
+  return list.map((tool) => (quota[tool] ? cardModel(quota[tool], tool, now, names[tool], quota.calendar) : noQuotaCard(tool, names[tool]))).filter(Boolean);
 }
 
 const NO_QUOTA = {
@@ -70,7 +71,7 @@ function noQuotaCard(tool, name) {
   return { tool, title: name || tool, available: false, reason: NO_QUOTA[tool] || `Cairn cannot read a quota for ${name || tool} yet.` };
 }
 
-export function cardModel(q, tool, now = new Date(), name = null) {
+export function cardModel(q, tool, now = new Date(), name = null, calendar = null) {
   if (!q) return null;
   const title = name || toolName(tool);
   if (!q.available) {
@@ -106,7 +107,9 @@ export function cardModel(q, tool, now = new Date(), name = null) {
     resetText: `${dateText(q.reset)} · ${daysLeft === 0 ? 'today' : `in ${plural(daysLeft, 'day')}`}`,
     resetSource: SOURCE_TEXT[q.source && q.source.reset] || null,
     limitSource: limited ? SOURCE_TEXT[q.source && q.source.limit] || null : null,
-    paceText: `${fmtCredits(q.pacePerDay)} ${w}/day`,
+    paceText: `${fmtCredits(q.pacePerDay)} ${w}/${q.workdays ? 'working day' : 'day'}`,
+    // Days you said you do not work, left out of the pace and the projection (Settings › Usage forecast).
+    daysOffText: q.workdays ? `${calendarSummary(calendar) || 'Leaves out the days you set'}: about ${plural(Math.round(q.workdays.left), 'working day')} left before the reset, ${plural(Math.round(q.workdays.skippedLeft), 'day')} off` : null,
     projectionText: `${fmtCredits(q.projection)} ${w}${limited ? ` · ${pctText(q.projectionPct)} of the quota` : ''}${q.lowConfidence ? ' (low confidence: first 2 days of the cycle)' : ''}`,
     moneyText: q.money ? `${fmtMoney(q.money.used, q.money.currency)} so far · ${fmtMoney(q.money.projection, q.money.currency)} projected (${fmtMoney(q.money.perCredit, q.money.currency)} per credit, your rate)` : null,
     recentText: q.recent && q.recent.credits > 0 ? `includes ${fmtCredits(q.recent.credits)} ${w} recorded on this laptop since ${relTime(q.recent.since, now)}` : null,

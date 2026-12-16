@@ -226,3 +226,66 @@ test('usage settings: validated, a reset date becomes a reset day, unknown keys 
     assert.throws(() => validateUsage(bad), /usage/, JSON.stringify(bad));
   }
 });
+
+/* ---------- Days left out of the forecast (weekends, holidays) ---------- */
+
+test('countDays: weekends and holiday ranges are left out, partial days at the ends, local days by offset', async () => {
+  const { countDays, isSkippedDay } = await import('../core/usage/quota.mjs');
+  const weekend = { skipWeekdays: [0, 6], skipDates: [] };
+  // Mon 2026-12-07 00:00 to Mon 2026-12-14 00:00 UTC: 5 working days, 2 weekend days.
+  assert.deepEqual(countDays(new Date('2026-12-07T00:00:00Z'), new Date('2026-12-14T00:00:00Z'), weekend), { active: 5, skipped: 2 });
+  // Half a Friday then the weekend.
+  assert.deepEqual(countDays(new Date('2026-12-11T12:00:00Z'), new Date('2026-12-14T00:00:00Z'), weekend), { active: 0.5, skipped: 2 });
+  // Paris (UTC+1): Friday 23:30 UTC is already Saturday there.
+  const paris = countDays(new Date('2026-12-11T23:00:00Z'), new Date('2026-12-12T00:00:00Z'), weekend, 60);
+  assert.deepEqual(paris, { active: 0, skipped: 1 / 24 });
+  const holidays = { skipWeekdays: [], skipDates: [{ from: '2026-12-24', to: '2026-12-26', label: 'Christmas' }] };
+  assert.equal(isSkippedDay('2026-12-25', holidays), true);
+  assert.equal(isSkippedDay('2026-12-27', holidays), false);
+  assert.deepEqual(countDays(new Date('2026-12-20T00:00:00Z'), new Date('2026-12-30T00:00:00Z'), holidays), { active: 7, skipped: 3 });
+});
+
+test('projection with skipped days: pace per working day, only working days ahead add up', () => {
+  const weekend = { skipWeekdays: [0, 6], skipDates: [] };
+  // Cycle Dec 1 (Tue) to Jan 1; now Tue Dec 8 12:00 UTC. Working days elapsed: Dec 1-4 (4) + Dec 7 (1) + half of Dec 8 = 5.5.
+  const start = new Date('2026-12-01T00:00:00Z');
+  const end = new Date('2027-01-01T00:00:00Z');
+  const plain = projectQuota({ used: 110, limit: 300, start, end, now: NOW });
+  const skip = projectQuota({ used: 110, limit: 300, start, end, now: NOW, calendar: weekend });
+  assert.equal(skip.workdays.elapsed, 5.5);
+  assert.equal(skip.pacePerDay, 20);
+  // Working days left: rest of Dec 8 (0.5) + Dec 9-11 (3) + 14-18 (5) + 21-25 (5) + 28-31 (4) = 17.5.
+  assert.equal(skip.workdays.left, 17.5);
+  assert.equal(skip.projection, 110 + 20 * 17.5);
+  assert.equal(skip.workdays.skippedLeft, 6);
+  assert.equal(skip.daysLeft, plain.daysLeft, 'calendar days left are unchanged');
+  assert.equal(plain.workdays, null, 'no calendar: the old projection, unchanged');
+  assert.ok(Math.abs(plain.projection - (110 + (110 / 7.5) * 23.5)) < 1e-3);
+  // A holiday covering the rest of the cycle: nothing more is projected.
+  const off = projectQuota({ used: 110, limit: 300, start, end, now: NOW, calendar: { skipWeekdays: [], skipDates: [{ from: '2026-12-08', to: '2026-12-31', label: null }] } });
+  assert.equal(off.projection, 110);
+  assert.equal(off.workdays.left, 0);
+});
+
+test('a cycle that starts on a weekend stays "early" until two working days have passed', () => {
+  const weekend = { skipWeekdays: [0, 6], skipDates: [] };
+  const start = new Date('2026-11-28T00:00:00Z'); // Saturday
+  const result = projectQuota({ used: 10, limit: 300, start, end: new Date('2026-12-28T00:00:00Z'), now: new Date('2026-11-30T12:00:00Z'), calendar: weekend });
+  assert.equal(result.workdays.elapsed, 0.5);
+  assert.equal(result.lowConfidence, true);
+  assert.equal(result.pacePerDay, 10, 'at least one day, so the first hours do not explode the pace');
+});
+
+test('quota view uses the saved calendar for Copilot and Kiro and echoes it; settings validate it', () => {
+  const calendar = { skipWeekdays: [0, 6], skipDates: [{ from: '2026-12-24', to: '2027-01-01', label: 'Holidays' }] };
+  const view = quotaView({ rows: [row('copilot', '2026-12-02T10:00:00Z', 50e9), row('kiro', '2026-12-02T10:00:00Z', 2)], now: NOW, usage: usage({ copilot: { entitlement: 300 }, calendar }), tzOffsetMinutes: 0 });
+  assert.equal(view.copilot.workdays.left, 0.5 + 3 + 5 + 3, 'Dec 24 to Jan 1 are holidays');
+  assert.ok(view.kiro.workdays);
+  assert.deepEqual(view.calendar.skipWeekdays, [0, 6]);
+  assert.equal(quotaView({ rows: [], now: NOW, usage: usage({}), tzOffsetMinutes: 0 }).calendar, null);
+  assert.throws(() => validateUsage({ calendar: { skipWeekdays: [0, 1, 2, 3, 4, 5, 6] } }), /at least one working day/);
+  assert.throws(() => validateUsage({ calendar: { skipDates: [{ from: '2026-12-31', to: '2026-12-01' }] } }), /on or after from/);
+  assert.throws(() => validateUsage({ calendar: { skipDates: [{ from: '2026-02-30' }] } }), /must be a date/);
+  assert.throws(() => validateUsage({ calendar: { skipDates: Array.from({ length: 61 }, () => ({ from: '2026-12-01' })) } }), /at most 60/);
+  assert.deepEqual(validateUsage({ calendar: { skipDates: [{ from: '2026-12-25', label: '  ' }] } }).calendar.skipDates, [{ from: '2026-12-25', to: '2026-12-25', label: null }]);
+});
