@@ -1,6 +1,6 @@
 // `cairn doctor --report`: a support bundle a person can read, then send to whoever helps them.
 // One JSON file: versions, the doctor report, the install state, enabled packs, a brain registry
-// summary (ids, kinds, counts; never note titles or bodies), the diagnostic journal (findings LOG-xx and
+// summary (aliased ids, kinds, counts; never note titles or bodies), the diagnostic journal (findings LOG-xx and
 // the last 7 days of events) and the last log lines. Everything
 // goes through redaction before it is written (home folder, user and machine names, emails,
 // secrets, URL logins), and the written text is scanned again: a leftover finding refuses the write.
@@ -12,12 +12,13 @@ import { findVault } from '../brain/config.mjs';
 import { findSecretCategory, redactSecrets } from '../brain/secrets.mjs';
 import { doctorReport } from '../doctor.mjs';
 import { cairnHome, readJson } from '../install/state.mjs';
-import { resolvePackSet, withPacksHome } from '../packs.mjs';
+import { packArtifacts, resolvePackSet, withPacksHome } from '../packs.mjs';
+import { PERSONAL_PACK } from '../personal/pack.mjs';
 import { scanText } from '../security/scan.mjs';
 import { lockPath } from '../spec/lock.mjs';
 import { serviceLogPath } from '../service/state.mjs';
 import { currentVersion } from '../version.mjs';
-import { logEvent, logStatus, readEvents } from '../log/events.mjs';
+import { logEvent, logStatus, privateAlias, readEvents } from '../log/events.mjs';
 import { summarizeEvents } from '../log/summary.mjs';
 
 export const SUPPORT_SCHEMA = 'cairn.support-bundle/1';
@@ -44,16 +45,26 @@ function pathPattern(path, windows) {
 /**
  * createRedactor({ userHome, cairnHome, username, machine, platform }) -> { redact(value), counts }
  * redact() returns a deep copy with every string (keys included) redacted, in this order: secrets
- * (core/brain/secrets.mjs rules), emails, the Cairn home (`<cairn-home>`), the user's home (`~`),
- * the user name and the machine name. `counts` says how many of each were replaced.
+ * (core/brain/secrets.mjs rules), emails, private names and brain folders (`names`: [{ text, replacement,
+ * path }]), the Cairn home (`<cairn-home>`), the user's home (`~`), the user name and the machine name.
+ * `counts` says how many of each were replaced.
  */
-export function createRedactor({ userHome = homedir(), cairnHome: cairnRoot, username, machine, platform = process.platform } = {}) {
+export function createRedactor({ userHome = homedir(), cairnHome: cairnRoot, username, machine, platform = process.platform, names = [] } = {}) {
   const windows = platform === 'win32';
-  const counts = { secrets: 0, emails: 0, cairnHome: 0, home: 0, username: 0, machine: 0 };
+  const counts = { secrets: 0, emails: 0, names: 0, cairnHome: 0, home: 0, username: 0, machine: 0 };
   const categories = new Set();
   const rules = [];
   const add = (key, pattern, replacement) => { if (pattern) rules.push({ key, pattern, replacement }); };
   const paths = windows ? win32 : posix;
+  // Names a person chose (brains, packs not shipped with Cairn, their agents and skills) and the folders of
+  // their brains: replaced by a salted alias before anything else, longest first, so a folder or a name
+  // that holds another one goes whole. A name matches only between non-alphanumeric characters.
+  const own = names
+    .filter((entry) => entry && typeof entry.text === 'string' && entry.text.trim().length >= 3 && entry.replacement)
+    .sort((a, b) => b.text.length - a.text.length);
+  for (const { text, replacement, path } of own) {
+    add('names', path ? pathPattern(paths.resolve(text), windows) : new RegExp(`(?<![A-Za-z0-9])${escape(text)}(?![A-Za-z0-9])`, 'gi'), replacement);
+  }
   const home = userHome ? paths.resolve(userHome) : null;
   const cairn = cairnRoot ? paths.resolve(cairnRoot) : null;
   // The Cairn home under the user's home is just ~/.cairn after the home rule; elsewhere (a test or
@@ -167,14 +178,61 @@ function installSummary(root, doctor) {
   };
 }
 
-function packSummary(root, doctor) {
+function packRecords(root, doctor) {
   const enabled = doctor?.packs?.enabled ?? [];
   try {
-    const { records } = withPacksHome(root, () => resolvePackSet(enabled, { home: root }));
-    return enabled.map((id) => ({ id, version: records.get(id)?.version ?? null, origin: records.get(id)?.origin ?? null, loaded: records.has(id) }));
+    return { enabled, records: withPacksHome(root, () => resolvePackSet(enabled, { home: root })).records };
   } catch (error) {
-    return enabled.map((id) => ({ id, version: null, origin: null, loaded: false, error: error.message }));
+    return { enabled, records: new Map(), error };
   }
+}
+
+function packSummary({ enabled, records, error }) {
+  if (error) return enabled.map((id) => ({ id, version: null, origin: null, loaded: false, error: error.message }));
+  return enabled.map((id) => ({ id, version: records.get(id)?.version ?? null, origin: records.get(id)?.origin ?? null, loaded: records.has(id) }));
+}
+
+const ARTIFACT_KINDS = [['agents', 'a'], ['skills', 's'], ['servers', 'm'], ['modes', 'o']];
+// Plain words that name nothing private and that Cairn's own text uses (routes, rules, kinds): a brain or
+// agent called this keeps its name, so `/api/agents/work` is not cut up by a brain named "work".
+const PLAIN_WORDS = new Set(['work', 'personal', 'notes', 'brain', 'brains', 'main', 'team', 'dev', 'home', 'docs', 'doc', 'project', 'projects',
+  'default', 'shared', 'product', 'inbox', 'cairn', 'own', 'sibling', 'pack', 'packs', 'agent', 'agents', 'skill', 'skills', 'mode', 'modes',
+  'test', 'tests', 'local', 'remote', 'install', 'usage', 'quality', 'audit', 'overview', 'brief', 'settings', 'support', 'logs', 'journal']);
+const plain = (name) => PLAIN_WORDS.has(name.trim().toLowerCase());
+
+/**
+ * privateNames(root, { vault, brains, packs }) -> [{ text, replacement, path? }] for createRedactor: the
+ * folder of the main brain, each registered brain's id and folder, the id of every pack that does not
+ * ship with Cairn (the personal pack keeps its plain id) and the agents, skills, MCP servers and modes
+ * those packs bring, unless a shipped pack has the same name. Aliases are salted (logs/config.json), so a
+ * brain reads the same here as in the journal.
+ */
+export function privateNames(root, { vault = null, brains = [], packs = { records: new Map() } } = {}) {
+  const names = [];
+  const alias = (prefix, name) => privateAlias(root, prefix, name) ?? `${prefix}?`;
+  if (vault) names.push({ text: vault, replacement: '<main-brain>', path: true });
+  for (const entry of brains) {
+    if (typeof entry?.id !== 'string') continue;
+    const tag = alias('b', entry.id);
+    if (!plain(entry.id)) names.push({ text: entry.id, replacement: `<brain ${tag}>` });
+    if (typeof entry.path === 'string' && entry.path) names.push({ text: entry.path, replacement: `<brain ${tag} folder>`, path: true });
+  }
+  const shipped = new Set();
+  const own = [];
+  for (const record of packs.records?.values?.() ?? []) {
+    let artifacts = null;
+    try { artifacts = packArtifacts(record); } catch { artifacts = null; }
+    const list = ARTIFACT_KINDS.flatMap(([key, prefix]) => (artifacts?.[key] ?? []).map(({ name }) => [name, prefix]).filter(([name]) => typeof name === 'string'));
+    if (record.origin === 'repo') {
+      shipped.add(record.id);
+      for (const [name] of list) shipped.add(name);
+    } else own.push({ record, list });
+  }
+  for (const { record, list } of own) {
+    if (record.id !== PERSONAL_PACK && !shipped.has(record.id) && !plain(record.id)) names.push({ text: record.id, replacement: `<pack ${alias('p', record.id)}>` });
+    for (const [name, prefix] of list) if (!shipped.has(name) && !plain(name)) names.push({ text: name, replacement: `<${{ a: 'agent', s: 'skill', m: 'mcp', o: 'mode' }[prefix]} ${alias(prefix, name)}>` });
+  }
+  return names;
 }
 
 /**
@@ -218,25 +276,29 @@ export function supportBundle({
   } catch (error) {
     omitted.push({ part: 'journal', reason: error.message });
   }
+  const packs = packRecords(root, doctor);
   const raw = {
     schema: SUPPORT_SCHEMA,
     generated: now.toISOString(),
     versions: { cairn: currentVersion(), node: process.version, os: { platform: osPlatform(), release: release(), arch: arch() } },
     findings: journal?.summary.findings ?? [],
     install: installSummary(root, doctor),
-    packs: packSummary(root, doctor),
+    packs: packSummary(packs),
     brains: brainSummary(vault),
     journal,
     logs,
     doctor,
     omitted,
   };
-  const redactor = createRedactor({ userHome, cairnHome: root, username, machine, platform });
+  let registry = [];
+  try { registry = loadBrains(vault ?? undefined).brains; } catch { registry = []; }
+  const names = privateNames(root, { vault, brains: registry, packs });
+  const redactor = createRedactor({ userHome, cairnHome: root, username, machine, platform, names });
   const bundle = redactor.redact(raw);
   const redaction = {
     counts: { ...redactor.counts },
     categories: [...redactor.categories].sort(),
-    note: 'Home folder shown as ~, Cairn home outside it as <cairn-home>; user and machine names, emails, tokens and URL logins replaced. Read the file before you share it.',
+    note: 'Brain names and folders, and the packs, agents and skills that do not ship with Cairn, shown as aliases (<brain b…>, <pack p…>); home folder shown as ~, Cairn home outside it as <cairn-home>; user and machine names, emails, tokens and URL logins replaced. Read the file before you share it.',
   };
   return { bundle: { ...bundle, redaction }, redaction };
 }

@@ -4,7 +4,8 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
 import { settings, ACCENTS, PRESETS, presetLayout, toApi, settingsNotices, savedNotes, themeOptions, loadSettings } from '../lib/settings.mjs';
-import { apiMode, putSettings } from '../lib/api.mjs';
+import { action, apiMode, putSettings } from '../lib/api.mjs';
+import { toast } from '../components/toast.mjs';
 import { ui, openDrawer, repairFile } from '../lib/ui.mjs';
 import { startTour } from '../lib/tour.mjs';
 import { supportResult } from '../lib/model-setup.mjs';
@@ -104,6 +105,16 @@ function Preview({ s }) {
 
 const SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['forecast', 'Usage forecast'], ['privacy', 'Privacy and data'], ['support', 'Help and support'], ['background', 'Background jobs']];
 
+// Shows the report in its folder (selected) or opens it, through the hub (support-open): a page cannot open files.
+async function openReport(r, how, mock) {
+  if (mock) { toast({ tone: 'ok', title: 'Sample data: nothing to open' }); return; }
+  try {
+    await action('support-open', { file: r.file, open: how });
+  } catch (error) {
+    toast({ tone: 'error', title: how === 'folder' ? 'Could not show the folder' : 'Could not open the file', body: error.message, timeout: 9000 });
+  }
+}
+
 // Where the support report went and what was replaced in it.
 function reportDrawer(r, mock) {
   openDrawer({
@@ -112,7 +123,11 @@ function reportDrawer(r, mock) {
     render: () => html`<div class="stack report-drawer">
       <p class="small muted">The file is on this laptop${r.size ? html`, <span class="num">${r.size}</span>` : ''}:</p>
       ${r.path ? html`<p class="report-path"><code>${r.path}</code></p>
-        <div class="row"><${CopyButton} text=${r.path} label="Copy the path" /></div>` : null}
+        <div class="row report-actions">
+          ${r.file ? html`<${Button} variant="primary" icon="external" onClick=${() => openReport(r, 'folder', mock)}>${PLATFORM === 'mac' ? 'Show in Finder' : PLATFORM === 'windows' ? 'Show in Explorer' : 'Open the folder'}</${Button}>
+          <${Button} icon="note" onClick=${() => openReport(r, 'file', mock)}>Open the file</${Button}>` : null}
+          <${CopyButton} text=${r.path} label="Copy the path" />
+        </div>` : null}
       <p class="small muted">${r.redacted.length ? `Replaced before writing: ${r.redacted.join(', ')}.` : 'Nothing needed replacing.'} It was scanned for secrets; nothing was sent anywhere.</p>
       ${r.contains.length ? html`<h3 class="sub-head">It holds</h3><ul class="small muted report-holds">${r.contains.map((c) => html`<li>${c}</li>`)}</ul>` : null}
       <p class="faint small">Names, paths and tokens are replaced, but only you know what else in it is private.</p>

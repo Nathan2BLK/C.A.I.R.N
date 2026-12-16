@@ -179,12 +179,21 @@ export function isDetailed(config, now = new Date()) {
 
 /** A brain's alias in the journal: stable on this computer, not reversible without its salt. */
 export function brainAlias(home, id) {
-  if (typeof id !== 'string' || !id) return undefined;
+  return privateAlias(home, 'b', id);
+}
+
+/**
+ * privateAlias(home, prefix, name) -> prefix + 6 hex: the same salted alias for the same name on this
+ * install (the salt of logs/config.json), so the journal and the support report name a brain, pack or
+ * agent the same way without its name. undefined when there is no name or no salt can be kept.
+ */
+export function privateAlias(home, prefix, name) {
+  if (typeof name !== 'string' || !name) return undefined;
   let { salt } = readLogConfig(home);
   if (!salt) {
     try { salt = writeLogConfig(home, {}).salt; } catch { return undefined; }
   }
-  return `b${createHmac('sha256', salt).update(id).digest('hex').slice(0, 6)}`;
+  return `${prefix}${createHmac('sha256', salt).update(name).digest('hex').slice(0, 6)}`;
 }
 
 // ---- writing ----

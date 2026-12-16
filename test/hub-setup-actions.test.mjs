@@ -47,6 +47,8 @@ test('support report: preview says where and what, the result gives the path and
   assert.match(r.path, /support\/cairn-report-/);
   assert.ok(r.redacted.every((x) => !/^0 /.test(x)), 'zero counts are left out');
   assert.equal(r.size, '47 KB');
+  assert.equal(r.file, 'cairn-report-2026-12-15T07-12-04-512Z.json', 'the drawer opens the report by its file name');
+  assert.ok(r.redacted.includes('61 home folder paths') && r.redacted.includes('12 brain, pack and agent names'), r.redacted.join(', '));
 });
 
 test('verify drawer model: one row per check, a fix only where it is not OK', () => {

@@ -621,13 +621,27 @@ export function previewToolIgnore(data = {}, { notes = [], mock = false, tool = 
   };
 }
 
-/** Support report written: { path, size, redacted[] , contains[] } for the drawer. */
+// What each redaction count means, said plainly ("225 home" read like a typo).
+const word = (n, one, many) => (Number(n) === 1 ? one : many);
+const REDACTED_LABELS = {
+  secrets: (n) => word(n, 'secret', 'secrets'),
+  emails: (n) => word(n, 'email address', 'email addresses'),
+  names: (n) => word(n, 'brain, pack or agent name', 'brain, pack and agent names'),
+  cairnHome: (n) => word(n, 'Cairn folder path', 'Cairn folder paths'),
+  home: (n) => word(n, 'home folder path', 'home folder paths'),
+  username: (n) => word(n, 'user name', 'user names'),
+  machine: (n) => word(n, 'computer name', 'computer names'),
+};
+
+/** Support report written: { path, file, size, redacted[] , contains[] } for the drawer. */
 export function supportResult(data = {}) {
   const r = data.result || {};
   const counts = (r.redaction && r.redaction.counts) || {};
-  const redacted = Object.entries(counts).filter(([, n]) => n > 0).map(([kind, n]) => `${fmtInt(n)} ${kind}`);
+  const redacted = Object.entries(counts).filter(([, n]) => n > 0).map(([kind, n]) => `${fmtInt(n)} ${REDACTED_LABELS[kind] ? REDACTED_LABELS[kind](n) : kind}`);
   const kb = Number(r.bytes) > 0 ? Math.max(1, Math.round(Number(r.bytes) / 1024)) : null;
-  return { path: r.path ? normPath(r.path) : null, size: kb ? `${fmtInt(kb)} KB` : null, redacted, contains: r.contains || [] };
+  const path = r.path ? normPath(r.path) : null;
+  const file = path ? path.split('/').pop() : null;
+  return { path, file, size: kb ? `${fmtInt(kb)} KB` : null, redacted, contains: r.contains || [] };
 }
 
 const VERIFY_KIND = { ok: 'ok', warn: 'needs', fail: 'problem' };

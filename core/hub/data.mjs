@@ -356,17 +356,25 @@ export class HubData {
     // A brain whose folder moved is linked again when it is found at exactly one place by its vault_id or its
     // repository (relocate.mjs); then brains that appeared in the saved brains folder are connected, so the first
     // page lists them.
+    // Each part is timed (milliseconds, nothing else) for the hub.warm journal event: a slow first start
+    // then says which part took the time.
+    const times = {};
+    const timed = async (key, work) => { const start = Date.now(); try { return await work(); } finally { times[key] = Date.now() - start; } };
     if (this.vault) {
-      try { this.relinked = relinkMovedBrains(this.vault, { roots: this.brainRoots() }).relinked; } catch { this.relinked = []; }
-      this.followPackBrains();
-      await syncBrainsFolder({ vault: this.vault, home: this.home });
+      await timed('relink', async () => {
+        try { this.relinked = relinkMovedBrains(this.vault, { roots: this.brainRoots() }).relinked; } catch { this.relinked = []; }
+        this.followPackBrains();
+        await syncBrainsFolder({ vault: this.vault, home: this.home });
+      });
     }
     // The brains list starts now but is not waited for: with many brains it would delay the start, and
     // the first GET /api/brain/brains joins the read already under way.
     this.brainsList.refresh();
-    await Promise.all([this.brain.refresh(), this.doctor.refresh(), this.installSnapshot.refresh()]);
-    this.ledger();
+    await Promise.all([timed('brain', () => this.brain.refresh()), timed('doctor', () => this.doctor.refresh()), timed('install', () => this.installSnapshot.refresh())]);
+    await timed('ledger', () => this.ledger());
     this.checks.schedule();
+    this.warmTimes = times;
+    return times;
   }
 
   // A new brain folder (config-vault action): the next reads use it, without a restart.

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createRedactor, SUPPORT_SCHEMA, writeSupportReport } from '../core/support/report.mjs';
+import { createRedactor, privateNames, SUPPORT_SCHEMA, writeSupportReport } from '../core/support/report.mjs';
+import { brainAlias } from '../core/log/events.mjs';
 import { scanText } from '../core/security/scan.mjs';
 
 const cli = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
@@ -52,7 +53,7 @@ test('doctor --report: planted secret, email, home path, user and machine names 
   const result = writeSupportReport({ home, vault, out, userHome, username: 'nathalie', machine: 'nate-laptop', ...seams });
   assert.equal(result.path, out);
   const text = readFileSync(out, 'utf8');
-  for (const leak of [TOKEN, EMAIL, 'hunter2pass', userHome, userHome.split('\\').join('/'), 'nathalie', 'nate-laptop', 'Secret Project Title', 'Team Plan Title', 'confidential body']) {
+  for (const leak of [TOKEN, EMAIL, 'hunter2pass', userHome, userHome.split('\\').join('/'), 'nathalie', 'nate-laptop', 'Secret Project Title', 'Team Plan Title', 'confidential body', 'team-x', 'remote-y', 'Documents']) {
     assert.equal(text.includes(leak), false, `bundle leaks ${leak}`);
   }
   assert.deepEqual(scanText(text), [], 'the written bundle passes the secret scanner');
@@ -66,17 +67,48 @@ test('doctor --report: planted secret, email, home path, user and machine names 
   // Brain summary: ids, kinds and counts only.
   assert.deepEqual(bundle.brains.vault, { found: true, notes: 1, truncated: false });
   assert.deepEqual(bundle.brains.registry.byKind, { team: 1, provider: 1 });
-  assert.deepEqual(bundle.brains.registry.brains.map(({ id, notes }) => [id, notes]), [['team-x', 2], ['remote-y', null]]);
+  // Brain ids are the journal's salted aliases: the same brain reads the same in both.
+  assert.deepEqual(bundle.brains.registry.brains.map(({ id, notes }) => [id, notes]), [[`<brain ${brainAlias(home, 'team-x')}>`, 2], [`<brain ${brainAlias(home, 'remote-y')}>`, null]]);
   assert.equal(JSON.stringify(bundle.brains).includes('path'), false, 'no brain paths in the summary');
   // Logs: kept, redacted, and what is missing is listed.
   const log = bundle.logs.service.lines.join('\n');
-  assert.match(log, /reading ~[\\/]Documents[\\/]brain for <user> on <machine>/);
+  assert.match(log, /reading <main-brain> for <user> on <machine>/);
   assert.match(log, /<email>/);
   assert.match(log, /\[redacted: GitHub token\]/);
   assert.match(log, /https:\/\/\[redacted\]@git\.example\.com/);
   assert.ok(bundle.omitted.some(({ part }) => part === 'logs.jobs'));
   assert.ok(result.redaction.counts.home > 0 && result.redaction.counts.emails > 0 && result.redaction.counts.secrets > 0);
   assert.ok(result.redaction.counts.username > 0 && result.redaction.counts.machine > 0);
+  assert.ok(result.redaction.counts.names > 0);
+});
+
+test('doctor --report: packs that do not ship with Cairn, their agents and MCP servers, and brain folders become aliases', () => {
+  const home = mkdtempSync(join(tmpdir(), 'cairn-report-names-'));
+  const artifacts = (agents, servers = []) => ({ agents: agents.map((name) => ({ name })), skills: [], servers: servers.map((name) => ({ name })), modes: [] });
+  const records = new Map([
+    ['core', { id: 'core', origin: 'repo', artifacts: artifacts(['coordinator']) }],
+    ['acme-tools', { id: 'acme-tools', origin: 'external', artifacts: artifacts(['acme-ops', 'coordinator', 'work'], ['acme.example/gateway']) }],
+    ['personal', { id: 'personal', origin: 'external', artifacts: artifacts(['my-coach']) }],
+  ]);
+  const vault = 'C:\\Users\\Jo\\Repos\\Bank Vault\\brain';
+  const names = privateNames(home, { vault, brains: [{ id: 'acme-brain', path: 'C:\\Users\\Jo\\Repos\\acme-brain' }, { id: 'work' }], packs: { records } });
+  const texts = names.map(({ text }) => text);
+  for (const kept of ['coordinator', 'work', 'personal']) assert.equal(texts.includes(kept), false, `${kept} is shipped or a plain word and keeps its name`);
+  for (const hidden of ['acme-tools', 'acme-ops', 'acme.example/gateway', 'my-coach', 'acme-brain']) assert.ok(texts.includes(hidden), `${hidden} is aliased`);
+  const { redact, counts } = createRedactor({ userHome: 'C:\\Users\\Jo', username: 'jo', platform: 'win32', names });
+  const out = redact({
+    pack: 'acme-tools', file: 'c:\\users\\jo\\.copilot\\agents\\acme-ops.agent.md', server: 'acme.example/gateway',
+    vault: 'c:/users/jo/repos/bank vault/brain', brain: 'acme-brain at C:\\Users\\Jo\\Repos\\acme-brain\\notes', route: '/api/agents/work', agent: 'coordinator',
+  });
+  assert.equal(JSON.stringify(out).toLowerCase().includes('acme'), false, JSON.stringify(out));
+  assert.equal(JSON.stringify(out).includes('Bank'), false);
+  assert.equal(out.vault, '<main-brain>');
+  assert.match(out.brain, /^<brain b[0-9a-f]{6}> at <brain b[0-9a-f]{6} folder>\\notes$/);
+  assert.match(out.file, /^~\\\.copilot\\agents\\<agent a[0-9a-f]{6}>\.agent\.md$/);
+  assert.match(out.pack, /^<pack p[0-9a-f]{6}>$/);
+  assert.equal(out.route, '/api/agents/work');
+  assert.equal(out.agent, 'coordinator');
+  assert.ok(counts.names >= 6);
 });
 
 test('doctor --report: the redactor handles Windows paths in any case and common account names only as path segments', () => {

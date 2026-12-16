@@ -209,7 +209,7 @@ function packReport({ root, disableUserLayer }) {
   }));
   if (!lock.ok) items.push({ check: 'packs', rule: 'lock-invalid', severity: 'error', message: `${lock.path} is not valid (${lock.problems.map((item) => `${item.path} ${item.message}`).join('; ')}).`, fix: 'Fix or delete the file, then run `cairn install --apply`.' });
   for (const { id, lockedVersion, version } of lock.drifted) {
-    items.push({ check: 'packs', rule: 'pack-lock-drift', severity: 'info', pack: id, message: `Pack ${id} changed since the last install (locked ${lockedVersion}, now ${version}).`, fix: 'Run `cairn install --apply` to refresh the lock.' });
+    items.push({ check: 'packs', rule: 'pack-lock-drift', severity: 'info', pack: id, message: lockedVersion === version ? `Pack ${id} ${version} has different files than at the last install (same version number: a newer Cairn brought an updated copy, or a file was edited).` : `Pack ${id} changed since the last install (locked ${lockedVersion}, now ${version}).`, fix: 'Run `cairn install --apply` to refresh the lock.' });
   }
   for (const id of lock.unlocked) {
     items.push({ check: 'packs', rule: 'pack-unlocked', severity: 'info', pack: id, message: `Pack ${id} is enabled but not in the lock.`, fix: 'Run `cairn install --apply` to record it.' });

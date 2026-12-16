@@ -16,10 +16,12 @@
           "Versions: Cairn, Node.js, the operating system",
           "The doctor report: tools found, install state, findings",
           "Enabled packs with their versions",
-          "A brain summary: ids, kinds and counts, never note titles or text",
+          "A brain summary: kinds and counts, brains named by an alias, never note titles or text",
+          "The diagnostic journal of the last 7 days: problems found (LOG-01 ...) and event codes, timings and versions, never notes, paths or messages",
           "The last 50 lines of the background hub log, and the last background job results"
         ],
         "never": [
+          "Brain names and folders, and packs, agents and skills that do not ship with Cairn, are replaced by aliases",
           "Your home folder, user and machine names, emails, tokens and logins in addresses are replaced",
           "The file is scanned for secrets before it is written; any finding refuses the write",
           "Nothing is sent anywhere: you choose whether to share the file"
@@ -32,11 +34,13 @@
       "bytes": 48211,
       "redaction": {
         "counts": {
+          "secrets": 0,
+          "emails": 1,
+          "names": 12,
+          "cairnHome": 0,
           "home": 61,
-          "user": 4,
-          "machine": 2,
-          "email": 1,
-          "token": 0
+          "username": 4,
+          "machine": 2
         },
         "categories": [
           "email",
@@ -49,7 +53,8 @@
         "Versions: Cairn, Node.js, the operating system",
         "The doctor report: tools found, install state, findings",
         "Enabled packs with their versions",
-        "A brain summary: ids, kinds and counts, never note titles or text",
+        "A brain summary: kinds and counts, brains named by an alias, never note titles or text",
+        "The diagnostic journal of the last 7 days: problems found (LOG-01 ...) and event codes, timings and versions, never notes, paths or messages",
         "The last 50 lines of the background hub log, and the last background job results"
       ]
     }

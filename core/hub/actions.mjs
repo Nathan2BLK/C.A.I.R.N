@@ -37,6 +37,7 @@ import { VERIFY_TOOLS, verifyInstall } from '../verify/verify.mjs';
 import { collectFindings, planDoctorFixes } from '../doctor-fix.mjs';
 import { brainDoctor } from '../brain/doctor.mjs';
 import { writeSupportReport } from '../support/report.mjs';
+import { openSupportReport, supportOpenPlan, SupportOpenError } from '../support/open.mjs';
 import { readIgnoredTools, setToolIgnored } from '../tools/ignored.mjs';
 import { REPAIR_FILES, applyRepair, repairPlan } from './repair.mjs';
 import { assertSafeKeys } from '../security/safe-keys.mjs';
@@ -161,7 +162,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'diagnostics-set', 'tool-ignore', 'repair-file', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -272,11 +273,12 @@ const SUPPORT_PARTS = Object.freeze([
   'Versions: Cairn, Node.js, the operating system',
   'The doctor report: tools found, install state, findings',
   'Enabled packs with their versions',
-  'A brain summary: ids, kinds and counts, never note titles or text',
+  'A brain summary: kinds and counts, brains named by an alias, never note titles or text',
   'The diagnostic journal of the last 7 days: problems found (LOG-01 ...) and event codes, timings and versions, never notes, paths or messages',
   'The last 50 lines of the background hub log, and the last background job results',
 ]);
 const SUPPORT_NEVER = Object.freeze([
+  'Brain names and folders, and packs, agents and skills that do not ship with Cairn, are replaced by aliases',
   'Your home folder, user and machine names, emails, tokens and logins in addresses are replaced',
   'The file is scanned for secrets before it is written; any finding refuses the write',
   'Nothing is sent anywhere: you choose whether to share the file',
@@ -373,6 +375,24 @@ function diagnosticsAction(name, body, { home }, preview) {
   return { status: 200, notes: [], data: { action: name, preview: false, command, result: status } };
 }
 
+// The support report drawer: show the report in its folder (selected) or open the file itself.
+function supportOpenAction(name, body, { home, supportOpen }, preview) {
+  checkKeys(name, body, ['file', 'open']);
+  const seams = supportOpen ?? {};
+  try {
+    if (preview) {
+      const plan = supportOpenPlan(home, body, seams);
+      return { status: 200, notes: [], data: { action: name, preview: true, command: [plan.program, ...plan.args].join(' '), writes: [] } };
+    }
+    return { status: 200, notes: [], data: { action: name, preview: false, result: openSupportReport(home, body, seams) } };
+  } catch (error) {
+    if (!(error instanceof SupportOpenError)) throw error;
+    if (error.code === 'not_found') throw new HubError(404, 'not_found', error.message);
+    if (error.code === 'no_program') throw new HubError(409, 'no_program', error.message);
+    bad(error.message);
+  }
+}
+
 /**
  * POST /api/actions/<name>. `hub` carries home, data (HubData), jobs (JobManager), adapters and
  * checkUpdate. Returns { status, notes, data }. Arguments are validated; none reaches a shell.
@@ -391,6 +411,7 @@ export async function runAction(name, body, hub) {
   }
   if (['verify', 'uninstall', 'doctor-fix', 'support-report'].includes(name)) return setupAction(name, body, hub, preview);
   if (name === 'diagnostics-set') return diagnosticsAction(name, body, hub, preview);
+  if (name === 'support-open') return supportOpenAction(name, body, hub, preview);
   if (AUTHOR_ACTIONS.includes(name)) return authorAction(name, body, hub);
   if (name === 'tool-ignore') {
     // Leave one tool alone (or use it again): config.json ignoredTools.
