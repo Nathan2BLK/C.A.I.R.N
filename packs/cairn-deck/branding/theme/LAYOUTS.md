@@ -166,7 +166,10 @@ the final state.
   to 8 words.
 - **Motion:** click 0 shows the whole picture; click n veils everything except zone n and shows
   its note.
-- **API:** frontmatter `zones: [{ x, y, w, h, note }]` in percent of the stage.
+- **API:** frontmatter `zones: [{ x, y, w, h, note }]` in percent of the stage. Quote a note that
+  contains a comma (`note: "Inputs, then outputs"`): unquoted, YAML cuts it into an extra key, and
+  the layout logs a console error for any key other than `x`, `y`, `w`, `h`, `note` (the image test
+  fails on it).
 
 ### architecture
 

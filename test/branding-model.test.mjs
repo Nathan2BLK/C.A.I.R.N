@@ -454,6 +454,41 @@ test('cairn-deck: the reference /2 brand carries the Waymark identity, its token
   assert.ok(countWords(brandSummary(brand)) <= SUMMARY_WORD_LIMIT);
 });
 
+test('cairn-deck: every brand colour with a hub counterpart equals its hub token, and the font families match', () => {
+  // The hub's hub/ui/styles/tokens.css is the source of the Waymark identity. The deck pack's copy must not drift.
+  const css = readFileSync(join(ROOT, 'hub/ui/styles/tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const declared = new Map(); // the first declaration of a name wins: the dark :root block comes first
+  for (const [, name, value] of css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) if (!declared.has(name)) declared.set(name, value.trim());
+  const hub = (name, seen = []) => {
+    assert.ok(declared.has(name), `hub/ui/styles/tokens.css no longer declares ${name}: update this mapping (and the deck pack) if it was renamed on purpose`);
+    assert.ok(!seen.includes(name), `${name} refers to itself`);
+    const alias = /^var\((--[\w-]+)\)$/.exec(declared.get(name));
+    return alias ? hub(alias[1], [...seen, name]) : declared.get(name);
+  };
+  // deck token -> hub token (dark ground; the deck's "Deep" colours are the hub's paper-theme values)
+  const COLORS = {
+    slate: '--p-slate-950', slateSurface: '--p-slate-900', slateRaised: '--p-slate-800', slateSunk: '--surface-sunk',
+    quartz: '--p-quartz', quartzSoft: '--p-slate-300', quartzMuted: '--p-slate-400',
+    paper: '--p-paper-150', paperSurface: '--p-paper-50', ink: '--p-ink',
+    lichen: '--p-lichen-500', lichenInk: '--p-lichen-400', lichenOnInk: '--text-on-accent', moss: '--p-lichen-600',
+    blaze: '--p-blaze-400', blazeDeep: '--p-blaze-700', jade: '--p-jade-400', jadeDeep: '--p-jade-700',
+    amber: '--p-amber-400', amberDeep: '--p-amber-700', rose: '--p-rose-400', roseDeep: '--p-rose-700',
+    tarn: '--p-tarn-500', heather: '--p-heather-500', ochre: '--p-ochre-500', stone: '--stone', stonePast: '--stone-past',
+  };
+  // No hub token holds these values under a name of their own (the hub sets them only inside its light theme block).
+  const NO_COUNTERPART = ['paperSunk', 'inkSoft', 'inkMuted'];
+  const { brand } = packBrand('cairn-deck');
+  const deckColors = [...brand.tokens.keys()].filter((key) => key.startsWith('color.')).map((key) => key.slice('color.'.length));
+  assert.deepEqual(deckColors.filter((name) => !(name in COLORS) && !NO_COUNTERPART.includes(name)), [], 'a deck colour is neither mapped to a hub token nor listed as without counterpart');
+  for (const [name, token] of Object.entries(COLORS)) {
+    assert.equal(colorToHex(brand.tokens.get(`color.${name}`).value), hub(token).toLowerCase(), `deck ${name} differs from hub ${token}`);
+  }
+  const families = (list) => list.split(',').map((item) => item.trim().replace(/^["']|["']$/g, ''));
+  for (const [font, token] of [['primary', '--p-font-sans'], ['display', '--p-font-display'], ['mono', '--p-font-mono']]) {
+    assert.deepEqual(brand.tokens.get(`font.${font}`).value, families(hub(token)), `deck font ${font} differs from hub ${token}`);
+  }
+});
+
 test('listBrands: every installed pack with branding, each read through the model', () => {
   const brands = listBrands();
   const deck = brands.find(({ pack }) => pack === 'cairn-deck');
