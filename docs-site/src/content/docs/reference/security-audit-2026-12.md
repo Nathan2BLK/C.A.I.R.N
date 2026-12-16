@@ -8,7 +8,7 @@ editUrl: false
 <!-- generated from docs/security/AUDIT-2026-12.md by scripts/gen-docs.mjs; do not edit -->
 A read-only review of Cairn before 1.0, in four parts: the hub and its UI with Workspace sessions; the brain, MCP server, secret rules and backup; install, adapters, packs, the service, the desktop app and CI; and a survey of the checks that fit a zero-dependency project. Each finding was checked against the code, most were reproduced with a script, and each one below has its status in this release.
 
-Status: **fixed** (closed, with a test), **mitigated** (the risk is reduced, not removed), **fixed in this release (workstream D/E)** (the fix lands with the 1.0 security work; to be confirmed after merge), **open** (known, not fixed yet, also listed in the [Threat model](/docs/reference/threat-model/#known-open-items)), **accepted** (kept on purpose, with the reason).
+Status: **fixed** (closed, with a test), **mitigated** (the risk is reduced, not removed), **open** (known, not fixed yet, also listed in the [Threat model](/docs/reference/threat-model/#known-open-items)), **accepted** (kept on purpose, with the reason).
 
 The rules that keep these from coming back are in [Security standards](/docs/reference/security-standards/).
 
@@ -21,26 +21,26 @@ The rules that keep these from coming back are in [Security standards](/docs/ref
 | The secret rules missed common formats (`.env` keys with a prefix, quoted JSON keys, many provider tokens, split tokens) | Fixed | One rule set with a sample corpus, `core/security/secrets.mjs` (32fa7ea) |
 | `cairn backup run` used a weaker secret check and pushed red notes and the ingest cache to any remote | Fixed | Same rules as everywhere; red notes follow the push policy; the index cache is left out (32fa7ea) |
 | The update signing key and a write token were reachable from pull request builds and third-party build tools | Fixed | Key on one step of a tag-only `sign` job in the `release` environment; pinned actions and tools (4378113) |
-| A bare `cairn` in Kiro hooks and the Copilot/VS Code MCP entry lets a repository's own `cairn.cmd` run on Windows | Fixed in this release (workstream E) | Absolute launcher everywhere |
+| A bare `cairn` in Kiro hooks and the Copilot/VS Code MCP entry lets a repository's own `cairn.cmd` run on Windows | Fixed | Absolute launcher everywhere |
 
 ## Medium
 
 | Finding | Status | Where |
 |---|---|---|
-| Background brain pulls and other git calls run with the repository's own config and hooks (code can run from a shared folder) | Fixed in this release (workstream D) | One hardened git runner |
+| Background brain pulls and other git calls run with the repository's own config and hooks (code can run from a shared folder) | Fixed | One hardened git runner |
 | "Accept edits" in ACP sessions checked paths as text: links, `~` paths, `.git/hooks` and tool config were accepted | Fixed | `core/security/edit-scope.mjs` (1404e68) |
 | Approval cards cut the command to 80 or 200 characters | Fixed | Whole command, agent text labelled (1404e68) |
-| A brain's `roles` and `zones` folders can point outside the vault, so write tools create files there | Open | Validation of `_brain/config.json` folders |
+| A brain's `roles` and `zones` folders can point outside the vault, so write tools create files there | Fixed | Folders checked once at load; writes checked against the real vault path |
 | One list-valued label stopped the search index from updating, and a stale index kept serving notes later marked red | Fixed | Labels stored as one value; privacy re-read from the file when the index is stale (32fa7ea) |
-| The push check reads files as they are now, not the commits being pushed | Open | `core/brain/sync.mjs` |
+| The push check reads files as they are now, not the commits being pushed | Fixed | The push check also reads the commits being sent |
 | A line break in a front-matter value could add keys such as `privacy: green`; `--set` could lower a zone's labels | Fixed | Values quoted and escaped, labels re-checked after writing (32fa7ea) |
 | MCP `brain_new` with `force` replaced an existing note, red notes included | Fixed | `force` only skips the duplicate check (32fa7ea) |
 | MCP answers were not redacted | Fixed | Every brain MCP answer goes through redaction (32fa7ea) |
-| A pack's managed MCP server replaces a user's server of the same name, and disabling the pack deletes it | Open | `core/install/install.mjs` |
-| Unattended pack updates follow moved tags and branch tips, then rewrite tool configs | Fixed in this release (workstream E) | Pack capability review holds changed capabilities; moved tags to re-check |
-| Skill and agent capabilities from packs (`allowed-tools`, hooks, commands run when a skill loads) are copied without being shown | Fixed in this release (workstream E) | Pack capability review |
-| The session-start hook trusts a `_brain/config.json` found above the current folder | Fixed in this release (workstream E) | Hook trust |
-| On Windows, programs started by bare name from an untrusted folder can be replaced by a file in that folder | Fixed in this release (workstream D) | `resolveExecutable` (absolute paths) |
+| A pack's managed MCP server replaces a user's server of the same name, and disabling the pack deletes it | Fixed | A pack never takes a name you use; only entries Cairn recorded are removed |
+| Unattended pack updates follow moved tags and branch tips, then rewrite tool configs | Fixed | Pack capability review holds changed capabilities; moved tags to re-check |
+| Skill and agent capabilities from packs (`allowed-tools`, hooks, commands run when a skill loads) are copied without being shown | Fixed | Pack capability review |
+| The session-start hook trusts a `_brain/config.json` found above the current folder | Fixed | Hook trust |
+| On Windows, programs started by bare name from an untrusted folder can be replaced by a file in that folder | Fixed | `resolveExecutable` (absolute paths) |
 
 ## Low
 
@@ -49,18 +49,18 @@ The rules that keep these from coming back are in [Security standards](/docs/ref
 | Cross-site pages could send reads to the hub (load, timing, fingerprinting) | Fixed | Fetch-metadata check on every request (1404e68) |
 | A crafted foreign note froze the hub's markdown view | Mitigated | Notes over 200 KB are cut with an "open it in your editor" line (1404e68) |
 | Brain add, brains folder and relink compared paths as text | Fixed | Real paths (1404e68) |
-| Relative `PATH` entries let an agent CLI be found inside the session folder | Fixed in this release (workstream D) | `resolveExecutable` |
+| Relative `PATH` entries let an agent CLI be found inside the session folder | Fixed | `resolveExecutable` |
 | Agent and model names and session ids could start with `-` | Fixed | `core/workspace/argv-values.mjs` (1404e68) |
 | Team-model presets accepted `__proto__` and `constructor` | Fixed | `core/security/safe-keys.mjs` (1404e68) |
 | Two regular expressions took seconds to minutes on a long crafted line | Fixed | Linear-time rules, tested on 200 kB lines (32fa7ea) |
-| Backup work folders have predictable names in the shared temp folder | Fixed in this release (workstream D) | `mkdtemp` (listed in the standards allowlist until then) |
-| Git in brain folders runs without the safe flags | Fixed in this release (workstream D) | One hardened git runner |
-| Note titles such as `CON` or `NUL` are not renamed on Windows | Open | `core/brain/write.mjs` |
-| The migration rollback manifest is checked by its path text only | Open | `core/brain/migrate.mjs` |
+| Backup work folders have predictable names in the shared temp folder | Fixed | `mkdtemp` |
+| Git in brain folders runs without the safe flags | Fixed | One hardened git runner |
+| Note titles such as `CON` or `NUL` are not renamed on Windows | Fixed | Refused with a clear message |
+| The migration rollback manifest is checked by its path text only | Fixed | Checked on the real path inside the vault |
 | MCP search answers can carry unreadable file paths and raw error text | Open | `core/brain/retrieval.mjs` |
 | Developer switches worked in release builds of the desktop app | Fixed | Compiled out; the DevTools port needs an administrator-only marker (4378113) |
-| Kiro `autoApprove` takes a pack's word for which tools are read-only | Fixed in this release (workstream E) | Pack capability review |
-| Backups and rewritten tool config files lose restrictive file modes | Open | `core/install/install.mjs` |
+| Kiro `autoApprove` takes a pack's word for which tools are read-only | Fixed | Pack capability review |
+| Backups and rewritten tool config files lose restrictive file modes | Fixed | Modes kept; new sensitive files 0600 |
 | CI hygiene: build cache restored into release builds, expressions spliced into scripts, actions pinned by tag | Fixed | 4378113 |
 | `update-apply` (opt-in) follows the branch tip without checking signed tags | Open | `core/install/update.mjs` |
 
@@ -70,7 +70,7 @@ The rules that keep these from coming back are in [Security standards](/docs/ref
 |---|---|
 | Hub 500 errors show the raw message (absolute paths outside the home folder) | Open |
 | The hub UI silently switches to sample data when the API is unreachable | Open |
-| `git remote add` is called without `--` (input already refuses whitespace and leading `-`) | Open |
+| `git remote add` is called without `--` (input already refuses whitespace and leading `-`) | Fixed |
 | Past Workspace sessions are kept in memory without a limit | Open |
 | Titles and summaries of foreign-brain results carry no instruction flags | Open |
 | Cached ingest pages are written without the secret guard (MCP answers redact them, backup stops on them) | Mitigated |

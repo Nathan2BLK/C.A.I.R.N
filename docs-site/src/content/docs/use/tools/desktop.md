@@ -56,7 +56,7 @@ To raise the bundled Node.js: change `version` and the `win-x64` hash in `deskto
 To turn on signed updates (once):
 
 1. On your own computer: `npx @tauri-apps/cli@2.13.0 signer generate -w "$HOME/.tauri/cairn.key"` and choose a password. Keep the private key file and its password in your password manager. **Never commit them.**
-2. In the repository settings (**Secrets and variables > Actions**): secret `TAURI_SIGNING_PRIVATE_KEY` (the content of `cairn.key`), secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and variable `CAIRN_UPDATER_PUBKEY` (the content of `cairn.key.pub`).
+2. In the repository settings: create the environment **release** (**Environments**), limited to tags `v*`, and put the secrets `TAURI_SIGNING_PRIVATE_KEY` (the content of `cairn.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` there, not at repository level. Only the signing step of the tag-only `sign` job reads them; pull-request builds never see them. Add the variable `CAIRN_UPDATER_PUBKEY` (the content of `cairn.key.pub`) under **Secrets and variables > Actions** (pull-request builds need the public key).
 3. Every installer built after that carries the updater and the public key. Installers built before have no updater: install the first signed version by hand once.
 
 Code-signing the installer (Authenticode) removes the SmartScreen warning. Cairn applies to the SignPath Foundation's free programme for open source projects; the workflow is ready for it (SignPath variables and token, then `CAIRN_REQUIRE_AUTHENTICODE=true`). See the [code signing policy](/docs/reference/code-signing/). A version tag already fails when signed self-updates are off, so a release cannot silently ship without them.

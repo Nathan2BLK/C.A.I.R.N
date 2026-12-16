@@ -36,15 +36,11 @@ Compromised workstation or account, malicious host tools, physical access, and t
 What the 2026-12 review found and is not closed yet ([Security audit 2026-12](/docs/reference/security-audit-2026-12/) has the full list and status):
 
 - **Local reads of the hub.** The token is in the hub's page and reads need no token, so any program running as you, or another user of the same computer, can read the hub API on `127.0.0.1`. A session-scoped secret for approvals is a possible next step.
-- **Git in folders Cairn did not create.** Brain sync, digest, doctor, backup and update still start git directly, without the full set of safe flags and by bare name (on Windows, a `git.exe` in that folder could run). Fix in progress for 1.0: one hardened git runner and absolute program paths.
-- **Temporary folders.** `cairn backup run` builds its work folder under the shared temp folder with a predictable name. Fix in progress for 1.0 (`mkdtemp`).
-- **Vault `roles` and `zones`.** A brain's `_brain/config.json` can point a role folder outside the vault, so a write tool can create files there.
-- **Push check.** `cairn brain sync --push` checks the files as they are now, not the commits being sent: a secret committed, then deleted without a commit, can still be pushed.
-- **Packs.** Skill and agent capabilities (`allowed-tools`, hooks, commands that run when a skill loads), managed MCP commands and Kiro `autoApprove` lists are not yet shown and confirmed at add, update and enable; unattended updates follow moved tags. A managed MCP server can replace a user's server of the same name. Fix in progress for 1.0 for capability review.
-- **Launchers and hooks.** Kiro hooks and the Copilot/VS Code MCP entry start a bare `cairn`, and the session-start hook reads a brain found above the current folder. Fix in progress for 1.0.
+- **Packs.** What a pack can do is shown at add and an update that grows it waits for you, but a pack you accept still runs its MCP commands and skills with your rights; unattended updates still follow a branch tip when capabilities do not grow, and an update that only removes capabilities is applied without asking.
+- **Git for Windows hooks path.** On Windows the hardened git runner points `core.hooksPath` at a file (git then finds no hooks); this is reasoned from how git looks up hooks and checked on Linux, not yet observed on Git for Windows.
+- **Kiro hook lines on Windows.** When both Node's and the Cairn CLI's paths hold spaces, the hook line has two quoted paths, which `cmd /c` may strip; to check on a real Kiro install.
+- **A shell for npm shims.** Engine detection probes npm `.cmd` shims through `cmd.exe` with constant arguments; cmd.exe looks in the current folder first.
 - **Ingest cache.** Cached Confluence and Jira pages are written without the secret guard; MCP answers redact them and `cairn backup run` stops on them.
-- **File modes.** Backups and rewritten tool config files do not keep restrictive modes.
-- **Windows names.** Note titles such as `CON` or `NUL` are not renamed.
 - **Releases.** The installer is not yet Authenticode-signed (SignPath pending). `update-apply` (opt-in) follows the branch tip without checking signed tags.
 - The e2e real-home guard compares only top-level mtimes.
 - Real behaviour of hooks and MCP in each host tool is verified by handshake only, not in a live session.
