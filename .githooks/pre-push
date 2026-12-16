@@ -1,7 +1,9 @@
 #!/bin/sh
-# Local quality gate while GitHub-hosted runners are unavailable (see CONTRIBUTING.md).
+# Local quality gate before a push. It runs the fast suite (npm run test:fast: everything but the chaos
+# suite, the brain bench, the end-to-end run and the performance budgets); CI runs the whole suite on Linux
+# and Windows before any merge, so there is no reason to skip this hook with --no-verify.
 # Git exports GIT_DIR and friends to hooks (always from a linked worktree). Tests create
 # their own temporary repositories, so these must not leak or the tests write into this repo.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
-echo "pre-push: security scan && cairn check --strict (lint, budgets, determinism) && npm run lint && npm test && npm run docs:check (offline)"
-node cli/bin/cairn.mjs security scan --path . && node cli/bin/cairn.mjs check --strict --home "${TMPDIR:-/tmp}/cairn-check-default-packs" && npm run lint --silent && npm test --silent && npm run docs:check --silent
+echo "pre-push: security scan && cairn check --strict (lint, budgets, determinism) && npm run lint && npm run test:fast && npm run docs:check (offline)"
+node cli/bin/cairn.mjs security scan --path . && node cli/bin/cairn.mjs check --strict --home "${TMPDIR:-/tmp}/cairn-check-default-packs" && npm run lint --silent && npm run test:fast --silent && npm run docs:check --silent

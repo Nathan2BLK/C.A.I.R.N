@@ -6,6 +6,9 @@
 //! Skip this version. Nothing installs without that click. Every older version stays on the
 //! releases page, and the installer accepts an older version over a newer one.
 //!
+//! An installed release candidate also reads the newest release candidate or release (release.json of
+//! the `preview` pre-release, release key): rc testers get the next rc without any setting.
+//!
 //! Preview channel (tray menu › Preview versions, off by default): the app also reads the `preview`
 //! pre-release, where CI puts the newest test build of a pull request (latest.json, signed with a
 //! separate preview key that only this channel trusts) and the newest release candidate or release
@@ -113,6 +116,11 @@ fn channel_name(preview: bool) -> &'static str {
 /// Test builds carry a `preview` pre-release identifier (0.12.3-preview.57.pr98).
 fn is_preview_build(version: &semver::Version) -> bool {
     version.pre.split('.').any(|part| part == "preview")
+}
+
+/// A release candidate (1.0.0-rc.2), not a test build.
+fn is_release_candidate(version: &semver::Version) -> bool {
+    !version.pre.is_empty() && !is_preview_build(version)
 }
 
 /// Whether the app should propose `remote`. Higher versions only, except one case: on the stable
@@ -292,6 +300,19 @@ async fn ask(
 async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
     let preview = cairn::read_config().preview_updates && preview_available();
     if !preview {
+        // A release candidate installed by hand belongs to the testers of that release: it is offered the
+        // next release candidate (and then the final release), signed with the release key, without
+        // turning Preview versions on. Test builds of pull requests stay behind Preview versions.
+        let current = state(app).view.lock().unwrap().current_version.clone();
+        if semver::Version::parse(&current).is_ok_and(|v| is_release_candidate(&v)) {
+            return ask(
+                app,
+                false,
+                Some(vec![url(PREVIEW_RELEASES)?, url(STABLE_MANIFEST)?]),
+                None,
+            )
+            .await;
+        }
         return ask(app, false, None, None).await;
     }
     let releases = ask(
@@ -617,6 +638,16 @@ mod tests {
             &v("1.0.0-rc.1"),
             &v("1.0.0-rc.1.preview.70.pr101")
         ));
+    }
+
+    #[test]
+    fn a_release_candidate_follows_release_candidates() {
+        assert!(is_release_candidate(&v("1.0.0-rc.1")));
+        assert!(!is_release_candidate(&v("1.0.0")));
+        assert!(!is_release_candidate(&v("1.0.1-preview.70.pr101")));
+        assert!(wanted(false, &v("1.0.0-rc.1"), &v("1.0.0-rc.2")));
+        assert!(wanted(false, &v("1.0.0-rc.2"), &v("1.0.0")));
+        assert!(!wanted(false, &v("1.0.0-rc.2"), &v("1.0.0-rc.1")));
     }
 
     #[test]

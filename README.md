@@ -66,7 +66,7 @@
 
 ## Download
 
-**Windows**: [download Cairn](https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/Cairn-setup-x64.exe) and run the installer. It installs for your user only (no admin rights), brings everything it needs (Cairn and its Node.js runtime) and tells you when a new version is out, with its release notes: you choose whether and when to install it, and every older version stays available. See [the desktop app](docs/howto/desktop.md) and the [code signing policy](docs/CODE-SIGNING.md) (free code signing provided by SignPath.io, certificate by SignPath Foundation; application in progress).
+**Windows**: [download Cairn](https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/Cairn-setup-x64.exe) and run the installer. It installs for your user only (no admin rights), brings everything it needs (Cairn and its Node.js runtime) and tells you when a new version is out, with its release notes: you choose whether and when to install it, and every older version stays available. **Testing a release candidate?** Install it from [the releases page](https://github.com/Nathan2BLK/C.A.I.R.N/releases) (the newest one marked *Pre-release*); from 1.0.0-rc.2 on, an installed release candidate is offered the next one and then the final release by itself. See [the desktop app](docs/howto/desktop.md) and the [code signing policy](docs/CODE-SIGNING.md) (free code signing provided by SignPath.io, certificate by SignPath Foundation; application in progress).
 
 ## Quick start
 

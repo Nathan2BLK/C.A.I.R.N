@@ -51,11 +51,11 @@ test('a hand-written launcher to an old clone is named, with the files to delete
   assert.match(cairnOnPathFindings(result)[0].fix, /hand-written launcher .*Repos.*cairn\.mjs.*Delete the `cairn` launchers/);
 });
 
-test('cairn absent from PATH: an info finding that says to open a new terminal, with the full path when the app launcher exists', () => {
+test('cairn absent from PATH: an info finding that says to open a new terminal, with the full path, when the app launcher exists', () => {
   const [withApp] = cairnOnPathFindings({ status: 'absent', appShim: 'C:\\Users\\u\\AppData\\Local\\Cairn\\bin\\cairn.cmd' });
   assert.equal(withApp.rule, 'cairn-absent');
   assert.equal(withApp.severity, 'info');
   assert.match(withApp.fix, /Open a new terminal.*AppData\\Local\\Cairn\\bin\\cairn\.cmd" --version/);
-  const [bare] = cairnOnPathFindings({ status: 'absent', appShim: null });
-  assert.match(bare.message, /AI tools are not affected/);
+  assert.match(withApp.message, /AI tools are not affected/);
+  assert.deepEqual(cairnOnPathFindings({ status: 'absent', appShim: null }), [], 'a clone without the app: doctor prints its own line');
 });

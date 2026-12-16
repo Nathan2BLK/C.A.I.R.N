@@ -63,17 +63,14 @@ export function cairnOnPath({ env = process.env, platform = process.platform, ex
 }
 
 export function cairnOnPathFindings(result) {
-  if (result.status === 'absent') {
+  if (result.status === 'absent' && result.appShim) {
     // The app puts its folder at the end of the user PATH: only programs started after that see it. Tools'
-    // hooks and MCP servers do not need it (they name Node and the CLI file), a terminal does.
+    // hooks and MCP servers do not need it (they name Node and the CLI file), a terminal does. Without the
+    // app (a clone), `cairn doctor` already prints its "cairn on PATH" line: no finding.
     return [{
-      rule: 'cairn-absent', severity: 'info', file: result.appShim ?? undefined,
-      message: result.appShim
-        ? `\`cairn\` is not on the PATH of this process, though the Cairn app's launcher exists (${result.appShim}): this terminal or tool was started before the app added its folder to your user PATH.`
-        : '`cairn` is not on PATH: typing `cairn` in a terminal does not work. AI tools are not affected (Cairn writes Node and its CLI file by absolute path into their hooks and MCP entries).',
-      fix: result.appShim
-        ? `Open a new terminal (or restart the tool, or sign out and in). Until then run it by its full path: "${result.appShim}" --version.`
-        : 'Install the Cairn app (it adds `cairn` to your PATH), or from a clone run `npm link`. Then open a new terminal.',
+      rule: 'cairn-absent', severity: 'info', file: result.appShim,
+      message: `\`cairn\` is not on the PATH of this process, though the Cairn app's launcher exists (${result.appShim}): this terminal or tool was started before the app added its folder to your user PATH. AI tools are not affected (Cairn writes Node and its CLI file by absolute path into their hooks and MCP entries).`,
+      fix: `Open a new terminal (or restart the tool, or sign out and in). Until then run it by its full path: "${result.appShim}" --version.`,
     }];
   }
   if (result.status !== 'shadowed') return [];

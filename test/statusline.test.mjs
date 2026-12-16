@@ -116,10 +116,12 @@ test('statusline: reads the session from stdin, never fails, and --print-config 
 test('statusline: the entry script loads no other Cairn module and answers fast', (t) => {
   // Speed guardrail: the status line code imports Node built-ins and itself only, never the CLI,
   // the packs or the brain index.
+  assert.deepEqual([...readFileSync(fileURLToPath(new URL('../core/fs/json.mjs', import.meta.url)), 'utf8').matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]), ['node:fs']);
   for (const file of ['../cli/bin/statusline.mjs', '../cli/commands/statusline.mjs', '../core/statusline/status.mjs']) {
     const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
     for (const [, specifier] of source.matchAll(/^import .* from '([^']+)';$/gm)) {
-      assert.ok(specifier.startsWith('node:') || ['../commands/statusline.mjs', '../../core/statusline/status.mjs'].includes(specifier), `${file} imports ${specifier}`);
+      // core/fs/json.mjs (the BOM-safe JSON reader) imports node:fs only.
+      assert.ok(specifier.startsWith('node:') || ['../commands/statusline.mjs', '../../core/statusline/status.mjs', '../../core/fs/json.mjs', '../fs/json.mjs'].includes(specifier), `${file} imports ${specifier}`);
     }
   }
   const root = home(t);
