@@ -68,7 +68,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      # No core.autocrlf override: .gitattributes keeps LF on a default Windows checkout, as on users' PCs.
+      # Tests make their own git repositories (backups, pack clones) without .gitattributes; with the
+      # runner's autocrlf=true their checkouts would turn LF into CRLF. Cairn's own files are LF via .gitattributes.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
