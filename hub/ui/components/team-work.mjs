@@ -5,7 +5,7 @@
 import { html, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.mjs';
 import { useResource } from '../lib/hooks.mjs';
 import { runAction } from '../lib/ui.mjs';
-import { WORK_KINDS, workModel, sessionRowModel, messagesModel, parseSessionKey, kindsList, spanText, runWords, traceLayout } from '../lib/model-work.mjs';
+import { WORK_KINDS, workModel, sessionRowModel, shownMessages, parseSessionKey, kindsList, spanText, runWords, traceLayout, workSteps } from '../lib/model-work.mjs';
 import { fmtInt, fmtTokens, fmtDayTime, fmtTime, relTime, plural, plainNote } from '../lib/format.mjs';
 import { harnessLabel } from '../lib/model-team.mjs';
 import { replaceQuery } from './subnav.mjs';
@@ -19,6 +19,8 @@ import { WorkTrace } from './work-trace.mjs';
 
 const DAYS = [7, 30, 90];
 const SHOW_MESSAGES = 'cairn.work.messages';
+/** The step list shows from this many hand-offs: below, the trace reads on its own. */
+const STEPS_FROM = 9;
 const LONG = 480; // characters shown whole; longer texts open on request
 const PREVIEW = 220;
 const collect = () => runAction('collect', { label: 'Collect', invalidates: ['/api/agents/work', '/api/usage', '/api/overview'] });
@@ -129,7 +131,8 @@ function Messages({ tool, id, selected, onSelect }) {
   const [on, setOn] = useState(readPref);
   const supported = tool === 'claude-code' || tool === 'copilot';
   const res = useResource(on && supported ? `/api/agents/work/messages?tool=${encodeURIComponent(tool)}&id=${encodeURIComponent(id)}` : null);
-  const mm = res.env ? messagesModel(res.env) : null;
+  // Only what the switch allows: a switch turned off hides the messages already read, at once.
+  const mm = shownMessages({ on, supported, env: res.env });
   const list = useRef(null);
   useEffect(() => {
     if (selected === null || !list.current) return;
@@ -167,12 +170,39 @@ function Messages({ tool, id, selected, onSelect }) {
   </section>`;
 }
 
+/** The steps of a session in words (workSteps): hand-offs that ran at the same time grouped, per request. Hover lights a step's runs on the trace; click keeps it lit. */
+function Steps({ steps, lit, onLight, pinned, onPin }) {
+  return html`<section class="wk-phases" aria-labelledby="wk-phases-h">
+    <h4 id="wk-phases-h" class="sub-head">What happened, step by step</h4>
+    <ol class="wk-phase-list">
+      ${steps.map((st) => html`${st.newRequest && st.turn !== null && st.i > 1 ? html`<li key=${`q${st.i}`} class="wk-phase-request small faint" aria-hidden="true">Request ${st.turn + 1} · ${fmtTime(st.ts)}</li>` : null}
+        <li key=${`s${st.i}`} class="wk-phase-item">
+          <button type="button" class=${`wk-phase ${st.failed.length ? 'is-failed' : ''} ${lit === st.i ? 'is-lit' : ''}`} aria-pressed=${pinned === st.i ? 'true' : 'false'}
+            onPointerEnter=${() => onLight(st.i)} onPointerLeave=${() => onLight(null)} onFocus=${() => onLight(st.i)} onBlur=${() => onLight(null)} onClick=${() => onPin(pinned === st.i ? null : st.i)}
+            aria-label=${`Step ${st.i}: ${st.title}${st.sub ? `, ${st.sub}` : ''}${st.failed.length ? `, ${st.failed.join(' and ')} came back failed` : ''}, ${spanText(st.ms)}. Light its runs on the trace`}>
+            <span class="wk-phase-n num" aria-hidden="true">${st.i}</span>
+            <span class="wk-phase-body">
+              <span class="wk-phase-title">${st.title}</span>
+              <span class="wk-phase-sub small muted">${st.sub ? `${st.sub} · ` : ''}${spanText(st.ms)}${st.open ? ` · ${plural(st.open, 'run')} without answer` : ''}</span>
+              ${st.failed.length ? html`<span class="wk-phase-fail small">${st.failed.join(', ')} came back failed</span>` : null}
+            </span>
+          </button>
+        </li>`)}
+    </ol>
+  </section>`;
+}
+
 function SessionDetail({ sessionKey }) {
   const parsed = parseSessionKey(sessionKey);
   const res = useResource(parsed ? `/api/agents/work/session?tool=${encodeURIComponent(parsed.tool)}&id=${encodeURIComponent(parsed.id)}` : null);
   const [selected, setSelected] = useState(null);
-  useEffect(() => { setSelected(null); }, [sessionKey]);
+  const [hoverStep, setHoverStep] = useState(null);
+  const [pinnedStep, setPinnedStep] = useState(null);
+  useEffect(() => { setSelected(null); setPinnedStep(null); setHoverStep(null); }, [sessionKey]);
   const detail = res.data;
+  const steps = useMemo(() => (detail ? workSteps(detail) : []), [detail]);
+  const litStep = hoverStep ?? pinnedStep;
+  const highlight = litStep ? (steps.find((st) => st.i === litStep) || {}).runs || null : null;
   const row = detail ? sessionRowModel(detail) : null;
   const run = useMemo(() => {
     if (!detail || selected === null) return null;
@@ -192,10 +222,11 @@ function SessionDetail({ sessionKey }) {
       <code class="wk-detail-id faint" title="Session id">${detail.id}</code>
     </header>
     ${notes.length ? html`<ul class="wk-notes small muted">${notes.map((n) => html`<li key=${n}>${plainNote(n)}</li>`)}</ul>` : null}
-    <${WorkTrace} detail=${detail} selected=${selected} onSelect=${(n) => setSelected(n === selected ? null : n)} />
+    ${(detail.calls || []).length >= STEPS_FROM && steps.length > 1 ? html`<${Steps} steps=${steps} lit=${litStep} onLight=${setHoverStep} pinned=${pinnedStep} onPin=${setPinnedStep} />` : null}
+    <${WorkTrace} detail=${detail} selected=${selected} highlight=${highlight} onSelect=${(n) => setSelected(n === selected ? null : n)} />
     <div class="wk-detail-grid">
       <section class="wk-run-panel" aria-label="The run you picked"><${RunDetail} run=${run} /></section>
-      <${Messages} tool=${parsed.tool} id=${parsed.id} selected=${selected} onSelect=${setSelected} />
+      <${Messages} key=${sessionKey} tool=${parsed.tool} id=${parsed.id} selected=${selected} onSelect=${setSelected} />
     </div>
   </div>`;
 }

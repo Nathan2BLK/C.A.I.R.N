@@ -7,12 +7,17 @@ import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { traceLayout, runWords, doingText, liveUsageModel, workLogModel } from '../lib/model-work.mjs';
 import { fmtTime, fmtTokens, plural } from '../lib/format.mjs';
 
-/** <WorkTrace detail selected onSelect(n) /> where detail is the data of GET /api/agents/work/session (or the Workspace's live flow). */
-export function WorkTrace({ detail, selected = null, onSelect = () => {}, width = 960 }) {
+/**
+ * <WorkTrace detail selected onSelect(n) highlight? /> where detail is the data of GET /api/agents/work/session
+ * (or the Workspace's live flow); highlight is a list of run numbers to light (a step of workSteps).
+ */
+export function WorkTrace({ detail, selected = null, onSelect = () => {}, width = 960, highlight = null }) {
   const L = traceLayout(detail, { width });
   const [hot, setHot] = useState(null);
   if (L.empty) return html`<p class="faint small wt-empty">Nothing to draw: this session has no times recorded.</p>`;
   const focus = hot ?? selected;
+  const lightSet = hot !== null ? null : highlight && highlight.length ? new Set(highlight) : null;
+  const isHot = (n) => (lightSet ? lightSet.has(n) : focus === n);
   const lit = (n) => ({ onPointerEnter: () => setHot(n), onPointerLeave: () => setHot(null), onFocus: () => setHot(n), onBlur: () => setHot(null) });
   const key = (n) => (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(n); } };
   const runs = L.runs;
@@ -20,7 +25,7 @@ export function WorkTrace({ detail, selected = null, onSelect = () => {}, width 
   const desc = `${plural(runs.length, 'hand-off')} to ${plural(L.lanes.length - 2, 'agent')}${failed ? `, ${failed} came back failed` : ''}. ${runs.map(runWords).join(' ')}`;
   const usage = L.live ? liveUsageModel(detail.usage) : null;
   const running = runs.filter((r) => r.running);
-  return html`<figure class=${`wt ${focus !== null ? 'has-focus' : ''} ${L.live ? 'is-live' : ''}`}>
+  return html`<figure class=${`wt ${focus !== null || lightSet ? 'has-focus' : ''} ${L.busy ? 'is-busy' : ''} ${L.live ? 'is-live' : ''}`}>
     ${L.live ? html`<div class="wt-live" role="status" aria-live="polite">
       <span class="wt-live-dot" aria-hidden="true"></span>
       <span class="wt-live-word">${running.length ? `${plural(running.length, 'agent')} at work` : L.now.leadCurrent ? 'The main agent is working' : 'Waiting'}</span>
@@ -52,8 +57,8 @@ export function WorkTrace({ detail, selected = null, onSelect = () => {}, width 
           <path class="wt-ask-mark" d=${`M${a.x - 5} ${L.lanes[0].y - 5} h10 v10 h-10 Z`} />
         </g>`)}
         ${(L.leadBars || []).map((b) => html`<rect class="wt-lead-bar" key=${`b${b.i}`} x=${b.x0} y=${b.y - 4} width=${b.x1 - b.x0} height="8" rx="2" />`)}
-        ${L.links.map((k) => html`<path key=${`${k.kind}${k.n}`} class=${`wt-link is-${k.kind} ${focus === k.n ? 'is-hot' : ''}`} d=${k.d} />`)}
-        ${runs.map((r, i) => html`<g key=${`r${r.n}`} class=${`wt-run ${r.ok === false ? 'is-failed' : ''} ${r.open ? 'is-open' : ''} ${r.running ? 'is-running' : ''} ${r.nested ? 'is-nested' : ''} ${focus === r.n ? 'is-hot' : ''} ${selected === r.n ? 'is-selected' : ''}`}
+        ${L.links.map((k) => html`<path key=${`${k.kind}${k.n}`} class=${`wt-link is-${k.kind} ${isHot(k.n) ? 'is-hot' : ''}`} d=${k.d} />`)}
+        ${runs.map((r, i) => html`<g key=${`r${r.n}`} class=${`wt-run ${r.ok === false ? 'is-failed' : ''} ${r.open ? 'is-open' : ''} ${r.running ? 'is-running' : ''} ${r.nested ? 'is-nested' : ''} ${isHot(r.n) ? 'is-hot' : ''} ${selected === r.n ? 'is-selected' : ''}`}
             tabindex="0" role="button" aria-pressed=${selected === r.n ? 'true' : 'false'} aria-label=${`Hand-off ${r.n}: ${runWords(r)} Show its messages`}
             onClick=${() => onSelect(r.n)} onKeyDown=${key(r.n)} ...${lit(r.n)}>
           <rect class="wt-hit" x=${r.x0 - 4} y=${r.y - 16} width=${r.x1 - r.x0 + 8} height="32" />
