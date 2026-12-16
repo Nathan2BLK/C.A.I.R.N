@@ -102,13 +102,18 @@ export function spanText(ms) {
 
 const at = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? t : null; };
 
+/** Runs of one agent at the same time are stacked in rows (up to MAX_ROWS) so parallel work stays visible. */
+export const MAX_ROWS = 4;
+/** Above this many runs, hand-off trails stay faint until a run or step is picked. */
+export const BUSY_RUNS = 12;
+
 /**
  * The trace layout of one session (GET /api/agents/work/session): one lane for you, one for the main
  * agent, one per agent that got work, in the order they first got it. Time runs left to right; quiet
  * stretches longer than `gapMin` (and than 12 % of the session) are folded to a fixed width so the work
  * stays readable. Pure: returns lanes, runs (bars), links (hand-off and answer), asks, folds and ticks.
  */
-export function traceLayout(detail, { width = 960, labelW = 156, laneH = 46, top = 34, gapPx = 34, minBar = 8, gapMin = 2 } = {}) {
+export function traceLayout(detail, { width = 960, labelW = 156, laneH = 46, rowH = 24, maxRows = MAX_ROWS, top = 34, gapPx = 34, minBar = 8, gapMin = 2 } = {}) {
   const calls = (detail && detail.calls) || [];
   const turns = ((detail && detail.turnsAt) || []).filter((t) => at(t.ts) !== null);
   const lead = (detail && detail.lead) || 'main';
@@ -163,33 +168,59 @@ export function traceLayout(detail, { width = 960, labelW = 156, laneH = 46, top
     const seg = placed.findLast((p) => p.s <= t) || placed[0];
     return Math.round((seg.x0 + (Math.min(Math.max(t, seg.s), seg.e) - seg.s) * pxPerMs) * 10) / 10;
   };
-  // Lanes.
+  // Lanes, in the order agents first got work.
   const order = ['you', lead];
   for (const c of calls) { const name = c.agent || 'unknown'; if (!order.includes(name)) order.push(name); }
-  const lanes = order.map((name, i) => ({
-    name, y: top + i * laneH + laneH / 2,
-    label: name === 'you' ? 'You' : agentLabel(name),
-    role: name === 'you' ? 'you' : name === lead ? 'lead' : 'agent',
-    runs: name === 'you' || name === lead ? null : calls.filter((c) => (c.agent || 'unknown') === name).length,
-  }));
-  const laneOf = Object.fromEntries(lanes.map((l) => [l.name, l]));
   const byOrder = new Map(calls.map((c) => [c.order, c]));
-  const runs = calls.filter((c) => at(c.ts) !== null).map((c) => {
-    const lane = laneOf[c.agent || 'unknown'];
-    const parent = c.parent !== null && c.parent !== undefined ? byOrder.get(c.parent) : null;
-    const from = parent ? laneOf[parent.agent || 'unknown'] : laneOf[lead];
+  // Place each run in time first, then stack runs of one agent that overlap into rows.
+  const placedRuns = calls.filter((c) => at(c.ts) !== null).map((c) => {
     const x0 = x(c.ts);
     const open = !c.doneTs && c.ok === null;
     const end = c.doneTs ? x(c.doneTs) : open ? x(t1) : x((at(c.ts) || 0) + (c.ms || 0));
+    return { c, x0, x1: Math.max(end, x0 + minBar), open };
+  });
+  const rowsOf = new Map();
+  for (const name of order) {
+    const mine = placedRuns.filter((p) => (p.c.agent || 'unknown') === name).sort((a, b) => a.x0 - b.x0);
+    const ends = [];
+    for (const p of mine) {
+      let row = ends.findIndex((e) => e + 3 <= p.x0);
+      if (row === -1 && ends.length < maxRows) row = ends.length;
+      if (row === -1) row = ends.indexOf(Math.min(...ends)); // more at once than rows: share the row that frees first
+      ends[row] = Math.max(ends[row] ?? 0, p.x1);
+      p.row = row;
+    }
+    rowsOf.set(name, Math.max(1, ends.length));
+  }
+  let laneTop = top;
+  const lanes = order.map((name) => {
+    const rows = rowsOf.get(name) || 1;
+    const h = laneH + (rows - 1) * rowH;
+    const lane = {
+      name, y: laneTop + laneH / 2, top: laneTop, h, rows,
+      label: name === 'you' ? 'You' : agentLabel(name),
+      role: name === 'you' ? 'you' : name === lead ? 'lead' : 'agent',
+      runs: name === 'you' || name === lead ? null : calls.filter((c) => (c.agent || 'unknown') === name).length,
+    };
+    laneTop += h;
+    return lane;
+  });
+  const laneOf = Object.fromEntries(lanes.map((l) => [l.name, l]));
+  const yOf = new Map(placedRuns.map((p) => [p.c.order, laneOf[p.c.agent || 'unknown'].y + (p.row || 0) * rowH]));
+  const runs = placedRuns.map(({ c, x0, x1, open, row }) => {
+    const lane = laneOf[c.agent || 'unknown'];
+    const parent = c.parent !== null && c.parent !== undefined ? byOrder.get(c.parent) : null;
+    const from = parent ? laneOf[parent.agent || 'unknown'] : laneOf[lead];
+    const fromY = parent && yOf.has(parent.order) ? yOf.get(parent.order) : from.y;
     return {
-      n: c.order, agent: c.agent || 'unknown', label: agentLabel(c.agent), lane: lane.name, y: lane.y,
-      x0, x1: Math.max(end, x0 + minBar), ok: c.ok, open, nested: Boolean(parent || c.sub), from: from.name, fromY: from.y, fromLabel: from.label,
+      n: c.order, agent: c.agent || 'unknown', label: agentLabel(c.agent), lane: lane.name, y: yOf.get(c.order), row: row || 0,
+      x0, x1, ok: c.ok, open, nested: Boolean(parent || c.sub), from: from.name, fromY, fromLabel: from.label,
       ms: c.ms, tokens: c.tokens, toolCalls: c.toolCalls, model: c.model || null, kinds: c.kinds || {}, turn: c.turn,
       ts: c.ts, doneTs: c.doneTs || null, current: c.current || null, running: live && open,
     };
   });
   const links = runs.flatMap((r) => {
-    const dir = r.y > r.fromY ? 1 : -1;
+    const dir = r.y >= r.fromY ? 1 : -1;
     const out = [{ kind: 'handoff', n: r.n, d: link(r.x0, r.fromY + dir * 9, r.x0, r.y - dir * 10) }];
     if (!r.open) out.push({ kind: r.ok === false ? 'failed' : 'answer', n: r.n, d: link(r.x1, r.y - dir * 10, r.x1, r.fromY + dir * 9) });
     return out;
@@ -204,7 +235,7 @@ export function traceLayout(detail, { width = 960, labelW = 156, laneH = 46, top
   const foldMarks = folds.map((f, i) => ({ x: placed[i].x1 + gapPx / 2, ms: f.ms, text: spanText(f.ms) }));
   const ticks = placed.map((p) => ({ x: p.x0, ts: new Date(p.s).toISOString() }));
   const nowMark = live ? { x: x(nowT), ts: detail.now, leadCurrent: detail.leadCurrent || null, leadY: leadLane.y } : null;
-  return { lanes, runs, links, asks, leadBars, folds: foldMarks, ticks, width, height: top + lanes.length * laneH + 8, empty: false, live, now: nowMark, t0: new Date(t0).toISOString(), t1: new Date(t1).toISOString() };
+  return { lanes, runs, links, asks, leadBars, folds: foldMarks, ticks, width, height: laneTop + 8, busy: runs.length > BUSY_RUNS, empty: false, live, now: nowMark, t0: new Date(t0).toISOString(), t1: new Date(t1).toISOString() };
 }
 
 // A vertical hand-off line that leans a little, so a hand-off and its answer at the same time do not overlap.
@@ -214,6 +245,11 @@ function link(x0, y0, x1, y1) {
 }
 
 const VERB = { ask: 'asked', brief: 'handed work to', result: 'answered', reply: 'replied to' };
+
+/** The messages to show: only while the switch is on and the tool keeps them in one file, else none (a switch turned off hides what was read, at once). */
+export function shownMessages({ on, supported, env }) {
+  return on && supported && env ? messagesModel(env) : null;
+}
 
 /** GET /api/agents/work/messages -> messages with plain labels, each tied to its run (`n`) when it has one. */
 export function messagesModel(env) {
@@ -278,4 +314,46 @@ export function workLogModel(entries = []) {
     omitted: Math.max(0, entries.length - list.length),
     entries: list.map((e, i) => ({ ...e, id: `${entries.length - list.length + i}`, kindLabel: LOG_KIND[e.kind] || 'Step', agentLabel: e.agent === 'you' ? 'You' : agentLabel(e.agent) })),
   };
+}
+
+/**
+ * The steps of a session, in words, for a busy trace: the main agent's hand-offs grouped into steps of
+ * work that ran at the same time ("3 × Developer at once, asked Explore 6 times"), per request. Each
+ * step lists the run numbers it covers (nested runs included) so the trace can light them.
+ */
+export function workSteps(detail) {
+  const calls = ((detail && detail.calls) || []).filter((c) => at(c.ts) !== null);
+  const byOrder = new Map(calls.map((c) => [c.order, c]));
+  const rootOf = (c) => { let r = c; const seen = new Set(); while (r.parent !== null && r.parent !== undefined && byOrder.has(r.parent) && !seen.has(r.order)) { seen.add(r.order); r = byOrder.get(r.parent); } return r; };
+  const endOf = (c) => at(c.doneTs) ?? (c.ms ? at(c.ts) + c.ms : at(c.ts));
+  const tops = calls.filter((c) => rootOf(c) === c).sort((a, b) => at(a.ts) - at(b.ts));
+  const children = new Map();
+  for (const c of calls) { const r = rootOf(c); if (r !== c) { if (!children.has(r.order)) children.set(r.order, []); children.get(r.order).push(c); } }
+  const steps = [];
+  for (const c of tops) {
+    const s = at(c.ts); const e = endOf(c);
+    const last = steps.at(-1);
+    if (last && last.turn === (c.turn ?? null) && s < last.endT - 1000) { last.tops.push(c); last.endT = Math.max(last.endT, e); }
+    else steps.push({ turn: c.turn ?? null, startT: s, endT: e, tops: [c] });
+  }
+  const seenInTurn = new Map();
+  return steps.map((st, i) => {
+    const count = (list) => { const m = new Map(); for (const c of list) { const a = c.agent || 'unknown'; m.set(a, (m.get(a) || 0) + 1); } return [...m].map(([agent, n]) => ({ agent, label: agentLabel(agent), n })); };
+    const nested = st.tops.flatMap((c) => children.get(c.order) || []);
+    const agents = count(st.tops);
+    const seen = seenInTurn.get(st.turn) || new Set();
+    const again = agents.every((a) => seen.has(a.agent));
+    agents.forEach((a) => seen.add(a.agent)); seenInTurn.set(st.turn, seen);
+    const failed = [...st.tops, ...nested].filter((c) => c.ok === false);
+    const open = st.tops.filter((c) => !c.doneTs && c.ok === null).length;
+    const who = agents.map((a) => (a.n > 1 ? `${a.n} × ${a.label}` : a.label));
+    const title = `${who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who.at(-1)}` : who[0]}${st.tops.length > 1 ? ' at once' : ''}${again ? ', again' : ''}`;
+    const sub = count(nested).map((a) => `asked ${a.label} ${a.n === 1 ? 'once' : `${a.n} times`}`).join(', ');
+    return {
+      i: i + 1, turn: st.turn, newRequest: i === 0 || steps[i - 1].turn !== st.turn,
+      ts: new Date(st.startT).toISOString(), ms: Math.max(0, st.endT - st.startT),
+      title, sub: sub || null, agents, failed: failed.map((c) => agentLabel(c.agent)), open,
+      runs: [...st.tops, ...nested].map((c) => c.order).sort((a, b) => a - b),
+    };
+  });
 }

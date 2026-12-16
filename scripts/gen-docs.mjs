@@ -68,6 +68,8 @@ export const EXCLUDED = [
   { src: 'docs/workspace/RESEARCH.md', reason: 'Workspace research: the state of agent CLIs and apps it is built on' },
   { src: 'docs/workspace/REQUIREMENTS.md', reason: 'Workspace requirements for developers' },
   { src: 'docs/workspace/DESIGN.md', reason: 'Workspace design for developers; the how-to is published' },
+  { src: 'docs/brain-map/RESEARCH.md', reason: 'Brain explorer research: the note and graph tools the Map tab learns from' },
+  { src: 'docs/brain-map/DESIGN.md', reason: 'Brain explorer design for developers; the hub how-to is published' },
   { src: 'hub/ui/vendor/LICENSES.md', reason: 'licence notices of the vendored hub UI libraries' },
 ];
 

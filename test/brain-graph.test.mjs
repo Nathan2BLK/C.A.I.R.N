@@ -1,0 +1,207 @@
+// The brain explorer (Map tab): core/brain/graph.mjs (links, wanted notes, privacy), GET /api/brain/graph,
+// the view models of hub/ui/lib/model-graph.mjs and the force layout of hub/ui/lib/graph-layout.mjs.
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { brainGraph, noteLinks } from '../core/brain/graph.mjs';
+import { createHub } from '../core/hub/server.mjs';
+import { composeTemplate } from '../core/brain/templates/compose.mjs';
+import { materializeTemplate } from '../core/brain/templates/materialize.mjs';
+import {
+  ageBucket, colorModel, filterGraph, graphBase, listRows, monthSteps, notePanel, shortestPath,
+} from '../hub/ui/lib/model-graph.mjs';
+import { ForceLayout } from '../hub/ui/lib/graph-layout.mjs';
+import { BRAIN_TABS } from '../hub/ui/lib/model-brain.mjs';
+
+function note(vault, path, props, body = '') {
+  const file = join(vault, path);
+  mkdirSync(dirname(file), { recursive: true });
+  const front = Object.entries(props).map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(', ')}]` : JSON.stringify(v)}`).join('\n');
+  writeFileSync(file, `---\n${front}\n---\n${body}\n`);
+}
+
+function sampleVault(t) {
+  const vault = mkdtempSync(join(tmpdir(), 'cairn-graph-'));
+  t.after(() => rmSync(vault, { recursive: true, force: true }));
+  const base = { privacy: 'green', classification: 'internal', summary: 's' };
+  note(vault, 'topics/Delivery.md', { ...base, type: 'topic', title: 'Delivery' }, '# Delivery\nSee [[Release train]].');
+  note(vault, 'decisions/Release train.md', { ...base, type: 'decision', title: 'Release train', topics: ['[[Delivery]]'], related: '[[Canary]]' },
+    'Mentions [[Canary|the canary]] and [[Load shedding]] (not written).\n```\n[[Inside code]]\n```\nInline `[[Also code]]`. A picture ![[diagram.png]]. A path [cut](../procedures/Cut%20a%20release.md).');
+  note(vault, 'decisions/Canary.md', { ...base, type: 'decision', title: 'Canary' }, 'Back to [[Release train]]. Private: [[Health plan]].');
+  note(vault, 'procedures/Cut a release.md', { ...base, type: 'procedure', title: 'Cut a release' }, 'Steps.');
+  note(vault, 'gotchas/Lonely.md', { ...base, type: 'gotcha', title: 'Lonely' }, 'No links.');
+  note(vault, 'life/Health plan.md', { ...base, type: 'note', title: 'Health plan', privacy: 'red' }, 'Private.');
+  note(vault, 'life/Odd label.md', { ...base, type: 'note', title: 'Odd label', privacy: ' RED ' }, 'Private too.');
+  note(vault, 'team/Secret.md', { ...base, type: 'note', title: 'Secret', classification: 'confidential' }, 'See [[Delivery]].');
+  note(vault, 'templates/Decision.md', { type: 'decision', title: 'Template' }, '[[Delivery]]');
+  return vault;
+}
+
+test('noteLinks: typed properties, mentions, Markdown paths; code and web links are not links', () => {
+  const links = noteLinks({ topics: ['[[A]]'], up: '[[B|b]]', id: '[[skip]]' }, 'x [[C#part]] [[D\\|alias]] `[[E]]`\n```\n[[F]]\n```\n[g](g.md) [web](https://x.y/z.md)');
+  assert.deepEqual(links.map((l) => `${l.rel}:${l.target}`), ['topics:A', 'up:B', 'mentions:C', 'mentions:D', 'mentions:g.md']);
+});
+
+test('brainGraph: notes, typed and mentioned links, wanted notes; private notes and their names stay out', (t) => {
+  const vault = sampleVault(t);
+  const g = brainGraph(vault);
+  assert.equal(g.schema, 'cairn.brain-graph/1');
+  const titles = g.nodes.map((n) => n.title).sort();
+  assert.deepEqual(titles, ['Canary', 'Cut a release', 'Delivery', 'Lonely', 'Release train', 'Secret']);
+  const rel = (a, b) => g.links.find((l) => l.source.includes(a) && l.target.includes(b));
+  assert.deepEqual(rel('Release train', 'Delivery').rels, ['topics']);
+  assert.deepEqual(rel('Release train', 'Canary').rels, ['mentions', 'related']);
+  assert.ok(rel('Release train', 'Cut a release'), 'a relative Markdown link resolves');
+  assert.ok(rel('Delivery', 'Release train'));
+  assert.deepEqual(g.wanted.map((w) => w.title), ['Load shedding'], 'code, attachments and private notes are never wanted notes');
+  assert.equal(g.hidden.notes, 2, 'a label written oddly still counts as red');
+  assert.equal(g.hidden.links, 1, 'the link to the private note is counted, not shown');
+  assert.ok(!JSON.stringify(g).includes('Health plan'), 'a private note name never leaves');
+  assert.equal(g.skipped.attachments, 1);
+  assert.ok(g.groups.some((x) => x.name === 'decisions'));
+
+  const shown = brainGraph(vault, { showRestricted: true });
+  assert.ok(shown.nodes.some((n) => n.title === 'Health plan'));
+  assert.equal(shown.nodes.find((n) => n.title === 'Odd label').privacy, 'red');
+  assert.equal(shown.hidden.notes, 0);
+
+  const shared = brainGraph(vault, { audience: 'internal', showRestricted: true });
+  assert.ok(!shared.nodes.some((n) => n.title === 'Secret' || n.title === 'Health plan'), 'a shared brain keeps its ceiling, whatever showRestricted says');
+
+  const small = brainGraph(vault, { max: 2 });
+  assert.equal(small.nodes.length, 2);
+  assert.equal(small.cut.notes, 4);
+  assert.equal(small.nodes.some((n) => n.type === 'topic'), true, 'topics are kept first');
+  assert.throws(() => brainGraph(vault, { max: 0 }));
+});
+
+test('GET /api/brain/graph answers for the own brain and refuses an unknown one', async (t) => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'cairn-hub-graph-'));
+  t.after(() => rmSync(sandbox, { recursive: true, force: true }));
+  const home = join(sandbox, '.cairn');
+  mkdirSync(home, { recursive: true });
+  const vault = join(sandbox, 'main');
+  materializeTemplate(composeTemplate('base'), vault, { owner: 'tester' });
+  note(vault, 'decisions/One.md', { type: 'decision', title: 'One', summary: 's', privacy: 'green', classification: 'internal' }, '[[Two]]');
+  note(vault, 'decisions/Two.md', { type: 'decision', title: 'Two', summary: 's', privacy: 'green', classification: 'internal' }, '');
+  const ui = join(sandbox, 'ui');
+  mkdirSync(ui, { recursive: true });
+  writeFileSync(join(ui, 'index.html'), '<!doctype html><html><head></head><body></body></html>');
+  const hub = createHub({ home, vault, roots: { copilot: join(sandbox, 'x'), kiro: join(sandbox, 'y'), vscode: join(sandbox, 'z') }, uiDir: ui, ledgerPath: join(home, 'usage', 'ledger.jsonl') });
+  await hub.warm();
+  const { port } = await hub.listen(0);
+  t.after(() => hub.close());
+  const get = (path) => new Promise((resolvePromise, reject) => {
+    const req = httpRequest({ host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}`, 'x-cairn-token': hub.token } }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolvePromise({ status: res.statusCode, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  const ok = await get('/api/brain/graph?brain=own');
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  assert.equal(ok.json.data.schema, 'cairn.brain-graph/1');
+  assert.ok(ok.json.data.links.some((l) => l.source === 'decisions/One.md' && l.target === 'decisions/Two.md'));
+  const again = await get('/api/brain/graph');
+  assert.equal(again.status, 200);
+  const missing = await get('/api/brain/graph?brain=nope');
+  assert.equal(missing.status, 404);
+});
+
+function sampleBase() {
+  return graphBase({
+    nodes: [
+      { id: 'a.md', title: 'Alpha', type: 'topic', group: 'topics', updated: '2026-12-10' },
+      { id: 'b.md', title: 'Beta', type: 'decision', group: 'decisions', updated: '2026-11-02' },
+      { id: 'c.md', title: 'Gamma', type: 'decision', group: 'decisions', updated: '2026-06-01' },
+      { id: 'd.md', title: 'Délta', type: 'gotcha', group: 'gotchas', updated: '2025-01-01' },
+      { id: 'e.md', title: 'Orphan', type: 'note', group: 'inbox', updated: '2026-12-15' },
+    ],
+    links: [
+      { source: 'b.md', target: 'a.md', rels: ['topics'], weight: 2 },
+      { source: 'a.md', target: 'b.md', rels: ['mentions'], weight: 1 },
+      { source: 'c.md', target: 'a.md', rels: ['topics'], weight: 2 },
+      { source: 'd.md', target: 'c.md', rels: ['mentions'], weight: 1 },
+    ],
+    wanted: [{ id: '?ghost', title: 'Ghost', refs: 2, from: ['d.md'] }],
+    groups: [],
+  }, { now: new Date('2026-12-16T00:00:00Z') });
+}
+
+test('graph model: degrees, friends/parents/children, insights, filters, local graph, paths', () => {
+  const base = sampleBase();
+  const at = (title) => base.nodes.findIndex((n) => n.title === title);
+  assert.equal(base.nodes.length, 6);
+  assert.equal(base.edges.length, 4, 'one edge per pair');
+  const ab = base.edges.find((e) => base.nodes[e.s].title === 'Alpha' && base.nodes[e.t].title === 'Beta');
+  assert.equal(ab.both, true);
+  assert.equal(ab.typed, true);
+
+  const p = notePanel(base, at('Alpha'));
+  assert.deepEqual(p.friends.map((x) => x.title), ['Beta']);
+  assert.deepEqual(p.parents.map((x) => x.title), ['Gamma']);
+  assert.deepEqual(p.linkedFrom.map((g) => g.rel), ['topics']);
+  const d = notePanel(base, at('Délta'));
+  assert.deepEqual(d.children.map((x) => x.title).sort(), ['Gamma', 'Ghost']);
+
+  assert.deepEqual(base.insights.orphans.map((i) => base.nodes[i].title), ['Orphan']);
+  assert.deepEqual(base.insights.wanted.map((i) => base.nodes[i].title), ['Ghost']);
+  assert.equal(base.nodes[base.insights.hubs[0]].title, 'Alpha');
+
+  const all = filterGraph(base, {});
+  assert.equal(all.shown, 5);
+  assert.equal(all.wantedShown, 1);
+  const noOrphans = filterGraph(base, { showOrphans: false, showWanted: false });
+  assert.equal(noOrphans.visible[at('Orphan')], 0);
+  assert.equal(noOrphans.visible[at('Ghost')], 0);
+  const typed = filterGraph(base, { links: 'typed', showOrphans: false });
+  assert.equal(typed.visible[at('Délta')], 0, 'with typed links only, a note held by mentions alone goes');
+  const found = filterGraph(base, { query: 'delta' });
+  assert.equal(found.matches, 1, 'search folds accents');
+  const local = filterGraph(base, { focus: at('Alpha'), depth: 1 });
+  assert.deepEqual([...local.visible].map((v, i) => (v ? base.nodes[i].title : null)).filter(Boolean).sort(), ['Alpha', 'Beta', 'Gamma']);
+  const deeper = filterGraph(base, { focus: at('Alpha'), depth: 2 });
+  assert.equal(deeper.visible[at('Délta')], 1);
+  const before = filterGraph(base, { until: '2026-07-01' });
+  assert.equal(before.visible[at('Beta')], 0, 'the time-lapse hides notes updated later');
+
+  assert.deepEqual(shortestPath(base, at('Beta'), at('Délta')).map((i) => base.nodes[i].title), ['Beta', 'Alpha', 'Gamma', 'Délta']);
+  assert.equal(shortestPath(base, at('Beta'), at('Orphan')), null);
+
+  const byType = colorModel(base, 'type');
+  assert.equal(byType.slotOf(base.nodes[at('Ghost')]), -1);
+  assert.ok(byType.legend.length >= 4);
+  const byAge = colorModel(base, 'age');
+  assert.equal(byAge.slotOf(base.nodes[at('Orphan')]), 0);
+  assert.equal(ageBucket(null), 4);
+  assert.deepEqual(monthSteps({ from: '2026-10-05', to: '2026-12-15' }), ['2026-10-31', '2026-11-30', '2026-12-31']);
+  assert.equal(listRows(base, all).rows[0].title, 'Alpha');
+});
+
+test('force layout: deterministic, settles, linked notes end closer than the rest', () => {
+  const base = sampleBase();
+  const run = () => { const sim = new ForceLayout(base); sim.run(600); return sim; };
+  const a = run();
+  const b = run();
+  assert.ok(a.settled);
+  assert.deepEqual([...a.x], [...b.x]);
+  for (let i = 0; i < base.nodes.length; i++) assert.ok(Number.isFinite(a.x[i]) && Number.isFinite(a.y[i]));
+  const dist = (i, j) => Math.hypot(a.x[i] - a.x[j], a.y[i] - a.y[j]);
+  const at = (title) => base.nodes.findIndex((n) => n.title === title);
+  assert.ok(dist(at('Alpha'), at('Beta')) < dist(at('Beta'), at('Délta')));
+  const zones = new ForceLayout(base);
+  zones.setMode('zones');
+  zones.run(600);
+  assert.ok(zones.settled);
+  assert.ok(zones.nearest(zones.x[0], zones.y[0], 5) === 0);
+});
+
+test('the Map tab sits on every brain page, after Notes', () => {
+  const ids = BRAIN_TABS.map((t) => t.id);
+  assert.equal(ids[ids.indexOf('notes') + 1], 'map');
+});
