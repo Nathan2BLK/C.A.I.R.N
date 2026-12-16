@@ -13,6 +13,7 @@ import { devNull, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PRIVATE_NOTE_RULES } from './cards.mjs';
 import { parseNote } from './frontmatter.mjs';
+import { isRed } from './labels.mjs';
 import { scanText } from '../security/scan.mjs';
 
 const MAX_LISTED = 200;
@@ -283,10 +284,12 @@ export function checkOutgoing(path, files, { encrypted = false, redOk = null, fo
   return problems;
 }
 
-/** A note whose front matter says privacy red (any case, quoted or not). A note that cannot be parsed is not red. */
+/**
+ * A note whose front matter says privacy red, read like every label (labels.mjs: any case, quoted, a list,
+ * a comment, a value Cairn does not know). A note that cannot be parsed is not red.
+ */
 export function isRedNote(text) {
-  const privacy = optional(() => parseNote(text).props?.privacy);
-  return typeof privacy === 'string' && privacy.trim().toLowerCase() === 'red';
+  return optional(() => isRed(parseNote(text).props)) === true;
 }
 
 // ---------------------------------------------------------------------------------------------------

@@ -1,6 +1,8 @@
 import { lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
-import { findSecretCategory } from '../brain/secrets.mjs';
+import { scanText } from './secrets.mjs';
+
+export { scanText };
 
 const SKIPPED_DIRECTORIES = new Set(['.git', 'node_modules']);
 
@@ -8,16 +10,6 @@ function ignoredDirectory(root, path) {
   const name = path.split(sep).at(-1);
   if (SKIPPED_DIRECTORIES.has(name)) return true;
   return name === 'cache' && path.slice(0, -(name.length + 1)).split(sep).at(-1) === '_brain';
-}
-
-// Line-level secret findings for a text: [{ line, category }]. Never returns the matched text.
-export function scanText(text) {
-  const findings = [];
-  for (const [index, line] of String(text).split(/\r?\n/).entries()) {
-    const category = findSecretCategory(line);
-    if (category) findings.push({ line: index + 1, category });
-  }
-  return findings;
 }
 
 const MAX_BYTES = 5 * 1024 * 1024;

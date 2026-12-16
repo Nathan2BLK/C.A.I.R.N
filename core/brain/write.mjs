@@ -360,11 +360,6 @@ export function planBrainNote(vault, options, now = new Date()) {
   const zone = zoneOfPath(zones, `${folder}/note.md`);
   const classification = options.classification ?? zone?.classification ?? 'restricted';
   const privacy = options.privacy ?? zone?.privacy ?? privacyFor(classification);
-  // Fail closed: a note labelled below its zone could be read from another brain or through MCP.
-  const weaker = weakerThanZone(zone, { classification, privacy });
-  if (weaker.length > 0) {
-    throw new Error(`Zone ${zone.folder} requires at least classification ${zone.classification ?? 'any'} and privacy ${zone.privacy ?? 'any'}; ${weaker.join(' and ')} would be weaker. File the note in another zone, or keep the zone labels.`);
-  }
   const day = localDate(now);
   const props = {
     id: uuidv7(now.getTime()),
@@ -385,6 +380,12 @@ export function planBrainNote(vault, options, now = new Date()) {
   if (options.source?.length) props.sources = normalizeList(options.source, 'sources');
   if (options.topic?.length) props.topics = normalizeList(options.topic, 'topics');
   applyAssignments(props, options.set ?? []);
+  // Fail closed: a note labelled below its zone could be read from another brain or through MCP. Checked
+  // after `set`, which could otherwise lower the labels the zone asks for (privacy=green).
+  const weaker = weakerThanZone(zone, { classification: props.classification, privacy: props.privacy });
+  if (weaker.length > 0) {
+    throw new Error(`Zone ${zone.folder} requires at least classification ${zone.classification ?? 'any'} and privacy ${zone.privacy ?? 'any'}; ${weaker.join(' and ')} would be weaker. File the note in another zone, or keep the zone labels.`);
+  }
   let relaxed = [];
   if (inbox) {
     const findings = validateNote(props).map(({ code, field }) => `${code}:${field}`);
@@ -415,7 +416,8 @@ export function planBrainNote(vault, options, now = new Date()) {
       throw new Error(`Possible duplicate: ${duplicate.rel}. Use --force if the note is distinct.`);
     }
     file = join(vault, folder, `${safeName(title)}.md`);
-    if (existsSync(file) && !options.force) throw new Error(`Note already exists: ${relativePath(vault, file)}`);
+    // `overwrite: false` (MCP): `force` only passes the duplicate heuristic, an existing file is never replaced.
+    if (existsSync(file) && (!options.force || options.overwrite === false)) throw new Error(`Note already exists: ${relativePath(vault, file)}`);
   }
   const body = options.body ?? defaultBody(options.type, title);
   const text = serializeNote(props, body.startsWith('#') ? body : `# ${title}\n\n${body}`, PROP_ORDER);

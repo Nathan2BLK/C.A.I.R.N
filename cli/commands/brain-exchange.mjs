@@ -6,8 +6,9 @@ import { okfAdapter } from '../../brain-adapters/okf/index.mjs';
 import { loadVaultConfig } from '../../core/brain/config.mjs';
 import { uuidv7 } from '../../core/brain/id.mjs';
 import { findSecretCategory } from '../../core/brain/secrets.mjs';
+import { CLASSIFICATION_LEVELS, isRed, readLabel } from '../../core/brain/labels.mjs';
 
-const CLASSIFICATIONS = ['public', 'internal', 'confidential', 'restricted'];
+const CLASSIFICATIONS = CLASSIFICATION_LEVELS;
 const RAW_DIRECTORIES = new Set(['inbox', 'work', 'workstreams', 'journal', 'attachments', 'tickets']);
 function fail(message) {
   process.stderr.write(`${message}\n`);
@@ -32,7 +33,10 @@ function optionMap(options, allowed) {
   return { values, flags };
 }
 
-function stricterClassification(source, fallback) {
+function stricterClassification(raw, fallback) {
+  // Read like every label (labels.mjs); an absent or unknown one is restricted.
+  const label = readLabel(CLASSIFICATIONS, raw);
+  const source = label.known ? label.value : null;
   const sourceRank = CLASSIFICATIONS.indexOf(source);
   const fallbackRank = CLASSIFICATIONS.indexOf(fallback);
   if (sourceRank < 0 || fallbackRank < 0) return 'restricted';
@@ -44,10 +48,12 @@ export function classificationGate(note, audience) {
   if (pathParts.some((part) => RAW_DIRECTORIES.has(part.toLowerCase())) || /^log\.md$/i.test(note.path)) {
     return 'raw-layer';
   }
-  if (note.props?.privacy === 'red') return 'privacy';
-  const classification = note.props?.classification;
-  if (classification === undefined || classification === null || classification === '') return 'unlabeled';
-  if (!CLASSIFICATIONS.includes(classification)) return 'invalid-classification';
+  if (isRed(note.props)) return 'privacy';
+  // Read like every label (labels.mjs): `Internal` is internal; a list counts as its strictest item.
+  const label = readLabel(CLASSIFICATIONS, note.props?.classification);
+  if (label.value === null) return 'unlabeled';
+  if (!label.known) return 'invalid-classification';
+  const classification = label.value;
   if (classification !== 'public' && classification !== 'internal') return classification;
   if (CLASSIFICATIONS.indexOf(classification) > CLASSIFICATIONS.indexOf(audience)) return 'audience';
   const content = `${JSON.stringify(note.props)}\n${note.body}`;

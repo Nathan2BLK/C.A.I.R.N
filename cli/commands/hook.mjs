@@ -5,6 +5,7 @@ import { parseNote } from '../../core/brain/frontmatter.mjs';
 import { lintNoteFile } from '../../core/brain/lint.mjs';
 import { findSecretCategory } from '../../core/brain/secrets.mjs';
 import { latestHandoff } from '../../core/brain/handoff.mjs';
+import { isRed } from '../../core/brain/labels.mjs';
 import { isEligibleNote } from '../../core/brain/retrieval.mjs';
 import { isListedNotePath, listNotes } from '../../core/brain/vault.mjs';
 
@@ -58,7 +59,7 @@ function digest(vault, cwd) {
   for (const file of listNotes(vault)) {
     const path = relative(vault, file).replaceAll('\\', '/');
     const parsed = parseNote(readFileSync(file, 'utf8'));
-    if (!isEligibleNote(path, parsed.props) || parsed.props.privacy === 'red') continue;
+    if (!isEligibleNote(path, parsed.props) || isRed(parsed.props)) continue;
     const note = {
       title: titleFor(path, parsed),
       summary: safeText(parsed.props.summary ?? '', 120),

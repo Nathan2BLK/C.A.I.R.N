@@ -4,6 +4,7 @@ import { loadBrains } from './brains.mjs';
 import { cardTerms, PRIVACY_LEVELS } from './cards.mjs';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
+import { privacyOf } from './labels.mjs';
 import { FOREIGN_NOTICE, foreignIsClosed, foreignProfile, listForeignNotes } from './foreign.mjs';
 import { findNearDuplicates } from './duplicates.mjs';
 import { instructionSignals } from './injection.mjs';
@@ -100,7 +101,7 @@ function aboveCeiling(path, ceiling) {
     }
     if (!isEligibleNote(note, props)) continue;
     notes += 1;
-    if (PRIVACY_LEVELS.indexOf(props.privacy) > limit) {
+    if (PRIVACY_LEVELS.indexOf(privacyOf(props)) > limit) {
       paths.push(note);
       if (props.type === 'daily') journals.push(note);
     }

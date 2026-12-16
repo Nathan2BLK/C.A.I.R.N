@@ -6,6 +6,8 @@ import { lintVaultNotes } from '../brain/lint.mjs';
 import { cairnHome, readJson } from './state.mjs';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { scanLinesForSecrets, validateGitRemote } from './security.mjs';
+import { readCard } from '../brain/cards.mjs';
+import { isRedNote, isRiskyFile, remoteVisibility } from '../brain/sync.mjs';
 import { configuredVault } from '../config.mjs';
 
 // Every git call of backup run, status and restore: never a credential prompt (a remote that needs a login
@@ -51,32 +53,66 @@ function vaultHead(vault) {
 }
 
 /**
- * Every file of the brain that looks like it holds a secret, with the line and the kind: these files are
- * left out of the backup (the rest is backed up) and listed, never the matched text.
- * Returns { flagged: [{ file, line, category }], excluded: Set(absolute paths) }.
+ * One pass over the brain before a backup, with the shared secret rules (core/security/secrets.mjs):
+ *   flagged   [{ file, line, category }]: a line that looks like a secret, or a key or .env file (line 0);
+ *             never the matched text. Any finding stops the backup.
+ *   red       privacy-red notes (labels.mjs), relative paths, judged by the brain's private notes rule;
+ *   excluded  absolute paths left out of the copy.
+ * `.git` and `_brain/cache` (the search index, which holds note bodies, private ones included) are never copied.
  */
-function secretFiles(root) {
+function scanBrain(root) {
   const flagged = [];
-  const excluded = new Set();
+  const red = [];
+  const excluded = new Set([resolve(root, '_brain', 'cache')]);
   const visit = (directory) => {
     let entries;
     try { entries = readdirSync(directory, { withFileTypes: true }); } catch { return; }
     for (const entry of entries) {
       if (entry.name === '.git') continue;
       const path = join(directory, entry.name);
+      if (excluded.has(resolve(path))) continue;
       if (entry.isDirectory()) visit(path);
       else if (entry.isFile()) {
-        let findings = [];
-        try { findings = scanLinesForSecrets(readFileSync(path)); } catch { continue; }
-        if (!findings.length) continue;
-        excluded.add(resolve(path));
         const file = relative(root, path).split(sep).join('/');
-        for (const { line, category } of findings) flagged.push({ file, line, category });
+        if (isRiskyFile(file)) {
+          flagged.push({ file, line: 0, category: 'key or .env file' });
+          continue;
+        }
+        let bytes;
+        try { bytes = readFileSync(path); } catch { continue; }
+        for (const { line, category } of scanLinesForSecrets(bytes)) flagged.push({ file, line, category });
+        if (/\.(md|markdown)$/i.test(file) && isRedNote(bytes.toString('utf8'))) red.push(file);
       }
     }
   };
   visit(root);
-  return { flagged, excluded };
+  return { flagged, red, excluded };
+}
+
+/**
+ * Where the private (privacy-red) notes of a backup go, by the brain's "Private notes on push" rule
+ * (`privateNotes` in _brain/card.json, as for `cairn brain sync --push`; the backup copy is never encrypted):
+ *   auto   (default) only to a remote a stranger cannot read: a private repository or a folder. A public
+ *          remote, or one that cannot be checked, stops the backup (fail closed).
+ *   local, block  never in a backup: they are left out and listed.
+ * Returns { keptLocal: [files] } or throws.
+ */
+function privateNotesPlan(brain, remote, red, visibility) {
+  if (!red.length) return { keptLocal: [] };
+  const rule = readCard(brain).card?.privateNotes ?? 'auto';
+  if (rule === 'local' || rule === 'block') return { keptLocal: red };
+  const { visibility: seen } = (visibility ?? remoteVisibility)(remote);
+  if (seen === 'private' || seen === 'local') return { keptLocal: [] };
+  const why = seen === 'public' ? 'the backup remote can be read by anyone' : 'Cairn could not check that the backup remote is private';
+  throw new Error(`Backup refused: ${red.length === 1 ? '1 private (privacy-red) note' : `${red.length} private (privacy-red) notes`} would be pushed and ${why}. Nothing was pushed. Make the repository private, or keep private notes on this computer (privateNotes: "local" in _brain/card.json, the brain's Settings tab).`);
+}
+
+/** What `cairn backup run` leaves out without stopping: the index cache, and private notes kept local by rule. */
+function statusExcluded(brain) {
+  const { red, excluded } = scanBrain(brain);
+  const rule = readCard(brain).card?.privateNotes ?? 'auto';
+  if (rule === 'local' || rule === 'block') for (const file of red) excluded.add(resolve(brain, file));
+  return excluded;
 }
 
 const copyFilter = (excluded) => (source) => basename(source) !== '.git' && !excluded.has(resolve(source));
@@ -94,18 +130,25 @@ export function initBackup({ home, remote } = {}) {
   return { path: configPath, remote: safeRemote };
 }
 
-export function runBackup({ home, vault, env = process.env } = {}) {
+export function runBackup({ home, vault, env = process.env, visibility = null } = {}) {
   const root = cairnHome(home, env);
   const configPath = join(root, 'config.json');
   const config = readJson(configPath);
   if (!config?.backup?.remote) throw new Error('Backup is not configured. Run cairn backup init --remote <url>.');
   const remote = validateGitRemote(config.backup.remote);
   const brain = assertBrainFolder(vaultRoot({ vault, env, root }));
-  // A file that looks like it holds a secret is left out and listed; it never stops the whole backup.
-  const { flagged, excluded } = secretFiles(brain);
-  const configFindings = scanLinesForSecrets(readFileSync(configPath));
-  const skipped = flagged.map((item) => ({ ...item, reason: 'looks like a secret: not backed up' }));
-  for (const { line, category } of configFindings) skipped.push({ file: 'cairn/config.json', line, category, reason: 'looks like a secret: not backed up' });
+  // A file that looks like it holds a secret stops the whole backup (the remote keeps the last one): the
+  // file and line are named, never the text. Same rules as `cairn security scan` and the push checks.
+  const { flagged, red, excluded } = scanBrain(brain);
+  for (const { line, category } of scanLinesForSecrets(readFileSync(configPath))) flagged.push({ file: 'cairn/config.json', line, category });
+  if (flagged.length) {
+    const error = new Error(`Backup refused: ${flagged.length === 1 ? '1 finding' : `${flagged.length} findings`} that look like a secret or a key file: ${flagged.slice(0, 20).map(({ file, line, category }) => `${file}${line ? `:${line}` : ''} (${category})`).join(', ')}${flagged.length > 20 ? ', ...' : ''}. Nothing was pushed. Move the secret out of the brain (or reference where it is stored), then run the backup again.`);
+    error.findings = flagged;
+    throw error;
+  }
+  const { keptLocal } = privateNotesPlan(brain, remote, red, visibility);
+  for (const file of keptLocal) excluded.add(resolve(brain, file));
+  const skipped = keptLocal.map((file) => ({ file, reason: 'private (privacy-red) note: kept on this computer' }));
 
   const work = join(tmpdir(), `cairn-backup-${process.pid}-${Date.now()}`);
   try {
@@ -114,7 +157,7 @@ export function runBackup({ home, vault, env = process.env } = {}) {
     const copiedVault = join(work, 'vault');
     cpSync(brain, copiedVault, { recursive: true, filter: copyFilter(excluded) });
     mkdirSync(join(work, 'cairn'), { recursive: true });
-    if (!configFindings.length) cpSync(configPath, join(work, 'cairn', 'config.json'));
+    cpSync(configPath, join(work, 'cairn', 'config.json'));
     git(work, ['add', '--all']);
     // The brain's own commit, when it is a git repository: `cairn backup status` counts the commits made since.
     const head = vaultHead(brain);
@@ -192,7 +235,7 @@ export function backupStatus({ home, vault, env = process.env } = {}) {
     if (brainPath) {
       // The brain as `cairn backup run` would copy it, staged over the backup's tree, then compared.
       git(work, ['read-tree', 'FETCH_HEAD']);
-      cpSync(brainPath, join(work, 'vault'), { recursive: true, filter: copyFilter(secretFiles(brainPath).excluded) });
+      cpSync(brainPath, join(work, 'vault'), { recursive: true, filter: copyFilter(statusExcluded(brainPath)) });
       git(work, ['add', '--all', '--', 'vault']);
       const lines = git(work, ['-c', 'core.quotePath=false', 'diff', '--cached', '--no-renames', '--name-status', 'FETCH_HEAD', '--', 'vault']).split(/\r?\n/).filter(Boolean);
       const files = { added: [], modified: [], deleted: [] };
