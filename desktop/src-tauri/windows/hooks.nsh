@@ -6,6 +6,9 @@
 ; (%USERPROFILE%\.cairn) and your brains are kept.
 ; Each nsExec result is popped back so the stack stays as the template left it.
 
+; This folder, fixed when this file is included (inside a macro ${__FILEDIR__} is the installer's).
+!define CAIRN_HOOKS_DIR "${__FILEDIR__}"
+
 !macro NSIS_HOOK_PREINSTALL
   ; An update or a reinstall over a running Cairn: stop its engine so its files can be replaced.
   ${If} ${FileExists} "$INSTDIR\node\node.exe"
@@ -21,7 +24,7 @@
   ; their next request. Windows paths cannot contain a double quote, so "$INSTDIR" stays one argument.
   ${If} ${FileExists} "$INSTDIR\*.*"
     InitPluginsDir
-    File "/oname=$PLUGINSDIR\cairn-stop-running.ps1" "${__FILEDIR__}\stop-running.ps1"
+    File "/oname=$PLUGINSDIR\cairn-stop-running.ps1" "${CAIRN_HOOKS_DIR}\stop-running.ps1"
     Push $R9
     nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cairn-stop-running.ps1" -Folder "$INSTDIR"'
     Pop $R9
