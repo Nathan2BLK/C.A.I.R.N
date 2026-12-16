@@ -15,16 +15,15 @@
     Pop $R9
     Pop $R9
   ${EndIf}
-  ; Then every other program still running from the install folder: the bundled node.exe also runs
-  ; Cairn's MCP server, hooks and status line for Claude Code, Copilot and Kiro, and a hub the tray app
-  ; may have restarted. Windows refuses to replace a running node.exe ("Error opening file for
-  ; writing"). The folder goes through an environment variable, never inside the command text, and
-  ; only processes whose program is inside it are stopped (up to 10 s). Your AI tools start Cairn's
-  ; MCP server again on their next request. What it stopped is written to %TEMP%\cairn-install-stop.log.
+  ; Then every other program still running from the install folder (windows/stop-running.ps1): the
+  ; bundled node.exe also runs Cairn's MCP server for your AI tools, and Windows refuses to replace a
+  ; running node.exe ("Error opening file for writing"). Your AI tools start the MCP server again on
+  ; their next request. Windows paths cannot contain a double quote, so "$INSTDIR" stays one argument.
   ${If} ${FileExists} "$INSTDIR\*.*"
+    InitPluginsDir
+    File "/oname=$PLUGINSDIR\cairn-stop-running.ps1" "${__FILEDIR__}\stop-running.ps1"
     Push $R9
-    System::Call 'Kernel32::SetEnvironmentVariable(t "CAIRN_INSTALL_DIR", t "$INSTDIR")i.R9'
-    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "& { $$d = [IO.Path]::GetFullPath($$env:CAIRN_INSTALL_DIR).TrimEnd('\') + '\'; 'folder: ' + $$d; for ($$i = 0; $$i -lt 20; $$i++) { $$left = @(Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) -and $$_.ProcessId -ne $$PID }); if ($$left.Count -eq 0) { 'none left'; break }; $$left | ForEach-Object { 'stop ' + $$_.ProcessId + ' ' + $$_.ExecutablePath; Stop-Process -Id $$_.ProcessId -Force -ErrorAction Continue }; Start-Sleep -Milliseconds 500 } } *> (Join-Path $$env:TEMP 'cairn-install-stop.log')"`
+    nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\cairn-stop-running.ps1" -Folder "$INSTDIR"'
     Pop $R9
     Pop $R9
   ${EndIf}

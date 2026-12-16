@@ -100,10 +100,11 @@ test('uninstalling cleans up after the app, but an update does not', () => {
   // A running node.exe (Cairn's MCP server for an AI tool) blocked updates: every program running from
   // the install folder is stopped, the folder passed through the environment, never in the command text.
   const preinstall = hooks.slice(hooks.indexOf('NSIS_HOOK_PREINSTALL'), hooks.indexOf('!macroend'));
-  assert.match(preinstall, /SetEnvironmentVariable\(t "CAIRN_INSTALL_DIR", t "\$INSTDIR"\)/);
-  assert.match(preinstall, /ExecutablePath\.StartsWith\(\$\$d, \[StringComparison\]::OrdinalIgnoreCase\)/);
-  assert.match(preinstall, /Stop-Process -Id/);
-  assert.doesNotMatch(preinstall.slice(preinstall.indexOf('powershell.exe')), /\$INSTDIR/, 'the folder never goes inside the PowerShell text');
+  assert.match(preinstall, /stop-running\.ps1/);
+  assert.match(preinstall, /-File "\$PLUGINSDIR\\cairn-stop-running\.ps1" -Folder "\$INSTDIR"/);
+  const stop = read(tauriDir, 'windows', 'stop-running.ps1');
+  assert.match(stop, /ExecutablePath\.StartsWith\(\$dir, \[StringComparison\]::OrdinalIgnoreCase\)/);
+  assert.match(stop, /Stop-Process -Id/);
   const workflow = read(root, '.github', 'workflows', 'desktop.yml');
   assert.match(workflow, /Smoke test an update over a running Cairn/);
 });
