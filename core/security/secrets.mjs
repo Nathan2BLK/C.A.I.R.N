@@ -69,7 +69,8 @@ export const SECRET_RULES = Object.freeze([
   rule('package token', String.raw`\bnpm_[A-Za-z0-9]{30,}`),
   rule('package token', String.raw`:_authToken[ \t]{0,8}=[ \t]{0,8}(?![$"'])[^\s]{16,}`),
   rule('package token', String.raw`\bpypi-AgE[A-Za-z0-9_-]{50,}`),
-  rule('OpenAI key', String.raw`\bsk-(?=[A-Za-z0-9_-]{0,200}?\d)[A-Za-z0-9_-]{20,}`),
+  // A digit somewhere in the key, checked on the match: a look-ahead at every `sk-` cost 200 steps each.
+  rule('OpenAI key', String.raw`\bsk-[A-Za-z0-9_-]{20,}`, '', (match) => /\d/.test(match)),
   rule('connection string', String.raw`\b(?:AccountKey|Password|SharedAccessKey)=[^\s;]{8,}`, 'i', (match) => !PLACEHOLDER.test(match.replace(/^[^=]*=/, ''))),
   // The scheme is bounded (L1: an unbounded one made this rule quadratic on a long line).
   rule('URL credentials', String.raw`\b[a-z][a-z0-9+.-]{0,30}:\/\/[^/\s:@]{1,256}:[^@\s/]{1,256}@`, 'i'),

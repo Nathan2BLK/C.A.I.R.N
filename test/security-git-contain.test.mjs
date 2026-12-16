@@ -107,8 +107,12 @@ test('resolveExecutable: absolute PATH folders only, never the working folder; W
   mkdirSync(here);
   mkdirSync(bin);
   for (const dir of [here, bin]) { writeFileSync(join(dir, 'tool'), '#!/bin/sh\n'); chmodSync(join(dir, 'tool'), 0o755); }
-  assert.equal(resolveExecutable('tool', { env: { PATH: ['.', here].join(delimiter) }, cwd: here }), null, 'not ".", not the working folder');
-  assert.equal(resolveExecutable('tool', { env: { PATH: ['.', 'bin', bin].join(delimiter) }, cwd: here }), join(bin, 'tool'));
+  // A real file without extension is a program on POSIX only; on Windows the same rules are checked below
+  // through the seams, where only .exe and .com count.
+  const tool = process.platform === 'win32' ? 'tool.exe' : 'tool';
+  if (process.platform === 'win32') for (const dir of [here, bin]) writeFileSync(join(dir, tool), '');
+  assert.equal(resolveExecutable(tool, { env: { PATH: ['.', here].join(delimiter) }, cwd: here }), null, 'not ".", not the working folder');
+  assert.equal(resolveExecutable(tool, { env: { PATH: ['.', 'bin', bin].join(delimiter) }, cwd: here }), join(bin, tool));
   assert.equal(resolveExecutable('../tool', { env: { PATH: bin } }), null);
   const files = new Set(['C:\\Windows\\System32\\reg.exe', 'C:\\Git\\cmd\\git.cmd', 'C:\\Git\\bin\\git.exe', 'D:\\work\\git.exe']);
   const exists = (path) => files.has(path);

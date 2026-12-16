@@ -20,7 +20,7 @@ const lower = (value) => value.toLowerCase();
  * `\\?\C:\x` -> `C:\x`, `\\?\UNC\srv\share` -> `\\srv\share`; device paths (`\\.\`), alternate data streams
  * (`a.txt:stream`), and names Windows silently rewrites (trailing dot or space, 8.3 short names) are refused.
  */
-export function windowsComparable(path) {
+export function windowsComparable(path, { shortNames = false } = {}) {
   let out = path.replace(/\//g, '\\');
   if (/^\\\\\.\\/.test(out)) return null;
   if (/^\\\\\?\\UNC\\/i.test(out)) out = `\\\\${out.slice(8)}`;
@@ -30,7 +30,7 @@ export function windowsComparable(path) {
   for (const part of parts) {
     if (part.includes(':')) return null; // alternate data stream (or a stray drive letter)
     if (/[. ]$/.test(part) && part !== '.' && part !== '..') return null;
-    if (/~\d/.test(part)) return null; // GIT~1 is .git
+    if (!shortNames && /~\d/.test(part)) return null; // GIT~1 is .git
   }
   return out;
 }
@@ -59,8 +59,10 @@ export function editRefusal(cwd, path, { platform = process.platform, realpath, 
   let candidate = path;
   let folder = cwd;
   if (platform === 'win32') {
-    candidate = windowsComparable(path);
-    folder = windowsComparable(String(cwd ?? ''));
+    // Short names (RUNNER~1, GIT~1) are let through here and judged on the real path below, where Windows has
+    // expanded every part that exists: one left there (a part still to be created) is refused.
+    candidate = windowsComparable(path, { shortNames: true });
+    folder = windowsComparable(String(cwd ?? ''), { shortNames: true });
     if (!candidate || !folder) return 'unusual Windows path';
     if (!/^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)/.test(candidate)) return 'not an absolute path';
   } else if (!api.isAbsolute(candidate)) return 'not an absolute path';
@@ -71,6 +73,7 @@ export function editRefusal(cwd, path, { platform = process.platform, realpath, 
   const realFolder = realPathOf(folder, seams);
   const real = realPathOf(candidate, seams);
   if (!realFolder || !real) return 'the path cannot be resolved';
+  if (platform === 'win32' && real.split(/[\\/]/).some((part) => /~\d/.test(part))) return 'unusual Windows path';
   if (!isInside(realFolder, real, { platform })) return 'leads outside the session folder';
   if (protectedPath(api.relative(realFolder, real), platform)) return 'a file that runs code or configures a tool';
   if (nlink(real) > 1) return 'a hard-linked file';

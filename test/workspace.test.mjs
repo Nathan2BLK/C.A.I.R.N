@@ -149,13 +149,16 @@ test('workspace claude driver: flags follow the approval level, tool calls get r
 test('workspace ACP: Cairn answers by itself only what the chosen level allows', () => {
   const options = [{ optionId: 'yes', kind: 'allow_once', name: 'Allow' }, { optionId: 'no', kind: 'reject_once', name: 'Reject' }];
   const picked = (answer) => answer?.option?.optionId ?? null;
-  assert.equal(insideFolder('/p', ['/p/src/a.ts']), true);
-  assert.equal(insideFolder('/p', ['/p/../etc/passwd']), false);
-  assert.equal(autoAnswer('ask', { kind: 'edit', locations: [{ path: '/p/a.ts' }] }, options, '/p'), null);
-  assert.equal(picked(autoAnswer('edits', { kind: 'edit', locations: [{ path: '/p/a.ts' }] }, options, '/p')), 'yes');
-  assert.equal(autoAnswer('edits', { kind: 'edit', locations: [{ path: '/elsewhere/a.ts' }] }, options, '/p'), null);
-  assert.equal(autoAnswer('edits', { kind: 'execute' }, options, '/p'), null);
-  assert.equal(picked(autoAnswer('plan', { kind: 'execute' }, options, '/p')), 'no');
+  // A folder in this system's own form (C:\p on Windows, where /p is not a full path).
+  const P = resolve('/p');
+  const at = (...parts) => join(P, ...parts);
+  assert.equal(insideFolder(P, [at('src', 'a.ts')]), true);
+  assert.equal(insideFolder(P, [`${P}/../etc/passwd`]), false);
+  assert.equal(autoAnswer('ask', { kind: 'edit', locations: [{ path: at('a.ts') }] }, options, P), null);
+  assert.equal(picked(autoAnswer('edits', { kind: 'edit', locations: [{ path: at('a.ts') }] }, options, P)), 'yes');
+  assert.equal(autoAnswer('edits', { kind: 'edit', locations: [{ path: resolve('/elsewhere/a.ts') }] }, options, P), null);
+  assert.equal(autoAnswer('edits', { kind: 'execute' }, options, P), null);
+  assert.equal(picked(autoAnswer('plan', { kind: 'execute' }, options, P)), 'no');
 });
 
 // ---- folders ----
