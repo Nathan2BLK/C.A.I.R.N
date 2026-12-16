@@ -16,7 +16,8 @@ import { aiPrompt, draftToSend, findingsByField, shownValue } from '../lib/model
 
 const CHECK_DELAY_MS = 400;
 const DEFAULT_PACK = 'my-team';
-const KIND_ICON = { skill: 'spark', agent: 'team', mode: 'route', rule: 'shield', pack: 'pack' };
+const KIND_ICON = { skill: 'spark', agent: 'team', mode: 'route', rule: 'shield', 'brain-template': 'brain', pack: 'pack' };
+const KIND_WORD = { skill: 'Skill', agent: 'Agent', mode: 'Mode', rule: 'Rule', 'brain-template': 'Brain template', pack: 'Pack' };
 
 const severityWord = { error: 'Must fix', warn: 'Cairn practice', info: 'Good to know' };
 const severityTone = { error: 'error', warn: 'warn', info: 'neutral' };
@@ -176,8 +177,10 @@ function Editor({ data, kind, start, onClose }) {
       <div class="cr-saved">
         <p>${values.name || values.id ? html`<code>${values.name || values.id}</code> ` : 'It '}is saved${saved.published ? html` in the <span class="kind-tag">${saved.published.pack}</span> pack, which Cairn ${saved.published.action} and turned on` : ''}.</p>
         ${saved.install ? html`<p class="muted">Your tools get it once Cairn installs again; then start a new session in your tool.</p>` : null}
+        ${kind === 'brain-template' ? html`<p class="muted">It is offered when you add a brain (Brain › Add a brain… › a new brain from a template) and by <code>cairn init --template ${values.id}</code>. Push the pack's folder to share it.</p>` : null}
         <div class="cr-actions">
           ${saved.install ? html`<${Button} variant="primary" icon="play" onClick=${() => runAction('install', { label: 'Install' })}>Install in my tools…</${Button}>` : null}
+          ${kind === 'brain-template' ? html`<a class="btn btn-primary btn-md" href="#/brain"><${Icon} name="brain" size=${16} /><span>Create a brain from it…</span></a>` : null}
           <${Button} icon="plus" onClick=${onClose}>Create something else</${Button}>
         </div>
       </div>
@@ -186,7 +189,7 @@ function Editor({ data, kind, start, onClose }) {
 
   return html`<div class="cr-editor">
     <div class="cr-editor-head">
-      <${Button} variant="ghost" size="sm" icon="undo" onClick=${onClose}>All kinds</${Button}>
+      <${Button} variant="ghost" size="sm" icon="undo" onClick=${onClose}>Back</${Button}>
       <h2 class="cr-title"><${Icon} name=${KIND_ICON[kind]} size=${18} />${editing ? `Change ${editing}` : `New ${kindInfo.label.toLowerCase()}`}</h2>
       <p class="muted">${kindInfo.what} <span class="faint">${kindInfo.cost}</span></p>
     </div>
@@ -261,7 +264,7 @@ function CreationRow({ item, onEdit }) {
     } finally { setBusy(false); setAsking(false); }
   };
   return html`<li class="cr-item">
-    <span class="cr-item-kind"><${Icon} name=${KIND_ICON[item.kind] || 'note'} size=${14} />${item.kind}</span>
+    <span class="cr-item-kind"><${Icon} name=${KIND_ICON[item.kind] || 'note'} size=${14} />${KIND_WORD[item.kind] || item.kind}</span>
     <span class="cr-item-main"><strong>${item.name}</strong>${item.description ? html`<span class="faint small">${item.description}</span>` : null}</span>
     <span class="cr-item-actions">
       ${asking

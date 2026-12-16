@@ -10,6 +10,7 @@ import { renderableAgent } from '../agents/roster.mjs';
 import { skillFrontmatter } from '../lint/definitions.mjs';
 import { canonicalName } from '../spec/protected.mjs';
 import { cairnHome } from '../install/state.mjs';
+import { shippedTemplateIds } from '../brain/templates/registry.mjs';
 
 /** The folder of the user's own packs: <Cairn home>/workshop. Nothing in it loads until it is added. */
 export const workshopRoot = (home) => join(cairnHome(home), 'workshop');
@@ -42,17 +43,31 @@ export function authorContext({ home } = {}) {
   return withPacksHome(root, () => {
     const selection = safe(() => installPackNames({ home: root }), ['core']);
     const resolved = resolvePackSet(selection, { home: root });
-    const taken = { agent: new Map(), skill: new Map(), mode: new Map(), pack: new Map() };
+    const taken = { agent: new Map(), skill: new Map(), mode: new Map(), pack: new Map(), 'brain-template': new Map() };
+    for (const id of shippedTemplateIds()) taken['brain-template'].set(id, 'shipped with Cairn');
     const claim = (kind, name, pack) => { if (typeof name === 'string' && !taken[kind].has(canonicalName(name))) taken[kind].set(canonicalName(name), pack); };
     const records = safe(() => readPackRecords({ home: root }), []);
     for (const record of records) {
       claim('pack', record.id, record.origin === 'repo' ? 'shipped with Cairn' : 'added');
       if (record.skip) continue;
+      const templates = (record.contributes ?? []).find(({ kind }) => kind === 'brain-template');
+      if (templates && record.dir) {
+        const folder = join(record.dir, templates.path);
+        for (const entry of safe(() => readdirSync(folder, { withFileTypes: true }), [])) {
+          if (entry.isDirectory() && !taken['brain-template'].has(entry.name)) taken['brain-template'].set(entry.name, `the ${record.id} pack`);
+        }
+      }
       const artifacts = safe(() => packArtifacts(record), null);
       if (!artifacts) continue;
       for (const agent of artifacts.agents ?? []) claim('agent', agent.name, record.id);
       for (const skill of artifacts.skills ?? []) claim('skill', skill.name, record.id);
       for (const mode of artifacts.modes ?? []) claim('mode', mode.name, record.id);
+    }
+    // Templates in the workshop count too, added to Cairn or not yet.
+    for (const pack of workshopPacks(root)) {
+      for (const entry of safe(() => readdirSync(join(pack.dir, 'brain-templates'), { withFileTypes: true }), [])) {
+        if (entry.isDirectory() && !taken['brain-template'].has(entry.name)) taken['brain-template'].set(entry.name, `the ${pack.id} pack`);
+      }
     }
     claim('pack', PERSONAL_PACK, 'reserved');
     for (const skill of personalSkills(root)) claim('skill', skill.name, PERSONAL_PACK);
