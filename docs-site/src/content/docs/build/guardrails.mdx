@@ -35,6 +35,7 @@ flowchart TB
 | Render determinism | part of `cairn check` | Two renders of the install that differ byte for byte | [Checks](/docs/reference/checks/) |
 | Umbrella | `cairn check --strict` | All of the above; warnings fail with `--strict` | [Checks](/docs/reference/checks/) |
 | Secrets | `cairn security scan --path .` | Secret-looking strings in the repository | [Threat model](/docs/reference/threat-model/) |
+| Security standards | `npm run security` | The secret scan, then one check per rule: shells, `exec` and `eval`, markup from strings, child environments, temp folders, loopback and redirects, hidden Unicode in shipped files, the MCP tools snapshot, the desktop app's configuration, pinned workflows | [Security standards](/docs/reference/security-standards/) |
 
 Budgets warn first and block only with `--strict` (decision D14). The pre-push hook and CI run `cairn check --strict`.
 

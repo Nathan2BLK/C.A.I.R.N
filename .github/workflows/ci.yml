@@ -40,7 +40,10 @@ jobs:
       - run: node --version
       # CAIRN_LEAK_TERMS: the organisation term list, kept only as a repository secret (CONTRIBUTING.md,
       # "Organisation terms"). Empty on forks: the guards then check the org packs' terms only.
-      - run: node cli/bin/cairn.mjs security scan --path .
+      # Security gate: the secret scan, then the checks of docs/SECURITY-STANDARDS.md, the workflow
+      # guards and the hub request guard.
+      - name: Security gate
+        run: npm run security
         env:
           CAIRN_LEAK_TERMS: ${{ secrets.CAIRN_LEAK_TERMS }}
       - run: node cli/bin/cairn.mjs check --strict --home "${RUNNER_TEMP:-/tmp}/cairn-check-default-packs"
