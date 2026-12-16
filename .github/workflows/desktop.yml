@@ -268,7 +268,10 @@ jobs:
         run: |
           $setup = Get-Item "unsigned/$env:NAME"
           $app = Join-Path (Join-Path $env:RUNNER_TEMP 'cairn-smoke') 'app'
-          $busy = Start-Process -FilePath (Join-Path $app 'node/node.exe') -ArgumentList '-e', 'setInterval(() => {}, 1000)' -PassThru
+          # A script file, not -e: Start-Process passes arguments joined by spaces, unquoted.
+          $script = Join-Path $env:RUNNER_TEMP 'busy-node.js'
+          Set-Content -Encoding ascii $script 'setInterval(function () {}, 1000);'
+          $busy = Start-Process -FilePath (Join-Path $app 'node/node.exe') -ArgumentList $script -PassThru
           Start-Sleep -Seconds 2
           if ($busy.HasExited) { throw 'The stand-in for the MCP server did not keep running' }
           $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$app" -Wait -PassThru
