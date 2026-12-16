@@ -11,6 +11,7 @@ import { harnessLabel, unitMeta, toolUnitLabel, plural } from './format.mjs';
 import { roleLabel } from './model-team.mjs';
 import { toolSeries, USAGE_SOURCE, SOURCE_UNIT } from './model-tools.mjs';
 import { agentCostRows } from './agent-cost.mjs';
+import { calendarSummary } from './forecast-days.mjs';
 
 export { harnessLabel, unitMeta, toolUnitLabel };
 
@@ -312,7 +313,7 @@ export const sourceOf = (harness) => USAGE_SOURCE[harness] || harness;
  * Quota facts of one tool for its gauge: share used, projection at reset, days left, level. Null when
  * the tool reports no quota block or no limit (the gauge then says "No limit known", never a made-up %).
  */
-export function gaugeQuota(q, now = new Date()) {
+export function gaugeQuota(q, now = new Date(), calendar = null) {
   if (!q || !q.available) return null;
   const limit = num(q.limit);
   const used = num(q.used) || 0;
@@ -324,6 +325,10 @@ export function gaugeQuota(q, now = new Date()) {
   return {
     limited: true, used, limit, daysLeft, pace: num(q.pacePerDay), projection,
     pct, projectionPct: projection !== null ? projection / limit : null,
+    // Days left out (Settings › Usage forecast): the same forecast counting every day, and what is left out,
+    // so a change of those settings shows on the gauge even when it moves the forecast little.
+    everyDayPct: q.everyDay && typeof q.everyDay.projectionPct === 'number' ? q.everyDay.projectionPct : null,
+    skipped: q.workdays ? (calendarSummary(calendar) || 'Leaves out days off') : null,
     // Positions on the meter in % of the widest of limit, projection and use, so going over stays visible.
     bar: { used: Math.min(100, (used / scale) * 100), projection: projection !== null ? Math.min(100, (projection / scale) * 100) : null, limit: (limit / scale) * 100, warn: ((limit * 0.8) / scale) * 100 },
     level: pct > 1 ? 'over' : q.level || 'unknown',
@@ -351,7 +356,7 @@ export function toolGauges(m, { tiles = [], quota = null, now = new Date() } = {
       total, sessions: count,
       perSession: own.length && unit ? (m.truncated ? listedTotal : total) / own.length : null,
       daily: series.map((d) => ({ day: d.day, weekend: d.weekend, value: unit && typeof d.cost[unit] === 'number' ? d.cost[unit] : 0 })),
-      quota: gaugeQuota(quota && quota[t.key], now),
+      quota: gaugeQuota(quota && quota[t.key], now, quota && quota.calendar),
       note: t.note || null,
     };
   }).sort((a, b) => b.sessions - a.sessions || a.label.localeCompare(b.label));
