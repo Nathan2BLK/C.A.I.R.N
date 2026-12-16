@@ -1,0 +1,100 @@
+{
+  "schema": "cairn.release-story/1",
+  "version": "1.0.0-rc.1",
+  "headline": "Cairn 1.0, first release candidate",
+  "summary": "What Cairn keeps stable across 1.x is written down and tested, and a broken file no longer stops it: it says what is wrong and offers to repair it.",
+  "highlights": [
+    {
+      "id": "stable",
+      "title": "Built to last: what 1.x keeps stable",
+      "pitch": "Your configuration, the --json outputs, the hub API, the MCP tools, packs and brains: everything Cairn promises to keep across 1.x is on one page, and a test fails the day one of them changes by accident.",
+      "figures": [
+        {
+          "value": "320",
+          "label": "new corner-case tests"
+        },
+        {
+          "value": "2",
+          "label": "systems tested on every change"
+        }
+      ],
+      "docs": "docs/STABILITY.md",
+      "chart": {
+        "label": "Tests written, version by version",
+        "items": [
+          {
+            "label": "0.10.0",
+            "value": 758
+          },
+          {
+            "label": "0.11.1",
+            "value": 815
+          },
+          {
+            "label": "0.12.0",
+            "value": 1142
+          },
+          {
+            "label": "0.12.2",
+            "value": 1220
+          },
+          {
+            "label": "1.0.0-rc.1",
+            "value": 1367
+          }
+        ]
+      }
+    },
+    {
+      "id": "repair",
+      "title": "A broken file gets a Repair button",
+      "pitch": "A damaged config, settings or jobs file used to stop Cairn. Now Setup › Health names it and offers Repair…: the preview says the file is set aside and Cairn starts again from the defaults for that file only.",
+      "image": {
+        "name": "health",
+        "alt": "Setup › Health with each check in plain words and the button that fixes it.",
+        "shot": {
+          "route": "#/setup/health"
+        }
+      },
+      "try": {
+        "label": "Open Health",
+        "href": "#/setup/health"
+      },
+      "docs": "docs/TROUBLESHOOTING.md"
+    },
+    {
+      "id": "tour",
+      "title": "A 60-second tour",
+      "pitch": "Five short stops show where everything is: the rail, the search, the status signals, what needs you and the shortcuts. Take it again any time from the shortcuts sheet (press ?).",
+      "image": {
+        "name": "tour",
+        "alt": "The first stop of the tour, a short note pointing at the rail.",
+        "shot": {
+          "route": "#/",
+          "tour": true
+        }
+      },
+      "try": {
+        "label": "Take the tour",
+        "href": "#/"
+      }
+    },
+    {
+      "id": "zones",
+      "title": "Zones for every brain",
+      "pitch": "A brain without zones on its card is now layered by its folders on the Brains screen, and cairn brain card --zones proposes one zone per folder for you to keep.",
+      "image": {
+        "name": "zones",
+        "alt": "A brain's page: its zones as layers, each with its notes and labels.",
+        "shot": {
+          "route": "#/brain/own"
+        }
+      },
+      "try": {
+        "label": "Open your brain",
+        "href": "#/brain/own"
+      },
+      "docs": "docs/USER-GUIDE.md#the-brains-screen"
+    }
+  ]
+}

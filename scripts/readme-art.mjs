@@ -5,7 +5,7 @@
 // the cairn-deck pack, the type is the hub's own Geologica and IBM Plex Mono (SIL OFL 1.1), embedded in each SVG
 // so the files look the same in every browser without a network call.
 //
-//   node scripts/readme-art.mjs            # writes docs/readme/{banner,how-it-works}-{dark,light}.svg
+//   node scripts/readme-art.mjs            # writes docs/readme/{banner,how-it-works,release-notes}-{dark,light}.svg
 //   node scripts/readme-art.mjs --check    # exit 1 when a committed file differs from what this script draws
 //
 // Screenshots (docs/readme/*.png) come from `node scripts/hub-playtest.mjs --themes dark,light` (sample data).
@@ -196,10 +196,52 @@ ${label(240, 538, 'you accept', 'middle')}
 `;
 }
 
+// Release notes: the header of CHANGELOG.md and of every GitHub release body. A trail climbs left to right past
+// one small cairn per version, each a stone taller than the one before; the newest is lit.
+function releaseNotesBanner(t) {
+  const W = 1280; const H = 260;
+  const wm = wordmark();
+  const wmH = 54; const scale = wmH / wm.box[3];
+  const wmX = 72; const wmY = 44;
+  const camps = [[780, 206, 1], [880, 192, 2], [980, 176, 3], [1080, 158, 4], [1185, 138, 5]];
+  const trailD = `M640 222 ${camps.map(([x, y]) => `L${x} ${y}`).join(' ')} L1280 128`;
+  const piles = camps.map(([cx, base, n], i) => {
+    const stones = cairn(`release-notes-${i}`, n, { cx, base, w: 58, h: 15 });
+    const last = i === camps.length - 1;
+    const tints = stones.map((_, k) => (last && k === stones.length - 1 ? t.accent : k % 2 ? t.stone : (last ? t.stone : t.stoneOld)));
+    return `<path d="${groundShadow(cx, base, 58)}" fill="${t.sunk}" opacity="0.8"/>`
+      + stones.map((st, k) => slab(st, tints[k], t, { outline: last && k === stones.length - 1 ? 1.2 : 0.8 })).join('');
+  }).join('\n');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="t d">
+<title id="t">Cairn release notes</title>
+<desc id="d">Cairn release notes: why each version is worth having and what it means for your brains, packs and settings. A trail climbs past five small cairns, one per version, the newest lit.</desc>
+<style>${FONTS}</style>
+<defs><clipPath id="frame"><rect width="${W}" height="${H}" rx="14"/></clipPath><linearGradient id="wordmark-ai" gradientUnits="userSpaceOnUse" x1="1028" y1="0" x2="2560" y2="0"><stop offset="0" stop-color="${t.accent}"/><stop offset="1" stop-color="${t.tarn}"/></linearGradient></defs>
+<g clip-path="url(#frame)">
+<rect width="${W}" height="${H}" fill="${t.ground}"/>
+<path d="${contours(1060, 70, 7, 30, 'release-contours')}" fill="none" stroke="${t.contour}" stroke-width="1.2"/>
+<rect y="226" width="${W}" height="${H - 226}" fill="${t.strata[0]}"/>
+${Array.from({ length: 5 }, (_, i) => `<line x1="0" x2="${W}" y1="${233 + i * 7}" y2="${233 + i * 7}" stroke="${t.line}" stroke-width="1"/>`).join('')}
+<path d="${trailD}" fill="none" stroke="${t.route}" stroke-width="1.4" stroke-dasharray="2 6" stroke-linecap="round"/>
+${piles}
+<g transform="translate(${wmX} ${wmY}) scale(${scale}) translate(${-wm.box[0]} ${-wm.box[1]})">
+<path d="${wm.c}" fill="${t.text}"/><path d="${wm.ai}" fill="url(#wordmark-ai)"/><path d="${wm.rn}" fill="${t.text}"/>
+<path d="${wm.cap}" transform="translate(6 -40)" fill="url(#wordmark-ai)" stroke="url(#wordmark-ai)" stroke-width="23" stroke-linejoin="round"/>
+</g>
+<text x="${wmX + 2}" y="150" font-family="${SANS}" font-size="44" font-weight="600" letter-spacing="-1" fill="${t.text}">Release notes</text>
+<text x="${wmX + 3}" y="188" font-family="${SANS}" font-size="20" fill="${t.text3}">Why each version is worth having,</text>
+<text x="${wmX + 3}" y="214" font-family="${SANS}" font-size="20" fill="${t.text3}">and what it means for your brains, packs and settings.</text>
+</g>
+<rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="14" fill="none" stroke="${t.line}"/>
+</svg>
+`;
+}
+
 const files = {};
 for (const [name, t] of Object.entries(THEMES)) {
   files[`banner-${name}.svg`] = banner(t);
   files[`how-it-works-${name}.svg`] = howItWorks(t);
+  files[`release-notes-${name}.svg`] = releaseNotesBanner(t);
 }
 
 const check = process.argv.includes('--check');

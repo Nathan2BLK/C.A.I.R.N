@@ -1,0 +1,161 @@
+/* What's new (screens/whats-new.mjs): release notes as a trail of versions. Classes are prefixed .wn-. */
+
+.wn-headline { display: flex; align-items: center; gap: var(--p-space-2); margin: calc(-1 * var(--p-space-2)) 0 var(--p-space-6); color: var(--text-2); }
+.wn-headline .icon { color: var(--accent-ink); }
+
+.wn-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--p-space-8); align-items: start; }
+.wn-main { display: flex; flex-direction: column; gap: var(--p-space-6); min-width: 0; max-width: 1080px; }
+
+/* The trail: one waymark per version on a dashed route, the installed one lit. */
+.wn-side { position: sticky; top: calc(var(--topbar-h) + var(--p-space-4)); max-height: calc(100vh - var(--topbar-h) - var(--p-space-8)); overflow: auto; }
+.wn-trail-list { list-style: none; margin: 0; padding: 0; position: relative; }
+.wn-trail-list::before { content: ""; position: absolute; left: 9px; top: 10px; bottom: 10px; border-left: 1.5px dashed var(--line-route); }
+.wn-trail-btn {
+  display: grid; grid-template-columns: 20px 1fr; grid-template-rows: auto auto; column-gap: var(--p-space-2); align-items: center;
+  width: 100%; padding: 6px 8px 6px 0; border: 0; background: none; text-align: left; color: var(--text-2); cursor: pointer;
+  border-radius: var(--p-radius-sm); font: inherit;
+  transition: background var(--dur-shift) var(--ease-shift), color var(--dur-shift) var(--ease-shift);
+}
+.wn-trail-btn:hover { background: var(--neutral-soft); color: var(--text); }
+.wn-trail-dot {
+  grid-row: 1 / span 2; justify-self: center; position: relative; z-index: 1;
+  width: 10px; height: 7px; border-radius: 3px 4px 3px 3px; background: var(--stone-past); box-shadow: 0 0 0 3px var(--bg);
+}
+.wn-trail-name { font-weight: 550; font-size: var(--p-text-sm); line-height: 1.3; }
+.wn-trail-note { font-size: var(--p-text-2xs); color: var(--text-3); line-height: 1.3; }
+.wn-trail-item.is-new .wn-trail-dot { background: var(--stone); }
+.wn-trail-item.is-new .wn-trail-note { color: var(--accent-ink); }
+.wn-trail-item.is-installed .wn-trail-dot { width: 13px; height: 9px; background: var(--accent); }
+.wn-trail-item.is-installed .wn-trail-name { color: var(--text); }
+.wn-trail-item.is-upcoming .wn-trail-dot { background: var(--bg); border: 1.5px dashed var(--line-route); }
+.wn-trail-item.is-active .wn-trail-btn { background: var(--accent-soft); color: var(--text); }
+
+/* One version. */
+.wn-entry { position: relative; padding: var(--card-pad) var(--card-pad) var(--p-space-5); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--shadow-1); scroll-margin-top: calc(var(--topbar-h) + var(--p-space-4)); }
+.wn-entry:focus { outline: none; }
+.wn-entry:focus-visible { box-shadow: var(--focus-ring); }
+.wn-entry.is-upcoming { background: transparent; border-style: dashed; border-color: var(--line-route); box-shadow: none; }
+.wn-entry.is-lead { padding: var(--p-space-8) var(--p-space-8) var(--p-space-6); overflow: hidden; }
+.wn-entry.is-lead::before {
+  /* the summit: a thin lit rule on top of the newest version */
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--accent);
+}
+
+.wn-entry-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: var(--p-space-4); row-gap: var(--p-space-2); margin-bottom: var(--p-space-4); }
+.wn-entry-title { margin: 0; grid-column: 1; }
+.wn-entry-meta { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--p-space-3); }
+.wn-entry-stones { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--accent); }
+.wn-date { color: var(--text-3); font-size: var(--p-text-sm); }
+.wn-tags { display: inline-flex; flex-wrap: wrap; gap: var(--p-space-2); }
+.wn-tag-installed { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.wn-tag-new { color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-soft); }
+
+.wn-vname { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; font-variation-settings: "SHRP" var(--shrp-display); line-height: 1.05; color: var(--text); }
+.wn-vname.is-lg { font-size: var(--p-text-2xl); }
+.wn-vname.is-xl { font-size: var(--p-text-4xl); }
+.wn-vtail { font-size: 0.55em; color: var(--text-3); letter-spacing: 0; margin-left: 2px; }
+
+.wn-entry-intro { max-width: 62ch; margin: 0 0 var(--p-space-4); color: var(--text-2); }
+
+/* Highlights: why update, one numbered waymark per reason. */
+.wn-highlights { list-style: none; margin: 0 0 var(--p-space-5); padding: 0; display: flex; flex-wrap: wrap; gap: var(--p-space-3); }
+.wn-highlights > .wn-hl { flex: 1 1 340px; min-width: 0; }
+.wn-hl { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--p-space-3); padding: var(--p-space-4); border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-2); }
+.wn-highlights.is-lead .wn-hl:first-child { flex-basis: 100%; background: var(--accent-soft); border-color: var(--accent-line); }
+.wn-highlights.is-lead .wn-hl:first-child .wn-hl-title { font-size: var(--p-text-xl); }
+.wn-hl-mark {
+  display: grid; place-items: center; width: 26px; height: 20px; margin-top: 1px;
+  border-radius: 4px 6px 4px 5px; background: var(--stone); color: var(--surface-1); font-size: var(--p-text-xs); font-weight: 600;
+}
+.wn-highlights.is-lead .wn-hl:first-child .wn-hl-mark { background: var(--accent); color: var(--text-on-accent); }
+.wn-hl-title { margin: 0 0 var(--p-space-1); font-family: var(--font-display); font-size: var(--p-text-lg); font-weight: 600; line-height: 1.25; color: var(--text); }
+.wn-hl-body { margin: 0; color: var(--text-2); max-width: 70ch; }
+.wn-hl-body code, .wn-items code, .wn-compat code, .wn-preview code { font-family: var(--font-code); font-size: 0.9em; white-space: nowrap; }
+
+.wn-preview { margin: 0 0 var(--p-space-4); padding-left: var(--p-space-5); list-style: disc; color: var(--text-2); max-width: 80ch; }
+.wn-preview li + li { margin-top: var(--p-space-1); }
+
+/* Compatibility: what it means for brains, packs and settings. */
+.wn-compat { padding: var(--p-space-4) var(--p-space-5); margin-bottom: var(--p-space-4); }
+.wn-compat-title { display: flex; align-items: center; gap: var(--p-space-2); margin: 0 0 var(--p-space-2); font-size: var(--p-text-md); font-weight: 600; color: var(--text); }
+.wn-compat-title .wm { color: var(--ok); }
+.wn-compat-list { margin: 0; padding-left: var(--p-space-5); list-style: disc; color: var(--text-2); max-width: 90ch; }
+.wn-compat-list li + li { margin-top: var(--p-space-1); }
+
+/* Coming next: a dashed band, folded. */
+.wn-upcoming { border: 1px dashed var(--line-route); border-radius: var(--card-radius); padding: var(--p-space-3) var(--p-space-5); scroll-margin-top: calc(var(--topbar-h) + var(--p-space-4)); }
+.wn-upcoming > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--p-space-2) var(--p-space-3); list-style: none; cursor: pointer; padding: var(--p-space-1) 0; }
+.wn-upcoming > summary::-webkit-details-marker { display: none; }
+.wn-upcoming[open] > summary .wn-all-chev { transform: rotate(90deg); }
+.wn-up-name { font-family: var(--font-display); font-size: var(--p-text-lg); font-weight: 600; color: var(--text); }
+.wn-up-what { flex: 1 1 280px; min-width: 0; color: var(--text-3); font-size: var(--p-text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wn-up-body { padding: var(--p-space-4) 0 var(--p-space-2); }
+.wn-upcoming:focus { outline: none; }
+
+/* Everything in this version, folded. */
+.wn-all { border-top: 1px solid var(--line); padding-top: var(--p-space-3); }
+.wn-all > summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--p-space-2) var(--p-space-4); list-style: none; cursor: pointer;
+  padding: var(--p-space-1) var(--p-space-2); margin: 0 calc(-1 * var(--p-space-2)); border-radius: var(--p-radius-sm); color: var(--text);
+}
+.wn-all > summary::-webkit-details-marker { display: none; }
+.wn-all > summary:hover { background: var(--neutral-soft); }
+.wn-all-chev { color: var(--text-3); transition: transform var(--dur-shift) var(--ease-shift); }
+.wn-all[open] .wn-all-chev { transform: rotate(90deg); }
+.wn-all-label { font-weight: 550; }
+.wn-all-counts { display: inline-flex; flex-wrap: wrap; gap: var(--p-space-3); color: var(--text-3); font-size: var(--p-text-xs); }
+.wn-count { display: inline-flex; align-items: center; gap: 4px; }
+.wn-all-body { display: grid; gap: var(--p-space-5); padding: var(--p-space-4) 0 var(--p-space-1); }
+.wn-sec-title { display: flex; align-items: center; gap: var(--p-space-2); margin: 0 0 var(--p-space-2); font-size: var(--p-text-md); font-weight: 600; }
+.wn-sec-title .icon { color: var(--text-3); }
+.wn-sec.is-security .wn-sec-title .icon { color: var(--accent-ink); }
+.wn-items { margin: 0; padding-left: var(--p-space-5); list-style: disc; color: var(--text-2); max-width: 90ch; }
+.wn-items li + li { margin-top: var(--p-space-2); }
+.wn-items strong, .wn-preview strong { color: var(--text); font-weight: 600; }
+
+.wn-earlier { display: flex; justify-content: center; padding: var(--p-space-2) 0; }
+.wn-foot { margin: 0; text-align: center; }
+
+@media (max-width: 1100px) {
+  .wn-layout { grid-template-columns: minmax(0, 1fr); }
+  .wn-side { position: static; max-height: none; }
+  .wn-trail-list { display: flex; flex-wrap: wrap; gap: var(--p-space-1) var(--p-space-2); }
+  .wn-trail-list::before { display: none; }
+  .wn-trail-btn { grid-template-columns: 14px auto; padding: 4px 8px 4px 4px; }
+  .wn-trail-note { display: none; }
+  .wn-entry.is-lead { padding: var(--card-pad); }
+  .wn-entry-stones { display: none; }
+}
+
+/* Showcase: the release story, the features worth trying first. */
+.wn-showcase { margin: 0 0 var(--p-space-6); }
+.wn-story-headline { margin: 0 0 var(--p-space-2); font-family: var(--font-display); font-size: var(--p-text-xl); font-weight: 600; line-height: 1.2; color: var(--text); font-variation-settings: "SHRP" var(--shrp-display); }
+.wn-story-summary { margin: 0 0 var(--p-space-5); max-width: 62ch; color: var(--text-2); font-size: var(--p-text-md); }
+.wn-features { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--p-space-4); }
+.wn-feature { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-2); overflow: hidden; }
+.wn-feature.is-hero { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); background: var(--surface-2); border-color: var(--accent-line); }
+.wn-feature.no-image { justify-content: center; }
+.wn-feature-text { display: flex; flex-direction: column; gap: var(--p-space-2); padding: var(--p-space-4) var(--p-space-5) var(--p-space-5); min-width: 0; }
+.wn-feature.is-hero .wn-feature-text { justify-content: center; padding: var(--p-space-6); }
+.wn-feature-title { margin: 0; font-family: var(--font-display); font-size: var(--p-text-lg); font-weight: 600; line-height: 1.25; color: var(--text); }
+.wn-feature.is-hero .wn-feature-title { font-size: var(--p-text-2xl); letter-spacing: -0.01em; }
+.wn-feature-pitch { margin: 0; color: var(--text-2); max-width: 62ch; }
+.wn-feature-actions { display: flex; flex-wrap: wrap; gap: var(--p-space-2); margin-top: var(--p-space-2); }
+
+.wn-shot { margin: 0; background: var(--surface-sunk); border-bottom: 1px solid var(--line); aspect-ratio: 16 / 10; overflow: hidden; }
+.wn-feature.is-hero .wn-shot { border-bottom: 0; border-right: 1px solid var(--line); aspect-ratio: auto; min-height: 100%; }
+.wn-shot-img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+:root[data-theme="light"] .wn-shot-img.is-dark, :root:not([data-theme="light"]) .wn-shot-img.is-light { display: none; }
+
+.wn-figures { display: flex; flex-wrap: wrap; gap: var(--p-space-6); margin: var(--p-space-2) 0 0; }
+.wn-figure { display: flex; flex-direction: column-reverse; gap: 2px; }
+.wn-figure dd { margin: 0; color: var(--accent-ink); }
+.wn-figure-label { color: var(--text-3); font-size: var(--p-text-sm); }
+.wn-chart { margin-top: var(--p-space-2); max-width: 520px; }
+.wn-chart-label { margin: 0 0 var(--p-space-2); color: var(--text-3); }
+
+@media (max-width: 1100px) {
+  .wn-features { grid-template-columns: minmax(0, 1fr); }
+  .wn-feature.is-hero { grid-template-columns: minmax(0, 1fr); }
+  .wn-feature.is-hero .wn-shot { border-right: 0; border-bottom: 1px solid var(--line); aspect-ratio: 16 / 10; }
+}

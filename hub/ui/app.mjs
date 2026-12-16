@@ -6,7 +6,7 @@ import { apiMode, onModeChange } from './lib/api.mjs';
 import { overviewModel, healthChips } from './lib/model.mjs';
 import { settings, loadSettings, updateSettings, resolvedTheme, onSettingsSaved } from './lib/settings.mjs';
 import { ui, closeConfirm, closeDrawer, handleApplied } from './lib/ui.mjs';
-import { Rail, TopBar, StatusChip, ShortcutsSheet } from './components/shell.mjs';
+import { Rail, TopBar, StatusChip, ShortcutsSheet, WhatsNewButton } from './components/shell.mjs';
 import { CommandPalette } from './components/palette.mjs';
 import { Toaster, toast, dismiss } from './components/toast.mjs';
 import { ConfirmDialog, Drawer } from './components/overlay.mjs';
@@ -23,6 +23,7 @@ import { UsageScreen } from './screens/usage.mjs';
 import { QualityScreen } from './screens/quality.mjs';
 import { SetupScreen } from './screens/setup.mjs';
 import { WorkspaceScreen } from './screens/workspace.mjs';
+import { WhatsNewScreen } from './screens/whats-new.mjs';
 import { startHubWatch } from './lib/hub-watch.mjs';
 import { startLiveActivity, openPanel } from './lib/activity.mjs';
 import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
@@ -41,6 +42,7 @@ const SCREENS = {
   quality: (route) => html`<${QualityScreen} route=${route} />`,
   setup: (route) => html`<${SetupScreen} route=${route} />`,
   settings: (route) => html`<${SettingsScreen} route=${route} />`,
+  'whats-new': (route) => html`<${WhatsNewScreen} route=${route} />`,
 };
 
 function statusChips(data) {
@@ -156,7 +158,7 @@ function App() {
   return html`<div class="app">
     <a class="skip-link" href="#main">Skip to content</a>
     <${Rail} current=${route.name} badges=${{ improvements: pending }} />
-    <${TopBar} chips=${chips} theme=${theme} dataMode=${mode} live=${html`<${LiveButtons} />`}
+    <${TopBar} chips=${chips} theme=${theme} dataMode=${mode} live=${html`<${WhatsNewButton} current=${route.name === 'whats-new'} /><${LiveButtons} />`}
       onPalette=${() => ui.set({ palette: true })} onHelp=${() => ui.set({ shortcuts: true })} onTheme=${toggleTheme} />
     <main id="main" ref=${main} tabindex="-1">
       <div class="route-enter" key=${route.name}>

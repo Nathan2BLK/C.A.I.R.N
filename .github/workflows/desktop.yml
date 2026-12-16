@@ -519,13 +519,10 @@ jobs:
           $repo = $env:REPOSITORY
           $version = $env:TAG.TrimStart('v')
           $prerelease = $version.Contains('-')
-          $notes = (node ../scripts/release-notes.mjs $version) -join "`n"
+          # The GitHub layout of the notes (banner, highlights, compatibility, folded sections, the pre-release
+          # note or the install line, compare link): core/release/github-notes.mjs, from CHANGELOG.md.
+          $notes = (node ../scripts/release-notes.mjs $version --github --repo $repo) -join "`n"
           if ($LASTEXITCODE -ne 0) { throw "CHANGELOG.md has no notes for $version" }
-          if ($prerelease) {
-            $notes = "**Pre-release** for testing: installed apps do not propose it. Install it by hand to try it; the latest final release stays the default download.`n`n" + $notes
-          } else {
-            $notes += "`n`n**Install**: download ``Cairn-setup-x64.exe`` below and run it (no admin rights). Installed apps propose this version with these notes; nothing installs without your OK. Every older version stays on this page if you prefer to stay on one or go back."
-          }
           Set-Content -Encoding utf8 "$env:RUNNER_TEMP/notes.md" $notes
           $files = @(Get-ChildItem out | Where-Object { -not ($prerelease -and $_.Name -eq 'latest.json') })
           $expected = @($files | ForEach-Object { $_.Name })
