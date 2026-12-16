@@ -13,9 +13,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: read
+permissions: {}
 
 concurrency:
   group: test-builds-cleanup
@@ -26,6 +24,9 @@ jobs:
     name: remove test builds of closed pull requests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write # delete the test pre-releases and their tags
+      pull-requests: read # read whether each pull request is still open
     steps:
       - name: Remove closed pull requests' test builds
         env:

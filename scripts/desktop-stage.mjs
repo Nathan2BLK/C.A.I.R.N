@@ -9,7 +9,8 @@
 //                                  [--updater-pubkey <minisign public key> --updater-endpoint <https url>]
 //
 // With an updater key the overlay also turns on signed app updates (the CI passes the repository's
-// public key; the private key never leaves the CI secret).
+// public key). The build itself never signs (no createUpdaterArtifacts), so it needs no private key:
+// CI signs the final installer for the updater in a separate, tag-only job (.github/workflows/desktop.yml).
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -94,7 +95,6 @@ async function main(argv) {
   if (pubkey) {
     const endpoint = option('--updater-endpoint');
     if (!endpoint?.startsWith('https://')) throw new Error('--updater-endpoint must be an https URL');
-    overlay.bundle.createUpdaterArtifacts = true;
     overlay.plugins = { updater: { pubkey, endpoints: [endpoint], requireSignedVersion: true } };
   }
   writeFileSync(join(stage, 'tauri.bundle.json'), `${JSON.stringify(overlay, null, 2)}\n`);
