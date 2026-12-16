@@ -111,7 +111,7 @@ export function authorAction(name, body, { home, data }) {
       if (!plan.check.clean && body.force !== true) throw new HubError(409, 'author_not_clean', 'Fix the warnings first, or save it as it is on purpose.', { findings: plan.check.findings });
       const result = saveDraft({ home, kind, draft, target, editing });
       data?.invalidate?.('installSnapshot', 'doctor', 'checks');
-      return { status: 200, notes: result.published ? [`The pack ${result.published.pack} was ${result.published.action} and turned on`] : [], data: { action: name, preview: false, ...result, install: kind !== 'pack' } };
+      return { status: 200, notes: result.published ? [`The pack ${result.published.pack} was ${result.published.action} and turned on`] : [], data: { action: name, preview: false, ...result, install: kind !== 'pack' && kind !== 'brain-template' } };
     }
     if (name === 'author-load') {
       checkKeys(name, body, ['kind', 'name', 'target']);

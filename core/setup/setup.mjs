@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { composeTemplate } from '../brain/templates/compose.mjs';
 import { materializeTemplate } from '../brain/templates/materialize.mjs';
-import { DEFAULT_TEMPLATE, shippedTemplateIds } from '../brain/templates/registry.mjs';
+import { DEFAULT_TEMPLATE, availableTemplateIds } from '../brain/templates/registry.mjs';
 import { configPath, loadConfig, saveConfig, setConfigValue } from '../config.mjs';
 import { doctorReport } from '../doctor.mjs';
 import { planInstall, runInstall } from '../install/install.mjs';
@@ -200,7 +200,7 @@ export async function runSetupFlow(options = {}, seams = {}) {
       return step('brain', { status: 'failed', path: target, message: `${target} is not empty and is not a brain (no _brain or .obsidian folder). Pick an empty folder, a new one, or an existing brain with --brain.` });
     } else {
       action = 'create';
-      const ids = shippedTemplateIds();
+      const ids = availableTemplateIds({ home: root });
       template = templateOption ?? (ask ? (await ask(`Template (${ids.join(', ')})`, DEFAULT_TEMPLATE)).trim() || DEFAULT_TEMPLATE : DEFAULT_TEMPLATE);
       if (!ids.includes(template)) return step('brain', { status: 'failed', message: `Unknown brain template ${template}; pick one of ${ids.join(', ')}.` });
     }
@@ -211,7 +211,7 @@ export async function runSetupFlow(options = {}, seams = {}) {
     try {
       const written = [];
       if (action === 'create') {
-        const composed = composeTemplate(template);
+        const composed = composeTemplate(template, { home: root });
         if (composed.findings.length > 0) throw new Error(`Brain template ${template} is not usable: ${composed.findings.map(({ message }) => message).join('; ')}`);
         const owner = env.USERNAME ?? env.USER ?? 'me';
         materializeTemplate(composed, target, { owner, record: true });

@@ -642,7 +642,7 @@ export function brainsModel(env) {
 export function brainTemplatesModel(env) {
   const list = (env && env.data && env.data.templates) || [];
   return list.filter((t) => t.usable !== false).map((t) => ({
-    id: t.id, title: t.title || t.id, description: t.description || '', version: t.version || '',
+    id: t.id, pack: t.pack || null, title: t.title || t.id, description: t.description || '', version: t.version || '',
     zones: (t.zones || []).map((z) => ({ folder: z.folder, title: z.title || z.folder, privacy: z.privacy || null })),
     ceiling: t.privacyCeiling || 'orange',
   }));

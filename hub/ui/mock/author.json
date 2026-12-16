@@ -241,9 +241,80 @@
         ]
       },
       {
+        "id": "brain-template",
+        "label": "Brain template",
+        "what": "The shape of a new brain: its zones (top folders), what each one holds, and the words that send questions there.",
+        "pick": "People in your team or field start brains of the same shape (a client, a product, household finances).",
+        "cost": "Nothing per turn: it is used only when someone creates a brain from it.",
+        "targets": [
+          "pack"
+        ],
+        "fields": [
+          {
+            "id": "id",
+            "type": "text",
+            "required": true,
+            "label": "Template id",
+            "help": "Lowercase words joined by \"-\", starting with a letter. People type it: cairn init --template <id>.",
+            "example": "finance"
+          },
+          {
+            "id": "title",
+            "type": "text",
+            "required": true,
+            "label": "Title",
+            "help": "What people see when they pick a template.",
+            "example": "Finance brain"
+          },
+          {
+            "id": "description",
+            "type": "long",
+            "required": true,
+            "label": "What the brain holds",
+            "help": "One line, shown next to the title.",
+            "example": "Household accounts, taxes and investments, with their documents and deadlines."
+          },
+          {
+            "id": "scope",
+            "type": "long",
+            "required": true,
+            "label": "Questions it answers",
+            "help": "One sentence for the brain card: Cairn reads it to decide when to open this brain.",
+            "example": "Questions about bank accounts, tax returns, investments and their deadlines."
+          },
+          {
+            "id": "extends",
+            "type": "choice",
+            "required": true,
+            "label": "Start from",
+            "options": [
+              "base",
+              "life",
+              "product",
+              "work"
+            ],
+            "help": "Its zones come first; yours are added. base has only what every brain needs.",
+            "explain": {
+              "base": "Only what every brain needs: Inbox, Journal, Maps, Sources. Best to start a new shape.",
+              "work": "The work brain: projects, systems, decisions, procedures.",
+              "life": "The life brain: admin, health, finances, housing, family and more.",
+              "product": "The product brain: vision, roadmap, architecture, releases."
+            }
+          },
+          {
+            "id": "zones",
+            "type": "list",
+            "required": true,
+            "label": "Zones",
+            "help": "One top folder per line: \"Folder: what belongs here (words people use for it)\". The words send questions to this brain. After the folder, [sensitive] keeps its notes to you (red), [team] lets them be shared (internal, green); without a word, notes stay private (restricted, orange).",
+            "example": "Accounts [sensitive]: bank accounts, cards and statements (bank, account, statement)\nTaxes: returns, notices and deadlines (tax, return, deadline)\nInvestments: savings, funds and their performance (savings, fund, portfolio)"
+          }
+        ]
+      },
+      {
         "id": "pack",
         "label": "Pack",
-        "what": "A bundle of agents, skills, modes and rules you can share, version and add to another Cairn.",
+        "what": "A bundle of agents, skills, modes, rules and brain templates you can share, version and add to another Cairn.",
         "pick": "You want to keep your creations together, share them with a team, or put them in a repository.",
         "cost": "Nothing by itself: only what it contributes.",
         "targets": [
@@ -330,6 +401,15 @@
                 "kind": "pack",
                 "pack": "my-team"
               }
+            },
+            {
+              "kind": "brain-template",
+              "name": "finance",
+              "description": "A brain for household money: accounts, taxes and bills, each with its own privacy level.",
+              "target": {
+                "kind": "pack",
+                "pack": "my-team"
+              }
             }
           ]
         }
@@ -337,9 +417,9 @@
       "workshop": "~/.cairn/workshop"
     },
     "words": {
-      "coordinator": 820,
-      "instructions": 162,
-      "skillList": 213
+      "coordinator": 799,
+      "instructions": 154,
+      "skillList": 188
     },
     "packs": [
       "my-team"

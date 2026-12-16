@@ -14,10 +14,10 @@ import { listOf } from '../../core/author/build.mjs';
 import { AuthorError, listCreations, loadDraft, planSave, removeCreation, resolveTarget, saveDraft } from '../../core/author/save.mjs';
 
 export const NEW_USAGE = `new requires one of:
-  <skill|agent|mode|rule|pack> [<name>] [--pack <id> | --dir <pack folder> | --personal] [--<field> <value>]... [--from <draft.json>]
+  <skill|agent|mode|rule|brain-template|pack> [<name>] [--pack <id> | --dir <pack folder> | --personal] [--<field> <value>]... [--from <draft.json>]
       [--edit <name>] [--check] [--dry-run] [--no-publish] [--yes] [--force] [--json] [--home <dir>]
   list [--json] [--home <dir>]
-  remove <skill|agent|mode|rule> <name> [--pack <id> | --personal] [--dry-run] [--home <dir>]
+  remove <skill|agent|mode|rule|brain-template> <name> [--pack <id> | --personal] [--dry-run] [--home <dir>]
   guide [<kind>] [--json]
 Without arguments, in a terminal: asks what to create.`;
 
@@ -230,7 +230,7 @@ export async function runNew(args, seams = {}) {
       try { parsed = JSON.parse(raw); } catch (problem) { throw new AuthorError('usage', `${values['--from']} is not valid JSON: ${problem.message}`); }
       draft = { ...draft, ...(parsed.draft ?? parsed) };
     }
-    if (name) draft[kind === 'pack' ? 'id' : kind === 'rule' ? 'text' : 'name'] = name;
+    if (name) draft[kind === 'pack' || kind === 'brain-template' ? 'id' : kind === 'rule' ? 'text' : 'name'] = name;
     draft = { ...draft, ...fields };
     if (kind === 'mode' && typeof draft.name === 'string') draft.name = draft.name.trim().toUpperCase().replace(/[\s-]+/g, '_');
 
@@ -290,6 +290,7 @@ export async function runNew(args, seams = {}) {
       for (const fact of result.published.capabilities?.facts ?? []) say(`  can: ${fact}`);
     }
     if (kind === 'pack') { say(`Next: ${result.next.join('  then  ')}`); return 0; }
+    if (kind === 'brain-template') { if (!result.dryRun) say(`Next: cairn init --template ${draft.id} --vault <new folder> (or the hub: Brain › Add a brain). Share it by pushing the pack folder.`); return 0; }
     if (result.dryRun) return 0;
     const install = seams.install ?? ((options) => runInstall({ home, adapters: [...INSTALL_ADAPTERS], ...options }));
     const now = interactive ? /^(y|yes|o|oui)$/.test((await ask('Install it into your AI tools now? yes or no', 'yes')).trim().toLowerCase()) : false;

@@ -12,6 +12,7 @@ import { canonicalName } from '../spec/protected.mjs';
 import { PERSONAL_PACK } from '../personal/pack.mjs';
 import { FIELDS, KIND_INFO, LIMITS, CREATE_KINDS } from './model.mjs';
 import { agentEntry, listOf, modeEntry, ruleLine, skillText } from './build.mjs';
+import { templateFindings, templateManifest, TEMPLATES_DIR } from './brain-template.mjs';
 
 const SEVERITY_ORDER = { error: 0, warn: 1, info: 2 };
 const filled = (value) => (Array.isArray(value) ? listOf(value).length > 0 : typeof value === 'string' ? value.trim() !== '' : value !== undefined && value !== null);
@@ -143,6 +144,17 @@ export function checkDraft({ kind, draft = {}, context, target = null, editing =
       impact.everyTurn = { value: context.words.instructions + words, added: words, limit: LIMITS.instructionsWords, note: 'instructions (every enabled pack and your personal rules)' };
       if (impact.everyTurn.value > LIMITS.instructionsWords) add('warn', 'budget-instructions', 'text', `The instructions would be ${impact.everyTurn.value} words (budget ${LIMITS.instructionsWords}).`);
     }
+  }
+
+  if (kind === 'brain-template') {
+    const id = String(draft.id ?? '').trim();
+    for (const item of templateFindings(draft, { taken: context?.taken?.['brain-template'] ?? new Map(), editing })) add(item.severity, item.rule, item.field, item.message);
+    for (const field of ['title', 'description', 'scope']) {
+      const left = placeholderIn(String(draft[field] ?? ''));
+      if (left) add('warn', 'placeholder-left', field, `Still has template text ("${left}"); write your own.`);
+    }
+    preview = { file: `${TEMPLATES_DIR}${id || '<id>'}/template.json`, content: `${JSON.stringify(templateManifest(draft), null, 2)}\n` };
+    impact.everyTurn = { value: 0, added: 0, note: 'nothing: used only when someone creates a brain from it' };
   }
 
   if (kind === 'pack') {

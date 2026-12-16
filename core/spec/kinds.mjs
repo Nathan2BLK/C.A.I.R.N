@@ -71,6 +71,12 @@ export const KINDS = deepFreeze([
   { id: 'brain', key: 'brain', status: 'active', schema: 'cairn.brain/1', schemaOn: 'implicit',
     load: 'on-demand', rendered: false, layers: ALL_PACK_LAYERS,
     forms: { folder: { entry: '_brain/config.json' } } },
+  // Brain templates a pack offers (`contributes.brainTemplates: "brain-templates/"`): one folder per
+  // template with its `template.json` (schema cairn.brain-template/1) and `files/`. Data only: `cairn init
+  // --template <id>` and the hub's Add a brain offer them next to the shipped ones (core/brain/templates/registry.mjs).
+  { id: 'brain-template', key: 'brainTemplates', status: 'active', schema: 'cairn.brain-template/1', schemaOn: 'file',
+    load: 'never', rendered: false, layers: ALL_PACK_LAYERS,
+    forms: { folder: { entry: '<name>/template.json' } } },
   { id: 'note', key: 'notes', status: 'active', schema: 'cairn.note/1', schemaOn: 'implicit',
     load: 'never', rendered: false, layers: ['personal'],
     forms: { folder: { entry: '*.md' } } },
