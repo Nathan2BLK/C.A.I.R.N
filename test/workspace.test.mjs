@@ -13,7 +13,8 @@ import { claudeArgs, describeClaudeTool } from '../core/workspace/drivers/claude
 import { displayCommand, resolveLaunch, shimScript } from '../core/workspace/launch.mjs';
 import { checkFolder, WorkspaceManager } from '../core/workspace/manager.mjs';
 import { defaultAgent, listWorkspaceTools, toolById } from '../core/workspace/tools.mjs';
-import { compareModel, groupSessions, handoffText, usageModel, relPath, workLog, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
+import { claudeTitle, claudeTitleFromText, copilotTitle, copilotTitleFromYaml } from '../core/workspace/titles.mjs';
+import { compareModel, draftSentence, groupSessions, handoffText, sessionName, usageModel, relPath, workLog, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
 import { applyEvent, emptySession, reduceEvents, sessionFlow, sessionSummary } from '../hub/ui/lib/workspace-events.mjs';
 
 const FIXTURES = resolve(fileURLToPath(new URL('.', import.meta.url)), 'fixtures', 'workspace');
@@ -343,6 +344,11 @@ test('hub workspace API: every route, reads included, needs the token; sessions 
   await until(() => m.get(id), (g) => g.summary.status === 'ready', { label: 'hub session ready' });
   const one = await call(port, 'GET', `/api/workspace/sessions/${id}`, undefined, hub.token);
   assert.equal(one.json.data.summary.id, id);
+  const settings = await call(port, 'POST', `/api/workspace/sessions/${id}/settings`, { level: 'edits' }, hub.token);
+  assert.equal(settings.status, 200);
+  assert.equal(settings.json.data.mode, 'edits');
+  assert.equal((await call(port, 'POST', `/api/workspace/sessions/${id}/settings`, { level: 'edits' })).status, 403, 'settings need the token');
+  assert.equal((await call(port, 'POST', `/api/workspace/sessions/${id}/settings`, {}, hub.token)).status, 400);
   assert.equal((await call(port, 'POST', `/api/workspace/sessions/${id}/stop`, {}, hub.token)).status, 200);
   assert.equal((await call(port, 'GET', '/api/workspace/sessions/../../etc', undefined, hub.token)).status, 404);
   assert.equal((await call(port, 'POST', `/api/workspace/sessions/${id}/explode`, {}, hub.token)).status, 404);
@@ -441,4 +447,76 @@ test('workspace hand-off: another tool gets the task and the last answer as its 
   assert.match(brief, /Add exportToMarkdown/);
   assert.doesNotMatch(brief, /sub-agent notes/, 'only the lead agent\'s answer');
   assert.equal(handoffText(reduceEvents([], { id: 'ws-h-2', tool: 'kiro' })), null);
+});
+
+// ---- names the tools give their sessions, settings changed mid-session, the new-session draft ----
+
+test('workspace titles: Claude Code /rename wins over its generated title, Copilot reads its session summary', (t) => {
+  const lines = [
+    JSON.stringify({ type: 'summary', summary: 'Old summary' }),
+    JSON.stringify({ type: 'ai-title', aiTitle: 'Fix the export' }),
+    JSON.stringify({ type: 'user', message: { content: 'hi' } }),
+  ];
+  assert.equal(claudeTitleFromText(lines.join('\n')), 'Fix the export');
+  assert.equal(claudeTitleFromText([...lines, JSON.stringify({ type: 'custom-title', customTitle: '  My   name ' })].join('\n')), 'My name');
+  assert.equal(claudeTitleFromText('not json\n{"type":"user"}'), null);
+  assert.equal(copilotTitleFromYaml('id: abc\nsummary: "Tidy the README"\ncwd: /x\n'), 'Tidy the README');
+  assert.equal(copilotTitleFromYaml('id: abc\n'), null);
+
+  const box = sandbox(t);
+  const id = '0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b';
+  mkdirSync(join(box.userHome, '.claude', 'projects', 'C--code-app'), { recursive: true });
+  writeFileSync(join(box.userHome, '.claude', 'projects', 'C--code-app', `${id}.jsonl`), `${lines.join('\n')}\n`);
+  assert.equal(claudeTitle(id, { home: box.userHome }), 'Fix the export');
+  assert.equal(claudeTitle('../../etc', { home: box.userHome }), null, 'ids that could leave the folder are refused');
+  mkdirSync(join(box.userHome, '.copilot', 'session-state', 'abc123def'), { recursive: true });
+  writeFileSync(join(box.userHome, '.copilot', 'session-state', 'abc123def', 'workspace.yaml'), 'summary: Copilot named it\n');
+  assert.equal(copilotTitle('abc123def', { home: box.userHome }), 'Copilot named it');
+});
+
+test('workspace manager: the tool\'s own session name reaches the session, live (ACP) or read after a turn (Claude Code)', async (t) => {
+  const box = sandbox(t);
+  const m = manager(t, box, { titleOf: (tool, sid) => (tool === 'claude-code' && sid ? 'Named by the tool' : null), titleDelays: [0] });
+  const claude = m.start({ tool: 'claude-code', cwd: box.project, text: 'hello' });
+  const named = await until(() => m.get(claude.id), (g) => g.summary.toolTitle === 'Named by the tool', { label: 'Claude Code title' });
+  assert.equal(named.state.toolTitle, 'Named by the tool');
+  assert.equal(sessionName(named.summary), 'Named by the tool');
+  assert.equal(named.summary.title, 'hello', 'Cairn keeps its own title too');
+
+  const kiro = m.start({ tool: 'kiro', cwd: box.project, text: 'give it a title' });
+  const kiroNamed = await until(() => m.get(kiro.id), (g) => g.summary.toolTitle === 'Fix the login bug', { label: 'ACP session_info_update' });
+  assert.equal(kiroNamed.state.toolTitle, 'Fix the login bug');
+});
+
+test('workspace manager: approvals change mid-session for every tool, the model only in Claude Code', async (t) => {
+  const box = sandbox(t);
+  const m = manager(t, box);
+  const claude = m.start({ tool: 'claude-code', cwd: box.project, text: 'hello' });
+  await until(() => m.get(claude.id), (g) => g.summary.status === 'ready', { label: 'first turn' });
+  assert.throws(() => m.configure(claude.id, {}), /Send level or model/);
+  assert.throws(() => m.configure(claude.id, { level: 'yolo' }), /Permission level/);
+  const summary = m.configure(claude.id, { level: 'plan', model: 'opus' });
+  assert.equal(summary.mode, 'plan');
+  m.prompt(claude.id, 'settings?');
+  const answered = await until(() => m.get(claude.id), (g) => g.state.items.some((i) => i.kind === 'assistant' && /mode=plan model=opus/.test(i.text)), { label: 'Claude Code got the new settings' });
+  assert.equal(answered.state.mode, 'plan');
+  assert.equal(answered.state.model, 'opus');
+  assert.ok(answered.state.items.some((i) => i.kind === 'notice' && /Plan only/.test(i.text)), 'the trail says what changed');
+
+  const kiro = m.start({ tool: 'kiro', cwd: box.project, text: 'hello', level: 'ask' });
+  await until(() => m.get(kiro.id), (g) => g.summary.status === 'ready', { label: 'ACP turn' });
+  assert.throws(() => m.configure(kiro.id, { model: 'opus' }), /keeps the model/);
+  assert.equal(m.configure(kiro.id, { level: 'edits' }).mode, 'edits');
+  m.prompt(kiro.id, 'ask permission');
+  const asking = await until(() => m.get(kiro.id), (g) => g.summary.status === 'needs-you', { label: 'ACP asks for the command only' });
+  assert.ok(asking.state.items.some((item) => item.kind === 'permission' && item.by === 'cairn'), 'edits are now allowed by Cairn');
+});
+
+test('workspace draft: one sentence says what sending the first message will do', () => {
+  const claude = { id: 'claude-code', name: 'Claude Code' };
+  assert.equal(draftSentence({ tools: [claude], level: 'ask', agent: 'cairn:coordinator', folder: 'C:\\code\\app' }),
+    'Claude Code starts in app as cairn:coordinator, and asks you before anything that needs approval.');
+  assert.match(draftSentence({ tools: [claude], level: 'plan', model: 'opus' }), /in the folder you choose with the tool's own agent on opus, and reads and plans/);
+  assert.match(draftSentence({ tools: [claude, { id: 'kiro', name: 'Kiro CLI' }], compare: true, folder: '/x/app' }), /^Claude Code and Kiro CLI each get the same task in app/);
+  assert.equal(draftSentence({ tools: [] }), 'Pick a tool to start.');
 });

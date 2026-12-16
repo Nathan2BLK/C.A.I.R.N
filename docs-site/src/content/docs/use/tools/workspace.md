@@ -25,14 +25,21 @@ what needs you first, and a readable trail of what every agent does, hands off a
 
 ## Start a session
 
-1. Open **Sessions** in the sidebar (or press `g` then `w`), then **New session**.
-2. Choose the tool, the folder and say what you want.
-3. Approvals: **Ask me** (every action that needs approval comes to you), **Accept edits** (file edits inside the
-   folder go ahead; commands and the rest still ask) or **Plan only** (the agent reads and plans; edits and commands
-   are refused). Cairn never offers modes that skip approvals.
-4. Agent: the Cairn coordinator when Cairn is installed in that tool, or the tool's default agent. Model when the
-   tool lets you choose.
-5. **Review** shows the exact command line and what to watch for. **Start session**.
+1. Open **Sessions** in the sidebar (or press `g` then `w`). A new session is already open, with defaults: the
+   tool, approvals and folder of your last session, the Cairn coordinator when installed, the tool's default model.
+   One sentence above says what will happen.
+2. Change any setting with the chips above the message box, or leave them:
+   - **Tool**: one tool, or **Compare tools**.
+   - **Folder**: a full path, or one of your recent folders.
+   - **Approvals**: **Ask me** (every action that needs approval comes to you), **Accept edits** (file edits inside
+     the folder go ahead; commands and the rest still ask) or **Plan only** (the agent reads and plans; edits and
+     commands are refused). Cairn never offers modes that skip approvals.
+   - **Agent**: the Cairn coordinator when Cairn is installed in that tool, or the tool's default agent.
+   - **Model** when the tool lets you choose.
+3. Write what you want and press **Start session** (or Ctrl Enter). *See the exact command* shows the command line
+   and what to watch for; Cairn checks it as you change settings.
+4. While it runs, **Approvals** can still change (all tools), and so can the **Model** in Claude Code. Tool, folder
+   and agent stay as they started: start a new session to change them.
 
 ## Several tools
 
@@ -46,6 +53,8 @@ what needs you first, and a readable trail of what every agent does, hands off a
 
 ## Follow and steer it
 
+- Each session shows the name its tool gave it (Claude Code, Copilot CLI and ACP agents name their sessions), with
+  your first message under it.
 - The list on the left groups sessions: **Needs you** (a question is open), **Working**, **Your turn**, **Ended**.
 - The trail shows your messages, the agent's text as it writes, tool calls (read, edit, command, search, web, MCP),
   hand-offs to sub-agents, the plan and every approval with who gave it (you or Cairn).

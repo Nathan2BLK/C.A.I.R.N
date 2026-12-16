@@ -166,7 +166,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       case 'current_mode_update':
         emit({ type: 'notice', level: 'info', text: `Mode: ${update.currentModeId}` });
         break;
-      default: break; // available_commands_update, config_option_update, session_info_update, user_message_chunk
+      case 'session_info_update':
+        if (typeof update.title === 'string' && update.title.trim()) emit({ type: 'session.info', toolTitle: update.title.trim().slice(0, 200) });
+        break;
+      default: break; // available_commands_update, config_option_update, user_message_chunk
     }
   }
 
@@ -322,6 +325,12 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       permissions.delete(requestId);
       write({ id: pending.rpcId, result: { outcome: { outcome: 'selected', optionId } } });
       emit({ type: 'permission.resolved', id: requestId, optionId, outcome: option.kind.startsWith('allow') ? 'allowed' : 'denied', by: 'you' });
+    },
+    /** Approvals change at once: Cairn answers by the new level from the next request on. The model is fixed at start. */
+    configure({ level } = {}) {
+      if (!level) return;
+      options.level = level;
+      emit({ type: 'session.settings', mode: level });
     },
     interrupt() {
       queue.length = 0;
