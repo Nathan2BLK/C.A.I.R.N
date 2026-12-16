@@ -97,6 +97,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Claude Code plugin check uses a pinned Claude Code** (`CLAUDE_CODE_VERSION` in its workflow) instead of the newest one, so an upstream release no longer turns it red; the weekly run says when a newer version is out.
 
 ### Fixed
+- **Installing a new version no longer stops on "Error opening file for writing: …\node\node.exe".** The installer now stops every program still running from Cairn's folder (the MCP server your AI tools start, a hub the tray app restarted) before it replaces the files; your AI tools start the MCP server again on their next request. CI checks an update over a running `node.exe`.
 - **Copilot sessions no longer lose the agent you picked after an interrupted hand-off.** A hand-off that never logged its end made Cairn take every later pick for a delegated agent. `cairn usage agents --explain` shows the shape behind each group, without any text.
 - **`cairn pack new` on a pre-release.** The range it wrote (`>=1.0 <2`) refused the Cairn that made the pack, because 1.0.0-rc.1 sorts before 1.0; on a pre-release it now starts at that version's first pre-release (`>=1.0.0-0 <2`).
 - **Files saved with a BOM and brain names with a quote.** The usage ledger, the GitHub quota record and the brain registry and its copies are read even when a Windows editor saved them with a byte-order mark (the first ledger row was dropped); a brain folder whose name holds a double quote gets a valid `_brain/config.json`; `brain brains list` names the option it refuses.

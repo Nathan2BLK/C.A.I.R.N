@@ -258,6 +258,24 @@ jobs:
           $log = Join-Path $profile '.cairn/hub/service.log'
           if (Test-Path $log) { Write-Host '--- service.log'; Get-Content $log -Tail 60 }
           if ($run.ExitCode -ne 0) { throw "The installed app did not start Cairn (code $($run.ExitCode))" }
+      - name: Smoke test an update over a running Cairn (bundled node.exe in use)
+        timeout-minutes: 6
+        # What an AI tool does between two versions: Cairn's MCP server runs on the bundled node.exe,
+        # which Windows refuses to replace ("Error opening file for writing"). The installer's
+        # pre-install hook (windows/hooks.nsh) must stop every program running from the install folder.
+        env:
+          NAME: ${{ steps.built.outputs.name }}
+        run: |
+          $setup = Get-Item "unsigned/$env:NAME"
+          $app = Join-Path (Join-Path $env:RUNNER_TEMP 'cairn-smoke') 'app'
+          $busy = Start-Process -FilePath (Join-Path $app 'node/node.exe') -ArgumentList '-e', 'setInterval(() => {}, 1000)' -PassThru
+          Start-Sleep -Seconds 2
+          if ($busy.HasExited) { throw 'The stand-in for the MCP server did not keep running' }
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$app" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Update over a running Cairn failed with code $($install.ExitCode)" }
+          if (-not $busy.WaitForExit(5000)) { $busy.Kill(); throw 'The installer left the bundled node.exe running: an update would fail with "Error opening file for writing"' }
+          & (Join-Path $app 'node/node.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'node.exe does not run after the update' }
       - name: Smoke test the app window (opens like a person opens it, shows the Home screen)
         # The real window (WebView2, like on every Windows PC) is opened with a debugging port; the
         # script waits for "Welcome to Cairn", saves a screenshot and fails on a blank screen or page errors.
