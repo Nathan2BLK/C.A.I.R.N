@@ -28,6 +28,7 @@ editUrl: false
 - [GET /api/brain/templates](#get-apibraintemplates)
 - [GET /api/brain/timeline](#get-apibraintimeline)
 - [GET /api/brain/route?q=](#get-apibrainrouteq)
+- [GET /api/brain/graph?brain=](#get-apibraingraphbrain)
 - [GET /api/settings and PUT /api/settings](#get-apisettings-and-put-apisettings)
 - [GET /api/health](#get-apihealth)
 - [GET /api/maintenance](#get-apimaintenance)
@@ -513,6 +514,10 @@ The shown brain's history, as `cairn brain timeline --json` gives it (read-only,
 ### `GET /api/brain/route?q=`
 
 Which brains an agent would open for a question, with the same rules as MCP `brain_route` (no model; a privacy-red brain opens only when named): `question`, `selected` (`id`, `kind`, `score`, `why`), `confirm` (matches, but its policy asks first), `unreachable` (`state`, `reason`, `fix`) and `skipped` (`reason`). An empty `q` returns empty lists. The Brains screen's *Which brain answers?* reads it.
+
+### `GET /api/brain/graph?brain=`
+
+The brain explorer's map (`cairn.brain-graph/1`, built by `core/brain/graph.mjs` in a worker, kept 20 seconds per brain, dropped by any brain action). `brain` is a registered brain id or `own` (the main vault); without it, the active brain. Any readable brain answers without switching the active one; an unknown id is 404 `brain_not_found`, an unreachable one 409 `brain_unreachable`. Visibility is that brain's own: privacy red behind `showRestricted` for a brain of your own, only `public` and `internal` for a shared brain, the declared floor for a foreign brain. `data`: `nodes` (`id` = path, `title`, `type`, `group` = zone or top folder, `updated`, `created`, `summary` cut at 280 characters, `topics`, `privacy`, `classification`), `links` (directed: `source`, `target`, `rels` = frontmatter property names or `mentions`, `weight`), `wanted` (links to a note nobody wrote: `id` `?<name>`, `title`, `refs`, `from`), `groups` (`name`, `zone`, `notes`), `total`, `cut` (`notes` over `max`, 4,000), `hidden` (`notes`, and `links` to them: dropped, never shown as wanted), `skipped` (`files`, `attachments`), `brain` (`id`, `kind`). The *Map* tab of a brain's page reads it.
 
 ### `GET /api/settings` and `PUT /api/settings`
 

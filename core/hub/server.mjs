@@ -290,6 +290,7 @@ export function createHub({
     if (path === '/api/brain/templates') return get('brain/templates', () => data.brainTemplates());
     if (path === '/api/brain/timeline') return get('brain/timeline', () => data.brainTimeline());
     if (path === '/api/brain/route') return get('brain/route', () => data.brainRoute(params.get('q') ?? ''));
+    if (path === '/api/brain/graph') return get('brain/graph', () => data.brainGraph({ brain: params.get('brain') ?? '' }));
     if (path === '/api/health') {
       return get('health', () => ({ notes: [], data: { version: life.version, installedVersion: currentVersion(), bootId: life.bootId, startedAt: life.startedAt, pid: process.pid, supervised: life.supervised } }));
     }

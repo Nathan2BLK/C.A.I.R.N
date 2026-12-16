@@ -2,6 +2,7 @@
 // privacy, when it opens), then six tabs: Overview (the strata of its zones, recent notes, a search that
 // jumps to Notes), Notes (search with a reading pane), Settings (its card and its rules, as a form),
 // Backup (this computer and its remote, side by side, with push and pull) and Health (waymarks).
+// Map (the brain explorer, components/brain-map.mjs) reads any readable brain without switching.
 // Reads GET /api/brain/brains (+ /context and /health for the brain whose notes are shown); every change
 // goes through a preview (brain-use, brain-settings, brain-sync, brain-remove).
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
@@ -13,6 +14,7 @@ import { confirmAction } from '../lib/ui.mjs';
 import { fmtInt, relDay } from '../lib/format.mjs';
 import { Button, CommandHint, Segmented, Switch } from './controls.mjs';
 import { BrainHealthDetails, rebuildIndex } from './brain-health.mjs';
+import { BrainMap } from './brain-map.mjs';
 import { startSync } from './brain-switcher.mjs';
 import { BrainCairn, makeMain, RepoGlyph } from './brains-home.mjs';
 import { Icon, Waymark } from './icons.mjs';
@@ -368,6 +370,7 @@ export function BrainDetail({ id, tab, notes }) {
         <p class="muted">Cairn shows one brain’s notes at a time; ${activeId === 'own' ? 'your main vault' : activeId} is shown now.</p>
         ${b.canRead ? html`<${Button} variant="primary" icon="eye" onClick=${() => readHere(b)}>Show the notes of ${b.displayName}…</${Button}>` : html`<p class="small muted">${b.reachable ? 'This brain cannot be read here.' : 'This brain is not on this computer.'}</p>`}
       </div>`) : null}
+      ${current === 'map' ? (b.active || b.canRead || b.own ? html`<${BrainMap} key=${b.id} b=${b} />` : html`<div class="brain-ov-empty sunk"><p class="muted">${b.reachable ? 'This brain cannot be read here, so it cannot be mapped.' : 'This brain is not on this computer, so it cannot be mapped here.'}</p></div>`) : null}
       ${current === 'settings' ? html`<${Settings} b=${b} />` : null}
       ${current === 'backup' ? html`<${Backup} b=${b} reload=${res.reload} />` : null}
       ${current === 'decisions' ? html`<${Decisions} b=${b} />` : null}

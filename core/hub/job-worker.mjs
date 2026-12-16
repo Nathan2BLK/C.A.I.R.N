@@ -139,6 +139,10 @@ async function run({ kind, args, context }) {
   if (kind === 'doctor-fix') return runDoctorFixJob({ args, context, log });
   if (kind === 'pack-source') return packSourceOperation({ home, ...args });
   if (kind === 'doctor') return doctorReport({ home, vault: args.vault ?? undefined });
+  if (kind === 'brain-graph') {
+    const { brainGraph } = await import('../brain/graph.mjs');
+    return brainGraph(args.vault, { audience: args.audience ?? null, foreign: args.foreign ?? null, showRestricted: Boolean(args.showRestricted), id: args.id ?? null });
+  }
   if (kind === 'brain-scan') return scanBrain(args.vault, { audience: args.audience ?? null, foreign: args.foreign ?? null });
   if (kind === 'brain-sync') {
     const { applyPull, applyPush, fetchBrain } = await import('../brain/sync.mjs');

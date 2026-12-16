@@ -50,6 +50,7 @@ import { packPins, packSourceOperation, packUpdateRows } from './packs-source.mj
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 import { plural } from '../plural.mjs';
 import { buildTimeline } from '../brain/timeline.mjs';
+import { brainGraph } from '../brain/graph.mjs';
 import { applyPull, applyPush, fetchBrain } from '../brain/sync.mjs';
 
 const DAY = 86400000;
@@ -402,6 +403,7 @@ export class HubData {
 
   // Data changed by an action: drop the snapshots it affects.
   invalidate(...names) {
+    if (names.includes('brain')) this.graphCache?.clear();
     for (const name of names) {
       this[name]?.invalidate?.();
       for (const also of INVALIDATES_TOO[name] ?? []) this[also]?.invalidate?.();
@@ -1169,6 +1171,29 @@ export class HubData {
     const target = brain ? this.brainTargetFor(brain) : this.activeBrainTarget();
     const note = brainNoteView(target.root, { path, mode, section }, this.settings().settings.showRestricted, target.audience, target.foreign);
     return { notes: [], data: { ...note, obsidianUri: obsidianUri(target.root, note.path), brain: target.id } };
+  }
+
+  // GET /api/brain/graph?brain=: the brain explorer's map (core/brain/graph.mjs): every note the screen may show,
+  // the links between them and the wanted notes. Any readable brain, without switching the active one, under
+  // that brain's own rules (privacy red behind showRestricted for your own, the ceiling for shared ones).
+  // Read in a worker (a few thousand files), kept 20 seconds per brain so moving between tabs is instant.
+  async brainGraph({ brain = '' } = {}) {
+    this.requireVault();
+    const target = brain ? this.brainTargetFor(brain) : this.activeBrainTarget();
+    const showRestricted = Boolean(this.settings().settings.showRestricted);
+    const key = `${target.root}\0${showRestricted}`;
+    this.graphCache ??= new Map();
+    const hit = this.graphCache.get(key);
+    if (hit && Date.now() - hit.at < 20000) return hit.view;
+    const args = { vault: target.root, audience: target.audience, foreign: target.foreign, showRestricted, id: target.id };
+    const data = await this.offThread('brain-graph', args, () => brainGraph(target.root, args));
+    const notes = [];
+    if (data.hidden.notes) notes.push(`${plural(data.hidden.notes, 'note')} not shown here (private, or above this brain's sharing ceiling)${showRestricted || target.audience ? '' : '; set showRestricted in the hub settings to show private notes'}`);
+    if (data.cut.notes) notes.push(`${plural(data.cut.notes, 'note')} left out: the map keeps the ${data.max} most linked`);
+    const view = { notes, data: { ...data, brain: { id: target.id, kind: target.kind } } };
+    this.graphCache.set(key, { at: Date.now(), view });
+    if (this.graphCache.size > 12) this.graphCache.delete(this.graphCache.keys().next().value);
+    return view;
   }
 
   // GET /api/brain/health
