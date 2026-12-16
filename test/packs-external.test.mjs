@@ -13,6 +13,7 @@ import { listPackDefinitions, packFindings, packSelection, packStatus, resolvePa
 import { hashDirectory } from '../core/spec/hash.mjs';
 import { isExternalSource, readLock, validateLock } from '../core/spec/lock.mjs';
 import { NO_HOOKS } from '../core/security/git.mjs';
+import { writeOwnText } from './support/own-text.mjs';
 
 const temporary = (t, name) => {
   const dir = mkdtempSync(join(tmpdir(), `cairn-${name}-`));
@@ -47,7 +48,7 @@ async function quiet(args) {
 
 // ---------------------------------------------------------------- pack new + contract
 
-test('pack new: the scaffold is a pack repository that meets the contract in strict mode', (t) => {
+test('pack new: the scaffold is a pack repository; it meets the contract in strict mode once its template text is replaced', (t) => {
   const dir = scaffold(t, 'river-tools', { kinds: ['skills', 'agents', 'instructions', 'branding'] });
   for (const file of ['pack.json', 'README.md', 'CHANGELOG.md', '.gitignore', '.github/workflows/validate.yml', 'agents.json', 'instructions.md', 'branding/brand.json', 'skills/river-tools-example/SKILL.md']) {
     assert.ok(existsSync(join(dir, file)), file);
@@ -57,6 +58,12 @@ test('pack new: the scaffold is a pack repository that meets the contract in str
   assert.equal(manifest.cairn, cairnRangeFor());
   assert.equal(manifest.layer, 'contribution');
   assert.match(readFileSync(join(dir, '.github/workflows/validate.yml'), 'utf8'), /cairn\.mjs pack validate pack --strict/);
+  // Fresh from the scaffold: valid, but --strict (the CI job) stops until the author writes their own text.
+  const fresh = validatePack(dir, { strict: true });
+  assert.equal(validatePack(dir).ok, true);
+  assert.equal(fresh.ok, false);
+  assert.deepEqual([...new Set(rules(fresh, 'warn'))], ['placeholder-left']);
+  writeOwnText(dir);
   const report = validatePack(dir, { strict: true });
   assert.equal(report.contract, PACK_CONTRACT);
   assert.deepEqual(rules(report), []);
@@ -111,7 +118,7 @@ test('contract: links are refused; missing README and title are warnings that --
   try { symlinkSync(join(linked, 'README.md'), join(linked, 'LINK.md')); } catch { t.diagnostic('links are not available here'); }
   if (existsSync(join(linked, 'LINK.md'))) assert.ok(rules(validatePack(linked)).includes('pack-link'));
 
-  const bare = scaffold(t);
+  const bare = writeOwnText(scaffold(t));
   rmSync(join(bare, 'README.md'));
   editManifest(bare, (m) => { delete m.title; m.defaultEnabled = true; });
   const report = validatePack(bare);
@@ -310,6 +317,8 @@ test('CLI: pack new, validate, add, enable, list, update and remove against --ho
   const home = homeFor(t);
   const dir = join(temporary(t, 'ext-cli'), 'trail-kit');
   assert.equal((await quiet(['pack', 'new', 'trail-kit', '--dir', dir, '--title', 'Trail kit'])).code, 0);
+  assert.equal((await quiet(['pack', 'validate', dir, '--strict'])).code, 1, 'template text left: --strict stops');
+  writeOwnText(dir);
   const validation = await quiet(['pack', 'validate', dir, '--strict', '--json']);
   assert.equal(validation.code, 0);
   assert.equal(JSON.parse(validation.out).contract, PACK_CONTRACT);
