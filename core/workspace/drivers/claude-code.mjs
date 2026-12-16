@@ -249,6 +249,20 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
       write({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } });
       emit({ type: 'permission.resolved', id: requestId, optionId, outcome: allow ? 'allowed' : 'denied', by: 'you' });
     },
+    /** Change approvals or model while the session runs (the SDK's set_permission_mode and set_model). */
+    configure({ level, model } = {}) {
+      if (level) {
+        options.level = level;
+        controlSeq += 1;
+        write({ type: 'control_request', request_id: `cairn-mode-${controlSeq}`, request: { subtype: 'set_permission_mode', mode: MODE_FOR_LEVEL[level] ?? 'default' } });
+      }
+      if (model) {
+        options.model = model === 'default' ? null : model;
+        controlSeq += 1;
+        write({ type: 'control_request', request_id: `cairn-model-${controlSeq}`, request: { subtype: 'set_model', ...(model === 'default' ? {} : { model }) } });
+      }
+      emit({ type: 'session.settings', ...(level ? { mode: level } : {}), ...(model ? { model: model === 'default' ? null : model } : {}) });
+    },
     interrupt() {
       if (!busy) return;
       queue.length = 0;

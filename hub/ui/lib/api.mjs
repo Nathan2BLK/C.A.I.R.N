@@ -333,6 +333,12 @@ async function mockWorkspace(path, body) {
     return mockGet(clean);
   }
   await new Promise((r) => setTimeout(r, 300));
+  if (clean === '/api/workspace/sessions' && body.preview && Array.isArray(body.tools)) {
+    const names = { 'claude-code': 'Claude Code', copilot: 'GitHub Copilot CLI', kiro: 'Kiro CLI', codex: 'Codex' };
+    const runs = body.tools.map((tool) => ({ tool, name: names[tool] || tool, agent: body.agents?.[tool] || null, warnings: ['Sample data: nothing starts on this laptop.'],
+      command: tool === 'claude-code' ? 'claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode plan' : tool === 'kiro' ? 'kiro-cli acp' : tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp' }));
+    return envelope('workspace/sessions', { preview: true, compare: true, cwd: body.cwd, level: 'plan', runs });
+  }
   if (clean === '/api/workspace/sessions' && body.preview) {
     const level = { ask: 'default', edits: 'acceptEdits', plan: 'plan' }[body.level] || 'default';
     const command = body.tool === 'claude-code'

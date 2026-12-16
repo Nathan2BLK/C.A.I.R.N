@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A scripted stand-in for `claude -p --input-format stream-json --output-format stream-json` (tests only).
 // The prompt text picks the script: "permission" asks for a Bash approval, "agent" hands off to a sub-agent,
-// "slow" waits for an interrupt, "fail" ends with an error result, "crash" exits with code 3.
+// "slow" waits for an interrupt, "fail" ends with an error result, "crash" exits with code 3, "settings?" answers
+// with the permission mode and model last set through control requests.
 import { createInterface } from 'node:readline';
 
 // `node --test` also runs every .mjs under test/: without the flag the tests pass, do nothing.
@@ -14,12 +15,20 @@ let initDone = false;
 let pendingPermission = null;
 let waitingInterrupt = null;
 let n = 0;
+let setMode = null;
+let setModelTo = null;
 
 process.stderr.write(`fake claude ${args.join(' ')}\n`);
 const rl = createInterface({ input: process.stdin });
 rl.on('line', (line) => {
   const msg = JSON.parse(line);
   if (msg.type === 'control_request' && msg.request?.subtype === 'initialize') { out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {} } }); return; }
+  if (msg.type === 'control_request' && ['set_permission_mode', 'set_model'].includes(msg.request?.subtype)) {
+    if (msg.request.subtype === 'set_permission_mode') setMode = msg.request.mode;
+    else setModelTo = msg.request.model ?? 'default';
+    out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {} } });
+    return;
+  }
   if (msg.type === 'control_request' && msg.request?.subtype === 'interrupt') {
     out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id } });
     if (waitingInterrupt) { const done = waitingInterrupt; waitingInterrupt = null; done(); }
@@ -73,6 +82,7 @@ async function turn(prompt) {
     result({ subtype: 'error_during_execution', is_error: true, result: '' });
     return;
   }
+  if (prompt.includes('settings?')) { text(`m${n}q`, [`mode=${setMode}`, ` model=${setModelTo}`]); result(); return; }
   if (prompt.includes('secret')) { text(`m${n}k`, ['token=ghp_', 'abcdefghijklmnopqrstuvwxyz0123456789AB']); result(); return; }
   text(`m${n}`, ['Hello', ' from', ' fake', ' Claude']);
   result();
