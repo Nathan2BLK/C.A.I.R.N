@@ -4,6 +4,7 @@ import { basename, extname, join, relative } from 'node:path';
 
 import { listForeignNotes, readForeignNote } from './foreign.mjs';
 import { parseNote } from './frontmatter.mjs';
+import { isRed } from './labels.mjs';
 import { classificationAllowed } from './retrieval.mjs';
 import { estimateTokens } from './text.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
@@ -173,7 +174,7 @@ export function brainDigest(vault, {
       || Boolean(tracked) || Boolean(mtimeDay && mtimeDay >= since && mtimeDay <= until);
     if (!createdInWindow && !updatedInWindow) continue;
     // Counted before anything about the note is used, so a hidden note never shapes the visible output.
-    if (mcp && props.privacy === 'red') { hidden.private += 1; continue; }
+    if (mcp && isRed(props)) { hidden.private += 1; continue; }
     if (!classificationAllowed(props.classification ?? null, audience)) { hidden.classification += 1; continue; }
     const fromDates = (created && created >= since) || (updated && updated >= since);
     const status = props.status ? String(props.status) : null;

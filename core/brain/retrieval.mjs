@@ -5,6 +5,7 @@ import {
 import { basename, extname, join, relative, resolve } from 'node:path';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
+import { CLASSIFICATION_LEVELS, classificationOf, isRed, privacyOf, readLabel } from './labels.mjs';
 import { loadNodeSqlite } from '../node-sqlite.mjs';
 import { glossaryExpansions, loadGlossary } from './glossary.mjs';
 import { watchVaultChanges } from './index-watch.mjs';
@@ -50,6 +51,13 @@ function toRelative(vault, file) {
 
 function titleFor(path, body, props) {
   return String(props.title ?? body.match(/^#\s+(.+)$/m)?.[1] ?? basename(path, extname(path)));
+}
+
+/** One front matter value as a single string for an index column (a list joined), or null. */
+function scalar(value) {
+  if (value === undefined || value === null) return null;
+  if (Array.isArray(value)) return value.flat(Infinity).map(String).join(', ');
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
 function listValue(value) {
@@ -102,12 +110,14 @@ function noteRecord(path, text, mtime, hash, foreign = null, legacy = null) {
     summary: String(parsed.props.summary ?? ''),
     tags: tags.join(' '),
     body: parsed.body,
-    classification: parsed.props.classification ?? null,
-    privacy: parsed.props.privacy ?? null,
-    visibility: parsed.props.visibility ?? null,
-    sensitivity: parsed.props.sensitivity ?? null,
-    status: parsed.props.status ?? null,
-    updated: parsed.props.updated ?? null,
+    // Labels are stored as read by labels.mjs (one value, fail closed), the other columns as one string:
+    // a list in front matter (`status: [a, b]`) cannot be bound to SQLite and used to abort the refresh.
+    classification: classificationOf(parsed.props),
+    privacy: privacyOf(parsed.props),
+    visibility: scalar(parsed.props.visibility),
+    sensitivity: scalar(parsed.props.sensitivity),
+    status: scalar(parsed.props.status),
+    updated: scalar(parsed.props.updated),
     topics: listValue(parsed.props.topics).map((topic) => topic.replace(/^\[\[|\]\]$/g, '')),
     ...structureOf(parsed.props, parsed.body),
     hash,
@@ -413,35 +423,54 @@ function sqliteStore(vault) {
       const upsertFile = database.prepare(`
         INSERT OR REPLACE INTO file_state (path, mtime, size, hash, indexed, type, checked) VALUES (?,?,?,?,?,?,?)
       `);
+      const removePrevious = (path) => {
+        const previous = ftsRow.get(path);
+        if (!previous) return;
+        removeFts.run(previous.fts_rowid);
+        if (previous.trigram_rowid !== null && removeTrigram) removeTrigram.run(previous.trigram_rowid);
+        removeNote.run(path);
+      };
+      const store = (record) => {
+        // Both full-text tables hold folded text (lower case, no accents), like the query terms.
+        const folded = [record.title, record.summary, record.tags, record.body].map(fold);
+        const { lastInsertRowid } = insertFts.run(...folded);
+        const trigramRow = insertTrigram && wantsTrigram(mode, record)
+          ? Number(insertTrigram.run(...folded).lastInsertRowid) : null;
+        insertNote.run(
+          record.path, String(record.id), record.type, record.title, record.summary, record.tags, record.body,
+          record.classification, record.privacy, record.visibility, record.sensitivity, record.status,
+          record.updated === null ? null : String(record.updated), JSON.stringify(record.topics), record.hash,
+          record.mtime, Number(lastInsertRowid), trigramRow,
+          JSON.stringify(record.props), JSON.stringify(record.links),
+        );
+      };
+      const failed = [];
       database.exec('BEGIN IMMEDIATE');
       try {
-        for (const { path, state, record } of outcomes) {
+        for (const { path, state: observed, record } of outcomes) {
+          let state = observed;
           if (record !== undefined) {
-            const previous = ftsRow.get(path);
-            if (previous) {
-              removeFts.run(previous.fts_rowid);
-              if (previous.trigram_rowid !== null && removeTrigram) removeTrigram.run(previous.trigram_rowid);
-              removeNote.run(path);
-            }
+            removePrevious(path);
             if (record) {
-              // Both full-text tables hold folded text (lower case, no accents), like the query terms.
-              const folded = [record.title, record.summary, record.tags, record.body].map(fold);
-              const { lastInsertRowid } = insertFts.run(...folded);
-              const trigramRow = insertTrigram && wantsTrigram(mode, record)
-                ? Number(insertTrigram.run(...folded).lastInsertRowid) : null;
-              insertNote.run(
-                record.path, String(record.id), record.type, record.title, record.summary, record.tags, record.body,
-                record.classification, record.privacy, record.visibility, record.sensitivity, record.status,
-                record.updated === null ? null : String(record.updated), JSON.stringify(record.topics), record.hash,
-                record.mtime, Number(lastInsertRowid), trigramRow,
-                JSON.stringify(record.props), JSON.stringify(record.links),
-              );
+              // One note that cannot be stored is left out of the index and reported (M2): it no longer
+              // aborts the whole refresh, which used to leave every other note stale.
+              database.exec('SAVEPOINT cairn_note');
+              try {
+                store(record);
+                database.exec('RELEASE cairn_note');
+              } catch {
+                database.exec('ROLLBACK TO cairn_note');
+                database.exec('RELEASE cairn_note');
+                failed.push({ path, reason: 'INDEX_FAILED' });
+                if (state) state = { ...state, indexed: 0 };
+              }
             }
           }
           if (state === null) removeFile.run(path);
           else upsertFile.run(path, state.mtime, state.size, state.hash, state.indexed, state.type, state.checked);
         }
         database.exec('COMMIT');
+        return failed;
       } catch (error) {
         try {
           database.exec('ROLLBACK');
@@ -674,7 +703,7 @@ function refreshIndex(vault, requestedScope, {
         });
         if (outcome) outcomes.push(outcome);
       }
-      if (outcomes.length) store.apply(outcomes);
+      if (outcomes.length) unreadable.push(...(store.apply(outcomes) ?? []));
     }
     store.finish();
     return {
@@ -1010,7 +1039,7 @@ function matchesStructure(row, structure) {
 }
 
 function allowed(row, { type, mcp = false, audience = null, structure = null }) {
-  return (!type || row.type === type) && (!mcp || row.privacy !== 'red')
+  return (!type || row.type === type) && (!mcp || !isRed(row))
     && classificationAllowed(row.classification, audience) && matchesStructure(row, structure);
 }
 
@@ -1168,7 +1197,9 @@ export const CROSS_BRAIN_AUDIENCE = 'internal';
 
 export function classificationAllowed(classification, audience) {
   if (!audience) return true;
-  const rank = CLASSIFICATION_RANK.indexOf(classification);
+  // Read like every label (labels.mjs): `Internal`, `internal # team` and `[internal]` are internal, a value
+  // Cairn does not know is restricted.
+  const rank = CLASSIFICATION_RANK.indexOf(readLabel(CLASSIFICATION_LEVELS, classification).value);
   const ceiling = CLASSIFICATION_RANK.indexOf(audience);
   return rank >= 0 && ceiling >= 0 && rank <= ceiling;
 }
@@ -1341,6 +1372,11 @@ export async function retrieveFromBrain(vault, query, options = {}) {
       }
     }
     if (variants.length) found = fuseVariants(vault, found, variants, glossary, scoped, index);
+    // A stale index (its refresh failed) may hold labels a note no longer has: before an agent sees a
+    // result, its privacy and classification are read again from the file (M2). Fail closed.
+    if (options.mcp && index.stale && !direct) {
+      found = { ...found, ranked: found.ranked.filter(({ row }) => servableNow(vault, row.path, scoped)) };
+    }
   } finally {
     if (external) externalCaches.delete(key);
   }
@@ -1369,6 +1405,16 @@ export async function retrieveFromBrain(vault, query, options = {}) {
       ...(glossary.problems.length ? { glossaryProblems: glossary.problems } : {}),
     },
   };
+}
+
+/** Is the note at `path` still one an agent may read, from its file as it is now? false when unreadable. */
+function servableNow(vault, path, { audience = null } = {}) {
+  try {
+    const { record } = noteRecord(path, readFileSync(join(vault, path), 'utf8'), 0, '', null, legacyProfile(vault));
+    return Boolean(record) && !isRed(record) && classificationAllowed(record.classification, audience);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1459,10 +1505,20 @@ function matchingNote(vault, requested, foreign = null) {
   return null;
 }
 
+// Linear time: the old `^(#{1,6})\s+(.+?)\s*$` backtracked on a long run of spaces (seconds on 40 kB).
+// The title is trimmed in JavaScript instead.
 function headings(body) {
-  return [...body.matchAll(/^(#{1,6})\s+(.+?)\s*$/gm)].map((match) => ({
-    depth: match[1].length, title: match[2], index: match.index, line: body.slice(0, match.index).split('\n').length,
-  }));
+  const found = [];
+  let line = 1;
+  let last = 0;
+  for (const match of body.matchAll(/^(#{1,6})[ \t]+([^\n]*)$/gm)) {
+    const title = match[2].trim();
+    if (!title) continue;
+    for (let at = body.indexOf('\n', last); at >= 0 && at < match.index; at = body.indexOf('\n', at + 1)) line += 1;
+    last = match.index;
+    found.push({ depth: match[1].length, title, index: match.index, line });
+  }
+  return found;
 }
 
 /** A visible warning on a note that no longer holds, with where its replacement is when the note says. */
@@ -1481,7 +1537,7 @@ function retiredNotice(props) {
 export function getBrainNote(vault, requested, mode = 'summary', section = '', { mcp = false, audience = null, foreign = null } = {}) {
   const note = matchingNote(vault, requested, foreign);
   if (!note) throw new Error(`Note not found: ${requested}`);
-  if (mcp && (note.parsed.props.privacy === 'red')) {
+  if (mcp && isRed(note.parsed.props)) {
     throw new Error(`Note not found: ${requested}`);
   }
   if (!classificationAllowed(note.parsed.props.classification ?? null, audience)) {
@@ -1510,7 +1566,7 @@ export function brainContext(vault, { mcp = false, audience = null, foreign = nu
   const topics = new Map();
   const recent = [];
   for (const { file, path, parsed } of readableNotes(vault, foreign)) {
-    if (mcp && (parsed.props.privacy === 'red')) continue;
+    if (mcp && isRed(parsed.props)) continue;
     if (!classificationAllowed(parsed.props.classification ?? null, audience)) continue;
     const type = String(parsed.props.type);
     counts[type] = (counts[type] ?? 0) + 1;

@@ -1,4 +1,5 @@
 import { DATA_NOTICE, instructionSignals } from '../brain/injection.mjs';
+import { redactSecrets } from '../security/secrets.mjs';
 import { BRAIN_ID_PATTERN, resolveRegisteredBrain } from '../brain/brains.mjs';
 import {
   brainDigest, DEFAULT_DIGEST_DAYS, fitDigest, localDay, parseSince, sinceDays,
@@ -25,8 +26,24 @@ import {
 const MAX_SECTION_LENGTH = 4_000;
 const MAX_TEXT_LENGTH = 600;
 
+// Redacted before it is cut, so a secret at the cut is never sent in part.
 function string(value, maximum = MAX_TEXT_LENGTH) {
-  return String(value ?? '').slice(0, maximum);
+  return redactSecrets(String(value ?? '')).text.slice(0, maximum);
+}
+
+/**
+ * The one output boundary of the MCP tools (M6): every string of every answer goes through the shared
+ * secret redaction (core/security/secrets.mjs), whatever tool built it. A secret can reach the brain
+ * without the write guard (an edit in Obsidian, a foreign or pod brain, an import), and must not reach
+ * the model from there.
+ */
+export function redactOutput(value) {
+  if (typeof value === 'string') return redactSecrets(value).text;
+  if (Array.isArray(value)) return value.map(redactOutput);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactOutput(item)]));
+  }
+  return value;
 }
 
 // The tools that only read the brain. MCP clients get `annotations.readOnlyHint` on them (MCP
@@ -130,7 +147,7 @@ export const brainTools = [
       privacy: { type: 'string', enum: ['green', 'orange', 'red'] },
       visibility: { type: 'string', enum: ['personal', 'team', 'department'] },
       body: { type: 'string' },
-      force: { type: 'boolean' },
+      force: { type: 'boolean', description: 'Create the note even when a similar one exists. Never replaces an existing note.' },
       set: { type: 'array', items: { type: 'string' } },
       brain: { type: 'string', minLength: 1, description: 'Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.' },
     },
@@ -339,6 +356,10 @@ function ladderNote(ladder) {
 }
 
 export async function callBrainTool(vault, name, argumentsValue = {}) {
+  return redactOutput(await runBrainTool(vault, name, argumentsValue));
+}
+
+async function runBrainTool(vault, name, argumentsValue = {}) {
   const args = object(argumentsValue);
   if (name === 'brain_context') {
     const { root, audience, foreign } = readTarget(vault, args);
@@ -459,7 +480,10 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
       privacy: args.privacy,
       visibility: args.visibility,
       body: typeof args.body === 'string' ? args.body.slice(0, 4_000) : undefined,
+      // Over MCP, force only passes the duplicate check: an existing note (a private one included) is never
+      // replaced, so the tool keeps destructiveHint: false.
       force: args.force === true,
+      overwrite: false,
       set: args.set ?? [],
     });
     return { created: result.rel, id: result.displayId, ...indexStatus(result.index) };

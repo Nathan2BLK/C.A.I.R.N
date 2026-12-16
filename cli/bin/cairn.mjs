@@ -426,7 +426,7 @@ async function run(args) {
       console.log(JSON.stringify(output && typeof output === 'object' && !Array.isArray(output) ? { schema, ...output } : output, null, 2));
       if (subcommand === 'run' && output.skipped?.length) {
         const files = [...new Set(output.skipped.map(({ file }) => file))];
-        console.error(`Warning: ${files.length} file(s) not backed up because they look like they hold a secret: ${output.skipped.map(({ file, line, category }) => `${file}:${line} (${category})`).join(', ')}. Move the secret out of the brain, then run the backup again.`);
+        console.error(`Note: ${files.length} private (privacy-red) note(s) kept on this computer, not in the backup: ${files.join(', ')}.`);
       }
       return 0;
     } catch (error) {

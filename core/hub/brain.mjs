@@ -3,6 +3,7 @@ import { loadNodeSqlite } from '../node-sqlite.mjs';
 import { basename, join, relative, resolve } from 'node:path';
 import { loadVaultConfig } from '../brain/config.mjs';
 import { parseNote } from '../brain/frontmatter.mjs';
+import { isRed } from '../brain/labels.mjs';
 import {
   classificationAllowed, getBrainNote, isEligibleNote, searchBrain,
 } from '../brain/retrieval.mjs';
@@ -14,12 +15,11 @@ import { plural } from '../plural.mjs';
 
 const MAX_LISTED = 100;
 const listValue = (value) => (Array.isArray(value) ? value.map(String) : value ? [String(value)] : []);
-const isRed = (props) => props?.privacy === 'red';
 // Whether a note crosses into another brain: unlike the own vault (any privacy or classification,
 // gated only by the showRestricted preference), a foreign brain never shows privacy:red, and only
 // public/internal classifications cross the boundary (same ceiling as MCP's readTarget).
 const foreignVisible = (props, audience) => !audience
-  || (props?.privacy !== 'red' && classificationAllowed(props?.classification ?? null, audience));
+  || (!isRed(props) && classificationAllowed(props?.classification ?? null, audience));
 
 // Same exclusions as `cairn brain lint` and the index (journal, templates, log are not knowledge notes).
 const notLinted = (path, props) => isRawLayerFile(path, props) || /^(templates\/|journal\/|log\.md$)/i.test(path);
@@ -230,11 +230,12 @@ export function brainHealthView(scan, vault, showRestricted) {
   };
 }
 
-function frontmatterPrivacy(vault, path) {
+/** Is the note red, read from the file itself (labels.mjs)? A file that cannot be read counts as red. */
+function frontmatterRed(vault, path) {
   try {
-    return parseNote(readFileSync(join(vault, path), 'utf8')).props.privacy ?? null;
+    return isRed(parseNote(readFileSync(join(vault, path), 'utf8')).props);
   } catch {
-    return null;
+    return true;
   }
 }
 
@@ -255,7 +256,7 @@ export async function brainSearchView(vault, {
   });
   if (foreign) return { hidden: 0, results: results.slice(0, limit) };
   if (effectiveShowRestricted) return { hidden: 0, results };
-  const visible = results.filter((result) => frontmatterPrivacy(vault, result.path) !== 'red');
+  const visible = results.filter((result) => !frontmatterRed(vault, result.path));
   return { hidden: results.length - visible.length, results: visible.slice(0, limit) };
 }
 

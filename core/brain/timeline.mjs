@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { basename, extname, relative } from 'node:path';
 import { parseNote } from './frontmatter.mjs';
+import { classificationOf } from './labels.mjs';
 import { isRetired } from './retrieval.mjs';
 import { fold } from './text.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
@@ -103,7 +104,7 @@ export function buildTimeline(vault, { kinds = DEFAULT_TYPES, since = null, allC
     }
     const { props, body } = parsed;
     if (isRawLayerFile(path, props)) continue;
-    const visible = allClasses || SHOWN_CLASSES.includes(String(props.classification ?? ''));
+    const visible = allClasses || SHOWN_CLASSES.includes(String(classificationOf(props) ?? ''));
     all.push({ path, props, body, visible, title: titleOf(path, body, props) });
   }
   // Name lookup for supersede links: file name, title, alias.

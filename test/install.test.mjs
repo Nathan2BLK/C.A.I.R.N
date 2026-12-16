@@ -224,13 +224,14 @@ test('marked block updates preserve everything outside both marker styles', () =
   assert.equal(replaceMarkedBlock(hash, 'one', 'new', 'hash'), 'user-a\n# cairn:begin one\nnew\n# cairn:end one\nuser-b\n');
 });
 
-test('backup refuses credential-bearing remotes, and leaves a file that looks like a secret out (listed with its line)', (t) => {
+test('backup refuses credential-bearing remotes, and refuses to push when a file looks like a secret (listed with its line)', (t) => {
   const root = temporary('backup-security');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, 'home');
   const vault = join(root, 'vault');
-  mkdirSync(join(vault, '_brain'), { recursive: true });
+  mkdirSync(join(vault, '_brain', 'cache'), { recursive: true });
   writeFileSync(join(vault, '_brain', 'config.json'), '{"schema_version":2}\n');
+  writeFileSync(join(vault, '_brain', 'cache', 'index.sqlite'), 'note bodies');
   writeFileSync(join(vault, 'note.md'), '# Safe note\n');
   const refused = run(['backup', 'init', '--home', home, '--remote', 'https://token@example.invalid/private/brain.git']);
   assert.equal(refused.status, 1);
@@ -240,15 +241,27 @@ test('backup refuses credential-bearing remotes, and leaves a file that looks li
   execFileSync('git', ['init', '--bare', bare]);
   const initialized = run(['backup', 'init', '--home', home, '--remote', bare]);
   assert.equal(initialized.status, 0, initialized.stderr);
-  writeFileSync(join(vault, 'secret.txt'), ['safe line', `api_key = "${'a-very-secret-'}value"`, ''].join('\n'));
+  // Built at runtime so the repository's own secret scan does not flag this test.
+  writeFileSync(join(vault, 'secret.txt'), ['safe line', `DB_PASS${'WORD'}=${'s3cr3t'}${'Value9x'}`, ''].join('\n'));
   const result = run(['backup', 'run', '--home', home, '--vault', vault]);
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout).skipped, [{ file: 'secret.txt', line: 2, category: 'GENERIC_SECRET', reason: 'looks like a secret: not backed up' }]);
-  assert.match(result.stderr, /secret\.txt:2 \(GENERIC_SECRET\)/);
-  assert.doesNotMatch(result.stdout + result.stderr, /a-very-secret-value/);
+  assert.equal(result.status, 1, 'a secret stops the backup');
+  assert.match(result.stderr, /Backup refused: 1 finding .*secret\.txt:2 \(credential assignment\).*Nothing was pushed/);
+  assert.doesNotMatch(result.stdout + result.stderr, /s3cr3tValue9x/);
+  assert.throws(() => execFileSync('git', ['--git-dir', bare, 'rev-parse', '--verify', 'refs/heads/cairn-backup'], { stdio: 'ignore' }), 'nothing was pushed');
+
+  // A key or .env file stops it too, by its name.
+  rmSync(join(vault, 'secret.txt'));
+  writeFileSync(join(vault, '.env'), 'EMPTY=\n');
+  const envFile = run(['backup', 'run', '--home', home, '--vault', vault]);
+  assert.equal(envFile.status, 1);
+  assert.match(envFile.stderr, /\.env \(key or \.env file\)/);
+  rmSync(join(vault, '.env'));
+
+  const backedUp = run(['backup', 'run', '--home', home, '--vault', vault]);
+  assert.equal(backedUp.status, 0, backedUp.stderr);
   const files = execFileSync('git', ['--git-dir', bare, 'ls-tree', '-r', '--name-only', 'refs/heads/cairn-backup'], { encoding: 'utf8' }).trim().split(/\r?\n/).sort();
-  assert.deepEqual(files, ['cairn/config.json', 'vault/_brain/config.json', 'vault/note.md'], 'every other file is backed up');
-  // backup status does not count the left-out file as a change forever.
+  assert.deepEqual(files, ['cairn/config.json', 'vault/_brain/config.json', 'vault/note.md'], 'the index cache is never backed up');
+  // backup status does not count the cache as a change forever.
   const status = JSON.parse(run(['backup', 'status', '--home', home, '--vault', vault, '--json']).stdout);
   assert.equal(status.state, 'up-to-date');
 });

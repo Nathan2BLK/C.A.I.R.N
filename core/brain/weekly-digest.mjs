@@ -8,6 +8,7 @@ import { join, relative } from 'node:path';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote, serializeNote } from './frontmatter.mjs';
 import { uuidv7 } from './id.mjs';
+import { isRed } from './labels.mjs';
 import { validateNote } from './validate.mjs';
 import { listNotes } from './vault.mjs';
 import { commitBrainEdits } from './write.mjs';
@@ -72,7 +73,7 @@ export function weeklyDigest(vault, week) {
       created[type] = (created[type] ?? 0) + 1;
       if (HIGHLIGHT_TYPES.includes(type)) {
         // A note labelled privacy red is counted but never named outside itself.
-        if (props.privacy === 'red') hiddenTitles += 1;
+        if (isRed(props)) hiddenTitles += 1;
         else highlights[type].push(parsed.body.match(/^#\s+(.+)$/m)?.[1]?.trim() || path.split('/').at(-1).slice(0, -3));
       }
     } else if (within(changed)) {
