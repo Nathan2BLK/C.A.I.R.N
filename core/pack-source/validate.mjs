@@ -12,6 +12,7 @@ import { scanDirectory } from '../security/scan.mjs';
 import { hashDirectory } from '../spec/hash.mjs';
 import { ACTIVE_KINDS } from '../spec/kinds.mjs';
 import { capabilitiesOf } from './capabilities.mjs';
+import { packDefinitionFindings } from '../lint/definitions.mjs';
 import { PACK_SCHEMA } from '../spec/migrate/schema.mjs';
 import { PROTECTED_OWNER, canonicalName, protectedNames } from '../spec/protected.mjs';
 
@@ -178,6 +179,15 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
     for (const finding of packPresetFindings({ dir: path, pack: manifest.name, layer, records: known, unknownPack: 'warn' })) {
       add(finding.rule, finding.severity, finding.message, finding.file.slice(manifest.name.length + 1));
     }
+  }
+
+  // Best practices for the definitions themselves (descriptions that say when, roster lines, tools,
+  // budgets, no template text left): the checks `cairn lint` runs on the packs Cairn ships. Warnings, so
+  // only `--strict` (and the CI job `cairn pack new` writes) fails on them. Secrets (step 4) and coach
+  // protection (above) are already errors of the contract.
+  for (const item of packDefinitionFindings(path)) {
+    if (item.rule === 'contract-secret' || item.severity === 'error') continue;
+    add(item.rule, item.severity, item.message, item.file);
   }
 
   // 4. No secrets.

@@ -687,6 +687,34 @@ cairn pack sync                # on a new computer (after copying packs.lock.jso
 
 How a pack follows its repository depends on what it was added at: a version tag (`--ref v0.1.0`) is proposed the newest version tag (a new major version is flagged), a branch (`--ref main`, or no `--ref`) its newest commit, any other tag only if it was moved, and a full commit id never moves. `cairn pack sync` accepts only the exact content that was pinned: if the repository no longer holds it, it says so and `cairn pack update` lets you review what it holds now. The last check is kept in `~/.cairn/packs-updates.json`; the hub shows it in Setup › Packs (**Check for updates**, then **Update to …** on each pack, with a preview).
 
+## Create your own agents, skills, modes and rules
+
+Cairn helps you make what your team is missing, and checks it against its own practices before anything is saved. There are three ways in; they share the same checks.
+
+**With the coach (easiest).** Say what you need in your own words: type `/create` in Claude Code, Copilot or Kiro chat with the Cairn coordinator, or open the hub's Team › Create and use **Create it with the coach** (start it in the Workspace or copy it to your tool). The coach asks what it needs, picks the smallest kind that fits, writes it with you, runs `cairn new ... --check` until it is clean, shows you the file and what it costs, and saves only when you say yes.
+
+**In the hub.** Team › Create › pick a kind: a guided form with help and an example for each field, Cairn's checks beside it as you type (what must be fixed, what to improve, the words it adds to every turn) and the file it will write. **What you made** lists your creations to change or remove.
+
+**In a terminal.**
+
+```powershell
+cairn new                      # asks what to create, then each field, checking as you go
+cairn new skill release-check  # the same interview for one kind
+cairn new agent sql-reviewer --pack my-team --description "..." --roster "..." --tier standard --tools read,search --purpose "..." --workflow "Read the query | Check deletes" --output "Findings | VERDICT"
+cairn new skill --from draft.json --check --json   # check a draft without saving (what the coach runs)
+cairn new guide agent          # every field, with help and an example
+cairn new list                 # what you made
+cairn new agent --edit sql-reviewer --pack my-team --roster "..."
+cairn new remove agent sql-reviewer --pack my-team
+cairn install --apply          # then start a new session in your tool
+```
+
+Which kind? A **rule** is one line every session follows. A **skill** is a procedure loaded only when a task needs it. An **agent** is a specialist with its own context, tools and tier; the coordinator reads its roster line on every turn to decide to hand it work. A **mode** is a fixed route between agents for one kind of request. A **pack** bundles them to share.
+
+Where it goes: skills and rules go to your personal pack by default (yours only). Agents and modes live in a pack: Cairn keeps yours in your workshop, `<Cairn home>/workshop/<id>` (`my-team` unless you name it), and validates, adds, pins and turns it on each time you save. Shipped packs are never changed, so an update never overwrites your work. To share a workshop pack, push its folder to a repository; others add it with `cairn pack add <url>`.
+
+What the checks enforce: kebab-case names that are not taken, a description and roster line that say "Use when ...", a roster line of at most 20 words, the fewest tools (a specialist never gets `dispatch`), a real tier, no secrets, no template text left, and the word budgets (coordinator 1000, rules 600, skill list 800, agent contract 700, skill body 1500). Errors (`x`) block a save. Warnings (`!`) are Cairn's practices: fix them, or save anyway on purpose (`--force`, or the hub's checkbox).
+
 ## Brands and creative tools
 
 A pack can carry a brand (colours, fonts, rules, a theme) for presentations. To see and check the brands you have:

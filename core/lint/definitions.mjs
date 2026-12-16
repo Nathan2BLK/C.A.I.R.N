@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_TOOLS, CAPABILITIES, isMcpCapability } from '../../adapters/capabilities.mjs';
 import { allowList, builtinProblems } from '../agents/builtins.mjs';
@@ -52,6 +52,7 @@ export const RULES = [
   'coordinator-roster-anchor', 'coordinator-modes-anchor', 'pack-modes', 'builtin-allowlist', 'mcp-manifest', 'mcp-unused',
   'contract-secret', 'contract-size',
   'skill-name', 'skill-description', 'skill-description-length', 'skill-description-when', 'skill-size', 'skill-overlap',
+  'placeholder-left', 'agent-roster-words', 'agent-roster-hidden',
   'absolute-user-path', 'managed-marker',
   // Pack identity and the extension model (docs/SPEC.md); the manifest rules come from core/spec/manifest.mjs.
   'pack-layer-claim', 'core-depends-on-org', 'org-term-outside-org-pack', 'coach-protected',
@@ -135,6 +136,143 @@ function packTextFiles(dir) {
   return files;
 }
 
+// Text a scaffold or a template left for the author to replace ("Replace with ...", "replace-with-a-model").
+// Shipped to a model it reads as an instruction about nothing; `cairn pack validate --strict` and `cairn new` stop on it.
+export const PLACEHOLDER = /\b[Rr]eplace (with|this)\b|\breplace-with-[a-z-]+\b/;
+// A roster line is loaded on every turn in the coordinator: a trigger, not a description. Cairn convention:
+// at most 20 words (the shipped lines were 7 to 30 words on 2026-12-16, and five of them pushed the
+// coordinator over its 1000-word budget once two packs were on).
+export const MAX_ROSTER_WORDS = 20;
+const wordsIn = (text) => String(text).split(/\s+/).filter(Boolean).length;
+
+/** The first placeholder left in `text`, or null. */
+export function placeholderIn(text) {
+  const found = PLACEHOLDER.exec(String(text ?? ''));
+  return found ? found[0] : null;
+}
+
+/**
+ * The definition checks of one agent, without the cross-pack ones (name taken elsewhere): the checks
+ * `cairn lint`, `cairn pack validate` and the creation flow (`cairn new agent`, hub Team › Create) share.
+ * Each finding has `rule`, `severity`, `field` (the agent field to fix) and `message`; `servers` are the
+ * MCP servers the agent asks for. `declared` maps a declared server name to its pack.
+ */
+export function agentFindings(agent, { pack = null, declared = new Map(), hasModes = false } = {}) {
+  const findings = [];
+  const add = (severity, rule, field, message) => findings.push({ rule, severity, field, message });
+  const name = agent?.name;
+  if (typeof name !== 'string' || !KEBAB.test(name)) add('warn', 'agent-name', 'name', `Agent name "${name}" is not kebab-case.`);
+  if (pack !== PROTECTED_OWNER && protectedNames('agent', [name]).length > 0) add('error', 'coach-protected', 'name', `Agent "${name}" is the coach; only the ${PROTECTED_OWNER} pack may define it.`);
+  const description = agent?.description;
+  if (typeof description !== 'string' || !description.trim()) add('warn', 'agent-description', 'description', 'Agent has no description.');
+  else {
+    if (description.length > MAX_DESCRIPTION_CHARS) add('warn', 'agent-description-length', 'description', `Description is ${description.length} chars; limit ${MAX_DESCRIPTION_CHARS}.`);
+    if (!WHEN_CUE.test(description)) add('warn', 'agent-description-when', 'description', 'Description does not say when to use the agent.');
+  }
+  const tools = Array.isArray(agent?.tools) ? agent.tools : [];
+  for (const tool of tools) {
+    if (!KNOWN_TOOLS.has(tool) && !isMcpCapability(tool) && tool !== ALL_TOOLS) add('warn', 'agent-tools-unknown', 'tools', `Unknown tool "${tool}".`);
+  }
+  if (tools.length === 0) add('warn', 'agent-tools-empty', 'tools', `No tools listed; Copilot then grants every tool. List the capabilities or use ["${ALL_TOOLS}"] on purpose.`);
+  else if (tools.includes(ALL_TOOLS)) {
+    if (tools.length > 1) add('warn', 'agent-tools-unknown', 'tools', `"${ALL_TOOLS}" must be the only tool.`);
+    else add('info', 'agent-tools-all', 'tools', 'Unrestricted on purpose: every tool and MCP server.');
+  }
+  const servers = requestedServers(tools);
+  for (const server of servers) {
+    const owner = declared.get(server);
+    if (!owner || (owner !== pack && !CORE_MCP_PACKS.includes(owner))) {
+      add('warn', 'agent-mcp-undeclared', 'tools', `Requests MCP server "${server}" that neither pack ${pack} nor ${CORE_MCP_PACKS.join('/')} declares${owner ? ` (pack ${owner} does)` : ''}.`);
+    }
+  }
+  const contract = typeof agent?.contract === 'string' ? agent.contract : '';
+  if (name === 'coordinator') {
+    const anchors = contract.match(TEAM_ANCHOR)?.length ?? 0;
+    if (anchors !== 1) add('warn', 'coordinator-roster-anchor', 'contract', `Contract needs exactly one "## Team" heading for the generated roster; found ${anchors}.`);
+    if (hasModes) {
+      // The modes are generated at two fixed places; render refuses a contract that lost one.
+      const sentences = contract.split(CLASSIFY_ANCHOR).length - 1;
+      const headings = contract.match(MODES_ANCHOR)?.length ?? 0;
+      if (sentences !== 1 || headings !== 1) add('warn', 'coordinator-modes-anchor', 'contract', `Contract needs exactly one "${CLASSIFY_ANCHOR}" sentence and one "## Mode routing" heading for the generated modes; found ${sentences} and ${headings}.`);
+    }
+    if (agent?.roster !== undefined) add('warn', 'agent-roster', 'roster', 'The coordinator is never listed in the roster; remove its roster field.');
+  } else if (agent?.roster === undefined) {
+    add('warn', 'agent-roster', 'roster', 'No roster line: the coordinator would see only the name and could not tell when to dispatch it. Add "roster" (one line: what it does and when), or "roster": false to hide it on purpose.');
+  } else if (agent.roster === false) {
+    add('info', 'agent-roster-hidden', 'roster', 'Hidden from the coordinator\'s Team list ("roster": false): it is dispatched only when someone names it.');
+  } else if (typeof agent.roster !== 'string' || !agent.roster.trim()) {
+    add('warn', 'agent-roster', 'roster', 'roster must be one line of text or false.');
+  } else {
+    const { shape, suspicious } = rosterTextProblems(agent.roster);
+    if (shape.length > 0) add('warn', 'agent-roster-length', 'roster', `Roster line ${shape.join('; ')}.`);
+    const words = wordsIn(agent.roster);
+    if (words > MAX_ROSTER_WORDS) add('warn', 'agent-roster-words', 'roster', `Roster line is ${words} words; keep it to ${MAX_ROSTER_WORDS} (what it does, then "Use when ..."). It is loaded on every turn; details belong in the contract.`);
+    if (suspicious.length > 0) add('warn', 'roster-suspicious', 'roster', `Roster line ${suspicious.join('; ')}.`);
+  }
+  if (tools.some((tool) => RUN_TOOLS.includes(tool)) && tools.includes('dispatch') && !RUN_NOTE.test(contract)) {
+    add('warn', 'agent-run-dispatch', 'contract', 'Agent combines run/execute with dispatch but its contract has no "Run note" section.');
+  }
+  if (tools.includes('dispatch') && name !== 'coordinator') {
+    add('warn', 'agent-dispatch-specialist', 'tools', 'Only the coordinator starts agents: "dispatch" is left out of this agent\'s rendered tools. Remove it, or let the coordinator dispatch the roles this agent needs.');
+  }
+  if (READ_ONLY_ROLE.test(String(name)) && tools.some((tool) => WRITE_TOOLS.includes(tool))) {
+    add('warn', 'agent-readonly-edit', 'tools', `Read-only role "${name}" requests an edit tool.`);
+  }
+  const secret = secretIn(contract);
+  if (secret) add('warn', 'contract-secret', 'contract', `Contract looks like it contains a ${secret}.`);
+  const size = Buffer.byteLength(contract);
+  if (size > MAX_CONTRACT_BYTES) add('warn', 'contract-size', 'contract', `Contract is ${size} bytes; budget ${MAX_CONTRACT_BYTES}.`);
+  for (const [field, text] of [['description', description], ['roster', typeof agent?.roster === 'string' ? agent.roster : ''], ['contract', contract]]) {
+    const left = placeholderIn(text);
+    if (left) add('warn', 'placeholder-left', field, `The ${field} still has template text ("${left}"); write your own.`);
+  }
+  const path = ABSOLUTE_USER_PATH.exec(`${description ?? ''}\n${contract}`);
+  if (path) add('warn', 'absolute-user-path', 'contract', `Absolute user path "${path[0]}"; use a placeholder instead.`);
+  return { findings, servers };
+}
+
+/** The YAML frontmatter fields of a SKILL.md (flat keys; block scalars folded), or null without one. */
+export function skillFrontmatter(text) {
+  return parseFrontmatter(String(text ?? ''));
+}
+
+/**
+ * The definition checks of one SKILL.md, without the cross-skill ones (overlap): shared by `cairn lint`,
+ * `cairn pack validate` and the creation flow. Findings have `field`: name, description or body.
+ * Returns the description and whether the skill is user-only (`disable-model-invocation: true`).
+ */
+export function skillFindings(text, { folder = null, pack = null } = {}) {
+  const findings = [];
+  const add = (severity, rule, field, message) => findings.push({ rule, severity, field, message });
+  const meta = parseFrontmatter(text) ?? {};
+  if (!meta.name) add('warn', 'skill-name', 'name', 'SKILL.md frontmatter has no name.');
+  else if (!KEBAB.test(meta.name)) add('warn', 'skill-name', 'name', `Skill name "${meta.name}" is not kebab-case.`);
+  else if (folder && meta.name !== folder) add('warn', 'skill-name', 'name', `Skill name "${meta.name}" differs from folder "${folder}".`);
+  if (pack !== PROTECTED_OWNER && protectedNames('skill', [meta.name, folder].filter(Boolean)).length > 0) {
+    add('error', 'coach-protected', 'name', `Skill "${meta.name ?? folder}" is a name only the ${PROTECTED_OWNER} pack may define.`);
+  }
+  const manual = /^true$/i.test(String(meta['disable-model-invocation'] ?? ''));
+  if (!meta.description) add('warn', 'skill-description', 'description', 'SKILL.md frontmatter has no description.');
+  else {
+    if (meta.description.length > MAX_SKILL_DESCRIPTION_CHARS) {
+      add('warn', 'skill-description-length', 'description', `Description is ${meta.description.length} chars; the Agent Skills limit is ${MAX_SKILL_DESCRIPTION_CHARS}.`);
+    }
+    // A model picks a skill from its description alone: without a "when" cue it cannot tell when to load it.
+    if (!manual && !WHEN_CUE.test(meta.description)) {
+      add('warn', 'skill-description-when', 'description', 'Description does not say when to use the skill (for example "Use when ...").');
+    }
+  }
+  const lines = String(text).split(/\r?\n/).length;
+  if (lines > MAX_SKILL_LINES) add('warn', 'skill-size', 'body', `SKILL.md is ${lines} lines; keep it under ${MAX_SKILL_LINES} and move details to files it references.`);
+  const secret = secretIn(String(text));
+  if (secret) add('warn', 'contract-secret', 'body', `Skill text looks like it contains a ${secret}.`);
+  const left = placeholderIn(text);
+  if (left) add('warn', 'placeholder-left', placeholderIn(meta.description) ? 'description' : 'body', `The skill still has template text ("${left}"); write your own.`);
+  const path = ABSOLUTE_USER_PATH.exec(String(text));
+  if (path) add('warn', 'absolute-user-path', 'body', `Absolute user path "${path[0]}"; use a placeholder instead.`);
+  return { findings, description: meta.description ?? null, manual, name: meta.name ?? null };
+}
+
 /**
  * Lints every pack under `root`. Options (all optional, for tests and the CLI):
  * `rendered` a rendered tree to check; `orgPacks` the organisation pack ids (default: core/spec/org-packs.json);
@@ -144,7 +282,7 @@ function packTextFiles(dir) {
  * `cairnVersion` the version a pack's `cairn` range is checked against.
  */
 export function lintDefinitions({
-  root = DEFAULT_PACKS_ROOT, rendered, orgPacks = ORG_PACKS, allowlist, repoRoot, personalRoot, cairnVersion = currentVersion(),
+  root = DEFAULT_PACKS_ROOT, rendered, orgPacks = ORG_PACKS, allowlist, repoRoot, personalRoot, cairnVersion = currentVersion(), dirs,
 } = {}) {
   const findings = [];
   const display = (path) => relative(root, path).split(sep).join('/');
@@ -154,7 +292,7 @@ export function lintDefinitions({
   const seenAgents = new Map();
   const skillDescriptions = [];
   let presetRecords = null;
-  const packDirs = existsSync(root)
+  const packDirs = dirs ? dirs.map((dir) => resolve(dir)) : existsSync(root)
     ? readdirSync(root, { withFileTypes: true }).filter((item) => item.isDirectory())
       .sort((a, b) => a.name.localeCompare(b.name)).map((entry) => join(root, entry.name))
     : [];
@@ -273,31 +411,9 @@ export function lintDefinitions({
 
   const lintSkill = (path, folder, pack) => {
     const file = display(path);
-    const text = readFileSync(path, 'utf8');
-    const meta = parseFrontmatter(text) ?? {};
-    if (!meta.name) warn('skill-name', file, 'SKILL.md frontmatter has no name.');
-    else if (!KEBAB.test(meta.name)) warn('skill-name', file, `Skill name "${meta.name}" is not kebab-case.`);
-    else if (folder && meta.name !== folder) warn('skill-name', file, `Skill name "${meta.name}" differs from folder "${folder}".`);
-    if (pack !== PROTECTED_OWNER && protectedNames('skill', [meta.name, folder].filter(Boolean)).length > 0) {
-      fail('coach-protected', file, `Skill "${meta.name ?? folder}" is a name only the ${PROTECTED_OWNER} pack may define.`);
-    }
-    const manual = /^true$/i.test(String(meta['disable-model-invocation'] ?? ''));
-    if (!meta.description) warn('skill-description', file, 'SKILL.md frontmatter has no description.');
-    else {
-      if (meta.description.length > MAX_SKILL_DESCRIPTION_CHARS) {
-        warn('skill-description-length', file, `Description is ${meta.description.length} chars; the Agent Skills limit is ${MAX_SKILL_DESCRIPTION_CHARS}.`);
-      }
-      // A model picks a skill from its description alone: without a "when" cue it cannot tell when to load it.
-      if (!manual && !WHEN_CUE.test(meta.description)) {
-        warn('skill-description-when', file, 'Description does not say when to use the skill (for example "Use when ...").');
-      }
-      if (!manual) skillDescriptions.push({ file, description: meta.description });
-    }
-    const lines = text.split(/\r?\n/).length;
-    if (lines > MAX_SKILL_LINES) warn('skill-size', file, `SKILL.md is ${lines} lines; keep it under ${MAX_SKILL_LINES} and move details to files it references.`);
-    const secret = secretIn(text);
-    if (secret) warn('contract-secret', file, `Skill text looks like it contains a ${secret}.`);
-    scanText(file, text);
+    const checked = skillFindings(readFileSync(path, 'utf8'), { folder, pack });
+    for (const item of checked.findings) findings.push({ rule: item.rule, severity: item.severity, file, message: item.message });
+    if (checked.description && !checked.manual) skillDescriptions.push({ file, description: checked.description });
   };
 
   const lintAgents = (path, pack, manifest) => {
@@ -310,67 +426,13 @@ export function lintDefinitions({
     for (const agent of value.agents) {
       const name = agent?.name;
       const label = `${file}#${name ?? '?'}`;
-      if (typeof name !== 'string' || !KEBAB.test(name)) warn('agent-name', label, `Agent name "${name}" is not kebab-case.`);
-      else if (seenAgents.has(canonicalName(name))) warn('agent-name-unique', label, `Agent "${name}" is also defined in pack ${seenAgents.get(canonicalName(name))}.`);
-      else seenAgents.set(canonicalName(name), pack);
-      if (pack !== PROTECTED_OWNER && protectedNames('agent', [name]).length > 0) fail('coach-protected', label, `Agent "${name}" is the coach; only the ${PROTECTED_OWNER} pack may define it.`);
-      const description = agent?.description;
-      if (typeof description !== 'string' || !description.trim()) warn('agent-description', label, 'Agent has no description.');
-      else {
-        if (description.length > MAX_DESCRIPTION_CHARS) warn('agent-description-length', label, `Description is ${description.length} chars; limit ${MAX_DESCRIPTION_CHARS}.`);
-        if (!WHEN_CUE.test(description)) warn('agent-description-when', label, 'Description does not say when to use the agent.');
+      if (typeof name === 'string' && KEBAB.test(name)) {
+        if (seenAgents.has(canonicalName(name))) warn('agent-name-unique', label, `Agent "${name}" is also defined in pack ${seenAgents.get(canonicalName(name))}.`);
+        else seenAgents.set(canonicalName(name), pack);
       }
-      const tools = Array.isArray(agent?.tools) ? agent.tools : [];
-      for (const tool of tools) {
-        if (!KNOWN_TOOLS.has(tool) && !isMcpCapability(tool) && tool !== ALL_TOOLS) warn('agent-tools-unknown', label, `Unknown tool "${tool}".`);
-      }
-      if (tools.length === 0) warn('agent-tools-empty', label, `No tools listed; Copilot then grants every tool. List the capabilities or use ["${ALL_TOOLS}"] on purpose.`);
-      else if (tools.includes(ALL_TOOLS)) {
-        if (tools.length > 1) warn('agent-tools-unknown', label, `"${ALL_TOOLS}" must be the only tool.`);
-        else info('agent-tools-all', label, 'Unrestricted on purpose: every tool and MCP server.');
-      }
-      for (const server of requestedServers(tools)) {
-        requested.add(server);
-        const owner = declared.get(server);
-        if (!owner || (owner !== pack && !CORE_MCP_PACKS.includes(owner))) {
-          warn('agent-mcp-undeclared', label, `Requests MCP server "${server}" that neither pack ${pack} nor ${CORE_MCP_PACKS.join('/')} declares${owner ? ` (pack ${owner} does)` : ''}.`);
-        }
-      }
-      if (name === 'coordinator') {
-        const anchors = (typeof agent?.contract === 'string' ? agent.contract : '').match(TEAM_ANCHOR)?.length ?? 0;
-        if (anchors !== 1) warn('coordinator-roster-anchor', label, `Contract needs exactly one "## Team" heading for the generated roster; found ${anchors}.`);
-        if (typeof manifest?.contributes?.modes === 'string') {
-          // The modes are generated at two fixed places; render refuses a contract that lost one.
-          const contract = typeof agent?.contract === 'string' ? agent.contract : '';
-          const sentences = contract.split(CLASSIFY_ANCHOR).length - 1;
-          const headings = contract.match(MODES_ANCHOR)?.length ?? 0;
-          if (sentences !== 1 || headings !== 1) warn('coordinator-modes-anchor', label, `Contract needs exactly one "${CLASSIFY_ANCHOR}" sentence and one "## Mode routing" heading for the generated modes; found ${sentences} and ${headings}.`);
-        }
-        if (agent?.roster !== undefined) warn('agent-roster', label, 'The coordinator is never listed in the roster; remove its roster field.');
-      } else if (agent?.roster === undefined) {
-        warn('agent-roster', label, 'No roster line; add "roster" (one line the coordinator sees) or "roster": false to hide it.');
-      } else if (agent.roster !== false && (typeof agent.roster !== 'string' || !agent.roster.trim())) {
-        warn('agent-roster', label, 'roster must be one line of text or false.');
-      } else if (typeof agent.roster === 'string') {
-        const { shape, suspicious } = rosterTextProblems(agent.roster);
-        if (shape.length > 0) warn('agent-roster-length', label, `Roster line ${shape.join('; ')}.`);
-        if (suspicious.length > 0) warn('roster-suspicious', label, `Roster line ${suspicious.join('; ')}.`);
-      }
-      const contract = typeof agent?.contract === 'string' ? agent.contract : '';
-      if (tools.some((tool) => RUN_TOOLS.includes(tool)) && tools.includes('dispatch') && !RUN_NOTE.test(contract)) {
-        warn('agent-run-dispatch', label, 'Agent combines run/execute with dispatch but its contract has no "Run note" section.');
-      }
-      if (tools.includes('dispatch') && name !== 'coordinator') {
-        warn('agent-dispatch-specialist', label, 'Only the coordinator starts agents: "dispatch" is left out of this agent\'s rendered tools. Remove it, or let the coordinator dispatch the roles this agent needs.');
-      }
-      if (READ_ONLY_ROLE.test(String(name)) && tools.some((tool) => WRITE_TOOLS.includes(tool))) {
-        warn('agent-readonly-edit', label, `Read-only role "${name}" requests an edit tool.`);
-      }
-      const secret = secretIn(contract);
-      if (secret) warn('contract-secret', label, `Contract looks like it contains a ${secret}.`);
-      const size = Buffer.byteLength(contract);
-      if (size > MAX_CONTRACT_BYTES) warn('contract-size', label, `Contract is ${size} bytes; budget ${MAX_CONTRACT_BYTES}.`);
-      scanText(label, `${description ?? ''}\n${contract}`);
+      const checked = agentFindings(agent, { pack, declared, hasModes: typeof manifest?.contributes?.modes === 'string' });
+      for (const server of checked.servers) requested.add(server);
+      for (const item of checked.findings) findings.push({ rule: item.rule, severity: item.severity, file: label, message: item.message });
     }
   };
 
@@ -431,6 +493,8 @@ export function lintDefinitions({
       const { value: data, error: invalid } = readJson(join(dir, modes));
       const problems = invalid ? [`is unreadable: ${invalid.message}`] : readModes(data).problems;
       for (const problem of problems) warn('pack-modes', file, `Coordinator modes: ${problem}.`);
+      const left = invalid ? null : placeholderIn(JSON.stringify(data));
+      if (left) warn('placeholder-left', file, `Coordinator modes still have template text ("${left}"); write your own.`);
     }
     if (typeof manifest?.contributes?.presets === 'string') {
       presetRecords ??= readPackRecords({ root, external: false });
@@ -440,6 +504,8 @@ export function lintDefinitions({
     if (existsSync(instructions)) {
       const text = readFileSync(instructions, 'utf8');
       if (secretIn(text)) warn('contract-secret', display(instructions), 'Instructions look like they contain a secret.');
+      const left = placeholderIn(text);
+      if (left) warn('placeholder-left', display(instructions), `Instructions still have template text ("${left}"); write your own.`);
       scanText(display(instructions), text);
     }
     if (existsSync(join(dir, 'SKILL.md'))) lintSkill(join(dir, 'SKILL.md'), null, pack);
@@ -465,6 +531,24 @@ export function lintDefinitions({
   }
   if (rendered) lintRendered(rendered, warn);
   return findings;
+}
+
+// The rules a pack folder's own definitions are held to; manifest, identity and organisation rules are
+// checked by `cairn pack validate` itself.
+const DEFINITION_RULE = /^(agent-|skill-|roster-|contract-|coordinator-|placeholder-left$|absolute-user-path$|pack-modes$|mcp-unused$|mcp-manifest$|builtin-allowlist$)/;
+
+/**
+ * The definition checks of one pack folder (agents, skills, modes, instructions, MCP declarations), as
+ * `cairn lint` runs them on the shipped packs: `cairn pack validate` adds them to the pack contract as
+ * warnings (`--strict` fails on them), so a pack made outside this repository meets the same practices.
+ * `file` is relative to the pack folder.
+ */
+export function packDefinitionFindings(dir) {
+  const folder = resolve(dir);
+  const name = basename(folder);
+  return lintDefinitions({ root: dirname(folder), dirs: [folder], orgPacks: [], allowlist: [] })
+    .filter(({ rule }) => DEFINITION_RULE.test(rule))
+    .map((item) => ({ ...item, file: item.file.startsWith(`${name}/`) ? item.file.slice(name.length + 1) : item.file }));
 }
 
 function lintRendered(directory, warn) {

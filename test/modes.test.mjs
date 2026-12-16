@@ -18,6 +18,7 @@ import { measureBudget } from '../core/check/budget.mjs';
 import { rollback, runInstall } from '../core/install/install.mjs';
 import { lintDefinitions } from '../core/lint/definitions.mjs';
 import { scaffoldPack } from '../core/pack-source/scaffold.mjs';
+import { writeOwnText } from './support/own-text.mjs';
 import { validatePack } from '../core/pack-source/validate.mjs';
 import {
   BASE_PACK, PackError, installPackNames, packFindings, packSelection, packStatus, packToggle, renamedPackMessage,
@@ -116,7 +117,7 @@ test('split: core is the base pack, dev is on by default, creative is opt-in, an
   assert.deepEqual(byPack('dev'), DEV_AGENTS);
   assert.deepEqual(byPack('creative'), ['presenter', 'designer']);
   const skills = (pack) => resolvePackSet(['core', 'dev', 'creative']).skills.filter((skill) => skill.pack === pack).map(({ name }) => name);
-  assert.deepEqual(skills('core'), ['audit', 'session-close', 'session-start']);
+  assert.deepEqual(skills('core'), ['audit', 'create', 'session-close', 'session-start']);
   assert.deepEqual(skills('dev'), ['feature', 'hygiene', 'infer-check', 'review']);
   assert.deepEqual(skills('creative'), ['brand-extract', 'brand-pack-builder', 'deck-craft', 'deck-review', 'layout-design', 'pptx-edit', 'speech']);
   // `core` is the base pack only when it is read from the Cairn repository.
@@ -450,7 +451,7 @@ test('pack contract: a pack adds modes, it never takes a shipped mode name; the 
   const made = scaffoldPack({ id: 'river-tools', dir, kinds: ['skills', 'modes'] });
   assert.ok(made.files.includes('modes.json'));
   assert.equal(JSON.parse(readFileSync(join(dir, 'pack.json'), 'utf8')).contributes.modes, 'modes.json');
-  const report = validatePack(dir, { strict: true });
+  const report = validatePack(writeOwnText(dir), { strict: true });
   assert.equal(report.ok, true, JSON.stringify(report.findings));
   assert.deepEqual(report.pack.modes, ['RIVER_TOOLS_TASK']);
   assert.deepEqual(report.findings.filter(({ rule }) => rule === 'pack-modes').map(({ severity }) => severity), ['info'], 'whoever adds the pack is told the coordinator changes');
@@ -469,7 +470,7 @@ test('pack contract: a pack adds modes, it never takes a shipped mode name; the 
     const target = join(root, id);
     scaffoldPack({ id, dir: target, kinds: ['modes'] });
     const name = JSON.parse(readFileSync(join(target, 'modes.json'), 'utf8')).modes[0].name;
-    assert.equal(validatePack(target, { strict: true }).ok, true, id);
+    assert.equal(validatePack(writeOwnText(target), { strict: true }).ok, true, id);
     return name;
   }
 });

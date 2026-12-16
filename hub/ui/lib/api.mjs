@@ -192,6 +192,7 @@ function mockUsageRange(env, days) {
 async function mockAction(name, body) {
   await new Promise((r) => setTimeout(r, body.preview ? 300 : 500));
   if (name.startsWith('proposal-')) return mockProposalAction(name, body);
+  if (name.startsWith('author-')) return mockAuthorAction(name, body);
   if (name === 'config-vault') return mockVaultAction(body);
   if (name === 'tool-ignore') {
     // The sample answers for the tool asked about, so the preview says the right thing.
@@ -234,6 +235,29 @@ async function mockJobList() {
   try { history = (await loadMockFile('jobs')).data.jobs || []; } catch { /* no history in this scenario */ }
   const mine = [...mockJobs.values()].map(mockJobView).reverse();
   return envelope('jobs', { jobs: [...mine, ...history] }, ['Sample data: jobs started here finish by themselves.']);
+}
+
+// Team › Create in sample mode: required fields only (the real checks run in Cairn), nothing is written.
+async function mockAuthorAction(name, body) {
+  const catalog = (await loadMockFile('author')).data;
+  const kind = catalog.kinds.find((k) => k.id === body.kind) || catalog.kinds[0];
+  const notes = ['Sample data: the real checks run in Cairn; nothing is written here.'];
+  if (name === 'author-load') {
+    const items = [...(catalog.creations.personal || []), ...(catalog.creations.packs || []).flatMap((p) => p.items)];
+    const item = items.find((i) => i.kind === body.kind && i.name === body.name) || {};
+    const draft = body.kind === 'rule' ? { text: body.name } : { name: body.name, ...(item.description ? { description: item.description } : {}) };
+    return envelope('actions/author-load', { action: name, preview: true, kind: body.kind, draft, editing: body.name, target: body.target }, notes);
+  }
+  if (name === 'author-remove') return envelope('actions/author-remove', { action: name, preview: Boolean(body.preview), changes: [] }, notes);
+  const draft = body.draft || {};
+  const usesAdvanced = kind.fields.some((f) => f.advanced && draft[f.id]);
+  const findings = kind.fields.filter((f) => f.required && !(usesAdvanced && ['purpose', 'workflow', 'rules', 'output', 'steps', 'done'].includes(f.id)) && !(Array.isArray(draft[f.id]) ? draft[f.id].length : draft[f.id]))
+    .map((f) => ({ severity: 'error', rule: 'required', field: f.id, message: `${f.label} is required.` }));
+  const ok = findings.length === 0;
+  if (name === 'author-save') {
+    return envelope('actions/author-save', { action: name, preview: false, kind: body.kind, check: { ok, clean: ok, findings }, published: body.kind === 'skill' || body.kind === 'rule' ? null : { pack: body.target?.pack || 'my-team', action: 'updated', enabled: true }, install: body.kind !== 'pack' }, notes);
+  }
+  return envelope('actions/author-check', { action: name, preview: true, kind: body.kind, ok, clean: ok, findings, impact: {}, file: null }, notes);
 }
 
 async function mockProposalAction(name, body) {
