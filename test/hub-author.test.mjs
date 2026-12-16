@@ -52,7 +52,7 @@ const agent = {
 test('hub author: the catalog, live checks and an agent saved into the workshop pack', async () => {
   const view = await get('/api/author');
   assert.equal(view.status, 200);
-  assert.deepEqual(view.json.data.kinds.map((k) => k.id), ['skill', 'agent', 'mode', 'rule', 'pack']);
+  assert.deepEqual(view.json.data.kinds.map((k) => k.id), ['skill', 'agent', 'mode', 'rule', 'brain-template', 'pack']);
   assert.equal(view.json.data.limits.rosterWords, 20);
 
   const missing = await post('author-check', { kind: 'agent', draft: { name: 'Bad Name' }, target: { kind: 'pack', pack: 'my-team' } });

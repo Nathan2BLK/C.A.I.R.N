@@ -53,7 +53,7 @@ Layer `core`, version `0.1.0`, enabled by default.
 | Skill | What it does |
 |---|---|
 | `audit` | Evidence-gated focused or full agent-team audit. Focused mode investigates one workflow incident; full mode rates the complete team after major milestones or explicit request. |
-| `create` | Create an agent, skill, mode, rule or pack for the user's Cairn team, checked against Cairn's practices before it is saved. Use when the user asks for a new agent, skill, mode, rule or pack, or to change one they made. |
+| `create` | Create an agent, skill, mode, rule, brain template or pack for the user's Cairn team, checked against Cairn's practices before it is saved. Use when the user asks for a new one, or to change one they made. |
 | `product-audit` | Audit Cairn as installed and used on this computer (setup, tools, checks, brains, usage) and write a ranked report of what fails, misleads or is missing, with one proposed change each. Use before a release candidate, after an update, or when Cairn keeps getting in the way. Not for one agent or skill definition (that is the coach's audit). |
 | `session-close` | Close substantial work with one exact resume point, updating only the documentation dimensions that changed. Use at the end of a session that produced state worth preserving. |
 | `session-start` | Resume work from the shortest current context. Use at the start of a session; expand context and validation only when the requested task needs them. |

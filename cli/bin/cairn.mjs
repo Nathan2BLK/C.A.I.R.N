@@ -86,9 +86,9 @@ Usage:
   cairn backup status [--vault <dir>] [--json] [--home <dir>]
   cairn backup restore --to <empty dir> [--from <remote>] [--json] [--home <dir>]
   cairn brand <list|show <pack>|check <pack|folder>|tokens <pack|folder> --css> [--json] [--home <dir>]
-  cairn new [<skill|agent|mode|rule|pack> [<name>]] [--pack <id> | --dir <pack folder> | --personal] [--<field> <value>]... [--from <draft.json>] [--edit <name>] [--check] [--dry-run] [--no-publish] [--yes] [--json] [--home <dir>]
+  cairn new [<skill|agent|mode|rule|brain-template|pack> [<name>]] [--pack <id> | --dir <pack folder> | --personal] [--<field> <value>]... [--from <draft.json>] [--edit <name>] [--check] [--dry-run] [--no-publish] [--yes] [--json] [--home <dir>]
   cairn new list [--json] [--home <dir>]
-  cairn new remove <skill|agent|mode|rule> <name> [--pack <id> | --personal] [--dry-run] [--home <dir>]
+  cairn new remove <skill|agent|mode|rule|brain-template> <name> [--pack <id> | --personal] [--dry-run] [--home <dir>]
   cairn new guide [<kind>] [--json]
   cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
   cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
@@ -157,7 +157,7 @@ Commands:
   usage    Collect and report local tool usage; estimate brain savings; price Claude Code tokens with another model (whatif)
   mcp      Serve the brain over MCP (cairn mcp serve)
   brand    List, summarise and check the branding of packs; print a brand's design tokens as CSS variables
-  new      Create an agent, skill, mode, rule or pack with Cairn's checks as you go (asks in a terminal); list, change or remove what you made
+  new      Create an agent, skill, mode, rule, brain template or pack with Cairn's checks as you go (asks in a terminal); list, change or remove what you made
   pack     List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
   policy   Show the organisation policy of the installed org packs and every violation of the current config

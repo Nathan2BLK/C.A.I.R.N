@@ -367,6 +367,20 @@ finance/
 
 `cairn brain template validate <id|folder> [--json]` is the gate, and `cairn init --template <folder>` runs it first and creates nothing when it fails. It refuses: a manifest that does not match the schema (an unknown field included), a zone without a folder or a folder without a zone, an unknown colour, a path that leaves the folder, any link, a file name Windows cannot hold or two names that differ only by case, code or plugin files (`.js`, `.ps1`, `.obsidian/plugins/` and the like), files over 1 MB, anything that looks like a secret, and a composed vault that fails `cairn brain lint`, breaks the vault contract (`AGENTS.md` must name the Cairn brain tools), has two notes with one id, or whose Home, bookmarks or Bases point at something the composition removed. The exit code is 0 when the template is valid, 2 when it has findings, 1 for a usage error.
 
+### Offer a template in a pack
+
+A pack can bring brain templates, so everyone who adds it can start a brain of that shape. The guided way writes it for you and checks it:
+
+```powershell
+cairn new brain-template finance --pack my-team --title "Finance brain" --description "..." --scope "..." --zones "Accounts [private]: bank accounts and cards (bank, card) | Taxes [sensitive]: returns and notices (tax) | Budget [team]: shared budget (budget, spending)"
+cairn brain template list      # finance ... my-team pack
+cairn init --template finance --vault D:\brains\finance
+```
+
+Each zone line is `Folder [level]: what it holds (words, that, route, questions, there)`. The level sets who may read its notes: `private` (default: restricted, orange), `sensitive` (restricted, red), `team` (internal, green). Hub: Team › Create › **Brain template**, or ask the coach. The template always extends a shipped one (`base` by default), so the new brain has everything a Cairn brain needs (`_brain/`, `AGENTS.md`, Home, Inbox, Journal, Maps, note templates, the card); a zone that repeats one of those is refused. It must pass the template gate above to be saved.
+
+In a pack, templates live in `brain-templates/<id>/` and the manifest lists them: `"contributes": { "brainTemplates": "brain-templates/" }`. `cairn pack validate` runs the template gate on each one and refuses an id that is not its folder name. Templates of enabled packs show in `cairn brain template list`, `cairn init --template` and the hub's Add a brain. When a pack template has the id of another, use `<pack>:<id>`.
+
 ## Multiple brains
 
 Register another vault (your own, or one a teammate published) as a brain, pick one as the active default, or read any registered brain for a single command with `--brain`:
@@ -675,7 +689,7 @@ cairn pack sync                # on a new computer (after copying packs.lock.jso
 
 How a pack follows its repository depends on what it was added at: a version tag (`--ref v0.1.0`) is proposed the newest version tag (a new major version is flagged), a branch (`--ref main`, or no `--ref`) its newest commit, any other tag only if it was moved, and a full commit id never moves. `cairn pack sync` accepts only the exact content that was pinned: if the repository no longer holds it, it says so and `cairn pack update` lets you review what it holds now. The last check is kept in `~/.cairn/packs-updates.json`; the hub shows it in Setup › Packs (**Check for updates**, then **Update to …** on each pack, with a preview).
 
-## Create your own agents, skills, modes and rules
+## Create your own agents, skills, modes, rules and brain templates
 
 Cairn helps you make what your team is missing, and checks it against its own practices before anything is saved. There are three ways in; they share the same checks.
 
@@ -697,7 +711,7 @@ cairn new remove agent sql-reviewer --pack my-team
 cairn install --apply          # then start a new session in your tool
 ```
 
-Which kind? A **rule** is one line every session follows. A **skill** is a procedure loaded only when a task needs it. An **agent** is a specialist with its own context, tools and tier; the coordinator reads its roster line on every turn to decide to hand it work. A **mode** is a fixed route between agents for one kind of request. A **pack** bundles them to share.
+Which kind? A **rule** is one line every session follows. A **skill** is a procedure loaded only when a task needs it. An **agent** is a specialist with its own context, tools and tier; the coordinator reads its roster line on every turn to decide to hand it work. A **mode** is a fixed route between agents for one kind of request. A **brain template** is the shape of a new brain, offered by a pack (see [Offer a template in a pack](#offer-a-template-in-a-pack)). A **pack** bundles them to share.
 
 Where it goes: skills and rules go to your personal pack by default (yours only). Agents and modes live in a pack: Cairn keeps yours in your workshop, `<Cairn home>/workshop/<id>` (`my-team` unless you name it), and validates, adds, pins and turns it on each time you save. Shipped packs are never changed, so an update never overwrites your work. To share a workshop pack, push its folder to a repository; others add it with `cairn pack add <url>`.
 

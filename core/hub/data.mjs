@@ -589,7 +589,7 @@ export class HubData {
   }
 
   brainTemplates() {
-    return { notes: [], data: { templates: brainTemplatesView() } };
+    return { notes: [], data: { templates: brainTemplatesView({ home: this.home }) } };
   }
 
   async brainScan() {
