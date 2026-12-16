@@ -470,7 +470,7 @@ test('pack contract: a pack adds modes, it never takes a shipped mode name; the 
     const target = join(root, id);
     scaffoldPack({ id, dir: target, kinds: ['modes'] });
     const name = JSON.parse(readFileSync(join(target, 'modes.json'), 'utf8')).modes[0].name;
-    assert.equal(validatePack(target, { strict: true }).ok, true, id);
+    assert.equal(validatePack(writeOwnText(target), { strict: true }).ok, true, id);
     return name;
   }
 });
