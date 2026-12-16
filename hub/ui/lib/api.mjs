@@ -373,10 +373,29 @@ export async function workspaceRequest(path, body) {
     : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() }, body: JSON.stringify(body) });
 }
 
+/** A small made-up folder tree, so the folder picker can be tried on sample data. */
+const MOCK_TREE = {
+  'C:\\Users\\you': ['code', 'Documents', 'Desktop', 'Downloads'],
+  'C:\\Users\\you\\code': ['cairn-public', 'trail-notes', 'summit-api', 'field-guide'],
+  'C:\\Users\\you\\code\\trail-notes': ['docs', 'src', 'test'],
+  'C:\\Users\\you\\Documents': ['Notes', 'Projects'],
+};
+function mockFolders(path) {
+  const home = 'C:\\Users\\you';
+  const at = path && (MOCK_TREE[path] || path.startsWith(home)) ? path : home;
+  const cut = at.lastIndexOf('\\');
+  const isHome = at === home;
+  return { path: at, parent: isHome ? null : at.slice(0, cut), name: at.slice(cut + 1), home,
+    folders: MOCK_TREE[at] || [], more: 0,
+    usable: !isHome, why: isHome ? 'Your whole home folder is too wide: pick a project folder inside it.' : null,
+    roots: ['C:\\', 'E:\\'] };
+}
+
 async function mockWorkspace(path, body) {
   const clean = path.split('?')[0];
   if (body === undefined) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
+    if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));
     return mockGet(clean);
   }
   await new Promise((r) => setTimeout(r, 300));
@@ -393,6 +412,8 @@ async function mockWorkspace(path, body) {
       : body.tool === 'kiro' ? 'kiro-cli acp' : body.tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp';
     return envelope('workspace/sessions', { preview: true, tool: body.tool, cwd: body.cwd || 'C:\\Users\\you\\code\\project', command, level: body.level, agent: body.agent, warnings: ['Sample data: nothing starts on this laptop.'] });
   }
+  // Team › Create on sample data: the request to the coach opens a made-up chat, so the page can be tried.
+  if (clean === '/api/workspace/sessions' && /^Ask the coach to /.test(body.text || '')) return envelope('workspace/sessions', { session: { id: 'ws-mock-coach' } }, ['Sample data: a made-up chat with the coach. Nothing is created.']);
   throw new ApiError('Sample data: no session starts or changes. Open Cairn on your own data to use the workspace.', { status: 409, resource: clean });
 }
 

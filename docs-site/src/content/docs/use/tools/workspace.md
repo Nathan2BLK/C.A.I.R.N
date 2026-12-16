@@ -19,27 +19,35 @@ what needs you first, and a readable trail of what every agent does, hands off a
 - The tool's CLI is installed and signed in: `claude` (Claude Code), `copilot` (Copilot CLI, `npm install -g
   @github/copilot`), `kiro-cli` (Kiro CLI), `codex-acp` (Codex ACP adapter). Check with `cairn workspace tools`.
 - Tools switched off in Setup › *Used by Cairn* are not offered.
-- Pick a project folder you trust. Claude Code runs the folder's own hooks and MCP servers (`.claude/settings.json`,
-  `.mcp.json`) without asking, as in any `claude -p` run. Cairn refuses your home folder, a whole drive and its own
-  state folder.
+- A folder is optional. When you pick one, pick a project folder you trust: Claude Code runs the folder's own
+  hooks and MCP servers (`.claude/settings.json`, `.mcp.json`) without asking, as in any `claude -p` run.
 
-## Start a session
+## Start a chat
 
-1. Open **Sessions** in the sidebar (or press `g` then `w`). A new session is already open, with defaults: the
-   tool, approvals and folder of your last session, the Cairn coordinator when installed, the tool's default model.
-   One sentence above says what will happen.
-2. Change any setting with the chips above the message box, or leave them:
+1. Open **Sessions** in the sidebar (or press `g` then `w`). The message box is ready: write and press Enter.
+   Nothing else is required. One sentence above the box says what will happen.
+2. **No folder is needed.** Without one the chat runs in an empty folder Cairn makes for it
+   (`~/.cairn/workspace/chats/<id>`), never in your home folder: good for a question, an idea, a text, or making
+   an agent with the coach. Pick a folder when the agents should read or change a project.
+3. The settings sit under the text as chips. Leave them, or change any of them:
    - **Tool**: one tool, or **Compare tools**.
-   - **Folder**: a full path, or one of your recent folders.
+   - **Folder**: *No folder*, a recent folder, **Browse** (folder names only) or a path you paste. Cairn refuses
+     your home folder, a whole drive and its own state folder, and says why.
+   - **Model**: the models the tool offers, with search when there are many, and under them the **effort**
+     (how long the model thinks) and speed when the tool has them. Claude Code lists its models from the start;
+     Copilot, Kiro and Codex list theirs after the first session with them (Cairn keeps the last list each tool
+     gave). A tool that offers no choice shows *Tool default*.
    - **Approvals**: **Ask me** (every action that needs approval comes to you), **Accept edits** (file edits inside
      the folder go ahead; commands and the rest still ask) or **Plan only** (the agent reads and plans; edits and
-     commands are refused). Cairn never offers modes that skip approvals.
+     commands are refused). Cairn never offers modes that skip approvals, including the ones a tool lists itself.
    - **Agent**: the Cairn coordinator when Cairn is installed in that tool, or the tool's default agent.
-   - **Model** when the tool lets you choose.
-3. Write what you want and press **Start session** (or Ctrl Enter). *See the exact command* shows the command line
-   and what to watch for; Cairn checks it as you change settings.
-4. While it runs, **Approvals** can still change (all tools), and so can the **Model** in Claude Code. Tool, folder
-   and agent stay as they started: start a new session to change them.
+4. *See the exact command Cairn will run* shows the command line; Cairn checks it as you change settings.
+5. While a session runs you can still change **Approvals** (every tool) and the options its tool lets change
+   live (the model in Claude Code; model, effort and modes in tools that speak ACP). What is fixed once started
+   says so: start a new chat to change it.
+
+Defaults come from your last chat: tool, approvals, model and effort. The starters under the box (ask something,
+work in a project, make an agent or a skill, compare my tools) fill it in for you.
 
 ## Several tools
 
@@ -53,23 +61,37 @@ what needs you first, and a readable trail of what every agent does, hands off a
 
 ## Follow and steer it
 
-- Each session shows the name its tool gave it (Claude Code, Copilot CLI and ACP agents name their sessions), with
-  your first message under it.
-- The list on the left groups sessions: **Needs you** (a question is open), **Working**, **Your turn**, **Ended**.
-- The trail shows your messages, the agent's text as it writes, tool calls (read, edit, command, search, web, MCP),
-  hand-offs to sub-agents, the plan and every approval with who gave it (you or Cairn).
+- The conversation reads like a chat: your messages, the agent's answers, and between them **what the agents did**
+  as one line (*Read 3 files, ran 2 commands, 1 min*). Open the line to see each step.
+- **How much you see** is yours to choose, beside the title or with `Ctrl O`:
+  **Essentials** (answers and what needs you; the work stays folded), **Steps** (each step as one line, open one
+  to see what it returned) or **Everything** (inputs and outputs open). Thinking can be hidden in Customize.
 - When the agent asks, its own options are shown: allow once, allow for the session, deny. Nothing is approved
-  without a click; an unanswered question is withdrawn when the turn ends.
-- The right side shows each agent as a lane (nested under the agent that handed off to it) with its tool calls,
-  duration, **tokens counted live and its model**, the session's usage in the tool's own unit (Claude Code: dollars
-  at the end of each turn; Kiro and Copilot: how full the context window is), and the files changed.
-- **Interrupt** ends the current turn; **Stop** ends the session (its history stays). Write a follow-up at any time:
-  it is sent when the agent finishes the turn.
-- **In the tool itself** tells you how to open the same session there (for Claude Code `claude --resume <id>` in the
-  same folder).
+  without a click; an unanswered question is withdrawn when the turn ends. This card is never folded.
+- The list on the left has a search, pins, and groups: by state (**Needs you**, **Working**, **Your turn**,
+  **Ended**), by folder or by tool. Each session shows the name its tool gave it.
+- The side panel (button at the right of the title, or `Ctrl .`) has tabs: **Agents** (each agent as a lane,
+  with its tool calls, tokens counted live and its model), **Plan**, **Files** changed, **Usage** in the tool's own
+  unit, and **Details** (the command, how to open the same session in the tool).
+- **Trace** (when several agents worked) draws who handed what to whom, live.
+- Write a follow-up at any time: it is sent when the agent finishes the turn. **Stop** ends the current turn.
+  **More** has: new chat here, hand to another tool, stop the session, delete its history.
 
-History is kept in `~/.cairn/workspace/sessions/` with secret-like values masked. Delete a session's history with
-the bin icon once it is stopped.
+## Make it yours
+
+**Customize** (top right) changes how the Workspace looks and keeps it, on this computer, for every window:
+
+- **Layout**: *Focus* (the conversation alone), *Balanced* (sessions and conversation) or *Cockpit* (sessions,
+  conversation and the side panel). Drag the edge of a panel to resize it; double-click the edge to reset it.
+- **Detail** and **Thinking**, as above.
+- **Look**: messages as a chat or as a trail, centred or full width, comfortable or compact.
+- **Sessions grouped by** state, folder or tool.
+- **Message box**: Enter or Ctrl Enter sends (Shift Enter is always a new line), and which settings show under
+  the text. A hidden setting keeps its value.
+- **Reset** puts everything back.
+
+History is kept in `~/.cairn/workspace/sessions/` with secret-like values masked. Deleting a chat without folder
+also removes its empty folder; when the agent left files there, they stay and Cairn tells you where.
 
 ## From a terminal
 
@@ -77,6 +99,7 @@ the bin icon once it is stopped.
 cairn workspace tools                  # what is available, versions, Cairn agent
 cairn workspace run --tool claude-code --cwd E:\Code\my-app "Explain the build script"
 cairn workspace run --tool kiro --cwd E:\Code\my-app --level plan "Plan the export feature"
+cairn workspace run --tool claude-code "Explain git worktrees in five lines"   # no folder: a chat
 cairn workspace list                   # past sessions
 ```
 

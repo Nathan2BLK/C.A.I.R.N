@@ -1,0 +1,323 @@
+{
+ "schema": "cairn.hub/1",
+ "resource": "workspace/session",
+ "generatedAt": "@now(-0m)",
+ "data": {
+  "summary": {
+   "id": "ws-mock-coach",
+   "tool": "claude-code",
+   "cwd": "C:\\Users\\you\\.cairn\\workspace\\chats\\ws-mock-coach",
+   "title": "Ask the coach to create an agent, skill, mode, rule or pack for my Cairn team with the create skill and Cairn's checks: Someone who reviews my SQL before I run it",
+   "status": "ready",
+   "agentName": "cairn:coordinator",
+   "mode": "default",
+   "model": "sonnet",
+   "toolSessionId": "cc-coach-1",
+   "startedAt": "@now(-6m)",
+   "updatedAt": "@now(-2m)",
+   "endedAt": null,
+   "turns": 2,
+   "agents": 1,
+   "calls": 4,
+   "files": 0,
+   "usage": {
+    "costUsd": 0.021,
+    "inputTokens": 5200,
+    "outputTokens": 310,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 4100,
+    "contextUsed": 9600,
+    "contextSize": 200000
+   },
+   "live": false,
+   "pending": 0,
+   "question": null,
+   "last": "Saved as the skill `review-sql`, just for you (your personal pack).",
+   "lastSeq": 22,
+   "queued": 0,
+   "canContinue": true,
+   "scratch": true,
+   "toolTitle": "A skill that reviews SQL"
+  },
+  "state": {
+   "id": "ws-mock-coach",
+   "tool": "claude-code",
+   "cwd": "C:\\Users\\you\\.cairn\\workspace\\chats\\ws-mock-coach",
+   "title": "Ask the coach to create an agent, skill, mode, rule or pack for my Cairn team with the create skill and Cairn's checks: Someone who reviews my SQL before I run it",
+   "toolTitle": "A skill that reviews SQL",
+   "command": "claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-prompt-tool stdio --permission-mode default --model sonnet --agent cairn:coordinator",
+   "agentName": "cairn:coordinator",
+   "mode": "default",
+   "model": "sonnet",
+   "toolSessionId": "cc-coach-1",
+   "version": "2.1.347",
+   "status": "ready",
+   "startedAt": "@now(-6m)",
+   "updatedAt": "@now(-2m)",
+   "endedAt": null,
+   "endReason": null,
+   "turn": 2,
+   "turnOpen": false,
+   "turnStartedAt": "@now(-3m)",
+   "items": [
+    {
+     "id": "user-1-1",
+     "kind": "user",
+     "text": "Ask the coach to create an agent, skill, mode, rule or pack for my Cairn team with the create skill and Cairn's checks: Someone who reviews my SQL before I run it",
+     "at": "@now(-6m)",
+     "turn": 1
+    },
+    {
+     "id": "t1",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-6m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "create: guided creation of agents, skills, modes, rules and packs",
+     "name": "Skill",
+     "toolKind": "other",
+     "title": "Load the create skill",
+     "detail": null,
+     "locations": [],
+     "endedAt": "@now(-6m)"
+    },
+    {
+     "id": "t2",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-6m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "Skill: a procedure an agent loads only when a task needs it. Fields: name, description, steps, done.",
+     "name": "Bash",
+     "toolKind": "execute",
+     "title": "Run cairn new guide skill",
+     "detail": "cairn new guide skill",
+     "locations": [],
+     "endedAt": "@now(-6m)"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "agent": null,
+     "text": "You said \"someone\", but this works better as a **skill** than as an agent: steps any agent follows when you ask for a SQL review, loaded only then. A separate specialist would cost words on every turn, and this needs no tools or model of its own.\n\nTwo questions before I write it:\n\n1. Which database do you use most (PostgreSQL, MySQL, SQL Server)?\n2. Should the review only advise, or also refuse to run a query that deletes or updates without a `WHERE`?",
+     "at": "@now(-5m)",
+     "turn": 1,
+     "streaming": false
+    },
+    {
+     "id": "user-2-1",
+     "kind": "user",
+     "text": "PostgreSQL. It should refuse a delete or update without WHERE, and advise on the rest.",
+     "at": "@now(-3m)",
+     "turn": 2
+    },
+    {
+     "id": "t3",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-3m)",
+     "turn": 2,
+     "status": "completed",
+     "output": "{ \"ok\": true, \"clean\": true, \"findings\": [], \"impact\": { \"everyTurn\": { \"value\": 14, \"limit\": 30 }, \"bodyWords\": { \"value\": 212, \"limit\": 500 } } }",
+     "name": "Bash",
+     "toolKind": "execute",
+     "title": "Run cairn new skill --check",
+     "detail": "cairn new skill --from review-sql.json --check --json",
+     "locations": [],
+     "endedAt": "@now(-3m)"
+    },
+    {
+     "id": "t4",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-2m)",
+     "turn": 2,
+     "status": "completed",
+     "output": "Saved skill review-sql in your personal pack. Run cairn install to put it in your tools.",
+     "name": "Bash",
+     "toolKind": "execute",
+     "title": "Run cairn new skill",
+     "detail": "cairn new skill --from review-sql.json",
+     "locations": [],
+     "endedAt": "@now(-2m)"
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "agent": null,
+     "text": "Saved as the skill `review-sql`, just for you (your personal pack).\n\n- **Loaded when**: you ask to review, check or run a SQL query.\n- **Steps**: read the query, refuse `DELETE` or `UPDATE` without `WHERE`, check joins and indexes with `EXPLAIN`, say what it will change.\n- **Cairn's checks**: all passed. 14 words on every turn, 212 words when it is used.\n\nInstall once so your tools get it, then try: *review this query before I run it*.",
+     "at": "@now(-2m)",
+     "turn": 2,
+     "streaming": false
+    }
+   ],
+   "index": {
+    "user-1-1": 0,
+    "t1": 1,
+    "t2": 2,
+    "a1": 3,
+    "user-2-1": 4,
+    "t3": 5,
+    "t4": 6,
+    "a2": 7
+   },
+   "agents": [
+    {
+     "id": "main",
+     "parent": null,
+     "name": "cairn:coordinator",
+     "description": null,
+     "status": "done",
+     "start": "@now(-6m)",
+     "end": "@now(-2m)",
+     "calls": 4,
+     "kinds": {
+      "other": 1,
+      "execute": 3
+     },
+     "last": "Run cairn new skill",
+     "ok": true,
+     "tokens": {
+      "inputTokens": 5200,
+      "outputTokens": 310,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 4100
+     },
+     "steps": 1,
+     "model": "claude-sonnet-5-5",
+     "lastAt": "@now(-2m)"
+    }
+   ],
+   "plan": [],
+   "pending": [],
+   "usage": {
+    "costUsd": 0.021,
+    "inputTokens": 5200,
+    "outputTokens": 310,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 4100,
+    "contextUsed": 9600,
+    "contextSize": 200000
+   },
+   "live": {
+    "inputTokens": 5200,
+    "outputTokens": 310,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 4100,
+    "steps": 1
+   },
+   "stepUsage": {
+    "m1": {
+     "agent": "main",
+     "inputTokens": 5200,
+     "outputTokens": 310,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 4100
+    }
+   },
+   "files": [],
+   "lastSeq": 22,
+   "unknown": 0,
+   "errors": 0,
+   "options": [
+    {
+     "id": "model",
+     "name": "Model",
+     "category": "model",
+     "type": "select",
+     "value": "sonnet",
+     "live": true,
+     "description": null,
+     "choices": [
+      {
+       "value": "default",
+       "name": "Claude Code’s default",
+       "description": "What your plan and settings choose.",
+       "group": null
+      },
+      {
+       "value": "fable",
+       "name": "Fable",
+       "description": "The most capable model.",
+       "group": null
+      },
+      {
+       "value": "opus",
+       "name": "Opus",
+       "description": "For hard reasoning and large changes.",
+       "group": null
+      },
+      {
+       "value": "sonnet",
+       "name": "Sonnet",
+       "description": "Balanced: everyday coding.",
+       "group": null
+      },
+      {
+       "value": "haiku",
+       "name": "Haiku",
+       "description": "Fast and cheap: small, clear tasks.",
+       "group": null
+      },
+      {
+       "value": "opusplan",
+       "name": "Opus plans, Sonnet builds",
+       "description": "Opus in plan mode, Sonnet for the work.",
+       "group": null
+      }
+     ]
+    },
+    {
+     "id": "effort",
+     "name": "Effort",
+     "category": "effort",
+     "type": "select",
+     "value": "high",
+     "live": false,
+     "description": "How long the model thinks. Set when the session starts.",
+     "choices": [
+      {
+       "value": "default",
+       "name": "Default",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "low",
+       "name": "Low",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "medium",
+       "name": "Medium",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "high",
+       "name": "High",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "xhigh",
+       "name": "Extra high",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "max",
+       "name": "Max",
+       "description": null,
+       "group": null
+      }
+     ]
+    }
+   ],
+   "scratch": true
+  }
+ }
+}

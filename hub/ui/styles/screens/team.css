@@ -211,10 +211,29 @@ details.tm-models-section > summary { cursor: pointer; }
 .cr-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--p-text-lg); font-weight: 600; }
 .cr-section-head { margin: 0 0 var(--p-space-3); font-size: var(--p-text-md); font-weight: 600; color: var(--text-2); }
 .cr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--p-space-3); }
-.cr-ai { display: flex; flex-direction: column; gap: var(--p-space-4); padding: var(--p-space-5); border-color: var(--line-route); }
-.cr-ai-top { display: flex; gap: var(--p-space-3); align-items: flex-start; }
-.cr-ai-top p { margin: 4px 0 0; max-width: 68ch; }
-.cr-ai-mark { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); flex: none; }
+/* The first thing on Create: one box to say what you need (the message box of the Workspace, styles/screens/workspace.css). */
+.cr-ask { display: grid; gap: var(--p-space-3); max-width: 860px; }
+.cr-ask-title { margin: 0; font-family: var(--font-display); font-size: var(--p-text-xl); font-weight: 600; letter-spacing: -0.01em; }
+.cr-ask-title code { font-size: 0.85em; }
+.cr-ask-lede { margin: 0; color: var(--text-2); max-width: 72ch; }
+.cr-ask-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--p-space-2) var(--p-space-4); min-height: 28px; }
+.cr-ask-guess { margin: 0; display: flex; align-items: flex-start; gap: 6px; font-size: var(--p-text-xs); color: var(--text-2); }
+.cr-ask-guess .icon { flex: none; margin-top: 2px; color: var(--text-3); }
+.cr-ask-examples { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--p-text-xs); color: var(--text-3); }
+/* The coach's chat on the page, with what you made beside it. */
+.cr-studio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: var(--p-space-4); align-items: start; }
+.cr-studio-side { display: grid; gap: var(--p-space-4); min-width: 0; }
+.cr-chat { display: flex; flex-direction: column; min-width: 0; height: calc(100vh - var(--topbar-h) - 210px); min-height: 480px; overflow: hidden; }
+.cr-chat-pad { padding: var(--p-space-5); display: grid; gap: var(--p-space-3); }
+.cr-chat-head { display: flex; align-items: center; gap: var(--p-space-2) var(--p-space-3); flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.cr-chat-mark { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); flex: none; }
+.cr-chat-text { flex: 1; min-width: 160px; display: grid; gap: 2px; }
+.cr-chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cr-form-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--p-space-3); }
+.cr-switch { max-width: 100%; overflow-x: auto; }
+.cr-head-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cr-head-actions:empty { display: none; }
+@media (max-width: 1100px) { .cr-studio { grid-template-columns: minmax(0, 1fr); } .cr-chat { height: 70vh; } }
 .cr-kind-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--p-space-3); }
 .cr-kind { display: flex; flex-direction: column; gap: 6px; padding: var(--p-space-4); text-align: start; cursor: pointer; color: var(--text); font: inherit; }
 .cr-kind:hover, .cr-kind:focus-visible { border-color: var(--accent); }
@@ -263,3 +282,7 @@ details.tm-models-section > summary { cursor: pointer; }
 .cr-pre { margin: var(--p-space-2) 0 0; max-height: 360px; overflow: auto; padding: var(--p-space-3); border-radius: 6px; background: var(--surface-sunk); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
 .cr-saved { display: flex; flex-direction: column; gap: var(--p-space-3); }
 .cr-saved p { margin: 0; }
+/* Beside the coach's chat the list is narrow: the name on one line, its actions under it. */
+.cr-studio-side .cr-item { grid-template-columns: 84px minmax(0, 1fr); }
+.cr-studio-side .cr-item-actions { grid-column: 2; flex-wrap: wrap; }
+.cr-studio-side .cr-item-main > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

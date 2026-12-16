@@ -8,6 +8,8 @@ import { runProcess } from '../engines/detect.mjs';
 import { readIgnoredTools } from '../tools/ignored.mjs';
 import { childEnv } from '../security/child-env.mjs';
 import { resolveLaunch } from './launch.mjs';
+import { claudeOptions } from './drivers/claude-code.mjs';
+import { readToolOptions } from './options.mjs';
 
 // The same pattern as core/tools/presence.mjs: VS Code's own copilot shim is not the Copilot CLI.
 const VSCODE_SHIM = /(copilot-shim|github\.copilot-chat|[\\/]microsoft vs code( insiders)?[\\/]|[\\/]visual studio code[^\\/]*\.app[\\/]|[\\/]share[\\/]code[\\/]|[\\/]\.vscode(-server)?[\\/])/i;
@@ -26,7 +28,7 @@ export const WORKSPACE_TOOLS = Object.freeze([
     id: 'claude-code', name: 'Claude Code', protocol: 'claude-stream', commands: ['claude'], presenceId: 'claude-code',
     versionArgs: ['--version'], versionPattern: /(\d+)\.(\d+)\.(\d+)/,
     supports: { resume: true, interrupt: true, cost: true, subAgents: true, models: true, approvals: true },
-    models: ['default', 'haiku', 'sonnet', 'opus'],
+    models: ['default', 'fable', 'opus', 'sonnet', 'haiku', 'opusplan'],
     install: 'Install Claude Code from https://code.claude.com/docs/en/setup, then sign in with `claude`.',
     unit: 'usd-estimate',
   },
@@ -124,5 +126,12 @@ export function probeVersion(row, { exec = execFile, stat = statSync, env = proc
 export async function workspaceTools(options = {}) {
   const rows = listWorkspaceTools({ ...options, probe: false });
   const versions = await Promise.all(rows.map((row) => (row.found ? probeVersion(row, options) : null)));
-  return rows.map(({ launch, ...row }, at) => ({ ...row, version: versions[at] }));
+  // What a new session can choose before it starts: Claude Code's list is known; an ACP tool's is the one it
+  // offered in its last session (`optionsAt`), empty until a first session ran.
+  const seen = options.cairnHome ? readToolOptions(options.cairnHome) : {};
+  return rows.map(({ launch, ...row }, at) => ({
+    ...row, version: versions[at],
+    options: row.protocol === 'claude-stream' ? claudeOptions() : seen[row.id]?.options ?? [],
+    optionsAt: row.protocol === 'claude-stream' ? null : seen[row.id]?.at ?? null,
+  }));
 }

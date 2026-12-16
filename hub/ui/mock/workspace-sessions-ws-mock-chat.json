@@ -1,0 +1,238 @@
+{
+ "schema": "cairn.hub/1",
+ "resource": "workspace/session",
+ "generatedAt": "@now(-0m)",
+ "data": {
+  "summary": {
+   "id": "ws-mock-chat",
+   "tool": "claude-code",
+   "cwd": "C:\\Users\\you\\.cairn\\workspace\\chats\\ws-mock-chat",
+   "title": "Explain worktrees to a colleague",
+   "status": "ready",
+   "agentName": "cairn:coordinator",
+   "mode": "plan",
+   "model": "sonnet",
+   "toolSessionId": "cc-chat-1",
+   "startedAt": "@now(-190m)",
+   "updatedAt": "@now(-188m)",
+   "endedAt": null,
+   "turns": 1,
+   "agents": 1,
+   "calls": 0,
+   "files": 0,
+   "usage": {
+    "costUsd": 0.021,
+    "inputTokens": 5200,
+    "outputTokens": 310,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 4100,
+    "contextUsed": 9600,
+    "contextSize": 200000
+   },
+   "live": false,
+   "pending": 0,
+   "question": null,
+   "last": "A worktree is a second folder for the same repository, checked out on another branch.",
+   "lastSeq": 8,
+   "queued": 0,
+   "canContinue": true,
+   "scratch": true,
+   "toolTitle": "Git worktrees in plain words"
+  },
+  "state": {
+   "id": "ws-mock-chat",
+   "tool": "claude-code",
+   "cwd": "C:\\Users\\you\\.cairn\\workspace\\chats\\ws-mock-chat",
+   "title": "Explain worktrees to a colleague",
+   "toolTitle": "Git worktrees in plain words",
+   "command": "claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-prompt-tool stdio --permission-mode plan --model sonnet --agent cairn:coordinator",
+   "agentName": "cairn:coordinator",
+   "mode": "plan",
+   "model": "sonnet",
+   "toolSessionId": "cc-chat-1",
+   "version": "2.1.347",
+   "status": "ready",
+   "startedAt": "@now(-190m)",
+   "updatedAt": "@now(-188m)",
+   "endedAt": null,
+   "endReason": null,
+   "turn": 1,
+   "turnOpen": false,
+   "turnStartedAt": "@now(-190m)",
+   "items": [
+    {
+     "id": "user-1-1",
+     "kind": "user",
+     "text": "Explain git worktrees to a colleague who only knows branches. Keep it short.",
+     "at": "@now(-190m)",
+     "turn": 1
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "agent": null,
+     "text": "A worktree is a second folder for the same repository, checked out on another branch.\n\n- **One repository, several folders.** Each folder has its own branch and its own files, and they share one history.\n- **No stashing.** You leave your work as it is and open the other folder.\n- **Cheap to remove.** `git worktree remove ../fix-login` deletes the folder, the branch stays.\n\n```\ngit worktree add ../fix-login -b fix-login\n```\n\nTell your colleague: it is like cloning again, without downloading again.",
+     "at": "@now(-188m)",
+     "turn": 1,
+     "streaming": false
+    }
+   ],
+   "index": {
+    "user-1-1": 0,
+    "a1": 1
+   },
+   "agents": [
+    {
+     "id": "main",
+     "parent": null,
+     "name": "cairn:coordinator",
+     "description": null,
+     "status": "done",
+     "start": "@now(-190m)",
+     "end": "@now(-188m)",
+     "calls": 0,
+     "kinds": {},
+     "last": null,
+     "ok": true,
+     "tokens": {
+      "inputTokens": 5200,
+      "outputTokens": 310,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 4100
+     },
+     "steps": 1,
+     "model": "claude-sonnet-5-5",
+     "lastAt": "@now(-188m)"
+    }
+   ],
+   "plan": [],
+   "pending": [],
+   "usage": {
+    "costUsd": 0.021,
+    "inputTokens": 5200,
+    "outputTokens": 310,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 4100,
+    "contextUsed": 9600,
+    "contextSize": 200000
+   },
+   "live": {
+    "inputTokens": 5200,
+    "outputTokens": 310,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 4100,
+    "steps": 1
+   },
+   "stepUsage": {
+    "m1": {
+     "agent": "main",
+     "inputTokens": 5200,
+     "outputTokens": 310,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 4100
+    }
+   },
+   "files": [],
+   "lastSeq": 8,
+   "unknown": 0,
+   "errors": 0,
+   "options": [
+    {
+     "id": "model",
+     "name": "Model",
+     "category": "model",
+     "type": "select",
+     "value": "sonnet",
+     "live": true,
+     "description": null,
+     "choices": [
+      {
+       "value": "default",
+       "name": "Claude Code’s default",
+       "description": "What your plan and settings choose.",
+       "group": null
+      },
+      {
+       "value": "fable",
+       "name": "Fable",
+       "description": "The most capable model.",
+       "group": null
+      },
+      {
+       "value": "opus",
+       "name": "Opus",
+       "description": "For hard reasoning and large changes.",
+       "group": null
+      },
+      {
+       "value": "sonnet",
+       "name": "Sonnet",
+       "description": "Balanced: everyday coding.",
+       "group": null
+      },
+      {
+       "value": "haiku",
+       "name": "Haiku",
+       "description": "Fast and cheap: small, clear tasks.",
+       "group": null
+      },
+      {
+       "value": "opusplan",
+       "name": "Opus plans, Sonnet builds",
+       "description": "Opus in plan mode, Sonnet for the work.",
+       "group": null
+      }
+     ]
+    },
+    {
+     "id": "effort",
+     "name": "Effort",
+     "category": "effort",
+     "type": "select",
+     "value": "high",
+     "live": false,
+     "description": "How long the model thinks. Set when the session starts.",
+     "choices": [
+      {
+       "value": "default",
+       "name": "Default",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "low",
+       "name": "Low",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "medium",
+       "name": "Medium",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "high",
+       "name": "High",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "xhigh",
+       "name": "Extra high",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "max",
+       "name": "Max",
+       "description": null,
+       "group": null
+      }
+     ]
+    }
+   ],
+   "scratch": true
+  }
+ }
+}

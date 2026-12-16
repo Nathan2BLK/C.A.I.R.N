@@ -8,14 +8,18 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createHub } from '../core/hub/server.mjs';
-import { autoAnswer, insideFolder } from '../core/workspace/drivers/acp.mjs';
-import { claudeArgs, describeClaudeTool } from '../core/workspace/drivers/claude-code.mjs';
+import { autoAnswer, insideFolder, legacyModelOption, mapConfigOptions } from '../core/workspace/drivers/acp.mjs';
+import { claudeArgs, claudeOptions, describeClaudeTool } from '../core/workspace/drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch, shimScript } from '../core/workspace/launch.mjs';
-import { checkFolder, WorkspaceManager } from '../core/workspace/manager.mjs';
+import { checkChoices, checkFolder, listFolders, WorkspaceManager } from '../core/workspace/manager.mjs';
+import { readToolOptions } from '../core/workspace/options.mjs';
+import { DEFAULT_SETTINGS, validateSettings } from '../core/hub/settings.mjs';
 import { defaultAgent, listWorkspaceTools, toolById } from '../core/workspace/tools.mjs';
 import { claudeTitle, claudeTitleFromText, copilotTitle, copilotTitleFromYaml } from '../core/workspace/titles.mjs';
-import { compareModel, draftSentence, groupSessions, handoffText, sessionName, usageModel, relPath, workLog, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
-import { applyEvent, emptySession, reduceEvents, sessionFlow, sessionSummary } from '../hub/ui/lib/workspace-events.mjs';
+import { compareModel, conversationBlocks, draftSentence, filterSessions, folderLabel, groupSessions, groupSessionsBy, handoffText, optionLabel, searchChoices, sessionName, usageModel, relPath, workLog, workSummary, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
+import { nextDetail, normalizeWorkspacePrefs, rememberStart, withLayout, withPanel, WORKSPACE_PREFS_DEFAULT } from '../hub/ui/lib/workspace-prefs.mjs';
+import { aiPrompt, coachAsk, improvePrompt, starterDraft, suggestKind, suggestName } from '../hub/ui/lib/model-author.mjs';
+import { applyEvent, emptySession, normalizeOptions, reduceEvents, sessionFlow, sessionSummary } from '../hub/ui/lib/workspace-events.mjs';
 
 const FIXTURES = resolve(fileURLToPath(new URL('.', import.meta.url)), 'fixtures', 'workspace');
 const fake = (script, extra = []) => ({ ok: true, file: process.execPath, prefix: [join(FIXTURES, script), '--cairn-fake', ...extra], path: join(FIXTURES, script), via: 'exe' });
@@ -493,7 +497,7 @@ test('workspace manager: approvals change mid-session for every tool, the model 
   const m = manager(t, box);
   const claude = m.start({ tool: 'claude-code', cwd: box.project, text: 'hello' });
   await until(() => m.get(claude.id), (g) => g.summary.status === 'ready', { label: 'first turn' });
-  assert.throws(() => m.configure(claude.id, {}), /Send level or model/);
+  assert.throws(() => m.configure(claude.id, {}), /Send level, model or option/);
   assert.throws(() => m.configure(claude.id, { level: 'yolo' }), /Permission level/);
   const summary = m.configure(claude.id, { level: 'plan', model: 'opus' });
   assert.equal(summary.mode, 'plan');
@@ -505,7 +509,7 @@ test('workspace manager: approvals change mid-session for every tool, the model 
 
   const kiro = m.start({ tool: 'kiro', cwd: box.project, text: 'hello', level: 'ask' });
   await until(() => m.get(kiro.id), (g) => g.summary.status === 'ready', { label: 'ACP turn' });
-  assert.throws(() => m.configure(kiro.id, { model: 'opus' }), /keeps the model/);
+  assert.throws(() => m.configure(kiro.id, { model: 'opus' }), /did not offer a choice of model/);
   assert.equal(m.configure(kiro.id, { level: 'edits' }).mode, 'edits');
   m.prompt(kiro.id, 'ask permission');
   const asking = await until(() => m.get(kiro.id), (g) => g.summary.status === 'needs-you', { label: 'ACP asks for the command only' });
@@ -516,7 +520,244 @@ test('workspace draft: one sentence says what sending the first message will do'
   const claude = { id: 'claude-code', name: 'Claude Code' };
   assert.equal(draftSentence({ tools: [claude], level: 'ask', agent: 'cairn:coordinator', folder: 'C:\\code\\app' }),
     'Claude Code starts in app as cairn:coordinator, and asks you before anything that needs approval.');
-  assert.match(draftSentence({ tools: [claude], level: 'plan', model: 'opus' }), /in the folder you choose with the tool's own agent on opus, and reads and plans/);
+  assert.match(draftSentence({ tools: [claude], level: 'plan', model: 'opus' }), /^Claude Code starts without a project folder with the tool's own agent on opus, and reads and plans/);
   assert.match(draftSentence({ tools: [claude, { id: 'kiro', name: 'Kiro CLI' }], compare: true, folder: '/x/app' }), /^Claude Code and Kiro CLI each get the same task in app/);
   assert.equal(draftSentence({ tools: [] }), 'Pick a tool to start.');
+});
+
+// ---- chat without a folder, the tools' own options, preferences (Workspace v2) ----
+
+test('workspace chat: no folder starts in an empty folder Cairn owns, continues there, and is cleaned when forgotten', async (t) => {
+  const box = sandbox(t);
+  const m = manager(t, box, { extra: ['--options'] });
+  const plan = m.plan({ tool: 'kiro' });
+  assert.equal(plan.chat, true);
+  assert.equal(plan.folder, null);
+  const chat = m.start({ tool: 'kiro', text: 'options?' });
+  const done = await until(() => m.get(chat.id), (g) => g.summary.status === 'ready', { label: 'chat turn' });
+  const folder = join(box.cairnHome, 'workspace', 'chats', chat.id);
+  assert.equal(done.summary.scratch, true);
+  assert.equal(done.state.cwd, folder);
+  assert.ok(existsSync(folder), 'the chat has its own folder');
+  assert.ok(done.state.items.some((i) => i.kind === 'assistant' && i.text.includes('workspace') && i.text.includes(chat.id)), 'the tool ran in that folder, not in the home folder');
+  assert.equal(folderLabel(done.summary), 'No folder');
+  m.stop(chat.id);
+  await until(() => m.get(chat.id), (g) => !g.summary.live, { label: 'chat stopped' });
+  assert.equal(m.forget(chat.id).kept ?? null, null);
+  assert.equal(existsSync(folder), false);
+
+  const kept = m.start({ tool: 'kiro', text: 'options?' });
+  await until(() => m.get(kept.id), (g) => g.summary.status === 'ready', { label: 'second chat' });
+  const keptFolder = join(box.cairnHome, 'workspace', 'chats', kept.id);
+  writeFileSync(join(keptFolder, 'note.txt'), 'made by the agent');
+  m.stop(kept.id);
+  await until(() => m.get(kept.id), (g) => !g.summary.live, { label: 'second chat stopped' });
+  assert.equal(m.forget(kept.id).kept, keptFolder, 'files the agent left are never deleted with the history');
+  assert.ok(existsSync(join(keptFolder, 'note.txt')));
+});
+
+test('workspace options: an ACP tool offers its models and effort, Cairn applies a choice at start and live, never a bypass', async (t) => {
+  const box = sandbox(t);
+  const m = manager(t, box, { extra: ['--options'] });
+  const session = m.start({ tool: 'kiro', cwd: box.project, text: 'options?', options: { model: 'big-2' } });
+  const first = await until(() => m.get(session.id), (g) => g.summary.status === 'ready', { label: 'turn with options' });
+  const ids = first.state.options.map((o) => o.id);
+  assert.deepEqual(ids, ['model', 'effort', 'mode'], 'the sandbox switch is never offered');
+  assert.equal(first.state.options.find((o) => o.id === 'effort').category, 'effort');
+  assert.ok(!first.state.options.find((o) => o.id === 'mode').choices.some((c) => /bypass/.test(c.value)), 'a mode that skips approvals is never offered');
+  assert.equal(first.state.options.find((o) => o.id === 'model').choices.find((c) => c.value === 'big-2').group, 'Deep');
+  assert.ok(first.state.items.some((i) => i.kind === 'assistant' && /model=big-2 effort=medium/.test(i.text)), 'the choice made before the first message reached the tool');
+  assert.equal(first.state.model, 'big-2');
+
+  assert.throws(() => m.configure(session.id, { option: { id: 'sandbox', value: 'off' } }), (e) => e.code === 'unknown_option');
+  assert.throws(() => m.configure(session.id, { option: { id: 'effort', value: 'ludicrous' } }), (e) => e.code === 'invalid_option');
+  m.configure(session.id, { option: { id: 'effort', value: 'high' } });
+  const changed = await until(() => m.get(session.id), (g) => g.state.options.find((o) => o.id === 'effort')?.value === 'high', { label: 'effort changed live' });
+  assert.ok(changed.state.items.some((i) => i.kind === 'notice' && /You changed/.test(i.text)), 'the trail says what you changed');
+  m.prompt(session.id, 'options?');
+  await until(() => m.get(session.id), (g) => g.state.items.some((i) => i.kind === 'assistant' && /effort=high/.test(i.text)), { label: 'the tool got the new effort' });
+
+  // What the tool offered is remembered, so the next new chat can show the choice before anything starts.
+  const cached = readToolOptions(box.cairnHome);
+  assert.deepEqual(cached.kiro.options.map((o) => o.id), ['model', 'effort', 'mode']);
+  assert.throws(() => m.plan({ tool: 'kiro', options: { 'bad id!': 'x' } }), (e) => e.status === 400);
+  assert.throws(() => checkChoices([]), (e) => e.code === 'invalid_options');
+  assert.deepEqual(checkChoices({ model: 'big-2', effort: '' }), { model: 'big-2' });
+});
+
+test('workspace options: mapping keeps what is safe, Claude Code offers its aliases and sets effort at start', () => {
+  assert.deepEqual(mapConfigOptions([{ id: 'approval_policy', category: 'mode', type: 'select', options: [{ value: 'a', name: 'A' }] }]), []);
+  assert.deepEqual(mapConfigOptions([{ id: 'x', category: 'unknown', options: [{ value: 'a', name: 'A' }] }]), []);
+  assert.equal(mapConfigOptions([{ id: 'reasoning_effort', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }] }])[0].category, 'effort');
+  assert.equal(legacyModelOption({ currentModelId: 'm1', availableModels: [{ modelId: 'm1', name: 'Model 1' }] }).value, 'm1');
+  assert.equal(legacyModelOption({ availableModels: [] }), null);
+  const offered = claudeOptions({ model: 'opus', effort: 'high' });
+  assert.deepEqual(offered.map((o) => [o.id, o.value, o.live]), [['model', 'opus', true], ['effort', 'high', false]]);
+  assert.ok(claudeArgs({ level: 'ask', effort: 'high' }).join(' ').includes('--effort high'));
+  assert.ok(!claudeArgs({ level: 'ask' }).includes('--effort'));
+  const clean = normalizeOptions([{ id: 'model', name: 'Model', category: 'model', value: 'a', choices: [{ value: 'a', name: 'A' }, { value: 'b' }] }, { id: 'bad id', choices: [] }, null]);
+  assert.equal(clean.length, 1);
+  assert.equal(optionLabel(clean[0], 'a'), 'A');
+  assert.deepEqual(searchChoices(clean[0], 'B').flatMap((g) => g.choices).map((c) => c.value), ['b']);
+});
+
+test('workspace folders: the picker lists names only, skips hidden folders and Cairn state, and says why a folder cannot be used', (t) => {
+  const box = sandbox(t);
+  mkdirSync(join(box.project, 'src'));
+  mkdirSync(join(box.project, '.git'));
+  mkdirSync(join(box.project, 'node_modules'));
+  writeFileSync(join(box.project, 'file.txt'), 'x');
+  const seen = listFolders(box.project, { home: box.userHome, cairnHome: box.cairnHome });
+  assert.deepEqual(seen.folders, ['src']);
+  assert.equal(seen.usable, true);
+  assert.equal(seen.parent, box.userHome);
+  const home = listFolders(null, { home: box.userHome, cairnHome: box.cairnHome });
+  assert.equal(home.path, box.userHome);
+  assert.equal(home.usable, false);
+  assert.ok(home.why);
+  assert.ok(!home.folders.includes('.cairn'));
+  assert.throws(() => listFolders('relative/path', { home: box.userHome, cairnHome: box.cairnHome }), (e) => e.status === 400);
+});
+
+test('hub workspace API: folders need the token, a chat starts with no cwd, an option changes through settings', async (t) => {
+  const box = sandbox(t);
+  const ui = join(box.root, 'ui');
+  mkdirSync(ui, { recursive: true });
+  writeFileSync(join(ui, 'index.html'), '<!doctype html><html><head></head><body></body></html>');
+  const m = new WorkspaceManager({ cairnHome: box.cairnHome, userHome: box.userHome, resolve: fakeResolve(['--options']) });
+  const roots = { copilot: join(box.root, 'no-copilot'), kiro: join(box.root, 'no-kiro'), vscode: join(box.root, 'no-vscode') };
+  const hub = createHub({ home: box.cairnHome, vault: null, roots, uiDir: ui, ledgerPath: join(box.cairnHome, 'usage', 'ledger.jsonl'), workspace: { manager: m } });
+  const { port } = await hub.listen(0);
+  box.before.push(async () => { await m.close(); await hub.close(); });
+  const token = hub.token;
+  assert.equal((await call(port, 'GET', '/api/workspace/folders')).status, 403);
+  const folders = await call(port, 'GET', `/api/workspace/folders?path=${encodeURIComponent(box.project)}`, undefined, token);
+  assert.equal(folders.status, 200);
+  assert.equal(folders.json.data.usable, true);
+  const preview = await call(port, 'POST', '/api/workspace/sessions', { tool: 'kiro', preview: true }, token);
+  assert.equal(preview.json.data.chat, true);
+  const started = await call(port, 'POST', '/api/workspace/sessions', { tool: 'kiro', text: 'options?', options: { effort: 'low' } }, token);
+  assert.equal(started.status, 201);
+  const id = started.json.data.session.id;
+  let seen;
+  for (let i = 0; i < 200; i++) { seen = await call(port, 'GET', `/api/workspace/sessions/${id}`, undefined, token); if (seen.json.data.summary.status === 'ready') break; await sleep(25); }
+  assert.equal(seen.json.data.summary.scratch, true);
+  assert.ok(seen.json.data.state.items.some((i) => i.kind === 'assistant' && /effort=low/.test(i.text)));
+  const set = await call(port, 'POST', `/api/workspace/sessions/${id}/settings`, { option: { id: 'model', value: 'small-1' } }, token);
+  assert.equal(set.status, 200);
+  const bad = await call(port, 'POST', `/api/workspace/sessions/${id}/settings`, { option: { id: 'sandbox', value: 'off' } }, token);
+  assert.equal(bad.status, 409);
+  const tools = await call(port, 'GET', '/api/workspace', undefined, token);
+  assert.ok(tools.json.data.tools.find((x) => x.id === 'claude-code').options.some((o) => o.id === 'effort'), 'Claude Code lists its model and effort before any session');
+});
+
+test('workspace preferences: unknown values fall back, layouts set the panels, the hub settings keep them', () => {
+  const d = WORKSPACE_PREFS_DEFAULT;
+  assert.deepEqual(normalizeWorkspacePrefs(null), d);
+  const odd = normalizeWorkspacePrefs({ layout: 'spaceship', detail: 7, listWidth: 99999, chips: ['model', 'nope', 'model'], pinned: ['ws-abc-123', 5, '../x'], sendKey: 'mod-enter', last: { tool: 'kiro', folders: ['/a', 3], options: { kiro: { model: 'big-2' }, 'bad tool!': { a: 'b' } } }, extra: true });
+  assert.equal(odd.layout, d.layout);
+  assert.equal(odd.detail, d.detail);
+  assert.ok(odd.listWidth <= 480 && odd.listWidth >= 200);
+  assert.deepEqual(odd.chips, ['model']);
+  assert.deepEqual(odd.pinned, ['ws-abc-123']);
+  assert.equal(odd.sendKey, 'mod-enter');
+  assert.equal(odd.last.tool, 'kiro');
+  assert.deepEqual(odd.last.folders, ['/a']);
+  assert.deepEqual(odd.last.options, { kiro: { model: 'big-2' } });
+  assert.equal('extra' in odd, false);
+  const cockpit = withLayout(d, 'cockpit');
+  assert.deepEqual([cockpit.list, cockpit.side], [true, true]);
+  assert.deepEqual([withLayout(d, 'focus').list, withLayout(d, 'focus').side], [false, false]);
+  assert.equal(withPanel(cockpit, 'side', false).layout, 'balanced');
+  assert.equal(withPanel(withLayout(d, 'focus'), 'side', true).layout, 'custom');
+  assert.deepEqual(['essentials', 'steps', 'everything'].map(nextDetail), ['steps', 'everything', 'essentials']);
+  const after = rememberStart(d, { tool: 'kiro', level: 'plan', cwd: '/x/app', options: { model: 'big-2' } });
+  assert.equal(after.last.tool, 'kiro');
+  assert.equal(after.last.level, 'plan');
+  assert.deepEqual(after.last.folders, ['/x/app']);
+  assert.deepEqual(after.last.options.kiro, { model: 'big-2' });
+  assert.deepEqual(rememberStart(after, { tool: 'kiro', level: 'ask', cwd: null, options: {} }).last.folders, ['/x/app'], 'a chat without folder keeps the recent folders');
+  const saved = validateSettings({ ...DEFAULT_SETTINGS, workspace: { layout: 'cockpit', junk: 1 } });
+  assert.equal(saved.workspace.layout, 'cockpit');
+  assert.equal('junk' in saved.workspace, false);
+  assert.equal(validateSettings({ ...DEFAULT_SETTINGS }).workspace, null);
+  assert.throws(() => validateSettings({ ...DEFAULT_SETTINGS, workspace: 'x' }));
+});
+
+test('workspace conversation: the level of detail folds the agents\' work, and what needs you always shows', () => {
+  const state = reduceEvents([
+    { type: 'session.started', at: '2026-01-01T10:00:00Z' },
+    { type: 'turn.started', text: 'Fix it', at: '2026-01-01T10:00:00Z' },
+    { type: 'message.delta', id: 'a1', text: 'Looking.', at: '2026-01-01T10:00:01Z' },
+    { type: 'thought.delta', id: 'th1', text: 'Maybe the loop', at: '2026-01-01T10:00:02Z' },
+    { type: 'tool.call', id: 't1', kind: 'read', title: 'Read a.js', status: 'pending', at: '2026-01-01T10:00:03Z' },
+    { type: 'tool.update', id: 't1', status: 'completed', output: 'ok', at: '2026-01-01T10:00:04Z' },
+    { type: 'tool.call', id: 't2', kind: 'execute', title: 'Run npm test', status: 'pending', at: '2026-01-01T10:00:05Z' },
+    { type: 'tool.update', id: 't2', status: 'failed', output: 'boom', at: '2026-01-01T10:00:08Z' },
+    { type: 'message.delta', id: 'a2', text: 'Done.', at: '2026-01-01T10:00:09Z' },
+    { type: 'permission.request', id: 'p1', title: 'Run rm', kind: 'execute', options: [{ id: 'yes', label: 'Allow', kind: 'allow_once' }], at: '2026-01-01T10:00:10Z' },
+  ].map((e, i) => ({ seq: i + 1, ...e })), { id: 'ws-test-2', tool: 'claude-code', cwd: '/x/app', startedAt: '2026-01-01T10:00:00Z' });
+  const types = (detail, thinking = true) => conversationBlocks(state, { detail, thinking }).map((b) => b.type);
+  assert.deepEqual(types('steps'), ['user', 'answer', 'work', 'answer', 'ask']);
+  assert.deepEqual(types('essentials'), ['user', 'answer', 'work', 'answer', 'ask'], 'the work stays as one folded line');
+  const work = conversationBlocks(state, { detail: 'steps', thinking: true }).find((b) => b.type === 'work');
+  assert.equal(work.items.length, 3);
+  assert.equal(conversationBlocks(state, { detail: 'steps', thinking: false }).find((b) => b.type === 'work').items.length, 2, 'thinking can be hidden');
+  const summary = workSummary(work.items);
+  assert.match(summary.text, /read 1 file/i);
+  assert.match(summary.text, /ran 1 command/);
+  assert.equal(summary.failed, 1);
+});
+
+test('workspace list: search, pins and grouping by state, folder or tool', () => {
+  const rows = [
+    { id: 'a', tool: 'kiro', cwd: '/x/app', title: 'Fix login', status: 'ready', updatedAt: '2026-01-02T00:00:00Z' },
+    { id: 'b', tool: 'claude-code', cwd: '/h/.cairn/workspace/chats/b', scratch: true, title: 'Explain worktrees', status: 'ended', updatedAt: '2026-01-03T00:00:00Z' },
+    { id: 'c', tool: 'kiro', cwd: '/x/site', title: 'Write docs', toolTitle: 'Docs pass', status: 'needs-you', updatedAt: '2026-01-01T00:00:00Z' },
+  ];
+  assert.deepEqual(filterSessions(rows, 'DOCS').map((r) => r.id), ['c']);
+  assert.deepEqual(filterSessions(rows, 'kiro').map((r) => r.id), ['a', 'c']);
+  assert.equal(filterSessions(rows, '  ').length, 3);
+  const byFolder = groupSessionsBy(rows, 'folder', []);
+  assert.ok(byFolder.some((g) => g.label === 'Chats' && g.rows[0].id === 'b'));
+  assert.ok(byFolder.some((g) => g.label === 'app'));
+  const byTool = groupSessionsBy(rows, 'tool', ['c']);
+  assert.equal(byTool[0].id, 'pinned');
+  assert.deepEqual(byTool[0].rows.map((r) => r.id), ['c']);
+  assert.ok(byTool.some((g) => g.label === 'Kiro CLI' && g.rows.length === 1), 'a pinned session shows once');
+  assert.equal(groupSessionsBy(rows, 'state', [])[0].rows[0].id, 'c', 'what needs you comes first');
+});
+
+test('cairn workspace run: no --cwd is a chat without a project folder', async (t) => {
+  const { runWorkspace } = await import('../cli/commands/workspace.mjs');
+  const box = sandbox(t);
+  let out = '';
+  const make = (options) => new WorkspaceManager({ ...options, userHome: box.userHome, resolve: fakeResolve() });
+  const code = await runWorkspace(['run', '--tool', 'kiro', '--home', box.cairnHome, 'hello'], { env: {}, write: (s) => { out += s; }, writeErr: () => {}, manager: make, interactive: false, signal: null });
+  assert.equal(code, 0);
+  assert.match(out, /Hello from ACP/);
+  let listed = '';
+  await runWorkspace(['list', '--json', '--home', box.cairnHome], { env: {}, write: (s) => { listed += s; }, manager: make });
+  assert.equal(JSON.parse(listed).sessions[0].scratch, true);
+});
+
+test('team create: one sentence gives a first guess of the kind, a name and the form\'s first values; the coach gets the request', () => {
+  const kinds = ['skill', 'agent', 'mode', 'rule', 'brain-template', 'pack'].map((id) => ({ id }));
+  assert.equal(suggestKind('Someone who reviews my SQL before I run it', kinds).kind, 'agent');
+  assert.equal(suggestKind('A checklist I follow before each release', kinds).kind, 'skill');
+  assert.equal(suggestKind('Always answer in French in this repository', kinds).kind, 'rule');
+  assert.equal(suggestKind('hello there', kinds), null);
+  assert.equal(suggestKind('Always answer in French please', [{ id: 'skill' }]), null, 'only kinds this Cairn offers');
+  assert.equal(suggestName('Someone who reviews my SQL before I run it'), 'reviews-sql-run');
+  assert.equal(suggestName('Été à vérifier: les règles'), 'ete-verifier-les');
+  const skill = { id: 'skill', fields: [{ id: 'name' }, { id: 'description' }, { id: 'steps' }] };
+  assert.deepEqual(starterDraft('A checklist I follow before each release', skill), { name: 'checklist-follow-release', description: 'A checklist I follow before each release' });
+  assert.deepEqual(starterDraft('Always answer in French', { id: 'rule', fields: [{ id: 'text' }] }), { text: 'Always answer in French' });
+  assert.deepEqual(starterDraft('  ', skill), {});
+  const sent = aiPrompt('someone who reviews my SQL', null);
+  assert.equal(coachAsk(sent), 'someone who reviews my SQL', 'the page shows the person\'s own words');
+  const improve = improvePrompt({ kind: 'brain-template', name: 'finance' }, 'shorter');
+  assert.match(improve, /^Ask the coach to review and improve my brain template "finance" with the create skill and Cairn's checks: shorter$/);
+  assert.equal(coachAsk(improve), 'shorter');
+  assert.equal(coachAsk('PostgreSQL, please'), 'PostgreSQL, please');
 });

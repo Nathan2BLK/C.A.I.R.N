@@ -11,6 +11,34 @@ import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 
 const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan' };
+
+/** Model aliases and effort levels of Claude Code (code.claude.com/docs/en/model-config, read 2026-12-16). */
+export const CLAUDE_MODELS = Object.freeze([
+  { value: 'default', name: 'Claude Code’s default', description: 'What your plan and settings choose.' },
+  { value: 'fable', name: 'Fable', description: 'The most capable model.' },
+  { value: 'opus', name: 'Opus', description: 'For hard reasoning and large changes.' },
+  { value: 'sonnet', name: 'Sonnet', description: 'Balanced: everyday coding.' },
+  { value: 'haiku', name: 'Haiku', description: 'Fast and cheap: small, clear tasks.' },
+  { value: 'opusplan', name: 'Opus plans, Sonnet builds', description: 'Opus in plan mode, Sonnet for the work.' },
+]);
+export const CLAUDE_EFFORTS = Object.freeze([
+  { value: 'default', name: 'Default', description: 'The level the model uses on its own.' },
+  { value: 'low', name: 'Low', description: 'Quick answers, least thinking.' },
+  { value: 'medium', name: 'Medium', description: null },
+  { value: 'high', name: 'High', description: null },
+  { value: 'xhigh', name: 'Extra high', description: null },
+  { value: 'max', name: 'Max', description: 'Thinks the longest; uses the most.' },
+]);
+const EFFORT_VALUES = CLAUDE_EFFORTS.map((effort) => effort.value).filter((value) => value !== 'default');
+
+/** Claude Code's choices in Cairn's shape. The model changes while a session runs; the effort is set at start. */
+export function claudeOptions({ model = null, effort = null, live = true } = {}) {
+  const models = CLAUDE_MODELS.some((m) => m.value === model) || !model ? CLAUDE_MODELS : [...CLAUDE_MODELS, { value: model, name: model, description: null }];
+  return [
+    { id: 'model', name: 'Model', category: 'model', type: 'select', value: model || 'default', live, description: null, choices: models.map((m) => ({ ...m, group: null })) },
+    { id: 'effort', name: 'Effort', category: 'effort', type: 'select', value: effort || 'default', live: false, description: 'How long the model thinks. Set when the session starts.', choices: CLAUDE_EFFORTS.map((e) => ({ ...e, group: null })) },
+  ];
+}
 const OUTPUT_CAP = 4000;
 
 /** What a Claude Code tool call is, in plain words. */
@@ -50,13 +78,14 @@ function resultText(content) {
 const STOP_FOR = { success: 'end_turn', error_max_turns: 'max_turns', error_max_budget_usd: 'max_budget', error_during_execution: 'error' };
 
 /** The argv of a Claude Code session (without the program). */
-export function claudeArgs({ level = 'ask', agent = null, model = null, resume = null, sessionId = null, maxBudgetUsd = null } = {}) {
+export function claudeArgs({ level = 'ask', agent = null, model = null, effort = null, resume = null, sessionId = null, maxBudgetUsd = null } = {}) {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     '--permission-prompt-tool', 'stdio', '--permission-mode', MODE_FOR_LEVEL[level] ?? 'default'];
   assertArgv({ agent, model, resume, sessionId });
   if (resume) args.push('--resume', resume); else if (sessionId) args.push('--session-id', sessionId);
   if (agent) args.push('--agent', agent);
   if (model && model !== 'default') args.push('--model', model);
+  if (effort && EFFORT_VALUES.includes(effort)) args.push('--effort', effort);
   if (Number.isFinite(maxBudgetUsd) && maxBudgetUsd > 0) args.push('--max-budget-usd', String(maxBudgetUsd));
   return args;
 }
@@ -66,6 +95,9 @@ export function claudeArgs({ level = 'ask', agent = null, model = null, resume =
  */
 export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl, env = process.env }) {
   const sessionId = options.resume ? options.resume : randomUUID();
+  // Choices made before the start (the draft's chips): the model and the effort.
+  if (options.choices?.model && !options.model) options.model = options.choices.model === 'default' ? null : options.choices.model;
+  if (options.choices?.effort && !options.effort) options.effort = options.choices.effort === 'default' ? null : options.choices.effort;
   const args = claudeArgs({ ...options, sessionId: options.resume ? null : sessionId });
   let child = null;
   let stopping = false;
@@ -216,6 +248,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
     start() {
       child = spawnLaunch(launch, args, { cwd, env: { ...env, CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' }, spawnImpl });
       emit({ type: 'session.started', tool: 'claude-code', cwd, command: displayCommand('claude', args), toolSessionId: sessionId, agentName: options.agent ?? null, mode: options.level ?? 'ask', model: options.model ?? null, resumed: Boolean(options.resume) });
+      emit({ type: 'session.options', options: claudeOptions({ model: options.model, effort: options.effort }) });
       readLines(child.stdout, onLine);
       // The handshake the official SDKs send first; it turns on the stdio permission and control channel.
       write({ type: 'control_request', request_id: 'cairn-init', request: { subtype: 'initialize' } });
@@ -251,7 +284,11 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
       emit({ type: 'permission.resolved', id: requestId, optionId, outcome: allow ? 'allowed' : 'denied', by: 'you' });
     },
     /** Change approvals or model while the session runs (the SDK's set_permission_mode and set_model). */
-    configure({ level, model } = {}) {
+    configure({ level, model, option } = {}) {
+      if (option) {
+        if (option.id !== 'model') throw new Error('Claude Code sets the effort when the session starts. Start a new session to change it.');
+        model = option.value;
+      }
       if (level) {
         options.level = level;
         controlSeq += 1;
@@ -262,7 +299,8 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         controlSeq += 1;
         write({ type: 'control_request', request_id: `cairn-model-${controlSeq}`, request: { subtype: 'set_model', ...(model === 'default' ? {} : { model }) } });
       }
-      emit({ type: 'session.settings', ...(level ? { mode: level } : {}), ...(model ? { model: model === 'default' ? null : model } : {}) });
+      if (level) emit({ type: 'session.settings', mode: level });
+      if (model) emit({ type: 'session.options', options: claudeOptions({ model: options.model, effort: options.effort }), by: 'you' });
     },
     interrupt() {
       if (!busy) return;

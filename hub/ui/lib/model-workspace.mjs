@@ -1,6 +1,7 @@
 // View models of the Workspace screen: session states in words, the session list groups, usage in each
 // tool's own unit, the agents tree and the stones (tool calls) each agent laid. Pure functions.
-import { fmtInt, fmtTokens, plural } from './format.mjs';
+import { fmtDurationMs, fmtInt, fmtTokens, plural } from './format.mjs';
+import { optionValueName } from './workspace-events.mjs';
 
 /** State -> { word, waymark, tone }. Blaze ("needs") only for a question waiting for the person. */
 export const STATE_META = {
@@ -234,14 +235,186 @@ export const sessionName = (s) => s?.toolTitle || s?.title || 'New session';
 export function draftSentence({ tools = [], compare = false, level = 'ask', agent = null, model = null, folder = '' } = {}) {
   const names = tools.map((t) => t.name || toolName(t.id));
   if (!names.length) return 'Pick a tool to start.';
-  const where = folder ? `in ${folderName(folder)}` : 'in the folder you choose';
+  const where = folder ? `in ${folderName(folder)}` : 'without a project folder';
   if (compare) {
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
     return `${list} each get the same task ${where}, side by side, in Plan only: they read and plan, nothing is edited.`;
   }
   const who = agent ? `as ${agent}` : "with the tool's own agent";
+  const modelName = model && model !== 'default' ? model : null;
   const how = level === 'plan' ? 'reads and plans; edits and commands are refused'
     : level === 'edits' ? 'edits files in the folder without asking; commands still ask you'
       : 'asks you before anything that needs approval';
-  return `${names[0]} starts ${where} ${who}${model && model !== 'default' ? ` on ${model}` : ''}, and ${how}.`;
+  return `${names[0]} starts ${where} ${who}${modelName ? ` on ${modelName}` : ''}, and ${how}.`;
 }
+
+// ---------- The conversation, at the level of detail the person chose ----------
+
+/** Where a session works, in words: "No folder" for a chat started without one. */
+export const folderLabel = (s) => (s?.scratch ? 'No folder' : folderName(s?.cwd) || 'No folder');
+
+const WORK_WORDS = {
+  read: (n) => `read ${plural(n, 'file')}`,
+  edit: (n) => `edited ${plural(n, 'file')}`,
+  delete: (n) => `deleted ${plural(n, 'file')}`,
+  move: (n) => `moved ${plural(n, 'file')}`,
+  search: (n) => `searched ${n === 1 ? 'once' : `${fmtInt(n)} times`}`,
+  execute: (n) => `ran ${plural(n, 'command')}`,
+  fetch: (n) => `went online ${n === 1 ? 'once' : `${fmtInt(n)} times`}`,
+  agent: (n) => `handed off ${n === 1 ? 'once' : `${fmtInt(n)} times`}`,
+  mcp: (n) => `used ${plural(n, 'connected tool')}`,
+  plan: () => 'updated the plan',
+  other: (n) => `used ${plural(n, 'tool')}`,
+};
+const WORK_ORDER = ['agent', 'read', 'search', 'edit', 'delete', 'move', 'execute', 'fetch', 'mcp', 'plan', 'other'];
+
+/**
+ * One line for a run of steps: "Read 3 files, ran 2 commands, edited 1 file", how long it took, what failed.
+ * @returns {{ text: string, ms: number|null, failed: number, calls: number, asked: number }}
+ */
+export function workSummary(items = []) {
+  const counts = {};
+  let failed = 0; let thoughts = 0; let asked = 0; let first = null; let last = null;
+  for (const item of items) {
+    const at = item.at ? Date.parse(item.at) : NaN;
+    const end = item.endedAt ? Date.parse(item.endedAt) : item.resolvedAt ? Date.parse(item.resolvedAt) : at;
+    if (Number.isFinite(at)) first = first === null ? at : Math.min(first, at);
+    if (Number.isFinite(end)) last = last === null ? end : Math.max(last, end);
+    if (item.kind === 'tool') {
+      const kind = WORK_WORDS[item.toolKind] ? item.toolKind : item.toolKind === 'think' ? null : 'other';
+      if (kind) counts[kind] = (counts[kind] || 0) + 1; else thoughts += 1;
+      if (item.status === 'failed') failed += 1;
+    } else if (item.kind === 'thought') thoughts += 1;
+    else if (item.kind === 'permission') asked += 1;
+  }
+  const parts = WORK_ORDER.filter((kind) => counts[kind]).map((kind) => WORK_WORDS[kind](counts[kind]));
+  const calls = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  let text = parts.length ? parts.join(', ') : thoughts ? 'thought it through' : asked ? `asked you ${asked === 1 ? 'once' : `${fmtInt(asked)} times`}` : 'worked';
+  text = text[0].toUpperCase() + text.slice(1);
+  return { text, ms: first !== null && last !== null && last > first ? last - first : null, failed, calls, asked };
+}
+
+/**
+ * The session as the blocks the conversation draws, for a level of detail:
+ *   essentials  your messages and the main agent's answers; everything in between is one "work" block, closed
+ *   steps       the same blocks, open: one line per step
+ *   everything  open, each step showing what it ran and returned
+ * A question waiting for the person and warnings or errors always stand on their own, at every level.
+ * @returns {Array<{ type: 'user'|'answer'|'work'|'ask'|'notice', id, item?, items?, summary?, running? }>}
+ */
+export function conversationBlocks(state, { detail = 'steps', thinking = true } = {}) {
+  if (!state) return [];
+  const blocks = [];
+  let work = null;
+  const flush = () => { if (work) { blocks.push(work); work = null; } };
+  const intoWork = (item) => {
+    if (!work) work = { type: 'work', id: `work-${item.id}`, items: [] };
+    work.items.push(item);
+  };
+  for (const item of state.items) {
+    if (item.kind === 'user') { flush(); blocks.push({ type: 'user', id: item.id, item }); continue; }
+    if (item.kind === 'assistant') {
+      // A sub-agent's words are part of the work; the main agent's are the answer.
+      if (item.agent) intoWork(item); else { flush(); blocks.push({ type: 'answer', id: item.id, item }); }
+      continue;
+    }
+    if (item.kind === 'thought') { if (thinking) intoWork(item); continue; }
+    if (item.kind === 'tool') { intoWork(item); continue; }
+    if (item.kind === 'permission') {
+      if (!item.outcome) { flush(); blocks.push({ type: 'ask', id: item.id, item }); } else intoWork(item);
+      continue;
+    }
+    if (item.kind === 'notice') {
+      if (item.level === 'info') { if (detail !== 'essentials') intoWork(item); continue; }
+      flush(); blocks.push({ type: 'notice', id: item.id, item });
+    }
+  }
+  flush();
+  const live = Boolean(state.turnOpen) && !state.endReason;
+  blocks.forEach((block, at) => {
+    if (block.type !== 'work') return;
+    block.summary = workSummary(block.items);
+    block.running = live && at === blocks.length - 1;
+    const current = [...block.items].reverse().find((item) => item.kind === 'tool' && (item.status === 'pending' || item.status === 'in_progress'));
+    block.now = block.running ? (current?.title ?? null) : null;
+  });
+  return blocks;
+}
+
+/** How long a duration reads beside a work block: nothing under a second. */
+export const workTime = (ms) => (Number.isFinite(ms) && ms >= 1000 ? fmtDurationMs(ms) : null);
+
+// ---------- Session list: search, pins, grouping the way the person chose ----------
+
+/** Sessions whose name, tool, folder or last words hold every word of `query`. */
+export function filterSessions(sessions = [], query = '') {
+  const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return sessions;
+  return sessions.filter((s) => {
+    const hay = `${sessionName(s)} ${s.title ?? ''} ${toolName(s.tool)} ${folderLabel(s)} ${s.last ?? ''}`.toLowerCase();
+    return words.every((word) => hay.includes(word));
+  });
+}
+
+const newestFirst = (a, b) => String(b.updatedAt || b.startedAt || '').localeCompare(String(a.updatedAt || a.startedAt || ''));
+
+/**
+ * Sessions in the groups the list shows. Pinned ones come first in their own group; a session that needs the
+ * person is never hidden in a later group: with `folder` or `tool` grouping, "Needs you" still leads.
+ * @param {'state'|'folder'|'tool'} groupBy
+ */
+export function groupSessionsBy(sessions = [], groupBy = 'state', pinned = []) {
+  const pins = new Set(pinned);
+  const out = [];
+  const pinnedRows = sessions.filter((s) => pins.has(s.id)).sort(newestFirst);
+  if (pinnedRows.length) out.push({ id: 'pinned', label: 'Pinned', rows: pinnedRows });
+  const rest = sessions.filter((s) => !pins.has(s.id));
+  if (groupBy === 'state') return [...out, ...groupSessions(rest)];
+  const needs = rest.filter((s) => s.status === 'needs-you').sort(newestFirst);
+  if (needs.length) out.push({ id: 'needs', label: 'Needs you', rows: needs });
+  const others = rest.filter((s) => s.status !== 'needs-you');
+  const keyOf = (s) => (groupBy === 'tool' ? toolName(s.tool) : s.scratch ? 'Chats' : folderName(s.cwd) || 'Chats');
+  const groups = new Map();
+  for (const s of [...others].sort(newestFirst)) {
+    const key = keyOf(s);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
+  // Chats (no folder) first, then by the most recent session of each group.
+  const entries = [...groups.entries()].sort((a, b) => Number(b[0] === 'Chats') - Number(a[0] === 'Chats'));
+  for (const [label, rows] of entries) out.push({ id: `g-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, rows });
+  return out;
+}
+
+// ---------- Options (model, effort, speed, mode) ----------
+
+export const optionOf = (options = [], category) => options.find((option) => option.category === category) ?? null;
+
+/** What a chip shows for an option: the chosen value's name, short. */
+export function optionLabel(option, value = option?.value) {
+  if (!option) return 'Tool default';
+  const name = optionValueName({ ...option, value });
+  return String(name).replace(/^Claude Code’s default$/, 'Default');
+}
+
+/** Choices of an option whose name, value or description hold `query`, kept in the tool's order and groups. */
+export function searchChoices(option, query = '') {
+  const q = String(query).trim().toLowerCase();
+  const list = option?.choices ?? [];
+  const hits = q ? list.filter((c) => `${c.name} ${c.value} ${c.description ?? ''} ${c.group ?? ''}`.toLowerCase().includes(q)) : list;
+  const groups = [];
+  for (const choice of hits) {
+    const label = choice.group ?? null;
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.choices.push(choice); else groups.push({ label, choices: [choice] });
+  }
+  return groups;
+}
+
+/** Ways to begin, shown under the first message box. `needsCairn`: only when Cairn's team is in the tool. */
+export const STARTERS = [
+  { id: 'ask', icon: 'spark', title: 'Ask something', body: 'A question, an idea, a text to improve. No folder needed.', text: '' },
+  { id: 'project', icon: 'editor', title: 'Work in a project', body: 'Pick a folder: the agents read it, and change it when you allow it.', folder: true },
+  { id: 'create', icon: 'team', title: 'Make an agent or a skill', body: 'The coach asks what you need and builds it with you.', text: 'Ask the coach to create an agent, skill, mode, rule or pack for my Cairn team with the create skill and Cairn\'s checks: ', needsCairn: true },
+  { id: 'compare', icon: 'route', title: 'Compare my tools', body: 'The same task on each tool, side by side, in Plan only.', compare: true, needsTools: 2 },
+];

@@ -20,6 +20,12 @@ export const SHORTCUTS = [
     { keys: 'in:', what: 'Notes of one brain, as in “in:life retry”' },
     { keys: 'Esc', what: 'Back to jump mode, then close' },
   ] },
+  { group: 'Workspace', rows: [
+    { keys: 'Ctrl O', what: 'Show less or more of the agents’ work' },
+    { keys: 'Ctrl B', what: 'Show or hide your sessions' },
+    { keys: 'Ctrl .', what: 'Show or hide agents, plan, files and usage' },
+    { keys: 'Enter', what: 'Send (Ctrl Enter when you choose so in Customize)' },
+  ] },
   { group: 'Home', rows: [{ keys: 'e', what: 'Customize the layout' }, { keys: 'r', what: 'Refresh all cards' }] },
   { group: 'Improvements', rows: [
     { keys: 'j k', what: 'Next or previous proposal' }, { keys: 'a', what: 'Accept (shows a preview first)' },

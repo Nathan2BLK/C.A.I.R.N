@@ -1,7 +1,7 @@
 // `cairn workspace`: the hub's Workspace from a terminal (scripts, checks, and trying a tool without the app).
 //   cairn workspace tools [--json] [--home <dir>]
 //   cairn workspace list [--json] [--home <dir>]
-//   cairn workspace run --tool <id> --cwd <dir> [--level ask|edits|plan] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
+//   cairn workspace run --tool <id> [--cwd <dir>] [--level ask|edits|plan] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
 // `run` starts one session, prints each step, asks you on this terminal when the agent needs approval
 // (refused when there is no terminal to ask), stops after the first turn and keeps the history for the hub.
 import { createInterface } from 'node:readline';
@@ -12,7 +12,7 @@ import { PERMISSION_LEVELS, workspaceTools } from '../../core/workspace/tools.mj
 const USAGE = `Usage:
   cairn workspace tools [--json] [--home <dir>]
   cairn workspace list [--json] [--home <dir>]
-  cairn workspace run --tool <claude-code|copilot|kiro|codex> --cwd <dir> [--level ${PERMISSION_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"`;
+  cairn workspace run --tool <claude-code|copilot|kiro|codex> [--cwd <dir>] [--level ${PERMISSION_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"`;
 
 const VALUE_OPTIONS = new Set(['--home', '--tool', '--cwd', '--level', '--agent', '--model']);
 
@@ -90,11 +90,11 @@ export async function runWorkspace(args = [], {
 
   if (verb !== 'run') { writeErr(`Unknown workspace command: ${verb}\n${USAGE}\n`); return 1; }
   const text = options.words.join(' ').trim();
-  if (!options.tool || !options.cwd || !text) { writeErr(`run needs --tool, --cwd and a message.\n${USAGE}\n`); return 1; }
+  if (!options.tool || !text) { writeErr(`run needs --tool and a message.\n${USAGE}\n`); return 1; }
   const manager = makeManager({ cairnHome: home, env });
   let session;
   try {
-    session = manager.start({ tool: options.tool, cwd: options.cwd, text, level: options.level ?? 'ask', agent: options.agent ?? null, model: options.model ?? null });
+    session = manager.start({ tool: options.tool, cwd: options.cwd ?? null, text, level: options.level ?? 'ask', agent: options.agent ?? null, model: options.model ?? null });
   } catch (error) { writeErr(`${error.message}\n`); return 1; }
   const stop = () => manager.stopAll();
   signal?.once?.('SIGINT', stop);

@@ -1,106 +1,67 @@
-// Workspace: start, follow, steer and review agent sessions of the AI tools on this computer, each driven
-// through the tool's own CLI (docs/workspace/DESIGN.md). Optional: nothing runs until you start a session.
-// A new session opens at once as a draft with sensible defaults: tool, folder, approvals, agent and model sit
-// as chips above the message box and can be changed one by one; the first message starts it. Approvals (and the
-// model in Claude Code) stay changeable while it runs.
-// Left: sessions by what needs you. Middle: the session as a trail (your messages, the agents' words, every
-// tool call as a stone, approvals in blaze). Right: the agents and the stones each one laid, usage, files.
-import { html, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.mjs';
-import { apiMode, workspaceRequest } from '../lib/api.mjs';
-import { applyEvent, emptySession, sessionFlow } from '../lib/workspace-events.mjs';
-import {
-  agentLine, agentTokens, agentTree, compareModel, draftSentence, handoffText, sessionName, workLog, workTraceDetail, folderName, groupSessions, KIND_ICON, KIND_WORD, LEVELS, outcomeWords, relPath, stateMeta, stonesFor, toolName, usageModel,
-} from '../lib/model-workspace.mjs';
-import { fmtDurationMs, fmtTime, plural, relTime } from '../lib/format.mjs';
-import { useNow } from '../lib/hooks.mjs';
+// Workspace: talk to the agents of the AI tools on this computer, each driven through the tool's own CLI
+// (docs/workspace/DESIGN.md). Optional: nothing runs until you send a message.
+// It opens on a message box: write and send, with no folder to choose first. The tool, the folder, the model,
+// approvals and the agent are chips under the text, each with a default. A session is a conversation: your
+// messages, the answers, and the agents' work in between at the level of detail you choose (Essentials, Steps,
+// Everything). Panels (your sessions on the left; agents, plan, files, usage on the right) show, hide and
+// resize; "Customize" keeps how you like it (lib/workspace-prefs.mjs, stored in the hub settings).
+import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
+import { compareModel, filterSessions, folderLabel, groupSessionsBy, handoffText, LEVELS, sessionName, STARTERS, stateMeta, toolName, workLog, workTraceDetail } from '../lib/model-workspace.mjs';
+import { DETAILS, LIST_WIDTH, nextDetail, SIDE_WIDTH, withPanel } from '../lib/workspace-prefs.mjs';
+import { settings, updateWorkspacePrefs, workspacePrefs } from '../lib/settings.mjs';
+import { relTime } from '../lib/format.mjs';
+import { useNow, useStore } from '../lib/hooks.mjs';
 import { PageHeader, Notice } from '../components/page.mjs';
 import { Button, IconButton, Segmented } from '../components/controls.mjs';
 import { Badge } from '../components/badge.mjs';
 import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
-import { Icon, Waymark } from '../components/icons.mjs';
+import { Icon, Stones, Waymark } from '../components/icons.mjs';
 import { WorkLog, WorkTrace } from '../components/work-trace.mjs';
-import { toast } from '../components/toast.mjs';
-
-const LIST_REFRESH_MS = 2500;
-const RECENT_KEY = 'cairn.workspace.recent/1';
+import { useSession, useSessionActions, useWorkspace } from '../components/ws-live.mjs';
+import { Chip, Choices, ModelChip, OtherOptionChips } from '../components/ws-controls.mjs';
+import { Conversation, MessageBox, PlanLine } from '../components/ws-conversation.mjs';
+import { SidePanel } from '../components/ws-side.mjs';
+import { Customize } from '../components/ws-customize.mjs';
+import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
 
 function goSession(id) {
   const next = `#/workspace${id ? `/${encodeURIComponent(id)}` : ''}`;
   if (location.hash !== next) location.hash = next;
 }
 
-/** The tools and sessions; refreshed every few seconds while the screen is open (local, cheap). */
-function useWorkspace() {
-  const [res, setRes] = useState({ status: 'loading', data: null, error: null });
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    let timer = null;
-    const load = async () => {
-      try {
-        const env = await workspaceRequest('/api/workspace');
-        if (alive) setRes({ status: 'ready', data: env.data, error: null, at: env.generatedAt });
-      } catch (error) {
-        if (alive) setRes((r) => ({ status: r.data ? 'ready' : 'error', data: r.data, error }));
-      }
-      if (alive && apiMode().mode !== 'mock' && !document.hidden) timer = setTimeout(load, LIST_REFRESH_MS);
-    };
-    load();
-    const onVisible = () => { if (!document.hidden) { clearTimeout(timer); load(); } };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [tick]);
-  return { ...res, reload: () => setTick((n) => n + 1) };
-}
-
-/** One session, live: the folded state, then every new event through a long poll. */
-function useSession(id) {
-  const stateRef = useRef(null);
-  const [, setVersion] = useState(0);
-  const [status, setStatus] = useState('loading');
-  const [error, setError] = useState(null);
-  const [summary, setSummary] = useState(null);
-  const [reloadKey, setReloadKey] = useState(0);
-  useEffect(() => {
-    if (!id) return undefined;
-    let alive = true;
-    stateRef.current = null;
-    setStatus('loading');
-    const run = async () => {
-      try {
-        const env = await workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}`);
-        if (!alive) return;
-        stateRef.current = env.data.state;
-        setSummary(env.data.summary);
-        setStatus('ready');
-        setVersion((v) => v + 1);
-        if (apiMode().mode === 'mock') return;
-        let live = env.data.summary.live;
-        while (alive && live) {
-          const page = await workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}/events?after=${stateRef.current.lastSeq}&wait=20000`);
-          if (!alive) return;
-          if (page.data.reset) { setReloadKey((k) => k + 1); return; }
-          for (const event of page.data.events) applyEvent(stateRef.current, event);
-          if (page.data.events.length) setVersion((v) => v + 1);
-          live = page.data.live || page.data.events.length > 0;
-        }
-        if (alive) {
-          const after = await workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}`);
-          if (alive) { stateRef.current = after.data.state; setSummary(after.data.summary); setVersion((v) => v + 1); }
-        }
-      } catch (err) {
-        if (alive) { setError(err); setStatus(stateRef.current ? 'ready' : 'error'); }
-      }
-    };
-    run();
-    return () => { alive = false; };
-  }, [id, reloadKey]);
-  return { state: stateRef.current, summary, status, error, reload: () => setReloadKey((k) => k + 1) };
+/** Drag the edge between two panels; arrow keys move it too. `side`: which panel the handle resizes. */
+function Resizer({ panel, value, limits, onLive, onDone, label }) {
+  const drag = useRef(null);
+  const sign = panel === 'list' ? 1 : -1;
+  const clamp = (n) => Math.min(limits.max, Math.max(limits.min, Math.round(n)));
+  const onDown = (e) => {
+    e.preventDefault();
+    drag.current = { x: e.clientX, start: value, last: value };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onMove = (e) => {
+    if (!drag.current) return;
+    drag.current.last = clamp(drag.current.start + sign * (e.clientX - drag.current.x));
+    onLive(drag.current.last);
+  };
+  const onUp = () => { if (drag.current) { onDone(drag.current.last); drag.current = null; } };
+  const onKey = (e) => {
+    const step = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = clamp(value + sign * step);
+    onLive(next); onDone(next);
+  };
+  return html`<div class=${`ws-resize ws-resize-${panel}`} role="separator" aria-orientation="vertical" tabIndex="0" aria-label=${label}
+    aria-valuenow=${value} aria-valuemin=${limits.min} aria-valuemax=${limits.max}
+    onPointerDown=${onDown} onPointerMove=${onMove} onPointerUp=${onUp} onPointerCancel=${onUp} onKeyDown=${onKey}
+    onDblClick=${() => { onLive(limits.default); onDone(limits.default); }}></div>`;
 }
 
 export function WorkspaceScreen({ route }) {
   const ws = useWorkspace();
-  // "#/workspace/new?text=..." (Team › Create's "Start in Workspace") opens the draft with that first message.
+  const prefs = useStore(settings, workspacePrefs);
+  // "#/workspace/new?text=..." (Team › Create, a hand-off) opens the first screen with that message.
   const askedText = route?.params?.id === 'new' && typeof route?.query?.text === 'string' ? route.query.text.slice(0, 4000) : '';
   const [seed, setSeed] = useState(() => (askedText ? { text: askedText, key: 1 } : { key: 0 }));
   useEffect(() => { if (askedText && askedText !== seed.text) setSeed({ text: askedText, key: Date.now() }); }, [askedText]);
@@ -110,22 +71,46 @@ export function WorkspaceScreen({ route }) {
   const tools = ws.data?.tools ?? [];
   const found = tools.filter((t) => t.found);
   const sessions = ws.data?.sessions ?? [];
-  // Every "new session" (button, list, "New session here", "Hand to another tool") opens the draft, seeded.
+  // Every "new chat" (button, list, "New chat here", "Hand to another tool", a starter) opens the first screen, seeded.
   const openNew = (values = {}) => { setSeed({ ...values, key: Date.now() }); goSession('new'); };
+  const setPrefs = (change) => updateWorkspacePrefs(change);
 
-  return html`<div class="page ws-page">
-    <${PageHeader} title="Workspace"
-      lede="Run your AI tools' agents from here: write what you want, change the defaults if you like, follow every step, answer what they ask. Optional: each tool works on its own as before."
-      sample="Sample data: three made-up sessions. Nothing starts on this laptop."
-      actions=${html`<${Button} variant="secondary" icon="plus" onClick=${() => openNew()} disabled=${ws.status === 'ready' && !found.length}>New session</${Button}>`} />
+  // Panel widths: set on the grid as CSS variables (the page allows no style attribute), saved when the drag ends.
+  const grid = useRef(null);
+  const applyWidth = (name, px) => grid.current?.style.setProperty(name, `${px}px`);
+  useEffect(() => { applyWidth('--ws-list-w', prefs.listWidth); applyWidth('--ws-side-w', prefs.sideWidth); }, [prefs.listWidth, prefs.sideWidth, ws.status, current]);
+
+  // Ctrl O: more or less detail. Ctrl B: your sessions. Ctrl . : the side panel.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'o') { e.preventDefault(); setPrefs((p) => ({ ...p, detail: nextDetail(p.detail) })); }
+      else if (key === 'b') { e.preventDefault(); setPrefs((p) => withPanel(p, 'list', !p.list)); }
+      else if (key === '.') { e.preventDefault(); setPrefs((p) => withPanel(p, 'side', !p.side)); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const showList = prefs.list;
+  const showSide = prefs.side && Boolean(current);
+  return html`<div class="page ws-page" data-density=${prefs.density}>
+    <${PageHeader} title="Workspace" className="ws-pagehead"
+      sample="Sample data: made-up sessions. Nothing starts on this laptop."
+      actions=${html`<${Customize} prefs=${prefs} onChange=${setPrefs} />
+        <${Button} variant="secondary" icon="plus" onClick=${() => openNew()} disabled=${ws.status === 'ready' && !found.length}>New chat</${Button}>`} />
     ${ws.status === 'error' ? html`<${ErrorState} error=${ws.error} onRetry=${ws.reload} what="the workspace" />` : null}
-    ${ws.status === 'loading' ? html`<div class="ws-grid"><div class="ws-list"><${Skeleton} lines=${5} /></div><div class="ws-main"><${Skeleton} lines=${8} block /></div></div>` : null}
+    ${ws.status === 'loading' ? html`<div class="ws-shell has-list"><div class="ws-list"><${Skeleton} lines=${5} /></div><div class="ws-main"><${Skeleton} lines=${8} block /></div></div>` : null}
     ${ws.status === 'ready' && !found.length ? html`<${NoTools} tools=${tools} />` : null}
-    ${ws.status === 'ready' && found.length ? html`<div class=${`ws-grid ${current ? 'has-session' : ''}`}>
-      <${SessionList} sessions=${sessions} current=${current} onNew=${openNew} />
+    ${ws.status === 'ready' && found.length ? html`<div ref=${grid} class=${`ws-shell ${showList ? 'has-list' : ''} ${showSide ? 'has-side' : ''} ${current ? 'has-current' : ''}`}>
+      ${showList ? html`<${SessionList} sessions=${sessions} current=${current} prefs=${prefs} onNew=${openNew} onPrefs=${setPrefs} />
+        <${Resizer} panel="list" value=${prefs.listWidth} limits=${LIST_WIDTH} label="Width of the sessions list"
+          onLive=${(px) => applyWidth('--ws-list-w', px)} onDone=${(px) => setPrefs({ listWidth: px })} />` : null}
       ${current
-        ? html`<${SessionView} key=${current} id=${current} tools=${tools} sessions=${sessions} onChanged=${ws.reload} onNew=${openNew} />`
-        : html`<${DraftSession} key=${seed.key} seed=${seed} tools=${found} hasSessions=${sessions.length > 0}
+        ? html`<${SessionView} key=${current} id=${current} tools=${tools} sessions=${sessions} prefs=${prefs} onPrefs=${setPrefs}
+            showSide=${showSide} applyWidth=${applyWidth} onChanged=${ws.reload} onNew=${openNew} />`
+        : html`<${Home} key=${seed.key} seed=${seed} tools=${found} prefs=${prefs} onPrefs=${setPrefs} sessions=${sessions}
             onStarted=${(session) => { ws.reload(); goSession(session.id); }} />`}
     </div>` : null}
   </div>`;
@@ -141,112 +126,110 @@ function NoTools({ tools }) {
   </div>`;
 }
 
-function SessionList({ sessions, current, onNew }) {
-  const groups = groupSessions(sessions);
+/** Show or hide a panel: the same two buttons on the first screen and on a session. */
+function PanelButton({ panel, shown, onPrefs }) {
+  const what = panel === 'list' ? 'your sessions' : 'agents, plan, files and usage';
+  return html`<${IconButton} icon=${panel === 'list' ? 'layout' : 'editor'} size="sm" pressed=${shown}
+    label=${`${shown ? 'Hide' : 'Show'} ${what} (Ctrl ${panel === 'list' ? 'B' : '.'})`} onClick=${() => onPrefs((p) => withPanel(p, panel, !shown))} />`;
+}
+
+function SessionList({ sessions, current, prefs, onNew, onPrefs }) {
+  const [query, setQuery] = useState('');
+  const shown = filterSessions(sessions, query);
+  const groups = groupSessionsBy(shown, prefs.groupBy, prefs.pinned);
   const now = useNow(30000);
+  const pin = (id) => onPrefs((p) => ({ ...p, pinned: p.pinned.includes(id) ? p.pinned.filter((x) => x !== id) : [id, ...p.pinned] }));
   return html`<nav class="ws-list" aria-label="Sessions">
-    <button type="button" class=${`ws-row ws-row-new ${current ? '' : 'is-current'}`} aria-current=${current ? undefined : 'page'} onClick=${() => onNew()}>
-      <${Icon} name="plus" size=${14} />
-      <span class="ws-row-text"><span class="ws-row-title">New session</span><span class="ws-row-meta">${current ? 'Start another one' : 'Write the first message to start'}</span></span>
-    </button>
-    ${!groups.length ? html`<p class="ws-list-empty">Your sessions appear here, grouped by what needs you.</p>` : null}
-    ${groups.map((group) => html`<section key=${group.id} class=${`ws-group ws-group-${group.id}`}>
-      <h2 class="ws-group-head">${group.label}<span class="ws-count">${group.rows.length}</span></h2>
-      <ul>
-        ${group.rows.map((s) => {
-          const meta = stateMeta(s.status);
-          return html`<li key=${s.id}>
-            <a href=${`#/workspace/${encodeURIComponent(s.id)}`} class=${`ws-row ${s.id === current ? 'is-current' : ''} is-${s.status}`} aria-current=${s.id === current ? 'page' : undefined}>
-              <${Waymark} kind=${meta.waymark} size=${14} label=${meta.word} />
-              <span class="ws-row-text">
-                <span class="ws-row-title" title=${s.toolTitle && s.title && s.toolTitle !== s.title ? `Started with: ${s.title}` : null}>${sessionName(s)}</span>
-                <span class="ws-row-meta">${toolName(s.tool)}, ${folderName(s.cwd)}, ${relTime(s.updatedAt || s.startedAt, now)}${s.group ? html` <span class="ws-tag" title="The same task runs on several tools">compared</span>` : null}</span>
-                ${s.status === 'needs-you' && s.question ? html`<span class="ws-row-ask">${s.question}</span>` : null}
-              </span>
-            </a>
-          </li>`;
-        })}
-      </ul>
-    </section>`)}
+    <div class="ws-list-top">
+      <button type="button" class=${`ws-new ${current ? '' : 'is-current'}`} aria-current=${current ? undefined : 'page'} onClick=${() => onNew()}>
+        <${Icon} name="plus" size=${14} /><span>New chat</span>
+      </button>
+      ${sessions.length > 4 ? html`<label class="ws-search"><${Icon} name="search" size=${14} /><span class="sr-only">Search your sessions</span>
+        <input class="input" type="search" value=${query} placeholder="Search" onInput=${(e) => setQuery(e.currentTarget.value)} /></label>` : null}
+    </div>
+    <div class="ws-list-scroll">
+      ${!sessions.length ? html`<p class="ws-list-empty">Your chats and sessions appear here.</p>` : null}
+      ${sessions.length && !shown.length ? html`<p class="ws-list-empty">No session matches “${query}”.</p>` : null}
+      ${groups.map((group) => html`<section key=${group.id} class=${`ws-group ws-group-${group.id}`}>
+        <h2 class="ws-group-head">${group.label}<span class="ws-count">${group.rows.length}</span></h2>
+        <ul>
+          ${group.rows.map((s) => {
+            const meta = stateMeta(s.status);
+            const pinned = prefs.pinned.includes(s.id);
+            return html`<li key=${s.id} class="ws-row-wrap">
+              <a href=${`#/workspace/${encodeURIComponent(s.id)}`} class=${`ws-row ${s.id === current ? 'is-current' : ''} is-${s.status}`} aria-current=${s.id === current ? 'page' : undefined}>
+                <${Waymark} kind=${meta.waymark} size=${14} label=${meta.word} />
+                <span class="ws-row-text">
+                  <span class="ws-row-title" title=${s.toolTitle && s.title && s.toolTitle !== s.title ? `Started with: ${s.title}` : null}>${sessionName(s)}</span>
+                  <span class="ws-row-meta">${toolName(s.tool)}, ${folderLabel(s)}, ${relTime(s.updatedAt || s.startedAt, now)}${s.group ? html` <span class="ws-tag" title="The same task runs on several tools">compared</span>` : null}</span>
+                  ${s.status === 'needs-you' && s.question ? html`<span class="ws-row-ask">${s.question}</span>` : null}
+                </span>
+              </a>
+              <button type="button" class=${`ws-pin ${pinned ? 'is-on' : ''}`} aria-pressed=${String(pinned)} title=${pinned ? 'Unpin' : 'Pin to the top'} aria-label=${`${pinned ? 'Unpin' : 'Pin'} ${sessionName(s)}`} onClick=${() => pin(s.id)}>
+                <${Icon} name=${pinned ? 'check' : 'arrowUp'} size=${12} />
+              </button>
+            </li>`;
+          })}
+        </ul>
+      </section>`)}
+    </div>
   </nav>`;
 }
 
-function SessionView({ id, tools, sessions = [], onChanged, onNew }) {
-  const { state, summary, status, error, reload } = useSession(id);
-  const [busy, setBusy] = useState(null);
-  const [view, setView] = useState('steps');
-  const timelineRef = useRef(null);
-  const stick = useRef(true);
-  const count = state?.items.length ?? 0;
-  const lastText = state?.items[count - 1]?.text?.length ?? 0;
-  useEffect(() => {
-    const el = timelineRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [count, lastText, state?.status]);
-  if (status === 'loading') return html`<section class="ws-main"><${Skeleton} lines=${8} block /></section>`;
-  if (status === 'error' || !state) return html`<section class="ws-main"><${ErrorState} error=${error} onRetry=${reload} what="this session" /></section>`;
-
-  const live = summary?.live || ['working', 'needs-you', 'ready', 'starting'].includes(state.status) && !state.endReason;
-  const act = async (verb, body = {}, label) => {
-    setBusy(verb);
-    try {
-      await workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}/${verb}`, body);
-      onChanged();
-      if (verb === 'continue' || verb === 'forget') reload();
-      if (verb === 'forget') goSession(null);
-    } catch (err) {
-      toast({ tone: 'error', title: `${label} did not work`, body: err.message });
-    } finally {
-      setBusy(null);
-    }
+/**
+ * The first screen: a message box, ready. Defaults come from the last chat (tool, approvals, model) or the first
+ * tool found; no folder unless you pick one. Starters fill the box or open a setting; nothing runs before Send.
+ */
+function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
+  const draft = useDraft({ tools, seed, prefs, onStarted });
+  const input = useRef(null);
+  useEffect(() => { input.current?.focus(); }, []);
+  const { tool, compare, chosen, check, warnings } = draft;
+  const starters = STARTERS.filter((s) => (!s.needsCairn || tools.some((t) => t.defaultAgent)) && (!s.needsTools || tools.length >= s.needsTools));
+  const pick = (s) => {
+    if (s.compare) draft.setCompare(true);
+    else if (s.folder) { if (!prefs.chips.includes('folder')) onPrefs((p) => ({ ...p, chips: [...p.chips, 'folder'] })); setTimeout(() => document.querySelector('.ws-home .ws-chip[data-chip="folder"] > summary')?.click(), 60); }
+    else { if (s.id === 'ask') { draft.setCompare(false); draft.setCwd(''); } if (s.text) draft.setText(s.text); }
+    input.current?.focus();
   };
-  const onScroll = (e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; };
-  const meta = stateMeta(state.status);
-  const tool = tools.find((t) => t.id === state.tool);
-
-  return html`<section class="ws-main" aria-labelledby="ws-session-title">
-    <header class="ws-head">
-      <div class="ws-head-text">
-        <h2 id="ws-session-title" class="ws-title">${sessionName(state)}</h2>
-        ${state.toolTitle && state.title && state.toolTitle !== state.title
-          ? html`<p class="ws-subtitle">Named by ${toolName(state.tool)}. Started with: ${state.title}</p>` : null}
-        <p class="ws-head-meta">
-          <${Badge} tone=${meta.tone}>${meta.word}</${Badge}>
-          <span>${toolName(state.tool)}</span>
-          <span class="code" title=${state.cwd}>${folderName(state.cwd)}</span>
-        </p>
-      </div>
-      <div class="ws-head-actions">
-        ${state.status === 'working' || state.status === 'needs-you' ? html`<${Button} size="sm" variant="secondary" icon="pulse" busy=${busy === 'interrupt'} onClick=${() => act('interrupt', {}, 'Interrupt')}>Interrupt</${Button}>` : null}
-        ${live ? html`<${Button} size="sm" variant="ghost" icon="close" busy=${busy === 'stop'} onClick=${() => act('stop', {}, 'Stop')}>Stop</${Button}>` : null}
-        ${!live && summary?.canContinue ? html`<${Button} size="sm" variant="secondary" icon="play" busy=${busy === 'continue'} onClick=${() => act('continue', {}, 'Continue')}>Continue</${Button}>` : null}
-        ${!live ? html`<${Button} size="sm" variant="ghost" onClick=${() => onNew({ tool: state.tool, cwd: state.cwd, agent: state.agentName, level: state.mode, model: state.model })}>New session here</${Button}>` : null}
-        ${(() => {
-          const handoff = state.status !== 'working' && state.status !== 'needs-you' ? handoffText(state) : null;
-          const other = tools.find((t) => t.found && t.id !== state.tool && !t.ignored);
-          return handoff && other ? html`<${Button} size="sm" variant="ghost" icon="route" title="Start a session in another tool with this session's last answer as its brief"
-            onClick=${() => onNew({ tool: other.id, cwd: state.cwd, text: handoff, level: 'ask' })}>Hand to another tool</${Button}>` : null;
-        })()}
-        ${!live ? html`<${IconButton} icon="minus" size="sm" label="Delete this session's history from this computer" onClick=${() => act('forget', {}, 'Delete')} />` : null}
-      </div>
-    </header>
-    ${state.group ? html`<${CompareStrip} current=${id} rows=${sessions.filter((s) => s.group === state.group)} />` : null}
-    ${state.plan.length ? html`<${PlanStrip} plan=${state.plan} />` : null}
-    ${state.agents.length > 1 ? html`<div class="ws-viewbar">
-      <${Segmented} size="sm" label="Show the session as" value=${view} onChange=${setView}
-        options=${[{ value: 'steps', label: 'Steps', title: 'Every step in order' }, { value: 'trace', label: 'Trace', title: 'Who worked when: one lane per agent, live' }]} />
-    </div>` : null}
-    <div class="ws-body">
-      ${view === 'trace' && state.agents.length > 1 ? html`<${LiveTrace} state=${state} live=${live} />` : html`<ol class="ws-trail" ref=${timelineRef} onScroll=${onScroll} aria-live="polite" aria-relevant="additions">
-        ${state.items.map((item) => html`<${TrailItem} key=${item.id} item=${item} state=${state} onAnswer=${(request, option, label) => act('answer', { request, option }, label)} busy=${busy} />`)}
-        ${state.status === 'working' ? html`<li class="ws-step is-ahead" aria-label="The agent is working"><span class="ws-dot" aria-hidden="true"></span><span class="ws-ahead">Working…</span></li>` : null}
-      </ol>`}
-      <${SidePanel} state=${state} tool=${tool} />
+  const recentFolders = draft.folders.slice(0, 3);
+  return html`<section class="ws-main ws-home" aria-labelledby="ws-home-title">
+    <div class="ws-bar">
+      <${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} />
+      <span class="ws-bar-note">Nothing runs until you send a message.</span>
     </div>
-    <${Composer} state=${state} live=${live} canContinue=${summary?.canContinue} queued=${summary?.queued ?? 0}
-      onSend=${(text) => act(live ? 'prompt' : 'continue', { text }, 'Send')} busy=${busy === 'prompt' || busy === 'continue'}
-      chips=${html`<${SessionChips} state=${state} tool=${tool} live=${live} busy=${busy === 'settings'}
-        onChange=${(change, label) => act('settings', change, label)} />`} />
+    <div class="ws-home-body">
+      <div class="ws-home-inner">
+        <${Stones} placed=${3} size=${44} settle=${false} className="ws-home-mark" />
+        <h2 id="ws-home-title" class="ws-home-title">${seed.text && seed.tool ? 'Carry on in another tool' : 'What do you want to do?'}</h2>
+        <p class="ws-home-sentence" aria-live="polite">${draft.sentence}</p>
+        <${MessageBox} large inputRef=${input} value=${draft.text} onInput=${draft.setText} onSend=${draft.start} sendKey=${prefs.sendKey}
+          label="First message" placeholder=${compare ? 'Describe the task to compare, as you would in each tool.' : `Ask ${tool?.name || 'the agent'} anything, or say what to do`}
+          primary=${{ busy: draft.starting, disabled: !draft.can, label: compare ? `Start ${chosen.length} sessions` : 'Send' }}
+          chips=${html`<${DraftChips} draft=${draft} prefs=${prefs} />`} />
+        ${seed.text && seed.tool ? html`<p class="ws-home-hint">The message holds the last answer of the session you came from, as a brief. Edit it before sending.</p>` : null}
+        ${draft.missing ? html`<${Notice} tone=${check.status === 'error' ? 'error' : 'info'}>${draft.missing}</${Notice}>` : null}
+        ${draft.startErr ? html`<${Notice} tone="error">${draft.startErr}</${Notice}>` : null}
+        ${warnings.filter((w) => !/^Sample data/.test(w)).map((w, i) => html`<p key=${i} class="ws-home-hint is-warn"><${Icon} name="info" size=${13} /> ${w}</p>`)}
+        ${!draft.text.trim() ? html`<ul class="ws-starters" aria-label="Ways to begin">
+          ${starters.map((s) => html`<li key=${s.id}><button type="button" class="ws-starter" onClick=${() => pick(s)}>
+            <${Icon} name=${s.icon} size=${16} /><span class="ws-starter-title">${s.title}</span><span class="ws-starter-body">${s.body}</span>
+          </button></li>`)}
+        </ul>` : null}
+        ${!draft.text.trim() && recentFolders.length ? html`<p class="ws-home-recent">Recent folders:
+          ${recentFolders.map((f) => html` <button key=${f} type="button" class=${`link-btn ${draft.cwd === f ? 'is-on' : ''}`} title=${f} onClick=${() => { draft.setCwd(f); input.current?.focus(); }}>${f.replace(/[\\/]+$/, '').split(/[\\/]/).pop()}</button>`)}
+        </p>` : null}
+        ${check.data ? html`<details class="ws-home-check">
+          <summary><${Waymark} kind="ok" size=${12} /> See the exact command Cairn will run</summary>
+          <div class="ws-preview">
+            <p class="small">${check.data.chat ? 'In an empty folder Cairn makes for this chat' : html`In <span class="code">${check.data.cwd}</span>`}:</p>
+            ${check.data.compare
+              ? check.data.runs.map((r) => html`<div key=${r.tool}><p class="small"><strong>${r.name}</strong>${r.agent ? `, as ${r.agent}` : ''}</p><pre class="ws-output">${r.command}</pre></div>`)
+              : html`<pre class="ws-output">${check.data.command}</pre>`}
+          </div>
+        </details>` : null}
+      </div>
+    </div>
   </section>`;
 }
 
@@ -291,396 +274,75 @@ function LiveTrace({ state, live }) {
   </div>`;
 }
 
-function PlanStrip({ plan }) {
-  const done = plan.filter((p) => p.status === 'completed').length;
-  return html`<details class="ws-plan" open>
-    <summary><span>Plan</span><span class="ws-count">${done} of ${plan.length} done</span></summary>
-    <ol>
-      ${plan.map((entry, i) => html`<li key=${i} class=${`is-${entry.status}`}>
-        <${Waymark} kind=${entry.status === 'completed' ? 'ok' : entry.status === 'in_progress' ? 'info' : 'pending'} size=${12} />
-        <span>${entry.text}</span>
-      </li>`)}
-    </ol>
-  </details>`;
-}
-
-const STATUS_WAYMARK = { completed: 'ok', failed: 'problem', in_progress: 'info', pending: 'pending', cancelled: 'pending' };
-
-function TrailItem({ item, state, onAnswer, busy }) {
-  const agent = item.agent ? state.agents.find((a) => a.id === item.agent) : null;
-  const by = agent ? html`<span class="ws-by">${agent.name}</span>` : null;
-  if (item.kind === 'user') {
-    return html`<li class="ws-step is-you"><span class="ws-dot" aria-hidden="true"></span>
-      <div class="ws-you"><span class="ws-who">You</span><p class="ws-text">${item.text}</p></div></li>`;
-  }
-  if (item.kind === 'assistant') {
-    return html`<li class=${`ws-step is-say ${agent ? 'is-sub' : ''}`}><span class="ws-dot" aria-hidden="true"></span>
-      <div class="ws-say">${by}<p class=${`ws-text ${item.streaming ? 'is-streaming' : ''}`}>${item.text}</p></div></li>`;
-  }
-  if (item.kind === 'thought') {
-    return html`<li class=${`ws-step is-thought ${agent ? 'is-sub' : ''}`}><span class="ws-dot" aria-hidden="true"></span>
-      <details class="ws-fold"><summary>${by}Thinking${item.streaming ? '…' : ''}</summary><p class="ws-text">${item.text}</p></details></li>`;
-  }
-  if (item.kind === 'tool') {
-    const wm = STATUS_WAYMARK[item.status] || 'pending';
-    return html`<li class=${`ws-step is-tool is-${item.status} ${agent ? 'is-sub' : ''}`}><span class="ws-stone" data-kind=${item.toolKind} aria-hidden="true"></span>
-      <details class="ws-fold ws-call">
-        <summary>
-          <${Icon} name=${KIND_ICON[item.toolKind] || 'dot'} size=${14} />
-          ${by}<span class="ws-call-title">${item.title}</span>
-          ${item.spawns ? html`<${Badge} tone="accent" icon="team">${item.spawns}</${Badge}>` : null}
-          <span class="ws-call-state"><${Waymark} kind=${wm} size=${12} label=${item.status} /><span>${KIND_WORD[item.toolKind] || 'Tool'}</span></span>
-        </summary>
-        ${item.detail ? html`<p class="ws-call-detail">${item.detail}</p>` : null}
-        ${item.locations?.length ? html`<p class="ws-call-detail code">${item.locations.map((p) => relPath(state.cwd, p)).join(', ')}</p>` : null}
-        ${item.output ? html`<pre class="ws-output">${item.output}</pre>` : html`<p class="ws-call-detail">${item.status === 'completed' ? 'No output.' : 'No result yet.'}</p>`}
-      </details></li>`;
-  }
-  if (item.kind === 'permission') {
-    const open = !item.outcome;
-    return html`<li class=${`ws-step is-ask ${open ? 'is-open' : 'is-closed'}`}><span class="ws-dot" aria-hidden="true"></span>
-      <div class="ws-ask" role=${open ? 'alert' : undefined}>
-        <div class="ws-ask-head">
-          <${Waymark} kind=${open ? 'needs' : item.outcome === 'allowed' ? 'ok' : 'pending'} size=${14} />
-          <span><strong>${open ? `${toolName(state.tool)} asks:` : ''}</strong> ${item.title}</span>
-        </div>
-        ${item.command ? html`<pre class="ws-output">${item.command}</pre>` : null}
-        ${item.detail ? html`<pre class="ws-output">${item.detail}</pre>` : null}
-        ${item.agentNote ? html`<p class="ws-call-detail">Written by the agent: “${item.agentNote}”</p>` : null}
-        ${open
-          ? html`<div class="ws-ask-options">
-            ${item.options.map((o) => html`<${Button} key=${o.id} size="sm" variant=${o.kind.startsWith('allow') ? (o.kind === 'allow_once' ? 'secondary' : 'ghost') : 'danger'}
-              busy=${busy === 'answer'} onClick=${() => onAnswer(item.requestId, o.id, o.label)}>${o.label}</${Button}>`)}
-          </div>`
-          : html`<p class="ws-ask-done">${outcomeWords(item, state.tool)}${item.resolvedAt ? `, ${fmtTime(item.resolvedAt)}` : ''}</p>`}
-      </div></li>`;
-  }
-  const tone = item.level === 'error' ? 'error' : item.level === 'warn' ? 'warn' : 'info';
-  return html`<li class=${`ws-step is-notice is-${item.level}`}><span class="ws-dot" aria-hidden="true"></span><${Notice} tone=${tone}>${item.text}</${Notice}></li>`;
-}
-
-function SidePanel({ state, tool }) {
-  const tree = agentTree(state.agents);
-  const usage = usageModel(state.tool, state.usage, state.live);
-  const flow = sessionFlow(state);
-  const liveTotal = state.live ? (state.live.inputTokens || 0) + (state.live.cacheWriteTokens || 0) + (state.live.outputTokens || 0) : 0;
-  return html`<aside class="ws-side" aria-label="Agents, usage and files">
-    <section class="ws-side-block">
-      <h3>Agents <span class="ws-count">${tree.length}</span></h3>
-      <ol class="ws-lanes">
-        ${tree.map((agent) => {
-          const { stones, more } = stonesFor(state, agent.id);
-          const run = flow.runs.find((r) => r.id === agent.id);
-          const span = run?.start && run?.end ? fmtDurationMs(new Date(run.end) - new Date(run.start)) : null;
-          return html`<li key=${agent.id} class=${`ws-lane depth-${Math.min(agent.depth, 3)} is-${agent.status}`}>
-            <div class="ws-lane-head">
-              <span class="ws-lane-name">${agent.name}</span>
-              <span class="ws-lane-state">${agent.status === 'working' ? 'working' : agent.status === 'failed' ? 'failed' : agent.status === 'done' ? `done${span ? `, ${span}` : ''}` : agent.status === 'stopped' ? 'stopped' : 'waiting'}</span>
-            </div>
-            ${agent.description && agent.depth ? html`<p class="ws-lane-brief">${agent.description}</p>` : null}
-            <div class="ws-stones" role="img" aria-label=${agentLine(agent)}>
-              ${stones.map((s) => html`<span key=${s.id} class=${`ws-pebble is-${s.status}`} data-kind=${s.kind} title=${`${KIND_WORD[s.kind] || 'Tool'}: ${s.title}`}></span>`)}
-              ${more ? html`<span class="ws-more">+${more}</span>` : null}
-            </div>
-            <p class="ws-lane-line">${agentLine(agent)}</p>
-            ${(() => {
-              const spent = agentTokens(agent, liveTotal);
-              return spent ? html`<div class="ws-lane-spend" title="Tokens this agent used so far: input, cache writes and output">
-                <svg class="meter-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="meter-track" width="100" height="4" /><rect class="meter-fill" width=${Math.max(1, Math.round(spent.share * 100))} height="4" /></svg>
-                <span class="small">${spent.label}</span>
-              </div>` : null;
-            })()}
-          </li>`;
-        })}
-      </ol>
-    </section>
-    <section class="ws-side-block">
-      <h3>Usage</h3>
-      ${usage.lines.length ? html`<dl class="ws-usage">${usage.lines.map((l) => html`<div key=${l.id} title=${l.hint || null}><dt>${l.label}</dt><dd>${l.value}${l.exact ? '' : html` <span class="precision precision-est">estimated</span>`}</dd></div>`)}</dl>` : null}
-      ${usage.context ? html`<div class="ws-context">
-        <svg class="meter-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="meter-track" width="100" height="8" /><rect class="meter-fill grow-x" width=${Math.max(1, Math.round(usage.context.ratio * 100))} height="8" /><path class="meter-tick" d="M25 0v8M50 0v8M75 0v8" /></svg>
-        <p class="small">${Math.round(usage.context.ratio * 100)} % of the context window used</p>
-      </div>` : null}
-      ${usage.note ? html`<p class="small ws-muted">${usage.note}</p>` : null}
-      ${state.lastTurnMs ? html`<p class="small ws-muted">Last turn took ${fmtDurationMs(state.lastTurnMs)}.</p>` : null}
-    </section>
-    <section class="ws-side-block">
-      <h3>Files changed <span class="ws-count">${state.files.length}</span></h3>
-      ${state.files.length
-        ? html`<ul class="ws-files">${state.files.slice(0, 40).map((p) => html`<li key=${p} class="code" title=${p}>${relPath(state.cwd, p)}</li>`)}</ul>`
-        : html`<p class="small ws-muted">None yet.</p>`}
-    </section>
-    <section class="ws-side-block ws-continue">
-      <h3>In the tool itself</h3>
-      <p class="small ws-muted">${continueHint(state, tool)}</p>
-    </section>
-  </aside>`;
-}
-
-function continueHint(state, tool) {
-  const sid = state.toolSessionId;
-  if (state.tool === 'claude-code' && sid) return html`Open this session in a terminal in its folder: <code>claude --resume ${sid}</code>`;
-  if (state.tool === 'kiro' && sid) return html`Kiro keeps it too: <code>kiro-cli chat --resume</code> in the same folder, or /sessions.`;
-  return `${tool?.name || toolName(state.tool)} keeps its own history of this session.`;
-}
-
-function Composer({ state, live, canContinue, queued, onSend, busy, chips = null }) {
+function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, applyWidth, onChanged, onNew }) {
+  const session = useSession(id);
+  const { state, summary, status, error, live, reload } = session;
+  const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => goSession(null) });
+  const [view, setView] = useState('steps');
   const [text, setText] = useState('');
-  const can = live || canContinue;
-  const send = () => { const value = text.trim(); if (!value || !can) return; onSend(value); setText(''); };
-  const onKey = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } };
-  const placeholder = !can ? 'This session has ended and its tool cannot reopen it. Start a new session here.'
-    : live ? (state.status === 'working' ? 'Write the next message; it is sent when the agent finishes this turn.' : 'Reply to the agent…')
-      : 'Write a message to continue this session…';
-  return html`<form class="ws-composer" onSubmit=${(e) => { e.preventDefault(); send(); }}>
-    ${chips}
-    <label class="sr-only" for="ws-input">Message</label>
-    <textarea id="ws-input" class="input" rows="2" value=${text} placeholder=${placeholder} disabled=${!can}
-      onInput=${(e) => setText(e.currentTarget.value)} onKeyDown=${onKey}></textarea>
-    <div class="ws-composer-foot">
-      <span class="small ws-muted">${queued ? `${plural(queued, 'message')} waiting for this turn to end. ` : ''}Ctrl Enter sends.</span>
-      <${Button} type="submit" variant="primary" icon="play" busy=${busy} disabled=${!can || !text.trim()}>${live ? 'Send' : 'Continue'}</${Button}>
-    </div>
-  </form>`;
-}
+  if (status === 'loading') return html`<section class="ws-main"><div class="ws-pad"><${Skeleton} lines=${8} block /></div></section>`;
+  if (status === 'error' || !state) return html`<section class="ws-main"><div class="ws-pad"><${ErrorState} error=${error} onRetry=${reload} what="this session" /></div></section>`;
 
-/**
- * A setting shown as a chip: "Approvals  Ask me". Click opens a small panel to change it; Escape or a click
- * elsewhere closes it. Locked chips only show the value and say why it cannot change.
- */
-function Chip({ label, value, hint = null, locked = null, attention = false, wide = false, children }) {
-  const ref = useRef(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return undefined;
-    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) ref.current.open = false; };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
-  }, [open]);
-  if (locked) {
-    return html`<span class="ws-chip is-locked" title=${locked}>
-      <span class="ws-chip-label">${label}</span><span class="ws-chip-value">${value}</span>
-    </span>`;
-  }
-  const close = () => { if (ref.current) { ref.current.open = false; ref.current.querySelector('summary')?.focus(); } };
-  return html`<details ref=${ref} class=${`ws-chip ${attention ? 'is-attention' : ''} ${wide ? 'is-wide' : ''}`}
-    onToggle=${(e) => setOpen(e.currentTarget.open)} onKeyDown=${(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); } }}>
-    <summary title=${hint}>
-      <span class="ws-chip-label">${label}</span><span class="ws-chip-value">${value}</span>
-      <${Icon} name="chevronDown" size=${12} />
-    </summary>
-    <div class="ws-chip-panel" role="group" aria-label=${label}>${open ? children(close) : null}</div>
-  </details>`;
-}
-
-/** The choices inside a chip: one line each, the current one marked, a short hint under each label. */
-function Choices({ value, options, onPick, multi = false }) {
-  const isOn = (v) => (multi ? value.includes(v) : value === v);
-  return html`<ul class="ws-choices">
-    ${options.map((o) => html`<li key=${o.value}>
-      <button type="button" class=${`ws-choice ${isOn(o.value) ? 'is-on' : ''}`} aria-pressed=${isOn(o.value)} disabled=${o.disabled}
-        onClick=${() => onPick(o.value)}>
-        <span class="ws-choice-mark" aria-hidden="true">${isOn(o.value) ? html`<${Icon} name="check" size=${12} />` : null}</span>
-        <span class="ws-choice-text"><span>${o.label}</span>${o.hint ? html`<span class="ws-choice-hint">${o.hint}</span>` : null}</span>
-      </button>
-    </li>`)}
-  </ul>`;
-}
-
-const LOCKED_START = 'Set when the session started. Start a new session to change it.';
-
-/** The settings of a running or ended session, as chips: approvals (every tool) and model (Claude Code) change live. */
-function SessionChips({ state, tool, live, busy, onChange }) {
-  const levelChoice = LEVELS.find((l) => l.value === state.mode) || LEVELS[0];
-  const canModel = live && tool?.protocol === 'claude-stream' && tool?.models?.length;
-  const lockedWhy = live ? LOCKED_START : 'This session is not running.';
-  return html`<div class="ws-chips" aria-label="Session settings">
-    <${Chip} label="Tool" value=${toolName(state.tool)} locked=${LOCKED_START} />
-    <${Chip} label="Folder" value=${folderName(state.cwd)} locked=${`${state.cwd}. ${LOCKED_START}`} />
-    <${Chip} label="Agent" value=${state.agentName || 'Tool default'} locked=${LOCKED_START} />
-    <${Chip} label="Approvals" value=${levelChoice.label} hint=${levelChoice.hint} locked=${live ? null : lockedWhy}>
-      ${(close) => html`<${Choices} value=${state.mode} options=${LEVELS}
-        onPick=${(v) => { close(); if (v !== state.mode) onChange({ level: v }, 'Changing approvals'); }} />
-        <p class="ws-chip-note">Applies from the next action. ${busy ? 'Saving…' : ''}</p>`}
-    </${Chip}>
-    ${tool?.protocol === 'claude-stream' ? html`<${Chip} label="Model" value=${state.model || 'Tool default'}
-      locked=${canModel ? null : lockedWhy}>
-      ${(close) => html`<${Choices} value=${state.model || 'default'}
-        options=${tool.models.map((m) => ({ value: m, label: m === 'default' ? 'The tool’s default' : m }))}
-        onPick=${(v) => { close(); if (v !== (state.model || 'default')) onChange({ model: v }, 'Changing the model'); }} />
-        <p class="ws-chip-note">Claude Code switches from its next turn.</p>`}
-    </${Chip}>` : html`<${Chip} label="Model" value=${state.model || 'Tool default'} locked=${`${toolName(state.tool)} keeps the model it started with.`} />`}
-  </div>`;
-}
-
-function readRecent() {
-  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '{}'); } catch { return {}; }
-}
-function saveRecent(values) {
-  const recent = readRecent();
-  const folders = [values.cwd, ...(recent.folders || []).filter((f) => f !== values.cwd)].slice(0, 6);
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify({ tool: values.tool, level: values.level, folders })); } catch { /* private mode */ }
-}
-
-/**
- * A new session, open at once. Defaults come from the last session started here (tool, approvals, folder) or the
- * first tool found; each setting is a chip to change before sending. Cairn checks the command as settings change
- * and shows it on request; the first message starts the session (or one per tool when comparing).
- */
-function DraftSession({ tools, seed = {}, hasSessions, onStarted }) {
-  const recent = useMemo(readRecent, []);
-  const firstTool = tools.find((t) => t.id === seed.tool) || tools.find((t) => t.id === recent.tool) || tools[0];
-  const [toolId, setToolId] = useState(firstTool?.id);
-  const tool = tools.find((t) => t.id === toolId) || firstTool;
-  const [compare, setCompare] = useState(Boolean(seed.compare) && tools.length > 1);
-  const [picked, setPicked] = useState(() => tools.slice(0, 4).map((t) => t.id));
-  const [cwd, setCwd] = useState(seed.cwd || recent.folders?.[0] || '');
-  const [folderDraft, setFolderDraft] = useState(cwd);
-  const [text, setText] = useState(seed.text || '');
-  const [level, setLevel] = useState(seed.level || recent.level || 'ask');
-  const [useCairn, setUseCairn] = useState(seed.agent !== null);
-  const [model, setModel] = useState(seed.model || 'default');
-  const [check, setCheck] = useState({ status: 'idle', data: null, error: null });
-  const [starting, setStarting] = useState(false);
-  const [startErr, setStartErr] = useState(null);
-  const input = useRef(null);
-  useEffect(() => { input.current?.focus(); }, []);
-
-  const chosen = compare ? tools.filter((t) => picked.includes(t.id)) : [tool].filter(Boolean);
-  const agent = !compare && useCairn && tool?.defaultAgent ? tool.defaultAgent : null;
-  const agents = Object.fromEntries(chosen.filter((t) => useCairn && t.defaultAgent).map((t) => [t.id, t.defaultAgent]));
-  const modelOn = !compare && tool?.models && model !== 'default' && tool.models.includes(model) ? model : null;
-  const body = compare
-    ? { tools: chosen.map((t) => t.id), cwd: cwd.trim(), level: 'plan', agents }
-    : { tool: tool?.id, cwd: cwd.trim(), level, agent, model: modelOn };
-  const key = JSON.stringify(body);
-
-  // Check the command whenever a setting changes (not on every key of the message): debounced, local, cheap.
-  useEffect(() => {
-    if (!body.cwd || (compare && chosen.length < 2)) { setCheck({ status: 'idle', data: null, error: null }); return undefined; }
-    let alive = true;
-    setCheck((c) => ({ ...c, status: 'checking' }));
-    const timer = setTimeout(async () => {
-      try {
-        const env = await workspaceRequest('/api/workspace/sessions', { ...body, preview: true });
-        if (alive) setCheck({ status: 'ok', data: env.data, error: null });
-      } catch (e) {
-        if (alive) setCheck({ status: 'error', data: null, error: e.message });
-      }
-    }, 400);
-    return () => { alive = false; clearTimeout(timer); };
-  }, [key]);
-
-  const missing = !body.cwd ? 'Choose the folder the agent works in.'
-    : compare && chosen.length < 2 ? 'Pick at least two tools to compare.'
-      : check.status === 'error' ? check.error : null;
-  const can = Boolean(text.trim()) && !missing && check.status !== 'checking' && !starting;
-  const start = async () => {
-    if (!can) return;
-    setStarting(true); setStartErr(null);
-    try {
-      const env = await workspaceRequest('/api/workspace/sessions', { ...body, text: text.trim() });
-      saveRecent(compare ? { ...body, tool: body.tools[0], level } : body);
-      onStarted(env.data.session ?? env.data.sessions?.[0]);
-    } catch (e) {
-      setStartErr(e.message); setStarting(false);
-    }
+  const meta = stateMeta(state.status);
+  const tool = tools.find((t) => t.id === state.tool);
+  const working = state.status === 'working' || state.status === 'needs-you';
+  const can = live || summary?.canContinue;
+  const send = async () => {
+    const value = text.trim();
+    if (!value || !can) return;
+    setText('');
+    if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText(value);
   };
-  const onKey = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); start(); } };
-  const levelChoice = LEVELS.find((l) => l.value === level) || LEVELS[0];
-  const folders = [...new Set([seed.cwd, ...(recent.folders || [])].filter(Boolean))];
-  const anyAgent = chosen.some((t) => t.defaultAgent);
-  const warnings = check.data ? [...new Set(check.data.compare ? check.data.runs.flatMap((r) => r.warnings || []) : check.data.warnings || [])] : [];
+  const handoff = !working ? handoffText(state) : null;
+  const other = tools.find((t) => t.found && t.id !== state.tool && !t.ignored);
+  const placeholder = !can ? 'This session has ended and its tool cannot reopen it. Start a new chat.'
+    : live ? (state.status === 'working' ? 'Write the next message; it is sent when the agent finishes this turn.' : 'Reply…')
+      : 'Write a message to continue this session…';
+  const many = state.agents.length > 1;
 
-  return html`<section class="ws-main ws-draft" aria-labelledby="ws-draft-title">
-    <header class="ws-head">
-      <div class="ws-head-text">
-        <h2 id="ws-draft-title" class="ws-title">New session</h2>
-        <p class="ws-head-meta">Nothing runs until you send the first message.</p>
+  return html`<section class="ws-main" aria-labelledby="ws-session-title">
+    <header class="ws-bar">
+      <a class="ws-bar-back" href="#/workspace" aria-label="All chats"><${Icon} name="arrowLeft" size=${16} /></a>
+      <span class="ws-bar-list"><${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} /></span>
+      <div class="ws-bar-text">
+        <h2 id="ws-session-title" class="ws-title" title=${state.toolTitle && state.title && state.toolTitle !== state.title ? `Named by ${toolName(state.tool)}. Started with: ${state.title}` : null}>${sessionName(state)}</h2>
+        <p class="ws-bar-meta"><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span>${toolName(state.tool)}</span><span title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
+      </div>
+      <div class="ws-bar-actions">
+        ${many ? html`<${Segmented} size="sm" label="Show the session as" value=${view} onChange=${setView}
+          options=${[{ value: 'steps', label: 'Conversation', title: 'Messages and steps in order' }, { value: 'trace', label: 'Trace', title: 'Who worked when: one lane per agent, live' }]} />` : null}
+        <${Segmented} size="sm" label="Level of detail" value=${prefs.detail} onChange=${(v) => onPrefs({ detail: v })}
+          options=${DETAILS.map((d) => ({ value: d.value, label: d.label, title: `${d.hint} Ctrl O switches.` }))} />
+        <${Chip} label="More" value="More" quiet end hint="New chat here, hand to another tool, delete">
+          ${(close) => html`<ul class="ws-menu">
+            ${!live && summary?.canContinue ? html`<li><button type="button" onClick=${() => { close(); act('continue', {}, 'Continue'); }}><${Icon} name="play" size=${14} />Reopen this session</button></li>` : null}
+            <li><button type="button" onClick=${() => { close(); onNew({ tool: state.tool, cwd: state.scratch ? '' : state.cwd, agent: state.agentName, level: state.mode, model: state.model }); }}><${Icon} name="plus" size=${14} />New chat with the same settings</button></li>
+            ${handoff && other ? html`<li><button type="button" title="Start a chat in another tool with this session's last answer as its brief"
+              onClick=${() => { close(); onNew({ tool: other.id, cwd: state.scratch ? '' : state.cwd, text: handoff, level: 'ask' }); }}><${Icon} name="route" size=${14} />Hand to another tool</button></li>` : null}
+            ${live ? html`<li><button type="button" onClick=${() => { close(); act('stop', {}, 'Stop'); }}><${Icon} name="close" size=${14} />End this session</button></li>` : null}
+            ${!live ? html`<li><button type="button" class="is-danger" onClick=${() => { close(); act('forget', {}, 'Delete'); }}><${Icon} name="minus" size=${14} />Delete its history from this computer</button></li>` : null}
+          </ul>`}
+        </${Chip}>
+        <${PanelButton} panel="side" shown=${prefs.side} onPrefs=${onPrefs} />
       </div>
     </header>
-    <div class="ws-draft-body">
-      <div class="ws-draft-lead">
-        <p class="ws-draft-sentence" aria-live="polite">${draftSentence({ tools: chosen, compare, level, agent, model: modelOn, folder: body.cwd })}</p>
-        <p class="ws-draft-hint">Change anything with the settings above the message box. Approvals${tool?.models && !compare ? ' and the model' : ''} can still change once it runs.</p>
-        ${seed.text && seed.tool ? html`<p class="ws-draft-hint">The message holds the last answer of the session you came from, as a brief. Edit it before sending.</p>` : null}
+    ${state.group ? html`<${CompareStrip} current=${id} rows=${sessions.filter((s) => s.group === state.group)} />` : null}
+    <div class="ws-body">
+      <div class="ws-center">
+        ${view === 'trace' && many
+          ? html`<${LiveTrace} state=${state} live=${live} />`
+          : html`<${Conversation} state=${state} live=${live} prefs=${prefs} busy=${busy} onAnswer=${(request, option, label) => act('answer', { request, option }, label)} />`}
+        <div class="ws-foot" data-width=${prefs.width}>
+          <${PlanLine} plan=${state.plan} />
+          <${MessageBox} value=${text} onInput=${setText} onSend=${send} onStop=${() => act('interrupt', {}, 'Stop')} sendKey=${prefs.sendKey}
+            placeholder=${placeholder} disabled=${!can} working=${working} queued=${summary?.queued ?? 0}
+            primary=${{ busy: busy === 'prompt' || busy === 'continue', stopping: busy === 'interrupt', label: live ? null : 'Continue' }}
+            chips=${html`<${SessionChips} state=${state} tool=${tool} live=${live} prefs=${prefs} onChange=${(change, label) => act('settings', change, label)} />`} />
+        </div>
       </div>
-      <details class="ws-draft-check">
-        <summary>
-          ${check.status === 'checking' ? html`<${Waymark} kind="pending" size=${12} /> Checking…`
-            : check.status === 'ok' ? html`<${Waymark} kind="ok" size=${12} /> Ready to start. See the exact command`
-              : check.status === 'error' ? html`<${Waymark} kind="problem" size=${12} /> Cannot start yet`
-                : html`<${Waymark} kind="pending" size=${12} /> The command appears once a folder is chosen`}
-        </summary>
-        ${check.data ? html`<div class="ws-preview">
-          <p class="small">Cairn will run, in <span class="code">${check.data.cwd}</span>:</p>
-          ${check.data.compare
-            ? check.data.runs.map((r) => html`<div key=${r.tool}><p class="small"><strong>${r.name}</strong>${r.agent ? `, as ${r.agent}` : ''}</p><pre class="ws-output">${r.command}</pre></div>`)
-            : html`<pre class="ws-output">${check.data.command}</pre>`}
-        </div>` : null}
-      </details>
-      ${warnings.map((w, i) => html`<${Notice} key=${i} tone="warn">${w}</${Notice}>`)}
-      ${missing ? html`<${Notice} tone=${check.status === 'error' ? 'error' : 'info'}>${missing}</${Notice}>` : null}
-      ${startErr ? html`<${Notice} tone="error">${startErr}</${Notice}>` : null}
-      ${!hasSessions ? html`<p class="ws-draft-hint">Your sessions stay listed on the left; each tool also keeps them in its own history.</p>` : null}
+      ${showSide ? html`<${Resizer} panel="side" value=${prefs.sideWidth} limits=${SIDE_WIDTH} label="Width of the side panel"
+          onLive=${(px) => applyWidth('--ws-side-w', px)} onDone=${(px) => onPrefs({ sideWidth: px })} />
+        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} />` : null}
     </div>
-    <form class="ws-composer" onSubmit=${(e) => { e.preventDefault(); start(); }}>
-      <div class="ws-chips" aria-label="Settings for this session">
-        <${Chip} label=${compare ? 'Tools' : 'Tool'} value=${compare ? chosen.map((t) => t.name).join(', ') || 'None' : tool?.name} wide>
-          ${(close) => html`
-            ${tools.length > 1 ? html`<${Segmented} size="sm" label="Run on" value=${compare ? 'compare' : 'one'}
-              options=${[{ value: 'one', label: 'One tool' }, { value: 'compare', label: 'Compare tools' }]} onChange=${(v) => setCompare(v === 'compare')} />` : null}
-            ${compare
-              ? html`<${Choices} multi value=${picked}
-                  options=${tools.map((t) => ({ value: t.id, label: t.name, hint: t.version ? `Version ${t.version}` : null, disabled: !picked.includes(t.id) && picked.length >= 4 }))}
-                  onPick=${(id) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))} />
-                <p class="ws-chip-note">The same task on each tool, side by side, in Plan only: in one folder, agents that edit would overwrite each other.</p>`
-              : html`<${Choices} value=${tool?.id}
-                  options=${tools.map((t) => ({ value: t.id, label: t.name, hint: [t.version ? `Version ${t.version}` : null, t.defaultAgent ? 'Cairn team installed' : null, t.note].filter(Boolean).join('. ') || null }))}
-                  onPick=${(id) => { setToolId(id); close(); }} />`}`}
-        </${Chip}>
-        <${Chip} label="Folder" value=${body.cwd ? folderName(body.cwd) : 'Choose'} attention=${!body.cwd} hint=${body.cwd || 'The project folder the agent works in'} wide>
-          ${(close) => html`<div class="ws-folder">
-              <label class="ws-chip-note" for="ws-folder-input">The project folder the agent works in, as a full path. Only folders you trust.</label>
-              <div class="ws-folder-row">
-                <input id="ws-folder-input" class="input" value=${folderDraft} placeholder="C:\\Users\\you\\code\\project" autoFocus
-                  onInput=${(e) => setFolderDraft(e.currentTarget.value)}
-                  onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); if (folderDraft.trim()) { setCwd(folderDraft.trim()); close(); } } }} />
-                <${Button} type="button" size="sm" variant="secondary" disabled=${!folderDraft.trim()} onClick=${() => { setCwd(folderDraft.trim()); close(); }}>Use</${Button}>
-              </div>
-            </div>
-            ${folders.length ? html`<p class="ws-chip-note">Recent</p><${Choices} value=${body.cwd}
-              options=${folders.map((f) => ({ value: f, label: folderName(f), hint: f }))}
-              onPick=${(f) => { setCwd(f); setFolderDraft(f); close(); }} />` : null}`}
-        </${Chip}>
-        ${compare
-          ? html`<${Chip} label="Approvals" value="Plan only" locked="Comparing runs in Plan only, so the tools never edit the same files." />`
-          : html`<${Chip} label="Approvals" value=${levelChoice.label} hint=${levelChoice.hint}>
-            ${(close) => html`<${Choices} value=${level} options=${LEVELS} onPick=${(v) => { setLevel(v); close(); }} />
-              <p class="ws-chip-note">You can change this while the session runs.</p>`}
-          </${Chip}>`}
-        ${anyAgent ? html`<${Chip} label="Agent" value=${useCairn ? (compare ? 'Cairn coordinator' : tool.defaultAgent) : 'Tool default'}>
-          ${(close) => html`<${Choices} value=${useCairn ? 'cairn' : 'tool'}
-            options=${[
-              { value: 'cairn', label: 'Cairn coordinator', hint: compare ? 'In each tool where Cairn is installed; the tool’s own agent elsewhere.' : `Starts as ${tool?.defaultAgent}, which hands work to the other Cairn roles.` },
-              { value: 'tool', label: 'Tool default', hint: 'The tool’s own default agent, without Cairn’s team.' },
-            ]}
-            onPick=${(v) => { setUseCairn(v === 'cairn'); close(); }} />`}
-        </${Chip}>` : null}
-        ${!compare && tool?.models ? html`<${Chip} label="Model" value=${modelOn || 'Tool default'}>
-          ${(close) => html`<${Choices} value=${modelOn || 'default'}
-            options=${tool.models.map((m) => ({ value: m, label: m === 'default' ? 'The tool’s default' : m }))}
-            onPick=${(v) => { setModel(v); close(); }} />`}
-        </${Chip}>` : null}
-      </div>
-      <label class="sr-only" for="ws-input">First message</label>
-      <textarea id="ws-input" ref=${input} class="input" rows="3" value=${text} onKeyDown=${onKey}
-        placeholder=${compare ? 'Describe the task to compare, as you would in each tool.' : `What should ${tool?.name || 'the agent'} do?`}
-        onInput=${(e) => setText(e.currentTarget.value)}></textarea>
-      <div class="ws-composer-foot">
-        <span class="small ws-muted">${!text.trim() ? 'Write what the agent should do. ' : ''}Ctrl Enter starts.</span>
-        <${Button} type="submit" variant="primary" icon="play" busy=${starting} disabled=${!can}>${compare ? `Start ${chosen.length} sessions` : 'Start session'}</${Button}>
-      </div>
-    </form>
   </section>`;
 }
