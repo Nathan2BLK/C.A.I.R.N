@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { assertNoSecret, refuse } from './guards.mjs';
 import { canonicalJson } from './store.mjs';
-import { parseJson } from '../fs/json.mjs';
+import { parseJson, readFileWithStat } from '../fs/json.mjs';
 
 // Second write root: ~/.cairn/config.json. A kind declares the keys it may touch
 // (`configKeys`: dotted paths, `*` stands for exactly one segment). Every change records the
@@ -58,11 +58,18 @@ export function assertJsonValue(value, label) {
 
 export function readConfig(home) {
   const path = safeHomePath(home, CONFIG_FILE);
-  if (!existsSync(path)) return { path, data: {}, existed: false };
-  if (!statSync(path).isFile()) refuse(`${CONFIG_FILE} is not a file; fix it by hand first`);
+  let text;
+  try {
+    ({ text } = readFileWithStat(path));
+  } catch (error) {
+    if (error.code === 'ENOENT') return { path, data: {}, existed: false };
+    if (error.code !== 'EISDIR') throw error;
+    text = null;
+  }
+  if (text === null) refuse(`${CONFIG_FILE} is not a file; fix it by hand first`);
   let data;
   try {
-    data = parseJson(readFileSync(path, 'utf8'));
+    data = parseJson(text);
   } catch (error) {
     refuse(`${CONFIG_FILE} is not valid JSON (${error.message}); fix it by hand first`);
   }

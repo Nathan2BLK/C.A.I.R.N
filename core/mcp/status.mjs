@@ -1,10 +1,10 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { userHome, vscodeUserDirectory } from '../install/paths.mjs';
 import { selectedMcpServers, selectedPackAgents } from '../packs.mjs';
 import { requestedServers, serverEntry } from './declarations.mjs';
 import { launchedEntry } from '../../adapters/cairn-launcher.mjs';
-import { parseJson } from '../fs/json.mjs';
+import { parseJson, readFileWithStat } from '../fs/json.mjs';
 
 // Which MCP servers the enabled agents request, and whether each tool's MCP config has them.
 // Only the server names (keys) of a config are read; values (URLs, headers, tokens) never are,
@@ -39,10 +39,16 @@ export function toolPresent(root, harness, env = process.env) {
 // or larger than MAX_CONFIG_BYTES (a tool's MCP config is a few KB; never parse an arbitrary file).
 export const MAX_CONFIG_BYTES = 1024 * 1024;
 function serverKeys({ path, collection }) {
-  if (!existsSync(path)) return null;
+  let text;
   try {
-    if (statSync(path).size > MAX_CONFIG_BYTES) return { error: 'larger than 1 MB' };
-    const value = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    ({ text } = readFileWithStat(path, { maxBytes: MAX_CONFIG_BYTES }));
+  } catch (cause) {
+    if (cause.code === 'ENOENT') return null;
+    return { error: 'not readable' };
+  }
+  if (text === null) return { error: 'larger than 1 MB' };
+  try {
+    const value = parseJson(text);
     const servers = value?.[collection];
     return new Set(servers && typeof servers === 'object' && !Array.isArray(servers) ? Object.keys(servers) : []);
   } catch {

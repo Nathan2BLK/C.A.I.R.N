@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 
 // The one way Cairn parses JSON text it did not build itself in this process (files, tool output, pack
 // data). A UTF-8 byte order mark, which Windows editors (Notepad, PowerShell `Set-Content -Encoding utf8`
@@ -16,4 +16,21 @@ export function parseJson(text, reviver) {
 /** Reads and parses a JSON file (BOM-safe). Errors as `readFileSync` and `JSON.parse`. */
 export function readJsonFile(path) {
   return parseJson(readFileSync(path, 'utf8'));
+}
+
+/**
+ * Reads a file through one open handle, so the checks on its stat (a regular file, a size limit) are
+ * about the very file that is read (no check-then-read race on the path). `text` is null when the
+ * path is not a regular file or is larger than `maxBytes`; `stat` tells which. A path that does not
+ * exist throws ENOENT, a folder may throw EISDIR, as `openSync`.
+ */
+export function readFileWithStat(path, { maxBytes = Infinity } = {}) {
+  const fd = openSync(path, 'r');
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > maxBytes) return { stat, text: null };
+    return { stat, text: readFileSync(fd, 'utf8') };
+  } finally {
+    closeSync(fd);
+  }
 }

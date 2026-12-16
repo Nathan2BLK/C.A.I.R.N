@@ -18,7 +18,7 @@
 // Nothing outside the sandbox is read or written: CAIRN_HOME, the vault and every brain live in a temp folder.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -307,7 +307,8 @@ export async function measure(o, { home, vault }, log = () => {}) {
 async function measureMainAway({ home, vault, roots }) {
   const { createHub } = await import('../core/hub/server.mjs');
   const configFile = join(home, 'config.json');
-  const saved = existsSync(configFile) ? readFileSync(configFile, 'utf8') : null;
+  let saved = null;
+  try { saved = readFileSync(configFile, 'utf8'); } catch (cause) { if (cause.code !== 'ENOENT') throw cause; }
   const away = `${vault}-away`;
   renameSync(vault, away);
   writeFileSync(configFile, JSON.stringify({ ...(saved ? parseJson(saved) : {}), vault }, null, 2));

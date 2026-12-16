@@ -80,9 +80,17 @@ export function listTemplateFiles(filesRoot, templateDir = null) {
 
 function readManifest(dir) {
   const file = join(dir, MANIFEST_FILE);
-  if (lstatSync(file).isSymbolicLink()) return { manifest: null, findings: [error('SYMLINK', `${MANIFEST_FILE} is a link.`, { path: MANIFEST_FILE })] };
+  // Read first, then refuse a link: the text of a link is never parsed (no check-then-read race).
+  let text;
   try {
-    const manifest = parseJson(readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    text = readFileSync(file, 'utf8');
+  } catch (cause) {
+    if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) text = null;
+    else throw cause;
+  }
+  if (text === null || lstatSync(file).isSymbolicLink()) return { manifest: null, findings: [error('SYMLINK', `${MANIFEST_FILE} is a link.`, { path: MANIFEST_FILE })] };
+  try {
+    const manifest = parseJson(text);
     return { manifest, findings: checkManifest(manifest) };
   } catch (cause) {
     return { manifest: null, findings: [error('MANIFEST_UNREADABLE', `${MANIFEST_FILE} is not valid JSON: ${cause.message}`, { path: MANIFEST_FILE })] };
