@@ -4,6 +4,7 @@ import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { HubError, keepBrokenCopy } from './util.mjs';
 import { UNSAFE_KEYS } from '../security/safe-keys.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 export const MAX_LAYOUT_CARDS = 50;
@@ -203,7 +204,7 @@ export function readSettings(home) {
   if (!existsSync(path)) return { settings: { ...DEFAULT_SETTINGS, layout: [], usage: defaultUsage() }, notes: [], stored: false };
   let raw;
   try {
-    raw = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    raw = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     const { known, newer } = splitNewer(raw);
     const settings = validateSettings(known);
     const notes = newer ? [`hub settings at ${path} hold keys a newer Cairn wrote (${newerKeys(newer).join(', ')}); they are kept as they are and ignored by this version`] : [];

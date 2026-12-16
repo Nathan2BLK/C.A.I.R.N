@@ -3,6 +3,7 @@ import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { assertNoSecret, refuse } from './guards.mjs';
 import { canonicalJson } from './store.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Second write root: ~/.cairn/config.json. A kind declares the keys it may touch
 // (`configKeys`: dotted paths, `*` stands for exactly one segment). Every change records the
@@ -49,7 +50,7 @@ export function assertJsonValue(value, label) {
   } catch {
     refuse(`${label} is not JSON`);
   }
-  if (text === undefined || canonicalJson(JSON.parse(text)) !== canonicalJson(value)) refuse(`${label} is not plain JSON`);
+  if (text === undefined || canonicalJson(parseJson(text)) !== canonicalJson(value)) refuse(`${label} is not plain JSON`);
   if (Buffer.byteLength(text) > MAX_VALUE_BYTES) refuse(`${label} is larger than ${MAX_VALUE_BYTES / 1024} KiB`);
   depth(value, 0);
   assertNoSecret(JSON.stringify(value, null, 2), label);
@@ -61,7 +62,7 @@ export function readConfig(home) {
   if (!statSync(path).isFile()) refuse(`${CONFIG_FILE} is not a file; fix it by hand first`);
   let data;
   try {
-    data = JSON.parse(readFileSync(path, 'utf8'));
+    data = parseJson(readFileSync(path, 'utf8'));
   } catch (error) {
     refuse(`${CONFIG_FILE} is not valid JSON (${error.message}); fix it by hand first`);
   }

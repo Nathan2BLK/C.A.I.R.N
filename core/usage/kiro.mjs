@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { parseJson } from '../fs/json.mjs';
 
 function number(value) {
   return Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -28,7 +29,7 @@ function modelFromSession(messagePath) {
   const sessionPath = join(dirname(messagePath), 'session.json');
   if (!existsSync(sessionPath)) return 'unknown';
   try {
-    return JSON.parse(readFileSync(sessionPath, 'utf8')).modelId ?? 'unknown';
+    return parseJson(readFileSync(sessionPath, 'utf8')).modelId ?? 'unknown';
   } catch {
     return 'unknown';
   }
@@ -81,7 +82,7 @@ function ideRows(path, since) {
   for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
     let event;
     try {
-      event = JSON.parse(line);
+      event = parseJson(line);
     } catch {
       continue;
     }
@@ -112,7 +113,7 @@ function ideRows(path, since) {
 function cliRows(path, since) {
   let session;
   try {
-    session = JSON.parse(readFileSync(path, 'utf8'));
+    session = parseJson(readFileSync(path, 'utf8'));
   } catch {
     return [];
   }

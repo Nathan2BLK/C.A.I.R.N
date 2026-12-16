@@ -7,6 +7,7 @@ import { formatCollect } from '../../core/usage/collect.mjs';
 import { MIN_SESSIONS, formatBaseline, parseRange, splitWindows } from '../../core/transcripts/baseline.mjs';
 import { compareResults, defaultRoots } from '../../core/transcripts/replay.mjs';
 import { SCENARIOS_DIR, baselineWithCollect, replayAndSave, writeResult } from '../../core/transcripts/run.mjs';
+import { parseJson } from '../../core/fs/json.mjs';
 
 
 function parse(args, values, flags) {
@@ -110,7 +111,7 @@ function replay(args) {
 function compare(args) {
   const options = parse(args, [], ['--json']);
   if (options.positional.length !== 2) throw new Error('Usage: cairn eval compare <old.json> <new.json> [--json]');
-  const [before, after] = options.positional.map((file) => JSON.parse(readFileSync(resolve(file), 'utf8')));
+  const [before, after] = options.positional.map((file) => parseJson(readFileSync(resolve(file), 'utf8')));
   const result = compareResults(before, after);
   if (options.json) console.log(JSON.stringify(result, null, 2));
   else {

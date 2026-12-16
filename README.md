@@ -97,7 +97,7 @@ Then open your tool and talk to the coordinator: [Claude Code](docs/howto/claude
 
 ## The Cairn app
 
-On Windows, [install the Cairn app](#download): Cairn in its own window, with a `cairn` command for your terminal. There is no macOS or Linux app. On Linux, on macOS (not tested in CI) or as a fallback, the same screens open in your browser from a clone with `cairn hub` (or `node cli/bin/cairn.mjs hub`). It shows your week of AI work, the improvements waiting for you, your brains, the agent team, usage and the quality goals, and setup for each tool. Every change shows a preview first. It runs on `127.0.0.1` only, makes no network call and needs no build. See [How to use Cairn](docs/howto/hub.md).
+On Windows, [install the Cairn app](#download): the standard way, Cairn in its own window, with a `cairn` command for your terminal. There is no macOS or Linux app yet. On Linux, on macOS (not tested in CI) or as a fallback (`--browser` on Windows), the same screens open in your browser from a clone with `cairn hub` (or `node cli/bin/cairn.mjs hub`); a tab opened by hand at `127.0.0.1` gets no data. It shows your week of AI work, the improvements waiting for you, your brains, the agent team, usage and the quality goals, and setup for each tool. Every change shows a preview first. It runs on `127.0.0.1` only and needs no build. It goes online only for what you start or turn on (updates, pack and brain pulls, the Copilot quota): the list is in [SECURITY.md](SECURITY.md). See [How to use Cairn](docs/howto/hub.md).
 
 <table>
   <tr>

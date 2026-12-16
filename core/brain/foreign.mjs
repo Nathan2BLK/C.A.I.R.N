@@ -16,6 +16,7 @@ import { basename, extname, join, relative } from 'node:path';
 import { parseNote } from './frontmatter.mjs';
 import { strictest } from './labels.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const BRAIN_FORMATS = ['cairn', 'foreign'];
 export const CLASSIFICATIONS = ['public', 'internal', 'confidential', 'restricted'];
@@ -162,7 +163,7 @@ export function detectBrainFormat(root, { sample = 200 } = {}) {
  */
 export function legacyProfile(vault) {
   let config;
-  try { config = JSON.parse(readFileSync(join(vault, '_brain', 'config.json'), 'utf8')); } catch { return null; }
+  try { config = parseJson(readFileSync(join(vault, '_brain', 'config.json'), 'utf8')); } catch { return null; }
   if (config?.conformance !== 'tolerant') return null;
   const legacy = config.legacy && typeof config.legacy === 'object' ? config.legacy : {};
   return {

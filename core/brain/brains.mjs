@@ -7,6 +7,7 @@ import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS, PRIVAT
 import { findVault } from './config.mjs';
 import { BRAIN_FORMATS, CLASSIFICATIONS } from './foreign.mjs';
 import { samePlace } from '../security/real-path.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const KINDS = new Set(['own', 'team', 'pod', 'provider', 'pack']);
 const ACCESS = new Set(['read', 'write']);
@@ -26,7 +27,7 @@ export function loadBrains(vault = findVault()) {
   if (!existsSync(file)) return { schemaVersion: SCHEMA_VERSION, brains: [] };
   let value;
   try {
-    value = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    value = parseJson(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   } catch (error) {
     throw new Error(`Cannot read brains registry ${file}: ${error.message}`);
   }
@@ -129,7 +130,7 @@ export function registryMirrorDir(env = process.env) {
 }
 
 function vaultIdOf(vault) {
-  try { return JSON.parse(readFileSync(join(vault, '_brain', 'config.json'), 'utf8')).vault_id ?? null; } catch { return null; }
+  try { return parseJson(readFileSync(join(vault, '_brain', 'config.json'), 'utf8')).vault_id ?? null; } catch { return null; }
 }
 
 /** Keep this machine's copy of a vault's registry. Best effort: a copy that cannot be written never fails a save. */
@@ -151,7 +152,7 @@ function pruneMirrors(dir) {
   for (const name of readdirSync(dir)) {
     if (!name.endsWith('.json')) continue;
     try {
-      const { vault } = JSON.parse(readFileSync(join(dir, name), 'utf8').replace(/^\uFEFF/, ''));
+      const { vault } = parseJson(readFileSync(join(dir, name), 'utf8').replace(/^\uFEFF/, ''));
       const rel = relative(temp, resolve(vault));
       if (!rel.startsWith('..') && !existsSync(vault)) rmSync(join(dir, name), { force: true });
     } catch { /* an unreadable copy is left alone */ }
@@ -162,7 +163,7 @@ function pruneMirrors(dir) {
 export function readMirror(vault, { env = process.env } = {}) {
   if (!vault) return null;
   try {
-    const value = JSON.parse(readFileSync(join(registryMirrorDir(env), `${pathKey(vault)}.json`), 'utf8').replace(/^\uFEFF/, ''));
+    const value = parseJson(readFileSync(join(registryMirrorDir(env), `${pathKey(vault)}.json`), 'utf8').replace(/^\uFEFF/, ''));
     if (!Array.isArray(value?.brains)) return null;
     const brains = [];
     for (const entry of value.brains) {

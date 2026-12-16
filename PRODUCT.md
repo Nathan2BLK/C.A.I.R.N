@@ -8,7 +8,7 @@
 
 web
 
-A localhost web app served by `cairn hub` on `127.0.0.1`, opened in a desktop browser (Edge or Chrome on a Windows laptop). **Assumption:** no phone or tablet use; the narrowest supported window is 900 px.
+A localhost web app served on `127.0.0.1` and shown in the Cairn desktop app (Windows); `cairn hub` opens the same screens in a browser on macOS and Linux, or on request (`--browser`). **Assumption:** no phone or tablet use; the narrowest supported window is 900 px.
 
 ## Users
 

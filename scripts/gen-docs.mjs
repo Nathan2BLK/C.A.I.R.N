@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readOrgPacks } from '../core/spec/layers.mjs';
+import { parseJson } from '../core/fs/json.mjs';
 
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -293,12 +294,12 @@ export function readPacks(root, problems = []) {
     const manifestPath = join(dir, name, 'pack.json');
     if (!existsSync(manifestPath)) continue;
     let manifest;
-    try { manifest = JSON.parse(readFileSync(manifestPath, 'utf8')); } catch (error) { problems.push(`packs/${name}/pack.json: ${error.message}`); continue; }
+    try { manifest = parseJson(readFileSync(manifestPath, 'utf8')); } catch (error) { problems.push(`packs/${name}/pack.json: ${error.message}`); continue; }
     const contributes = manifest.contributes ?? {};
     const pack = { name: manifest.name ?? name, layer: manifest.layer ?? '', version: manifest.version ?? '', defaultEnabled: manifest.defaultEnabled !== false, agents: [], skills: [] };
     if (contributes.agents) {
       try {
-        const agents = JSON.parse(readFileSync(join(dir, name, contributes.agents), 'utf8')).agents ?? [];
+        const agents = parseJson(readFileSync(join(dir, name, contributes.agents), 'utf8')).agents ?? [];
         pack.agents = agents.map((agent) => ({ name: agent.name, tier: agent.tier ?? '', tools: agent.tools ?? [], description: agent.description ?? '' }));
       } catch (error) { problems.push(`packs/${name}/${contributes.agents}: ${error.message}`); }
     }

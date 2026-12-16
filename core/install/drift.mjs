@@ -2,13 +2,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { markedBlocksIntact } from './blocks.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 function checkEntry(entry) {
   if (!existsSync(entry.path)) return 'missing';
   const bytes = readFileSync(entry.path);
   if (entry.operation === 'mcp') {
     try {
-      const config = JSON.parse(bytes.toString('utf8'));
+      const config = parseJson(bytes.toString('utf8'));
       return ['servers', 'mcpServers'].some((key) => config?.[key]?.[entry.name]) ? 'ok' : 'missing';
     } catch {
       return 'missing';
@@ -16,7 +17,7 @@ function checkEntry(entry) {
   }
   if (entry.operation === 'setting') {
     try {
-      const config = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+      const config = parseJson(bytes.toString('utf8').replace(/^\uFEFF/, ''));
       if (!config || typeof config !== 'object' || !Object.hasOwn(config, entry.name)) return 'missing';
       return sha256(Buffer.from(JSON.stringify(config[entry.name]))) === entry.hash ? 'ok' : 'modified';
     } catch {

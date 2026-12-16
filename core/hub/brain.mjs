@@ -12,6 +12,7 @@ import { validateNote } from '../brain/validate.mjs';
 import { isRawLayerFile, listNotes } from '../brain/vault.mjs';
 import { HubError } from './util.mjs';
 import { plural } from '../plural.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const MAX_LISTED = 100;
 const listValue = (value) => (Array.isArray(value) ? value.map(String) : value ? [String(value)] : []);
@@ -195,7 +196,7 @@ export function indexStats(vault) {
   if (existsSync(json)) {
     let count = null;
     try {
-      count = JSON.parse(readFileSync(json, 'utf8')).documents?.length ?? null;
+      count = parseJson(readFileSync(json, 'utf8')).documents?.length ?? null;
     } catch {
       count = null;
     }

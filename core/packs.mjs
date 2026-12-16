@@ -19,6 +19,7 @@ import { NAME_GRAMMAR, PROTECTED_OWNER, canonicalName, protectedNames, skillFron
 import { disablePlan, enablePlan, resolveRequires } from './spec/requires.mjs';
 import { outgrownByMajor, parseVersion } from './spec/semver.mjs';
 import { currentVersion } from './version.mjs';
+import { parseJson } from './fs/json.mjs';
 
 // Pack loading (docs/SPEC.md): every pack in packs/ is read through the manifest check, its layer is
 // derived (never claimed), and one bad pack is skipped with findings instead of breaking every
@@ -81,7 +82,7 @@ export class PackError extends Error {
 let cachedVersion;
 const cairnVersion = () => (cachedVersion ??= currentVersion());
 
-const readJsonFile = (path) => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+const readJsonFile = (path) => parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const readText = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 // Kinds whose names are claimed across packs (collisions: an earlier layer wins, one layer refuses).
 const KINDS_WITH_NAMES = ['agent', 'skill', 'mcp', 'mode'];
@@ -889,7 +890,7 @@ export function packAgents(name) {
 export function readBranding(folderPath) {
   const brandFile = join(folderPath, 'brand.json');
   if (!existsSync(brandFile)) return null;
-  const brand = JSON.parse(readFileSync(brandFile, 'utf8'));
+  const brand = parseJson(readFileSync(brandFile, 'utf8'));
   const sourcesFile = join(folderPath, 'sources.md');
   return {
     path: folderPath,

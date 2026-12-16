@@ -16,6 +16,8 @@ import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { currentVersion } from '../version.mjs';
 import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
 import { isInside } from '../security/real-path.mjs';
+import { parseJson } from '../fs/json.mjs';
+import { LAUNCH_COOKIE, LAUNCH_PARAM, LOCKED_PAGE, cookieValue, launchKey, launchUrl, sameLaunchKey } from './launch.mjs';
 
 // One encoded part of an API path; a malformed "%" sequence is the caller's mistake (400), never a 500.
 function decodePathPart(part) {
@@ -222,7 +224,7 @@ export function createHub({
         const text = Buffer.concat(chunks).toString('utf8');
         if (!text.trim()) return resolvePromise({});
         try {
-          const value = JSON.parse(text);
+          const value = parseJson(text);
           if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not an object');
           resolvePromise(value);
         } catch {
@@ -241,7 +243,8 @@ export function createHub({
   // Every API route and who may call it. A request that matches no row is 404 (405 when only the method
   // differs); the guard decision lives here, so a route cannot ship without one (test/hub-guard.test.mjs).
   //   auth 'open': a read the UI makes without the token (still same-origin only, see guardRequest);
-  //   auth 'token': needs X-Cairn-Token. Every write is 'token'; so are reads that hold sessions or prompts.
+  //   auth 'token': needs X-Cairn-Token. Every write is 'token'; so are reads that return what people wrote:
+  //   session traces and messages, note text and search excerpts (workspace below too).
   const routes = [
     { method: 'GET', path: '/api/overview', auth: 'open', handle: read('overview', () => data.overview()) },
     { method: 'GET', path: '/api/brief', auth: 'open', handle: read('brief', () => data.brief()) },
@@ -254,12 +257,12 @@ export function createHub({
     { method: 'GET', path: '/api/install', auth: 'open', handle: read('install', () => data.install()) },
     { method: 'GET', path: '/api/agents', auth: 'open', handle: read('agents', () => data.agents()) },
     { method: 'GET', path: '/api/agents/work', auth: 'open', handle: read('agents/work', (params) => data.work(days(params, 30, 90), toolParam(params.get('tool'), { all: true }))) },
-    { method: 'GET', path: '/api/agents/work/session', auth: 'open', handle: read('agents/work/session', (params) => data.workSession(toolParam(params.get('tool')), params.get('id') ?? '')) },
-    { method: 'GET', path: '/api/agents/work/messages', auth: 'open', handle: read('agents/work/messages', (params) => data.workMessages(toolParam(params.get('tool')), params.get('id') ?? '')) },
+    { method: 'GET', path: '/api/agents/work/session', auth: 'token', handle: read('agents/work/session', (params) => data.workSession(toolParam(params.get('tool')), params.get('id') ?? '')) },
+    { method: 'GET', path: '/api/agents/work/messages', auth: 'token', handle: read('agents/work/messages', (params) => data.workMessages(toolParam(params.get('tool')), params.get('id') ?? '')) },
     { method: 'GET', path: '/api/brain/context', auth: 'open', handle: read('brain/context', () => data.brainContext()) },
-    { method: 'GET', path: '/api/brain/search', auth: 'open', handle: read('brain/search', (params) => data.brainSearch({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 10) })) },
-    { method: 'GET', path: '/api/brain/search/all', auth: 'open', handle: read('brain/search/all', (params) => data.brainSearchAll({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 20) })) },
-    { method: 'GET', path: '/api/brain/note', auth: 'open', handle: read('brain/note', (params) => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '', brain: params.get('brain') ?? '' })) },
+    { method: 'GET', path: '/api/brain/search', auth: 'token', handle: read('brain/search', (params) => data.brainSearch({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 10) })) },
+    { method: 'GET', path: '/api/brain/search/all', auth: 'token', handle: read('brain/search/all', (params) => data.brainSearchAll({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 20) })) },
+    { method: 'GET', path: '/api/brain/note', auth: 'token', handle: read('brain/note', (params) => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '', brain: params.get('brain') ?? '' })) },
     { method: 'GET', path: '/api/brain/health', auth: 'open', handle: read('brain/health', () => data.brainHealth()) },
     { method: 'GET', path: '/api/brain/brains', auth: 'open', handle: read('brain/brains', () => data.brains()) },
     { method: 'GET', path: '/api/brain/templates', auth: 'open', handle: read('brain/templates', () => data.brainTemplates()) },
@@ -332,9 +335,23 @@ export function createHub({
     throw new HubError(404, 'not_found', `No API resource at ${path}`);
   }
 
-  function serveIndex(res, file) {
-    const html = file ? readFileSync(file, 'utf8') : FALLBACK_PAGE;
-    send(res, 200, injectToken(html, token), { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
+  // The screens get the token only when Cairn itself sent the client (core/hub/launch.mjs): the launch key
+  // in the address once (then a cookie), or the cookie of an earlier launch. Anyone else gets LOCKED_PAGE.
+  function serveIndex(req, res, url, file) {
+    const given = url.searchParams.get(LAUNCH_PARAM);
+    if (given !== null) {
+      if (!sameLaunchKey(given, token)) throw new HubError(403, 'bad_launch', 'This launch address is not valid any more: open Cairn again from its app, or run cairn hub.');
+      const clean = new URL(url);
+      clean.searchParams.delete(LAUNCH_PARAM);
+      return send(res, 303, undefined, {
+        Location: `${clean.pathname}${clean.search}`,
+        'Set-Cookie': `${LAUNCH_COOKIE}=${launchKey(token)}; Path=/; HttpOnly; SameSite=Strict`,
+        'Cache-Control': 'no-store',
+      });
+    }
+    const allowed = sameLaunchKey(cookieValue(req.headers.cookie, LAUNCH_COOKIE), token);
+    const html = !allowed ? LOCKED_PAGE : file ? readFileSync(file, 'utf8') : FALLBACK_PAGE;
+    send(res, 200, req.method === 'HEAD' ? undefined : (allowed ? injectToken(html, token) : html), { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
   }
 
   function handleStatic(req, res, url) {
@@ -347,7 +364,7 @@ export function createHub({
     }
     const root = resolve(uiDir);
     const index = existsSync(join(root, 'index.html')) ? join(root, 'index.html') : null;
-    if (pathname === '/' || pathname === '/index.html') return serveIndex(res, index);
+    if (pathname === '/' || pathname === '/index.html') return serveIndex(req, res, url, index);
     // No NUL, no backslash, no dot segment (covers "..", ".git", dotfiles): nothing outside hub/ui is reachable.
     if (pathname.includes('\0') || pathname.includes('\\') || pathname.split('/').some((part) => part.startsWith('.'))) {
       throw new HubError(404, 'not_found', 'Not found');
@@ -358,11 +375,11 @@ export function createHub({
       // A link inside hub/ui must not lead outside it either.
       if (!inside(realpathSync(root), realpathSync(target))) throw new HubError(404, 'not_found', 'Not found');
       const type = MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
-      if (extname(target).toLowerCase() === '.html' && target === index) return serveIndex(res, index);
+      if (extname(target).toLowerCase() === '.html' && target === index) return serveIndex(req, res, url, index);
       return send(res, 200, req.method === 'HEAD' ? undefined : readFileSync(target), { 'Content-Type': type, 'Cache-Control': 'no-cache' });
     }
     // Client-side routes (no extension) get the app; missing assets are 404.
-    if (!extname(pathname)) return serveIndex(res, index);
+    if (!extname(pathname)) return serveIndex(req, res, url, index);
     throw new HubError(404, 'not_found', 'Not found');
   }
 
@@ -415,5 +432,7 @@ export function createHub({
   }
 
   const routeTable = routes.map(({ method, path, auth }) => ({ method, path: typeof path === 'string' ? path : path.source, auth }));
-  return { server, data, jobs, maintenance, life, token, workspace, routes: routeTable, listen, close, warm: () => data.warm(), address: () => server.address() };
+  return { server, data, jobs, maintenance, life, token, workspace, routes: routeTable, listen, close, warm: () => data.warm(), address: () => server.address(),
+    /** The address that opens the screens with access (the launch key once, then a cookie). */
+    launchUrl: () => launchUrl(`http://${HUB_HOST}:${port}/`, token) };
 }

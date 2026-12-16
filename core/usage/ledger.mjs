@@ -1,6 +1,7 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const KEEP_BACKUPS = 3;
 
@@ -30,7 +31,7 @@ function removeRowsLocked(path, drop, now) {
     if (!line.trim()) continue;
     let row = null;
     try {
-      row = JSON.parse(line);
+      row = parseJson(line);
     } catch {
       // malformed lines are kept as they are
     }
@@ -69,7 +70,7 @@ export function readLedgerReport(path) {
   for (const line of readFileSync(path, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
-      const row = JSON.parse(line);
+      const row = parseJson(line);
       if (
         typeof row?.tool === 'string'
         && typeof row.session_id === 'string'

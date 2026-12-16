@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { rosterTextProblems } from './roster-text.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Harness built-in agents (for example Copilot's `rubber-duck`) are facts of each adapter
 // (`builtinAgents` in adapters/<id>/manifest.json); which ones the coordinator may use is policy,
@@ -13,7 +14,7 @@ const adaptersRoot = new URL('../../adapters/', import.meta.url);
 
 /** The built-in agent names a harness ships, from its adapter manifest. */
 export function harnessBuiltins(harness) {
-  const manifest = JSON.parse(readFileSync(fileURLToPath(new URL(`${harness}/manifest.json`, adaptersRoot)), 'utf8'));
+  const manifest = parseJson(readFileSync(fileURLToPath(new URL(`${harness}/manifest.json`, adaptersRoot)), 'utf8'));
   if (!Array.isArray(manifest.builtinAgents)) throw new Error(`Adapter ${harness} manifest has no builtinAgents list`);
   return manifest.builtinAgents;
 }

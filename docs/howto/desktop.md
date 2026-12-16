@@ -2,7 +2,7 @@
 
 The Cairn app installs Cairn like any other application on Windows. It puts **Cairn** in the Start menu and in the system tray, runs Cairn in the background and shows it in its own window. It brings everything it needs: Cairn itself and its Node.js runtime. There is nothing else to install, no repository to clone and no command to type. It tells you when a new version is out; you choose whether and when to install it.
 
-The screens are the ones described in [How to use Cairn](hub.md). `cairn hub` still opens them in a browser from a clone, as a fallback and on macOS and Linux.
+The screens are the ones described in [How to use Cairn](hub.md). The app is the standard way to open them. A browser is the fallback: `cairn hub` on macOS and Linux, `cairn hub --browser` on Windows. A browser tab opened by hand at `127.0.0.1` shows no data.
 
 ## Install
 

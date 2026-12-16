@@ -8,6 +8,7 @@ import { checkPackManifest } from '../spec/manifest.mjs';
 import { planMigration } from '../spec/migrate/index.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { currentVersion } from '../version.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // ~/.cairn/packs.lock.json (docs/SPEC.md, "Lock file"): written at install for the enabled packs that
 // load, one source per id. The personal pack gets a pack.json when it has none (or a migrated one,
@@ -53,7 +54,7 @@ function personalPlan(root, home) {
   }
   let text = plan.content;
   let changed = plan.changed;
-  const parsed = JSON.parse(text.replace(/^\uFEFF/, ''));
+  const parsed = parseJson(text.replace(/^\uFEFF/, ''));
   // A `cairn` range Cairn itself wrote in an older version (">=0.8 <1") is upgraded in place, so the
   // personal rules and skills keep loading after a major update. A range the user wrote is kept.
   if (parsed && typeof parsed === 'object' && LEGACY_PERSONAL_RANGES.includes(parsed.cairn)) {
@@ -97,7 +98,7 @@ export function planPackLock({ home, packs }) {
       warnings.push(...plan.warnings);
       if (plan.change) changes.push(plan.change);
       if (plan.text !== null) {
-        const manifest = JSON.parse(plan.text.replace(/^\uFEFF/, ''));
+        const manifest = parseJson(plan.text.replace(/^\uFEFF/, ''));
         entries.push({ id: PERSONAL_PACK, source: 'home:packs/personal', version: manifest.version, sha256: contentHash(personalFiles(dir, plan.text)), layer: 'personal' });
       }
     } catch (error) {

@@ -3,6 +3,7 @@
 import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { brandPathProblem, validateBrand } from './model.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const BRAND_FILE = 'brand.json';
 // A brand is a card of facts, not an asset store: a file larger than this is refused, not parsed.
@@ -11,7 +12,7 @@ const MAX_BYTES = 512 * 1024;
 function readJson(path) {
   if (statSync(path).size > MAX_BYTES) return { error: `is larger than ${MAX_BYTES} bytes` };
   try {
-    return { value: JSON.parse(readFileSync(path, 'utf8').replace(/^﻿/, '')) };
+    return { value: parseJson(readFileSync(path, 'utf8').replace(/^﻿/, '')) };
   } catch (error) {
     return { error: `is not valid JSON: ${error.message}` };
   }

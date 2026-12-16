@@ -5,6 +5,7 @@ import { findVault } from '../../core/brain/config.mjs';
 import { foreignProfile } from '../../core/brain/foreign.mjs';
 import { brainDoctor } from '../../core/brain/doctor.mjs';
 import { describeMissing, knownBrains, OWN_BRAIN, routeQuestion } from '../../core/brain/route.mjs';
+import { parseJson } from '../../core/fs/json.mjs';
 
 // Exit code of a command that stops because a brain it was told to count on cannot be read. Distinct from
 // 1 (usage or internal error) and 2 (findings), so an automation can tell "come back later" from "broken".
@@ -168,7 +169,7 @@ function runRoute(options, json) {
 export function declaredBrains(file) {
   let value;
   try {
-    value = JSON.parse(readFileSync(file, 'utf8'));
+    value = parseJson(readFileSync(file, 'utf8'));
   } catch (error) {
     throw new Error(`Cannot read ${file}: ${error.message}`);
   }

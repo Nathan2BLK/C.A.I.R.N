@@ -7,6 +7,7 @@ import { claudeCodeModel } from '../../adapters/claude-code/tools.mjs';
 import { readModelsConfig, resolveModel } from '../config/models.mjs';
 import { cairnHome } from '../install/state.mjs';
 import { findOnPath } from '../tools/presence.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // `cairn verify --live <tool>`: the one verify that starts the tool and spends model credits. It asks
 // the tool, in its non-interactive mode, to call Cairn's brain_search once, and passes only when the
@@ -89,12 +90,12 @@ export function parseEvents(text) {
   const trimmed = String(text ?? '').replace(/^﻿/, '').trim();
   if (!trimmed) return [];
   if (trimmed.startsWith('[')) {
-    try { const value = JSON.parse(trimmed); if (Array.isArray(value)) return value.filter((item) => item && typeof item === 'object'); } catch { /* fall through to lines */ }
+    try { const value = parseJson(trimmed); if (Array.isArray(value)) return value.filter((item) => item && typeof item === 'object'); } catch { /* fall through to lines */ }
   }
   const events = [];
   for (const line of trimmed.split(/\r?\n/)) {
     if (!line.trim().startsWith('{')) continue;
-    try { events.push(JSON.parse(line)); } catch { /* a partial line is not an event */ }
+    try { events.push(parseJson(line)); } catch { /* a partial line is not an event */ }
   }
   return events;
 }

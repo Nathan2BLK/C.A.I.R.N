@@ -21,6 +21,7 @@ import {
 import { PERSONAL_PACK } from '../personal/pack.mjs';
 import { compareVersions, parseVersion } from '../spec/semver.mjs';
 import { currentVersion } from '../version.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const ORG_POLICY_SCHEMA = 'cairn.org-policy/1';
 export const POLICY_FILE = 'policy.json';
@@ -90,7 +91,7 @@ function readPolicyFile(path) {
   const text = readFileSync(path, 'utf8').replace(/^﻿/, '');
   if (Buffer.byteLength(text) > MAX_POLICY_BYTES) return { policy: null, problems: [`policy.json is over ${MAX_POLICY_BYTES} bytes`] };
   let value;
-  try { value = JSON.parse(text); } catch (error) { return { policy: null, problems: [`policy.json is not valid JSON: ${error.message}`] }; }
+  try { value = parseJson(text); } catch (error) { return { policy: null, problems: [`policy.json is not valid JSON: ${error.message}`] }; }
   return checkPolicy(value);
 }
 

@@ -19,6 +19,7 @@ import { basename, dirname, join, posix, sep } from 'node:path';
 import { assertNoSecrets } from './secrets.mjs';
 import { SKIPPED_DIRECTORIES } from './vault.mjs';
 import { commitBrainEdits } from './write.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const BEGIN_MARKER = '<!-- cairn:working-files:begin -->';
 export const END_MARKER = '<!-- cairn:working-files:end -->';
@@ -213,7 +214,7 @@ function discoverHubs(root) {
  */
 export function readObsidianIgnore(vault) {
   try {
-    const filters = JSON.parse(readFileSync(join(vault, '.obsidian', 'app.json'), 'utf8').replace(/^\uFEFF/, '')).userIgnoreFilters;
+    const filters = parseJson(readFileSync(join(vault, '.obsidian', 'app.json'), 'utf8').replace(/^\uFEFF/, '')).userIgnoreFilters;
     return Array.isArray(filters) ? filters.filter((item) => typeof item === 'string' && item.trim() && !/^\/.*\/$/.test(item.trim())).map((item) => item.trim()) : [];
   } catch {
     return [];

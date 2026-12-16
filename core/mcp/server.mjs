@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 
 import { watchBrainVault } from '../brain/retrieval.mjs';
 import { brainTools, callBrainTool } from './tools.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const SUPPORTED_PROTOCOLS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 const WRITE_TOOLS = new Set(['brain_new', 'brain_capture', 'brain_append', 'brain_link', 'brain_log', 'brain_handoff_write']);
@@ -101,7 +102,7 @@ export async function serveMcp({ vault, input = process.stdin, output = process.
   const submit = async (text) => {
     let request;
     try {
-      request = JSON.parse(text);
+      request = parseJson(text);
     } catch {
       writeMessage(output, error(null, -32700, 'Parse error'));
       return;

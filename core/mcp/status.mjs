@@ -4,6 +4,7 @@ import { userHome, vscodeUserDirectory } from '../install/paths.mjs';
 import { selectedMcpServers, selectedPackAgents } from '../packs.mjs';
 import { requestedServers, serverEntry } from './declarations.mjs';
 import { launchedEntry } from '../../adapters/cairn-launcher.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Which MCP servers the enabled agents request, and whether each tool's MCP config has them.
 // Only the server names (keys) of a config are read; values (URLs, headers, tokens) never are,
@@ -41,7 +42,7 @@ function serverKeys({ path, collection }) {
   if (!existsSync(path)) return null;
   try {
     if (statSync(path).size > MAX_CONFIG_BYTES) return { error: 'larger than 1 MB' };
-    const value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    const value = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     const servers = value?.[collection];
     return new Set(servers && typeof servers === 'object' && !Array.isArray(servers) ? Object.keys(servers) : []);
   } catch {

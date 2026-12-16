@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, wri
 import { dirname, join, resolve } from 'node:path';
 import { safeHomePath } from '../security/home-path.mjs';
 import { retrySync } from '../fs/atomic.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const SERVICE_SCHEMA = 'cairn.hub-service/1';
 
@@ -15,7 +16,7 @@ export function readServiceState(home) {
   const path = serviceStatePath(home);
   if (!existsSync(path)) return null;
   try {
-    const value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    const value = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     return value?.schema === SERVICE_SCHEMA ? value : null;
   } catch {
     return null;

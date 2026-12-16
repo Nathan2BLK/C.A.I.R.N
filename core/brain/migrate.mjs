@@ -10,6 +10,7 @@ import { parseNote, yamlScalar } from './frontmatter.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
 import { git as safeGit } from '../security/git.mjs';
 import { resolveInside } from '../security/real-path.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const MANIFEST = join('_brain', 'migration-2.json');
 // The newest brain layout this Cairn knows (note-v2). A brain whose `_brain/config.json` says more was
@@ -149,7 +150,7 @@ function loadConfig(vault) {
   if (!existsSync(file)) return { raw: null, value: {} };
   const raw = readFileSync(file);
   const text = decoder.decode(raw).replace(/^\uFEFF/, '');
-  return { raw, value: JSON.parse(text) };
+  return { raw, value: parseJson(text) };
 }
 
 // A path from the plan or from a rollback manifest (which can arrive with a pull): relative, inside the
@@ -280,7 +281,7 @@ export function migrateBrain(vault, { apply = false, writer = writeFileAtomic } 
   // previous rollback manifest under a dated name; an interrupted one blocks.
   let archived = null;
   if (existsSync(manifestFile)) {
-    const previous = JSON.parse(decoder.decode(readFileSync(manifestFile)).replace(/^\uFEFF/, ''));
+    const previous = parseJson(decoder.decode(readFileSync(manifestFile)).replace(/^\uFEFF/, ''));
     if (previous.status !== 'complete') {
       throw new Error(`Refusing to replace incomplete rollback manifest ${MANIFEST}; run brain migrate --rollback first`);
     }
@@ -345,7 +346,7 @@ export function rollbackMigration(vault, { force = false, writer = writeFileAtom
   const manifestFile = safeTarget(root, MANIFEST);
   if (!existsSync(manifestFile)) throw new Error(`No migration rollback manifest at ${MANIFEST}`);
   if (!force && gitStatus(root)) throw new Error('Refusing rollback: git worktree is dirty (use --force)');
-  const manifest = JSON.parse(decoder.decode(readFileSync(manifestFile)).replace(/^\uFEFF/, ''));
+  const manifest = parseJson(decoder.decode(readFileSync(manifestFile)).replace(/^\uFEFF/, ''));
   const validated = validateManifest(root, manifest);
   if (!force) {
     for (let index = 0; index < validated.length; index += 1) {

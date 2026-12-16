@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PACK_ID } from './ids.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Precedence order: an earlier layer wins a collision with a later one.
 export const LAYERS = Object.freeze(['core', 'org', 'contribution', 'personal', 'project']);
@@ -20,7 +21,7 @@ export const ORG_PACKS_FILE = fileURLToPath(new URL('./org-packs.json', import.m
 
 export function readOrgPacks(path = ORG_PACKS_FILE) {
   if (!existsSync(path)) return Object.freeze([]);
-  const value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+  const value = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
   if (!Array.isArray(value) || value.some((id) => typeof id !== 'string' || !PACK_ID.test(id))) {
     throw new Error(`${path} must be a JSON array of pack ids`);
   }

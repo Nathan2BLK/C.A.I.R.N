@@ -7,6 +7,7 @@ import { packIdProblem } from './ids.mjs';
 import { isExtensionKey } from './kinds.mjs';
 import { LAYERS } from './layers.mjs';
 import { VERSION } from './semver.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const LOCK_SCHEMA = 'cairn.packs-lock/1';
 export const LOCK_FILE = 'packs.lock.json';
@@ -124,7 +125,7 @@ export function readLock(path) {
   if (!existsSync(path)) return { exists: false, ok: true, problems: [], lock: emptyLock() };
   let value;
   try {
-    value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    value = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
   } catch (error) {
     return { exists: true, ok: false, problems: [{ path: '$', message: `not valid JSON: ${error.message}` }], lock: null };
   }

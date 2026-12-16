@@ -1,4 +1,5 @@
 import { classificationOf, LABEL_KEYS, privacyOf, strictest } from './labels.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const RE_BLOCK_SCALAR = /^[>|][0-9+-]*$/;
 const RE_KEY = /^[A-Za-z_][\w-]*$/;
@@ -11,7 +12,7 @@ export function unquote(value) {
   const text = value.trim();
   if (/^".*"$/.test(text)) {
     try {
-      return JSON.parse(text);
+      return parseJson(text);
     } catch {
       return text.slice(1, -1);
     }

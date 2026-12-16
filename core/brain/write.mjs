@@ -15,6 +15,7 @@ import { findZone, loadVaultZones, weakerThanZone, zoneOfPath } from './template
 import { validateNote } from './validate.mjs';
 import { git as safeGit } from '../security/git.mjs';
 import { assertWritableInside, isInside, portableStem } from '../security/real-path.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const TYPE_ROLES = {
   decision: 'knowledge',
@@ -563,7 +564,7 @@ function markBrainCuratedLocked(vault, now) {
   const path = join(vault, '_brain', 'state.json');
   const before = existsSync(path) ? readFileSync(path) : null;
   const format = before ? fileFormat(before) : { bom: false, eol: '\n', text: '' };
-  const previous = before ? JSON.parse(format.text || '{}') : {};
+  const previous = before ? parseJson(format.text || '{}') : {};
   const state = { ...previous, curated_commit: commit, curated_at: now.toISOString() };
   commitPlans([{ path, before, after: encoded(format, `${JSON.stringify(state, null, 2)}\n`) }], vault);
   return { commit, displayId: commit.slice(0, 8) };

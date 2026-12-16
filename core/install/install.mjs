@@ -17,6 +17,7 @@ import { keptMode, retrySync } from '../fs/atomic.mjs';
 import { currentVersion } from '../version.mjs';
 import { isInside } from '../security/real-path.mjs';
 import { cairnOwns, mayWriteMcpEntry, mcpLaunchHash } from './mcp-ownership.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // The install manifest (rendered/install/manifest.json) and each backup manifest: `schemaVersion` is
 // the format, `cairnVersion` the Cairn that wrote it. A newer format is read for what this Cairn
@@ -120,7 +121,7 @@ function mergeMcpServer(original, name, content, collection = 'mcpServers', reco
   const text = original.toString('utf8').replace(/^\uFEFF/, '');
   let config;
   try {
-    config = text.trim() ? JSON.parse(text) : {};
+    config = text.trim() ? parseJson(text) : {};
   } catch (error) {
     throw new McpFileInvalid(error.message);
   }
@@ -129,7 +130,7 @@ function mergeMcpServer(original, name, content, collection = 'mcpServers', reco
   if (Array.isArray(config[collection]) || typeof config[collection] !== 'object') {
     throw new Error(`MCP configuration has an invalid ${collection} value`);
   }
-  const next = JSON.parse(content);
+  const next = parseJson(content);
   const existing = Object.hasOwn(config[collection], name) ? config[collection][name] : undefined;
   if (!mayWriteMcpEntry(existing, next, recorded)) throw new McpNameTaken(name);
   config[collection][name] = next;
@@ -140,9 +141,9 @@ function mergeMcpServer(original, name, content, collection = 'mcpServers', reco
 // one top-level key set to the entry's JSON value; every other key stays as the user or Kiro wrote it.
 export function mergeSetting(original, name, content) {
   const text = original.toString('utf8').replace(/^\uFEFF/, '');
-  const config = text.trim() ? JSON.parse(text) : {};
+  const config = text.trim() ? parseJson(text) : {};
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('The settings file is not a JSON object');
-  config[name] = JSON.parse(content);
+  config[name] = parseJson(content);
   return Buffer.from(`${JSON.stringify(config, null, 2)}\n`);
 }
 
@@ -265,7 +266,7 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
             ? sha256(next)
             : blockHash(entry.content.replace(/\n$/, '')),
         operation: entry.operation ?? 'block',
-        ...(entry.operation === 'mcp' ? { launchHash: mcpLaunchHash(JSON.parse(entry.content)) } : {}),
+        ...(entry.operation === 'mcp' ? { launchHash: mcpLaunchHash(parseJson(entry.content)) } : {}),
       });
     }
   }
@@ -282,7 +283,7 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
       const pending = changes.find((change) => change.path === path);
       const previous = pending ? pending.next : readFileSync(path);
       let config;
-      try { config = JSON.parse(previous.toString('utf8').replace(/^\uFEFF/, '')); } catch { continue; }
+      try { config = parseJson(previous.toString('utf8').replace(/^\uFEFF/, '')); } catch { continue; }
       if (!config || typeof config !== 'object' || !Object.hasOwn(config, entry.name)) continue;
       if (sha256(Buffer.from(JSON.stringify(config[entry.name]))) !== entry.hash) continue;
       delete config[entry.name];
@@ -296,7 +297,7 @@ async function planInstallIn({ home, adapters, force = false, packs: selection, 
       if (installed.some((item) => resolve(item.path) === path && item.name === entry.name)) continue;
       const previous = readFileSync(path);
       let config;
-      try { config = JSON.parse(previous.toString('utf8')); } catch { continue; }
+      try { config = parseJson(previous.toString('utf8')); } catch { continue; }
       const collection = ['servers', 'mcpServers'].find((key) => config?.[key]?.[entry.name]);
       if (!collection) continue;
       // Only the entry Cairn wrote: a server the user put back under that name stays.

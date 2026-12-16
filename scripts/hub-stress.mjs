@@ -25,6 +25,7 @@ import { dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { parseJson } from '../core/fs/json.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..');
@@ -309,7 +310,7 @@ async function measureMainAway({ home, vault, roots }) {
   const saved = existsSync(configFile) ? readFileSync(configFile, 'utf8') : null;
   const away = `${vault}-away`;
   renameSync(vault, away);
-  writeFileSync(configFile, JSON.stringify({ ...(saved ? JSON.parse(saved) : {}), vault }, null, 2));
+  writeFileSync(configFile, JSON.stringify({ ...(saved ? parseJson(saved) : {}), vault }, null, 2));
   const hub = createHub({ home, vault: null, roots, ledgerPath: join(home, 'usage', 'ledger.jsonl') });
   try {
     await hub.warm();
@@ -404,7 +405,8 @@ async function main() {
       const hub = createHub({ home: fixture.home, vault: fixture.vault, roots });
       await hub.warm();
       const { port } = await hub.listen(0);
-      report.ui = await measureUi(`http://127.0.0.1:${port}/`, log);
+      // The launch address: the screens get the token (a plain address shows the locked page).
+      report.ui = await measureUi(hub.launchUrl(), log);
       await hub.close?.();
     }
     console.log(table(report));

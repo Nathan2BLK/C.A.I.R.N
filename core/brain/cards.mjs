@@ -7,6 +7,7 @@ import { privacyOf } from './labels.mjs';
 import { contentTerms, fold, stem } from './text.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
 import { listForeignNotes, readForeignNote } from './foreign.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Same rule as the search index: a typed note outside the raw layer and the log.
 function isEligibleNote(path, props) {
@@ -125,7 +126,7 @@ export function readCard(vault) {
   const file = cardPath(vault);
   if (!existsSync(file)) return { card: null, problems: [] };
   try {
-    return normalizeCard(JSON.parse(readFileSync(file, 'utf8')));
+    return normalizeCard(parseJson(readFileSync(file, 'utf8')));
   } catch (error) {
     return { card: null, problems: [`card.json is not valid JSON (${error.message})`] };
   }

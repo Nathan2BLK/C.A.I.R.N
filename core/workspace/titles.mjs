@@ -6,6 +6,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { parseJson } from '../fs/json.mjs';
 
 const TAIL_BYTES = 256 * 1024;
 const SAFE_ID = /^[A-Za-z0-9_-]{6,80}$/;
@@ -33,7 +34,7 @@ export function claudeTitleFromText(text) {
   for (const line of text.split('\n')) {
     if (!line.includes('"type":"custom-title"') && !line.includes('"type":"ai-title"') && !line.includes('"type":"summary"')) continue;
     let entry;
-    try { entry = JSON.parse(line); } catch { continue; }
+    try { entry = parseJson(line); } catch { continue; }
     if (entry.type === 'custom-title') custom = clean(entry.customTitle ?? entry.title) ?? custom;
     else if (entry.type === 'ai-title') generated = clean(entry.aiTitle ?? entry.title) ?? generated;
     else if (entry.type === 'summary') summary = clean(entry.summary) ?? summary;
