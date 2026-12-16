@@ -282,7 +282,7 @@ jobs:
           if ($install.ExitCode -ne 0) { throw "Update over a running Cairn failed with code $($install.ExitCode)" }
           $stopLog = Join-Path $env:TEMP 'cairn-install-stop.log'
           if (Test-Path $stopLog) { Write-Host '--- cairn-install-stop.log'; Get-Content $stopLog } else { Write-Host 'No cairn-install-stop.log: the pre-install hook did not run its stop step' }
-          $hookLog = Join-Path $app 'cairn-install-hook.log'
+          $hookLog = Join-Path $env:TEMP 'cairn-install-hook.log'
           if (Test-Path $hookLog) { Write-Host '--- cairn-install-hook.log'; Get-Content $hookLog } else { Write-Host 'No cairn-install-hook.log' }
           if (-not $busy.HasExited) {
             # Same script by hand, to tell a hook that did not run from a script that does not work.
