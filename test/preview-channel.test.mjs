@@ -22,6 +22,9 @@ test('a test build is above the version it starts from and below the next releas
   assert.ok(compareVersions('0.12.3-preview.100.pr1', '0.12.3-preview.99.pr200') > 0);
   assert.ok(isPreviewBuild('0.12.3-preview.57.pr98'));
   assert.ok(!isPreviewBuild('1.0.0-rc.1'));
+  assert.equal(previewVersion('1.0.0-rc.1', 130, 'main'), '1.0.0-rc.1.preview.130.main');
+  assert.ok(compareVersions('1.0.0-rc.1.preview.130.main', '1.0.0-rc.1.preview.129.pr112') > 0);
+  assert.throws(() => previewVersion('1.0.0', 1, 'dev'));
   assert.throws(() => previewVersion('main', 1, 2));
   assert.throws(() => previewVersion('0.12.2', '1; rm', 2));
 });
@@ -63,6 +66,10 @@ test('desktop workflow: test builds get a preview version, the preview key, and 
   const publish = workflow.slice(workflow.indexOf('\n  publish:'), workflow.indexOf('\n  sign-preview:'));
   assert.ok(publish.indexOf('--draft=false --prerelease=false --latest') < publish.indexOf('preview-channel.mjs publish'), 'the channel is updated once the release is out');
   assert.match(publish, /--asset release\.json/);
+  // A manual run on main publishes a preview build of main.
+  assert.match(workflow, /github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /PR: \$\{\{ github\.event\.pull_request\.number \|\| 'main' \}\}/);
+  assert.match(previewNotes({ pr: 'main', changelog: null }), /^\*\*Preview build of main\*\*/);
   const cleanup = read('.github', 'workflows', 'test-builds-cleanup.yml');
   assert.match(cleanup, /preview-channel\.mjs repair --repo/);
   assert.doesNotMatch(cleanup, /release delete "?preview/);

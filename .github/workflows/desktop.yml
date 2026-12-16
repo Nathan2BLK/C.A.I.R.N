@@ -27,6 +27,8 @@ name: Desktop app
 # carries a preview version (0.12.3-preview.<run>.pr<N>, scripts/preview-channel.mjs) and is signed in
 # the `sign-preview` job (environment `preview`) with a second key that never signs a release: only
 # apps with Preview versions on trust it (its public key, variable CAIRN_PREVIEW_PUBKEY, is built in).
+# A manual run of this workflow on main does the same for main itself ("Preview build of main", tag
+# test-pr-main, version ...preview.<run>.main), to try everything merged before a release is cut.
 # The newest test build goes on the `preview` pre-release as latest.json; the newest release candidate
 # or release, signed with the release key, as release.json (publish job). Other apps never read them.
 #
@@ -185,8 +187,9 @@ jobs:
         env:
           REPOSITORY: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           RUN: ${{ github.run_number }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ github.event.pull_request.number || 'main' }}
         run: |
           $stageArgs = @('scripts/desktop-stage.mjs', '--platform', 'win-x64')
           # The build only embeds the public key; the installer is signed for the updater by the `sign` job.
@@ -199,7 +202,7 @@ jobs:
             Write-Host 'Signed self-updates: off (no CAIRN_UPDATER_PUBKEY variable)'
           }
           $version = (Get-Content -Raw desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
-          if ($env:EVENT -eq 'pull_request') {
+          if ($env:EVENT -eq 'pull_request' -or ($env:EVENT -eq 'workflow_dispatch' -and $env:REF -eq 'refs/heads/main')) {
             # A test build gets its own version, above the one it starts from, for the Preview channel.
             $version = node scripts/preview-channel.mjs version --base $version --run $env:RUN --pr $env:PR
             if ($LASTEXITCODE -ne 0) { throw 'Could not compute the test build version' }
@@ -562,7 +565,8 @@ jobs:
     needs: windows
     if: >-
       !cancelled() && needs.windows.result == 'success' && needs.windows.outputs.updater == 'true' &&
-      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) &&
       vars.CAIRN_PREVIEW_PUBKEY != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -604,7 +608,7 @@ jobs:
       - name: Write latest.json
         env:
           VERSION: ${{ needs.windows.outputs.version }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ github.event.pull_request.number || 'main' }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           REPOSITORY: ${{ github.repository }}
         run: |
@@ -641,7 +645,8 @@ jobs:
     # skipped too unless its condition checks the results itself.
     if: >-
       !cancelled() && needs.windows.result == 'success' &&
-      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -670,20 +675,24 @@ jobs:
       - name: Publish a test build for this pull request (pre-release, never latest)
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number || 'main' }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           NAME: ${{ needs.windows.outputs.name }}
           REPOSITORY: ${{ github.repository }}
         run: |
+          # A manual run on main publishes "Preview build of main" on test-pr-main (never removed by
+          # test-builds-cleanup, which only removes test-pr-<number> of closed pull requests).
           $tag = "test-pr-$env:PR"
+          $title = if ($env:PR -eq 'main') { 'Preview build of main' } else { "Test build PR #$env:PR" }
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item "unsigned/$env:NAME" out/Cairn-setup-x64.exe
           gh release delete $tag --repo $env:REPOSITORY --cleanup-tag --yes 2>$null
-          $notes = "Test build of pull request #$env:PR (commit $($env:SHA.Substring(0,7))), built and checked by CI: installed silently, the background hub started, and the app window showed the Home screen (screenshot below).`n`n**Not a release.** Apps with *Preview versions* turned on (tray menu) are offered it as an update; turn it off to go back to the last final release. Or install ``Cairn-setup-x64.exe`` over your current Cairn. Replaced on every push to the pull request."
+          $what = if ($env:PR -eq 'main') { 'Preview build of main' } else { "Test build of pull request #$env:PR" }
+          $notes = "$what (commit $($env:SHA.Substring(0,7))), built and checked by CI: installed silently, the background hub started, and the app window showed the Home screen (screenshot below).`n`n**Not a release.** Apps with *Preview versions* turned on (tray menu) are offered it as an update; turn it off to go back to the last final release. Or install ``Cairn-setup-x64.exe`` over your current Cairn. Replaced on every push to the pull request."
           Set-Content -Encoding utf8 "$env:RUNNER_TEMP/test-notes.md" $notes
           $files = @((Get-Item out/Cairn-setup-x64.exe).FullName)
           if (Test-Path smoke/home.png) { $files += (Get-Item smoke/home.png).FullName }
-          gh release create $tag @files --repo $env:REPOSITORY --target $env:SHA --prerelease --latest=false --title "Test build PR #$env:PR" --notes-file "$env:RUNNER_TEMP/test-notes.md"
+          gh release create $tag @files --repo $env:REPOSITORY --target $env:SHA --prerelease --latest=false --title $title --notes-file "$env:RUNNER_TEMP/test-notes.md"
           if ($LASTEXITCODE -ne 0) { throw 'Could not publish the test build' }
           Write-Host "Test build: https://github.com/$env:REPOSITORY/releases/tag/$tag"
           if (Test-Path preview/latest.json) {
