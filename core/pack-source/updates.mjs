@@ -63,6 +63,10 @@ export function newestTag(tags, { pre = false } = {}) {
  * `version-tag` (a vX.Y.Z tag: the newest version tag is proposed), `branch` and `default` (the branch
  * tip), `tag` (another tag: proposed again only if it was moved), `commit` (a fixed commit: never moved).
  */
+// A tag now on another commit than the one pinned was moved (re-tagged, or force-pushed): that is not a
+// release, and it is never applied without the user (`moved`).
+const movedTag = (row) => (row.update && row.commit ? { ...row, moved: true } : row);
+
 export function compareRemote(entry, remote) {
   const ref = entry.ref ?? null;
   const base = { id: entry.id, source: entry.source, ref, commit: entry.commit ?? null, version: entry.version };
@@ -81,10 +85,10 @@ export function compareRemote(entry, remote) {
     if (best && compareVersions(best.version, current) > 0) {
       return { ...at('version-tag', { ref: best.ref, commit: best.commit }), update: true, ...(best.version.major !== current.major ? { major: true } : {}) };
     }
-    return at('version-tag', { ref, commit: remote.tags.get(ref) });
+    return movedTag(at('version-tag', { ref, commit: remote.tags.get(ref) }));
   }
   if (remote.heads.has(ref)) return at('branch', { ref, commit: remote.heads.get(ref) });
-  if (remote.tags.has(ref)) return at('tag', { ref, commit: remote.tags.get(ref) });
+  if (remote.tags.has(ref)) return movedTag(at('tag', { ref, commit: remote.tags.get(ref) }));
   return { ...base, track: 'unknown', latest: null, update: false, error: { kind: 'ref', text: `The repository no longer has a tag or branch named ${ref}.` } };
 }
 
@@ -146,26 +150,38 @@ export function checkPackUpdates({ home, ids, git = defaultGit, save = true, now
   return result;
 }
 
+// Refusals that are not failures: the update waits for the user to review it.
+const NEEDS_REVIEW = new Set(['pack-capabilities-grew', 'pack-commit-moved']);
+
 /**
  * Moves packs to what a check found (`check`, or a fresh one): each through updatePack, so the pack
  * contract and the content hash are checked again and the pin is rewritten. Fails pack by pack.
- * @returns {{updated: object[], failed: object[], unchanged: string[], dryRun: boolean, next: string[]}}
+ * Without `yes`, a moved tag and an update that grows the pack's capabilities are not applied: they are
+ * `held` ({ id, code, message, capabilities? }) for the user to review. Each update is fetched at the
+ * commit the check saw; a ref that moved since is held too.
+ * @returns {{updated: object[], failed: object[], held: object[], unchanged: string[], dryRun: boolean, next: string[]}}
  */
-export function applyPackUpdates({ home, ids, check, git = defaultGit, dryRun = false, strict = false } = {}) {
+export function applyPackUpdates({ home, ids, check, git = defaultGit, dryRun = false, strict = false, yes = false } = {}) {
   const root = cairnHome(home);
   const found = check ?? checkPackUpdates({ home: root, ids, git, save: !dryRun });
   const wanted = ids?.length ? new Set(ids) : null;
   const rows = found.packs.filter((row) => row.update && (!wanted || wanted.has(row.id)));
   const updated = [];
   const failed = [];
+  const held = [];
   for (const row of rows) {
+    if (row.moved && !yes) {
+      held.push({ id: row.id, code: 'pack-tag-moved', message: `${row.ref} of ${row.id} was moved to commit ${row.latest.commit.slice(0, 12)} (pinned: ${String(row.commit).slice(0, 12)}). A moved tag is not a release: check the source, then run \`cairn pack update ${row.id} --yes\` if you trust it.` });
+      continue;
+    }
     try {
       const ref = row.track === 'version-tag' ? row.latest.ref : row.ref ?? undefined;
-      const outcome = updatePack({ home: root, id: row.id, ref, strict, dryRun, git });
-      updated.push({ id: row.id, changed: outcome.changed, from: outcome.from, to: outcome.to, ...(row.major ? { major: true } : {}) });
+      const outcome = updatePack({ home: root, id: row.id, ref, strict, dryRun, git, yes, expectCommit: row.latest?.commit ?? undefined });
+      updated.push({ id: row.id, changed: outcome.changed, from: outcome.from, to: outcome.to, capabilities: outcome.capabilities, ...(row.major ? { major: true } : {}) });
     } catch (error) {
       if (!(error instanceof PackSourceError)) throw error;
-      failed.push({ id: row.id, code: error.code, message: error.message, ...(error.hint ? { hint: error.hint } : {}) });
+      const item = { id: row.id, code: error.code, message: error.message, ...(error.hint ? { hint: error.hint } : {}), ...(error.capabilities ? { capabilities: error.capabilities } : {}) };
+      (NEEDS_REVIEW.has(error.code) ? held : failed).push(item);
     }
   }
   if (!dryRun && updated.length) {
@@ -181,7 +197,7 @@ export function applyPackUpdates({ home, ids, check, git = defaultGit, dryRun = 
     }
   }
   return {
-    updated, failed, dryRun,
+    updated, failed, held, dryRun,
     unchanged: found.packs.filter((row) => !row.update && (!wanted || wanted.has(row.id))).map((row) => row.id),
     next: updated.some((item) => item.changed) ? ['cairn install --apply'] : [],
   };

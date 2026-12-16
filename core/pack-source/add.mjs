@@ -13,6 +13,7 @@ import { safeHomePath } from '../security/home-path.mjs';
 import { hashDirectory, SHA256 } from '../spec/hash.mjs';
 import { LockError, isExternalSource, lockPath, readLock, removeLockEntry, sourceProblem, upsertLockEntry, writeLock } from '../spec/lock.mjs';
 import { validatePack } from './validate.mjs';
+import { capabilityDiff, packCapabilities } from './capabilities.mjs';
 
 export class PackSourceError extends Error {
   constructor(code, message, details = {}) {
@@ -183,6 +184,7 @@ export function place(root, id, staged) {
 const summary = (report) => ({
   id: report.pack.id, version: report.pack.version, sha256: report.pack.sha256, title: report.pack.title,
   contributes: report.pack.contributes, agents: report.pack.agents, skills: report.pack.skills, mcp: report.pack.mcp,
+  capabilities: report.pack.capabilities,
 });
 const notes = (report) => report.findings.filter(({ severity }) => severity !== 'error').map(({ rule, severity, message }) => ({ rule, severity, message }));
 
@@ -235,8 +237,12 @@ export function addPack({ home, source, ref, sha256, strict = false, dryRun = fa
 /**
  * Moves an added pack to what its source holds now (or at `ref`): fetch, validate, replace, pin again.
  * A pack added from a folder needs `source` (the folder) again. Enabled state is kept.
+ * When the new version can do more than the installed one (core/pack-source/capabilities.mjs: a new MCP
+ * command, an auto-approve request, a skill that pre-approves tools or runs commands, an agent tool), the
+ * update is refused (`pack-capabilities-grew`, with the diff) unless `yes`: the user saw the diff and agreed.
+ * `expectCommit`: the commit an update check saw; another one (a tag moved since) is refused.
  */
-export function updatePack({ home, id, source, ref, sha256, strict = false, dryRun = false, git } = {}) {
+export function updatePack({ home, id, source, ref, sha256, strict = false, dryRun = false, yes = false, expectCommit, git } = {}) {
   const root = cairnHome(home);
   const { path: lockFile, lock } = currentLock(root);
   const locked = lock.packs.find((entry) => entry.id === id);
@@ -251,6 +257,13 @@ export function updatePack({ home, id, source, ref, sha256, strict = false, dryR
   try {
     const report = checked({ staged, sha256, strict, layer: locked.layer === 'org' ? 'org' : 'contribution' });
     if (report.pack.id !== id) refuse('pack-id-changed', `the source now holds pack ${report.pack.id}, not ${id}. Nothing was changed.`);
+    if (expectCommit && commit && commit !== expectCommit) {
+      refuse('pack-commit-moved', `${wantedRef ?? 'the default branch'} of ${id} now points at commit ${commit.slice(0, 12)}, not ${expectCommit.slice(0, 12)} as the update check saw. Nothing was changed: check the source, then run \`cairn pack update ${id}\` to review it.`);
+    }
+    const capabilities = capabilityDiff(packCapabilities(join(root, 'packs', id)), report.pack.capabilities);
+    if (capabilities.grew && !yes && !dryRun) {
+      refuse('pack-capabilities-grew', `the new version of ${id} can do more than the installed one; nothing was changed. Review what it adds, then confirm (\`cairn pack update ${id} --yes\`, or Update in the hub):\n${capabilities.added.map((fact) => `  + ${fact}`).join('\n')}`, { capabilities });
+    }
     const { sha256: _sha, version: _version, ref: _ref, commit: _commit, ...kept } = locked;
     const entry = {
       ...kept, version: report.pack.version, sha256: report.pack.sha256,
@@ -265,7 +278,7 @@ export function updatePack({ home, id, source, ref, sha256, strict = false, dryR
       updated: summary(report), changed, dryRun,
       from: { version: locked.version, sha256: locked.sha256, ...(locked.ref ? { ref: locked.ref } : {}) },
       to: { version: entry.version, sha256: entry.sha256, ...(entry.ref ? { ref: entry.ref } : {}), ...(commit ? { commit } : {}) },
-      findings: notes(report),
+      findings: notes(report), capabilities,
       next: changed ? ['cairn install --apply'] : [],
     };
   } finally {

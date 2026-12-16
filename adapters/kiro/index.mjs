@@ -10,7 +10,7 @@ import { selectedModes, selectedPackAgents, selectedPackModels, withDefaultPacks
 import { kiroWorkflow, readFlow } from '../../core/agents/flows.mjs';
 import { kiroTools } from '../capabilities.mjs';
 import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
-import { BARE_LAUNCHER, cairnLauncher, launchedEntry } from '../cairn-launcher.mjs';
+import { cairnCommandLine, cairnLauncher, hookShell, launchedEntry } from '../cairn-launcher.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
 
 const packRoot = fileURLToPath(new URL('../../packs/core/', import.meta.url));
@@ -70,7 +70,19 @@ function kiroAgentFile(agent, { model, tools, steering, extra = {} }) {
 // - SessionEnd (CLI V3 only; the IDE ignores it): output never read.
 export const KIRO_HOOK_TIMEOUT_SECONDS = 10;
 
-export function kiroHooks() {
+// Kiro runs a hook's command line through a shell (%ComSpec% on Windows): every hook names Node and the
+// Cairn CLI by absolute path (adapters/cairn-launcher.mjs), never a bare `cairn` that cmd.exe would look
+// up in the workspace folder first. A path that shell cannot take safely leaves that hook out.
+// `launcher` ({ node, cli }) and `platform` are for tests.
+export const KIRO_HOOK_LINES = Object.freeze([
+  ['cairn-session-start', 'SessionStart', 'cairn hook session-start --harness kiro'],
+  ['cairn-post-compact', 'PostCompact', 'cairn hook session-start --harness kiro'],
+  ['cairn-brain-lint', 'PostToolUse', 'cairn hook post-edit --harness kiro', { matcher: 'write' }],
+  ['cairn-session-end', 'SessionEnd', 'cairn hook session-stop --harness kiro'],
+]);
+
+export function kiroHooks({ launcher, platform = process.platform } = {}) {
+  const start = cairnLauncher(launcher);
   const hook = (name, trigger, command, extra = {}) => ({
     name,
     description: 'cairn:managed-file (written by cairn install; edits are replaced)',
@@ -80,16 +92,14 @@ export function kiroHooks() {
     timeout: KIRO_HOOK_TIMEOUT_SECONDS,
     enabled: true,
   });
-  return [
-    hook('cairn-session-start', 'SessionStart', 'cairn hook session-start --harness kiro'),
-    hook('cairn-post-compact', 'PostCompact', 'cairn hook session-start --harness kiro'),
-    hook('cairn-brain-lint', 'PostToolUse', 'cairn hook post-edit --harness kiro', { matcher: 'write' }),
-    hook('cairn-session-end', 'SessionEnd', 'cairn hook session-stop --harness kiro'),
-  ];
+  return KIRO_HOOK_LINES.flatMap(([name, trigger, line, extra]) => {
+    const command = cairnCommandLine(line, start, { shell: hookShell(platform) });
+    return command ? [hook(name, trigger, command, extra)] : [];
+  });
 }
 
-function hooksFile() {
-  return `${JSON.stringify({ version: 'v1', hooks: kiroHooks() }, null, 2)}\n`;
+function hooksFile(options) {
+  return `${JSON.stringify({ version: 'v1', hooks: kiroHooks(options) }, null, 2)}\n`;
 }
 
 // The Kiro workflow of every selected mode that carries a flow, or the problems that keep it out.
@@ -121,13 +131,10 @@ export const kiroAdapter = Object.freeze({
   },
 });
 
-// Kiro (CLI and IDE) starts MCP servers without a shell: on Windows it cannot start the `cairn.cmd`
-// shim of a global npm install by its bare name, so the entry names Node and the CLI file there.
-// Elsewhere `cairn` stays, so a Node upgrade by a version manager does not break the entry. Hooks keep
-// `cairn`: Kiro runs them through a shell, which finds the shim. `launcher` ({node, cli, platform})
-// is for tests.
-export function kiroMcpLauncher({ platform = process.platform, node, cli } = {}) {
-  return platform === 'win32' ? cairnLauncher({ node, cli }) : BARE_LAUNCHER;
+// Kiro (CLI and IDE) starts MCP servers without a shell. The entry names Node and the CLI file by
+// absolute path on every platform (adapters/cairn-launcher.mjs). `platform` is kept for older callers.
+export function kiroMcpLauncher({ platform: _platform, node, cli } = {}) {
+  return cairnLauncher({ node, cli });
 }
 
 // Kiro Crew (the always-on gateway) keeps its data in KIROCREW_HOME, by default ~/.kiro/crew. It does
@@ -211,7 +218,7 @@ async function renderKiro({ home, packs = new Set(DEFAULT_PACKS), models, passth
     {
       relative: 'hooks/cairn.json',
       target: join(user, '.kiro', 'hooks', 'cairn.json'),
-      content: hooksFile(),
+      content: hooksFile({ launcher, platform: launcher?.platform }),
       operation: 'file',
     },
   );
