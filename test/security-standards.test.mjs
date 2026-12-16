@@ -173,7 +173,7 @@ test('SEC-11 temporary folders: mkdtemp, never a predictable name in the shared 
   const findings = scan(SOURCE, /\btmpdir\(\)/g, {
     // A name built in the shared temp folder (join(tmpdir(), ...) outside mkdtemp), or that folder used as a
     // working folder, where another local user can plant files first.
-    keep: ({ text: line }) => (/join\(\s*tmpdir\(\)/.test(line) && !/mkdtemp(?:Sync)?\(\s*join\(\s*tmpdir\(\),\s*['"`][\w.-]+['"`]\s*\)\s*\)/.test(line))
+    keep: ({ text: line }) => (/join\(\s*tmpdir\(\)/.test(line) && !/mkdtemp(?:Sync)?\(\s*join\(\s*tmpdir\(\),\s*['"`][^'"`]+['"`]\s*\)\s*\)/.test(line))
       || /cwd\s*:\s*tmpdir\(\)|\bgit\(\s*tmpdir\(\)/.test(line),
   });
   enforce('SEC-11', findings);

@@ -16,12 +16,12 @@ It runs `cairn security scan --path .`, then `test/security-standards.test.mjs` 
 - **SEC-02 No `exec` or `execSync`.** They take a command line, which a shell parses. *Test:* `SEC-02`.
 - **SEC-03 No code from strings.** No `eval`, `new Function`, `vm` compilation, or `setTimeout` with a string. *Test:* `SEC-03`.
 - **SEC-04 Arguments are checked before they reach a command line.** A value that comes from a user, an agent, a file or a remote (an agent name, a model, a session id, a ref, a remote) starts with a letter or a digit, so it cannot pass for an option, and paths come after `--`. *Test:* `hub-security-c.test.mjs` "argv values"; review for new values.
-- **SEC-05 Programs are found by absolute path.** Look a program up once, in absolute `PATH` entries only, never in the current folder; never start a bare name with an untrusted folder as `cwd` (on Windows that folder is searched first). Use the shared `resolveExecutable` helper. *Review only* (a test follows the helper).
+- **SEC-05 Programs are found by absolute path.** Look a program up once, in absolute `PATH` entries only, never in the current folder; never start a bare name with an untrusted folder as `cwd` (on Windows that folder is searched first). Use `resolveExecutable` (`core/security/executable.mjs`). *Test:* `test/security-git-contain.test.mjs`.
 - **SEC-06 Children never get Cairn's secrets.** Every process the hub, Workspace or the service starts gets its environment from `childEnv()` (`core/security/child-env.mjs`), which drops `CAIRN_HUB_TOKEN`. Never pass `process.env` itself or a copy of it. *Test:* `SEC-06`; `hub-guard.test.mjs` "childEnv".
 
 ## Git
 
-- **SEC-07 One git runner.** Git runs only through `core/security/git.mjs`: hooks off (`core.hooksPath` to an empty folder, except the brain guard's commit), `core.fsmonitor=false`, `protocol.ext.allow=never`, `protocol.file.allow=user`, no credential helper or `sshCommand` from the repository, `GIT_TERMINAL_PROMPT=0`, `--` before paths, refs and remotes that do not start with `-`, and the absolute git from SEC-05. *Test:* `SEC-07` (no other file starts `git`; the current calls are listed in the allowlist until they move).
+- **SEC-07 One git runner.** Git runs only through `core/security/git.mjs`: hooks off (`core.hooksPath` to an empty folder, except the brain guard's commit), `core.fsmonitor=false`, `protocol.ext.allow=never`, no submodule recursion, a repository whose own config names a program (`core.sshCommand`, credential helper, `core.fsmonitor`, filters, `include.path`…) refused, no credential helper or `sshCommand` from the repository, `GIT_TERMINAL_PROMPT=0`, `--` before paths, refs and remotes that do not start with `-`, and the absolute git from SEC-05. *Test:* `SEC-07` (no other file starts `git`) and `test/security-git-contain.test.mjs`.
 - **SEC-08 A folder's own git config is not trusted.** Brains, packs and clones Cairn did not create may carry `.git/config`, hooks or filters written by someone else. Cairn pulls in the background only from clones it made, and `core.symlinks=false` stays set in them. *Review only.*
 
 ## Files and paths
@@ -59,7 +59,7 @@ It runs `cairn security scan --path .`, then `test/security-standards.test.mjs` 
 
 ## Packs and adapters
 
-- **SEC-30 What a pack can do is shown and reviewed.** Managed MCP commands, tools it calls read-only, skill and agent capabilities (`allowed-tools`, `hooks`, commands that run when a skill loads) are shown when a pack is added, updated or enabled. An unattended update never brings a new capability: it waits for the user. *Review only* (a test follows the pack capability review).
+- **SEC-30 What a pack can do is shown and reviewed.** Managed MCP commands, tools it calls read-only, skill and agent capabilities (`allowed-tools`, `hooks`, commands that run when a skill loads) are shown when a pack is added, updated or enabled. An unattended update never brings a new capability or follows a moved tag: it waits for the user. *Test:* `test/security-install-e.test.mjs`.
 - **SEC-31 Every hook and MCP entry starts Cairn by absolute path.** A bare `cairn` lets a repository's own `cairn.cmd` run on Windows. *Test:* `SEC-31` (the remaining bare entries are in the allowlist until they move).
 - **SEC-32 Cairn never approves a third party's tool for the user.** Kiro `autoApprove` lists come only from shipped or organisation packs; Workspace "Accept edits" approves only edits inside the session folder that are not code or tool configuration, and asks for everything else. *Test:* `hub-security-c.test.mjs` "edits level"; review for packs.
 
