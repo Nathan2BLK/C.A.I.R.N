@@ -104,6 +104,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - A brain card whose `privacyCeiling` is not green, orange or red now names the refused value and, for a classification word (`restricted`, `confidential`…), the ceiling it most likely meant.
 - Every text file of the repository is checked out with LF line endings, Windows included (`.gitattributes`): a default Git for Windows checkout no longer fails tests, and shipped packs and templates keep LF.
 - **Turning "What they said" off hides the messages at once.** On Team › Work, messages already read stayed on screen after the switch was turned off.
+- **`cairn-deck` 0.4.2: the image test runs on Windows, spotlight slides keep their own mask, a cut note is reported.** `deck-check` gives Slidev the theme relative to the deck (an absolute `C:\` path failed), and finds Playwright in `~/.cairn-playwright` (`CAIRN_PLAYWRIGHT_DIR`) with the install command if missing. Two spotlight slides no longer share one mask, and an unquoted comma in a zone note is a console error the test catches. A test checks the deck colours and fonts against the hub's.
 - **Installing a new version no longer stops on "Error opening file for writing: …\node\node.exe".** The installer now stops every program still running from Cairn's folder (the MCP server your AI tools start, a hub the tray app restarted) before it replaces the files; your AI tools start the MCP server again on their next request. CI checks an update over a running `node.exe`.
 
 ## [1.0.0-rc.1] - 2026-12-15 (pre-release)

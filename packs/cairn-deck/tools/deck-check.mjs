@@ -3,8 +3,8 @@
 // Chromium at 16:9, saves a PNG per step and fails when content overflows the slide or runs into
 // the progress trail. Usage:
 //   node packs/cairn-deck/tools/deck-check.mjs <deck.md> [--theme <dir>] [--out <dir>] [--no-shots]
-// Needs network once for the pinned Slidev CLI, and Playwright with Chromium
-// (npm exec --yes --package=playwright-chromium@1.57.0 -- playwright install chromium).
+// Needs network once for the pinned Slidev CLI, and Playwright with Chromium, found in the current
+// folder or in ~/.cairn-playwright (CAIRN_PLAYWRIGHT_DIR to change it); the error prints the install command.
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { playwrightDir, playwrightInstallCommand, themeArg } from './theme-path.mjs';
 
 const SLIDEV = '@slidev/cli@53.2.1';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -24,16 +25,19 @@ const out = resolve(option('--out', join(dirname(resolve(deck)), 'check')));
 const shots = !args.includes('--no-shots');
 
 function loadPlaywright() {
-  for (const base of [process.cwd() + '/', import.meta.url]) {
+  const folder = playwrightDir();
+  for (const base of [process.cwd() + '/', import.meta.url, join(folder, 'index.js')]) {
     try { return createRequire(base)('playwright'); } catch {}
     try { return createRequire(base)('playwright-chromium'); } catch {}
   }
-  console.error('Playwright is missing. Install it once: npm i -D playwright-chromium@1.57.0 && npx playwright install chromium');
+  console.error(`Playwright is missing. Install it once into ${folder} (set CAIRN_PLAYWRIGHT_DIR to use another folder):\n  ${playwrightInstallCommand(folder)}`);
   process.exit(2);
 }
 
+let themeForSlidev;
+try { themeForSlidev = themeArg(deck, theme); } catch (error) { console.error(error.message); process.exit(2); }
 const dist = mkdtempSync(join(tmpdir(), 'cairn-deck-check-'));
-const build = spawnSync('npm', ['exec', '--yes', `--package=${SLIDEV}`, '--', 'slidev', 'build', resolve(deck), '--theme', theme, '--out', dist],
+const build = spawnSync('npm', ['exec', '--yes', `--package=${SLIDEV}`, '--', 'slidev', 'build', resolve(deck), '--theme', themeForSlidev, '--out', dist],
   { encoding: 'utf8', shell: process.platform === 'win32' });
 if (build.status !== 0) { console.error(build.stdout, build.stderr); process.exit(1); }
 
@@ -54,12 +58,12 @@ const problems = [];
 mkdirSync(out, { recursive: true });
 
 // Walk the deck like a presenter: each ArrowRight is one click or the next slide.
+const errors = [];
+page.on('pageerror', (error) => { if (!/Wake Lock/.test(error.message)) errors.push(error.message); });
+page.on('console', (message) => { if (message.type() === 'error' && !/Wake Lock/.test(message.text())) errors.push(message.text().split('\n')[0]); });
 await page.goto(`${origin}/#/1`);
 await page.waitForSelector('.slidev-layout');
 await page.waitForTimeout(800);
-const errors = [];
-page.on('pageerror', (error) => errors.push(error.message));
-page.on('console', (message) => { if (message.type() === 'error' && !/Wake Lock/.test(message.text())) errors.push(message.text().split('\n')[0]); });
 const seen = new Set();
 let total = 0;
 for (let guard = 0; guard < 600; guard += 1) {

@@ -96,11 +96,25 @@ slide. It provides:
 
 `packs/cairn-deck/tools/deck-check.mjs <deck.md>` builds a deck with the pinned Slidev CLI, walks
 every click of every slide in Chromium at 960x540, lets the arrival animations finish, saves one PNG
-per step and fails on overflow, content running into the progress trail, or a runtime error. It
-needs Playwright with Chromium.
+per step and fails on overflow, content running into the progress trail, or a runtime error.
+It needs Playwright with Chromium: it looks in the current folder, then in `~/.cairn-playwright`
+(`CAIRN_PLAYWRIGHT_DIR` picks another folder), and when it finds none it prints the one-time install
+command for that folder.
 
 The only third-party files shipped are the two OFL font families, with their licences. No
 photography, illustration library or other licensed asset is included.
+
+### Known traps
+
+- **Windows path.** Slidev reads an absolute theme path (`C:\...`) as a package name and fails. The
+  image test passes the theme relative to the deck's folder (`./../theme`); a deck on another drive
+  than the theme gets a clear error. In your own `slides.md`, write `theme: ./relative/path` too.
+- **Comma in a zone note.** In `spotlight` frontmatter, an unquoted note with a comma is cut into an
+  extra key and the rest is lost. Quote it: `note: "Inputs, then outputs"`. The layout logs a
+  console error for any unknown key, so the image test fails on it.
+- **Playwright folder.** Install it once, not in every deck folder:
+  `npm install --prefix ~/.cairn-playwright playwright-chromium@1.57.0` then
+  `npm exec --prefix ~/.cairn-playwright -- playwright install chromium`.
 
 ## Presentation rules
 
