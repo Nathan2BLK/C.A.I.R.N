@@ -1,7 +1,7 @@
 // `cairn pack validate`: the pack contract, checked on one pack folder (docs/SPEC.md, "Pack contract").
 // Fail closed: `cairn pack add` and `cairn pack update` install nothing unless this returns `ok`.
 // Read-only and offline; never runs anything from the pack.
-import { existsSync, lstatSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { readBrand } from '../branding/read.mjs';
 import { PERSONAL_PACK } from '../personal/pack.mjs';
@@ -12,7 +12,9 @@ import { scanDirectory } from '../security/scan.mjs';
 import { hashDirectory } from '../spec/hash.mjs';
 import { ACTIVE_KINDS } from '../spec/kinds.mjs';
 import { capabilitiesOf } from './capabilities.mjs';
-import { packDefinitionFindings } from '../lint/definitions.mjs';
+import { packDefinitionFindings, placeholderIn } from '../lint/definitions.mjs';
+import { validateTemplate } from '../brain/templates/validate.mjs';
+import { MANIFEST_FILE } from '../brain/templates/registry.mjs';
 import { PACK_SCHEMA } from '../spec/migrate/schema.mjs';
 import { PROTECTED_OWNER, canonicalName, protectedNames } from '../spec/protected.mjs';
 
@@ -128,6 +130,24 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
   for (const { kind, path: target } of record.contributes) {
     if (kind !== 'brain' || !existsSync(join(path, target))) continue;
     if (!existsSync(join(path, target, '_brain', 'config.json'))) add('pack-brain', 'error', `contributes.brain points at ${target}, which is not a Cairn brain (no _brain/config.json).`, target);
+  }
+
+  // Brain templates: each folder must pass the same gate as `cairn brain template validate`, carry the
+  // folder's name as its id (how people name it in `cairn init --template`), and hold the author's own text.
+  for (const { kind, path: target } of record.contributes) {
+    if (kind !== 'brain-template' || !existsSync(join(path, target))) continue;
+    const folders = readdirSync(join(path, target), { withFileTypes: true }).filter((entry) => entry.isDirectory());
+    if (!folders.length) add('pack-brain-template', 'error', `contributes.brainTemplates points at ${target}, which holds no template folder.`, target);
+    for (const folder of folders) {
+      const where = `${target.replace(/\/$/, '')}/${folder.name}`;
+      const dir = join(path, target, folder.name);
+      if (!existsSync(join(dir, MANIFEST_FILE))) { add('pack-brain-template', 'error', `${where} has no ${MANIFEST_FILE}.`, where); continue; }
+      const report = validateTemplate(dir);
+      for (const finding of report.findings) add('pack-brain-template', 'error', `${finding.code}: ${finding.message}`, where);
+      if (report.template?.id && report.template.id !== folder.name) add('pack-brain-template', 'error', `${where}/${MANIFEST_FILE} has id "${report.template.id}": a template's id is its folder name.`, where);
+      const left = placeholderIn(readFileSync(join(dir, MANIFEST_FILE), 'utf8'));
+      if (left) add('placeholder-left', 'warn', `${where}/${MANIFEST_FILE} still has template text ("${left}"); write your own.`, where);
+    }
   }
 
   // Branding is data the presenter trusts: an invalid `cairn.branding/2` brand fails the contract

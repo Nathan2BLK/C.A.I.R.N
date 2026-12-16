@@ -7,9 +7,10 @@ import { BUDGETS } from '../check/budget.mjs';
 import { TIERS } from '../config/models.mjs';
 import { MAX_DESCRIPTION_CHARS, MAX_ROSTER_WORDS, MAX_SKILL_DESCRIPTION_CHARS } from '../lint/definitions.mjs';
 import { MAX_MODES_PER_PACK, MAX_RULES_PER_MODE } from '../agents/modes.mjs';
+import { shippedTemplateIds } from '../brain/templates/registry.mjs';
 
 export const AUTHOR_SCHEMA = 'cairn.author/1';
-export const CREATE_KINDS = Object.freeze(['skill', 'agent', 'mode', 'rule', 'pack']);
+export const CREATE_KINDS = Object.freeze(['skill', 'agent', 'mode', 'rule', 'brain-template', 'pack']);
 // A rule is one line of the always-loaded instructions: Cairn convention, at most this many words.
 export const MAX_RULE_WORDS = 40;
 // A mode's route and each of its rules are one line in the coordinator, loaded on every turn.
@@ -45,9 +46,16 @@ export const KIND_INFO = Object.freeze({
     cost: 'Loaded on every turn: keep it to one short line.',
     targets: Object.freeze(['personal', 'pack']),
   }),
+  'brain-template': Object.freeze({
+    label: 'Brain template',
+    what: 'The shape of a new brain: its zones (top folders), what each one holds, and the words that send questions there.',
+    pick: 'People in your team or field start brains of the same shape (a client, a product, household finances).',
+    cost: 'Nothing per turn: it is used only when someone creates a brain from it.',
+    targets: Object.freeze(['pack']),
+  }),
   pack: Object.freeze({
     label: 'Pack',
-    what: 'A bundle of agents, skills, modes and rules you can share, version and add to another Cairn.',
+    what: 'A bundle of agents, skills, modes, rules and brain templates you can share, version and add to another Cairn.',
     pick: 'You want to keep your creations together, share them with a team, or put them in a repository.',
     cost: 'Nothing by itself: only what it contributes.',
     targets: Object.freeze(['workshop', 'folder']),
@@ -122,6 +130,14 @@ export const FIELDS = Object.freeze({
   ]),
   rule: Object.freeze([
     { id: 'text', type: 'text', required: true, label: 'Rule', help: `One line that must hold in every session. At most ${MAX_RULE_WORDS} words; it is loaded on every turn.`, example: 'Write commit messages in English, in the imperative.' },
+  ]),
+  'brain-template': Object.freeze([
+    { id: 'id', type: 'text', required: true, label: 'Template id', help: 'Lowercase words joined by "-", starting with a letter. People type it: cairn init --template <id>.', example: 'finance' },
+    { id: 'title', type: 'text', required: true, label: 'Title', help: 'What people see when they pick a template.', example: 'Finance brain' },
+    { id: 'description', type: 'long', required: true, label: 'What the brain holds', help: 'One line, shown next to the title.', example: 'Household accounts, taxes and investments, with their documents and deadlines.' },
+    { id: 'scope', type: 'long', required: true, label: 'Questions it answers', help: 'One sentence for the brain card: Cairn reads it to decide when to open this brain.', example: 'Questions about bank accounts, tax returns, investments and their deadlines.' },
+    { id: 'extends', type: 'choice', required: false, label: 'Start from', options: shippedTemplateIds(), help: 'Its zones come first; yours are added. Left empty: base, which has only what every brain needs.', explain: { base: 'Only what every brain needs: Inbox, Journal, Maps, Sources. Best to start a new shape.', work: 'The work brain: projects, systems, decisions, procedures.', life: 'The life brain: admin, health, finances, housing, family and more.', product: 'The product brain: vision, roadmap, architecture, releases.' } },
+    { id: 'zones', type: 'list', required: true, label: 'Zones', help: 'One top folder per line: "Folder: what belongs here (words people use for it)". The words send questions to this brain. After the folder, [sensitive] keeps its notes to you (red), [team] lets them be shared (internal, green); without a word, notes stay private (restricted, orange).', example: 'Accounts [sensitive]: bank accounts, cards and statements (bank, account, statement)\nTaxes: returns, notices and deadlines (tax, return, deadline)\nInvestments: savings, funds and their performance (savings, fund, portfolio)' },
   ]),
   pack: Object.freeze([
     { id: 'id', type: 'text', required: true, label: 'Pack id', help: 'kebab-case, unique: how people add and enable it.', example: 'security-kit' },

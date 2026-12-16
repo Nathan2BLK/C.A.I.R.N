@@ -190,7 +190,7 @@ test('brain templates: list, show and validate describe the shipped templates', 
   ]);
   for (const template of templates) assert.ok(template.title && template.description && template.files > 0, template.id);
   const text = run(['brain', 'template', 'list']);
-  assert.match(text.stdout, /^life\s+Life brain\s+1\.0\.0\s+15\s+base$/m);
+  assert.match(text.stdout, /^life\s+Life brain\s+1\.0\.0\s+15\s+base\s+Cairn$/m);
 
   const show = run(['brain', 'template', 'show', 'life', '--json']);
   assert.equal(show.status, 0, show.stderr);

@@ -154,7 +154,7 @@ export function BrainAddDialog({ open, mode: startMode = 'clone', url: startUrl 
       ${mode === 'create' ? html`
         <label class="field-label" for="brain-add-template">Template</label>
         <select id="brain-add-template" class="input" value=${form.template} onChange=${(e) => { set('template')(e); const t = e.currentTarget.value; setForm((f) => ({ ...f, template: t, policy: t === 'life' ? 'confirm' : f.policy })); }}>
-          ${templates.length ? templates.map((t) => html`<option value=${t.id}>${t.title} (${t.id})</option>`) : html`<option value=${form.template}>${form.template}</option>`}
+          ${templates.length ? templates.map((t) => html`<option value=${t.id}>${t.title} (${t.id}${t.pack ? `, from the ${t.pack} pack` : ''})</option>`) : html`<option value=${form.template}>${form.template}</option>`}
         </select>
         ${chosen ? html`<p class="faint small">${chosen.description}</p>` : null}` : null}
 
