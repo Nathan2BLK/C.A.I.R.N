@@ -481,6 +481,10 @@ The shown brain's history, as `cairn brain timeline --json` gives it (read-only,
 
 Which brains an agent would open for a question, with the same rules as MCP `brain_route` (no model; a privacy-red brain opens only when named): `question`, `selected` (`id`, `kind`, `score`, `why`), `confirm` (matches, but its policy asks first), `unreachable` (`state`, `reason`, `fix`) and `skipped` (`reason`). An empty `q` returns empty lists. The Brains screen's *Which brain answers?* reads it.
 
+### `GET /api/brain/graph?brain=`
+
+The brain explorer's map (`cairn.brain-graph/1`, built by `core/brain/graph.mjs` in a worker, kept 20 seconds per brain, dropped by any brain action). `brain` is a registered brain id or `own` (the main vault); without it, the active brain. Any readable brain answers without switching the active one; an unknown id is 404 `brain_not_found`, an unreachable one 409 `brain_unreachable`. Visibility is that brain's own: privacy red behind `showRestricted` for a brain of your own, only `public` and `internal` for a shared brain, the declared floor for a foreign brain. `data`: `nodes` (`id` = path, `title`, `type`, `group` = zone or top folder, `updated`, `created`, `summary` cut at 280 characters, `topics`, `privacy`, `classification`), `links` (directed: `source`, `target`, `rels` = frontmatter property names or `mentions`, `weight`), `wanted` (links to a note nobody wrote: `id` `?<name>`, `title`, `refs`, `from`), `groups` (`name`, `zone`, `notes`), `total`, `cut` (`notes` over `max`, 4,000), `hidden` (`notes`, and `links` to them: dropped, never shown as wanted), `skipped` (`files`, `attachments`), `brain` (`id`, `kind`). The *Map* tab of a brain's page reads it.
+
 ### `GET /api/settings` and `PUT /api/settings`
 
 Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/settings.json`, and every write goes through the safe-path check, so a link under the Cairn home is refused with 409 `refused`.

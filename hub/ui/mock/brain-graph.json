@@ -1,0 +1,2845 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/graph",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "2 notes not shown here (private, or above this brain’s sharing ceiling); set showRestricted in the hub settings to show private notes"
+  ],
+  "data": {
+    "schema": "cairn.brain-graph/1",
+    "brain": {
+      "id": null,
+      "kind": "own"
+    },
+    "generatedAt": "@now(-1m)",
+    "max": 4000,
+    "nodes": [
+      {
+        "id": "decisions/Canary before every release.md",
+        "title": "Canary before every release",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-08-15",
+        "created": "2026-01-05",
+        "summary": "About canary before every release: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Docs next to the code.md",
+        "title": "Docs next to the code",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-10-01",
+        "created": "2026-10-01",
+        "summary": "About docs next to the code: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Error budgets per service.md",
+        "title": "Error budgets per service",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-11-18",
+        "created": "2026-01-23",
+        "summary": "About error budgets per service: what the team knows, decided and learned.",
+        "topics": [
+          "Onboarding"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Event bus over direct calls.md",
+        "title": "Event bus over direct calls",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-09-08",
+        "created": "2026-09-08",
+        "summary": "About event bus over direct calls: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience",
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Feature flags over long-lived branches.md",
+        "title": "Feature flags over long-lived branches",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-10-02",
+        "created": "2026-08-22",
+        "summary": "About feature flags over long-lived branches: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Keep secrets in the vault only.md",
+        "title": "Keep secrets in the vault only",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-10-05",
+        "created": "2026-10-04",
+        "summary": "About keep secrets in the vault only: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/One artifact cache per region.md",
+        "title": "One artifact cache per region",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-09-23",
+        "created": "2026-07-13",
+        "summary": "About one artifact cache per region: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Release train cut-off on Tuesdays.md",
+        "title": "Release train cut-off on Tuesdays",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-08-07",
+        "created": "2026-07-07",
+        "summary": "About release train cut-off on tuesdays: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Retry budget for flaky pipeline steps.md",
+        "title": "Retry budget for flaky pipeline steps",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-09-11",
+        "created": "2026-04-09",
+        "summary": "About retry budget for flaky pipeline steps: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform"
+        ],
+        "privacy": "orange",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Search index rebuilt nightly.md",
+        "title": "Search index rebuilt nightly",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-09-08",
+        "created": "2026-09-07",
+        "summary": "About search index rebuilt nightly: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Short-lived tokens for CI.md",
+        "title": "Short-lived tokens for CI",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-08-10",
+        "created": "2026-06-16",
+        "summary": "About short-lived tokens for ci: what the team knows, decided and learned.",
+        "topics": [
+          "Onboarding"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Trunk-based development.md",
+        "title": "Trunk-based development",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-10-30",
+        "created": "2026-10-30",
+        "summary": "About trunk-based development: what the team knows, decided and learned.",
+        "topics": [
+          "Onboarding"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Typed configuration files.md",
+        "title": "Typed configuration files",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-07-31",
+        "created": "2026-03-20",
+        "summary": "About typed configuration files: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience",
+          "Onboarding"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "decisions/Weekly dependency updates.md",
+        "title": "Weekly dependency updates",
+        "type": "decision",
+        "group": "decisions",
+        "updated": "2026-10-10",
+        "created": "2026-05-10",
+        "summary": "About weekly dependency updates: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience",
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "glossary/Canary.md",
+        "title": "Canary",
+        "type": "glossary",
+        "group": "glossary",
+        "updated": "2026-10-14",
+        "created": "2026-04-14",
+        "summary": "About canary: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "glossary/Error budget.md",
+        "title": "Error budget",
+        "type": "glossary",
+        "group": "glossary",
+        "updated": "2026-10-04",
+        "created": "2026-02-25",
+        "summary": "About error budget: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "glossary/Feature flag.md",
+        "title": "Feature flag",
+        "type": "glossary",
+        "group": "glossary",
+        "updated": "2026-10-05",
+        "created": "2026-10-05",
+        "summary": "About feature flag: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience",
+          "Onboarding"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "glossary/Idempotency key.md",
+        "title": "Idempotency key",
+        "type": "glossary",
+        "group": "glossary",
+        "updated": "2026-09-08",
+        "created": "2026-08-13",
+        "summary": "About idempotency key: what the team knows, decided and learned.",
+        "topics": [
+          "Onboarding"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "glossary/Release train.md",
+        "title": "Release train",
+        "type": "glossary",
+        "group": "glossary",
+        "updated": "2026-08-11",
+        "created": "2026-02-18",
+        "summary": "About release train: what the team knows, decided and learned.",
+        "topics": [
+          "Security"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Cache keys ignore the lockfile.md",
+        "title": "Cache keys ignore the lockfile",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-07-28",
+        "created": "2026-05-28",
+        "summary": "About cache keys ignore the lockfile: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Event replay doubles payments.md",
+        "title": "Event replay doubles payments",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-10-24",
+        "created": "2026-10-19",
+        "summary": "About event replay doubles payments: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Flaky test on daylight saving day.md",
+        "title": "Flaky test on daylight saving day",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-09-09",
+        "created": "2026-09-09",
+        "summary": "About flaky test on daylight saving day: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform"
+        ],
+        "privacy": "orange",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Large files slow the clone.md",
+        "title": "Large files slow the clone",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-10-16",
+        "created": "2026-10-16",
+        "summary": "About large files slow the clone: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Locale breaks number parsing.md",
+        "title": "Locale breaks number parsing",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-08-06",
+        "created": "2026-03-28",
+        "summary": "About locale breaks number parsing: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery",
+          "Developer experience"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Metrics lost on restart.md",
+        "title": "Metrics lost on restart",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-11-21",
+        "created": "2026-08-31",
+        "summary": "About metrics lost on restart: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform",
+          "Onboarding"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Mobile build needs a clean cache.md",
+        "title": "Mobile build needs a clean cache",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-11-03",
+        "created": "2026-05-11",
+        "summary": "About mobile build needs a clean cache: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform",
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Proxy strips the auth header.md",
+        "title": "Proxy strips the auth header",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-11-03",
+        "created": "2026-11-03",
+        "summary": "About proxy strips the auth header: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Search cluster split brain.md",
+        "title": "Search cluster split brain",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-10-01",
+        "created": "2026-04-03",
+        "summary": "About search cluster split brain: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Time zone in nightly jobs.md",
+        "title": "Time zone in nightly jobs",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-10-24",
+        "created": "2026-10-24",
+        "summary": "About time zone in nightly jobs: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Token expires during long builds.md",
+        "title": "Token expires during long builds",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-07-18",
+        "created": "2026-05-19",
+        "summary": "About token expires during long builds: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "gotchas/Windows paths over 260 characters.md",
+        "title": "Windows paths over 260 characters",
+        "type": "gotcha",
+        "group": "gotchas",
+        "updated": "2026-08-05",
+        "created": "2026-04-07",
+        "summary": "About windows paths over 260 characters: what the team knows, decided and learned.",
+        "topics": [
+          "Onboarding",
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "inbox/Idea - offline docs.md",
+        "title": "Idea: offline docs",
+        "type": "note",
+        "group": "inbox",
+        "updated": "2026-12-12",
+        "created": "2026-12-12",
+        "summary": "A thought not linked yet.",
+        "topics": [],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "inbox/Meeting notes 2026-12-10.md",
+        "title": "Meeting notes 2026-12-10",
+        "type": "note",
+        "group": "inbox",
+        "updated": "2026-12-10",
+        "created": "2026-12-10",
+        "summary": "Notes from the planning meeting.",
+        "topics": [],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "people/Alex Martin.md",
+        "title": "Alex Martin",
+        "type": "person",
+        "group": "people",
+        "updated": "2026-12-05",
+        "created": "2026-05-28",
+        "summary": "About alex martin: what the team knows, decided and learned.",
+        "topics": [
+          "Security",
+          "Delivery"
+        ],
+        "privacy": "orange",
+        "classification": "internal"
+      },
+      {
+        "id": "people/Chris Novak.md",
+        "title": "Chris Novak",
+        "type": "person",
+        "group": "people",
+        "updated": "2026-11-10",
+        "created": "2026-05-23",
+        "summary": "About chris novak: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "people/Jordan Kim.md",
+        "title": "Jordan Kim",
+        "type": "person",
+        "group": "people",
+        "updated": "2026-11-21",
+        "created": "2026-01-21",
+        "summary": "About jordan kim: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "people/Priya Shah.md",
+        "title": "Priya Shah",
+        "type": "person",
+        "group": "people",
+        "updated": "2026-10-31",
+        "created": "2026-07-18",
+        "summary": "About priya shah: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform",
+          "Developer experience"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "people/Sam Lee.md",
+        "title": "Sam Lee",
+        "type": "person",
+        "group": "people",
+        "updated": "2026-10-13",
+        "created": "2026-07-11",
+        "summary": "About sam lee: what the team knows, decided and learned.",
+        "topics": [
+          "Security"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "procedures/Add a feature flag.md",
+        "title": "Add a feature flag",
+        "type": "procedure",
+        "group": "procedures",
+        "updated": "2026-10-17",
+        "created": "2026-03-24",
+        "summary": "About add a feature flag: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "procedures/Cut a release.md",
+        "title": "Cut a release",
+        "type": "procedure",
+        "group": "procedures",
+        "updated": "2026-08-09",
+        "created": "2026-03-03",
+        "summary": "About cut a release: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery",
+          "Onboarding"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "procedures/Onboard a new developer.md",
+        "title": "Onboard a new developer",
+        "type": "procedure",
+        "group": "procedures",
+        "updated": "2026-11-24",
+        "created": "2026-07-29",
+        "summary": "About onboard a new developer: what the team knows, decided and learned.",
+        "topics": [
+          "Onboarding",
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "procedures/Rebuild the search index.md",
+        "title": "Rebuild the search index",
+        "type": "procedure",
+        "group": "procedures",
+        "updated": "2026-07-30",
+        "created": "2026-04-06",
+        "summary": "About rebuild the search index: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability",
+          "Security"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "procedures/Restore the data warehouse.md",
+        "title": "Restore the data warehouse",
+        "type": "procedure",
+        "group": "procedures",
+        "updated": "2026-08-14",
+        "created": "2026-08-14",
+        "summary": "About restore the data warehouse: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "procedures/Roll back a release.md",
+        "title": "Roll back a release",
+        "type": "procedure",
+        "group": "procedures",
+        "updated": "2026-07-22",
+        "created": "2026-01-20",
+        "summary": "About roll back a release: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "procedures/Rotate a CI token.md",
+        "title": "Rotate a CI token",
+        "type": "procedure",
+        "group": "procedures",
+        "updated": "2026-09-22",
+        "created": "2026-09-22",
+        "summary": "About rotate a ci token: what the team knows, decided and learned.",
+        "topics": [
+          "Security",
+          "Data platform"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "procedures/Run a game day.md",
+        "title": "Run a game day",
+        "type": "procedure",
+        "group": "procedures",
+        "updated": "2026-09-25",
+        "created": "2026-09-25",
+        "summary": "About run a game day: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "procedures/Triage a flaky test.md",
+        "title": "Triage a flaky test",
+        "type": "procedure",
+        "group": "procedures",
+        "updated": "2026-09-27",
+        "created": "2026-06-05",
+        "summary": "About triage a flaky test: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "procedures/Write a decision note.md",
+        "title": "Write a decision note",
+        "type": "procedure",
+        "group": "procedures",
+        "updated": "2026-08-14",
+        "created": "2026-04-28",
+        "summary": "About write a decision note: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform",
+          "Security"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "sources/Accelerate (book).md",
+        "title": "Accelerate (book)",
+        "type": "source",
+        "group": "sources",
+        "updated": "2026-11-21",
+        "created": "2026-02-24",
+        "summary": "About accelerate (book): what the team knows, decided and learned.",
+        "topics": [
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "sources/Feature toggles article.md",
+        "title": "Feature toggles article",
+        "type": "source",
+        "group": "sources",
+        "updated": "2026-09-04",
+        "created": "2026-01-09",
+        "summary": "About feature toggles article: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery",
+          "Security"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "sources/Postmortem culture talk.md",
+        "title": "Postmortem culture talk",
+        "type": "source",
+        "group": "sources",
+        "updated": "2026-07-30",
+        "created": "2026-05-27",
+        "summary": "About postmortem culture talk: what the team knows, decided and learned.",
+        "topics": [
+          "Security"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "sources/SRE workbook.md",
+        "title": "SRE workbook",
+        "type": "source",
+        "group": "sources",
+        "updated": "2026-08-05",
+        "created": "2026-02-05",
+        "summary": "About sre workbook: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform"
+        ],
+        "privacy": "orange",
+        "classification": "internal"
+      },
+      {
+        "id": "sources/Trunk-based development guide.md",
+        "title": "Trunk-based development guide",
+        "type": "source",
+        "group": "sources",
+        "updated": "2026-10-31",
+        "created": "2026-09-06",
+        "summary": "About trunk-based development guide: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Artifact cache.md",
+        "title": "Artifact cache",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-10-07",
+        "created": "2026-01-25",
+        "summary": "About artifact cache: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Auth gateway.md",
+        "title": "Auth gateway",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-08-24",
+        "created": "2026-01-16",
+        "summary": "About auth gateway: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Build pipeline.md",
+        "title": "Build pipeline",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-11-07",
+        "created": "2026-10-27",
+        "summary": "About build pipeline: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Data warehouse.md",
+        "title": "Data warehouse",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-10-05",
+        "created": "2026-09-30",
+        "summary": "About data warehouse: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Docs site.md",
+        "title": "Docs site",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-08-02",
+        "created": "2026-07-02",
+        "summary": "About docs site: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Event bus.md",
+        "title": "Event bus",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-08-31",
+        "created": "2026-08-03",
+        "summary": "About event bus: what the team knows, decided and learned.",
+        "topics": [
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Feature flags service.md",
+        "title": "Feature flags service",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-11-20",
+        "created": "2026-03-11",
+        "summary": "About feature flags service: what the team knows, decided and learned.",
+        "topics": [
+          "Onboarding"
+        ],
+        "privacy": "orange",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Metrics stack.md",
+        "title": "Metrics stack",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-09-14",
+        "created": "2026-09-14",
+        "summary": "About metrics stack: what the team knows, decided and learned.",
+        "topics": [
+          "Onboarding"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Mobile app.md",
+        "title": "Mobile app",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-09-05",
+        "created": "2026-07-07",
+        "summary": "About mobile app: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Payments API.md",
+        "title": "Payments API",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-10-27",
+        "created": "2026-08-22",
+        "summary": "About payments api: what the team knows, decided and learned.",
+        "topics": [
+          "Delivery",
+          "Reliability"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Release train.md",
+        "title": "Release train",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-09-18",
+        "created": "2026-09-18",
+        "summary": "About release train: what the team knows, decided and learned.",
+        "topics": [
+          "Data platform"
+        ],
+        "privacy": "orange",
+        "classification": "internal"
+      },
+      {
+        "id": "systems/Search cluster.md",
+        "title": "Search cluster",
+        "type": "system",
+        "group": "systems",
+        "updated": "2026-11-11",
+        "created": "2026-09-23",
+        "summary": "About search cluster: what the team knows, decided and learned.",
+        "topics": [
+          "Developer experience"
+        ],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "topics/Data platform.md",
+        "title": "Data platform",
+        "type": "topic",
+        "group": "topics",
+        "updated": "2026-11-18",
+        "created": "2026-11-18",
+        "summary": "Map of data platform: what the team knows, decided and learned.",
+        "topics": [],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "topics/Delivery.md",
+        "title": "Delivery",
+        "type": "topic",
+        "group": "topics",
+        "updated": "2026-08-17",
+        "created": "2026-07-15",
+        "summary": "Map of delivery: what the team knows, decided and learned.",
+        "topics": [],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "topics/Developer experience.md",
+        "title": "Developer experience",
+        "type": "topic",
+        "group": "topics",
+        "updated": "2026-11-20",
+        "created": "2026-11-20",
+        "summary": "Map of developer experience: what the team knows, decided and learned.",
+        "topics": [],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "topics/Onboarding.md",
+        "title": "Onboarding",
+        "type": "topic",
+        "group": "topics",
+        "updated": "2026-07-12",
+        "created": "2026-01-14",
+        "summary": "Map of onboarding: what the team knows, decided and learned.",
+        "topics": [],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "topics/Reliability.md",
+        "title": "Reliability",
+        "type": "topic",
+        "group": "topics",
+        "updated": "2026-11-16",
+        "created": "2026-11-16",
+        "summary": "Map of reliability: what the team knows, decided and learned.",
+        "topics": [],
+        "privacy": "green",
+        "classification": "internal"
+      },
+      {
+        "id": "topics/Security.md",
+        "title": "Security",
+        "type": "topic",
+        "group": "topics",
+        "updated": "2026-11-24",
+        "created": "2026-10-10",
+        "summary": "Map of security: what the team knows, decided and learned.",
+        "topics": [],
+        "privacy": "orange",
+        "classification": "internal"
+      }
+    ],
+    "links": [
+      {
+        "source": "decisions/Canary before every release.md",
+        "target": "gotchas/Time zone in nightly jobs.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Canary before every release.md",
+        "target": "people/Priya Shah.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Canary before every release.md",
+        "target": "systems/Artifact cache.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Canary before every release.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Docs next to the code.md",
+        "target": "glossary/Release train.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Docs next to the code.md",
+        "target": "gotchas/Time zone in nightly jobs.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Docs next to the code.md",
+        "target": "people/Jordan Kim.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Docs next to the code.md",
+        "target": "sources/Accelerate (book).md",
+        "rels": [
+          "source"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Docs next to the code.md",
+        "target": "systems/Event bus.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Docs next to the code.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Docs next to the code.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Error budgets per service.md",
+        "target": "glossary/Feature flag.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Error budgets per service.md",
+        "target": "people/Alex Martin.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Error budgets per service.md",
+        "target": "sources/Accelerate (book).md",
+        "rels": [
+          "source"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Error budgets per service.md",
+        "target": "systems/Auth gateway.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Error budgets per service.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Event bus over direct calls.md",
+        "target": "glossary/Error budget.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Event bus over direct calls.md",
+        "target": "sources/SRE workbook.md",
+        "rels": [
+          "source"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Event bus over direct calls.md",
+        "target": "systems/Build pipeline.md",
+        "rels": [
+          "systems",
+          "mentions"
+        ],
+        "weight": 3
+      },
+      {
+        "source": "decisions/Event bus over direct calls.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Event bus over direct calls.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Feature flags over long-lived branches.md",
+        "target": "gotchas/Search cluster split brain.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Feature flags over long-lived branches.md",
+        "target": "people/Alex Martin.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Feature flags over long-lived branches.md",
+        "target": "sources/SRE workbook.md",
+        "rels": [
+          "source"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Feature flags over long-lived branches.md",
+        "target": "systems/Artifact cache.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Feature flags over long-lived branches.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Keep secrets in the vault only.md",
+        "target": "glossary/Release train.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Keep secrets in the vault only.md",
+        "target": "systems/Metrics stack.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Keep secrets in the vault only.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/One artifact cache per region.md",
+        "target": "glossary/Error budget.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/One artifact cache per region.md",
+        "target": "sources/Postmortem culture talk.md",
+        "rels": [
+          "source"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/One artifact cache per region.md",
+        "target": "systems/Artifact cache.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/One artifact cache per region.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Release train cut-off on Tuesdays.md",
+        "target": "gotchas/Proxy strips the auth header.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Release train cut-off on Tuesdays.md",
+        "target": "systems/Data warehouse.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Release train cut-off on Tuesdays.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Retry budget for flaky pipeline steps.md",
+        "target": "decisions/Search index rebuilt nightly.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Retry budget for flaky pipeline steps.md",
+        "target": "sources/Feature toggles article.md",
+        "rels": [
+          "source"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Retry budget for flaky pipeline steps.md",
+        "target": "systems/Metrics stack.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Retry budget for flaky pipeline steps.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Retry budget for flaky pipeline steps.md",
+        "target": "topics/Security.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Search index rebuilt nightly.md",
+        "target": "sources/Postmortem culture talk.md",
+        "rels": [
+          "source"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Search index rebuilt nightly.md",
+        "target": "systems/Release train.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Search index rebuilt nightly.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Short-lived tokens for CI.md",
+        "target": "decisions/Error budgets per service.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Short-lived tokens for CI.md",
+        "target": "people/Alex Martin.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Short-lived tokens for CI.md",
+        "target": "sources/Trunk-based development guide.md",
+        "rels": [
+          "source"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Short-lived tokens for CI.md",
+        "target": "systems/Event bus.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Short-lived tokens for CI.md",
+        "target": "systems/Feature flags service.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Short-lived tokens for CI.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Trunk-based development.md",
+        "target": "gotchas/Proxy strips the auth header.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Trunk-based development.md",
+        "target": "people/Jordan Kim.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Trunk-based development.md",
+        "target": "systems/Event bus.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Trunk-based development.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Typed configuration files.md",
+        "target": "people/Alex Martin.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Typed configuration files.md",
+        "target": "systems/Auth gateway.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Typed configuration files.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Typed configuration files.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Weekly dependency updates.md",
+        "target": "glossary/Idempotency key.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Weekly dependency updates.md",
+        "target": "procedures/Roll back a release.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "decisions/Weekly dependency updates.md",
+        "target": "sources/Feature toggles article.md",
+        "rels": [
+          "source"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Weekly dependency updates.md",
+        "target": "systems/Data warehouse.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Weekly dependency updates.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "decisions/Weekly dependency updates.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "glossary/Canary.md",
+        "target": "gotchas/Time zone in nightly jobs.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "glossary/Canary.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "glossary/Error budget.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "glossary/Feature flag.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "glossary/Feature flag.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "glossary/Idempotency key.md",
+        "target": "sources/Postmortem culture talk.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "glossary/Idempotency key.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "glossary/Release train.md",
+        "target": "decisions/Weekly dependency updates.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "glossary/Release train.md",
+        "target": "gotchas/Windows paths over 260 characters.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "glossary/Release train.md",
+        "target": "people/Alex Martin.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "glossary/Release train.md",
+        "target": "topics/Security.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Cache keys ignore the lockfile.md",
+        "target": "decisions/Keep secrets in the vault only.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Cache keys ignore the lockfile.md",
+        "target": "glossary/Feature flag.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Cache keys ignore the lockfile.md",
+        "target": "procedures/Triage a flaky test.md",
+        "rels": [
+          "related"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Cache keys ignore the lockfile.md",
+        "target": "systems/Build pipeline.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Cache keys ignore the lockfile.md",
+        "target": "systems/Payments API.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Cache keys ignore the lockfile.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Event replay doubles payments.md",
+        "target": "systems/Docs site.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Event replay doubles payments.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Flaky test on daylight saving day.md",
+        "target": "glossary/Error budget.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Flaky test on daylight saving day.md",
+        "target": "procedures/Triage a flaky test.md",
+        "rels": [
+          "related"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Flaky test on daylight saving day.md",
+        "target": "systems/Docs site.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Flaky test on daylight saving day.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Large files slow the clone.md",
+        "target": "decisions/Typed configuration files.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Large files slow the clone.md",
+        "target": "glossary/Feature flag.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Large files slow the clone.md",
+        "target": "procedures/Rebuild the search index.md",
+        "rels": [
+          "related"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Large files slow the clone.md",
+        "target": "systems/Event bus.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Large files slow the clone.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Locale breaks number parsing.md",
+        "target": "decisions/One artifact cache per region.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Locale breaks number parsing.md",
+        "target": "glossary/Canary.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Locale breaks number parsing.md",
+        "target": "glossary/Error budget.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Locale breaks number parsing.md",
+        "target": "people/Sam Lee.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Locale breaks number parsing.md",
+        "target": "procedures/Rebuild the search index.md",
+        "rels": [
+          "related"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Locale breaks number parsing.md",
+        "target": "systems/Payments API.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Locale breaks number parsing.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Locale breaks number parsing.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Metrics lost on restart.md",
+        "target": "decisions/Canary before every release.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Metrics lost on restart.md",
+        "target": "glossary/Feature flag.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Metrics lost on restart.md",
+        "target": "systems/Metrics stack.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Metrics lost on restart.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Metrics lost on restart.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics",
+          "mentions"
+        ],
+        "weight": 3
+      },
+      {
+        "source": "gotchas/Mobile build needs a clean cache.md",
+        "target": "systems/Event bus.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Mobile build needs a clean cache.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Mobile build needs a clean cache.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Proxy strips the auth header.md",
+        "target": "glossary/Canary.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Proxy strips the auth header.md",
+        "target": "people/Alex Martin.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Proxy strips the auth header.md",
+        "target": "procedures/Rebuild the search index.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Proxy strips the auth header.md",
+        "target": "procedures/Roll back a release.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Proxy strips the auth header.md",
+        "target": "systems/Event bus.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Proxy strips the auth header.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Search cluster split brain.md",
+        "target": "decisions/Canary before every release.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Search cluster split brain.md",
+        "target": "decisions/Event bus over direct calls.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Search cluster split brain.md",
+        "target": "procedures/Rotate a CI token.md",
+        "rels": [
+          "related"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Search cluster split brain.md",
+        "target": "systems/Artifact cache.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Search cluster split brain.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Time zone in nightly jobs.md",
+        "target": "decisions/Weekly dependency updates.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Time zone in nightly jobs.md",
+        "target": "people/Sam Lee.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Time zone in nightly jobs.md",
+        "target": "sources/Trunk-based development guide.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Time zone in nightly jobs.md",
+        "target": "systems/Release train.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Time zone in nightly jobs.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Token expires during long builds.md",
+        "target": "procedures/Rotate a CI token.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Token expires during long builds.md",
+        "target": "systems/Metrics stack.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Token expires during long builds.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Windows paths over 260 characters.md",
+        "target": "procedures/Write a decision note.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "gotchas/Windows paths over 260 characters.md",
+        "target": "systems/Data warehouse.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Windows paths over 260 characters.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "gotchas/Windows paths over 260 characters.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "people/Alex Martin.md",
+        "target": "systems/Feature flags service.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "people/Alex Martin.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "people/Alex Martin.md",
+        "target": "topics/Security.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "people/Chris Novak.md",
+        "target": "gotchas/Flaky test on daylight saving day.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "people/Chris Novak.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "people/Jordan Kim.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "people/Priya Shah.md",
+        "target": "people/Chris Novak.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "people/Priya Shah.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "people/Priya Shah.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "people/Sam Lee.md",
+        "target": "decisions/Search index rebuilt nightly.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "people/Sam Lee.md",
+        "target": "systems/Data warehouse.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "people/Sam Lee.md",
+        "target": "topics/Security.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Add a feature flag.md",
+        "target": "gotchas/Token expires during long builds.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Add a feature flag.md",
+        "target": "systems/Data warehouse.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Add a feature flag.md",
+        "target": "systems/Event bus.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Add a feature flag.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Cut a release.md",
+        "target": "glossary/Release train.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Cut a release.md",
+        "target": "people/Sam Lee.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Cut a release.md",
+        "target": "systems/Data warehouse.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Cut a release.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Cut a release.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Onboard a new developer.md",
+        "target": "people/Sam Lee.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Onboard a new developer.md",
+        "target": "procedures/Rebuild the search index.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Onboard a new developer.md",
+        "target": "systems/Docs site.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Onboard a new developer.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Onboard a new developer.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Rebuild the search index.md",
+        "target": "procedures/Roll back a release.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Rebuild the search index.md",
+        "target": "sources/SRE workbook.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Rebuild the search index.md",
+        "target": "systems/Payments API.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Rebuild the search index.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Rebuild the search index.md",
+        "target": "topics/Security.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Restore the data warehouse.md",
+        "target": "decisions/Retry budget for flaky pipeline steps.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Restore the data warehouse.md",
+        "target": "systems/Metrics stack.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Restore the data warehouse.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Roll back a release.md",
+        "target": "systems/Payments API.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Roll back a release.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Roll back a release.md",
+        "target": "topics/Security.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Rotate a CI token.md",
+        "target": "systems/Payments API.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Rotate a CI token.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Rotate a CI token.md",
+        "target": "topics/Security.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Run a game day.md",
+        "target": "glossary/Error budget.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Run a game day.md",
+        "target": "gotchas/Metrics lost on restart.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Run a game day.md",
+        "target": "systems/Data warehouse.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Run a game day.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Triage a flaky test.md",
+        "target": "people/Sam Lee.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Triage a flaky test.md",
+        "target": "systems/Release train.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Triage a flaky test.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Write a decision note.md",
+        "target": "systems/Event bus.md",
+        "rels": [
+          "systems"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Write a decision note.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "procedures/Write a decision note.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "procedures/Write a decision note.md",
+        "target": "topics/Security.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "sources/Accelerate (book).md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "sources/Feature toggles article.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "sources/Feature toggles article.md",
+        "target": "topics/Security.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "sources/Postmortem culture talk.md",
+        "target": "decisions/Canary before every release.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "sources/Postmortem culture talk.md",
+        "target": "topics/Security.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "sources/SRE workbook.md",
+        "target": "glossary/Canary.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "sources/SRE workbook.md",
+        "target": "people/Jordan Kim.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "sources/SRE workbook.md",
+        "target": "systems/Data warehouse.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "sources/SRE workbook.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "sources/Trunk-based development guide.md",
+        "target": "procedures/Roll back a release.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "sources/Trunk-based development guide.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Artifact cache.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Auth gateway.md",
+        "target": "glossary/Idempotency key.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Auth gateway.md",
+        "target": "gotchas/Large files slow the clone.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Auth gateway.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Build pipeline.md",
+        "target": "glossary/Idempotency key.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Build pipeline.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Data warehouse.md",
+        "target": "procedures/Triage a flaky test.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Data warehouse.md",
+        "target": "sources/Postmortem culture talk.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Data warehouse.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Docs site.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Event bus.md",
+        "target": "sources/SRE workbook.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Event bus.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Feature flags service.md",
+        "target": "systems/Payments API.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Feature flags service.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Metrics stack.md",
+        "target": "glossary/Release train.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Metrics stack.md",
+        "target": "topics/Onboarding.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Mobile app.md",
+        "target": "glossary/Canary.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Mobile app.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Payments API.md",
+        "target": "topics/Delivery.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Payments API.md",
+        "target": "topics/Reliability.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Release train.md",
+        "target": "topics/Data platform.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      },
+      {
+        "source": "systems/Search cluster.md",
+        "target": "glossary/Release train.md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Search cluster.md",
+        "target": "sources/Accelerate (book).md",
+        "rels": [
+          "mentions"
+        ],
+        "weight": 1
+      },
+      {
+        "source": "systems/Search cluster.md",
+        "target": "topics/Developer experience.md",
+        "rels": [
+          "topics"
+        ],
+        "weight": 2
+      }
+    ],
+    "wanted": [
+      {
+        "id": "?load shedding",
+        "title": "Load shedding",
+        "refs": 4,
+        "from": [
+          "decisions/Error budgets per service.md",
+          "gotchas/Search cluster split brain.md",
+          "systems/Auth gateway.md"
+        ]
+      },
+      {
+        "id": "?runbook template",
+        "title": "Runbook template",
+        "refs": 3,
+        "from": [
+          "procedures/Cut a release.md",
+          "procedures/Roll back a release.md"
+        ]
+      },
+      {
+        "id": "?quarterly review",
+        "title": "Quarterly review",
+        "refs": 1,
+        "from": [
+          "topics/Delivery.md"
+        ]
+      }
+    ],
+    "groups": [
+      {
+        "name": "decisions",
+        "zone": true,
+        "notes": 14
+      },
+      {
+        "name": "glossary",
+        "zone": true,
+        "notes": 5
+      },
+      {
+        "name": "gotchas",
+        "zone": true,
+        "notes": 12
+      },
+      {
+        "name": "inbox",
+        "zone": false,
+        "notes": 2
+      },
+      {
+        "name": "people",
+        "zone": true,
+        "notes": 5
+      },
+      {
+        "name": "procedures",
+        "zone": true,
+        "notes": 10
+      },
+      {
+        "name": "sources",
+        "zone": true,
+        "notes": 5
+      },
+      {
+        "name": "systems",
+        "zone": true,
+        "notes": 12
+      },
+      {
+        "name": "topics",
+        "zone": true,
+        "notes": 6
+      }
+    ],
+    "total": {
+      "notes": 71,
+      "links": 217
+    },
+    "cut": {
+      "notes": 0
+    },
+    "hidden": {
+      "notes": 2,
+      "links": 3
+    },
+    "skipped": {
+      "files": 4,
+      "attachments": 6
+    }
+  }
+}

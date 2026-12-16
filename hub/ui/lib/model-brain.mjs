@@ -685,6 +685,7 @@ export function brainAddPreview(data = {}, notes = []) {
 export const BRAIN_TABS = [
   { id: 'overview', label: 'Overview', icon: 'brain' },
   { id: 'notes', label: 'Notes', icon: 'note' },
+  { id: 'map', label: 'Map', icon: 'route' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
   { id: 'backup', label: 'Backup', icon: 'route' },
   { id: 'decisions', label: 'Decisions', icon: 'route' },
