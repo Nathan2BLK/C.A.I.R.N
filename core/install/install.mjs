@@ -474,7 +474,35 @@ export function backupAndApply(home, changes, { rename = renameSync } = {}) {
       throw new Error(`Cannot write ${change.path} (${error.code ?? error.message}); the files written before it are in backup ${backup.split(sep).at(-1)}: run cairn rollback to undo, or try again`);
     }
   }
+  pruneBackups(home);
   return backup.split(sep).at(-1);
+}
+
+// Install backups are kept for `cairn rollback`; without a limit they grew by one folder per install or
+// uninstall (dozens in two weeks), each with copies of the tools' configs. The newest ones are kept.
+export const KEEP_BACKUPS = 20;
+
+/**
+ * Removes the oldest install backups beyond `keep` (names sort oldest first, as rollback reads them). Only
+ * folders that look like Cairn's (a timestamp name and a manifest.json) are touched; a removal that fails
+ * (a file held open on Windows) is left for the next run. Returns the names removed.
+ */
+export function pruneBackups(home, { keep = KEEP_BACKUPS } = {}) {
+  const backups = join(home, 'backups');
+  if (!existsSync(backups)) return [];
+  const entries = readdirSync(backups)
+    .filter((entry) => /^\d{14}(?:-[0-9-]+)?$/.test(entry) && existsSync(join(backups, entry, 'manifest.json')))
+    .sort();
+  const removed = [];
+  for (const entry of entries.slice(0, Math.max(0, entries.length - keep))) {
+    try {
+      rmSync(join(backups, entry), { recursive: true, force: true });
+      removed.push(entry);
+    } catch {
+      // Held open: tried again after the next install.
+    }
+  }
+  return removed;
 }
 
 export function rollback({ home, to } = {}) {

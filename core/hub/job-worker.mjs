@@ -20,7 +20,7 @@ import { summarizeSessions, writeSessionsSummary } from './usage.mjs';
 import { scanBrain } from './brain.mjs';
 import { digestBrainWeekly, indexBrains, pullBrains, watchBackup } from './maintenance-work.mjs';
 import { runInstall } from '../install/install.mjs';
-import { applyUpdate, checkUpdate } from '../install/update.mjs';
+import { applyUpdate, checkUpdate, installInFreshProcess } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
 import { runDoctorFixJob } from './doctor-fix-job.mjs';
 
@@ -137,7 +137,7 @@ async function run({ kind, args, context }) {
     return { current, available, update, behind, ahead, upstream };
   }
   if (kind === 'update-apply') {
-    const result = await applyUpdate({ fetch: true, install: () => runInstall({ home, adapters: [...INSTALL_ADAPTERS], apply: true }) });
+    const result = await applyUpdate({ fetch: true, install: () => installInFreshProcess({ home }) }); // new code, new process
     log(result.applied ? `Updated from ${result.current} to ${result.available ?? 'the newest commit'}; the hub restarts.` : `Nothing installed: ${result.reason}.`);
     return { applied: result.applied, current: result.current, available: result.available, reason: result.reason ?? null, behind: result.behind };
   }

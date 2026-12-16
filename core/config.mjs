@@ -76,6 +76,20 @@ export function configuredVault(options = {}) {
 }
 
 /**
+ * The error of a command that found no brain. When the Cairn config exists but cannot be read, it says so
+ * (its path, the reason, the fix) instead of a bare "No vault found": the brain is configured there, and a
+ * broken file is what hides it.
+ */
+export function noVaultError(hint = 'Set CAIRN_BRAIN or run inside a v2 vault.', options = {}) {
+  try {
+    readConfigFile(options);
+  } catch (error) {
+    return new Error(`No vault found: ${error.message}`);
+  }
+  return new Error(`No vault found. ${hint}`);
+}
+
+/**
  * What a newer Cairn (or the desktop app at another version) may have written and this version does not
  * know: unknown top-level keys and unknown `ignoredTools` ids. They are kept and ignored; doctor lists them.
  */

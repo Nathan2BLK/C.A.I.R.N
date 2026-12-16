@@ -6,7 +6,7 @@ import { runBrain } from '../commands/brain.mjs';
 import { runMcp } from '../commands/mcp.mjs';
 import { initBackup, runBackup } from '../../core/install/backup.mjs';
 import { rollback, runInstall } from '../../core/install/install.mjs';
-import { applyUpdate, checkUpdate } from '../../core/install/update.mjs';
+import { applyUpdate, checkUpdate, installInFreshProcess } from '../../core/install/update.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
 import { withPacksHome } from '../../core/packs.mjs';
 import { currentVersion } from '../../core/version.mjs';
@@ -412,9 +412,8 @@ async function run(args) {
         result = apply
           ? applyUpdate({
             manifest,
-            install: () => runInstall({
-              home, apply: true, adapters: [...INSTALL_ADAPTERS],
-            }),
+            // In a new process: this one still runs the code it loaded before the pull.
+            install: () => installInFreshProcess({ home }),
           })
           : checkUpdate({ manifest });
       } else if (subcommand === 'init') result = initBackup({ home, remote });

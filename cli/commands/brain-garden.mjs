@@ -4,6 +4,7 @@ import { findVault } from '../../core/brain/config.mjs';
 import { gardenBrain } from '../../core/brain/garden.mjs';
 import { CROSS_BRAIN_AUDIENCE } from '../../core/brain/retrieval.mjs';
 import { reachableBrain } from './brain-bridge.mjs';
+import { noVaultError } from '../../core/config.mjs';
 
 const USAGE = 'Usage: cairn brain garden [--brain <id>] [--json]';
 
@@ -65,7 +66,7 @@ export function runBrainGarden(options = []) {
   let report;
   try {
     const vault = findVault();
-    if (!vault) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
+    if (!vault) throw noVaultError('Set CAIRN_BRAIN or run inside a v2 vault.');
     const chosen = target(vault, brain);
     report = gardenBrain(chosen.path, { audience: chosen.audience, brainId: chosen.id });
   } catch (error) {

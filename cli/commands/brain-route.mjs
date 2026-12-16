@@ -6,6 +6,7 @@ import { foreignProfile } from '../../core/brain/foreign.mjs';
 import { brainDoctor } from '../../core/brain/doctor.mjs';
 import { describeMissing, knownBrains, OWN_BRAIN, routeQuestion } from '../../core/brain/route.mjs';
 import { parseJson } from '../../core/fs/json.mjs';
+import { noVaultError } from '../../core/config.mjs';
 
 // Exit code of a command that stops because a brain it was told to count on cannot be read. Distinct from
 // 1 (usage or internal error) and 2 (findings), so an automation can tell "come back later" from "broken".
@@ -17,7 +18,7 @@ function printJson(value) {
 
 function vaultOrThrow() {
   const vault = findVault();
-  if (!vault) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
+  if (!vault) throw noVaultError('Set CAIRN_BRAIN or run inside a v2 vault.');
   return vault;
 }
 
