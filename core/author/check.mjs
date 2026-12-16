@@ -44,12 +44,19 @@ export function checkDraft({ kind, draft = {}, context, target = null, editing =
   };
   let preview = null;
   const impact = {};
+  // A skill or agent name becomes a folder or file name: anything but kebab-case is an error here
+  // (lint only warns about shipped text; a creation is never written under a name like "../x").
+  const nameField = { skill: 'name', agent: 'name' }[kind];
+  const typedName = String(draft?.[nameField] ?? '').trim();
+  if (nameField && typedName && (!KEBAB.test(typedName) || typedName.length > 64)) {
+    add('error', 'name-grammar', 'name', `"${typedName}" is not a kebab-case name: lowercase letters and digits, words joined by "-", at most 64 characters (for example ${kind === 'skill' ? 'release-notes' : 'security-reviewer'}).`);
+  }
 
   if (kind === 'skill') {
     const content = skillText(draft);
     preview = { file: `skills/${draft.name || '<name>'}/SKILL.md`, content };
     const checked = skillFindings(content, { folder: String(draft.name ?? '').trim() || null, pack: target?.pack ?? PERSONAL_PACK });
-    for (const item of checked.findings) if (!(item.rule === 'skill-name' && !filled(draft.name))) add(item.severity, item.rule, item.field, item.message);
+    for (const item of checked.findings) if (item.rule !== 'skill-name') add(item.severity, item.rule, item.field, item.message);
     const owner = taken('skill', String(draft.name ?? '').trim());
     if (owner) add('error', 'name-taken', 'name', `A skill named "${draft.name}" already exists in the ${owner} pack: choose another name.`);
     if (checked.description && !checked.manual && context) {
@@ -76,7 +83,7 @@ export function checkDraft({ kind, draft = {}, context, target = null, editing =
     preview = { file: 'agents.json', entry };
     const checked = agentFindings(entry, { pack: target?.pack ?? null, declared: context?.servers ?? new Map() });
     for (const item of checked.findings) {
-      if (item.rule === 'agent-name' && !filled(draft.name)) continue;
+      if (item.rule === 'agent-name') continue;
       if (['agent-description', 'agent-tools-empty'].includes(item.rule) && findings.some((f) => f.rule === 'required' && f.field === item.field)) continue;
       if (item.rule === 'agent-roster' && draft.roster !== false && !filled(draft.roster)) continue;
       add(item.severity, item.rule, item.field, item.message);

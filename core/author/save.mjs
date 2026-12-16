@@ -15,6 +15,8 @@ import { MODES_SCHEMA } from '../agents/modes.mjs';
 import { packSelection, setPackEnabled, withPacksHome } from '../packs.mjs';
 import { PERSONAL_PACK, personalRoot } from '../personal/pack.mjs';
 import { canonicalName } from '../spec/protected.mjs';
+import { packIdProblem } from '../spec/ids.mjs';
+import { KEBAB } from '../lint/definitions.mjs';
 import { cairnHome } from '../install/state.mjs';
 import { authorContext, workshopPacks, workshopRoot } from './context.mjs';
 import { checkDraft } from './check.mjs';
@@ -48,6 +50,8 @@ export function resolveTarget({ home, target, kind }) {
   if (wanted.kind === 'pack') {
     const id = String(wanted.pack ?? '').trim();
     if (!id) throw new AuthorError('target', 'Name the pack to save into.');
+    const problem = packIdProblem(id);
+    if (problem) throw new AuthorError('target', `Pack id ${JSON.stringify(id)}: ${problem.message}`);
     const dir = join(workshopRoot(root), id);
     return { kind: 'pack', pack: id, dir, exists: existsSync(join(dir, 'pack.json')) };
   }
@@ -158,6 +162,9 @@ function plannedWrites({ kind, draft, place, editing, packMeta }) {
  */
 export function planSave({ home, kind, draft = {}, target, editing = null, context } = {}) {
   const root = cairnHome(home);
+  if (editing !== null && editing !== undefined && (kind === 'skill' || kind === 'agent') && !KEBAB.test(String(editing))) {
+    throw new AuthorError('not_found', `No ${kind} named ${JSON.stringify(editing)}.`);
+  }
   const ctx = context ?? authorContext({ home: root });
   const place = kind === 'pack' ? null : resolveTarget({ home: root, target, kind });
   const check = checkDraft({ kind, draft, context: ctx, target: place ? { kind: place.kind === 'folder' ? 'pack' : place.kind, pack: place.pack } : null, editing });
@@ -242,6 +249,7 @@ export function saveDraft({ home, kind, draft = {}, target, editing = null, dryR
 /** Removes one creation (a personal skill or rule, or an agent, skill, mode or rule of a workshop pack), then publishes. */
 export function removeCreation({ home, kind, name, target, dryRun = false } = {}) {
   const root = cairnHome(home);
+  if ((kind === 'skill' || kind === 'agent') && !KEBAB.test(String(name ?? ''))) throw new AuthorError('not_found', `No ${kind} named ${JSON.stringify(name)}.`);
   const place = resolveTarget({ home: root, target, kind });
   if (!place.exists) throw new AuthorError('not_found', `There is no pack ${place.pack} in your workshop.`);
   const manifest = place.kind === 'personal' ? null : readJson(join(place.dir, 'pack.json'));
@@ -343,6 +351,7 @@ export function listCreations({ home } = {}) {
 /** A saved definition back to a draft, for editing. */
 export function loadDraft({ home, kind, name, target } = {}) {
   const root = cairnHome(home);
+  if ((kind === 'skill' || kind === 'agent') && !KEBAB.test(String(name ?? ''))) throw new AuthorError('not_found', `No ${kind} named ${JSON.stringify(name)}.`);
   const place = resolveTarget({ home: root, target, kind });
   if (kind === 'rule') return { kind, draft: { text: name }, editing: name, target: { kind: place.kind, pack: place.pack } };
   const manifest = place.kind === 'personal' ? null : readJson(join(place.dir, 'pack.json'));
