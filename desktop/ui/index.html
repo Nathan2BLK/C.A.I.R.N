@@ -78,7 +78,7 @@
     <!-- error -->
     <section class="panel panel-error" data-panel="error" aria-labelledby="error-title" hidden>
       <h1 class="title" id="error-title" tabindex="-1">Cairn could not start</h1>
-      <p class="sub">Here is what happened. You can try again.</p>
+      <p class="sub">Here is what happened. You can try again, or export the diagnostics to send to whoever helps you.</p>
       <div class="card card-single card-error">
         <p class="error-message" id="error-message"></p>
         <details class="details" id="error-details">
@@ -90,7 +90,9 @@
         </details>
         <div class="actions">
           <button type="button" class="btn btn-primary" data-action="retry"><span>Try again</span></button>
+          <button type="button" class="btn btn-secondary" data-action="export"><span>Export diagnostics</span></button>
         </div>
+        <p class="action-note" id="action-note" role="status" hidden></p>
       </div>
     </section>
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { HubError } from './util.mjs';
+import { errorInfo, logEvent } from '../log/events.mjs';
 
 export const JOB_KINDS = ['audit', 'replay', 'baseline', 'collect', 'brain-index', 'doctor-fix'];
 // Background maintenance kinds (maintenance.mjs); started by the scheduler or its run-now action only.
@@ -55,12 +56,16 @@ export class JobManager {
       if (job.log.length > LOG_TAIL) job.log.shift();
     };
     const runner = this.runners[kind] ?? workerRunner;
+    const started = performance.now();
+    let failure = null;
     Promise.resolve()
       .then(() => runner({ kind, args, context: this.context, log, signal: this.controller.signal }))
       .then((result) => { job.status = 'done'; job.result = result; })
-      .catch((error) => { job.status = 'failed'; job.error = error.message; })
+      .catch((error) => { job.status = 'failed'; job.error = error.message; failure = error; })
       .finally(() => {
         job.finishedAt = new Date().toISOString();
+        logEvent('job.end', { kind, ok: !failure, ms: performance.now() - started, ...(failure ? errorInfo(failure) : {}) },
+          { home: this.context?.home, level: failure ? 'error' : 'info' });
         this.prune();
         this.onDone(job);
       });

@@ -50,6 +50,9 @@ const RUNS = {
   'new': ['new', 'skill', '--name', 'probe', '--description', 'Use when probing the json output of cairn new.', '--steps', 'one', '--done', 'two', '--check', '--json'],
   'new list': ['new', 'list', '--json'],
   'new guide': ['new', 'guide', '--json'],
+  'logs': ['logs', '--json'],
+  'logs summary': ['logs', 'summary', '--json'],
+  'logs status': ['logs', 'status', '--json'],
   // A failure with --json still answers JSON: the error envelope has its schema too.
   'error': ['verify', 'no-such-tool', '--json'],
 };

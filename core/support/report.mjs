@@ -1,6 +1,7 @@
 // `cairn doctor --report`: a support bundle a person can read, then send to whoever helps them.
 // One JSON file: versions, the doctor report, the install state, enabled packs, a brain registry
-// summary (ids, kinds, counts; never note titles or bodies) and the last log lines. Everything
+// summary (ids, kinds, counts; never note titles or bodies), the diagnostic journal (findings LOG-xx and
+// the last 7 days of events) and the last log lines. Everything
 // goes through redaction before it is written (home folder, user and machine names, emails,
 // secrets, URL logins), and the written text is scanned again: a leftover finding refuses the write.
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,9 +17,13 @@ import { scanText } from '../security/scan.mjs';
 import { lockPath } from '../spec/lock.mjs';
 import { serviceLogPath } from '../service/state.mjs';
 import { currentVersion } from '../version.mjs';
+import { logEvent, logStatus, readEvents } from '../log/events.mjs';
+import { summarizeEvents } from '../log/summary.mjs';
 
 export const SUPPORT_SCHEMA = 'cairn.support-bundle/1';
 export const LOG_LINES = 50;
+export const JOURNAL_DAYS = 7;
+export const JOURNAL_EVENTS = 5000;
 const MAX_NOTES_WALK = 100_000;
 // Account names too common to replace as words: replaced only as a path segment.
 const COMMON_NAMES = new Set(['user', 'users', 'root', 'admin', 'administrator', 'runner', 'test', 'home', 'owner', 'guest']);
@@ -199,13 +204,29 @@ export function supportBundle({
   const maintenance = readJson(join(root, 'hub', 'maintenance-state.json'), null);
   if (maintenance) logs.jobs = maintenance;
   else omitted.push({ part: 'logs.jobs', reason: 'no maintenance-state.json (background jobs never ran); hub job logs are kept in memory only' });
+  // The diagnostic journal (core/log/events.mjs): its findings first, then its events of the last days.
+  let journal = null;
+  try {
+    const since = new Date(now.getTime() - JOURNAL_DAYS * 86_400_000);
+    const events = readEvents(root, { since, level: 'debug' });
+    journal = {
+      status: logStatus(root, { env, now }),
+      summary: summarizeEvents(events, { now, days: JOURNAL_DAYS }),
+      events: events.slice(-JOURNAL_EVENTS),
+      eventsOmitted: Math.max(0, events.length - JOURNAL_EVENTS),
+    };
+  } catch (error) {
+    omitted.push({ part: 'journal', reason: error.message });
+  }
   const raw = {
     schema: SUPPORT_SCHEMA,
     generated: now.toISOString(),
     versions: { cairn: currentVersion(), node: process.version, os: { platform: osPlatform(), release: release(), arch: arch() } },
+    findings: journal?.summary.findings ?? [],
     install: installSummary(root, doctor),
     packs: packSummary(root, doctor),
     brains: brainSummary(vault),
+    journal,
     logs,
     doctor,
     omitted,
@@ -243,5 +264,6 @@ export function writeSupportReport({ out, ...options } = {}) {
   if (existsSync(path) && lstatSync(path).isDirectory()) throw new Error(`--out ${path} is a folder; give a file name`);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
+  logEvent('support.report', { bytes: Buffer.byteLength(text), events: bundle.journal?.events?.length ?? 0, findings: bundle.findings?.length ?? 0 }, { home: options.home, env: options.env });
   return { path, bytes: Buffer.byteLength(text), redaction, scan: { findings: 0 } };
 }

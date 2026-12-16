@@ -40,7 +40,7 @@ test('the desktop app installs per user and ships no updater key or endpoint in 
   assert.equal(conf.bundle.createUpdaterArtifacts, undefined);
 });
 
-test('only the bundled start page gets app commands, and only two of them', () => {
+test('only the bundled start page gets app commands, and only three of them', () => {
   const dir = join(tauriDir, 'capabilities');
   const files = readdirSync(dir).filter((name) => name.endsWith('.json'));
   assert.deepEqual(files.sort(), ['default.json', 'update.json']);
@@ -48,6 +48,7 @@ test('only the bundled start page gets app commands, and only two of them', () =
   assert.deepEqual(capability.windows, ['main']);
   assert.equal(capability.remote, undefined, 'no remote origin (the hub page) may call the app');
   assert.deepEqual(capability.permissions.sort(), [
+    'allow-export-diagnostics',
     'allow-get-state',
     'allow-retry',
     'core:event:allow-listen',

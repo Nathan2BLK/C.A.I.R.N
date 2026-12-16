@@ -22,6 +22,7 @@ const READERS = {
   'hub-settings': [['service', 'status', '--json']],
   maintenance: [['service', 'status', '--json'], ['brief']],
   'maintenance-state': [['service', 'status', '--json'], ['brief'], ['doctor', '--report', '--json']],
+  'log-config': [['logs', 'status', '--json']],
   service: [['service', 'status'], ['service', 'status', '--json']],
   'hub-sessions': [['usage', 'report']],
   'changelog-seen': [['changelog'], ['changelog', '--json'], ['brief']],
@@ -71,7 +72,10 @@ before(async () => {
       scenarios.push(scenario);
     }
   }
-  const results = await runCliBatch(calls, { workers: 4, timeoutMs: 170_000 });
+  // The budget grows with the calls: each new state file adds one scenario per corruption (a fixed
+  // 170 s, x3 on Windows, was passed once logs/config.json joined the list).
+  const workers = 4;
+  const results = await runCliBatch(calls, { workers, timeoutMs: Math.max(170_000, Math.ceil(calls.length / workers) * 1_000) });
   for (const scenario of scenarios) {
     scenario.results = results.slice(scenario.first, scenario.first + scenario.count);
     scenario.after = hashPath(scenario.path);

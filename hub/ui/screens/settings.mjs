@@ -16,6 +16,7 @@ import { Segmented, Button, Switch, Field, CopyButton } from '../components/cont
 import { PLATFORM, osName } from '../lib/platform.mjs';
 import { Icon } from '../components/icons.mjs';
 import { BackgroundCard } from '../components/background.mjs';
+import { DiagnosticsRow } from '../components/diagnostics.mjs';
 import { ForecastDays } from '../components/forecast-days.mjs';
 
 const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false };
@@ -219,9 +220,10 @@ export function SettingsScreen({ route } = {}) {
             <${Setting} title="The 60-second tour" body="Five short stops: the screens, search, the status at the top, Setup and Settings. Escape ends it at any time.">
               <${Button} size="sm" variant="secondary" icon="route" onClick=${(e) => startTour({ from: e.currentTarget })}>Take the 60-second tour</${Button}>
             </${Setting}>
-            <${Setting} title="Support report" body="One file with what someone helping you needs: versions, the doctor report, packs and recent logs. Names, paths and tokens are replaced; it stays on this laptop until you share it.">
+            <${Setting} title="Support report" body="One file with what someone helping you needs: versions, the doctor report, packs, the diagnostic journal and recent logs. Names, paths and tokens are replaced; it stays on this laptop until you share it.">
               <${Button} size="sm" variant="secondary" icon="note" onClick=${openReport}>Create a support report…</${Button}>
             </${Setting}>
+            <${DiagnosticsRow} />
           </div>
         </section>
         <div id="set-background"><${BackgroundCard} /></div>
