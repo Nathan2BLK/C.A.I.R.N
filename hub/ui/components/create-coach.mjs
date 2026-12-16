@@ -29,7 +29,7 @@ export function useCoachSession() {
   return [id, set];
 }
 
-const ANY_KIND = { value: '', label: 'The coach decides', hint: 'It asks what it needs and picks the right kind with you.' };
+const ANY_KIND = { value: '', label: 'The coach decides', hint: 'It asks what it needs and picks with you.' };
 
 /**
  * <AskBox kinds tools prefs about onStarted onForm onAbout />
@@ -48,7 +48,7 @@ export function AskBox({ kinds, tools, prefs, about = null, onStarted, onForm, o
   const said = draft.text.trim();
   const kindOptions = [ANY_KIND, ...kinds.map((k) => ({ value: k.id, label: k.label, hint: k.what }))];
   const chips = html`
-    ${about ? null : html`<${Chip} label="Kind" icon="pack" quiet value=${kind ? label(kind) : ANY_KIND.label} wide hint="What to make. Leave it to the coach when you are not sure.">
+    ${about ? null : html`<${Chip} label="What to make" icon="pack" quiet value=${kind ? label(kind) : ANY_KIND.label} wide hint="Leave it to the coach when you are not sure.">
       ${(close) => html`<${Choices} value=${kind} options=${kindOptions} onPick=${(v) => { setKind(v); close(); }} />`}
     </${Chip}>`}
     ${tools.length ? html`<${DraftChips} draft=${draft} prefs=${{ ...prefs, chips: ['tool', 'model'] }} />` : null}`;
@@ -56,7 +56,7 @@ export function AskBox({ kinds, tools, prefs, about = null, onStarted, onForm, o
     <h2 id="cr-ask-h" class="cr-ask-title">${about ? html`Improve <code>${about.name}</code> with the coach` : 'What do you need?'}</h2>
     <p class="cr-ask-lede">${about
       ? 'Say what should be better. The coach reads it, proposes the change and runs the same checks as the form. Nothing is saved before you say yes.'
-      : 'Say it in your own words. The coach asks what it needs, picks the right kind, writes it with you and runs Cairn\'s checks. Nothing is saved before you say yes.'}</p>
+      : 'Say it in your own words. The coach asks what it needs, picks what fits (a skill, an agent, a rule…), writes it with you and runs Cairn\'s checks. Nothing is saved before you say yes.'}</p>
     <${MessageBox} large id="cr-ask-text" inputRef=${input} label=${about ? 'What should be better?' : 'What do you need?'} value=${draft.text} onInput=${draft.setText} onSend=${draft.start}
       sendKey=${prefs.sendKey} placeholder=${about ? 'For example: shorter, and it should also check the indexes' : 'For example: someone who reviews my SQL before I run it'}
       disabled=${!tools.length} primary=${{ label: about ? 'Improve it with the coach' : 'Build it with the coach', icon: 'spark', busy: draft.starting, disabled: !draft.can }} chips=${chips} />
