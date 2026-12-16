@@ -22,7 +22,7 @@ Small commits, each one passing tests. Never commit secrets, generated files or 
 
 - Squash-merge, so `main` stays one commit per change.
 - CI must be green before merging (see [CI and local gate](#ci-and-local-gate)).
-- Behavior changes need a test. Update `CHANGELOG.md` under `Unreleased`.
+- Behavior changes need a test. Update `CHANGELOG.md` under `Unreleased`: one line per change someone will notice, written for them (a bold lead sentence, then the details). These lines become the app's *What's new* page, its update window and the GitHub release, so the notes stay current as pull requests merge. The `changelog` CI job fails a pull request that changes what Cairn ships (`cli/`, `core/`, `hub/`, `packs/`, `desktop/`…) without a new line; label it `no changelog` when no one will notice the change.
 - Changes to the protected core (the paths in `.github/CODEOWNERS`) should be reviewed by a code owner. GitHub does not enforce that review today.
 
 Before you ask for a review, check:
@@ -98,6 +98,8 @@ Release notes: updates are proposed, never imposed. The desktop app shows each v
 - `### Compatibility`: what it means for their brains, packs and settings (kept as they are, migrated, or what to check), and whether going back to the previous version is safe.
 
 `npm run release` refuses without them; `node scripts/release-notes.mjs X.Y.Z` prints the notes as the app and the release page show them.
+
+**Release story** (the showcase): the app's *What's new* page and the GitHub release open with the few features worth trying, not with the list of lines. Each version's story is `hub/ui/releases/<version>.json`; the next one is `hub/ui/releases/next.json`, which `npm run release` turns into the version's own (a pre-release copies it, the final release takes it). A story has a `headline`, a one-sentence `summary` and 1 to 6 `highlights`, each with a `title` and a `pitch` written for the person using Cairn, and what makes it tangible: a picture (`image.name`, `image.alt`, and `image.shot.route`, the hub screen it shows), up to three `figures` (`{value, label}`), a `chart` (`{label, items: [{label, value}]}`), a `try` button (`{label, href}`, a hub address that opens the feature) and a `docs` link. Draw the pictures from sample data with `node scripts/release-art.mjs next` (both themes, `hub/ui/releases/img/next/`). Bug fixes and small changes stay in the changelog, folded under the story. **A final minor or major release refuses to start without a story**, and `test/whats-new.test.mjs` checks every story (fields, pictures, addresses). `node scripts/release-notes.mjs X.Y.Z --github` prints the GitHub release body as the workflow publishes it.
 Schema and manifest formats carry their own version fields. Adding to a format is a minor bump with a note under Compatibility; a new schema number that older Cairn versions cannot read follows [What Cairn 1.0 keeps stable](/docs/reference/stability/) (read the previous number, migrate it, and a major release for a breaking change).
 
 ## Licence and sign-off
