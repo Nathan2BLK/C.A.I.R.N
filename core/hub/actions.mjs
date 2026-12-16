@@ -37,6 +37,7 @@ import { brainDoctor } from '../brain/doctor.mjs';
 import { writeSupportReport } from '../support/report.mjs';
 import { readIgnoredTools, setToolIgnored } from '../tools/ignored.mjs';
 import { REPAIR_FILES, applyRepair, repairPlan } from './repair.mjs';
+import { assertSafeKeys } from '../security/safe-keys.mjs';
 
 // Sign-in start of the background hub (core/service/autostart.mjs); `hub.autostart` replaces it in tests.
 function autostartOf(hub) {
@@ -161,9 +162,9 @@ function checkKeys(name, body, allowed) {
 export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'tool-ignore', 'repair-file'];
 
 // The CLI line that does the same, shown beside the preview.
-function packCommand({ op, source, id, ref, sha256, org }) {
+function packCommand({ op, source, id, ref, sha256, org, yes }) {
   const quote = (value) => (/^[\w@%+=:,./~-]+$/.test(value) ? value : `"${value.replaceAll('"', '\\"')}"`);
-  const flags = [ref ? `--ref ${quote(ref)}` : null, sha256 ? `--sha256 ${sha256}` : null, org ? '--org' : null].filter(Boolean);
+  const flags = [ref ? `--ref ${quote(ref)}` : null, sha256 ? `--sha256 ${sha256}` : null, org ? '--org' : null, yes ? '--yes' : null].filter(Boolean);
   if (op === 'add') return ['cairn pack add', quote(source), ...flags].join(' ');
   if (op === 'update') return ['cairn pack update', id, ...flags].join(' ');
   return `cairn pack remove ${id}`;
@@ -188,6 +189,7 @@ function guardPolicy({ home, after, action }) {
 }
 
 function teamModelPlan(body) {
+  assertSafeKeys(body, 'team-model', { fail: bad });
   checkKeys('team-model', body, ['tierOverrides', 'modelMappings', 'agentModels', 'available', 'tierSet', 'preset', 'savePreset', 'deletePreset']);
   const patch = {};
   if (body.tierOverrides !== undefined) {
@@ -458,7 +460,10 @@ export async function runAction(name, body, hub) {
       throw packSourceError(error);
     }
     const command = packCommand(args);
-    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, plan: outcome } };
+    // What the pack can make the user's tools do (core/pack-source/capabilities.mjs): the whole list for an
+    // add, the diff for an update (`grew`: applying it needs `yes`, the user's confirmation of that diff).
+    const capabilities = args.op === 'add' ? outcome.added?.capabilities : args.op === 'update' ? outcome.capabilities : undefined;
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, plan: outcome, ...(capabilities ? { capabilities } : {}) } };
     const notes = [];
     let install = null;
     // An enabled pack that changed is installed again at once, as a pack switch does; an added pack waits to be turned on.
@@ -788,7 +793,7 @@ export async function runAction(name, body, hub) {
   if (name === 'brain-relink') {
     checkKeys(name, body, ['id', 'path']);
     data.requireVault();
-    const plan = brainRelinkPlan(body, { vault: data.vault });
+    const plan = brainRelinkPlan(body, { vault: data.vault, home });
     if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
     const result = applyBrainRelink(plan, { vault: data.vault });
     data.invalidate('brain');

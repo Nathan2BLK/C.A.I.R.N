@@ -6,6 +6,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, normalize } from 'node:path';
+import { childEnv } from '../security/child-env.mjs';
 import { findOnPath } from '../tools/presence.mjs';
 
 /** The script an npm `.cmd` shim runs, as an absolute path, or null. */
@@ -43,12 +44,12 @@ export function displayCommand(name, args) {
 }
 
 /**
- * Spawn a resolved launch with pipes on every stream. The child gets its own process group on POSIX so
+ * Spawn a resolved launch with pipes on every stream, in an environment without Cairn's secrets (childEnv). The child gets its own process group on POSIX so
  * stopping a session also stops what the tool started; Windows uses `taskkill /T` (see `stopTree`).
  */
 export function spawnLaunch(launch, args, { cwd, env = process.env, spawnImpl = spawn } = {}) {
   return spawnImpl(launch.file, [...launch.prefix, ...args], {
-    cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
+    cwd, env: childEnv(env), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
   });
 }
 
@@ -57,7 +58,7 @@ export function stopTree(child, { platform = process.platform, spawnImpl = spawn
   if (!child || child.exitCode !== null || child.killed && child.signalCode) return;
   try {
     if (platform === 'win32' && child.pid) {
-      spawnImpl('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on?.('error', () => {});
+      spawnImpl('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', env: childEnv() }).on?.('error', () => {});
       return;
     }
     if (child.pid && platform !== 'win32') {

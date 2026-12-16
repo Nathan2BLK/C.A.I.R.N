@@ -10,7 +10,8 @@
 // anything and it never throws. Every probe goes through seams so tests never touch the machine.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
-import { delimiter as hostDelimiter, join } from 'node:path';
+import { delimiter as hostDelimiter, join, posix, win32 } from 'node:path';
+import { resolveExecutable } from '../security/executable.mjs';
 
 /** The four tools Cairn installs into, in the order Setup lists them. */
 export const TOOL_IDS = Object.freeze(['copilot', 'vscode', 'kiro', 'claude-code']);
@@ -21,21 +22,34 @@ const listDir = (dir) => { try { return readdirSync(dir); } catch { return []; }
 // ships `copilot.exe` there) and the Copilot Chat extension's global storage copy of the CLI.
 const VSCODE_SHIM = /(copilot-shim|github\.copilot-chat|[\\/]microsoft vs code( insiders)?[\\/]|[\\/]visual studio code[^\\/]*\.app[\\/]|[\\/]share[\\/]code[\\/]|[\\/]\.vscode(-server)?[\\/])/i;
 
-/** The executable names one command can have on this platform (Windows: PATHEXT). */
-function commandNames(command, platform, env) {
+/** The executable names one command can have on this platform (Windows: PATHEXT, or `exts` when given). */
+function commandNames(command, platform, env, exts = null) {
   if (platform !== 'win32') return [command];
-  const exts = String(env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').map((e) => e.trim().toLowerCase()).filter(Boolean);
-  return exts.map((ext) => `${command}${ext}`);
+  const list = (exts ?? String(env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';')).map((e) => e.trim().toLowerCase()).filter(Boolean);
+  // A name that already carries one of the extensions (powershell.exe) is looked up as it is.
+  if (list.some((ext) => command.toLowerCase().endsWith(ext))) return [command];
+  return list.map((ext) => `${command}${ext}`);
 }
 
-/** First PATH folder holding `command`, minus folders `skip` matches, or null. */
-export function findOnPath(command, { env = process.env, platform = process.platform, exists = existsSync, skip = null } = {}) {
+/** A PATH folder written as a full path: relative entries ('.', 'bin', '') would be looked up in the working folder. */
+export function absolutePathEntry(dir, platform = process.platform) {
+  return platform === 'win32' ? /^(?:[A-Za-z]:[\\/]|\\\\[^\\/])/.test(dir) : dir.startsWith('/');
+}
+
+/**
+ * First PATH folder holding `command`, minus folders `skip` matches, or null. Only absolute PATH entries are
+ * searched (a relative one would resolve against the working folder, which may be an untrusted repository).
+ * `exts` (Windows) replaces PATHEXT, e.g. ['.exe', '.com'] for programs that can run without a shell.
+ */
+export function findOnPath(command, { env = process.env, platform = process.platform, exists = existsSync, skip = null, exts = null } = {}) {
   const raw = env.PATH ?? env.Path ?? env.path ?? '';
   const sep = platform === 'win32' ? ';' : platform === process.platform ? hostDelimiter : ':';
+  const path = platform === 'win32' ? win32 : posix;
   for (const dir of String(raw).split(sep).map((d) => d.trim().replace(/^"|"$/g, '')).filter(Boolean)) {
+    if (!absolutePathEntry(dir, platform)) continue;
     if (skip && skip.test(`${dir}/`)) continue;
-    for (const name of commandNames(command, platform, env)) {
-      const full = join(dir, name);
+    for (const name of commandNames(command, platform, env, exts)) {
+      const full = path.join(dir, name);
       if (exists(full)) return full;
     }
   }
@@ -43,7 +57,10 @@ export function findOnPath(command, { env = process.env, platform = process.plat
 }
 
 /** Windows installed-programs list (HKCU + HKLM + WOW6432Node), as DisplayName strings. One `reg` per hive. */
-export function readUninstallNames({ run = spawnSync } = {}) {
+export function readUninstallNames({ run = spawnSync, reg = null } = {}) {
+  // %SystemRoot%\System32\reg.exe, never a reg.exe in the working folder.
+  const program = reg ?? resolveExecutable('reg', { platform: 'win32' });
+  if (!program) return [];
   const keys = [
     'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
     'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
@@ -52,7 +69,7 @@ export function readUninstallNames({ run = spawnSync } = {}) {
   const names = [];
   for (const key of keys) {
     try {
-      const out = run('reg', ['query', key, '/s', '/v', 'DisplayName'], { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 8 * 1024 * 1024 });
+      const out = run(program, ['query', key, '/s', '/v', 'DisplayName'], { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 8 * 1024 * 1024 });
       const text = out && typeof out.stdout === 'string' ? out.stdout : '';
       for (const line of text.split(/\r?\n/)) {
         const match = /^\s*DisplayName\s+REG_\w+\s+(.+?)\s*$/.exec(line);

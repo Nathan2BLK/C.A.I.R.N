@@ -34,6 +34,7 @@ function sampleVault(t) {
   note(vault, 'procedures/Cut a release.md', { ...base, type: 'procedure', title: 'Cut a release' }, 'Steps.');
   note(vault, 'gotchas/Lonely.md', { ...base, type: 'gotcha', title: 'Lonely' }, 'No links.');
   note(vault, 'life/Health plan.md', { ...base, type: 'note', title: 'Health plan', privacy: 'red' }, 'Private.');
+  note(vault, 'life/Odd label.md', { ...base, type: 'note', title: 'Odd label', privacy: ' RED ' }, 'Private too.');
   note(vault, 'team/Secret.md', { ...base, type: 'note', title: 'Secret', classification: 'confidential' }, 'See [[Delivery]].');
   note(vault, 'templates/Decision.md', { type: 'decision', title: 'Template' }, '[[Delivery]]');
   return vault;
@@ -56,7 +57,7 @@ test('brainGraph: notes, typed and mentioned links, wanted notes; private notes 
   assert.ok(rel('Release train', 'Cut a release'), 'a relative Markdown link resolves');
   assert.ok(rel('Delivery', 'Release train'));
   assert.deepEqual(g.wanted.map((w) => w.title), ['Load shedding'], 'code, attachments and private notes are never wanted notes');
-  assert.equal(g.hidden.notes, 1);
+  assert.equal(g.hidden.notes, 2, 'a label written oddly still counts as red');
   assert.equal(g.hidden.links, 1, 'the link to the private note is counted, not shown');
   assert.ok(!JSON.stringify(g).includes('Health plan'), 'a private note name never leaves');
   assert.equal(g.skipped.attachments, 1);
@@ -64,6 +65,7 @@ test('brainGraph: notes, typed and mentioned links, wanted notes; private notes 
 
   const shown = brainGraph(vault, { showRestricted: true });
   assert.ok(shown.nodes.some((n) => n.title === 'Health plan'));
+  assert.equal(shown.nodes.find((n) => n.title === 'Odd label').privacy, 'red');
   assert.equal(shown.hidden.notes, 0);
 
   const shared = brainGraph(vault, { audience: 'internal', showRestricted: true });

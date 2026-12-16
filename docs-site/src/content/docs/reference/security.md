@@ -10,7 +10,12 @@ Cairn is open source under the Apache License 2.0. It runs on your computer and 
 
 ## What listens and what goes online
 
-- **The hub** (`cairn hub`, and the desktop app, which runs it in the background) is an HTTP server bound to `127.0.0.1` only; any other address is refused. It answers only requests whose `Host` is its own address (against DNS rebinding), and every `POST` or `PUT` needs the per-run token it puts in its page (`X-Cairn-Token`) and a same-origin request. It tries port 4777, then the next five.
+- **The hub** (`cairn hub`, and the desktop app, which runs it in the background) is an HTTP server bound to `127.0.0.1` only; any other address is refused. It tries port 4777, then the next five.
+  - It answers only requests whose `Host` is its own address (against DNS rebinding).
+  - Every request, reads, pages and files included, is refused when the browser says it comes from another site (`Sec-Fetch-Site` present and not `same-origin` or `none`). Only a top-level navigation may open the page from elsewhere, never the API.
+  - Every write, and every Workspace route, also needs the per-run token the hub puts in its page (`X-Cairn-Token`).
+  - One request guard and one route table (`core/hub/server.mjs`) decide, per API route, whether the token is needed; a route cannot be added without that decision (`test/hub-guard.test.mjs` checks every row).
+  - The token is never in the environment of anything the hub starts: the hub removes `CAIRN_HUB_TOKEN` from its own environment as soon as it has read it, and every child (agent CLIs, version probes, the browser, `doctor --fix` steps) gets an environment without it.
 - **The MCP server** (`cairn mcp`) talks to the AI tool that started it over standard input and output; it opens no port.
 - **Network calls** happen only for what you start or allow: `cairn update` and the hub's update check run `git fetch` on the Cairn clone's upstream; `cairn pack add`, `pack update` and `pack outdated` run git on the pack address you gave; the desktop app checks GitHub releases for a new version (signed updates, installed only when you click); once you allow it, the hub reads your Copilot quota from GitHub. Nothing else goes online. See the [Hub API](/docs/reference/hub-api/) for the exact list.
 
@@ -20,19 +25,40 @@ Security fixes go into the next release of the latest version line; older versio
 
 ## Reporting
 
-Report a vulnerability privately through GitHub (the repository's **Security** tab, **Report a vulnerability**). Do not open a public issue. Include the version (`cairn --version`), the command, and the smallest reproduction without real secrets.
+Report a vulnerability privately through GitHub (the repository's **Security** tab, **Report a vulnerability**). Do not open a public issue. Include the version (`cairn --version`), your operating system, the command or screen, and the smallest reproduction without real secrets.
+
+Reports the maintainer most wants:
+
+- a web page, another local program or an agent that gets past the hub guard or approves its own Workspace requests;
+- a `privacy: red` note, a secret or a path reaching an agent, an export, a share or a backup remote;
+- a pack, a brain, a cloned repository or a note that makes Cairn run code or write outside its folder;
+- anything that weakens the signed update path or the release workflow.
+
+Reports that need an already compromised machine or account, or that are about the host tools themselves (Copilot, VS Code, Kiro, Claude Code), are out of scope; see [Not covered](#not-covered).
 
 ## What Cairn protects
 
-- **Secrets**: writes, exports, shares and ingest caches refuse content that looks like a secret. `cairn security scan` checks a directory for the same patterns; the pre-push hook and CI run it.
-- **Privacy**: notes marked `privacy: red` never leave the vault through MCP, export or share. Classification is fail-closed: a missing value means restricted.
+- **Secrets**: one set of rules (`core/security/secrets.mjs`) finds secrets everywhere Cairn looks: writes, exports, shares, ingest caches, `cairn brain sync --push`, `cairn backup run`, and every brain MCP answer, which is redacted. `cairn security scan` checks a directory with the same rules; the pre-push hook and CI run it.
+- **Privacy**: notes marked `privacy: red` never leave the vault through MCP, export or share, however the label is written (case, quotes, comments, lists and duplicate keys are folded). Classification is fail-closed: a missing or unknown value means restricted.
+- **Untrusted text**: note text that reads like instructions to an AI is flagged and followed by a data notice in MCP answers. Shipped packs, adapters and templates cannot contain hidden Unicode characters.
+- **Agent sessions**: at "Accept edits", Cairn accepts an edit on its own only for an absolute path that really leads inside the session folder (links, junctions, hard links, Windows long-path, UNC, stream and short-name forms checked), and never for files that run code or configure a tool (`.git/`, `.claude/`, `.kiro/`, `.vscode/`, `.github/workflows/`, `.husky/`, `.mcp.json`, `.env*`, `package.json`, `.npmrc` and similar); those are always asked. Approval cards show the whole command, and the agent's own description is labelled as written by the agent. Agent and model names and resumed session ids are checked before they reach a command line.
+- **Paths**: brain folders (add, brains folder, relink) and session folders are checked on their real paths: a link or junction to the main vault or to `~/.cairn` is treated as the vault or `~/.cairn`.
 - **Installs**: Cairn never overwrites a file it does not own without `--force`, backs up before every apply, and `cairn rollback` restores it. Paths are validated against allowed roots.
 - **Sharing**: the pod bridge needs a registered brain with `access: write`, refuses symlink or junction escapes, requires a clean git tree, and requires `--approve`.
+- **Desktop app**: its pages are bundled, have a strict Content Security Policy and can call only the app commands they need; the hub page gets none. Updates are signed, bound to their version, and installed only when you click. Developer switches do not work in the installed app.
 - **Runtime**: `cairn install --apply` refuses Node versions below the patched floor; `cairn doctor` warns.
+
+## How this is checked
+
+- [Security standards](/docs/reference/security-standards/): numbered rules every change follows, each with the check that enforces it. `npm run security` runs the secret scan and those checks; CI runs it as its own step.
+- CodeQL (JavaScript, Actions and Rust), zizmor on the workflows, cargo-deny on the desktop app's Rust crates, dependency review on pull requests, OpenSSF Scorecard, and Dependabot for actions, crates and the documentation tools.
+- Every GitHub Action is pinned to a commit SHA, workflows have a read-only token by default, and the update signing key is available to one step of a job that runs only for version tags, in a protected `release` environment.
+- Cairn has no runtime npm dependencies.
+- The latest security review is summarised in [Security audit 2026-12](/docs/reference/security-audit-2026-12/).
 
 ## Not covered
 
-See `docs/THREAT-MODEL.md`. Notably: a compromised machine, a malicious agent already allowed to read the vault, and the behaviour of the host tools (Copilot, VS Code, Kiro).
+See the [Threat model](/docs/reference/threat-model/). Notably: a compromised machine, another person with an account on the same computer, a malicious agent already allowed to read the vault, and the behaviour of the host tools (Copilot, VS Code, Kiro, Claude Code).
 
 ---
 

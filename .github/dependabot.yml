@@ -1,0 +1,37 @@
+# Dependabot keeps the pinned actions (commit SHAs), the desktop app's Rust crates and the docs site's
+# build tools current. Weekly, one grouped pull request per ecosystem, and only versions published at
+# least 7 days ago (cooldown): a hijacked release is usually caught and pulled within days. Security
+# updates are not delayed by the cooldown. Cairn itself has no npm dependencies (root package.json).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      tauri:
+        patterns: ['tauri*']
+      rust-crates:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /docs-site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      docs-site:
+        patterns: ['*']

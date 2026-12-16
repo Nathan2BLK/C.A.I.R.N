@@ -135,11 +135,11 @@ test('workspace tools: absent tools are listed as not found, the Cairn coordinat
 });
 
 test('workspace claude driver: flags follow the approval level, tool calls get readable titles', () => {
-  assert.deepEqual(claudeArgs({ level: 'plan', sessionId: 'x' }).slice(0, 1), ['-p']);
+  assert.deepEqual(claudeArgs({ level: 'plan', sessionId: 'a1b2c3d4-0000' }).slice(0, 1), ['-p']);
   assert.ok(claudeArgs({ level: 'plan' }).join(' ').includes('--permission-mode plan'));
   assert.ok(claudeArgs({ level: 'edits' }).join(' ').includes('--permission-mode acceptEdits'));
   assert.ok(claudeArgs({ level: 'ask', agent: 'cairn:coordinator' }).join(' ').includes('--agent cairn:coordinator'));
-  assert.ok(claudeArgs({ resume: 'abc' }).join(' ').includes('--resume abc'));
+  assert.ok(claudeArgs({ resume: 'abc12345-ef' }).join(' ').includes('--resume abc12345-ef'));
   assert.ok(claudeArgs({ level: 'ask' }).includes('--permission-prompt-tool'));
   assert.equal(describeClaudeTool('Bash', { command: 'npm test' }).kind, 'execute');
   assert.equal(describeClaudeTool('Edit', { file_path: '/p/a.ts' }).kind, 'edit');
@@ -149,13 +149,16 @@ test('workspace claude driver: flags follow the approval level, tool calls get r
 test('workspace ACP: Cairn answers by itself only what the chosen level allows', () => {
   const options = [{ optionId: 'yes', kind: 'allow_once', name: 'Allow' }, { optionId: 'no', kind: 'reject_once', name: 'Reject' }];
   const picked = (answer) => answer?.option?.optionId ?? null;
-  assert.equal(insideFolder('/p', ['/p/src/a.ts']), true);
-  assert.equal(insideFolder('/p', ['/p/../etc/passwd']), false);
-  assert.equal(autoAnswer('ask', { kind: 'edit', locations: [{ path: '/p/a.ts' }] }, options, '/p'), null);
-  assert.equal(picked(autoAnswer('edits', { kind: 'edit', locations: [{ path: '/p/a.ts' }] }, options, '/p')), 'yes');
-  assert.equal(autoAnswer('edits', { kind: 'edit', locations: [{ path: '/elsewhere/a.ts' }] }, options, '/p'), null);
-  assert.equal(autoAnswer('edits', { kind: 'execute' }, options, '/p'), null);
-  assert.equal(picked(autoAnswer('plan', { kind: 'execute' }, options, '/p')), 'no');
+  // A folder in this system's own form (C:\p on Windows, where /p is not a full path).
+  const P = resolve('/p');
+  const at = (...parts) => join(P, ...parts);
+  assert.equal(insideFolder(P, [at('src', 'a.ts')]), true);
+  assert.equal(insideFolder(P, [`${P}/../etc/passwd`]), false);
+  assert.equal(autoAnswer('ask', { kind: 'edit', locations: [{ path: at('a.ts') }] }, options, P), null);
+  assert.equal(picked(autoAnswer('edits', { kind: 'edit', locations: [{ path: at('a.ts') }] }, options, P)), 'yes');
+  assert.equal(autoAnswer('edits', { kind: 'edit', locations: [{ path: resolve('/elsewhere/a.ts') }] }, options, P), null);
+  assert.equal(autoAnswer('edits', { kind: 'execute' }, options, P), null);
+  assert.equal(picked(autoAnswer('plan', { kind: 'execute' }, options, P)), 'no');
 });
 
 // ---- folders ----

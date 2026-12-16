@@ -1,5 +1,6 @@
 // Hub API for the Workspace (agent sessions driven through each tool's CLI). Every route, reads included,
-// needs the hub token: sessions hold code, prompts and answers.
+// needs the hub token: sessions hold code, prompts and answers. The server's route table applies that
+// guard (core/hub/server.mjs, guardRequest) before calling handle().
 //   GET  /api/workspace                                  tools and sessions
 //   GET  /api/workspace/sessions/<id>                    one session, folded (summary + state)
 //   GET  /api/workspace/sessions/<id>/events?after=&wait= events after a sequence number (long poll, wait <= 25000 ms)
@@ -20,9 +21,8 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
   const ensure = () => (manager ??= new WorkspaceManager({ cairnHome: home, ...(userHome ? { userHome } : {}), env }));
   const tools = toolsSeam ?? (() => workspaceTools({ cairnHome: home, ...(userHome ? { home: userHome } : {}), env }));
 
-  async function handle({ path, method, params, req, readBody, guard, envelope, res }) {
+  async function handle({ path, method, params, req, readBody, envelope, res }) {
     if (!(path === '/api/workspace' || path.startsWith('/api/workspace/'))) return false;
-    guard(req);
     try {
       if (path === '/api/workspace') {
         if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);

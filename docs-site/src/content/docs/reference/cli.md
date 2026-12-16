@@ -93,7 +93,7 @@ Scan a directory or a file for secret patterns (exit 2 on findings, 1 when the s
 cairn security scan [--path <dir|file>] [--json]
 ```
 
-Read more: [threat model](/docs/reference/threat-model/)
+Read more: [threat model](/docs/reference/threat-model/) · [security standards](/docs/reference/security-standards/)
 
 ## cairn lint
 

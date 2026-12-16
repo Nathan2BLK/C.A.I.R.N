@@ -8,6 +8,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, posix, relative } from 'node:path';
 import { parseNote } from './frontmatter.mjs';
 import { classificationAllowed, isEligibleNote } from './retrieval.mjs';
+import { classificationOf, isRed, privacyOf } from './labels.mjs';
 import { foreignProps, legacyProfile, listForeignNotes, readForeignNote } from './foreign.mjs';
 import { loadVaultZones, zoneOfPath } from './templates/zones.mjs';
 import { fold } from './text.mjs';
@@ -54,8 +55,9 @@ function readVisible(vault, { audience, foreign, showRestricted }) {
     hidden += 1;
     for (const name of [props.title, basename(path, '.md'), path.replace(/\.md$/i, '')]) if (name) hiddenNames.add(fold(name));
   };
-  const sees = (props) => (!audience || classificationAllowed(props.classification ?? null, audience))
-    && (props.privacy !== 'red' || (!audience && !foreign && showRestricted));
+  // Labels read through labels.mjs: a label written oddly (case, spaces, unknown word) counts as red/restricted.
+  const sees = (props) => (!audience || classificationAllowed(classificationOf(props), audience))
+    && (!isRed(props) || (!audience && !foreign && showRestricted));
   if (foreign) {
     for (const file of listForeignNotes(vault)) {
       let note;
@@ -158,8 +160,8 @@ export function brainGraph(vault, { audience = null, foreign = null, showRestric
     created: note.props.created ? String(note.props.created).slice(0, 10) : null,
     summary: String(note.props.summary ?? '').slice(0, 280),
     topics: listValue(note.props.topics).map((topic) => topic.replace(/^\[\[|\]\]$/g, '')).slice(0, 12),
-    privacy: note.props.privacy ?? null,
-    classification: note.props.classification ?? null,
+    privacy: privacyOf(note.props),
+    classification: classificationOf(note.props),
   }));
   const links = [...pairs.values()].filter((edge) => kept.has(edge.source) && kept.has(edge.target))
     .sort((a, b) => a.source.localeCompare(b.source) || a.target.localeCompare(b.target))

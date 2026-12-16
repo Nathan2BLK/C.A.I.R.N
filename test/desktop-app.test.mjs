@@ -67,12 +67,12 @@ test('the app pages never build markup from strings', () => {
   }
 });
 
-test('updates are proposed, never imposed: the update window only reads, installs on a click, puts off or skips', () => {
+test('updates are proposed, never imposed: the update window only reads, installs on a click, puts off or skips, switches the channel', () => {
   const capability = JSON.parse(read(tauriDir, 'capabilities', 'update.json'));
   assert.deepEqual(capability.windows, ['update']);
   assert.equal(capability.remote, undefined);
   assert.deepEqual(capability.permissions.sort(), [
-    'allow-check-update', 'allow-get-update', 'allow-install-update', 'allow-later-update', 'allow-open-releases', 'allow-skip-update',
+    'allow-check-update', 'allow-get-update', 'allow-install-update', 'allow-later-update', 'allow-open-releases', 'allow-set-update-channel', 'allow-skip-update',
     'core:event:allow-listen', 'core:event:allow-unlisten',
   ]);
   const updates = read(tauriDir, 'src', 'updates.rs');
@@ -97,6 +97,16 @@ test('uninstalling cleans up after the app, but an update does not', () => {
   const hooks = read(tauriDir, 'windows', 'hooks.nsh');
   assert.match(hooks, /NSIS_HOOK_PREUNINSTALL[\s\S]*\$UpdateMode <> 1[\s\S]*--uninstall-cleanup/);
   assert.match(hooks, /NSIS_HOOK_PREINSTALL[\s\S]*service stop/);
+  // A running node.exe (Cairn's MCP server for an AI tool) blocked updates: every program running from
+  // the install folder is stopped, the folder passed through the environment, never in the command text.
+  const preinstall = hooks.slice(hooks.indexOf('NSIS_HOOK_PREINSTALL'), hooks.indexOf('!macroend'));
+  assert.match(preinstall, /stop-running\.ps1/);
+  assert.match(preinstall, /-File "\$PLUGINSDIR\\cairn-stop-running\.ps1" -Folder "\$INSTDIR"/);
+  const stop = read(tauriDir, 'windows', 'stop-running.ps1');
+  assert.match(stop, /ExecutablePath\.StartsWith\(\$dir, \[StringComparison\]::OrdinalIgnoreCase\)/);
+  assert.match(stop, /Stop-Process -Id/);
+  const workflow = read(root, '.github', 'workflows', 'desktop.yml');
+  assert.match(workflow, /Smoke test an update over a running Cairn/);
 });
 
 test('the app window does not freeze Object.prototype: the hub UI (Preact) assigns constructor and stays on placeholders when it is frozen', () => {

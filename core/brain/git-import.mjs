@@ -2,15 +2,15 @@
 // "From a git repository"): cloned into the Cairn home (<home>/brains/<id>), pinned at the commit that
 // was read, never pushed, never edited by Cairn. The same fetch as `cairn pack add`: https only, no
 // password in the address (git and its credential manager sign in), no hooks, links or submodules.
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { cairnHome } from '../install/state.mjs';
-import { fetchGitPack, gitEnv } from '../pack-source/add.mjs';
+import { fetchGitPack } from '../pack-source/add.mjs';
 import { parseRepoInput } from './github-brain.mjs';
+import { gitArgs, safeConfigArgs } from '../security/git.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 
-const defaultGit = (args, options = {}) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv(), timeout: 300_000, ...options });
+const defaultGit = (args, options = {}) => gitArgs(args, { timeout: 300_000, ...options });
 
 /**
  * The https address of a brain repository, or a thrown "Refused: ..." that says why not. Takes what a
@@ -61,7 +61,7 @@ export function updateBrainClone({ brain, ref, git = defaultGit }) {
     throw new Error(`Brain ${brain.id} was not cloned by Cairn: update its folder with git yourself.`);
   }
   if (!existsSync(brain.path)) throw new Error(`Brain ${brain.id} is not on this machine any more: remove it and add it again with --git.`);
-  const safe = ['-c', 'core.symlinks=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', '-c', 'core.fsmonitor=false'];
+  const safe = safeConfigArgs({ symlinks: false });
   const status = git([...safe, '-C', brain.path, 'status', '--porcelain']).trim();
   if (status) throw new Error(`Refused: files were changed in the clone of ${brain.id}; Cairn does not overwrite them. Put them back (git -C <folder> checkout .) or remove the brain and add it again.`);
   const previous = git([...safe, '-C', brain.path, 'rev-parse', 'HEAD']).trim();

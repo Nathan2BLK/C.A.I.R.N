@@ -9,13 +9,14 @@
 //   repo      its git remote is the repository the registry recorded (strong)
 //   name      same folder name, and it looks like a brain (weak: offered, never linked on its own)
 // Only a single strong match is linked without asking (relinkMovedBrains); everything else is offered.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { loadBrains, withBrainsLock, saveBrains } from './brains.mjs';
+import { git as safeGit } from '../security/git.mjs';
+import { samePlace } from '../security/real-path.mjs';
 
 const MAX_DIRS = 500;
-const samePath = (a, b) => relative(resolve(a), resolve(b)) === '';
+const samePath = (a, b) => samePlace(a, b); // links and junctions followed (security/real-path.mjs)
 const lastPart = (path) => String(path).split(/[\\/]/).filter(Boolean).pop() ?? '';
 
 /** vault_id from a brain folder's _brain/config.json, or null. */
@@ -36,7 +37,8 @@ export function repoKey(url) {
 
 function remoteOf(path) {
   try {
-    return execFileSync('git', ['-C', path, 'config', '--get', 'remote.origin.url'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, timeout: 5000 }).trim() || null;
+    // Read as data: `git config --get` starts no program, so the folder's config is not checked first.
+    return String(safeGit(path, ['config', '--get', 'remote.origin.url'], { timeout: 5000, check: false })).trim() || null;
   } catch { return null; }
 }
 

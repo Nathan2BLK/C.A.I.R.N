@@ -2,17 +2,18 @@
 // A pack is fetched into a temporary folder, checked against the pack contract (fail closed), then
 // copied to <home>/packs/<id> and pinned by version and content hash. Nothing is enabled here, and
 // nothing from the pack is ever executed.
-import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { cairnHome } from '../install/state.mjs';
 import { packSelection, readPackRecords } from '../packs.mjs';
 import { PERSONAL_PACK } from '../personal/pack.mjs';
+import { gitArgs, safeConfigArgs } from '../security/git.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { hashDirectory, SHA256 } from '../spec/hash.mjs';
 import { LockError, isExternalSource, lockPath, readLock, removeLockEntry, sourceProblem, upsertLockEntry, writeLock } from '../spec/lock.mjs';
 import { validatePack } from './validate.mjs';
+import { capabilityDiff, packCapabilities } from './capabilities.mjs';
 
 export class PackSourceError extends Error {
   constructor(code, message, details = {}) {
@@ -52,7 +53,8 @@ export const gitEnv = (env = process.env) => {
   const { GIT_CONFIG_NOSYSTEM: _ignored, ...rest } = env;
   return { ...rest, GIT_TERMINAL_PROMPT: '0' };
 };
-export const defaultGit = (args, options = {}) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv(), timeout: 120_000, ...options });
+// Every git command goes through core/security/git.mjs (absolute git, no hooks, repository config checked).
+export const defaultGit = (args, options = {}) => gitArgs(args, { timeout: 120_000, ...options });
 
 /**
  * What a failed fetch most likely means, from git's own words: `auth` (not signed in to the host, or
@@ -84,9 +86,9 @@ export function fetchHint(stderr, { url, ref } = {}) {
  */
 export function fetchGitPack({ url, ref, target, git = defaultGit, what = 'pack' }) {
   if (ref !== undefined && (!REF.test(ref) || ref.includes('..'))) refuse('ref-invalid', `--ref ${JSON.stringify(ref)} is not a tag, branch or commit name.`);
-  const safe = ['-c', 'core.symlinks=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', '-c', 'core.fsmonitor=false'];
+  const safe = safeConfigArgs({ symlinks: false });
   try {
-    git([...safe, 'init', '--quiet', target]);
+    git([...safe, 'init', '--quiet', '--', target]);
     git([...safe, '-C', target, 'fetch', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', url, ref ?? 'HEAD']);
     git([...safe, '-C', target, 'checkout', '--quiet', '--detach', 'FETCH_HEAD']);
     const commit = git([...safe, '-C', target, 'rev-parse', 'HEAD']).trim();
@@ -183,6 +185,7 @@ export function place(root, id, staged) {
 const summary = (report) => ({
   id: report.pack.id, version: report.pack.version, sha256: report.pack.sha256, title: report.pack.title,
   contributes: report.pack.contributes, agents: report.pack.agents, skills: report.pack.skills, mcp: report.pack.mcp,
+  capabilities: report.pack.capabilities,
 });
 const notes = (report) => report.findings.filter(({ severity }) => severity !== 'error').map(({ rule, severity, message }) => ({ rule, severity, message }));
 
@@ -235,8 +238,12 @@ export function addPack({ home, source, ref, sha256, strict = false, dryRun = fa
 /**
  * Moves an added pack to what its source holds now (or at `ref`): fetch, validate, replace, pin again.
  * A pack added from a folder needs `source` (the folder) again. Enabled state is kept.
+ * When the new version can do more than the installed one (core/pack-source/capabilities.mjs: a new MCP
+ * command, an auto-approve request, a skill that pre-approves tools or runs commands, an agent tool), the
+ * update is refused (`pack-capabilities-grew`, with the diff) unless `yes`: the user saw the diff and agreed.
+ * `expectCommit`: the commit an update check saw; another one (a tag moved since) is refused.
  */
-export function updatePack({ home, id, source, ref, sha256, strict = false, dryRun = false, git } = {}) {
+export function updatePack({ home, id, source, ref, sha256, strict = false, dryRun = false, yes = false, expectCommit, git } = {}) {
   const root = cairnHome(home);
   const { path: lockFile, lock } = currentLock(root);
   const locked = lock.packs.find((entry) => entry.id === id);
@@ -251,6 +258,13 @@ export function updatePack({ home, id, source, ref, sha256, strict = false, dryR
   try {
     const report = checked({ staged, sha256, strict, layer: locked.layer === 'org' ? 'org' : 'contribution' });
     if (report.pack.id !== id) refuse('pack-id-changed', `the source now holds pack ${report.pack.id}, not ${id}. Nothing was changed.`);
+    if (expectCommit && commit && commit !== expectCommit) {
+      refuse('pack-commit-moved', `${wantedRef ?? 'the default branch'} of ${id} now points at commit ${commit.slice(0, 12)}, not ${expectCommit.slice(0, 12)} as the update check saw. Nothing was changed: check the source, then run \`cairn pack update ${id}\` to review it.`);
+    }
+    const capabilities = capabilityDiff(packCapabilities(join(root, 'packs', id)), report.pack.capabilities);
+    if (capabilities.grew && !yes && !dryRun) {
+      refuse('pack-capabilities-grew', `the new version of ${id} can do more than the installed one; nothing was changed. Review what it adds, then confirm (\`cairn pack update ${id} --yes\`, or Update in the hub):\n${capabilities.added.map((fact) => `  + ${fact}`).join('\n')}`, { capabilities });
+    }
     const { sha256: _sha, version: _version, ref: _ref, commit: _commit, ...kept } = locked;
     const entry = {
       ...kept, version: report.pack.version, sha256: report.pack.sha256,
@@ -265,7 +279,7 @@ export function updatePack({ home, id, source, ref, sha256, strict = false, dryR
       updated: summary(report), changed, dryRun,
       from: { version: locked.version, sha256: locked.sha256, ...(locked.ref ? { ref: locked.ref } : {}) },
       to: { version: entry.version, sha256: entry.sha256, ...(entry.ref ? { ref: entry.ref } : {}), ...(commit ? { commit } : {}) },
-      findings: notes(report),
+      findings: notes(report), capabilities,
       next: changed ? ['cairn install --apply'] : [],
     };
   } finally {

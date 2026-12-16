@@ -5,20 +5,17 @@
 // counts as a brain; others are left out and named. A brain taken off the list stays off (`skip`).
 // Registration only: the folders and their notes are never changed, beyond the main vault's _brain/brains.json.
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, upsertBrain } from '../brain/brains.mjs';
 import { readUserConfig, updateUserConfig, userConfigPath } from '../config/user-config.mjs';
 import { applyBrainAdd, brainAddPlan } from './brains.mjs';
 import { HubError } from './util.mjs';
+import { overlaps, samePlace } from '../security/real-path.mjs';
 
 const MAX_PATH = 1024;
 const MAX_FOLDERS = 500; // subfolders looked at; a folder of brains holds a few, never thousands
 const bad = (code, message) => { throw new HubError(400, code, message); };
-const inside = (root, path) => {
-  const rel = relative(root, path);
-  return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
-};
-const samePath = (a, b) => relative(resolve(a), resolve(b)) === '';
+const samePath = (a, b) => samePlace(a, b); // real paths: links and junctions followed
 const isBrain = (path) => existsSync(join(path, '_brain', 'config.json')) || existsSync(join(path, '.obsidian'));
 const quote = (value) => `"${value}"`;
 // The last part of a path written on any system (a registry kept in git may come from another computer).
@@ -41,7 +38,8 @@ function checkFolder(raw, { home } = {}) {
   const path = resolve(given);
   if (!existsSync(path)) bad('not_found', `No folder at ${path}. Check the spelling.`);
   if (!statSync(path).isDirectory()) bad('not_a_folder', `${path} is a file, not a folder.`);
-  if (home && inside(resolve(home), path)) bad('refused', 'The brains folder cannot live inside the Cairn home (~/.cairn). Pick another folder.');
+  // Real paths: a link or junction to ~/.cairn is ~/.cairn.
+  if (home && overlaps(home, path)) bad('refused', 'The brains folder cannot live inside the Cairn home (~/.cairn), nor contain it. Pick another folder.');
   return path;
 }
 

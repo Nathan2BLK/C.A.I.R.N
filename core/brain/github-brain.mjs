@@ -6,17 +6,17 @@
 // Security: always cloned over https, whatever address was given (an SSH address is turned into its https
 // form); never a password in the address; git and the person's credential manager sign in (Cairn never asks
 // for, reads or stores a token); no hooks, links or submodules while cloning.
-import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { fetchHint, gitEnv } from '../pack-source/add.mjs';
+import { fetchHint } from '../pack-source/add.mjs';
+import { assertNotOption, gitArgsAsync, safeConfigArgs } from '../security/git.mjs';
 
 const MAX = 1024;
 const REF = /^[A-Za-z0-9][A-Za-z0-9._/+-]{0,199}$/;
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
-const SAFE = ['-c', 'core.symlinks=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', '-c', 'core.fsmonitor=false'];
+const SAFE = safeConfigArgs({ symlinks: false });
 
 export class RepoError extends Error {
   constructor(code, message, details = {}) {
@@ -30,11 +30,7 @@ const refuse = (code, message, details) => { throw new RepoError(code, `Refused:
 
 // Asynchronous, so a hub waiting on a sign-in window or a slow clone still answers its other requests.
 // A test seam may be synchronous: every call is awaited.
-export const defaultGit = (args, options = {}) => new Promise((resolvePromise, reject) => {
-  execFile('git', args, { encoding: 'utf8', env: gitEnv(), windowsHide: true, timeout: 300_000, maxBuffer: 16 * 1024 * 1024, ...options }, (error, stdout, stderr) => {
-    if (error) { error.stderr = stderr; reject(error); } else resolvePromise(stdout);
-  });
-});
+export const defaultGit = (args, options = {}) => gitArgsAsync(args, { timeout: 300_000, maxBuffer: 16 * 1024 * 1024, ...options });
 
 const cleanName = (name) => name.replace(/\.git$/i, '');
 const unquote = (text) => text.trim().replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1').trim();
@@ -161,7 +157,7 @@ function gitError(error, { url, ref, what }) {
 export async function checkRepoAccess({ url, ref = null, git = defaultGit, timeout = 60_000 }) {
   let out;
   try {
-    out = await git([...SAFE, 'ls-remote', '--symref', url, 'HEAD', ...(ref ? [ref] : [])], { timeout });
+    out = await git([...SAFE, 'ls-remote', '--symref', assertNotOption(url, 'repository address'), 'HEAD', ...(ref ? [assertNotOption(ref, 'branch')] : [])], { timeout });
   } catch (error) {
     throw gitError(error, { url, ref, what: 'Reading' });
   }
@@ -220,7 +216,9 @@ export async function cloneWorkingCopy({ url, ref = null, path, git = defaultGit
   const work = join(dirname(path), `.${basename(path)}.cloning-${process.pid}`);
   rmSync(work, { recursive: true, force: true });
   try {
-    await git([...SAFE, 'clone', '--quiet', '--no-recurse-submodules', ...(ref ? ['--branch', ref] : []), url, work]);
+    await git([...SAFE, 'clone', '--quiet', '--no-recurse-submodules', ...(ref ? ['--branch', assertNotOption(ref, 'branch')] : []), '--', assertNotOption(url, 'repository address'), work]);
+    // Links stay off in this clone for good: a later pull must not create a link a collaborator committed.
+    await git([...SAFE, '-C', work, 'config', 'core.symlinks', 'false']);
     if (existsSync(path)) rmSync(path, { recursive: true, force: true });
     renameSync(work, path);
   } catch (error) {

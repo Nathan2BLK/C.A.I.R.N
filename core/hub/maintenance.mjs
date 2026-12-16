@@ -10,6 +10,7 @@ import { HubError, keepBrokenCopy } from './util.mjs';
 import { appManaged } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
 import { retrySync } from '../fs/atomic.mjs';
+import { ownValue } from '../security/safe-keys.mjs';
 
 /**
  * A job's last run time in ms, or null when there is none to trust: a value that is not a date, or one in
@@ -107,7 +108,7 @@ export function readMaintenanceConfig(home) {
 }
 
 export function writeMaintenanceJob(home, id, patch) {
-  if (!MAINTENANCE_JOBS[id]) throw new HubError(400, 'invalid_arguments', `Unknown maintenance job: ${id}. Known: ${MAINTENANCE_IDS.join(', ')}`);
+  if (!ownValue(MAINTENANCE_JOBS, id)) throw new HubError(400, 'invalid_arguments', `Unknown maintenance job: ${id}. Known: ${MAINTENANCE_IDS.join(', ')}`);
   const { jobs } = readMaintenanceConfig(home);
   if (patch.enabled !== undefined) {
     if (typeof patch.enabled !== 'boolean') throw new HubError(400, 'invalid_arguments', 'enabled must be true or false');
@@ -121,7 +122,7 @@ export function writeMaintenanceJob(home, id, patch) {
     const specs = MAINTENANCE_JOBS[id].settings ?? {};
     if (!patch.settings || typeof patch.settings !== 'object' || Array.isArray(patch.settings)) throw new HubError(400, 'invalid_arguments', 'settings must be an object');
     for (const [key, value] of Object.entries(patch.settings)) {
-      const spec = specs[key];
+      const spec = ownValue(specs, key);
       if (!spec) throw new HubError(400, 'invalid_arguments', `${id} has no setting ${key}${Object.keys(specs).length ? ` (known: ${Object.keys(specs).join(', ')})` : ''}`);
       if (!validSetting(spec, value)) throw new HubError(400, 'invalid_arguments', `${key} must be a whole number from ${spec.min} to ${spec.max}`);
       jobs[id].settings[key] = value;
@@ -146,7 +147,7 @@ function summarize(id, result) {
   if (id === 'usage-collect') return `${plural(result.added ?? 0, 'new usage row')}`;
   if (id === 'architecture-check') return `doctor: ${result.doctor ?? 'unknown'}; checks: ${plural(result.warnings ?? 0, 'warning')}`;
   if (id === 'packs-update') return result.failed ? `${plural(result.available ?? 0, 'update')} available, ${plural(result.failed, 'pack repository', 'pack repositories')} not read` : result.available ? `${plural(result.available, 'update')} available` : 'every pack up to date';
-  if (id === 'packs-apply') return result.updated?.length ? `${plural(result.updated.length, 'pack')} updated${result.held?.length ? `, ${plural(result.held.length, 'major update')} left for you` : ''}${result.failed?.length ? `, ${result.failed.length} failed` : ''}` : result.held?.length ? `${plural(result.held.length, 'major update')} left for you` : 'nothing to install';
+  if (id === 'packs-apply') return result.updated?.length ? `${plural(result.updated.length, 'pack')} updated${result.held?.length ? `, ${plural(result.held.length, 'update')} ${result.held.length === 1 ? 'needs' : 'need'} your review` : ''}${result.failed?.length ? `, ${result.failed.length} failed` : ''}` : result.held?.length ? `${plural(result.held.length, 'update')} ${result.held.length === 1 ? 'needs' : 'need'} your review` : 'nothing to install';
   if (id === 'update-check') return result.update ? `update available: ${result.available ?? `${plural(result.behind, 'new commit')}`}` : 'up to date';
   if (id === 'update-apply') return result.applied ? `updated to ${result.available ?? 'the newest commit'}` : (result.reason ?? 'nothing to install');
   if (id === 'brain-digest-weekly') return result.written ? `${result.week}: ${result.created} created, ${result.updated} updated` : result.reason === 'exists' ? `${result.week} already written` : `skipped: ${result.reason}`;

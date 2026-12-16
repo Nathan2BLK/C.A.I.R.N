@@ -12,6 +12,7 @@ import { PACK_CONTRACT, validatePack } from '../core/pack-source/validate.mjs';
 import { listPackDefinitions, packFindings, packSelection, packStatus, resolvePackSet, setPackEnabled, withPacksHome } from '../core/packs.mjs';
 import { hashDirectory } from '../core/spec/hash.mjs';
 import { isExternalSource, readLock, validateLock } from '../core/spec/lock.mjs';
+import { NO_HOOKS } from '../core/security/git.mjs';
 
 const temporary = (t, name) => {
   const dir = mkdtempSync(join(tmpdir(), `cairn-${name}-`));
@@ -278,7 +279,7 @@ test('pack add from git: https only, pinned with ref and commit; the fetch runs 
   assert.deepEqual([result.source, result.ref, result.commit], ['git+https://example.com/owner/river-tools.git', 'v0.1.0', commit]);
   const fetch = calls.find((args) => args.includes('fetch'));
   assert.ok(fetch.includes('--no-recurse-submodules') && fetch.includes('v0.1.0') && fetch.includes('core.symlinks=false'));
-  assert.ok(calls.every((args) => args.includes('core.hooksPath=/dev/null')));
+  assert.ok(calls.every((args) => args.includes(`core.hooksPath=${NO_HOOKS}`)));
   const entry = lockOf(home)[0];
   assert.deepEqual([entry.ref, entry.commit, entry.sha256], ['v0.1.0', commit, hashDirectory(origin).sha256]);
 

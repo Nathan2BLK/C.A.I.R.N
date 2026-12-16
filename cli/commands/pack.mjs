@@ -31,20 +31,20 @@ const USAGE = `pack requires one of:
   new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds ${SCAFFOLD_KINDS.join(',')}]
   validate [<folder>] [--strict] [--json] [--org]
   add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
-  update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
-  update --all [--strict] [--dry-run] [--home <dir>]
+  update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--yes] [--home <dir>]
+  update --all [--strict] [--dry-run] [--yes] [--home <dir>]
   outdated [<name>...] [--json] [--home <dir>]
   search [terms] [--index <file|https URL>] [--json]
   sync [--dry-run] [--home <dir>]
   remove <name> [--dry-run] [--home <dir>]`;
 const VALUE_OPTIONS = new Set(['--home', '--dir', '--title', '--description', '--kinds', '--ref', '--sha256', '--index']);
-const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all', '--force']);
+const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all', '--force', '--yes']);
 const ALLOWED = {
   list: ['--home'], info: ['--home'], enable: ['--home', '--dry-run', '--force'], disable: ['--home', '--dry-run'],
   new: ['--dir', '--title', '--description', '--kinds'],
   validate: ['--strict', '--json', '--org'],
   add: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--org'],
-  update: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--all'],
+  update: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--all', '--yes'],
   remove: ['--home', '--dry-run'],
   outdated: ['--home', '--json'],
   sync: ['--home', '--dry-run'],
@@ -127,6 +127,20 @@ function printValidation(report) {
   console.log(report.ok ? `Valid: meets ${report.contract}.` : `Not valid: does not meet ${report.contract}.`);
 }
 
+// What a pack can make your tools do (core/pack-source/capabilities.mjs), on stderr beside the JSON.
+function printCapabilities(id, facts) {
+  if (!facts.length) { console.error(`${id}: no MCP command, auto-approve request, skill with pre-approved tools or commands, or agent tool.`); return; }
+  console.error(`What ${id} can make your tools do once enabled:`);
+  for (const fact of facts) console.error(`  - ${fact}`);
+}
+
+function printCapabilityChange(id, diff) {
+  if (!diff || (!diff.added.length && !diff.removed.length)) return;
+  console.error(`${id}: capabilities changed:`);
+  for (const fact of diff.added) console.error(`  + ${fact}`);
+  for (const fact of diff.removed) console.error(`  - ${fact}`);
+}
+
 export async function runPack(args) {
   try {
     const { values, positional } = options(args);
@@ -158,7 +172,9 @@ export async function runPack(args) {
     }
     if (command === 'add') {
       if (!name || extra.length > 0) throw new Error('pack add requires one git https URL or folder');
-      print(addPack({ home, source: name, ref: values['--ref'], sha256: values['--sha256'], strict, dryRun, org: Boolean(values['--org']) }));
+      const added = addPack({ home, source: name, ref: values['--ref'], sha256: values['--sha256'], strict, dryRun, org: Boolean(values['--org']) });
+      print(added);
+      printCapabilities(added.added.id, added.added.capabilities?.facts ?? []);
       followPackBrains(home, dryRun);
       return 0;
     }
@@ -176,14 +192,18 @@ export async function runPack(args) {
     }
     if (command === 'update' && values['--all']) {
       if (name || values['--ref'] || values['--sha256']) throw new Error('pack update --all takes no pack name, --ref or --sha256');
-      const result = applyPackUpdates({ home, strict, dryRun });
+      const result = applyPackUpdates({ home, strict, dryRun, yes: Boolean(values['--yes']) });
       print(result);
+      for (const item of result.updated) printCapabilityChange(item.id, item.capabilities);
+      for (const item of result.held) console.error(`${item.id}: needs your review. ${item.message.replace(/^Refused: /, '')}`);
       followPackBrains(home, dryRun);
       return result.failed.length ? 1 : 0;
     }
     if (command === 'update') {
       if (!name || extra.length > 1) throw new Error('pack update requires a pack name');
-      print(updatePack({ home, id: name, source: extra[0], ref: values['--ref'], sha256: values['--sha256'], strict, dryRun }));
+      const updated = updatePack({ home, id: name, source: extra[0], ref: values['--ref'], sha256: values['--sha256'], strict, dryRun, yes: Boolean(values['--yes']) });
+      print(updated);
+      printCapabilityChange(name, updated.capabilities);
       followPackBrains(home, dryRun);
       return 0;
     }

@@ -312,9 +312,25 @@ const cells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split(
  * parseMarkdown(text) -> blocks: {t:'h', level, text} | {t:'p', text} | {t:'list', ordered, start, items:[{task, blocks}]}
  *   | {t:'code', lang, text} | {t:'quote', blocks} | {t:'table', head[], rows[][]} | {t:'hr'}
  * Inline text is kept raw; parseInline() splits it. Nothing is interpreted as HTML.
+ * Bounded work: a note longer than MAX_NOTE_CHARS is cut with a short note, quotes and lists nest at most
+ * MAX_NESTING deep (deeper is plain text), and parseInline() only looks a bounded distance for a closing mark.
  */
-export function parseMarkdown(src = '') {
-  const lines = String(src).replace(/\r\n?/g, '\n').split('\n');
+export const MAX_NOTE_CHARS = 200_000;
+export const TOO_LONG_NOTE = 'This note is too long to show here; open it in your editor to read the rest.';
+const MAX_NESTING = 12;
+
+export function parseMarkdown(src = '', depth = 0) {
+  let source = String(src);
+  const cut = depth === 0 && source.length > MAX_NOTE_CHARS;
+  if (cut) source = source.slice(0, MAX_NOTE_CHARS);
+  if (depth > MAX_NESTING) return [{ t: 'p', text: source.replace(/\s+/g, ' ').trim() }];
+  const blocks = parseBlocks(source, depth);
+  if (cut) blocks.push({ t: 'p', text: TOO_LONG_NOTE });
+  return blocks;
+}
+
+function parseBlocks(source, depth) {
+  const lines = source.replace(/\r\n?/g, '\n').split('\n');
   const blocks = [];
   let i = 0;
   while (i < lines.length) {
@@ -344,11 +360,11 @@ export function parseMarkdown(src = '') {
     if (QUOTE.test(line)) {
       const body = [];
       while (i < lines.length && QUOTE.test(lines[i])) { body.push(QUOTE.exec(lines[i])[1]); i += 1; }
-      blocks.push({ t: 'quote', blocks: parseMarkdown(body.join('\n')) });
+      blocks.push({ t: 'quote', blocks: parseMarkdown(body.join('\n'), depth + 1) });
       continue;
     }
     const item = ITEM.exec(line);
-    if (item) { const r = parseList(lines, i); blocks.push(r.block); i = r.next; continue; }
+    if (item) { const r = parseList(lines, i, depth); blocks.push(r.block); i = r.next; continue; }
     const para = [line.trim()];
     i += 1;
     while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !(lines[i].trim().startsWith('|') && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]))) { para.push(lines[i].trim()); i += 1; }
@@ -357,7 +373,7 @@ export function parseMarkdown(src = '') {
   return blocks;
 }
 
-function parseList(lines, start) {
+function parseList(lines, start, depth) {
   const first = ITEM.exec(lines[start]);
   const base = indentOf(first[1]);
   const ordered = /\d/.test(first[2]);
@@ -391,22 +407,27 @@ function parseList(lines, start) {
       items: items.map((it) => {
         const task = /^\[( |x|X)\][ \t]+/.exec(it.body[0]);
         if (task) it.body[0] = it.body[0].slice(task[0].length);
-        return { task: task ? (task[1] === ' ' ? 'todo' : 'done') : null, blocks: parseMarkdown(it.body.join('\n')) };
+        return { task: task ? (task[1] === ' ' ? 'todo' : 'done') : null, blocks: parseMarkdown(it.body.join('\n'), depth + 1) };
       }),
     },
   };
 }
 
-const INLINE = /(`+)([\s\S]*?[^`])\1(?!`)|!\[\[([^\]]+)\]\]|!\[([^\]]*)\]\([^)]*\)|\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\*\*(?=\S)([\s\S]*?\S)\*\*|__(?=\S)([\s\S]*?\S)__|(?<![\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])|(?<![\w_])_(?=\S)([^_]*?\S)_(?![\w_])/g;
+// Every lazy or open-ended part is bounded ({0,N}), so a missing close mark costs at most N steps, not the
+// rest of the note: the scan stays linear in the text length (a 1 MB note renders in well under a second).
+const INLINE = /(`+)([\s\S]{0,2000}?[^`])\1(?!`)|!\[\[([^\]]{1,300})\]\]|!\[([^\]]{0,300})\]\([^)]{0,2000}\)|\[\[([^\]|#]{1,300})(?:#[^\]|]{0,300})?(?:\|([^\]]{1,300}))?\]\]|\[([^\]]{1,500})\]\(([^)\s]{1,2000})(?:\s+"[^"]{0,300}")?\)|\*\*(?=\S)([\s\S]{0,1000}?\S)\*\*|__(?=\S)([\s\S]{0,1000}?\S)__|(?<![\w*])\*(?=\S)([^*]{0,1000}?\S)\*(?![\w*])|(?<![\w_])_(?=\S)([^_]{0,1000}?\S)_(?![\w_])/g;
 
 /**
  * parseInline(text) -> [{t:'text', text} | {t:'code', text} | {t:'strong'|'em', children} | {t:'wiki', target, text}
  *   | {t:'link', href, text} | {t:'embed', text}]
  * Links keep only http(s) and mailto targets; anything else becomes plain text.
  */
+const MAX_INLINE_CHARS = 20_000; // past this, a paragraph's text is shown as it is, without formatting
+
 export function parseInline(text = '') {
   const out = [];
-  const s = String(text);
+  const whole = String(text);
+  const s = whole.slice(0, MAX_INLINE_CHARS);
   let last = 0;
   const re = new RegExp(INLINE.source, 'g'); // a fresh cursor per call: strong and em recurse
   let m;
@@ -424,7 +445,7 @@ export function parseInline(text = '') {
     else out.push({ t: 'em', children: parseInline(m[11] ?? m[12]) });
     last = re.lastIndex;
   }
-  if (last < s.length) out.push({ t: 'text', text: s.slice(last) });
+  if (last < whole.length) out.push({ t: 'text', text: whole.slice(last) });
   return out;
 }
 

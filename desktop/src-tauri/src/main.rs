@@ -484,15 +484,28 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let check_update =
         MenuItem::with_id(app, "app-update", "Check for updates…", true, None::<&str>)?;
     #[cfg(feature = "updater")]
+    let preview = CheckMenuItem::with_id(
+        app,
+        "preview-updates",
+        "Preview versions (test builds)",
+        true,
+        cairn::read_config().preview_updates,
+        None::<&str>,
+    )?;
+    #[cfg(feature = "updater")]
     let older = MenuItem::with_id(app, "older-versions", "Older versions…", true, None::<&str>)?;
     #[cfg(feature = "updater")]
     {
         items.push(&check_update);
         items.push(&notify);
+        if updates::preview_available() {
+            items.push(&preview);
+        }
         items.push(&older);
         let updates = app.state::<updates::Updates>();
         *updates.notify_item.lock().unwrap() = Some(notify.clone());
         *updates.check_item.lock().unwrap() = Some(check_update.clone());
+        *updates.preview_item.lock().unwrap() = Some(preview.clone());
     }
     items.push(&separator2);
     items.push(&quit_item);
@@ -523,6 +536,18 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             #[cfg(feature = "updater")]
             "older-versions" => updates::open_releases_url(app),
             #[cfg(feature = "updater")]
+            "preview-updates" => {
+                let on = app
+                    .state::<updates::Updates>()
+                    .preview_item
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .and_then(|i| i.is_checked().ok())
+                    .unwrap_or(false);
+                updates::set_preview(app, on);
+            }
+            #[cfg(feature = "updater")]
             "notify-updates" => {
                 let on = app
                     .state::<updates::Updates>()
@@ -550,17 +575,45 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// CI only: the window's DevTools port on loopback, so the installer smoke test can check that the
+/// Home screen shows (scripts/desktop-ui-smoke.mjs). That port is unauthenticated: any local program or
+/// user could drive the window and the hub token through it. So an environment value alone
+/// (`CAIRN_WEBVIEW_DEBUG_PORT`, which a user-level `HKCU\Environment` entry sets with no admin rights)
+/// is not enough: the machine must also carry the marker `HKLM\SOFTWARE\Cairn` `CiWebviewDebug` = 1,
+/// which only an administrator can write (the GitHub runner is one; the CI workflow sets it).
+/// This is not a separate CI build on purpose: the smoke test keeps opening the very binary that the
+/// installer ships to users.
+fn webview_debug_port() -> Option<u16> {
+    let port = std::env::var("CAIRN_WEBVIEW_DEBUG_PORT")
+        .ok()?
+        .trim()
+        .parse::<u16>()
+        .ok()?;
+    machine_allows_webview_debug().then_some(port)
+}
+
+#[cfg(windows)]
+fn machine_allows_webview_debug() -> bool {
+    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
+    use winreg::RegKey;
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(r"SOFTWARE\Cairn", KEY_READ)
+        .and_then(|key| key.get_value::<u32, _>("CiWebviewDebug"))
+        .is_ok_and(|value| value == 1)
+}
+
+#[cfg(not(windows))]
+fn machine_allows_webview_debug() -> bool {
+    false
+}
+
 fn build_window(app: &AppHandle) -> tauri::Result<()> {
     let port = shared(app).port.clone();
     let nav_app = app.clone();
     let new_app = app.clone();
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
-    // CI only: CAIRN_WEBVIEW_DEBUG_PORT opens the window's DevTools port on loopback so the installer
-    // smoke test can check that the Home screen shows (scripts/desktop-ui-smoke.mjs). Unset for users.
-    if let Some(port) = std::env::var("CAIRN_WEBVIEW_DEBUG_PORT")
-        .ok()
-        .and_then(|value| value.trim().parse::<u16>().ok())
-    {
+    // CI only (see webview_debug_port): the installer smoke test opens the window's DevTools port.
+    if let Some(port) = webview_debug_port() {
         builder = builder.additional_browser_args(&format!(
             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
         ));
@@ -613,7 +666,8 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         updates::install_update,
         updates::later_update,
         updates::skip_update,
-        updates::open_releases
+        updates::open_releases,
+        updates::set_update_channel
     ]
 }
 
@@ -704,6 +758,11 @@ fn main() {
         })
         .invoke_handler(handlers())
         .setup(move |app| {
+            // The version the app was built with (a test build carries a preview version).
+            let version = app.package_info().version.to_string();
+            update(app.handle(), |s| s.app_version = version);
+            #[cfg(feature = "updater")]
+            updates::init(app.handle());
             build_window(app.handle())?;
             build_tray(app.handle())?;
             if !background_start {

@@ -387,11 +387,13 @@ test('wiring: cairn install renders the plugin, the brain server rides in plugin
   assert.deepEqual(readdirSync(root).sort(), ['.cairn'], 'rollback removed ~/.claude it had created');
 });
 
-test('launcher: a path a shell could expand falls back to the cairn command', async () => {
+test('launcher: always absolute; a path a shell could expand has no shell line (the hook is left out, never a bare cairn)', async () => {
   const { cairnLauncher } = await import('../adapters/claude-code/index.mjs');
   assert.deepEqual(cairnLauncher({ node: 'C:\\Program Files\\nodejs\\node.exe', cli: 'E:\\Cairn\\cli\\bin\\cairn.mjs' }), {
     command: 'C:/Program Files/nodejs/node.exe', args: ['E:/Cairn/cli/bin/cairn.mjs'],
     shell: '"C:/Program Files/nodejs/node.exe" "E:/Cairn/cli/bin/cairn.mjs"',
   });
-  assert.equal(cairnLauncher({ node: '/home/a$b/node', cli: '/x/cairn.mjs' }).shell, 'cairn');
+  const unsafe = cairnLauncher({ node: '/home/a$b/node', cli: '/x/cairn.mjs' });
+  assert.equal(unsafe.shell, null);
+  assert.equal(unsafe.command, '/home/a$b/node', 'no shell starts an MCP server: the absolute path still works there');
 });

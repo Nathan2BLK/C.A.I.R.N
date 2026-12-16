@@ -40,6 +40,8 @@ cairn mcp serve             # the brain over MCP (the tools start it; see Agent 
 cairn hook session-start    # run by the agent tools' session hooks; never fails
 ```
 
+**One set of secret rules.** `cairn security scan`, the brain write guard (new, capture, append, set, handoff, ingest), export and share, `cairn brain guard`, the push checks of `cairn brain sync`, `cairn backup run` and the MCP answers all use the same rules. They find: private key headers (PEM, OpenSSH, PGP, PuTTY); GitHub, GitLab, Bitbucket, Atlassian, Slack, Hugging Face, Stripe, SendGrid, npm and PyPI tokens; AWS access keys (`AKIA`, `ASIA`); Azure storage and Service Bus connection strings, SAS signatures and client secrets; Google API keys and OAuth tokens; OpenAI and Anthropic keys; JWTs; Slack and Discord webhooks; credentials in a URL; `Authorization: Bearer` and `Basic` headers; and a value of 12 characters or more with a letter and a digit (or a quoted value with a digit or mixed case, or a quoted passphrase) assigned to a name such as `password`, `secret`, `token`, `api_key`, `access_key`, `private_key` or `credential`, prefix and suffix included (`DB_PASSWORD=`, `"client_secret":`, `aws_secret_access_key =`). Placeholders (`${VAR}`, `<your key>`, `changeme`, an all-capitals variable name, an example or file name) are not findings. Invisible characters (zero-width, bidi marks) and full-width letters do not hide a secret. Findings name the file, the line and the kind of secret, never the value.
+
 ### Verify the install
 
 ```powershell
@@ -267,7 +269,9 @@ A vault created with `--template` records what it was made from, in two files un
 
 ### Zones and labels
 
-In a vault with zones, `cairn brain new --zone <Zone>` files the note in that zone; without `--zone` it goes to the default folder of its type. A zone can declare default labels: a note created there takes them unless you pass `--classification` or `--privacy` yourself, and a label weaker than the zone's is refused. `cairn brain lint` reports a note that sits in such a zone with weaker labels (`ZONE_LABEL_WEAKER`).
+Labels are read the same way everywhere (MCP, digest, handoff, export and share, the session hook, the hub, search, push and backup). Case, quotes and spaces do not matter (`privacy: Red` is red), a YAML comment is ignored (`privacy: red # health`), a list counts as its strictest item (`privacy: [green, red]` is red), and a value Cairn does not know counts as the strictest level (red, restricted). When a note gives `privacy` or `classification` twice, the strictest value wins and `cairn brain lint` reports `DUPLICATE_KEY`.
+
+In a vault with zones, `cairn brain new --zone <Zone>` files the note in that zone; without `--zone` it goes to the default folder of its type. A zone can declare default labels: a note created there takes them unless you pass `--classification` or `--privacy` yourself, and a label weaker than the zone's is refused, also when it comes from `--set`. `cairn brain lint` reports a note that sits in such a zone with weaker labels (`ZONE_LABEL_WEAKER`).
 
 ### The life template
 
@@ -660,6 +664,10 @@ A pack declares the Cairn versions it works with (`"cairn": ">=0.11 <0.13"` in i
 
 `cairn pack add` checks the pack against the pack contract before it installs anything, never enables it for you, and pins its version and content: if the files change afterwards the pack stops loading until `cairn pack update` validates it again. `cairn pack new <id>` creates a pack repository of your own and `cairn pack validate` checks it. See [the extension model](/docs/reference/extension-spec/#external-packs).
 
+`cairn pack add` (and the hub's preview) also lists what the pack can make your tools do once enabled: the MCP servers Cairn would write into your tools (name and full command or address), tools a server asks to run without a prompt, skills that pre-approve tools (`allowed-tools`), declare `hooks` or run a shell command when they load (`` !`command` ``), and the tools each agent asks for. Read that list before `cairn pack enable`. When a later version can do more, `cairn pack update` shows what it adds and changes nothing until you run it again with `--yes` (in the hub: the preview lists it, and **Update** is your confirmation). The background `packs-apply` job never installs such an update, a new major version, or a tag that was moved to another commit: it leaves them for you in Setup › Packs, marked "needs your review".
+
+A pack's MCP server never replaces one of your own: if your tool's MCP file already has a server with the same name, `cairn install` leaves yours, skips the pack's (`pack-mcp-name-taken`) and says so. Disabling a pack removes only the entries Cairn wrote. Kiro runs without a prompt only Cairn's own brain read tools; to let it run a pack server's tools without asking, list them yourself in `~/.cairn/config.json` (`"passthrough": { "kiro": { "mcp": { "<server>": { "autoApprove": ["<tool>"] } } } }`).
+
 There is no need to clone a pack repository yourself, next to Cairn or anywhere else: `cairn pack add` fetches it (your git credential manager signs in to a private repository) and keeps it in one place, `~/.cairn/packs/<id>`, outside every repository, so it is never committed and a Cairn update never touches it. `~/.cairn/packs.lock.json` records where each pack comes from (address, tag or branch, commit, content hash).
 
 To keep packs current:
@@ -879,7 +887,7 @@ cairn backup status --vault C:\path\brain     # last backup, what is not backed 
 cairn backup restore --to C:\path\restored    # rebuild the brain from the backup
 ```
 
-`run` backs up the brain given with `--vault`, else `CAIRN_BRAIN`, else the brain in your config (`cairn config set vault`). It refuses a folder that is not a brain (no `_brain/config.json`), your home folder and a drive root. It copies the brain (without its `.git`; its `.gitignore` is not applied) and your `~/.cairn/config.json` into one commit and force-pushes it to the `cairn-backup` branch of the remote: the remote keeps the latest backup only. A file that looks like it holds a secret is left out of the backup, and listed with its line and the kind of secret (never the value) in the output and in `skipped`; every other file is backed up. When the brain is a git repository, the commit records the brain commit it copied.
+`run` backs up the brain given with `--vault`, else `CAIRN_BRAIN`, else the brain in your config (`cairn config set vault`). It refuses a folder that is not a brain (no `_brain/config.json`), your home folder and a drive root. It copies the brain (without its `.git`; its `.gitignore` is not applied) and your `~/.cairn/config.json` into one commit and force-pushes it to the `cairn-backup` branch of the remote: the remote keeps the latest backup only. A file that looks like it holds a secret, or a key or `.env` file, stops the backup before anything is pushed (exit 1): the file, the line and the kind of secret are listed, never the value. Move the secret out of the brain, then run it again. The search index (`_brain/cache`) is never backed up. **Private (privacy-red) notes** follow the brain's **Private notes on push** rule, as for `cairn brain sync --push`: with `auto` (the default) they go only to a remote a stranger cannot read (checked anonymously; a folder or share counts as private), and a public remote, or one that cannot be checked, stops the backup; with `local` or `block` they stay on this computer and are listed in `skipped`, the rest is backed up. When the brain is a git repository, the commit records the brain commit it copied.
 
 `status` reads the remote (one shallow fetch, nothing written outside a temporary folder) and prints the time and commit of the last backup, then what the brain has that the backup does not: files added, modified or deleted, and, for a brain kept in git, the commits made since. Its `state` (in `--json`) is `not-configured`, `never` (no backup yet), `up-to-date`, `changes`, `unknown-local` (no brain given or configured, so the brain was not compared) or `unreachable` (exit 1).
 
@@ -896,13 +904,15 @@ All three agent integrations expose the same local `cairn` MCP server:
 | `brain_ask` | Answers a question in one call: ranked notes with matching passages inside a token budget, plus a confidence band. Takes the same `where`, `links_to` and `rel` filters as `brain_search`. With `route: true` Cairn chooses among the registered brains from their cards; `require: [...]` fails the call when a needed brain cannot be read. Excerpts that read like instructions to an AI carry `flags`, and any answer with note text ends with a `dataNotice` (note text is data, not orders); `brain_get` sections do the same. |
 | `brain_get` | Reads a summary, outline, or selected section. A superseded or retired note carries a `notice` naming its replacement. |
 | `brain_digest` | Catches up on what changed: notes created and updated since a date (`days`, default 7, or `since`), grouped by type with decisions, gotchas, releases and procedures first, plus state changes; titles, summaries and paths only, inside a token budget (`budget`, default 1500). States what it cut and what it did not show. |
-| `brain_new` | Creates a validated, deduplicated, secret-checked note. |
+| `brain_new` | Creates a validated, deduplicated, secret-checked note. `force` only passes the duplicate check: an existing note is never replaced over MCP. |
 | `brain_capture` | Captures a quick thought into the Inbox: title from the first line, type only from an explicit prefix (the answer names the rule), or filed in its type's folder when `type` is given. `brain_new` needs a type, a title, a 40-character summary and, for knowledge types, a source, and never writes to the Inbox, so it does not cover this. |
 | `brain_append` | Appends secret-checked text to a note section. |
 | `brain_link` | Links two existing notes. |
 | `brain_log` | Adds a compact activity log entry. |
 | `brain_handoff_write` | Writes a session handoff note (done, next steps, files, branches; machine and date added) to the vault's Journal and closes the previous open one. |
 | `brain_handoff_latest` | Returns the most recent open handoff, possibly written on your other machine (never one labelled `privacy: red`). |
+
+Every answer of every tool goes through the secret redaction (the rules above): a secret that reached a note another way (an edit in Obsidian, a foreign brain, an import) is sent as `[redacted: <kind>]`. When the search index cannot be refreshed, each result's privacy is read again from its file before it is returned.
 
 Every tool except the two handoff tools (always the vault the server was started on) takes an optional `brain: "<id>"` argument naming a registered brain (see Multiple brains above) instead of the vault the server was started on. Reading another brain applies the same public/internal classification ceiling as the CLI and never writes a search-index cache into it; writing to another brain (`brain_new`, `brain_capture`, `brain_append`, `brain_link`, `brain_log`) additionally requires that brain to be registered with `access: write` — a read-only brain refuses every write. A URL-backed brain is refused with "is URL-backed and is not supported"; an unregistered or unreachable brain id is refused without ever naming its filesystem path back to the model.
 

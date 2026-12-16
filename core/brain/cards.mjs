@@ -3,6 +3,7 @@ import { writeFileAtomic } from '../fs/atomic.mjs';
 import { join, resolve } from 'node:path';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
+import { privacyOf } from './labels.mjs';
 import { contentTerms, fold, stem } from './text.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
 import { listForeignNotes, readForeignNote } from './foreign.mjs';
@@ -180,14 +181,14 @@ export function suggestCard(vault, { vocabulary = 40, topics = 12, foreign = nul
   const folders = new Map();
   for (const { path: notePath, parsed: { props, body } } of cardNotes(vault, foreign)) {
     notes += 1;
-    ceiling = Math.max(ceiling, PRIVACY_LEVELS.indexOf(props.privacy));
+    ceiling = Math.max(ceiling, PRIVACY_LEVELS.indexOf(privacyOf(props)));
     const top = String(notePath ?? '').replaceAll('\\', '/').split('/');
     const folder = top.length > 1 && !/^[._]/.test(top[0]) ? top[0] : null;
     const zone = folder ? folders.get(folder) ?? { notes: 0, types: new Map(), privacy: -1, words: new Map() } : null;
     if (zone) {
       zone.notes += 1;
       if (props.type) zone.types.set(String(props.type), (zone.types.get(String(props.type)) ?? 0) + 1);
-      zone.privacy = Math.max(zone.privacy, PRIVACY_LEVELS.indexOf(props.privacy));
+      zone.privacy = Math.max(zone.privacy, PRIVACY_LEVELS.indexOf(privacyOf(props)));
       folders.set(folder, zone);
     }
     const list = (value) => (Array.isArray(value) ? value : value ? [value] : []).map((item) => String(item).replace(/^\[\[|\]\]$/g, ''));
