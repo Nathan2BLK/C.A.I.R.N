@@ -16,6 +16,7 @@ editUrl: false
 - [GET /api/proposals and GET /api/proposals/:id](#get-apiproposals-and-get-apiproposalsid)
 - [GET /api/install](#get-apiinstall)
 - [GET /api/agents](#get-apiagents)
+- [GET /api/author](#get-apiauthor)
 - [GET /api/agents/work?days=1..90&tool=all|claude-code|copilot|kiro](#get-apiagentsworkdays190toolallclaude-codecopilotkiro)
 - [GET /api/agents/work/session?tool=&id=](#get-apiagentsworksessiontoolid)
 - [GET /api/agents/work/messages?tool=&id=](#get-apiagentsworkmessagestoolid)
@@ -397,6 +398,10 @@ Returns the team roster from the enabled packs: name, description, tier, tools, 
   "notes": [] }
 ```
 
+### `GET /api/author`
+
+What you can create in Team › Create and what you already made (the same core as `cairn new`, `core/author/`): `kinds` (skill, agent, mode, rule, pack, each with `label`, `what`, `pick`, `cost`, `targets` and `fields`: `id`, `type` text|long|list|choice|choices|boolean, `required`, `advanced`, `label`, `help`, `example`, `options`, `explain`), `targets`, `limits` (the word and line limits the checks use), `creations` (`personal`: your personal skills and rules; `packs`: each pack in the workshop `~/.cairn/workshop/<id>` with its `items` and whether it is `added`), `words` (what the coordinator, the instructions and the skill list load on every turn now) and `packs` (your workshop pack ids). Open like `/api/agents`: names and descriptions only.
+
 ### `GET /api/agents/work?days=1..90&tool=all|claude-code|copilot|kiro`
 
 How the agents shared the work (Team › Work), from the session summary the `collect` job writes (`~/.cairn/hub/sessions.json`, every 6 hours by the maintenance job `usage-collect`). It never reads a transcript and holds names, times, outcomes and counts only. `days` defaults to 30. Sessions of a tool switched off in Setup are left out.
@@ -622,6 +627,10 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `proposal-reject` | `id`, `reason` (500 characters at most) | reject | plan |
 | `proposal-revert` | `id` | revert what accept wrote | plan: files to remove |
 | `pack-enable`, `pack-disable` | `name` | write the config, then `cairn install --apply` (with backup) | the next `packs` list and the install changes it implies |
+| `author-check` | `kind` (skill, agent, mode, rule, pack), `draft` (the kind's fields; text, lists of text, booleans; 16 KB per field), `target` (`{ kind: 'personal' }` or `{ kind: 'pack', pack: '<id>' }`), `editing` (the name being changed) | nothing: the live checks of Team › Create, the rules `cairn lint` and `cairn pack validate` apply plus required fields, taken names, look-alike skills and the every-turn cost | `ok` (no error), `clean` (no warning), `findings` (`severity`, `rule`, `field`, `message`), `file` (`file`: where it goes, `content`: what goes in it), `impact` (words now, added, limit) |
+| `author-save` | as `author-check`, plus `force` (boolean: save with warnings on purpose) | `cairn new <kind>`: writes the personal pack, or a workshop pack (made on first use) which is then validated, added or updated, pinned and turned on. Errors return the plan with `ok: false`; warnings without `force` are 409 `author_not_clean` with `findings` | the plan: `check`, `target`, `writes` |
+| `author-load` | `kind`, `name`, `target` | nothing: reads a creation back as a draft for editing | `draft`, `editing`, `target` |
+| `author-remove` | `kind`, `name`, `target` | `cairn new remove`: removes it and publishes the pack again | `changes` |
 | `pack-add` | `source` (git https URL or folder, 1024 characters at most), `ref`, `sha256`, `org` (boolean) | `cairn pack add`: fetch, check against the pack contract, copy to `~/.cairn/packs/<id>` and pin in `packs.lock.json`. The pack starts off | `cairn pack add --dry-run` result: `added` (id, version, content hash, agents, skills, `capabilities`), `ref`, `commit`, `layer`, warnings; and `capabilities`: what the pack can make your tools do once enabled, `{ mcp: [{ name, command or url }], autoApprove: [{ server, tools }], skills: [{ name, allowedTools?, hooks?, shell? }], agents: [{ name, tools }], facts: [one sentence each] }` |
 | `pack-update` | `id`, `ref`, `sha256`, `yes` (boolean: you confirm what the preview's `capabilities.added` lists) | `cairn pack update` from the pinned git source; when the pack is on and changed, `cairn install --apply` (with backup). An update that can do more than the installed version (a new MCP command, auto-approve request, skill that pre-approves tools or runs commands, agent tool) is refused with 409 `needs_review` (`reason: pack-capabilities-grew`, `capabilities`) unless `yes` is true | `from`, `to`, `changed`, and `capabilities`: `{ added, removed, grew }` (facts, as for `pack-add`) |
 | `pack-remove` | `id` | `cairn pack remove` (refused while the pack is on) | what is removed |
