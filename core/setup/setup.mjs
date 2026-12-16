@@ -4,7 +4,7 @@
 // Each step returns { id, title, status: done|skipped|failed, already, message, written, wouldWrite }:
 // nothing it writes or leaves out goes unsaid, in the text output and in --json.
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { composeTemplate } from '../brain/templates/compose.mjs';
 import { materializeTemplate } from '../brain/templates/materialize.mjs';
@@ -17,6 +17,7 @@ import { cairnHome, readJson } from '../install/state.mjs';
 import { appliedPreset, applyPreset, listPresets, planPreset } from '../presets.mjs';
 import { NEUTRAL_NAME, TOOL_IDS } from '../tools/presence.mjs';
 import { verifyInstall } from '../verify/verify.mjs';
+import { isInside } from '../security/real-path.mjs';
 
 export const SETUP_SCHEMA = 'cairn.setup/1';
 export const SETUP_STEPS = Object.freeze(['checks', 'brain', 'preset', 'install', 'verify', 'next']);
@@ -34,10 +35,7 @@ export function folderArg(raw, cwd = process.cwd()) {
   return resolve(cwd, text);
 }
 
-const inside = (parent, child) => {
-  const rel = relative(parent, child);
-  return rel === '' || (rel !== '..' && !rel.startsWith('..\\') && !rel.startsWith('../') && !isAbsolute(rel));
-};
+const inside = (parent, child) => isInside(parent, child, { allowEqual: true });
 const looksLikeBrain = (path) => existsSync(join(path, '_brain', 'config.json')) || existsSync(join(path, '.obsidian'));
 
 /** Where a new brain goes when none is named: Documents/cairn-brain when Documents exists, else the home folder. */

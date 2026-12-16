@@ -74,3 +74,99 @@ export function overlaps(a, b, seams = {}) {
   const platform = seams.platform ?? process.platform;
   return isInside(ra, rb, { allowEqual: true, platform }) || isInside(rb, ra, { allowEqual: true, platform });
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Writing below a root (a vault, a brain, a restore target). A file name a Windows machine cannot hold, or
+// holds as something else, is refused: a device name (NUL.md writes to the device and the note is lost),
+// a trailing dot or space (Windows drops it, so two names land on one file), a colon (an alternate data
+// stream, or a drive), and \\?\ or UNC prefixes. Vaults move between machines through git or a synced
+// folder, so names that are created (titles, config folders) follow the Windows rules on every platform.
+
+const DEVICE = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$|clock\$)$/i;
+// eslint-disable-next-line no-control-regex
+const BAD_CHARACTER = /[\u0000-\u001f<>:"|?*]/;
+
+/** True when `name` (a file or folder name) is a Windows device name, with or without an extension. */
+export function isReservedName(name) {
+  const stem = String(name ?? '').replace(/[. ]+$/, '').split('.')[0].trim();
+  return DEVICE.test(stem);
+}
+
+/** Why `name` cannot be one part of a path Cairn creates, or null. `windows: false` keeps only the portable rules. */
+export function nameProblem(name, { windows = true } = {}) {
+  const value = String(name ?? '');
+  if (!value) return 'an empty name';
+  if (value === '.' || value === '..') return `"${value}"`;
+  if (value.includes('\0') || /[\\/]/.test(value)) return 'a path separator or NUL';
+  if (!windows) return null;
+  if (BAD_CHARACTER.test(value)) return 'a character Windows refuses (< > : " | ? * or a control character)';
+  if (/[. ]$/.test(value)) return 'a trailing dot or space';
+  if (isReservedName(value)) return `the Windows device name ${value.replace(/[. ]+$/, '').split('.')[0].toUpperCase()}`;
+  return null;
+}
+
+/**
+ * Why `rel` cannot be a relative path below a root (a config folder, a manifest entry), or null: absolute,
+ * a drive or UNC or \\?\ prefix, a '..' or '.' part, an empty part, or a name nameProblem refuses.
+ */
+export function relativeProblem(rel, { windows = true } = {}) {
+  if (typeof rel !== 'string' || !rel.trim()) return 'it is empty';
+  if (/^[\\/]/.test(rel) || /^[A-Za-z]:/.test(rel)) return 'it is absolute (or names a drive, a share or a \\\\?\\ path)';
+  for (const part of rel.split(/[\\/]/)) {
+    const problem = nameProblem(part, { windows });
+    if (problem) return `it holds ${problem}`;
+  }
+  return null;
+}
+
+/** A file stem that names a note safely everywhere: trailing dots and spaces dropped; null for a device name. */
+export function portableStem(stem) {
+  const value = String(stem ?? '').replace(/[. ]+$/, '');
+  if (!value || isReservedName(value)) return null;
+  return value;
+}
+
+export class ContainmentError extends Error {
+  constructor(message, details = {}) {
+    super(message);
+    this.name = 'ContainmentError';
+    this.code = 'outside-root';
+    Object.assign(this, details);
+  }
+}
+
+/**
+ * The absolute path `rel` names below `root`, checked before Cairn writes there; throws ContainmentError.
+ *   - `rel` passes relativeProblem (Windows rules on Windows, or with windows: true);
+ *   - the path stays inside `root` as text, and where it really leads (links and junctions followed);
+ *   - no part between the root and the target is a link or a junction (a link inside the vault could
+ *     point anywhere, and a later write would follow it).
+ * Seams: platform, realpath, exists, lstat.
+ */
+export function resolveInside(root, rel, { platform = process.platform, windows = platform === 'win32', lstat = lstatSync, ...seams } = {}) {
+  const api = pathApi(platform);
+  const refuse = (why) => { throw new ContainmentError(`Refused to write ${JSON.stringify(String(rel))} in ${root}: ${why}.`, { root, rel }); };
+  const problem = relativeProblem(rel, { windows });
+  if (problem) refuse(problem);
+  const base = api.resolve(root);
+  const target = api.resolve(base, rel);
+  if (!isInside(base, target, { platform })) refuse('it is outside');
+  const realRoot = realPathOf(base, { platform, ...seams });
+  const real = realPathOf(target, { platform, ...seams });
+  if (!realRoot || !real || !isInside(realRoot, real, { platform })) refuse('it leads outside (a link, a junction or a short name)');
+  let current = base;
+  for (const part of api.relative(base, target).split(api.sep)) {
+    current = api.join(current, part);
+    let stats;
+    try { stats = lstat(current); } catch { break; }
+    if (stats.isSymbolicLink()) refuse(`${api.relative(base, current)} is a link or a junction`);
+  }
+  return target;
+}
+
+/** resolveInside for an absolute or root-relative `path` already joined to `root`. */
+export function assertWritableInside(root, path, seams = {}) {
+  const api = pathApi(seams.platform ?? process.platform);
+  const rel = api.relative(api.resolve(root), api.resolve(root, path));
+  return resolveInside(root, rel, seams);
+}

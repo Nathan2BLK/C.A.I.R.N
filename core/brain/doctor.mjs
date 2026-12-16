@@ -117,6 +117,9 @@ function aboveCeiling(path, ceiling) {
  */
 export async function brainDoctor(vault, { providerOptions } = {}) {
   const findings = [];
+  try {
+    for (const problem of loadVaultConfig(vault).findings ?? []) findings.push(finding('warn', problem.code, problem.message, { fix: 'Use a folder name inside the vault in _brain/config.json.' }));
+  } catch { /* an unreadable config is reported by the checks below */ }
   const brains = knownBrains(vault);
   const registry = new Map(loadBrains(vault).brains.map((brain) => [brain.id, brain]));
   const report = [];

@@ -9,6 +9,7 @@ import { probeService } from '../../core/service/client.mjs';
 import { updateServiceState } from '../../core/service/state.mjs';
 import { childEnv, takeSecret } from '../../core/security/child-env.mjs';
 import { constants as osConstants, setPriority } from 'node:os';
+import { resolveExecutable } from '../../core/security/executable.mjs';
 
 const USAGE = 'Usage: cairn hub [--port <n>] [--no-open] [--foreground] [--home <dir>] [--vault <dir>]';
 
@@ -74,7 +75,10 @@ function missingVaultLine(home) {
 export function openBrowser(url, platform = process.platform) {
   const [command, args] = platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
     : platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
-  const child = spawn(command, args, { detached: true, stdio: 'ignore', shell: false, env: childEnv() });
+  // By absolute path: never a program of that name in the folder the hub was started from.
+  const program = resolveExecutable(command, { platform });
+  if (!program) { console.error(`Could not open a browser; open ${url} yourself.`); return; }
+  const child = spawn(program, args, { detached: true, stdio: 'ignore', shell: false, env: childEnv() });
   child.on('error', () => console.error(`Could not open a browser; open ${url} yourself.`));
   child.unref();
 }

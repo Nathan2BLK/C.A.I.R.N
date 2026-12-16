@@ -8,6 +8,7 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cairnHome } from '../install/state.mjs';
+import { safeConfigArgs } from '../security/git.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { hashDirectory } from '../spec/hash.mjs';
 import { isExternalSource } from '../spec/lock.mjs';
@@ -121,11 +122,11 @@ export function checkPackUpdates({ home, ids, git = defaultGit, save = true, now
     const unknown = [...wanted].filter((id) => !entries.some((entry) => entry.id === id));
     if (unknown.length) throw new PackSourceError('pack-unknown', `Refused: ${unknown.join(', ')} ${unknown.length === 1 ? 'is not a pack' : 'are not packs'} added from a git repository.`);
   }
-  const safe = ['-c', 'protocol.ext.allow=never', '-c', 'core.fsmonitor=false'];
+  const safe = safeConfigArgs();
   const packs = entries.map((entry) => {
     const url = urlOf(entry);
     try {
-      const remote = parseLsRemote(git([...safe, 'ls-remote', '--quiet', url], { timeout: 60_000 }));
+      const remote = parseLsRemote(git([...safe, 'ls-remote', '--quiet', '--', url], { timeout: 60_000 }));
       return compareRemote(entry, remote);
     } catch (error) {
       const stderr = scrub(error.stderr ?? error.message);

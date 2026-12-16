@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep, isAbsolute } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { adaptersFrom } from './adapters.mjs';
 import { blockHash, replaceMarkedBlock } from './blocks.mjs';
 import { checkDrift } from './drift.mjs';
@@ -15,6 +15,7 @@ import { mcpStatus, toolPresent } from '../mcp/status.mjs';
 import { assessNodeVersion } from '../security/node-policy.mjs';
 import { retrySync } from '../fs/atomic.mjs';
 import { currentVersion } from '../version.mjs';
+import { isInside } from '../security/real-path.mjs';
 
 // The install manifest (rendered/install/manifest.json) and each backup manifest: `schemaVersion` is
 // the format, `cairnVersion` the Cairn that wrote it. A newer format is read for what this Cairn
@@ -44,10 +45,8 @@ function hasCairnMarker(content) {
   return /cairn:managed-file/.test(Buffer.from(content).toString('utf8'));
 }
 
-export function within(root, path) {
-  const rel = relative(root, path);
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
-}
+/** `path` is `root` or below it (security/real-path.mjs isInside). */
+export const within = (root, path) => isInside(root, path, { allowEqual: true });
 
 export function allowedInstallRoots(home) {
   const root = cairnHome(home);

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, parse, resolve } from 'node:path';
 import { configuredVault } from '../config.mjs';
+import { relativeProblem } from '../security/real-path.mjs';
 
 export const DEFAULT_ROLES = Object.freeze({
   work: 'Work',
@@ -16,6 +17,13 @@ export const DEFAULT_ROLES = Object.freeze({
   templates: 'Templates',
   attachments: 'Attachments',
 });
+
+/** Why `folder` cannot name a folder in a vault (a role or a zone), or null. */
+export function folderProblem(folder) {
+  if (typeof folder !== 'string') return 'is not text';
+  const problem = relativeProblem(folder.replace(/[\\/]+$/, ''), { windows: true });
+  return problem ? problem.replace(/^it /, '') : null;
+}
 
 export function findVault(start = process.cwd(), env = process.env) {
   const configured = env.CAIRN_BRAIN;
@@ -67,6 +75,20 @@ export function loadVaultConfig(vaultRoot) {
     if (missing.length > 0) throw new Error(`Vault config removes required role(s): ${missing.join(', ')}`);
     roles = { ...raw.roles };
   }
+  // A role folder is a relative path inside the vault, the same on every machine: never absolute, no '..',
+  // no Windows device name. A bad one is dropped (a required role falls back to its default) and reported.
+  const findings = [];
+  for (const [role, folder] of Object.entries(roles)) {
+    const problem = folderProblem(folder);
+    if (!problem) continue;
+    findings.push({ code: 'role-invalid', role, message: `Role ${role} in _brain/config.json is ignored: ${problem}.` });
+    if (role in DEFAULT_ROLES) roles[role] = DEFAULT_ROLES[role];
+    else delete roles[role];
+  }
+  for (const zone of Array.isArray(raw.zones) ? raw.zones : []) {
+    const problem = folderProblem(zone?.folder);
+    if (problem) findings.push({ code: 'zone-invalid', zone: typeof zone?.folder === 'string' ? zone.folder : null, message: `A zone in _brain/config.json is ignored: its folder ${problem}.` });
+  }
 
   return {
     vault_id: raw.vault_id ?? basename(vault),
@@ -74,6 +96,7 @@ export function loadVaultConfig(vaultRoot) {
     schema_version: raw.schema_version ?? 1,
     roles,
     retrieval: retrievalSettings(raw.retrieval),
+    ...(findings.length ? { findings } : {}),
     // Optional name to greet the owner with (the hub); `owner` stays the login id.
     ...(typeof raw.display_name === 'string' && raw.display_name.trim() ? { display_name: raw.display_name.trim() } : {}),
   };

@@ -2,7 +2,7 @@ import { BUDGET_ADAPTERS, INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyUpdate, checkUpdate } from '../install/update.mjs';
 import { defaultRoots } from '../transcripts/replay.mjs';
@@ -15,6 +15,7 @@ import { MaintenanceScheduler } from './maintenance.mjs';
 import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { currentVersion } from '../version.mjs';
 import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
+import { isInside } from '../security/real-path.mjs';
 
 // One encoded part of an API path; a malformed "%" sequence is the caller's mistake (400), never a 500.
 function decodePathPart(part) {
@@ -62,10 +63,8 @@ const MIME = {
   '.xml': 'application/xml; charset=utf-8',
 };
 
-const inside = (root, path) => {
-  const rel = relative(root, path);
-  return rel !== '' && !rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel);
-};
+// Strictly below `root` (the one containment check: security/real-path.mjs).
+const inside = (root, path) => isInside(root, path);
 
 // Shown when no UI is built into hub/ui: no inline script or style (the CSP forbids both).
 const FALLBACK_PAGE = `<!doctype html>

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
@@ -7,6 +6,7 @@ import { materializeTemplate } from '../../core/brain/templates/materialize.mjs'
 import { DEFAULT_TEMPLATE } from '../../core/brain/templates/registry.mjs';
 import { validateTemplate } from '../../core/brain/templates/validate.mjs';
 import { defaultBrainPath } from '../../core/setup/setup.mjs';
+import { git as safeGit } from '../../core/security/git.mjs';
 
 // A path as one shell word: POSIX single quotes (nothing inside is expanded), PowerShell/cmd double quotes.
 export function shellWord(value, platform = process.platform) {
@@ -65,7 +65,7 @@ export async function runInit(args = []) {
     // The brain is made: a missing git is a warning, never a half-made brain that a re-run refuses.
     if (git) {
       try {
-        execFileSync('git', ['init', '--quiet', vault], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+        safeGit(null, ['init', '--quiet', '--', resolve(vault)]);
       } catch (error) {
         process.stderr.write(`Warning: git init skipped (${error.code === 'ENOENT' ? 'git not found' : String(error.stderr || error.message).trim().split(/\r?\n/)[0]}). Install git, then run: git init "${vault}"\n`);
       }

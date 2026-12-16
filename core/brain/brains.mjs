@@ -6,6 +6,7 @@ import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES } from './cards.mjs';
 import { findVault } from './config.mjs';
 import { BRAIN_FORMATS, CLASSIFICATIONS } from './foreign.mjs';
+import { samePlace } from '../security/real-path.mjs';
 
 const KINDS = new Set(['own', 'team', 'pod', 'provider', 'pack']);
 const ACCESS = new Set(['read', 'write']);
@@ -119,7 +120,7 @@ export function saveBrains(registry, vault = findVault(), { env = process.env } 
 // unplugged, moved or gone, Cairn still knows every other brain, and another brain can become the main one
 // with the list carried over (carryRegistry). The copy holds what the registry holds: ids, paths, cards.
 
-const samePath = (a, b) => relative(resolve(a), resolve(b)) === '';
+const samePath = (a, b) => samePlace(a, b); // links and junctions followed (security/real-path.mjs)
 const pathKey = (vault) => createHash('sha256').update(resolve(vault).replace(/[\\/]+$/, '').toLowerCase()).digest('hex').slice(0, 16);
 
 /** Folder of the registry copies: CAIRN_HOME (or ~/.cairn) / state / brains. */

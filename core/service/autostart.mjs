@@ -11,6 +11,8 @@ import { dirname, posix, win32 } from 'node:path';
 import { CLI_PATH } from './supervisor.mjs';
 import { serviceLogPath } from './state.mjs';
 import { envCairnHome } from '../install/state.mjs';
+import { childEnv } from '../security/child-env.mjs';
+import { requireExecutable } from '../security/executable.mjs';
 
 export const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 export const RUN_VALUE = 'CairnHub';
@@ -90,7 +92,8 @@ WantedBy=default.target
   return { platform, kind: 'systemd-user', file, content, ...owner };
 }
 
-const run = (command, args) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 30_000 });
+// reg, systemctl and powershell by absolute path (never a program of that name in the working folder).
+const run = (command, args) => execFileSync(requireExecutable(command), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 30_000, env: childEnv() });
 
 // PowerShell gets the values through environment variables, never spliced into the script text.
 const SHORTCUT_SCRIPT = '$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:CAIRN_LNK);$s.TargetPath=$env:CAIRN_TARGET;$s.Arguments=$env:CAIRN_ARGS;$s.IconLocation=$env:CAIRN_ICON;$s.WindowStyle=7;$s.Description=\'Cairn Hub\';$s.Save()';
@@ -154,8 +157,8 @@ export function enableAutostart(plan, { exec = run, write = writeFileSync, short
     if (shortcut && plan.shortcut) {
       try {
         mkdirSync(dirname(plan.shortcut.path), { recursive: true });
-        execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SHORTCUT_SCRIPT], {
-          env: { ...process.env, CAIRN_LNK: plan.shortcut.path, CAIRN_TARGET: plan.shortcut.target, CAIRN_ARGS: plan.shortcut.arguments, CAIRN_ICON: plan.shortcut.icon },
+        execFileSync(requireExecutable('powershell'), ['-NoProfile', '-NonInteractive', '-Command', SHORTCUT_SCRIPT], {
+          env: { ...childEnv(), CAIRN_LNK: plan.shortcut.path, CAIRN_TARGET: plan.shortcut.target, CAIRN_ARGS: plan.shortcut.arguments, CAIRN_ICON: plan.shortcut.icon },
           stdio: 'ignore', windowsHide: true, timeout: 30_000,
         });
         done.push(plan.shortcut.path);

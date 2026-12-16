@@ -6,25 +6,22 @@
 // a secret in a changed file or in a commit not pushed yet, a key or .env file, a privacy-red note
 // from a brain that is not encrypted, or when the brain is not one the person may push (a read-only
 // clone Cairn made, a foreign brain). Nothing is committed before every check passes.
-import { execFile, execFileSync } from 'node:child_process';
-import { promisify } from 'node:util';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { devNull, tmpdir } from 'node:os';
+import { devNull } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PRIVATE_NOTE_RULES } from './cards.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { isRed } from './labels.mjs';
+import { git as safeGit, gitAsync } from '../security/git.mjs';
 import { scanText } from '../security/scan.mjs';
 
 const MAX_LISTED = 200;
 const MAX_SCANNED_BYTES = 5 * 1024 * 1024;
 const MAX_MESSAGE = 200;
 
-const runGit = (cwd, args, { timeout = 120_000, env = {} } = {}) => execFileSync('git', ['-C', cwd, ...args], {
-  encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout, maxBuffer: 32 * 1024 * 1024,
-  // Never wait on a terminal prompt; a credential manager (the person's own sign-in) still works.
-  env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env },
-});
+// Every git command goes through core/security/git.mjs (absolute git, no hooks, the repository's own
+// config checked first). A credential manager (the person's own sign-in) still works; no terminal prompt.
+const runGit = (cwd, args, options = {}) => safeGit(cwd, args, { timeout: 120_000, maxBuffer: 32 * 1024 * 1024, ...options });
 
 const trimmed = (git) => (cwd, args, options) => String(git(cwd, args, options)).replace(/\s+$/, '');
 
@@ -83,7 +80,9 @@ function* gitStateSteps(path) {
   let gitDir;
   try {
     [top, gitDir] = String(yield ['rev-parse', '--show-toplevel', '--absolute-git-dir']).split(/\r?\n/);
-  } catch {
+  } catch (error) {
+    // A repository whose own config names a program for git to run is not touched at all.
+    if (error?.code === 'unsafe-git-config') return { isRepo: false, unsafe: error.keys, reason: error.message };
     return { isRepo: false };
   }
   // A folder inside another repository is not a brain repository of its own: its push would carry the outer repo.
@@ -184,10 +183,7 @@ export function brainGitState(path, { git = runGit } = {}) {
   return next.value;
 }
 
-const execFileAsync = promisify(execFile);
-const runGitAsync = (cwd, args) => execFileAsync('git', ['-C', cwd, ...args], {
-  encoding: 'utf8', windowsHide: true, timeout: 60_000, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-}).then(({ stdout }) => stdout);
+const runGitAsync = (cwd, args) => gitAsync(cwd, args, { timeout: 60_000, maxBuffer: 32 * 1024 * 1024 });
 
 /** Same as brainGitState, with git run as child processes the caller awaits: the event loop keeps going meanwhile. */
 export async function brainGitStateAsync(path, { git = runGitAsync } = {}) {
@@ -284,6 +280,64 @@ export function checkOutgoing(path, files, { encrypted = false, redOk = null, fo
   return problems;
 }
 
+const MAX_COMMITTED_BLOBS = 20_000;
+
+/**
+ * Check the file versions the unpushed commits carry (`upstream..HEAD`; every reachable commit when there
+ * is no upstream yet), read from git's objects rather than from disk: { file, line?, rule, message }[].
+ * `found.committedRed` collects privacy-red notes among them. Never throws: git failing means nothing to add.
+ */
+export function checkCommitted(path, upstream, { git = runGit, found = null } = {}) {
+  const problems = [];
+  let listing;
+  try {
+    listing = String(git(path, ['rev-list', '--objects', ...(upstream ? [`${upstream}..HEAD`] : ['HEAD']), '--']));
+  } catch {
+    return problems;
+  }
+  // Each object once, with the first path it was listed under (trees and commits have no file name).
+  const paths = new Map();
+  for (const line of listing.split('\n')) {
+    const space = line.indexOf(' ');
+    if (space !== 40 && space !== 64) continue;
+    const id = line.slice(0, space);
+    if (!paths.has(id)) paths.set(id, line.slice(space + 1));
+    if (paths.size >= MAX_COMMITTED_BLOBS) break;
+  }
+  if (!paths.size) return problems;
+  const ids = [...paths.keys()];
+  let raw;
+  try {
+    raw = git(path, ['cat-file', '--batch'], { input: `${ids.join('\n')}\n`, encoding: 'buffer', maxBuffer: 512 * 1024 * 1024, timeout: 300_000 });
+  } catch {
+    return problems;
+  }
+  const bytes = Buffer.isBuffer(raw) ? raw : Buffer.from(String(raw ?? ''));
+  let offset = 0;
+  while (offset < bytes.length) {
+    const end = bytes.indexOf(0x0a, offset);
+    if (end < 0) break;
+    const [id, type, size] = bytes.subarray(offset, end).toString('utf8').split(' ');
+    const length = Number(size);
+    if (!Number.isFinite(length)) { offset = end + 1; continue; }
+    const body = bytes.subarray(end + 1, end + 1 + length);
+    offset = end + 1 + length + 1;
+    const file = paths.get(id);
+    if (type !== 'blob' || !file) continue;
+    if (isRiskyFile(file)) {
+      problems.push({ file, rule: 'risky-file', message: `${file} is a key, password or .env file in a commit not pushed yet: keep it out of the brain (undo that commit)` });
+      continue;
+    }
+    if (length > MAX_SCANNED_BYTES || body.includes(0)) continue;
+    const text = body.toString('utf8');
+    for (const finding of scanText(text)) {
+      problems.push({ file, line: finding.line, rule: 'secret-committed', message: `${file}:${finding.line} in a commit not pushed yet looks like a ${finding.category} (undo or rewrite that commit)` });
+    }
+    if (found && file.toLowerCase().endsWith('.md') && isRedNote(text)) (found.committedRed ??= []).push(file);
+  }
+  return problems;
+}
+
 /**
  * A note whose front matter says privacy red, read like every label (labels.mjs: any case, quoted, a list,
  * a comment, a value Cairn does not know). A note that cannot be parsed is not red.
@@ -337,7 +391,7 @@ export function remoteVisibility(url, { git = runGit, timeout = 20_000 } = {}) {
   const https = publicReadUrl(url);
   if (!https) return { visibility: 'unknown', reason: 'not an https or ssh address' };
   try {
-    git(tmpdir(), ['-c', 'credential.helper=', '-c', 'core.askPass=', 'ls-remote', '--heads', https], {
+    git(null, ['-c', 'credential.helper=', '-c', 'core.askPass=', 'ls-remote', '--heads', '--', https], {
       timeout,
       // No configuration that could carry a login: no system or global file (an http.extraHeader token,
       // a URL rewrite), no config passed in the environment. A proxy set in the environment still works.
@@ -422,6 +476,7 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
   const allowed = pushAllowed(brain);
   const block = (reason) => ({ ...base, blocked: reason });
   if (!allowed.ok) return block(allowed.reason);
+  if (state.unsafe) return block(state.reason.replace(/^Refused to run git/, 'Cairn does not run git').replace(/\.$/, ''));
   if (!state.isRepo) return block(state.reason === 'inside another git repository' ? 'this brain folder sits inside another git repository; push that repository instead' : 'this brain folder is not a git repository');
   if (!state.hasRemote) return block('this brain has no remote yet: add one (git remote add origin <url>) to back it up');
   if (state.detached) return block('the brain is not on a branch (detached HEAD)');
@@ -448,6 +503,19 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
   // then each is judged by the rule below (a batch git-crypt check, and the remote checked at most once).
   const found = { red: [] };
   const problems = checkOutgoing(brain.path, outgoing, { redOk: () => true, found });
+  // The commits themselves, as git will send them: a file committed with a secret and edited or deleted since
+  // is sent in its committed form, which the files on disk no longer show.
+  const seen = new Set(problems.map((p) => `${p.file}\0${p.line ?? ''}\0${p.rule}`));
+  for (const problem of checkCommitted(brain.path, state.upstream, { git, found })) {
+    const key = `${problem.file}\0${problem.line ?? ''}\0${problem.rule === 'secret-committed' ? 'secret' : problem.rule}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    problems.push(problem);
+  }
+  for (const file of found.committedRed ?? []) {
+    committed.add(file);
+    if (!found.red.includes(file)) found.red.push(file);
+  }
   const red = found.red;
   // A git-crypt label is checked against .gitattributes; sops, age and other labels cannot be checked per file and are trusted.
   const cryptCovered = red.length && (label === 'git-crypt' || detected === 'git-crypt') ? gitCryptFiles(brain.path, red, git) : new Set();
@@ -559,6 +627,7 @@ export function pullPlan(brain, { git = runGit } = {}) {
   const state = brainGitState(brain.path, { git });
   const base = { op: 'pull', id: brain.id, path: brain.path, state, blocked: null, notes: [] };
   if (brain.managed) return { ...base, blocked: 'Cairn updates this read-only clone itself: use “Pull connected brains” or cairn brain brains update' };
+  if (state.unsafe) return { ...base, blocked: state.reason.replace(/^Refused to run git/, 'Cairn does not run git').replace(/\.$/, '') };
   if (!state.isRepo) return { ...base, blocked: 'this brain folder is not a git repository' };
   if (!state.upstream) return { ...base, blocked: state.hasRemote ? 'this branch has no upstream yet: push it once first' : 'this brain has no remote' };
   if (state.changeCount) return { ...base, blocked: 'the brain has changes not saved yet: push them first (Cairn never overwrites them)' };
@@ -570,7 +639,7 @@ export function applyPull(brain, { git = runGit } = {}) {
   if (plan.blocked) throw Object.assign(new Error(`Refused: ${plan.blocked}.`), { code: 'refused' });
   const run = trimmed(git);
   try {
-    run(brain.path, ['fetch', '--quiet'], { timeout: 300_000 });
+    run(brain.path, ['fetch', '--quiet', '--no-recurse-submodules'], { timeout: 300_000 });
     const [behind, ahead] = run(brain.path, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD']).split(/\s+/).map(Number);
     if (behind && ahead) throw new Error(`diverged: ${ahead} local and ${behind} remote commits; merge them in a terminal`);
     if (behind) run(brain.path, ['merge', '--ff-only', '--quiet', '@{upstream}']);
@@ -583,9 +652,10 @@ export function applyPull(brain, { git = runGit } = {}) {
 /** Fetch only: refreshes ahead/behind without changing a file. */
 export function fetchBrain(brain, { git = runGit } = {}) {
   const state = brainGitState(brain.path, { git });
+  if (state.unsafe) throw Object.assign(new Error(state.reason), { code: 'refused' });
   if (!state.isRepo || !state.hasRemote) throw Object.assign(new Error(`Refused: ${state.isRepo ? 'this brain has no remote' : 'this brain folder is not a git repository'}.`), { code: 'refused' });
   try {
-    trimmed(git)(brain.path, ['fetch', '--quiet', state.remoteName], { timeout: 300_000 });
+    trimmed(git)(brain.path, ['fetch', '--quiet', '--no-recurse-submodules', '--', state.remoteName], { timeout: 300_000 });
   } catch (error) {
     throw Object.assign(new Error(`Could not reach the remote: ${gitError(error)}.`), { code: 'fetch_failed' });
   }

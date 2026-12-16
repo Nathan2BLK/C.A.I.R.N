@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, parse, relative, resolve, sep } from 'node:path';
 import { lintVaultNotes } from '../brain/lint.mjs';
@@ -9,18 +8,27 @@ import { scanLinesForSecrets, validateGitRemote } from './security.mjs';
 import { readCard } from '../brain/cards.mjs';
 import { isRedNote, isRiskyFile, remoteVisibility } from '../brain/sync.mjs';
 import { configuredVault } from '../config.mjs';
+import { assertNotOption, git as safeGit, gitEnv } from '../security/git.mjs';
 
 // Every git call of backup run, status and restore: never a credential prompt (a remote that needs a login
 // fails with git's message instead of hanging the command or popping a window), and a bound on the time.
 export const GIT_TIMEOUT_MS = 300_000;
 export const gitOptions = (cwd, env = process.env) => ({
-  cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: GIT_TIMEOUT_MS,
-  env: { ...env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+  cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: GIT_TIMEOUT_MS, env: gitEnv(env),
 });
 
+// Through core/security/git.mjs: absolute git, no hooks, the brain's own git config checked first.
 function git(cwd, args) {
-  return execFileSync('git', args, gitOptions(cwd)).trim();
+  return String(safeGit(cwd, args, { timeout: GIT_TIMEOUT_MS })).trim();
 }
+
+// In a repository Cairn has just made in its own new temporary folder (nothing there to check).
+function tempGit(work, args, { timeout = GIT_TIMEOUT_MS } = {}) {
+  return String(safeGit(work, args, { timeout, check: false })).trim();
+}
+
+// A new private folder under the system temp folder (mkdtemp: a name nobody could prepare in advance).
+const newTemp = (prefix) => mkdtempSync(join(tmpdir(), `${prefix}-`));
 
 // The brain to back up: --vault, then CAIRN_BRAIN, then the brain in config.json (`vault`, what setup writes).
 function vaultRoot({ vault, env = process.env, root }) {
@@ -150,22 +158,21 @@ export function runBackup({ home, vault, env = process.env, visibility = null } 
   for (const file of keptLocal) excluded.add(resolve(brain, file));
   const skipped = keptLocal.map((file) => ({ file, reason: 'private (privacy-red) note: kept on this computer' }));
 
-  const work = join(tmpdir(), `cairn-backup-${process.pid}-${Date.now()}`);
+  const work = newTemp('cairn-backup');
   try {
-    mkdirSync(work, { recursive: true });
-    git(work, ['init']);
+    tempGit(work, ['init', '--quiet']);
     const copiedVault = join(work, 'vault');
     cpSync(brain, copiedVault, { recursive: true, filter: copyFilter(excluded) });
     mkdirSync(join(work, 'cairn'), { recursive: true });
     cpSync(configPath, join(work, 'cairn', 'config.json'));
-    git(work, ['add', '--all']);
+    tempGit(work, ['add', '--all']);
     // The brain's own commit, when it is a git repository: `cairn backup status` counts the commits made since.
     const head = vaultHead(brain);
     const message = head ? `chore: backup personal brain\n\n${VAULT_HEAD} ${head}` : 'chore: backup personal brain';
-    git(work, ['-c', 'user.name=Cairn', '-c', 'user.email=cairn@localhost', 'commit', '-m', message, '--allow-empty']);
-    git(work, ['remote', 'add', 'backup', remote]);
-    git(work, ['push', '--force', 'backup', `HEAD:refs/heads/${BACKUP_BRANCH}`]);
-    return { remote, vault: brain, commit: git(work, ['rev-parse', 'HEAD']), skipped };
+    tempGit(work, ['-c', 'user.name=Cairn', '-c', 'user.email=cairn@localhost', 'commit', '-m', message, '--allow-empty']);
+    tempGit(work, ['remote', 'add', '--', 'backup', assertNotOption(remote, 'backup remote')]);
+    tempGit(work, ['push', '--force', 'backup', `HEAD:refs/heads/${BACKUP_BRANCH}`]);
+    return { remote, vault: brain, commit: tempGit(work, ['rev-parse', 'HEAD']), skipped };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -177,9 +184,8 @@ function configuredRemote(root) {
 }
 
 function temporaryRepository(prefix) {
-  const work = join(tmpdir(), `${prefix}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-  mkdirSync(work, { recursive: true });
-  git(work, ['init', '--quiet']);
+  const work = newTemp(prefix);
+  tempGit(work, ['init', '--quiet']);
   return work;
 }
 
@@ -187,16 +193,16 @@ function temporaryRepository(prefix) {
 function fetchBackup(work, remote) {
   let heads;
   try {
-    heads = git(work, ['ls-remote', '--heads', remote, BACKUP_BRANCH]);
+    heads = tempGit(work, ['ls-remote', '--heads', '--', remote, BACKUP_BRANCH]);
   } catch (error) {
     const reason = String(error.stderr ?? error.message).trim().split(/\r?\n/).filter(Boolean).at(-1) ?? 'git failed';
     throw Object.assign(new Error(`The backup remote cannot be read: ${reason}`), { code: 'UNREACHABLE' });
   }
   if (!heads) return null;
-  git(work, ['fetch', '--quiet', '--no-tags', '--depth', '1', remote, `refs/heads/${BACKUP_BRANCH}`]);
-  const commit = git(work, ['rev-parse', 'FETCH_HEAD']);
-  const at = git(work, ['log', '-1', '--format=%cI', 'FETCH_HEAD']);
-  const body = git(work, ['log', '-1', '--format=%B', 'FETCH_HEAD']);
+  tempGit(work, ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules', '--depth', '1', '--', remote, `refs/heads/${BACKUP_BRANCH}`]);
+  const commit = tempGit(work, ['rev-parse', 'FETCH_HEAD']);
+  const at = tempGit(work, ['log', '-1', '--format=%cI', 'FETCH_HEAD']);
+  const body = tempGit(work, ['log', '-1', '--format=%B', 'FETCH_HEAD']);
   const head = new RegExp(`^${VAULT_HEAD} ([0-9a-f]{40,64})$`, 'm').exec(body)?.[1] ?? null;
   return { commit, at, vaultHead: head };
 }
@@ -234,10 +240,10 @@ export function backupStatus({ home, vault, env = process.env } = {}) {
     let note = null;
     if (brainPath) {
       // The brain as `cairn backup run` would copy it, staged over the backup's tree, then compared.
-      git(work, ['read-tree', 'FETCH_HEAD']);
+      tempGit(work, ['read-tree', 'FETCH_HEAD']);
       cpSync(brainPath, join(work, 'vault'), { recursive: true, filter: copyFilter(statusExcluded(brainPath)) });
-      git(work, ['add', '--all', '--', 'vault']);
-      const lines = git(work, ['-c', 'core.quotePath=false', 'diff', '--cached', '--no-renames', '--name-status', 'FETCH_HEAD', '--', 'vault']).split(/\r?\n/).filter(Boolean);
+      tempGit(work, ['add', '--all', '--', 'vault']);
+      const lines = tempGit(work, ['-c', 'core.quotePath=false', 'diff', '--cached', '--no-renames', '--name-status', 'FETCH_HEAD', '--', 'vault']).split(/\r?\n/).filter(Boolean);
       const files = { added: [], modified: [], deleted: [] };
       for (const line of lines) {
         const [status, path] = line.split('\t');
@@ -288,7 +294,7 @@ export function restoreBackup({ home, from, to, env = process.env } = {}) {
   try {
     const last = fetchBackup(work, remote);
     if (!last) throw new Error(`${remote} has no ${BACKUP_BRANCH} branch: no backup to restore.`);
-    git(work, ['checkout', '--quiet', 'FETCH_HEAD']);
+    tempGit(work, ['checkout', '--quiet', 'FETCH_HEAD']);
     const backedUp = join(work, 'vault');
     if (!existsSync(backedUp)) throw new Error(`The backup ${last.commit} holds no vault folder: nothing to restore.`);
     if (!empty()) throw new Error(`Refusing to restore into ${target}: it is not an empty folder any more. Nothing was written.`);
@@ -328,10 +334,7 @@ export function restoreBackup({ home, from, to, env = process.env } = {}) {
 const BACKUP_REF = 'refs/heads/cairn-backup';
 
 function gitQuiet(cwd, args) {
-  return execFileSync('git', args, {
-    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 120_000,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
-  }).trim();
+  return String(safeGit(cwd, args, { timeout: 120_000, check: false })).trim();
 }
 
 const lastLine = (error) => String(error?.stderr || error?.message || error).trim().split(/\r?\n/).filter(Boolean).at(-1)
@@ -352,20 +355,19 @@ export function lastBackup({ home, env = process.env, git = gitQuiet } = {}) {
   } catch (error) {
     return { configured: true, remote: null, reachable: false, lastBackup: null, commit: null, error: error.message };
   }
-  const work = join(tmpdir(), `cairn-backup-watch-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const work = newTemp('cairn-backup-watch');
   try {
-    mkdirSync(work, { recursive: true });
     git(work, ['init', '--quiet']);
     let heads;
     try {
-      heads = git(work, ['ls-remote', remote, BACKUP_REF]);
+      heads = git(work, ['ls-remote', '--', remote, BACKUP_REF]);
     } catch (error) {
       return { configured: true, remote, reachable: false, lastBackup: null, commit: null, error: lastLine(error) };
     }
     const commit = heads.split(/\s+/)[0] || null;
     if (!commit) return { configured: true, remote, reachable: true, lastBackup: null, commit: null, error: null };
     try {
-      git(work, ['fetch', '--quiet', '--no-tags', '--depth', '1', remote, BACKUP_REF]);
+      git(work, ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules', '--depth', '1', '--', remote, BACKUP_REF]);
       return { configured: true, remote, reachable: true, lastBackup: git(work, ['log', '-1', '--format=%cI', 'FETCH_HEAD']), commit, error: null };
     } catch (error) {
       return { configured: true, remote, reachable: false, lastBackup: null, commit, error: lastLine(error) };

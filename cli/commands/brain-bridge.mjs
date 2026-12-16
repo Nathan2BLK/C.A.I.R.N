@@ -1,9 +1,6 @@
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import {
-  appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync,
-} from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { mkdtempSync } from 'node:fs';
@@ -26,6 +23,8 @@ import { cloneBrain, parseBrainRepo, updateBrainClone } from '../../core/brain/g
 import {
   classificationGate, resolveVault, safeNamespace, selectShareable,
 } from './brain-exchange.mjs';
+import { git as safeGit } from '../../core/security/git.mjs';
+import { samePlace } from '../../core/security/real-path.mjs';
 
 function fail(message) {
   process.stderr.write(`${message}\n`);
@@ -82,16 +81,7 @@ function option(vault, reference, { write = false } = {}) {
   return { reference: brain.id, ...brain, path: resolve(brain.path) };
 }
 
-function samePath(left, right) {
-  const canonical = (path) => {
-    try {
-      return realpathSync.native(resolve(path));
-    } catch {
-      return resolve(path);
-    }
-  };
-  return canonical(left) === canonical(right);
-}
+const samePath = (left, right) => samePlace(left, right);
 
 function formatFor(target) {
   return existsSync(join(target, '_brain', 'config.json')) ? 'cairn' : 'okf';
@@ -238,22 +228,25 @@ function assertSourceCurrent(source, proposal) {
 
 function assertTargetClean(target) {
   if (!existsSync(target)) return;
-  const gitOptions = { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', LANG: 'C' } };
-  const inside = spawnSync(
-    'git',
-    ['-C', target, 'rev-parse', '--is-inside-work-tree'],
-    gitOptions,
-  );
-  if (inside.error) throw new Error(`Cannot determine whether target git tree is clean: ${inside.error.message}`);
-  if (inside.status !== 0) {
-    if (/not a git repository/i.test(inside.stderr ?? '')) return;
+  const gitEnvC = { LC_ALL: 'C', LANG: 'C' };
+  let inside;
+  try {
+    inside = String(safeGit(target, ['rev-parse', '--is-inside-work-tree'], { env: gitEnvC })).trim();
+  } catch (error) {
+    if (error.code === 'unsafe-git-config') throw error;
+    if (error.code === 'ENOENT') throw new Error(`Cannot determine whether target git tree is clean: ${error.message}`);
+    if (/not a git repository/i.test(String(error.stderr ?? ''))) return;
     throw new Error('Cannot determine whether target is a git repository.');
   }
-  if (inside.stdout.trim() !== 'true') throw new Error('Cannot determine whether target git tree is clean.');
-  const status = spawnSync('git', ['-C', target, 'status', '--porcelain'], gitOptions);
-  if (status.error) throw new Error(`Cannot determine whether target git tree is clean: ${status.error.message}`);
-  if (status.status !== 0) throw new Error('Cannot determine whether target git tree is clean.');
-  if (status.stdout.trim()) throw new Error('Target git tree is dirty; apply was refused.');
+  if (inside !== 'true') throw new Error('Cannot determine whether target git tree is clean.');
+  let status;
+  try {
+    status = String(safeGit(target, ['status', '--porcelain'], { env: gitEnvC }));
+  } catch (error) {
+    if (error.code === 'unsafe-git-config') throw error;
+    throw new Error('Cannot determine whether target git tree is clean.');
+  }
+  if (status.trim()) throw new Error('Target git tree is dirty; apply was refused.');
 }
 
 function cairnOutput(note, namespace) {

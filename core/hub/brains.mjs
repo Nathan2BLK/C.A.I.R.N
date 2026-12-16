@@ -1,7 +1,6 @@
 // The hub's brain registry screen: every brain Cairn knows (own vault first) with its card, and the
 // brain-add / brain-remove actions. The same steps as `cairn init --template` + `cairn brain brains add`
 // and `cairn brain brains remove`; nothing is written before the person confirms a preview.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -26,6 +25,7 @@ import { brainGitState, brainGitStateAsync, pushAllowed, syncSummary } from '../
 import { findMovedBrain, relinkBrain, takenFolders } from '../brain/relocate.mjs';
 import { adoptPlan, applyAdopt } from '../brain/adopt.mjs';
 import { HubError } from './util.mjs';
+import { assertNotOption, git as safeGit } from '../security/git.mjs';
 import { overlaps, samePlace } from '../security/real-path.mjs';
 
 const KINDS = ['own', 'team', 'pod', 'provider'];
@@ -579,8 +579,8 @@ export async function applyBrainAdd(plan, { vault, home, git: gitSeam } = {}) {
     materializeTemplate(composed, plan.path, { owner: plan.owner, record: true });
     if (plan.git) {
       try {
-        execFileSync('git', ['init', '--quiet', plan.path], { stdio: 'ignore' });
-        if (plan.entry.repo) execFileSync('git', ['-C', plan.path, 'remote', 'add', 'origin', plan.entry.repo], { stdio: 'ignore' });
+        safeGit(null, ['init', '--quiet', '--', plan.path]);
+        if (plan.entry.repo) safeGit(plan.path, ['remote', 'add', '--', 'origin', assertNotOption(plan.entry.repo, 'repository address')], { check: false });
       } catch (error) {
         notes.push(`git could not be set up in the new brain (${error.message.split('\n')[0]}); run git init there yourself`);
       }

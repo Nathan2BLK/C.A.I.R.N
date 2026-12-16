@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, extname, relative, resolve } from 'node:path';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import { parseNote } from '../../core/brain/frontmatter.mjs';
 import { lintNoteFile } from '../../core/brain/lint.mjs';
@@ -8,6 +8,7 @@ import { latestHandoff } from '../../core/brain/handoff.mjs';
 import { isRed } from '../../core/brain/labels.mjs';
 import { isEligibleNote } from '../../core/brain/retrieval.mjs';
 import { isListedNotePath, listNotes } from '../../core/brain/vault.mjs';
+import { isInside } from '../../core/security/real-path.mjs';
 
 const MAX_DIGEST_LENGTH = 1500;
 
@@ -45,11 +46,7 @@ function titleFor(path, parsed) {
   return safeText(parsed.props.title ?? parsed.body.match(/^#\s+(.+)$/m)?.[1] ?? basename(path, extname(path)), 96);
 }
 
-function containsPath(parent, child) {
-  const difference = relative(resolve(parent), resolve(child));
-  return difference === '' || (difference !== '..' && !difference.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`)
-    && !isAbsolute(difference));
-}
+const containsPath = (parent, child) => isInside(parent, child, { allowEqual: true });
 
 function digest(vault, cwd) {
   const config = loadVaultConfig(vault);

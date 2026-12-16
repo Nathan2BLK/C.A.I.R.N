@@ -7,17 +7,16 @@
 // every page gets a short notice (plain markup, no script or style attribute, so the CSP is unchanged).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { currentVersion } from '../version.mjs';
+import { isInside } from '../security/real-path.mjs';
 
 export const DOCS_PREFIX = '/docs';
 export const DEFAULT_DOCS_DIR = fileURLToPath(new URL('../../docs-site/dist/', import.meta.url));
 
-const inside = (root, path) => {
-  const rel = relative(root, path);
-  return rel !== '' && !rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel);
-};
+// Strictly below `root` (the one containment check: security/real-path.mjs).
+const inside = (root, path) => isInside(root, path);
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" };
 /** Attribute values as the browser sees them (entities decoded), which is what CSP hashes. */
