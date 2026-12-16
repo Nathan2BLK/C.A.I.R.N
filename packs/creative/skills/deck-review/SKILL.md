@@ -13,7 +13,9 @@ findings the author fixes.
 
 1. **Brief.** Restate the one idea, the ask, the audience and the slot. If the deck does not make
    them clear, that is the first finding.
-2. **Craft.** Run the `deck-craft` review checklist slide by slide.
+2. **Craft.** Run the `deck-craft` review checklist slide by slide, including two checks: a slide
+   with no picture that explains it (and no reason for its bullets), and a new word with no
+   everyday analogy on its first use.
 3. **Brand.** Load `cairn brand show <pack>` and check every must. Machine-checkable ones by data:
    fonts used against `fonts`, colours against `forbidden-colors`, the logo on the layouts it
    requires, words per slide against `max-words`, text and background pairs against `contrast`.

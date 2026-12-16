@@ -92,6 +92,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **The desktop app shows the documentation.** The installer now carries the documentation site built for its version; the Documentation button no longer says to build it, and the Windows CI checks that the installed app serves `/docs/`.
 - README, security policy and contributing guide describe Cairn as it is: the hub listens on `127.0.0.1` only, with the exact network calls Cairn makes; CI and the release steps as they really run. The Kiro pilot checklist is now the [Kiro checklist](docs/KIRO-CHECKLIST.md).
 - **Claude Code plugin check uses a pinned Claude Code** (`CLAUDE_CODE_VERSION` in its workflow) instead of the newest one, so an upstream release no longer turns it red; the weekly run says when a newer version is out.
+- **`creative` 0.2.1: decks start from the picture, and keep a state file.** `presenter` states the branding pack's name, version and date before the first render, keeps `deck-brief.md` (audience, decisions, vocabulary, open questions), works in batches of about 5 slides reviewed in the dev server, and never stops a process it did not start. `deck-craft` and `deck-review` ask for a picture per slide and an everyday analogy per new word. `speech` writes cue notes of at most 60 words (clock, triggers, "Land it", "Then", "If asked") with an optional cheat sheet and backup file.
 
 ### Fixed
 - **Turning "What they said" off hides the messages at once.** On Team › Work, messages already read stayed on screen after the switch was turned off.
