@@ -1,0 +1,560 @@
+{
+  "note": "Reviewed MCP tools/list of cairn mcp. Update: UPDATE_SNAPSHOTS=1 node --test test/security-standards.test.mjs",
+  "sha256": "744af2da2e435df1f3d28fa4a0f51c2b508ef27edbabc0caa14056d6e16e909b",
+  "tools": [
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Get a compact map of the vault: counts, topics, and recent notes. Use it once at the start to learn what the brain covers; it answers no question (use brain_ask for that).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brain": {
+            "description": "Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "brain_context"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List notes matching words or front matter filters, with titles, summaries and paths but no note bodies. Use it to find or count notes; to answer a question, brain_ask is one call instead of a search then several reads.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "also": {
+            "description": "Up to 3 other phrasings of the query, searched too and fused with it: write the question in the other language of the notes (French or English), or with the words a note would use.",
+            "items": {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "brain": {
+            "description": "Registered brain id to search instead of the active vault (own vault when omitted). URL-backed brains are not supported.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "limit": {
+            "default": 5,
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "links_to": {
+            "description": "Only notes linking to this note (by name).",
+            "minLength": 1,
+            "type": "string"
+          },
+          "query": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "rel": {
+            "description": "Link type for links_to: the property holding the link (topics, related, ...) or mentions.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "where": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                }
+              ]
+            },
+            "description": "Only notes whose front matter matches, for example {\"status\": \"active\", \"topics\": \"azure\"}.",
+            "maxProperties": 8,
+            "type": "object"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "brain_search"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Answer a question from the brain in one call: the best notes, ranked, with the passages that match, inside a token budget, plus a confidence band (high, medium, low, none). Prefer it to brain_search followed by several brain_get. Use the words and language the notes are likely written in; give the question in their other language in also.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "also": {
+            "description": "Up to 3 other phrasings of the query, searched too and fused with it: write the question in the other language of the notes (French or English), or with the words a note would use.",
+            "items": {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "brain": {
+            "description": "Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "budget": {
+            "default": 2000,
+            "description": "Largest answer, in estimated tokens.",
+            "maximum": 4000,
+            "minimum": 200,
+            "type": "integer"
+          },
+          "limit": {
+            "default": 6,
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "links_to": {
+            "description": "Only notes linking to this note (by name).",
+            "minLength": 1,
+            "type": "string"
+          },
+          "query": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "rel": {
+            "description": "Link type for links_to: the property holding the link (topics, related, ...) or mentions.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "require": {
+            "description": "Brain ids this task cannot do without. If one cannot be read, the call fails and says which, instead of answering without it.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "route": {
+            "description": "Let Cairn choose among all registered brains from their cards (no model involved) and answer from the best ones in one budget. The answer lists the brains read, those needing the user's confirmation and those offline.",
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          },
+          "where": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                }
+              ]
+            },
+            "description": "Only notes whose front matter matches, for example {\"status\": \"active\", \"topics\": \"azure\"}.",
+            "maxProperties": 8,
+            "type": "object"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "brain_ask"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read one note progressively as a summary, outline, or selected section. Use it after brain_ask or brain_search when you need more of one note; start with outline, then read only the section you need rather than the whole note.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brain": {
+            "description": "Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "mode": {
+            "default": "summary",
+            "enum": [
+              "summary",
+              "outline",
+              "section"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "type": "object"
+      },
+      "name": "brain_get"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Catch up on what changed in the brain: notes created and updated since a date (decisions, gotchas, releases and procedures first), state changes (superseded, archived...), titles, summaries and paths only, inside a token budget. The answer says what was cut and what was not shown. Use it when returning after a break, not to answer a question.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brain": {
+            "description": "Registered brain id to read instead of the active vault (own vault when omitted). URL-backed brains are not supported.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "budget": {
+            "default": 1500,
+            "description": "Largest answer, in estimated tokens.",
+            "maximum": 4000,
+            "minimum": 200,
+            "type": "integer"
+          },
+          "days": {
+            "default": 7,
+            "description": "Window in days, today included.",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "since": {
+            "description": "First day of the window (YYYY-MM-DD), instead of days.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "brain_digest"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Create a validated, deduplicated, secret-checked brain note. Use it for a new, verified fact that no note holds yet; to add to an existing note, use brain_append. Fails on a possible duplicate (the answer names it) or when the note already exists.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "brain": {
+            "description": "Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "classification": {
+            "enum": [
+              "public",
+              "internal",
+              "confidential",
+              "restricted"
+            ],
+            "type": "string"
+          },
+          "force": {
+            "description": "Create the note even when a similar one exists. Never replaces an existing note.",
+            "type": "boolean"
+          },
+          "privacy": {
+            "enum": [
+              "green",
+              "orange",
+              "red"
+            ],
+            "type": "string"
+          },
+          "set": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "topic": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "personal",
+              "team",
+              "department"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "name": "brain_new"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Capture a quick thought into the brain's Inbox in one call: the title is the first line, the summary the text, and a type is set only from an explicit prefix (\"Decision:\", \"Gotcha:\", \"TODO\" ...; the answer names the rule). With type, the note is filed in that type's folder and validated like brain_new. Secret-checked. Use brain_new when you already have a typed, sourced note.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brain": {
+            "description": "Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "source": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "description": "File the note as this type, in its folder (needs a 40 to 200 character summary, and a source for knowledge types).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "brain_capture"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Append secret-checked text to a section of an existing note (Log by default; the section is created when missing). Use it to add to a note, not to create one. It does not edit or remove text already there.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brain": {
+            "description": "Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "section": {
+            "default": "Log",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "note",
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "brain_append"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Link one existing note to another through validated note properties. Use it when two notes are related and neither links the other yet; both notes must already exist.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brain": {
+            "description": "Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "target": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "note",
+          "target"
+        ],
+        "type": "object"
+      },
+      "name": "brain_link"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Append a compact, secret-checked activity log entry to log.md and today's journal. Use it to record work done, one line per entry; knowledge that should be found later goes in a note (brain_new), not in the log.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brain": {
+            "description": "Registered brain id to write to instead of the active vault; requires access: write. URL-backed brains are not supported.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "message": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "name": "brain_log"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Write a session handoff note to the own brain's Journal at the end of a session: what was done, the open next steps, files and branches touched; the machine name and date are added. Secret-checked; closes the previous open handoff. Use it when you stop work that another machine or session will pick up.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "branches": {
+            "items": {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "done": {
+            "description": "What the session did, in a few lines.",
+            "maxLength": 8000,
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "next": {
+            "description": "Open next steps, one per item.",
+            "items": {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "brain_handoff_write"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Get the most recent open session handoff of the own brain (possibly written on another machine): what was done, open next steps, files, branches, machine and time. Use at session start.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "brain_handoff_latest"
+    }
+  ]
+}

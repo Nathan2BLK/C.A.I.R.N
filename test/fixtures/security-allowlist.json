@@ -1,0 +1,256 @@
+{
+  "SEC-01": [
+    {
+      "file": "core/engines/detect.mjs",
+      "match": "{ ...options, shell: true }",
+      "reason": "Windows npm .cmd shims start only through cmd.exe. Only the registry's constant version probes take this path; this test checks every shim probe is plain characters."
+    },
+    {
+      "file": "core/engines/detect.mjs",
+      "match": "shell: Boolean(probe.shim) && platform === 'win32'",
+      "reason": "Caller side of the reviewed shim probe above: shell only for registry probes marked shim, on Windows."
+    },
+    {
+      "file": "core/verify/live.mjs",
+      "match": "{ ...options, shell: true }",
+      "reason": "cairn verify --live on Windows when claude is an npm .cmd shim. Every argument is a constant or a model id checked by SAFE_ARG (no quotes, %, &, |, ^); this test checks liveCommand refuses others."
+    },
+    {
+      "file": "core/verify/live.mjs",
+      "match": "shell: platform === 'win32' && /\\.(cmd|bat)$/i.test(program)",
+      "reason": "Caller side of the reviewed live check above: shell only for a .cmd/.bat program on Windows."
+    },
+    {
+      "file": "scripts/release.mjs",
+      "match": "shell: process.platform === 'win32' && command.endsWith('.cmd')",
+      "reason": "Maintainer release script: npm.cmd on Windows with constant arguments only (this test checks every run() call)."
+    },
+    {
+      "file": "packs/cairn-deck/tools/deck-check.mjs",
+      "match": "shell: process.platform === 'win32'",
+      "reason": "Developer tool a deck author runs by hand on their own deck: the deck and theme paths come from that person's own command line, no other party supplies them. Follow-up: start npm-cli.js with Node instead of a shell."
+    }
+  ],
+  "SEC-06": [
+    {
+      "file": "core/hub/maintenance-work.mjs",
+      "match": "...process.env, GIT_TERMINAL_PROMPT",
+      "reason": "Background brain git pulls. The hub removed CAIRN_HUB_TOKEN from process.env at start (takeSecret), so nothing secret is passed; moves to childEnv() inside the git runner (workstream D)."
+    },
+    {
+      "file": "core/service/autostart.mjs",
+      "match": "...process.env, CAIRN_LNK",
+      "reason": "cairn service enable runs from the CLI, not from the hub, and passes the shortcut values to PowerShell through env (never spliced). Should still use childEnv() at the next change."
+    }
+  ],
+  "SEC-07": [
+    {
+      "file": "cli/commands/brain-bridge.mjs",
+      "match": "const inside = spawnSync(",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "cli/commands/brain-bridge.mjs",
+      "match": "spawnSync('git', ['-C', target, 'status', '--porcelain']",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "cli/commands/init.mjs",
+      "match": "execFileSync('git', ['init', '--quiet', vault]",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/brain/digest.mjs",
+      "match": "output = execFileSync('git', [",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/brain/git-import.mjs",
+      "match": "const defaultGit = (args, options = {}) => execFileSync('git'",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/brain/github-brain.mjs",
+      "match": "execFile('git', args",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/brain/guard.mjs",
+      "match": "return execFileSync('git', args, {",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/brain/migrate.mjs",
+      "match": "'config', 'user.email'",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/brain/migrate.mjs",
+      "match": "spawnSync('git', ['-C', vault, 'status', '--porcelain']",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/brain/relocate.mjs",
+      "match": "'config', '--get', 'remote.origin.url'",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/brain/sync.mjs",
+      "match": "const runGit = (cwd, args",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/brain/write.mjs",
+      "match": "execFileSync('git', ['rev-parse', 'HEAD']",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/doctor.mjs",
+      "match": "execFileSync('git', ['--version']",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/doctor.mjs",
+      "match": "return execFileSync('git', args, { cwd",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/hub/brains.mjs",
+      "match": "execFileSync('git', ['init', '--quiet', plan.path]",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/hub/brains.mjs",
+      "match": "'remote', 'add', 'origin', plan.entry.repo",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/hub/maintenance-work.mjs",
+      "match": "const runGit = (cwd, args, timeout",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/install/backup.mjs",
+      "match": "return execFileSync('git', args, gitOptions(cwd))",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/install/backup.mjs",
+      "match": "return execFileSync('git', args, {",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/install/update.mjs",
+      "match": "return execFileSync('git', args, {",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/pack-source/add.mjs",
+      "match": "export const defaultGit = (args, options = {}) => execFileSync('git'",
+      "reason": "Direct git call; moves to the hardened runner core/security/git.mjs (workstream D). Remove this entry when it does."
+    },
+    {
+      "file": "core/spec/leak-guard.mjs",
+      "match": "execFileSync('git', ['ls-files'",
+      "reason": "Contributor tooling (cairn lint --leak-guard) listing files of the Cairn clone itself, read-only. Moves to core/security/git.mjs with workstream D like every other call."
+    }
+  ],
+  "SEC-11": [
+    {
+      "file": "core/brain/sync.mjs",
+      "match": "git(tmpdir(), [",
+      "reason": "git ls-remote with the shared temp folder as working folder (audit L2). Pending workstream D: a fresh mkdtemp folder or GIT_CEILING_DIRECTORIES. Remove when fixed."
+    },
+    {
+      "file": "core/install/backup.mjs",
+      "match": "`cairn-backup-${process.pid}-${Date.now()}`",
+      "reason": "Predictable backup work folder in the shared temp folder (audit L2). Pending workstream D: mkdtempSync. Remove when fixed."
+    },
+    {
+      "file": "core/install/backup.mjs",
+      "match": "`${prefix}-${process.pid}-${Date.now()}-${Math.random()",
+      "reason": "Backup work folder name in the shared temp folder made with mkdirSync (audit L2). Pending workstream D: mkdtempSync. Remove when fixed."
+    },
+    {
+      "file": "core/install/backup.mjs",
+      "match": "`cairn-backup-watch-${process.pid}",
+      "reason": "Backup watch folder in the shared temp folder (audit L2). Pending workstream D: mkdtempSync. Remove when fixed."
+    }
+  ],
+  "SEC-15": [
+    {
+      "file": "core/usage/github-quota.mjs",
+      "match": "this.fetch = () => fetch({ now",
+      "reason": "A local function named fetch (the quota reader), not the global fetch. It uses node:https to api.github.com, which never follows a redirect."
+    },
+    {
+      "file": "core/usage/github-quota.mjs",
+      "match": "`http://${raw}`",
+      "reason": "Parses an HTTPS_PROXY value written without a scheme; the proxy is only used for a CONNECT tunnel, the request itself stays TLS to api.github.com."
+    }
+  ],
+  "SEC-22": [
+    {
+      "file": "core/config/pack-models.mjs",
+      "match": "export function mergePackModels",
+      "reason": "Merges model catalogues from installed pack files into fresh objects; a __proto__ key could only change the prototype of that one result object (no global pollution). Follow-up: use ownValue/assertSafeKeys here too."
+    }
+  ],
+  "SEC-31": [
+    {
+      "file": "adapters/cairn-launcher.mjs",
+      "match": "return { command: 'cairn', args: [], shell: 'cairn' }",
+      "reason": "Fallback when the Node or CLI path holds a quote, $, backtick, backslash or newline. Pending workstream E (absolute launcher everywhere)."
+    },
+    {
+      "file": "adapters/cairn-launcher.mjs",
+      "match": "export const BARE_LAUNCHER",
+      "reason": "The bare launcher itself. Pending workstream E: drop it once every host uses the absolute launcher."
+    },
+    {
+      "file": "adapters/claude-code/capabilities.json",
+      "match": "\"SessionStart\": \"cairn hook session-start",
+      "reason": "Hook table; the Claude Code renderer replaces the leading cairn with the absolute, quoted launcher. Recheck with workstream E."
+    },
+    {
+      "file": "adapters/claude-code/capabilities.json",
+      "match": "\"SessionEnd\": \"cairn hook session-stop",
+      "reason": "Hook table; the Claude Code renderer replaces the leading cairn with the absolute, quoted launcher. Recheck with workstream E."
+    },
+    {
+      "file": "adapters/claude-code/capabilities.json",
+      "match": "\"command\": \"cairn hook post-edit",
+      "reason": "Hook table; the Claude Code renderer replaces the leading cairn with the absolute, quoted launcher. Recheck with workstream E."
+    },
+    {
+      "file": "adapters/kiro/index.mjs",
+      "match": "import { BARE_LAUNCHER",
+      "reason": "Kiro MCP entry outside Windows and Kiro hooks use a bare cairn (install audit F2). Pending workstream E."
+    },
+    {
+      "file": "adapters/kiro/index.mjs",
+      "match": "'cairn hook session-start --harness kiro'",
+      "reason": "Kiro hooks run through a shell with the workspace as current folder (install audit F2). Pending workstream E."
+    },
+    {
+      "file": "adapters/kiro/index.mjs",
+      "match": "'cairn hook post-edit --harness kiro'",
+      "reason": "Kiro hooks run through a shell with the workspace as current folder (install audit F2). Pending workstream E."
+    },
+    {
+      "file": "adapters/kiro/index.mjs",
+      "match": "'cairn hook session-stop --harness kiro'",
+      "reason": "Kiro hooks run through a shell with the workspace as current folder (install audit F2). Pending workstream E."
+    },
+    {
+      "file": "adapters/kiro/index.mjs",
+      "match": ": BARE_LAUNCHER;",
+      "reason": "Kiro MCP entry outside Windows uses a bare cairn (install audit F2). Pending workstream E."
+    },
+    {
+      "file": "packs/brain-skill/mcp/cairn.json",
+      "match": "\"command\": \"cairn\"",
+      "reason": "Copilot and VS Code MCP entry written as a bare cairn (install audit F2). Pending workstream E."
+    }
+  ]
+}
