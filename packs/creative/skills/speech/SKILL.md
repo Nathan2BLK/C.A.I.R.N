@@ -19,13 +19,21 @@ sources (brain notes, docs, measured figures, the speaker's own stories). Used b
    per click placed at that click, and a closing line that hands over to the next slide. Never read
    the slide's text aloud; add what the slide does not say. Stories are told concretely: who, what
    happened, what changed, how long it took.
-3. **Cue notes** (level 2): 3-6 bullets per slide, a few words each, in click order: the bridge,
-   one cue per click, the number to say exactly, the handover.
+3. **Cue notes** (level 2), one block per slide, at most about 60 words:
+   - header: the slot and the clock (`Slide 7 - slot 12:00-14:00 - clock 14:00`);
+   - 3-5 triggers, one per click, a few words each, in click order (the number to say exactly goes here);
+   - `Land it:` the one sentence the room must keep;
+   - `Then:` the handover to the next slide;
+   - `If asked:` the likely question and the short answer, with its source;
+   - at the start of each section, a clock check (where the talk should be now, and what to cut if late).
 4. **Keywords** (level 3): 1-3 words per slide, the trigger that brings back the whole passage;
-   fits on one card for the whole talk.
+   fits on one card for the whole talk. Optional: a one-page cheat sheet with the section clock
+   marks and the keywords.
 5. **Synchronize.** In Slidev, put the chosen level (cue notes by default) in each slide's notes
    comment and place `[click]` markers so the presenter view highlights the current cue. Keep the
-   three levels in one file next to the deck (`speech.md`), grouped by slide title.
+   three levels in one file next to the deck (`speech.md`), grouped by slide title. Sources,
+   caveats and the full answers to hard questions go in a backup file next to it (`backup-notes.md`),
+   not in the notes.
 6. **Time it.** Count words per slide and in total (`wc -w` per section), convert to minutes,
    and adjust until the total fits the spoken time with about 5 % slack. Report the table.
 7. **Questions.** List the 5-8 questions this audience is most likely to ask, each with a short
@@ -46,3 +54,4 @@ sources (brain notes, docs, measured figures, the speaker's own stories). Used b
 2. The deck with cue notes and `[click]` markers.
 3. Likely questions with answers.
 4. Total spoken time against the slot.
+5. Optional: the one-page cheat sheet, and `backup-notes.md` with sources and caveats.

@@ -30,6 +30,16 @@ Used by `presenter` (content) and `designer` (visual). In review mode, do not ed
 - Every number says what it is compared with and where it comes from, in plain words.
 - A diagram shows structure or flow; it never repeats the bullets next to it.
 
+## Visual first
+
+- Before writing text, name the picture that explains this slide in 5 seconds. A bullet slide needs
+  a reason: if a picture, a diagram or a number can carry it, use that.
+- For an audience new to the subject: one drawing per concept; a one-line everyday analogy for each
+  new word, on its first use; no unexplained jargon.
+- A section slide says what the section answers. It is never empty.
+- Counters such as "Part 1 of 2" only when the theme computes them; never typed by hand.
+- Proof goes in a source chip or the notes. A source card is for a technical audience only.
+
 ## Names and codes
 
 - **No back-references to private codes.** Never define a label such as "R1", "D12" or "P4" early
@@ -65,3 +75,7 @@ Return each failed item with the slide and a one-line fix, most severe first:
 6. More than one message or more than one accent on a slide.
 7. Reveals out of speaking order, or decorative motion.
 8. Overflow, overlap, contrast below WCAG AA or text smaller than about 14 px at 960x540.
+9. A slide with no picture, diagram or number that explains it in 5 seconds, and no reason for its
+   bullets.
+10. A new word, for an audience new to the subject, with no one-line everyday analogy on its first
+    use.

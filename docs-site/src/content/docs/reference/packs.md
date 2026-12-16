@@ -60,7 +60,7 @@ Layer `core`, version `0.1.0`, enabled by default.
 
 ## creative
 
-Layer `core`, version `0.2.0`, off by default (`cairn pack enable creative`).
+Layer `core`, version `0.2.1`, off by default (`cairn pack enable creative`).
 
 ### Agents in creative
 
