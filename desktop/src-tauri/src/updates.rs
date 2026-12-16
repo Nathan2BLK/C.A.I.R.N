@@ -6,6 +6,14 @@
 //! Skip this version. Nothing installs without that click. Every older version stays on the
 //! releases page, and the installer accepts an older version over a newer one.
 //!
+//! Preview channel (tray menu › Preview versions, off by default): the app also reads the `preview`
+//! pre-release, where CI puts the newest test build of a pull request (latest.json, signed with a
+//! separate preview key that only this channel trusts) and the newest release candidate or release
+//! (release.json, release key), see scripts/preview-channel.mjs. Same window, same checks of a
+//! signature bound to its version; nothing installs by itself.
+//! Turning it off while a test build is installed proposes the last final release, even though its
+//! version is lower: one click back to stable.
+//!
 //! Signed updates: the signature is checked against the public key built into the app, and its
 //! signed version must match the announced one. Cairn's engine is stopped only once the download
 //! is complete, just before the installer replaces its files.
@@ -21,6 +29,9 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub const RELEASES_URL: &str = "https://github.com/Nathan2BLK/C.A.I.R.N/releases";
+/// The Preview channel's manifest (the `preview` pre-release); the stable one is in the app's config.
+pub const PREVIEW_MANIFEST: &str =
+    "https://github.com/Nathan2BLK/C.A.I.R.N/releases/download/preview/latest.json";
 const FIRST_CHECK: Duration = Duration::from_secs(120);
 const EVERY: Duration = Duration::from_secs(6 * 3600);
 /// How often the app looks for a check asked from the hub (Setup › Updates › Check for updates).
@@ -42,6 +53,8 @@ pub enum UpdatePhase {
 pub struct UpdateView {
     phase: UpdatePhase,
     current_version: String,
+    /// "stable" or "preview".
+    channel: &'static str,
     version: Option<String>,
     date: Option<String>,
     notes: Option<String>,
@@ -57,6 +70,7 @@ pub struct Updates {
     later: Mutex<Option<String>>,
     pub notify_item: Mutex<Option<tauri::menu::CheckMenuItem<tauri::Wry>>>,
     pub check_item: Mutex<Option<tauri::menu::MenuItem<tauri::Wry>>>,
+    pub preview_item: Mutex<Option<tauri::menu::CheckMenuItem<tauri::Wry>>>,
 }
 
 impl Updates {
@@ -65,6 +79,7 @@ impl Updates {
             view: Mutex::new(UpdateView {
                 phase: UpdatePhase::None,
                 current_version: env!("CARGO_PKG_VERSION").to_string(),
+                channel: channel_name(cairn::read_config().preview_updates && preview_available()),
                 version: None,
                 date: None,
                 notes: None,
@@ -76,8 +91,38 @@ impl Updates {
             later: Mutex::new(None),
             notify_item: Mutex::new(None),
             check_item: Mutex::new(None),
+            preview_item: Mutex::new(None),
         }
     }
+}
+
+/// The app's real version (a test build carries a preview version that Cargo.toml does not know).
+pub fn init(app: &AppHandle) {
+    let version = app.package_info().version.to_string();
+    state(app).view.lock().unwrap().current_version = version;
+}
+
+fn channel_name(preview: bool) -> &'static str {
+    if preview {
+        "preview"
+    } else {
+        "stable"
+    }
+}
+
+/// Test builds carry a `preview` pre-release identifier (0.12.3-preview.57.pr98).
+fn is_preview_build(version: &semver::Version) -> bool {
+    version.pre.split('.').any(|part| part == "preview")
+}
+
+/// Whether the app should propose `remote`. Higher versions only, except one case: on the stable
+/// channel with a test build installed, the last final release is proposed even if it is lower,
+/// so turning Preview versions off is one click back to stable.
+fn wanted(preview: bool, current: &semver::Version, remote: &semver::Version) -> bool {
+    if !preview && is_preview_build(current) {
+        return remote != current && !is_preview_build(remote);
+    }
+    remote > current
 }
 
 fn state(app: &AppHandle) -> tauri::State<'_, Updates> {
@@ -164,10 +209,7 @@ pub async fn check(app: &AppHandle, asked: bool) {
     if asked {
         open_window(app);
     }
-    let result = match app.updater() {
-        Ok(updater) => updater.check().await.map_err(|e| e.to_string()),
-        Err(e) => Err(e.to_string()),
-    };
+    let result = find(app).await;
     match result {
         Ok(Some(found)) => {
             let version = found.version.clone();
@@ -201,6 +243,86 @@ pub async fn check(app: &AppHandle, asked: bool) {
             v.phase = UpdatePhase::Error;
             v.error = Some(format!("Could not check for a new version: {error}"));
         }),
+    }
+}
+
+/// The Preview channel's public key, built in by CI (variable CAIRN_PREVIEW_PUBKEY). Test builds are
+/// signed with its private key, which never signs a release: only apps on the Preview channel trust it.
+/// Without it (a local build) the channel is not offered.
+pub const PREVIEW_PUBKEY: Option<&str> = option_env!("CAIRN_PREVIEW_PUBKEY");
+
+pub fn preview_available() -> bool {
+    PREVIEW_PUBKEY.is_some_and(|key| !key.trim().is_empty())
+}
+
+/// The newest release candidate or final release, signed with the release key (the `preview`
+/// pre-release's release.json), then the last final release if that file is not there.
+const PREVIEW_RELEASES: &str =
+    "https://github.com/Nathan2BLK/C.A.I.R.N/releases/download/preview/release.json";
+const STABLE_MANIFEST: &str =
+    "https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/latest.json";
+
+fn url(text: &str) -> Result<tauri::Url, String> {
+    text.parse().map_err(|e| format!("{e}"))
+}
+
+async fn ask(
+    app: &AppHandle,
+    preview: bool,
+    endpoints: Option<Vec<tauri::Url>>,
+    pubkey: Option<&str>,
+) -> Result<Option<Update>, String> {
+    let comparator = move |current: semver::Version,
+                           release: tauri_plugin_updater::RemoteRelease| {
+        wanted(preview, &current, &release.version)
+    };
+    let mut builder = app.updater_builder().version_comparator(comparator);
+    if let Some(endpoints) = endpoints {
+        builder = builder.endpoints(endpoints).map_err(|e| e.to_string())?;
+    }
+    if let Some(key) = pubkey {
+        builder = builder.pubkey(key.trim());
+    }
+    let updater = builder.build().map_err(|e| e.to_string())?;
+    updater.check().await.map_err(|e| e.to_string())
+}
+
+/// Stable: the configured endpoint (the last final release). Preview: the newest test build (signed
+/// with the preview key) and the newest release (signed with the release key); the higher wins.
+async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
+    let preview = cairn::read_config().preview_updates && preview_available();
+    if !preview {
+        return ask(app, false, None, None).await;
+    }
+    let releases = ask(
+        app,
+        true,
+        Some(vec![url(PREVIEW_RELEASES)?, url(STABLE_MANIFEST)?]),
+        None,
+    )
+    .await;
+    let builds = ask(
+        app,
+        true,
+        Some(vec![url(PREVIEW_MANIFEST)?]),
+        PREVIEW_PUBKEY,
+    )
+    .await;
+    match (releases, builds) {
+        (Ok(a), Ok(b)) => Ok(match (a, b) {
+            (Some(a), Some(b)) => Some(if newer(&b.version, &a.version) { b } else { a }),
+            (a, b) => a.or(b),
+        }),
+        // One source unreachable (no test build published yet, say): the other one answers.
+        (Ok(found), Err(_)) | (Err(_), Ok(found)) => Ok(found),
+        (Err(e), Err(_)) => Err(e),
+    }
+}
+
+fn newer(a: &str, b: &str) -> bool {
+    match (semver::Version::parse(a), semver::Version::parse(b)) {
+        (Ok(a), Ok(b)) => a > b,
+        _ => false,
     }
 }
 
@@ -326,6 +448,25 @@ pub fn set_notify(app: &AppHandle, on: bool) {
     }
 }
 
+/// Tray menu › Preview versions, or the update window's link: saves the channel and checks at once,
+/// so turning it on shows the newest test build and turning it off proposes the last final release.
+pub fn set_preview(app: &AppHandle, on: bool) {
+    let on = on && preview_available();
+    let mut config = cairn::read_config();
+    config.preview_updates = on;
+    config.skipped_version = None;
+    let saved = cairn::write_config(&config);
+    let now = if saved.is_ok() { on } else { !on };
+    if let Some(item) = state(app).preview_item.lock().unwrap().as_ref() {
+        let _ = item.set_checked(now);
+    }
+    *state(app).later.lock().unwrap() = None;
+    set_view(app, |v| v.channel = channel_name(now));
+    if saved.is_ok() {
+        check_now(app);
+    }
+}
+
 pub fn open_releases_url(app: &AppHandle) {
     let _ = app.opener().open_url(RELEASES_URL, None::<&str>);
 }
@@ -391,6 +532,11 @@ pub fn open_releases(app: AppHandle) {
     open_releases_url(&app);
 }
 
+#[tauri::command]
+pub fn set_update_channel(app: AppHandle, preview: bool) {
+    set_preview(&app, preview);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -399,6 +545,7 @@ mod tests {
         UpdateView {
             phase,
             current_version: "0.0.0".into(),
+            channel: "stable",
             version: Some("9.9.9".into()),
             date: None,
             notes: None,
@@ -435,6 +582,52 @@ mod tests {
             assert!(!begin_install(&mut v), "{phase:?}");
             assert_eq!(v.phase, phase);
         }
+    }
+
+    fn v(text: &str) -> semver::Version {
+        semver::Version::parse(text).unwrap()
+    }
+
+    #[test]
+    fn stable_channel_proposes_higher_final_releases_only() {
+        assert!(wanted(false, &v("0.12.2"), &v("0.12.3")));
+        assert!(!wanted(false, &v("0.12.2"), &v("0.12.2")));
+        assert!(!wanted(false, &v("0.12.2"), &v("0.12.1")));
+        // A release candidate installed by hand is not pushed back to the last final release.
+        assert!(!wanted(false, &v("1.0.0-rc.1"), &v("0.12.2")));
+    }
+
+    #[test]
+    fn preview_channel_proposes_newer_test_builds_and_releases() {
+        assert!(wanted(true, &v("0.12.2"), &v("0.12.3-preview.57.pr98")));
+        assert!(wanted(
+            true,
+            &v("0.12.3-preview.57.pr98"),
+            &v("0.12.3-preview.60.pr99")
+        ));
+        assert!(wanted(true, &v("0.12.3-preview.57.pr98"), &v("0.12.3")));
+        assert!(!wanted(
+            true,
+            &v("0.12.3-preview.57.pr98"),
+            &v("0.12.3-preview.57.pr98")
+        ));
+        assert!(!wanted(true, &v("0.12.3-preview.57.pr98"), &v("0.12.2")));
+        assert!(wanted(
+            true,
+            &v("1.0.0-rc.1"),
+            &v("1.0.0-rc.1.preview.70.pr101")
+        ));
+    }
+
+    #[test]
+    fn leaving_preview_goes_back_to_the_last_final_release() {
+        assert!(wanted(false, &v("0.12.3-preview.57.pr98"), &v("0.12.2")));
+        assert!(wanted(false, &v("0.12.3-preview.57.pr98"), &v("0.12.3")));
+        assert!(!wanted(
+            false,
+            &v("0.12.3-preview.57.pr98"),
+            &v("0.12.3-preview.60.pr99")
+        ));
     }
 
     #[test]

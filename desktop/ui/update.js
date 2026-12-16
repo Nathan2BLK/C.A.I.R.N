@@ -15,7 +15,8 @@
     'later': 'later_update',
     'skip': 'skip_update',
     'retry': 'check_update',
-    'releases': 'open_releases'
+    'releases': 'open_releases',
+    'channel': 'set_update_channel'
   };
   // The only address a link in the notes may open, and only through open_releases (the window cannot open arbitrary URLs).
   var RELEASES_URL = 'https://github.com/Nathan2BLK/C.A.I.R.N/releases';
@@ -44,6 +45,8 @@
     errorMessage: $('error-message'),
     actionError: $('action-error'),
     previewTag: $('preview-tag'),
+    channelText: $('channel-text'),
+    channelButton: $('channel-button'),
     phased: Array.prototype.slice.call(document.querySelectorAll('[data-show]'))
   };
 
@@ -71,6 +74,7 @@
     var total = size(s.total);
     return {
       phase: PHASES.indexOf(s.phase) >= 0 ? s.phase : 'checking',
+      channel: s.channel === 'preview' ? 'preview' : 'stable',
       currentVersion: bare(text(s.currentVersion, 40)),
       version: bare(text(s.version, 40)),
       date: text(s.date, 40),
@@ -368,6 +372,23 @@
     }
   }
 
+  // A test build's version carries a "preview" part (0.12.3-preview.57.pr98, scripts/preview-channel.mjs).
+  function isTestBuild(version) {
+    return !!version && /-(.+\.)?preview(\.|$)/.test(version);
+  }
+
+  var channel = 'stable';
+  function renderChannel(s) {
+    channel = s.channel;
+    if (s.channel === 'preview') {
+      setText(el.channelText, 'Preview versions are on: test builds are offered before their release.');
+      setText(el.channelButton, 'Back to final releases');
+    } else {
+      setText(el.channelText, 'Want to try what comes next?');
+      setText(el.channelButton, 'Get preview versions');
+    }
+  }
+
   var shownPhase = null;
   var swapTimer = 0;
   var focusNext = false;
@@ -388,7 +409,7 @@
         sub = 'You have the latest version' + (s.currentVersion ? ' (' + s.currentVersion + ')' : '') + '.';
         break;
       case 'available':
-        title = s.version ? 'Cairn ' + s.version + ' is ready' : 'A new version of Cairn is ready';
+        title = s.version ? (isTestBuild(s.version) ? 'Test build ' : 'Cairn ') + s.version + ' is ready' : 'A new version of Cairn is ready';
         setText(el.metaCurrent, s.currentVersion ? 'You have ' + s.currentVersion : '');
         var date = formatDate(s.date);
         setText(el.metaDate, date ? 'Released ' + date : '');
@@ -409,6 +430,7 @@
     }
 
     if (s.phase === 'downloading' || s.phase === 'installing') renderProgress(s);
+    renderChannel(s);
 
     if (changed) {
       shownPhase = s.phase;
@@ -486,7 +508,7 @@
     }
     var call;
     try {
-      call = Promise.resolve(bridge.invoke(command));
+      call = Promise.resolve(bridge.invoke(command, action === 'channel' ? { preview: channel !== 'preview' } : undefined));
     } catch (error) {
       call = Promise.reject(error);
     }
@@ -563,7 +585,7 @@
     var timers = [];
     var TOTAL = 50960000;
     var base = {
-      phase: 'checking', currentVersion: '0.10.0', version: null, date: null, notes: null,
+      phase: 'checking', channel: params.has('preview-channel') ? 'preview' : 'stable', currentVersion: '0.10.0', version: null, date: null, notes: null,
       error: null, downloaded: 0, total: null
     };
     var current = base;
@@ -629,8 +651,12 @@
     el.previewTag.hidden = false;
 
     return {
-      invoke: function (name) {
+      invoke: function (name, args) {
         switch (name) {
+          case 'set_update_channel':
+            base.channel = args && args.preview ? 'preview' : 'stable';
+            check();
+            break;
           case 'get_update':
             if (params.has('demo')) window.setTimeout(demo, 0);
             return Promise.resolve(current);

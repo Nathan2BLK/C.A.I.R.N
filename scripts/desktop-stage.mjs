@@ -7,10 +7,13 @@
 //
 //   node scripts/desktop-stage.mjs [--platform win-x64] [--node <local node binary, for tests>]
 //                                  [--updater-pubkey <minisign public key> --updater-endpoint <https url>]
+//                                  [--version <x.y.z-preview.<run>.pr<n>>]
 //
 // With an updater key the overlay also turns on signed app updates (the CI passes the repository's
 // public key). The build itself never signs (no createUpdaterArtifacts), so it needs no private key:
 // CI signs the final installer for the updater in a separate, tag-only job (.github/workflows/desktop.yml).
+// With --version the overlay gives the app that version instead of tauri.conf.json's: test builds of
+// pull requests carry a preview version (scripts/preview-channel.mjs) for the app's Preview channel.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -96,6 +99,11 @@ async function main(argv) {
     const endpoint = option('--updater-endpoint');
     if (!endpoint?.startsWith('https://')) throw new Error('--updater-endpoint must be an https URL');
     overlay.plugins = { updater: { pubkey, endpoints: [endpoint], requireSignedVersion: true } };
+  }
+  const version = option('--version');
+  if (version) {
+    if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`--version ${version} is not a version`);
+    overlay.version = version;
   }
   writeFileSync(join(stage, 'tauri.bundle.json'), `${JSON.stringify(overlay, null, 2)}\n`);
   console.log(`Staged ${files.length} Cairn files and Node.js ${localNode ? '(local)' : runtime.version} for ${platform} in ${stage}`);
