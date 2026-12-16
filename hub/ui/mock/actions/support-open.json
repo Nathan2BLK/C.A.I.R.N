@@ -1,0 +1,19 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/support-open",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "explorer /select,\"~\\.cairn\\support\\cairn-report-2026-12-15T07-12-04-512Z.json\"",
+      "writes": []
+    },
+    "result": {
+      "path": "~/.cairn/support/cairn-report-2026-12-15T07-12-04-512Z.json",
+      "open": "folder",
+      "program": "explorer"
+    }
+  }
+}

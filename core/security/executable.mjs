@@ -26,6 +26,7 @@ const WINDOWS_SYSTEM = Object.freeze({
   where: ['System32'],
   icacls: ['System32'],
   powershell: ['System32', 'WindowsPowerShell', 'v1.0'],
+  explorer: [],
 });
 
 const cache = new Map();

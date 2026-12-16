@@ -25,6 +25,7 @@ export const EVENTS = Object.freeze({
 
   // Hub (the local server behind the app).
   'hub.start': { port: 'int', ms: 'ms', supervised: 'bool', node: 'version' },
+  'hub.warm': { ms: 'ms', relink: 'ms', brain: 'ms', doctor: 'ms', install: 'ms', ledger: 'ms' },
   'hub.stop': { ms: 'ms' },
   'hub.request': { method: 'enum:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS', route: 'route', status: 'int', ms: 'ms', ...ERROR },
   'hub.request.slow': { method: 'enum:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS', route: 'route', status: 'int', ms: 'ms' },

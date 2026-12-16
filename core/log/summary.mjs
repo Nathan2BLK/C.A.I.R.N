@@ -10,6 +10,7 @@ const TITLES = {
   'cli.command': 'A command failed',
   'hub.request': 'The hub answered with an error',
   'hub.request.slow': 'The hub answered slowly',
+  'hub.warm': 'The hub took long to get ready',
   'service.hub.exit': 'The hub stopped unexpectedly',
   'service.giveup': 'The background service gave up restarting the hub',
   'job.end': 'A background job failed',

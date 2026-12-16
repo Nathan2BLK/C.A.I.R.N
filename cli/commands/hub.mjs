@@ -74,6 +74,9 @@ function missingVaultLine(home) {
   return null;
 }
 
+// A hub that needs longer than this to warm its first screens is logged as a warning (hub.warm).
+export const SLOW_WARM_MS = 20_000;
+
 // Opens the URL we built (never user input) without a shell.
 export function openBrowser(url, platform = process.platform) {
   const [command, args] = platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
@@ -132,8 +135,11 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
     log(`Cairn Hub on ${url} (127.0.0.1 only; answering in ${Date.now() - started} ms). ${options.supervised ? 'Running in the background.' : 'Press Ctrl+C to stop.'}`);
     logEvent('hub.start', { port, ms: Date.now() - started, supervised: Boolean(options.supervised), node: process.versions.node }, { home });
     try {
-      await hub.warm();
+      const parts = await hub.warm();
       log(`Cairn Hub warmed up in ${Date.now() - started} ms.`);
+      const warmMs = Date.now() - started;
+      // Over SLOW_WARM_MS it is a warning, so the support report lists it as a finding with each part's time.
+      logEvent('hub.warm', { ms: warmMs, ...(parts && typeof parts === 'object' ? parts : {}) }, { home, level: warmMs > SLOW_WARM_MS ? 'warn' : 'info' });
     } catch (error) {
       log(`Cairn Hub warm-up failed (${error.message}); pages load their data when asked.`);
     }

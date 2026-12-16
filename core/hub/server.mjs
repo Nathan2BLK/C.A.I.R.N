@@ -127,7 +127,7 @@ export function createHub({
   home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, changelogPath = CHANGELOG_PATH, roots = defaultRoots(), ledgerPath, scenariosDir,
   adapters = [...INSTALL_ADAPTERS], budgetAdapters = [...BUDGET_ADAPTERS],
   runners, checkUpdate: update = checkUpdate, applyUpdate: applyGitUpdate = applyUpdate, now, token: givenToken, githubQuota,
-  lifecycle = {}, maintenance: maintenanceOptions = {}, autostart, brainRepos, doctorFixRun, supportSeams, workspace: workspaceSeams = {},
+  lifecycle = {}, maintenance: maintenanceOptions = {}, autostart, brainRepos, doctorFixRun, supportSeams, supportOpen, workspace: workspaceSeams = {},
 } = {}) {
   const token = givenToken ?? randomBytes(32).toString('base64url');
   if (host !== HUB_HOST) throw new Error(`Refused: the hub binds ${HUB_HOST} only (asked for ${host})`);
@@ -167,7 +167,7 @@ export function createHub({
       if (life.supervised && life.requestExit) setTimeout(() => life.requestExit(75), 500).unref?.();
     },
   });
-  const context = { home, data, jobs, adapters, checkUpdate: update, applyUpdate: applyGitUpdate, life, maintenance, autostart, brainRepos, doctorFixRun, supportSeams };
+  const context = { home, data, jobs, adapters, checkUpdate: update, applyUpdate: applyGitUpdate, life, maintenance, autostart, brainRepos, doctorFixRun, supportSeams, supportOpen };
   const handleDocs = createDocsHandler({ docsDir, mime: MIME, HubError });
   // Workspace: agent sessions driven through the tools' CLIs (docs/workspace/DESIGN.md). Nothing starts until asked.
   const workspace = createWorkspaceRoutes({ home, ...workspaceSeams });

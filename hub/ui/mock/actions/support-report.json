@@ -16,7 +16,7 @@
           "Versions: Cairn, Node.js, the operating system",
           "The doctor report: tools found, install state, findings",
           "Enabled packs with their versions",
-          "A brain summary: ids, kinds and counts, never note titles or text",
+          "A brain summary: kinds and counts, brains named by an alias, never note titles or text",
           "The last 50 lines of the background hub log, and the last background job results"
         ],
         "never": [
@@ -32,11 +32,13 @@
       "bytes": 48211,
       "redaction": {
         "counts": {
+          "secrets": 0,
+          "emails": 1,
+          "names": 12,
+          "cairnHome": 0,
           "home": 61,
-          "user": 4,
-          "machine": 2,
-          "email": 1,
-          "token": 0
+          "username": 4,
+          "machine": 2
         },
         "categories": [
           "email",
@@ -49,7 +51,7 @@
         "Versions: Cairn, Node.js, the operating system",
         "The doctor report: tools found, install state, findings",
         "Enabled packs with their versions",
-        "A brain summary: ids, kinds and counts, never note titles or text",
+        "A brain summary: kinds and counts, brains named by an alias, never note titles or text",
         "The last 50 lines of the background hub log, and the last background job results"
       ]
     }
