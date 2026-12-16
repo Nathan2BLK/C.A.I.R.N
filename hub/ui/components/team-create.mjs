@@ -24,14 +24,15 @@ const severityTone = { error: 'error', warn: 'warn', info: 'neutral' };
 function useLiveCheck(kind, values, fields, target, editing) {
   const [check, setCheck] = useState({ status: 'idle', data: null, error: null });
   const seq = useRef(0);
-  const body = JSON.stringify({ kind, draft: draftToSend(kind, values, fields), target, editing });
+  const request = { kind, draft: draftToSend(kind, values, fields), target, editing };
+  const body = JSON.stringify(request);
   useEffect(() => {
     if (!kind) return undefined;
     const mine = ++seq.current;
     setCheck((c) => ({ ...c, status: 'checking' }));
     const timer = setTimeout(async () => {
       try {
-        const env = await action('author-check', JSON.parse(body));
+        const env = await action('author-check', request);
         if (mine === seq.current) setCheck({ status: 'ready', data: env.data, error: null });
       } catch (error) {
         if (mine === seq.current) setCheck({ status: 'error', data: null, error });
