@@ -205,7 +205,7 @@ export function SettingsScreen({ route } = {}) {
         <section class="set-section" id="set-forecast" aria-labelledby="set-forecast-h">
           <h2 class="set-h" id="set-forecast-h">Usage forecast</h2>
           <div class="settings-rows">
-            <${Setting} title="Days you do not work" body="The quota forecast on Usage counts only the other days: the pace is per working day, and only working days before the reset add to the projection. Weekends and holidays then no longer make it look as if you will run out.">
+            <${Setting} title="Days you do not work" body="The quota forecast on Usage counts only the other days: the pace is per working day, and only working days before the reset add to the projection. Changes apply at once, no new scan needed. Weekends alone move it little when you rarely work then (fewer days ahead, but a higher pace per working day); a holiday before the next reset lowers it. Usage shows the forecast both ways.">
               <${ForecastDays} value=${s.forecastDays} onChange=${(forecastDays) => save({ forecastDays }, ['/api/usage'])} />
             </${Setting}>
           </div>

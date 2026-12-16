@@ -131,6 +131,7 @@ export function FuelGauges({ gauges, days }) {
               ${q && q.daysLeft !== null && q.daysLeft !== undefined ? html`<span class="faint num">resets in ${plural(q.daysLeft, 'day')}</span>` : null}
               ${!q || !q.limited ? html`<a class="faint small" href=${viewHref('usage', { view: 'budgets' })}>${g.source === 'copilot' ? 'Set a limit' : 'Why?'}</a>` : null}
             </p>
+            ${q && q.limited && q.skipped ? html`<p class="faint small num">${q.skipped}${q.everyDayPct !== null ? ` · ${fmtPct(q.everyDayPct)} at reset counting every day` : ''} · <a href="#/settings/forecast">Change</a></p>` : null}
           </div>
           <div class="fuel-trend"><${Trace} g=${g} /><p class="faint small">per day</p></div>
           <${Goal} g=${g} />

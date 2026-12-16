@@ -121,13 +121,15 @@ export function toolMeters(credits = [], usage = null, now = new Date()) {
     if (q && q.available !== false && typeof q.limit === 'number' && q.limit > 0 && typeof q.used === 'number') {
       const pct = q.used / q.limit;
       const projPct = typeof q.projectionPct === 'number' ? q.projectionPct : null;
+      // Days left out in Settings › Usage forecast: the same forecast counting every day, shown beside it.
+      const everyDay = q.workdays && q.everyDay && typeof q.everyDay.projectionPct === 'number' ? q.everyDay.projectionPct : null;
       const tone = q.level === 'red' ? 'error' : q.level === 'orange' ? 'warn' : null;
       const reset = q.reset ? fmtDate(q.reset, { weekday: 'long', day: 'numeric', month: 'short' }) : null;
       const early = q.level === 'early' || q.lowConfidence;
       return {
         ...base, kind: 'quota', pct: Math.min(pct, 1), projPct: projPct === null ? null : Math.min(projPct, 1.2), tone,
         figure: `${Math.round(pct * 100)}%`, figureUnit: `of ${fmtInt(q.limit)} ${unitWord(q.unit, c.source)} this cycle`,
-        foot: [reset ? `Resets ${reset}.` : null, early ? 'Too early in the cycle for a pace.' : projPct !== null ? `At this pace you reach ${Math.round(projPct * 100)}%.` : null].filter(Boolean).join(' '),
+        foot: [reset ? `Resets ${reset}.` : null, early ? 'Too early in the cycle for a pace.' : projPct !== null ? `At this pace you reach ${Math.round(projPct * 100)}%${everyDay !== null ? ` (${Math.round(everyDay * 100)}% counting every day)` : ''}.` : null].filter(Boolean).join(' '),
       };
     }
     if (!c.measured) return { ...base, kind: 'none', pct: null, projPct: null, figure: '–', figureUnit: '', tone: null, foot: `Cairn does not read ${c.name} usage yet.` };

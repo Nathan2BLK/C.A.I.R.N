@@ -93,7 +93,15 @@ export function projectQuota({ used, limit, start, end, now, calendar = null, tz
   const projectionPct = limit ? projection / limit : null;
   const level = !limit ? 'unknown' : pct > RED_AT ? 'red' : lowConfidence ? 'early' : projectionPct > RED_AT ? 'red' : projectionPct > ORANGE_AT ? 'orange' : 'ok';
   return { lowConfidence, pacePerDay: round(pacePerDay, 4), projection: round(projection, 4), pct: round(pct, 4), projectionPct: round(projectionPct, 4), level, daysLeft: round(daysLeft, 2),
-    workdays: skipping ? { elapsed: round(past.active, 2), left: round(ahead.active, 2), skippedLeft: round(ahead.skipped, 2) } : null };
+    workdays: skipping ? { elapsed: round(past.active, 2), left: round(ahead.active, 2), skippedLeft: round(ahead.skipped, 2), skippedElapsed: round(past.skipped, 2) } : null,
+    // The forecast counting every day, so the UI can show what leaving days out changed (null without a calendar).
+    everyDay: skipping ? everyDayProjection({ used, limit, start, end, now }) : null };
+}
+
+function everyDayProjection({ used, limit, start, end, now }) {
+  const elapsed = Math.max((now - start) / DAY, 1);
+  const projection = used + (used / elapsed) * Math.max((end - now) / DAY, 0);
+  return { projection: round(projection, 4), projectionPct: limit ? round(projection / limit, 4) : null };
 }
 
 /** Kiro's usage state from state.vscdb (key kiro.kiroAgent): null when absent, { error } when unreadable. Numbers and dates only. */
