@@ -3,6 +3,7 @@
 // `--print-config` prints the settings snippet to paste; Cairn never edits Claude Code's settings.
 import { fileURLToPath } from 'node:url';
 import { FALLBACK_LINE, statusOf } from '../../core/statusline/status.mjs';
+import { parseJson } from '../../core/fs/json.mjs';
 
 const ENTRY = fileURLToPath(new URL('../bin/statusline.mjs', import.meta.url));
 // Claude Code may start the command with no stdin attached; never wait longer than this for it.
@@ -58,7 +59,7 @@ export async function runStatusline(args = [], { stdin = process.stdin, env = pr
     let input = {};
     let inputError = null;
     if (text.trim()) {
-      try { input = JSON.parse(text); } catch { inputError = 'the session input is not JSON'; }
+      try { input = parseJson(text); } catch { inputError = 'the session input is not JSON'; }
     }
     const status = statusOf({ input, home, env, now });
     if (inputError) status.omitted.unshift({ segment: 'input', reason: inputError });

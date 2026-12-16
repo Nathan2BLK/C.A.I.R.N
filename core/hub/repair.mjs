@@ -8,6 +8,7 @@ import { readUserConfig, userConfigPath } from '../config/user-config.mjs';
 import { readSettings, settingsPath } from './settings.mjs';
 import { maintenanceConfigPath } from './maintenance.mjs';
 import { HubError } from './util.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 /** What each repairable file is, where it lives and what its defaults mean, in plain words. */
 export const REPAIRABLE = Object.freeze({
@@ -52,7 +53,7 @@ function jsonProblem(path) {
   if (!text.trim()) return null;
   let value;
   try {
-    value = JSON.parse(text);
+    value = parseJson(text);
   } catch (error) {
     return `it is not valid JSON (${error.message})`;
   }

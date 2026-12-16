@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { parseJson } from '../fs/json.mjs';
 
 /**
  * CAIRN_HOME from the environment, or undefined when it is not set or blank: `CAIRN_HOME=` (an empty export
@@ -51,7 +52,7 @@ export function readJson(path, fallback = null) {
   }
   if (text.trim() === '') return fallback;
   try {
-    return JSON.parse(text);
+    return parseJson(text);
   } catch (error) {
     throw new UnreadableJsonError(path, error);
   }

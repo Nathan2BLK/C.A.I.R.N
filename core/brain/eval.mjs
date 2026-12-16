@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { parseNote } from './frontmatter.mjs';
 import { searchBrain } from './retrieval.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 function percentile(values, percentileValue) {
   if (values.length === 0) return 0;
@@ -78,7 +79,7 @@ export async function evaluateBrain(vault, {
   const setPath = isAbsolute(set) ? set : resolve(process.cwd(), set);
   let entries;
   try {
-    entries = JSON.parse(readFileSync(setPath, 'utf8'));
+    entries = parseJson(readFileSync(setPath, 'utf8'));
   } catch (error) {
     throw new Error(`Cannot read eval set ${set}: ${error.message}`);
   }

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseVersion } from '../spec/semver.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Release stories: the showcase of a version, what the app's What's new page and the GitHub release put first.
 // One file per version, hub/ui/releases/<version>.json (`next.json` while it is not released: scripts/release.mjs
@@ -99,7 +100,7 @@ export function readStory(version, { dir = STORIES_DIR } = {}) {
   const file = storyFile(version, dir);
   if (!existsSync(file)) return null;
   try {
-    return JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    return parseJson(readFileSync(file, 'utf8'));
   } catch (error) {
     throw new Error(`The release story ${file} is not valid JSON: ${error.message}`);
   }

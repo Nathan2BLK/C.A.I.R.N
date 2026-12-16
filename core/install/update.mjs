@@ -6,6 +6,9 @@ import { currentVersion } from '../version.mjs';
 import { cairnHome, readJson } from './state.mjs';
 import { fetchHint } from '../pack-source/add.mjs';
 import { git as safeGit } from '../security/git.mjs';
+import { spawnSync } from 'node:child_process';
+import { childEnv } from '../security/child-env.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const sourceRepository = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -207,4 +210,27 @@ export async function applyUpdate(options = {}) {
   }
   const install = options.install ? await options.install() : null;
   return { ...result, applied: true, install };
+}
+
+const CLI_FILE = fileURLToPath(new URL('../../cli/bin/cairn.mjs', import.meta.url));
+
+/**
+ * `cairn install --apply` in a new Node process, for after `git pull`: the process that pulled still runs
+ * the code it loaded before the pull, so its adapters would render the new pack files with the old code.
+ * The child loads the updated files. Returns the install result (its --json answer); throws with the
+ * child's error when it fails (the pull stays: run `cairn install --apply` again, or `cairn rollback`).
+ */
+export function installInFreshProcess({ home, run = spawnSync, cli = CLI_FILE } = {}) {
+  const args = [cli, 'install', '--apply', ...(home ? ['--home', home] : [])];
+  const child = run(process.execPath, args, { encoding: 'utf8', env: childEnv(process.env), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  if (child.error) throw new Error(`The update was pulled, but the install could not start (${child.error.message}): run cairn install --apply.`);
+  if (child.status !== 0) {
+    const reason = String(child.stderr || child.stdout || '').trim().split(/\r?\n/).slice(-3).join(' ');
+    throw new Error(`The update was pulled, but the install failed${reason ? ` (${reason})` : ''}: fix it, then run cairn install --apply (cairn rollback undoes the last install).`);
+  }
+  try {
+    return parseJson(child.stdout);
+  } catch {
+    return { applied: true, output: String(child.stdout).trim().slice(0, 2000) };
+  }
 }

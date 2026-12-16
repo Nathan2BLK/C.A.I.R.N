@@ -23,6 +23,7 @@ import { appBrowser } from '../core/service/app-window.mjs';
 import { autostartEnabled, autostartPlan, autostartState, disableAutostart, enableAutostart, RUN_KEY, RUN_VALUE } from '../core/service/autostart.mjs';
 import { readServiceState, serviceStatePath } from '../core/service/state.mjs';
 import { backoffMs, RESTART_EXIT, runSupervisor } from '../core/service/supervisor.mjs';
+import { launchKey } from '../core/hub/launch.mjs';
 
 const sandbox = (t, prefix = 'cairn-service-') => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -407,11 +408,27 @@ test('cairn hub opens the background hub when it already runs, instead of starti
   const lines = [];
   const code = await runHub(['--home', home], {
     probe: async () => ({ state: { url: 'http://127.0.0.1:4777/' }, health: { version: '9.9.9' } }),
-    open: (url) => opened.push(url), log: (line) => lines.push(line),
+    open: (url) => opened.push(url), log: (line) => lines.push(line), appInstalled: () => false,
   });
   assert.equal(code, 0);
   assert.deepEqual(opened, ['http://127.0.0.1:4777/']);
   assert.match(lines[0], /already runs in the background/);
+});
+
+test('cairn hub: where the desktop app is installed it points to the app; --browser opens the launch address', async (t) => {
+  const home = join(sandbox(t), '.cairn');
+  const probe = async () => ({ state: { url: 'http://127.0.0.1:4777/', token: 'run-token' }, health: { version: '9.9.9' } });
+  const opened = [];
+  const lines = [];
+  assert.equal(await runHub(['--home', home], { probe, open: (url) => opened.push(url), log: (line) => lines.push(line), appInstalled: () => true }), 0);
+  assert.deepEqual(opened, []);
+  assert.match(lines[0], /open the Cairn app.*cairn hub --browser/);
+  assert.equal(await runHub(['--home', home, '--browser'], { probe, open: (url) => opened.push(url), log: () => {}, appInstalled: () => true }), 0);
+  assert.equal(opened.length, 1);
+  const url = new URL(opened[0]);
+  assert.equal(url.origin, 'http://127.0.0.1:4777');
+  assert.equal(url.searchParams.get('launch'), launchKey('run-token'));
+  assert.equal(opened[0].includes('run-token'), false, 'the address carries the derived key, never the token');
 });
 
 test('cairn service: status, start through the launcher, open as an app window, install and uninstall', async (t) => {

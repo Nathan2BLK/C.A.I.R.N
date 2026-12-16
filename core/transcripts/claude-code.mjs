@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { CALL_ID, OWNER, RAW_ARGS, TOOL_PATHS, USER_TEXT, countToolsWithoutResult, markDuplicateTurns, parseJsonLines, setOutcome, shortName, summarizeArgs, userText } from './copilot.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Claude Code transcripts: ~/.claude/projects/<encoded-cwd>/<session>.jsonl, one JSON object per line,
 // and <session>/subagents/agent-<agentId>.jsonl (+ agent-<agentId>.meta.json) for each sub-agent run.
@@ -312,7 +313,7 @@ function list(directory) {
 function readMeta(file) {
   if (!existsSync(file)) return null;
   try {
-    const value = JSON.parse(readFileSync(file, 'utf8'));
+    const value = parseJson(readFileSync(file, 'utf8'));
     return { toolUseId: typeof value?.toolUseId === 'string' ? value.toolUseId : null, agentType: value?.agentType ?? null };
   } catch {
     return { invalid: true };

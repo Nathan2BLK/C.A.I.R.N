@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { migrateArtifactFile, migratePackManifest } from './schema.mjs';
+import { parseJson } from '../../fs/json.mjs';
 
 const STAMP = /^\d{8}T\d{6}Z$/;
 
@@ -20,7 +21,7 @@ export function planMigration({ path, text, target = 'pack', stamp, backupDir })
   if (!STAMP.test(String(stamp))) throw new Error('planMigration needs a stamp from backupStamp(date)');
   let value;
   try {
-    value = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+    value = parseJson(String(text).replace(/^\uFEFF/, ''));
   } catch (error) {
     return { ok: false, changed: false, path, original: text, content: null, backupPath: null, from: null, to: null, changes: [], rule: 'schema-invalid', message: `Not valid JSON: ${error.message}` };
   }

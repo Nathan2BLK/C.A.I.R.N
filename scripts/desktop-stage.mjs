@@ -21,6 +21,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assessNodeVersion } from '../core/security/node-policy.mjs';
 import { writeRustNotices } from './rust-notices.mjs';
+import { parseJson } from '../core/fs/json.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tauriDir = join(root, 'desktop', 'src-tauri');
@@ -50,7 +51,7 @@ async function main(argv) {
   const option = (name) => { const at = argv.indexOf(name); return at === -1 ? null : argv[at + 1]; };
   const platform = option('--platform') ?? 'win-x64';
   const localNode = option('--node');
-  const runtime = JSON.parse(readFileSync(join(root, 'desktop', 'node-runtime.json'), 'utf8'));
+  const runtime = parseJson(readFileSync(join(root, 'desktop', 'node-runtime.json'), 'utf8'));
   if (!assessNodeVersion(runtime.version).supported) throw new Error(`Node ${runtime.version} is below Cairn's floor; raise desktop/node-runtime.json`);
 
   rmSync(stage, { recursive: true, force: true });

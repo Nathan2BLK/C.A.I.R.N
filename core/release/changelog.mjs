@@ -6,6 +6,7 @@ import { cairnHome } from '../install/state.mjs';
 import { compareVersions, parseVersion } from '../spec/semver.mjs';
 import { currentVersion } from '../version.mjs';
 import { changelogVersions, missingSections, subsections, versionSection, REQUIRED_SECTIONS } from './notes.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // `cairn changelog`: what changed since the version you last read about, from the CHANGELOG.md of
 // the Cairn that is running (no network). The last version read is kept in
@@ -23,7 +24,7 @@ export function readSeen(home) {
   const path = seenPath(home);
   if (!existsSync(path)) return null;
   try {
-    const value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    const value = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     return parseVersion(value?.lastSeen) ? { version: value.lastSeen, markedAt: typeof value.markedAt === 'string' ? value.markedAt : null } : null;
   } catch {
     return null;

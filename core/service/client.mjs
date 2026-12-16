@@ -4,6 +4,7 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import { CLI_PATH } from './supervisor.mjs';
 import { readServiceState, supervisorAlive } from './state.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const HOST = '127.0.0.1';
 
@@ -14,7 +15,7 @@ function call(port, path, { method = 'GET', token, timeoutMs = 1500 } = {}) {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
       res.on('end', () => {
-        try { done({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) }); } catch { done({ status: res.statusCode, body: null }); }
+        try { done({ status: res.statusCode, body: parseJson(Buffer.concat(chunks).toString('utf8')) }); } catch { done({ status: res.statusCode, body: null }); }
       });
     });
     req.on('timeout', () => req.destroy(new Error('timeout')));

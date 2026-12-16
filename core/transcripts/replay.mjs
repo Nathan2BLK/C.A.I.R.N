@@ -5,6 +5,7 @@ import { findSecretCategory } from '../brain/secrets.mjs';
 import { RAW_ARGS, TOOL_PATHS, USER_TEXT, extensionOf, readCopilotSessions } from './copilot.mjs';
 import { readClaudeSessions } from './claude-code.mjs';
 import { readKiroSessions } from './kiro.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const SCHEMA = 'cairn.eval-replay/1';
 const EDIT_TOOLS = ['edit', 'create', 'apply_patch'];
@@ -137,7 +138,7 @@ export function loadScenarios(directory) {
     const file = join(directory, name);
     let scenario;
     try {
-      scenario = JSON.parse(readFileSync(file, 'utf8'));
+      scenario = parseJson(readFileSync(file, 'utf8'));
     } catch (error) {
       return { id: basename(name, '.json'), errors: [`invalid JSON: ${error.message}`] };
     }

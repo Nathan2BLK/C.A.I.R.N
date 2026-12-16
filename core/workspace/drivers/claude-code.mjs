@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { displayCommand, readLines, spawnLaunch, stopTree } from '../launch.mjs';
 import { assertArgv } from '../argv-values.mjs';
+import { parseJson } from '../../fs/json.mjs';
 
 const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan' };
 const OUTPUT_CAP = 4000;
@@ -105,7 +106,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
 
   function onLine(line) {
     let msg;
-    try { msg = JSON.parse(line); } catch { return; }
+    try { msg = parseJson(line); } catch { return; }
     const parent = msg.parent_tool_use_id || null;
     switch (msg.type) {
       case 'system':

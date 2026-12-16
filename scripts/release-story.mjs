@@ -4,6 +4,7 @@
 // any change, and its tests copy it alone).
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseJson } from '../core/fs/json.mjs';
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 
@@ -36,7 +37,7 @@ export function storyPlan(root, version) {
  */
 export function applyStory(plan, version, { prerelease }) {
   if (plan.action !== 'use-next') return [];
-  const story = JSON.parse(readFileSync(join(plan.dir, 'next.json'), 'utf8'));
+  const story = parseJson(readFileSync(join(plan.dir, 'next.json'), 'utf8'));
   story.version = version;
   writeFileSync(join(plan.dir, `${version}.json`), `${JSON.stringify(story, null, 2)}\n`);
   const from = join(plan.dir, 'img', 'next');

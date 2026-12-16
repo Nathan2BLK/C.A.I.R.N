@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CLASSIFICATIONS, PRIVACY_LEVELS } from './manifest.mjs';
 import { folderProblem } from '../config.mjs';
+import { parseJson } from '../../fs/json.mjs';
 
 /**
  * @returns {Array<{folder: string, classification?: string, privacy?: string}>} empty when the
@@ -16,7 +17,7 @@ export function loadVaultZones(vaultRoot) {
   if (!existsSync(file)) return [];
   let raw;
   try {
-    raw = JSON.parse(readFileSync(file, 'utf8'));
+    raw = parseJson(readFileSync(file, 'utf8'));
   } catch {
     return [];
   }
@@ -35,7 +36,7 @@ export function loadVaultZones(vaultRoot) {
 export function loadVaultTemplate(vaultRoot) {
   const file = join(resolve(vaultRoot), '_brain', 'config.json');
   try {
-    const { template } = JSON.parse(readFileSync(file, 'utf8'));
+    const { template } = parseJson(readFileSync(file, 'utf8'));
     return template && typeof template.id === 'string' ? { id: template.id, version: String(template.version ?? '') } : null;
   } catch {
     return null;

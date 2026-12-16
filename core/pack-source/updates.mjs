@@ -14,6 +14,7 @@ import { hashDirectory } from '../spec/hash.mjs';
 import { isExternalSource } from '../spec/lock.mjs';
 import { compareVersions, parseVersion } from '../spec/semver.mjs';
 import { PackSourceError, checked, currentLock, defaultGit, fetchHint, place, stage, updatePack } from './add.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const UPDATES_SCHEMA = 'cairn.pack-updates/1';
 export const UPDATES_FILE = 'packs-updates.json';
@@ -104,7 +105,7 @@ export function readPackUpdates({ home } = {}) {
   const path = join(cairnHome(home), UPDATES_FILE);
   if (!existsSync(path)) return null;
   try {
-    const value = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    const value = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     return value?.schema === UPDATES_SCHEMA && Array.isArray(value.packs) ? value : null;
   } catch {
     return null;

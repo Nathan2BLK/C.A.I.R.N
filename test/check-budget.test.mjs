@@ -218,7 +218,7 @@ test('budget: Claude Code counts the operating rules once, the coordinator promp
     // skill list = model-invocable skills only; disable-model-invocation ones are listed apart, not dropped.
     const hidden = skills.filter((item) => /^disable-model-invocation: true$/m.test(item.content)).map((item) => item.file);
     assert.ok(hidden.length > 0 && hidden.length < skills.length);
-    assert.deepEqual(claude.notListed, hidden);
+    assert.deepEqual([...claude.notListed].sort(), [...hidden].sort());
     const shown = skills.filter((item) => !hidden.includes(item.file)).map((item) => {
       const name = /^name: (.+)$/m.exec(item.content)[1];
       const description = /^description: (.+)$/m.exec(item.content)[1].replace(/^"|"$/g, '');

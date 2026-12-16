@@ -16,6 +16,7 @@ import { formatQualifiedId, isValidArtifactName, parseQualifiedId } from './spec
 import { compareLayers } from './spec/layers.mjs';
 import { enablePlan } from './spec/requires.mjs';
 import { parseVersion } from './spec/semver.mjs';
+import { parseJson } from './fs/json.mjs';
 
 export const PRESET_SCHEMA = 'cairn.preset/1';
 export const MAX_PRESET_BYTES = 8 * 1024;
@@ -65,7 +66,7 @@ export function checkPreset({ text, stem, pack, layer, records, unknownPack = 'e
   const secret = text.split(/\r?\n/).map(findSecretCategory).find(Boolean);
   if (secret) add('error', `The preset looks like it contains a ${secret}; a preset never holds a secret.`);
   let value;
-  try { value = JSON.parse(text.replace(/^﻿/, '')); } catch (error) {
+  try { value = parseJson(text.replace(/^﻿/, '')); } catch (error) {
     add('error', `The preset is not valid JSON: ${error.message}`);
     return findings;
   }
@@ -153,7 +154,7 @@ export function listPresets({ home, root = getPacksRoot(), records } = {}) {
       const text = readFileSync(file, 'utf8');
       const findings = checkPreset({ text, stem, pack: record.id, layer: record.layer, records: all });
       let preset = null;
-      try { preset = JSON.parse(text.replace(/^﻿/, '')); } catch { preset = null; }
+      try { preset = parseJson(text.replace(/^﻿/, '')); } catch { preset = null; }
       const name = isValidArtifactName(stem) ? stem : null;
       presets.push({ id: name ? formatQualifiedId(record.id, name) : null, pack: record.id, name, file: `packs/${record.id}/${label}`, path: file, preset, findings });
     }
@@ -164,7 +165,7 @@ export function listPresets({ home, root = getPacksRoot(), records } = {}) {
 /** The lint findings of the presets of one pack folder (`cairn lint`, `cairn check`, `cairn pack validate`). */
 export function packPresetFindings({ dir, pack, layer, records, unknownPack = 'error' }) {
   const record = { id: pack, dir, contributes: [] };
-  const manifest = (() => { try { return JSON.parse(readFileSync(join(dir, 'pack.json'), 'utf8').replace(/^﻿/, '')); } catch { return null; } })();
+  const manifest = (() => { try { return parseJson(readFileSync(join(dir, 'pack.json'), 'utf8').replace(/^﻿/, '')); } catch { return null; } })();
   const path = manifest?.contributes?.presets;
   if (typeof path !== 'string') return [];
   record.contributes = [{ kind: 'preset', path, form: path.endsWith('/') ? 'folder' : 'file' }];
@@ -192,7 +193,7 @@ export function findPreset(reference, { home, records } = {}) {
   return matches[0];
 }
 
-const ownCopy = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+const ownCopy = (value) => (value === undefined ? undefined : parseJson(JSON.stringify(value)));
 
 /**
  * What applying a preset changes on a Cairn home, without writing: the packs it adds (requirements

@@ -16,6 +16,7 @@ import { packPresetFindings } from '../presets.mjs';
 import { checkPackManifest } from '../spec/manifest.mjs';
 import { OVERLAY_KINDS, PROTECTED_OWNER, canonicalName, protectedNames } from '../spec/protected.mjs';
 import { currentVersion } from '../version.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const DEFAULT_PACKS_ROOT = fileURLToPath(new URL('../../packs/', import.meta.url));
 const DEFAULT_REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -110,7 +111,7 @@ export function overlappingSkills(skills, threshold = SKILL_OVERLAP_THRESHOLD) {
 }
 
 function readJson(path) {
-  try { return { value: JSON.parse(readFileSync(path, 'utf8')) }; } catch (error) { return { error }; }
+  try { return { value: parseJson(readFileSync(path, 'utf8')) }; } catch (error) { return { error }; }
 }
 
 const secretIn = (text) => text.split(/\r?\n/).map(findSecretCategory).find(Boolean) ?? null;

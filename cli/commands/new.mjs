@@ -12,6 +12,7 @@ import { authorContext } from '../../core/author/context.mjs';
 import { checkDraft } from '../../core/author/check.mjs';
 import { listOf } from '../../core/author/build.mjs';
 import { AuthorError, listCreations, loadDraft, planSave, removeCreation, resolveTarget, saveDraft } from '../../core/author/save.mjs';
+import { parseJson } from '../../core/fs/json.mjs';
 
 export const NEW_USAGE = `new requires one of:
   <skill|agent|mode|rule|brain-template|pack> [<name>] [--pack <id> | --dir <pack folder> | --personal] [--<field> <value>]... [--from <draft.json>]
@@ -227,7 +228,7 @@ export async function runNew(args, seams = {}) {
     if (values['--from']) {
       const raw = readFileSync(values['--from'], 'utf8').replace(/^﻿/, '');
       let parsed;
-      try { parsed = JSON.parse(raw); } catch (problem) { throw new AuthorError('usage', `${values['--from']} is not valid JSON: ${problem.message}`); }
+      try { parsed = parseJson(raw); } catch (problem) { throw new AuthorError('usage', `${values['--from']} is not valid JSON: ${problem.message}`); }
       draft = { ...draft, ...(parsed.draft ?? parsed) };
     }
     if (name) draft[kind === 'pack' || kind === 'brain-template' ? 'id' : kind === 'rule' ? 'text' : 'name'] = name;

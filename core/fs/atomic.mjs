@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { parseJson } from './json.mjs';
 
 // Every write of Cairn state that another process may read or change at the same time (the CLI, the MCP
 // server and the hub all write ~/.cairn/config.json, the brains registry and the notes of a brain) goes
@@ -73,7 +74,7 @@ export function writeFileAtomic(path, data, { mode, encoding = 'utf8', retryMs =
 
 function readOwner(lockPath) {
   try {
-    return JSON.parse(readFileSync(lockPath, 'utf8'));
+    return parseJson(readFileSync(lockPath, 'utf8'));
   } catch {
     return null;
   }

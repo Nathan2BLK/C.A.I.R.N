@@ -6,6 +6,7 @@ import { parseNote } from './frontmatter.mjs';
 import { loadVaultZones, weakerThanZone, zoneOfPath } from './templates/zones.mjs';
 import { validateNote } from './validate.mjs';
 import { isListedNotePath, isRawLayerFile, listNotes } from './vault.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 /**
  * @param {string} vault vault root
@@ -29,7 +30,7 @@ export function lintVaultNotes(vault, { includeRaw = false } = {}) {
  */
 export function conformance(vault) {
   try {
-    const value = JSON.parse(readFileSync(join(vault, '_brain', 'config.json'), 'utf8')).conformance;
+    const value = parseJson(readFileSync(join(vault, '_brain', 'config.json'), 'utf8')).conformance;
     return value === 'tolerant' ? 'tolerant' : 'strict';
   } catch {
     return 'strict';

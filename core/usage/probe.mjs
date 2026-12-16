@@ -8,6 +8,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
+import { parseJson } from '../fs/json.mjs';
 
 
 export const PROBE_SCHEMA = 'cairn.usage-probe/1';
@@ -122,7 +123,7 @@ export function parseJsonc(text) {
       index += 1;
     } else out += char;
   }
-  return JSON.parse(out.replace(/^\uFEFF/, ''));
+  return parseJson(out.replace(/^\uFEFF/, ''));
 }
 
 function number(value) {
@@ -312,7 +313,7 @@ function copilotAppDb(ctx) {
             usageKeys += 1;
             const value = database.prepare('SELECT value FROM app_state WHERE key = ?').get(row.key)?.value;
             try {
-              safeLeaves(ctx, JSON.parse(value), `app_state[${row.key}].value`, target.values);
+              safeLeaves(ctx, parseJson(value), `app_state[${row.key}].value`, target.values);
             } catch {
               // not JSON: length and date only
             }
@@ -387,7 +388,7 @@ function summarizeEvents(ctx, text, prefix, values) {
     if (!line) continue;
     let event;
     try {
-      event = JSON.parse(line);
+      event = parseJson(line);
     } catch {
       continue;
     }
@@ -595,7 +596,7 @@ function vscodeAgentSessions(ctx) {
         const metaKeys = new Set();
         for (const row of rows) {
           try {
-            last = JSON.parse(row.usage);
+            last = parseJson(row.usage);
           } catch {
             continue;
           }
@@ -711,7 +712,7 @@ function vscodeState(ctx) {
         const value = database.prepare('SELECT value FROM ItemTable WHERE key = ?').get(row.key)?.value;
         let parsed;
         try {
-          parsed = JSON.parse(typeof value === 'string' ? value : Buffer.from(value).toString('utf8'));
+          parsed = parseJson(typeof value === 'string' ? value : Buffer.from(value).toString('utf8'));
         } catch {
           continue;
         }
@@ -735,7 +736,7 @@ function kiroState(ctx) {
       }
       let parsed;
       try {
-        parsed = JSON.parse(typeof row.value === 'string' ? row.value : Buffer.from(row.value).toString('utf8'));
+        parsed = parseJson(typeof row.value === 'string' ? row.value : Buffer.from(row.value).toString('utf8'));
       } catch {
         target.summary.push('kiro.kiroAgent is not JSON');
         return;
@@ -774,7 +775,7 @@ function kiroSessions(ctx) {
         for (const line of (readText(ctx, entry.path) ?? '').split(/\r?\n/)) {
           let event;
           try {
-            event = JSON.parse(line);
+            event = parseJson(line);
           } catch {
             continue;
           }
@@ -799,7 +800,7 @@ function kiroSessions(ctx) {
       } else if (entry.name === 'session.json' || (rel.startsWith('cli/') && entry.name.endsWith('.json'))) {
         let session;
         try {
-          session = JSON.parse(readText(ctx, entry.path) ?? '');
+          session = parseJson(readText(ctx, entry.path) ?? '');
         } catch {
           continue;
         }
@@ -932,7 +933,7 @@ export function resolveSnapshot(dir, ref) {
 }
 
 export function readSnapshot(path) {
-  const snapshot = JSON.parse(readFileSync(path, 'utf8'));
+  const snapshot = parseJson(readFileSync(path, 'utf8'));
   if (snapshot?.schema !== PROBE_SCHEMA) throw new Error(`Not a usage probe snapshot: ${path}`);
   return snapshot;
 }

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { missingSections } from './release-notes.mjs';
 import { applyStory, storyPlan } from './release-story.mjs';
 import { DESKTOP_VERSION_FILES, USAGE, bumpDesktopText, nextVersion, packsRefusing, releaseChangelog } from './release-version.mjs';
+import { parseJson } from '../core/fs/json.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const kind = process.argv[2];
@@ -24,7 +25,7 @@ function run(command, args) {
 }
 
 const packagePath = resolve(root, 'package.json');
-const packageJson = JSON.parse(readFileSync(packagePath, 'utf8'));
+const packageJson = parseJson(readFileSync(packagePath, 'utf8'));
 // patch, minor, major or an explicit version (1.0.0, 1.0.0-rc.1): checked before anything runs.
 let next;
 try {

@@ -17,6 +17,7 @@ import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
 import {
   CLAUDE_CODE, COORDINATOR, PLUGIN_NAME, claudeCodeModel, claudeCodeTools, scopedAgent,
 } from './tools.mjs';
+import { parseJson } from '../../core/fs/json.mjs';
 
 // Cairn generates one thin Claude Code plugin from the enabled packs and regenerates it whenever
 // they change. The plugin is a skills-directory plugin (~/.claude/skills/cairn): Claude Code loads
@@ -44,7 +45,7 @@ export function agentFileParts(content) {
   const field = (key) => {
     const line = header ? new RegExp(`^${key}:\\s*(.*)$`, 'm').exec(header[1]) : null;
     if (!line) return null;
-    try { return JSON.parse(line[1]); } catch { return line[1].trim(); }
+    try { return parseJson(line[1]); } catch { return line[1].trim(); }
   };
   const body = header ? text.slice(header[0].length) : text;
   let start = -1;

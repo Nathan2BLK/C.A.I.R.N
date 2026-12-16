@@ -13,6 +13,7 @@ import { autostartPlan, autostartState, disableAutostart, enableAutostart } from
 import { launchDetached, probeService, requestStop, waitForService } from '../../core/service/client.mjs';
 import { clearServiceState, serviceLogPath, supervisorAlive } from '../../core/service/state.mjs';
 import { runSupervisor } from '../../core/service/supervisor.mjs';
+import { launchUrl } from '../../core/hub/launch.mjs';
 
 const USAGE = 'Usage: cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--port <n>] [--vault <dir>] [--force] [--json]';
 
@@ -84,7 +85,7 @@ export async function runService(args = [], {
     }
     if (command === 'open') {
       const { state } = await ensureStarted(home, seams, log, where);
-      const opened = openWindow(state.url);
+      const opened = openWindow(launchUrl(state.url, state.token));
       log(`Opened ${state.url}${opened.app ? ' as an app window' : ''}.`);
       return 0;
     }
@@ -148,6 +149,8 @@ export async function runService(args = [], {
       const status = {
         running: Boolean(running?.health),
         url: running?.health ? running.state.url : null,
+        // The address that opens the screens with access (the desktop app navigates there; never printed).
+        openUrl: running?.health ? launchUrl(running.state.url, running.state.token) : null,
         version: running?.health?.version ?? null,
         installedVersion: running?.health?.installedVersion ?? null,
         since: running?.health?.startedAt ?? null,

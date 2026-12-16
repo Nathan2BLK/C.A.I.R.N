@@ -12,6 +12,7 @@ import { lintVaultNotes } from './lint.mjs';
 import { classificationAllowed, isEligibleNote, isRetired } from './retrieval.mjs';
 import { fold, isStopword } from './text.mjs';
 import { listNotes, SKIPPED_DIRECTORIES } from './vault.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const DAY_MS = 86_400_000;
 // Days after which a note of this type should be re-read. null: never stale (a map does not age).
@@ -64,7 +65,7 @@ function readGardenSettings(vault) {
   const file = join(vault, '_brain', 'config.json');
   if (!existsSync(file)) return gardenSettings(undefined);
   try {
-    return gardenSettings(JSON.parse(readFileSync(file, 'utf8')).garden);
+    return gardenSettings(parseJson(readFileSync(file, 'utf8')).garden);
   } catch (error) {
     const settings = gardenSettings(undefined);
     settings.problems.push(`_brain/config.json cannot be read (${error.message}); defaults are used`);

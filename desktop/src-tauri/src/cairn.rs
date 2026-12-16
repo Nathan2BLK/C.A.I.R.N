@@ -409,6 +409,10 @@ impl Cairn {
 pub struct ServiceStatus {
     pub running: bool,
     pub url: Option<String>,
+    /// The hub address with its launch key: the screens get their token only when opened from it (the
+    /// hub then keeps a cookie). A plain address shows a page that says to open Cairn from the app.
+    #[serde(default)]
+    pub open_url: Option<String>,
     pub version: Option<String>,
     pub installed_version: Option<String>,
     pub state: Option<String>,

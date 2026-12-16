@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { versionSection } from '../core/release/notes.mjs';
+import { parseJson } from '../core/fs/json.mjs';
 
 export const PREVIEW_TAG = 'preview';
 export const PREVIEW_ASSET = 'latest.json';
@@ -104,7 +105,7 @@ function gh(args, { allowFail = false } = {}) {
 
 function readChannel(repo, dir, asset) {
   if (gh(['release', 'download', PREVIEW_TAG, '--repo', repo, '--pattern', asset, '--dir', dir, '--clobber'], { allowFail: true }) === null) return null;
-  try { return JSON.parse(readFileSync(join(dir, asset), 'utf8')); } catch { return null; }
+  try { return parseJson(readFileSync(join(dir, asset), 'utf8')); } catch { return null; }
 }
 
 function writeChannel(repo, manifest, dir, asset) {
@@ -120,7 +121,7 @@ function writeChannel(repo, manifest, dir, asset) {
 
 function publish(repo, manifestPath, asset) {
   if (!ASSETS.includes(asset)) throw new Error(`--asset must be one of ${ASSETS.join(', ')}`);
-  const next = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const next = parseJson(readFileSync(manifestPath, 'utf8'));
   if (!parseVersion(next.version)) throw new Error(`${manifestPath} has no version`);
   const dir = mkdtempSync(join(tmpdir(), 'cairn-preview-'));
   try {

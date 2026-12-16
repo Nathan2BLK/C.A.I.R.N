@@ -158,6 +158,17 @@ Personal body.
     assert.equal(created.result.isError, false);
     assert.equal(existsSync(join(vault, 'Knowledge', 'MCP-created note.md')), true);
 
+    // The same note again: the agent gets the real reason (it exists, and where), not a generic failure.
+    server.send({
+      jsonrpc: '2.0', id: 55, method: 'tools/call',
+      params: { name: 'brain_new', arguments: { type: 'reference', title: 'MCP-created note', summary: 'A reference note created through the MCP protocol for integration testing.', source: ['https://example.test/mcp'] } },
+    });
+    const again = await server.response(55);
+    assert.equal(again.result.isError, true);
+    assert.match(again.result.content[0].text, /^Write failed: /);
+    assert.doesNotMatch(again.result.content[0].text, /safely; no input/);
+    assert.equal(again.result.content[0].text.includes(vault), false, 'no absolute path');
+
     const secret = `ghp_${'a'.repeat(30)}9`;
     server.send({
       jsonrpc: '2.0', id: 6, method: 'tools/call',

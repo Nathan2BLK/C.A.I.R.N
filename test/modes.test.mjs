@@ -117,7 +117,7 @@ test('split: core is the base pack, dev is on by default, creative is opt-in, an
   assert.deepEqual(byPack('dev'), DEV_AGENTS);
   assert.deepEqual(byPack('creative'), ['presenter', 'designer']);
   const skills = (pack) => resolvePackSet(['core', 'dev', 'creative']).skills.filter((skill) => skill.pack === pack).map(({ name }) => name);
-  assert.deepEqual(skills('core'), ['audit', 'create', 'session-close', 'session-start']);
+  assert.deepEqual(skills('core'), ['audit', 'create', 'product-audit', 'session-close', 'session-start']);
   assert.deepEqual(skills('dev'), ['feature', 'hygiene', 'infer-check', 'review']);
   assert.deepEqual(skills('creative'), ['brand-extract', 'brand-pack-builder', 'deck-craft', 'deck-review', 'layout-design', 'pptx-edit', 'speech']);
   // `core` is the base pack only when it is read from the Cairn repository.

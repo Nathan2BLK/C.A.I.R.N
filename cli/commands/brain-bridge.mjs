@@ -25,6 +25,7 @@ import {
 } from './brain-exchange.mjs';
 import { git as safeGit } from '../../core/security/git.mjs';
 import { samePlace } from '../../core/security/real-path.mjs';
+import { parseJson } from '../../core/fs/json.mjs';
 
 function fail(message) {
   process.stderr.write(`${message}\n`);
@@ -188,7 +189,7 @@ function proposalFrom(value) {
   if (!existsSync(file)) throw new Error(`Proposal not found: ${file}`);
   let proposal;
   try {
-    proposal = JSON.parse(readFileSync(file, 'utf8'));
+    proposal = parseJson(readFileSync(file, 'utf8'));
   } catch (error) {
     throw new Error(`Cannot read proposal ${file}: ${error.message}`);
   }

@@ -21,6 +21,7 @@ import { cairnHome } from '../install/state.mjs';
 import { authorContext, workshopPacks, workshopRoot } from './context.mjs';
 import { checkDraft } from './check.mjs';
 import { agentDraft, agentEntry, modeEntry, ruleLine, skillDraft, skillText } from './build.mjs';
+import { parseJson } from '../fs/json.mjs';
 import { templateDraft, templateFiles, TEMPLATES_DIR } from './brain-template.mjs';
 import { TEMPLATE_ID_PATTERN } from '../brain/templates/manifest.mjs';
 
@@ -34,7 +35,7 @@ export class AuthorError extends Error {
 }
 
 const readText = (path) => readFileSync(path, 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n');
-const readJson = (path) => JSON.parse(readText(path));
+const readJson = (path) => parseJson(readText(path));
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const inside = (root, path) => {
   const rel = relative(resolve(root), resolve(path));

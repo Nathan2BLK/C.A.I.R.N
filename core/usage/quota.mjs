@@ -7,6 +7,7 @@
 import { existsSync } from 'node:fs';
 import { readSqlite } from './sqlite.mjs';
 import { rowTime } from './ledger.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const DAY = 86400000;
 export const ORANGE_AT = 0.8;
@@ -102,7 +103,7 @@ export function readKiroState(path) {
   if (!result) return null;
   let parsed;
   try {
-    parsed = JSON.parse(typeof result.value === 'string' ? result.value : Buffer.from(result.value).toString('utf8'));
+    parsed = parseJson(typeof result.value === 'string' ? result.value : Buffer.from(result.value).toString('utf8'));
   } catch {
     return { error: 'unreadable: kiro.kiroAgent is not valid JSON' };
   }

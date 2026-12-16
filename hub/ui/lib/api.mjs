@@ -292,7 +292,9 @@ async function mockProposalAction(name, body) {
 async function liveFetch(path, init) {
   let res;
   try {
-    res = await fetch(path, { cache: 'no-store', ...init });
+    // Every call carries the hub token: reads of session traces, messages and notes need it too.
+    const headers = { 'X-Cairn-Token': token(), ...(init?.headers || {}) };
+    res = await fetch(path, { cache: 'no-store', ...init, headers });
   } catch (err) {
     throw new ApiError('Cairn is not reachable.', { status: 0, resource: path, detail: String(err) });
   }

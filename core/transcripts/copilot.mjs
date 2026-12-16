@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseJson } from '../fs/json.mjs';
 
 // User message text and raw tool arguments are kept under symbol keys: they are
 // available to local matching but JSON.stringify never serializes them, so they
@@ -95,7 +96,7 @@ export function parseJsonLines(text) {
   for (const line of String(text).split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
-      const event = JSON.parse(line);
+      const event = parseJson(line);
       if (event && typeof event === 'object' && !Array.isArray(event)) events.push(event);
       else malformed += 1;
     } catch {

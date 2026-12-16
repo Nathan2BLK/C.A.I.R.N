@@ -92,3 +92,12 @@ test('security scan takes a file path, lists unreadable entries as skipped and e
   assert.equal(missing.status, 1);
   assert.match(JSON.parse(missing.stdout).error.message, /does not exist/);
 });
+
+test('security scan says when organisation terms were not checked, and warns on private host names and the local login', async () => {
+  const { hintFindings, localLogin } = await import('../cli/commands/security.mjs');
+  const warnings = hintFindings([{ file: 'docs/a.md', text: 'see http://build.corp:8080/x\nC:\\Users\\jdoe-laptop\\repo\nplain line, a.internal-link, nas.lan' }], 'jdoe-laptop');
+  assert.deepEqual(warnings.map(({ line, category }) => `${line} ${category}`), ['1 private-host-name', '2 local-login-name', '3 private-host-name']);
+  assert.equal(localLogin(() => ({ username: 'runner' })), null, 'generic CI logins are not hints');
+  assert.equal(localLogin(() => ({ username: 'ab' })), null, 'too short');
+  assert.equal(localLogin(() => ({ username: 'JDoe42' })), 'jdoe42');
+});

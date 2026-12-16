@@ -9,6 +9,7 @@ import { displayCommand, readLines, spawnLaunch, stopTree } from '../launch.mjs'
 import { currentVersion } from '../../version.mjs';
 import { editsAllowed } from '../../security/edit-scope.mjs';
 import { assertArgv } from '../argv-values.mjs';
+import { parseJson } from '../../fs/json.mjs';
 
 const OUTPUT_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -203,7 +204,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
 
   function onLine(line) {
     let msg;
-    try { msg = JSON.parse(line); } catch { return; }
+    try { msg = parseJson(line); } catch { return; }
     if (msg.method && msg.id !== undefined && msg.id !== null) return onRequest(msg);
     if (msg.method) {
       if (msg.method === 'session/update') onUpdate(msg.params?.update);

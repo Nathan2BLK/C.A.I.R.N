@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { findSecretCategory } from '../brain/secrets.mjs';
 import { ORG_PACKS } from './layers.mjs';
 import { git as safeGit } from '../security/git.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const ALLOWLIST_FILE = 'leak-allowlist.json';
@@ -38,7 +39,7 @@ export function collectTerms({ packsRoot = join(REPO_ROOT, 'packs'), orgPacks = 
     const path = join(packsRoot, pack, 'pack.json');
     if (!existsSync(path)) { notes.push(`Org pack ${pack} has no pack.json here; only its id is a term.`); continue; }
     try {
-      const identity = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')).identity;
+      const identity = parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')).identity;
       if (identity === undefined) notes.push(`Org pack ${pack} declares no identity.terms; only its id is a term.`);
       else if (!Array.isArray(identity?.terms)) notes.push(`Org pack ${pack} identity.terms is not an array; only its id is a term.`);
       else for (const term of identity.terms) add(term, pack, 'identity');
@@ -139,7 +140,7 @@ export function validateAllowlist(value) {
 export function readAllowlist(path = join(REPO_ROOT, ALLOWLIST_FILE)) {
   if (!existsSync(path)) return { exists: false, ok: true, problems: [], entries: [] };
   try {
-    return { exists: true, ...validateAllowlist(JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))) };
+    return { exists: true, ...validateAllowlist(parseJson(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))) };
   } catch (error) {
     return { exists: true, ok: false, problems: [{ path: '$', message: `not valid JSON: ${error.message}` }], entries: [] };
   }

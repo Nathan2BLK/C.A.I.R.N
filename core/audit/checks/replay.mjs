@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { finding, ran } from '../finding.mjs';
+import { parseJson } from '../../fs/json.mjs';
 
 const MAX_SESSIONS = 10;
 
@@ -22,7 +23,7 @@ export function auditReplay({ home }) {
   }
   let result;
   try {
-    result = JSON.parse(readFileSync(join(directory, file), 'utf8'));
+    result = parseJson(readFileSync(join(directory, file), 'utf8'));
     if (!Array.isArray(result?.scenarios)) throw new Error('no scenarios array');
   } catch (error) {
     return ran('replay', [finding('replay', 'replay-unreadable', 'warn', file,

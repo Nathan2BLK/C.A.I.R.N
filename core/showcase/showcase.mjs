@@ -17,6 +17,7 @@ import { withPacksHome } from '../packs.mjs';
 import { latestResultFile } from '../transcripts/run.mjs';
 import { claudeTotals, summarizeClaudeSessions } from '../usage/claude-code.mjs';
 import { readLedgerReport } from '../usage/ledger.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const SHOWCASE_SCHEMA = 'cairn.showcase/1';
 export const SHOWCASE_FILES = Object.freeze(['README.md', 'numbers.json', 'team.mmd', 'brain-map.mmd', 'timeline.mmd']);
@@ -138,7 +139,7 @@ function gateNumbers(root, day) {
   }
   let result;
   try {
-    result = JSON.parse(readFileSync(file, 'utf8'));
+    result = parseJson(readFileSync(file, 'utf8'));
   } catch (error) {
     return [noData('gates', 'Quality gates', 'verdict', source, day, `${file} could not be read (${error.message})`)];
   }

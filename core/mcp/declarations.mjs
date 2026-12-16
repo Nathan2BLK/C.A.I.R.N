@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { findSecretCategory } from '../brain/secrets.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Neutral MCP server declarations (design PH-05 §2): a pack lists the servers its agents need in
 // `contributes.mcp` (a folder with one JSON file per server). `managed: true` means Cairn writes the
@@ -131,7 +132,7 @@ export function declarationProblems(value) {
 export function readPackDeclarations(packDir) {
   let manifest;
   try {
-    manifest = JSON.parse(readFileSync(join(packDir, 'pack.json'), 'utf8'));
+    manifest = parseJson(readFileSync(join(packDir, 'pack.json'), 'utf8'));
   } catch {
     return [];
   }
@@ -146,7 +147,7 @@ export function readPackDeclarations(packDir) {
       const file = join(directory, name);
       const text = readFileSync(file, 'utf8');
       try {
-        const value = JSON.parse(text);
+        const value = parseJson(text);
         return { file, text, value, problems: declarationProblems(value) };
       } catch (error) {
         return { file, text, value: null, problems: [`invalid JSON: ${error.message}`] };

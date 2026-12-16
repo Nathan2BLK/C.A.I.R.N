@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { configuredVault } from '../config.mjs';
 import { relativeProblem } from '../security/real-path.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const DEFAULT_ROLES = Object.freeze({
   work: 'Work',
@@ -90,7 +91,7 @@ export function loadVaultConfig(vaultRoot) {
 
   let raw;
   try {
-    raw = JSON.parse(readFileSync(configFile, 'utf8'));
+    raw = parseJson(readFileSync(configFile, 'utf8'));
   } catch (error) {
     throw new Error(`Cannot read vault config ${configFile}: ${error.message}`);
   }

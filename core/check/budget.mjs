@@ -1,6 +1,7 @@
 import { join, relative, resolve, sep } from 'node:path';
 import { agentFileParts } from '../../adapters/claude-code/index.mjs';
 import { withPacksHome } from '../packs.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Word budgets from design PH-10 §2. Advisory limits report as info and never block.
 export const BUDGETS = Object.freeze({
@@ -73,7 +74,7 @@ function kiroAlwaysIncluded(text) {
 function loadedText(file, content) {
   if (!file.endsWith('.json')) return content;
   try {
-    const value = JSON.parse(content);
+    const value = parseJson(content);
     return [value.description, value.prompt].filter((part) => typeof part === 'string').join('\n');
   } catch {
     return content;
@@ -112,7 +113,7 @@ function frontmatterFields(text) {
     if (!pair) continue;
     let value = pair[2].trim();
     if (/^".*"$/.test(value)) {
-      try { value = JSON.parse(value); } catch { value = value.slice(1, -1); }
+      try { value = parseJson(value); } catch { value = value.slice(1, -1); }
     } else if (/^'.*'$/.test(value)) value = value.slice(1, -1);
     fields[pair[1]] = value;
   }

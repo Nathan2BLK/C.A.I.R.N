@@ -7,6 +7,7 @@ import { privacyOf } from './labels.mjs';
 import { contentTerms, fold, stem } from './text.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
 import { listForeignNotes, readForeignNote } from './foreign.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 // Same rule as the search index: a typed note outside the raw layer and the log.
 function isEligibleNote(path, props) {
@@ -27,6 +28,18 @@ export const PRIVACY_LEVELS = ['green', 'orange', 'red'];
 export const POLICIES = ['auto', 'confirm', 'explicit'];
 const MAX_LIST = 80;
 const MAX_SCOPE = 400;
+
+// A privacy ceiling uses the brain's scale (green, orange, red), not the notes' classification words
+// (public, internal, confidential, restricted): the two are easy to mix up, so the problem names the value
+// that was refused and, for a classification word, the ceiling it most likely meant.
+const CLASSIFICATION_TO_CEILING = Object.freeze({ public: 'green', internal: 'orange', restricted: 'orange', confidential: 'red' });
+export function ceilingProblem(value) {
+  const shown = typeof value === 'string' ? `"${value.slice(0, 40)}"` : JSON.stringify(value) ?? String(value);
+  const meant = typeof value === 'string' ? CLASSIFICATION_TO_CEILING[value.trim().toLowerCase()] : undefined;
+  const guess = PRIVACY_LEVELS.includes(String(value).trim().toLowerCase()) ? ` (did you mean ${String(value).trim().toLowerCase()}? write it in lower case)`
+    : meant ? ` (${shown} is a note classification; as a ceiling it would be ${meant})` : '';
+  return `privacyCeiling ${shown} is not green, orange or red${guess}; orange is used`;
+}
 
 export function cardPath(vault) {
   return join(resolve(vault), '_brain', 'card.json');
@@ -71,7 +84,7 @@ export function normalizeCard(raw) {
   card.languages = wordList(raw.languages, 'languages', problems).map((code) => code.toLowerCase());
   if (raw.privacyCeiling !== undefined) {
     if (PRIVACY_LEVELS.includes(raw.privacyCeiling)) card.privacyCeiling = raw.privacyCeiling;
-    else problems.push('privacyCeiling must be green, orange or red; orange is used');
+    else problems.push(ceilingProblem(raw.privacyCeiling));
   }
   if (raw.encryption !== undefined) {
     if (ENCRYPTIONS.includes(raw.encryption)) card.encryption = raw.encryption;
@@ -125,7 +138,7 @@ export function readCard(vault) {
   const file = cardPath(vault);
   if (!existsSync(file)) return { card: null, problems: [] };
   try {
-    return normalizeCard(JSON.parse(readFileSync(file, 'utf8')));
+    return normalizeCard(parseJson(readFileSync(file, 'utf8')));
   } catch (error) {
     return { card: null, problems: [`card.json is not valid JSON (${error.message})`] };
   }

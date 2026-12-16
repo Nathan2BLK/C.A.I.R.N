@@ -14,6 +14,7 @@ import { PERMISSION_LEVELS, toolById } from './tools.mjs';
 import { toolTitle } from './titles.mjs';
 import { validAgent, validModel, validToolSessionId } from './argv-values.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 export const MAX_LIVE = 8;
 export const MAX_MEMORY = 5000;
@@ -78,7 +79,7 @@ export class WorkspaceManager {
   #logPath(id) { return join(this.dir, `${id}.jsonl`); }
   #readIndex() {
     try {
-      const value = JSON.parse(readFileSync(this.#indexPath(), 'utf8'));
+      const value = parseJson(readFileSync(this.#indexPath(), 'utf8'));
       return Array.isArray(value?.sessions) ? value.sessions.filter((row) => row && /^ws-[a-z0-9-]+$/.test(row.id)) : [];
     } catch { return []; }
   }
@@ -113,7 +114,7 @@ export class WorkspaceManager {
   #loadState(row) {
     let events = [];
     try {
-      events = readFileSync(this.#logPath(row.id), 'utf8').split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
+      events = readFileSync(this.#logPath(row.id), 'utf8').split('\n').filter(Boolean).map((line) => { try { return parseJson(line); } catch { return null; } }).filter(Boolean);
     } catch { /* missing log: summary only */ }
     const state = reduceEvents(events, { id: row.id, tool: row.tool, cwd: row.cwd, startedAt: row.startedAt, group: row.group ?? row.meta?.group ?? null });
     if (!events.length) Object.assign(state, { title: row.title, status: row.status ?? 'ended', endReason: 'lost' });
