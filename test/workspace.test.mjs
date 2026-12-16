@@ -1,7 +1,7 @@
 // Workspace: agent sessions driven through each tool's CLI (Claude Code stream-json, ACP for Copilot/Kiro/Codex).
 // The CLIs are replaced by scripted fakes in test/fixtures/workspace; nothing here calls a model.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -24,6 +24,8 @@ import { applyEvent, emptySession, normalizeOptions, reduceEvents, sessionFlow, 
 const FIXTURES = resolve(fileURLToPath(new URL('.', import.meta.url)), 'fixtures', 'workspace');
 const fake = (script, extra = []) => ({ ok: true, file: process.execPath, prefix: [join(FIXTURES, script), '--cairn-fake', ...extra], path: join(FIXTURES, script), via: 'exe' });
 const fakeResolve = (extra = []) => (name) => fake(name === 'claude' ? 'fake-claude.mjs' : 'fake-acp.mjs', extra);
+// Windows temp folders have a short name (RUNNER~1); Cairn answers with the real path.
+const real = (path) => realpathSync.native(path);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function until(read, check, { timeout = 8000, label = 'condition' } = {}) {
@@ -537,7 +539,7 @@ test('workspace chat: no folder starts in an empty folder Cairn owns, continues 
   const done = await until(() => m.get(chat.id), (g) => g.summary.status === 'ready', { label: 'chat turn' });
   const folder = join(box.cairnHome, 'workspace', 'chats', chat.id);
   assert.equal(done.summary.scratch, true);
-  assert.equal(done.state.cwd, folder);
+  assert.equal(real(done.state.cwd), real(folder));
   assert.ok(existsSync(folder), 'the chat has its own folder');
   assert.ok(done.state.items.some((i) => i.kind === 'assistant' && i.text.includes('workspace') && i.text.includes(chat.id)), 'the tool ran in that folder, not in the home folder');
   assert.equal(folderLabel(done.summary), 'No folder');
@@ -552,7 +554,8 @@ test('workspace chat: no folder starts in an empty folder Cairn owns, continues 
   writeFileSync(join(keptFolder, 'note.txt'), 'made by the agent');
   m.stop(kept.id);
   await until(() => m.get(kept.id), (g) => !g.summary.live, { label: 'second chat stopped' });
-  assert.equal(m.forget(kept.id).kept, keptFolder, 'files the agent left are never deleted with the history');
+  const left = real(keptFolder);
+  assert.equal(real(m.forget(kept.id).kept), left, 'files the agent left are never deleted with the history');
   assert.ok(existsSync(join(keptFolder, 'note.txt')));
 });
 
@@ -610,9 +613,9 @@ test('workspace folders: the picker lists names only, skips hidden folders and C
   const seen = listFolders(box.project, { home: box.userHome, cairnHome: box.cairnHome });
   assert.deepEqual(seen.folders, ['src']);
   assert.equal(seen.usable, true);
-  assert.equal(seen.parent, box.userHome);
+  assert.equal(seen.parent, real(box.userHome));
   const home = listFolders(null, { home: box.userHome, cairnHome: box.cairnHome });
-  assert.equal(home.path, box.userHome);
+  assert.equal(home.path, real(box.userHome));
   assert.equal(home.usable, false);
   assert.ok(home.why);
   assert.ok(!home.folders.includes('.cairn'));
