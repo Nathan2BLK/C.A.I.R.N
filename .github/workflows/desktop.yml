@@ -276,6 +276,8 @@ jobs:
           if ($busy.HasExited) { throw 'The stand-in for the MCP server did not keep running' }
           $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$app" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Update over a running Cairn failed with code $($install.ExitCode)" }
+          $stopLog = Join-Path $env:TEMP 'cairn-install-stop.log'
+          if (Test-Path $stopLog) { Write-Host '--- cairn-install-stop.log'; Get-Content $stopLog } else { Write-Host 'No cairn-install-stop.log: the pre-install hook did not run its stop step' }
           if (-not $busy.WaitForExit(5000)) { $busy.Kill(); throw 'The installer left the bundled node.exe running: an update would fail with "Error opening file for writing"' }
           & (Join-Path $app 'node/node.exe') --version
           if ($LASTEXITCODE -ne 0) { throw 'node.exe does not run after the update' }

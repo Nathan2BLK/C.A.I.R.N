@@ -20,11 +20,11 @@
   ; may have restarted. Windows refuses to replace a running node.exe ("Error opening file for
   ; writing"). The folder goes through an environment variable, never inside the command text, and
   ; only processes whose program is inside it are stopped (up to 10 s). Your AI tools start Cairn's
-  ; MCP server again on their next request.
+  ; MCP server again on their next request. What it stopped is written to %TEMP%\cairn-install-stop.log.
   ${If} ${FileExists} "$INSTDIR\*.*"
     Push $R9
     System::Call 'Kernel32::SetEnvironmentVariable(t "CAIRN_INSTALL_DIR", t "$INSTDIR")i.R9'
-    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = [IO.Path]::GetFullPath($$env:CAIRN_INSTALL_DIR).TrimEnd('\') + '\'; for ($$i = 0; $$i -lt 20; $$i++) { $$left = @(Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) -and $$_.ProcessId -ne $$PID }); if ($$left.Count -eq 0) { break }; $$left | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 500 }"`
+    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "& { $$d = [IO.Path]::GetFullPath($$env:CAIRN_INSTALL_DIR).TrimEnd('\') + '\'; 'folder: ' + $$d; for ($$i = 0; $$i -lt 20; $$i++) { $$left = @(Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) -and $$_.ProcessId -ne $$PID }); if ($$left.Count -eq 0) { 'none left'; break }; $$left | ForEach-Object { 'stop ' + $$_.ProcessId + ' ' + $$_.ExecutablePath; Stop-Process -Id $$_.ProcessId -Force -ErrorAction Continue }; Start-Sleep -Milliseconds 500 } } *> (Join-Path $$env:TEMP 'cairn-install-stop.log')"`
     Pop $R9
     Pop $R9
   ${EndIf}
