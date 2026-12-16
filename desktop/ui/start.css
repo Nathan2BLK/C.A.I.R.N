@@ -465,6 +465,9 @@ ul { list-style: none; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-strong); }
 .btn-primary:focus-visible { box-shadow: var(--focus-ring); }
 
+.btn-secondary { background: var(--surface-1); border-color: var(--line-strong); color: var(--text); }
+.btn-secondary:hover:not(:disabled) { background: var(--surface-3); }
+
 .btn[aria-busy="true"] { opacity: 1; }
 .btn[aria-busy="true"] > * { opacity: 0.35; }
 .btn[aria-busy="true"]::after {
@@ -538,6 +541,11 @@ ul { list-style: none; }
   background: var(--error-soft); color: var(--text);
   font-size: var(--text-sm); text-align: center;
   overflow-wrap: anywhere;
+}
+
+.action-note {
+  margin: 12px 0 0; font-size: var(--text-sm); color: var(--text-2);
+  overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
 }
 
 /* ---------- Footer ---------- */

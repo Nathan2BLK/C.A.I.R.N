@@ -17,9 +17,29 @@ cairn doctor --report                      # ~/.cairn/support/cairn-report-<time
 cairn doctor --report --out report.json    # or a file you choose; --json prints where and what was redacted
 ```
 
-It is one JSON file (schema `cairn.support-bundle/1`): Cairn, Node and OS versions, the `cairn doctor --json` report, the install state (installed files, changed blocks, drift, lock, tools present and configured), the enabled packs with their versions, a brain summary (registered brain ids, kinds, access, location, note counts; never note titles, bodies or brain paths), the last 50 lines of the hub service log (and of its previous file) and the last background job results (`hub/maintenance-state.json`). Hub job logs live in memory only and are not in it. What it could not include is listed in `omitted`.
+It is one JSON file (schema `cairn.support-bundle/1`): Cairn, Node and OS versions, `findings` (the problems the diagnostic journal recorded, `LOG-01`, `LOG-02`..., errors first, then the most frequent), the `cairn doctor --json` report, the install state (installed files, changed blocks, drift, lock, tools present and configured), the enabled packs with their versions, a brain summary (registered brain ids, kinds, access, location, note counts; never note titles, bodies or brain paths), `journal` (its status, the summary and the events of the last 7 days, at most 5,000), the last 50 lines of the hub service log (and of its previous file) and the last background job results (`hub/maintenance-state.json`). Hub job logs live in memory only; each job's end and outcome is in the journal. What it could not include is listed in `omitted`.
 
 Everything is redacted before it is written: your home folder becomes `~` (a Cairn home outside it `<cairn-home>`), your user name `<user>` (a common account name such as `user` or `admin` only inside paths), the machine name `<machine>`, emails `<email>`, and every match of Cairn's secret rules (tokens, keys, connection strings, URL logins) `[redacted: <kind>]`. The file is then scanned again with `cairn security scan`'s rules, and a leftover finding refuses the write. `redaction` in the file counts what was replaced. Read it before you share it: only you know what else in it is private, such as a project name in a folder.
+
+In the app: Settings › Help and support › **Create a support report**. When Cairn does not start, the start page has an **Export diagnostics** button, and the tray menu an **Export diagnostics…** item: both write the same file and show it in your file manager.
+
+## The diagnostic journal
+
+Cairn keeps a local journal of what it does and what goes wrong, so a problem can be traced after the fact without sharing anything private:
+
+```powershell
+cairn logs                          # the last day, info and above
+cairn logs --level error --since 7d # errors of the week
+cairn logs --source hub --follow    # hub lines as they come (cli, hub, service, job, workspace, update, backup, brain, app...)
+cairn logs summary                  # problems as findings LOG-01, LOG-02..., most frequent first
+cairn logs status                   # on or off, size, where (~/.cairn/logs)
+cairn logs detailed                 # every hub request and step for 24 h (--hours N, up to 72), then back to normal by itself
+cairn logs off                      # stop recording; cairn logs on starts again
+```
+
+One JSON line per event in `~/.cairn/logs/events-<day>.jsonl` (the app writes `app-<day>.jsonl`): the time, the level, an event code from a closed list (`cli.command`, `hub.request`, `service.hub.exit`, `job.end`, `workspace.session.end`, `update.apply`, `backup.run`, `brain.sync`, `app.hub.fail`...), the Cairn version and typed fields: numbers (exit code, status, milliseconds), yes/no values, error codes (`ENOENT`, `git-auth`) and names from Cairn's own code (a command, a hub route, a job kind, a tool id). **It never holds** a note, a note title, a path, a brain name (a brain is `b` and six letters, only meaningful on your computer), a search, a message or a value you typed: an error keeps its code, its kind and the Cairn source lines it came from, never its message. A field that is not declared for its event is dropped, and the tests plant fake notes, emails and tokens and fail if one reaches a log file. The journal is never sent anywhere.
+
+Kept 14 days and at most 20 MB (5 MB a file); the oldest files go first. A full disk or a read-only folder never stops Cairn: the line is skipped. Settings › Help and support › **Diagnostic journal** shows its state and the recent problems, turns it on or off and starts detailed mode. `CAIRN_LOG=off` turns it off for a process.
 
 ## Let doctor fix what is safe
 

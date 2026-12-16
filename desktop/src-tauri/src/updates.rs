@@ -411,6 +411,11 @@ async fn install(app: &AppHandle) {
             v.phase = UpdatePhase::Error;
             v.error = Some(format!("The new version could not be installed: {e}"));
         });
+        crate::journal::event(
+            "app.update",
+            "error",
+            serde_json::json!({ "ok": false, "error": "install-failed" }),
+        );
         fail(app, format!("The update could not be installed: {e}"));
         return background(app, |app| start_cairn(&app));
     }

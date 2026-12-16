@@ -94,3 +94,9 @@
 .fcd-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--p-space-2); }
 .fcd-add .field { min-width: 9rem; }
 .fcd > .btn { align-self: flex-start; }
+
+/* Diagnostic journal: the problems it recorded, one per line. */
+.diag-findings { list-style: none; margin: var(--p-space-2) 0 0; padding: 0; display: grid; gap: var(--p-space-1); }
+.diag-findings li { padding-left: var(--p-space-3); border-left: 2px solid var(--line); }
+.diag-findings li.diag-error { border-left-color: var(--error); }
+.diag-findings li.diag-warn { border-left-color: var(--warn); }

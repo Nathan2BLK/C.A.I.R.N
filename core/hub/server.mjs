@@ -1,3 +1,5 @@
+import { errorInfo, logEvent, logsDir, logStatus, registerRoutes } from '../log/events.mjs';
+import { summarizeJournal } from '../log/summary.mjs';
 import { BUDGET_ADAPTERS, INSTALL_ADAPTERS } from '../../adapters/index.mjs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -117,6 +119,9 @@ function intParam(value, name, { min, max, fallback }) {
 export function usesShippedAdapters(adapters) {
   return adapters.map((adapter) => adapter.id).join(',') === INSTALL_ADAPTERS.map((adapter) => adapter.id).join(',');
 }
+
+export const SLOW_REQUEST_MS = 2000;
+const routeLabel = (row) => `${typeof row.path === 'string' ? row.path : `re:${row.path.source}`}`.slice(0, 200);
 
 export function createHub({
   home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, changelogPath = CHANGELOG_PATH, roots = defaultRoots(), ledgerPath, scenariosDir,
@@ -275,6 +280,8 @@ export function createHub({
     { method: 'GET', path: '/api/brain/graph', auth: 'open', handle: read('brain/graph', (params) => data.brainGraph({ brain: params.get('brain') ?? '' })) },
     { method: 'GET', path: '/api/health', auth: 'open', handle: read('health', () => ({ notes: [], data: { version: life.version, installedVersion: currentVersion(), bootId: life.bootId, startedAt: life.startedAt, pid: process.pid, supervised: life.supervised } })) },
     { method: 'GET', path: '/api/maintenance', auth: 'open', handle: read('maintenance', () => maintenanceView(context)) },
+    // The diagnostic journal: on or off, size, and the problems it recorded (codes and counts only).
+    { method: 'GET', path: '/api/diagnostics', auth: 'open', handle: read('diagnostics', () => ({ notes: [], data: { path: logsDir(home), ...logStatus(home), summary: summarizeJournal(home) } })) },
     { method: 'GET', path: '/api/jobs', auth: 'open', handle: read('jobs', () => ({ notes: [], data: { jobs: jobs.list() } })) },
     { method: 'GET', path: /^\/api\/jobs\/(.+)$/, auth: 'open', handle: read('job', (params, match) => ({ notes: [], data: jobs.get(match[1]) })) },
     // What's new: the release notes of the running Cairn (CHANGELOG.md), read locally. Opening the page marks
@@ -337,6 +344,7 @@ export function createHub({
       if (!match) continue;
       pathMatched = true;
       if (row.method !== method) continue;
+      res.cairnRoute = row.when && ACTION_NAMES.includes(match[1]) ? `/api/actions/${match[1]}` : routeLabel(row);
       guardRequest(req, { api: true, auth: row.auth });
       return row.handle({ path, method, params: url.searchParams, match, req, res });
     }
@@ -395,17 +403,36 @@ export function createHub({
     throw new HubError(404, 'not_found', 'Not found');
   }
 
+  // The diagnostic journal: errors (5xx), slow answers, and in detailed mode every API request; by route,
+  // never by address (an address can hold a note name or a search).
+  const journal = (req, res, started, url) => {
+    res.once('finish', () => {
+      const ms = performance.now() - started;
+      const status = res.statusCode;
+      const api = url && (url.pathname === '/api' || url.pathname.startsWith('/api/'));
+      const route = res.cairnRoute ?? (api ? 'unmatched' : url?.pathname.startsWith(DOCS_PREFIX) ? 'docs' : 'static');
+      const method = req.method;
+      if (status >= 500) logEvent('hub.request', { method, route, status, ms, ...errorInfo(res.cairnError) }, { home, level: 'error' });
+      else if (api && ms > SLOW_REQUEST_MS && !url.searchParams.has('wait')) logEvent('hub.request.slow', { method, route, status, ms }, { home, level: 'warn' });
+      // A refused change (a 4xx on POST, PUT, DELETE) is worth a line; reads that miss are routine.
+      else if (api) logEvent('hub.request', { method, route, status, ms }, { home, level: status >= 400 && method !== 'GET' && method !== 'HEAD' && status !== 401 && status !== 403 ? 'info' : 'debug' });
+    });
+  };
+
   const server = createServer(async (req, res) => {
+    let url = null;
+    journal(req, res, performance.now(), { get pathname() { return url?.pathname ?? ''; }, get searchParams() { return url?.searchParams ?? new URLSearchParams(); } });
     try {
       // DNS rebinding: only our own host:port is served.
       if (!hosts().includes(String(req.headers.host ?? '').toLowerCase())) throw new HubError(403, 'bad_host', 'Requests must use the hub address (127.0.0.1 or localhost with its port)');
-      const url = new URL(req.url, `http://${HUB_HOST}:${port}`);
+      url = new URL(req.url, `http://${HUB_HOST}:${port}`);
       const api = url.pathname === '/api' || url.pathname.startsWith('/api/');
       if (!api) guardRequest(req);
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) await handleApi(req, res, url);
       else if (url.pathname === DOCS_PREFIX || url.pathname.startsWith(`${DOCS_PREFIX}/`)) handleDocs(req, res, url, send);
       else handleStatic(req, res, url);
     } catch (error) {
+      res.cairnError = error;
       if (!res.headersSent) sendError(res, error);
       else res.destroy();
     }
@@ -443,6 +470,7 @@ export function createHub({
     });
   }
 
+  registerRoutes([...routes.map(routeLabel), ...ACTION_NAMES.map((name) => `/api/actions/${name}`)]);
   const routeTable = routes.map(({ method, path, auth }) => ({ method, path: typeof path === 'string' ? path : path.source, auth }));
   return { server, data, jobs, maintenance, life, token, workspace, routes: routeTable, listen, close, warm: () => data.warm(), address: () => server.address(),
     /** The address that opens the screens with access (the launch key once, then a cookie). */

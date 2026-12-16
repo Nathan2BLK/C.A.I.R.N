@@ -12,6 +12,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { childEnv } from '../security/child-env.mjs';
 import { currentVersion } from '../version.mjs';
+import { logEvent } from '../log/events.mjs';
 import { clearServiceState, HEARTBEAT_MS, serviceLogPath, updateServiceState } from './state.mjs';
 
 export const RESTART_EXIT = 75;
@@ -41,15 +42,17 @@ export const backoffMs = (crashes) => Math.min(30_000, 1000 * 2 ** Math.max(0, c
 export async function runSupervisor({
   home, port, vault, node = process.execPath, cli = CLI_PATH, spawnChild = spawn,
   sleep = (ms) => new Promise((done) => setTimeout(done, ms)), now = () => Date.now(),
-  signals = process, log = fileLogger(home), maxCrashes = 5, crashWindowMs = 120_000, token: givenToken,
+  signals = process, log = fileLogger(home), event = (ev, fields, level) => logEvent(ev, fields, { home, level }), maxCrashes = 5, crashWindowMs = 120_000, token: givenToken,
 } = {}) {
   if (!home) throw new Error('runSupervisor requires the Cairn home');
   const token = givenToken ?? randomBytes(32).toString('base64url');
   let stopping = false;
+  let stopReason = 'asked';
   let child = null;
   const onSignal = () => {
     stopping = true;
     log('Stop asked (signal): stopping the hub.');
+    stopReason = 'signal';
     child?.kill();
   };
   signals.on('SIGINT', onSignal);
@@ -61,6 +64,7 @@ export async function runSupervisor({
   }, HEARTBEAT_MS);
   heartbeat.unref?.();
   log(`Supervisor ${process.pid} started (Cairn ${currentVersion()}).`);
+  event('service.start', { node: process.versions.node });
   const crashes = [];
   let outcome = 'stopped';
   try {
@@ -72,6 +76,7 @@ export async function runSupervisor({
         windowsHide: true,
       });
       updateServiceState(home, { childPid: child.pid ?? null, status: 'running' });
+      const childStarted = now();
       child.stdout?.on('data', (chunk) => String(chunk).split(/\r?\n/).filter(Boolean).forEach((line) => log(`hub: ${line}`)));
       child.stderr?.on('data', (chunk) => String(chunk).split(/\r?\n/).filter(Boolean).forEach((line) => log(`hub error: ${line}`)));
       const code = await new Promise((done) => {
@@ -80,6 +85,7 @@ export async function runSupervisor({
       });
       child = null;
       if (stopping || code === 0) { outcome = 'stopped'; break; }
+      event('service.hub.exit', { exit: code, restart: code === RESTART_EXIT, crashes: code === RESTART_EXIT ? crashes.length : crashes.length + 1, ms: now() - childStarted }, code === RESTART_EXIT ? 'info' : 'error');
       if (code === RESTART_EXIT) {
         log('The hub asked for a restart (update or settings): starting it again.');
         updateServiceState(home, { status: 'restarting' });
@@ -91,6 +97,8 @@ export async function runSupervisor({
       if (crashes.length >= maxCrashes) {
         log(`The hub stopped with an error ${crashes.length} times in ${Math.round(crashWindowMs / 1000)} s: giving up. See this log, then run cairn service start.`);
         outcome = 'failed';
+        stopReason = 'crashes';
+        event('service.giveup', { crashes: crashes.length }, 'error');
         break;
       }
       const wait = backoffMs(crashes.length);
@@ -105,6 +113,7 @@ export async function runSupervisor({
     if (outcome === 'failed') updateServiceState(home, { status: 'failed', childPid: null, supervisorPid: null });
     else clearServiceState(home);
     log(`Supervisor ${process.pid} ${outcome}.`);
+    event('service.stop', { reason: stopReason }, 'info');
   }
   return outcome === 'failed' ? 1 : 0;
 }

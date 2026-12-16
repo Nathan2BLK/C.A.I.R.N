@@ -1,3 +1,4 @@
+import { errorInfo, logEvent } from '../log/events.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -140,7 +141,19 @@ export const APP_CHECK_REQUESTED = {
 };
 
 // `fetch: false` compares with the upstream ref as last fetched and makes no network call (the hub uses it).
-export function checkUpdate({ manifest, repository = sourceRepository, env = process.env, fetch = true } = {}) {
+export function checkUpdate(options = {}) {
+  const started = performance.now();
+  try {
+    const result = checkUpdateNow(options);
+    if (!result.managed) logEvent('update.check', { ok: true, available: Boolean(result.update), ms: performance.now() - started }, { env: options.env, level: 'debug' });
+    return result;
+  } catch (error) {
+    logEvent('update.check', { ok: false, ms: performance.now() - started, ...errorInfo(error) }, { env: options.env, level: 'warn' });
+    throw error;
+  }
+}
+
+function checkUpdateNow({ manifest, repository = sourceRepository, env = process.env, fetch = true } = {}) {
   const source = manifest ?? env.CAIRN_UPDATE_MANIFEST;
   const current = currentVersion();
   if (!source && appManaged(env)) {
@@ -190,6 +203,18 @@ export function checkUpdate({ manifest, repository = sourceRepository, env = pro
 }
 
 export async function applyUpdate(options = {}) {
+  const started = performance.now();
+  try {
+    const result = await applyUpdateNow(options);
+    if (result.applied) logEvent('update.apply', { ok: true, from: result.current, to: result.available ?? undefined, ms: performance.now() - started }, { env: options.env });
+    return result;
+  } catch (error) {
+    logEvent('update.apply', { ok: false, ms: performance.now() - started, ...errorInfo(error) }, { env: options.env, level: 'error' });
+    throw error;
+  }
+}
+
+async function applyUpdateNow(options = {}) {
   const result = checkUpdate(options);
   if (result.managed) throw Object.assign(new Error(`Refused: ${APP_MANAGED_MESSAGE}`), { code: 'app-managed' });
   if (result.offline) {

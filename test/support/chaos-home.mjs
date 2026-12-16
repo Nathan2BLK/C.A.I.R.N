@@ -31,6 +31,7 @@ export const STATE_FILES = Object.freeze([
   { id: 'audit-latest', path: 'audit/latest.json', sample: null },
   { id: 'pack-updates', path: 'packs-updates.json', sample: () => ({ schema: 'cairn.pack-updates/1', checkedAt: NOW, packs: [], available: 0, failed: 0 }) },
   { id: 'github-quota', path: 'usage/github-quota.json', sample: () => ({ schema: 'cairn.github-quota/1', checkedAt: NOW, entitlement: 300, used: 12 }) },
+  { id: 'log-config', path: 'logs/config.json', sample: () => ({ schema: 'cairn.log-config/1', enabled: true, detailedUntil: null, salt: '0123456789abcdef0123456789abcdef' }) },
   { id: 'proposal', path: PROPOSAL, sample: null },
   { id: 'usage-ledger', path: 'usage/ledger.jsonl', jsonl: true, sample: () => [
     { tool: 'claude-code', session_id: 's1', ts: NOW, model: 'claude-x', unit: 'tokens', input: 10, output: 5 },
