@@ -77,3 +77,35 @@ test('quota card: pace per working day and what the forecast leaves out, with a 
   assert.match(screen, /\['forecast', 'Usage forecast'\]/);
   assert.match(screen, /save\(\{ forecastDays \}, \['\/api\/usage'\]\)/);
 });
+
+// Nate (2026-12-16, preview build): "I ticked weekends off and the forecast on Usage stays the same".
+// The forecast did change, but little (weekends come out of the days ahead AND raise the pace per working
+// day), and the overview gauges and Home meters gave no sign that days were left out. Now both show it.
+test('overview gauge and Home meter show the forecast with days left out beside the one counting every day', async () => {
+  const { gaugeQuota, toolGauges } = await import('../hub/ui/lib/model-usage.mjs');
+  const { toolMeters } = await import('../hub/ui/lib/model-home.mjs');
+  const NOW = new Date('2026-12-16T12:00:00Z');
+  const rows = [{ tool: 'copilot', session_id: 's', ts: '2026-12-10T10:00:00Z', model: 'm', cost_native: 120e9, unit: 'nano_aiu' }];
+  const view = (calendar) => quotaView({ rows, now: NOW, usage: validateUsage({ copilot: { entitlement: 300 }, ...(calendar ? { calendar } : {}) }), tzOffsetMinutes: 0 });
+  const plain = view(null);
+  const off = view({ skipWeekdays: [0, 6], skipDates: [{ from: '2026-12-21', to: '2026-12-31', label: 'Holidays' }] });
+  assert.equal(plain.copilot.everyDay, null);
+  assert.ok(off.copilot.projection < plain.copilot.projection, 'holidays before the reset lower the forecast');
+  assert.equal(off.copilot.everyDay.projection, plain.copilot.projection, 'the every-day figure is the old forecast');
+
+  const g = gaugeQuota(off.copilot, NOW, off.calendar);
+  assert.equal(g.skipped, 'Leaves out weekends and 1 period off');
+  assert.equal(g.everyDayPct, plain.copilot.projectionPct);
+  assert.equal(gaugeQuota(plain.copilot, NOW, plain.calendar).skipped, null);
+  const [gauge] = toolGauges({ sessions: [], series: [] }, { tiles: [{ key: 'copilot', label: 'GitHub Copilot', values: [] }], quota: off, now: NOW });
+  assert.equal(gauge.quota.skipped, 'Leaves out weekends and 1 period off');
+
+  const [meter] = toolMeters([{ source: 'copilot', name: 'GitHub Copilot', sessions: 1, measured: true }], { quota: off }, NOW);
+  assert.match(meter.foot, /At this pace you reach \d+% \(\d+% counting every day\)\./);
+  const [same] = toolMeters([{ source: 'copilot', name: 'GitHub Copilot', sessions: 1, measured: true }], { quota: plain }, NOW);
+  assert.doesNotMatch(same.foot, /counting every day/);
+
+  const ui = readFileSync(new URL('../hub/ui/components/usage-gauges.mjs', import.meta.url), 'utf8');
+  assert.match(ui, /at reset counting every day/);
+  assert.match(ui, /href="#\/settings\/forecast"/);
+});
