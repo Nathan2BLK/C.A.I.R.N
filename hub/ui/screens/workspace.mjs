@@ -100,7 +100,10 @@ function useSession(id) {
 
 export function WorkspaceScreen({ route }) {
   const ws = useWorkspace();
-  const [seed, setSeed] = useState({ key: 0 });
+  // "#/workspace/new?text=..." (Team › Create's "Start in Workspace") opens the draft with that first message.
+  const askedText = route?.params?.id === 'new' && typeof route?.query?.text === 'string' ? route.query.text.slice(0, 4000) : '';
+  const [seed, setSeed] = useState(() => (askedText ? { text: askedText, key: 1 } : { key: 0 }));
+  useEffect(() => { if (askedText && askedText !== seed.text) setSeed({ text: askedText, key: Date.now() }); }, [askedText]);
   const param = route?.params?.id || null;
   const current = param && param !== 'new' ? param : null;
   useEffect(() => { document.title = 'Workspace · Cairn Hub'; }, []);

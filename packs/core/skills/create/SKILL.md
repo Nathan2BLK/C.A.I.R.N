@@ -1,12 +1,11 @@
 ---
 name: create
 description: Create an agent, skill, mode, rule or pack for the user's Cairn team, checked against Cairn's practices before it is saved. Use when the user asks for a new agent, skill, mode, rule or pack, or to change one they made.
-disable-model-invocation: true
 ---
 
 # Create
 
-Turn what the user needs into a Cairn definition that passes Cairn's checks. `cairn new` writes it; you never edit pack files by hand.
+Turn what the user needs into a Cairn definition that passes Cairn's checks. `cairn new` writes it; you never edit pack files by hand. The coach runs this skill: a coordinator hands the request to the coach with the user's words.
 
 ## Workflow
 

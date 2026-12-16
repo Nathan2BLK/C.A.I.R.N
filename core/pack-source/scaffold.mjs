@@ -171,6 +171,7 @@ export function scaffoldPack({ id, dir, title, description, kinds = ['skills'], 
     path,
     files: [...written.keys()].sort(),
     next: [
+      `cairn new agent --dir ${path}   (or skill, mode, rule: adds your own, checked as you go; then delete the template examples)`,
       `cairn pack validate ${path}`,
       `git -C ${path} init && git -C ${path} add . && git -C ${path} commit -m "First version"`,
       `cairn pack add ${path}   (try it locally; later: cairn pack add <https URL> --ref v0.1.0)`,

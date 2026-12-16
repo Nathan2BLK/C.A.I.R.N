@@ -93,7 +93,8 @@ export function authorAction(name, body, { home, data }) {
       const context = authorContext({ home });
       const place = kind === 'pack' ? null : resolveTarget({ home, target, kind });
       const check = checkDraft({ kind, draft, context, target: place ? { kind: place.kind, pack: place.pack } : null, editing: optionalName(body, 'editing') });
-      return { status: 200, notes: [], data: { action: name, preview: true, kind, target: place ? { kind: place.kind, pack: place.pack } : null, ...check } };
+      const { preview: file, ...rest } = check;
+      return { status: 200, notes: [], data: { action: name, preview: true, kind, target: place ? { kind: place.kind, pack: place.pack } : null, ...rest, file } };
     }
     if (name === 'author-save') {
       checkKeys(name, body, ['kind', 'draft', 'target', 'editing', 'force']);
