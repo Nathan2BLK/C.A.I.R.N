@@ -253,6 +253,15 @@ test('cli: `cairn logs` turns the journal on, off and detailed, and reads it bac
     const sleep = async () => { if (round++ === 0) logEvent('job.end', { kind: 'brains-index', ok: false }, { home, level: 'error' }); };
     assert.equal(await runLogs(['--follow', '--level', 'error', '--home', home], { sleep, rounds: 2 }), 0);
     assert.match(out.join(''), /brains-index/);
+    // A line written in the same millisecond as the last one shown is still new, and is shown once.
+    out.length = 0;
+    const sameMs = new Date(Date.now() + 5000);
+    logEvent('job.end', { kind: 'packs-sync', ok: false }, { home, level: 'error', now: sameMs });
+    round = 0;
+    const twin = async () => { if (round++ === 0) logEvent('job.end', { kind: 'brains-push', ok: false }, { home, level: 'error', now: sameMs }); };
+    assert.equal(await runLogs(['--follow', '--level', 'error', '--home', home], { sleep: twin, rounds: 3 }), 0);
+    assert.equal(out.join('').match(/brains-push/g)?.length, 1);
+    assert.equal(out.join('').match(/packs-sync/g)?.length, 1);
   } finally {
     process.stdout.write = write;
   }

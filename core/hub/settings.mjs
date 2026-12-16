@@ -5,6 +5,7 @@ import { safeHomePath } from '../security/home-path.mjs';
 import { HubError, keepBrokenCopy } from './util.mjs';
 import { UNSAFE_KEYS } from '../security/safe-keys.mjs';
 import { parseJson } from '../fs/json.mjs';
+import { normalizeWorkspacePrefs } from '../../hub/ui/lib/workspace-prefs.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 export const MAX_LAYOUT_CARDS = 50;
@@ -37,6 +38,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // The first-run tour: null (never offered), 'offered' (Home offered it once), 'done' (taken or dismissed).
   tour: null,
   usage: DEFAULT_USAGE,
+  // How the person set up their Workspace screen (hub/ui/lib/workspace-prefs.mjs); null until they change it.
+  workspace: null,
 });
 
 const ENUMS = {
@@ -156,6 +159,14 @@ function validateDisplayName(value) {
   return trimmed;
 }
 
+/** Workspace preferences: an object or null. Kept in their normal form (unknown keys dropped, bad values reset). */
+function validateWorkspace(value) {
+  if (value === undefined || value === null) return null;
+  if (!plainObject(value)) invalid('workspace must be null or an object');
+  if (JSON.stringify(value).length > 20_000) invalid('workspace is too large');
+  return normalizeWorkspacePrefs(value);
+}
+
 /** Full validation of a settings object; returns a normalized copy. Unknown keys are refused. */
 export function validateSettings(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('settings must be a JSON object');
@@ -196,6 +207,7 @@ export function validateSettings(value) {
     displayName,
     tour: value.tour ?? null,
     usage: validateUsage(value.usage),
+    workspace: validateWorkspace(value.workspace),
   };
 }
 

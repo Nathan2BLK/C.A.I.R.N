@@ -35,7 +35,8 @@
    "last": "Found it: the loop stopped at 11, so December never got a point. I changed it to run through 12 and am now checking the tests",
    "lastSeq": 13,
    "queued": 0,
-   "canContinue": true
+   "canContinue": true,
+   "scratch": false
   },
   "state": {
    "id": "ws-mock-kiro",
@@ -208,7 +209,74 @@
    ],
    "lastSeq": 13,
    "unknown": 0,
-   "errors": 0
+   "errors": 0,
+   "options": [
+    {
+     "id": "model",
+     "name": "Model",
+     "category": "model",
+     "type": "select",
+     "value": "auto",
+     "live": true,
+     "description": null,
+     "choices": [
+      {
+       "value": "auto",
+       "name": "Auto",
+       "description": "Kiro picks the model for each task.",
+       "group": null
+      },
+      {
+       "value": "claude-sonnet-5.5",
+       "name": "Claude Sonnet 5.5",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "claude-opus-5.5",
+       "name": "Claude Opus 5.5",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "claude-haiku-5.5",
+       "name": "Claude Haiku 5.5",
+       "description": null,
+       "group": null
+      }
+     ]
+    },
+    {
+     "id": "effortLevel",
+     "name": "Effort",
+     "category": "effort",
+     "type": "select",
+     "value": "medium",
+     "live": true,
+     "description": null,
+     "choices": [
+      {
+       "value": "low",
+       "name": "Low",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "medium",
+       "name": "Medium",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "high",
+       "name": "High",
+       "description": null,
+       "group": null
+      }
+     ]
+    }
+   ],
+   "scratch": false
   }
  },
  "notes": []

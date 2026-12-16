@@ -176,3 +176,157 @@ Missing everywhere (Cairn's chance):
 - Kiro: [ACP](https://kiro.dev/docs/cli/acp/), [CLI 2.0](https://kiro.dev/blog/cli-2-0/), [changelog 3.x](https://www.havoptic.com/whats-new/kiro), [Crew](https://kiro.dev/docs/crew/), [billing](https://kiro.dev/docs/billing/), [Pro Max](https://kiro.dev/blog/kiro-pro-max/)
 - Codex: [App Server](https://learn.chatgpt.com/docs/app-server)
 - ACP: [agents](https://zed.dev/acp), [v2 migration](https://agentclientprotocol.com/protocol/v2/migration.md), [session usage RFD](https://agentclientprotocol.com/rfds/session-usage.md)
+
+## Workspace v2
+
+Research of 2026-12-16 for the rebuilt Workspace screen and the coach's chat in Team › Create (design in [DESIGN.md](DESIGN.md#5-screen)). Web research only; each claim carries its source. **[V]** = read on the vendor's own page or repository, **[S]** = secondary source, **[?]** = not verified. Model names are quoted as the vendors write them.
+
+### What the agent workspaces have in common
+
+**The expected baseline in late 2026 (15 converged patterns)**
+
+1. **Chat first, folder optional.** A no-folder chat is one click: VS Code "Quick chat / No Workspace", Codex "New chat", T3 Code "Start without a project". The folder is a chip you can set or change, not a gate.
+2. **One composer row of chips** under the text: target (folder/branch/worktree), agent or harness, model, effort, permission mode, attach. (Claude Desktop, VS Code, T3 Code, Kiro, Zed.)
+3. **Model picker with search, favorites/recents and grouping**; effort lives inside or right beside it; a Fast/speed toggle next to it. (Copilot CLI, Conductor, opencode, T3 Code, Claude Desktop, ACP categories.)
+4. **Permission mode as a named selector** with 3 to 5 levels, cycled by a key. Names converge on Manual/Supervised, Accept edits, Plan, Auto, Full access/Bypass.
+5. **Tool calls collapsed into group summaries by default** ("Ran 2 commands", "Called slack 3 times"), expandable individually.
+6. **A user-chosen detail level**, usually 3 steps (Claude: Normal / Thinking / Verbose; VS Code: compact / verbose / conversation; T3 Code: show all / hide successful / hide all / Zen), plus a key to expand everything (Ctrl+O / Ctrl+E) and one for thinking (Ctrl+T).
+7. **Queue while running, steer as the alternative**, with a setting for the default and editable queued items. (Codex "Follow-up behavior", VS Code `chat.requestQueuing.defaultAction`, Zed, Claude Code, Copilot CLI, Devin Desktop, Conductor.)
+8. **Session list grouped by workspace/project with status** (working, needs input, idle/done), pin and archive ("Done").
+9. **Right side panel with tabs**: Changes/diff, Files, Terminal, Browser/preview, Plan, Tasks/subagents; hidden until needed.
+10. **Diff review with scope switch** (last turn / uncommitted / branch) and inline comments sent back to the agent.
+11. **Plan and task list as first-class objects** (panel or pinned checklist), not just transcript text. ACP stabilized plan operations 2026-11-20.
+12. **Subagents visible as children** (cards, activity pill, tasks pane); ACP stabilized subagent sessions 2026-11-20.
+13. **Context meter** with a breakdown and a Compact action; usage/credits near the model.
+14. **Command palette and a shortcut cheat sheet** (`?` or Cmd+/), rebindable keys.
+15. **Parallel sessions on screen**: split view, grid or tiles.
+
+**Differentiating ideas worth stealing (8)**
+
+1. **Editable composer toolbelt** (Warp): the user reorders and hides the chips.
+2. **Loadouts** (Conductor): 3 to 5 favorite model+effort presets on number keys, shareable.
+3. **Custom session groups with icon and color** (VS Code) / user sections (Conductor) / snooze and settle (T3 Code).
+4. **Theme you can tune and share** (Codex): accent, background, foreground, fonts, contrast, import/copy as text.
+5. **Layout presets shown as preview cards** (opencode) and panes you drag, pop out and minimize (Claude Desktop).
+6. **Side chat that does not disturb the running agent** (`/btw`, Claude Desktop and opencode).
+7. **Auto model with a stated reason** and tiers efficiency/balance/intelligence (Copilot CLI). Fits an owner who wants automatic, cheap model choice.
+8. **Best-of-N** (Cursor): same prompt to several tools/models side by side. Cairn already drives several CLIs, so this is cheap to offer.
+
+---
+
+### Model selection facts
+
+#### B1. Agent Client Protocol [V]
+Source: github.com/agentclientprotocol/agent-client-protocol, `docs/protocol/v1/session-config-options.mdx`, `docs/updates.mdx`, `CHANGELOG.md` (latest release 1.26.0, 2026-12-16).
+
+- **`session/set_model` and the `models` / `availableModels` / `currentModelId` state are gone.** They were only ever unstable; changelog 0.13.5 (2026-06-01): "Remove unstable session model API (#1325)". Do not build on them, except as a fallback for old agents (Kiro v2 still documents `session/set_model`).
+- **Session Config Options are the stable mechanism** (stabilized 2026-02-04). `session/new` (and load/resume) may return:
+
+```json
+"configOptions": [
+  { "id": "model", "name": "Model", "category": "model", "type": "select",
+    "currentValue": "model-1",
+    "options": [ { "value": "model-1", "name": "Model 1", "description": "The fastest model" } ] }
+]
+```
+  - Fields: `id`, `name`, `type` (required), `currentValue` (string or boolean), optional `description`, `category`, and `options` for `select`.
+  - `options` is either a flat list or a list of groups `{ "group": "recommended", "name": "Recommended", "options": [...] }` (never mixed).
+  - Categories: `mode`, `model`, `model_config` (stable 2026-06-24, e.g. context size), `speed` (stable 2026-11-26, fast mode), `thought_level`. Categories are UX hints only; unknown ones must be tolerated; names starting with `_` are custom.
+  - `type: "boolean"` exists (stable 2026-07-06) but only if the client advertises `clientCapabilities.session.configOptions.boolean: {}`.
+  - Array order is the agent's priority; clients should keep it.
+- **Change a value**: `session/set_config_option` with `{ "sessionId", "configId", "value" }` (add `"type": "boolean"` for booleans). The response is the **complete** `configOptions` list, because one change can alter others (model changes the effort list). Allowed at any time, also mid-turn.
+- **Agent-side change**: `session/update` with `sessionUpdate: "config_option_update"` and the full list.
+- **Before a session exists** (stabilized 2026-12-15, one day before this research): `session/options` with `{ "cwd", "additionalDirectories"?, "sessionId"? }` returns the `configOptions` a session would start with; capability `agentCapabilities.sessionCapabilities.options`. Initial choices go in `configOptions: [{ "configId": "model", "value": "model-2" }]` on `session/new` / `load` / `resume`, applied in order. Do not poll it: some agents spawn a process per call.
+- Modes: `configOptions` supersedes `modes` / `session/set_mode`; agents send both during the transition; clients that support config options should ignore `modes`.
+- `cwd` on `session/new` **must be an absolute path**; there is no "no cwd" in ACP. `additionalDirectories` is stable.
+- Also stable and useful for the UI: `usage_update` / session usage, plan operations and subagent sessions (2026-11-20), elicitation forms (2026-07-22), session notices and compaction entries (2026-10-09), `session/set_title` (2026-12-09), tool call names (2026-09-17). ACP v2 is in Preview (2026-11-20).
+
+#### B2. GitHub Copilot CLI [V]
+Sources: github/docs `cli-command-reference.md` and `acp-server.md`; github/copilot-cli `changelog.md`.
+
+- `--model=MODEL` or env `COPILOT_MODEL`; `auto` lets Copilot pick. `/model [--session|--global|--repo|--local] [MODEL|auto TIER]`.
+- `--effort=LEVEL` / `--reasoning-effort=LEVEL`: `low | medium | high | xhigh | max`.
+- Documented models: `claude-sonnet-5.5` (default), `gpt-5.4`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6.2-astra`, `gpt-6-astra`, `gpt-6-luna`, `claude-opus-5.5`, `claude-haiku-5.5`, `claude-haiku-4.5`, `gpt-5.3-codex`, `gemini-3.7-flash`, `gemini-3.8-flash`, `gemini-4-hydrogen`. The list changes often: read it from the agent, do not hard-code.
+- **ACP mode (`copilot --acp`, public preview) does expose models through config options.** Changelog: "ACP model info includes usage multiplier and enablement status" (0.0.403, 2026-02-04); "ACP clients can configure reasoning effort via session config options" (0.0.421, 2026-03-03); "ACP model config options now include description and metadata for clients using the configOptions API" (1.0.37, 2026-04-27); "toggle allow-all permission mode via session configuration" (1.0.39, 2026-04-28); "list and switch custom agents via the agent config option" (1.0.40, 2026-05-01); "receive updated config options when the active model is changed" (1.0.48, 2026-05-14); context size choice (1.0.116, 2026-11-25); token usage in prompt results and `usage_update` (1.0.78, 2026-08-03); follow-up messages during an active turn (1.0.125, 2026-12-11).
+- The ACP reference page itself is narrower: it says `session/new` carries only cwd and MCP servers and that `--effort`, `--available-tools`, `--excluded-tools` are fixed at server start. The exact option ids (`model`, `agent`, `allow_all`…) are not documented; **read them at runtime** [?]. Whether Copilot answers `session/options` yet: not found [?].
+- `--agent` is honored in ACP mode. Slash commands arrive via `available_commands_update`; picker commands (`/diff`, `/resume`, `/theme`, `/settings`, `/login`, `/help`, `/tasks`, `/undo`) do not work over ACP.
+
+#### B3. Kiro CLI [V]
+Sources: https://kiro.dev/docs/cli/acp/ and https://kiro.dev/docs/cli/v3/acp-migration/ (page updated 2026-12-16).
+
+- Two engines behind `kiro-cli acp`: `--agent-engine=v2|v3`. Both negotiate ACP protocol version 1, so the version does not tell them apart.
+- **v2**: `--agent`, `--model`, `--effort`, `--trust-all-tools` flags; `session/set_model`; `_kiro.dev/*` extension methods (`commands/execute`, `commands/options`, `commands/available`, `metadata`, …).
+- **v3**: those flags are **rejected**. Model = `session/set_config_option` with `configId: "model"`; effort = `configId: "effortLevel"`. Initial values on `session/new` / `load` via `_meta.kiro` (`modelId`, `modeId`, `effortLevel`). Agents are modes (`session/set_mode` or a `mode` config option). Context usage arrives as `session_info_update`. Optional methods are listed in `agentCapabilities._meta.kiro.extensionMethods`. `--workspace-trust=trusted|untrusted` (CLI 3.9.0+).
+- `kiro-cli chat --list-models`: not found on the pages I could read [?]. Credit multipliers in the picker: not found [?].
+
+#### B4. Claude Code [V]
+Sources: https://code.claude.com/docs/en/model-config and /cli-reference (fetched 2026-12-16); github.com/anthropics/claude-agent-sdk-python (`_internal/query.py`, `types.py`); https://code.claude.com/docs/en/agent-sdk/typescript.
+
+- Aliases: `default`, `best`, `fable`, `sonnet`, `opus`, `haiku`, `sonnet[1m]`, `opus[1m]`, `opusplan` (and `opusplan[1m]`). Set by `/model`, `--model`, `ANTHROPIC_MODEL`, settings `model`.
+- Effort: `--effort low|medium|high|xhigh|max` (also `ultracode`); env `CLAUDE_CODE_EFFORT_LEVEL`; settings `effortLevel` (no `max` there). Available levels depend on the model.
+- `--permission-mode`: `default` (alias `manual`), `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions`.
+- **Headless stream-json control requests** (as the official SDK sends them): `initialize`, `interrupt`, `set_permission_mode` (`{"subtype":"set_permission_mode","mode":…}`), `set_model` (`{"subtype":"set_model","model":…}`, null/"default" resets), `get_context_usage`, `mcp_status`, `rewind_files`, `stop_task`, `mcp_reconnect`, `mcp_toggle`.
+- **Listing models**: the `initialize` control response contains `models: ModelInfo[]` together with `commands`, `agents`, `account`, `output_style`, `fast_mode_state`, `claude_code_version` (TypeScript type `SDKControlInitializeResponse`). The exact `ModelInfo` fields were beyond what I could read [?]; log one response to see them.
+- Mid-session effort: the TypeScript SDK uses `applyFlagSettings({ effortLevel })`; the raw control message name was not confirmed [?]. Safe fallback: pass `--effort` at spawn and respawn with `--resume` to change it.
+- Other useful flags: `--include-partial-messages`, `--replay-user-messages`, `--agent`, `--add-dir`, `--fallback-model a,b`, `--max-budget-usd`, `--permission-prompt-tool`, `--session-id`, `--fork-session`, `--name`.
+
+#### B5. Codex / codex-acp [V]
+Source: github.com/agentclientprotocol/codex-acp README and `docs/session-options.md` (read 2026-12-16).
+
+- Model, reasoning effort, speed, approval, sandbox mode and permission profiles are all **session config options**, previewable with `session/options`. Example entries: `{"configId": "model", "value": "gpt-5"}`, `{"configId": "reasoning_effort", "value": "high"}`. Speed is a select with id `fast-mode`, category `speed` (Standard / Fast / Ultrafast).
+- Modes: `read-only`, `workspace-write`, `agent`, `agent-full-access`, `permission-profile:<id>` (env `INITIAL_AGENT_MODE`). Env `CODEX_CONFIG` merges JSON into the Codex config (`model`, `model_reasoning_effort`).
+- Extras: `session/rewind` (edit a user message in place), `_session/steering` (mid-turn input), `_session/read` (history without opening), subagent sessions, account quotas.
+- Trust note: for a directory with no recorded trust decision, the adapter **trusts it for the session**, including in read-only mode.
+
+**Conclusion for B**: one generic picker driven by `configOptions` covers Copilot, Kiro v3 and Codex; Claude Code needs its own small adapter (models from `initialize`, `set_model`, `--effort`). Fallbacks for older agents: Kiro v2 `session/set_model`, spawn flags.
+
+---
+
+### Chatting without a project folder
+
+| Product | What it does | Name | Source |
+|---|---|---|---|
+| VS Code Agents window | Separate **temporary folder** per chat; files not shared between such chats; can be attached to a real folder later ("Set Workspace") | "Quick chat", "No Workspace" | manage-sessions.md, 2026-12-16 [V] |
+| Codex desktop | Creates `~/Documents/Codex/<YYYY-MM-DD>/<chat-name>/` automatically | "New chat" (outside a project) | community.openai.com thread, 2026-07-23, support reply 2026-09-08 [S] |
+| T3 Code | Explicit entry next to the project choices | "Start without a project" | flaviocopes.com, 2026-12-15 [S] |
+| Cowork | Project "Start from scratch" creates an empty project with a new folder | "Start from scratch" | claude.com/docs/cowork/guide/projects, stored 2026-10-30 [V] |
+| Claude Desktop Code tab | Folder chosen in the first control; a "No folder" option is implied by a feature request only | "No folder" | [?] |
+| Warp | Agent runs in the terminal's current directory | none | [inferred ?] |
+| Cursor, Goose, opencode | Not found | | [?] |
+
+Lessons:
+- The Codex approach drew a complaint: date folders dumped into Documents with **no setting** for location, structure or opt-out. Users asked for a configurable base directory and a confirmation before the first file is written.
+- ACP requires an absolute `cwd`, so "no folder" always means "a folder the app chose".
+- Security (Datadog Security Labs, 2026-08-03, https://securitylabs.datadoghq.com/articles/coding-agent-project-trust-code-execution-before-first-prompt/): project config is executable. A `.codex/config.toml` MCP server or a `.claude/settings.json` that sets `PATH` can run code before the first prompt. Never use the home directory as the default cwd: it widens what the agent can read and may pick up stray config. A fresh, empty, app-owned folder is the safe default. VS Code notes a Git worktree "isn't a security boundary".
+
+---
+
+### Interactive "create an agent / skill" UX
+
+- **Dust, Agent Builder + Sidekick** [V] (https://docs.dust.tt/docs/agent-builder-sidekick, undated): the form stays; an assistant sits in the **right panel next to Preview and Insights tabs**. It proposes edits to the instructions **as inline diffs** (green/red) with accept/reject per change and Accept all; tools, skills, knowledge and model come as **one-click suggestion cards**. It never applies changes itself; a manual edit that conflicts removes the pending suggestion. Entry points: blank, template (it asks questions to adapt it), or **"convert a good conversation into an agent"**. It can also review an existing agent using feedback and usage.
+- **ChatGPT GPT builder** [V] (https://help.openai.com/en/articles/8554397, undated): **Create** tab (conversation with the builder) and **Configure** tab (name, description, instructions, prompt starters, knowledge, capabilities, actions). The live Preview pane is well known but not described on the page I read [?].
+- **Claude Code** [V] (https://code.claude.com/docs/en/sub-agents, fetched 2026-12-16): the wizard was **removed**. Since v2.1.198 `/agents` just tells you to ask Claude or edit the files; on v2.1.197 and earlier it opened a wizard with Running and Library tabs. Current flow: describe the agent in chat, Claude writes the Markdown file, the directory is watched and the agent is live within seconds. A notable signal: the vendor chose conversation + file over a form.
+- **skill-creator** [V] (github.com/anthropics/skills, `skills/skill-creator/SKILL.md`): Capture intent -> interview and research -> write SKILL.md -> **test cases run with and without the skill** -> viewer for the user to compare -> read feedback -> iterate -> optimize the description with trigger queries. The test-and-compare loop is the part most builders lack.
+- **VS Code** [V] (https://code.visualstudio.com/docs/agent-customization/overview.md, 2026-12-16): a **Customizations editor** with a tab per type (skills, agents, hooks, MCP servers), "+" under **User** or **Workspace**, inline editor with **validation**, Browse page for marketplace installs, "Repair" for broken items, a Migrations list, and an optional Evaluations extension that reports into Problems. Advice on the page: creating a file does not prove the agent uses it; verify with a representative task.
+- **Kiro** [V]: hooks via **"Ask Kiro to create a hook"**: describe the goal, Kiro generates the JSON through conversation (https://kiro.dev/docs/hooks/, 2026-12-16). Custom agents are plain Markdown/JSON files; local overrides global with a warning (https://kiro.dev/docs/custom-agents/creating/).
+- **Copilot CLI** [V]: `/agent` browses agents; skills via `/skills add <file|URL|dir> [--project]`; a plugins dashboard with Installed / Online tabs. No conversational creator found.
+- **n8n AI Workflow Builder** [V] (https://blog.n8n.io/ai-workflow-builder-best-practices, 2026-01-12): describe in under ~400 characters, the builder shows what it is doing at each stage, then **lists what is still missing** (parameters, credentials); run, prompt, refine, repeat.
+- **Cursor** (`/create-skill`, `/create-subagent`, `/create-rule`): the commands appear in search results and forum titles, but the docs could not be read [?]. Zapier Agents, Lindy, Relevance AI, Vapi: nothing reliable read [?].
+
+**Converged pattern**
+1. Start with one sentence (or a template, or an existing conversation).
+2. The AI drafts a **structured** result, not a blob.
+3. The draft lands in an editable form the user still owns; AI changes arrive as **reviewable suggestions** (diff, accept/reject).
+4. A **try-it panel** sits beside the editor.
+5. Advanced fields are folded until needed (Create vs Configure).
+6. **Checks as you go**: validation, "what is still missing", name conflicts.
+7. Scope is an explicit choice (user vs workspace/project).
+8. The artifact is a plain file the user can read and version.
+
+---
+
+### Open points to check in code or by a live test
+- Exact `configOptions` ids each installed CLI returns (Copilot, Kiro v3, Codex): log one `session/new` response per tool.
+- Whether each tool advertises `sessionCapabilities.options`.
+- Shape of `ModelInfo` in Claude Code's `initialize` response; raw control message for changing effort mid-session.
+- Which Kiro engine the installed `kiro-cli acp` runs (v2 vs v3), since the flags differ.

@@ -127,6 +127,17 @@ Services (`lib/ui.mjs`):
 - `confirmAction({action, params, context?, title, verb, tone, reason?, invalidates, done?})`: preview dialog; `context.content` adds the text lines to a proposal diff.
 - `openDrawer({title, subtitle, render, actions?})` for details on demand.
 
+### Workspace pieces (also used by Team › Create)
+
+- `components/ws-live.mjs`: `useWorkspace()`, `useSession(id)`, `useSessionActions(id)`: live data of sessions.
+- `components/ws-draft.mjs`: `useDraft({ tools, seed, prefs, onStarted, fixed, wrap })` and `<DraftChips>` for a chat
+  before its first message; `<SessionChips>` for one that runs.
+- `components/ws-controls.mjs`: `<Chip label value>` (a setting that opens a small panel), `<Choices>`, `<ModelChip>`.
+- `components/ws-conversation.mjs`: `<Conversation state live prefs onAnswer>`, `<MessageBox>`, `<PlanLine>`.
+- `lib/workspace-prefs.mjs`: the person's layout and choices (`normalizeWorkspacePrefs`), read with
+  `useStore(settings, workspacePrefs)` and changed with `updateWorkspacePrefs(patch | fn)`.
+- Panel widths are CSS variables set through `element.style.setProperty` (the page allows no style attribute).
+
 ## CSS files: who edits what
 
 - **Screen work edits only its own file**, `styles/screens/<screen>.css`, and its own modules. Prefix screen classes with the screen (`.home-…`, `.bn-…`, `.tm-…`, `.uq-…`) so two screens never fight over a name.

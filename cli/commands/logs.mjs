@@ -98,12 +98,20 @@ export async function runLogs(args = [], { now = () => new Date(), sleep = (ms) 
     if (!events.length && !follow) print(`No event at level ${level} or above since ${sinceDate.toISOString()}. Try --since 7d or --level debug.`);
     for (const line of events) print(json ? JSON.stringify(line) : formatEvent(line));
     if (!follow) return 0;
+    // Timestamps have millisecond precision, so two lines can share one: remember how many lines
+    // of the last timestamp were shown, and skip exactly those (the journal only ever appends).
     let last = events.at(-1)?.t ?? sinceDate.toISOString();
+    let shownAtLast = readEvents(root, { since: new Date(last), level, source }).filter((line) => line.t === last).length;
+    if (!events.length) shownAtLast = 0;
     for (let round = 0; round < rounds; round += 1) {
       await sleep(1000);
-      const fresh = readEvents(root, { since: new Date(last), level, source }).filter((line) => line.t > last);
+      const recent = readEvents(root, { since: new Date(last), level, source });
+      const fresh = [...recent.filter((line) => line.t === last).slice(shownAtLast), ...recent.filter((line) => line.t > last)];
       for (const line of fresh) print(json ? JSON.stringify(line) : formatEvent(line));
-      if (fresh.length) last = fresh.at(-1).t;
+      if (!fresh.length) continue;
+      const newest = fresh.at(-1).t;
+      shownAtLast = newest === last ? shownAtLast + fresh.length : fresh.filter((line) => line.t === newest).length;
+      last = newest;
     }
     return 0;
   } catch (error) {

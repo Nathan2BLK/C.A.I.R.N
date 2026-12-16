@@ -3,6 +3,7 @@
 import { createStore } from './hooks.mjs';
 import { normalizeCalendar } from './forecast-days.mjs';
 import { get, putSettings } from './api.mjs';
+import { normalizeWorkspacePrefs } from './workspace-prefs.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 
@@ -103,6 +104,8 @@ export function fromApi(raw = {}) {
     showCommands: raw.showCommands === true,
     displayName: typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName.trim() : null,
     tour: raw.tour === 'offered' || raw.tour === 'done' ? raw.tour : null,
+    // The person's Workspace set-up (panels, detail, look, what a new chat starts with).
+    workspace: normalizeWorkspacePrefs(raw.workspace),
     // Days left out of the usage forecast (usage.calendar). Absent until read from the server, so a
     // save made before then never sends (and wipes) them.
     ...(raw.usage && typeof raw.usage === 'object' ? { forecastDays: normalizeCalendar(raw.usage.calendar) } : {}),
@@ -122,6 +125,7 @@ export function toApi(s) {
     showCommands: !!s.showCommands,
     displayName: s.displayName || null,
     tour: s.tour === 'offered' || s.tour === 'done' ? s.tour : null,
+    ...(s.workspace ? { workspace: normalizeWorkspacePrefs(s.workspace) } : {}),
     // Only usage.calendar: the server merges usage one key deep, so the quotas entered elsewhere stay.
     ...(s.forecastDays ? { usage: { calendar: normalizeCalendar(s.forecastDays) } } : {}),
   };
@@ -174,4 +178,15 @@ export function updateSettings(patch) {
   saveTimer = setTimeout(async () => {
     try { savedNotes(await putSettings(toApi(settings.get()))); onSaved && onSaved(null); } catch (err) { onSaved && onSaved(err); }
   }, 600);
+}
+
+/** The Workspace preferences, complete (defaults until the person changes something). */
+export const workspacePrefs = (s = settings.get()) => s.workspace || normalizeWorkspacePrefs(null);
+
+/** Change the Workspace preferences: an object to merge, or a function of the current ones. Saved like any setting. */
+export function updateWorkspacePrefs(change) {
+  const current = workspacePrefs();
+  const next = normalizeWorkspacePrefs(typeof change === 'function' ? change(current) : { ...current, ...change });
+  updateSettings({ workspace: next });
+  return next;
 }

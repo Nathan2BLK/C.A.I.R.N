@@ -36,7 +36,8 @@
    "last": "Code and test are written. I need to run the test suite.",
    "lastSeq": 29,
    "queued": 0,
-   "canContinue": true
+   "canContinue": true,
+   "scratch": false
   },
   "state": {
    "id": "ws-mock-claude",
@@ -47,7 +48,7 @@
    "command": "claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-prompt-tool stdio --permission-mode default --agent cairn:coordinator",
    "agentName": "cairn:coordinator",
    "mode": "ask",
-   "model": "claude-sonnet-5-5",
+   "model": "sonnet",
    "toolSessionId": "6f1c2b9e-4d0a-4c55-9a51-2b7f3e8d1c40",
    "version": "2.1.347",
    "status": "needs-you",
@@ -413,7 +414,104 @@
    ],
    "lastSeq": 29,
    "unknown": 0,
-   "errors": 0
+   "errors": 0,
+   "options": [
+    {
+     "id": "model",
+     "name": "Model",
+     "category": "model",
+     "type": "select",
+     "value": "sonnet",
+     "live": true,
+     "description": null,
+     "choices": [
+      {
+       "value": "default",
+       "name": "Claude Code’s default",
+       "description": "What your plan and settings choose.",
+       "group": null
+      },
+      {
+       "value": "fable",
+       "name": "Fable",
+       "description": "The most capable model.",
+       "group": null
+      },
+      {
+       "value": "opus",
+       "name": "Opus",
+       "description": "For hard reasoning and large changes.",
+       "group": null
+      },
+      {
+       "value": "sonnet",
+       "name": "Sonnet",
+       "description": "Balanced: everyday coding.",
+       "group": null
+      },
+      {
+       "value": "haiku",
+       "name": "Haiku",
+       "description": "Fast and cheap: small, clear tasks.",
+       "group": null
+      },
+      {
+       "value": "opusplan",
+       "name": "Opus plans, Sonnet builds",
+       "description": "Opus in plan mode, Sonnet for the work.",
+       "group": null
+      }
+     ]
+    },
+    {
+     "id": "effort",
+     "name": "Effort",
+     "category": "effort",
+     "type": "select",
+     "value": "high",
+     "live": false,
+     "description": "How long the model thinks. Set when the session starts.",
+     "choices": [
+      {
+       "value": "default",
+       "name": "Default",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "low",
+       "name": "Low",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "medium",
+       "name": "Medium",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "high",
+       "name": "High",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "xhigh",
+       "name": "Extra high",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "max",
+       "name": "Max",
+       "description": null,
+       "group": null
+      }
+     ]
+    }
+   ],
+   "scratch": false
   }
  },
  "notes": []

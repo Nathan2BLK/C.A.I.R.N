@@ -70,8 +70,9 @@ process group elsewhere).
 
 `WorkspaceManager` (`core/workspace/manager.mjs`):
 - Validates input before anything starts: known tool, level, agent and model names (no spaces or shell signs),
-  spending cap, and the folder (`checkFolder`: absolute, existing, not a drive root, not the home folder, not
-  Cairn's state).
+  spending cap, the choices among the tool's options (`checkChoices`), and the folder when one is given
+  (`checkFolder`: absolute, existing, not a drive root, not the home folder, not Cairn's state). No folder is a
+  chat: Cairn makes `<Cairn home>/workspace/chats/<id>` for it and removes it with the history when it is empty.
 - At most 8 live sessions; a follow-up sent while a turn runs is queued.
 - Keeps each session in `~/.cairn/workspace/sessions/<id>.jsonl` (events without streaming deltas; secret-like
   values masked with the same rules as `cairn security scan`; 50 MB cap) and an index (`index.json`, last 200).
@@ -85,31 +86,42 @@ All routes need the hub token, reads included (sessions hold code and prompts). 
 
 ## 5. Screen
 
-`hub/ui/screens/workspace.mjs`, route `#/workspace` (shortcut `g w`), sidebar "Sessions":
-- **Left**: sessions grouped Needs you, Working, Your turn, Ended; the open question shown under a session that
-  needs you (the only blaze colour on the screen).
-- **Centre**: the trail. One stone per step on a vertical line: your messages, the agent's text (streaming),
-  folded thinking, tool calls with kind and status, hand-offs to sub-agents (nested and labelled with the agent),
-  permission requests with the tool's own options, notices. The plan sits above as a checklist.
-- **Right**: agents as lanes (nested by who handed off to whom) with a pebble per tool call, status and duration,
-  **live tokens and model per agent** with its share of the session; usage in the tool's own unit (never converted
-  or summed across tools); files changed; how to open the same session in the tool.
-- **Composer**: Ctrl Enter sends; continue an ended session when the tool can. Above it, the session's settings as
-  chips: **Approvals** changes for every tool while the session runs (`POST .../settings`; Claude Code gets a
-  `set_permission_mode` control request, ACP tools get Cairn's own auto-answers by the new level), **Model** changes
-  in Claude Code (`set_model`, from its next turn); tool, folder and agent are fixed once started and say so.
-- **New session is a draft, not a form** (since 2026-12-16): the screen opens on it (`#/workspace` or
-  `#/workspace/new`), with defaults from the last session started in this browser (tool, approvals, folder) or the
-  first tool found, the Cairn coordinator when installed, the tool's default model. Each setting is a chip above the
-  message box that opens a small panel (tool or Compare tools, folder with recent folders, approvals, agent, model).
-  One sentence says what sending will do; Cairn checks the command as settings change (debounced preview) and shows
-  it on request with its warnings; the first message starts the session. "New session here" and "Hand to another
-  tool" open the same draft, filled in.
-- **Session names**: a session shows the name its tool gave it when there is one (`toolTitle`), with Cairn's own
-  title (the first message) under it. ACP agents send it live (`session_info_update`, stable in ACP since
-  2026-03); Claude Code writes it to its transcript (`custom-title` from /rename wins over the generated
-  `ai-title`); Copilot CLI keeps a `summary:` in `~/.copilot/session-state/<id>/workspace.yaml`. Cairn reads the
-  files after each turn (`core/workspace/titles.mjs`, small tail reads, never throws).
+`hub/ui/screens/workspace.mjs`, route `#/workspace` (shortcut `g w`), sidebar "Sessions". Rebuilt on 2026-12-16
+after the owner found the first screen rigid: a chat first, the project folder optional, the amount of detail and
+the layout chosen by the person. Research behind it: [RESEARCH.md](RESEARCH.md#workspace-v2).
+
+- **First screen** (`#/workspace`, `#/workspace/new`): a message box, ready (`components/ws-draft.mjs`,
+  `useDraft`). Defaults come from the last chat (tool, approvals, the options chosen per tool) or the first tool
+  found. **No folder by default**: a chat runs in `<Cairn home>/workspace/chats/<id>`, an empty folder Cairn
+  owns (never the home folder, which `checkFolder` refuses and which would load the user's whole tree as context);
+  `scratch: true` on the session. Settings are chips under the text (`components/ws-controls.mjs`); the folder chip
+  browses folder names through `GET /api/workspace/folders`. One sentence says what sending will do; the exact
+  command is one click away, checked as settings change.
+- **Model, effort, speed, modes come from the tool**, not from a list Cairn keeps: the event `session.options`
+  carries what the tool offers (`normalizeOptions`). ACP tools send Session Config Options (`configOptions` in
+  `session/new`, `config_option_update`; older engines `models.availableModels`); Cairn maps their categories,
+  applies a choice with `session/set_config_option` (or `session/set_model`), and caches the last list per tool
+  (`core/workspace/options.mjs`, `<Cairn home>/workspace/tool-options.json`) so the next first screen can offer
+  it before any process starts. Claude Code has no such listing: Cairn offers its documented aliases and
+  `--effort` (set at start; the model changes live with `set_model`). **An option or a mode choice that touches
+  approvals, sandboxing or trust is never offered** (`mapConfigOptions`): approvals stay Cairn's three levels.
+- **Conversation** (`components/ws-conversation.mjs`, `conversationBlocks` in `lib/model-workspace.mjs`): the
+  session as blocks: your message, the main agent's answer (Markdown), and between them one *work* block for
+  everything the agents did (tool calls, sub-agents' words, thinking, approvals already answered), summed up in
+  one line by `workSummary`. Three levels of detail (`essentials`, `steps`, `everything`; `Ctrl O` cycles); a
+  question that needs the person is its own block and is never folded.
+- **Side panel** (`components/ws-side.mjs`): tabs Agents (lanes with live tokens and model), Plan, Files, Usage (in
+  the tool's own unit), Details. Hidden until asked for (`Ctrl .`). **Trace** stays as a second view of the centre.
+- **Sessions list**: search, pins, grouped by state, folder or tool (`groupSessionsBy`); `Ctrl B` hides it.
+- **Preferences** (`lib/workspace-prefs.mjs`, panel `components/ws-customize.mjs`): layout preset (focus, balanced,
+  cockpit, or custom once a panel is toggled), panel widths (dragged; set as CSS variables through the CSSOM since
+  the page allows no style attribute), detail, thinking, look (chat or trail), width, density, grouping, send key,
+  which chips show, pins, and the last choices. Stored in the hub settings under `workspace`
+  (`normalizeWorkspacePrefs` on both sides), so they follow the app, not one browser profile.
+- **Session names**: a session shows the name its tool gave it when there is one (`toolTitle`); see
+  `core/workspace/titles.mjs`.
+- The same pieces serve Team › Create: the coach's chat runs on that page (`components/create-coach.mjs`), a
+  chat without folder with the Cairn coordinator.
 
 Live trace in Team › Work: `workTraceDetail(state)` and `workLog(state)` in `hub/ui/lib/model-workspace.mjs`
 turn a live session into the shape the Team › Work trace draws (runs growing while they work, the tool each agent

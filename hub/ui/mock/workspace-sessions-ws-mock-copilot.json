@@ -35,7 +35,8 @@
    "last": "One risky spot: the new route reads a session id from the path; it is checked against a strict pattern before use, which is good. Nothing else stands out.",
    "lastSeq": 10,
    "queued": 0,
-   "canContinue": false
+   "canContinue": false,
+   "scratch": false
   },
   "state": {
    "id": "ws-mock-copilot",
@@ -167,7 +168,104 @@
    "lastSeq": 10,
    "unknown": 0,
    "errors": 0,
-   "lastTurnMs": null
+   "lastTurnMs": null,
+   "options": [
+    {
+     "id": "model",
+     "name": "Model",
+     "category": "model",
+     "type": "select",
+     "value": "claude-sonnet-5.5",
+     "live": true,
+     "description": null,
+     "choices": [
+      {
+       "value": "auto",
+       "name": "Auto",
+       "description": "Copilot picks a model for each request.",
+       "group": "Recommended"
+      },
+      {
+       "value": "claude-sonnet-5.5",
+       "name": "Claude Sonnet 5.5",
+       "description": "1 premium request per message.",
+       "group": "Recommended"
+      },
+      {
+       "value": "gpt-6.1-terra",
+       "name": "GPT-6.1 Terra",
+       "description": "1 premium request per message.",
+       "group": "Recommended"
+      },
+      {
+       "value": "claude-opus-5.5",
+       "name": "Claude Opus 5.5",
+       "description": "3 premium requests per message.",
+       "group": "More capable"
+      },
+      {
+       "value": "gpt-6.2-sol",
+       "name": "GPT-6.2 Sol",
+       "description": "3 premium requests per message.",
+       "group": "More capable"
+      },
+      {
+       "value": "gemini-4-hydrogen",
+       "name": "Gemini 4 Hydrogen",
+       "description": "1 premium request per message.",
+       "group": "More capable"
+      },
+      {
+       "value": "claude-haiku-5.5",
+       "name": "Claude Haiku 5.5",
+       "description": "0.33 premium request per message.",
+       "group": "Fast"
+      },
+      {
+       "value": "gpt-6-luna",
+       "name": "GPT-6 Luna",
+       "description": "Included: no premium request.",
+       "group": "Fast"
+      },
+      {
+       "value": "gemini-3.8-flash",
+       "name": "Gemini 3.8 Flash",
+       "description": "0.25 premium request per message.",
+       "group": "Fast"
+      }
+     ]
+    },
+    {
+     "id": "reasoning_effort",
+     "name": "Effort",
+     "category": "effort",
+     "type": "select",
+     "value": "medium",
+     "live": true,
+     "description": null,
+     "choices": [
+      {
+       "value": "low",
+       "name": "Low",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "medium",
+       "name": "Medium",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "high",
+       "name": "High",
+       "description": null,
+       "group": null
+      }
+     ]
+    }
+   ],
+   "scratch": false
   }
  },
  "notes": []

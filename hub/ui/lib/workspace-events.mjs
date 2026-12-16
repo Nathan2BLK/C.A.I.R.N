@@ -6,6 +6,9 @@
 //   session.info     { model, version, toolSessionId, toolTitle, tools, mcpServers, capabilities, modes, models }
 //                    toolTitle: the name the tool gave the session (Claude Code's title, ACP session_info_update)
 //   session.settings { mode, model }                    approvals or model changed while the session runs
+//   session.options  { options: [{ id, name, category, type, value, live, description, choices: [{ value, name, description, group }] }] }
+//                    what the tool lets the person choose in this session (model, effort, speed, mode...), whole list
+//                    each time. category: model | effort | speed | mode | other. live: changeable while it runs.
 //   turn.started     { turn, text }                     a message the person sent
 //   message.delta    { id, agent, text }                assistant text being written (appended)
 //   message          { id, agent, text }                assistant text, final (replaces)
@@ -28,7 +31,7 @@
 // Unknown types are counted and otherwise ignored, so a newer driver never breaks an older screen.
 
 export const EVENT_TYPES = Object.freeze([
-  'session.started', 'session.info', 'session.settings', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
+  'session.started', 'session.info', 'session.settings', 'session.options', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
   'tool.call', 'tool.update', 'agent.started', 'agent.ended', 'plan', 'permission.request', 'permission.resolved',
   'usage', 'turn.ended', 'notice', 'session.ended',
 ]);
@@ -54,6 +57,8 @@ export function emptySession(meta = {}) {
     toolSessionId: meta.toolSessionId ?? null,
     toolTitle: meta.toolTitle ?? null,
     group: meta.group ?? null,
+    scratch: Boolean(meta.scratch),
+    options: [],
     version: null,
     status: 'starting',
     startedAt: meta.startedAt ?? null,
@@ -145,6 +150,7 @@ export function applyEvent(state, event) {
   switch (event.type) {
     case 'session.started':
       for (const key of ['tool', 'cwd', 'command', 'agentName', 'mode', 'model', 'toolSessionId']) if (event[key] != null) state[key] = event[key];
+      if (event.scratch) state.scratch = true;
       if (!state.startedAt) state.startedAt = event.at ?? null;
       state.agents[0].start = state.agents[0].start ?? event.at ?? null;
       if (event.agentName) state.agents[0].name = event.agentName;
@@ -161,6 +167,18 @@ export function applyEvent(state, event) {
       if (event.mode && event.mode !== state.mode) { state.mode = event.mode; changes.push(`approvals: ${MODE_WORDS[event.mode] ?? event.mode}`); }
       if (event.model !== undefined && event.model !== state.model) { state.model = event.model; changes.push(`model: ${event.model ?? 'the tool’s default'}`); }
       if (changes.length) push(state, { id: `set-${event.seq}`, kind: 'notice', level: 'info', at: event.at ?? null, turn: state.turn, text: `You changed ${changes.join(', ')}.` });
+      break;
+    }
+    case 'session.options': {
+      const before = new Map(state.options.map((option) => [option.id, option.value]));
+      state.options = normalizeOptions(event.options);
+      const model = state.options.find((option) => option.category === 'model');
+      if (model && model.value != null) state.model = String(model.value) === 'default' ? null : String(model.value);
+      // Say it in the conversation only when the person asked for the change.
+      if (event.by === 'you') {
+        const changed = state.options.filter((option) => before.has(option.id) && before.get(option.id) !== option.value);
+        if (changed.length) push(state, { id: `opt-${event.seq}`, kind: 'notice', level: 'info', at: event.at ?? null, turn: state.turn, text: `You changed ${changed.map((option) => `${option.name.toLowerCase()}: ${optionValueName(option)}`).join(', ')}.` });
+      }
       break;
     }
     case 'turn.started': {
@@ -297,6 +315,38 @@ export function applyEvent(state, event) {
   return state;
 }
 
+const OPTION_CATEGORIES = ['model', 'effort', 'speed', 'mode', 'other'];
+const optionText = (value, max) => (typeof value === 'string' ? value.slice(0, max) : null);
+
+/** Session options as the screen draws them: known shape only, at most 12 options of 200 choices. */
+export function normalizeOptions(list) {
+  const out = [];
+  for (const raw of Array.isArray(list) ? list : []) {
+    if (!raw || typeof raw.id !== 'string' || !raw.id) continue;
+    const type = raw.type === 'boolean' ? 'boolean' : 'select';
+    const choices = [];
+    for (const choice of Array.isArray(raw.choices) ? raw.choices : []) {
+      if (!choice || typeof choice.value !== 'string') continue;
+      choices.push({ value: choice.value.slice(0, 120), name: optionText(choice.name, 120) || choice.value.slice(0, 120), description: optionText(choice.description, 300), group: optionText(choice.group, 80) });
+      if (choices.length >= 200) break;
+    }
+    if (type === 'select' && !choices.length) continue;
+    out.push({
+      id: raw.id.slice(0, 80), name: optionText(raw.name, 80) || raw.id.slice(0, 80), category: OPTION_CATEGORIES.includes(raw.category) ? raw.category : 'other',
+      type, value: type === 'boolean' ? raw.value === true : optionText(raw.value, 120), live: raw.live !== false, description: optionText(raw.description, 300), choices,
+    });
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+/** The current value of an option in words. */
+export function optionValueName(option) {
+  if (!option) return '';
+  if (option.type === 'boolean') return option.value ? 'on' : 'off';
+  return option.choices.find((choice) => choice.value === option.value)?.name ?? option.value ?? 'the tool’s default';
+}
+
 function touchAgent(state, id, at, last) {
   const agent = agentOf(state, id);
   if (agent.status !== 'done' && agent.status !== 'failed') agent.status = 'working';
@@ -328,7 +378,7 @@ export function sessionSummary(state) {
   const pendingItem = state.pending.length ? state.items[state.index[`perm-${state.pending[0]}`]] : null;
   return {
     id: state.id, tool: state.tool, cwd: state.cwd, title: state.title, status: state.status, agentName: state.agentName, mode: state.mode,
-    model: state.model, toolSessionId: state.toolSessionId, toolTitle: state.toolTitle ?? null, group: state.group ?? null, startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
+    model: state.model, toolSessionId: state.toolSessionId, toolTitle: state.toolTitle ?? null, group: state.group ?? null, scratch: Boolean(state.scratch), startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
     turns: state.turn, agents: state.agents.length, calls: state.agents.reduce((sum, agent) => sum + agent.calls, 0),
     files: state.files.length, usage: { ...state.usage }, live: { ...state.live }, pending: state.pending.length,
     question: pendingItem ? pendingItem.title : null,

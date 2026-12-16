@@ -2,11 +2,14 @@
 // needs the hub token: sessions hold code, prompts and answers. The server's route table applies that
 // guard (core/hub/server.mjs, guardRequest) before calling handle().
 //   GET  /api/workspace                                  tools and sessions
+//   GET  /api/workspace/folders?path=                    the folders inside a folder (names only), for the folder picker
 //   GET  /api/workspace/sessions/<id>                    one session, folded (summary + state)
 //   GET  /api/workspace/sessions/<id>/events?after=&wait= events after a sequence number (long poll, wait <= 25000 ms)
-//   POST /api/workspace/sessions                         { preview, tool, cwd, text, agent, level, model, maxBudgetUsd }
+//   POST /api/workspace/sessions                         { preview, tool, cwd, text, agent, level, model, options, maxBudgetUsd }
+//                                                        no cwd: a chat, in an empty folder Cairn makes for it
 //   POST /api/workspace/sessions/<id>/<verb>             prompt { text } | answer { request, option } | interrupt | stop | continue { text } | forget
-//                                                        | settings { level, model }: change approvals (any tool) or model (Claude Code) mid-session
+//                                                        | settings { level, option: { id, value } }: change approvals or one of the
+//                                                          tool's own options (model, effort, speed, mode) mid-session
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
 import { HubError } from './util.mjs';
@@ -31,23 +34,28 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         envelope(res, 'workspace', { data: { tools: toolRows, sessions, levels: PERMISSION_LEVELS, limits: { live: ensure().maxLive } }, notes: [] });
         return true;
       }
+      if (path === '/api/workspace/folders') {
+        if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        envelope(res, 'workspace/folders', { data: ensure().folders(params.get('path')) });
+        return true;
+      }
       if (path === '/api/workspace/sessions') {
         if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
         const body = await readBody(req);
         if (Array.isArray(body.tools)) {
-          const many = { tools: body.tools, cwd: body.cwd, text: body.text ?? null, level: body.level || 'plan', agents: body.agents && typeof body.agents === 'object' ? body.agents : {} };
+          const many = { tools: body.tools, cwd: body.cwd ?? null, text: body.text ?? null, level: body.level || 'plan', agents: body.agents && typeof body.agents === 'object' ? body.agents : {} };
           if (body.preview) {
             const plans = ensure().planMany(many);
-            envelope(res, 'workspace/sessions', { data: { preview: true, compare: true, cwd: plans[0].folder, level: many.level, runs: plans.map((p) => ({ tool: p.tool.id, name: p.tool.name, command: p.command, agent: p.options.agent, warnings: p.warnings, launcher: p.launch.via })) } });
+            envelope(res, 'workspace/sessions', { data: { preview: true, compare: true, cwd: plans[0].folder, chat: plans[0].chat, level: many.level, runs: plans.map((p) => ({ tool: p.tool.id, name: p.tool.name, command: p.command, agent: p.options.agent, warnings: p.warnings, launcher: p.launch.via })) } });
             return true;
           }
           envelope(res, 'workspace/sessions', { data: { preview: false, compare: true, ...ensure().startMany(many) } }, 201);
           return true;
         }
-        const input = { tool: body.tool, cwd: body.cwd, text: body.text ?? null, agent: body.agent || null, level: body.level || 'ask', model: body.model || null, maxBudgetUsd: body.maxBudgetUsd ?? null };
+        const input = { tool: body.tool, cwd: body.cwd ?? null, text: body.text ?? null, agent: body.agent || null, level: body.level || 'ask', model: body.model || null, maxBudgetUsd: body.maxBudgetUsd ?? null, options: body.options ?? null };
         if (body.preview) {
           const plan = ensure().plan(input);
-          envelope(res, 'workspace/sessions', { data: { preview: true, tool: plan.tool.id, name: plan.tool.name, cwd: plan.folder, command: plan.command, level: input.level, agent: input.agent, model: input.model, warnings: plan.warnings, launcher: plan.launch.via } });
+          envelope(res, 'workspace/sessions', { data: { preview: true, tool: plan.tool.id, name: plan.tool.name, cwd: plan.folder, chat: plan.chat, command: plan.command, level: input.level, agent: input.agent, model: input.model, warnings: plan.warnings, launcher: plan.launch.via } });
           return true;
         }
         envelope(res, 'workspace/sessions', { data: { preview: false, session: ensure().start(input) } }, 201);
@@ -78,7 +86,7 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
           : verb === 'interrupt' ? m.interrupt(id)
             : verb === 'stop' ? m.stop(id)
               : verb === 'continue' ? m.continue(id, { text: body.text })
-                : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null })
+                : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null, option: body.option ?? null })
                   : m.forget(id);
       envelope(res, `workspace/${verb}`, { data });
       return true;

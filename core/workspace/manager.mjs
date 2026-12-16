@@ -2,9 +2,9 @@
 // Events live in memory (the last MAX_MEMORY per session, for live screens) and on disk without the
 // streaming deltas: ~/.cairn/workspace/sessions/<id>.jsonl, secret-like values masked, plus index.json.
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, parse, resolve } from 'node:path';
+import { dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { redactSecrets } from '../brain/secrets.mjs';
 import { logEvent } from '../log/events.mjs';
 import { applyEvent, emptySession, reduceEvents, sessionSummary } from '../../hub/ui/lib/workspace-events.mjs';
@@ -14,6 +14,7 @@ import { displayCommand, resolveLaunch } from './launch.mjs';
 import { PERMISSION_LEVELS, toolById } from './tools.mjs';
 import { toolTitle } from './titles.mjs';
 import { validAgent, validModel, validToolSessionId } from './argv-values.mjs';
+import { rememberToolOptions } from './options.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
 
@@ -56,6 +57,50 @@ export function checkFolder(cwd, { home = homedir(), cairnHome = join(home, '.ca
   return real;
 }
 
+export const MAX_FOLDER_ROWS = 400;
+
+/**
+ * The folders inside `path` (the home folder when none is given), for the folder picker: names only, no files,
+ * nothing hidden, never Cairn's own state. `usable` says whether a session may run in `path` itself, and why not.
+ * @returns {{ path, parent, name, folders: string[], more: number, usable: boolean, why: string|null, roots: string[] }}
+ */
+export function listFolders(path, { home = homedir(), cairnHome = join(home, '.cairn'), platform = process.platform } = {}) {
+  const raw = typeof path === 'string' && path.trim() ? path.trim().replace(/^"(.*)"$/, '$1') : home;
+  if (!isAbsolute(raw)) throw new WorkspaceError(400, 'invalid_folder', `Use the folder's full path (got "${raw.slice(0, 80)}").`);
+  let real;
+  try { real = realpathSync.native(resolve(raw)); } catch { throw new WorkspaceError(400, 'invalid_folder', `No folder at ${raw}.`); }
+  let entries;
+  try { entries = readdirSync(real, { withFileTypes: true }); } catch (error) { throw new WorkspaceError(400, 'invalid_folder', error.code === 'ENOTDIR' ? `${raw} is a file, not a folder.` : `Cairn cannot read ${raw}.`); }
+  const cairn = realPathOf(cairnHome) ?? cairnHome;
+  const names = entries.filter((entry) => {
+    if (entry.name.startsWith('.') || entry.name.startsWith('$') || entry.name === 'node_modules') return false;
+    if (join(real, entry.name) === cairn) return false;
+    if (entry.isDirectory()) return true;
+    if (!entry.isSymbolicLink()) return false;
+    try { return statSync(join(real, entry.name)).isDirectory(); } catch { return false; }
+  }).map((entry) => entry.name).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  let usable = true; let why = null;
+  try { checkFolder(real, { home, cairnHome }); } catch (error) { usable = false; why = error.message; }
+  const up = dirname(real);
+  const roots = platform === 'win32' ? 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((letter) => `${letter}:\\`).filter((drive) => existsSync(drive)) : ['/'];
+  return { path: real, parent: up === real ? null : up, name: parse(real).base || real, home: realPathOf(home) ?? home,
+    folders: names.slice(0, MAX_FOLDER_ROWS), more: Math.max(0, names.length - MAX_FOLDER_ROWS), usable, why, roots };
+}
+
+const OPTION_ID = /^[A-Za-z0-9][\w.:-]{0,79}$/;
+
+/** The choices made before a session starts ({ <option id>: <value> }), checked like model names. */
+export function checkChoices(choices) {
+  if (choices === null || choices === undefined) return {};
+  if (typeof choices !== 'object' || Array.isArray(choices)) throw new WorkspaceError(400, 'invalid_options', 'options must be an object of option id and value.');
+  const entries = Object.entries(choices).filter(([, value]) => value !== null && value !== undefined && value !== '');
+  if (entries.length > 8) throw new WorkspaceError(400, 'invalid_options', 'At most 8 options can be set when a session starts.');
+  for (const [id, value] of entries) {
+    if (!OPTION_ID.test(id) || !validModel(value)) throw new WorkspaceError(400, 'invalid_options', `Option "${String(id).slice(0, 40)}" has a name or value Cairn does not pass on (letters, digits and ". : / @ - _ [ ]").`);
+  }
+  return Object.fromEntries(entries);
+}
+
 export class WorkspaceManager {
   /** cairnHome: Cairn's state folder (~/.cairn); userHome: the person's home folder. */
   constructor({ cairnHome, userHome = homedir(), env = process.env, platform = process.platform, spawnImpl, now = () => new Date(), resolve: resolveSeam, maxLive = MAX_LIVE, titleOf = null, titleDelays = [1500, 8000] } = {}) {
@@ -70,6 +115,8 @@ export class WorkspaceManager {
     this.titleOf = titleOf ?? ((tool, sessionId) => toolTitle(tool, sessionId, { home: userHome }));
     this.titleDelays = titleDelays;
     this.dir = join(this.cairnHome, 'workspace', 'sessions');
+    // Chats started without a folder each get an empty folder of their own here: never the home folder.
+    this.chatsDir = join(this.cairnHome, 'workspace', 'chats');
     this.sessions = new Map(); // id -> record
     this.index = this.#readIndex();
     this.#closeLost();
@@ -117,12 +164,14 @@ export class WorkspaceManager {
     try {
       events = readFileSync(this.#logPath(row.id), 'utf8').split('\n').filter(Boolean).map((line) => { try { return parseJson(line); } catch { return null; } }).filter(Boolean);
     } catch { /* missing log: summary only */ }
-    const state = reduceEvents(events, { id: row.id, tool: row.tool, cwd: row.cwd, startedAt: row.startedAt, group: row.group ?? row.meta?.group ?? null });
+    const state = reduceEvents(events, { id: row.id, tool: row.tool, cwd: row.cwd, startedAt: row.startedAt, group: row.group ?? row.meta?.group ?? null, scratch: row.scratch ?? row.meta?.scratch ?? false });
     if (!events.length) Object.assign(state, { title: row.title, status: row.status ?? 'ended', endReason: 'lost' });
     return { state, events: events.slice(-MAX_MEMORY) };
   }
 
   // ---- reading ----
+  folders(path) { return listFolders(path, { home: this.home, cairnHome: this.cairnHome, platform: this.platform }); }
+
   list() {
     const live = new Map([...this.sessions.values()].map((rec) => [rec.state.id, this.#summary(rec)]));
     const rows = this.index.map((row) => live.get(row.id) ?? { ...row, meta: undefined, live: false });
@@ -203,7 +252,8 @@ export class WorkspaceManager {
         try { appendFileSync(this.#logPath(rec.state.id), line); } catch { /* disk full or read-only: live view still works */ }
       }
       if (full.type === 'turn.ended' || full.type === 'session.ended') this.#probeTitle(rec);
-      if (['session.started', 'session.info', 'session.settings', 'turn.started', 'turn.ended', 'session.ended', 'permission.request'].includes(full.type)) {
+      if (full.type === 'session.options') { try { rememberToolOptions(this.cairnHome, rec.state.tool, rec.state.options); } catch { /* best effort */ } }
+      if (['session.started', 'session.info', 'session.settings', 'session.options', 'turn.started', 'turn.ended', 'session.ended', 'permission.request'].includes(full.type)) {
         try { this.#upsertIndex(sessionSummary(rec.state), { ...rec.meta, toolSessionId: rec.state.toolSessionId ?? rec.meta.toolSessionId ?? null }); } catch { /* best effort */ }
       }
       for (const wake of [...rec.waiters]) wake();
@@ -226,22 +276,35 @@ export class WorkspaceManager {
     }
   }
 
-  /** Change approvals (every tool) or the model (Claude Code) while a session runs. */
-  configure(id, { level = null, model = null } = {}) {
+  /**
+   * Change approvals (every tool) or one of the tool's own options (model, effort, speed, mode) while a session
+   * runs. `model` is the short form of `option: { id: <the model option>, value }`.
+   */
+  configure(id, { level = null, model = null, option = null } = {}) {
     const rec = this.#liveDriver(id);
     if (level !== null && !PERMISSION_LEVELS.includes(level)) throw new WorkspaceError(400, 'invalid_level', `Permission level must be one of ${PERMISSION_LEVELS.join(', ')}.`);
     const tool = toolById(rec.state.tool);
-    if (model !== null && tool?.protocol !== 'claude-stream') throw new WorkspaceError(409, 'model_fixed', `${tool?.name ?? 'This tool'} keeps the model it started with; start a new session to change it.`);
-    if (model !== null && model !== 'default' && !validModel(model)) throw new WorkspaceError(400, 'invalid_model', 'Model names start with a letter or digit and use letters, digits and ". : / @ - _ [ ]".');
-    if (level === null && model === null) throw new WorkspaceError(400, 'nothing_to_change', 'Send level or model.');
-    rec.driver.configure({ ...(level ? { level } : {}), ...(model ? { model } : {}) });
+    if (model !== null && option === null) {
+      const modelOption = rec.state.options.find((o) => o.category === 'model');
+      if (!modelOption) throw new WorkspaceError(409, 'model_fixed', `${tool?.name ?? 'This tool'} did not offer a choice of model in this session.`);
+      option = { id: modelOption.id, value: model };
+    }
+    if (option !== null) {
+      if (!option || typeof option !== 'object' || !OPTION_ID.test(String(option.id ?? '')) || !validModel(option.value)) throw new WorkspaceError(400, 'invalid_option', 'Send option as { id, value }, with a value the tool offers.');
+      const known = rec.state.options.find((o) => o.id === option.id);
+      if (!known) throw new WorkspaceError(409, 'unknown_option', `${tool?.name ?? 'This tool'} does not offer "${option.id}" in this session.`);
+      if (!known.live) throw new WorkspaceError(409, 'option_fixed', `${known.name} is set when the session starts. Start a new session to change it.`);
+      if (!known.choices.some((choice) => choice.value === option.value)) throw new WorkspaceError(400, 'invalid_option', `"${option.value}" is not one of the choices for ${known.name.toLowerCase()}.`);
+    }
+    if (level === null && option === null) throw new WorkspaceError(400, 'nothing_to_change', 'Send level, model or option.');
+    try { rec.driver.configure({ ...(level ? { level } : {}), ...(option ? { option: { id: option.id, value: option.value } } : {}) }); } catch (error) { throw new WorkspaceError(409, 'not_changed', error.message); }
     if (level) rec.meta.level = level;
-    if (model) rec.meta.model = model === 'default' ? null : model;
+    if (option) rec.meta.choices = { ...(rec.meta.choices ?? {}), [option.id]: option.value };
     return this.#summary(rec);
   }
 
   /** What starting would do: tool, folder, command line, permission level. Throws when it cannot start. */
-  plan({ tool: toolId, cwd, text, agent = null, level = 'ask', model = null, maxBudgetUsd = null } = {}) {
+  plan({ tool: toolId, cwd, text, agent = null, level = 'ask', model = null, maxBudgetUsd = null, options: asked = null, scratch = null } = {}) {
     const tool = toolById(toolId);
     if (!tool) throw new WorkspaceError(400, 'unknown_tool', `Unknown tool ${toolId}.`);
     if (!PERMISSION_LEVELS.includes(level)) throw new WorkspaceError(400, 'invalid_level', `Permission level must be one of ${PERMISSION_LEVELS.join(', ')}.`);
@@ -249,33 +312,44 @@ export class WorkspaceManager {
     if (agent !== null && !validAgent(agent)) throw new WorkspaceError(400, 'invalid_agent', 'Agent names start with a letter or digit and use letters, digits, ":", ".", "_" and "-".');
     if (model !== null && !validModel(model)) throw new WorkspaceError(400, 'invalid_model', 'Model names start with a letter or digit and use letters, digits and ". : / @ - _ [ ]".');
     if (maxBudgetUsd !== null && (!Number.isFinite(maxBudgetUsd) || maxBudgetUsd <= 0 || maxBudgetUsd > 1000)) throw new WorkspaceError(400, 'invalid_budget', 'The spending cap must be a number of dollars from 0.01 to 1000.');
-    const folder = checkFolder(cwd, { home: this.home, cairnHome: this.cairnHome });
+    const choices = checkChoices(asked);
+    // No folder: a chat. It runs in an empty folder Cairn makes for it (`scratch` names one that exists already).
+    const isChat = scratch !== null || cwd === undefined || cwd === null || (typeof cwd === 'string' && !cwd.trim());
+    const folder = isChat ? (scratch ?? null) : checkFolder(cwd, { home: this.home, cairnHome: this.cairnHome });
     let launch = { ok: false, reason: 'not-found' };
     for (const name of tool.commands) { launch = this.resolveLaunch(name, { skip: tool.skip ?? null }); if (launch.ok) break; }
     if (!launch.ok) throw new WorkspaceError(409, 'tool_not_found', launch.reason === 'shim-unreadable' ? `${tool.name} is installed through a launcher Cairn cannot read (${launch.path}).` : `${tool.name} was not found on this computer. ${tool.install}`);
-    const options = { level, agent, model, maxBudgetUsd };
+    const options = { level, agent, model, maxBudgetUsd, choices };
     const args = tool.protocol === 'claude-stream' ? null : tool.args;
     const preview = tool.protocol === 'claude-stream'
-      ? createClaudeDriver({ launch, cwd: folder, options, emit: () => {} }).command
+      ? createClaudeDriver({ launch, cwd: folder, options: { ...options }, emit: () => {} }).command
       : displayCommand(tool.commands[0], args);
     const warnings = [];
-    if (tool.protocol === 'claude-stream') warnings.push("Claude Code runs this folder's own hooks and MCP servers (.claude/settings.json, .mcp.json) without asking, as in any `claude -p` run. Start sessions only in folders you trust.");
+    if (tool.protocol === 'claude-stream' && !isChat) warnings.push("Claude Code runs this folder's own hooks and MCP servers (.claude/settings.json, .mcp.json) without asking, as in any `claude -p` run. Start sessions only in folders you trust.");
     if (tool.note) warnings.push(tool.note);
     if (level === 'edits') warnings.push('File edits inside this folder are accepted without asking; commands and everything else still ask you.');
     if (level === 'plan') warnings.push('The agent can read and plan; edits and commands are refused.');
-    return { tool, launch, folder, options, command: preview, warnings };
+    return { tool, launch, folder, chat: isChat, options, command: preview, warnings };
+  }
+
+  /** The empty folder of a chat started without one. Made by Cairn, inside its own state, named by the session. */
+  #chatFolder(id) {
+    const dir = join(this.chatsDir, id);
+    mkdirSync(dir, { recursive: true });
+    return realPathOf(dir) ?? dir;
   }
 
   start(body = {}) {
     const live = [...this.sessions.values()].filter((rec) => rec.driver?.alive).length;
     if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; stop one before starting another (at most ${this.maxLive}).`);
-    const { tool, launch, folder, options } = this.plan(body);
+    const { tool, launch, folder: asked, chat, options } = this.plan({ ...body, scratch: null });
     const id = `ws-${this.now().getTime().toString(36)}-${randomBytes(3).toString('hex')}`;
     const startedAt = this.now().toISOString();
     const group = typeof body.group === 'string' && /^cmp-[a-z0-9-]{4,40}$/.test(body.group) ? body.group : null;
-    const state = emptySession({ id, tool: tool.id, cwd: folder, startedAt, agentName: options.agent, mode: options.level, model: options.model, group });
-    const rec = { state, events: [], meta: { tool: tool.id, cwd: folder, agent: options.agent, level: options.level, model: options.model, maxBudgetUsd: options.maxBudgetUsd, group }, driver: null, waiters: new Set(), firstSeq: 1, logBytes: 0 };
     mkdirSync(this.dir, { recursive: true });
+    const folder = chat ? this.#chatFolder(id) : asked;
+    const state = emptySession({ id, tool: tool.id, cwd: folder, startedAt, agentName: options.agent, mode: options.level, model: options.model, group, scratch: chat });
+    const rec = { state, events: [], meta: { tool: tool.id, cwd: folder, agent: options.agent, level: options.level, model: options.model, maxBudgetUsd: options.maxBudgetUsd, group, scratch: chat, choices: options.choices }, driver: null, waiters: new Set(), firstSeq: 1, logBytes: 0 };
     this.sessions.set(id, rec);
     rec.driver = this.#driver(tool, launch, folder, options, rec);
     rec.driver.start();
@@ -321,7 +395,9 @@ export class WorkspaceManager {
     if (!tool?.supports.resume || !toolSessionId) throw new WorkspaceError(409, 'cannot_continue', `${tool?.name ?? 'This tool'} cannot reopen this session; start a new one.`);
     const live = [...this.sessions.values()].filter((r) => r.driver?.alive).length;
     if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; stop one first.`);
-    const { launch, folder, options } = this.plan({ tool: tool.id, cwd: rec.state.cwd, agent: rec.meta.agent ?? null, level: rec.meta.level ?? rec.state.mode ?? 'ask', model: rec.meta.model ?? null, maxBudgetUsd: rec.meta.maxBudgetUsd ?? null });
+    const isChat = Boolean(rec.state.scratch || rec.meta.scratch);
+    const { launch, folder, options } = this.plan({ tool: tool.id, cwd: isChat ? null : rec.state.cwd, scratch: isChat ? this.#chatFolder(rec.state.id) : null,
+      agent: rec.meta.agent ?? null, level: rec.meta.level ?? rec.state.mode ?? 'ask', model: rec.meta.model ?? null, maxBudgetUsd: rec.meta.maxBudgetUsd ?? null, options: rec.meta.choices ?? null });
     rec.logBytes = rec.logBytes ?? 0;
     rec.driver = this.#driver(tool, launch, folder, { ...options, resume: toolSessionId }, rec);
     rec.driver.start();
@@ -367,6 +443,10 @@ export class WorkspaceManager {
     this.sessions.delete(id);
     this.index = this.index.filter((row) => row.id !== id);
     rmSync(this.#logPath(id), { force: true });
+    // A chat's own folder goes too when the agent left nothing in it; files it wrote stay where they are.
+    let kept = null;
+    if (rec.state.scratch && /^ws-[a-z0-9-]+$/.test(id)) { try { rmdirSync(join(this.chatsDir, id)); } catch (error) { if (error.code !== 'ENOENT') kept = join(this.chatsDir, id); } }
+    if (kept) { this.#writeIndex(); return { id, forgotten: true, kept }; }
     this.#writeIndex();
     return { id, forgotten: true };
   }

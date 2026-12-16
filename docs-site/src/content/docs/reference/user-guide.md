@@ -706,7 +706,7 @@ How a pack follows its repository depends on what it was added at: a version tag
 
 Cairn helps you make what your team is missing, and checks it against its own practices before anything is saved. There are three ways in; they share the same checks.
 
-**With the coach (easiest).** Say what you need in your own words: type `/create` in Claude Code, Copilot or Kiro chat with the Cairn coordinator, or open the hub's Team › Create and use **Create it with the coach** (start it in the Workspace or copy it to your tool). The coach asks what it needs, picks the smallest kind that fits, writes it with you, runs `cairn new ... --check` until it is clean, shows you the file and what it costs, and saves only when you say yes.
+**With the coach (easiest).** Say what you need in your own words: type `/create` in Claude Code, Copilot or Kiro chat with the Cairn coordinator, or open the hub's Team › Create, write it in the box and press **Build it with the coach**: the coach answers in a chat on that page, with no folder to choose, and what it saves shows beside the chat (the same chat is in Workspace; without an AI tool that has Cairn's agents, copy the request to your tool instead). The coach asks what it needs, picks the smallest kind that fits, writes it with you, runs `cairn new ... --check` until it is clean, shows you the file and what it costs, and saves only when you say yes.
 
 **In the hub.** Team › Create › pick a kind: a guided form with help and an example for each field, Cairn's checks beside it as you type (what must be fixed, what to improve, the words it adds to every turn) and the file it will write. **What you made** lists your creations to change or remove.
 

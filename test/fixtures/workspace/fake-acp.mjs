@@ -14,6 +14,15 @@ const cancelled = new Set();
 const sessions = new Set(['old-session']);
 const ask = (method, params) => new Promise((resolve) => { const id = nextId++; waiting.set(id, resolve); out({ id, method, params }); });
 const noauth = process.argv.includes('--noauth');
+// "--options": the agent offers Session Config Options (model, effort, a mode with a bypass choice, a sandbox switch).
+const withOptions = process.argv.includes('--options');
+const config = { model: 'auto', effort: 'medium', mode: 'code', sandbox: 'on' };
+const configOptions = () => [
+  { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: config.model, options: [{ group: 'fast', name: 'Fast', options: [{ value: 'auto', name: 'Auto' }, { value: 'small-1', name: 'Small 1', description: 'Quick answers' }] }, { group: 'deep', name: 'Deep', options: [{ value: 'big-2', name: 'Big 2' }] }] },
+  { id: 'effort', name: 'Thinking', category: 'thought_level', type: 'select', currentValue: config.effort, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] },
+  { id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: config.mode, options: [{ value: 'code', name: 'Code' }, { value: 'ask', name: 'Ask' }, { value: 'bypass-permissions', name: 'Bypass permissions' }] },
+  { id: 'sandbox', name: 'Sandbox', category: 'approval', type: 'select', currentValue: config.sandbox, options: [{ value: 'on', name: 'On' }, { value: 'off', name: 'Off' }] },
+];
 
 createInterface({ input: process.stdin }).on('line', async (line) => {
   const msg = JSON.parse(line);
@@ -24,6 +33,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     if (noauth) return out({ id, error: { code: -32000, message: 'Authentication required' } });
     process.stderr.write(`new session meta ${JSON.stringify(params._meta ?? null)} cwd ${params.cwd}\n`);
     sessions.add('s1');
+    if (withOptions) return out({ id, result: { sessionId: 's1', configOptions: configOptions() } });
     return out({ id, result: { sessionId: 's1', modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'cairn-coordinator', name: 'Cairn coordinator' }] } } });
   }
   if (method === 'session/load') {
@@ -33,6 +43,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     return out({ id, result: {} });
   }
   if (method === 'session/set_mode') return out({ id, result: {} });
+  if (method === 'session/set_config_option') {
+    if (!(params.configId in config)) return out({ id, error: { code: -32602, message: 'Unknown option' } });
+    config[params.configId] = params.value;
+    return out({ id, result: { configOptions: configOptions() } });
+  }
   if (method === 'session/cancel') { cancelled.add(params.sessionId); return; }
   if (method === 'session/prompt') {
     const s = params.sessionId;
@@ -52,6 +67,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       cancelled.delete(s);
       return out({ id, result: { stopReason: 'cancelled' } });
     }
+    if (text.includes('options?')) { update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `model=${config.model} effort=${config.effort} cwd=${process.cwd()}` } }); return out({ id, result: { stopReason: 'end_turn' } }); }
     if (text.includes('title')) update(s, { sessionUpdate: 'session_info_update', title: '  Fix the login bug  ', updatedAt: new Date().toISOString() });
     update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello' } });
     update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ' from ACP' } });

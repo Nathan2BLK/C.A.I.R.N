@@ -1,18 +1,23 @@
 // Team › Create: make your own agents, skills, modes, rules and packs, checked as you type by the same core as
-// `cairn new` (core/author). Two ways in: describe it and let the coach build it with you in your AI tool, or
-// fill the guided form here. Reads GET /api/author; checks with author-check (no change), saves with author-save.
+// `cairn new` (core/author). Two ways in, both on this page: say what you need and build it with the coach in a
+// chat right here (components/create-coach.mjs, no folder to choose), or fill the guided form. One can switch at
+// any time: the form starts from the sentence, and anything made can go back to the coach to be improved.
+// Reads GET /api/author; checks with author-check (no change), saves with author-save.
 import { html, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.mjs';
-import { useResource, invalidate } from '../lib/hooks.mjs';
+import { useResource, useStore, invalidate } from '../lib/hooks.mjs';
+import { settings, workspacePrefs } from '../lib/settings.mjs';
 import { action } from '../lib/api.mjs';
 import { runAction } from '../lib/ui.mjs';
 import { href } from '../lib/router.mjs';
 import { Card } from './card.mjs';
 import { Badge } from './badge.mjs';
-import { Button, Checkbox, CopyButton, Field, Segmented, CommandHint } from './controls.mjs';
+import { Button, Checkbox, Field, Segmented, CommandHint } from './controls.mjs';
 import { EmptyState, ErrorState, Skeleton } from './states.mjs';
 import { Icon } from './icons.mjs';
 import { toast } from './toast.mjs';
-import { aiPrompt, draftToSend, findingsByField, shownValue } from '../lib/model-author.mjs';
+import { draftToSend, findingsByField, shownValue, starterDraft } from '../lib/model-author.mjs';
+import { useWorkspace } from './ws-live.mjs';
+import { AskBox, CoachChat, useCoachSession } from './create-coach.mjs';
 
 const CHECK_DELAY_MS = 400;
 const DEFAULT_PACK = 'my-team';
@@ -138,7 +143,7 @@ function WhereChooser({ kindInfo, target, setTarget, packs }) {
   </div>`;
 }
 
-function Editor({ data, kind, start, onClose }) {
+function Editor({ data, kind, start, onClose, onSwitch, onCoach }) {
   const kindInfo = data.kinds.find((k) => k.id === kind);
   const fields = kindInfo.fields;
   const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.id, shownValue(f, start?.draft?.[f.id])])));
@@ -157,6 +162,10 @@ function Editor({ data, kind, start, onClose }) {
   const usesAdvanced = fields.some((f) => f.advanced && String(values[f.id] || '').trim());
   const ok = check.status === 'ready' && check.data?.ok;
   const clean = ok && check.data.clean;
+  const isEmpty = (f) => (Array.isArray(values[f.id]) ? !values[f.id].length : f.type === 'boolean' ? false : !String(values[f.id] ?? '').trim());
+  const examples = fields.filter((f) => !f.advanced && f.example !== undefined && f.example !== null && isEmpty(f));
+  const fillExamples = () => { setValues((s) => ({ ...s, ...Object.fromEntries(examples.map((f) => [f.id, shownValue(f, f.example)])) })); setForce(false); };
+  const carried = () => Object.fromEntries(['name', 'id', 'title', 'description'].filter((id) => String(values[id] ?? '').trim()).map((id) => [id, values[id]]));
 
   const save = async () => {
     setTouched(new Set(fields.map((f) => f.id)));
@@ -191,7 +200,15 @@ function Editor({ data, kind, start, onClose }) {
     <div class="cr-editor-head">
       <${Button} variant="ghost" size="sm" icon="undo" onClick=${onClose}>Back</${Button}>
       <h2 class="cr-title"><${Icon} name=${KIND_ICON[kind]} size=${18} />${editing ? `Change ${editing}` : `New ${kindInfo.label.toLowerCase()}`}</h2>
+      ${editing ? null : html`<div class="cr-switch">
+        <${Segmented} size="sm" label="What you are making" value=${kind} options=${data.kinds.map((k) => ({ value: k.id, label: k.label, title: k.pick }))}
+          onChange=${(next) => { if (next !== kind) onSwitch(next, carried()); }} />
+      </div>`}
       <p class="muted">${kindInfo.what} <span class="faint">${kindInfo.cost}</span></p>
+      <div class="cr-head-actions">
+        ${examples.length ? html`<${Button} size="sm" variant="ghost" icon="spark" onClick=${fillExamples} title="Puts an example in each empty field, to edit">Fill the empty fields with an example</${Button}>` : null}
+        ${editing && onCoach ? html`<${Button} size="sm" variant="ghost" icon="team" onClick=${() => onCoach({ kind, name: editing, target })}>Improve it with the coach</${Button}>` : null}
+      </div>
     </div>
     <div class="cr-grid">
       <form class="cr-form card card-pad" onSubmit=${(e) => { e.preventDefault(); save(); }} novalidate>
@@ -212,32 +229,9 @@ function Editor({ data, kind, start, onClose }) {
   </div>`;
 }
 
-function AskAi({ kind }) {
-  const [text, setText] = useState('');
-  const prompt = aiPrompt(text, kind);
-  const workspace = `#/workspace/new?${new URLSearchParams({ text: prompt })}`;
-  return html`<section class="cr-ai card card-pad" aria-labelledby="cr-ai-h">
-    <div class="cr-ai-top">
-      <span class="cr-ai-mark" aria-hidden="true"><${Icon} name="spark" size=${20} /></span>
-      <div>
-        <h2 id="cr-ai-h" class="cr-title">Create it with the coach</h2>
-        <p class="muted small">Say what you need in your own words. The coach asks what it needs, picks the right kind, writes it with you and runs the same checks as this page. Nothing is saved before you say yes.</p>
-      </div>
-    </div>
-    <${Field} id="cr-ai-text" label="What do you need?" hint="For example: someone who reviews my SQL before I run it, or a checklist I follow before each release.">
-      <textarea id="cr-ai-text" class="input" rows="3" value=${text} onInput=${(e) => setText(e.currentTarget.value)}></textarea>
-    </${Field}>
-    <div class="cr-actions">
-      <a class="btn btn-primary btn-md" href=${workspace}><${Icon} name="terminal" size=${16} /><span>Start in Workspace</span></a>
-      <${CopyButton} text=${prompt} label="Copy for my AI tool" size="md" />
-    </div>
-    <p class="faint small">Or type <code>/create</code> in Claude Code, Copilot or Kiro chat with the Cairn coordinator.</p>
-  </section>`;
-}
-
 function KindCards({ kinds, onPick }) {
-  return html`<section class="cr-kinds" aria-label="Or fill it in here">
-    <h2 class="cr-section-head">Or fill it in here, step by step</h2>
+  return html`<section class="cr-kinds" id="cr-kinds" aria-label="Or fill in a form yourself">
+    <h2 class="cr-section-head">Or fill in a form yourself</h2>
     <div class="cr-kind-grid">
       ${kinds.map((k) => html`<button type="button" key=${k.id} class="cr-kind card" onClick=${() => onPick(k.id)}>
         <span class="cr-kind-top"><${Icon} name=${KIND_ICON[k.id]} size=${18} /><strong>${k.label}</strong></span>
@@ -250,7 +244,7 @@ function KindCards({ kinds, onPick }) {
 
 function itemTarget(item) { return item.target?.kind === 'pack' ? { kind: 'pack', pack: item.target.pack } : { kind: 'personal' }; }
 
-function CreationRow({ item, onEdit }) {
+function CreationRow({ item, onEdit, onCoach }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const remove = async () => {
@@ -269,29 +263,37 @@ function CreationRow({ item, onEdit }) {
     <span class="cr-item-actions">
       ${asking
         ? html`<span class="small">Remove it?</span><${Button} size="sm" variant="danger" busy=${busy} onClick=${remove}>Remove</${Button}><${Button} size="sm" variant="ghost" onClick=${() => setAsking(false)}>Keep</${Button}>`
-        : html`<${Button} size="sm" icon="edit" onClick=${() => onEdit(item)}>Change</${Button}><${Button} size="sm" variant="ghost" onClick=${() => setAsking(true)}>Remove…</${Button}>`}
+        : html`<${Button} size="sm" icon="edit" onClick=${() => onEdit(item)}>Change</${Button}>
+          ${onCoach ? html`<${Button} size="sm" variant="ghost" icon="spark" onClick=${() => onCoach(item)} title="The coach reads it and proposes what to improve">With the coach</${Button}>` : null}
+          <${Button} size="sm" variant="ghost" onClick=${() => setAsking(true)}>Remove…</${Button}>`}
     </span>
   </li>`;
 }
 
-function Creations({ creations, onEdit }) {
+function Creations({ creations, onEdit, onCoach }) {
   const personal = creations.personal || [];
   const packs = creations.packs || [];
   if (!personal.length && !packs.some((p) => p.items.length)) return null;
   return html`<${Card} id="cr-mine" title="What you made" source="cairn new list">
     ${personal.length ? html`<h3 class="cr-group">Just for me <span class="faint small">(personal pack)</span></h3>
-      <ul class="cr-list">${personal.map((item) => html`<${CreationRow} key=${`${item.kind}:${item.name}`} item=${item} onEdit=${onEdit} />`)}</ul>` : null}
+      <ul class="cr-list">${personal.map((item) => html`<${CreationRow} key=${`${item.kind}:${item.name}`} item=${item} onEdit=${onEdit} onCoach=${onCoach} />`)}</ul>` : null}
     ${packs.map((p) => html`<h3 class="cr-group"><span class="kind-tag">${p.id}</span> ${p.title} ${p.added ? null : html`<${Badge} tone="warn">Not added yet</${Badge}>`}</h3>
-      ${p.items.length ? html`<ul class="cr-list">${p.items.map((item) => html`<${CreationRow} key=${`${item.kind}:${item.name}`} item=${item} onEdit=${onEdit} />`)}</ul>` : html`<p class="faint small cr-group-empty">Empty for now.</p>`}`)}
+      ${p.items.length ? html`<ul class="cr-list">${p.items.map((item) => html`<${CreationRow} key=${`${item.kind}:${item.name}`} item=${item} onEdit=${onEdit} onCoach=${onCoach} />`)}</ul>` : html`<p class="faint small cr-group-empty">Empty for now.</p>`}`)}
   </${Card}>`;
 }
 
 /** <CreateView query /> the Team › Create tab. `query.kind` opens the form for that kind at once. */
 export function CreateView({ query = {} }) {
   const res = useResource('/api/author');
-  const [open, setOpen] = useState(null); // { kind, start? }
+  const ws = useWorkspace();
+  const prefs = useStore(settings, workspacePrefs);
+  const [open, setOpen] = useState(null); // { kind, start?, key? }: the form
+  const [coach, setCoach] = useCoachSession(); // the id of the coach's chat on this page
+  const [about, setAbout] = useState(null); // something made, to improve with the coach
   const data = res.env?.data;
   const kinds = useMemo(() => (data?.kinds || []), [data]);
+  // The coach lives in the tools that have Cairn's agents installed.
+  const tools = useMemo(() => (ws.data?.tools || []).filter((t) => t.found && !t.ignored && t.defaultAgent), [ws.data]);
   useEffect(() => { if (query.kind && kinds.some((k) => k.id === query.kind) && !open) setOpen({ kind: query.kind }); }, [query.kind, kinds.length]);
 
   const edit = async (item) => {
@@ -302,17 +304,47 @@ export function CreateView({ query = {} }) {
       toast({ tone: 'error', title: `Cannot open ${item.name}`, body: error.message, timeout: 9000 });
     }
   };
+  const form = (kind, text = '', draft = null) => {
+    if (!kind) { document.getElementById('cr-kinds')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); document.querySelector('#cr-kinds .cr-kind')?.focus(); return; }
+    const kindInfo = kinds.find((k) => k.id === kind);
+    setOpen({ kind, start: { draft: draft || starterDraft(text, kindInfo) }, key: Date.now() });
+  };
+  const improve = (item) => { setOpen(null); setCoach(null); setAbout(item); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const refresh = () => { invalidate('/api/author'); invalidate('/api/agents'); };
 
   if (res.status === 'loading' && !data) return html`<div class="tm-stack"><div class="card card-pad"><${Skeleton} lines=${6} /></div></div>`;
   if (!data) return html`<${ErrorState} error=${res.error} onRetry=${res.reload} what="what you can create" />`;
 
+  if (open) {
+    return html`<div class="tm-stack cr-page">
+      <${Editor} key=${open.key || open.kind} data=${data} kind=${open.kind} start=${open.start} onClose=${() => setOpen(null)}
+        onSwitch=${(kind, draft) => form(kind, '', draft)} onCoach=${improve} />
+    </div>`;
+  }
+  const mine = html`<${Creations} creations=${data.creations || {}} onEdit=${edit} onCoach=${improve} />`;
+  const foot = html`<p class="faint small cr-foot">Every-turn load now: coordinator ${data.words?.coordinator ?? '–'} of ${data.limits?.coordinatorWords} words, rules ${data.words?.instructions ?? '–'} of ${data.limits?.instructionsWords}, skill list ${data.words?.skillList ?? '–'} of ${data.limits?.skillListWords}. <a href=${href('team')}>See the team</a></p>`;
+  if (coach) {
+    return html`<div class="tm-stack cr-page">
+      <div class="cr-studio">
+        <${CoachChat} id=${coach} tools=${ws.data?.tools || []} prefs=${prefs} onClose=${() => { setCoach(null); setAbout(null); }} onTurnEnd=${refresh} />
+        <aside class="cr-studio-side" aria-label="What you made, and the form">
+          ${mine}
+          <${Card} title="Prefer a form?">
+            <p class="muted small">The same checks, field by field. What the coach saved opens there too: "Change" beside it.</p>
+            <div class="cr-form-kinds">${kinds.map((k) => html`<${Button} key=${k.id} size="sm" icon=${KIND_ICON[k.id]} onClick=${() => form(k.id)} title=${k.what}>${k.label}</${Button}>`)}</div>
+          </${Card}>
+        </aside>
+      </div>
+      ${foot}
+    </div>`;
+  }
   return html`<div class="tm-stack cr-page">
-    ${open ? html`<${Editor} key=${open.key || open.kind} data=${data} kind=${open.kind} start=${open.start} onClose=${() => setOpen(null)} />` : html`
-      <${AskAi} />
-      <${KindCards} kinds=${kinds} onPick=${(kind) => setOpen({ kind })} />
-      <${Creations} creations=${data.creations || {}} onEdit=${edit} />
-      ${!(data.creations?.personal || []).length && !(data.creations?.packs || []).length ? html`<${EmptyState} compact icon="spark" title="Nothing of yours yet"
-        body="What you make here lands in your personal pack or in your own pack in the workshop, never in Cairn's shipped packs, so an update never overwrites it." />` : null}
-      <p class="faint small cr-foot">Every-turn load now: coordinator ${data.words?.coordinator ?? '–'} of ${data.limits?.coordinatorWords} words, rules ${data.words?.instructions ?? '–'} of ${data.limits?.instructionsWords}, skill list ${data.words?.skillList ?? '–'} of ${data.limits?.skillListWords}. <a href=${href('team')}>See the team</a></p>`}
+    <${AskBox} key=${about ? `about:${about.kind}:${about.name}` : 'new'} kinds=${kinds} tools=${tools} prefs=${prefs} about=${about}
+      onStarted=${(session) => { if (session?.id) setCoach(session.id); }} onForm=${form} onAbout=${setAbout} />
+    <${KindCards} kinds=${kinds} onPick=${(kind) => form(kind)} />
+    ${mine}
+    ${!(data.creations?.personal || []).length && !(data.creations?.packs || []).length ? html`<${EmptyState} compact icon="spark" title="Nothing of yours yet"
+      body="What you make here lands in your personal pack or in your own pack in the workshop, never in Cairn's shipped packs, so an update never overwrites it." />` : null}
+    ${foot}
   </div>`;
 }

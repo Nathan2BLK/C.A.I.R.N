@@ -45,6 +45,45 @@ export function fullInput(raw) {
   try { return JSON.stringify(raw, null, 2); } catch { return null; }
 }
 
+// Session config options (ACP, stable since 2026-02): what the agent lets the client choose in a session.
+// Cairn shows the model, its effort, speed and context choices, and the agent's modes. It never shows an option
+// or a choice that widens what the agent may do without asking (requirements R24: no bypass mode is offered).
+const CATEGORY = { model: 'model', thought_level: 'effort', speed: 'speed', mode: 'mode', model_config: 'other' };
+const UNSAFE_OPTION = /approv|sandbox|permission|allow|trust|bypass/i;
+const UNSAFE_CHOICE = /full[-_ ]?access|bypass|allow[-_ ]?all|trust[-_ ]?all|yolo|autopilot|danger|unrestricted/i;
+
+function flatChoices(options) {
+  const out = [];
+  for (const entry of Array.isArray(options) ? options : []) {
+    if (entry && Array.isArray(entry.options)) {
+      for (const inner of entry.options) if (inner && typeof inner.value === 'string') out.push({ value: inner.value, name: inner.name ?? inner.value, description: inner.description ?? null, group: entry.name ?? entry.group ?? null });
+    } else if (entry && typeof entry.value === 'string') out.push({ value: entry.value, name: entry.name ?? entry.value, description: entry.description ?? null, group: null });
+  }
+  return out;
+}
+
+/** The agent's config options in Cairn's shape (workspace-events.mjs, session.options), unsafe ones left out. */
+export function mapConfigOptions(configOptions) {
+  const out = [];
+  for (const option of Array.isArray(configOptions) ? configOptions : []) {
+    if (!option || typeof option.id !== 'string' || (option.type ?? 'select') !== 'select') continue;
+    const byId = /effort|thought|reasoning/i.test(option.id) ? 'effort' : null;
+    const category = CATEGORY[option.category] ?? byId;
+    if (!category || UNSAFE_OPTION.test(option.id) || UNSAFE_OPTION.test(String(option.category ?? ''))) continue;
+    const choices = flatChoices(option.options).filter((choice) => !(category === 'mode' && (UNSAFE_CHOICE.test(choice.value) || UNSAFE_CHOICE.test(String(choice.name)))));
+    if (!choices.length) continue;
+    out.push({ id: option.id, name: option.name ?? option.id, category, type: 'select', value: typeof option.currentValue === 'string' ? option.currentValue : null, live: true, description: option.description ?? null, choices });
+  }
+  return out;
+}
+
+/** Agents from before config options (Kiro's v2 engine) list models as `models.availableModels`. */
+export function legacyModelOption(models) {
+  const list = Array.isArray(models?.availableModels) ? models.availableModels : [];
+  const choices = list.filter((model) => model && typeof model.modelId === 'string').map((model) => ({ value: model.modelId, name: model.name ?? model.modelId, description: model.description ?? null, group: null }));
+  return choices.length ? { id: 'model', name: 'Model', category: 'model', type: 'select', value: typeof models.currentModelId === 'string' ? models.currentModelId : null, live: true, description: null, choices } : null;
+}
+
 const PERMISSION_TITLE = { read: 'Read files', edit: 'Edit files', delete: 'Delete files', move: 'Move files', search: 'Search', execute: 'Run a command', fetch: 'Go online' };
 
 const pathsOf = (locations) => (Array.isArray(locations) ? locations.map((loc) => loc?.path).filter((p) => typeof p === 'string') : []);
@@ -99,6 +138,13 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   let stream = null; // { kind: 'message'|'thought', id, text }
   let streamSeq = 0;
   const seenCalls = new Set();
+  let sessionOptions = []; // Cairn's shape
+  let legacyModels = false; // the agent only knows session/set_model
+
+  const setOptions = (list, by = null) => {
+    sessionOptions = list;
+    emit({ type: 'session.options', options: sessionOptions, ...(by ? { by } : {}) });
+  };
 
   const write = (value) => {
     if (!child || child.stdin.destroyed) return false;
@@ -170,7 +216,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       case 'session_info_update':
         if (typeof update.title === 'string' && update.title.trim()) emit({ type: 'session.info', toolTitle: update.title.trim().slice(0, 200) });
         break;
-      default: break; // available_commands_update, config_option_update, user_message_chunk
+      case 'config_option_update':
+        if (Array.isArray(update.configOptions)) setOptions(mapConfigOptions(update.configOptions));
+        break;
+      default: break; // available_commands_update, user_message_chunk
     }
   }
 
@@ -256,6 +305,34 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     if (tool.id !== 'kiro' && options.agent && modes?.some((mode) => mode.id === options.agent)) {
       await request('session/set_mode', { sessionId, modeId: options.agent }).catch(() => emit({ type: 'notice', level: 'warn', text: `Could not switch to ${options.agent}.` }));
     }
+    // What the person can choose in this session, then the choices made before it started.
+    const legacy = Array.isArray(opened?.configOptions) ? null : legacyModelOption(opened?.models);
+    legacyModels = Boolean(legacy);
+    const offered = legacy ? [legacy] : mapConfigOptions(opened?.configOptions);
+    if (offered.length) setOptions(offered);
+    const wanted = { ...(options.choices ?? {}) };
+    const modelOption = offered.find((option) => option.category === 'model');
+    if (options.model && modelOption && wanted[modelOption.id] === undefined) wanted[modelOption.id] = options.model;
+    for (const [id, value] of Object.entries(wanted)) {
+      const option = sessionOptions.find((o) => o.id === id);
+      if (!option || option.value === value) continue;
+      if (!option.choices.some((choice) => choice.value === value)) { emit({ type: 'notice', level: 'warn', text: `${tool.name} does not offer ${option.name.toLowerCase()} "${value}" here; it keeps ${option.value ?? 'its default'}.` }); continue; }
+      await setOption(id, value, null).catch((error) => emit({ type: 'notice', level: 'warn', text: `Could not set ${option.name.toLowerCase()} to ${value}: ${error.message}` }));
+    }
+  }
+
+  async function setOption(id, value, by) {
+    const option = sessionOptions.find((o) => o.id === id);
+    if (!option) throw new Error(`${tool.name} does not offer "${id}" in this session.`);
+    if (!option.choices.some((choice) => choice.value === value)) throw new Error(`"${value}" is not one of the choices ${tool.name} offers for ${option.name.toLowerCase()}.`);
+    if (legacyModels) {
+      await request('session/set_model', { sessionId, modelId: value }, { timeoutMs: 30_000 });
+      setOptions(sessionOptions.map((o) => (o.id === id ? { ...o, value } : o)), by);
+      return;
+    }
+    const result = await request('session/set_config_option', { sessionId, configId: id, value }, { timeoutMs: 30_000 });
+    // The answer is the whole list: one change can alter the others (a model changes the effort levels).
+    setOptions(Array.isArray(result?.configOptions) ? mapConfigOptions(result.configOptions) : sessionOptions.map((o) => (o.id === id ? { ...o, value } : o)), by);
   }
 
   async function send(text) {
@@ -327,11 +404,20 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       write({ id: pending.rpcId, result: { outcome: { outcome: 'selected', optionId } } });
       emit({ type: 'permission.resolved', id: requestId, optionId, outcome: option.kind.startsWith('allow') ? 'allowed' : 'denied', by: 'you' });
     },
-    /** Approvals change at once: Cairn answers by the new level from the next request on. The model is fixed at start. */
-    configure({ level } = {}) {
-      if (!level) return;
-      options.level = level;
-      emit({ type: 'session.settings', mode: level });
+    /**
+     * Approvals change at once: Cairn answers by the new level from the next request on. An option (model, effort,
+     * speed, mode) is asked of the agent; the screen changes when the agent confirms.
+     */
+    configure({ level, option } = {}) {
+      if (level) {
+        options.level = level;
+        emit({ type: 'session.settings', mode: level });
+      }
+      if (option) {
+        if (!sessionId || ended) throw new Error('This session is not ready yet.');
+        if (!sessionOptions.some((o) => o.id === option.id)) throw new Error(`${tool.name} does not offer "${option.id}" in this session.`);
+        setOption(option.id, option.value, 'you').catch((error) => emit({ type: 'notice', level: 'warn', text: `${tool.name} did not change it: ${error.message}` }));
+      }
     },
     interrupt() {
       queue.length = 0;
