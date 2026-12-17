@@ -12,6 +12,7 @@ The documentation site is built with the tools below. They are **development too
 | `astro-expressive-code`, `@expressive-code/*` | 0.44.4 | MIT | Code block styles and the copy button script |
 | `shiki` themes `night-owl`, `github-light` | 4.6.1 | MIT | Syntax colours, inlined as CSS values |
 | `beautiful-mermaid` | 1.1.3 | MIT | Diagram SVG rendered at build time (markup only, no script) |
+| Geologica, IBM Plex Mono (fonts) | same files as `hub/ui/fonts/` | SIL OFL 1.1 | The hub's two typefaces as `.woff2`; licences in `dist/licenses/` |
 
 ## Build-time only (never shipped)
 
