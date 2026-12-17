@@ -305,6 +305,19 @@ export function lintDefinitions({
   for (const { value, problems, pack } of declarations) {
     if (problems.length === 0 && !declared.has(value.name)) declared.set(value.name, pack);
   }
+  // A lone pack folder (`cairn pack validate`, `pack add --strict`) is linted without the packs Cairn ships,
+  // but its agents may request what core and brain-skill declare (`mcp:cairn`): those servers count as
+  // declared, as they do when the pack is rendered. Kept apart from `declared` so they are never reported
+  // as unused servers of the pack under lint.
+  const coreDeclared = new Map();
+  if (dirs) {
+    for (const name of CORE_MCP_PACKS) {
+      for (const { value, problems } of readPackDeclarations(join(DEFAULT_PACKS_ROOT, name))) {
+        if (problems.length === 0 && !coreDeclared.has(value.name)) coreDeclared.set(value.name, name);
+      }
+    }
+  }
+  const availableServers = new Map([...coreDeclared, ...declared]);
   const agentNames = new Set(packDirs.flatMap((dir) => {
     const { value } = readJson(join(dir, 'agents.json'));
     return Array.isArray(value?.agents) ? value.agents.map((agent) => agent?.name).filter((name) => typeof name === 'string') : [];
@@ -431,7 +444,7 @@ export function lintDefinitions({
         if (seenAgents.has(canonicalName(name))) warn('agent-name-unique', label, `Agent "${name}" is also defined in pack ${seenAgents.get(canonicalName(name))}.`);
         else seenAgents.set(canonicalName(name), pack);
       }
-      const checked = agentFindings(agent, { pack, declared, hasModes: typeof manifest?.contributes?.modes === 'string' });
+      const checked = agentFindings(agent, { pack, declared: availableServers, hasModes: typeof manifest?.contributes?.modes === 'string' });
       for (const server of checked.servers) requested.add(server);
       for (const item of checked.findings) findings.push({ rule: item.rule, severity: item.severity, file: label, message: item.message });
     }
