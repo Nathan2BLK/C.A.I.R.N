@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseJson } from '../fs/json.mjs';
 
@@ -197,9 +197,13 @@ export function folderShape(directory) {
     shape.push(entry.name);
     if (!/\.(json|ya?ml)$/i.test(entry.name)) continue;
     try {
-      const file = join(directory, entry.name);
-      if (statSync(file).size > 256 * 1024) continue;
-      const text = readFileSync(file, 'utf8');
+      // One open file for the size check and the read, so the file cannot change in between.
+      const fd = openSync(join(directory, entry.name), 'r');
+      let text;
+      try {
+        if (fstatSync(fd).size > 256 * 1024) continue;
+        text = readFileSync(fd, 'utf8');
+      } finally { closeSync(fd); }
       const keys = /\.json$/i.test(entry.name)
         ? Object.keys(Object(parseJson(text)))
         : [...text.matchAll(/^([A-Za-z][\w-]{0,40}):/gm)].map((match) => match[1]);
