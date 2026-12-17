@@ -5,7 +5,7 @@
 // This is the plain version: every file's bytes count. The isolated-profile builder refines it (an MCP
 // configuration contributes its server names only).
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** { sha256, files }: the hash of the sorted (relative path, sha256 of the bytes) pairs below `dir`. Links are never followed. */
@@ -15,7 +15,7 @@ export function hashProfileDir(dir) {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
       const full = join(current, entry.name);
-      if (entry.isSymbolicLink() || lstatSync(full).isSymbolicLink()) pairs.push([rel, 'link']);
+      if (entry.isSymbolicLink()) pairs.push([rel, 'link']);
       else if (entry.isDirectory()) walk(full, rel);
       else if (entry.isFile()) pairs.push([rel, createHash('sha256').update(readFileSync(full)).digest('hex')]);
     }

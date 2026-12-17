@@ -8,7 +8,7 @@
 // ends the run, and the result says so. Nothing is skipped silently: skipped sessions, refused approvals,
 // unfired script steps and unreported costs are all listed.
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { writeFileAtomic } from '../fs/atomic.mjs';
@@ -225,9 +225,14 @@ export async function runExperiment(options, seams = {}) {
   let candidate = null;
   if (options.candidate) {
     const path = resolve(options.candidate);
-    if (!existsSync(path)) return fail(`--candidate ${options.candidate} does not exist.`);
-    candidate = { path, name: basename(path), kind: statSync(path).isDirectory() ? 'folder' : 'file' };
-    candidate.sha256 = candidate.kind === 'folder' ? hashProfileDir(path).sha256 : createHash('sha256').update(readFileSync(path)).digest('hex');
+    // Read it instead of checking it first: a folder answers EISDIR, a missing path ENOENT (no check, then use).
+    try {
+      candidate = { path, name: basename(path), kind: 'file', sha256: createHash('sha256').update(readFileSync(path)).digest('hex') };
+    } catch (error) {
+      if (error.code === 'EISDIR') candidate = { path, name: basename(path), kind: 'folder', sha256: hashProfileDir(path).sha256 };
+      else if (error.code === 'ENOENT') return fail(`--candidate ${options.candidate} does not exist.`);
+      else return fail(`--candidate ${options.candidate} cannot be read: ${error.code ?? error.message}.`);
+    }
   }
 
   const matrix = planMatrix({ tasks: tasks.map((task) => task.id), arms, reps, seed });

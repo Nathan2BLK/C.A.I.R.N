@@ -11,7 +11,7 @@
 //
 // Only "allow once" is ever chosen, never "always": nothing is written into the profile's settings. A refusal
 // is an answer the agent sees; every decision is counted and listed in the result (nothing is silent).
-import { basename, isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { redactSecrets } from '../security/secrets.mjs';
 import { editRefusal } from '../security/edit-scope.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
@@ -43,7 +43,8 @@ export function commandWords(text) {
   return words.length ? words : null;
 }
 
-const program = (word) => basename(String(word)).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
+// The folder is cut at either separator, so `C:\\Program Files\\nodejs\\node.exe` reads as `node` on every system.
+const program = (word) => String(word).split(/[\\/]/).pop().replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
 
 /** True when `words` start with `prefix` (the program name ignores its folder and `.exe`). */
 export function startsWith(words, prefix) {
