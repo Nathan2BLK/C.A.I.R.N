@@ -252,14 +252,18 @@ export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, claud
     if (!entries.has(key)) entries.set(key, { key, tool, id, transcript: null, rows: [], start: null });
     return entries.get(key);
   };
+  // A Kiro specialist runs in a session of its own; its credits count under the session that started it,
+  // and it is not a session of its own for any per-session average (the report counts them).
+  const owner = new Map(sessions.filter((session) => session.parentSession).map((session) => [keyOf(session.harness, session.id), session.parentSession]));
   for (const session of sessions) {
+    if (session.parentSession) continue;
     const item = entry(session.harness, session.id);
     item.transcript = session;
     const start = session.started ? new Date(session.started) : null;
     if (start && Number.isFinite(start.getTime())) item.start = start;
   }
   for (const row of ledger.rows) {
-    const item = entry(row.tool, row.session_id);
+    const item = entry(row.tool, owner.get(keyOf(row.tool, row.session_id)) ?? row.session_id);
     item.rows.push(row);
     const ts = new Date(row.ts);
     if (!item.transcript?.started && (!item.start || ts < item.start)) item.start = ts;
@@ -303,7 +307,7 @@ export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, claud
     currentWords: budget,
     skipped: {
       transcripts: transcriptGaps(transcripts.copilot),
-      kiroTranscripts: transcripts.kiro ? { ...transcriptGaps(transcripts.kiro), cliSessionsSkipped: transcripts.kiro.cliSessionsSkipped, unmappedTools: transcripts.kiro.unmappedTools } : null,
+      kiroTranscripts: transcripts.kiro ? { ...transcriptGaps(transcripts.kiro), cliSessionsSkipped: transcripts.kiro.cliSessionsSkipped, refusedHandoffs: transcripts.kiro.refusedHandoffs, subagentSessions: transcripts.kiro.subagentSessions, subagentSessionsUnlinked: transcripts.kiro.subagentSessionsUnlinked, unmappedTools: transcripts.kiro.unmappedTools } : null,
       claudeTranscripts: transcripts.claude ? { ...transcriptGaps(transcripts.claude), subagentRuns: transcripts.claude.subagentRuns, orphanSubagents: transcripts.claude.orphanSubagents, unmappedTools: transcripts.claude.unmappedTools } : null,
       ledger: { path: ledgerPath, exists: existsSync(ledgerPath), rows: ledger.rows.length, invalidRows: ledger.invalid },
       excludedByWindow: { count: excluded.length, sessions: excluded },
@@ -399,6 +403,7 @@ export function formatBaseline(result, file) {
   if (skipped.kiroTranscripts) {
     const unmapped = Object.entries(skipped.kiroTranscripts.unmappedTools).map(([name, count]) => `${name} ${count}`);
     lines.push(`${transcriptLine('kiro transcripts', skipped.kiroTranscripts, 'messages.jsonl')}, ${skipped.kiroTranscripts.cliSessionsSkipped} Kiro CLI session(s) not read, `
+      + `${skipped.kiroTranscripts.refusedHandoffs ?? 0} refused hand-off(s) not counted, ${skipped.kiroTranscripts.subagentSessions ?? 0} sub-agent session(s) (${skipped.kiroTranscripts.subagentSessionsUnlinked ?? 0} without a parent session read, kept as sessions), `
       + `${unmapped.length} unmapped tool name(s)${unmapped.length ? `: ${unmapped.join(', ')}` : ''}`);
   }
   if (skipped.claudeTranscripts) {
