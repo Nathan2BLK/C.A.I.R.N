@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createHub } from '../core/hub/server.mjs';
 import {
-  brainsModel, cairnPaths, cairnStones, characterModel, humanName, repoLabel, routeExamples, strataModel, timelineModel,
+  brainsModel, cairnPaths, cairnStones, characterModel, humanName, repoLabel, routeExamples, strataModel, strataSummary, STRATA_SERIES, timelineModel,
 } from '../hub/ui/lib/model-brain.mjs';
 
 const mock = (name) => JSON.parse(readFileSync(new URL(`../hub/ui/mock/${name}`, import.meta.url), 'utf8'));
@@ -41,8 +41,8 @@ test('strataModel: one band per zone, else per note type; small bands fold into 
   const s = strataModel(life);
   assert.equal(s.source, 'zones');
   assert.equal(s.total, life.zones.reduce((a, z) => a + (z.files || 0), 0));
-  // B5: the four biggest layers take series colours, the rest the muted series (0), so colours never repeat.
-  assert.ok(s.bands.every((b, i) => (i < 4 ? b.series === i + 1 : b.series === 0)));
+  // Every drawn band takes the next series colour (1..8); only the folded "Other" band is the neutral series 0.
+  assert.ok(s.bands.every((b, i) => (b.other ? b.series === 0 : b.series === (i % STRATA_SERIES) + 1)));
   const own = m.brains.find((b) => b.own);
   assert.equal(strataModel(own).bands.length, 0, 'no zones and no counts: nothing invented');
   const typed = strataModel(own, { concept: 50, gotcha: 40, daily: 1, decision: 9, source: 1 });
@@ -51,6 +51,75 @@ test('strataModel: one band per zone, else per note type; small bands fold into 
   assert.ok(typed.bands.some((b) => b.other && b.count === 2));
 });
 
+const zonesCard = (counts) => ({ zones: counts.map((files, i) => ({ folder: `Z${i}`, title: `Zone ${i}`, privacy: 'green', files })) });
+
+test('strataModel: the card\'s zones are counted, not the drawn bands (12 zones, some folded into Other, one empty)', () => {
+  // 12 zones: 6 big ones, 5 tiny ones (under 3 % of the notes together or apart) and one without notes.
+  const s = strataModel(zonesCard([300, 250, 200, 150, 100, 90, 3, 2, 2, 1, 1, 0]));
+  assert.equal(s.source, 'zones');
+  assert.equal(s.count, 12, 'the real number of zones on the card');
+  assert.equal(s.bands.length, 7, '6 zones + "Other" are drawn: this is what the label used to print as the zone count');
+  assert.equal(s.grouped, 5);
+  assert.deepEqual(s.groupedLabels, ['Zone 6', 'Zone 7', 'Zone 8', 'Zone 9', 'Zone 10']);
+  assert.equal(s.empty, 1, 'a zone without notes has no band: it is counted, not silently dropped');
+  const other = s.bands.find((b) => b.other);
+  assert.equal(other.count, 9);
+  assert.equal(other.series, 0);
+  assert.equal(s.bands.reduce((a, b) => a + b.count, 0), s.total, 'no note is lost by the folding');
+  // A card with 8 zones, 4 of them small: 4 bands + Other drawn, still 8 zones.
+  const pack = strataModel(zonesCard([400, 300, 200, 90, 4, 3, 2, 1]));
+  assert.equal(pack.count, 8);
+  assert.equal(pack.bands.length, 5);
+  assert.equal(pack.grouped, 4);
+});
+
+test('strataModel: bands get distinct colours from an 8-step palette, "Other" the neutral one, never a status colour', () => {
+  assert.ok(STRATA_SERIES >= 8);
+  const s = strataModel(zonesCard(Array.from({ length: 10 }, (_, i) => 200 - i * 10)));
+  assert.equal(s.bands.length, 10);
+  assert.deepEqual(s.bands.slice(0, 8).map((b) => b.series), [1, 2, 3, 4, 5, 6, 7, 8], 'eight bands, eight colours');
+  assert.deepEqual(s.bands.slice(8).map((b) => b.series), [1, 2], 'past the palette it starts again, never the neutral one');
+  assert.ok(s.bands.every((b, i) => i === 0 || b.series !== s.bands[i - 1].series), 'two neighbours never share a colour');
+  assert.ok(s.bands.every((b) => b.series >= 1 && b.series <= STRATA_SERIES));
+  const withOther = strataModel(zonesCard([300, 250, 200, 150, 100, 90, 80, 70, 60, 3, 2, 1]));
+  const last = withOther.bands[withOther.bands.length - 1];
+  assert.ok(last.other && last.series === 0);
+  assert.equal(withOther.bands.filter((b) => b.series === 0).length, 1, 'the neutral colour is for "Other" only');
+});
+
+test('strataModel: the palette exists in the design tokens and the CSS, in both themes, and is not a status colour', () => {
+  const css = (f) => readFileSync(new URL(`../hub/ui/styles/${f}`, import.meta.url), 'utf8');
+  const tokens = css('tokens.css');
+  const band = css('screens/brain.css');
+  for (let n = 1; n <= STRATA_SERIES; n++) {
+    const declared = tokens.match(new RegExp(`^\\s+--series-${n}:`, 'gm')).length;
+    assert.ok(n <= 4 ? declared >= 2 : declared === 2, `--series-${n} is declared in the dark and in the light theme`);
+    assert.match(band, new RegExp(`\\.strata-band\\.series-${n} \\{ fill: var\\(--series-${n}\\); \\}`), `strata band ${n} is coloured`);
+    assert.match(band, new RegExp(`\\.strata-layer\\.series-${n} \\.strata-fill`), `strata layer ${n} is coloured`);
+  }
+  for (const line of tokens.split('\n').filter((l) => /^\s+--series-\d:/.test(l))) {
+    assert.doesNotMatch(line, /--(ok|warn|error|attention)|p-(jade|amber|rose|blaze)/, `a series is never a status colour: ${line.trim()}`);
+  }
+});
+
+test('strataSummary: the label counts the zones on the card and says what was grouped; the bar\'s name lists every band', () => {
+  const s = strataModel(zonesCard([300, 250, 200, 150, 100, 90, 3, 2, 2, 1, 1, 0]));
+  const sum = strataSummary(s);
+  assert.equal(sum.text, '12 zones');
+  assert.equal(sum.note, '5 small zones grouped as Other; 1 empty zone not drawn');
+  assert.match(sum.aria, /^12 zones\. Zone 0 300 notes, Zone 1 250 notes/);
+  assert.match(sum.aria, /Other 9 notes\. 5 small zones grouped as Other/);
+  // Nothing folded: no note, so no tooltip; a single zone is singular.
+  assert.equal(strataSummary(strataModel(zonesCard([5, 4]))).note, null);
+  assert.equal(strataSummary(strataModel(zonesCard([5]))).text, '1 zone');
+  // Note types and folders keep their wording, with the real count.
+  const typed = strataSummary(strataModel({}, { concept: 50, gotcha: 40, daily: 1, decision: 9, source: 1, a: 20, b: 30 }));
+  assert.equal(typed.text, '7 note types');
+  assert.match(typed.note, /small note types grouped as Other/);
+  const folders = strataSummary(strataModel({ folders: [{ folder: 'Platform', files: 9 }, { folder: 'Docs', files: 3 }] }));
+  assert.equal(folders.text, '2 folders, no zones on its card');
+  assert.equal(strataSummary(strataModel({})), null, 'no band: the screen says "No zones described"');
+});
 test('characterModel: notes, backup waymark, health waymark and where it is kept, from the sample brains', () => {
   const m = brainsModel(mock('brain-brains.json'));
   const by = Object.fromEntries(m.brains.map((b) => [b.id, characterModel(b)]));
