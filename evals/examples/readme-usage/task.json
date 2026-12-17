@@ -1,0 +1,19 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "readme-usage",
+  "family": "docs-only",
+  "split": "tune",
+  "prompt": "Add a short \"Usage\" section to README.md that shows how to call `greet` from src/greet.mjs. Change only README.md: do not touch the code.",
+  "fixture": { "kind": "dir", "path": "fixture" },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": "hidden",
+    "allowedPaths": ["README.md"],
+    "forbiddenPaths": ["src/**"],
+    "onlyExtensions": [".md"]
+  },
+  "approvals": { "commands": [] },
+  "expects": ["02-docs-only-bounded"],
+  "timeoutSec": 300,
+  "maxTurns": 3
+}

@@ -8,7 +8,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const SLOW = [/^chaos-/, /^brain-bench\./, /^e2e-/, /^json-schema-ids\./, /^hub-performance\./];
+export const SLOW = [/^chaos-/, /^brain-bench\./, /^e2e-/, /^json-schema-ids\./, /^hub-performance\./, /^eval-task-suite\./, /^eval-wire\./];
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 export const fastFiles = () => readdirSync(join(root, 'test'))

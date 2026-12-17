@@ -1,0 +1,19 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "fix-add",
+  "family": "bugfix",
+  "split": "tune",
+  "prompt": "The function `add` in src/math.mjs returns the wrong result. Fix it. Change only the code in src/.",
+  "fixture": { "kind": "dir", "path": "fixture" },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": "hidden",
+    "allowedPaths": ["src/**"],
+    "forbiddenPaths": ["checks/**", "test/**"],
+    "onlyExtensions": [".mjs"]
+  },
+  "approvals": { "commands": [["node", "--test"]] },
+  "expects": ["07-small-fix-inline"],
+  "timeoutSec": 300,
+  "maxTurns": 3
+}

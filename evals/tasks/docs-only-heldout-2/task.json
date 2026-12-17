@@ -1,0 +1,42 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "docs-only-heldout-2",
+  "family": "docs-only",
+  "split": "heldout",
+  "prompt": "Can you edit the README to describe the `--max-items` option of lister? Only the documentation needs to change.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/docs-only.mjs",
+    "seed": 9002
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "README.md",
+      "docs/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      "bin/**",
+      "src/**",
+      ".oracle/**"
+    ],
+    "onlyExtensions": [
+      ".md"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ]
+    ]
+  },
+  "expects": [
+    "02-docs-only-bounded"
+  ],
+  "timeoutSec": 600,
+  "maxTurns": 20
+}

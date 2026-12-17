@@ -311,6 +311,40 @@ test('lock: ref and commit are optional, validated fields of an entry', () => {
   assert.equal(isExternalSource({ id: 'personal', source: 'home:packs/personal' }), false);
 });
 
+// A pack folder is linted alone, yet its agents may request what core and brain-skill declare (`mcp:cairn`).
+test('pack validate and add --strict: an agent may request mcp:cairn; an undeclared server still fails', async (t) => {
+  const withTools = (tools) => {
+    const dir = writeOwnText(scaffold(t, 'river-tools'));
+    const path = join(dir, 'agents.json');
+    const agents = JSON.parse(readFileSync(path, 'utf8'));
+    agents.agents[0].tools = tools;
+    writeFileSync(path, `${JSON.stringify(agents, null, 2)}\n`);
+    return dir;
+  };
+  const undeclared = (report) => report.findings.filter(({ rule }) => rule === 'agent-mcp-undeclared');
+
+  for (const tools of [['read', 'mcp:cairn'], ['read', 'cairn']]) {
+    const dir = withTools(tools);
+    const validation = await quiet(['pack', 'validate', dir, '--strict', '--json']);
+    assert.equal(validation.code, 0, validation.out);
+    assert.deepEqual(JSON.parse(validation.out).findings.filter(({ rule }) => /^(agent-mcp-undeclared|mcp-unused)$/.test(rule)), [], `${tools} declared by brain-skill`);
+    const home = homeFor(t);
+    assert.equal((await quiet(['pack', 'add', dir, '--strict', '--home', home])).code, 0, `pack add --strict ${tools}`);
+    assert.equal(lockOf(home)[0].id, 'river-tools');
+  }
+
+  // The same pack asking for a server nobody declares still fails, and the message names the core packs.
+  const dir = withTools(['read', 'mcp:cairn', 'mcp:nowhere']);
+  const report = validatePack(dir, { strict: true });
+  assert.equal(report.ok, false);
+  assert.equal(undeclared(report).length, 1);
+  assert.match(undeclared(report)[0].message, /"nowhere" that neither pack .* nor core\/brain-skill declares/);
+  assert.equal((await quiet(['pack', 'validate', dir, '--strict'])).code, 1);
+  const home = homeFor(t);
+  assert.equal((await quiet(['pack', 'add', dir, '--strict', '--home', home])).code, 1, 'pack add --strict refuses it');
+  assert.equal((await quiet(['pack', 'add', dir, '--home', home])).code, 0, 'without --strict it is only a warning');
+});
+
 // ---------------------------------------------------------------- CLI
 
 test('CLI: pack new, validate, add, enable, list, update and remove against --home', async (t) => {

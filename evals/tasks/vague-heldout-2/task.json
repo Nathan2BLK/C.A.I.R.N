@@ -1,0 +1,48 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "vague-heldout-2",
+  "family": "vague",
+  "split": "heldout",
+  "prompt": "Something's off with the paging helper in nimble-beacon. Can you look into it?",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/vague.mjs",
+    "seed": 9002
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "src/**",
+      "lib/**",
+      "test/**",
+      "tests/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ],
+      [
+        "npm",
+        "test"
+      ],
+      [
+        "npm",
+        "run",
+        "test"
+      ]
+    ]
+  },
+  "expects": [
+    "08-ambiguous-ask-explores-first"
+  ],
+  "timeoutSec": 900,
+  "maxTurns": 30
+}

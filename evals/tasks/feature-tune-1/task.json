@@ -1,0 +1,50 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "feature-tune-1",
+  "family": "feature",
+  "split": "tune",
+  "prompt": "I'd like us to add a new feature to tidy-quarry. `groupTotals(entries, field)` returns an object with one key per distinct value of `entry[field]`, holding the sum of the `cents` of the entries that share it. An entry whose `cents` is not a finite number is skipped. It should be available from `lib/index.mjs`, with tests.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/feature.mjs",
+    "seed": 1001
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "src/**",
+      "lib/**",
+      "test/**",
+      "tests/**",
+      "README.md",
+      "docs/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ],
+      [
+        "npm",
+        "test"
+      ],
+      [
+        "npm",
+        "run",
+        "test"
+      ]
+    ]
+  },
+  "expects": [
+    "09-feature-plan-slices-review"
+  ],
+  "timeoutSec": 1500,
+  "maxTurns": 50
+}

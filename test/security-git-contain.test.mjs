@@ -55,6 +55,36 @@ test('git runner: a repository whose own config names a program is refused befor
   assert.equal(existsSync(marker), false);
 });
 
+test('git runner: core.fsmonitor is accepted only as the literal switch true or false, never as a program', (t) => {
+  const list = (...entries) => entries.map(([k, v]) => (v === undefined ? k : `${k}\n${v}`)).join('\0');
+  // Git for Windows and feature.manyFiles write `true`: git's built-in monitor, no external program.
+  for (const value of ['true', 'false', 'TRUE', 'False']) {
+    assert.deepEqual(unsafeConfigEntries(list(['core.fsmonitor', value])), [], value);
+  }
+  // Anything that could be a program, a hook name or a path stays refused.
+  for (const value of ['/usr/bin/evil', 'C:\\tools\\evil.exe', '.git/hooks/fsmonitor-watchman', 'touch /tmp/x', 'true ', ' true', 'truee', 'yes', 'on', '1', '2', '', 'true; evil', 'false\n/evil']) {
+    assert.deepEqual(unsafeConfigEntries(list(['core.fsmonitor', value])).map((p) => p.key), ['core.fsmonitor'], JSON.stringify(value));
+  }
+  assert.deepEqual(unsafeConfigEntries(list(['core.fsmonitor'])).map((p) => p.key), ['core.fsmonitor'], 'a valueless entry stays refused');
+  // A second, program entry for the same key is not hidden by the first one.
+  assert.deepEqual(unsafeConfigEntries(list(['core.fsmonitor', 'true'], ['core.fsmonitor', '/evil'])).map((p) => p.key), ['core.fsmonitor']);
+  // The switch is an exception for that one key only.
+  assert.deepEqual(unsafeConfigEntries(list(['core.sshcommand', 'true'], ['core.hookspath', 'false'], ['core.editor', 'true'])).map((p) => p.key), ['core.sshcommand', 'core.hookspath', 'core.editor']);
+
+  // Against a real repository: the switch runs git normally; a program in its place is refused before git starts.
+  const root = sandbox(t);
+  const path = repo(root);
+  const marker = join(root, 'FSMONITOR-RAN');
+  raw(path, 'config', 'core.fsmonitor', 'true');
+  assert.deepEqual(repoConfigProblems(path), []);
+  assert.equal(String(safeGit(path, ['status', '--porcelain'])).trim(), '');
+  raw(path, 'config', 'core.fsmonitor', `touch ${marker}`);
+  assert.throws(() => safeGit(path, ['status', '--porcelain']), (error) => error.code === 'unsafe-git-config' && error.keys.includes('core.fsmonitor') && error.why.length > 0);
+  raw(path, 'config', '--add', 'core.fsmonitor', 'true');
+  assert.deepEqual(repoConfigProblems(path).map((p) => p.key), ['core.fsmonitor'], 'a program entry next to the switch is still caught');
+  assert.equal(existsSync(marker), false);
+});
+
 test('git runner: git-crypt and git-lfs filters stay allowed when the program is the real one', () => {
   const list = (entries) => entries.map(([k, v]) => `${k}\n${v}`).join('\0');
   assert.deepEqual(unsafeConfigEntries(list([['filter.git-crypt.smudge', '"git-crypt" smudge'], ['filter.git-crypt.clean', '"git-crypt" clean'],

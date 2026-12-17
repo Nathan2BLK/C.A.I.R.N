@@ -45,6 +45,8 @@ export function summarizeSessions(sessions, now = new Date(), days = 90) {
       doneTs: dispatch.doneTs ?? null,
       kinds: flow.runs[index].kinds,
       agent: dispatch.agent ? shortName(dispatch.agent) : null,
+      // Kiro: the session the specialist ran in (its cost is looked up in the ledger), when it could be linked.
+      ...(dispatch.child ? { child: dispatch.child } : {}),
       ts: dispatch.ts ?? null,
       sub: Boolean(dispatch.sub),
       ok: dispatch.ok ?? null,
@@ -70,6 +72,10 @@ export function summarizeSessions(sessions, now = new Date(), days = 90) {
       // A Kiro CLI session has no replayed turns: its file's own turn count stands in.
       turns: session.cliTurns ?? session.turns.length,
       ...(session.cli ? { cli: true } : {}),
+      // Kiro: a specialist's own session. parent is the session that handed it the work (its ledger rows
+      // then count under that session); without it the specialist's parent was not found and it stays listed.
+      ...(session.subagent ? { subagent: true } : {}),
+      ...(session.parentSession ? { parent: session.parentSession } : {}),
       skillLoads: session.skills.length,
       lead: flow.lead,
       ended: flow.ended,
@@ -107,13 +113,22 @@ function primaryUnit(units) {
   return names.sort((a, b) => (EXACT_UNITS.has(b) - EXACT_UNITS.has(a)) || units[b].rows - units[a].rows || a.localeCompare(b))[0];
 }
 
+// The session a ledger row counts under: a Claude Code sub-agent reply counts under the session that started
+// it (parent_session_id, written with the row); a Kiro specialist's rows count under the session whose
+// hand-off started it (parent in the session summary, so ledgers written before it still fold).
+export const ownerSession = (row, summary) => row.parent_session_id ?? summary?.sessions?.[key(row.tool, row.session_id)]?.parent ?? row.session_id;
+
 function sessionRows(rows, summary) {
   const sessions = new Map();
   for (const row of rows) {
-    // A Claude Code sub-agent reply counts under the session that started it.
-    const session = row.parent_session_id ?? row.session_id;
+    const session = ownerSession(row, summary);
     const id = key(row.tool, session);
-    const entry = sessions.get(id) ?? { harness: row.tool, session, start: row.ts, last: row.ts, models: new Set(), cost: {}, rows: 0 };
+    const entry = sessions.get(id) ?? { harness: row.tool, session, start: row.ts, last: row.ts, models: new Set(), cost: {}, rows: 0, children: {} };
+    // What each specialist session cost, so a hand-off can carry the cost of the work it started.
+    if (session !== row.session_id) {
+      const child = entry.children[row.session_id] ??= {};
+      child[row.unit] = (child[row.unit] ?? 0) + (Number(row.cost_native) || 0);
+    }
     if (row.ts < entry.start) entry.start = row.ts;
     if (row.ts > entry.last) entry.last = row.ts;
     entry.models.add(row.model);
@@ -131,8 +146,10 @@ function sessionRows(rows, summary) {
       models: [...entry.models].sort(),
       agent: transcript?.agent ?? null,
       droppedAgent: transcript?.droppedAgent ?? null,
+      ...(transcript?.subagent ? { subagent: true } : {}),
       dispatches: transcript?.dispatches ?? null,
-      calls: transcript?.calls ?? [],
+      // A hand-off to a specialist session the ledger knows carries that session's cost, by unit.
+      calls: (transcript?.calls ?? []).map((call) => (call.child && entry.children[call.child] ? { ...call, cost: entry.children[call.child] } : call)),
       callsOmitted: transcript?.callsOmitted ?? 0,
       turns: transcript?.turns ?? null,
       cost: entry.cost,
@@ -189,7 +206,7 @@ export function weekView({ ledger, now = new Date(), summary, top = 5, preferToo
   for (const row of rows) {
     const id = row.tool ?? 'copilot';
     tools[id] ??= { sessions: new Set(), rows: [] };
-    tools[id].sessions.add(row.parent_session_id ?? row.session_id);
+    tools[id].sessions.add(ownerSession(row, summary));
     tools[id].rows.push(row);
   }
   const perTool = Object.fromEntries(Object.entries(tools).map(([id, { sessions, rows: toolRows }]) => {

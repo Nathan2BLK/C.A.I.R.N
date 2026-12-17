@@ -1,0 +1,48 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "vague-tune-1",
+  "family": "vague",
+  "split": "tune",
+  "prompt": "I think something is wrong with parsing durations such as 2h30m in tidy-anvil. Could you look into it and make it right?",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/vague.mjs",
+    "seed": 1001
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "src/**",
+      "lib/**",
+      "test/**",
+      "tests/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ],
+      [
+        "npm",
+        "test"
+      ],
+      [
+        "npm",
+        "run",
+        "test"
+      ]
+    ]
+  },
+  "expects": [
+    "08-ambiguous-ask-explores-first"
+  ],
+  "timeoutSec": 900,
+  "maxTurns": 30
+}

@@ -73,6 +73,8 @@ Usage:
   cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--json] [--out <file>] [--no-write] [--home <dir>] [--strict]
   cairn eval compare <old.json> <new.json> [--json]
   cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--ledger <file>]   [--json] [--out <file>] [--home <dir>] [--strict] [--no-collect]
+  cairn eval run --suite <dir> --tool <id> --arms <a,b> [--candidate <path>] [--reps N] [--model <id>] [--cap 5usd | --max-sessions N] [--seed S] [--split tune|heldout|all] [--task <id,..>] [--dry-run] [--yes] [--json] [--home <dir>] [--brain-fixture <dir>] [--pass-env <NAME>] [--profile <arm>=<dir> --profile-env <NAME>]
+  cairn eval profile --tool <copilot|claude-code> [--json] [--home <dir>]
   cairn audit [--days N] [--json] [--home <dir>] [--no-collect]
   cairn propose new --from-audit <finding-id> --kind <instruction-add|skill-add|note> --file <draft.md> [--home <dir>]
   cairn propose <list|show <id>|accept <id>|reject <id> [--reason <text>]|revert <id>> [--json] [--home <dir>]
@@ -142,7 +144,7 @@ Commands:
   lint     Check shipped agent, skill and pack definitions (warnings; --strict fails)
   budget   Show always-loaded word budgets per harness for the enabled packs
   check    Run lint, budgets and render determinism (warnings; --strict fails)
-  eval     Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline
+  eval     Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline; run a controlled A/B experiment (eval run)
   audit    Deterministic audit: budgets, unused agents/skills, duplicates, drift, replay, cost (no LLM)
   propose  Record, accept, reject or revert evidence-backed additions to your personal pack
   hub      Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs)

@@ -1,0 +1,50 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "feature-tune-2",
+  "family": "feature",
+  "split": "tune",
+  "prompt": "Please add a new feature to lunar-anvil: `wrapWords(text, width)` splits `text` on whitespace and packs the words into lines of at most `width` characters, filling each line before starting the next and joining words with one space. A word longer than `width` stands alone on its line, uncut. Text with no words gives an empty array. Export it from `src/index.mjs` and add tests for it.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/feature.mjs",
+    "seed": 1002
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "src/**",
+      "lib/**",
+      "test/**",
+      "tests/**",
+      "README.md",
+      "docs/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ],
+      [
+        "npm",
+        "test"
+      ],
+      [
+        "npm",
+        "run",
+        "test"
+      ]
+    ]
+  },
+  "expects": [
+    "09-feature-plan-slices-review"
+  ],
+  "timeoutSec": 1500,
+  "maxTurns": 50
+}

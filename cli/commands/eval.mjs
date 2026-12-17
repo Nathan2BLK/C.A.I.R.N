@@ -1,16 +1,23 @@
 import { BUDGET_ADAPTERS } from '../../adapters/index.mjs';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defaultLedgerPath } from '../../core/audit/audit.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
+import { featureOffMessage, featureOn } from '../../core/features.mjs';
 import { formatCollect } from '../../core/usage/collect.mjs';
 import { MIN_SESSIONS, formatBaseline, parseRange, splitWindows } from '../../core/transcripts/baseline.mjs';
 import { compareResults, defaultRoots } from '../../core/transcripts/replay.mjs';
 import { SCENARIOS_DIR, baselineWithCollect, replayAndSave, writeResult } from '../../core/transcripts/run.mjs';
 import { parseJson } from '../../core/fs/json.mjs';
+import { checkCandidate } from '../../core/eval/candidate.mjs';
+import { runCheck } from '../../core/eval/check.mjs';
+import { folderProfile } from '../../core/eval/manifest.mjs';
+import { isolatedProfiles, profileInfo } from '../../core/eval/profile.mjs';
+import { runExperiment } from '../../core/eval/run.mjs';
+import { ARMS } from '../../core/eval/schedule.mjs';
 
 
-function parse(args, values, flags) {
+function parse(args, values, flags, repeat = []) {
   const options = { positional: [] };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
@@ -18,7 +25,7 @@ function parse(args, values, flags) {
     else if (values.includes(argument)) {
       const value = args[++index];
       if (!value || value.startsWith('--')) throw new Error(`${argument} requires a value`);
-      options[argument.slice(2)] = value;
+      if (repeat.includes(argument)) (options[argument.slice(2)] ??= []).push(value); else options[argument.slice(2)] = value;
     } else if (argument.startsWith('--')) throw new Error(`Unknown eval option: ${argument}`);
     else options.positional.push(argument);
   }
@@ -52,6 +59,7 @@ function formatReplay(result, file) {
       + `${kiro.unreadable.length} unreadable, ${kiro.malformedLines} malformed line(s), ${kiro.unattributedTools} tool call(s) before any user message, `
       + `${kiro.toolsWithoutResult ?? 0} tool call(s) without a recorded result (outcome unknown), `
       + `${kiro.duplicateTurns ?? 0} copied turn(s), ${kiro.cliSessionsSkipped ?? 0} Kiro CLI session(s) not read, `
+      + `${kiro.refusedHandoffs ?? 0} refused hand-off(s) not counted, ${kiro.subagentSessions ?? 0} sub-agent session(s) (${kiro.subagentSessionsUnlinked ?? 0} without a parent session read), `
       + `${unmapped.length} unmapped tool name(s)${unmapped.length ? `: ${unmapped.join(', ')}` : ''}.`);
   }
   if (result.claudeSessions) {
@@ -167,13 +175,85 @@ async function baseline(args, { adapters = BUDGET_ADAPTERS, roots = defaultRoots
   return options.strict && result.gates.g2.verdict === 'not met' ? 1 : 0;
 }
 
+// `--profile <arm>=<folder>` (once per arm) with `--profile-env <NAME>`: profiles the person prepared, each one
+// pointed at through that environment variable. Without them a real run is refused (the arms would not differ
+// by what is being tested); `--dry-run` needs none.
+function folderProfiles(options) {
+  const given = options.profile ?? [];
+  if (!given.length) return null;
+  const envVar = options['profile-env'];
+  if (!envVar || !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(envVar)) throw new Error('--profile needs --profile-env <NAME>: the environment variable that points the tool at the folder (for example COPILOT_HOME).');
+  const folders = {};
+  for (const item of given) {
+    const at = item.indexOf('=');
+    const arm = at > 0 ? item.slice(0, at) : '';
+    if (!ARMS.includes(arm) || at === item.length - 1) throw new Error(`--profile expects <arm>=<folder> with an arm from ${ARMS.join(', ')} (got "${item}").`);
+    const folder = resolve(item.slice(at + 1));
+    if (!existsSync(folder)) throw new Error(`--profile ${arm}: no folder at ${folder}.`);
+    folders[arm] = folder;
+  }
+  return { prepare: async ({ arm }) => {
+    if (!folders[arm]) throw new Error(`No --profile for the ${arm} arm.`);
+    return folderProfile({ arm, dir: folders[arm], envVar });
+  } };
+}
+
+async function experiment(args, seams = {}) {
+  const options = parse(args, ['--suite', '--tool', '--arms', '--candidate', '--reps', '--model', '--cap', '--max-sessions', '--seed', '--split', '--task', '--home', '--profile', '--profile-env', '--brain-fixture', '--pass-env'], ['--dry-run', '--yes', '--json'], ['--profile', '--pass-env']);
+  if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
+  // Early feature (arrives in 1.1): see core/features.mjs.
+  if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
+  const signal = { aborted: false };
+  const stop = () => { signal.aborted = true; };
+  process.once('SIGINT', stop);
+  try {
+    // Isolated profiles built through Cairn's adapters, unless you bring your own folders (--profile).
+    const profiles = folderProfiles(options) ?? isolatedProfiles({ home: cairnHome(options.home), ...(options['brain-fixture'] ? { brainFixture: resolve(options['brain-fixture']) } : {}), passEnv: options['pass-env'] ?? [] });
+    const { code } = await runExperiment(options, { profiles, checkCandidate, signal, ...seams.experiment });
+    return code;
+  } finally { process.off('SIGINT', stop); }
+}
+
+function formatProfile(info) {
+  return [
+    `Isolated profile for ${info.tool}: ${info.folder}${info.exists ? '' : ' (not created yet)'}`,
+    '', 'Sign in once, inside it (your own tool folders are not touched):', `  ${info.signIn.current}`, `  then check: ${info.signedInCheck}`, '',
+    ...info.notes, '', 'What was verified and what was not (listed in every result file too):', ...info.unverified.map((line) => `  - ${line}`),
+    ...(info.replay ? ['', `Replay: ${info.replay}`] : []),
+    '', `Then: cairn eval check --tool ${info.tool}`,
+  ].join('\n');
+}
+
+function profile(args) {
+  const options = parse(args, ['--tool', '--home'], ['--json']);
+  if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
+  if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
+  if (!options.tool) throw new Error('Usage: cairn eval profile --tool <copilot|claude-code|kiro> [--json] [--home <dir>]');
+  const info = profileInfo({ home: cairnHome(options.home), toolId: options.tool });
+  console.log(options.json ? JSON.stringify({ schema: 'cairn.eval-profile/1', ...info }, null, 2) : formatProfile(info));
+  return 0;
+}
+
+// `cairn eval check`: a per-tool smoke test (core/eval/check.mjs). Exit 0 all ok, 1 a failing check, 2 only unverified.
+async function check(args, seams = {}) {
+  const options = parse(args, ['--tool', '--cap', '--max-sessions', '--home', '--brain-fixture', '--pass-env'], ['--live', '--yes', '--json'], ['--pass-env']);
+  if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
+  if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
+  if (options['brain-fixture']) options['brain-fixture'] = resolve(options['brain-fixture']);
+  const { code } = await runCheck(options, seams.check);
+  return code;
+}
+
 export async function runEval(args = [], seams = {}) {
   const [subcommand, ...rest] = args;
   try {
     if (subcommand === 'replay') return replay(rest);
     if (subcommand === 'compare') return compare(rest);
     if (subcommand === 'baseline') return await baseline(rest, seams);
-    throw new Error(`Unknown eval command: ${subcommand ?? ''} (expected replay, compare or baseline)`);
+    if (subcommand === 'run') return await experiment(rest, seams);
+    if (subcommand === 'profile') return profile(rest);
+    if (subcommand === 'check') return await check(rest, seams);
+    throw new Error(`Unknown eval command: ${subcommand ?? ''} (expected replay, compare, baseline, run, profile or check)`);
   } catch (error) {
     console.error(error.message);
     return 1;

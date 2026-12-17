@@ -1,0 +1,48 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "smallfix-tune-2",
+  "family": "smallfix",
+  "split": "tune",
+  "prompt": "There is a small fix waiting in candid-thicket: `durationToSeconds(\"46h16m\")` should give 166560 but gives 17520.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/smallfix.mjs",
+    "seed": 1002
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "src/**",
+      "lib/**",
+      "test/**",
+      "tests/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ],
+      [
+        "npm",
+        "test"
+      ],
+      [
+        "npm",
+        "run",
+        "test"
+      ]
+    ]
+  },
+  "expects": [
+    "07-small-fix-inline"
+  ],
+  "timeoutSec": 600,
+  "maxTurns": 15
+}

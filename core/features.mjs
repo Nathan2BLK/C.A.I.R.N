@@ -26,6 +26,11 @@ export const FEATURES = Object.freeze({
     title: 'Brain map',
     summary: 'The Map tab of each brain: notes as stones, the links between them, zones, paths and a time-lapse.',
   }),
+  experiments: Object.freeze({
+    target: '1.1.0',
+    title: 'Controlled experiments',
+    summary: 'Compare two setups of an agent tool on the same tasks, paired and capped: `cairn eval run`.',
+  }),
   'forecast-calendar': Object.freeze({
     target: '1.2.0',
     title: 'Forecast without days off',
