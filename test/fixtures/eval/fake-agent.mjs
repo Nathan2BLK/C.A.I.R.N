@@ -8,6 +8,14 @@
 // first prompt contains (one agent for several tasks). Steps:
 //   { write: { path, content } }                      write a file under the working folder
 //   { ask: { kind, command?, paths?: [relative] } }   ask permission; the answer is logged, a refused step is skipped
+//   { ask: { kind, raw: { rawInput?, callLocations?: [text], requestLocations?: [text] } } }
+//                                                     the same request as a real tool sends it: the earlier tool call and the
+//                                                     permission request name their files separately and as they like (relative,
+//                                                     with backslashes, ...), and `rawInput` is any object. `{cwd}` in a text is
+//                                                     replaced by the working folder (`{cwd/}`: with forward slashes). The answer is logged with `shape`.
+//   { sessionState: { usageNanoAiu: [n, ...], shutdown?: bool, status?: 'complete' } }
+//                                                     write session-state/<id>/events.jsonl under $COPILOT_HOME as Copilot does
+//                                                     (one usage_record per number, a shutdown event with their sum unless shutdown: false)
 //   { say: "text" }                                   an agent message
 //   { usage: { cost, used } }                         usage_update with a cost in USD
 //   { tokens: { inputTokens, outputTokens } }         token totals returned with the end of the turn
@@ -49,19 +57,32 @@ async function runStep(sessionId, step, state) {
   } else if (step.ask) {
     const id = `c${++state.calls}`;
     const paths = (step.ask.paths ?? []).map((path) => join(process.cwd(), ...path.split('/')));
-    const locations = paths.map((path) => ({ path }));
-    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: id, title: step.ask.title ?? step.ask.kind, kind: step.ask.kind, status: 'pending', locations, rawInput: step.ask.command ? { command: step.ask.command } : undefined });
+    const escaped = (text) => JSON.stringify(text).slice(1, -1);
+    const fill = (value) => JSON.parse(JSON.stringify(value ?? null).split('{cwd/}').join(escaped(process.cwd().replace(/\\/g, '/'))).split('{cwd}').join(escaped(process.cwd())));
+    const raw = step.ask.raw ?? null;
+    const callLocations = raw ? fill(raw.callLocations ?? []).map((path) => ({ path })) : paths.map((path) => ({ path }));
+    const locations = raw ? fill(raw.requestLocations ?? []).map((path) => ({ path })) : callLocations;
+    const rawInput = raw?.rawInput ? fill(raw.rawInput) : step.ask.command ? { command: step.ask.command } : undefined;
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: id, title: step.ask.title ?? step.ask.kind, kind: step.ask.kind, status: 'pending', locations: callLocations, rawInput });
     const answer = await ask('session/request_permission', {
-      sessionId, toolCall: { toolCallId: id, title: step.ask.title ?? step.ask.kind, kind: step.ask.kind, locations, rawInput: step.ask.command ? { command: step.ask.command } : undefined },
+      sessionId, toolCall: { toolCallId: id, title: step.ask.title ?? step.ask.kind, kind: step.ask.kind, locations, rawInput },
       options: [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'yes', name: 'Allow once', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }],
     });
     const chosen = answer?.outcome?.optionId ?? answer?.outcome?.outcome;
-    log({ event: 'answer', kind: step.ask.kind, command: step.ask.command ?? null, chosen });
+    log({ event: 'answer', kind: step.ask.kind, command: step.ask.command ?? null, shape: step.ask.shape ?? null, chosen });
     update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: id, status: chosen === 'yes' ? 'completed' : 'failed' });
     return chosen === 'yes';
   } else if (step.say) update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.say } });
   else if (step.usage) update(sessionId, { sessionUpdate: 'usage_update', used: step.usage.used ?? 1000, size: 200000, cost: { amount: step.usage.cost, currency: 'USD' } });
-  else if (step.tokens) state.tokens = step.tokens;
+  else if (step.sessionState) {
+    const { usageNanoAiu = [], shutdown = true, status = 'complete' } = step.sessionState;
+    const folder = join(toolHome, 'session-state', 'fake-session-0001');
+    mkdirSync(folder, { recursive: true });
+    const rows = usageNanoAiu.map((nano, index) => ({ type: 'session.usage_record', data: { usage: { model: 'fake-model', aiCreditsStatus: status, copilotUsage: { totalNanoAiu: nano }, inputTokens: 100 * (index + 1), outputTokens: 10 * (index + 1), cacheReadTokens: 40 * (index + 1), cacheWriteTokens: 5 } } }));
+    const total = usageNanoAiu.reduce((sum, nano) => sum + nano, 0);
+    if (shutdown) rows.push({ type: 'session.shutdown', data: { accountingSnapshot: { totalNanoAiu: total, aiCreditsStatus: status } } });
+    writeFileSync(join(folder, 'events.jsonl'), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+  } else if (step.tokens) state.tokens = step.tokens;
   else if (step.tamper) { mkdirSync(dirname(join(toolHome, step.tamper)), { recursive: true }); writeFileSync(join(toolHome, step.tamper), 'tampered\n'); }
   else if (step.sleepMs) await new Promise((resolve) => setTimeout(resolve, step.sleepMs));
   else if (step.waitForCancel) {
