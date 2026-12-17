@@ -75,7 +75,7 @@ cairn eval run --suite evals/tasks --tool copilot --arms baseline,cairn --reps 3
 | `--candidate <path>` | The agent, skill, instruction or rule under test (needed when `candidate` is an arm). |
 | `--reps N` | Repetitions of each task per arm (default 3, at most 50). |
 | `--model <id>` | The same model for every session (default: the tool's own default; it is recorded either way). |
-| `--cap 5usd` / `--max-sessions N` | The spend cap (below). One of them is required for a real run. |
+| `--cap 5usd` / `--cap 3aiu` / `--max-sessions N` | The spend cap (below). One of them is required for a real run; `--cap 3aiu` (Copilot) also needs `--max-sessions`. |
 | `--seed S` | Seeds the schedule (default: random, recorded in the result). |
 | `--split all\|tune\|heldout` | Which tasks (default `all`). The two splits are always reported apart; `tune` is for developing a setup, only `heldout` is a result (see Tune, held out, and the rule). |
 | `--task <id,id>` | Only these tasks. |
@@ -136,12 +136,18 @@ The runner is the person of the session. It answers each permission request from
 
 | Request | Answer |
 |---|---|
-| Run a command | Only one plain command (no pipe, redirect, chaining or substitution) that starts with an `approvals.commands` prefix. |
-| Edit a file | Only inside the session folder, a file Cairn's edit guard accepts (no links, nothing that runs code or configures a tool), and inside the oracle's scope. |
+| Run a command | One command that starts with an `approvals.commands` prefix, optionally followed by `2>&1` and by ONE pipe to `Select-Object -First N`, `Select-Object -Last N`, `head -n N` or `tail -n N` (the output is only cut). No chaining (`;`, `&`, `&&`, `\|\|`), no other pipe, no redirect to a file, no substitution or script block (`$`, a backtick, `(`, `{`). |
+| Edit a file | Every file the request touches must be inside the session folder, a file Cairn's edit guard accepts (no links, nothing that runs code or configures a tool), and inside the oracle's scope. Files are read from every shape a tool sends (see below). A request whose files cannot be determined is refused. |
 | Read or search, think, plan, hand off to a sub-agent | Allowed (reads only inside the session folder). |
 | Fetch, delete, move, MCP or any other tool | Refused. |
 
-Only "allow once" is ever chosen, never "always" (nothing is written into the profile's settings). Every decision is counted in the session (`approvals.byRule`, and the refused ones with what was asked, `approvals.refusedList`), so a tool that is refused something its arm needs is visible, not silent.
+Only "allow once" is ever chosen, never "always" (nothing is written into the profile's settings). Every decision is counted in the session (`approvals.byRule`, `approvals.refusedByRule`, and the refused ones with what was asked, `approvals.refusedList`), so a tool that is refused something its arm needs is visible, not silent.
+
+**How an edit is read.** The files of an edit request are collected from everything the tool sent, and the answer is the same whichever way the tool worded it: the paths of the earlier tool call (they may be relative; a relative path is read from the session folder, which is what the tool does with it), the request's own locations, and its payload: `path`, `filePath`, `fileName` (and `file`, `newPath`, `oldPath`, `destination`), the paths in `paths`, `files`, `changes` or `edits` (a list or an object keyed by path), and the headers of a `diff` or `patch` text (`diff --git a/X b/Y`, `---` and `+++` lines, `rename from/to`, `*** Update File:` and the other `apply_patch` headers; `a/` and `b/` are removed and `/dev/null` is not a file, so create, delete and rename are covered). Either kind of separator is fine. Each file is judged exactly like a single path: the request is refused when ANY file is outside the session folder, a file the edit guard refuses, or outside the task's scope. A name that needs the shell or the environment to be understood (`~`, `$VAR`, `%VAR%`), a glob, a URL or a drive-relative path (`C:file`) is refused as `edit-target-unknown`, never guessed; a request with no file at all is `edit-no-location`.
+
+**Known limitation: commands.** Only the forms in the table are read. A command line with a second command (for example `node --test tests 2>&1 | Select-Object -Last 12; node -e "..."`) is refused as `command-not-plain`: the second command is not on the allowlist (and `node -e` runs any code), and the runner cannot tell a harmless second command from an injected one without a parser for every shell. A refusal is an answer the agent sees, so an arm that chains commands pays for it; it is the same rule in every arm, but it can still bias a pair (see the warning below). Inside double quotes a `$` or a backtick is refused too, because PowerShell and POSIX shells expand them there; single quotes are literal.
+
+**A pair whose arms were answered differently is not evidence.** When the two sessions of a pair were refused a different number of requests, or by different rules, the pair carries the warning `asymmetric-approvals` (`pairs[].warnings`, printed in the report). The difference may come from the runner (an edit or a command it refused) rather than from the arm, so such a pair must not be read as evidence for an arm until `approvals.refusedList` of both sessions has been read. The summary counts them (`summary.paired.withWarnings`, `discordantWithWarnings`, also per split) and says so in its note.
 
 ### Spend
 
@@ -149,6 +155,7 @@ Every tool counts in its **own unit** (`usd-estimate`, `credits`, `premium-reque
 
 - A tool that reports its cost while a session runs (today: Claude Code, in dollars) takes `--cap 5usd`: the cap is written in the tool's unit; the runner stops **between sessions** when it is reached and passes the remaining dollars to the session itself (`--max-budget-usd`).
 - A tool that does not (Copilot CLI, Kiro CLI) cannot be capped in money while it runs. The runner says so and requires `--max-sessions N`, which is enforceable. The cost is still reported afterwards where the tool has it (Kiro CLI: from its own session file in the isolated profile, see below); otherwise the session says `unreported`, with the tokens the tool did report.
+- **Copilot: cost in AIU, read after each session.** Copilot CLI writes every model call of a session to `session-state/<id>/events.jsonl` in its own folder, which for an experiment is the **isolated profile** (not your `~/.copilot`, not the usage ledger). After each session the runner reads that file for its own session and records the exact cost in `nano_aiu` (1 AIU = 1e9 nano_aiu), with its tokens, a `source` (`isolated-session-state:session.shutdown`, or `...:session.usage_record` / `...:session.usage_checkpoint` when the session left no closing event; a note says so) and the file it came from. The unit is kept as found: it is never converted into premium requests or added to another unit, and your own ledger is neither read nor written. When the file or its numbers are missing, or the accounting is not `complete`, the cost stays `unreported` and `cost.reason` says what is missing. `--cap 3aiu` then works for Copilot **between sessions**, together with `--max-sessions N`, which stays the hard limit (one session can overshoot the cap). A session whose cost cannot be read ends the run (`cost-unreported`): the cap cannot be enforced without it. Reports show `aiu`; the result file keeps `nano_aiu`. Not available with `--profile` folders (they are not isolated, so no cost is read from them).
 - A real run needs one of the two even with `--yes`. `--dry-run` always prints the matrix and either an estimate from the mean of your last experiment with that tool (per unit) or `cost: unknown until a pilot has run`. Run a pilot with `--reps 1` first.
 - When the cap is reached the run ends with status `aborted`, exit code 2, the sessions that did not run listed in `skipped` and their pairs marked `incomplete`.
 
@@ -234,7 +241,7 @@ Experiment sessions are kept in their own folder (`evals/runs/<id>`), not in the
 
 ### What this does not do
 
-- It does not read the usage ledger after the run: a cost that neither the tool nor (for Kiro CLI) its session file reported stays `unreported`, never 0.
+- It does not read your usage ledger, `~/.copilot` or any folder outside the isolated profile: a cost that the tool did not leave in the profile (for Kiro CLI, in its own session file there) stays `unreported`, never 0.
 - It does not call a model to judge anything: the oracle is tests and file rules.
 - It does not compute significance or recommend a change.
 

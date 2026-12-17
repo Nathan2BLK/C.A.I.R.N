@@ -18,12 +18,13 @@ import { validModel } from '../workspace/argv-values.mjs';
 import { WorkspaceManager } from '../workspace/manager.mjs';
 import { workspaceTools } from '../workspace/tools.mjs';
 import { resultsDir } from '../transcripts/run.mjs';
-import { Spend, capReached, liveCost, previousMean, resolveCaps } from './cost.mjs';
+import { Spend, afterSessionCost, capReached, liveCost, previousMean, resolveCaps, showCost } from './cost.mjs';
 import { hashProfileDir } from './manifest.mjs';
 import { parseArms, planMatrix } from './schedule.mjs';
 import { checkFixture, instanceSeed, usesFramework } from './framework.mjs';
 import { runSession } from './session.mjs';
 import { loadSuite } from './task.mjs';
+import { NANO_AIU_SOURCE } from './usage-read.mjs';
 
 export const EXPERIMENT_SCHEMA = 'cairn.experiment/1';
 export const PLAN_SCHEMA = 'cairn.experiment-plan/1';
@@ -52,8 +53,9 @@ const number = (value, digits = 1) => (value === null || value === undefined || 
 const mean = (values) => { const list = values.filter(Number.isFinite); return list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : null; };
 
 function costLine({ estimate, tool, sessions }) {
-  if (!estimate) return `cost: unknown until a pilot has run (${tool.name} counts in ${tool.unit}${liveCost(tool) ? '' : ', and does not report it while a session runs'})`;
-  return `cost: about ${number(estimate.mean * sessions, 2)} ${estimate.unit} for ${sessions} session(s), from the mean of ${estimate.sessions} earlier session(s) (${estimate.file})`;
+  const after = afterSessionCost(tool);
+  if (!estimate) return `cost: unknown until a pilot has run (${tool.name} counts in ${tool.unit}${liveCost(tool) ? '' : ', and does not report it while a session runs'})${after ? `. It leaves the exact cost in its session folder: the runner reads it from the isolated profile after each session (${after.spendUnit}, shown as ${after.capUnit}) and keeps "unreported" when it is not there` : ''}`;
+  return `cost: about ${showCost(estimate.mean * sessions, estimate.unit, 2)} for ${sessions} session(s), from the mean of ${estimate.sessions} earlier session(s) (${estimate.file})`;
 }
 
 const tally = (list, key) => Object.fromEntries([...new Set(list.map((item) => item[key]))].sort().map((name) => [name, list.filter((item) => item[key] === name).length]));
@@ -107,6 +109,19 @@ export function formatPlan(plan, { dryRun }) {
   return lines.join('\n');
 }
 
+/**
+ * Put the session's exact cost on its record when the tool leaves it in its isolated session folder (Copilot: nano_aiu,
+ * with its token counts and where they were read from). A tool or profile that cannot give it keeps `unreported`, with
+ * the reason. A cost the tool reported while it ran (dollars) is never replaced, and units are never mixed.
+ */
+function readSessionCost(session, profile, tool) {
+  if (Number.isFinite(session.cost?.value) || !profile.readUsage) return;
+  const read = afterSessionCost(tool) ? profile.readUsage(session) : null;
+  if (!read) return;
+  if (read.ok) session.cost = { unit: read.unit, value: read.value, source: `${NANO_AIU_SOURCE}:${read.source}`, from: read.from, calls: read.calls, tokens: read.tokens, ...(read.notes.length ? { notes: read.notes } : {}) };
+  else session.cost = { ...session.cost, reason: read.reason };
+}
+
 /** Per-arm numbers and the paired outcomes. No significance is computed: the counts are what they are. */
 function summarizeSet({ sessions, arms, pairs }) {
   const byArm = {};
@@ -132,18 +147,23 @@ function summarizeSet({ sessions, arms, pairs }) {
       approvalsRefused: ran.reduce((sum, session) => sum + session.approvals.refused, 0), approvalsGranted: ran.reduce((sum, session) => sum + session.approvals.granted, 0),
     };
   }
-  const paired = { complete: 0, incomplete: 0, bothPass: 0, bothFail: 0, onlyFirstArm: 0, onlySecondArm: 0 };
+  const paired = { complete: 0, incomplete: 0, bothPass: 0, bothFail: 0, onlyFirstArm: 0, onlySecondArm: 0, withWarnings: 0, discordantWithWarnings: 0 };
   for (const pair of pairs) {
     if (pair.outcome === 'incomplete') paired.incomplete += 1;
     else {
       paired.complete += 1;
+      if (pair.warnings?.length) {
+        paired.withWarnings += 1;
+        if (pair.outcome.endsWith('-only')) paired.discordantWithWarnings += 1;
+      }
       if (pair.outcome === 'both-pass') paired.bothPass += 1;
       else if (pair.outcome === 'both-fail') paired.bothFail += 1;
       else if (pair.outcome === `${arms[0]}-only`) paired.onlyFirstArm += 1;
       else paired.onlySecondArm += 1;
     }
   }
-  return { byArm, paired, firstArm: arms[0], secondArm: arms[1], note: 'Counts only: no significance test is computed. Few pairs cannot show a real difference; the discordant pairs (one arm passes, the other fails) are the evidence.' };
+  const warned = paired.withWarnings ? ` ${paired.withWarnings} complete pair(s) carry the asymmetric-approvals warning (${paired.discordantWithWarnings} of them discordant): the runner answered their two arms differently, so they are NOT evidence for an arm until their refused approvals have been read.` : '';
+  return { byArm, paired, firstArm: arms[0], secondArm: arms[1], note: `Counts only: no significance test is computed. Few pairs cannot show a real difference; the discordant pairs (one arm passes, the other fails) are the evidence.${warned}` };
 }
 
 /** The whole run and each split on its own: tune is for developing a setup, only heldout is reported as a result. */
@@ -158,6 +178,24 @@ export function summarize({ sessions, arms, pairs }) {
   return { ...whole, bySplit };
 }
 
+const refusedRules = (ledger) => ledger?.refusedByRule ?? (ledger?.refusedList ?? []).reduce((counts, item) => ({ ...counts, [item.rule]: (counts[item.rule] ?? 0) + 1 }), {});
+const refusedText = (arm, ledger) => `${arm} refused ${ledger?.refused ?? 0} request(s)${ledger?.refused ? ` (${Object.entries(refusedRules(ledger)).sort().map(([rule, count]) => `${rule} ${count}`).join(', ')})` : ''}`;
+
+/**
+ * A pair is only a clean comparison when the runner answered the two arms the same way. When the arms were refused a
+ * different number of requests, or by different rules, the difference may come from the runner (an edit or a command it
+ * refused) and not from the arm: the pair carries this warning and the summary counts it apart.
+ */
+export function approvalWarnings(first, second, arms) {
+  if (first?.status !== 'ran' || second?.status !== 'ran') return [];
+  const key = (ledger) => JSON.stringify(Object.entries(refusedRules(ledger)).sort());
+  if (first.approvals.refused === second.approvals.refused && key(first.approvals) === key(second.approvals)) return [];
+  return [{
+    code: 'asymmetric-approvals',
+    detail: `${refusedText(arms[0], first.approvals)}; ${refusedText(arms[1], second.approvals)}. The runner answered the two arms differently, so this pair may be confounded by the runner and not only by the arm: read approvals.refusedList of both sessions before using it as evidence.`,
+  }];
+}
+
 function pairsOf({ matrix, sessions, arms, splitOf }) {
   return matrix.pairs.map((pair) => {
     const own = Object.fromEntries(arms.map((arm) => [arm, sessions.find((session) => session.pair === pair.pair && session.arm === arm) ?? null]));
@@ -166,6 +204,7 @@ function pairsOf({ matrix, sessions, arms, splitOf }) {
     const outcome = !done ? 'incomplete' : passed(arms[0]) && passed(arms[1]) ? 'both-pass' : !passed(arms[0]) && !passed(arms[1]) ? 'both-fail' : `${passed(arms[0]) ? arms[0] : arms[1]}-only`;
     return {
       pair: pair.pair, task: pair.task, split: splitOf.get(pair.task) ?? null, rep: pair.rep, order: pair.order, outcome,
+      warnings: approvalWarnings(own[arms[0]], own[arms[1]], arms),
       arms: Object.fromEntries(arms.map((arm) => [arm, own[arm] ? { n: own[arm].n, status: own[arm].status, pass: own[arm].oracle?.pass ?? null, endReason: own[arm].endReason ?? null, cost: own[arm].cost ?? null, outputTokens: own[arm].usage?.outputTokens ?? null, wallMs: own[arm].wallMs ?? null } : { status: 'not-run' }])),
     };
   });
@@ -175,10 +214,11 @@ export function formatResult(result, file) {
   const lines = [`Experiment ${result.id}: ${result.status}${result.aborts.length ? ` (${result.aborts.map((abort) => abort.reason).join('; ')})` : ''}`, `${'arm'.padEnd(12)}${'ran'.padStart(5)}${'pass'.padStart(6)}${'rate'.padStart(8)}${'wall s'.padStart(9)}${'out tok'.padStart(9)}  cost (own unit, never mixed)  refused approvals`];
   for (const arm of result.arms.map((item) => item.name)) {
     const entry = result.summary.byArm[arm];
-    const costs = Object.entries(entry.costs).map(([unit, cost]) => `${cost.reported ? number(cost.mean, 4) : 'unreported'} ${unit}/session (${cost.reported}/${cost.sessions} reported)`).join(', ') || '-';
+    const costs = Object.entries(entry.costs).map(([unit, cost]) => `${cost.reported ? showCost(cost.mean, unit) : `unreported ${unit}`}/session (${cost.reported}/${cost.sessions} reported)`).join(', ') || '-';
     lines.push(`${arm.padEnd(12)}${String(entry.ran).padStart(5)}${String(entry.pass).padStart(6)}${(entry.passRate === null ? '-' : `${(entry.passRate * 100).toFixed(0)}%`).padStart(8)}${number(entry.meanWallMs === null ? null : entry.meanWallMs / 1000).padStart(9)}${number(entry.meanOutputTokens, 0).padStart(9)}  ${costs}  ${entry.approvalsRefused}`);
   }
   const p = result.summary.paired;
+  for (const pair of result.pairs.filter((item) => item.warnings?.length)) lines.push(`warning: pair ${pair.pair} (${pair.task} rep ${pair.rep}, ${pair.outcome}): ${pair.warnings.map((item) => `${item.code}: ${item.detail}`).join(' ')}`);
   lines.push(`Pairs: ${p.complete} complete, ${p.incomplete} incomplete. Both pass ${p.bothPass}, both fail ${p.bothFail}, only ${result.summary.firstArm} ${p.onlyFirstArm}, only ${result.summary.secondArm} ${p.onlySecondArm}.`, result.summary.note);
   const splits = Object.entries(result.summary.bySplit ?? {});
   if (splits.length > 1) {
@@ -313,7 +353,7 @@ export async function runExperiment(options, seams = {}) {
   const prepared = {};
   const result = {
     schema: EXPERIMENT_SCHEMA, id, status: 'running', generated: started.toISOString(), cairnVersion: currentVersion(), seed, split, reps,
-    tool: { id: tool.id, name: tool.name, version: tool.version ?? null, unit: tool.unit, supportsLiveCost: liveCost(tool) },
+    tool: { id: tool.id, name: tool.name, version: tool.version ?? null, unit: tool.unit, supportsLiveCost: liveCost(tool), costAfterSession: afterSessionCost(tool) ? { unit: afterSessionCost(tool).spendUnit, source: 'the isolated profile\'s session-state, read after each session' } : null },
     model: { requested: model },
     suite: { name: basename(loaded.suite), tasks: tasks.map((task) => ({ id: task.id, family: task.family, split: task.split, promptSha256: task.promptSha256, oracle: task.oracle.kind, expects: task.expects })) },
     arms: [], candidate: candidate ? { name: candidate.name, kind: candidate.kind, sha256: candidate.sha256 ?? null } : null,
@@ -334,7 +374,7 @@ export async function runExperiment(options, seams = {}) {
     save();
     const spend = new Spend();
     for (const planned of matrix.sessions) {
-      const reason = signal.aborted ? 'interrupted: the run was stopped' : capReached({ spend, cap: caps.cap, maxSessions: caps.maxSessions });
+      const reason = signal.aborted ? 'interrupted: the run was stopped' : capReached({ spend, cap: caps.cap, maxSessions: caps.maxSessions, tool });
       if (reason) {
         result.aborts.push({ reason, before: planned.n });
         result.skipped = matrix.sessions.filter((item) => item.n >= planned.n).map((item) => `session ${item.n} (${item.task} rep ${item.rep} ${item.arm}) not run: ${reason}`);
@@ -366,6 +406,11 @@ export async function runExperiment(options, seams = {}) {
         const seen = profile.evidence?.(session) ?? { confirmed: null, detail: 'not checked' };
         session.profile.isolationEvidence = seen;
         if (seen.confirmed === false && !after) after = { reason: `isolation-unconfirmed: ${seen.detail}. Stopping so that your own tool profile is not used for the other sessions`, extra: {} };
+        // The exact cost, from the tool's own session folder INSIDE the isolated profile (never the owner's ledger or folders).
+        readSessionCost(session, profile, tool);
+        if (caps.cap && afterSessionCost(tool) && !Number.isFinite(session.cost.value) && !after) {
+          after = { reason: `cost-unreported: ${session.cost.reason ?? 'the cost of session ' + planned.n + ' could not be read'}. The ${caps.cap.value} ${caps.cap.unit} cap cannot be enforced without it, so the run stops here (--max-sessions is the other limit)`, extra: {} };
+        }
       }
       // A tool that records its cost in its own session file (Kiro) is read here, once the session is over; never a guess.
       if (session.status === 'ran' && !Number.isFinite(session.cost?.value) && profile.cost) {
@@ -376,7 +421,7 @@ export async function runExperiment(options, seams = {}) {
       }
       result.sessions.push(session);
       spend.add(session.status === 'ran' ? session.cost : null);
-      if (!options.json) write(`[${planned.n}/${matrix.sessions.length}] ${planned.task} rep ${planned.rep} ${planned.arm}: ${session.status === 'ran' ? `${session.oracle.pass ? 'pass' : 'FAIL'} (${session.endReason}, ${number(session.wallMs / 1000)} s, ${Number.isFinite(session.cost.value) ? `${number(session.cost.value, 4)} ${session.cost.unit}` : `cost unreported (${tool.unit})`})` : `not run: ${session.error}`}\n`);
+      if (!options.json) write(`[${planned.n}/${matrix.sessions.length}] ${planned.task} rep ${planned.rep} ${planned.arm}: ${session.status === 'ran' ? `${session.oracle.pass ? 'pass' : 'FAIL'} (${session.endReason}, ${number(session.wallMs / 1000)} s, ${Number.isFinite(session.cost.value) ? showCost(session.cost.value, session.cost.unit) : `cost unreported (${tool.unit})`})` : `not run: ${session.error}`}\n`);
       if (after) {
         result.aborts.push({ reason: after.reason, after: planned.n, ...after.extra });
         result.skipped = matrix.sessions.filter((item) => item.n > planned.n).map((item) => `session ${item.n} (${item.task} rep ${item.rep} ${item.arm}) not run: ${after.reason.split(':')[0]}`);
