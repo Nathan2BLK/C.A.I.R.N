@@ -32,9 +32,10 @@ export const MAX_REPS = 50;
 const SECRET_ENV = ['CAIRN_BRAIN', 'CAIRN_HOME', 'CAIRN_HUB_TOKEN'];
 
 /** The environment of an experiment session: the caller's, without Cairn's own pointers (the owner's brain, home, hub token), plus the profile's. */
-export function sessionEnv(base, profileEnv = {}) {
+export function sessionEnv(base, profileEnv = {}, removeEnv = []) {
   const env = {};
-  for (const [name, value] of Object.entries(base ?? {})) if (value !== undefined && !SECRET_ENV.includes(name.toUpperCase())) env[name] = value;
+  const removed = new Set([...SECRET_ENV, ...removeEnv].map((name) => name.toUpperCase()));
+  for (const [name, value] of Object.entries(base ?? {})) if (value !== undefined && !removed.has(name.toUpperCase())) env[name] = value;
   return { ...env, ...profileEnv };
 }
 
@@ -175,7 +176,7 @@ export async function runExperiment(options, seams = {}) {
   const {
     env = process.env, write = (text) => process.stdout.write(text), writeErr = (text) => process.stderr.write(text),
     tools = workspaceTools, makeManager = (input) => new WorkspaceManager({ ...input, titleOf: () => null, titleDelays: [] }),
-    profiles = null, confirm = defaultConfirm, now = () => new Date(), clock = Date.now, afterwards = null, signal = { aborted: false }, oracleTimeoutMs,
+    profiles = null, checkCandidate = null, confirm = defaultConfirm, now = () => new Date(), clock = Date.now, afterwards = null, signal = { aborted: false }, oracleTimeoutMs,
   } = seams;
   const fail = (message) => { writeErr(`${message}\n`); return { code: 1 }; };
   const home = cairnHome(options.home, env);
@@ -204,6 +205,13 @@ export async function runExperiment(options, seams = {}) {
     warnings.push(`${tool.name} is not found on this computer: a real run would refuse. Found: ${rows.filter((row) => row.found).map((row) => row.id).join(', ') || 'none'}.`);
   }
 
+  // A tool that cannot be isolated is refused before anything is built (a dry run says so and goes on).
+  const isolation = profiles?.check ? profiles.check(tool) : { ok: true };
+  if (!isolation.ok) {
+    if (!dryRun) return fail(isolation.reason);
+    warnings.push(`a real run would refuse this tool: ${isolation.reason}`);
+  }
+
   let loaded;
   try { loaded = loadSuite(resolve(options.suite)); } catch (error) { return fail(error.message); }
   if (loaded.invalid.length) {
@@ -225,13 +233,21 @@ export async function runExperiment(options, seams = {}) {
   let candidate = null;
   if (options.candidate) {
     const path = resolve(options.candidate);
-    // Read it instead of checking it first: a folder answers EISDIR, a missing path ENOENT (no check, then use).
-    try {
-      candidate = { path, name: basename(path), kind: 'file', sha256: createHash('sha256').update(readFileSync(path)).digest('hex') };
-    } catch (error) {
-      if (error.code === 'EISDIR') candidate = { path, name: basename(path), kind: 'folder', sha256: hashProfileDir(path).sha256 };
-      else if (error.code === 'ENOENT') return fail(`--candidate ${options.candidate} does not exist.`);
-      else return fail(`--candidate ${options.candidate} cannot be read: ${error.code ?? error.message}.`);
+    if (checkCandidate) {
+      let verdict;
+      try { verdict = checkCandidate(path); } catch (error) { return fail(`The candidate cannot be used: ${error.message}`); }
+      if (verdict.errors.length) return fail(`The candidate is refused by Cairn's definition lint (nothing was run):\n${verdict.errors.map((line) => `  - ${line}`).join('\n')}`);
+      for (const line of [...verdict.warnings, ...verdict.notes]) warnings.push(`candidate: ${line}`);
+      candidate = { path, name: verdict.name, kind: verdict.kind, sha256: verdict.sha256, warnings: verdict.warnings };
+    } else {
+      // Read it instead of checking it first: a folder answers EISDIR, a missing path ENOENT (no check, then use).
+      try {
+        candidate = { path, name: basename(path), kind: 'file', sha256: createHash('sha256').update(readFileSync(path)).digest('hex') };
+      } catch (error) {
+        if (error.code === 'EISDIR') candidate = { path, name: basename(path), kind: 'folder', sha256: hashProfileDir(path).sha256 };
+        else if (error.code === 'ENOENT') return fail(`--candidate ${options.candidate} does not exist.`);
+        else return fail(`--candidate ${options.candidate} cannot be read: ${error.code ?? error.message}.`);
+      }
     }
   }
 
@@ -248,7 +264,7 @@ export async function runExperiment(options, seams = {}) {
     write(options.json ? `${JSON.stringify({ ...plan, dryRun: true }, null, 2)}\n` : `${formatPlan(plan, { dryRun: true })}\n`);
     return { code: 0, plan };
   }
-  if (!profiles) return fail('A real run needs isolated profiles, one per arm (the arms must differ only by what is being tested). They are not built by this version: use --dry-run to see the plan, or pass --profile <arm>=<folder> for each arm with --profile-env <NAME> (the variable that points the tool at its folder).');
+  if (!profiles) return fail('A real run needs isolated profiles, one per arm (the arms must differ only by what is being tested). Use --dry-run to see the plan, or pass --profile <arm>=<folder> for each arm with --profile-env <NAME>.');
   if (!options.json) write(`${formatPlan(plan, { dryRun: false })}\n\n`);
   if (!options.yes) {
     const answer = await confirm(`Run ${plan.counts.sessions} model session(s) on ${tool.name}? This spends ${tool.unit}${caps.cap ? ` (cap ${caps.cap.value} ${caps.cap.unit})` : ''}${caps.maxSessions ? ` (at most ${caps.maxSessions} sessions)` : ''}. [y/N] `);
@@ -275,7 +291,12 @@ export async function runExperiment(options, seams = {}) {
   try {
     for (const arm of arms) {
       prepared[arm] = await profiles.prepare({ tool, arm, candidate, runDir });
-      result.arms.push({ name: arm, profile: { kind: prepared[arm].kind, manifestSha256: prepared[arm].manifest.sha256, files: prepared[arm].manifest.files, isolation: prepared[arm].isolation ?? null } });
+      const made = prepared[arm];
+      result.arms.push({ name: arm, profile: {
+        kind: made.kind, manifestSha256: made.manifest.sha256, files: made.manifest.files, parts: made.manifest.parts ?? null,
+        harnessVersion: made.harnessVersion ?? tool.version ?? null, cairnVersion: made.cairnVersion ?? currentVersion(),
+        candidate: made.candidate ?? null, entryAgent: made.agent ?? null, isolation: made.isolation ?? null,
+      } });
     }
     save();
     const spend = new Spend();
@@ -287,20 +308,41 @@ export async function runExperiment(options, seams = {}) {
         break;
       }
       const profile = prepared[planned.arm];
+      const stop = (why, extra = {}) => {
+        result.aborts.push({ reason: why, before: planned.n, ...extra });
+        result.skipped = matrix.sessions.filter((item) => item.n >= planned.n).map((item) => `session ${item.n} (${item.task} rep ${item.rep} ${item.arm}) not run: ${why.split(':')[0]}`);
+      };
+      // The arm's definitions are applied to the (shared, signed-in) profile folder, then checked against the recorded hash.
+      try { profile.activate?.(); } catch (error) { stop(`profile-not-applied: ${error.message}`); break; }
       const check = profile.verify();
       if (!check.ok) {
-        result.aborts.push({ reason: `profile-changed: the ${planned.arm} profile no longer matches its recorded hash`, before: planned.n, expected: profile.manifest.sha256, found: check.sha256 });
-        result.skipped = matrix.sessions.filter((item) => item.n >= planned.n).map((item) => `session ${item.n} (${item.task} rep ${item.rep} ${item.arm}) not run: profile changed`);
+        stop(`profile-changed: the ${planned.arm} profile no longer matches its recorded hash`, { expected: profile.manifest.sha256, found: check.sha256, changed: check.changed ?? [] });
         break;
       }
       const task = tasks.find((item) => item.id === planned.task);
       const remaining = caps.cap && liveCost(tool) ? Math.max(0.01, Math.min(1000, Math.round((caps.cap.value - spend.total(caps.cap.unit)) * 100) / 100)) : null;
-      const session = await runSession({ task, arm: planned.arm, profile, tool, model, makeManager, env: sessionEnv(env, profile.env), runDir, maxBudgetUsd: remaining, signal, clock, oracleTimeoutMs });
+      const session = await runSession({ task, arm: planned.arm, profile, tool, model, makeManager, env: sessionEnv(env, profile.env, profile.removeEnv), runDir, maxBudgetUsd: remaining, signal, clock, oracleTimeoutMs });
       Object.assign(session, { n: planned.n, rep: planned.rep, pair: planned.pair, position: planned.position, seed });
       session.profile.hashChecked = 'before the session';
+      // After the session: the definitions must be as they were, and the tool must have left its session in the isolated profile.
+      let after = null;
+      if (session.status === 'ran') {
+        const again = profile.verify();
+        session.profile.hashChecked = again.ok ? 'before and after the session' : 'before the session; CHANGED during it';
+        if (!again.ok) after = { reason: `profile-changed-during-session: the ${planned.arm} profile changed while session ${planned.n} ran`, extra: { expected: profile.manifest.sha256, found: again.sha256, changed: again.changed ?? [] } };
+        const seen = profile.evidence?.(session) ?? { confirmed: null, detail: 'not checked' };
+        session.profile.isolationEvidence = seen;
+        if (seen.confirmed === false && !after) after = { reason: `isolation-unconfirmed: ${seen.detail}. Stopping so that your own tool profile is not used for the other sessions`, extra: {} };
+      }
       result.sessions.push(session);
       spend.add(session.status === 'ran' ? session.cost : null);
       if (!options.json) write(`[${planned.n}/${matrix.sessions.length}] ${planned.task} rep ${planned.rep} ${planned.arm}: ${session.status === 'ran' ? `${session.oracle.pass ? 'pass' : 'FAIL'} (${session.endReason}, ${number(session.wallMs / 1000)} s, ${Number.isFinite(session.cost.value) ? `${number(session.cost.value, 4)} ${session.cost.unit}` : `cost unreported (${tool.unit})`})` : `not run: ${session.error}`}\n`);
+      if (after) {
+        result.aborts.push({ reason: after.reason, after: planned.n, ...after.extra });
+        result.skipped = matrix.sessions.filter((item) => item.n > planned.n).map((item) => `session ${item.n} (${item.task} rep ${item.rep} ${item.arm}) not run: ${after.reason.split(':')[0]}`);
+        save();
+        break;
+      }
       save();
     }
     if (afterwards) {

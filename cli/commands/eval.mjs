@@ -9,7 +9,9 @@ import { MIN_SESSIONS, formatBaseline, parseRange, splitWindows } from '../../co
 import { compareResults, defaultRoots } from '../../core/transcripts/replay.mjs';
 import { SCENARIOS_DIR, baselineWithCollect, replayAndSave, writeResult } from '../../core/transcripts/run.mjs';
 import { parseJson } from '../../core/fs/json.mjs';
+import { checkCandidate } from '../../core/eval/candidate.mjs';
 import { folderProfile } from '../../core/eval/manifest.mjs';
+import { isolatedProfiles, profileInfo } from '../../core/eval/profile.mjs';
 import { runExperiment } from '../../core/eval/run.mjs';
 import { ARMS } from '../../core/eval/schedule.mjs';
 
@@ -196,7 +198,7 @@ function folderProfiles(options) {
 }
 
 async function experiment(args, seams = {}) {
-  const options = parse(args, ['--suite', '--tool', '--arms', '--candidate', '--reps', '--model', '--cap', '--max-sessions', '--seed', '--split', '--task', '--home', '--profile', '--profile-env'], ['--dry-run', '--yes', '--json'], ['--profile']);
+  const options = parse(args, ['--suite', '--tool', '--arms', '--candidate', '--reps', '--model', '--cap', '--max-sessions', '--seed', '--split', '--task', '--home', '--profile', '--profile-env', '--brain-fixture', '--pass-env'], ['--dry-run', '--yes', '--json'], ['--profile', '--pass-env']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
   // Early feature (arrives in 1.1): see core/features.mjs.
   if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
@@ -204,9 +206,29 @@ async function experiment(args, seams = {}) {
   const stop = () => { signal.aborted = true; };
   process.once('SIGINT', stop);
   try {
-    const { code } = await runExperiment(options, { profiles: folderProfiles(options), signal, ...seams.experiment });
+    // Isolated profiles built through Cairn's adapters, unless you bring your own folders (--profile).
+    const profiles = folderProfiles(options) ?? isolatedProfiles({ home: cairnHome(options.home), ...(options['brain-fixture'] ? { brainFixture: resolve(options['brain-fixture']) } : {}), passEnv: options['pass-env'] ?? [] });
+    const { code } = await runExperiment(options, { profiles, checkCandidate, signal, ...seams.experiment });
     return code;
   } finally { process.off('SIGINT', stop); }
+}
+
+function formatProfile(info) {
+  return [
+    `Isolated profile for ${info.tool}: ${info.folder}${info.exists ? '' : ' (not created yet)'}`,
+    '', 'Sign in once, inside it (your own tool folders are not touched):', `  ${info.signIn.current}`, `  then check: ${info.signedInCheck}`, '',
+    ...info.notes, '', 'Not verified (listed in every result file too):', ...info.unverified.map((line) => `  - ${line}`),
+  ].join('\n');
+}
+
+function profile(args) {
+  const options = parse(args, ['--tool', '--home'], ['--json']);
+  if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
+  if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
+  if (!options.tool) throw new Error('Usage: cairn eval profile --tool <copilot|claude-code> [--json] [--home <dir>]');
+  const info = profileInfo({ home: cairnHome(options.home), toolId: options.tool });
+  console.log(options.json ? JSON.stringify({ schema: 'cairn.eval-profile/1', ...info }, null, 2) : formatProfile(info));
+  return 0;
 }
 
 export async function runEval(args = [], seams = {}) {
@@ -216,7 +238,8 @@ export async function runEval(args = [], seams = {}) {
     if (subcommand === 'compare') return compare(rest);
     if (subcommand === 'baseline') return await baseline(rest, seams);
     if (subcommand === 'run') return await experiment(rest, seams);
-    throw new Error(`Unknown eval command: ${subcommand ?? ''} (expected replay, compare, baseline or run)`);
+    if (subcommand === 'profile') return profile(rest);
+    throw new Error(`Unknown eval command: ${subcommand ?? ''} (expected replay, compare, baseline, run or profile)`);
   } catch (error) {
     console.error(error.message);
     return 1;

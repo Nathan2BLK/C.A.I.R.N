@@ -476,7 +476,7 @@ test('run: a changed profile ends the run before the next session', async (t) =>
   assert.match(result.aborts[0].reason, /^profile-changed: the cairn profile no longer matches its recorded hash/);
   assert.notEqual(result.aborts[0].expected, result.aborts[0].found);
   assert.equal(result.sessions.length, tamperBefore, 'sessions before the first cairn session ran, none after the edit');
-  assert.ok(result.skipped.every((line) => /not run: profile changed/.test(line)));
+  assert.ok(result.skipped.every((line) => /not run: profile-changed/.test(line)));
 });
 
 test('run: scripted steps interrupt and send follow-ups; turn limits and time limits end the session', async (t) => {
