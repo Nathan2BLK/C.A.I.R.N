@@ -479,7 +479,7 @@ function FirstRun({ m, now, install }) {
     <section class="hm-first-hero" aria-labelledby="hero-title">
       <${PageHeader} id="hero-title" className="hm-head" title=${`Welcome to Cairn${name}`} sample=${false}>
         <p class="hm-status">${longDate(now)}. ${lead}</p>
-        <p class="hm-dayline">${plural(total, 'short step')}, each shown as a preview before anything changes.</p>
+        <p class="hm-dayline">${plural(total, 'short step')}, each shown as a preview before anything changes. The guided setup takes you through them one at a time.</p>
       </${PageHeader}>
       ${m.alerts.filter((a) => a.level === 'error').map((a) => html`<${Notice} key=${a.id} tone="error" className="hm-first-block"
         action=${a.action ? { label: a.action.label, onClick: () => doAction(a.action) } : null}>${a.title}</${Notice}>`)}
@@ -488,7 +488,8 @@ function FirstRun({ m, now, install }) {
         <span><b>${t.name}</b><span class="hm-found-word"><${Waymark} kind="ok" />Found</span></span>
       </li>`)}</ul>` : null}
       ${primary ? html`<div class="hm-actions">
-        <${Button} variant="primary" onClick=${() => act(primary)}>${nextStep.id === 'install' && tools.length ? `Set up ${toolWords}…` : `${titleOf(nextStep)}`}</${Button}>
+        <a class="btn btn-primary" href=${href('welcome')}>${doneCount > 1 ? 'Continue the guided setup' : 'Start the guided setup'}</a>
+        <${Button} variant="ghost" onClick=${() => act(primary)}>${nextStep.id === 'install' && tools.length ? `Set up ${toolWords}…` : `${titleOf(nextStep)}`}</${Button}>
       </div>` : null}
     </section>
     <${TourOffer} />

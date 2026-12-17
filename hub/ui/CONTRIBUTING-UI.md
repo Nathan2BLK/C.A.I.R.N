@@ -25,6 +25,7 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/shortcuts.mjs` | `SHORTCUTS`: the one shortcut registry (shortcuts sheet and the palette's help mode); add a key here |
 | `lib/model-palette.mjs` | Palette logic: `parseQuery`, `fuzzyMatch`, `rankItems`, recent items (`recentRows` for the shortcuts sheet), `searchTermFromPath` (the not-found search), `searchAllModel` |
 | `lib/tour.mjs`, `components/tour.mjs` | The 60-second tour: `TOUR_STEPS` (five coach marks on the shell), `startTour`/`endTour`, `shouldOfferTour`; `CoachMarks` (mounted once in `app.mjs`) and `TourOffer` (Home only). Offered and done are the `tour` key of the hub settings |
+| `lib/model-guide.mjs`, `lib/guide-steps.mjs`, `screens/welcome.mjs` | The guided setup (`#/welcome/<step>`): `GUIDE_STEPS` (seven steps, one per screen), `guideModel` (their state from the same facts as `onboarding()`), `shouldOpenGuide` (a real first run opens it once, from `app.mjs`), `guideResume` (the line that brings somebody back), `guideSummary` (the last step). Where the person is: the `guide` key of the hub settings. `guide-steps.mjs` imports nothing, so the server validates with the same lists |
 | `lib/model-repair.mjs` | "Repair…" for an unreadable config, hub settings or maintenance file: `repairPreview`, `repairToast`, `repairableFinding`; open it with `repairFile(file)` from `lib/ui.mjs` |
 | `lib/settings.mjs` | Settings store, `hub-settings/1` mapping, presets, `HOME_CARDS` |
 | `lib/ui.mjs` | `confirmAction`, `runAction`, `trackJob`, `handleApplied`, `openDrawer` |
@@ -79,7 +80,7 @@ export function UsageScreen() {
 - **One name per thing.** Agents through `roleLabel()` (`lib/model-team.mjs`), behaviour checks through `scenarioTitle()` (`lib/scenarios.mjs`, shared with the server). Never a title made up from an id.
 - **Filters in the address** (`#/usage?days=30`): read `route.query`, write with `history.replaceState` and a `hashchange` event.
 - **Dates and numbers** only through `lib/format.mjs` (one `en-GB` locale).
-- **Onboarding** is one list, `ONBOARDING_STEPS` in `lib/model.mjs`: Home shows `short`, Setup shows `body`.
+- **Onboarding** is one list, `ONBOARDING_STEPS` in `lib/model.mjs`: Home shows `short`, Setup shows `body`. The guided setup (`screens/welcome.mjs`) reads the same statuses through `guideModel()`: a step is done from what Cairn sees on the laptop, never from having been looked at. A new first-run step goes in `ONBOARDING_STEPS` first, then in `GUIDE_STEPS`.
 
 
 ## Component APIs
