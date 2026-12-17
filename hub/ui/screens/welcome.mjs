@@ -7,7 +7,7 @@ import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
 import { onboardingFacts } from '../lib/model.mjs';
-import { guideModel, guideSummary, nextLabel, GUIDE_IDS, NEW_BRAIN_NAME, backupRequest, brainCreateRequest, brainNameFrom, brainStarts, guideBackup } from '../lib/model-guide.mjs';
+import { guideModel, guideSummary, nextLabel, GUIDE_IDS, NEW_BRAIN_NAME, backupRequest, brainCreateRequest, brainNameFrom, brainStarts, guideBackup, ownTemplateLinks } from '../lib/model-guide.mjs';
 import { setupModel, doctorSummary, resultSetup, mockAfterInstall } from '../lib/model-setup.mjs';
 import { settings, updateSettings, themeOptions } from '../lib/settings.mjs';
 import { href, navigate } from '../lib/router.mjs';
@@ -24,6 +24,7 @@ import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { VaultConnect } from '../components/vault-connect.mjs';
 import { BackgroundCard } from '../components/background.mjs';
 import { startSync } from '../components/brain-switcher.mjs';
+import { useFeature } from '../lib/features.mjs';
 
 const FIRST_MESSAGE = 'Hello! Tell me in a few lines who is on the team and what each of you is good at.';
 const MARK = { done: 'ok', skipped: 'pending', todo: 'pending' };
@@ -117,10 +118,26 @@ const HAVE = [
   { value: 'have', label: 'Yes, I have one', icon: 'brain', title: 'A GitHub repository, an Obsidian vault or a folder' },
 ];
 
+/** None of the starting points fits: make a template of one's own in Team › Create, by the form or with the coach. */
+function OwnTemplate({ chosen }) {
+  const to = ownTemplateLinks(chosen);
+  const link = (l) => `${href(l.route)}?${new URLSearchParams(l.query).toString()}`;
+  return html`<details class="wl-more wl-own">
+    <summary><${Icon} name="chevronRight" size=${14} /><strong>None of these fits?</strong><span class="muted small">Make your own starting point</span></summary>
+    <p class="small muted">A starting point is a template: the folders of the brain, what each one holds, and the words that send a question there. Yours is checked as you write it, saved in a pack of your own, and then listed here with the others.</p>
+    <div class="wl-acts">
+      <a class="btn btn-secondary btn-sm" href=${link(to.form)}><${Icon} name="edit" size=${14} /> ${to.form.label}</a>
+      <a class="btn btn-secondary btn-sm" href=${link(to.coach)}><${Icon} name="spark" size=${14} /> ${to.coach.label}</a>
+    </div>
+    <p class="faint small">The form explains each field and starts from the folders you were looking at. The coach is the agent who knows how Cairn templates are made: describe the brain you want and it builds the template with you (it needs the team installed in one of your tools, step 3). The guided setup waits: the line at the top of the window brings you back.</p>
+  </details>`;
+}
+
 /** "I have no brain yet": a personal brain made on this computer from a shipped template, previewed first. */
 function BrainCreate({ owner }) {
   const res = useResource('/api/brain/templates');
-  const starts = brainStarts(res.env || (res.data ? { data: res.data } : null));
+  const canCreate = useFeature('create');
+  const starts = brainStarts(res.env || (res.data ? { data: res.data } : null), { own: canCreate });
   const [template, setTemplate] = useState('life');
   const [name, setName] = useState(NEW_BRAIN_NAME);
   const [error, setError] = useState(null);
@@ -151,11 +168,12 @@ function BrainCreate({ owner }) {
         : html`<fieldset class="wl-starts"><legend class="field-label">It starts from</legend>
           ${starts.map((t) => html`<label key=${t.id} class=${`wl-start ${chosen && chosen.id === t.id ? 'is-on' : ''}`}>
             <input type="radio" name="wl-start" value=${t.id} checked=${Boolean(chosen && chosen.id === t.id)} onChange=${() => setTemplate(t.id)} />
-            <span><strong>${t.title}</strong>${t.personal ? html` <span class="wl-start-tag small">For a personal brain</span>` : null}
+            <span><strong>${t.title}</strong>${t.personal ? html` <span class="wl-start-tag small">For a personal brain</span>` : t.pack ? html` <span class="wl-start-tag small">From the ${t.pack} pack</span>` : null}
               <span class="muted small wl-start-text">${t.description}</span></span>
           </label>`)}
         </fieldset>
         ${chosen && chosen.folders.length ? html`<p class="faint small">Its folders: ${chosen.folders.slice(0, 10).join(', ')}${chosen.folders.length > 10 ? ` and ${chosen.folders.length - 10} more` : ''}. You can rename or remove any of them later.</p>` : null}`}
+    ${canCreate && starts.length ? html`<${OwnTemplate} chosen=${chosen} />` : null}
     <label class="field-label" for="wl-brain-name">Its name</label>
     <div class="vault-row">
       <input id="wl-brain-name" class="input wl-brain-name" type="text" value=${name} spellcheck="false" autocomplete="off" maxlength="40"

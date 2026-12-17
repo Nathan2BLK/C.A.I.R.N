@@ -105,12 +105,13 @@ export function brainNameFrom(text) {
 }
 
 /** The templates a first brain can start from: usable ones, the personal one first. */
-export function brainStarts(env) {
-  const list = ((env && env.data && env.data.templates) || []).filter((t) => t.usable !== false && !t.pack);
+export function brainStarts(env, { own = false } = {}) {
+  // Templates from packs (the person's own, made in Team › Create) are listed when Create shows.
+  const list = ((env && env.data && env.data.templates) || []).filter((t) => t.usable !== false && (own || !t.pack));
   const order = ['life', 'base', 'work', 'product'];
   const rank = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length);
   return list.slice().sort((a, b) => rank(a) - rank(b)).map((t) => ({
-    id: t.id, title: t.title || t.id, description: t.description || '', personal: t.id === 'life',
+    id: t.id, title: t.title || t.id, description: t.description || '', personal: t.id === 'life', pack: t.pack || null, shipped: !t.pack,
     folders: (t.zones || []).map((z) => z.title || z.folder),
   }));
 }
@@ -163,5 +164,17 @@ export function guideBackup(env) {
   return {
     stage, repo, never, waiting, text, path: own.path || null, name: own.name || null,
     steps: ['Make a private, empty repository on GitHub', 'Tell Cairn where it is', stage === 'done' ? 'Send the backup' : never || stage === 'remote' ? 'Send the first backup' : 'Send what changed'].map((title, index) => ({ index, title, state: state(index) })),
+  };
+}
+
+/**
+ * "None of these fits?": where a person makes their own brain template from step 4 (Team › Create), from the
+ * one they were looking at or with the coach. Only shipped templates can be a starting point.
+ */
+export function ownTemplateLinks(chosen) {
+  const from = chosen && chosen.shipped ? chosen.id : 'base';
+  return {
+    form: { route: 'team', query: { view: 'create', kind: 'brain-template', from }, label: chosen && chosen.shipped ? `Change “${chosen.title}” into my own` : 'Make my own with the form' },
+    coach: { route: 'team', query: { view: 'create' }, label: 'Make it with the coach' },
   };
 }

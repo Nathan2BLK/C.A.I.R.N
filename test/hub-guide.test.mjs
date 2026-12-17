@@ -190,3 +190,22 @@ test('step 4 wiring: the brain pane offers a new brain first, and the backup nev
   assert.match(screen, /never asks for a password or token/);
   assert.doesNotMatch(screen, /type="password"/);
 });
+
+test('step 4 with Create on: pack templates are listed and "None of these fits?" leads to the form or the coach', async () => {
+  const { brainStarts, ownTemplateLinks } = await import('../hub/ui/lib/model-guide.mjs');
+  const env = { data: { templates: [{ id: 'life', title: 'Life brain', usable: true }, { id: 'garden', title: 'Garden brain', pack: 'my-team', usable: true }] } };
+  assert.deepEqual(brainStarts(env).map((t) => t.id), ['life'], 'without Create, only what Cairn ships');
+  const starts = brainStarts(env, { own: true });
+  assert.deepEqual(starts.map((t) => [t.id, t.pack, t.shipped]), [['life', null, true], ['garden', 'my-team', false]]);
+  const fromLife = ownTemplateLinks(starts[0]);
+  assert.deepEqual(fromLife.form.query, { view: 'create', kind: 'brain-template', from: 'life' });
+  assert.match(fromLife.form.label, /Change “Life brain” into my own/);
+  assert.deepEqual(fromLife.coach.query, { view: 'create' });
+  assert.equal(ownTemplateLinks(starts[1]).form.query.from, 'base', 'a template of one\'s own is not a starting point: base is');
+  const screen = ui('screens/welcome.mjs');
+  assert.match(screen, /const canCreate = useFeature\('create'\)/);
+  assert.match(screen, /canCreate && starts\.length \? html`<\$\{OwnTemplate\}/, 'shown only when Create shows (1.1.0, or turned on early)');
+  const create = ui('components/team-create.mjs');
+  assert.match(create, /query\.kind === 'brain-template' && starts\.includes\(query\.from\)/, 'only a shipped template is taken from the address');
+  assert.match(create, /Back to the guided setup: make my brain from it/);
+});
