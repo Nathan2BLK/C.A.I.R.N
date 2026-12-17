@@ -116,6 +116,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Turning "What they said" off hides the messages at once.** On Team › Work, messages already read stayed on screen after the switch was turned off.
 - **`cairn-deck` 0.4.2: the image test runs on Windows, spotlight slides keep their own mask, a cut note is reported.** `deck-check` gives Slidev the theme relative to the deck (an absolute `C:\` path failed), and finds Playwright in `~/.cairn-playwright` (`CAIRN_PLAYWRIGHT_DIR`) with the install command if missing. Two spotlight slides no longer share one mask, and an unquoted comma in a zone note is a console error the test catches. A test checks the deck colours and fonts against the hub's.
 - **Installing a new version no longer stops on "Error opening file for writing: …\node\node.exe".** The installer now stops every program still running from Cairn's folder (the MCP server your AI tools start, a hub the tray app restarted) before it replaces the files; your AI tools start the MCP server again on their next request. CI checks an update over a running `node.exe`.
+- **The Map no longer draws the brain twice.** After the map had been opened once, coming back to the Map tab drew a second, smaller copy of the same graph over the first (the screen reloaded the graph but its resize and animation code kept drawing the old layout). The canvas now keeps one state for as long as it is on screen and adopts a reloaded graph in place. The Map is still an early feature (Settings, Early features).
 
 ## [Upcoming 1.1.0]
 
