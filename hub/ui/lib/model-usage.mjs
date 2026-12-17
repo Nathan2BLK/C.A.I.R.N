@@ -83,6 +83,8 @@ function sessionModel(s, unitOrder) {
     last: s.lastActivity || null,
     agent: s.agent || null,
     droppedAgent: s.droppedAgent || null,
+    // Kiro: a sub-agent's own session whose parent was not found (found ones are counted under the parent).
+    subagent: Boolean(s.subagent),
     // One display name per agent everywhere (Team's): "docs-keeper" -> "Docs keeper".
     agentLabel: s.agent ? roleLabel(s.agent) : null,
     dispatches: num(s.dispatches),

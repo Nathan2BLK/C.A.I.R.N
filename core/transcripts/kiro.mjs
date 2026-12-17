@@ -3,11 +3,14 @@ import { basename, dirname, join } from 'node:path';
 import { sessionFiles } from '../usage/kiro.mjs';
 import { CALL_ID, OWNER, RAW_ARGS, TOOL_PATHS, USER_TEXT, countToolsWithoutResult, markDuplicateTurns, parseJsonLines, setOutcome, summarizeArgs, userText } from './copilot.mjs';
 import { parseJson } from '../fs/json.mjs';
+import { handoffTargets, parseHandoffResult, subagentRunId } from './kiro-handoffs.mjs';
 
 // Kiro tool name -> the canonical name scenarios use (Copilot names). Names not in
 // this table are kept as-is and counted in the report under `unmappedTools`.
 // Four entries are resolved from their arguments (see canonicalTool):
 //   invoke_sub_agent  -> task, agent from args.name ("cairn-developer" -> "developer")
+// Kiro Crew's hand-off tools (spawn_run, spawn_sub_agents, subagent_<agent>; see kiro-handoffs.mjs)
+// are also "task", one per specialist started, matched by name pattern rather than listed here.
 //   load_resource     -> skill for id "skill::<name>"; tool_load for "tool::<server>::<tool>"
 //   disclose_context  -> skill (args.name) unless Kiro says the disclosed context is not a skill
 //   tool_call         -> "<server>-<tool>" from args.tool_id, so "brain_search" matches "cairn-brain_search"
@@ -51,10 +54,12 @@ function editedPaths(args) {
   return [];
 }
 
-// Returns { name, raw, mapped, skill?, agent? }. `raw` is what assertions read:
+// Returns { name, raw, mapped, skill?, agent?, targets? } (	argets: one entry per specialist a hand-off call starts). `raw` is what assertions read:
 // for an MCP call that is the MCP tool's own arguments.
 export function canonicalTool(toolName, args, meta = {}) {
   const object = objectOf(args);
+  const targets = handoffTargets(toolName, args);
+  if (targets) return { name: 'task', raw: args ?? null, mapped: true, targets };
   const mapped = KIRO_TOOLS[toolName];
   if (!mapped) return { name: toolName, raw: args ?? null, mapped: false };
   if (toolName === 'invoke_sub_agent') return { name: 'task', raw: args ?? null, mapped: true, agent: kiroAgent(object.name ?? object.agentName) ?? '(unknown)' };
@@ -72,7 +77,12 @@ export function canonicalTool(toolName, args, meta = {}) {
   }
   if (toolName === 'tool_call') {
     const parts = String(object.tool_id ?? '').split('::').filter((part) => part && part !== 'tool');
-    if (parts.length >= 2) return { name: `${parts[0]}-${parts.slice(1).join('_')}`, raw: object.arguments ?? null, mapped: true };
+    if (parts.length >= 2) {
+      const name = `${parts[0]}-${parts.slice(1).join('_')}`;
+      const inner = handoffTargets(name, object.arguments);
+      if (inner) return { name: 'task', raw: object.arguments ?? null, mapped: true, targets: inner };
+      return { name, raw: object.arguments ?? null, mapped: true };
+    }
     return { name: toolName, raw: args ?? null, mapped: false };
   }
   return { name: mapped, raw: args ?? null, mapped: true };
@@ -121,13 +131,23 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
     repeatedToolCalls: 0,
     toolsWithoutResult: 0,
     unmappedTools: {},
+    // Hand-off calls that started no specialist (Kiro Crew refused the spawn, or the call listed no task).
+    refusedHandoffs: 0,
   };
+  // A specialist's own session: its workspace folder names the run (see kiro-handoffs.mjs).
+  if (meta.runId) {
+    session.subagent = true;
+    Object.defineProperty(session, 'runId', { value: meta.runId });
+  }
   let current = null;
   const byTag = new Map();
   const byTurnId = new Map();
   const agentSeen = new WeakSet();
   const calls = new Set();
   const toolOfCall = new Map();
+  const groupOfCall = new Map();
+  const dispatchTool = new WeakMap();
+  const spawned = new WeakSet();
   const turnFor = (payload) => (payload.turnId && byTurnId.get(payload.turnId)) || current;
   const noteAgent = (turn, payload) => {
     const mode = payload?._meta?.kiro?.agentMode;
@@ -176,26 +196,57 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
       const resolved = canonicalTool(toolName, payload.args, payload._meta);
       if (!resolved.mapped) session.unmappedTools[toolName] = (session.unmappedTools[toolName] ?? 0) + 1;
       const paths = EDIT_TOOLS.has(resolved.name) ? editedPaths(resolved.raw) : null;
-      const args = summarizeArgs(resolved.name, resolved.raw, paths);
-      if (resolved.agent) args.agent = resolved.agent;
-      if (resolved.skill) args.skill = resolved.skill;
-      // Subagent work runs in its own Kiro session; calls here are the main agent's.
-      const tool = { name: resolved.name, ts: event.timestamp ?? null, sub: false, args, ok: null };
-      if (payload.toolCallId) toolOfCall.set(payload.toolCallId, tool);
-      Object.defineProperty(tool, RAW_ARGS, { value: resolved.raw });
-      Object.defineProperty(tool, TOOL_PATHS, { value: paths ?? [] });
-      Object.defineProperty(tool, CALL_ID, { value: payload.toolCallId ?? null });
-      Object.defineProperty(tool, OWNER, { value: null });
-      turn.tools.push(tool);
-      if (tool.name === 'task') session.dispatches.push({ agent: args.agent, userIndex: turn.userIndex, ts: tool.ts, sub: false, callId: payload.toolCallId ?? null });
-      if (tool.name === 'skill') {
-        session.skills.push({ skill: args.skill, userIndex: turn.userIndex, ts: tool.ts });
-        if (!turn.skills.includes(args.skill)) turn.skills.push(args.skill);
+      // A hand-off call (spawn_run and the like) starts one specialist per target; any other call is one tool.
+      const targets = resolved.targets ?? [null];
+      const group = resolved.targets ? { turn, tools: [], dispatches: [] } : null;
+      if (resolved.targets && targets.length === 0) session.refusedHandoffs += 1;
+      for (const target of targets) {
+        const args = summarizeArgs(resolved.name, resolved.raw, paths);
+        const agent = target ? kiroAgent(target.agent) ?? '(unknown)' : resolved.agent;
+        if (agent) args.agent = agent;
+        if (resolved.skill) args.skill = resolved.skill;
+        // Subagent work runs in its own Kiro session; calls here are the main agent's.
+        const tool = { name: resolved.name, ts: event.timestamp ?? null, sub: false, args, ok: null };
+        if (payload.toolCallId && !toolOfCall.has(payload.toolCallId)) toolOfCall.set(payload.toolCallId, tool);
+        Object.defineProperty(tool, RAW_ARGS, { value: resolved.raw });
+        Object.defineProperty(tool, TOOL_PATHS, { value: paths ?? [] });
+        Object.defineProperty(tool, CALL_ID, { value: payload.toolCallId ?? null });
+        Object.defineProperty(tool, OWNER, { value: null });
+        turn.tools.push(tool);
+        if (tool.name === 'task') {
+          const dispatch = { agent: args.agent, userIndex: turn.userIndex, ts: tool.ts, sub: false, callId: payload.toolCallId ?? null };
+          session.dispatches.push(dispatch);
+          dispatchTool.set(dispatch, tool);
+          if (group) { group.tools.push(tool); group.dispatches.push(dispatch); spawned.add(dispatch); }
+        }
+        if (tool.name === 'skill') {
+          session.skills.push({ skill: args.skill, userIndex: turn.userIndex, ts: tool.ts });
+          if (!turn.skills.includes(args.skill)) turn.skills.push(args.skill);
+        }
       }
+      if (group && payload.toolCallId) groupOfCall.set(payload.toolCallId, group);
     } else if (payload.type === 'tool_result') {
-      // Kiro's result has a success flag and no error code; its content is never read.
-      const tool = payload.toolCallId ? toolOfCall.get(payload.toolCallId) : undefined;
-      if (tool) {
+      // Kiro's result has a success flag and no error code. The content of an ordinary result is never read;
+      // a hand-off's result is read only for its "Spawned" header and "<run id> (<agent>)" lines.
+      const group = payload.toolCallId ? groupOfCall.get(payload.toolCallId) : undefined;
+      const outcome = group ? parseHandoffResult(payload.content) : null;
+      if (group && outcome.refused) {
+        // Kiro marks a refused spawn successful, but no specialist ran: it is not a hand-off.
+        session.refusedHandoffs += group.tools.length;
+        group.turn.tools = group.turn.tools.filter((tool) => !group.tools.includes(tool));
+        session.dispatches = session.dispatches.filter((dispatch) => !group.dispatches.includes(dispatch));
+        continue;
+      }
+      // The result is the authority on who started: it names each run and its agent, also when the call named none.
+      if (group && outcome.runs.length === group.dispatches.length) {
+        group.dispatches.forEach((dispatch, index) => {
+          const agent = kiroAgent(outcome.runs[index].agent);
+          if (agent) { dispatch.agent = agent; dispatchTool.get(dispatch).args.agent = agent; }
+          Object.defineProperty(dispatch, 'runId', { value: outcome.runs[index].runId, writable: true });
+        });
+      }
+      for (const tool of group ? group.tools : [payload.toolCallId ? toolOfCall.get(payload.toolCallId) : undefined]) {
+        if (!tool) continue;
         setOutcome(tool, payload.success);
         tool.doneTs = event.timestamp ?? null;
       }
@@ -204,11 +255,12 @@ export function normalizeKiroEvents(id, events, { malformed = 0, meta = {} } = {
   session.started ??= events[0]?.timestamp ?? null;
   session.toolsWithoutResult = countToolsWithoutResult(session);
   // Each dispatch's own outcome and completion time, from the "task" call it came from.
-  // `callId` is internal bookkeeping only; it never leaves normalizeKiroEvents.
+  // callId is internal bookkeeping only; it never leaves normalizeKiroEvents.
   for (const dispatch of session.dispatches) {
-    const tool = dispatch.callId ? toolOfCall.get(dispatch.callId) : undefined;
+    const tool = dispatchTool.get(dispatch);
     dispatch.ok = tool?.ok ?? null;
-    dispatch.doneTs = tool?.doneTs ?? null;
+    // A spawn call returns when the specialist starts, not when it finishes: no completion time.
+    dispatch.doneTs = spawned.has(dispatch) ? null : tool?.doneTs ?? null;
     Object.defineProperty(dispatch, CALL_ID, { value: dispatch.callId ?? null });
     delete dispatch.callId;
   }
@@ -220,7 +272,7 @@ function readMeta(directory) {
   if (!existsSync(file)) return {};
   try {
     const value = parseJson(readFileSync(file, 'utf8'));
-    return { createdAt: value?.createdAt ?? null, agentMode: value?.agentMode ?? null };
+    return { createdAt: value?.createdAt ?? null, agentMode: value?.agentMode ?? null, runId: subagentRunId(value?.workspacePaths) };
   } catch {
     return { invalid: true };
   }
@@ -247,6 +299,24 @@ function sessionsWithoutMessages(root, withMessages) {
   return count;
 }
 
+// A specialist's session belongs to the session whose hand-off started it: that hand-off's result named the
+// run id, and the specialist's own session.json names the same id in its workspace folder. The link is
+// kept on both sides (dispatch.child, session.parentSession); a specialist whose parent was not read
+// (before since, or gone) stays a flagged session of its own and is counted in the report, not guessed.
+function linkSubagentSessions(sessions, report) {
+  const byRun = new Map(sessions.filter((session) => session.runId).map((session) => [session.runId, session]));
+  for (const session of sessions) {
+    for (const dispatch of session.dispatches) {
+      const child = dispatch.runId ? byRun.get(dispatch.runId) : undefined;
+      if (!child || child === session || child.parentSession) continue;
+      dispatch.child = child.id;
+      child.parentSession = session.id;
+    }
+  }
+  report.subagentSessions = byRun.size;
+  report.subagentSessionsUnlinked = [...byRun.values()].filter((session) => !session.parentSession).length;
+}
+
 // Reads every Kiro IDE session (<root>/<workspace>/<session>/messages.jsonl) with the
 // Copilot report shape. Kiro CLI sessions (<root>/cli/*.json) are counted, not read.
 export function readKiroSessions({ root, since } = {}) {
@@ -266,6 +336,9 @@ export function readKiroSessions({ root, since } = {}) {
     invalidSessionJson: 0,
     cliSessionsSkipped: 0,
     unmappedTools: {},
+    refusedHandoffs: 0,
+    subagentSessions: 0,
+    subagentSessionsUnlinked: 0,
   };
   const sessions = [];
   if (!report.exists) return { sessions, report };
@@ -288,6 +361,7 @@ export function readKiroSessions({ root, since } = {}) {
       report.unattributedTools += session.unattributedTools;
       report.toolsWithoutResult += session.toolsWithoutResult;
       report.repeatedToolCalls += session.repeatedToolCalls;
+      report.refusedHandoffs += session.refusedHandoffs;
       if (session.invalidSessionJson) report.invalidSessionJson += 1;
       for (const [name, count] of Object.entries(session.unmappedTools)) report.unmappedTools[name] = (report.unmappedTools[name] ?? 0) + count;
       sessions.push(session);
@@ -295,6 +369,7 @@ export function readKiroSessions({ root, since } = {}) {
       report.unreadable.push({ id, error: error.code ?? 'read-failed' });
     }
   }
+  linkSubagentSessions(sessions, report);
   report.duplicateTurns = markDuplicateTurns(sessions);
   report.unmappedTools = Object.fromEntries(Object.entries(report.unmappedTools).sort(([a], [b]) => a.localeCompare(b)));
   return { sessions, report };
