@@ -6,11 +6,11 @@
   "highlights": [
     {
       "id": "workspace",
-      "title": "Start a session in one click",
-      "pitch": "The Sessions screen opens on a new session with your last tool, folder and approvals already chosen. Change them as chips above the message box, read in one sentence what will happen, and follow each agent's trace live. Sessions keep the names their tools give them.",
-      "image": { "name": "workspace", "alt": "The Sessions screen: a new session with tool, folder, approvals and model as chips above the message box.", "shot": { "route": "#/workspace" } },
+      "title": "A chat with your agents, shaped your way",
+      "pitch": "The Sessions screen opens on a message box: write and send, no folder to choose. Pick the model and the effort each tool offers, decide how much of the agents' work you see (Essentials, Steps, Everything), and set the layout that suits you. Sessions keep the names their tools give them.",
+      "image": { "name": "workspace", "alt": "The Sessions screen: a chat with the message box, the model chip and the agents' steps folded between the answers.", "shot": { "route": "#/workspace" } },
       "try": { "label": "Open Sessions", "href": "#/workspace" },
-      "docs": "docs/howto/workspace.md#start-a-session"
+      "docs": "docs/howto/workspace.md#start-a-chat"
     },
     {
       "id": "whats-new",
