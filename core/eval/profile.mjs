@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { claudeCodeAdapter } from '../../adapters/claude-code/index.mjs';
 import { copilotAdapter } from '../../adapters/copilot/index.mjs';
+import { readCopilotSessionUsage } from './usage-read.mjs';
 import { runInstall } from '../install/install.mjs';
 import { currentVersion } from '../version.mjs';
 import { isInside } from '../security/real-path.mjs';
@@ -58,6 +59,8 @@ export const TOOLS = Object.freeze({
     evidence: (toolDir, session) => (session.toolSessionId && existsSync(join(toolDir, 'session-state', session.toolSessionId))
       ? { confirmed: true, detail: 'the session is in the isolated profile (session-state)' }
       : { confirmed: false, detail: `no session-state/${session.toolSessionId ?? '<id>'} in the isolated profile` }),
+    // What the session cost, read from the isolated profile's own session-state after it ended (usage-read.mjs).
+    readUsage: (toolDir, session) => readCopilotSessionUsage({ toolDir, toolSessionId: session.toolSessionId ?? null }),
     verified: {
       folderVariable: 'verified in `copilot help environment` (COPILOT_HOME: "override the directory where configuration and state files are stored"); no live run',
       sessionsLand: 'unverified (checked after every session, the run stops when the isolated profile holds no trace of it)',
@@ -222,6 +225,8 @@ export function isolatedProfiles({ home, brainFixture = DEFAULT_BRAIN_FIXTURE, p
         },
         /** After a session: did the tool leave it in the isolated profile (and not elsewhere)? */
         evidence: (session) => spec.evidence(paths.toolDir, session),
+        /** After a session: its exact cost from the isolated profile's own session folder (null for a tool that has none). */
+        readUsage: spec.readUsage ? (session) => spec.readUsage(paths.toolDir, session) : null,
         cleanup() {
           for (const path of spec.surface) removeInside(paths.toolDir, join(paths.toolDir, ...path.split('/')));
           removeInside(paths.base, paths.brain);
