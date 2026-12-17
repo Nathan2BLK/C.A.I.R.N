@@ -161,6 +161,8 @@ The stored values stay `sky`, `lagoon`, `twilight`, `sunrise` (so saved settings
 ### Data series
 `--series-1..4` = accent, tarn, heather, ochre: one per tool or source. Never the status colours, never added across tools.
 
+`--series-5..8` are the same four hues lighter (a mix with the text colour in the dark theme, with the sunk surface in the light one; both keep 3:1 against the panels). They colour the bands of a strata bar past the fourth, in turn (band 9 takes series 1 again), so a brain with many zones is no longer grey past its fourth. The neutral `--series-muted` is the "Other" band only. The meaning never rests on colour: the bar's accessible name lists every band with its notes, and each band has a tooltip.
+
 ### Named Rules
 - **One accent, one alarm.** The accent marks where you are and what you can do; blaze marks what needs you. Nothing else is coloured.
 - **Never colour alone.** Every status carries a word and a waymark shape.

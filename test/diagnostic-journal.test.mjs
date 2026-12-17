@@ -389,3 +389,18 @@ test('hub: diagnostics-set validates its arguments and previews the command', as
     await hub.close();
   }
 });
+
+test('journal: the doctor and install-state timings only use fields their events declare', async () => {
+  const { doctorReport } = await import('../core/doctor.mjs');
+  const { computeInstallView } = await import('../core/hub/data.mjs');
+  const home = mkdtempSync(join(tmpdir(), 'cairn-journal-parts-'));
+  const doctor = {};
+  doctorReport({ home, timings: doctor, detectEngine: (id) => ({ id, known: true, found: false, version: null, via: null, reason: 'not-found' }), detectTools: () => ({}) });
+  assert.ok(Object.keys(doctor).length >= 6, JSON.stringify(doctor));
+  for (const key of Object.keys(doctor)) assert.equal(EVENTS['hub.doctor'][key], 'ms', `hub.doctor declares ${key}`);
+  const install = {};
+  await computeInstallView({ home, adapters: [], budgetAdapters: [], timings: install });
+  assert.ok(Object.keys(install).length >= 4, JSON.stringify(install));
+  for (const key of Object.keys(install)) assert.equal(EVENTS['hub.install'][key], 'ms', `hub.install declares ${key}`);
+  for (const value of [...Object.values(doctor), ...Object.values(install)]) assert.ok(Number.isInteger(value) && value >= 0);
+});
