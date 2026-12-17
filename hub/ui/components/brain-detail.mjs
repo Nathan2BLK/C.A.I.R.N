@@ -8,7 +8,7 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource } from '../lib/hooks.mjs';
 import {
-  BRAIN_KIND, BRAIN_POLICY, BRAIN_TABS, PRIVACY_WORD, brainsModel, cardIssue, characterModel, contextModel, healthModel, settingsChanges, settingsForm, strataModel, timelineModel,
+  BRAIN_KIND, BRAIN_POLICY, BRAIN_TABS, PRIVACY_WORD, brainsModel, cardIssue, characterModel, contextModel, healthModel, settingsChanges, settingsForm, strataModel, strataSummary, timelineModel,
 } from '../lib/model-brain.mjs';
 import { confirmAction } from '../lib/ui.mjs';
 import { fmtInt, relDay } from '../lib/format.mjs';
@@ -42,7 +42,8 @@ function Strata({ strata }) {
   const hs = strata.bands.map((b) => Math.max(minH, b.share * room));
   const H = hs.reduce((a, h) => a + h + 2, 0);
   let y = 0;
-  return html`<svg class="strata" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`Notes per ${strata.source === 'types' ? 'note type' : strata.source === 'folders' ? 'folder' : 'zone'}: ${strata.bands.map((b) => `${b.label} ${b.count}`).join(', ')}`}>
+  const note = strataSummary(strata).note;
+  return html`<svg class="strata" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`Notes per ${strata.source === 'types' ? 'note type' : strata.source === 'folders' ? 'folder' : 'zone'}: ${strata.bands.map((b) => `${b.label} ${b.count}`).join(', ')}${note ? `. ${note}` : ''}`}>
     ${strata.bands.map((b, i) => {
       const h = hs[i];
       const top = y;

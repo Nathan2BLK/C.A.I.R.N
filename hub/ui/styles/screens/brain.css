@@ -336,6 +336,8 @@
 .strata-band { fill: var(--series-muted); }
 .strata-band.series-1 { fill: var(--series-1); } .strata-band.series-2 { fill: var(--series-2); }
 .strata-band.series-3 { fill: var(--series-3); } .strata-band.series-4 { fill: var(--series-4); }
+.strata-band.series-5 { fill: var(--series-5); } .strata-band.series-6 { fill: var(--series-6); }
+.strata-band.series-7 { fill: var(--series-7); } .strata-band.series-8 { fill: var(--series-8); }
 .brains-row-read { display: grid; grid-template-columns: 70px 92px minmax(0, 1.3fr) minmax(0, .9fr) minmax(0, 1fr); gap: var(--p-space-3); align-items: start; }
 .brains-row-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .brains-row-label { font-size: var(--p-text-2xs); color: var(--text-3); }
@@ -470,6 +472,10 @@
 .strata-layer.series-2 .strata-fill { fill: var(--series-2); } .strata-layer.series-2 .strata-edge { stroke: var(--series-2); }
 .strata-layer.series-3 .strata-fill { fill: var(--series-3); } .strata-layer.series-3 .strata-edge { stroke: var(--series-3); }
 .strata-layer.series-4 .strata-fill { fill: var(--series-4); } .strata-layer.series-4 .strata-edge { stroke: var(--series-4); }
+.strata-layer.series-5 .strata-fill { fill: var(--series-5); } .strata-layer.series-5 .strata-edge { stroke: var(--series-5); }
+.strata-layer.series-6 .strata-fill { fill: var(--series-6); } .strata-layer.series-6 .strata-edge { stroke: var(--series-6); }
+.strata-layer.series-7 .strata-fill { fill: var(--series-7); } .strata-layer.series-7 .strata-edge { stroke: var(--series-7); }
+.strata-layer.series-8 .strata-fill { fill: var(--series-8); } .strata-layer.series-8 .strata-edge { stroke: var(--series-8); }
 .strata-label { fill: var(--text); font-size: 13px; font-weight: 550; }
 .strata-count { fill: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .strata-priv { font-size: 9px; } .strata-priv.is-green { fill: var(--ok); } .strata-priv.is-orange { fill: var(--warn); } .strata-priv.is-red { fill: var(--error); }
