@@ -2,7 +2,7 @@
 // early, and what a switched-off feature answers in the CLI and the hub.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -43,10 +43,10 @@ test('features: every switch names its release, and none outlives it', () => {
 test('features: every featureOn, useFeature and requireFeature call names a switch of the list', () => {
   const names = new Set();
   const walk = (dir) => {
-    for (const entry of readdirSync(dir)) {
-      if (entry === 'node_modules' || entry === 'vendor' || entry === 'mock') continue;
-      const path = join(dir, entry);
-      if (statSync(path).isDirectory()) walk(path);
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === 'vendor' || entry.name === 'mock') continue;
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
       else if (path.endsWith('.mjs')) for (const match of readFileSync(path, 'utf8').matchAll(/(?:featureOn|useFeature|requireFeature|featureOffMessage)\('([a-z0-9-]+)'|featureIsOn\([a-z.()]+, '([a-z0-9-]+)'/g)) names.add(match[1] ?? match[2]);
     }
   };
