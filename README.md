@@ -151,6 +151,10 @@ The same documentation, with search and an architecture explorer, is built into 
 
 Copyright 2026 Nathan Deblecker. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). The name and logo follow the [name policy](TRADEMARKS.md). Contributions are accepted under the same licence with a Developer Certificate of Origin sign-off (see [Contributing](CONTRIBUTING.md#licence-and-sign-off)). Security reports: [SECURITY.md](SECURITY.md); threat model: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
 
+## Where Cairn comes from
+
+Cairn started as a personal project: a fully controlled agentic architecture for my own setup. As it grew, it opened up to contributions from a community.
+
 ## History of this repository
 
 Cairn was first developed in a private repository, since deleted; this repository is now the only one. Its history up to the first public release was rebuilt from that repository: one commit per released version (tagged `v0.1.0` to `v0.9.0`), made from a cleaned snapshot of that version and dated with the release date of the changelog. Organisation-specific packs were removed from every snapshot and live in their own repositories. Everything after the first public release is ordinary history.
