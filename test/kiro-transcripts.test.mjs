@@ -145,7 +145,7 @@ test('kiro scenario tokens: task:<agent>, skill:<name> and MCP names match as fo
 test('cli replay prints the Kiro line with unmapped tool names and no private text', () => {
   const text = spawnSync(process.execPath, [cli, 'eval', 'replay', '--sessions', sessionsDir, '--kiro-sessions', kiroRoot, '--scenarios', scenariosDir, '--no-write'], { encoding: 'utf8' });
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /Kiro: 2 session\(s\) read from .*1 without messages\.jsonl.*1 Kiro CLI session\(s\) not read, 2 unmapped tool name\(s\): kiro_powers 1, semantic_rename 1\./);
+  assert.match(text.stdout, /Kiro: 2 session\(s\) read from .*1 without messages\.jsonl.*1 Kiro CLI session\(s\) not read, 0 refused hand-off\(s\) not counted, 0 sub-agent session\(s\) \(0 without a parent session read\), 2 unmapped tool name\(s\): kiro_powers 1, semantic_rename 1\./);
   assert.match(text.stdout, /Kiro: .* \d+ tool call\(s\) without a recorded result \(outcome unknown\)/);
   assert.match(text.stdout, /fail {5}dsl-no-tool: kiro sess_kiro-mixed turn 0 no_tool/);
   assert.match(text.stdout, /fail {5}dsl-after-failure: kiro sess_kiro-failure turn 0 after_failure/);

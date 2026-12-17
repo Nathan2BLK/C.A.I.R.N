@@ -596,6 +596,7 @@ export function brainsModel(env) {
       facts,
       problem: state !== STATE.ok ? { text: b.reason || state.label, fix: b.fix || null } : null,
       cardProblems: b.cardProblems || [],
+      cardFix: b.cardFix || null,
       sync: syncModel(b.git),
       kind: b.kind || 'own',
       kindLabel: b.own ? 'Main vault' : kind.label,
@@ -854,6 +855,20 @@ export function repoLabel(url) {
 }
 
 /**
+ * cardIssue(b) -> what is wrong with a brain's card, in the card's own words, or null when nothing is.
+ * { problems: each one a sentence, fix: where to fix it, reason: the first sentence (one line for a row),
+ *   text: every problem and the fix, for the detail page and a hover }. The fix comes from the server
+ * (`cardFix`), which knows whether this is the main vault or another brain.
+ */
+export function cardIssue(b) {
+  const list = (b.cardProblems || []).map((p) => String(p).trim()).filter(Boolean).map((p) => (/[.!?]$/.test(p) ? p : `${p}.`));
+  if (!list.length) return null;
+  const fix = b.cardFix || 'edit _brain/card.json in the brain';
+  const first = /^.*?[.!?](?=\s|$)/.exec(list[0])[0];
+  return { problems: list, fix, reason: list.length > 1 ? `${first} (and ${list.length - 1} more)` : first, text: `${list.join(' ')} Fix: ${fix}.` };
+}
+
+/**
  * characterModel(b) -> what a brain's tile shows at a glance: its cairn (stones), notes figure, last change,
  * backup waymark, health waymark, privacy level, where it is kept (GitHub repo or folder) and its strata.
  */
@@ -864,7 +879,7 @@ export function characterModel(b, now = new Date(), counts = null) {
   const counted = s ? [s.changes.length + s.more, s.unpushed.length] : [0, 0];
   if (s && s.summary === 'changes' && counted[0]) syncMark.word = `${counted[0]} not saved`;
   const health = !b.reachable ? { kind: 'problem', word: b.stateLabel || 'Cannot be read', detail: b.problem ? `${b.problem.text}${b.problem.fix ? `. Fix: ${b.problem.fix}` : ''}` : null }
-    : b.cardProblems.length ? { kind: 'check', word: 'Card needs a fix' }
+    : b.cardProblems.length ? { kind: 'check', word: 'Card needs a fix', reason: cardIssue(b).reason, detail: cardIssue(b).text }
       : b.noCard && !b.own ? { kind: 'check', word: 'No card yet' }
         : { kind: 'ok', word: 'Ready' };
   const remote = (s && s.remote) || b.repo || null;
@@ -884,11 +899,17 @@ export function characterModel(b, now = new Date(), counts = null) {
 }
 
 /**
- * strataModel(b, counts?) -> { bands: [{ label, count, share, series, privacy }], total, source } one band per
- * zone (notes in it), in the zones' order; without zones, one band per note type from `counts` (the active brain's
- * /api/brain/context), else one band per top-level folder (`b.folders`);
- * /api/brain/context). Bands under 3 % are folded into "Other". Series 1..4 cycle (never a status colour).
+ * strataModel(b, counts?) -> { bands: [{ label, count, share, series, privacy }], total, source, count, grouped, empty }
+ * one band per zone (notes in it), in the zones' order; without zones, one band per note type from `counts` (the
+ * active brain's /api/brain/context), else one band per top-level folder (`b.folders`).
+ * Bands under 3 % are folded into "Other" (only when there are more than 4) and a zone without notes is not drawn,
+ * so `bands.length` is NOT the number of zones: `count` is (zones, note types or folders on the card), `grouped` is
+ * how many of them sit inside "Other" and `empty` how many have no notes and no band. The names of the grouped ones
+ * are in `groupedLabels`. Series 1..STRATA_SERIES colour the bands in turn (the palette repeats after that, and
+ * never a status colour); "Other" is series 0, the neutral one.
  */
+export const STRATA_SERIES = 8;
+
 export function strataModel(b, counts = null) {
   let raw = [];
   let source = 'none';
@@ -904,12 +925,43 @@ export function strataModel(b, counts = null) {
     source = 'folders';
   }
   const total = raw.reduce((a, r) => a + r.count, 0);
-  if (!total) return { bands: [], total: 0, source };
+  if (!total) return { bands: [], total: 0, source, count: raw.length, grouped: 0, groupedLabels: [], empty: 0 };
   const kept = [];
+  const groupedLabels = [];
   let other = 0;
-  for (const r of raw) { if (r.count / total < 0.03 && raw.length > 4) other += r.count; else kept.push(r); }
+  let empty = 0;
+  for (const r of raw) {
+    if (r.count / total < 0.03 && raw.length > 4) {
+      if (r.count) { other += r.count; groupedLabels.push(r.label); } else empty += 1;
+    } else kept.push(r);
+  }
   if (other) kept.push({ label: 'Other', count: other, privacy: null, other: true });
-  return { bands: kept.map((r, i) => ({ ...r, share: r.count / total, series: i < 4 ? i + 1 : 0 })), total, source };
+  // Colours: the n-th drawn band takes series n (1..STRATA_SERIES, then again), "Other" the neutral series 0.
+  let n = 0;
+  const bands = kept.map((r) => ({ ...r, share: r.count / total, series: r.other ? 0 : (n++ % STRATA_SERIES) + 1 }));
+  return { bands, total, source, count: raw.length, grouped: groupedLabels.length, groupedLabels, empty };
+}
+
+/**
+ * strataSummary(strata) -> { text, note, aria }  what the label under a strata bar says.
+ * `text` counts what is on the card (not the drawn bands), `note` says what the bar leaves out of its own bands
+ * (shown as the label's tooltip), `aria` is the accessible name of the bar: every band with its notes, then the note.
+ * Null when the bar is empty.
+ */
+export function strataSummary(strata) {
+  if (!strata || !strata.bands.length) return null;
+  const n = strata.count;
+  const unit = (one, many) => (n === 1 ? one : many);
+  const text = strata.source === 'types' ? `${n} ${unit('note type', 'note types')}`
+    : strata.source === 'folders' ? `${n} ${unit('folder', 'folders')}, no zones on its card`
+      : `${n} ${unit('zone', 'zones')}`;
+  const noun = (k) => (strata.source === 'types' ? (k === 1 ? 'note type' : 'note types') : strata.source === 'folders' ? (k === 1 ? 'folder' : 'folders') : (k === 1 ? 'zone' : 'zones'));
+  const parts = [];
+  if (strata.grouped) parts.push(`${strata.grouped} small ${noun(strata.grouped)} grouped as Other`);
+  if (strata.empty) parts.push(`${strata.empty} empty ${noun(strata.empty)} not drawn`);
+  const note = parts.length ? parts.join('; ') : null;
+  const aria = `${text}. ${strata.bands.map((b) => `${b.label} ${b.count} ${b.count === 1 ? 'note' : 'notes'}`).join(', ')}${note ? `. ${note}` : ''}`;
+  return { text, note, aria };
 }
 
 /** Questions to try in "Which brain answers?", picked from the brains' own topics when they have some. */

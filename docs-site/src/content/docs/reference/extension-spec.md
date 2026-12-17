@@ -415,6 +415,35 @@ Creative work needs tools Cairn does not ship: Slidev to build decks, python-ppt
 
 Slidev is often run without installing it (`npm exec --package=@slidev/cli@<version> -- slidev ...`). Doctor only sees an installed Slidev (global, or in the project it is run from), so it reports `engine-missing` for that way of working; the pack still loads and the pinned command still works.
 
+### Install recipes (data, nothing runs)
+
+Cairn is moving from "prints the install commands" to **proposing the install of what a pack needs, and you confirm each step**. This release holds the first part only: the *recipes*, as data, and the check that keeps them safe. **Nothing is installed, downloaded or started by a recipe: Cairn still never installs an engine**, and `cairn doctor` does not read recipes yet. Next, in separate releases: a confirmed install of one step (a Cairn-owned folder for npm packages, a Cairn-owned Python environment for pip, a log and a way to undo), the doctor and hub screens that show the proposals, MCP configuration entries and pack dependencies.
+
+A recipe lists, per platform, the steps that would make an engine ready. A step is an object naming one allow-listed installer and its pinned parameters, never a command line:
+
+```json
+"recipes": {
+  "win32": [{ "installer": "winget", "id": "TheDocumentFoundation.LibreOffice", "version": "26.8.3.1" }],
+  "any":   [{ "installer": "npm", "package": "@slidev/cli", "version": "53.2.1", "global": false }]
+}
+```
+
+| Installer | Keys (all required unless noted) | Where it would install |
+|---|---|---|
+| `winget` | `id` (`Publisher.Package`), `version` | Windows Package Manager |
+| `npm` | `package` (optionally scoped), `version`, `global` (optional, default `false`) | `false`: a folder Cairn owns; `true`: user-wide |
+| `pip` | `package`, `version` | A Python environment Cairn owns, never `pip --user` |
+| `playwright-browser` | `browser` (`chromium`) | Playwright's browser cache |
+| `download` | `url` (https), `sha256`, `size` (bytes) | Saved and checked only: **Cairn never runs a downloaded file** |
+
+- **Platforms** are `win32`, `darwin`, `linux` and `any`. A platform's own list is used, else `any`, else the engine has no proposal and keeps its install guidance. Each list has 1 to 5 steps, applied whole or not at all.
+- **Exact versions.** `version` is one exact version (`53.2.1`): no range (`^`, `~`, `>=`), no tag (`latest`), no wildcard, no `v` prefix. Ids and package names match strict patterns: no URL, path, git address, option or shell text. A `download` needs an `https` URL (no credentials, no fragment, no IP address or `localhost`), the lower-case SHA-256 and the exact size in bytes (up to 2 GiB).
+- **Closed.** An unknown platform, installer or key, a string or a list where a step is expected, is a problem; the platform list that holds it is left out and every problem is reported.
+- **One confirmation per step.** Each step of an offer is marked `confirm: "each"` and carries a plain-language summary built from its fields. Playwright's Chromium is two steps (the package, then the browser), so two confirmations.
+- **Who may declare what.** The recipes of the core engines (`slidev`, `python-pptx`, `playwright`, `libreoffice`) live in Cairn's own registry, with pins read from each package's registry. A pack may declare recipes only for its own `x-` engines, never for a core engine id; this release enforces that in the validator (`validatePackRecipes`) and does not read pack recipes from a manifest yet, so `requires.engines` is unchanged.
+
+The code is `core/engines/recipes.mjs` (validation) and `core/engines/offers.mjs` (`installOffers(missing, { platform })`, which returns the validated `offers` for the missing engines and, for every one it has no recipe for, an `unavailable` entry with the reason: nothing is dropped silently). Both are pure.
+
 ## Protected names
 
 Only the `core` pack may define the agent `coach` and the skill `proposal-review`. Another pack that defines either is skipped at render (`coach-protected`) and lint reports an error; so does a personal skill with that name, a personal agent `coach`, or an overlay that targets the coach. The personal skill is not rendered; the check says so.

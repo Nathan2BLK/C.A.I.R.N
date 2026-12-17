@@ -43,8 +43,13 @@ Kiro tool names map to the names scenarios use through one table (`KIRO_TOOLS`):
 | `disclose_context` | `skill` (`name`), unless Kiro marks the disclosed context as something else |
 | `tool_load` | `tool_load` |
 | `tool_call` | `<server>-<tool>` from `tool_id` (so `brain_search` matches); its arguments are the MCP tool's arguments |
+| `spawn_run`, `spawn_sub_agents`, `subagent_<agent>` (Kiro Crew's `kirocrew-core` tools, also as `mcp_kirocrew_core_...` or through `tool_call`) | one `task` per specialist started (`task:<agent>`), see below |
 
 Any other name is kept as-is and counted by name under `unmappedTools`. The Kiro report adds sessions without `messages.jsonl`, Kiro CLI sessions not read, repeated tool call ids (counted once), unreadable `session.json` files, copied turns and `toolsWithoutResult`. A subagent runs in its own Kiro session, so its tool calls are not attached to the dispatching turn (`sub` is always false for Kiro).
+
+Kiro Crew hand-offs: a `spawn_run` call starts one specialist per task (`tasks[i].agent`, else `agents[i]`, else `agent`), `spawn_sub_agents` one per `agents[]` entry, `subagent_<agent>` one (the agent is in the tool name); each is one `task` tool and one dispatch. `spawn_continue` talks to a specialist that already runs and is not a hand-off. When the call has a result, the result is the authority: a result that starts with `Error` means no specialist started (Kiro marks it successful anyway), so those calls are dropped and counted as `refusedHandoffs`; a `Spawned <n> subagent(s)` result names each run id and its agent, which fills in an agent the call did not name. Only that header and the `<run id> (<agent>)` lines are read, never the labels or the tasks. A spawn returns when the specialist starts, so a Kiro hand-off has an `ok` (the call succeeded) but no completion time.
+
+A specialist's own Kiro session (its `session.json` workspace folder is `subagent_<run id>`) is flagged `subagent`. When the session that started it was read, the hand-off carries `child` (the specialist's session id) and the specialist's session carries `parentSession`; its credits then count under the parent in the Hub and in `cairn eval baseline`, and it is not a session of its own for any per-session average. A specialist whose parent session was not read (older than `--since`, or no longer on disk) stays a session of its own, flagged `subagent`, and is counted in `subagentSessionsUnlinked`; nothing is guessed. The Kiro report adds `refusedHandoffs`, `subagentSessions` and `subagentSessionsUnlinked`.
 
 ### Claude Code
 
