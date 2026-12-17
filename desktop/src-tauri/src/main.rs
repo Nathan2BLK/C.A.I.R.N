@@ -107,11 +107,6 @@ fn open_docs(app: &AppHandle, url: Url) {
     let app = app.clone();
     // Not inside the new-window callback: WebView2 must not create a webview while it waits on it.
     thread::spawn(move || {
-        journal::event(
-            "app.open",
-            "info",
-            serde_json::json!({ "what": "docs", "ok": true, "error": "diag-thread" }),
-        );
         if let Some(window) = app.get_webview_window("docs") {
             let _ = window.navigate(url);
             let _ = window.unminimize();
@@ -825,12 +820,6 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
             ok
         })
         .on_new_window(move |url, _features| {
-            // DIAG (temporary): which step is reached on Windows CI.
-            journal::event(
-                "app.open",
-                "info",
-                serde_json::json!({ "what": "browser", "ok": true, "error": "diag-new-window" }),
-            );
             if is_docs(&url, *new_port.lock().unwrap()) {
                 open_docs(&new_app, url);
             } else {
@@ -955,7 +944,14 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_window(app)
         }))
-        .plugin(tauri_plugin_opener::init());
+        .plugin(
+            // Without the plugin's click script: it takes every target="_blank" click on any page and
+            // asks for a command Cairn's screens are not allowed (they get no Tauri API), so the click
+            // did nothing at all. The window's own handler (build_window) decides where such links open.
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        );
     #[cfg(feature = "updater")]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
