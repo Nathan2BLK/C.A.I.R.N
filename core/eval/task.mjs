@@ -9,7 +9,7 @@
 // or a fixture with its neighbours but cannot reach elsewhere. A generator is code that runs on this computer:
 // run only suites you trust (they are part of the repository, reviewed like any code).
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -303,8 +303,10 @@ export function writeHidden(dir, hidden) {
     const target = join(dir, ...path.split('/'));
     if (!isInside(dir, target)) throw new Error(`Hidden path ${path} leaves the folder.`);
     mkdirSync(dirname(target), { recursive: true });
-    if (existsSync(target) && lstatSync(target).isSymbolicLink()) rmSync(target, { force: true });
-    writeFileSync(target, content);
+    // Remove what is there (a link is removed, never followed), then create the file: 'wx' refuses to write if
+    // something (a link planted in between) exists again. No check on the path, then use.
+    rmSync(target, { force: true });
+    writeFileSync(target, content, { flag: 'wx' });
     written.push(path);
   }
   return written;
