@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseJson } from '../fs/json.mjs';
 
@@ -167,6 +167,70 @@ export function dataShape(data) {
   return { keys, values, ...(context ? { contextKeys: context } : {}) };
 }
 
+const SHAPE_NAME = /^[A-Za-z][\w.-]{0,60}$/;
+const AGENT_FIELD = /agent|mode(?!l)|persona|participant/i;
+// Short identifier-like values of the fields that say how a turn ran (ask, plan, autopilot...), never free text.
+const MODE_FIELDS = ['agentMode', 'newMode', 'mode'];
+const MODE_VALUE = /^[\w.:-]{1,32}$/;
+const CAIRN_AGENT_HEADING = /<!--\s*cairn:managed-file\s*-->\s*#\s+([\w.:-]{1,64})\s*(?:\n|$)/g;
+function noteShape(session, event, data) {
+  if (typeof event.type !== 'string' || !SHAPE_NAME.test(event.type)) return;
+  for (const key of MODE_FIELDS) {
+    if (typeof data[key] === 'string' && MODE_VALUE.test(data[key]) && session.modeValues.size < 60) session.modeValues.add(`${event.type}.${key}=${data[key]}`);
+  }
+  // The session's own instructions (not a sub-agent's): a Cairn agent file found in them names the agent
+  // the client loaded, when it logged no selection. Only the name from the file's heading is kept.
+  if ((event.type === 'system.message' || event.type === 'instruction.update') && !event.agentId) {
+    for (const key of Object.keys(data)) if (SHAPE_NAME.test(key) && session.instructionFields.size < 40) session.instructionFields.add(`${event.type}.${key}`);
+    for (const value of Object.values(data)) {
+      if (typeof value !== 'string' || !value.includes('cairn:managed-file')) continue;
+      for (const match of value.matchAll(CAIRN_AGENT_HEADING)) if (session.instructionAgents.size < 20) session.instructionAgents.add(shortName(match[1]));
+    }
+  }
+  if (session.eventTypes.size < 200) session.eventTypes.add(event.type);
+  if (session.agentFields.size >= 200) return;
+  for (const key of Object.keys(event)) if (key !== 'data' && key !== 'type' && AGENT_FIELD.test(key) && SHAPE_NAME.test(key)) session.agentFields.add(`${event.type}:${key}`);
+  for (const [key, value] of Object.entries(data)) {
+    if (!SHAPE_NAME.test(key)) continue;
+    if (AGENT_FIELD.test(key)) session.agentFields.add(`${event.type}.${key}`);
+    else if (value && typeof value === 'object' && !Array.isArray(value)) {
+      for (const inner of Object.keys(value)) if (AGENT_FIELD.test(inner) && SHAPE_NAME.test(inner)) session.agentFields.add(`${event.type}.${key}.${inner}`);
+    }
+  }
+}
+
+/**
+ * What else a session folder holds, for --explain: the names of its own entries (not what is inside
+ * sub-folders) and, for a small JSON or YAML file, its top-level field names. Never a value.
+ */
+export function folderShape(directory) {
+  const shape = [];
+  let entries = [];
+  try { entries = readdirSync(directory, { withFileTypes: true }); } catch { return shape; }
+  for (const entry of entries.slice(0, 40)) {
+    if (!SHAPE_NAME.test(entry.name) || entry.name === 'events.jsonl') continue;
+    if (entry.isDirectory()) { shape.push(`${entry.name}/`); continue; }
+    shape.push(entry.name);
+    if (!/\.(json|ya?ml)$/i.test(entry.name)) continue;
+    try {
+      // One open file for the size check and the read, so the file cannot change in between.
+      const fd = openSync(join(directory, entry.name), 'r');
+      let text;
+      try {
+        if (fstatSync(fd).size > 256 * 1024) continue;
+        text = readFileSync(fd, 'utf8');
+      } finally { closeSync(fd); }
+      const keys = /\.json$/i.test(entry.name)
+        ? Object.keys(Object(parseJson(text)))
+        : [...text.matchAll(/^([A-Za-z][\w-]{0,40}):/gm)].map((match) => match[1]);
+      // Which client wrote the session (CLI, desktop app...): short values of these fields only.
+      for (const match of text.matchAll(/^(client_name|last_client_name|host_type):[ \t]*["']?([\w .:@/-]{1,40}?)["']?[ \t]*$/gm)) shape.push(`${entry.name}:${match[1]}=${match[2]}`);
+      for (const key of [...new Set(keys)].filter((name) => SHAPE_NAME.test(name)).slice(0, 30)) shape.push(`${entry.name}:${key}`);
+    } catch { /* unreadable: the name alone */ }
+  }
+  return shape;
+}
+
 function startAgent(data) {
   for (const value of [data.agentName, data.selectedAgent, data.customAgent?.name, data.selectedAgent?.name]) {
     if (typeof value === 'string' && NAME_TOKEN.test(value.trim())) return shortName(value.trim());
@@ -244,6 +308,13 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
   };
   // Tag names Copilot puts in front of the first messages (transformedContent), for --explain.
   Object.defineProperty(session, 'injectedTags', { value: new Set(), enumerable: false });
+  // Event types seen, and the fields whose name speaks of an agent or a mode ("type.field"), for --explain:
+  // where a client that logs no subagent.selected (the Copilot desktop app) may still name the agent.
+  Object.defineProperty(session, 'eventTypes', { value: new Set(), enumerable: false });
+  Object.defineProperty(session, 'agentFields', { value: new Set(), enumerable: false });
+  Object.defineProperty(session, 'modeValues', { value: new Set(), enumerable: false });
+  Object.defineProperty(session, 'instructionFields', { value: new Set(), enumerable: false });
+  Object.defineProperty(session, 'instructionAgents', { value: new Set(), enumerable: false });
   let current = null;
   let agent = null;
   // `task` calls started and not yet completed (toolCallId -> agent asked for, or null): an agent
@@ -251,6 +322,8 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
   // (Ctrl+C, a crash, a resumed session) never logs its completion, so a selection whose name matches
   // no open task is still the person's pick: otherwise one lost completion hid every later pick.
   const openTasks = new Map();
+  // Delegated selections not yet closed by a deselection (see subagent.deselected below).
+  let delegatedOpen = 0;
   const trace = (entry) => { if (session.agentTrace.length < 12) session.agentTrace.push(entry); };
   const delegatedTo = (name) => {
     if (openTasks.size === 0) return false;
@@ -273,6 +346,7 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
   const usageRowsByAgentId = new Map(); // agentId -> [{ ts, nano, complete }]
   for (const event of events) {
     const data = event.data && typeof event.data === 'object' ? event.data : {};
+    noteShape(session, event, data);
     if (event.type === 'session.start' || event.type === 'session.resume') {
       if (event.type === 'session.start') session.started ??= data.startTime ?? event.timestamp ?? null;
       if (event.type === 'session.start') session.startShape ??= dataShape(data);
@@ -302,14 +376,19 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       const name = selectedName(data);
       const delegated = Boolean(event.agentId) || delegatedTo(name);
       trace({ type: event.type, name: name ? shortName(name) : null, agentId: Boolean(event.agentId), openTasks: openTasks.size, delegated, beforeFirstMessage: session.turns.length === 0 });
-      if (delegated) { session.agentEvidence.delegated += 1; continue; }
+      if (delegated) { session.agentEvidence.delegated += 1; delegatedOpen += 1; continue; }
       session.agentEvidence.selected += 1;
       if (!name) continue;
       agent = name;
       if (!session.selectedAgents.includes(agent)) session.selectedAgents.push(agent);
     } else if (event.type === 'subagent.deselected') {
       const deselectedName = selectedName(data);
-      const delegatedEnd = Boolean(event.agentId) || delegatedTo(deselectedName);
+      // The end of a delegated agent is often logged after its `task` call completed, with no agentId
+      // and no name: it closes a delegated selection still open, it is not the person leaving their
+      // agent. Read as such, every hand-off of a coordinator session turned the rest into "default chat".
+      const closesDelegated = !event.agentId && !delegatedTo(deselectedName) && delegatedOpen > 0;
+      const delegatedEnd = Boolean(event.agentId) || delegatedTo(deselectedName) || closesDelegated;
+      if (delegatedEnd && delegatedOpen > 0) delegatedOpen -= 1;
       trace({ type: event.type, name: deselectedName ? shortName(deselectedName) : null, agentId: Boolean(event.agentId), openTasks: openTasks.size, delegated: delegatedEnd, beforeFirstMessage: session.turns.length === 0 });
       if (delegatedEnd) continue;
       session.agentEvidence.deselected += 1;
@@ -466,7 +545,9 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
 
 export function readCopilotSession(directory, id) {
   const { events, malformed } = parseJsonLines(readFileSync(join(directory, 'events.jsonl'), 'utf8'));
-  return normalizeCopilotEvents(id, events, { malformed });
+  const session = normalizeCopilotEvents(id, events, { malformed });
+  Object.defineProperty(session, 'folderShape', { value: folderShape(directory), enumerable: false });
+  return session;
 }
 
 // Reads every <root>/<id>/events.jsonl. Sessions whose file was last written

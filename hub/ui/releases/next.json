@@ -1,17 +1,9 @@
 {
   "schema": "cairn.release-story/1",
   "version": "next",
-  "headline": "See your brains, run your sessions, know what is new",
-  "summary": "A map of every brain, agent sessions you start and follow from the app, and this page: what each version brings, with a button to try it.",
+  "headline": "Run your sessions, know what is new, checked on every change",
+  "summary": "Agent sessions you start and follow from the app, this page with what each version brings, and a security pass whose rules now run on every change.",
   "highlights": [
-    {
-      "id": "brain-map",
-      "title": "A map of every brain",
-      "pitch": "Every note as a stone and the links between them, coloured by zone, type or age. Hover a note to light its neighbours, ask for the path between two notes, or replay how the brain grew. Hubs, bridges and orphans are listed at a glance, and private notes never show.",
-      "image": { "name": "brain-map", "alt": "The Map tab of a brain: notes as stones grouped by zone, with the links between them.", "shot": { "route": "#/brain/own?tab=map", "wait": 2200 } },
-      "try": { "label": "Open the Map", "href": "#/brain/own?tab=map" },
-      "docs": "docs/howto/hub.md#what-you-find-there"
-    },
     {
       "id": "workspace",
       "title": "Start a session in one click",

@@ -1,3 +1,4 @@
+import { featureOffMessage, featureOn } from '../features.mjs';
 import { constants as fsConstants, copyFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { plural } from '../plural.mjs';
@@ -6,6 +7,11 @@ import { parseJson } from '../fs/json.mjs';
 export const HUB_SCHEMA = 'cairn.hub/1';
 
 // An error the API returns as { schema, error: { code, message } } with `status`.
+/** Refuse a request for a feature that is switched off (core/features.mjs): 404 `feature_off` with how to turn it on. */
+export function requireFeature(name, options) {
+  if (!featureOn(name, options)) throw new HubError(404, 'feature_off', featureOffMessage(name), { feature: name });
+}
+
 export class HubError extends Error {
   constructor(status, code, message, extra = {}, { close = false } = {}) {
     super(message);

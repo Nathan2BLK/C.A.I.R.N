@@ -51,6 +51,12 @@ jobs:
       - run: npm test
         env:
           CAIRN_LEAK_TERMS: ${{ secrets.CAIRN_LEAK_TERMS }}
+      # The same code with every feature switch on (core/features.mjs): what the next releases turn on must
+      # stay green while it waits. The fast suite: the chaos, bench and end-to-end runs do not read the switches.
+      - name: Tests with every feature switched on
+        run: node scripts/test-fast.mjs
+        env:
+          CAIRN_FEATURES: all
       # Hub stress test: dozens of brains, notes, agents and a large usage ledger; fails when a screen's data
       # or a stall of the server goes over its budget (scripts/hub-stress.mjs, docs/PERFORMANCE.md).
       - run: node scripts/hub-stress.mjs --preset ci

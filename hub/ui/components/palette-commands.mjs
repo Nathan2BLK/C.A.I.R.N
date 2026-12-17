@@ -10,6 +10,7 @@ import { ui, runAction, openDrawer } from '../lib/ui.mjs';
 import { proposalTitle } from '../lib/model.mjs';
 import { teamModel } from '../lib/model-team.mjs';
 import { brainsModel, BRAIN_TABS } from '../lib/model-brain.mjs';
+import { features, featureIsOn } from '../lib/features.mjs';
 import { invalidate } from '../lib/hooks.mjs';
 import { AgentDetail } from './team-agent.mjs';
 import { toast } from './toast.mjs';
@@ -125,7 +126,7 @@ export function buildCommands({ s, proposals, agentsEnv, brainsEnv }) {
       id: `brain:${b.id}`, group: 'Brains', mode: 'jump', label: b.displayName, hint: `${b.kindLabel}${b.active ? ', shown now' : ''}${b.filesText ? `, ${b.filesText}` : ''}`,
       icon: 'brain', keywords: `brain ${b.id} ${b.tag || ''}`, run: () => { location.hash = `/brain/${encodeURIComponent(b.id)}`; },
     },
-    ...BRAIN_TABS.filter((t) => t.id !== 'overview').map((t) => ({
+    ...BRAIN_TABS.filter((t) => t.id !== 'overview' && (t.id !== 'map' || featureIsOn(features.get(), 'brain-map'))).map((t) => ({
       id: `brain:${b.id}:${t.id}`, group: 'Brains', mode: 'jump', label: `${b.displayName}: ${t.label}`, hint: `A tab of ${b.displayName}`, icon: t.icon,
       keywords: `brain ${b.id} ${t.id}`, minQuery: true, run: () => { location.hash = `/brain/${encodeURIComponent(b.id)}?tab=${t.id}`; },
     })),
