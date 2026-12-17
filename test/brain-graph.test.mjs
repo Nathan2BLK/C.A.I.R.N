@@ -1,7 +1,7 @@
 // The brain explorer (Map tab): core/brain/graph.mjs (links, wanted notes, privacy), GET /api/brain/graph,
 // the view models of hub/ui/lib/model-graph.mjs and the force layout of hub/ui/lib/graph-layout.mjs.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -14,6 +14,7 @@ import {
   ageBucket, colorModel, filterGraph, graphBase, listRows, monthSteps, notePanel, shortestPath,
 } from '../hub/ui/lib/model-graph.mjs';
 import { ForceLayout } from '../hub/ui/lib/graph-layout.mjs';
+import { adoptGraph, newMapState } from '../hub/ui/lib/map-state.mjs';
 import { BRAIN_TABS } from '../hub/ui/lib/model-brain.mjs';
 
 // These tests exercise features that ship switched off (core/features.mjs): run them switched on.
@@ -202,6 +203,30 @@ test('force layout: deterministic, settles, linked notes end closer than the res
   zones.run(600);
   assert.ok(zones.settled);
   assert.ok(zones.nearest(zones.x[0], zones.y[0], 5) === 0);
+});
+
+test('map canvas state: a reloaded graph is adopted in place, so the closures of the canvas never draw a stale layout', () => {
+  const base = sampleBase();
+  const state = newMapState(base, new ForceLayout(base));
+  const frame = 42;
+  Object.assign(state, { w: 1000, h: 700, dpr: 2, raf: frame, k: 0.4, tx: 50, ty: 60, hover: 3, drag: { i: 3 } });
+  assert.equal(adoptGraph(state, base, new ForceLayout(base)), false, 'the same graph changes nothing');
+  assert.equal(state.k, 0.4);
+  const fresh = sampleBase();
+  const sim = new ForceLayout(fresh);
+  const same = state;
+  assert.equal(adoptGraph(state, fresh, sim), true);
+  assert.equal(state, same, 'the state object stays: effects and frames that closed over it must see the new graph');
+  assert.equal(state.base, fresh);
+  assert.equal(state.sim, sim);
+  assert.deepEqual([state.w, state.h, state.dpr, state.raf], [1000, 700, 2, frame], 'the canvas keeps its own size and frame request');
+  assert.deepEqual([state.k, state.tx, state.ty, state.hover, state.drag, state.autoFit], [1, 0, 0, -1, null, true]);
+});
+
+test('the Map canvas never replaces its state object (that drew the same map twice after a reload)', () => {
+  const source = readFileSync(new URL('../hub/ui/components/brain-map.mjs', import.meta.url), 'utf8');
+  assert.match(source, /adoptGraph\(st\.current, base,/);
+  assert.equal(source.match(/st\.current = /g).length, 1, 'st.current is assigned once, when the canvas mounts');
 });
 
 test('the Map tab sits on every brain page, after Notes', () => {

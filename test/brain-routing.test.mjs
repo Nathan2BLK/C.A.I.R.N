@@ -256,6 +256,42 @@ test('brain doctor: reports unreachable brains, missing cards, notes above the c
   }
 });
 
+test('a card with privacyCeiling "restricted": doctor, card and the hub view give the problem and the exact fix', async () => {
+  const { sandbox, vault, team, done } = world();
+  const home = join(sandbox, 'home');
+  const run = (...args) => spawnSync(process.execPath, [cli, 'brain', ...args], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, CAIRN_BRAIN: vault, CAIRN_HOME: home, CAIRN_USAGE_DIR: join(home, 'usage') },
+  });
+  try {
+    writeFileSync(join(team, '_brain', 'card.json'), JSON.stringify({ ...readCard(team).card, privacyCeiling: 'restricted', stray: 1 }));
+    writeCard(vault, { ...readCard(vault).card });
+    const doctor = run('doctor');
+    assert.equal(doctor.status, 0, doctor.stdout + doctor.stderr);
+    const lines = doctor.stdout.split('\n');
+    const at = lines.findIndex((line) => /warn\s+card-invalid\s+Brain team: privacyCeiling "restricted" is not green, orange or red\./.test(line));
+    assert.ok(at >= 0, doctor.stdout);
+    assert.match(lines[at], /"restricted" is a note classification, not a privacy level\. The most private level is red\. Set it to green, orange or red \(for "restricted": red\); until then orange is used\.$/);
+    assert.equal(lines[at + 1].trim(), 'fix: edit _brain/card.json in the brain, then run cairn brain card sync');
+    assert.match(doctor.stdout, /Brain team: stray is not a card field; it is ignored\.\n\s+fix: /, 'every problem is a sentence and has its fix');
+    assert.doesNotMatch(doctor.stdout, /\.\.\s*$/m, 'no problem ends with two full stops');
+    const json = JSON.parse(run('doctor', '--json').stdout).findings.filter((item) => item.rule === 'card-invalid');
+    assert.equal(json.length, 2);
+    assert.ok(json.every((item) => item.brain === 'team' && item.fix.includes('cairn brain card sync')));
+
+    const card = run('card', '--brain', 'team');
+    assert.equal(card.status, 0, card.stderr);
+    assert.match(card.stdout, /Problem: privacyCeiling "restricted" is not green, orange or red\. "restricted" is a note classification/);
+    assert.match(card.stdout, /Fix: edit _brain\/card\.json in the brain, then run cairn brain card sync\.\n$/);
+
+    const { brainsView } = await import('../core/hub/brains.mjs');
+    const view = brainsView(vault, null);
+    assert.equal(view.find(({ id }) => id === 'team').cardFix, 'edit _brain/card.json in the brain, then run cairn brain card sync');
+    assert.equal(view.find(({ id }) => id === 'finance').cardFix, null, 'a brain with a good card has no fix to show');
+  } finally {
+    done();
+  }
+});
+
 test('CLI: card, add with card fields, route, require, routed ask and doctor', () => {
   const { sandbox, vault, team, done } = world();
   const home = join(sandbox, 'home');

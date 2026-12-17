@@ -130,7 +130,36 @@ function applyProposalDetailOverride(env) {
 // Sample-data brain connection: the same refusals as the server for what a browser can check (a full path),
 // then the plan and the result; afterwards the sample install and overview show the brain as connected.
 let mockVault = null;
+// A brain made or tied in the sample: null, then { name, remote, pushed } as the guide's backup steps go.
+let mockBackup = null;
+function mockBrainRemote(body) {
+  const asked = String(body.repo || '').trim();
+  const m = /^(?:https:\/\/github\.com\/|github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(asked);
+  if (!m) throw new ApiError(`Refused: ${asked || 'this'} is not a repository: give owner/name (GitHub) or its https address.`, { status: 400, resource: 'actions/brain-remote' });
+  const url = `https://github.com/${m[1]}/${m[2]}.git`;
+  const path = mockVault || 'C:\\Users\\you\\Cairn\\brains\\my-brain';
+  const plan = { id: 'own', path, repo: { url, path: `${m[1]}/${m[2]}`, host: 'github.com' }, remoteName: 'origin', init: false, unchanged: false, identity: true, visibility: { visibility: 'private', reason: null },
+    notes: ['Sample data: the repository is not checked; on your own data Cairn checks that it is empty and private.', 'Only the address is recorded. Nothing is sent now.'] };
+  if (body.preview) return envelope('actions/brain-remote', { action: 'brain-remote', preview: true, plan, command: `git -C "${path}" remote add origin ${url}`, writes: [`${path}/.git/config`] }, plan.notes);
+  mockBackup = { ...(mockBackup || { name: 'my-brain' }), remote: url, pushed: false };
+  return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: 'own', remote: url, changed: true, initialised: false } });
+}
 function mockVaultAction(body) {
+  if (body.template) {
+    const name = String(body.name || 'my-brain');
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name)) throw new ApiError('name is the folder of the new brain: lowercase letters, digits and dashes, 40 at most (for example my-brain)', { status: 400, resource: 'actions/config-vault' });
+    const path = `C:\\Users\\you\\Cairn\\brains\\${name}`;
+    const zones = { life: ['Admin', 'Health', 'Finances', 'Housing', 'Vehicles', 'Family', 'Projects', 'Career', 'Leisure', 'Inbox', 'Maps', 'Sources', 'Journal'] }[body.template] || ['Inbox', 'Journal', 'Maps', 'Sources'];
+    const title = `${String(body.template).charAt(0).toUpperCase()}${String(body.template).slice(1)} brain`;
+    const plan = { mode: 'create', path, kind: 'cairn', name, owner: body.owner || 'me', template: { id: body.template, title, version: '1.0.0', files: body.template === 'life' ? 63 : 34, zones },
+      configFile: '~/.cairn/config.json', before: mockVault, after: path, unchanged: false,
+      notes: ['Sample data: nothing is written; on your own data Cairn makes the folder and its files.', 'The folder becomes a git repository, so every change has a history. Nothing leaves this computer until you back it up yourself.'] };
+    const command = `cairn init --template ${body.template} --vault "${path}" --git`;
+    if (body.preview) return envelope('actions/config-vault', { action: 'config-vault', preview: true, plan, command, writes: [path, plan.configFile] }, plan.notes);
+    mockVault = path;
+    mockBackup = { name, remote: null, pushed: false };
+    return envelope('actions/config-vault', { action: 'config-vault', preview: false, command, result: { configFile: plan.configFile, before: plan.before, after: path, kind: 'cairn', created: true, template: body.template, files: plan.template.files, repository: true, live: true } });
+  }
   const asked = String(body.repo || '').trim();
   if (asked) {
     const m = /^(?:https:\/\/github\.com\/|github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(asked);
@@ -157,6 +186,16 @@ function withMockVault(name, env) {
   const d = structuredClone(env.data);
   if (name === 'install' && d.doctor) d.doctor.vault = { path: mockVault, found: true, schemaVersion: 2, v2: true };
   if (name === 'overview' && d.health && Array.isArray(d.health.issues)) d.health.issues = d.health.issues.filter((i) => i !== 'vault');
+  // The brain connected in the sample is listed, with the backup state the guide's steps brought it to.
+  if (name === 'brain-brains' && !(d.brains || []).length) {
+    const b = mockBackup || { name: mockVault.split(/[\\/]/).pop(), remote: 'https://github.com/you/brain.git', pushed: true };
+    const summary = !b.remote ? 'no-remote' : b.pushed ? 'clean' : 'no-upstream';
+    d.connected = true;
+    d.active = { id: null, kind: 'own', access: 'write' };
+    d.brains = [{ id: 'own', own: true, name: b.name, kind: 'own', access: 'write', location: 'local', encryption: 'none', privacyCeiling: 'orange', policy: 'auto', path: mockVault, state: 'ok', reachable: true, files: 29, format: 'cairn', cardProblems: [],
+      git: { isRepo: true, branch: 'main', remoteName: b.remote ? 'origin' : null, remote: b.remote, hasRemote: Boolean(b.remote), upstream: b.pushed ? 'origin/main' : null, ahead: 0, behind: 0,
+        changes: [], changeCount: b.pushed ? 0 : 64, unpushed: [], canPush: Boolean(b.remote), canPull: b.pushed, summary } }];
+  }
   return { ...env, data: d };
 }
 
@@ -202,6 +241,17 @@ async function mockAction(name, body) {
   if (name.startsWith('proposal-')) return mockProposalAction(name, body);
   if (name.startsWith('author-')) return mockAuthorAction(name, body);
   if (name === 'config-vault') return mockVaultAction(body);
+  if (name === 'brain-remote') return mockBrainRemote(body);
+  // The first backup of the brain made in this sample: a clean preview, then "pushed" (the guide's last backup step).
+  if (name === 'brain-sync' && mockBackup && mockBackup.remote && (body.op || 'push') === 'push') {
+    const files = ['.gitignore', 'AGENTS.md', 'Home.md', 'Admin/Admin.md', 'Finances/Finances.md', 'Health/Health.md', 'Housing/Housing.md', 'Journal/.gitkeep'].map((path) => ({ path, op: 'add' }));
+    const state = { isRepo: true, branch: 'main', remoteName: 'origin', remote: mockBackup.remote, upstream: null };
+    const plan = { op: 'push', id: 'own', path: mockVault, message: 'First backup from Cairn', state, files, commits: [], target: 'origin/main', checked: 64, problems: [], blocked: null,
+      notes: ['Sample data: nothing is pushed.', 'This brain is not encrypted: the remote stores these notes as they are. Keep it private.'] };
+    if (body.preview) return envelope('actions/brain-sync', { action: name, preview: true, plan, command: `git -C "${mockVault}" push -u origin HEAD` }, plan.notes);
+    mockBackup = { ...mockBackup, pushed: true };
+    return envelope('actions/brain-sync', { action: name, preview: false, result: { id: 'own', committed: 'a1b2c3d', files: 64, commits: 1, target: 'origin/main', keptLocal: [] } });
+  }
   if (name === 'tool-ignore') {
     // The sample answers for the tool asked about, so the preview says the right thing.
     const ignored = body.ignore ? [body.tool] : [];

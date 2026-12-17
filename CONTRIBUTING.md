@@ -1,5 +1,7 @@
 # Contributing to Cairn
 
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Bugs, ideas and accessibility barriers start as an issue (the forms ask for what is needed); a security problem goes through the private form described in [SECURITY.md](SECURITY.md). What Cairn commits to for accessibility is in [ACCESSIBILITY.md](ACCESSIBILITY.md).
+
 ## Branches
 
 - `main` is always releasable. No direct commits: every change goes through a pull request.
@@ -26,6 +28,8 @@ Before you ask for a review, check:
 - [ ] A change to an MCP tool's name, description or schema updates `test/fixtures/mcp-tools.snapshot.json` (`UPDATE_SNAPSHOTS=1 node --test test/security-standards.test.mjs`) and says why.
 - [ ] A new network call, port, process or file outside the vault is listed in [SECURITY.md](SECURITY.md) and the [Hub API](docs/hub/API.md).
 - [ ] `CHANGELOG.md` has an entry under `Unreleased`.
+
+The pull request form (`.github/PULL_REQUEST_TEMPLATE.md`) repeats this list.
 
 ## Every feature ships its guardrail
 

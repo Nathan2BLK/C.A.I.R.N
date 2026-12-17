@@ -1,10 +1,12 @@
 // Cairn Hub entry: settings, router, shell, global keyboard, overlays.
 import { html, render, useState, useEffect, useRef } from './vendor/preact-htm.mjs';
-import { useRoute, navigate, ROUTES } from './lib/router.mjs';
+import { useRoute, navigate, href, ROUTES } from './lib/router.mjs';
+import { Icon } from './components/icons.mjs';
+import { Button } from './components/controls.mjs';
 import { useResource, useStore, invalidate, initVisibilityRefresh, useMediaQuery } from './lib/hooks.mjs';
 import { apiMode, onModeChange } from './lib/api.mjs';
 import { overviewModel, healthChips } from './lib/model.mjs';
-import { settings, loadSettings, updateSettings, resolvedTheme, onSettingsSaved } from './lib/settings.mjs';
+import { settings, loadSettings, updateSettings, resolvedTheme, onSettingsSaved, settingsNotices } from './lib/settings.mjs';
 import { ui, closeConfirm, closeDrawer, handleApplied } from './lib/ui.mjs';
 import { Rail, TopBar, StatusChip, ShortcutsSheet, WhatsNewButton } from './components/shell.mjs';
 import { CommandPalette } from './components/palette.mjs';
@@ -24,6 +26,8 @@ import { QualityScreen } from './screens/quality.mjs';
 import { SetupScreen } from './screens/setup.mjs';
 import { WorkspaceScreen } from './screens/workspace.mjs';
 import { WhatsNewScreen } from './screens/whats-new.mjs';
+import { WelcomeScreen } from './screens/welcome.mjs';
+import { shouldOpenGuide, guideResume } from './lib/model-guide.mjs';
 import { startHubWatch } from './lib/hub-watch.mjs';
 import { loadFeatures } from './lib/features.mjs';
 import { startLiveActivity, openPanel } from './lib/activity.mjs';
@@ -44,6 +48,7 @@ const SCREENS = {
   setup: (route) => html`<${SetupScreen} route=${route} />`,
   settings: (route) => html`<${SettingsScreen} route=${route} />`,
   'whats-new': (route) => html`<${WhatsNewScreen} route=${route} />`,
+  welcome: (route) => html`<${WelcomeScreen} route=${route} />`,
 };
 
 function statusChips(data) {
@@ -67,6 +72,19 @@ function NotFound({ route }) {
       ${ROUTES.map((r) => html`<a key=${r.name} class="btn btn-ghost btn-sm" href=${`#${r.path}`}>${r.label}</a>`)}
     </nav>
   </div>`;
+}
+
+// While the guided setup is under way and the person is on another screen (a first session in the Workspace,
+// a look at Setup): one line brings them back, or puts the guide away for later.
+function GuideResume({ resume }) {
+  return html`<aside class="guide-resume fade-in" aria-label="Guided setup">
+    <${Icon} name="route" size=${16} />
+    <p class="guide-resume-text">${resume.label}.</p>
+    <div class="guide-resume-acts">
+      <a class="btn btn-sm btn-secondary" href=${href('welcome', resume.step)}>Continue the setup</a>
+      <${Button} size="sm" variant="ghost" onClick=${() => updateSettings({ guide: { state: 'later', step: resume.step } })}>Later</${Button}>
+    </div>
+  </aside>`;
 }
 
 // The palette's recent items for the shortcuts sheet, read when it opens (the palette keeps them in this browser).
@@ -132,6 +150,13 @@ function App() {
     });
   }, []);
 
+  // A real first run opens the guided setup, once: Cairn is in no tool yet and the guide was never opened.
+  // Home is not drawn for the moment in between, so the first thing a new person sees is the guide, not a flash of Home.
+  const opening = shouldOpenGuide(s, overview.data, { invalidSettings: settingsNotices(s.notes).invalid, route: route.name });
+  useEffect(() => { if (opening) navigate('welcome'); }, [opening]);
+  const guided = route.name === 'welcome';
+  const resume = guideResume(s, route.name);
+
   // Move focus to the page on navigation so screen readers announce the new screen.
   const first = useRef(true);
   useEffect(() => {
@@ -150,18 +175,19 @@ function App() {
 
   const confirm = u.confirm;
   const drawer = u.drawer;
-  const Screen = SCREENS[route.name];
+  const Screen = opening ? () => null : SCREENS[route.name];
   const pending = (overview.data && overview.data.proposals && overview.data.proposals.pending) || 0;
   if (overview.data) setDiagnosticsVersion(overview.data.version);
   // Each region draws inside its own Boundary: one that fails shows why, the rail and the rest keep working.
   const chips = html`<${Boundary} what="the status chips" compact resetKey=${overview.data} fallback=${null}><${Chips} data=${overview.data} /></${Boundary}>`;
 
-  return html`<div class="app">
+  return html`<div class=${`app ${guided ? 'is-guided' : ''}`}>
     <a class="skip-link" href="#main">Skip to content</a>
     <${Rail} current=${route.name} badges=${{ improvements: pending }} />
     <${TopBar} chips=${chips} theme=${theme} dataMode=${mode} live=${html`<${WhatsNewButton} current=${route.name === 'whats-new'} /><${LiveButtons} />`}
       onPalette=${() => ui.set({ palette: true })} onHelp=${() => ui.set({ shortcuts: true })} onTheme=${toggleTheme} />
     <main id="main" ref=${main} tabindex="-1">
+      ${resume ? html`<${GuideResume} resume=${resume} />` : null}
       <div class="route-enter" key=${route.name}>
         <${Boundary} resetKey=${route.raw} fallback=${(error, retry) => html`<div class="page"><${CrashState} error=${error} onRetry=${retry}
           what=${`the ${route.name === 'not-found' ? 'page' : `${(ROUTES.find((r) => r.name === route.name) || {}).label || route.name} screen`}`} /></div>`}>
