@@ -11,7 +11,7 @@ import { invalidate, useResource } from '../lib/hooks.mjs';
 import { confirmAction } from '../lib/ui.mjs';
 import { fmtInt } from '../lib/format.mjs';
 import {
-  brainsModel, cairnPaths, characterModel, routeExamples, routeModel, vaultConnectRequest, looksLikeRepoText,
+  brainsModel, cairnPaths, characterModel, routeExamples, routeModel, strataSummary, vaultConnectRequest, looksLikeRepoText,
 } from '../lib/model-brain.mjs';
 import { Button, CommandHint, Kbd } from './controls.mjs';
 import { BrainAddDialog, BrainProblem } from './brain-add-dialog.mjs';
@@ -95,7 +95,8 @@ function Range({ brains: all }) {
 export function StrataBar({ strata, label }) {
   if (!strata.bands.length) return html`<span class="strata-bar is-empty" aria-hidden="true"></span>`;
   let x = 0;
-  return html`<svg class="strata-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label=${label || strata.bands.map((b) => `${b.label} ${b.count}`).join(', ')}>
+  // Colour never carries the meaning alone: the bar's name lists every band with its notes, each band has a tooltip.
+  return html`<svg class="strata-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label=${label || strataSummary(strata).aria}>
     ${strata.bands.map((b, i) => {
       const w = Math.max(0.8, b.share * 100);
       const r = html`<rect class=${`strata-band series-${b.series} grow-x`} x=${x.toFixed(2)} y="0" width=${Math.max(0.4, w - 0.6).toFixed(2)} height="8" data-k=${String(Math.min(7, i))}><title>${b.label}: ${b.count}</title></rect>`;
@@ -107,6 +108,9 @@ export function StrataBar({ strata, label }) {
 
 function BrainRow({ b, k }) {
   const c = b.character;
+  const sum = strataSummary(c.strata);
+  const strataText = sum ? sum.text : 'No zones described';
+  const strataNote = sum ? sum.note : null;
   return html`<li class=${`brains-row settle-in ${b.active ? 'is-active' : ''} ${b.reachable ? '' : 'is-unreachable'}`} data-k=${String(Math.min(7, k))}>
     <a class="brains-row-link" href=${`#/brain/${enc(b.id)}`} aria-label=${`${b.displayName} (${b.tag}): open its page`}>
       <span class="brains-row-cairn"><${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} settle=${false} /></span>
@@ -120,7 +124,7 @@ function BrainRow({ b, k }) {
         <span class="brains-row-role small">${b.scope || (b.own ? 'Your main vault: Cairn reads it first, for every question.' : 'No card yet: Cairn opens it only when you name it.')}</span>
         <span class="brains-row-strata">
           <${StrataBar} strata=${c.strata} />
-          <span class="faint small">${!c.strata.bands.length ? 'No zones described' : c.strata.source === 'types' ? `${c.strata.bands.length} note types` : c.strata.source === 'folders' ? `${c.strata.bands.length} ${c.strata.bands.length === 1 ? 'folder' : 'folders'}, no zones on its card` : `${c.strata.bands.length} ${c.strata.bands.length === 1 ? 'zone' : 'zones'}`}</span>
+          <span class="faint small" title=${strataNote || undefined}>${strataText}</span>
         </span>
       </span>
       <span class="brains-row-read">
@@ -144,6 +148,7 @@ function BrainRow({ b, k }) {
         <span class="brains-row-cell">
           <span class="brains-row-label">Health</span>
           <span class=${`brains-row-value wm-word wm-${c.health.kind}`} title=${c.health.detail || ''}><${Waymark} kind=${c.health.kind} size=${14} /> ${c.health.word}</span>
+          ${c.health.reason ? html`<span class="brains-row-reason small muted" title=${c.health.detail || ''}>${c.health.reason}</span>` : null}
         </span>
       </span>
       <${Icon} name="chevronRight" size=${16} className="brains-row-go" />

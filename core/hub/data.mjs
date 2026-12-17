@@ -189,11 +189,14 @@ function brainReadTarget(brain) {
 }
 
 /** What GET /api/install shows: the files each adapter renders, the budget, drift, pending changes and the packs. */
-export async function computeInstallView({ home, adapters, budgetAdapters }) {
-  return withPacksHome(home, () => computeInstallViewIn({ home, adapters, budgetAdapters }));
+export async function computeInstallView({ home, adapters, budgetAdapters, timings = null }) {
+  return withPacksHome(home, () => computeInstallViewIn({ home, adapters, budgetAdapters, timings }));
 }
 
-async function computeInstallViewIn({ home, adapters, budgetAdapters }) {
+async function computeInstallViewIn({ home, adapters, budgetAdapters, timings }) {
+  // `timings` (optional) receives the milliseconds of each part, for the hub.install journal event.
+  let lap = Date.now();
+  const mark = (part) => { if (timings) { const now = Date.now(); timings[part] = (timings[part] ?? 0) + now - lap; lap = now; } };
   const notes = [];
   const packs = installPackNames({ home: home });
   const status = packStatus({ home: home });
@@ -214,11 +217,13 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters }) {
     harnesses.push({ harness: adapter.id, artifacts, counts: Object.fromEntries(Object.entries(artifacts).map(([kind, list]) => [kind, list.length])) });
     if (targets.length === 0) notes.push(`${adapter.id} renders no files of its own for this selection (it reads what another harness installs)`);
   }
+  mark('render');
   const skillPlan = renderedSkills(home, new Set(packs));
   for (const { name } of skillPlan.collisions ?? []) notes.push(`personal skill ${name} is not rendered: a core skill has that name`);
   for (const { name } of skillPlan.invalid ?? []) notes.push(`personal skill folder ${name} is not rendered: not kebab-case`);
   for (const { name } of skillPlan.reserved ?? []) notes.push(`personal skill ${name} is not rendered: only the core pack may define that name`);
   for (const { message } of packFindings({ home: home, packs }).findings.filter(({ severity }) => severity !== 'info')) notes.push(message);
+  mark('skills');
   let budget = null;
   try {
     const measured = await measureBudget({ home: home, packs, adapters: budgetAdapters });
@@ -227,7 +232,9 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters }) {
   } catch (error) {
     notes.push(`budget not measured: ${error.message}`);
   }
+  mark('budget');
   const drift = checkDrift({ home: home });
+  mark('drift');
   let pendingChanges = null;
   try {
     const preview = await runInstall({ home: home, adapters: adapters });
@@ -236,6 +243,7 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters }) {
   } catch (error) {
     notes.push(`install preview failed: ${error.message}`);
   }
+  mark('preview');
   const pins = packPins(home);
   const updates = packUpdateRows(home);
   // What each pack holds, so the Packs list can show it before the pack is turned on.

@@ -134,12 +134,27 @@ export function redactRemoteUrl(url) {
  * whether it has a remote, and — cheaply, from already-fetched refs — ahead/behind plus dirty
  * working tree. Used so the "Brain backup" check tells the truth about a vault that is already
  * versioned, instead of only looking at Cairn's separate `backup.remote` config.
+ *
+ * A repository whose own `.git/config` Cairn's git safety refuses (core/security/git.mjs) is a repository,
+ * not "no repo": it reports `{ isRepo: true, refused: { code, keys, why, commands } }` so the person is told
+ * what to change, instead of "no history".
  */
 function vaultGitStatus(vault) {
   if (!vault) return { isRepo: false };
   try {
     git(vault, ['rev-parse', '--is-inside-work-tree']);
-  } catch {
+  } catch (error) {
+    if (error?.code === 'unsafe-git-config') {
+      return {
+        isRepo: true,
+        refused: {
+          code: error.code,
+          keys: error.keys,
+          why: error.why,
+          commands: error.keys.map((key) => `git -C "${vault}" config --local --unset ${key}`),
+        },
+      };
+    }
     return { isRepo: false };
   }
   let remotes = [];
@@ -177,6 +192,22 @@ function vaultGitStatus(vault) {
     }
   }
   return { isRepo: true, hasRemote: Boolean(remoteName), remoteName, remote, dirty, ahead, behind };
+}
+
+// The finding for a vault whose own git settings Cairn refuses: what is wrong, and the exact commands.
+function vaultGitFindings(vault, vaultGit) {
+  const refused = vaultGit.refused;
+  if (!refused) return [];
+  return [{
+    check: 'backup',
+    rule: 'vault-git-refused',
+    severity: 'warn',
+    path: vault,
+    keys: refused.keys,
+    message: `Your brain folder is a git repository, but Cairn does not run git in it: its own git settings ${refused.keys.join(', ')} name a program or another file for git to use (${refused.why.join('; ')}). Its remote, backup and sync state cannot be read until then.`,
+    fix: `If you did not set ${refused.keys.length === 1 ? 'it' : 'them'} on purpose, run: ${refused.commands.join(' ; ')} . If you did and trust ${refused.keys.length === 1 ? 'it' : 'them'}, move ${refused.keys.length === 1 ? 'it' : 'them'} to your global git config instead.`,
+    commands: refused.commands,
+  }];
 }
 
 // Packs, layers and the lock as doctor reports them: what loads, what was skipped and why, whether the
@@ -322,9 +353,12 @@ export function doctorReport(options = {}) {
   return withPacksHome(cairnHome(options.home), () => doctorReportIn(options));
 }
 
-function doctorReportIn({ home, vault: explicitVault, env = process.env, disableUserLayer = false, allEngines = false, detectEngine, detectTools: detectToolsSeam, platform = process.platform } = {}) {
+function doctorReportIn({ timings = null, home, vault: explicitVault, env = process.env, disableUserLayer = false, allEngines = false, detectEngine, detectTools: detectToolsSeam, platform = process.platform } = {}) {
   const node = assessNodeVersion();
   const root = cairnHome(home);
+  // `timings` (a plain object, optional) receives the milliseconds of each slow part, for the hub.doctor journal event.
+  let lap = Date.now();
+  const mark = (part) => { if (timings) { const now = Date.now(); timings[part] = (timings[part] ?? 0) + now - lap; lap = now; } };
   const vault = explicitVault ? (existsSync(explicitVault) ? explicitVault : null) : findVault();
   // Doctor is what people run when something is broken: a bad config or manifest is a finding, never a crash.
   const stateFindings = [];
@@ -372,6 +406,7 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
       blocks.push({ path: entry.path, name: entry.name, intact: false });
     }
   }
+  mark('state');
   let schema = null;
   if (vault) {
     try {
@@ -387,8 +422,11 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
   } catch {
     drift = { count: 0, files: [], checked: 0 };
   }
+  mark('drift');
   const tools = toolChecks(root, { env, platform, ...(detectToolsSeam ? { detectTools: detectToolsSeam } : {}) });
+  mark('tools');
   const packInfo = packReport({ root, disableUserLayer });
+  mark('packs');
   // MCP access is checked where Cairn is installed: that is where its agents run.
   let mcp;
   try {
@@ -401,22 +439,27 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
   } catch (error) {
     mcp = { servers: [], findings: [{ rule: 'mcp-declaration-invalid', severity: 'warn', message: `MCP access not checked: ${error.message}` }] };
   }
+  mark('mcp');
   const brain = brainOnPath({ env });
   const cairnCommand = cairnOnPath({ env, platform });
+  mark('path');
   let engines;
   try {
     engines = engineReport({ root, names: packInfo.packs.enabled, all: allEngines, platform, detect: detectEngine });
   } catch (error) {
     engines = { checked: false, platform, engines: [], findings: [{ check: 'engines', rule: 'engine-check-failed', severity: 'warn', message: `Engines not checked: ${error.message}` }] };
   }
+  mark('engines');
   let policy;
   try {
     policy = policyReport({ home: root });
   } catch (error) {
     policy = { policies: [], violations: [], findings: [{ rule: 'org-policy-check-failed', severity: 'warn', message: `Organisation policy not checked: ${error.message}` }] };
   }
+  const vaultGit = vaultGitStatus(vault);
   const findings = [
     ...stateFindings,
+    ...vaultGitFindings(vault, vaultGit),
     // The packs' own unreadable-config finding says the same as doctor's: keep one.
     ...packInfo.items.filter(({ rule }) => !(rule === 'config-invalid' && stateFindings.some((item) => item.rule === 'config-invalid'))),
     ...policyFindings(policy),
@@ -426,14 +469,17 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     ...cairnOnPathFindings(cairnCommand).map((finding) => ({ check: 'install', ...finding })),
     ...vaultContractFindings(vaultContractLegacyLines(vault)).map((finding) => ({ check: 'vault', ...finding })),
   ];
+  const sqlite = sqliteCheck();
+  const git = gitCheck();
+  mark('git');
   return {
     node,
     drift,
-    sqlite: sqliteCheck(),
-    git: gitCheck(),
+    sqlite,
+    git,
     vault: { path: vault, found: Boolean(vault), schemaVersion: schema, v2: schema === 2, ...(missingVault ? { missing: true, missingPath: missingVault } : {}) },
     config: { path: configFile, readable: configReadable },
-    backup: { configured: Boolean(config.backup?.remote), vaultGit: vaultGitStatus(vault) },
+    backup: { configured: Boolean(config.backup?.remote), vaultGit },
     installedBlocks: { manifest: Boolean(manifest.files), intact: blocks.every(({ intact }) => intact), files: blocks },
     tools,
     // The tool put forward: only when it is the one tool present (no usage here); null otherwise (core/tools/presence.mjs).

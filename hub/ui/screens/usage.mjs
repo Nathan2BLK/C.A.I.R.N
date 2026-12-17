@@ -231,6 +231,7 @@ export function UsageScreen({ route }) {
         <div class="span-6">
           <${Card} id="by-agent" title="By agent" count=${m.coverage.withSummary ? m.agentCount : null}>
             <${UnitBars} groups=${m.coverage.withSummary ? m.byAgent : []} byUnit=${byUnit} partWord="an agent name" label="Cost by agent" empty="No session in this window has an agent name yet. Agent names come from the session summary that collecting writes: collect usage to add it." />
+            ${m.unknownAgent && m.coverage.withSummary ? html`<p class="faint small uq-unknown-agent"><strong>${m.unknownAgent.label}.</strong> ${m.unknownAgent.help}</p>` : null}
             <p class="faint small uq-foot-note">A hand-off’s cost goes to the agent called when the tool recorded it (Copilot, Claude Code; Kiro, from the sub-agent's own session); the rest stays with the agent that started the session. Kiro runs each sub-agent in a session of its own: its credits and hand-off count under the session that started it. “Default chat” is a session where no agent was picked: to work with Cairn’s team, pick the coordinator in your tool. <a href=${`#/usage?${days === 7 ? '' : `days=${days}&`}view=sessions`}>See the sessions</a></p>
           </${Card}>
         </div>

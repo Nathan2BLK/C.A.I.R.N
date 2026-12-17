@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -166,4 +166,71 @@ test('doctor: vaultGitStatus reports unpushed (ahead) commits, remote-ahead (beh
   assert.equal(dirtyCheck.status, 'info');
   assert.match(dirtyCheck.detail, /uncommitted changes/);
   assert.match(dirtyCheck.detail, /1 commit behind origin/, 'both problems are named together');
+});
+
+test('doctor: a vault git repo that Cairn\'s git safety refuses is reported as refused, with the fix, never as "not a repo"', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'cairn-home-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const vault = tmpVault(t);
+  writeFileSync(join(vault, 'note.md'), '# note\n');
+  git(vault, ['init', '--quiet']);
+  commit(vault, 'initial');
+  const marker = join(vault, '..', `cairn-fsmonitor-ran-${process.pid}`);
+  t.after(() => rmSync(marker, { force: true }));
+  git(vault, ['config', '--local', 'core.fsmonitor', `touch ${marker}`]);
+
+  const report = doctorReport({ home, vault });
+  const status = report.backup.vaultGit;
+  assert.equal(status.isRepo, true, 'it is a repository');
+  assert.deepEqual(status.refused.keys, ['core.fsmonitor']);
+  assert.equal(status.refused.code, 'unsafe-git-config');
+  assert.deepEqual(status.refused.commands, [`git -C "${vault}" config --local --unset core.fsmonitor`]);
+  assert.equal(existsSync(marker), false, 'the program named in the setting never ran');
+
+  const finding = report.findings.find(({ rule }) => rule === 'vault-git-refused');
+  assert.equal(finding.severity, 'warn');
+  assert.equal(finding.check, 'backup');
+  assert.match(finding.message, /git repository, but Cairn does not run git in it/);
+  assert.match(finding.message, /core\.fsmonitor/);
+  assert.ok(finding.fix.includes(`git -C "${vault}" config --local --unset core.fsmonitor`), finding.fix);
+
+  const check = healthChecks(report).find((c) => c.id === 'backup');
+  assert.equal(check.status, 'warn', 'Health says so instead of "no remote" or "no history"');
+  assert.match(check.detail, /Cairn does not run git in it/);
+  assert.equal(check.command, status.refused.commands[0]);
+
+  // Following the fix makes the repository readable again; the refusal and its finding are gone.
+  git(vault, ['config', '--local', '--unset', 'core.fsmonitor']);
+  const fixed = doctorReport({ home, vault });
+  assert.equal(fixed.backup.vaultGit.isRepo, true);
+  assert.equal(fixed.backup.vaultGit.refused, undefined);
+  assert.equal(fixed.backup.vaultGit.hasRemote, false);
+  assert.equal(fixed.findings.some(({ rule }) => rule === 'vault-git-refused'), false);
+
+  // A folder that is not a repository is still just "not a repo": no refusal, no finding.
+  const plain = tmpVault(t);
+  const plainReport = doctorReport({ home, vault: plain });
+  assert.deepEqual(plainReport.backup.vaultGit, { isRepo: false });
+  assert.equal(plainReport.findings.some(({ rule }) => rule === 'vault-git-refused'), false);
+});
+
+test('doctor: a vault with core.fsmonitor = true (Git for Windows, feature.manyFiles) is a normal repository', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'cairn-home-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const vault = tmpVault(t);
+  writeFileSync(join(vault, 'note.md'), '# note\n');
+  git(vault, ['init', '--quiet']);
+  commit(vault, 'initial');
+  const bare = mkdtempSync(join(tmpdir(), 'cairn-bare-'));
+  t.after(() => rmSync(bare, { recursive: true, force: true }));
+  git(bare, ['init', '--quiet', '--bare']);
+  git(vault, ['remote', 'add', 'origin', bare]);
+  git(vault, ['config', '--local', 'core.fsmonitor', 'true']);
+
+  const report = doctorReport({ home, vault });
+  assert.equal(report.backup.vaultGit.isRepo, true);
+  assert.equal(report.backup.vaultGit.refused, undefined);
+  assert.equal(report.backup.vaultGit.hasRemote, true, 'the remote is read, as for any repository');
+  assert.equal(report.findings.some(({ rule }) => rule === 'vault-git-refused'), false);
+  assert.equal(healthChecks(report).find((c) => c.id === 'backup').status, 'ok');
 });

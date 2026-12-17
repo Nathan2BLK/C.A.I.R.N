@@ -54,7 +54,7 @@ function editedPaths(args) {
   return [];
 }
 
-// Returns { name, raw, mapped, skill?, agent?, targets? } (	argets: one entry per specialist a hand-off call starts). `raw` is what assertions read:
+// Returns { name, raw, mapped, skill?, agent?, targets? } (targets: one entry per specialist a hand-off call starts). `raw` is what assertions read:
 // for an MCP call that is the MCP tool's own arguments.
 export function canonicalTool(toolName, args, meta = {}) {
   const object = objectOf(args);

@@ -30,15 +30,34 @@ const MAX_LIST = 80;
 const MAX_SCOPE = 400;
 
 // A privacy ceiling uses the brain's scale (green, orange, red), not the notes' classification words
-// (public, internal, confidential, restricted): the two are easy to mix up, so the problem names the value
-// that was refused and, for a classification word, the ceiling it most likely meant.
-const CLASSIFICATION_TO_CEILING = Object.freeze({ public: 'green', internal: 'orange', restricted: 'orange', confidential: 'red' });
+// (public, internal, confidential, restricted): the two are easy to mix up. The problem names the refused
+// value, says when it is a classification, says which level is the most private and what to write instead.
+const CLASSIFICATION_TO_CEILING = Object.freeze({ public: 'green', internal: 'orange', restricted: 'red', confidential: 'red' });
 export function ceilingProblem(value) {
   const shown = typeof value === 'string' ? `"${value.slice(0, 40)}"` : JSON.stringify(value) ?? String(value);
-  const meant = typeof value === 'string' ? CLASSIFICATION_TO_CEILING[value.trim().toLowerCase()] : undefined;
-  const guess = PRIVACY_LEVELS.includes(String(value).trim().toLowerCase()) ? ` (did you mean ${String(value).trim().toLowerCase()}? write it in lower case)`
-    : meant ? ` (${shown} is a note classification; as a ceiling it would be ${meant})` : '';
-  return `privacyCeiling ${shown} is not green, orange or red${guess}; orange is used`;
+  const word = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const head = `privacyCeiling ${shown} is not green, orange or red.`;
+  const until = 'until then orange is used.';
+  if (PRIVACY_LEVELS.includes(word)) return `${head} Write it in lower case: "${word}"; ${until}`;
+  const meant = CLASSIFICATION_TO_CEILING[word];
+  if (meant) return `${head} ${shown} is a note classification, not a privacy level. The most private level is red. Set it to green, orange or red (for ${shown}: ${meant}); ${until}`;
+  return `${head} The most private level is red. Set it to green, orange or red; ${until}`;
+}
+
+/**
+ * Where to fix a card that has problems, one sentence for the doctor, the hub and `cairn brain card`.
+ * `brain` is one of the brains of route.mjs: { own }. Only a card read from the brain itself has problems.
+ */
+export function cardFix(brain) {
+  return brain.own
+    ? 'edit _brain/card.json in your vault, then run cairn brain doctor to check it'
+    : 'edit _brain/card.json in the brain, then run cairn brain card sync';
+}
+
+/** A problem as a sentence: ends with one full stop, never two. */
+export function problemSentence(problem) {
+  const text = String(problem).trim();
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
 export function cardPath(vault) {

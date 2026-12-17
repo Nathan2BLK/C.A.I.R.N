@@ -24,6 +24,15 @@ import { runInstall } from '../install/install.mjs';
 import { applyUpdate, checkUpdate, installInFreshProcess } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
 import { runDoctorFixJob } from './doctor-fix-job.mjs';
+import { logEvent } from '../log/events.mjs';
+
+// A doctor or install-state computation slower than this is a journal warning with each part's time, so a
+// support report says which part is slow on that computer; faster ones are debug lines (detailed mode only).
+export const SLOW_COMPUTE_MS = 5000;
+function logParts(event, started, timings, home) {
+  const ms = Date.now() - started;
+  logEvent(event, { ms, ...timings }, { home, level: ms >= SLOW_COMPUTE_MS ? 'warn' : 'debug' });
+}
 
 const DAY = 86400000;
 const SUMMARY_DAYS = 90;
@@ -148,7 +157,13 @@ async function run({ kind, args, context }) {
   }
   if (kind === 'doctor-fix') return runDoctorFixJob({ args, context, log });
   if (kind === 'pack-source') return packSourceOperation({ home, ...args });
-  if (kind === 'doctor') return doctorReport({ home, vault: args.vault ?? undefined });
+  if (kind === 'doctor') {
+    const timings = {};
+    const started = Date.now();
+    const report = doctorReport({ home, vault: args.vault ?? undefined, timings });
+    logParts('hub.doctor', started, timings, home);
+    return report;
+  }
   if (kind === 'brain-graph') {
     const { brainGraph } = await import('../brain/graph.mjs');
     return brainGraph(args.vault, { audience: args.audience ?? null, foreign: args.foreign ?? null, showRestricted: Boolean(args.showRestricted), id: args.id ?? null });
@@ -161,7 +176,11 @@ async function run({ kind, args, context }) {
   }
   if (kind === 'install-view') {
     const { computeInstallView } = await import('./data.mjs');
-    return computeInstallView({ home, adapters: [...INSTALL_ADAPTERS], budgetAdapters: [...BUDGET_ADAPTERS] });
+    const timings = {};
+    const started = Date.now();
+    const view = await computeInstallView({ home, adapters: [...INSTALL_ADAPTERS], budgetAdapters: [...BUDGET_ADAPTERS], timings });
+    logParts('hub.install', started, timings, home);
+    return view;
   }
   if (kind === 'work-messages') {
     const { sessionMessages } = await import('../transcripts/messages.mjs');
