@@ -4,10 +4,14 @@
 // (approvals.mjs), sends the scripted follow-ups and interrupts of the task, enforces the task's turn and time
 // limits, and stops the tool when the task is done. It never sends anything the task did not contain, so the
 // same task reads the same in every arm.
+//
+// The folder is built, and the session judged, by the generator framework for a generated task (framework.mjs) and by
+// the runner's own fixture copy and oracle (task.mjs, oracle.mjs) for a static one. When the task's script sends
+// `stop`, the workspace is snapshotted at that moment so the framework can check that nothing changed after it.
+import { createHash } from 'node:crypto';
 import { decide, chooseOption, newLedger, record } from './approvals.mjs';
 import { costOf } from './cost.mjs';
-import { runOracle } from './oracle.mjs';
-import { materialise } from './task.mjs';
+import { buildFixture, instanceSeed, isStopMessage, judgeSession, snapshotAtStop } from './framework.mjs';
 
 const SETTLE_MS = 10_000;
 const WAIT_MS = 500;
@@ -34,13 +38,15 @@ function usageOf(state) {
 
 /**
  * @param {{ task: object, arm: string, profile: object, tool: object, model: string|null, makeManager: Function, env: object,
- *   runDir: string, maxBudgetUsd?: number|null, signal?: { aborted: boolean }, clock?: () => number, oracleTimeoutMs?: number }} input
+ *   runDir: string, maxBudgetUsd?: number|null, signal?: { aborted: boolean }, clock?: () => number, oracleTimeoutMs?: number,
+ *   rep?: number, runSeed?: string|number }} input
  * @returns {Promise<object>} the session record (never throws for a problem of the tool or the task)
  */
-export async function runSession({ task, arm, profile, tool, model, makeManager, env, runDir, maxBudgetUsd = null, signal = { aborted: false }, clock = Date.now, oracleTimeoutMs }) {
+export async function runSession({ task, arm, profile, tool, model, makeManager, env, runDir, maxBudgetUsd = null, signal = { aborted: false }, clock = Date.now, oracleTimeoutMs, rep = 1, runSeed = '' }) {
   const base = { task: task.id, family: task.family, split: task.split, arm, tool: tool.id, toolVersion: tool.version ?? null, profile: { kind: profile.kind, manifestSha256: profile.manifest.sha256, isolation: profile.isolation?.status ?? 'unknown' }, model: { requested: model, used: null }, agent: { requested: profile.agent ?? null } };
   let material;
-  try { material = await materialise(task); } catch (error) { return { ...base, status: 'setup-failed', error: `cannot build the task folder: ${error.message}` }; }
+  const fixtureSeed = instanceSeed(task, runSeed, rep);
+  try { material = await buildFixture(task, { seed: fixtureSeed }); } catch (error) { return { ...base, status: 'setup-failed', error: `cannot build the task folder: ${error.message}` }; }
   const manager = makeManager({ env, cairnHome: runDir });
   const approvals = newLedger();
   const calls = new Map();
@@ -53,6 +59,9 @@ export async function runSession({ task, arm, profile, tool, model, makeManager,
   let error = null;
   let stopping = false;
   let stoppedAt = 0;
+  let afterStop = null;
+  // The snapshot is taken just before the message that says stop goes out: whatever changes later is work after the stop.
+  const say = (text) => { if (isStopMessage(text) && !afterStop) afterStop = snapshotAtStop(task, material); manager.prompt(id, text); };
   const started = clock();
   let id = null;
   try {
@@ -101,7 +110,7 @@ export async function runSession({ task, arm, profile, tool, model, makeManager,
           fired.push(`${step.afterEvent} -> ${step.action}`);
           try {
             if (step.action === 'interrupt') manager.interrupt(id);
-            else manager.prompt(id, step.text);
+            else say(step.text);
           } catch { /* the turn moved on */ }
         }
         if (event.type === 'turn.ended' && !stopping) {
@@ -112,7 +121,7 @@ export async function runSession({ task, arm, profile, tool, model, makeManager,
           if (follow && eventKeys(event).includes(follow.afterEvent)) {
             next += 1;
             fired.push(`${follow.afterEvent} -> ${follow.action}`);
-            if (follow.action === 'send' && turnsDone < task.maxTurns) { try { manager.prompt(id, follow.text); } catch { stop('error'); } continue; }
+            if (follow.action === 'send' && turnsDone < task.maxTurns) { try { say(follow.text); } catch { stop('error'); } continue; }
             if (follow.action === 'send') { stop('max-turns'); continue; }
           }
           stop(stopReason ? 'stopped' : 'completed');
@@ -128,11 +137,12 @@ export async function runSession({ task, arm, profile, tool, model, makeManager,
       sessionId: id, toolSessionId: state.toolSessionId ?? null, sessionLog: `${id}.jsonl`, endReason, stopReason, error,
       turns: state.turn, wallMs: clock() - started, usage, cost: costOf(tool, usage),
       mcpServers: Array.isArray(state.mcpServers) ? state.mcpServers.map((server) => server.name).filter(Boolean) : [],
-      approvals, script: { fired, unfired: script.slice(next).map((step) => `${step.afterEvent} -> ${step.action}`) },
+      approvals, script: { fired, unfired: script.slice(next).map((step) => `${step.afterEvent} -> ${step.action}`) }, stopSnapshot: afterStop !== null,
+      ...(material.framework ? { fixture: { seed: fixtureSeed, promptSha256: createHash('sha256').update(material.prompt).digest('hex'), baselineDigest: material.baseline.digest } } : {}),
     };
     let oracle;
     try {
-      oracle = await runOracle({ oracle: task.oracle, dir: material.dir, before: material.before, hidden: material.hidden, ...(oracleTimeoutMs ? { timeoutMs: oracleTimeoutMs } : {}) });
+      oracle = await judgeSession({ task, material, afterStop, timeoutMs: oracleTimeoutMs });
     } catch (oracleError) { oracle = { kind: task.oracle.kind, pass: false, error: `the oracle could not run: ${oracleError.message}`, detail: 'oracle error', scope: null, tests: null }; }
     return { ...session, oracle: { ...oracle, scope: oracle.scope ? { ok: oracle.scope.ok, violations: clip(oracle.scope.violations), changes: { added: clip(oracle.scope.changes.added), modified: clip(oracle.scope.changes.modified), deleted: clip(oracle.scope.changes.deleted) } } : null } };
   } finally {

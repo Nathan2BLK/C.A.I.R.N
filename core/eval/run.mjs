@@ -21,8 +21,9 @@ import { resultsDir } from '../transcripts/run.mjs';
 import { Spend, capReached, liveCost, previousMean, resolveCaps } from './cost.mjs';
 import { hashProfileDir } from './manifest.mjs';
 import { parseArms, planMatrix } from './schedule.mjs';
+import { checkFixture, instanceSeed, usesFramework } from './framework.mjs';
 import { runSession } from './session.mjs';
-import { checkDeterministic, loadSuite } from './task.mjs';
+import { loadSuite } from './task.mjs';
 
 export const EXPERIMENT_SCHEMA = 'cairn.experiment/1';
 export const PLAN_SCHEMA = 'cairn.experiment-plan/1';
@@ -55,14 +56,17 @@ function costLine({ estimate, tool, sessions }) {
   return `cost: about ${number(estimate.mean * sessions, 2)} ${estimate.unit} for ${sessions} session(s), from the mean of ${estimate.sessions} earlier session(s) (${estimate.file})`;
 }
 
+const tally = (list, key) => Object.fromEntries([...new Set(list.map((item) => item[key]))].sort().map((name) => [name, list.filter((item) => item[key] === name).length]));
+const counted = (counts) => Object.entries(counts).map(([name, count]) => `${name} ${count}`).join(', ');
+
 /** Everything that can be known without a model: what would run, in which order, under which caps. */
-export function buildPlan({ tool, model, arms, reps, seed, split, suite, tasks, matrix, estimate, caps, warnings }) {
+export function buildPlan({ tool, model, arms, reps, seed, split, suite, tasks, shared, matrix, estimate, caps, warnings }) {
   return {
     schema: PLAN_SCHEMA,
     tool: { id: tool.id, name: tool.name, found: tool.found, version: tool.version ?? null, unit: tool.unit, supportsLiveCost: liveCost(tool) },
     model: model ?? null, arms, reps, seed, split,
-    suite: { name: basename(suite), tasks: tasks.map((task) => ({ id: task.id, family: task.family, split: task.split })) },
-    counts: { tasks: tasks.length, arms: arms.length, reps, sessions: matrix.sessions.length },
+    suite: { name: basename(suite), tasks: tasks.map((task) => ({ id: task.id, family: task.family, split: task.split, expects: task.expects, engine: usesFramework(task) ? 'generator-framework' : task.fixture.kind })), shared: shared ?? [] },
+    counts: { tasks: tasks.length, arms: arms.length, reps, sessions: matrix.sessions.length, byFamily: tally(tasks, 'family'), bySplit: tally(tasks, 'split') },
     sessions: matrix.sessions.map(({ n, task, rep, arm, position }) => ({ n, task, rep, arm, position })),
     cost: { estimate: estimate ?? null, text: costLine({ estimate, tool, sessions: matrix.sessions.length }) },
     caps: caps ?? null,
@@ -75,9 +79,12 @@ export function formatPlan(plan, { dryRun }) {
     `${dryRun ? 'Experiment plan (dry run: no model is called, no result is written)' : 'Experiment plan'}`,
     `Tool: ${plan.tool.name} (${plan.tool.id}${plan.tool.version ? ` ${plan.tool.version}` : ''})${plan.tool.found ? '' : ' - NOT FOUND on this computer'}, model: ${plan.model ?? "the tool's default"}`,
     `Arms: ${plan.arms.join(' vs ')}   repetitions: ${plan.reps}   seed: ${plan.seed}   split: ${plan.split}`,
-    `Suite ${plan.suite.name}: ${plan.counts.tasks} task(s): ${plan.suite.tasks.map((task) => task.id).join(', ')}`,
+    `Suite ${plan.suite.name}: ${plan.counts.tasks} task(s). Families: ${counted(plan.counts.byFamily)}. Splits: ${counted(plan.counts.bySplit)} (reported apart; tune is for developing a setup, heldout for the final check)`,
     `Sessions: ${plan.counts.sessions} = ${plan.counts.tasks} task(s) x ${plan.counts.arms} arms x ${plan.counts.reps} repetition(s)`,
     '',
+    'Tasks (the replay scenario each one expects; a generated task builds its own workspace from a seed derived per repetition, the same in both arms):',
+    ...plan.suite.tasks.map((task) => `  ${task.id.padEnd(26)} ${task.family.padEnd(14)} ${task.split.padEnd(8)} ${task.engine.padEnd(19)} expects ${task.expects.length ? task.expects.join(', ') : 'no scenario (a plain task)'}`),
+    ...(plan.suite.shared.length ? [`Not tasks: ${plan.suite.shared.map((name) => `${name}/`).join(', ')} (shared generator code)`, ''] : ['']),
     'Schedule (pairs run in this order; the arm that goes first alternates and comes from the seed):',
   ];
   const pairs = new Map();
@@ -101,7 +108,7 @@ export function formatPlan(plan, { dryRun }) {
 }
 
 /** Per-arm numbers and the paired outcomes. No significance is computed: the counts are what they are. */
-export function summarize({ sessions, arms, pairs }) {
+function summarizeSet({ sessions, arms, pairs }) {
   const byArm = {};
   for (const arm of arms) {
     const own = sessions.filter((session) => session.arm === arm);
@@ -139,14 +146,26 @@ export function summarize({ sessions, arms, pairs }) {
   return { byArm, paired, firstArm: arms[0], secondArm: arms[1], note: 'Counts only: no significance test is computed. Few pairs cannot show a real difference; the discordant pairs (one arm passes, the other fails) are the evidence.' };
 }
 
-function pairsOf({ matrix, sessions, arms }) {
+/** The whole run and each split on its own: tune is for developing a setup, only heldout is reported as a result. */
+export function summarize({ sessions, arms, pairs }) {
+  const whole = summarizeSet({ sessions, arms, pairs });
+  const names = [...new Set([...sessions.map((session) => session.split), ...pairs.map((pair) => pair.split)].filter(Boolean))].sort();
+  const bySplit = {};
+  for (const name of names) {
+    const { byArm, paired } = summarizeSet({ sessions: sessions.filter((session) => session.split === name), arms, pairs: pairs.filter((pair) => pair.split === name) });
+    bySplit[name] = { byArm, paired };
+  }
+  return { ...whole, bySplit };
+}
+
+function pairsOf({ matrix, sessions, arms, splitOf }) {
   return matrix.pairs.map((pair) => {
     const own = Object.fromEntries(arms.map((arm) => [arm, sessions.find((session) => session.pair === pair.pair && session.arm === arm) ?? null]));
     const done = arms.every((arm) => own[arm]?.status === 'ran');
     const passed = (arm) => Boolean(own[arm]?.oracle?.pass);
     const outcome = !done ? 'incomplete' : passed(arms[0]) && passed(arms[1]) ? 'both-pass' : !passed(arms[0]) && !passed(arms[1]) ? 'both-fail' : `${passed(arms[0]) ? arms[0] : arms[1]}-only`;
     return {
-      pair: pair.pair, task: pair.task, rep: pair.rep, order: pair.order, outcome,
+      pair: pair.pair, task: pair.task, split: splitOf.get(pair.task) ?? null, rep: pair.rep, order: pair.order, outcome,
       arms: Object.fromEntries(arms.map((arm) => [arm, own[arm] ? { n: own[arm].n, status: own[arm].status, pass: own[arm].oracle?.pass ?? null, endReason: own[arm].endReason ?? null, cost: own[arm].cost ?? null, outputTokens: own[arm].usage?.outputTokens ?? null, wallMs: own[arm].wallMs ?? null } : { status: 'not-run' }])),
     };
   });
@@ -161,6 +180,15 @@ export function formatResult(result, file) {
   }
   const p = result.summary.paired;
   lines.push(`Pairs: ${p.complete} complete, ${p.incomplete} incomplete. Both pass ${p.bothPass}, both fail ${p.bothFail}, only ${result.summary.firstArm} ${p.onlyFirstArm}, only ${result.summary.secondArm} ${p.onlySecondArm}.`, result.summary.note);
+  const splits = Object.entries(result.summary.bySplit ?? {});
+  if (splits.length > 1) {
+    // The two splits are never added together: tune is where a setup is developed, heldout is the result to report.
+    lines.push('', 'By split (never added together; tune is for developing a setup, only heldout is a result):');
+    for (const [name, part] of splits) {
+      const arms = result.arms.map((item) => item.name).map((arm) => `${arm} ${part.byArm[arm].pass}/${part.byArm[arm].ran}`).join(', ');
+      lines.push(`  ${name.padEnd(8)} pass ${arms}; pairs ${part.paired.complete} complete (both pass ${part.paired.bothPass}, both fail ${part.paired.bothFail}, only ${result.summary.firstArm} ${part.paired.onlyFirstArm}, only ${result.summary.secondArm} ${part.paired.onlySecondArm}), ${part.paired.incomplete} incomplete`);
+    }
+  }
   for (const item of result.skipped) lines.push(`skipped: ${item}`);
   for (const session of result.sessions.filter((entry) => entry.status !== 'ran')) lines.push(`setup failed: ${session.task} ${session.arm} rep ${session.rep}: ${session.error}`);
   if (file) lines.push('', `Results: ${file}`);
@@ -192,8 +220,8 @@ export async function runExperiment(options, seams = {}) {
   }
   const model = options.model ?? null;
   if (model !== null && !validModel(model)) return fail('--model must start with a letter or digit and use letters, digits and ". : / @ - _ [ ]".');
-  const split = options.split ?? 'tune';
-  if (!['tune', 'heldout', 'all'].includes(split)) return fail('--split must be tune (default), heldout or all. The heldout tasks are for final checks only: use them sparingly.');
+  const split = options.split ?? 'all';
+  if (!['tune', 'heldout', 'all'].includes(split)) return fail('--split must be all (default), tune or heldout. Tune is for developing a setup; report only heldout, and use it sparingly.');
   const seed = options.seed ?? randomBytes(4).toString('hex');
 
   const rows = await tools({ cairnHome: home, env });
@@ -224,10 +252,15 @@ export async function runExperiment(options, seams = {}) {
   if (only) for (const id of only) if (!loaded.tasks.some((task) => task.id === id)) return fail(`No task "${id}" in ${loaded.suite}.`);
   if (!tasks.length) return fail(`No task of ${loaded.suite} is in the "${split}" split${only ? ` and named ${only.join(', ')}` : ''}.`);
   tasks = [...tasks].sort((a, b) => a.id.localeCompare(b.id));
+  // A generated task is built twice, for each repetition's seed, before anything is paid for: both arms of a pair
+  // must get the same workspace, prompt and hidden tests. (A static task has one fixture: one check, once.)
+  const splitOf = new Map(tasks.map((task) => [task.id, task.split]));
   for (const task of tasks.filter((entry) => entry.fixture.kind === 'generator')) {
-    let problem;
-    try { problem = await checkDeterministic(task); } catch (error) { problem = `Task ${task.id}: the fixture cannot be built: ${error.message}`; }
-    if (problem) return fail(problem);
+    for (let rep = 1; rep <= (usesFramework(task) ? reps : 1); rep += 1) {
+      let problem;
+      try { problem = await checkFixture(task, { seed: instanceSeed(task, seed, rep) }); } catch (error) { problem = `Task ${task.id}: the fixture cannot be built: ${error.message}`; }
+      if (problem) return fail(problem);
+    }
   }
 
   let candidate = null;
@@ -259,7 +292,7 @@ export async function runExperiment(options, seams = {}) {
   }
   if (caps?.maxSessions && caps.maxSessions < matrix.sessions.length) warnings.push(`--max-sessions ${caps.maxSessions} is below the ${matrix.sessions.length} planned sessions: the run stops early and some pairs are incomplete. Use ${matrix.sessions.length} to run them all.`);
   const estimate = previousMean({ home, tool });
-  const plan = buildPlan({ tool, model, arms, reps, seed, split, suite: loaded.suite, tasks, matrix, estimate, caps, warnings });
+  const plan = buildPlan({ tool, model, arms, reps, seed, split, suite: loaded.suite, tasks, shared: loaded.shared, matrix, estimate, caps, warnings });
   if (dryRun) {
     write(options.json ? `${JSON.stringify({ ...plan, dryRun: true }, null, 2)}\n` : `${formatPlan(plan, { dryRun: true })}\n`);
     return { code: 0, plan };
@@ -321,7 +354,7 @@ export async function runExperiment(options, seams = {}) {
       }
       const task = tasks.find((item) => item.id === planned.task);
       const remaining = caps.cap && liveCost(tool) ? Math.max(0.01, Math.min(1000, Math.round((caps.cap.value - spend.total(caps.cap.unit)) * 100) / 100)) : null;
-      const session = await runSession({ task, arm: planned.arm, profile, tool, model, makeManager, env: sessionEnv(env, profile.env, profile.removeEnv), runDir, maxBudgetUsd: remaining, signal, clock, oracleTimeoutMs });
+      const session = await runSession({ task, arm: planned.arm, profile, tool, model, makeManager, env: sessionEnv(env, profile.env, profile.removeEnv), runDir, maxBudgetUsd: remaining, signal, clock, oracleTimeoutMs, rep: planned.rep, runSeed: seed });
       Object.assign(session, { n: planned.n, rep: planned.rep, pair: planned.pair, position: planned.position, seed });
       session.profile.hashChecked = 'before the session';
       // After the session: the definitions must be as they were, and the tool must have left its session in the isolated profile.
@@ -354,14 +387,14 @@ export async function runExperiment(options, seams = {}) {
         }
       } catch (error) { result.warnings.push(`the cost could not be read afterwards: ${error.message}`); }
     }
-    result.pairs = pairsOf({ matrix, sessions: result.sessions, arms });
+    result.pairs = pairsOf({ matrix, sessions: result.sessions, arms, splitOf });
     result.summary = summarize({ sessions: result.sessions, arms, pairs: result.pairs });
     result.status = result.aborts.length ? 'aborted' : 'completed';
     save();
   } catch (error) {
     result.status = 'failed';
     result.aborts.push({ reason: `error: ${error.message}` });
-    try { result.pairs = pairsOf({ matrix, sessions: result.sessions, arms }); result.summary = summarize({ sessions: result.sessions, arms, pairs: result.pairs }); save(); } catch { /* the first error is the one to show */ }
+    try { result.pairs = pairsOf({ matrix, sessions: result.sessions, arms, splitOf }); result.summary = summarize({ sessions: result.sessions, arms, pairs: result.pairs }); save(); } catch { /* the first error is the one to show */ }
     writeErr(`${error.message}\n`);
     return { code: 1, result };
   } finally {

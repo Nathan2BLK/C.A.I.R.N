@@ -4,10 +4,15 @@
 // without asking a model. The folder is built from a fixture (a directory, or a deterministic generator), the
 // agent works in it, and only AFTER the session ends are the hidden tests written into it and run.
 //
-// Paths in a task (fixture path, generator module, hiddenDir) are resolved from the task's own folder and must
-// stay inside the suite's parent folder (for the standard layout, `evals/`), so a task can share a generator
-// or a fixture with its neighbours but cannot reach elsewhere. A generator is code that runs on this computer:
-// run only suites you trust (they are part of the repository, reviewed like any code).
+// Paths in a `dir` task (fixture path, hiddenDir) and in a runner-style generator task (module) are resolved from
+// the task's own folder and must stay inside the suite's parent folder (for the standard layout, `evals/`), so a
+// task can share a generator or a fixture with its neighbours but cannot reach elsewhere.
+//
+// A generator task whose `fixture.module` is a path from the repository root (`evals/tasks/generators/<family>.mjs`)
+// belongs to the generator framework (core/eval/gen/): the loader validates it with that framework's contract,
+// `oracle.hiddenDir` is then the NAME of a workspace folder that the framework fills after the session (it does
+// not exist beforehand), and core/eval/framework.mjs builds and judges the session. A generator is code that runs on
+// this computer: run only suites you trust (they are part of the repository, reviewed like any code).
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,6 +20,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readFileWithStat, parseJson } from '../fs/json.mjs';
 import { isInside } from '../security/real-path.mjs';
+import { GENERATORS_DIR, repoRoot, scenarioIdsOf, validateTask as validateFrameworkTask } from './gen/task.mjs';
 
 export const TASK_SCHEMA = 'cairn.eval-task/1';
 export const SPLITS = Object.freeze(['tune', 'heldout']);
@@ -131,9 +137,21 @@ function resolveInside(taskDir, relative, root, what) {
 }
 
 /**
+ * The file of a generator-framework module: `fixture.module` read as a path from the repository root, if it is a
+ * file inside it. null when it is not (the task then follows the runner's own rule: relative to its folder).
+ */
+export function frameworkModule(module, root = repoRoot()) {
+  const target = resolve(root, module);
+  if (!isInside(root, target) || !existsSync(target) || !statSync(target).isFile()) return null;
+  const real = realpathSync.native(target);
+  return isInside(realpathSync.native(root), real) ? real : null;
+}
+
+/**
  * Load every task of a suite folder (`<suite>/<id>/task.json`).
  * Nothing is skipped silently: an invalid task is reported with its reasons and the caller refuses to run.
- * @returns {{ suite: string, tasks: object[], invalid: Array<{ dir: string, errors: string[] }>, warnings: Array<{ task: string, warning: string }> }}
+ * The folder `generators` is the generators' code, not a task: it is not loaded and is listed in `shared`.
+ * @returns {{ suite: string, tasks: object[], invalid: Array<{ dir: string, errors: string[] }>, warnings: Array<{ task: string, warning: string }>, shared: string[] }}
  */
 export function loadSuite(suiteDir) {
   const suite = resolve(suiteDir);
@@ -143,8 +161,10 @@ export function loadSuite(suiteDir) {
   const invalid = [];
   const warnings = [];
   const seen = new Set();
+  const shared = [];
   for (const entry of readdirSync(suite, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory()) continue;
+    if (entry.name === basename(GENERATORS_DIR) && !existsSync(join(suite, entry.name, 'task.json'))) { shared.push(entry.name); continue; }
     const dir = join(suite, entry.name);
     const file = join(dir, 'task.json');
     if (!existsSync(file)) { invalid.push({ dir: entry.name, errors: ['no task.json in this folder.'] }); continue; }
@@ -159,14 +179,23 @@ export function loadSuite(suiteDir) {
     let paths = null;
     if (!errors.length) {
       try {
-        paths = {
-          fixture: raw.fixture.kind === 'dir' ? resolveInside(dir, raw.fixture.path, root, 'fixture.path') : null,
-          module: raw.fixture.kind === 'generator' ? resolveInside(dir, raw.fixture.module, root, 'fixture.module') : null,
-          hidden: raw.oracle.hiddenDir !== undefined ? resolveInside(dir, raw.oracle.hiddenDir, root, 'oracle.hiddenDir') : null,
-        };
-        if (paths.fixture && !(existsSync(paths.fixture) && statSync(paths.fixture).isDirectory())) errors.push(`fixture.path "${raw.fixture.path}" is not a folder.`);
-        if (paths.module && !existsSync(paths.module)) errors.push(`fixture.module "${raw.fixture.module}" does not exist.`);
-        if (paths.hidden && !(existsSync(paths.hidden) && statSync(paths.hidden).isDirectory())) errors.push(`oracle.hiddenDir "${raw.oracle.hiddenDir}" is not a folder.`);
+        const shared = raw.fixture.kind === 'generator' ? frameworkModule(raw.fixture.module) : null;
+        if (shared) {
+          // A generator-framework task: the framework's contract applies, and hiddenDir is a workspace folder name
+          // (filled by the generator after the session), not a folder next to the task.
+          paths = { fixture: null, module: shared, hidden: null, framework: true };
+          for (const problem of validateFrameworkTask(raw, { scenarioIds: scenarioIdsOf() })) errors.push(`generator framework: ${problem}`);
+        } else {
+          paths = {
+            fixture: raw.fixture.kind === 'dir' ? resolveInside(dir, raw.fixture.path, root, 'fixture.path') : null,
+            module: raw.fixture.kind === 'generator' ? resolveInside(dir, raw.fixture.module, root, 'fixture.module') : null,
+            hidden: raw.oracle.hiddenDir !== undefined ? resolveInside(dir, raw.oracle.hiddenDir, root, 'oracle.hiddenDir') : null,
+            framework: false,
+          };
+          if (paths.fixture && !(existsSync(paths.fixture) && statSync(paths.fixture).isDirectory())) errors.push(`fixture.path "${raw.fixture.path}" is not a folder.`);
+          if (paths.module && !existsSync(paths.module)) errors.push(`fixture.module "${raw.fixture.module}" does not exist.`);
+          if (paths.hidden && !(existsSync(paths.hidden) && statSync(paths.hidden).isDirectory())) errors.push(`oracle.hiddenDir "${raw.oracle.hiddenDir}" is not a folder.`);
+        }
       } catch (error) { errors.push(error.message); }
     }
     if (errors.length) { invalid.push({ dir: entry.name, errors }); continue; }
@@ -174,7 +203,7 @@ export function loadSuite(suiteDir) {
     for (const warning of found) warnings.push({ task: raw.id, warning });
     tasks.push({ ...raw, taskDir: dir, paths, promptSha256: createHash('sha256').update(raw.prompt).digest('hex') });
   }
-  return { suite, tasks, invalid, warnings };
+  return { suite, tasks, invalid, warnings, shared };
 }
 
 // ---- files: copying a fixture, snapshots and diffs (links are never followed: SEC-12) ----
