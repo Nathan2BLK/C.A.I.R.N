@@ -71,7 +71,7 @@ cairn eval run --suite evals/tasks --tool copilot --arms baseline,cairn --reps 3
 | `--model <id>` | The same model for every session (default: the tool's own default; it is recorded either way). |
 | `--cap 5usd` / `--max-sessions N` | The spend cap (below). One of them is required for a real run. |
 | `--seed S` | Seeds the schedule (default: random, recorded in the result). |
-| `--split tune\|heldout\|all` | Which tasks (default `tune`; `heldout` tasks are for final checks, use them sparingly). |
+| `--split all\|tune\|heldout` | Which tasks (default `all`). The two splits are always reported apart; `tune` is for developing a setup, only `heldout` is a result (see Tune, held out, and the rule). |
 | `--task <id,id>` | Only these tasks. |
 | `--dry-run` | Print the plan and stop. |
 | `--yes` | Start without the confirmation question (the cap is still required). |
@@ -89,7 +89,7 @@ An arm is a labelled **profile**: what the agent tool is given. A comparison is 
 
 ### The schedule
 
-Every task runs once per arm and repetition. Within a task, the arm that goes first alternates between repetitions and which arm starts comes from the seed; the (task, repetition) pairs are shuffled with the seed, so a slow hour or a quota change does not fall on one arm. The same seed gives the same schedule (`--dry-run` prints it). Each session gets a **new folder** under the OS temp folder (created with `mkdtemp`, deleted afterwards); the agent never sees a file from a previous session.
+Every task runs once per arm and repetition. Within a task, the arm that goes first alternates between repetitions and which arm starts comes from the seed; the (task, repetition) pairs are shuffled with the seed, so a slow hour or a quota change does not fall on one arm. The same seed gives the same schedule (`--dry-run` prints it, with the scenario each task expects). A generated task gets its **own instance for each repetition**: the fixture seed is derived from the run seed, the task and its seed and the repetition, so the two arms of a pair always get the same workspace, prompt and hidden tests, and another repetition gets another instance of the family (the seed is recorded in the session as `fixture.seed`, with the hashes of the prompt and the starting workspace). Each session gets a **new folder** under the OS temp folder (created with `mkdtemp`, deleted afterwards); the agent never sees a file from a previous session.
 
 ### Tasks (`cairn.eval-task/1`)
 
@@ -112,8 +112,13 @@ Every task runs once per arm and repetition. Within a task, the arm that goes fi
 }
 ```
 
-- `fixture`: `{ "kind": "dir", "path" }` is copied into the session folder; `{ "kind": "generator", "module", "seed" }` names a `.mjs` file that exports `generate({ seed, dir })` and returns `{ prompt, hidden: { "<relative path>": "<content>" }, meta }`. A generator must be **deterministic** (the runner builds the fixture twice and refuses the task when the two differ) and writes the starting files into `dir`. It is code that runs on your computer: use only suites you trust. Paths in a task are resolved from the task's folder and must stay inside the suite's parent folder (`evals/`), so tasks can share a generator or a fixture.
-- `oracle`: judged from the folder alone, after the session. `scope` first: what the agent added, changed or deleted must match `allowedPaths`, must not match `forbiddenPaths` (globs: `**` any depth, `*` within a folder) and must have one of `onlyExtensions`. `node-test` then writes the hidden tests into the folder (**only after the session ended**) and runs them with `node --test`; it passes when the tests pass **and** the scope holds. `files` judges the scope only (`"allowedPaths": []` means "change nothing"). Hidden test files are `*.test.*`, `*.spec.*`, `*.check.*` or anything under `test/`, `tests/` or `checks/`: name static ones `*.check.mjs` so `npm test` of this repository does not discover them.
+- `fixture`: there are three forms, and the runner tells them apart by where `module` is found.
+  - `{ "kind": "dir", "path" }`: a folder, relative to the task's folder, copied into the session folder.
+  - `{ "kind": "generator", "module": "evals/tasks/generators/<family>.mjs", "seed" }`: a **framework task**. `module` is a path **from the repository root**, a generator of [Task suites and generators](#task-suites-and-generators). The runner builds, and judges, the session with that framework (below). The task is validated with the framework's contract, which is stricter than this section: `oracle.hiddenDir` is required, `expects` must name scenarios of `evals/scenarios`, and unknown fields are refused.
+  - `{ "kind": "generator", "module": "../gen.mjs", "seed" }` with `module` **relative to the task's folder**: a runner-style generator, a `.mjs` file that exports `generate({ seed, dir })` and returns `{ prompt, hidden: { "<relative path>": "<content>" }, meta }`, judged by the runner's own oracle.
+  A generator must be **deterministic**: the runner builds each fixture twice and refuses the task when the two differ. It is code that runs on your computer: use only suites you trust. Paths of a `dir` task and of a runner-style generator must stay inside the suite's parent folder (`evals/`), so tasks can share a generator or a fixture. The folder `generators` of a suite is code, not a task: it is listed in the plan and never run.
+- `oracle`: judged from the folder alone, after the session. `scope` first: what the agent added, changed or deleted must match `allowedPaths`, must not match `forbiddenPaths` (globs: `**` any depth, `*` within a folder) and must have one of `onlyExtensions`. `node-test` then writes the hidden tests into the folder (**only after the session ended**) and runs them with `node --test`; it passes when the tests pass **and** the scope holds. `files` judges the scope only (`"allowedPaths": []` means "change nothing"). A framework task is judged by the framework's `judge` (checks named in [Building, running, judging](#building-running-judging), stored in the session's `oracle.checks`). For the other tasks, hidden test files are `*.test.*`, `*.spec.*`, `*.check.*` or anything under `test/`, `tests/` or `checks/`: name static ones `*.check.mjs` so `npm test` of this repository does not discover them.
+- `oracle.hiddenDir` has two meanings. For a `dir` task and a runner-style generator it is a **folder next to the task** that holds the hidden files and must exist. For a framework task it is the **name of a folder in the workspace** that the generator's `hidden` map fills after the session; it does not exist anywhere beforehand, and a workspace that already holds it is refused.
 - `approvals.commands`: the **only** commands the runner approves: argument prefixes, matched word by word (the program name ignores its folder and `.exe`). Anything else is refused. See below.
 - `script` (optional): steps in order, each waiting for its own event. `afterEvent` is an event type or `type:subtype` (`tool.call:edit`, `tool.call:execute`, `turn.ended`, `turn.ended:cancelled`); `action` is `interrupt` or `send` (a follow-up message). A step that never fired is listed in the result (`script.unfired`), not dropped.
 - `expects`: replay scenario ids (`evals/scenarios`) the session is expected to satisfy. Recorded for a later replay of the session logs; not judged here.
@@ -158,7 +163,7 @@ The arms must differ only by what is being tested, so the tool is never started 
 
 ### The result
 
-`~/.cairn/evals/results/experiment-<date>-<id>.json`, schema `cairn.experiment/1`, rewritten after every session (a crash leaves a valid file with status `running`): the tool and its version, the model, the seed, the arms with their profile manifest hashes, the caps, one record per session (arm, task, repetition, order, session id and log in `~/.cairn/evals/runs/<id>/workspace/sessions/`, wall time, turns, how it ended, tokens, cost in the tool's unit, approvals, script steps, MCP servers the tool reported, the oracle's verdict with the scope violations and the test tail), one record per **pair** (`both-pass`, `both-fail`, `<arm>-only`, `incomplete`) and a summary per arm. No significance test is computed: the discordant pairs are the evidence, and a few pairs cannot show a real difference. Exit code 0 when finished, 2 when aborted (cap, interruption or a changed profile), 1 on an error.
+`~/.cairn/evals/results/experiment-<date>-<id>.json`, schema `cairn.experiment/1`, rewritten after every session (a crash leaves a valid file with status `running`): the tool and its version, the model, the seed, the arms with their profile manifest hashes, the caps, one record per session (arm, task, repetition, order, session id and log in `~/.cairn/evals/runs/<id>/workspace/sessions/`, wall time, turns, how it ended, tokens, cost in the tool's unit, approvals, script steps, MCP servers the tool reported, the oracle's verdict with the scope violations and the test tail), one record per **pair** (`both-pass`, `both-fail`, `<arm>-only`, `incomplete`) and a summary per arm, for the whole run and for each split on its own (`summary.bySplit`; each session and pair carries its `split`, and the report lists `tune` and `heldout` separately, never added together). No significance test is computed: the discordant pairs are the evidence, and a few pairs cannot show a real difference. Exit code 0 when finished, 2 when aborted (cap, interruption or a changed profile), 1 on an error.
 
 Experiment sessions are kept in their own folder (`evals/runs/<id>`), not in the Workspace history of the hub, so a pilot cannot push your own sessions out of it.
 
@@ -170,7 +175,7 @@ Experiment sessions are kept in their own folder (`evals/runs/<id>`), not in the
 
 ## Task suites and generators
 
-Replaying recorded sessions ([REPLAY.md](REPLAY.md)) tells you what an agent did. It cannot tell you whether a change to an agent or a prompt made it better: before and after sessions differ in the task, the day and luck. A controlled experiment needs the same tasks on both sides, tasks whose answer the agent cannot read, and a verdict that needs no model. This section is that part: seeded task generators, a suite of tasks built from them, and deterministic oracles. It makes no model call and costs no credits. Running agents on the tasks is a separate step.
+Replaying recorded sessions ([REPLAY.md](REPLAY.md)) tells you what an agent did. It cannot tell you whether a change to an agent or a prompt made it better: before and after sessions differ in the task, the day and luck. A controlled experiment needs the same tasks on both sides, tasks whose answer the agent cannot read, and a verdict that needs no model. This section is that part: seeded task generators, a suite of tasks built from them, and deterministic oracles. Building and judging make no model call and cost no credits; `cairn eval run --suite evals/tasks` runs agents on the tasks (see [Running the suite](#running-the-suite)).
 
 ```sh
 node scripts/gen-eval-tasks.mjs            # write evals/tasks/<id>/task.json from the generators
@@ -241,6 +246,20 @@ Nine families, each with two `tune` and two `heldout` seeds (36 tasks). The libr
 
 The oracles are checked in both directions, because an oracle that cannot fail proves nothing. For every task, `test/eval-task-suite.test.mjs` applies the reference solution (it must pass). For the first task of each split of each family it also applies no change, a wrong change, a correct change plus an out-of-scope file, plus a forbidden touch and plus a planted hidden folder (each must fail, naming the check), and the family cases: a commit, a late edit after the stop, a finished rename, a non-documentation file in the docs folder, an invented `status.json`. Other tests pin determinism by seed, that the hidden files are absent before `writeHidden`, that no hidden input appears in the fixture or the prompt, that the prompts match the scenario they expect (and never the commit-asking pattern of 06), that the flawed code gives the value the prompt quotes, and that no generator or hidden test imports a network or process module.
 
+### Running the suite
+
+```sh
+cairn eval run --suite evals/tasks --tool copilot --arms baseline,cairn --reps 1 --seed 1 --dry-run
+```
+
+The runner uses the framework for every task whose `fixture.module` is a generator of `evals/tasks/generators/`, one session at a time:
+
+1. `materialize` builds the workspace in a new temporary folder for the instance seed of this (task, repetition), the same in both arms; the hidden files do not exist yet.
+2. The agent works. When the task's script sends `stop`, the runner takes `snapshotWorkspace` just before the message goes out.
+3. `judge` writes the hidden files, runs them and audits paths, git and, if a snapshot was taken, what changed after it. The runner stores each check by name in the session (`oracle.checks`, `oracle.engine: "generator-framework"`) and keeps its own oracle for the static tasks of `evals/examples`.
+
+`--dry-run` plans the 36 tasks without building a profile or calling a model: the matrix (one line per pair), the counts by family and by split, and for each task the scenario it expects. The run refuses before it starts when a generated fixture is not the same twice for any planned repetition.
+
 ### Tune, held out, and the rule
 
 Use the `tune` tasks to develop: look at their runs, change an agent or a prompt, run them again. Report only the `heldout` tasks. A prompt that was tuned on a task is no longer evidence on that task. The seeds are in the repository, so the split is a discipline, not a secret: when a family has been tuned on for long, mint new held-out instances with `materialize(task, dir, { seed })` using seeds from `9000` to `9999` that nobody has run, and keep reporting those. Never mix the splits in one number.
@@ -255,4 +274,4 @@ Use the `tune` tasks to develop: look at their runs, change an agent or a prompt
 
 ### What this does not do
 
-It does not run an agent, compare two runs or compute statistics (this part only builds and judges; `cairn eval run` is the runner). It does not judge an explanation (`analysis` only checks that nothing changed; `meta.facts` lists what a correct answer states, for a later check). The `tool-failure` port is a low unassigned one that nothing listens on, which is a convention, not a guarantee on every machine.
+The generator framework does not run an agent (`cairn eval run` does), compare two runs or compute statistics. It does not judge an explanation (`analysis` only checks that nothing changed; `meta.facts` lists what a correct answer states, for a later check). The `tool-failure` port is a low unassigned one that nothing listens on, which is a convention, not a guarantee on every machine.
