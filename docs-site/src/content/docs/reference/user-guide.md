@@ -485,7 +485,7 @@ A tile opens the brain's own page, with five tabs:
 | Notes | Search and read its notes. Cairn shows one brain's notes at a time: another brain's tab offers to show its notes here |
 | Settings | Edit its card (a sentence on what it holds, topics, the words that point to it in every language you write in, languages) and how Cairn treats it (when it opens, most private note it may hold, encryption, whether agents may write). **Save…** previews the change. The card is written into the brain (`_brain/card.json`) when Cairn may write there, else kept in Cairn's list of brains. **Remove…** forgets the brain; its folder stays |
 | Backup | Its git state and **Commit and push…**, **Pull…**, **Check the remote** (below), with the checks every push runs |
-| Health | Whether Cairn can read it, card problems, and for the brain shown in Notes, its index and note checks |
+| Health | Whether Cairn can read it, card problems (each one in words, with the exact fix; the Brains list shows the first one under *Card needs a fix*), and for the brain shown in Notes, its index and note checks |
 
 Old links (`#/brain?q=…`, `?note=…`) still open the notes of the brain shown.
 
@@ -533,7 +533,7 @@ One read-only check of everything retrieval depends on; it creates and repairs n
 |---|---|---|
 | `privacy-above-ceiling` | error | A brain holds notes more private than its ceiling (paths listed for your own brain). |
 | `brain-unreachable` | warn | Missing, locked or remote, with the fix. |
-| `card-missing`, `card-invalid`, `card-no-vocabulary` | warn (info for your own brain) | The brain cannot be routed to, or its card has unknown fields. |
+| `card-missing`, `card-invalid`, `card-no-vocabulary` | warn (info for your own brain) | The brain cannot be routed to, or its card has a problem (an unknown field, a `privacyCeiling` that is not `green`, `orange` or `red`). One finding per problem, each with its `fix`. |
 | `red-unencrypted` | warn | May hold `red` notes and lives in a git repository without encryption. |
 | `retrieval-setting`, `glossary`, `index-provider`, `trigram-unsupported` | warn | A setting that is ignored, and why. |
 | `near-duplicate` | warn | Two current notes of your brain share 80 % or more of their text (word 5-gram shingles, Jaccard): each is a distractor for the other in every answer. Merge them, or mark the older one `status: superseded` with `superseded_by`. Retired notes and notes under about a dozen words are not compared; at most 20 pairs are listed (`near-duplicate-more` counts the rest). |

@@ -95,7 +95,7 @@ test('usage by agent: no agent picked and no session log read are two different 
   const m = usageModel(d, { now: new Date('2026-12-15T10:00:00Z') });
   const rows = m.byAgent.flatMap((g) => g.rows ?? g.items ?? []);
   assert.equal(rows.find((r) => r.key === '(default)')?.label, 'Default chat, no agent picked');
-  assert.equal(rows.find((r) => r.key === '(unknown)')?.label, 'Not known (no session log)');
+  assert.equal(rows.find((r) => r.key === '(unknown)')?.label, 'No session log on this computer (1 session)');
 });
 
 test('usage rows of a tool switched off are left out everywhere; VS Code and the Copilot app are told apart', () => {

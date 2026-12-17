@@ -351,7 +351,31 @@ test('cost by agent: dropped, default and unknown are three buckets, with plain 
   const labels = m.byAgent.flatMap((g) => g.items.map((i) => i.label));
   assert.ok(labels.includes('Default chat: Copilot dropped the agent picked (Coordinator)'), labels.join(' | '));
   assert.ok(labels.includes('Default chat (Claude Code started without --agent)'));
-  assert.ok(labels.includes('Not known (no session log)'));
+  assert.ok(labels.includes('No session log on this computer (1 session)'), labels.join(' | '));
+  assert.ok(!labels.some((l) => /Not known/.test(l)), 'the old wording is gone');
+});
+
+test('cost by agent: the row for sessions without a log counts them and says what happened and what to do', async () => {
+  const { unknownAgentLabel, UNKNOWN_AGENT_HELP } = await import('../hub/ui/lib/model-usage.mjs');
+  assert.equal(unknownAgentLabel(1), 'No session log on this computer (1 session)');
+  assert.equal(unknownAgentLabel(7), 'No session log on this computer (7 sessions)');
+  assert.equal(unknownAgentLabel(undefined), 'No session log on this computer', 'no count, no invented one');
+  assert.match(UNKNOWN_AGENT_HELP, /no longer on this computer/);
+  assert.match(UNKNOWN_AGENT_HELP, /before this version of Cairn could read that tool's sessions/);
+  assert.match(UNKNOWN_AGENT_HELP, /Update Cairn, then run Collect usage/);
+
+  const mk = (id, transcript, agent = null) => ({ id, session: id, harness: 'kiro', agent, transcript, rows: 1, cost: { credit: 2 }, calls: [], start: '2026-12-15T10:00:00Z' });
+  const sessions = [mk('a', false), mk('b', false), mk('c', true, 'coordinator')];
+  const data = { days: 7, units: { credit: { total: 6, exact: false } }, byTool: [], sessions, sessionCount: 3 };
+  const m = usageModel(data, { requestedDays: 7, now: new Date('2026-12-15T12:00:00Z') });
+  assert.deepEqual(m.unknownAgent, { sessions: 2, label: 'No session log on this computer (2 sessions)', help: UNKNOWN_AGENT_HELP });
+  const item = m.byAgent.flatMap((g) => g.items).find((i) => i.key === '(unknown)');
+  assert.equal(item.label, m.unknownAgent.label);
+  assert.equal(item.sessions, 2);
+  assert.equal(item.value, 4, 'the data logic is unchanged: the two sessions keep their cost');
+
+  const none = usageModel({ ...data, sessions: [mk('c', true, 'coordinator')], sessionCount: 1 }, { requestedDays: 7, now: new Date('2026-12-15T12:00:00Z') });
+  assert.equal(none.unknownAgent, null, 'no such session, no explanation');
 });
 
 /* ---------- Quality ---------- */
