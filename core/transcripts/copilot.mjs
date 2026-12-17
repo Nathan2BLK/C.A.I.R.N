@@ -251,6 +251,8 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
   // (Ctrl+C, a crash, a resumed session) never logs its completion, so a selection whose name matches
   // no open task is still the person's pick: otherwise one lost completion hid every later pick.
   const openTasks = new Map();
+  // Delegated selections not yet closed by a deselection (see subagent.deselected below).
+  let delegatedOpen = 0;
   const trace = (entry) => { if (session.agentTrace.length < 12) session.agentTrace.push(entry); };
   const delegatedTo = (name) => {
     if (openTasks.size === 0) return false;
@@ -302,14 +304,19 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       const name = selectedName(data);
       const delegated = Boolean(event.agentId) || delegatedTo(name);
       trace({ type: event.type, name: name ? shortName(name) : null, agentId: Boolean(event.agentId), openTasks: openTasks.size, delegated, beforeFirstMessage: session.turns.length === 0 });
-      if (delegated) { session.agentEvidence.delegated += 1; continue; }
+      if (delegated) { session.agentEvidence.delegated += 1; delegatedOpen += 1; continue; }
       session.agentEvidence.selected += 1;
       if (!name) continue;
       agent = name;
       if (!session.selectedAgents.includes(agent)) session.selectedAgents.push(agent);
     } else if (event.type === 'subagent.deselected') {
       const deselectedName = selectedName(data);
-      const delegatedEnd = Boolean(event.agentId) || delegatedTo(deselectedName);
+      // The end of a delegated agent is often logged after its `task` call completed, with no agentId
+      // and no name: it closes a delegated selection still open, it is not the person leaving their
+      // agent. Read as such, every hand-off of a coordinator session turned the rest into "default chat".
+      const closesDelegated = !event.agentId && !delegatedTo(deselectedName) && delegatedOpen > 0;
+      const delegatedEnd = Boolean(event.agentId) || delegatedTo(deselectedName) || closesDelegated;
+      if (delegatedEnd && delegatedOpen > 0) delegatedOpen -= 1;
       trace({ type: event.type, name: deselectedName ? shortName(deselectedName) : null, agentId: Boolean(event.agentId), openTasks: openTasks.size, delegated: delegatedEnd, beforeFirstMessage: session.turns.length === 0 });
       if (delegatedEnd) continue;
       session.agentEvidence.deselected += 1;

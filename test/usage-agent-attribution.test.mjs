@@ -99,6 +99,36 @@ test('copilot: a hand-off that never logged its end (interrupted) no longer hide
   assert.deepEqual(pick, { type: 'subagent.selected', name: 'coordinator', agentId: false, openTasks: 1, delegated: false, beforeFirstMessage: false });
 });
 
+// Work-PC trace (2026-12-17): "selected coordinator > selected <agent> [agentId, delegated] > deselected
+// [after a message]": the delegated agent's end comes after its task completed, with no agentId and no
+// name. It was read as the person leaving the coordinator, so the rest of the session was "default chat".
+test('copilot: the end of a delegated agent logged after its task completed does not drop the session agent', () => {
+  const s = normalizeCopilotEvents('d', [
+    ev('session.start', { startTime: '2026-12-10T10:00:00Z' }),
+    ev('subagent.selected', { agentName: 'coordinator' }, '2026-12-10T10:00:00.5Z'),
+    typed('look into it', '2026-12-10T10:00:01Z'),
+    task('researcher', 't1', '2026-12-10T10:00:02Z'),
+    ev('subagent.selected', { agentName: 'researcher' }, '2026-12-10T10:00:03Z', 'agent-1'),
+    done('t1', '2026-12-10T10:01:00Z'),
+    ev('subagent.deselected', {}, '2026-12-10T10:01:01Z'),
+    typed('now plan', '2026-12-10T10:02:00Z'),
+    typed('go on', '2026-12-10T10:03:00Z'),
+    typed('and ship', '2026-12-10T10:04:00Z'),
+  ]);
+  assert.equal(s.agent, 'coordinator');
+  assert.equal(s.agentEvidence.deselected, 0);
+  // With no delegated selection open, a deselection is still the person (or Copilot) leaving the agent.
+  const left = normalizeCopilotEvents('l', [
+    ev('subagent.selected', { agentName: 'coordinator' }, '2026-12-10T10:00:00.5Z'),
+    typed('one', '2026-12-10T10:00:01Z'),
+    ev('subagent.deselected', {}, '2026-12-10T10:01:01Z'),
+    typed('two', '2026-12-10T10:02:00Z'),
+    typed('three', '2026-12-10T10:03:00Z'),
+  ]);
+  assert.equal(left.agent, null);
+  assert.equal(left.agentEvidence.deselected, 1);
+});
+
 test('copilot: a resumed session forgets hand-offs left open before it stopped', () => {
   const s = normalizeCopilotEvents('r', [
     typed('start', '2026-12-10T10:00:01Z'),
