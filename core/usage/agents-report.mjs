@@ -19,24 +19,30 @@ const traceWord = (entry) => {
 
 // Why sessions land where they do, as shapes counted over sessions: event types, agent names, flags,
 // Copilot's field names and tag names. A tag name is shown only when 3 or more sessions have it, so a
-// tag someone typed in one message never appears.
+// tag someone typed in one message never appears; the same holds for the names in a session folder.
 function explainView(sessions) {
   const groups = {};
   for (const session of sessions) {
     if (isZeroUsage(session)) continue;
     const group = session.agent ? shortName(session.agent) : session.droppedAgent ? '(default: agent dropped)' : '(default chat)';
-    const view = groups[group] ??= { sessions: 0, traces: {}, startKeys: {}, startValues: {}, tags: {} };
+    const view = groups[group] ??= { sessions: 0, traces: {}, startKeys: {}, startValues: {}, tags: {}, eventTypes: {}, agentFields: {}, folder: {} };
     view.sessions += 1;
     bump(view.traces, session.agentTrace?.length ? session.agentTrace.slice(0, 6).map(traceWord).join(' > ') : '(no agent event)');
     const shape = session.startShape;
     bump(view.startKeys, shape ? [...shape.keys, ...(shape.contextKeys ?? []).map((key) => `context.${key}`)].join(',') || '(empty)' : '(no session.start)');
     for (const [key, value] of Object.entries(shape?.values ?? {})) bump(view.startValues, `${key}=${value}`);
     for (const tag of session.injectedTags ?? []) bump(view.tags, tag);
+    for (const type of session.eventTypes ?? []) bump(view.eventTypes, type);
+    for (const field of session.agentFields ?? []) bump(view.agentFields, field);
+    for (const name of session.folderShape ?? []) bump(view.folder, name);
   }
   for (const view of Object.values(groups)) {
     view.traces = Object.fromEntries(Object.entries(sorted(view.traces)).slice(0, 8));
     view.startKeys = Object.fromEntries(Object.entries(sorted(view.startKeys)).slice(0, 4));
     view.startValues = sorted(view.startValues);
+    view.eventTypes = Object.fromEntries(Object.entries(sorted(view.eventTypes)).slice(0, 60));
+    view.agentFields = Object.fromEntries(Object.entries(sorted(view.agentFields)).slice(0, 40));
+    view.folder = Object.fromEntries(Object.entries(sorted(view.folder)).filter(([, count]) => count >= 3).slice(0, 60));
     view.tags = sorted(Object.fromEntries(Object.entries(view.tags).filter(([, count]) => count >= 3)));
   }
   return groups;
@@ -115,6 +121,10 @@ export function formatAgentsReport(report) {
       lines.push('    session.start fields:');
       for (const [keys, count] of Object.entries(explained.startKeys)) lines.push(`      ${String(count).padStart(4)}  ${keys}`);
       if (Object.keys(explained.startValues).length) lines.push(`    session.start values: ${Object.entries(explained.startValues).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+      const listed = (title, map) => { if (Object.keys(map ?? {}).length) lines.push(`    ${title}: ${Object.entries(map).map(([k, v]) => `${k} ${v}`).join(', ')}`); };
+      listed('event types (sessions that have them)', explained.eventTypes);
+      listed('fields naming an agent or a mode', explained.agentFields);
+      listed('session folder', explained.folder);
       if (Object.keys(explained.tags).length) lines.push(`    tags before the first messages: ${Object.entries(explained.tags).map(([k, v]) => `${k} ${v}`).join(', ')}`);
     }
   }
