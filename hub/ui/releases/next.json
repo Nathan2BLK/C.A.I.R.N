@@ -1,43 +1,147 @@
 {
   "schema": "cairn.release-story/1",
   "version": "next",
-  "headline": "Run your sessions, know what is new, checked on every change",
-  "summary": "Agent sessions you start and follow from the app, this page with what each version brings, and a security pass whose rules now run on every change.",
+  "headline": "Cairn 1.0: guided from the first window, built to last",
+  "summary": "A first run that sets everything up with you, a chat with your agents in the app, a page that says what each version brings, and a written promise of what stays stable across 1.x.",
   "highlights": [
     {
       "id": "guided-setup",
       "title": "Set up in one guided path",
       "pitch": "The first time Cairn opens, it takes you through the setup one step per screen: your AI tools, the team's install, your brain, a first session with the coordinator, then usage and checks. Each change is previewed first, any step can be passed, and you can stop and come back.",
       "figures": [
-        { "value": "7", "label": "steps, one per screen" },
-        { "value": "5 min", "label": "from the first window to a first session" }
+        {
+          "value": "7",
+          "label": "steps, one per screen"
+        },
+        {
+          "value": "5 min",
+          "label": "from the first window to a first session"
+        }
       ],
-      "try": { "label": "Open the guided setup", "href": "#/welcome/welcome" }
+      "try": {
+        "label": "Open the guided setup",
+        "href": "#/welcome/welcome"
+      },
+      "image": {
+        "name": "guided-setup",
+        "alt": "The guided setup on the first run: one step per screen, your AI tools found on this computer.",
+        "shot": {
+          "route": "#/welcome/welcome"
+        }
+      },
+      "docs": "docs/GETTING-STARTED.md#2-guided-setup-recommended"
     },
     {
       "id": "workspace",
       "title": "A chat with your agents, shaped your way",
       "pitch": "The Sessions screen opens on a message box: write and send, no folder to choose. Pick the model and the effort each tool offers, decide how much of the agents' work you see (Essentials, Steps, Everything), and set the layout that suits you. Sessions keep the names their tools give them.",
-      "image": { "name": "workspace", "alt": "The Sessions screen: a chat with the message box, the model chip and the agents' steps folded between the answers.", "shot": { "route": "#/workspace" } },
-      "try": { "label": "Open Sessions", "href": "#/workspace" },
+      "image": {
+        "name": "workspace",
+        "alt": "The Sessions screen: a chat with the message box, the model chip and the agents' steps folded between the answers.",
+        "shot": {
+          "route": "#/workspace"
+        }
+      },
+      "try": {
+        "label": "Open Sessions",
+        "href": "#/workspace"
+      },
       "docs": "docs/howto/workspace.md#start-a-chat"
+    },
+    {
+      "id": "repair",
+      "title": "A broken file gets a Repair button",
+      "pitch": "A damaged config, settings or jobs file used to stop Cairn. Now Setup › Health names it and offers Repair…: the preview says the file is set aside and Cairn starts again from the defaults for that file only.",
+      "image": {
+        "name": "health",
+        "alt": "Setup › Health with each check in plain words and the button that fixes it.",
+        "shot": {
+          "route": "#/setup/health"
+        }
+      },
+      "try": {
+        "label": "Open Health",
+        "href": "#/setup/health"
+      },
+      "docs": "docs/TROUBLESHOOTING.md"
     },
     {
       "id": "whats-new",
       "title": "What's new, in the app",
       "pitch": "This page. After an update the spark button in the top bar carries a dot: each version shows its best features first, with a picture and a button to try them, and everything else folded below.",
-      "image": { "name": "whats-new", "alt": "The What's new page: the installed version first, its features as cards with pictures and Try it buttons.", "shot": { "route": "#/whats-new", "wait": 1400 } },
-      "try": { "label": "See every version", "href": "#/whats-new" }
+      "image": {
+        "name": "whats-new",
+        "alt": "The What's new page: the installed version first, its features as cards with pictures and Try it buttons.",
+        "shot": {
+          "route": "#/whats-new",
+          "wait": 1400
+        }
+      },
+      "try": {
+        "label": "See every version",
+        "href": "#/whats-new"
+      }
     },
     {
       "id": "security",
       "title": "Checked for security on every change",
       "pitch": "A full security audit before 1.0, and the rules it produced now run on every change: private notes stay private however their label is written, packs show what they can do before they do more, and agent sessions cannot approve their own requests.",
       "figures": [
-        { "value": "41", "label": "written security standards" },
-        { "value": "5", "label": "automatic checks in CI" }
+        {
+          "value": "41",
+          "label": "written security standards"
+        },
+        {
+          "value": "5",
+          "label": "automatic checks in CI"
+        }
       ],
       "docs": "docs/SECURITY-STANDARDS.md"
+    },
+    {
+      "id": "stable",
+      "title": "Built to last: what 1.x keeps stable",
+      "pitch": "Your configuration, the --json outputs, the hub API, the MCP tools, packs and brains: everything Cairn promises to keep across 1.x is on one page, and a test fails the day one of them changes by accident.",
+      "figures": [
+        {
+          "value": "320",
+          "label": "new corner-case tests"
+        },
+        {
+          "value": "2",
+          "label": "systems tested on every change"
+        }
+      ],
+      "docs": "docs/STABILITY.md",
+      "chart": {
+        "label": "Tests written, version by version",
+        "items": [
+          {
+            "label": "0.10.0",
+            "value": 758
+          },
+          {
+            "label": "0.11.1",
+            "value": 815
+          },
+          {
+            "label": "0.12.0",
+            "value": 1142
+          },
+          {
+            "label": "0.12.2",
+            "value": 1220
+          },
+          {
+            "label": "1.0.0-rc.1",
+            "value": 1367
+          },
+          {
+            "label": "1.0.0",
+            "value": 2177
+          }
+        ]
+      }
     }
   ]
 }
