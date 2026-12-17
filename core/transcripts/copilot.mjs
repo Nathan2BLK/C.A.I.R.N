@@ -168,9 +168,25 @@ export function dataShape(data) {
 }
 
 const SHAPE_NAME = /^[A-Za-z][\w.-]{0,60}$/;
-const AGENT_FIELD = /agent|mode|persona|participant/i;
+const AGENT_FIELD = /agent|mode(?!l)|persona|participant/i;
+// Short identifier-like values of the fields that say how a turn ran (ask, plan, autopilot...), never free text.
+const MODE_FIELDS = ['agentMode', 'newMode', 'mode'];
+const MODE_VALUE = /^[\w.:-]{1,32}$/;
+const CAIRN_AGENT_HEADING = /<!--\s*cairn:managed-file\s*-->\s*#\s+([\w.:-]{1,64})\s*(?:\n|$)/g;
 function noteShape(session, event, data) {
   if (typeof event.type !== 'string' || !SHAPE_NAME.test(event.type)) return;
+  for (const key of MODE_FIELDS) {
+    if (typeof data[key] === 'string' && MODE_VALUE.test(data[key]) && session.modeValues.size < 60) session.modeValues.add(`${event.type}.${key}=${data[key]}`);
+  }
+  // The session's own instructions (not a sub-agent's): a Cairn agent file found in them names the agent
+  // the client loaded, when it logged no selection. Only the name from the file's heading is kept.
+  if ((event.type === 'system.message' || event.type === 'instruction.update') && !event.agentId) {
+    for (const key of Object.keys(data)) if (SHAPE_NAME.test(key) && session.instructionFields.size < 40) session.instructionFields.add(`${event.type}.${key}`);
+    for (const value of Object.values(data)) {
+      if (typeof value !== 'string' || !value.includes('cairn:managed-file')) continue;
+      for (const match of value.matchAll(CAIRN_AGENT_HEADING)) if (session.instructionAgents.size < 20) session.instructionAgents.add(shortName(match[1]));
+    }
+  }
   if (session.eventTypes.size < 200) session.eventTypes.add(event.type);
   if (session.agentFields.size >= 200) return;
   for (const key of Object.keys(event)) if (key !== 'data' && key !== 'type' && AGENT_FIELD.test(key) && SHAPE_NAME.test(key)) session.agentFields.add(`${event.type}:${key}`);
@@ -207,6 +223,8 @@ export function folderShape(directory) {
       const keys = /\.json$/i.test(entry.name)
         ? Object.keys(Object(parseJson(text)))
         : [...text.matchAll(/^([A-Za-z][\w-]{0,40}):/gm)].map((match) => match[1]);
+      // Which client wrote the session (CLI, desktop app...): short values of these fields only.
+      for (const match of text.matchAll(/^(client_name|last_client_name|host_type):[ \t]*["']?([\w .:@/-]{1,40}?)["']?[ \t]*$/gm)) shape.push(`${entry.name}:${match[1]}=${match[2]}`);
       for (const key of [...new Set(keys)].filter((name) => SHAPE_NAME.test(name)).slice(0, 30)) shape.push(`${entry.name}:${key}`);
     } catch { /* unreadable: the name alone */ }
   }
@@ -294,6 +312,9 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
   // where a client that logs no subagent.selected (the Copilot desktop app) may still name the agent.
   Object.defineProperty(session, 'eventTypes', { value: new Set(), enumerable: false });
   Object.defineProperty(session, 'agentFields', { value: new Set(), enumerable: false });
+  Object.defineProperty(session, 'modeValues', { value: new Set(), enumerable: false });
+  Object.defineProperty(session, 'instructionFields', { value: new Set(), enumerable: false });
+  Object.defineProperty(session, 'instructionAgents', { value: new Set(), enumerable: false });
   let current = null;
   let agent = null;
   // `task` calls started and not yet completed (toolCallId -> agent asked for, or null): an agent

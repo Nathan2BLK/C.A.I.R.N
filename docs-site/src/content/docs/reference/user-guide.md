@@ -670,7 +670,7 @@ cairn usage agents --since 7d --json
 
 Known tool limit: VS Code's Chat panel does not apply an agent picked in its agent picker to Copilot agent-host sessions (microsoft/vscode#343405); those sessions really run as the default chat. The Agent view applies it.
 
-`cairn usage agents --explain` adds, for Copilot, the shape behind each group: the agent events of each session (type, agent name, whether a hand-off was running), the field names of `session.start` and tag names Copilot puts in front of the first messages (only those found in 3 sessions or more), the event types, the fields whose name speaks of an agent or a mode, and what else the session folder holds (file names found in 3 sessions or more, field names of small JSON or YAML files). Still no text, prompts or paths: paste it when sessions you ran with an agent land under *Default chat*.
+`cairn usage agents --explain` adds, for Copilot, the shape behind each group: the agent events of each session (type, agent name, whether a hand-off was running), the field names of `session.start` and tag names Copilot puts in front of the first messages (only those found in 3 sessions or more), the event types, the fields whose name speaks of an agent or a mode, and what else the session folder holds (file names found in 3 sessions or more, field names of small JSON or YAML files, the client that wrote the session), how many messages you typed in each kind of session, and the Cairn agent files found in a session's own instructions. Still no text, prompts or paths: paste it when sessions you ran with an agent land under *Default chat*.
 
 A pack can also come from its own git repository, yours or someone else's, public or private:
 

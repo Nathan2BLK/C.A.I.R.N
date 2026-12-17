@@ -25,9 +25,19 @@ function explainView(sessions) {
   for (const session of sessions) {
     if (isZeroUsage(session)) continue;
     const group = session.agent ? shortName(session.agent) : session.droppedAgent ? '(default: agent dropped)' : '(default chat)';
-    const view = groups[group] ??= { sessions: 0, traces: {}, startKeys: {}, startValues: {}, tags: {}, eventTypes: {}, agentFields: {}, folder: {} };
+    const view = groups[group] ??= { sessions: 0, traces: {}, startKeys: {}, startValues: {}, tags: {}, eventTypes: {}, agentFields: {}, folder: {}, traceMessages: {}, modes: {}, instructionFields: {}, instructionAgents: {} };
     view.sessions += 1;
-    bump(view.traces, session.agentTrace?.length ? session.agentTrace.slice(0, 6).map(traceWord).join(' > ') : '(no agent event)');
+    // Default-chat groups show the whole kept trace (12 events): the event that lost the agent is often late.
+    const trace = session.agentTrace?.length ? session.agentTrace.slice(0, session.agent ? 6 : 12).map(traceWord).join(' > ') : '(no agent event)';
+    bump(view.traces, trace);
+    const typed = session.turns.filter((turn) => turn.origin === 'user');
+    const size = view.traceMessages[trace] ??= { typed: 0, underAgent: 0, nanoAiu: 0 };
+    size.typed += typed.length;
+    size.underAgent += typed.filter((turn) => turn.agent).length;
+    size.nanoAiu += session.shutdown?.totalNanoAiu ?? 0;
+    for (const value of session.modeValues ?? []) bump(view.modes, value);
+    for (const field of session.instructionFields ?? []) bump(view.instructionFields, field);
+    for (const name of session.instructionAgents ?? []) bump(view.instructionAgents, name);
     const shape = session.startShape;
     bump(view.startKeys, shape ? [...shape.keys, ...(shape.contextKeys ?? []).map((key) => `context.${key}`)].join(',') || '(empty)' : '(no session.start)');
     for (const [key, value] of Object.entries(shape?.values ?? {})) bump(view.startValues, `${key}=${value}`);
@@ -40,6 +50,10 @@ function explainView(sessions) {
     view.traces = Object.fromEntries(Object.entries(sorted(view.traces)).slice(0, 8));
     view.startKeys = Object.fromEntries(Object.entries(sorted(view.startKeys)).slice(0, 4));
     view.startValues = sorted(view.startValues);
+    view.traceMessages = Object.fromEntries(Object.keys(view.traces).map((trace) => [trace, view.traceMessages[trace]]));
+    view.modes = Object.fromEntries(Object.entries(sorted(view.modes)).slice(0, 30));
+    view.instructionFields = sorted(view.instructionFields);
+    view.instructionAgents = sorted(view.instructionAgents);
     view.eventTypes = Object.fromEntries(Object.entries(sorted(view.eventTypes)).slice(0, 60));
     view.agentFields = Object.fromEntries(Object.entries(sorted(view.agentFields)).slice(0, 40));
     view.folder = Object.fromEntries(Object.entries(sorted(view.folder)).filter(([, count]) => count >= 3).slice(0, 60));
@@ -116,8 +130,11 @@ export function formatAgentsReport(report) {
     if (Object.keys(view.dispatchesTo).length) lines.push(`  hand-offs to: ${Object.entries(view.dispatchesTo).map(([k, v]) => `${k} ${v}`).join(', ')}`);
     for (const [group, explained] of Object.entries(view.explain ?? {})) {
       lines.push('', `  ${group}: ${explained.sessions} session(s) with model calls`);
-      lines.push('    agent events (first 6):');
-      for (const [trace, count] of Object.entries(explained.traces)) lines.push(`      ${String(count).padStart(4)}  ${trace}`);
+      lines.push('    agent events (sessions, then the messages you typed in them, how many ran under an agent, AIU at shutdown):');
+      for (const [trace, count] of Object.entries(explained.traces)) {
+        const size = explained.traceMessages?.[trace];
+        lines.push(`      ${String(count).padStart(4)}  ${trace}${size ? `  (typed ${size.typed}, under an agent ${size.underAgent}, ${Math.round(size.nanoAiu / 1e7) / 100} AIU)` : ''}`);
+      }
       lines.push('    session.start fields:');
       for (const [keys, count] of Object.entries(explained.startKeys)) lines.push(`      ${String(count).padStart(4)}  ${keys}`);
       if (Object.keys(explained.startValues).length) lines.push(`    session.start values: ${Object.entries(explained.startValues).map(([k, v]) => `${k} ${v}`).join(', ')}`);
@@ -125,6 +142,9 @@ export function formatAgentsReport(report) {
       listed('event types (sessions that have them)', explained.eventTypes);
       listed('fields naming an agent or a mode', explained.agentFields);
       listed('session folder', explained.folder);
+      listed('mode values', explained.modes);
+      listed('fields of the session instructions', explained.instructionFields);
+      listed('Cairn agent files found in the session instructions', explained.instructionAgents);
       if (Object.keys(explained.tags).length) lines.push(`    tags before the first messages: ${Object.entries(explained.tags).map(([k, v]) => `${k} ${v}`).join(', ')}`);
     }
   }
