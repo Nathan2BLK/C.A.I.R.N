@@ -27,6 +27,7 @@ export { PAGES };
 export const EXCLUDED = [
   { src: 'README.md', reason: 'repository front page; the site landing page covers it' },
   { src: 'CODE_OF_CONDUCT.md', reason: 'GitHub community file (Contributor Covenant); it applies to the repository, not to using Cairn' },
+  { src: 'TRADEMARKS.md', reason: 'Repository file on the use of the project name and logo; it applies to the repository, not to using Cairn' },
   { src: 'ACCESSIBILITY.md', reason: 'GitHub community file: the accessibility statement, linked from the contributing guide' },
   { src: 'PRODUCT.md', reason: 'design context for the hub (impeccable), not user documentation' },
   { src: 'DESIGN.md', reason: 'hub design system; the site follows it but does not republish it' },
