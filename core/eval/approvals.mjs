@@ -21,6 +21,7 @@ import { redactSecrets } from '../security/secrets.mjs';
 import { editRefusal } from '../security/edit-scope.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { scopeViolations } from './oracle.mjs';
+import { parseJson } from '../fs/json.mjs';
 
 const COUNT = /^\d{1,4}$/;
 
@@ -200,7 +201,7 @@ function rawEditTargets(event, known) {
   const text = typeof event.command === 'string' ? event.command.trim() : '';
   if (text) {
     let parsed;
-    if (/^[[{]/.test(text)) { try { parsed = JSON.parse(text); } catch { parsed = undefined; } }
+    if (/^[[{]/.test(text)) { try { parsed = parseJson(text); } catch { parsed = undefined; } }
     if (parsed !== undefined) payloadPaths(parsed, out);
     else if (looksLikePatch(text)) out.push(...diffPaths(text));
   }
