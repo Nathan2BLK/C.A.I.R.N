@@ -7,12 +7,11 @@
 // from a brain that is not encrypted, or when the brain is not one the person may push (a read-only
 // clone Cairn made, a foreign brain). Nothing is committed before every check passes.
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { devNull } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PRIVATE_NOTE_RULES } from './cards.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { isRed } from './labels.mjs';
-import { git as safeGit, gitAsync } from '../security/git.mjs';
+import { emptyGitConfig, git as safeGit, gitAsync } from '../security/git.mjs';
 import { scanText } from '../security/scan.mjs';
 
 const MAX_LISTED = 200;
@@ -385,26 +384,31 @@ const NOT_ANONYMOUS = /authentication|could not read username|terminal prompts d
  * prompt, no token, so it sees what a stranger sees. Never throws. Errors lean safe: a proxy that signs
  * in by itself makes a private repository look public (private notes are then kept back), never the reverse.
  */
-export function remoteVisibility(url, { git = runGit, timeout = 20_000 } = {}) {
+export function remoteVisibility(url, { git = runGit, timeout = 20_000, platform = process.platform } = {}) {
   const local = localRemote(url);
   if (local) return { visibility: local, checked: 'folder' };
   const https = publicReadUrl(url);
   if (!https) return { visibility: 'unknown', reason: 'not an https or ssh address' };
   try {
-    git(null, ['-c', 'credential.helper=', '-c', 'core.askPass=', 'ls-remote', '--heads', '--', https], {
+    git(null, ['-c', 'credential.helper=', '-c', 'core.askPass=', ...(platform === 'win32' ? ['-c', 'http.extraHeader='] : []), 'ls-remote', '--heads', '--', https], {
       timeout,
-      // No configuration that could carry a login: no system or global file (an http.extraHeader token,
-      // a URL rewrite), no config passed in the environment. A proxy set in the environment still works.
+      // No configuration that could carry a login: no global file (an http.extraHeader token, a URL
+      // rewrite), no config passed in the environment. A proxy set in the environment still works.
+      // The empty global file is a real file on Windows: os.devNull (\\.\nul) is not one git can open.
+      // The system file is skipped on POSIX. On Windows it is Git for Windows' own file and holds the TLS
+      // backend (schannel, the Windows certificate store): without it a network that inspects TLS makes
+      // every HTTPS check fail, so it stays and the one login-carrying key it could hold is emptied.
       env: {
         GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '', GCM_INTERACTIVE: 'never',
-        GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_COUNT: '0',
+        ...(platform === 'win32' ? {} : { GIT_CONFIG_NOSYSTEM: '1' }),
+        GIT_CONFIG_GLOBAL: emptyGitConfig({ platform }), GIT_CONFIG_COUNT: '0',
       },
     });
     return { visibility: 'public', checked: https };
   } catch (error) {
     const reason = gitError(error);
     if (NOT_ANONYMOUS.test(reason)) return { visibility: 'private', checked: https };
-    return { visibility: 'unknown', reason, checked: https };
+    return { visibility: 'unknown', reason: `git ls-remote failed: ${reason}`, checked: https };
   }
 }
 
