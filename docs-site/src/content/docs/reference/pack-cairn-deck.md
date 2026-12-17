@@ -66,6 +66,12 @@ commands for your system. The pinned `npm exec` commands of the theme README nee
 Slidev; doctor only sees an installed one, so it can report Slidev as missing while those commands
 work.
 
+Cairn's registry now also holds *install recipes* for these tools, as data: Slidev `53.2.1` (npm, the
+version the theme is pinned to) and Playwright `1.57.0` with its Chromium (npm, then the browser). They
+are what a later release will propose, one confirmed step at a time. In this release they install
+nothing and doctor does not read them: the install commands above are still the way. See
+[Install recipes](/docs/reference/extension-spec/#install-recipes-data-nothing-runs).
+
 ## Included theme
 
 The redistributable theme is in `packs/cairn-deck/branding/theme/`. Its identity is **Waymark**: a
