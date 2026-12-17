@@ -24,10 +24,22 @@ The first time Cairn opens on a laptop where it is in no AI tool yet, it shows a
 1. **Welcome**: what Cairn does, the name it greets you with, the theme.
 2. **Your AI tools**: the tools found on this laptop (nothing is changed by looking). Switch off one you do not want Cairn to touch.
 3. **Install the team**: the list of files first, then the install, with a backup.
-4. **Your brain** (optional): a GitHub repository, an Obsidian vault or an empty folder.
+4. **Your brain** (optional): no brain yet? Cairn makes you a personal one. Already have one? Point at its GitHub repository, Obsidian vault or folder.
 5. **First session**: say hello to the coordinator, in the Workspace with a first message ready, or in your own tool.
 6. **Usage and checks** (optional): count what your sessions used, run the behaviour checks, switch on the background jobs.
 7. **You are set**: what is done, what you left for later and where each part lives, then the 60-second tour.
+
+### A first brain, and its backup
+
+On step 4, **No, make me one** makes a personal brain on this computer: choose what it starts from (the **Life brain** suits a personal one: paperwork, health, money, home, projects), give it a name, read the preview, confirm. Cairn makes the folder in `~/Cairn/brains/<name>`, with its notes already organised and a history of every change (a git repository). Nothing leaves the computer.
+
+The same screen then shows how to back it up to GitHub, in three steps:
+
+1. **Make a private, empty repository on GitHub.** You do this yourself, in your browser: Cairn holds no GitHub account. Choose **Private** and leave everything else unticked (no README).
+2. **Tell Cairn where it is**: type `owner/name`. Cairn checks that the repository is empty and that a stranger cannot read it, then only records its address. A public repository, or one that already holds files, is refused with the reason.
+3. **Send the first backup.** You see every file before it leaves; each one is checked for passwords, keys and notes marked private.
+
+Git signs in with the account already set up on this computer (your git credential manager). Cairn never asks for a password or a token and keeps none. If git does not know your name yet, the preview says so and gives the two commands to run once. Later backups are on the brain's **Backup** tab; Cairn never pushes on its own. The backup is optional: you can continue without it and do it later from the same step.
 
 A step shows as done from what Cairn sees on the laptop, not from having been opened. Any step can be passed (**Skip for now**, **Continue without it**) and you can go back. **Finish later** closes the guide and keeps your place. While it is under way, a line at the top of the other screens brings you back to it.
 

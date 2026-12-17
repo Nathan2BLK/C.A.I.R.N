@@ -79,10 +79,89 @@ const SUMMARY = {
 };
 
 /** The last step: one line per working step, with where it lives afterwards. -> [{ id, kind, text, to: [route, id], where }] */
-export function guideSummary(m) {
-  return m.steps.filter((s) => SUMMARY[s.id]).map((s) => {
+export function guideSummary(m, backup = null) {
+  const rows = m.steps.filter((s) => SUMMARY[s.id]).map((s) => {
     const row = SUMMARY[s.id];
     const text = (row[s.status] || row.todo)(m);
     return { id: s.id, kind: s.status === 'done' ? 'ok' : s.status === 'skipped' ? 'pending' : 'needs', text, to: row.where.slice(0, 2), where: row.where[2] };
   });
+  // With a brain connected, its backup is said too: a brain on one computer only is one disk away from gone.
+  const at = rows.findIndex((r) => r.id === 'brain');
+  if (backup && backup.stage !== 'unknown' && at >= 0 && rows[at].kind === 'ok') {
+    rows.splice(at + 1, 0, { id: 'backup', kind: backup.stage === 'done' ? 'ok' : backup.stage === 'attention' ? 'needs' : 'pending',
+      text: backup.stage === 'done' ? `Your brain is backed up to ${backup.repo || 'its repository'}` : backup.stage === 'remote' ? 'Your brain is on this computer only: no backup yet' : `Brain backup: ${backup.text}`,
+      to: ['welcome', 'brain'], where: backup.stage === 'done' ? 'See it' : 'Back it up' });
+  }
+  return rows;
+}
+/* ---------- Step 4: a first brain made here, and its backup ---------- */
+
+const BRAIN_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const NEW_BRAIN_NAME = 'my-brain';
+
+/** A typed name as a folder name Cairn accepts: "My Brain" -> "my-brain". */
+export function brainNameFrom(text) {
+  return String(text || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+}
+
+/** The templates a first brain can start from: usable ones, the personal one first. */
+export function brainStarts(env) {
+  const list = ((env && env.data && env.data.templates) || []).filter((t) => t.usable !== false && !t.pack);
+  const order = ['life', 'base', 'work', 'product'];
+  const rank = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length);
+  return list.slice().sort((a, b) => rank(a) - rank(b)).map((t) => ({
+    id: t.id, title: t.title || t.id, description: t.description || '', personal: t.id === 'life',
+    folders: (t.zones || []).map((z) => z.title || z.folder),
+  }));
+}
+
+/** The config-vault request that makes a new brain: { params } or { error } in plain words. */
+export function brainCreateRequest({ template, name, owner } = {}) {
+  if (!template) return { error: 'Choose what the brain starts from first.' };
+  const n = String(name || '').trim() || NEW_BRAIN_NAME;
+  if (!BRAIN_NAME.test(n)) return { error: `“${n}” cannot be a folder name here: use lowercase letters, digits and dashes${brainNameFrom(n) ? `, for example ${brainNameFrom(n)}` : ''}.` };
+  const o = String(owner || '').trim().slice(0, 80);
+  return { params: { template, name: n, ...(o ? { owner: o } : {}) } };
+}
+
+/** The brain-remote request for the main brain: { params } or { error }. */
+export function backupRequest(repo) {
+  const r = String(repo || '').trim();
+  if (!r) return { error: 'Type the repository you just made: owner/name, as GitHub shows it.' };
+  if (/^https?:\/\/[^/@\s]+@/i.test(r)) return { error: 'Remove the user name or token from the address: git signs in with your credential manager, and Cairn never keeps a password.' };
+  if (!/^(https:\/\/|[A-Za-z0-9_.-]+@)[^\s]+$/.test(r) && !/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(r)) return { error: `${r} does not look like a repository. Give owner/name (GitHub) or its https address.` };
+  return { params: { id: 'own', repo: r } };
+}
+
+const repoWord = (url) => {
+  const m = /^(?:https?:\/\/|ssh:\/\/)?(?:[^@/\s]+@)?([A-Za-z0-9.-]+)[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(String(url || '').trim());
+  return m ? (/(^|\.)github\.com$/i.test(m[1]) ? `${m[2]}/${m[3]}` : `${m[1]}/${m[2]}/${m[3]}`) : (url || null);
+};
+
+/**
+ * Where the main brain's backup stands, from GET /api/brain/brains: which of the three steps (make the
+ * repository, tell Cairn where it is, send the first backup) is done, and the one to do now.
+ * stage: 'unknown' (no brain read yet), 'remote' (no remote yet), 'push' (remote set, notes not all sent),
+ * 'done' (everything is on the remote), 'attention' (the remote is ahead or diverged: the Backup tab).
+ */
+export function guideBackup(env) {
+  const own = ((env && env.data && env.data.brains) || []).find((b) => b.own) || null;
+  const git = own && own.git;
+  if (!own || own.reachable === false) return { stage: 'unknown', repo: null, steps: [], text: null };
+  const summary = git ? git.summary : 'not-repo';
+  const repo = git && git.remote ? repoWord(git.remote) : null;
+  const stage = !git || summary === 'not-repo' || summary === 'no-remote' ? 'remote'
+    : summary === 'clean' ? 'done'
+      : summary === 'behind' || summary === 'diverged' ? 'attention' : 'push';
+  const waiting = git ? (git.changeCount || 0) : 0;
+  const never = summary === 'no-upstream' || (git && !git.upstream);
+  const text = stage === 'done' ? `Backed up to ${repo || 'its repository'}.`
+    : stage === 'push' ? (never ? `Tied to ${repo || 'its repository'}, nothing sent yet.` : `${waiting ? `${waiting} ${waiting === 1 ? 'file' : 'files'} not backed up yet` : 'Commits not pushed yet'} (${repo || 'its repository'}).`)
+      : stage === 'attention' ? `${repo || 'The repository'} has changes this computer does not have.`
+        : 'On this computer only.';
+  const state = (index) => (stage === 'done' || stage === 'attention' ? 'done' : stage === 'push' ? (index < 2 ? 'done' : 'current') : index === 0 ? 'current' : index === 1 ? 'current' : 'todo');
+  return {
+    stage, repo, never, waiting, text, path: own.path || null, name: own.name || null,
+    steps: ['Make a private, empty repository on GitHub', 'Tell Cairn where it is', stage === 'done' ? 'Send the backup' : never || stage === 'remote' ? 'Send the first backup' : 'Send what changed'].map((title, index) => ({ index, title, state: state(index) })),
+  };
 }

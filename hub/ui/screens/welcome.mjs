@@ -7,11 +7,11 @@ import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
 import { onboardingFacts } from '../lib/model.mjs';
-import { guideModel, guideSummary, nextLabel, GUIDE_IDS } from '../lib/model-guide.mjs';
+import { guideModel, guideSummary, nextLabel, GUIDE_IDS, NEW_BRAIN_NAME, backupRequest, brainCreateRequest, brainNameFrom, brainStarts, guideBackup } from '../lib/model-guide.mjs';
 import { setupModel, doctorSummary, resultSetup, mockAfterInstall } from '../lib/model-setup.mjs';
 import { settings, updateSettings, themeOptions } from '../lib/settings.mjs';
 import { href, navigate } from '../lib/router.mjs';
-import { runAction } from '../lib/ui.mjs';
+import { confirmAction, runAction } from '../lib/ui.mjs';
 import { startTour } from '../lib/tour.mjs';
 import { PageHeader, Notice } from '../components/page.mjs';
 import { Button, Segmented } from '../components/controls.mjs';
@@ -23,6 +23,7 @@ import { ToolsCard, toolDrawer } from '../components/setup-sections.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { VaultConnect } from '../components/vault-connect.mjs';
 import { BackgroundCard } from '../components/background.mjs';
+import { startSync } from '../components/brain-switcher.mjs';
 
 const FIRST_MESSAGE = 'Hello! Tell me in a few lines who is on the team and what each of you is good at.';
 const MARK = { done: 'ok', skipped: 'pending', todo: 'pending' };
@@ -109,18 +110,146 @@ function Install({ m, sm, ctx }) {
   </div>`;
 }
 
-function Brain({ m, sm }) {
+// Where a person makes a repository themselves, opened in their browser (nothing is loaded from it here).
+const NEW_REPOSITORY = 'https://github.com/new';
+const HAVE = [
+  { value: 'new', label: 'No, make me one', icon: 'plus', title: 'Cairn makes a personal brain on this computer' },
+  { value: 'have', label: 'Yes, I have one', icon: 'brain', title: 'A GitHub repository, an Obsidian vault or a folder' },
+];
+
+/** "I have no brain yet": a personal brain made on this computer from a shipped template, previewed first. */
+function BrainCreate({ owner }) {
+  const res = useResource('/api/brain/templates');
+  const starts = brainStarts(res.env || (res.data ? { data: res.data } : null));
+  const [template, setTemplate] = useState('life');
+  const [name, setName] = useState(NEW_BRAIN_NAME);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const chosen = starts.find((t) => t.id === template) || starts[0] || null;
+  const folder = brainNameFrom(name) || NEW_BRAIN_NAME;
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError(null);
+    const request = brainCreateRequest({ template: chosen && chosen.id, name: folder, owner });
+    if (request.error) { setError(request.error); return; }
+    setBusy(true);
+    try {
+      // Checked first, so a folder that already exists is explained here, next to the field.
+      await postAction('config-vault', { ...request.params, preview: true });
+      confirmAction({ action: 'config-vault', params: request.params, title: 'Make your personal brain', verb: 'Make it and connect it', tone: 'primary', invalidates: ['/api/'] });
+    } catch (err) {
+      setError(err.message || 'The new brain could not be checked.');
+    } finally { setBusy(false); }
+  };
+
+  return html`<form class="wl-card" onSubmit=${submit} noValidate>
+    <h3>Make your personal brain</h3>
+    <p class="small muted">Cairn makes a folder of notes on this computer, already organised, with a history of every change. It is yours: plain files, no account, nothing sent anywhere.</p>
+    ${res.status === 'error' ? html`<${Notice} tone="warn">The starting points could not be read: ${res.error && res.error.message}</${Notice}>`
+      : !starts.length ? html`<${Skeleton} lines=${3} label="Reading the starting points" />`
+        : html`<fieldset class="wl-starts"><legend class="field-label">It starts from</legend>
+          ${starts.map((t) => html`<label key=${t.id} class=${`wl-start ${chosen && chosen.id === t.id ? 'is-on' : ''}`}>
+            <input type="radio" name="wl-start" value=${t.id} checked=${Boolean(chosen && chosen.id === t.id)} onChange=${() => setTemplate(t.id)} />
+            <span><strong>${t.title}</strong>${t.personal ? html` <span class="wl-start-tag small">For a personal brain</span>` : null}
+              <span class="muted small wl-start-text">${t.description}</span></span>
+          </label>`)}
+        </fieldset>
+        ${chosen && chosen.folders.length ? html`<p class="faint small">Its folders: ${chosen.folders.slice(0, 10).join(', ')}${chosen.folders.length > 10 ? ` and ${chosen.folders.length - 10} more` : ''}. You can rename or remove any of them later.</p>` : null}`}
+    <label class="field-label" for="wl-brain-name">Its name</label>
+    <div class="vault-row">
+      <input id="wl-brain-name" class="input wl-brain-name" type="text" value=${name} spellcheck="false" autocomplete="off" maxlength="40"
+        aria-invalid=${error ? 'true' : undefined} aria-describedby=${`wl-brain-help${error ? ' wl-brain-err' : ''}`}
+        onInput=${(e) => { setName(e.currentTarget.value); if (error) setError(null); }} />
+      <${Button} type="submit" variant="primary" icon="brain" busy=${busy} disabled=${!chosen}>Preview…</${Button}>
+    </div>
+    ${error ? html`<p id="wl-brain-err" class="field-error small" role="alert">${error}</p>` : null}
+    <p id="wl-brain-help" class="faint small">It is made in <code>~/Cairn/brains/${folder}</code>. You see every file before anything is written.</p>
+  </form>`;
+}
+
+/** The backup of the main brain, in three steps. Cairn makes nothing on GitHub and holds no account or token. */
+function BrainBackup({ res }) {
+  const b = guideBackup(res.env || (res.data ? { data: res.data } : null));
+  const [repo, setRepo] = useState('');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  if (res.status === 'error') return html`<${Notice} tone="warn" action=${{ label: 'Try again', onClick: res.reload }}>The backup state of your brain could not be read.</${Notice}>`;
+  if (b.stage === 'unknown') return res.status === 'ready' ? null : html`<${Skeleton} lines=${3} label="Looking at your brain" />`;
+
+  const tie = async (e) => {
+    e.preventDefault();
+    setError(null);
+    const request = backupRequest(repo);
+    if (request.error) { setError(request.error); return; }
+    setBusy(true);
+    try {
+      // Checked first: a repository git cannot read, one that is public or one that already holds files is said here.
+      await postAction('brain-remote', { ...request.params, preview: true });
+      confirmAction({ action: 'brain-remote', params: request.params, title: 'Tie your brain to its backup', verb: 'Set the backup', tone: 'primary', invalidates: ['/api/brain/', '/api/install'] });
+    } catch (err) {
+      setError(err.message || 'The repository could not be checked.');
+    } finally { setBusy(false); }
+  };
+  const mark = (st) => html`<span class=${`wl-backup-node is-${st}`} aria-hidden="true">${st === 'done' ? html`<${Icon} name="check" size=${12} />` : null}</span>`;
+  const [one, two, three] = b.steps;
+  const suggested = brainNameFrom(b.name) || NEW_BRAIN_NAME;
+
+  return html`<div class="wl-card">
+    <h3>Back it up to GitHub <span class="faint small wl-optional">Optional</span></h3>
+    ${b.stage === 'done' ? html`<${Notice} tone="ok">${b.text} If this computer is lost, your notes are not.</${Notice}>`
+      : b.stage === 'attention' ? html`<${Notice} tone="warn">${b.text} Bring them in from the Backup tab before you save again.</${Notice}>`
+        : html`<p class="small muted">${b.stage === 'push' ? b.text : 'Your brain lives on this computer only: one broken disk and it is gone.'} A private repository keeps a copy, with the full history, that only you can read.</p>`}
+    <ol class="wl-backup">
+      <li class=${`is-${one.state}`}>${mark(one.state)}<div>
+        <h4>${one.title}</h4>
+        ${one.state === 'done' ? null : html`<p class="small muted">On GitHub, name it <code>${suggested}</code>, choose <strong>Private</strong>, and leave everything else unticked (no README, no licence): it must be empty. Cairn cannot make it for you, because it holds no GitHub account.</p>
+          <div class="wl-acts"><a class="btn btn-secondary btn-sm" href=${NEW_REPOSITORY} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${14} /> Open GitHub: new repository</a></div>`}
+      </div></li>
+      <li class=${`is-${two.state}`}>${mark(two.state)}<div>
+        <h4>${two.title}</h4>
+        ${two.state === 'done' ? html`<p class="small muted"><code>${b.repo}</code></p>` : html`<form onSubmit=${tie} noValidate>
+          <label class="field-label small" for="wl-backup-repo">The repository you made</label>
+          <div class="vault-row">
+            <input id="wl-backup-repo" class="input vault-input" type="text" value=${repo} spellcheck="false" autocomplete="off" maxlength="1024" placeholder=${`you/${suggested}`}
+              aria-invalid=${error ? 'true' : undefined} aria-describedby=${`wl-backup-help${error ? ' wl-backup-err' : ''}`}
+              onInput=${(e) => { setRepo(e.currentTarget.value); if (error) setError(null); }} />
+            <${Button} type="submit" variant="secondary" busy=${busy}>Preview…</${Button}>
+          </div>
+          ${error ? html`<p id="wl-backup-err" class="field-error small" role="alert">${error}</p>` : null}
+          <p id="wl-backup-help" class="faint small"><strong>owner/name</strong>, as GitHub shows it at the top of the repository. Cairn checks that it is empty and private, then only records its address. Git signs in with the account already set up on this computer: Cairn never asks for a password or token and keeps none.</p>
+        </form>`}
+      </div></li>
+      <li class=${`is-${three.state}`}>${mark(three.state)}<div>
+        <h4>${three.title}</h4>
+        ${three.state === 'done' ? html`<p class="small muted">Later, save again whenever you like from <a href="#/brain/own?tab=backup">your brain’s Backup tab</a>. Cairn never pushes on its own.</p>`
+          : html`<p class="small muted">You see every file before it leaves. Each one is checked first for passwords, keys and notes marked private.</p>
+            <div class="wl-acts"><${Button} variant=${three.state === 'current' ? 'primary' : 'secondary'} size="sm" icon="arrowUp" disabled=${three.state !== 'current'}
+              onClick=${() => startSync({ id: 'own', own: true }, 'push')}>${b.never ? 'Back up now…' : 'Save what changed…'}</${Button}>
+              ${three.state === 'current' ? null : html`<span class="faint small">After the step above.</span>`}</div>`}
+      </div></li>
+    </ol>
+  </div>`;
+}
+
+function Brain({ m, sm, s }) {
   const vault = sm.checks.find((c) => c.id === 'vault') || null;
   const st = m.step.status;
+  const [have, setHave] = useState('new');
+  const brains = useResource('/api/brain/brains', { skip: st !== 'done' });
   return html`<div class="wl-body">
     <p class="wl-lede muted">A brain is a folder of notes the team searches and writes what it learns into: plain Markdown files you own, readable in Obsidian. The agents work without one, so you can skip this and add it later.</p>
     ${st === 'done' ? html`<${Notice} tone="ok">Your brain is connected${vault && vault.detail ? `: ${vault.detail}` : '.'}</${Notice}>
-      <p class="small muted">Read it on the <a href=${href('brain')}>Brain</a> screen. More brains (a team one, a personal one) are added there too.</p>`
-      : html`<div class="wl-card">
-        <h3>Where is it?</h3>
-        <p class="small muted">Already have notes in a GitHub repository or an Obsidian vault? Point at them. Starting from nothing? Create an empty folder and give its path: the team writes its first notes there.</p>
-        <${VaultConnect} id="wl-vault" primary />
-      </div>
+      <p class="small muted">Read it on the <a href=${href('brain')}>Brain</a> screen. More brains (a team one, another personal one) are added there too.</p>
+      <${BrainBackup} res=${brains} />`
+      : html`<div class="wl-ask"><span class="field-label" id="wl-have">Do you already have a brain?</span>
+        <${Segmented} label="Do you already have a brain?" value=${have} options=${HAVE} onChange=${setHave} /></div>
+      ${have === 'new' ? html`<${BrainCreate} owner=${s && s.displayName} />`
+        : html`<div class="wl-card">
+          <h3>Where is it?</h3>
+          <p class="small muted">Notes in a GitHub repository, an Obsidian vault or a folder on this computer: point at them, and Cairn reads them where they are.</p>
+          <${VaultConnect} id="wl-vault" primary />
+        </div>`}
       ${st === 'skipped' ? html`<p class="faint small">Skipped for now. <button type="button" class="link-btn" onClick=${() => journey.set({ brainSkip: false })}>Undo</button></p>` : null}`}
   </div>`;
 }
@@ -172,7 +301,9 @@ function Measure({ m }) {
 }
 
 function Done({ m }) {
-  const rows = guideSummary(m);
+  const brain = m.steps.find((x) => x.id === 'brain');
+  const brains = useResource('/api/brain/brains', { skip: !(brain && brain.status === 'done') });
+  const rows = guideSummary(m, brains.status === 'ready' ? guideBackup(brains.env || { data: brains.data }) : null);
   const left = rows.filter((r) => r.kind === 'needs').length;
   return html`<div class="wl-body">
     <p class="wl-lede muted">${left ? `Cairn is ready to use. ${left === 1 ? 'One step is' : `${left} steps are`} left for later: each line says where to find it.` : 'Everything is in place. Here is what you set up, and where each part lives.'}</p>

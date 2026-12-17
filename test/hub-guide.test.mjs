@@ -129,11 +129,64 @@ test('guide: the app opens it, steps back around it, and it stays reachable afte
   assert.match(app, /is-guided/);
   const screen = ui('screens/welcome.mjs');
   assert.match(screen, /<\$\{SetupPreviewDialog\}/, 'the install is previewed first, like everywhere else');
-  assert.doesNotMatch(screen, /postAction\('(install|tool-ignore|config-vault)'/, 'no change is applied without its preview');
+  assert.doesNotMatch(screen, /postAction\('(install|tool-ignore|config-vault|brain-remote|brain-sync)', (?!\{ \.\.\.request\.params, preview: true \}\))/, 'no change is applied without its preview: the only direct calls are previews');
   assert.match(screen, /Finish later/);
   for (const id of GUIDE_IDS) assert.match(screen, new RegExp(`\\b${id}: [A-Z]`), `${id} has its pane`);
   assert.match(ui('screens/settings.mjs'), /href=\$\{href\('welcome', 'welcome'\)\}>Open the guided setup/);
   assert.match(ui('components/palette-commands.mjs'), /id: 'a:guide', label: 'Open the guided setup'/);
   assert.match(ui('screens/home.mjs'), /href=\$\{href\('welcome'\)\}/);
   assert.match(ui('index.html'), /styles\/screens\/welcome\.css/);
+});
+
+test('step 4: a first brain is asked for with a plain folder name, and its backup is three steps read from the brain list', async () => {
+  const { backupRequest, brainCreateRequest, brainNameFrom, brainStarts, guideBackup, guideSummary: summary, guideModel: model } = await import('../hub/ui/lib/model-guide.mjs');
+  assert.equal(brainNameFrom('  Mon Brain été! '), 'mon-brain-ete');
+  assert.deepEqual(brainCreateRequest({ template: 'life', name: '', owner: ' Nate ' }).params, { template: 'life', name: 'my-brain', owner: 'Nate' });
+  assert.match(brainCreateRequest({ template: 'life', name: 'My Brain' }).error, /for example my-brain/);
+  assert.match(brainCreateRequest({ name: 'x' }).error, /starts from/);
+  const starts = brainStarts({ data: { templates: [{ id: 'work', title: 'Work brain', usable: true }, { id: 'life', title: 'Life brain', usable: true, zones: [{ folder: 'Admin', title: 'Administration' }] }, { id: 'broken', usable: false }, { id: 'p:x', pack: 'p', usable: true }] } });
+  assert.deepEqual(starts.map((t) => t.id), ['life', 'work'], 'the personal one first; unusable and pack templates are left out');
+  assert.deepEqual(starts[0].folders, ['Administration']);
+
+  assert.deepEqual(backupRequest(' you/my-brain ').params, { id: 'own', repo: 'you/my-brain' });
+  assert.match(backupRequest('').error, /owner\/name/);
+  assert.match(backupRequest(['https://me:', 'x', '@github.com/you/b'].join('')).error, /never keeps a password/);
+  assert.match(backupRequest('just words').error, /does not look like a repository/);
+
+  const own = (git) => ({ data: { brains: [{ id: 'own', own: true, name: 'my-brain', reachable: true, path: '/b', git }] } });
+  assert.equal(guideBackup({ data: { brains: [] } }).stage, 'unknown');
+  const none = guideBackup(own({ isRepo: true, summary: 'no-remote' }));
+  assert.equal(none.stage, 'remote');
+  assert.deepEqual(none.steps.map((s) => s.state), ['current', 'current', 'todo']);
+  assert.equal(guideBackup(own(null)).stage, 'remote', 'a plain folder starts at the same place');
+  const tied = guideBackup(own({ isRepo: true, summary: 'no-upstream', remote: 'https://github.com/you/my-brain.git', upstream: null, changeCount: 64 }));
+  assert.equal(tied.stage, 'push');
+  assert.equal(tied.repo, 'you/my-brain');
+  assert.equal(tied.never, true);
+  assert.deepEqual(tied.steps.map((s) => s.state), ['done', 'done', 'current']);
+  const saved = guideBackup(own({ isRepo: true, summary: 'clean', remote: 'https://github.com/you/my-brain.git', upstream: 'origin/main' }));
+  assert.equal(saved.stage, 'done');
+  assert.match(saved.text, /Backed up to you\/my-brain/);
+  assert.equal(guideBackup(own({ isRepo: true, summary: 'diverged', remote: 'https://github.com/you/b.git', upstream: 'origin/main' })).stage, 'attention');
+
+  const facts = { tools: [{ id: 'claude-code', name: 'Claude Code' }], installed: true, vault: true, ledgerRows: 0, replayRan: false };
+  const m = model(facts, {}, { state: 'started', step: 'done' }, 'done');
+  if (m.steps.find((s) => s.id === 'brain').status === 'done') {
+    const rows = summary(m, none);
+    const at = rows.findIndex((r) => r.id === 'brain');
+    assert.equal(rows[at + 1].id, 'backup');
+    assert.equal(rows[at + 1].kind, 'pending');
+    assert.match(summary(m, saved).find((r) => r.id === 'backup').text, /backed up to you\/my-brain/);
+  }
+  assert.equal(summary(m).some((r) => r.id === 'backup'), false, 'without the brain list the summary is what it was');
+});
+
+test('step 4 wiring: the brain pane offers a new brain first, and the backup never asks for a secret', () => {
+  const screen = readFileSync(new URL('../hub/ui/screens/welcome.mjs', import.meta.url), 'utf8');
+  assert.match(screen, /No, make me one/);
+  assert.match(screen, /action: 'config-vault', params: request\.params, title: 'Make your personal brain'/);
+  assert.match(screen, /action: 'brain-remote'/);
+  assert.match(screen, /startSync\(\{ id: 'own', own: true \}, 'push'\)/);
+  assert.match(screen, /never asks for a password or token/);
+  assert.doesNotMatch(screen, /type="password"/);
 });
