@@ -219,7 +219,8 @@ test('release stories: every story is valid, its pictures exist, its Try it addr
   const { readdirSync } = await import('node:fs');
   const root = fileURLToPath(new URL('..', import.meta.url));
   const names = readdirSync(STORIES_DIR).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
-  assert.ok(names.includes('next'));
+  // next.json exists only while the next release's story is being written: a final release moves it to its version.
+  assert.ok(names.length > 0);
   for (const name of names) {
     const story = readStory(name);
     assert.deepEqual(validateStory(story, { version: name, root }), [], name);
