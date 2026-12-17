@@ -5,7 +5,7 @@
 // Reads GET /api/brain/brains; every change goes through a preview (brain-use, brain-add, brain-remove).
 import { html, useState } from '../vendor/preact-htm.mjs';
 import { invalidate, useResource } from '../lib/hooks.mjs';
-import { brainsModel } from '../lib/model-brain.mjs';
+import { brainsModel, cardIssue } from '../lib/model-brain.mjs';
 import { action } from '../lib/api.mjs';
 import { confirmAction, handleApplied } from '../lib/ui.mjs';
 import { Button, CommandHint } from './controls.mjs';
@@ -88,7 +88,7 @@ function BrainCard({ b, onRead, onRemove, onSync }) {
     </button>
     ${open ? html`<dl class="brain-card-facts small">
       ${b.facts.map((f) => html`<dt>${f.label}</dt><dd title=${f.hint || ''}>${f.code ? html`<code>${f.value}</code>` : f.value}</dd>`)}
-      ${b.cardProblems.length ? html`<dt>Card problems</dt><dd>${b.cardProblems.join('; ')}</dd>` : null}
+      ${b.cardProblems.length ? html`<dt>Card problems</dt><dd>${cardIssue(b).text}</dd>` : null}
     </dl>` : null}
   </li>`;
 }

@@ -12,7 +12,7 @@
 // definition you created. An invalid candidate (a lint error, a name Cairn already ships) is refused; its
 // warnings are listed and recorded, never hidden.
 import { createHash } from 'node:crypto';
-import { lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
 import { agentDraft, skillDraft } from '../author/build.mjs';
@@ -21,6 +21,7 @@ import { authorContext } from '../author/context.mjs';
 import { saveDraft } from '../author/save.mjs';
 import { parseJson } from '../fs/json.mjs';
 import { skillFrontmatter } from '../lint/definitions.mjs';
+import { kindOf } from './manifest.mjs';
 
 export const CANDIDATE_PACK = 'experiment-candidate';
 export const MAX_CANDIDATE_BYTES = 64 * 1024;
@@ -32,10 +33,11 @@ const clean = (text) => String(text).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n
 const list = (value) => String(value ?? '').replace(/^\[|\]$/g, '').split(',').map((item) => item.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
 
 function readRegularFile(path) {
-  const stat = lstatSync(path);
-  if (stat.isSymbolicLink() || !stat.isFile()) throw new CandidateError(`${basename(path)} is not a regular file (links are not followed).`);
-  if (stat.size > MAX_CANDIDATE_BYTES) throw new CandidateError(`${basename(path)} is larger than ${MAX_CANDIDATE_BYTES} bytes.`);
-  return clean(readFileSync(path, 'utf8'));
+  const kind = kindOf(path);
+  if (kind !== 'file') throw new CandidateError(`${basename(path)} is not a regular file (links are not followed).`);
+  const text = readFileSync(path);
+  if (text.length > MAX_CANDIDATE_BYTES) throw new CandidateError(`${basename(path)} is larger than ${MAX_CANDIDATE_BYTES} bytes.`);
+  return clean(text.toString('utf8'));
 }
 
 /**
@@ -44,16 +46,14 @@ function readRegularFile(path) {
  */
 export function readCandidate(input) {
   const path = resolve(String(input ?? ''));
-  let stat;
-  try { stat = lstatSync(path); } catch { throw new CandidateError(`No candidate at ${input}.`); }
-  if (stat.isSymbolicLink()) throw new CandidateError('The candidate is a link; give the real file or folder.');
+  const kind = kindOf(path);
+  if (!kind) throw new CandidateError(`No candidate at ${input}.`);
+  if (kind === 'link') throw new CandidateError('The candidate is a link; give the real file or folder.');
   const notes = [];
   let file = path;
-  if (stat.isDirectory()) {
+  if (kind === 'dir') {
     const skill = join(path, 'SKILL.md');
-    let found = false;
-    try { found = lstatSync(skill).isFile(); } catch { found = false; }
-    if (!found) throw new CandidateError(`A candidate folder must hold a SKILL.md (a skill). ${basename(path)}/ does not.`);
+    if (kindOf(skill) !== 'file') throw new CandidateError(`A candidate folder must hold a SKILL.md (a skill). ${basename(path)}/ does not.`);
     const others = readdirSync(path).filter((name) => name !== 'SKILL.md');
     if (others.length) notes.push(`only SKILL.md is rendered; ${others.length} other file(s) in the folder are not part of the candidate: ${others.slice(0, 5).join(', ')}`);
     file = skill;

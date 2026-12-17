@@ -58,6 +58,7 @@ function formatReplay(result, file) {
       + `${kiro.unreadable.length} unreadable, ${kiro.malformedLines} malformed line(s), ${kiro.unattributedTools} tool call(s) before any user message, `
       + `${kiro.toolsWithoutResult ?? 0} tool call(s) without a recorded result (outcome unknown), `
       + `${kiro.duplicateTurns ?? 0} copied turn(s), ${kiro.cliSessionsSkipped ?? 0} Kiro CLI session(s) not read, `
+      + `${kiro.refusedHandoffs ?? 0} refused hand-off(s) not counted, ${kiro.subagentSessions ?? 0} sub-agent session(s) (${kiro.subagentSessionsUnlinked ?? 0} without a parent session read), `
       + `${unmapped.length} unmapped tool name(s)${unmapped.length ? `: ${unmapped.join(', ')}` : ''}.`);
   }
   if (result.claudeSessions) {

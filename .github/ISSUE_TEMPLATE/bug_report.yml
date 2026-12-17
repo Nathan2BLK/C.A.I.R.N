@@ -1,0 +1,70 @@
+name: Bug report
+description: Something in Cairn (the app, the hub, the CLI, a pack or an adapter) does not behave as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Before you write: remove real secrets, note text, and names of people, employers, clients or private projects from everything you paste. A security problem goes through the private form instead (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence of commands or clicks that shows the problem.
+      placeholder: |
+        1. cairn ...
+        2. Open ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Cairn version
+      description: The output of `cairn --version`, or the version shown in the app's Settings.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: How you run Cairn
+      options:
+        - Windows desktop app
+        - From a clone, on Windows
+        - From a clone, on Linux
+        - From a clone, on macOS
+    validations:
+      required: true
+  - type: dropdown
+    id: tools
+    attributes:
+      label: AI tools involved
+      multiple: true
+      options:
+        - Claude Code
+        - GitHub Copilot CLI
+        - VS Code with Copilot
+        - Kiro
+        - None or not sure
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: The output of `cairn doctor`, or the file from Settings, Export diagnostics. The diagnostic journal is anonymous, but read it before you paste it.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I looked for an existing issue about this.
+          required: true
+        - label: Nothing I pasted contains secrets, private note text or organisation-specific names.
+          required: true

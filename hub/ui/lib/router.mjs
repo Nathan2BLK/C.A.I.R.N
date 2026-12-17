@@ -13,6 +13,8 @@ export const ROUTES = [
   { name: 'setup', path: '/setup', label: 'Setup', icon: 'setup', group: 'system', key: 's' },
   { name: 'settings', path: '/settings', label: 'Settings', icon: 'settings', group: 'system', key: ',' },
   // Not on the rail: the top bar's "What's new" button, the palette and `g n` open it.
+  // Not on the rail either: the guided setup opens by itself on a first run, then from Home, Settings and the palette.
+  { name: 'welcome', path: '/welcome', label: 'Guided setup', icon: 'route', group: 'none', key: 'o' },
   { name: 'whats-new', path: '/whats-new', label: "What's new", icon: 'spark', group: 'none', key: 'n' },
 ];
 

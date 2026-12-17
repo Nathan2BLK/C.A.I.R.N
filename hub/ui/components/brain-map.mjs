@@ -11,6 +11,7 @@ import {
   COLOR_BY, colorModel, filterGraph, foldText, graphBase, listRows, monthSteps, notePanel, shortestPath,
 } from '../lib/model-graph.mjs';
 import { ForceLayout } from '../lib/graph-layout.mjs';
+import { adoptGraph, newMapState } from '../lib/map-state.mjs';
 import { openDrawer } from '../lib/ui.mjs';
 import { fmtInt, plural, plainNote, relDay } from '../lib/format.mjs';
 import { Button, CommandHint, IconButton, Kbd, Segmented, Switch } from './controls.mjs';
@@ -72,11 +73,10 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
   const props = useRef({});
   props.current = { base, view, colors, slotOf, selected, pathIdx, labels, onSelect, onOpen, onHoverChange, zoneLabels };
 
-  // One layout per graph; kept across filters so notes do not jump.
-  if (!st.current || st.current.base !== base) {
-    const sim = new ForceLayout(base);
-    st.current = { base, sim, k: 1, tx: 0, ty: 0, w: 300, h: 300, dpr: 1, hover: -1, drag: null, raf: 0, autoFit: true, dirty: true };
-  }
+  // One layout per graph; kept across filters so notes do not jump. The state object itself lives as long as the
+  // canvas: the effects below close over it, so a reloaded graph is adopted in place, never swapped for a new object.
+  if (!st.current) st.current = newMapState(base, new ForceLayout(base));
+  else if (st.current.base !== base) adoptGraph(st.current, base, new ForceLayout(base));
   const s = st.current;
 
   const fit = (only) => {
@@ -244,7 +244,7 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
     s.sim.reheat(reduced ? 1 : 0.5);
     if (reduced) { s.sim.run(500); fit(); s.autoFit = false; }
     wake();
-  }, [sig, layout]);
+  }, [sig, layout, s.sim]);
   useEffect(() => { wake(); }, [view]);
   useEffect(() => { s.autoFit = true; s.sim.reheat(0.25); if (reduced) { fit(); s.autoFit = false; } wake(); }, [fitSignal]);
   useEffect(() => { wake(); }, [colors, slotOf, selected, pathIdx, labels, zoneLabels]);
