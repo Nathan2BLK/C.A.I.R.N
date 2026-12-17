@@ -104,7 +104,7 @@ function ToolRow({ t, onInstall, onRemove, onVerify, onIgnore, verifying, primar
   </li>`;
 }
 
-export function ToolsCard({ m, env, onInstall, onRemove, onVerify, onIgnore, verifying, onDoctor, doctorBusy }) {
+export function ToolsCard({ m, env, onInstall, onRemove, onVerify, onIgnore, verifying, onDoctor, doctorBusy, quiet = false }) {
   const ignored = m.ignoredTools || [];
   // Only the tools really found on this laptop get a row, side by side in a neutral order; the others
   // fold into one line, so nobody is told to start a tool they do not have.
@@ -114,7 +114,8 @@ export function ToolsCard({ m, env, onInstall, onRemove, onVerify, onIgnore, ver
   const ready = shown.filter((t) => t.state === 'ready').length;
   const none = known && shown.length === 0;
   const leftover = absent.filter((t) => t.leftover);
-  const firstAct = (shown.find((t) => t.act) || {}).id;
+  // `quiet`: the page around the card owns the primary action (the guided setup's Continue).
+  const firstAct = quiet ? null : (shown.find((t) => t.act) || {}).id;
   return html`<${Card} id="setup-tools" title="Your tools" count=${none ? 'none found' : known ? `${shown.length} found, ${ready} set up` : null} generatedAt=${env.generatedAt} staleAfter=${60} source="cairn doctor --json"
     actions=${onDoctor ? html`<${Button} size="sm" variant="ghost" icon="refresh" busy=${doctorBusy} onClick=${onDoctor}>Check again</${Button}>` : null}>
     ${none ? html`<div class="tools-none">
