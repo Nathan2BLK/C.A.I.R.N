@@ -4,13 +4,14 @@
 // Every remote here is a local bare repository; the public/private answer comes from a seam.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
   applyPush, brainGitState, detectEncryption, isRedNote, keepOutOfGit, publicReadUrl, pushPlan, remoteVisibility, syncSummary,
 } from '../core/brain/sync.mjs';
+import { emptyGitConfig } from '../core/security/git.mjs';
 
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const note = (privacy) => `---\nid: x\ntype: concept\nprivacy: ${privacy}\n---\n# Note\n`;
@@ -177,6 +178,41 @@ test('remoteVisibility: a folder is local, an anonymous read decides public or p
   assert.equal(offline.visibility, 'unknown');
   assert.match(offline.reason, /resolve host/);
   assert.equal(remoteVisibility('weird-address').visibility, 'unknown');
+});
+
+test('remoteVisibility: the anonymous check never gives git the Windows null device as its global config', () => {
+  const ok = () => 'abc\trefs/heads/main\n';
+  for (const platform of ['win32', 'linux']) {
+    let env = null;
+    let argv = [];
+    remoteVisibility('https://github.com/me/brain.git', { platform, git: (cwd, args, options) => { env = options.env; argv = args; return ok(); } });
+    assert.equal(argv.includes('http.extraHeader='), platform === 'win32');
+    const file = env.GIT_CONFIG_GLOBAL;
+    if (platform === 'win32') {
+      // \\.\nul and /dev/null both fail or mean something else on Windows: it must be a real, empty file.
+      assert.ok(!/nul$|^\/dev\/null$/i.test(file), `no null device on Windows: ${file}`);
+      assert.ok(existsSync(file) && statSync(file).isFile() && statSync(file).size === 0, 'an existing empty file');
+    } else {
+      assert.equal(file, '/dev/null');
+    }
+    // POSIX ignores the system file; Windows keeps Git for Windows' own (its TLS backend), minus any header.
+    assert.equal(env.GIT_CONFIG_NOSYSTEM, platform === 'win32' ? undefined : '1');
+  }
+});
+
+test('emptyGitConfig: real git reads the file as "no settings", on every platform', () => {
+  const file = emptyGitConfig({ platform: 'win32' });
+  const out = execFileSync('git', ['config', '--global', '--list'], {
+    encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: file, GIT_CONFIG_NOSYSTEM: '1' },
+  });
+  assert.equal(out.trim(), '');
+});
+
+test('remoteVisibility: a failing check stays unknown (fail closed) and names the git command that failed', () => {
+  const broken = () => { throw Object.assign(new Error('git failed'), { stderr: "fatal: unable to access '\\\\.\\nul': Invalid argument" }); };
+  const seen = remoteVisibility('https://github.com/me/brain.git', { git: broken });
+  assert.equal(seen.visibility, 'unknown');
+  assert.match(seen.reason, /^git ls-remote failed: fatal: unable to access/);
 });
 
 test('keepOutOfGit keeps lines the person wrote and escapes special file names', (t) => {

@@ -12,7 +12,7 @@
 //     person's own and stay in force (a credential manager, a proxy).
 // Callers put `--` before paths and check option-looking values with assertNotOption().
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -178,6 +178,19 @@ export function neutralCwd() {
   const made = neutral;
   process.once('exit', () => { try { rmSync(made, { recursive: true, force: true }); } catch { /* best effort */ } });
   return neutral;
+}
+
+/**
+ * A config file git can read as "no settings", for GIT_CONFIG_GLOBAL when a command must see no person-level
+ * config. POSIX: /dev/null. Windows: os.devNull is \\.\nul, which git cannot open ("unable to access
+ * '\\.\nul': Invalid argument"), and /dev/null would mean <drive>:\dev\null; so an empty file made in this
+ * process's own fresh folder (neutralCwd) is used. `platform` is a seam for tests.
+ */
+export function emptyGitConfig({ platform = process.platform } = {}) {
+  if (platform !== 'win32') return '/dev/null';
+  const file = join(neutralCwd(), 'empty.gitconfig');
+  writeFileSync(file, '');
+  return file;
 }
 
 function plan(cwd, args, { env, symlinks = true, hooks = false, check = true } = {}) {
