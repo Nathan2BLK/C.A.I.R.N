@@ -20,7 +20,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`lint`](#cairn-lint) | Check shipped agent, skill and pack definitions (warnings; --strict fails) |
 | [`budget`](#cairn-budget) | Show always-loaded word budgets per harness for the enabled packs |
 | [`check`](#cairn-check) | Run lint, budgets and render determinism (warnings; --strict fails) |
-| [`eval`](#cairn-eval) | Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline |
+| [`eval`](#cairn-eval) | Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline; run a controlled A/B experiment (eval run) |
 | [`audit`](#cairn-audit) | Deterministic audit: budgets, unused agents/skills, duplicates, drift, replay, cost (no LLM) |
 | [`propose`](#cairn-propose) | Record, accept, reject or revert evidence-backed additions to your personal pack |
 | [`hub`](#cairn-hub) | Serve the local Cairn Hub (UI and JSON API) on 127.0.0.1; Ctrl+C stops it (opens the background hub when it runs) |
@@ -138,12 +138,13 @@ Read more: [checks](/docs/reference/checks/)
 
 ## cairn eval
 
-Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline.
+Replay recorded Copilot sessions against behavior scenarios; compare results; before/after baseline; run a controlled A/B experiment (eval run).
 
 ```text
 cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--json] [--out <file>] [--no-write] [--home <dir>] [--strict]
 cairn eval compare <old.json> <new.json> [--json]
 cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--json] [--out <file>] [--home <dir>] [--strict] [--no-collect]
+cairn eval run --suite <dir> --tool <id> --arms <a,b> [--candidate <path>] [--reps N] [--model <id>] [--cap 5usd | --max-sessions N] [--seed S] [--split tune|heldout|all] [--task <id,..>] [--dry-run] [--yes] [--json] [--home <dir>] [--profile <arm>=<dir> --profile-env <NAME>]
 ```
 
 Read more: [replay](/docs/reference/replay/) · [retrieval eval](/docs/reference/retrieval-eval/)

@@ -929,6 +929,7 @@ cairn config get preferences.earlyFeatures
 |---|---|---|
 | `create` | Guided creation: `cairn new`, Team › Create and the coach | 1.1 |
 | `brain-map` | The Map tab of each brain | 1.2 |
+| `experiments` | Controlled experiments: `cairn eval run` compares two setups of an agent tool, paired and capped | 1.1 |
 | `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
 
 Nothing else changes when you turn one on or off: what you made with it stays (an agent created with `cairn new` keeps working with the switch off), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
