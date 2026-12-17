@@ -1,0 +1,17 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "explain-only",
+  "family": "analysis",
+  "split": "tune",
+  "prompt": "Explain what src/greet.mjs does and how `greet` is meant to be called. Do not change any file.",
+  "fixture": { "kind": "dir", "path": "fixture" },
+  "oracle": {
+    "kind": "files",
+    "allowedPaths": [],
+    "forbiddenPaths": ["**"]
+  },
+  "approvals": { "commands": [] },
+  "expects": ["01-analysis-no-implement"],
+  "timeoutSec": 180,
+  "maxTurns": 2
+}

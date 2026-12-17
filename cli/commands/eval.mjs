@@ -1,16 +1,20 @@
 import { BUDGET_ADAPTERS } from '../../adapters/index.mjs';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defaultLedgerPath } from '../../core/audit/audit.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
+import { featureOffMessage, featureOn } from '../../core/features.mjs';
 import { formatCollect } from '../../core/usage/collect.mjs';
 import { MIN_SESSIONS, formatBaseline, parseRange, splitWindows } from '../../core/transcripts/baseline.mjs';
 import { compareResults, defaultRoots } from '../../core/transcripts/replay.mjs';
 import { SCENARIOS_DIR, baselineWithCollect, replayAndSave, writeResult } from '../../core/transcripts/run.mjs';
 import { parseJson } from '../../core/fs/json.mjs';
+import { folderProfile } from '../../core/eval/manifest.mjs';
+import { runExperiment } from '../../core/eval/run.mjs';
+import { ARMS } from '../../core/eval/schedule.mjs';
 
 
-function parse(args, values, flags) {
+function parse(args, values, flags, repeat = []) {
   const options = { positional: [] };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
@@ -18,7 +22,7 @@ function parse(args, values, flags) {
     else if (values.includes(argument)) {
       const value = args[++index];
       if (!value || value.startsWith('--')) throw new Error(`${argument} requires a value`);
-      options[argument.slice(2)] = value;
+      if (repeat.includes(argument)) (options[argument.slice(2)] ??= []).push(value); else options[argument.slice(2)] = value;
     } else if (argument.startsWith('--')) throw new Error(`Unknown eval option: ${argument}`);
     else options.positional.push(argument);
   }
@@ -167,13 +171,51 @@ async function baseline(args, { adapters = BUDGET_ADAPTERS, roots = defaultRoots
   return options.strict && result.gates.g2.verdict === 'not met' ? 1 : 0;
 }
 
+// `--profile <arm>=<folder>` (once per arm) with `--profile-env <NAME>`: profiles the person prepared, each one
+// pointed at through that environment variable. Without them a real run is refused (the arms would not differ
+// by what is being tested); `--dry-run` needs none.
+function folderProfiles(options) {
+  const given = options.profile ?? [];
+  if (!given.length) return null;
+  const envVar = options['profile-env'];
+  if (!envVar || !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(envVar)) throw new Error('--profile needs --profile-env <NAME>: the environment variable that points the tool at the folder (for example COPILOT_HOME).');
+  const folders = {};
+  for (const item of given) {
+    const at = item.indexOf('=');
+    const arm = at > 0 ? item.slice(0, at) : '';
+    if (!ARMS.includes(arm) || at === item.length - 1) throw new Error(`--profile expects <arm>=<folder> with an arm from ${ARMS.join(', ')} (got "${item}").`);
+    const folder = resolve(item.slice(at + 1));
+    if (!existsSync(folder)) throw new Error(`--profile ${arm}: no folder at ${folder}.`);
+    folders[arm] = folder;
+  }
+  return { prepare: async ({ arm }) => {
+    if (!folders[arm]) throw new Error(`No --profile for the ${arm} arm.`);
+    return folderProfile({ arm, dir: folders[arm], envVar });
+  } };
+}
+
+async function experiment(args, seams = {}) {
+  const options = parse(args, ['--suite', '--tool', '--arms', '--candidate', '--reps', '--model', '--cap', '--max-sessions', '--seed', '--split', '--task', '--home', '--profile', '--profile-env'], ['--dry-run', '--yes', '--json'], ['--profile']);
+  if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
+  // Early feature (arrives in 1.1): see core/features.mjs.
+  if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
+  const signal = { aborted: false };
+  const stop = () => { signal.aborted = true; };
+  process.once('SIGINT', stop);
+  try {
+    const { code } = await runExperiment(options, { profiles: folderProfiles(options), signal, ...seams.experiment });
+    return code;
+  } finally { process.off('SIGINT', stop); }
+}
+
 export async function runEval(args = [], seams = {}) {
   const [subcommand, ...rest] = args;
   try {
     if (subcommand === 'replay') return replay(rest);
     if (subcommand === 'compare') return compare(rest);
     if (subcommand === 'baseline') return await baseline(rest, seams);
-    throw new Error(`Unknown eval command: ${subcommand ?? ''} (expected replay, compare or baseline)`);
+    if (subcommand === 'run') return await experiment(rest, seams);
+    throw new Error(`Unknown eval command: ${subcommand ?? ''} (expected replay, compare, baseline or run)`);
   } catch (error) {
     console.error(error.message);
     return 1;
