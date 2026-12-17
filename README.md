@@ -149,7 +149,7 @@ The same documentation, with search and an architecture explorer, is built into 
 
 ## License
 
-Copyright 2026 Nathan Deblecker. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Contributions are accepted under the same licence with a Developer Certificate of Origin sign-off (see [Contributing](CONTRIBUTING.md#licence-and-sign-off)). Security reports: [SECURITY.md](SECURITY.md); threat model: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
+Copyright 2026 Nathan Deblecker. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). The name and logo follow the [name policy](TRADEMARKS.md). Contributions are accepted under the same licence with a Developer Certificate of Origin sign-off (see [Contributing](CONTRIBUTING.md#licence-and-sign-off)). Security reports: [SECURITY.md](SECURITY.md); threat model: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
 
 ## History of this repository
 
