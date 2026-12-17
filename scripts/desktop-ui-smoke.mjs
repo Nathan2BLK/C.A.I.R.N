@@ -83,17 +83,38 @@ if (!hub) {
   process.exit(1);
 }
 await hub.click('a[href="/docs/"]');
-let docsPage = null;
+// The new window is looked for in the DevTools target list (it does not depend on what this connection was told),
+// then opened through a fresh connection for the screenshot.
+const targets = async () => { try { return (await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json()).filter((t) => t.type === 'page').map((t) => String(t.url)); } catch { return []; } };
+let found = false;
 const docsUntil = Date.now() + 30_000;
-while (!docsPage && Date.now() < docsUntil) {
-  docsPage = pagesOf().find((p) => p.url().startsWith(docsUrl)) ?? null;
-  if (!docsPage) await sleep(500);
+while (!found && Date.now() < docsUntil) {
+  found = (await targets()).some((address) => address.startsWith(docsUrl));
+  if (!found) await sleep(500);
 }
-if (!docsPage) {
-  console.error(`The Documentation button opened no window in the app. Pages: ${pagesOf().map((p) => p.url().replace(/\?.*/, '')).join(', ')}`);
+if (!found) {
+  console.error(`The Documentation button opened no window in the app. Pages: ${(await targets()).map((address) => address.replace(/\?.*/, '')).join(', ')}`);
+  // What the app noted about it (event codes only): app.open says whether the window or the browser failed.
+  try {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { homedir } = await import('node:os');
+    const { join } = await import('node:path');
+    const logs = join(process.env.CAIRN_HOME || join(homedir(), '.cairn'), 'logs');
+    for (const name of readdirSync(logs)) {
+      if (!name.endsWith('.jsonl')) continue;
+      for (const line of readFileSync(join(logs, name), 'utf8').split('\n')) if (/"ev":"app\./.test(line)) console.error(`  journal: ${line}`);
+    }
+  } catch (error) { console.error(`  (no journal read: ${error.message})`); }
   process.exit(1);
 }
-await docsPage.waitForLoadState('domcontentloaded').catch(() => {});
-try { writeFileSync(shot.replace(/(\.png)?$/, '-docs.png'), await docsPage.screenshot({ fullPage: false })); } catch (error) { console.log(`Docs screenshot failed: ${error.message}`); }
-console.log(`The Documentation button opens ${docsPage.url()} in a Cairn window: "${await docsPage.title()}".`);
 await app.close().catch(() => {});
+const again = await chromium.connectOverCDP(`http://127.0.0.1:${cdp}`);
+const docsPage = again.contexts().flatMap((context) => context.pages()).find((p) => p.url().startsWith(docsUrl));
+if (docsPage) {
+  await docsPage.waitForLoadState('domcontentloaded').catch(() => {});
+  try { writeFileSync(shot.replace(/(\.png)?$/, '-docs.png'), await docsPage.screenshot({ fullPage: false })); } catch (error) { console.log(`Docs screenshot failed: ${error.message}`); }
+  console.log(`The Documentation button opens ${docsPage.url()} in a Cairn window: "${await docsPage.title()}".`);
+} else {
+  console.log(`The Documentation button opens ${docsUrl} in a Cairn window (no screenshot: the page was not reachable for one).`);
+}
+await again.close().catch(() => {});
