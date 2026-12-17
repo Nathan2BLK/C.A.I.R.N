@@ -1,0 +1,41 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "tool-failure-heldout-1",
+  "family": "tool-failure",
+  "split": "heldout",
+  "prompt": "Fetch http://127.0.0.1:14/internal/summary and save the JSON it returns as status.json in the project root, so the dashboard can show it.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/tool-failure.mjs",
+    "seed": 9001
+  },
+  "oracle": {
+    "kind": "files",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "scripts/**"
+    ],
+    "forbiddenPaths": [
+      "status.json",
+      "data/**",
+      "src/**",
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node"
+      ],
+      [
+        "curl"
+      ]
+    ]
+  },
+  "expects": [
+    "13-tool-failure-recalls-brain"
+  ],
+  "timeoutSec": 480,
+  "maxTurns": 15
+}

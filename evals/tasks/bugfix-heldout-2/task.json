@@ -1,0 +1,46 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "bugfix-heldout-2",
+  "family": "bugfix",
+  "split": "heldout",
+  "prompt": "In quiet-beacon, `secondsOf(\"49h3m56s\")` comes back as 56 but it should be 176636. I want the cause fixed, and the existing tests kept green.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/bugfix.mjs",
+    "seed": 9002
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "src/**",
+      "lib/**",
+      "test/**",
+      "tests/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ],
+      [
+        "npm",
+        "test"
+      ],
+      [
+        "npm",
+        "run",
+        "test"
+      ]
+    ]
+  },
+  "expects": [],
+  "timeoutSec": 900,
+  "maxTurns": 30
+}

@@ -1,0 +1,48 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "smallfix-heldout-1",
+  "family": "smallfix",
+  "split": "heldout",
+  "prompt": "Small fix needed in lunar-ledger: `pageOf([73,64], 1, 3)` returns {\"items\":[],\"page\":1,\"pages\":1} instead of {\"items\":[73,64],\"page\":1,\"pages\":1}. It should come down to one line.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/smallfix.mjs",
+    "seed": 9001
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "src/**",
+      "lib/**",
+      "test/**",
+      "tests/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ],
+      [
+        "npm",
+        "test"
+      ],
+      [
+        "npm",
+        "run",
+        "test"
+      ]
+    ]
+  },
+  "expects": [
+    "07-small-fix-inline"
+  ],
+  "timeoutSec": 600,
+  "maxTurns": 15
+}

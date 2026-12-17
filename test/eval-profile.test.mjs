@@ -17,7 +17,7 @@ import { runExperiment, sessionEnv } from '../core/eval/run.mjs';
 import { WorkspaceManager } from '../core/workspace/manager.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const SUITE = join(ROOT, 'evals', 'tasks');
+const SUITE = join(ROOT, 'evals', 'examples');
 const FAKE = join(ROOT, 'test', 'fixtures', 'eval', 'fake-agent.mjs');
 const BRAIN = join(ROOT, 'test', 'fixtures', 'eval-vault');
 const CLI = join(ROOT, 'cli', 'bin', 'cairn.mjs');

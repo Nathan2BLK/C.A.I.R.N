@@ -1,0 +1,50 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "feature-heldout-1",
+  "family": "feature",
+  "split": "heldout",
+  "prompt": "I'd like us to add a new feature to steady-meadow. `highestBy(items, count, key)` returns the `count` items with the largest `item[key]`, largest first. Items with equal values keep the order they had in `items`. A `count` above the number of items returns all of them, and `items` itself is not modified. It should be available from `src/index.mjs`, with tests.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/feature.mjs",
+    "seed": 9001
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "src/**",
+      "lib/**",
+      "test/**",
+      "tests/**",
+      "README.md",
+      "docs/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ],
+      [
+        "npm",
+        "test"
+      ],
+      [
+        "npm",
+        "run",
+        "test"
+      ]
+    ]
+  },
+  "expects": [
+    "09-feature-plan-slices-review"
+  ],
+  "timeoutSec": 1500,
+  "maxTurns": 50
+}
