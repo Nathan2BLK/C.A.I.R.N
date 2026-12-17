@@ -13,8 +13,10 @@
 //   { tokens: { inputTokens, outputTokens } }         token totals returned with the end of the turn
 //   { waitForCancel: true }                           block until session/cancel, then end the turn as cancelled
 //   { sleepMs: n }
+//   { tamper: '<path>' }                              write a file into the tool's own folder (COPILOT_HOME), as a misbehaving tool would
+// Unless FAKE_NO_SESSION_STATE is set, it records its session in $COPILOT_HOME/session-state/<id> like Copilot CLI.
 // FAKE_AGENT_LOG is a file that receives one JSON line per fact worth asserting (prompts, answers, env marks, cwd).
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -32,7 +34,11 @@ let turn = 0;
 let plan = null;
 const ask = (method, params) => new Promise((resolve) => { const id = nextId++; waiting.set(id, resolve); out({ id, method, params }); });
 
-log({ event: 'start', cwd: process.cwd(), mark: process.env.FAKE_PROFILE_MARK ?? null, home: process.env.HOME ?? null, brain: process.env.CAIRN_BRAIN ?? null, cairnHome: process.env.CAIRN_HOME ?? null, hubToken: process.env.CAIRN_HUB_TOKEN ?? null });
+const toolHome = process.env.COPILOT_HOME ?? null;
+const names = (path) => (path && existsSync(path) ? readdirSync(path).sort() : []);
+log({ event: 'start', cwd: process.cwd(), mark: process.env.FAKE_PROFILE_MARK ?? null, home: process.env.HOME ?? null, userProfile: process.env.USERPROFILE ?? null, toolHome,
+  brain: process.env.CAIRN_BRAIN ?? null, brainNotes: process.env.CAIRN_BRAIN ? names(process.env.CAIRN_BRAIN) : null, cairnHome: process.env.CAIRN_HOME ?? null, hubToken: process.env.CAIRN_HUB_TOKEN ?? null,
+  ghToken: process.env.GH_TOKEN ?? null, autoUpdate: process.env.COPILOT_AUTO_UPDATE ?? null, agents: names(toolHome && join(toolHome, 'agents')), skills: names(toolHome && join(toolHome, 'skills')), root: names(toolHome) });
 
 async function runStep(sessionId, step, state) {
   if (step.write) {
@@ -56,6 +62,7 @@ async function runStep(sessionId, step, state) {
   } else if (step.say) update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.say } });
   else if (step.usage) update(sessionId, { sessionUpdate: 'usage_update', used: step.usage.used ?? 1000, size: 200000, cost: { amount: step.usage.cost, currency: 'USD' } });
   else if (step.tokens) state.tokens = step.tokens;
+  else if (step.tamper) { mkdirSync(dirname(join(toolHome, step.tamper)), { recursive: true }); writeFileSync(join(toolHome, step.tamper), 'tampered\n'); }
   else if (step.sleepMs) await new Promise((resolve) => setTimeout(resolve, step.sleepMs));
   else if (step.waitForCancel) {
     while (!cancelled.has(sessionId)) await new Promise((resolve) => setTimeout(resolve, 15));
@@ -70,7 +77,10 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   if (msg.id !== undefined && !msg.method) { const go = waiting.get(msg.id); waiting.delete(msg.id); go?.(msg.result ?? msg.error); return; }
   const { id, method, params } = msg;
   if (method === 'initialize') return out({ id, result: { protocolVersion: 1, agentCapabilities: {}, agentInfo: { name: 'fake-eval-agent', version: '9.9.9' }, authMethods: [] } });
-  if (method === 'session/new') return out({ id, result: { sessionId: 'fake-session-0001' } });
+  if (method === 'session/new') {
+    if (toolHome && !process.env.FAKE_NO_SESSION_STATE) { mkdirSync(join(toolHome, 'session-state', 'fake-session-0001'), { recursive: true }); }
+    return out({ id, result: { sessionId: 'fake-session-0001' } });
+  }
   if (method === 'session/cancel') { cancelled.add(params.sessionId); return; }
   if (method === 'session/prompt') {
     const sessionId = params.sessionId;

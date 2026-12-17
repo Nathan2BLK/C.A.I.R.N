@@ -38,7 +38,7 @@ function usageOf(state) {
  * @returns {Promise<object>} the session record (never throws for a problem of the tool or the task)
  */
 export async function runSession({ task, arm, profile, tool, model, makeManager, env, runDir, maxBudgetUsd = null, signal = { aborted: false }, clock = Date.now, oracleTimeoutMs }) {
-  const base = { task: task.id, family: task.family, split: task.split, arm, tool: tool.id, toolVersion: tool.version ?? null, profile: { kind: profile.kind, manifestSha256: profile.manifest.sha256, isolation: profile.isolation?.status ?? 'unknown' }, model: { requested: model, used: null } };
+  const base = { task: task.id, family: task.family, split: task.split, arm, tool: tool.id, toolVersion: tool.version ?? null, profile: { kind: profile.kind, manifestSha256: profile.manifest.sha256, isolation: profile.isolation?.status ?? 'unknown' }, model: { requested: model, used: null }, agent: { requested: profile.agent ?? null } };
   let material;
   try { material = await materialise(task); } catch (error) { return { ...base, status: 'setup-failed', error: `cannot build the task folder: ${error.message}` }; }
   const manager = makeManager({ env, cairnHome: runDir });
@@ -58,7 +58,7 @@ export async function runSession({ task, arm, profile, tool, model, makeManager,
   try {
     let summary;
     try {
-      summary = manager.start({ tool: tool.id, cwd: material.dir, text: material.prompt, level: 'ask', model, maxBudgetUsd });
+      summary = manager.start({ tool: tool.id, cwd: material.dir, text: material.prompt, level: 'ask', model, maxBudgetUsd, agent: profile.agent ?? null });
     } catch (startError) {
       return { ...base, status: 'setup-failed', error: `the tool did not start: ${startError.message}` };
     }
