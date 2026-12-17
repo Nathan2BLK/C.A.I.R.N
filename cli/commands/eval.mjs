@@ -10,6 +10,7 @@ import { compareResults, defaultRoots } from '../../core/transcripts/replay.mjs'
 import { SCENARIOS_DIR, baselineWithCollect, replayAndSave, writeResult } from '../../core/transcripts/run.mjs';
 import { parseJson } from '../../core/fs/json.mjs';
 import { checkCandidate } from '../../core/eval/candidate.mjs';
+import { runCheck } from '../../core/eval/check.mjs';
 import { folderProfile } from '../../core/eval/manifest.mjs';
 import { isolatedProfiles, profileInfo } from '../../core/eval/profile.mjs';
 import { runExperiment } from '../../core/eval/run.mjs';
@@ -216,7 +217,9 @@ function formatProfile(info) {
   return [
     `Isolated profile for ${info.tool}: ${info.folder}${info.exists ? '' : ' (not created yet)'}`,
     '', 'Sign in once, inside it (your own tool folders are not touched):', `  ${info.signIn.current}`, `  then check: ${info.signedInCheck}`, '',
-    ...info.notes, '', 'Not verified (listed in every result file too):', ...info.unverified.map((line) => `  - ${line}`),
+    ...info.notes, '', 'What was verified and what was not (listed in every result file too):', ...info.unverified.map((line) => `  - ${line}`),
+    ...(info.replay ? ['', `Replay: ${info.replay}`] : []),
+    '', `Then: cairn eval check --tool ${info.tool}`,
   ].join('\n');
 }
 
@@ -224,10 +227,20 @@ function profile(args) {
   const options = parse(args, ['--tool', '--home'], ['--json']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
   if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
-  if (!options.tool) throw new Error('Usage: cairn eval profile --tool <copilot|claude-code> [--json] [--home <dir>]');
+  if (!options.tool) throw new Error('Usage: cairn eval profile --tool <copilot|claude-code|kiro> [--json] [--home <dir>]');
   const info = profileInfo({ home: cairnHome(options.home), toolId: options.tool });
   console.log(options.json ? JSON.stringify({ schema: 'cairn.eval-profile/1', ...info }, null, 2) : formatProfile(info));
   return 0;
+}
+
+// `cairn eval check`: a per-tool smoke test (core/eval/check.mjs). Exit 0 all ok, 1 a failing check, 2 only unverified.
+async function check(args, seams = {}) {
+  const options = parse(args, ['--tool', '--cap', '--max-sessions', '--home', '--brain-fixture', '--pass-env'], ['--live', '--yes', '--json'], ['--pass-env']);
+  if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
+  if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
+  if (options['brain-fixture']) options['brain-fixture'] = resolve(options['brain-fixture']);
+  const { code } = await runCheck(options, seams.check);
+  return code;
 }
 
 export async function runEval(args = [], seams = {}) {
@@ -238,7 +251,8 @@ export async function runEval(args = [], seams = {}) {
     if (subcommand === 'baseline') return await baseline(rest, seams);
     if (subcommand === 'run') return await experiment(rest, seams);
     if (subcommand === 'profile') return profile(rest);
-    throw new Error(`Unknown eval command: ${subcommand ?? ''} (expected replay, compare, baseline, run or profile)`);
+    if (subcommand === 'check') return await check(rest, seams);
+    throw new Error(`Unknown eval command: ${subcommand ?? ''} (expected replay, compare, baseline, run, profile or check)`);
   } catch (error) {
     console.error(error.message);
     return 1;

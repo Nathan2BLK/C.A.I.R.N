@@ -142,24 +142,83 @@ Only "allow once" is ever chosen, never "always" (nothing is written into the pr
 Every tool counts in its **own unit** (`usd-estimate`, `credits`, `premium-requests`, `tokens`), as `cairn workspace tools` shows. Units are never added or converted.
 
 - A tool that reports its cost while a session runs (today: Claude Code, in dollars) takes `--cap 5usd`: the cap is written in the tool's unit; the runner stops **between sessions** when it is reached and passes the remaining dollars to the session itself (`--max-budget-usd`).
-- A tool that does not (Copilot CLI, Kiro CLI) cannot be capped in money while it runs. The runner says so and requires `--max-sessions N`, which is enforceable. The cost is still reported afterwards where the tool or the usage ledger has it; otherwise the session says `unreported`, with the tokens the tool did report.
+- A tool that does not (Copilot CLI, Kiro CLI) cannot be capped in money while it runs. The runner says so and requires `--max-sessions N`, which is enforceable. The cost is still reported afterwards where the tool has it (Kiro CLI: from its own session file in the isolated profile, see below); otherwise the session says `unreported`, with the tokens the tool did report.
 - A real run needs one of the two even with `--yes`. `--dry-run` always prints the matrix and either an estimate from the mean of your last experiment with that tool (per unit) or `cost: unknown until a pilot has run`. Run a pilot with `--reps 1` first.
 - When the cap is reached the run ends with status `aborted`, exit code 2, the sessions that did not run listed in `skipped` and their pairs marked `incomplete`.
 
 ### Profiles
 
-The arms must differ only by what is being tested, so the tool is never started on your real `~/.copilot` or `~/.claude`. Cairn builds the arms in `~/.cairn/evals/profiles/<tool>/` and starts the tool with a **fake home folder** (`HOME` and `USERPROFILE`) and the tool's own configuration-folder variable pointed inside it (`COPILOT_HOME`, `CLAUDE_CONFIG_DIR`). It never reads, copies or writes your real tool folders or credentials (a test runs the whole build against a fake home and proves it). Cairn's own pointers (`CAIRN_BRAIN`, `CAIRN_HOME`, the hub token) are removed from every session.
+The arms must differ only by what is being tested, so the tool is never started on your real `~/.copilot`, `~/.claude` or `~/.kiro`. Cairn builds the arms in `~/.cairn/evals/profiles/<tool>/` and starts the tool with a **fake home folder** (`HOME` and `USERPROFILE`) and the tool's own configuration-folder variable pointed inside it (`COPILOT_HOME`, `CLAUDE_CONFIG_DIR`, `KIRO_HOME`; Kiro CLI also needs `LOCALAPPDATA` and `APPDATA` moved, see Kiro CLI below). It never reads, copies or writes your real tool folders or credentials (a test runs the whole build against a fake home and proves it). Cairn's own pointers (`CAIRN_BRAIN`, `CAIRN_HOME`, the hub token) are removed from every session.
 
-- **Sign in once, inside the profile.** `cairn eval profile --tool copilot` prints the exact command for your shell (it sets the variables, then runs the tool's own login) and where the folder is. The sign-in stays in that folder; one folder serves every arm. Variables that carry your own tool credentials (`GH_TOKEN`, `GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`) are removed from the sessions; `--pass-env NAME` lets one named variable through when you rely on it.
+- **Sign in once, inside the profile.** `cairn eval profile --tool copilot` prints the exact command for your shell (it sets the variables, then runs the tool's own login) and where the folder is. The sign-in stays in that folder; one folder serves every arm. Variables that carry your own tool credentials (`GH_TOKEN`, `GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `KIRO_API_KEY`) are removed from the sessions; `--pass-env NAME` lets one named variable through when you rely on it.
 - **Arms.** Each arm is rendered first, by the tool's Cairn adapter, into a private build folder. `baseline` is empty, plus the control files that are the same in every arm (for Copilot, `settings.json` with `memory: false`, because its memories belong to the GitHub account, which a folder cannot isolate). `cairn` is what `cairn install` renders (the default packs) with a fresh copy of the **fixture brain** (`test/fixtures/eval-vault`, or `--brain-fixture <folder>`), reset before every session. `candidate` is `cairn` plus the candidate, saved through the code behind `cairn new`, so it is checked by the same definition lint (`core/author/check.mjs`, `core/lint/definitions.mjs`) and refused when it has an error, even in `--dry-run`. Warnings are listed and recorded.
 - **Candidate forms.** `--candidate <SKILL.md or its folder>` (a skill); `<name>.md` with front matter `name`, `description` and optionally `tools: [read, search]`, `roster`, `tier` (an agent: it joins the roster, the entry agent stays the same in both arms); a `.json` agents.json entry; or a `.md` with one rule per line (at most 10, added to the personal rules). One definition per candidate. Only `SKILL.md` of a skill folder is rendered, and the verdict says so.
 - **Applied before every session.** The arm's definitions (the *surface*: instructions, agents, skills, hooks, MCP configuration, settings) are written over the live folder before each session, replacing the other arm's; the tool's own state (sign-in, sessions, caches) is left alone. The **manifest hash** is SHA-256 over the sorted (path, file hash) pairs of the surface; an MCP configuration contributes its server **names** only, not the commands and paths that start them, so the same setup hashes the same on another machine. It is recorded per arm, checked before the session and again after it: a changed profile (also one the tool changed itself) ends the run and names the files (`aborts[].changed`).
-- **Evidence.** After each session the runner checks that the tool left its session in the isolated profile (`session-state/<id>` for Copilot, `projects/*/<id>.jsonl` for Claude Code). If not, the run stops after that session (`isolation-unconfirmed`): your real profile may have been used.
-- **Entry agent.** In the `cairn` and `candidate` arms the session asks for the Cairn coordinator (`coordinator` for Copilot, `cairn:coordinator` for Claude Code); `baseline` runs the tool's default agent. The request is recorded (`agent.requested`).
+- **Evidence.** After each session the runner checks that the tool left its session in the isolated profile (`session-state/<id>` for Copilot, `projects/*/<id>.jsonl` for Claude Code, `sessions/cli/<id>.json` for Kiro CLI). If not, the run stops after that session (`isolation-unconfirmed`): your real profile may have been used.
+- **Entry agent.** In the `cairn` and `candidate` arms the session asks for the Cairn coordinator (`coordinator` for Copilot, `cairn:coordinator` for Claude Code, `cairn-coordinator` for Kiro CLI); `baseline` runs the tool's default agent. The request is recorded (`agent.requested`).
 - **The Cairn MCP server.** In those two arms the runner approves an MCP call that names `cairn` (the fixture brain); every other MCP or "other" request stays refused.
-- **Which tools.** Copilot CLI and Claude Code. Kiro CLI is **refused**: it documents no variable or flag that moves its configuration folders. Codex has no Cairn render. `cairn eval run --dry-run` says so, and a real run refuses with the same text.
-- **Not verified** (each result file lists these under the arm's `isolation.unverified`): that Claude Code honours `CLAUDE_CONFIG_DIR` and loads the plugin from `skills/cairn` of that folder (documented upstream, not run here); that sessions land in the isolated folder (checked after every session); how sign-in behaves when the tool keeps its token in the system credential store (Copilot does, and a folder cannot separate that store); that Copilot applies the requested entry agent; that `CLAUDE_CODE_DISABLE_AUTO_MEMORY` and `DISABLE_AUTOUPDATER` have an effect. `APPDATA` and `LOCALAPPDATA` are not redirected (the tool's disposable cache stays shared). Run a pilot of one pair first (`--reps 1 --max-sessions 2`) and read `isolationEvidence` in the result.
+- **Which tools.** Copilot CLI, Claude Code and Kiro CLI. Codex has no Cairn render and is refused: `cairn eval run --dry-run` says so, and a real run refuses with the same text. Check a tool first with `cairn eval check` (below).
+- **Not verified** (each result file lists these under the arm's `isolation.unverified`): that Claude Code honours `CLAUDE_CONFIG_DIR` and loads the plugin from `skills/cairn` of that folder (documented upstream, not run here); that sessions land in the isolated folder (checked after every session); how sign-in behaves when the tool keeps its token in the system credential store (Copilot does, and a folder cannot separate that store); that Copilot applies the requested entry agent; that `CLAUDE_CODE_DISABLE_AUTO_MEMORY` and `DISABLE_AUTOUPDATER` have an effect. For Copilot CLI and Claude Code `APPDATA` and `LOCALAPPDATA` are not redirected (the tool's disposable cache stays shared); for Kiro CLI they are, and what is and is not verified is listed in its own section below. Run a pilot of one pair first (`--reps 1 --max-sessions 2`) and read `isolationEvidence` in the result.
 - **Bring your own folders** (escape hatch): `--profile baseline=<folder> --profile cairn=<folder> --profile-env COPILOT_HOME` points the tool at folders you prepared (hashed, not checked, marked `isolation: unverified`).
+
+### Check a tool before you pay for an experiment (`cairn eval check`)
+
+```sh
+cairn eval check                                 # every tool found that Cairn can isolate; no model, nothing spent
+cairn eval check --tool kiro                     # one tool
+cairn eval check --tool kiro --live --yes --max-sessions 1   # plus ONE trivial session, in the cairn arm only
+```
+
+A per-tool smoke test for anyone who wants to know whether their tool works with the runner before paying for an experiment. For each tool `cairn workspace tools` finds, it prints a table of checks, each `ok`, `failing` or `unverified`, with the exact command that fixes what is not ok:
+
+| Check | What it looks at |
+|---|---|
+| found | The program runs and reports a version. |
+| isolation | A profile can be built for each arm inside Cairn's folder, the arms differ, and the tool's folder variable points inside it. |
+| signed in | The tool is signed in **inside the isolated profile**, asked with a no-cost command of the tool (`kiro-cli whoami`, `claude auth status`). `unverified` when the tool offers none (Copilot CLI). |
+| approvals and oracle | On a built-in trivial task: an edit inside its scope is granted; an edit outside it, a fetch and a stray command are refused; the oracle fails an untouched folder and passes the right file. |
+| cost | Reported while a session runs (`--cap` works), afterwards from the tool's own files, or not at all. Only `--live` can show the second kind working. |
+| live (only with `--live`) | The session landed in the isolated profile, usage reached Cairn, the oracle judged it. Whether the model solved the trivial task is shown, not a criterion. |
+
+`--live` needs `--yes`, one `--tool`, and a cap the tool can enforce (`--max-sessions 1`, or `--cap` for a tool that reports cost while it runs). It is skipped, and nothing is spent, while a free check fails. **A conformance run is not data**: it is never written to the experiment results, never read by a cost estimate and never enters a comparison or a statistic.
+
+Exit code: 0 all ok, 1 a check failing (or a usage error), 2 nothing failing but something unverified (for example the cost, until you run `--live`). `--tool all` (the default) skips tools that are not found or cannot be isolated and lists them with the reason. Behind the same early-feature switch as `cairn eval run`.
+
+### Kiro CLI
+
+First run for someone who only uses Kiro CLI:
+
+```sh
+# 1. The isolated profile and the exact sign-in step (nothing of your ~/.kiro is used).
+cairn eval profile --tool kiro
+# 2. Run the printed command in a separate terminal window (it sets variables for that shell), sign in there, close it.
+# 3. Free checks: found, isolated, signed in inside the profile, approvals and oracle.
+cairn eval check --tool kiro
+# 4. One trivial session (spends a little of your Kiro credits) to see the session land, usage and the credits recorded.
+cairn eval check --tool kiro --live --yes --max-sessions 1
+# 5. The experiment. Kiro does not report its cost while a session runs, so --max-sessions is the cap.
+cairn eval run --suite evals/tasks --tool kiro --arms baseline,cairn --reps 1 --max-sessions 2 --dry-run
+cairn eval run --suite evals/tasks --tool kiro --arms baseline,cairn --reps 1 --max-sessions 2
+```
+
+How Kiro CLI is isolated. `KIRO_HOME` is the `.kiro` folder (agents, steering, skills, `settings/mcp.json`, `sessions/cli/<id>.json`), but the sign-in does **not** follow it: it follows the process home folder (`USERPROFILE` on Windows), so the profile moves `USERPROFILE`, `LOCALAPPDATA` and `APPDATA` too (with only `USERPROFILE` moved, the program stops with "home directory not found"). A `~` in an agent's `resources` is not resolved against `KIRO_HOME`, so Cairn writes absolute paths into the isolated agents; the Kiro Crew skills folder is never rendered. `KIRO_API_KEY` is removed from the sessions like any credential (headless sign-in: `--pass-env KIRO_API_KEY`, not run end to end here). The credits of a session are read afterwards from its file in the isolated profile (the `metering_usage` fields the usage ledger reads for Kiro CLI sessions); when the file has none, the cost is `unreported`, never 0.
+
+Verified on a run (kiro-cli 2.37.1, Windows; the signed-out answer of `whoami` was seen again on 3.11.1):
+
+- **Folder variable.** With `KIRO_HOME` set, `kiro-cli agent list` lists only that folder's agents, `kiro-cli mcp list` reads its `settings/mcp.json`, `kiro-cli acp` writes `sessions/cli/<id>.json` there and loads its steering and skills. The variable is not in `kiro-cli --help` (the name was found in the program).
+- **The sign-in follows the home folder.** `kiro-cli whoami` answers "Not logged in" when `USERPROFILE`, `LOCALAPPDATA` and `APPDATA` point at an empty folder, and stays logged in when only `KIRO_HOME`, or only `LOCALAPPDATA` and `APPDATA`, move.
+- **Resources.** With only `KIRO_HOME` moved, a `~/.kiro/...` resource still reads the real folder and an absolute path reads the isolated one.
+- **Sessions land.** The ACP session id is the file name `sessions/cli/<id>.json` in `KIRO_HOME`; checked again after every session.
+
+Not verified:
+
+- The sign-in itself inside the profile (it needs a person); that a token kept by the system credential store is separated; macOS and Linux.
+- Whether `~` follows `USERPROFILE` when that is moved too (needs a signed-in session). The manifest hash includes the absolute resource paths, so it differs from one machine to another.
+- The entry agent: Cairn asks for `cairn-coordinator` through the ACP `session/new` `_meta.kiro.modeId`. A session started with a `modeId` reports it as its current mode; a full session was not run.
+- The cost: that Kiro writes `metering_usage` into the session file of an ACP session. `cairn eval check --tool kiro --live` shows it on your install.
+- Launching: that `kiro-cli` runs a signed-in session with `LOCALAPPDATA` moved (it keeps helper programs next to itself); a signed-out start was verified.
+
+Replay limitation: `cairn eval replay` counts Kiro CLI sessions but does not read them (see [REPLAY.md](REPLAY.md)), so replay evidence of the tool's own session is unavailable for Kiro CLI. The experiment result still carries the events Cairn logged (`sessionLog`), the usage the tool reported and the oracle's verdicts.
 
 ### The result
 
@@ -169,7 +228,7 @@ Experiment sessions are kept in their own folder (`evals/runs/<id>`), not in the
 
 ### What this does not do
 
-- It does not read the usage ledger after the run: a cost that the tool did not report stays `unreported`.
+- It does not read the usage ledger after the run: a cost that neither the tool nor (for Kiro CLI) its session file reported stays `unreported`, never 0.
 - It does not call a model to judge anything: the oracle is tests and file rules.
 - It does not compute significance or recommend a change.
 

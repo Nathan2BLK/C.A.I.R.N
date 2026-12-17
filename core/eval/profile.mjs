@@ -6,8 +6,8 @@
 //   candidate   `cairn` plus ONE definition under test (candidate.mjs)
 //
 // How isolation works. The tool is started with a fake home folder (HOME and USERPROFILE) and its own
-// "config folder" variable pointed inside it, so it reads and writes nothing of your real ~/.copilot or
-// ~/.claude. The sign-in is made once, inside that folder (`cairn eval profile --tool <id>` prints the exact
+// "config folder" variable pointed inside it, so it reads and writes nothing of your real ~/.copilot, ~/.claude
+// or ~/.kiro (Kiro CLI also gets LOCALAPPDATA and APPDATA there: core/eval/kiro.mjs says why). The sign-in is made once, inside that folder (`cairn eval profile --tool <id>` prints the exact
 // step); its state (sign-in, sessions) is kept between runs, the DEFINITIONS are not: before every session the
 // runner re-applies the arm's definitions over the folder, so one signed-in folder serves every arm and the
 // arms differ only by those files. Each arm is rendered first, by the adapter, into a private build folder
@@ -26,6 +26,7 @@ import { currentVersion } from '../version.mjs';
 import { isInside } from '../security/real-path.mjs';
 import { stageCandidate } from './candidate.mjs';
 import { hashProfileDir } from './manifest.mjs';
+import { absolutizeResources, kiroEvalAdapter, kiroEvidence, kiroSessionCredits } from './kiro.mjs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -35,7 +36,6 @@ const BRAIN_SKIP = ['_brain/cache'];
 
 /** Why a tool cannot be isolated (the run is refused with this text). */
 export const REFUSED = Object.freeze({
-  kiro: 'Kiro CLI cannot be isolated yet: it documents no environment variable or flag that moves its configuration and sign-in folders (`kiro-cli --help` and `kiro-cli acp --help` list none), so every arm would run with your real Kiro profile and the arms would not differ only by what is tested. Use another tool for the experiment.',
   codex: 'Codex (through its ACP adapter) has no Cairn render, so there is no `cairn` arm to build, and it documents no folder to isolate. Use another tool for the experiment.',
 });
 
@@ -72,7 +72,7 @@ export const TOOLS = Object.freeze({
     env: () => ({ DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }),
     scrub: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'],
     entryAgent: 'cairn:coordinator',
-    login: { command: 'claude auth login', check: 'claude auth status' },
+    login: { command: 'claude auth login', check: 'claude auth status', status: ['auth', 'status'], signedOut: /"loggedIn"\s*:\s*false/ },
     evidence: (toolDir, session) => {
       const projects = join(toolDir, 'projects');
       let found = false;
@@ -89,6 +89,41 @@ export const TOOLS = Object.freeze({
       signIn: 'unverified: `claude auth login` inside the profile; on macOS the OAuth token may live in the Keychain, shared with your real profile',
       entryAgent: 'unverified: Cairn asks for cairn:coordinator (the plugin agent); the plugin is loaded from skills/cairn of the config folder',
       autoMemory: 'unverified: CLAUDE_CODE_DISABLE_AUTO_MEMORY is set to keep memory out of the comparison; Claude Code\'s own list of variables was not checked in this run',
+    },
+  }),
+  kiro: Object.freeze({
+    adapter: kiroEvalAdapter, dir: '.kiro', folderVar: 'KIRO_HOME',
+    // `settings/cli.json` is not here: Kiro creates it itself, and Cairn writes it only for a passthrough setting.
+    surface: ['agents', 'skills', 'steering', 'hooks', 'workflows', 'settings/mcp.json'],
+    // Kiro writes this file into `agents/` by itself when it starts: it is its own state, not a definition.
+    ignore: ['agents/agent_config.json.example'],
+    control: {},
+    // The sign-in follows the process home folder, not KIRO_HOME (core/eval/kiro.mjs): move what a Windows
+    // program takes its local data from as well, or the program stops with "home directory not found".
+    redirect: (paths) => ({ LOCALAPPDATA: join(paths.root, 'AppData', 'Local'), APPDATA: join(paths.root, 'AppData', 'Roaming') }),
+    redirectDirs: ['AppData/Local', 'AppData/Roaming'],
+    env: () => ({}),
+    scrub: ['KIRO_API_KEY'],
+    entryAgent: 'cairn-coordinator',
+    login: {
+      command: 'kiro-cli login', check: 'kiro-cli whoami', status: ['whoami'], signedOut: /not logged in/i,
+      notes: ['This sets LOCALAPPDATA and APPDATA for the shell it runs in: use a separate terminal window and close it afterwards.',
+        'Headless alternative: Kiro CLI also accepts a KIRO_API_KEY; the runner removes it from the sessions like any credential, so pass it on with --pass-env KIRO_API_KEY (not run end to end here).'],
+    },
+    evidence: kiroEvidence,
+    // The credits of a session, read afterwards from its file in the isolated profile (Kiro does not report them while it runs).
+    cost: kiroSessionCredits,
+    // Rewrites the ~/.kiro/... resources of the build to the live profile folder (core/eval/kiro.mjs).
+    finish: absolutizeResources,
+    replay: 'Kiro CLI sessions are counted by `cairn eval replay` but not read (docs/REPLAY.md): replay evidence of the tool\'s own session is unavailable. The experiment result still carries the events Cairn logged (`sessionLog`), the usage the tool reported and the oracle\'s verdicts.',
+    verified: {
+      folderVariable: 'verified on a run (kiro-cli 2.37.1, Windows): KIRO_HOME is the `.kiro` folder. With it set, `kiro-cli agent list` lists only the agents of that folder, `kiro-cli mcp list` reads its settings/mcp.json, `kiro-cli acp` writes sessions/cli/<id>.json there and loads its steering and skills folders. The variable is not in `kiro-cli --help` (it is a name found in the program)',
+      signIn: 'verified on a run (Windows): `kiro-cli whoami` answers "Not logged in" (exit 1) when USERPROFILE, LOCALAPPDATA and APPDATA point at an empty folder, and stays logged in when only KIRO_HOME or only LOCALAPPDATA and APPDATA move, so the token follows the home folder (HOME is ignored on Windows). Not verified: the sign-in itself inside the profile (it needs a person), that a token kept by the system credential store is separated, and macOS and Linux',
+      resources: 'verified on a run (Windows): with only KIRO_HOME moved, a `~/.kiro/...` resource still reads the real folder, an absolute path reads the isolated one; Cairn writes absolute paths into the isolated agents. Not verified: whether `~` follows USERPROFILE when that is moved too (needs a signed-in session); the manifest hash includes these paths, so it is not the same on another machine',
+      sessionsLand: 'verified on a run for `kiro-cli acp`: the ACP session id is the file name sessions/cli/<id>.json in KIRO_HOME; checked again after every session (the run stops when the isolated profile holds no trace of it)',
+      entryAgent: 'unverified in a full session: Cairn asks for cairn-coordinator through the ACP session/new `_meta.kiro.modeId`; verified that a session started with a modeId reports it as its current mode',
+      cost: 'unverified: that Kiro writes `metering_usage` into the session file of an ACP session (the usage ledger reads the same fields of CLI sessions); without it the cost stays `unreported`. No cost is reported while a session runs, so --max-sessions is the cap',
+      launching: 'unverified: that kiro-cli runs a signed-in session with LOCALAPPDATA moved (it keeps helper programs next to itself; a signed-out start was verified)',
     },
   }),
 });
@@ -136,7 +171,7 @@ export function isolationEnv({ spec, paths }) {
   return {
     HOME: paths.root, USERPROFILE: paths.root,
     XDG_CONFIG_HOME: join(paths.root, '.config'), XDG_STATE_HOME: join(paths.root, '.local', 'state'), XDG_DATA_HOME: join(paths.root, '.local', 'share'),
-    [spec.folderVar]: paths.toolDir, ...spec.env(),
+    [spec.folderVar]: paths.toolDir, ...(spec.redirect?.(paths) ?? {}), ...spec.env(),
   };
 }
 
@@ -144,7 +179,7 @@ export function isolationEnv({ spec, paths }) {
  * Build one arm's definitions into `buildRoot` (a private folder, never your home): an empty folder for
  * `baseline`; the adapter's render for `cairn`; that plus the candidate for `candidate`.
  */
-export async function renderArm({ spec, arm, buildRoot, candidate = null }) {
+export async function renderArm({ spec, arm, buildRoot, candidate = null, liveDir = null }) {
   const cairnRoot = join(buildRoot, '.cairn');
   mkdirSync(cairnRoot, { recursive: true });
   let installed = null;
@@ -158,6 +193,8 @@ export async function renderArm({ spec, arm, buildRoot, candidate = null }) {
   const toolDir = join(buildRoot, spec.dir);
   mkdirSync(toolDir, { recursive: true });
   for (const [name, text] of Object.entries(spec.control)) writeFileSync(join(toolDir, name), text);
+  // What the tool needs to know about WHERE its profile lives (Kiro's agents name their resources by path).
+  if (arm !== 'baseline' && spec.finish && liveDir) spec.finish({ toolDir, liveDir });
   return { toolDir, installed };
 }
 
@@ -181,8 +218,8 @@ export function isolatedProfiles({ home, brainFixture = DEFAULT_BRAIN_FIXTURE, p
       const parent = runDir ? join(runDir, 'profiles') : null;
       if (parent) mkdirSync(parent, { recursive: true });
       const buildRoot = parent ? mkdtempSync(join(parent, `${arm}-`)) : mkdtempSync(join(tmpdir(), `cairn-eval-${arm}-`));
-      const built = await render({ spec, arm, buildRoot, candidate });
-      const surfaceOf = (dir) => hashProfileDir(dir, { paths: spec.surface });
+      const built = await render({ spec, arm, buildRoot, candidate, liveDir: paths.toolDir });
+      const surfaceOf = (dir) => hashProfileDir(dir, { paths: spec.surface, skip: spec.ignore ?? [] });
       const surface = surfaceOf(built.toolDir);
       const brain = withBrain ? hashProfileDir(brainFixture, { skip: BRAIN_SKIP }) : null;
       const manifest = {
@@ -199,13 +236,15 @@ export function isolatedProfiles({ home, brainFixture = DEFAULT_BRAIN_FIXTURE, p
           status: 'isolated', folderVariable: spec.folderVar, home: 'a fake home folder (HOME and USERPROFILE) inside the profile',
           scrubbedEnv: removeEnv, passedEnv: passEnv.filter((name) => spec.scrub.includes(name)),
           unverified: Object.entries(spec.verified).map(([topic, text]) => `${topic}: ${text}`),
-          notes: ['APPDATA and LOCALAPPDATA are not redirected: the tool\'s disposable cache stays shared'],
+          notes: spec.redirect ? [`${Object.keys(spec.redirect(paths)).join(' and ')} point inside the profile too`] : ['APPDATA and LOCALAPPDATA are not redirected: the tool\'s disposable cache stays shared'],
+          replay: spec.replay ?? null,
         },
         // The runner may allow the profile's own Cairn tool (the fixture brain) in the cairn and candidate arms, the same way in each.
         approves: withBrain ? (event) => (/\bcairn\b/i.test(`${event.title ?? ''} ${event.agentNote ?? ''} ${event.command ?? ''}`) && ['mcp', 'other'].includes(event.kind) ? { allow: true, rule: 'profile:cairn-mcp' } : null) : null,
         /** Put this arm's definitions (and a fresh copy of the fixture brain) in the live profile. Runs before every session. */
         activate() {
           mkdirSync(paths.toolDir, { recursive: true });
+          for (const dir of spec.redirectDirs ?? []) mkdirSync(join(paths.root, ...dir.split('/')), { recursive: true });
           for (const path of spec.surface) {
             removeInside(paths.toolDir, join(paths.toolDir, ...path.split('/')));
             const source = join(built.toolDir, ...path.split('/'));
@@ -222,6 +261,8 @@ export function isolatedProfiles({ home, brainFixture = DEFAULT_BRAIN_FIXTURE, p
         },
         /** After a session: did the tool leave it in the isolated profile (and not elsewhere)? */
         evidence: (session) => spec.evidence(paths.toolDir, session),
+        /** The cost of a session as the tool recorded it in the isolated profile ({ value, source } or null; never a guess). */
+        cost: spec.cost ? (session) => spec.cost(paths.toolDir, session) : null,
         cleanup() {
           for (const path of spec.surface) removeInside(paths.toolDir, join(paths.toolDir, ...path.split('/')));
           removeInside(paths.base, paths.brain);
@@ -240,14 +281,17 @@ export function profileInfo({ home, toolId, platform = process.platform }) {
   const spec = isolationFor(toolId);
   const paths = profilePaths({ home, toolId });
   const env = isolationEnv({ spec, paths });
-  const keys = ['HOME', 'USERPROFILE', spec.folderVar];
-  const powershell = `${keys.map((key) => `$env:${key} = ${quote(env[key])}`).join('; ')}; ${spec.login.command}`;
+  const keys = ['HOME', 'USERPROFILE', spec.folderVar, ...Object.keys(spec.redirect?.(paths) ?? {})];
+  const made = (spec.redirectDirs ?? []).map((dir) => join(paths.root, ...dir.split('/')));
+  const prepare = made.length ? `New-Item -ItemType Directory -Force ${made.map(quote).join(', ')} | Out-Null; ` : '';
+  const powershell = `${prepare}${keys.map((key) => `$env:${key} = ${quote(env[key])}`).join('; ')}; ${spec.login.command}`;
   const posix = `${keys.filter((key) => key !== 'USERPROFILE').map((key) => `${key}='${String(env[key]).replace(/'/g, "'\\''")}'`).join(' ')} ${spec.login.command}`;
   return {
     tool: toolId, folder: paths.toolDir, home: paths.root, exists: existsSync(paths.toolDir), signedInCheck: spec.login.check,
     signIn: { windows: powershell, posix, current: platform === 'win32' ? powershell : posix },
-    notes: [`Sign in inside the profile only. The runner removes ${spec.scrub.join(', ')} from the tool's environment (pass one on with --pass-env <NAME> if you rely on it).`],
+    notes: [`Sign in inside the profile only. The runner removes ${spec.scrub.join(', ')} from the tool's environment (pass one on with --pass-env <NAME> if you rely on it).`, ...(spec.login.notes ?? [])],
     unverified: Object.entries(spec.verified).map(([topic, text]) => `${topic}: ${text}`),
+    replay: spec.replay ?? null,
   };
 }
 

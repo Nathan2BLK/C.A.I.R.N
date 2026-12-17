@@ -79,6 +79,13 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   if (method === 'initialize') return out({ id, result: { protocolVersion: 1, agentCapabilities: {}, agentInfo: { name: 'fake-eval-agent', version: '9.9.9' }, authMethods: [] } });
   if (method === 'session/new') {
     if (toolHome && !process.env.FAKE_NO_SESSION_STATE) { mkdirSync(join(toolHome, 'session-state', 'fake-session-0001'), { recursive: true }); }
+    // Like `kiro-cli acp`: the session is sessions/cli/<id>.json in $KIRO_HOME, with the credits of each turn in `metering_usage`
+    // (FAKE_KIRO_CREDITS, a number; absent = a session file without metering).
+    if (process.env.KIRO_HOME && !process.env.FAKE_NO_SESSION_STATE) {
+      mkdirSync(join(process.env.KIRO_HOME, 'sessions', 'cli'), { recursive: true });
+      const turn = process.env.FAKE_KIRO_CREDITS ? { metering_usage: [{ value: Number(process.env.FAKE_KIRO_CREDITS), unit: 'credit', unit_plural: 'credits' }] } : {};
+      writeFileSync(join(process.env.KIRO_HOME, 'sessions', 'cli', 'fake-session-0001.json'), JSON.stringify({ session_id: 'fake-session-0001', session_state: { conversation_metadata: { user_turn_metadatas: [turn] } } }));
+    }
     return out({ id, result: { sessionId: 'fake-session-0001' } });
   }
   if (method === 'session/cancel') { cancelled.add(params.sessionId); return; }
