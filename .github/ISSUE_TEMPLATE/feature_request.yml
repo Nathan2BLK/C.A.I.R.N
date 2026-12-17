@@ -1,0 +1,35 @@
+name: Feature request
+description: Something Cairn should do, or do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do
+      description: The situation and what gets in the way today. A real example helps more than a solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: How it could work from your side (a command, a screen, a setting).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do in the meantime
+      description: Workarounds or other tools you use for this.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Team (agents, skills, rules, packs)
+        - Brain (notes, memory, sync)
+        - Usage, cost and quality
+        - Workspace
+        - Desktop app or hub
+        - CLI
+        - Adapter for an AI tool
+        - Documentation
+        - Not sure

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Nathan2BLK/C.A.I.R.N/security/advisories/new
+    about: Report it privately, never in a public issue. See SECURITY.md.
+  - name: Something does not work as the documentation says
+    url: https://github.com/Nathan2BLK/C.A.I.R.N/blob/main/docs/TROUBLESHOOTING.md
+    about: The troubleshooting guide covers the common install, hub and tool problems.
