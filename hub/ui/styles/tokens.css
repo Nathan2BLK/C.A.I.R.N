@@ -266,6 +266,11 @@
   --series-3: var(--p-heather-500);
   --series-4: var(--p-ochre-500);
   --series-muted: rgba(233, 231, 224, 0.22);
+  /* Series 5..8: the same four hues, lighter, for the bands past the fourth (strata bars); follow the accent like 1..4. Never status colours. */
+  --series-5: color-mix(in oklab, var(--series-1) 55%, var(--text));
+  --series-6: color-mix(in oklab, var(--series-2) 55%, var(--text));
+  --series-7: color-mix(in oklab, var(--series-3) 55%, var(--text));
+  --series-8: color-mix(in oklab, var(--series-4) 55%, var(--text));
   /* Brain map (Map tab): eight categorical colours for notes, links and halos on the canvas */
   --map-1: var(--p-lichen-500); --map-2: var(--p-tarn-500); --map-3: var(--p-heather-500); --map-4: var(--p-ochre-500);
   --map-5: var(--p-jade-400); --map-6: var(--p-rose-400); --map-7: var(--p-amber-300); --map-8: var(--p-tarn-300);
@@ -372,6 +377,10 @@
   --series-3: var(--p-heather-600);
   --series-4: var(--p-ochre-600);
   --series-muted: rgba(23, 32, 36, 0.2);
+  --series-5: color-mix(in oklab, var(--series-1) 65%, var(--surface-3));
+  --series-6: color-mix(in oklab, var(--series-2) 65%, var(--surface-3));
+  --series-7: color-mix(in oklab, var(--series-3) 65%, var(--surface-3));
+  --series-8: color-mix(in oklab, var(--series-4) 65%, var(--surface-3));
   --map-1: var(--p-lichen-700); --map-2: var(--p-tarn-600); --map-3: var(--p-heather-600); --map-4: var(--p-ochre-600);
   --map-5: var(--p-jade-600); --map-6: var(--p-rose-600); --map-7: var(--p-amber-600); --map-8: var(--p-tarn-700);
   --map-muted: var(--p-slate-400);

@@ -128,7 +128,7 @@ export function SessionsTable({ sessions, unitOrder, total, truncated, filters =
           ${shown.map((s) => html`<tr key=${`${s.harness}:${s.id}`} class=${s.zero ? 'is-zero' : ''}>
             <td><span class="cell-main num" title=${when(s.start)}>${relTime(s.start)}</span><code class="cell-sub faint truncate" title=${s.id}>${s.id}</code></td>
             <td><span class="sessions-tool"><span class=${`swatch series-${toolSeries(s.harness)}`} aria-hidden="true"></span>${s.harnessLabel}</span></td>
-            <td>${s.agentLabel || html`<span class="faint" title="No session summary yet: collect usage to add it">unknown</span>`}</td>
+            <td>${s.agentLabel || html`<span class="faint" title="No session summary yet: collect usage to add it">unknown</span>`}${s.subagent ? html`<span class="cell-sub faint" title="A sub-agent's own session; the session that started it was not found">sub-agent</span>` : null}</td>
             <td class="is-num num">${s.dispatches ?? html`<span class="faint">–</span>`}</td>
             <td class="is-num">
               ${s.zero

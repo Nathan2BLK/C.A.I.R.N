@@ -5,6 +5,16 @@
   "summary": "Agent sessions you start and follow from the app, this page with what each version brings, and a security pass whose rules now run on every change.",
   "highlights": [
     {
+      "id": "guided-setup",
+      "title": "Set up in one guided path",
+      "pitch": "The first time Cairn opens, it takes you through the setup one step per screen: your AI tools, the team's install, your brain, a first session with the coordinator, then usage and checks. Each change is previewed first, any step can be passed, and you can stop and come back.",
+      "figures": [
+        { "value": "7", "label": "steps, one per screen" },
+        { "value": "5 min", "label": "from the first window to a first session" }
+      ],
+      "try": { "label": "Open the guided setup", "href": "#/welcome/welcome" }
+    },
+    {
       "id": "workspace",
       "title": "A chat with your agents, shaped your way",
       "pitch": "The Sessions screen opens on a message box: write and send, no folder to choose. Pick the model and the effort each tool offers, decide how much of the agents' work you see (Essentials, Steps, Everything), and set the layout that suits you. Sessions keep the names their tools give them.",
