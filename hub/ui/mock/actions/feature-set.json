@@ -1,0 +1,14 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/feature-set",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "preview": {
+      "writes": [
+        "~/.cairn/config.json"
+      ]
+    },
+    "result": {}
+  }
+}

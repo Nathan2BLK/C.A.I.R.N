@@ -16,6 +16,9 @@ import {
 import { ForceLayout } from '../hub/ui/lib/graph-layout.mjs';
 import { BRAIN_TABS } from '../hub/ui/lib/model-brain.mjs';
 
+// These tests exercise features that ship switched off (core/features.mjs): run them switched on.
+process.env.CAIRN_FEATURES = 'all';
+
 function note(vault, path, props, body = '') {
   const file = join(vault, path);
   mkdirSync(dirname(file), { recursive: true });

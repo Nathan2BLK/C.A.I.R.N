@@ -370,6 +370,8 @@ finance/
 
 ### Offer a template in a pack
 
+> **Early feature.** This arrives in Cairn 1.1. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures create` (see [Early features](#early-features)).
+
 A pack can bring brain templates, so everyone who adds it can start a brain of that shape. The guided way writes it for you and checks it:
 
 ```powershell
@@ -610,6 +612,8 @@ Claude Code usage is in tokens, exact from its transcripts, and is never added t
 
 ### Leave weekends and holidays out of the forecast
 
+> **Early feature.** This arrives in Cairn 1.2. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures forecast-calendar` (see [Early features](#early-features)).
+
 The quota cards on **Usage** project where your Copilot or Kiro credits will be at the reset, at the pace you have kept so far. If you do not work at weekends or go on holiday, that projection is too high: the pace already includes the days you rested and the days ahead count as if you will work them all.
 
 In **Settings › Usage forecast**, mark the weekdays you do not work (or click *Weekends off*) and add periods off (a first day, an optional last day and a name). The forecast then counts only working days: the pace is per working day, and only the working days before the reset add to the projection. The quota card shows *Days off* with what is left out and how many working days remain. Days are those of this computer's time zone; past periods can be cleared in one click. It changes only the forecast, never what was used.
@@ -697,6 +701,8 @@ cairn pack sync                # on a new computer (after copying packs.lock.jso
 How a pack follows its repository depends on what it was added at: a version tag (`--ref v0.1.0`) is proposed the newest version tag (a new major version is flagged), a branch (`--ref main`, or no `--ref`) its newest commit, any other tag only if it was moved, and a full commit id never moves. `cairn pack sync` accepts only the exact content that was pinned: if the repository no longer holds it, it says so and `cairn pack update` lets you review what it holds now. The last check is kept in `~/.cairn/packs-updates.json`; the hub shows it in Setup › Packs (**Check for updates**, then **Update to …** on each pack, with a preview).
 
 ## Create your own agents, skills, modes, rules and brain templates
+
+> **Early feature.** This arrives in Cairn 1.1. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures create` (see [Early features](#early-features)).
 
 Cairn helps you make what your team is missing, and checks it against its own practices before anything is saved. There are three ways in; they share the same checks.
 
@@ -907,6 +913,25 @@ cairn changelog --last 3
 ```
 
 `cairn changelog` prints the release notes of the Cairn that is running, from its own `CHANGELOG.md` (no network): each version after the one you last marked as seen, up to this one, newest first, with **Why update** and **Compatibility** first, then Added, Changed and Fixed. Nothing is marked by reading: `--mark-seen` records the running version in `~/.cairn/state/changelog.json`. Before the first `--mark-seen` it shows this version only. `--since <version>` and `--last N` choose another window. What it leaves out is listed under *Not shown*, with the reason: the `Unreleased` section, versions newer than this Cairn, versions before the window. A version without a Why update or Compatibility section says so. `--json` gives the same as data.
+
+### Early features
+
+Some features are finished and tested but presented in a later version, so that each release brings one thing you can try at leisure. They ship switched off: their screens and tabs do not show, and their commands say which version brings them.
+
+To use one now, open **Settings › Early features** in the app and turn it on, or from a terminal:
+
+```bash
+cairn config set preferences.earlyFeatures create,brain-map   # a list; `null` turns them all off again
+cairn config get preferences.earlyFeatures
+```
+
+| Name | What it is | Arrives in |
+|---|---|---|
+| `create` | Guided creation: `cairn new`, Team › Create and the coach | 1.1 |
+| `brain-map` | The Map tab of each brain | 1.2 |
+| `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
+
+Nothing else changes when you turn one on or off: what you made with it stays (an agent created with `cairn new` keeps working with the switch off), and the feature turns on by itself in the version that brings it.
 
 ## Uninstall
 

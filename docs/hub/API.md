@@ -364,6 +364,8 @@ Returns the team roster from the enabled packs: name, description, tier, tools, 
 
 ### `GET /api/author`
 
+Part of the `create` feature: while it is switched off (see `GET /api/features`), this answers 404 `feature_off`, and so do the `author-*` actions.
+
 What you can create in Team › Create and what you already made (the same core as `cairn new`, `core/author/`): `kinds` (skill, agent, mode, rule, brain-template, pack, each with `label`, `what`, `pick`, `cost`, `targets` and `fields`: `id`, `type` text|long|list|choice|choices|boolean, `required`, `advanced`, `label`, `help`, `example`, `options`, `explain`), `targets`, `limits` (the word and line limits the checks use), `creations` (`personal`: your personal skills and rules; `packs`: each pack in the workshop `~/.cairn/workshop/<id>` with its `items` and whether it is `added`), `words` (what the coordinator, the instructions and the skill list load on every turn now) and `packs` (your workshop pack ids). Open like `/api/agents`: names and descriptions only.
 
 ### `GET /api/agents/work?days=1..90&tool=all|claude-code|copilot|kiro`
@@ -489,6 +491,8 @@ Which brains an agent would open for a question, with the same rules as MCP `bra
 
 ### `GET /api/brain/graph?brain=`
 
+Part of the `brain-map` feature: while it is switched off (see `GET /api/features`), this answers 404 `feature_off`.
+
 The brain explorer's map (`cairn.brain-graph/1`, built by `core/brain/graph.mjs` in a worker, kept 20 seconds per brain, dropped by any brain action). `brain` is a registered brain id or `own` (the main vault); without it, the active brain. Any readable brain answers without switching the active one; an unknown id is 404 `brain_not_found`, an unreachable one 409 `brain_unreachable`. Visibility is that brain's own: privacy red behind `showRestricted` for a brain of your own, only `public` and `internal` for a shared brain, the declared floor for a foreign brain. `data`: `nodes` (`id` = path, `title`, `type`, `group` = zone or top folder, `updated`, `created`, `summary` cut at 280 characters, `topics`, `privacy`, `classification`), `links` (directed: `source`, `target`, `rels` = frontmatter property names or `mentions`, `weight`), `wanted` (links to a note nobody wrote: `id` `?<name>`, `title`, `refs`, `from`), `groups` (`name`, `zone`, `notes`), `total`, `cut` (`notes` over `max`, 4,000), `hidden` (`notes`, and `links` to them: dropped, never shown as wanted), `skipped` (`files`, `attachments`), `brain` (`id`, `kind`). The *Map* tab of a brain's page reads it.
 
 ### `GET /api/changelog` and `POST /api/changelog/seen`
@@ -530,6 +534,10 @@ Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/se
 ### `GET /api/health`
 
 The running hub process: `version` (the code it runs), `installedVersion` (the code on disk now; differs after an update until the next restart), `bootId` (new at every start: the page reloads when it changes), `startedAt`, `pid` and `supervised` (`true` when it runs under `cairn service`, which restarts it).
+
+### `GET /api/features`
+
+The feature switches (`core/features.mjs`): features that are finished but presented in a later version. `features[]`: `name`, `title`, `summary`, `target` (the version that turns it on), `default` (on in this version), `early` (off by default and turned on by the person, `preferences.earlyFeatures` in `config.json`, or by `CAIRN_FEATURES`) and `on`. A switched-off feature's own resources and actions answer 404 `feature_off` with `error.feature`; with `forecast-calendar` off, `usage.calendar` in the settings is kept but the forecast counts every day. An entry leaves the list one release after its feature is turned on. Change one with the `feature-set` action.
 
 ### `GET /api/diagnostics`
 
@@ -609,6 +617,7 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `uninstall` | `tool` (required: `copilot`, `vscode`, `kiro` or `claude-code`) | `cairn uninstall --tool <tool> --apply`: removes what the install wrote for that tool only (files, Cairn blocks, the `cairn` MCP entry) after the install backup (`cairn rollback` restores it). A file or block edited since the install is kept (no `--force` from the hub); brains, config, packs and backups are never touched | plan: `remove` (path, `tool`, `kind`: `file`, `block`, `mcp entry` or `state`), `keep` (with `reason`), `gone`, `folders`, `never` |
 | `doctor-fix` | none | `cairn doctor --fix --apply`: runs only the allowlisted Cairn commands (`install --apply`, `pack sync`, `brain card sync`, `brain index`) one by one, then checks again. Runs as a `doctor-fix` job (202 + `jobId`, like `collect`; the job log has one line per step); the job result: `command`, `results` (id, command, status, exitCode, ms, output tail) and `after` (`findings`, `fixable`, `manual`) | plan: `findings`, `steps` (title, command, what each fixes and writes, `network`), `manual` (finding, fix, `why`) |
 | `diagnostics-set` | `enabled` (boolean), `detailedHours` (0 to 72; 0 ends detailed mode) | `cairn logs on`, `off` or `detailed --hours N`: writes `~/.cairn/logs/config.json`. Result: the journal status | the command and the file it writes |
+| `feature-set` | `feature` (a name from `GET /api/features`), `on` (boolean) | Turns a switched-off feature on early, or back off: writes `preferences.earlyFeatures` in `~/.cairn/config.json`. Result: `features[]` as `GET /api/features` | the command and the file it writes |
 | `support-report` | none | `cairn doctor --report`: writes one redacted JSON file in `~/.cairn/support/` (brain names and folders, packs not shipped with Cairn and their agents, skills and MCP servers as aliases; home, user and machine names, emails, tokens replaced; scanned for secrets, a finding refuses with 409 `report_refused`). Nothing is sent. Result: `path`, `bytes`, `redaction` counts, `contains` | plan: `contains`, `never`, `where` |
 | `support-open` | `file` (a report file name, `cairn-report-<time>.json`, in `~/.cairn/support/`), `open` (`folder` or `file`) | Shows the report in its folder with the file selected (Explorer, Finder, or the file manager on Linux) or opens it with the system's app for `.json`. Writes nothing; 404 `not_found` when the file is gone, 409 `no_program` when the system program is missing | the command it would run |
 | `tool-ignore` | `tool` (`copilot`, `vscode`, `kiro`, `claude-code`), `ignore` (true or false) | Leave one tool alone, or use it again: writes `ignoredTools` in `~/.cairn/config.json` (`cairn config set ignoredTools`). Nothing is removed at once; the next install renders nothing for an ignored tool and takes back what Cairn wrote there. Result: `ignored` (the new list) | `command`, `writes`, `ignored` |

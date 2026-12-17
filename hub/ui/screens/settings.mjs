@@ -19,6 +19,7 @@ import { Icon } from '../components/icons.mjs';
 import { BackgroundCard } from '../components/background.mjs';
 import { DiagnosticsRow } from '../components/diagnostics.mjs';
 import { ForecastDays } from '../components/forecast-days.mjs';
+import { features, featureIsOn, setFeature } from '../lib/features.mjs';
 
 const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false };
 
@@ -103,7 +104,31 @@ function Preview({ s }) {
   </div>`;
 }
 
-const SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['forecast', 'Usage forecast'], ['privacy', 'Privacy and data'], ['support', 'Help and support'], ['background', 'Background jobs']];
+const ALL_SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['forecast', 'Usage forecast'], ['privacy', 'Privacy and data'], ['early', 'Early features'], ['support', 'Help and support'], ['background', 'Background jobs']];
+
+// Finished features that wait for a later version (core/features.mjs): each can be turned on now.
+function EarlyFeatures({ list, mock }) {
+  const [busy, setBusy] = useState(null);
+  const toggle = async (f, on) => {
+    setBusy(f.name);
+    try {
+      await setFeature(f.name, on);
+      invalidate('/api/usage');
+      toast({ tone: 'ok', title: on ? `${f.title} is on` : `${f.title} is off`, body: on ? `It is part of Cairn ${f.target}; you are using it early.` : `It comes back with Cairn ${f.target}.` });
+    } catch (error) {
+      toast({ tone: 'error', title: `${f.title} was not changed`, body: error && error.message ? error.message : 'The hub did not answer.' });
+    } finally { setBusy(null); }
+  };
+  return html`<section class="set-section" id="set-early" aria-labelledby="set-early-h">
+    <h2 class="set-h" id="set-early-h">Early features</h2>
+    <p class="muted small">Finished and tested, but presented in a later version. Turn one on to use it now; nothing else changes.${mock ? ' In sample data mode the choice stays in this browser.' : ''}</p>
+    <div class="settings-rows">
+      ${list.map((f) => html`<${Setting} key=${f.name} title=${`${f.title} · Cairn ${f.target}`} body=${f.summary.replaceAll('`', '')}>
+        <${Switch} label=${`Use ${f.title} now`} checked=${f.on} disabled=${busy === f.name} word=${['On', 'Off']} onChange=${(v) => toggle(f, v)} />
+      </${Setting}>`)}
+    </div>
+  </section>`;
+}
 
 // Shows the report in its folder (selected) or opens it, through the hub (support-open): a page cannot open files.
 async function openReport(r, how, mock) {
@@ -137,6 +162,10 @@ function reportDrawer(r, mock) {
 
 export function SettingsScreen({ route } = {}) {
   const s = useStore(settings);
+  const feats = useStore(features);
+  const early = feats.list.filter((f) => !f.default);
+  const canForecastDays = featureIsOn(feats, 'forecast-calendar');
+  const SECTIONS = ALL_SECTIONS.filter(([id]) => (id !== 'forecast' || canForecastDays) && (id !== 'early' || early.length > 0));
   const { state, save, retry } = useSave();
   const [confirmReset, setConfirmReset] = useState(false);
   const [report, setReport] = useState(null);
@@ -202,14 +231,14 @@ export function SettingsScreen({ route } = {}) {
             </${Setting}>
           </div>
         </section>
-        <section class="set-section" id="set-forecast" aria-labelledby="set-forecast-h">
+        ${canForecastDays ? html`<section class="set-section" id="set-forecast" aria-labelledby="set-forecast-h">
           <h2 class="set-h" id="set-forecast-h">Usage forecast</h2>
           <div class="settings-rows">
             <${Setting} title="Days you do not work" body="The quota forecast on Usage counts only the other days: the pace is per working day, and only working days before the reset add to the projection. Changes apply at once, no new scan needed. Weekends alone move it little when you rarely work then (fewer days ahead, but a higher pace per working day); a holiday before the next reset lowers it. Usage shows the forecast both ways.">
               <${ForecastDays} value=${s.forecastDays} onChange=${(forecastDays) => save({ forecastDays }, ['/api/usage'])} />
             </${Setting}>
           </div>
-        </section>
+        </section>` : null}
         <section class="set-section" id="set-privacy" aria-labelledby="set-privacy-h">
           <h2 class="set-h" id="set-privacy-h">Privacy and data</h2>
           <div class="settings-rows">
@@ -229,6 +258,7 @@ export function SettingsScreen({ route } = {}) {
             </${Setting}>
           </div>
         </section>
+        ${early.length ? html`<${EarlyFeatures} list=${early} mock=${mock} />` : null}
         <section class="set-section" id="set-support" aria-labelledby="set-support-h">
           <h2 class="set-h" id="set-support-h">Help and support</h2>
           <div class="settings-rows">

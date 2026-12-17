@@ -19,7 +19,8 @@ import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { currentVersion } from '../version.mjs';
 import { CHANGELOG_PATH, markSeen } from '../release/changelog.mjs';
 import { readWhatsNew } from '../release/whats-new.mjs';
-import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
+import { HUB_SCHEMA, HubError, redactHome, requireFeature, toHubError } from './util.mjs';
+import { featureStates } from '../features.mjs';
 import { isInside } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
 import { LAUNCH_COOKIE, LAUNCH_PARAM, LOCKED_PAGE, cookieValue, launchKey, launchUrl, sameLaunchKey } from './launch.mjs';
@@ -264,7 +265,9 @@ export function createHub({
     { method: 'GET', path: /^\/api\/proposals\/(.+)$/, auth: 'open', handle: read('proposal', (params, match) => data.proposal(decodePathPart(match[1]))) },
     { method: 'GET', path: '/api/install', auth: 'open', handle: read('install', () => data.install()) },
     { method: 'GET', path: '/api/agents', auth: 'open', handle: read('agents', () => data.agents()) },
-    { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => authorView(home)) },
+    { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => { requireFeature('create', { home }); return authorView(home); }) },
+    // The feature switches (core/features.mjs): what this version shows, what waits for a later one.
+    { method: 'GET', path: '/api/features', auth: 'open', handle: read('features', () => ({ notes: [], data: { features: featureStates({ home }) } })) },
     { method: 'GET', path: '/api/agents/work', auth: 'open', handle: read('agents/work', (params) => data.work(days(params, 30, 90), toolParam(params.get('tool'), { all: true }))) },
     { method: 'GET', path: '/api/agents/work/session', auth: 'token', handle: read('agents/work/session', (params) => data.workSession(toolParam(params.get('tool')), params.get('id') ?? '')) },
     { method: 'GET', path: '/api/agents/work/messages', auth: 'token', handle: read('agents/work/messages', (params) => data.workMessages(toolParam(params.get('tool')), params.get('id') ?? '')) },
@@ -277,7 +280,7 @@ export function createHub({
     { method: 'GET', path: '/api/brain/templates', auth: 'open', handle: read('brain/templates', () => data.brainTemplates()) },
     { method: 'GET', path: '/api/brain/timeline', auth: 'open', handle: read('brain/timeline', () => data.brainTimeline()) },
     { method: 'GET', path: '/api/brain/route', auth: 'open', handle: read('brain/route', (params) => data.brainRoute(params.get('q') ?? '')) },
-    { method: 'GET', path: '/api/brain/graph', auth: 'open', handle: read('brain/graph', (params) => data.brainGraph({ brain: params.get('brain') ?? '' })) },
+    { method: 'GET', path: '/api/brain/graph', auth: 'open', handle: read('brain/graph', (params) => { requireFeature('brain-map', { home }); return data.brainGraph({ brain: params.get('brain') ?? '' }); }) },
     { method: 'GET', path: '/api/health', auth: 'open', handle: read('health', () => ({ notes: [], data: { version: life.version, installedVersion: currentVersion(), bootId: life.bootId, startedAt: life.startedAt, pid: process.pid, supervised: life.supervised } })) },
     { method: 'GET', path: '/api/maintenance', auth: 'open', handle: read('maintenance', () => maintenanceView(context)) },
     // The diagnostic journal: on or off, size, and the problems it recorded (codes and counts only).

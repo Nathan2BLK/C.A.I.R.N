@@ -80,6 +80,17 @@ The leak guard keeps organisation-specific words out of the public files (see [L
 
 For the maintainer, once per repository: **Settings > Secrets and variables > Actions > New repository secret**, name `CAIRN_LEAK_TERMS`, value the comma-separated list. `ci.yml` passes it to the secret scan and to `npm test`. Forks and pull requests from forks get an empty value, so their runs check the organisation packs' terms only. Locally, export the variable in your shell or point `CAIRN_LEAK_TERMS_FILE` at a file outside the clone. Never write a term in a file of the repository, a test or a commit message: tests build their fake terms at run time.
 
+## One release, one theme: feature switches
+
+`main` stays releasable, and a release presents one theme. A finished feature that belongs to a later release merges switched off:
+
+- Add it to `core/features.mjs` with `on: false` and its `target` version (a minor or major: a patch never adds a feature). Guard every way in with `featureOn('<name>')` (CLI), `requireFeature('<name>')` (hub routes and actions) and `useFeature('<name>')` (hub screens, tabs, palette). Its docs sections open with the *Early feature* note.
+- Its changelog lines go under `## [Upcoming <target>]`, not `Unreleased`: they join the notes of the release that turns it on.
+- Tests of the feature set `process.env.CAIRN_FEATURES = 'all'` (or pass `env`), and CI runs the fast suite a second time with every switch on.
+- The release that reaches the target sets `on: true`, moves the `Upcoming` lines into `Unreleased` and writes the story. The next release deletes the entry and its guards. `test/features.test.mjs` refuses a switch that is still off at its target, or still listed one minor later.
+
+Fixes for a released version: merge the fix on `main` first, then carry it to `release/<major>.<minor>` (created at that version's tag); the patch is tagged from that branch.
+
 ## Versioning and releases
 
 [Semantic Versioning](https://semver.org). From 1.0, what is public (the configuration file, `--json` outputs, the hub API `cairn.hub/1`, the MCP tools, the pack manifest, the brain layout and the state files) follows [What Cairn 1.0 keeps stable](/docs/reference/stability/): a minor or patch release only adds, a breaking change needs a major, and something is deprecated for at least one minor release before a major removes it. Before 1.0, a minor bump could include breaking changes.
