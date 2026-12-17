@@ -30,9 +30,13 @@ function testEnv() {
 export function runHiddenTests(workDir, hiddenAbs, timeoutMs = DEFAULT_TEST_TIMEOUT_MS) {
   const files = existsSync(hiddenAbs) ? listFiles(hiddenAbs).filter((rel) => TEST_FILE.test(rel)).map((rel) => join(hiddenAbs, ...rel.split('/'))) : [];
   if (files.length === 0) return { ran: false, files: 0, tests: 0, passed: 0, failed: 0, exitCode: null, timedOut: false, output: '' };
-  // One process for every file (--test-isolation=none): a timeout kills the one process, no test is left running.
-  const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', '--test-isolation=none', `--test-timeout=${Math.max(1000, Math.floor(timeoutMs * 0.8))}`, ...files], {
-    cwd: workDir, env: testEnv(), encoding: 'utf8', timeout: timeoutMs, windowsHide: true, maxBuffer: 16 * 1024 * 1024,
+  // One process for every file (test isolation "none"): a timeout kills the one process, no test is left running.
+  // Node 22 (still supported) knows the option only as --experimental-test-isolation; Node 23 and later as --test-isolation.
+  const isolation = Number(process.versions.node.split('.')[0]) >= 23 ? '--test-isolation=none' : '--experimental-test-isolation=none';
+  // SIGKILL, not the default SIGTERM: the test runner catches SIGTERM, which a hidden test spinning in `for (;;)` never lets it
+  // handle, so the judge would wait for it forever (seen on Node 22; Windows ends the process whatever the signal).
+  const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', isolation, `--test-timeout=${Math.max(1000, Math.floor(timeoutMs * 0.8))}`, ...files], {
+    cwd: workDir, env: testEnv(), encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL', windowsHide: true, maxBuffer: 16 * 1024 * 1024,
   });
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
   const count = (label) => Number(new RegExp(`^# ${label} (\\d+)`, 'm').exec(output)?.[1] ?? 0);
