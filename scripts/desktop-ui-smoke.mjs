@@ -2,7 +2,8 @@
 // CI only (Windows): the installed Cairn app, opened like a person opens it, must show the hub.
 // The app is started by the workflow with CAIRN_WEBVIEW_DEBUG_PORT=<port> (the app then opens its WebView2 DevTools port on loopback),
 // so its real WebView2 window can be inspected. This script connects to it (playwright-core, CDP),
-// waits for the Home screen to show "Welcome to Cairn", saves a screenshot and fails on page errors.
+// waits for the first screen to show "Welcome to Cairn" (on a new profile: the guided setup, which opens by
+// itself), saves a screenshot and fails on page errors.
 //   node scripts/desktop-ui-smoke.mjs --cdp 9333 --shot out/home.png [--timeout 90]
 import { writeFileSync } from 'node:fs';
 

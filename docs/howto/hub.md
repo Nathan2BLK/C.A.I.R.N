@@ -11,6 +11,34 @@ Typing `http://127.0.0.1:4777/` in a browser by hand shows only a page that says
 
 Prerequisite for `cairn hub`: Cairn is cloned and Node is installed (see [Getting started](../GETTING-STARTED.md), steps 1 and 2). You do not need to run the install first: Cairn can do it for you from the Setup screen.
 
+## The first time: the guided setup
+
+The first time Cairn opens on a laptop where it is in no AI tool yet, it shows a guided setup instead of Home: seven steps, one per screen, each one done on the spot.
+
+1. **Welcome**: what Cairn does, the name it greets you with, the theme.
+2. **Your AI tools**: the tools found on this laptop (nothing is changed by looking). Switch off one you do not want Cairn to touch.
+3. **Install the team**: the list of files first, then the install, with a backup.
+4. **Your brain** (optional): no brain yet? Cairn makes you a personal one. Already have one? Point at its GitHub repository, Obsidian vault or folder.
+5. **First session**: say hello to the coordinator, in the Workspace with a first message ready, or in your own tool.
+6. **Usage and checks** (optional): count what your sessions used, run the behaviour checks, switch on the background jobs.
+7. **You are set**: what is done, what you left for later and where each part lives, then the 60-second tour.
+
+### A first brain, and its backup
+
+On step 4, **No, make me one** makes a personal brain on this computer: choose what it starts from (the **Life brain** suits a personal one: paperwork, health, money, home, projects), give it a name, read the preview, confirm. Cairn makes the folder in `~/Cairn/brains/<name>`, with its notes already organised and a history of every change (a git repository). Nothing leaves the computer.
+
+The same screen then shows how to back it up to GitHub, in three steps:
+
+1. **Make a private, empty repository on GitHub.** You do this yourself, in your browser: Cairn holds no GitHub account. Choose **Private** and leave everything else unticked (no README).
+2. **Tell Cairn where it is**: type `owner/name`. Cairn checks that the repository is empty and that a stranger cannot read it, then only records its address. A public repository, or one that already holds files, is refused with the reason.
+3. **Send the first backup.** You see every file before it leaves; each one is checked for passwords, keys and notes marked private.
+
+Git signs in with the account already set up on this computer (your git credential manager). Cairn never asks for a password or a token and keeps none. If git does not know your name yet, the preview says so and gives the two commands to run once. Later backups are on the brain's **Backup** tab; Cairn never pushes on its own. The backup is optional: you can continue without it and do it later from the same step.
+
+A step shows as done from what Cairn sees on the laptop, not from having been opened. Any step can be passed (**Skip for now**, **Continue without it**) and you can go back. **Finish later** closes the guide and keeps your place. While it is under way, a line at the top of the other screens brings you back to it.
+
+It opens by itself only once, and never where Cairn is already installed. To open it again: **Settings › Help and support › Guided setup**, or "guided setup" in the search (Ctrl K). The same steps stay as a checklist on **Setup › Get started**.
+
 ## Start it from a terminal
 
 1. Open a terminal (on Windows: **PowerShell**).
@@ -47,7 +75,7 @@ Other commands: `cairn service status` (running? which version? sign-in start on
 
 | Screen | What you do there |
 |---|---|
-| **Home** | See the week at a glance: credits used, the cost and quality goals, what needs you, recent notes. On a new laptop it shows a short "get started" checklist. |
+| **Home** | See the week at a glance: credits used, the cost and quality goals, what needs you, recent notes. On a new laptop the guided setup opens first (see above); Home then shows a short "get started" checklist until the steps are done. |
 | **Improvements** | Read what the coach suggests, with the evidence, and accept, reject or later revert each change. Nothing changes until you accept. |
 | **Brain** | Search your notes and read them in steps (summary, outline, one section). "Open in Obsidian" opens the note to edit it. The health strip shows problems and can rebuild the search index. From Cairn 1.2 (earlier: Settings › Early features), each brain's page has a **Map** tab: every note and the links between them (typed links stronger than mentions, notes not written yet dashed), coloured by zone, type, cluster or age, a *Zones* layout, a local graph around one note, the path between two notes, a time-lapse, and at a glance its hubs, bridges and orphans. *List* shows the same notes as a table. |
 | **Team** | The agents and skills installed in your tools, what each one does and how often it was used. Also the **Models** card, in two steps. *Which model each tier uses*: pick a **Lineup** (a tier set an enabled pack ships, or your own models only) and read what each tier (light, standard, deep) gives in Copilot and Kiro, with its fallbacks; **Customize** lets you type your own lists (first choice, then fallbacks) and the models each tool offers today. *Which tier each agent uses*: pick a **Preset** (built-in, from a pack, or your own), then switch any agent, Cairn's or a pack's, between Light, Standard and Deep; *own model* gives one agent its own model in one tool, the rare exception. If an added pack's lineups or presets are missing, the card says why (pack off, cannot load, or no `models.json`). |

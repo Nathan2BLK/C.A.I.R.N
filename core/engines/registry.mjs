@@ -5,6 +5,12 @@
 // Every command and URL here was read from the tool's own documentation (or, for winget ids, the
 // winget package index); none is a guess. `minimum` is set only where a floor is documented.
 // Detection commands are constants: nothing from a pack or a config is ever passed to a shell.
+//
+// `recipes` (optional) is what Cairn may PROPOSE to install, as data checked by recipes.mjs: an
+// allow-listed installer with an exact pinned version, per platform (or `any`). Nothing here installs
+// anything: it is only read by installOffers() (offers.mjs). Each pin was read on 2026-12-17 from the
+// package's own registry (`npm view <package>@<version> version`, `winget show --id <id> --versions`,
+// the PyPI JSON API); an engine whose pin could not be read has no recipe and keeps its install steps.
 
 const deepFreeze = (value) => {
   for (const child of Object.values(value)) if (child && typeof child === 'object' && !(child instanceof RegExp)) deepFreeze(child);
@@ -51,6 +57,8 @@ export const ENGINES = deepFreeze([
       { label: 'Install the CLI for single decks', command: 'npm i -g @slidev/cli' },
       { label: 'or create a deck project that carries its own Slidev', command: 'npm init slidev@latest' },
     ]),
+    // 53.2.1 is the version the cairn-deck theme is pinned to and tested with (within its `>=53.2.1 <54`).
+    recipes: { any: [{ installer: 'npm', package: '@slidev/cli', version: '53.2.1', global: false }] },
     notes: 'Needs npm registry access. Slidev states its own Node.js minimum (22.12 or later; newer releases ask for more).',
   },
   {
@@ -73,6 +81,9 @@ export const ENGINES = deepFreeze([
       darwin: [{ label: 'Python 3 from python.org when missing, then', command: 'pip install python-pptx' }],
       linux: [{ label: 'Python 3 from your package manager when missing, then (inside a virtual environment where the system Python is managed)', command: 'pip install python-pptx' }],
     },
+    // Needs a Python 3 already on the machine: installing Python itself is not proposed (a second Python
+    // is not harmless). The package goes into a Cairn-owned environment, never `pip --user`.
+    recipes: { any: [{ installer: 'pip', package: 'python-pptx', version: '1.0.2' }] },
   },
   {
     id: 'pandoc',
@@ -109,6 +120,12 @@ export const ENGINES = deepFreeze([
       darwin: [{ label: 'Download Chromium', command: 'npx playwright install chromium' }, { label: 'and, in a Slidev project that exports', command: 'npm i -D playwright-chromium' }],
       linux: [{ label: 'Download Chromium with its system libraries', command: 'npx playwright install --with-deps chromium' }, { label: 'and, in a Slidev project that exports', command: 'npm i -D playwright-chromium' }],
     },
+    // The package first, then the browser it downloads: two steps, two confirmations. 1.57.0 is the version
+    // the cairn-deck theme documents. Linux system libraries need root (`--with-deps`): not proposed.
+    recipes: { any: [
+      { installer: 'npm', package: 'playwright', version: '1.57.0', global: false },
+      { installer: 'playwright-browser', browser: 'chromium' },
+    ] },
     notes: 'The browser is about 150 MB and is downloaded from the Playwright CDN.',
   },
   {
@@ -150,6 +167,8 @@ export const ENGINES = deepFreeze([
       darwin: [{ label: 'With Homebrew', command: 'brew install --cask libreoffice' }],
       linux: [{ label: 'Install libreoffice with your package manager, or the packages from libreoffice.org' }],
     },
+    // Windows only: macOS (Homebrew) and Linux (system packages) have no allow-listed installer yet.
+    recipes: { win32: [{ installer: 'winget', id: 'TheDocumentFoundation.LibreOffice', version: '26.8.3.1' }] },
   },
 ]);
 

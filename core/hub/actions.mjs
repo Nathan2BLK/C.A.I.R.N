@@ -25,7 +25,8 @@ import { FEATURE_NAMES, featureStates, setEarlyFeature } from '../features.mjs';
 import { AUTHOR_ACTIONS, authorAction } from './author.mjs';
 import { knownBrains } from '../brain/route.mjs';
 import { pullPlan, pushPlan } from '../brain/sync.mjs';
-import { applyVaultRepo, vaultPlan, vaultRepoPlan, writeVaultConfig } from './vault.mjs';
+import { applyVaultCreate, applyVaultRepo, vaultCreatePlan, vaultPlan, vaultRepoPlan, writeVaultConfig } from './vault.mjs';
+import { applyBrainRemote, brainRemotePlan } from './brain-remote.mjs';
 import { looksLikeRepo } from '../brain/github-brain.mjs';
 import { writeSettings } from './settings.mjs';
 import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
@@ -163,7 +164,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -683,7 +684,21 @@ export async function runAction(name, body, hub) {
       data: { action: name, preview: false, result: { enabled: body.enabled, changed: done } } };
   }
   if (name === 'config-vault') {
-    checkKeys(name, body, ['path', 'repo', 'ref', 'into', 'keepPulled']);
+    checkKeys(name, body, ['path', 'repo', 'ref', 'into', 'keepPulled', 'template', 'name', 'owner']);
+    // No brain yet: a new one is made from a shipped template in ~/Cairn/brains/<name> (or `into`), given a git
+    // history, then connected. The guided setup's "I have no brain yet".
+    if (body.template !== undefined) {
+      if (body.path || body.repo) bad('give template (a new brain), or path or repo (an existing one), not both');
+      if (body.ref !== undefined || body.keepPulled !== undefined) bad('ref and keepPulled apply to a repository (repo), not to a new brain');
+      const seams = hub.brainRepos ?? {};
+      const plan = await vaultCreatePlan(body, { home, ...(seams.userHome ? { userHome: seams.userHome } : {}) });
+      if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
+      const { result, notes } = await applyVaultCreate(plan, { home });
+      data.setVault(plan.path);
+      hub.jobs.context.vault = plan.path;
+      return { status: 200, notes, data: { action: name, preview: false, command: plan.command, result: { ...result, live: true } } };
+    }
+    if (body.name !== undefined || body.owner !== undefined) bad('name and owner apply to a new brain (template)');
     // A repository (owner/name, a URL) instead of a folder: cloned into ~/Cairn/brains/<name> (or `into`),
     // checked for access first (git ls-remote), then connected. The same field may hold either.
     const repoAsked = typeof body.repo === 'string' && body.repo.trim() ? body.repo : (!body.repo && looksLikeRepo(body.path) ? body.path : null);
@@ -799,6 +814,24 @@ export async function runAction(name, body, hub) {
     const result = plan.unchanged ? { id: plan.id, changed: [], cardTarget: plan.cardTarget } : applyBrainSettings(plan, { vault: data.vault });
     data.invalidate('brain');
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, result } };
+  }
+  if (name === 'brain-remote') {
+    // Where a brain is backed up: sets its git remote `origin` (a private, empty repository the person made).
+    // Nothing is pushed here; the first backup is brain-sync, with its own checks.
+    checkKeys(name, body, ['id', 'repo']);
+    const id = requireString(body, 'id', BRAIN_ID_PATTERN);
+    if (typeof body.repo !== 'string' || !body.repo.trim()) bad('repo is required: owner/name (GitHub), or the https address of the repository');
+    data.requireVault();
+    const found = knownBrains(data.vault).find((brain) => brain.id === id);
+    if (!found) throw new HubError(404, 'not_found', `No brain named ${id}.`);
+    if (!found.state?.reachable || !found.path) throw new HubError(409, 'refused', `Refused: ${id} is not on this computer.`);
+    const seams = hub.brainRepos ?? {};
+    const plan = await brainRemotePlan(found, body.repo, { ...(seams.git ? { git: seams.git } : {}), ...(seams.visibility ? { visibility: seams.visibility } : {}) });
+    // Checked again on apply: the repository may have changed (made public, filled) since the preview.
+    if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
+    const result = applyBrainRemote(plan);
+    data.invalidate('brain');
+    return { status: 200, notes: [], data: { action: name, preview: false, result } };
   }
   if (name === 'brain-sync') {
     // Save a brain to its git remote (push), bring the remote's commits (pull), or only check it (fetch).

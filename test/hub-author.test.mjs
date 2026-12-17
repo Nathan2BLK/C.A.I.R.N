@@ -87,7 +87,7 @@ test('hub author: the catalog, live checks and an agent saved into the workshop 
   assert.deepEqual(mine.json.data.creations.packs[0].items.map((i) => i.name), ['sql-reviewer']);
 
   const removed = await post('author-remove', { kind: 'agent', name: 'sql-reviewer', target: { kind: 'pack', pack: 'my-team' } });
-  assert.equal(removed.status, 200);
+  assert.equal(removed.status, 200, JSON.stringify(removed.json));
   const left = join(home, 'workshop', 'my-team', 'agents.json');
   assert.ok(!existsSync(left) || JSON.parse(readFileSync(left, 'utf8')).agents.length === 0, 'the agent is gone');
   assert.deepEqual((await get('/api/author')).json.data.creations.packs[0].items, []);
