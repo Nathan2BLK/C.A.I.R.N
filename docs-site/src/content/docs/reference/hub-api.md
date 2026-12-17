@@ -209,7 +209,7 @@ Returns ledger rows for the window by day, model and tool, plus the 50 most rece
 - `agent`, `dispatches` and `turns` come from the session summary that the `collect` action writes. They are `null` when a session is not in that summary, and `notes` says so.
 - `precision` is `exact`, `estimated` or `mixed`.
 - `droppedAgent` names an agent picked at start that the tool dropped before the first message (the session ran as the default chat; Copilot only). `null` otherwise.
-- `byAgent` is the cost by agent over **every** session of the window (not only the 50 listed): `[{ key, rows, sessions, dispatches, called, cost: { unit: value }, harnesses: { tool: sessions }, dropped: { agent: sessions } }]`. `key` is an agent name, `(default)` (log read, no agent picked), `(dropped)` (agent picked, dropped by the tool) or `(unknown)` (no session log). Hand-offs whose cost the tool recorded move that share to the agent called. `null` without a session summary. See `hub/ui/lib/agent-cost.mjs`.
+- `byAgent` is the cost by agent over **every** session of the window (not only the 50 listed): `[{ key, rows, sessions, dispatches, called, cost: { unit: value }, harnesses: { tool: sessions }, dropped: { agent: sessions } }]`. `key` is an agent name, `(default)` (log read, no agent picked), `(dropped)` (agent picked, dropped by the tool) or `(unknown)` (no session summary for the session: its log is no longer on this computer, or it was collected by a Cairn that did not read that tool's sessions; the Usage screen shows it as "No session log on this computer (N sessions)" and asks to update Cairn and run Collect). Hand-offs whose cost the tool recorded move that share to the agent called. `null` without a session summary. See `hub/ui/lib/agent-cost.mjs`.
 
 ```json
 {
