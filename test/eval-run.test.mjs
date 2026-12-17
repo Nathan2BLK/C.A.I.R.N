@@ -20,7 +20,7 @@ import { checkDeterministic, globToRegExp, loadSuite, materialise, validateTask 
 import { WorkspaceManager } from '../core/workspace/manager.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const SUITE = join(ROOT, 'evals', 'tasks');
+const SUITE = join(ROOT, 'evals', 'examples');
 const FAKE = join(ROOT, 'test', 'fixtures', 'eval', 'fake-agent.mjs');
 const CLI = join(ROOT, 'cli', 'bin', 'cairn.mjs');
 const FIXED_ADD = 'export function add(a, b) {\n  return a + b;\n}\n';

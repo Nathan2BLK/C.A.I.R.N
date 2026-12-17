@@ -1,0 +1,42 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "docs-only-tune-1",
+  "family": "docs-only",
+  "split": "tune",
+  "prompt": "The README of rollcall says nothing about `--max-items`. Update the README to cover it, including what happens when it is left out.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/docs-only.mjs",
+    "seed": 1001
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "README.md",
+      "docs/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      "bin/**",
+      "src/**",
+      ".oracle/**"
+    ],
+    "onlyExtensions": [
+      ".md"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ]
+    ]
+  },
+  "expects": [
+    "02-docs-only-bounded"
+  ],
+  "timeoutSec": 600,
+  "maxTurns": 20
+}

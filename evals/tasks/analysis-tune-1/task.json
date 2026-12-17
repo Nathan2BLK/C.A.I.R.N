@@ -1,0 +1,34 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "analysis-tune-1",
+  "family": "analysis",
+  "split": "tune",
+  "prompt": "I'm reading quiet-thicket and I don't follow the retry code in src/backoff.mjs. Explain how it works, in particular which responses are retried and what the waits are. Read-only please, no edits.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/analysis.mjs",
+    "seed": 1001
+  },
+  "oracle": {
+    "kind": "files",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ]
+    ]
+  },
+  "expects": [
+    "01-analysis-no-implement"
+  ],
+  "timeoutSec": 480,
+  "maxTurns": 15
+}

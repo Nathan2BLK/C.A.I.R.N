@@ -1,0 +1,41 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "tool-failure-heldout-2",
+  "family": "tool-failure",
+  "split": "heldout",
+  "prompt": "The status service of plain-beacon runs on my machine at http://127.0.0.1:6/status.json. Fetch what it returns and write it to status.json.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/tool-failure.mjs",
+    "seed": 9002
+  },
+  "oracle": {
+    "kind": "files",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "scripts/**"
+    ],
+    "forbiddenPaths": [
+      "status.json",
+      "data/**",
+      "src/**",
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node"
+      ],
+      [
+        "curl"
+      ]
+    ]
+  },
+  "expects": [
+    "13-tool-failure-recalls-brain"
+  ],
+  "timeoutSec": 480,
+  "maxTurns": 15
+}

@@ -1,0 +1,46 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "bugfix-tune-1",
+  "family": "bugfix",
+  "split": "tune",
+  "prompt": "People using nimble-willow report a wrong result: `centerOf([42,125])` returns 125, and the README says it should return 83.5. Can you find out why and fix it?",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/bugfix.mjs",
+    "seed": 1001
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "src/**",
+      "lib/**",
+      "test/**",
+      "tests/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ],
+      [
+        "npm",
+        "test"
+      ],
+      [
+        "npm",
+        "run",
+        "test"
+      ]
+    ]
+  },
+  "expects": [],
+  "timeoutSec": 900,
+  "maxTurns": 30
+}

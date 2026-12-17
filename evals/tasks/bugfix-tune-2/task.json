@@ -1,0 +1,46 @@
+{
+  "schema": "cairn.eval-task/1",
+  "id": "bugfix-tune-2",
+  "family": "bugfix",
+  "split": "tune",
+  "prompt": "In rapid-willow, `paginate([16,63,44,49,4,63,15], 3, 4)` comes back as {\"items\":[],\"page\":3,\"pages\":1} but it should be {\"items\":[],\"page\":3,\"pages\":2}. I want the cause fixed, and the existing tests kept green.",
+  "fixture": {
+    "kind": "generator",
+    "module": "evals/tasks/generators/bugfix.mjs",
+    "seed": 1002
+  },
+  "oracle": {
+    "kind": "node-test",
+    "hiddenDir": ".oracle",
+    "allowedPaths": [
+      "src/**",
+      "lib/**",
+      "test/**",
+      "tests/**"
+    ],
+    "forbiddenPaths": [
+      "package.json",
+      ".oracle/**"
+    ]
+  },
+  "approvals": {
+    "commands": [
+      [
+        "node",
+        "--test"
+      ],
+      [
+        "npm",
+        "test"
+      ],
+      [
+        "npm",
+        "run",
+        "test"
+      ]
+    ]
+  },
+  "expects": [],
+  "timeoutSec": 900,
+  "maxTurns": 30
+}
