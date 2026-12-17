@@ -11,6 +11,9 @@ import { after, before, test } from 'node:test';
 import { COMMANDS } from '../cli/bin/cairn.mjs';
 import { runCliBatch, STACK_TRACE } from './support/cli-batch.mjs';
 
+// These tests exercise features that ship switched off (core/features.mjs): run them switched on.
+process.env.CAIRN_FEATURES = 'all';
+
 // `cairn hub` with no option (or only --json) serves until Ctrl+C: it is run with --help, an unknown flag
 // and a missing value only. Everything else runs every variant.
 const LONG_RUNNING = new Set(['hub', 'hub --json']);

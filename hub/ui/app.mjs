@@ -25,6 +25,7 @@ import { SetupScreen } from './screens/setup.mjs';
 import { WorkspaceScreen } from './screens/workspace.mjs';
 import { WhatsNewScreen } from './screens/whats-new.mjs';
 import { startHubWatch } from './lib/hub-watch.mjs';
+import { loadFeatures } from './lib/features.mjs';
 import { startLiveActivity, openPanel } from './lib/activity.mjs';
 import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
 import { CoachMarks } from './components/tour.mjs';
@@ -190,7 +191,7 @@ function App() {
   </div>`;
 }
 
-loadSettings().finally(() => {
+Promise.allSettled([loadSettings(), loadFeatures()]).finally(() => {
   initVisibilityRefresh(); // Set up window focus/visibility refresh handlers
   const root = document.getElementById('app');
   root.textContent = '';

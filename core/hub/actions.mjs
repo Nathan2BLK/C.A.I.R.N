@@ -20,7 +20,8 @@ import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, skipRemovedBrain
 import {
   applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan, applyBrainRelink, brainRelinkPlan, applyBrainAdopt, brainAdoptPlan,
 } from './brains.mjs';
-import { HubError } from './util.mjs';
+import { HubError, requireFeature } from './util.mjs';
+import { FEATURE_NAMES, featureStates, setEarlyFeature } from '../features.mjs';
 import { AUTHOR_ACTIONS, authorAction } from './author.mjs';
 import { knownBrains } from '../brain/route.mjs';
 import { pullPlan, pushPlan } from '../brain/sync.mjs';
@@ -162,7 +163,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -412,7 +413,21 @@ export async function runAction(name, body, hub) {
   if (['verify', 'uninstall', 'doctor-fix', 'support-report'].includes(name)) return setupAction(name, body, hub, preview);
   if (name === 'diagnostics-set') return diagnosticsAction(name, body, hub, preview);
   if (name === 'support-open') return supportOpenAction(name, body, hub, preview);
-  if (AUTHOR_ACTIONS.includes(name)) return authorAction(name, body, hub);
+  if (AUTHOR_ACTIONS.includes(name)) {
+    requireFeature('create', { home });
+    return authorAction(name, body, hub);
+  }
+  if (name === 'feature-set') {
+    // Turn a switched-off feature on early, or back off: config.json preferences.earlyFeatures.
+    checkKeys(name, body, ['feature', 'on']);
+    const feature = requireString(body, 'feature');
+    if (!FEATURE_NAMES.includes(feature)) bad(`feature must be one of ${FEATURE_NAMES.join(', ')}`);
+    if (typeof body.on !== 'boolean') bad('on must be true or false');
+    const command = `cairn config set preferences.earlyFeatures ${[...featureStates({ home }).filter((s) => s.early && s.name !== feature).map((s) => s.name), ...(body.on ? [feature] : [])].join(',') || 'null'}`;
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command, writes: [inHome(home, 'config.json')] } };
+    setEarlyFeature(feature, body.on, { home });
+    return { status: 200, notes: [], data: { action: name, preview: false, command, result: { features: featureStates({ home }) } } };
+  }
   if (name === 'tool-ignore') {
     // Leave one tool alone (or use it again): config.json ignoredTools.
     checkKeys(name, body, ['tool', 'ignore']);

@@ -15,6 +15,7 @@ import { fmtInt, relDay } from '../lib/format.mjs';
 import { Button, CommandHint, Segmented, Switch } from './controls.mjs';
 import { BrainHealthDetails, rebuildIndex } from './brain-health.mjs';
 import { BrainMap } from './brain-map.mjs';
+import { useFeature } from '../lib/features.mjs';
 import { startSync } from './brain-switcher.mjs';
 import { BrainCairn, makeMain, RepoGlyph } from './brains-home.mjs';
 import { Icon, Waymark } from './icons.mjs';
@@ -325,7 +326,10 @@ export function BrainDetail({ id, tab, notes }) {
   const ctxRes = useResource(raw && raw.active ? '/api/brain/context' : null);
   const ctx = ctxRes && ctxRes.env ? contextModel(ctxRes.env) : null;
   const b = raw ? { ...raw, character: characterModel(raw, new Date(), ctx ? ctx.counts : null) } : null;
-  const current = BRAIN_TABS.some((t) => t.id === tab) ? tab : 'overview';
+  // The Map tab waits for its release unless it was turned on early (lib/features.mjs).
+  const canMap = useFeature('brain-map');
+  const tabs = BRAIN_TABS.filter((t) => t.id !== 'map' || canMap);
+  const current = tabs.some((t) => t.id === tab) ? tab : 'overview';
   useEffect(() => { document.title = `${b ? b.displayName : 'Brain'} · Cairn`; }, [b && b.displayName]);
 
   if (res.status === 'loading' && !res.env) return html`<div class="page"><${Skeleton} lines=${6} /></div>`;
@@ -359,7 +363,7 @@ export function BrainDetail({ id, tab, notes }) {
       </dl>
     </header>
     <nav class="brain-tabs" aria-label=${`${b.displayName}: sections`}>
-      ${BRAIN_TABS.map((t) => html`<a class=${`brain-tab ${t.id === current ? 'is-current' : ''}`} aria-current=${t.id === current ? 'page' : undefined} href=${tabHref(b.id, t.id)}>
+      ${tabs.map((t) => html`<a class=${`brain-tab ${t.id === current ? 'is-current' : ''}`} aria-current=${t.id === current ? 'page' : undefined} href=${tabHref(b.id, t.id)}>
         ${t.label}${t.id === 'backup' && ['check', 'problem'].includes(c.sync.kind) ? html`<span class="brain-tab-mark wm-word wm-${c.sync.kind}"><${Waymark} kind=${c.sync.kind} size=${12} label="needs a look" /></span>` : null}
         ${t.id === 'health' && c.health.kind !== 'ok' ? html`<span class="brain-tab-mark wm-word wm-${c.health.kind}"><${Waymark} kind=${c.health.kind} size=${12} label="needs a look" /></span>` : null}
       </a>`)}

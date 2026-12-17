@@ -9,6 +9,9 @@ import test, { after, before } from 'node:test';
 import { createHub } from '../core/hub/server.mjs';
 import { aiPrompt, draftToSend, findingsByField, shownValue } from '../hub/ui/lib/model-author.mjs';
 
+// These tests exercise features that ship switched off (core/features.mjs): run them switched on.
+process.env.CAIRN_FEATURES = 'all';
+
 function request(port, { method = 'GET', path = '/', headers = {}, body } = {}) {
   return new Promise((resolvePromise, reject) => {
     const req = httpRequest({ host: '127.0.0.1', port, method, path, headers: { host: `127.0.0.1:${port}`, ...headers } }, (res) => {
