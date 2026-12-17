@@ -107,6 +107,11 @@ fn open_docs(app: &AppHandle, url: Url) {
     let app = app.clone();
     // Not inside the new-window callback: WebView2 must not create a webview while it waits on it.
     thread::spawn(move || {
+        journal::event(
+            "app.open",
+            "info",
+            serde_json::json!({ "what": "docs", "ok": true, "error": "diag-thread" }),
+        );
         if let Some(window) = app.get_webview_window("docs") {
             let _ = window.navigate(url);
             let _ = window.unminimize();
@@ -820,6 +825,12 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
             ok
         })
         .on_new_window(move |url, _features| {
+            // DIAG (temporary): which step is reached on Windows CI.
+            journal::event(
+                "app.open",
+                "info",
+                serde_json::json!({ "what": "browser", "ok": true, "error": "diag-new-window" }),
+            );
             if is_docs(&url, *new_port.lock().unwrap()) {
                 open_docs(&new_app, url);
             } else {
