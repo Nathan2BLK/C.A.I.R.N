@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseJson } from '../../fs/json.mjs';
 import { git, gitExecutable } from '../../security/git.mjs';
 import { isInsideReal } from '../../security/real-path.mjs';
 import { copyTree, listFiles, removeTree, safeRelativePath, snapshot, writeFiles } from './files.mjs';
@@ -94,7 +95,7 @@ export function validateTask(task, { scenarioIds = null } = {}) {
 /** Read and validate one task.json (a BOM is tolerated). Throws with every problem named. */
 export function loadTask(file, options = {}) {
   let task;
-  try { task = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch (error) { throw new Error(`${file}: not valid JSON (${error.message}).`); }
+  try { task = parseJson(readFileSync(file, 'utf8')); } catch (error) { throw new Error(`${file}: not valid JSON (${error.message}).`); }
   const problems = validateTask(task, options);
   if (problems.length) throw new Error(`${file}: ${problems.join(' ')}`);
   return task;
