@@ -90,6 +90,8 @@
 .wl-start input { margin-top: 3px; accent-color: var(--accent); }
 .wl-start-text { display: block; margin-top: 2px; line-height: 1.45; }
 .wl-start-tag { color: var(--accent-ink); font-weight: 550; margin-left: var(--p-space-1); }
+.wl-own > p, .wl-own > .wl-acts { margin: var(--p-space-3) 0 0; }
+.wl-own[open] > summary { margin-bottom: 0; }
 .wl-brain-name { flex: 1 1 220px; max-width: 320px; }
 .wl-backup { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .wl-backup > li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--p-space-3); padding: var(--p-space-3) 0; }
