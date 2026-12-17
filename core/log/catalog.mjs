@@ -63,6 +63,7 @@ export const EVENTS = Object.freeze({
   'app.hub.fail': { error: 'code' },
   'app.update': { ok: 'bool', to: 'version', error: 'code' },
   'app.export': { ok: 'bool', error: 'code' },
+  'app.open': { what: 'enum:docs|browser', ok: 'bool', error: 'code' },
 });
 
 export const sourceOf = (event) => event.split('.')[0];

@@ -59,7 +59,7 @@ if (errors.some((e) => /TypeError|ReferenceError|SyntaxError/.test(e))) {
 }
 console.log('The app window shows the Home screen.');
 
-// The top bar's Documentation button opens <hub>/docs/ in the browser: the installed app must serve the built site.
+// The top bar's Documentation button opens <hub>/docs/: the installed app must serve the built site.
 const docsUrl = /^http:\/\/127\.0\.0\.1:\d+\//.test(url) ? new URL('/docs/', url).href : null;
 if (!docsUrl) {
   console.error('No hub address in the window: cannot check the documentation.');
@@ -72,3 +72,28 @@ if (docs.status !== 200 || /documentation is not built/i.test(docs.body) || !/<h
   process.exit(1);
 }
 console.log(`The installed app serves the documentation at ${docsUrl}.`);
+
+// A click on that button opens the documentation in a Cairn window of its own (not in a browser, which a
+// computer may refuse to start): the app's WebView2 must show a second page under /docs/.
+const app = await chromium.connectOverCDP(`http://127.0.0.1:${cdp}`);
+const pagesOf = () => app.contexts().flatMap((context) => context.pages());
+const hub = pagesOf().find((p) => /^http:\/\/127\.0\.0\.1:\d+\//.test(p.url()) && !new URL(p.url()).pathname.startsWith('/docs'));
+if (!hub) {
+  console.error('The hub page was not found again: cannot click the Documentation button.');
+  process.exit(1);
+}
+await hub.click('a[href="/docs/"]');
+let docsPage = null;
+const docsUntil = Date.now() + 30_000;
+while (!docsPage && Date.now() < docsUntil) {
+  docsPage = pagesOf().find((p) => p.url().startsWith(docsUrl)) ?? null;
+  if (!docsPage) await sleep(500);
+}
+if (!docsPage) {
+  console.error(`The Documentation button opened no window in the app. Pages: ${pagesOf().map((p) => p.url().replace(/\?.*/, '')).join(', ')}`);
+  process.exit(1);
+}
+await docsPage.waitForLoadState('domcontentloaded').catch(() => {});
+try { writeFileSync(shot.replace(/(\.png)?$/, '-docs.png'), await docsPage.screenshot({ fullPage: false })); } catch (error) { console.log(`Docs screenshot failed: ${error.message}`); }
+console.log(`The Documentation button opens ${docsPage.url()} in a Cairn window: "${await docsPage.title()}".`);
+await app.close().catch(() => {});

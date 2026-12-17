@@ -22,6 +22,7 @@ const TITLES = {
   'app.hub.fail': 'The app could not start the hub',
   'app.update': 'The app could not update',
   'app.export': 'The app could not export the diagnostics',
+  'app.open': 'The app could not open the documentation or the browser',
 };
 
 // What tells two problems of one event apart: the command, the route, the job kind, the tool.

@@ -160,13 +160,17 @@ pub fn open_window(app: &AppHandle) {
         let _ = window.set_focus();
         return;
     }
-    let built = WebviewWindowBuilder::new(app, "update", WebviewUrl::App("update.html".into()))
-        .title("Cairn update")
-        .inner_size(620.0, 720.0)
-        .min_inner_size(480.0, 520.0)
-        .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost"))
-        .on_new_window(|_, _| NewWindowResponse::Deny)
-        .build();
+    let built = crate::with_browser_args(WebviewWindowBuilder::new(
+        app,
+        "update",
+        WebviewUrl::App("update.html".into()),
+    ))
+    .title("Cairn update")
+    .inner_size(620.0, 720.0)
+    .min_inner_size(480.0, 520.0)
+    .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost"))
+    .on_new_window(|_, _| NewWindowResponse::Deny)
+    .build();
     if let Ok(window) = built {
         let _ = window.set_focus();
     }
