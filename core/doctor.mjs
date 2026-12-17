@@ -353,9 +353,12 @@ export function doctorReport(options = {}) {
   return withPacksHome(cairnHome(options.home), () => doctorReportIn(options));
 }
 
-function doctorReportIn({ home, vault: explicitVault, env = process.env, disableUserLayer = false, allEngines = false, detectEngine, detectTools: detectToolsSeam, platform = process.platform } = {}) {
+function doctorReportIn({ timings = null, home, vault: explicitVault, env = process.env, disableUserLayer = false, allEngines = false, detectEngine, detectTools: detectToolsSeam, platform = process.platform } = {}) {
   const node = assessNodeVersion();
   const root = cairnHome(home);
+  // `timings` (a plain object, optional) receives the milliseconds of each slow part, for the hub.doctor journal event.
+  let lap = Date.now();
+  const mark = (part) => { if (timings) { const now = Date.now(); timings[part] = (timings[part] ?? 0) + now - lap; lap = now; } };
   const vault = explicitVault ? (existsSync(explicitVault) ? explicitVault : null) : findVault();
   // Doctor is what people run when something is broken: a bad config or manifest is a finding, never a crash.
   const stateFindings = [];
@@ -403,6 +406,7 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
       blocks.push({ path: entry.path, name: entry.name, intact: false });
     }
   }
+  mark('state');
   let schema = null;
   if (vault) {
     try {
@@ -418,8 +422,11 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
   } catch {
     drift = { count: 0, files: [], checked: 0 };
   }
+  mark('drift');
   const tools = toolChecks(root, { env, platform, ...(detectToolsSeam ? { detectTools: detectToolsSeam } : {}) });
+  mark('tools');
   const packInfo = packReport({ root, disableUserLayer });
+  mark('packs');
   // MCP access is checked where Cairn is installed: that is where its agents run.
   let mcp;
   try {
@@ -432,14 +439,17 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
   } catch (error) {
     mcp = { servers: [], findings: [{ rule: 'mcp-declaration-invalid', severity: 'warn', message: `MCP access not checked: ${error.message}` }] };
   }
+  mark('mcp');
   const brain = brainOnPath({ env });
   const cairnCommand = cairnOnPath({ env, platform });
+  mark('path');
   let engines;
   try {
     engines = engineReport({ root, names: packInfo.packs.enabled, all: allEngines, platform, detect: detectEngine });
   } catch (error) {
     engines = { checked: false, platform, engines: [], findings: [{ check: 'engines', rule: 'engine-check-failed', severity: 'warn', message: `Engines not checked: ${error.message}` }] };
   }
+  mark('engines');
   let policy;
   try {
     policy = policyReport({ home: root });
@@ -459,11 +469,15 @@ function doctorReportIn({ home, vault: explicitVault, env = process.env, disable
     ...cairnOnPathFindings(cairnCommand).map((finding) => ({ check: 'install', ...finding })),
     ...vaultContractFindings(vaultContractLegacyLines(vault)).map((finding) => ({ check: 'vault', ...finding })),
   ];
+  const sqlite = sqliteCheck();
+  const git = gitCheck();
+  const vaultGit = vaultGitStatus(vault);
+  mark('git');
   return {
     node,
     drift,
-    sqlite: sqliteCheck(),
-    git: gitCheck(),
+    sqlite,
+    git,
     vault: { path: vault, found: Boolean(vault), schemaVersion: schema, v2: schema === 2, ...(missingVault ? { missing: true, missingPath: missingVault } : {}) },
     config: { path: configFile, readable: configReadable },
     backup: { configured: Boolean(config.backup?.remote), vaultGit },

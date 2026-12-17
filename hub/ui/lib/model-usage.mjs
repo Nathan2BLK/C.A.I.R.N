@@ -154,9 +154,17 @@ function agentLabel(row) {
     const tool = Object.keys(row.harnesses || {}).map((h) => DROPPED_TOOL[h] || harnessLabel(h)).join(', ') || 'The tool';
     return `Default chat: ${tool} dropped the agent picked${names.length ? ` (${names.join(', ')})` : ''}`;
   }
-  if (row.key === '(unknown)') return 'Not known (no session log)';
+  if (row.key === '(unknown)') return unknownAgentLabel(row.sessions);
   return roleLabel(row.key);
 }
+
+// Sessions that have usage records but no session summary, so their agent cannot be read. Two causes: the
+// session folder was removed from this computer, or the Cairn that last collected did not read that tool's
+// sessions (Kiro CLI before the fix). The row says both and what to do; the data is unchanged.
+export function unknownAgentLabel(count) {
+  return Number.isFinite(count) && count > 0 ? `No session log on this computer (${plural(count, 'session')})` : 'No session log on this computer';
+}
+export const UNKNOWN_AGENT_HELP = 'Cairn cannot tell which agent ran these sessions: their session log is no longer on this computer, or it was collected before this version of Cairn could read that tool\'s sessions. Update Cairn, then run Collect usage. A session whose folder was removed stays here, with its cost.';
 
 function agentRows(sessions, serverRows) {
   const rows = Array.isArray(serverRows) ? serverRows : agentCostRows(sessions);
@@ -292,6 +300,8 @@ export function usageModel(d, { requestedDays = 7, now = new Date(), audit = nul
     byTool: toolRows,
     byAgent: byUnit(agents, unitNames),
     agentCount: agents.length,
+    // The "No session log" row of By agent: how many sessions, and what to do about it (null when none).
+    unknownAgent: (() => { const row = agents.find((a) => a.key === '(unknown)'); return row ? { sessions: row.sessions, label: row.label, help: UNKNOWN_AGENT_HELP } : null; })(),
     coverage: { coverage, withSummary, withoutSummary: sessions.length - withSummary, zeroSessions },
     alerts,
     notes: other.filter((n) => !/^sample data/i.test(n)),

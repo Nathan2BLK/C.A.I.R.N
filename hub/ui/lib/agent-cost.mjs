@@ -9,7 +9,9 @@
 // - '(default)': its log was read and no agent was picked (the tool's own default chat);
 // - '(dropped)': an agent was picked at start but the tool dropped it before the first message, so the
 //   session ran as the default chat (Copilot: github/copilot-cli#5124, untrusted folder);
-// - '(unknown)': no log was read at all, the agent is not known.
+// - '(unknown)': no session summary for it, so the agent is not known: its session folder was removed from
+//   this computer, or the Cairn that last collected did not read that tool's sessions (the Usage screen says
+//   so and asks to update Cairn and run Collect: model-usage.mjs, unknownAgentLabel).
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
