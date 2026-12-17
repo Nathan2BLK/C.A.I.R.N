@@ -60,7 +60,8 @@ export function assertNotOption(value, what = 'value') {
 
 // Keys of a repository's own config that make git start a program, read hooks or files from elsewhere, or
 // write outside the repository, for the commands Cairn runs (status, fetch, pull/merge, commit, push,
-// clone, ls-remote, log). Matched on the lower-case key; the value decides only where noted.
+// clone, ls-remote, log). Matched on the lower-case key; the value decides only where noted (the literal
+// switch `core.fsmonitor = true|false`, the git-crypt and git-lfs filters, a submodule `!command`).
 const UNSAFE_KEYS = [
   [/^core\.(sshcommand|gitproxy|askpass|fsmonitor|hookspath|editor|pager|worktree|alternaterefscommand)$/, 'runs a program or moves the work tree'],
   [/^sequence\.editor$/, 'runs an editor'],
@@ -98,6 +99,14 @@ function knownToolFilter(key, value, toolPath) {
   return Boolean(found) && fold(program) === fold(found);
 }
 
+// `core.fsmonitor` is either a switch for git's built-in file-system monitor daemon (Git for Windows and
+// `feature.manyFiles` write `true`; no external program) or the path of a hook program. Only the literal
+// switch values are allowed: git reads them as booleans and starts no program for them, and every command
+// here passes `-c core.fsmonitor=false`, which outranks whatever the repository says. Anything else (a path,
+// a command, a number, an empty or valueless entry) stays refused. No whitespace is trimmed: `"true "` is not
+// a boolean to git.
+const FSMONITOR_SWITCH = /^(?:true|false)$/i;
+
 const defaultToolPath = (name) => { try { return requireExecutable(name); } catch { return null; } };
 
 /** Problems in a `git config --list -z` listing: [{ key, why }]. `toolPath(name)` is a seam (resolveExecutable). */
@@ -110,6 +119,7 @@ export function unsafeConfigEntries(listing, { toolPath = defaultToolPath } = {}
     const value = newline < 0 ? '' : entry.slice(newline + 1);
     if (/^submodule\..+\.update$/.test(key) && value.trim().startsWith('!')) { problems.push({ key, why: 'runs a program on submodule update' }); continue; }
     if (knownToolFilter(key, value, toolPath)) continue;
+    if (key === 'core.fsmonitor' && FSMONITOR_SWITCH.test(value)) continue;
     const hit = UNSAFE_KEYS.find(([pattern]) => pattern.test(key));
     if (hit) problems.push({ key, why: hit[1] });
   }
@@ -158,7 +168,7 @@ export function unsafeRepoError(repo, problems) {
   return Object.assign(new Error(
     `Refused to run git in ${repo}: its own git settings ${keys.join(', ')} ${problems.length === 1 ? 'names' : 'name'} a program or another file for git to use (${[...new Set(problems.map((p) => p.why))].join('; ')}). `
     + `If you set ${keys.length === 1 ? 'it' : 'them'} yourself and trust ${keys.length === 1 ? 'it' : 'them'}, move ${keys.length === 1 ? 'it' : 'them'} to your global git config; otherwise remove ${keys.length === 1 ? 'it' : 'them'} with git config --local --unset <key>.`,
-  ), { code: 'unsafe-git-config', keys, repo });
+  ), { code: 'unsafe-git-config', keys, why: [...new Set(problems.map((p) => p.why))], repo });
 }
 
 /** Throws unsafeRepoError when `repo`'s own config is refused. */

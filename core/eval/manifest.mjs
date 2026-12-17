@@ -8,12 +8,29 @@
 //     the commands and absolute paths that start them;
 //   - line endings are not part of a text file's identity (a file rewritten by an editor hashes the same).
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseJson } from '../fs/json.mjs';
 
 const MCP_KEYS = ['mcpServers', 'servers'];
 const TEXT = /\.(md|json|txt|ya?ml|toml|mjs|js)$/i;
+
+/**
+ * What `path` is without following links: 'link', 'dir', 'file', 'other', or null when it does not exist. Asked of
+ * its parent folder's listing, so there is no separate check of the path before it is used.
+ */
+export function kindOf(path) {
+  const full = resolve(path);
+  const parent = dirname(full);
+  if (parent === full) return 'dir';
+  let entries;
+  try { entries = readdirSync(parent, { withFileTypes: true }); } catch { return null; }
+  const entry = entries.find((item) => item.name === basename(full));
+  if (!entry) return null;
+  if (entry.isSymbolicLink()) return 'link';
+  if (entry.isDirectory()) return 'dir';
+  return entry.isFile() ? 'file' : 'other';
+}
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -48,12 +65,15 @@ export function hashProfileDir(dir, { paths = null, skip = [] } = {}) {
   const pairs = [];
   const walk = (current, rel) => {
     if (skip.includes(rel)) return;
-    let stat;
-    try { stat = lstatSync(current); } catch { return; }
-    if (stat.isSymbolicLink()) { pairs.push([rel, 'link']); return; }
-    if (stat.isDirectory()) {
+    const kind = kindOf(current);
+    if (kind === 'link') { pairs.push([rel, 'link']); return; }
+    if (kind === 'dir') {
       for (const entry of readdirSync(current, { withFileTypes: true })) walk(join(current, entry.name), rel ? `${rel}/${entry.name}` : entry.name);
-    } else if (stat.isFile()) pairs.push([rel, fileDigest(rel, readFileSync(current))]);
+    } else if (kind === 'file') {
+      let bytes;
+      try { bytes = readFileSync(current); } catch { return; }
+      pairs.push([rel, fileDigest(rel, bytes)]);
+    }
   };
   if (paths) for (const path of paths) walk(join(dir, ...path.split('/')), path);
   else walk(dir, '');

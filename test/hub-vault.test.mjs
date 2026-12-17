@@ -145,3 +145,76 @@ test('config-vault action: preview writes nothing, apply writes the config and t
   }
   assert.ok(existsSync(join(home, 'config.json')));
 });
+
+test('config-vault with a template: a first brain is made from it, given a history and connected; brain-remote ties its backup', async (t) => {
+  const { execFileSync } = await import('node:child_process');
+  const { applyVaultCreate, vaultCreatePlan } = await import('../core/hub/vault.mjs');
+  const { applyBrainRemote, brainRemotePlan } = await import('../core/hub/brain-remote.mjs');
+  const sandbox = mkdtempSync(join(tmpdir(), 'cairn-first-brain-'));
+  t.after(() => rmSync(sandbox, { recursive: true, force: true }));
+  const cairnHome = join(sandbox, '.cairn');
+  const userHome = join(sandbox, 'user');
+  mkdirSync(cairnHome, { recursive: true });
+  mkdirSync(userHome, { recursive: true });
+  writeFileSync(join(cairnHome, 'config.json'), `${JSON.stringify({ packs: ['core'] }, null, 2)}\n`);
+  const env = {};
+  const refused = async (fn) => { try { await fn(); } catch (error) { return { status: error.status, code: error.code, message: error.message }; } return null; };
+
+  assert.equal((await refused(() => vaultCreatePlan({ template: 'nope' }, { home: cairnHome, env, userHome }))).code, 'invalid_arguments');
+  assert.match((await refused(() => vaultCreatePlan({ template: 'life', name: 'My Brain' }, { home: cairnHome, env, userHome }))).message, /lowercase letters/);
+  assert.equal((await refused(() => vaultCreatePlan({ template: 'life', name: '../x' }, { home: cairnHome, env, userHome }))).code, 'invalid_arguments');
+  assert.equal((await refused(() => vaultCreatePlan({ template: 'life', into: 'relative' }, { home: cairnHome, env, userHome }))).code, 'not_absolute');
+  assert.equal((await refused(() => vaultCreatePlan({ template: 'life', into: cairnHome }, { home: cairnHome, env, userHome }))).code, 'refused');
+  mkdirSync(join(userHome, 'Cairn', 'brains', 'taken'), { recursive: true });
+  writeFileSync(join(userHome, 'Cairn', 'brains', 'taken', 'note.md'), 'x');
+  assert.equal((await refused(() => vaultCreatePlan({ template: 'life', name: 'taken' }, { home: cairnHome, env, userHome }))).code, 'target_taken');
+
+  const plan = await vaultCreatePlan({ template: 'life', owner: 'Ada' }, { home: cairnHome, env, userHome });
+  assert.equal(plan.mode, 'create');
+  assert.equal(plan.path, join(userHome, 'Cairn', 'brains', 'my-brain'));
+  assert.equal(existsSync(plan.path), false, 'a preview writes nothing');
+  assert.match(plan.command, /^cairn init --template life --vault .* --owner Ada --git$/);
+  const { result } = await applyVaultCreate(plan, { home: cairnHome, env });
+  assert.equal(result.created, true);
+  assert.equal(result.repository, true);
+  assert.equal(existsSync(join(plan.path, '_brain', 'config.json')), true);
+  assert.equal(existsSync(join(plan.path, '.git')), true);
+  assert.equal(JSON.parse(readFileSync(join(cairnHome, 'config.json'), 'utf8')).vault, plan.path);
+  assert.deepEqual(JSON.parse(readFileSync(join(cairnHome, 'config.json'), 'utf8')).packs, ['core'], 'the other keys are kept');
+  assert.equal((await refused(() => vaultCreatePlan({ template: 'life' }, { home: cairnHome, env, userHome }))).code, 'target_taken', 'never over a brain that exists');
+
+  // The backup: only an empty repository that a stranger cannot read is accepted; nothing is pushed here.
+  const brain = { id: 'own', path: plan.path, access: 'write' };
+  const lsRemote = (out) => async () => out;
+  const priv = () => ({ visibility: 'private' });
+  assert.equal((await refused(() => brainRemotePlan(brain, 'not a repo', { git: lsRemote(''), visibility: priv }))).status, 400);
+  assert.equal((await refused(() => brainRemotePlan(brain, ['https://me:', 'pw', '@github.com/ada/b'].join(''), { git: lsRemote(''), visibility: priv }))).code, 'repo_credentials');
+  assert.equal((await refused(() => brainRemotePlan(brain, 'ada/my-brain', { git: lsRemote(`${'a'.repeat(40)}\trefs/heads/main\n`), visibility: priv }))).code, 'repo_not_empty');
+  assert.equal((await refused(() => brainRemotePlan(brain, 'ada/my-brain', { git: lsRemote(''), visibility: () => ({ visibility: 'public' }) }))).code, 'repo_public');
+  assert.equal((await refused(() => brainRemotePlan({ ...brain, access: 'read' }, 'ada/my-brain', { git: lsRemote(''), visibility: priv }))).code, 'refused');
+  const noIdentity = () => { throw new Error('no value'); };
+  const tie = await brainRemotePlan(brain, 'ada/my-brain', { git: lsRemote(''), visibility: priv, localGit: noIdentity });
+  assert.equal(tie.repo.url, 'https://github.com/ada/my-brain.git');
+  assert.equal(tie.init, false);
+  assert.equal(tie.identity, false);
+  assert.ok(tie.notes.some((note) => /empty and private/.test(note)));
+  assert.ok(tie.notes.some((note) => /git config --global user\.name/.test(note)), 'a missing git identity is said before the first backup');
+  assert.ok(tie.notes.some((note) => /never asks for, reads or stores a password or token/.test(note)));
+  const tied = applyBrainRemote(tie);
+  assert.equal(tied.changed, true);
+  assert.equal(execFileSync('git', ['-C', plan.path, 'remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim(), 'https://github.com/ada/my-brain.git');
+  assert.equal(tied.state.hasRemote, true);
+  const again = await brainRemotePlan(brain, 'https://github.com/Ada/my-brain', { git: lsRemote(''), visibility: priv });
+  assert.equal(again.unchanged, true);
+  assert.equal((await refused(() => brainRemotePlan(brain, 'ada/other', { git: lsRemote(''), visibility: priv }))).code, 'remote_exists');
+
+  // A plain folder (no git yet) is given a history first.
+  const plain = join(sandbox, 'plain');
+  mkdirSync(join(plain, '_brain'), { recursive: true });
+  writeFileSync(join(plain, '_brain', 'config.json'), '{}');
+  const first = await brainRemotePlan({ id: 'own', path: plain, access: 'write' }, 'ada/plain', { git: lsRemote(''), visibility: priv });
+  assert.equal(first.init, true);
+  assert.match(first.command, /^git init /);
+  assert.equal(applyBrainRemote(first).initialised, true);
+  assert.equal(existsSync(join(plain, '.git')), true);
+});

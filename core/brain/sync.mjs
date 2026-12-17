@@ -608,7 +608,7 @@ export function applyPush(brain, { message: asked, git = runGit, keepPrivateLoca
     else run(brain.path, ['push', '--quiet'], { timeout: 300_000 });
   } catch (error) {
     const reason = gitError(error);
-    const hint = /user\.(name|email)|tell me who you are/i.test(reason) ? ' Set your name once: git config --global user.name "Your Name" and git config --global user.email you@example.com.'
+    const hint = /user\.(name|email)|tell me who you are|auto-detect email|empty ident/i.test(reason) ? ' Set your name once: git config --global user.name "Your Name" and git config --global user.email you@example.com.'
       : /authentication|permission|denied|403|could not read/i.test(reason) ? ' Sign in to the remote once from a terminal (git push in the brain folder) so your credential manager remembers you.' : '';
     throw Object.assign(new Error(`${committed ? 'Committed locally, but the push failed' : 'Nothing was pushed'}: ${reason}.${hint}`), { code: 'push_failed', committed });
   }

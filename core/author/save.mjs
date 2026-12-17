@@ -7,7 +7,7 @@
 // Nothing is written while a check error remains. `dryRun` returns the same plan without writing.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { writeFileAtomic } from '../fs/atomic.mjs';
+import { retrySync, writeFileAtomic } from '../fs/atomic.mjs';
 import { addPack, currentLock, updatePack } from '../pack-source/add.mjs';
 import { scaffoldPack } from '../pack-source/scaffold.mjs';
 import { validatePack } from '../pack-source/validate.mjs';
@@ -265,7 +265,7 @@ export function saveDraft({ home, kind, draft = {}, target, editing = null, dryR
       writeFileAtomic(write.path, write.content);
     }
     for (const path of plan.removes) {
-      if (inside(place.dir, path) && existsSync(path)) rmSync(path, { recursive: statSync(path).isDirectory(), force: true });
+      if (inside(place.dir, path) && existsSync(path)) retrySync(() => rmSync(path, { recursive: statSync(path).isDirectory(), force: true }));
     }
   }
   let published = null;
@@ -331,7 +331,8 @@ export function removeCreation({ home, kind, name, target, dryRun = false } = {}
   } else throw new AuthorError('kind', `Cannot remove a ${kind} here.`);
   if (!dryRun) {
     for (const change of changes) {
-      if (change.remove) rmSync(change.remove, { recursive: true, force: true });
+      // Windows: an antivirus or the search indexer holding the file makes a removal fail for a moment (EPERM, EBUSY), as it does a rename.
+      if (change.remove) retrySync(() => rmSync(change.remove, { recursive: true, force: true }));
       else writeFileAtomic(change.path, change.content);
     }
   }

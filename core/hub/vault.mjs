@@ -5,6 +5,7 @@ import { readUserConfig, userConfigPath, withUserConfigLock } from '../config/us
 import { writeFileAtomic } from '../fs/atomic.mjs';
 import { HubError } from './util.mjs';
 import { isInside } from '../security/real-path.mjs';
+import { git as safeGit } from '../security/git.mjs';
 
 const MAX_PATH = 1024;
 const bad = (code, message) => { throw new HubError(400, code, message); };
@@ -191,4 +192,92 @@ export async function applyVaultRepo(plan, { home, env = process.env, git } = {}
     writeMaintenanceJob(home, 'brains-pull', { enabled: true });
   }
   return { result: { ...written, kind: content, cloned, repo: plan.repo.url, ...(commit ? { commit } : {}), ...(branch ? { branch } : {}), keepPulled: plan.keepPulled }, notes };
+}
+
+// ---- A first brain made here, from a shipped template (the guided setup's "I have no brain yet") ----
+
+const BRAIN_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const DEFAULT_BRAIN_NAME = 'my-brain';
+
+/** `git init` with a `main` branch (older gits have no --initial-branch: the plain form is the fallback). */
+export function initBrainRepo(path, { git = safeGit } = {}) {
+  try {
+    git(null, ['init', '--quiet', '--initial-branch=main', '--', path]);
+  } catch (error) {
+    if (error.code === 'ENOENT') throw error;
+    git(null, ['init', '--quiet', '--', path]);
+  }
+}
+
+/**
+ * What making a new brain from `body.template` and connecting it as the main brain changes, without writing
+ * anything: the folder (`body.into`, default ~/Cairn/brains, then `body.name`, default my-brain), the files of
+ * the template, a git repository in it (history, and what a backup needs), and the config line. Refused: an
+ * unknown template, a name that is not a plain folder name, a folder that already holds something.
+ */
+export async function vaultCreatePlan(body, { home, env = process.env, userHome } = {}) {
+  const { composeTemplate } = await import('../brain/templates/compose.mjs');
+  const { availableTemplateIds } = await import('../brain/templates/registry.mjs');
+  const { describeTemplate } = await import('../brain/templates/validate.mjs');
+  const { defaultCloneParent } = await import('../brain/github-brain.mjs');
+  const available = availableTemplateIds({ home });
+  if (typeof body.template !== 'string' || !available.includes(body.template)) bad('invalid_arguments', `template must be one of ${available.join(', ')}`);
+  const name = body.name === undefined || body.name === null || body.name === '' ? DEFAULT_BRAIN_NAME : body.name;
+  if (typeof name !== 'string' || !BRAIN_NAME.test(name)) bad('invalid_arguments', 'name is the folder of the new brain: lowercase letters, digits and dashes, 40 at most (for example my-brain)');
+  if (body.owner !== undefined && body.owner !== null && (typeof body.owner !== 'string' || body.owner.length > 80 || /[\u0000-\u001f]/.test(body.owner))) bad('invalid_arguments', 'owner is a short name (80 characters at most)');
+  const owner = typeof body.owner === 'string' && body.owner.trim() ? body.owner.trim() : 'me';
+  let parent = defaultCloneParent(userHome ? { home: userHome } : {});
+  if (body.into !== undefined && body.into !== null && body.into !== '') {
+    if (typeof body.into !== 'string' || body.into.length > MAX_PATH || body.into.includes('\0')) bad('invalid_arguments', `into is the folder the new brain is made in (${MAX_PATH} characters at most)`);
+    const given = body.into.trim().replace(/^"(.*)"$/, '$1');
+    if (!isAbsolute(given)) bad('not_absolute', `Use a full path for the folder to make the brain in (got "${given}").`);
+    parent = resolve(given);
+  }
+  const path = join(parent, name);
+  if (home && (inside(resolve(home), path) || inside(path, resolve(home)))) bad('refused', 'The brain cannot live inside the Cairn home (~/.cairn), nor contain it. Pick another folder.');
+  if (existsSync(path)) {
+    if (!statSync(path).isDirectory()) bad('not_a_folder', `${path} is a file: pick another name.`);
+    if (readdirSync(path).length > 0) throw new HubError(409, 'target_taken', `${path} already holds files. Pick another name, or connect that folder if it is your brain.`);
+  }
+  const composed = composeTemplate(body.template, { home });
+  if (composed.findings.length > 0) throw new HubError(409, 'template_unusable', `The brain template ${body.template} is not usable: ${composed.findings.map(({ message }) => message).join('; ')}`);
+  const described = describeTemplate(composed);
+  const configFile = userConfigPath(home, env);
+  const config = readConfig(home, env);
+  const before = typeof config.vault === 'string' ? config.vault : null;
+  const notes = [
+    `Cairn makes ${path} from the “${described.title}” template: ${composed.files.size} files, ${composed.zones.length} folders for your notes. They are plain Markdown files you own; open the folder as a vault in Obsidian to read them.`,
+    'The folder becomes a git repository, so every change has a history. Nothing leaves this computer until you back it up yourself.',
+  ];
+  if (env.CAIRN_BRAIN) notes.push(`CAIRN_BRAIN is set (${env.CAIRN_BRAIN}); it wins over the config when the hub or the CLI starts. Remove it to use this brain everywhere.`);
+  notes.push(...carryNotes(carryPlan({ from: before, to: path, env }), before));
+  const quote = (value) => (/^[\w@%+=:,./~\\-]+$/.test(value) ? value : `"${value}"`);
+  return {
+    mode: 'create', path, kind: 'cairn', name, owner,
+    template: { id: body.template, title: described.title, version: described.version, files: composed.files.size, zones: composed.zones.map(({ folder }) => folder) },
+    configFile, before, after: path, unchanged: false,
+    command: `cairn init --template ${body.template} --vault ${quote(path)} --owner ${quote(owner)} --git`,
+    writes: [`${path} (a new brain: ${composed.files.size} files and a git repository)`, `${configFile} (vault = ${path})`],
+    notes,
+  };
+}
+
+/** Do what vaultCreatePlan said: write the template, start its history, connect it. */
+export async function applyVaultCreate(plan, { home, env = process.env, git } = {}) {
+  const { composeTemplate } = await import('../brain/templates/compose.mjs');
+  const { materializeTemplate } = await import('../brain/templates/materialize.mjs');
+  if (existsSync(plan.path) && readdirSync(plan.path).length > 0) throw new HubError(409, 'target_taken', 'Refused: the folder is no longer empty; preview again.');
+  const composed = composeTemplate(plan.template.id, { home });
+  if (composed.findings.length > 0) throw new HubError(409, 'template_unusable', `The brain template ${plan.template.id} is not usable any more; preview again.`);
+  materializeTemplate(composed, plan.path, { owner: plan.owner, record: true });
+  const notes = [];
+  let repository = true;
+  try {
+    initBrainRepo(plan.path, git ? { git } : {});
+  } catch (error) {
+    repository = false;
+    notes.push(`The brain is made, without a history: ${error.code === 'ENOENT' ? 'git was not found on this computer' : String(error.stderr || error.message).trim().split(/\r?\n/)[0]}. Install git, then run: git init "${plan.path}"`);
+  }
+  const written = writeVaultConfig(plan.path, { home, env });
+  return { result: { ...written, kind: 'cairn', created: true, template: plan.template.id, files: plan.template.files, repository }, notes };
 }

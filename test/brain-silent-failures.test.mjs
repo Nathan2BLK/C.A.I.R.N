@@ -30,8 +30,18 @@ test('brain commands name an unreadable config instead of a bare "No vault found
 
 test('a privacy ceiling that is not green, orange or red names the refused value and what it likely meant', async () => {
   const { ceilingProblem, normalizeCard } = await import('../core/brain/cards.mjs');
-  assert.match(ceilingProblem('restricted'), /"restricted" is not green, orange or red \("restricted" is a note classification; as a ceiling it would be orange\); orange is used/);
-  assert.match(ceilingProblem('confidential'), /would be red/);
-  assert.match(ceilingProblem('Red'), /did you mean red\?/);
-  if (typeof normalizeCard === 'function') assert.match(normalizeCard({ privacyCeiling: 'public' }).problems.join(' '), /"public".*would be green/);
+  assert.equal(ceilingProblem('restricted'), 'privacyCeiling "restricted" is not green, orange or red. "restricted" is a note classification, not a privacy level. The most private level is red. Set it to green, orange or red (for "restricted": red); until then orange is used.');
+  assert.match(ceilingProblem('confidential'), /note classification, not a privacy level[\s\S]*\(for "confidential": red\)/);
+  assert.match(ceilingProblem('Red'), /Write it in lower case: "red"/);
+  assert.equal(ceilingProblem('banana'), 'privacyCeiling "banana" is not green, orange or red. The most private level is red. Set it to green, orange or red; until then orange is used.');
+  assert.doesNotMatch(ceilingProblem('banana'), /classification/, 'only a classification word is called one');
+  if (typeof normalizeCard === 'function') assert.match(normalizeCard({ privacyCeiling: 'public' }).problems.join(' '), /"public".*\(for "public": green\)/);
+});
+
+test('cardFix says where to fix a card; problemSentence ends a problem with one full stop', async () => {
+  const { cardFix, problemSentence } = await import('../core/brain/cards.mjs');
+  assert.match(cardFix({ own: true }), /^edit _brain\/card\.json in your vault, then run cairn brain doctor/);
+  assert.match(cardFix({ own: false }), /^edit _brain\/card\.json in the brain, then run cairn brain card sync/);
+  assert.equal(problemSentence('scope must be a sentence'), 'scope must be a sentence.');
+  assert.equal(problemSentence('It ends here.'), 'It ends here.');
 });

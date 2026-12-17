@@ -9,14 +9,18 @@
 // - '(default)': its log was read and no agent was picked (the tool's own default chat);
 // - '(dropped)': an agent was picked at start but the tool dropped it before the first message, so the
 //   session ran as the default chat (Copilot: github/copilot-cli#5124, untrusted folder);
-// - '(unknown)': no log was read at all, the agent is not known.
+// - '(unknown)': no session summary for it, so the agent is not known: its session folder was removed from
+//   this computer, or the Cairn that last collected did not read that tool's sessions (the Usage screen says
+//   so and asks to update Cairn and run Collect: model-usage.mjs, unknownAgentLabel).
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 // What one hand-off cost, in the session's own unit, when the tool recorded it: Copilot writes the exact
-// nano-AIU of each sub-agent run; Claude Code reports the sub-agent's total tokens. Kiro runs sub-agents in
-// sessions of their own, so nothing is moved there. null: not recorded (the cost stays with the caller).
+// nano-AIU of each sub-agent run; Claude Code reports the sub-agent's total tokens. Kiro runs a sub-agent in a
+// session of its own: when the hand-off could be linked to it, c.cost holds that session's cost by unit
+// (hub/usage.mjs). null: not recorded (the cost stays with the caller).
 function callCost(c, unit) {
+  if (c.cost && num(c.cost[unit]) !== null) return c.cost[unit];
   if (unit === 'nano_aiu' && num(c.aiuNano) !== null) return num(c.aiuNano);
   if (unit === 'token' && num(c.tokens) !== null) return num(c.tokens);
   return null;

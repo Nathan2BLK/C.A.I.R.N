@@ -11,7 +11,7 @@ export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
   install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
-  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-settings': 'Change a brain’s settings',
+  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings',
   'repair-file': 'Repair a file',
 };
 
@@ -366,6 +366,38 @@ export function previewModel(name, data = {}, context = {}) {
       notes: (p.notes || []).map(plainNote), blocked: null, job: false,
     };
   }
+  if (name === 'config-vault' && data.plan && data.plan.mode === 'create') {
+    const p = data.plan;
+    const where = String(p.path).replace(/\\/g, '/');
+    const t = p.template || {};
+    return {
+      summary: `Makes a new brain in ${where} from the “${t.title || t.id}” template (${plural(t.files || 0, 'file')}), gives it a history (a git repository), and connects it as your ${p.before ? 'main vault' : 'brain'}. Nothing leaves this computer.`,
+      changes: [
+        { path: where, op: 'create', lines: (t.zones || []).slice(0, 16).map((folder) => ({ type: 'add', text: `${folder}/` })) },
+        { path: String(p.configFile).replace(/\\/g, '/'), op: p.before ? 'modify' : 'append', lines: [
+          ...(p.before ? [{ type: 'del', text: `"vault": ${JSON.stringify(p.before)}` }] : []),
+          { type: 'add', text: `"vault": ${JSON.stringify(p.after)}` },
+        ] },
+      ],
+      command: data.command || null, reversible: true,
+      undo: `To disconnect, ${p.before ? `connect ${p.before} again` : 'run cairn config set vault null'}. The new folder stays in ${where}: delete it yourself if you do not want it.`,
+      followUp: { note: 'Cairn reads the new brain at once. Next, the guide shows how to back it up.' },
+      notes: (p.notes || []).map(plainNote), blocked: null, job: false,
+    };
+  }
+  if (name === 'brain-remote' && data.plan) {
+    const p = data.plan;
+    const where = String(p.path || '').replace(/\\/g, '/');
+    const label = p.repo ? (p.repo.host === 'github.com' ? p.repo.path : p.repo.url) : 'the repository';
+    return {
+      summary: p.unchanged ? `${label} is already where this brain is backed up. Nothing would change.`
+        : `Records ${label} as the place ${p.id === 'own' ? 'your brain' : p.id} is backed up to${p.init ? ', after starting a history in its folder (git init)' : ''}. Nothing is sent yet: the first backup is the next step.`,
+      changes: p.unchanged ? [] : [{ path: `${where}/.git/config`, op: p.init ? 'create' : 'modify', lines: [{ type: 'add', text: `[remote "origin"] url = ${p.repo.url}` }] }],
+      command: data.command || null, reversible: true,
+      undo: p.unchanged ? null : `To take it back, run git -C "${where}" remote remove origin in a terminal. No note is touched either way.`,
+      followUp: null, notes: (data.notes || p.notes || []).map(plainNote), blocked: null, job: false,
+    };
+  }
   if (name === 'config-vault' && data.plan) {
     const p = data.plan;
     const kind = { cairn: 'a Cairn brain', obsidian: 'an Obsidian vault', empty: 'an empty folder' }[p.kind] || 'a folder';
@@ -601,6 +633,12 @@ export function resultToast(name, data = {}) {
   }
   if (name === 'brain-index' && r && typeof r.notes === 'number') {
     return { tone: 'ok', title: `Search index rebuilt: ${r.notes} note${r.notes === 1 ? '' : 's'} (${r.added || 0} added, ${r.updated || 0} updated, ${r.removed || 0} removed)` };
+  }
+  if (name === 'config-vault' && r && r.after && r.created) {
+    return { tone: r.repository === false ? 'warn' : 'ok', title: 'Your brain is made and connected', body: `${String(r.after).replace(/\\/g, '/')}: ${plural(r.files || 0, 'file')}. ${r.repository === false ? 'git was not found, so it has no history yet.' : 'It is on this computer only: back it up when you are ready.'}` };
+  }
+  if (name === 'brain-remote' && r && r.id) {
+    return { tone: 'ok', title: r.changed ? 'Backup place set' : 'Nothing to change', body: r.changed ? 'Nothing was sent yet. Send the first backup when you are ready.' : 'This brain was already tied to that repository.' };
   }
   if (name === 'config-vault' && r && r.after && r.repo) {
     return { tone: 'ok', title: r.cloned ? 'Brain cloned and connected' : 'Brain connected', body: `${String(r.after).replace(/\\/g, '/')}${r.branch ? ` (${r.branch})` : ''}. Cairn reads it now${r.keepPulled ? ' and keeps it pulled' : ''}; start a new session in your tool so the agents use it too.` };

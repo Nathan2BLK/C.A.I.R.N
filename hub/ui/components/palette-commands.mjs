@@ -163,6 +163,7 @@ export function buildCommands({ s, proposals, agentsEnv, brainsEnv }) {
   const help = [
     { id: 'a:notifications', effect: 'nav', label: 'Notifications', hint: 'Finished and failed jobs, updates, what needs a look', keywords: 'bell alerts unread finished failed jobs updates', icon: 'bell', run: () => openPanel('notifications') },
     { id: 'a:activity', effect: 'nav', label: 'Recent activity', hint: 'What happened on this laptop, day by day', keywords: 'history timeline what happened jobs sessions log', icon: 'history', run: () => openPanel('activity') },
+    { id: 'a:guide', label: 'Open the guided setup', hint: 'The first-run path, one step at a time: tools, team, brain, first session', keywords: 'guide guided setup welcome onboarding first run start begin new wizard', icon: 'route', run: () => navigate('welcome', 'welcome') },
     { id: 'a:tour', label: 'Take the 60-second tour', hint: 'Five short stops: the screens, search, the status, Setup and Settings', keywords: 'tour help start begin new onboarding guide welcome', icon: 'route', run: () => startTour({ from: document.getElementById('main') }) },
     { id: 'a:shortcuts', label: 'Keyboard shortcuts', keywords: 'help keys', icon: 'keyboard', shortcut: '?', run: () => ui.set({ shortcuts: true }) },
     { id: 'a:docs', label: 'Open the documentation', keywords: 'docs help manual guide', icon: 'book', run: () => window.open('/docs/', '_blank', 'noopener') },

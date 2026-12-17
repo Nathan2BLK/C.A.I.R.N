@@ -182,6 +182,9 @@ function Editor({ data, kind, start, onClose, onSwitch, onCoach }) {
   };
 
   if (saved) {
+    // Made from the guided setup's brain step: the way back is the step, where the new template is now listed.
+    const g = settings.get().guide;
+    const guided = Boolean(g && g.state === 'started' && g.step === 'brain');
     return html`<${Card} title=${`${kindInfo.label} saved`}>
       <div class="cr-saved">
         <p>${values.name || values.id ? html`<code>${values.name || values.id}</code> ` : 'It '}is saved${saved.published ? html` in the <span class="kind-tag">${saved.published.pack}</span> pack, which Cairn ${saved.published.action} and turned on` : ''}.</p>
@@ -189,7 +192,7 @@ function Editor({ data, kind, start, onClose, onSwitch, onCoach }) {
         ${kind === 'brain-template' ? html`<p class="muted">It is offered when you add a brain (Brain › Add a brain… › a new brain from a template) and by <code>cairn init --template ${values.id}</code>. Push the pack's folder to share it.</p>` : null}
         <div class="cr-actions">
           ${saved.install ? html`<${Button} variant="primary" icon="play" onClick=${() => runAction('install', { label: 'Install' })}>Install in my tools…</${Button}>` : null}
-          ${kind === 'brain-template' ? html`<a class="btn btn-primary btn-md" href="#/brain"><${Icon} name="brain" size=${16} /><span>Create a brain from it…</span></a>` : null}
+          ${kind === 'brain-template' ? html`<a class="btn btn-primary btn-md" href=${guided ? href('welcome', 'brain') : '#/brain'}><${Icon} name="brain" size=${16} /><span>${guided ? 'Back to the guided setup: make my brain from it' : 'Create a brain from it…'}</span></a>` : null}
           <${Button} icon="plus" onClick=${onClose}>Create something else</${Button}>
         </div>
       </div>
@@ -294,7 +297,13 @@ export function CreateView({ query = {} }) {
   const kinds = useMemo(() => (data?.kinds || []), [data]);
   // The coach lives in the tools that have Cairn's agents installed.
   const tools = useMemo(() => (ws.data?.tools || []).filter((t) => t.found && !t.ignored && t.defaultAgent), [ws.data]);
-  useEffect(() => { if (query.kind && kinds.some((k) => k.id === query.kind) && !open) setOpen({ kind: query.kind }); }, [query.kind, kinds.length]);
+  // `query.from` (with kind=brain-template) starts the form from a template Cairn ships: the guided setup's "Make my own".
+  useEffect(() => {
+    if (!query.kind || !kinds.some((k) => k.id === query.kind) || open) return;
+    const starts = (kinds.find((k) => k.id === 'brain-template')?.fields || []).find((f) => f.id === 'extends')?.options || [];
+    const from = query.kind === 'brain-template' && starts.includes(query.from) ? query.from : null;
+    setOpen(from ? { kind: query.kind, start: { draft: { extends: from } }, key: `from:${from}` } : { kind: query.kind });
+  }, [query.kind, query.from, kinds.length]);
 
   const edit = async (item) => {
     try {
