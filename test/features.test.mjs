@@ -22,21 +22,14 @@ const atOrBelow = (a, b) => { const [x, y] = [triple(a), triple(b)]; for (let i 
 
 const tempHome = (t) => { const home = mkdtempSync(join(tmpdir(), 'cairn-features-')); t.after(() => rmSync(home, { recursive: true, force: true })); return home; };
 
-test('features: every switch names its release, and none outlives it', () => {
+test('features: every switch names its release, and is gone in it', () => {
   for (const name of FEATURE_NAMES) {
     const feature = FEATURES[name];
     assert.match(name, /^[a-z][a-z0-9-]*$/, name);
     assert.match(feature.target, /^\d+\.\d+\.0$/, `${name}: the target is a minor or major release, a patch never adds a feature`);
-    assert.equal(typeof feature.on, 'boolean');
+    assert.equal('on' in feature, false, `${name}: a listed feature is off; the release that brings it deletes the entry`);
     assert.ok(feature.title && feature.summary, `${name}: a title and a summary for Settings › Early features`);
-    if (!feature.on) {
-      assert.equal(atOrBelow(feature.target, version), false, `${name} targets ${feature.target} but Cairn is ${version}: turn it on in this release (on: true), or move its target`);
-    } else {
-      assert.equal(atOrBelow(feature.target, version), true, `${name} is on before its release ${feature.target}`);
-      const [major, minor] = triple(feature.target);
-      const [nowMajor, nowMinor] = triple(version);
-      assert.ok(nowMajor === major && nowMinor === minor, `${name} was turned on in ${feature.target}: delete its switch and its featureOn calls`);
-    }
+    assert.equal(atOrBelow(feature.target, version), false, `${name} targets ${feature.target} and Cairn is ${version}: this release brings it, so delete its entry in core/features.mjs and every guard that names it (or move its target)`);
   }
 });
 
@@ -52,12 +45,12 @@ test('features: every featureOn, useFeature and requireFeature call names a swit
   };
   for (const dir of ['core', 'cli', 'hub', 'adapters']) walk(join(repo, dir));
   for (const name of names) assert.ok(FEATURE_NAMES.includes(name), `${name} is read but is not in core/features.mjs`);
-  for (const name of FEATURE_NAMES.filter((n) => !FEATURES[n].on)) assert.ok(names.has(name), `${name} is in the list but nothing reads it`);
+  for (const name of FEATURE_NAMES) assert.ok(names.has(name), `${name} is in the list but nothing reads it`);
 });
 
 test('features: off by default, on early from the config, and CAIRN_FEATURES wins', (t) => {
   const home = tempHome(t);
-  const off = FEATURE_NAMES.filter((name) => !FEATURES[name].on);
+  const off = [...FEATURE_NAMES];
   for (const name of off) assert.equal(featureOn(name, { home, env: {} }), false, name);
   assert.deepEqual(parseFeatureList('create, nope ,brain-map'), ['create', 'brain-map']);
   assert.deepEqual(parseFeatureList(['all']), FEATURE_NAMES);
@@ -69,7 +62,7 @@ test('features: off by default, on early from the config, and CAIRN_FEATURES win
   assert.equal(loadConfig({ home, env: {} }).preferences[EARLY_FEATURES_KEY], first);
   assert.equal(featureOn(first, { home, env: {} }), true);
   const state = featureStates({ home, env: {} }).find((s) => s.name === first);
-  assert.deepEqual({ default: state.default, early: state.early, on: state.on }, { default: false, early: true, on: true });
+  assert.deepEqual({ early: state.early, on: state.on }, { early: true, on: true });
   assert.equal(featureOn(first, { home, env: { CAIRN_FEATURES: 'none' } }), false, 'none ignores the config');
   assert.deepEqual(setEarlyFeature(first, false, { home, env: {} }), []);
   assert.equal(EARLY_FEATURES_KEY in loadConfig({ home, env: {} }).preferences, false, 'the key goes when nothing is on early');
@@ -80,10 +73,10 @@ test('features: off by default, on early from the config, and CAIRN_FEATURES win
 test('features: a config that cannot be read turns nothing on', (t) => {
   const home = tempHome(t);
   spawnSync(process.execPath, ['-e', `require('fs').writeFileSync(${JSON.stringify(join(home, 'config.json'))}, '{ not json')`]);
-  for (const name of FEATURE_NAMES) assert.equal(featureOn(name, { home, env: {} }), FEATURES[name].on);
+  for (const name of FEATURE_NAMES) assert.equal(featureOn(name, { home, env: {} }), false);
 });
 
-test('features: `cairn new` waits for its release, and runs once turned on', { skip: FEATURES.create?.on !== false }, (t) => {
+test('features: `cairn new` waits for its release, and runs once turned on', { skip: !FEATURE_NAMES.includes('create') }, (t) => {
   const home = tempHome(t);
   const run = (args, env = {}) => spawnSync(process.execPath, [cli, ...args, '--home', home], { encoding: 'utf8', env: { ...process.env, CAIRN_FEATURES: '', ...env } });
   const refused = run(['new', 'list']);
@@ -97,7 +90,7 @@ test('features: `cairn new` waits for its release, and runs once turned on', { s
 });
 
 test('features: the hub lists the switches, refuses a switched-off feature and turns one on with the token', async (t) => {
-  const off = FEATURE_NAMES.filter((name) => !FEATURES[name].on);
+  const off = [...FEATURE_NAMES];
   if (!off.includes('create')) return t.skip('Create is on: nothing to refuse');
   const saved = process.env.CAIRN_FEATURES;
   delete process.env.CAIRN_FEATURES;

@@ -84,10 +84,10 @@ For the maintainer, once per repository: **Settings > Secrets and variables > Ac
 
 `main` stays releasable, and a release presents one theme. A finished feature that belongs to a later release merges switched off:
 
-- Add it to `core/features.mjs` with `on: false` and its `target` version (a minor or major: a patch never adds a feature). Guard every way in with `featureOn('<name>')` (CLI), `requireFeature('<name>')` (hub routes and actions) and `useFeature('<name>')` (hub screens, tabs, palette). Its docs sections open with the *Early feature* note.
+- Add it to `core/features.mjs` with its `target` version (a minor or major: a patch never adds a feature). Guard every way in with `featureOn('<name>')` (CLI), `requireFeature('<name>')` (hub routes and actions) and `useFeature('<name>')` (hub screens, tabs, palette). Its docs sections open with the *Early feature* note.
 - Its changelog lines go under `## [Upcoming <target>]`, not `Unreleased`: they join the notes of the release that turns it on.
 - Tests of the feature set `process.env.CAIRN_FEATURES = 'all'` (or pass `env`), and CI runs the fast suite a second time with every switch on.
-- The release that reaches the target sets `on: true`, moves the `Upcoming` lines into `Unreleased` and writes the story. The next release deletes the entry and its guards. `test/features.test.mjs` refuses a switch that is still off at its target, or still listed one minor later.
+- The release that reaches the target **deletes the entry and its guards**: from that version the feature is part of Cairn for good, with no switch to turn it off. It also moves the `Upcoming` lines into `Unreleased`, removes the *Early feature* notes from the docs and writes the story. `test/features.test.mjs` refuses an entry whose target is at or below the version in `package.json`.
 
 Fixes for a released version: merge the fix on `main` first, then carry it to `release/<major>.<minor>` (created at that version's tag); the patch is tagged from that branch.
 

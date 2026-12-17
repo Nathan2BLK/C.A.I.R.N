@@ -537,7 +537,7 @@ The running hub process: `version` (the code it runs), `installedVersion` (the c
 
 ### `GET /api/features`
 
-The feature switches (`core/features.mjs`): features that are finished but presented in a later version. `features[]`: `name`, `title`, `summary`, `target` (the version that turns it on), `default` (on in this version), `early` (off by default and turned on by the person, `preferences.earlyFeatures` in `config.json`, or by `CAIRN_FEATURES`) and `on`. A switched-off feature's own resources and actions answer 404 `feature_off` with `error.feature`; with `forecast-calendar` off, `usage.calendar` in the settings is kept but the forecast counts every day. An entry leaves the list one release after its feature is turned on. Change one with the `feature-set` action.
+The feature switches (`core/features.mjs`): features that are finished but presented in a later version. `features[]`: `name`, `title`, `summary`, `target` (the version that brings it), `early` (turned on by the person, `preferences.earlyFeatures` in `config.json`, or by `CAIRN_FEATURES`) and `on`. A switched-off feature's own resources and actions answer 404 `feature_off` with `error.feature`; with `forecast-calendar` off, `usage.calendar` in the settings is kept but the forecast counts every day. An entry leaves the list in the release that brings its feature: from then on the feature is always there and has no switch. Change one with the `feature-set` action.
 
 ### `GET /api/diagnostics`
 

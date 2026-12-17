@@ -26,6 +26,6 @@ export async function setFeature(name, on) {
   const res = await action('feature-set', { feature: name, on });
   const list = res && res.data && res.data.result && res.data.result.features;
   if (list) features.set({ loaded: true, list });
-  else features.set((state) => ({ ...state, list: state.list.map((f) => (f.name === name ? { ...f, early: on && !f.default, on: f.default || on } : f)) }));
+  else features.set((state) => ({ ...state, list: state.list.map((f) => (f.name === name ? { ...f, early: on, on } : f)) }));
   return res;
 }

@@ -22,7 +22,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Release candidate testers get the next one by themselves**: an installed release candidate is offered the next release candidate, then the final release.
 - **When something goes wrong, one file tells us why, without your content.** Cairn now keeps a local diagnostic journal (event codes, timings, versions; never notes, paths, names or messages) and puts its findings in the support report. When Cairn does not start, the app exports it in one click. See Added.
 - **The Workspace is a chat you shape.** Write and send: no project folder is needed any more. The model and its effort are chosen from what each tool offers, you decide how much of the agents' work you see (Essentials, Steps, Everything), and **Customize** sets the layout, the look and the message box, kept for next time. See Added.
-- **Finished features arrive one release at a time.** Guided creation (Cairn 1.1) and the brain Map and the forecast without days off (Cairn 1.2) are in this version, switched off; Settings › Early features turns one on now. See Added.
+- **Finished features arrive one release at a time.** Guided creation (Cairn 1.1) and the brain Map and the forecast without days off (Cairn 1.2) are in this version, switched off; Settings › Early features turns one on now, and the version that brings a feature makes it permanent, without a switch. See Added.
 - Also new since 1.0.0-rc.1: Preview versions in the app, and a security pass with written standards: see Added and Security.
 
 ### Compatibility

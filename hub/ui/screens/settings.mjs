@@ -163,7 +163,7 @@ function reportDrawer(r, mock) {
 export function SettingsScreen({ route } = {}) {
   const s = useStore(settings);
   const feats = useStore(features);
-  const early = feats.list.filter((f) => !f.default);
+  const early = feats.list;
   const canForecastDays = featureIsOn(feats, 'forecast-calendar');
   const SECTIONS = ALL_SECTIONS.filter(([id]) => (id !== 'forecast' || canForecastDays) && (id !== 'early' || early.length > 0));
   const { state, save, retry } = useSave();

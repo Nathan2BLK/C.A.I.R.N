@@ -4,9 +4,10 @@
 // presents it (its `target`). The hub, the CLI and the docs read this list, nothing else decides.
 //
 // Rules (test/features.test.mjs checks them):
-// - A new feature lands with `on: false` and the version that will turn it on.
-// - The release that reaches `target` sets `on: true` (the test refuses a target at or below package.json
-//   that is still off), and the release after it deletes the entry with its `featureOn` calls.
+// - A new feature lands here, switched off, with the version that brings it (`target`).
+// - The release that reaches `target` deletes the entry and every guard that names it: from that version the
+//   feature is simply part of Cairn and cannot be turned off (the test refuses an entry whose target is at or
+//   below package.json).
 // - No permanent switches: this is not a settings system.
 //
 // A person can turn a feature on early: `preferences.earlyFeatures` in config.json (`cairn config set
@@ -16,19 +17,16 @@ import { loadConfig, updateConfig } from './config.mjs';
 
 export const FEATURES = Object.freeze({
   create: Object.freeze({
-    on: false,
     target: '1.1.0',
     title: 'Create',
     summary: 'Make your own agents, skills, modes, rules, brain templates and packs: `cairn new`, Team › Create and the coach.',
   }),
   'brain-map': Object.freeze({
-    on: false,
     target: '1.2.0',
     title: 'Brain map',
     summary: 'The Map tab of each brain: notes as stones, the links between them, zones, paths and a time-lapse.',
   }),
   'forecast-calendar': Object.freeze({
-    on: false,
     target: '1.2.0',
     title: 'Forecast without days off',
     summary: 'Leave weekends and holidays out of the usage forecast (Settings › Usage forecast).',
@@ -56,8 +54,8 @@ function earlyFromConfig(options) {
 }
 
 /**
- * Every switch with its state: `{ name, title, summary, target, default, early, on }`. `early` is true when
- * the person (or CAIRN_FEATURES) turned on a feature that is off by default.
+ * Every switch with its state: `{ name, title, summary, target, early, on }`. Every listed feature is off
+ * unless the person (or CAIRN_FEATURES) turned it on early; `early` and `on` say the same and both stay for readers.
  */
 export function featureStates({ home, env = process.env } = {}) {
   const forced = typeof env.CAIRN_FEATURES === 'string' && env.CAIRN_FEATURES.trim() !== '';
@@ -66,8 +64,8 @@ export function featureStates({ home, env = process.env } = {}) {
     : earlyFromConfig({ home, env });
   return FEATURE_NAMES.map((name) => {
     const feature = FEATURES[name];
-    const chosen = !feature.on && early.includes(name);
-    return { name, title: feature.title, summary: feature.summary, target: feature.target, default: feature.on, early: chosen, on: feature.on || chosen };
+    const on = early.includes(name);
+    return { name, title: feature.title, summary: feature.summary, target: feature.target, early: on, on };
   });
 }
 

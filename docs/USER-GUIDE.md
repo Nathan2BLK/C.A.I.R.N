@@ -931,7 +931,7 @@ cairn config get preferences.earlyFeatures
 | `brain-map` | The Map tab of each brain | 1.2 |
 | `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
 
-Nothing else changes when you turn one on or off: what you made with it stays (an agent created with `cairn new` keeps working with the switch off), and the feature turns on by itself in the version that brings it.
+Nothing else changes when you turn one on or off: what you made with it stays (an agent created with `cairn new` keeps working with the switch off), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
 
 ## Uninstall
 
