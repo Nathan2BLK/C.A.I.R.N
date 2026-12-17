@@ -274,10 +274,13 @@ test('cairn usage agents --explain: shapes per group, Copilot field names, commo
         task('brain-keeper', `t${n}`, '2026-12-10T10:00:02Z'),
         ev('subagent.selected', { agentName: 'brain-keeper' }, '2026-12-10T10:00:02.1Z'),
         done(`t${n}`, '2026-12-10T10:00:05Z'),
+        ev('system.message', { role: 'system', content: 'secret prompt\n<!-- cairn:managed-file -->\n\n# coordinator\n\nsecret body' }),
+        ev('system.message', { content: '<!-- cairn:managed-file -->\n# researcher\n' }, '2026-12-10T10:00:03Z', 'agent-9'),
+        ev('assistant.turn_start', { agentMode: 'autopilot' }),
         ev('session.mode_changed', { newMode: 'secret value', nested: { agentSlug: 'secret value' }, 'secret key agent': 1 }),
         shutdown,
       ]);
-      writeFileSync(join(copilot, `plain${n}`, 'workspace.yaml'), 'id: secret\nagent_name: secret\n  nested: secret\n');
+      writeFileSync(join(copilot, `plain${n}`, 'workspace.yaml'), 'id: secret\nagent_name: secret\n  nested: secret\nclient_name: copilot-desktop\nhost_type: "secret value with, punctuation!"\n');
       writeFileSync(join(copilot, `plain${n}`, 'state.json'), JSON.stringify({ selectedAgent: 'secret', title: 'secret plan' }));
       writeFileSync(join(copilot, `plain${n}`, `secret-note-${n}.md`), 'secret');
     }
@@ -290,11 +293,15 @@ test('cairn usage agents --explain: shapes per group, Copilot field names, commo
     assert.deepEqual(plain.startValues, { 'copilotVersion=1.0.78': 3, 'producer=copilot-agent': 3 });
     assert.deepEqual(plain.tags, { current_datetime: 3 }, 'a tag found in fewer than 3 sessions is not shown');
     assert.equal(plain.eventTypes['session.mode_changed'], 3);
-    assert.deepEqual(plain.agentFields, { 'session.mode_changed.nested.agentSlug': 3, 'session.mode_changed.newMode': 3, 'subagent.selected.agentName': 3, 'tool.execution_start.arguments.agent_type': 3 });
-    assert.deepEqual(plain.folder, { 'state.json': 3, 'state.json:selectedAgent': 3, 'state.json:title': 3, 'workspace.yaml': 3, 'workspace.yaml:agent_name': 3, 'workspace.yaml:id': 3 }, 'file and field names only; a file found in one session is not shown');
+    assert.deepEqual(plain.agentFields, { 'assistant.turn_start.agentMode': 3, 'session.mode_changed.nested.agentSlug': 3, 'session.mode_changed.newMode': 3, 'subagent.selected.agentName': 3, 'system.message:agentId': 3, 'tool.execution_start.arguments.agent_type': 3 });
+    assert.deepEqual(plain.folder, { 'state.json': 3, 'state.json:selectedAgent': 3, 'state.json:title': 3, 'workspace.yaml': 3, 'workspace.yaml:agent_name': 3, 'workspace.yaml:client_name': 3, 'workspace.yaml:client_name=copilot-desktop': 3, 'workspace.yaml:host_type': 3, 'workspace.yaml:id': 3 }, 'file and field names only; a file found in one session is not shown');
+    assert.deepEqual(plain.modes, { 'assistant.turn_start.agentMode=autopilot': 3 });
+    assert.deepEqual(plain.instructionFields, { 'system.message.content': 3, 'system.message.role': 3 });
+    assert.deepEqual(plain.instructionAgents, { coordinator: 3 }, "a sub-agent's own instructions do not count");
     assert.equal(report.harnesses.copilot.explain.coordinator.sessions, 1);
     const text = formatAgentsReport(report) + JSON.stringify(report);
-    assert.match(text, /agent events \(first 6\)/);
+    assert.match(text, /agent events \(sessions, then the messages you typed/);
+    assert.match(text, /\(typed 3, under an agent 0, 0 AIU\)/);
     assert.ok(!/secret|mytypedtag/.test(text), 'no text, paths, odd keys or one-off tags');
   } finally { rmSync(copilot, { recursive: true, force: true }); }
 });
