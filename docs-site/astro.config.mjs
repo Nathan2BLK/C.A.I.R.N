@@ -17,7 +17,10 @@ export default defineConfig({
     starlight({
       title: 'Cairn',
       description: 'Cairn: one AI team and one local brain for GitHub Copilot, VS Code and Kiro, with checks that keep it honest.',
-      logo: { src: './src/assets/cairn-mark.svg', alt: '' },
+      // The hub's wordmark; "Docs" follows it where the hub's top bar says "Hub" (theme.css).
+      logo: { dark: './src/assets/cairn-wordmark-dark.svg', light: './src/assets/cairn-wordmark-light.svg', alt: 'Cairn', replacesTitle: true },
+      // In the hub, the page takes the accent chosen in Settings (an external file: the CSP allows no new inline script).
+      head: [{ tag: 'script', attrs: { src: '/docs/cairn-look.js' } }],
       favicon: '/favicon.svg',
       // Ready for a French locale later: add `fr: { label: 'Français', lang: 'fr' }` and src/content/docs/fr/.
       defaultLocale: 'root',
@@ -29,7 +32,9 @@ export default defineConfig({
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
       expressiveCode: {
         themes: ['night-owl', 'github-light'],
-        styleOverrides: { borderRadius: '12px', codeFontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace' },
+        // Frames and code ground take the site's slate and paper (Starlight's greys are mapped in theme.css).
+        useStarlightUiThemeColors: true,
+        styleOverrides: { borderRadius: '6px', codeFontFamily: '"IBM Plex Mono", "Cascadia Mono", Consolas, ui-monospace, monospace', codeBackground: 'var(--c-surface-sunk)' },
       },
       sidebar: [
         {

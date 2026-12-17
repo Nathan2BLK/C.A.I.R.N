@@ -9,8 +9,9 @@
 //! Security: Cairn's screens (http://127.0.0.1:<port>) get no Tauri API at all; only the bundled
 //! start page may call `get_state` and `retry` (capabilities/default.json), and the bundled update
 //! page its six update commands (capabilities/update.json). Every program runs
-//! without a shell. The window only ever shows the start page or Cairn on loopback: any other
-//! address opens in the default browser, and pages cannot open new windows.
+//! without a shell. The window only ever shows the start page or Cairn on loopback, and the
+//! documentation (/docs) opens in a Cairn window of its own: any other address opens in the
+//! default browser, and pages cannot open any other window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 // Without the updater (no signing keys configured) its settings and the update phase go unused.
 #![cfg_attr(not(feature = "updater"), allow(dead_code))]
@@ -74,12 +75,103 @@ fn allowed_in_window(url: &Url, port: Option<u16>) -> bool {
     }
 }
 
+/// A page of the documentation that Cairn serves at /docs on its own loopback port.
+fn is_docs(url: &Url, port: Option<u16>) -> bool {
+    url.scheme() == "http"
+        && url.host_str() == Some("127.0.0.1")
+        && url.port().is_some()
+        && url.port() == port
+        && (url.path() == "/docs" || url.path().starts_with("/docs/"))
+}
+
 /// Web pages and mail links open in the default browser; nothing else leaves the window.
+/// A failure (no default browser, a policy that blocks it) is kept in the diagnostic journal.
 fn open_outside(app: &AppHandle, url: &Url) {
-    let local_page = url.scheme() == "http" && url.host_str() == Some("127.0.0.1"); // e.g. the docs in a new window
+    let local_page = url.scheme() == "http" && url.host_str() == Some("127.0.0.1");
     if matches!(url.scheme(), "https" | "mailto") || local_page {
-        let _ = app.opener().open_url(url.as_str(), None::<&str>);
+        if let Err(error) = app.opener().open_url(url.as_str(), None::<&str>) {
+            journal::event(
+                "app.open",
+                "warn",
+                serde_json::json!({ "what": "browser", "ok": false, "error": "opener-failed" }),
+            );
+            note(app, format!("The default browser did not open: {error}"));
+        }
     }
+}
+
+/// The documentation opens in its own Cairn window, not in a browser: it works offline and on
+/// computers where the app cannot start the default browser (a work policy, no browser set).
+/// The window shows only /docs pages; it gets no Tauri API (no capability names it).
+fn open_docs(app: &AppHandle, url: Url) {
+    let app = app.clone();
+    // Not inside the new-window callback: WebView2 must not create a webview while it waits on it.
+    thread::spawn(move || {
+        if let Some(window) = app.get_webview_window("docs") {
+            let _ = window.navigate(url);
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+            return;
+        }
+        let port = shared(&app).port.clone();
+        let nav_port = port.clone();
+        let nav_app = app.clone();
+        let new_app = app.clone();
+        let builder = with_browser_args(WebviewWindowBuilder::new(
+            &app,
+            "docs",
+            WebviewUrl::External(url.clone()),
+        ))
+        .title("Cairn documentation")
+        .inner_size(1100.0, 860.0)
+        .min_inner_size(600.0, 400.0)
+        .on_navigation(move |target| {
+            let port = *nav_port.lock().unwrap();
+            if is_docs(target, port) {
+                return true;
+            }
+            if allowed_in_window(target, port) {
+                // A link back to Cairn's screens: show them in the main window.
+                if let Some(main) = nav_app.get_webview_window("main") {
+                    let _ = main.navigate(target.clone());
+                    let _ = main.show();
+                    let _ = main.set_focus();
+                }
+            } else {
+                open_outside(&nav_app, target);
+            }
+            false
+        })
+        .on_new_window(move |target, _features| {
+            if is_docs(&target, *port.lock().unwrap()) {
+                open_docs(&new_app, target);
+            } else {
+                open_outside(&new_app, &target);
+            }
+            NewWindowResponse::Deny
+        });
+        match builder.build() {
+            Ok(_) => journal::event(
+                "app.open",
+                "info",
+                serde_json::json!({ "what": "docs", "ok": true }),
+            ),
+            Err(error) => {
+                journal::event(
+                    "app.open",
+                    "warn",
+                    serde_json::json!({ "what": "docs", "ok": false, "error": "window-failed" }),
+                );
+                note(
+                    &app,
+                    format!("The documentation window did not open: {error}"),
+                );
+                // Last resort: the default browser.
+                open_outside(&app, &url);
+            }
+        }
+    });
 }
 
 /// When the app process started: `app.start` records how long Cairn took to be ready.
@@ -709,13 +801,12 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
     let port = shared(app).port.clone();
     let nav_app = app.clone();
     let new_app = app.clone();
-    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
-    // CI only (see webview_debug_port): the installer smoke test opens the window's DevTools port.
-    if let Some(port) = webview_debug_port() {
-        builder = builder.additional_browser_args(&format!(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
-        ));
-    }
+    let new_port = port.clone();
+    let builder = with_browser_args(WebviewWindowBuilder::new(
+        app,
+        "main",
+        WebviewUrl::App("index.html".into()),
+    ));
     builder
         .title("Cairn")
         .inner_size(1360.0, 900.0)
@@ -729,11 +820,29 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
             ok
         })
         .on_new_window(move |url, _features| {
-            open_outside(&new_app, &url);
+            if is_docs(&url, *new_port.lock().unwrap()) {
+                open_docs(&new_app, url);
+            } else {
+                open_outside(&new_app, &url);
+            }
             NewWindowResponse::Deny
         })
         .build()?;
     Ok(())
+}
+
+/// Every window of the app shares one WebView2 environment, so they all get the same browser
+/// arguments (WebView2 refuses a second webview created with other ones).
+fn with_browser_args<'a>(
+    builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>,
+) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    // CI only (see webview_debug_port): the installer smoke test opens the window's DevTools port.
+    if let Some(port) = webview_debug_port() {
+        return builder.additional_browser_args(&format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
+        ));
+    }
+    builder
 }
 
 /// Run by the uninstaller (not for updates): stop Cairn, turn sign-in start off, remove the
@@ -835,7 +944,14 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_window(app)
         }))
-        .plugin(tauri_plugin_opener::init());
+        .plugin(
+            // Without the plugin's click script: it takes every target="_blank" click on any page and
+            // asks for a command Cairn's screens are not allowed (they get no Tauri API), so the click
+            // did nothing at all. The window's own handler (build_window) decides where such links open.
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        );
     #[cfg(feature = "updater")]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())

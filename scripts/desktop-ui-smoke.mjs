@@ -59,7 +59,7 @@ if (errors.some((e) => /TypeError|ReferenceError|SyntaxError/.test(e))) {
 }
 console.log('The app window shows the Home screen.');
 
-// The top bar's Documentation button opens <hub>/docs/ in the browser: the installed app must serve the built site.
+// The top bar's Documentation button opens <hub>/docs/: the installed app must serve the built site.
 const docsUrl = /^http:\/\/127\.0\.0\.1:\d+\//.test(url) ? new URL('/docs/', url).href : null;
 if (!docsUrl) {
   console.error('No hub address in the window: cannot check the documentation.');
@@ -72,3 +72,49 @@ if (docs.status !== 200 || /documentation is not built/i.test(docs.body) || !/<h
   process.exit(1);
 }
 console.log(`The installed app serves the documentation at ${docsUrl}.`);
+
+// A click on that button opens the documentation in a Cairn window of its own (not in a browser, which a
+// computer may refuse to start): the app's WebView2 must show a second page under /docs/.
+const app = await chromium.connectOverCDP(`http://127.0.0.1:${cdp}`);
+const pagesOf = () => app.contexts().flatMap((context) => context.pages());
+const hub = pagesOf().find((p) => /^http:\/\/127\.0\.0\.1:\d+\//.test(p.url()) && !new URL(p.url()).pathname.startsWith('/docs'));
+if (!hub) {
+  console.error('The hub page was not found again: cannot click the Documentation button.');
+  process.exit(1);
+}
+await hub.click('a[href="/docs/"]');
+// The new window is looked for in the DevTools target list (it does not depend on what this connection was told),
+// then opened through a fresh connection for the screenshot.
+const targets = async () => { try { return (await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json()).filter((t) => t.type === 'page').map((t) => String(t.url)); } catch { return []; } };
+let found = false;
+const docsUntil = Date.now() + 30_000;
+while (!found && Date.now() < docsUntil) {
+  found = (await targets()).some((address) => address.startsWith(docsUrl));
+  if (!found) await sleep(500);
+}
+if (!found) {
+  console.error(`The Documentation button opened no window in the app. Pages: ${(await targets()).map((address) => address.replace(/\?.*/, '')).join(', ')}`);
+  // What the app noted about it (event codes only): app.open says whether the window or the browser failed.
+  try {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { homedir } = await import('node:os');
+    const { join } = await import('node:path');
+    const logs = join(process.env.CAIRN_HOME || join(homedir(), '.cairn'), 'logs');
+    for (const name of readdirSync(logs)) {
+      if (!name.endsWith('.jsonl')) continue;
+      for (const line of readFileSync(join(logs, name), 'utf8').split('\n')) if (/"ev":"app\./.test(line)) console.error(`  journal: ${line}`);
+    }
+  } catch (error) { console.error(`  (no journal read: ${error.message})`); }
+  process.exit(1);
+}
+await app.close().catch(() => {});
+const again = await chromium.connectOverCDP(`http://127.0.0.1:${cdp}`);
+const docsPage = again.contexts().flatMap((context) => context.pages()).find((p) => p.url().startsWith(docsUrl));
+if (docsPage) {
+  await docsPage.waitForLoadState('domcontentloaded').catch(() => {});
+  try { writeFileSync(shot.replace(/(\.png)?$/, '-docs.png'), await docsPage.screenshot({ fullPage: false })); } catch (error) { console.log(`Docs screenshot failed: ${error.message}`); }
+  console.log(`The Documentation button opens ${docsPage.url()} in a Cairn window: "${await docsPage.title()}".`);
+} else {
+  console.log(`The Documentation button opens ${docsUrl} in a Cairn window (no screenshot: the page was not reachable for one).`);
+}
+await again.close().catch(() => {});

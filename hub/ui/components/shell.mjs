@@ -77,7 +77,7 @@ export function TopBar({ chips, onPalette, onHelp, onTheme, theme, dataMode, liv
       <${Clock} />
       ${live}
       <button type="button" class="icon-btn" onClick=${onTheme} aria-label=${theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} title="Theme"><${Icon} name=${theme === 'light' ? 'moon' : 'sun'} size=${18} /></button>
-      <a class="icon-btn" href="/docs/" target="_blank" rel="noopener" aria-label="Documentation (opens in a new tab)" title="Documentation"><${Icon} name="book" size=${18} /></a>
+      <a class="icon-btn" href="/docs/" target="_blank" rel="noopener" aria-label="Documentation (opens in a new window)" title="Documentation"><${Icon} name="book" size=${18} /></a>
       <button type="button" class="icon-btn" onClick=${onHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><${Icon} name="keyboard" size=${18} /></button>
     </div>
   </header>`;

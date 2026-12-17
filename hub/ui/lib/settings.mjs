@@ -73,6 +73,16 @@ function apply(s) {
   root.dataset.accent = ACCENTS.some((a) => a.value === s.accent) ? s.accent : 'sky';
   // Terminal commands behind cards (card footers) show only when asked for (components.css).
   root.dataset.commands = s.showCommands ? 'on' : 'off';
+  if (s.loaded) shareLookWithDocs(s);
+}
+
+// The documentation (/docs, same origin) follows the look chosen here: the theme goes under Starlight's own
+// key, the accent under ours (docs-site/public/cairn-look.js reads it). Nothing else is shared.
+function shareLookWithDocs(s) {
+  try {
+    localStorage.setItem('starlight-theme', s.theme === 'light' || s.theme === 'dark' ? s.theme : '');
+    localStorage.setItem('cairn-docs-accent', ACCENTS.some((a) => a.value === s.accent) ? s.accent : 'sky');
+  } catch { /* storage is off: the documentation keeps its own look */ }
 }
 settings.subscribe(apply);
 systemDark.addEventListener('change', () => apply(settings.get()));

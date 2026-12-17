@@ -19,6 +19,7 @@ const EVENTS: &[(&str, &[&str])] = &[
     ("app.hub.fail", &["error"]),
     ("app.update", &["ok", "to", "error"]),
     ("app.export", &["ok", "error"]),
+    ("app.open", &["what", "ok", "error"]),
 ];
 
 fn logs_dir(home: &Path) -> PathBuf {
