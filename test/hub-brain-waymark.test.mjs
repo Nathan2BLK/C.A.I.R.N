@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createHub } from '../core/hub/server.mjs';
 import {
-  brainsModel, cairnPaths, cairnStones, characterModel, humanName, repoLabel, routeExamples, strataModel, strataSummary, STRATA_SERIES, timelineModel,
+  brainsModel, cairnPaths, cardIssue, cairnStones, characterModel, humanName, repoLabel, routeExamples, strataModel, strataSummary, STRATA_SERIES, timelineModel,
 } from '../hub/ui/lib/model-brain.mjs';
 
 const mock = (name) => JSON.parse(readFileSync(new URL(`../hub/ui/mock/${name}`, import.meta.url), 'utf8'));
@@ -132,6 +132,29 @@ test('characterModel: notes, backup waymark, health waymark and where it is kept
   assert.equal(by['data-pod'].stones, 0);
   assert.ok(by['data-pod'].health.detail, 'the reason and the fix stay one hover away');
   assert.equal(by.own.privacy.word, 'Personal'); // B1: words that say what it means, not policy colours
+});
+
+test('a card that needs a fix says which problem and the exact fix, in the row, the detail page and the hover', () => {
+  const sample = mock('brain-brains.json');
+  const problem = 'privacyCeiling "restricted" is not green, orange or red. "restricted" is a note classification, not a privacy level. The most private level is red. Set it to green, orange or red (for "restricted": red); until then orange is used.';
+  const life = (sample.data || sample).brains.find((b) => b.id === 'life');
+  life.cardProblems = [problem, 'scope must be a sentence'];
+  life.cardFix = 'edit _brain/card.json in the brain, then run cairn brain card sync';
+  const b = brainsModel(sample).brains.find((x) => x.id === 'life');
+  const health = characterModel(b).health;
+  assert.equal(health.kind, 'check');
+  assert.equal(health.word, 'Card needs a fix');
+  assert.equal(health.reason, 'privacyCeiling "restricted" is not green, orange or red. (and 1 more)', 'the row shows the first sentence of the first problem');
+  assert.ok(health.detail.includes('"restricted" is a note classification, not a privacy level'));
+  assert.ok(health.detail.includes('The most private level is red.'));
+  assert.ok(health.detail.endsWith('scope must be a sentence. Fix: edit _brain/card.json in the brain, then run cairn brain card sync.'));
+  const issue = cardIssue(b);
+  assert.deepEqual(issue.problems, [problem, 'scope must be a sentence.']);
+  assert.equal(issue.text, health.detail, 'the detail page row says the same as the hover');
+  // Without a server fix the model still says where to look; without problems there is no issue.
+  assert.match(cardIssue({ cardProblems: ['x'] }).text, /Fix: edit _brain\/card\.json in the brain\.$/);
+  assert.equal(cardIssue({ cardProblems: [] }), null);
+  assert.equal(characterModel(brainsModel(mock('brain-brains.json')).brains.find((x) => x.id === 'life')).health.reason, undefined, 'a healthy brain has no reason line');
 });
 
 test('routeExamples: at most four questions, from the brains’ topics first', () => {

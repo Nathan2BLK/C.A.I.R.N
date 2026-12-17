@@ -8,7 +8,7 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource } from '../lib/hooks.mjs';
 import {
-  BRAIN_KIND, BRAIN_POLICY, BRAIN_TABS, PRIVACY_WORD, brainsModel, characterModel, contextModel, healthModel, settingsChanges, settingsForm, strataModel, strataSummary, timelineModel,
+  BRAIN_KIND, BRAIN_POLICY, BRAIN_TABS, PRIVACY_WORD, brainsModel, cardIssue, characterModel, contextModel, healthModel, settingsChanges, settingsForm, strataModel, strataSummary, timelineModel,
 } from '../lib/model-brain.mjs';
 import { confirmAction } from '../lib/ui.mjs';
 import { fmtInt, relDay } from '../lib/format.mjs';
@@ -240,7 +240,7 @@ function Health({ b }) {
     ...(b.movedTo || []).map((c) => ({ kind: 'check', title: c.strong ? 'Found it in another folder' : 'Maybe this folder', text: `${c.path} (${c.match === 'vault-id' ? 'same vault id' : c.match === 'repo' ? 'same repository' : 'same folder name: check it'})`,
       action: { label: 'Link it there…', onClick: () => confirmAction({ action: 'brain-relink', params: { id: b.id, path: c.path }, title: `Link ${b.displayName} to its new folder`, verb: 'Link it there', tone: 'primary', invalidates: ['/api/brain/'] }) } })),
     { kind: b.cardProblems.length ? 'check' : b.noCard && !b.own ? 'check' : 'ok', title: b.noCard ? 'No card yet' : b.cardProblems.length ? 'Its card needs a fix' : 'Its card is readable',
-      text: b.cardProblems.length ? b.cardProblems.join('; ') : b.noCard ? (b.own ? 'Your main vault is read first anyway; a card helps the other brains route.' : 'Cairn opens it only when you name it. Describe it in Settings.') : 'Cairn can route questions to it.' },
+      text: b.cardProblems.length ? cardIssue(b).text : b.noCard ? (b.own ? 'Your main vault is read first anyway; a card helps the other brains route.' : 'Cairn opens it only when you name it. Describe it in Settings.') : 'Cairn can route questions to it.' },
     { kind: c.sync.kind, title: `Backup: ${c.sync.word.toLowerCase()}`, text: b.sync ? b.sync.text : 'Not a folder on this computer.' },
     ...(h ? [
       { kind: h.noIndex || h.notIndexed ? 'check' : 'ok', title: h.noIndex ? 'No search index yet' : h.notIndexed ? `${h.notIndexed} notes not in the search index` : 'Every note is in the search index', text: h.lastIndexed ? `Last built ${relDay(h.lastIndexed.slice(0, 10))}.` : 'The first search builds it.', action: h.noIndex || h.notIndexed ? { label: 'Rebuild the index…', onClick: rebuildIndex } : null },

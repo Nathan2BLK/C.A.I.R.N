@@ -344,6 +344,7 @@
 .brains-row-value { display: inline-flex; align-items: center; gap: 5px; font-size: var(--p-text-sm); min-width: 0; }
 .brains-row-figure { font-size: var(--p-text-xl); line-height: 1; }
 .brains-row-kept { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--p-text-2xs); }
+.brains-row-reason { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--p-text-2xs); overflow-wrap: anywhere; }
 .brains-row-kept code { font-size: var(--p-text-2xs); min-width: 0; }
 .wm-word { display: inline-flex; align-items: center; gap: 5px; }
 .wm-ok > .wm, .wm-word.wm-ok .wm, .brains-how-mark.wm-ok { color: var(--ok); }

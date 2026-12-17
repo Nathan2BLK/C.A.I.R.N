@@ -148,6 +148,7 @@ function BrainRow({ b, k }) {
         <span class="brains-row-cell">
           <span class="brains-row-label">Health</span>
           <span class=${`brains-row-value wm-word wm-${c.health.kind}`} title=${c.health.detail || ''}><${Waymark} kind=${c.health.kind} size=${14} /> ${c.health.word}</span>
+          ${c.health.reason ? html`<span class="brains-row-reason small muted" title=${c.health.detail || ''}>${c.health.reason}</span>` : null}
         </span>
       </span>
       <${Icon} name="chevronRight" size=${16} className="brains-row-go" />

@@ -596,6 +596,7 @@ export function brainsModel(env) {
       facts,
       problem: state !== STATE.ok ? { text: b.reason || state.label, fix: b.fix || null } : null,
       cardProblems: b.cardProblems || [],
+      cardFix: b.cardFix || null,
       sync: syncModel(b.git),
       kind: b.kind || 'own',
       kindLabel: b.own ? 'Main vault' : kind.label,
@@ -854,6 +855,20 @@ export function repoLabel(url) {
 }
 
 /**
+ * cardIssue(b) -> what is wrong with a brain's card, in the card's own words, or null when nothing is.
+ * { problems: each one a sentence, fix: where to fix it, reason: the first sentence (one line for a row),
+ *   text: every problem and the fix, for the detail page and a hover }. The fix comes from the server
+ * (`cardFix`), which knows whether this is the main vault or another brain.
+ */
+export function cardIssue(b) {
+  const list = (b.cardProblems || []).map((p) => String(p).trim()).filter(Boolean).map((p) => (/[.!?]$/.test(p) ? p : `${p}.`));
+  if (!list.length) return null;
+  const fix = b.cardFix || 'edit _brain/card.json in the brain';
+  const first = /^.*?[.!?](?=\s|$)/.exec(list[0])[0];
+  return { problems: list, fix, reason: list.length > 1 ? `${first} (and ${list.length - 1} more)` : first, text: `${list.join(' ')} Fix: ${fix}.` };
+}
+
+/**
  * characterModel(b) -> what a brain's tile shows at a glance: its cairn (stones), notes figure, last change,
  * backup waymark, health waymark, privacy level, where it is kept (GitHub repo or folder) and its strata.
  */
@@ -864,7 +879,7 @@ export function characterModel(b, now = new Date(), counts = null) {
   const counted = s ? [s.changes.length + s.more, s.unpushed.length] : [0, 0];
   if (s && s.summary === 'changes' && counted[0]) syncMark.word = `${counted[0]} not saved`;
   const health = !b.reachable ? { kind: 'problem', word: b.stateLabel || 'Cannot be read', detail: b.problem ? `${b.problem.text}${b.problem.fix ? `. Fix: ${b.problem.fix}` : ''}` : null }
-    : b.cardProblems.length ? { kind: 'check', word: 'Card needs a fix' }
+    : b.cardProblems.length ? { kind: 'check', word: 'Card needs a fix', reason: cardIssue(b).reason, detail: cardIssue(b).text }
       : b.noCard && !b.own ? { kind: 'check', word: 'No card yet' }
         : { kind: 'ok', word: 'Ready' };
   const remote = (s && s.remote) || b.repo || null;

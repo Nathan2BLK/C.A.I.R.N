@@ -7,7 +7,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
   BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, removeBrain, upsertBrain,
 } from '../brain/brains.mjs';
-import { ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
+import { cardFix, ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
 import {
   CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile,
 } from '../brain/foreign.mjs';
@@ -201,6 +201,7 @@ function brainRow(brain, activeId, counts, git) {
     commit: brain.commit ?? null,
     cardSource: brain.cardSource,
     cardProblems: brain.cardProblems ?? [],
+    cardFix: brain.cardProblems?.length ? cardFix(brain) : null,
     ...(brain.own ? { registry: brain.registry ?? null } : {}),
     // A brain that can take the main vault's place (its folder is here, in Cairn's format, Cairn may write it).
     canBeMain: !brain.own && reachable && Boolean(brain.path) && !brain.url && !brain.managed && brain.format !== 'foreign',

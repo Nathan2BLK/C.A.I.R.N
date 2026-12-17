@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { loadBrains, saveBrains, withBrainsLock } from '../../core/brain/brains.mjs';
-import { cardPath, readCard, suggestCard, writeCard } from '../../core/brain/cards.mjs';
+import { cardFix, cardPath, problemSentence, readCard, suggestCard, writeCard } from '../../core/brain/cards.mjs';
 import { findVault } from '../../core/brain/config.mjs';
 import { foreignProfile } from '../../core/brain/foreign.mjs';
 import { brainDoctor } from '../../core/brain/doctor.mjs';
@@ -102,7 +102,8 @@ function runCard(options, json) {
   else if (!brain.card) process.stdout.write(`${brain.id} has no card. \`cairn brain card${brain.own ? '' : ` --brain ${brain.id}`} --suggest\` proposes one.\n`);
   else {
     process.stdout.write(`${brain.id} (card from the ${brain.cardSource === 'brain' ? 'brain itself' : "registry's copy"})\n${JSON.stringify(brain.card, null, 2)}\n`);
-    for (const problem of problems) process.stdout.write(`Problem: ${problem}\n`);
+    for (const problem of problems) process.stdout.write(`Problem: ${problemSentence(problem)}\n`);
+    if (problems.length) process.stdout.write(`Fix: ${cardFix(brain)}.\n`);
   }
   return 0;
 }
