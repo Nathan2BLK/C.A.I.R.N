@@ -13,6 +13,7 @@ import { applyPackUpdates, checkPackUpdates } from '../pack-source/updates.mjs';
 import { packSourceOperation } from './packs-source.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { splitWindows } from '../transcripts/baseline.mjs';
+import { readKiroCliSessions } from '../transcripts/kiro.mjs';
 import { readTranscripts } from '../transcripts/replay.mjs';
 import { baselineWithCollect, replayAndSave, resultsDir, writeResult } from '../transcripts/run.mjs';
 import { collectUsage } from '../usage/collect.mjs';
@@ -38,7 +39,11 @@ async function run({ kind, args, context }) {
     for (const note of collected.notes) log(note);
     log(`Summarizing transcript sessions of the last ${plural(SUMMARY_DAYS, 'day')} (agent names and counts only).`);
     const transcripts = readTranscripts({ since: new Date(now.getTime() - SUMMARY_DAYS * DAY), roots });
-    const summary = summarizeSessions(transcripts.sessions, now, SUMMARY_DAYS);
+    // Kiro CLI sessions have usage rows but no transcript: their agent is read from the session file,
+    // so the hub does not list them with no agent. A session the IDE reader already has wins.
+    const kiroCli = roots.kiro ? readKiroCliSessions({ root: roots.kiro, since: new Date(now.getTime() - SUMMARY_DAYS * DAY) }).sessions : [];
+    const known = new Set(transcripts.sessions.filter((session) => session.harness === 'kiro').map((session) => session.id));
+    const summary = summarizeSessions([...transcripts.sessions, ...kiroCli.filter((session) => !known.has(session.id))], now, SUMMARY_DAYS);
     const file = writeSessionsSummary(home, summary);
     const skipped = {
       copilot: { unreadable: transcripts.copilot.unreadable.length, missingEvents: transcripts.copilot.missingEvents, malformedLines: transcripts.copilot.malformedLines },

@@ -67,7 +67,9 @@ export function summarizeSessions(sessions, now = new Date(), days = 90) {
       dispatches: session.dispatches.length,
       calls,
       callsOmitted: Math.max(0, session.dispatches.length - calls.length),
-      turns: session.turns.length,
+      // A Kiro CLI session has no replayed turns: its file's own turn count stands in.
+      turns: session.cliTurns ?? session.turns.length,
+      ...(session.cli ? { cli: true } : {}),
       skillLoads: session.skills.length,
       lead: flow.lead,
       ended: flow.ended,
