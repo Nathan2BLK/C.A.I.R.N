@@ -43,7 +43,7 @@ Limits are constants in `core/lint/definitions.mjs` and are project conventions,
 | `agent-tools-unknown` | Tools come from the neutral vocabulary (`adapters/capabilities.mjs`): read, search, edit, run, execute, dispatch, cairn, edit-brain, edit-docs, web, todo, plus `mcp:<server>` (server name `[A-Za-z0-9._/-]+`); `all` must be alone. `browser` and `vscode` were accepted before but no adapter rendered them; they are now unknown |
 | `agent-tools-empty` | `tools` is not empty: Copilot reads an empty list as "every tool". List the capabilities, or use `["all"]` on purpose |
 | `agent-tools-all` (info) | The agent is unrestricted on purpose (`["all"]`) |
-| `agent-mcp-undeclared` | Every `mcp:<server>` (and `cairn`, which implies `mcp:cairn`) is declared by the agent's own pack or by `core`/`brain-skill`. Rendering also refuses (`render-failed`) a server that no available pack declares, so an unknown server can never narrow or widen an allowlist |
+| `agent-mcp-undeclared` | Every `mcp:<server>` (and `cairn`, which implies `mcp:cairn`) is declared by the agent's own pack or by `core`/`brain-skill` (those two count when a pack folder is linted alone, by `cairn pack validate` and `cairn pack add`, too). Rendering also refuses (`render-failed`) a server that no available pack declares, so an unknown server can never narrow or widen an allowlist |
 | `agent-run-dispatch` | An agent with run/execute and dispatch has a "Run note" section in its contract |
 | `agent-dispatch-specialist` | Only the coordinator asks for `dispatch`; for any other agent it is left out of the rendered tools (the install still runs) |
 | `agent-readonly-edit` | planner, qa, review, committer and researcher roles do not request edit, edit-brain or edit-docs |

@@ -287,6 +287,11 @@ function backupCheck(backup) {
       ? { id: 'backup', title: 'Brain backup', status: 'info', detail, fix: 'Open your main vault’s Backup tab to see which notes are not saved yet, then Commit and push from there (checked for secrets first).', command: 'cairn brain sync --push', link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } }
       : { id: 'backup', title: 'Brain backup', status: 'ok', detail };
   }
+  if (git.refused) {
+    // A repo, but Cairn's git safety refuses its own settings: say so, never "no history" or "no remote".
+    const keys = git.refused.keys.join(', ');
+    return { id: 'backup', title: 'Brain backup', status: 'warn', detail: `Your brain folder is a git repo, but Cairn does not run git in it: its own git settings ${keys} name a program or another file for git to use.`, fix: 'If you did not set it on purpose, remove it; otherwise move it to your global git config. Cairn can then read the repo’s remote and backup state.', command: git.refused.commands[0] };
+  }
   if (git.isRepo) {
     return { id: 'backup', title: 'Brain backup', status: 'info', detail: 'Your brain folder is a git repo but has no remote. Optional.', fix: 'Add a private remote to that repo to back up your notes; its Backup tab then shows what is saved and pushes it.', command: 'git -C <brain> remote add origin <url>', link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } };
   }

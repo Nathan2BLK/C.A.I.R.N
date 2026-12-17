@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { loadBrains } from './brains.mjs';
-import { cardTerms, PRIVACY_LEVELS } from './cards.mjs';
+import { cardFix, cardTerms, PRIVACY_LEVELS, problemSentence } from './cards.mjs';
 import { loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { privacyOf } from './labels.mjs';
@@ -147,7 +147,7 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
     if (!brain.state.reachable) {
       findings.push(finding('warn', 'brain-unreachable', `Brain ${brain.id} cannot be read: ${brain.state.reason}.`, { ...where, fix: brain.state.fix }));
     }
-    for (const problem of brain.cardProblems) findings.push(finding('warn', 'card-invalid', `Brain ${brain.id}: ${problem}.`, where));
+    for (const problem of brain.cardProblems) findings.push(finding('warn', 'card-invalid', `Brain ${brain.id}: ${problemSentence(problem)}`, { ...where, fix: cardFix(brain) }));
     if (!brain.card) {
       findings.push(finding(brain.own ? 'info' : 'warn', 'card-missing',
         brain.own ? 'Your own brain has no card. It is still opened by default, but a card tells Cairn when another brain is the better one.'
