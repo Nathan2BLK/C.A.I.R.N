@@ -471,7 +471,6 @@ function doctorReportIn({ timings = null, home, vault: explicitVault, env = proc
   ];
   const sqlite = sqliteCheck();
   const git = gitCheck();
-  const vaultGit = vaultGitStatus(vault);
   mark('git');
   return {
     node,
