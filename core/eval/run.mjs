@@ -412,6 +412,13 @@ export async function runExperiment(options, seams = {}) {
           after = { reason: `cost-unreported: ${session.cost.reason ?? 'the cost of session ' + planned.n + ' could not be read'}. The ${caps.cap.value} ${caps.cap.unit} cap cannot be enforced without it, so the run stops here (--max-sessions is the other limit)`, extra: {} };
         }
       }
+      // A tool that records its cost in its own session file (Kiro) is read here, once the session is over; never a guess.
+      if (session.status === 'ran' && !Number.isFinite(session.cost?.value) && profile.cost) {
+        try {
+          const found = profile.cost(session);
+          if (found && Number.isFinite(found.value)) session.cost = { unit: tool.unit, value: found.value, source: found.source ?? 'tool-session-file' };
+        } catch (error) { result.warnings.push(`session ${planned.n}: the cost could not be read from the tool's session file: ${error.message}`); }
+      }
       result.sessions.push(session);
       spend.add(session.status === 'ran' ? session.cost : null);
       if (!options.json) write(`[${planned.n}/${matrix.sessions.length}] ${planned.task} rep ${planned.rep} ${planned.arm}: ${session.status === 'ran' ? `${session.oracle.pass ? 'pass' : 'FAIL'} (${session.endReason}, ${number(session.wallMs / 1000)} s, ${Number.isFinite(session.cost.value) ? showCost(session.cost.value, session.cost.unit) : `cost unreported (${tool.unit})`})` : `not run: ${session.error}`}\n`);

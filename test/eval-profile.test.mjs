@@ -224,26 +224,26 @@ test('profile: building, applying, cleaning up and checking a candidate never re
 
 // ---- tools that cannot be isolated ----
 
-test('profile: Kiro CLI, Codex and unknown tools are refused with the reason, before anything is built', async (t) => {
-  assert.throws(() => isolationFor('kiro'), (error) => error instanceof ProfileRefused && error.message === REFUSED.kiro);
-  assert.match(REFUSED.kiro, /documents no environment variable or flag that moves its configuration/);
-  assert.throws(() => isolationFor('codex'), /no Cairn render/);
-  assert.throws(() => isolationFor('vim'), /not a tool Cairn can isolate \(supported: copilot, claude-code\)/);
+test('profile: Codex and unknown tools are refused with the reason, before anything is built', async (t) => {
+  assert.throws(() => isolationFor('codex'), (error) => error instanceof ProfileRefused && error.message === REFUSED.codex);
+  assert.equal(REFUSED.kiro, undefined, 'Kiro CLI is isolated now (test/eval-kiro.test.mjs)');
+  assert.throws(() => isolationFor('vim'), /not a tool Cairn can isolate \(supported: copilot, claude-code, kiro\)/);
   const b = box(t);
   const provider = isolatedProfiles({ home: b.home, brainFixture: BRAIN });
-  assert.equal(provider.check({ id: 'kiro' }).ok, false);
+  assert.equal(provider.check({ id: 'codex' }).ok, false);
+  assert.equal(provider.check({ id: 'kiro' }).ok, true);
   assert.equal(provider.check({ id: 'copilot' }).ok, true);
   const out = [];
   const errors = [];
-  const row = { id: 'kiro', name: 'Kiro CLI', found: true, version: '2.37.1', unit: 'credits', supports: { cost: false }, install: '' };
+  const row = { id: 'codex', name: 'Codex (ACP adapter)', found: true, version: null, unit: 'tokens', supports: { cost: false }, install: '' };
   const seams = { env: { ...process.env }, write: (text) => out.push(text), writeErr: (text) => errors.push(text), tools: async () => [row], profiles: provider };
-  const options = { suite: SUITE, tool: 'kiro', arms: 'baseline,cairn', reps: '1', home: b.home, 'max-sessions': '2', yes: true };
+  const options = { suite: SUITE, tool: 'codex', arms: 'baseline,cairn', reps: '1', home: b.home, 'max-sessions': '2', yes: true };
   assert.equal((await runExperiment({ ...options, 'dry-run': true }, seams)).code, 0);
-  assert.match(out.join(''), /warning: a real run would refuse this tool: Kiro CLI cannot be isolated yet/);
+  assert.match(out.join(''), /warning: a real run would refuse this tool: Codex \(through its ACP adapter\) has no Cairn render/);
   assert.equal((await runExperiment(options, seams)).code, 1);
-  assert.match(errors.join(''), /Kiro CLI cannot be isolated yet/);
+  assert.match(errors.join(''), /has no Cairn render/);
   assert.equal(existsSync(join(b.home, 'evals')), false, 'nothing was created');
-  assert.throws(() => profileInfo({ home: b.home, toolId: 'kiro' }), ProfileRefused);
+  assert.throws(() => profileInfo({ home: b.home, toolId: 'codex' }), ProfileRefused);
 });
 
 // ---- the candidate ----
@@ -424,8 +424,12 @@ test('cli: `cairn eval profile` prints the sign-in step inside the isolated prof
   assert.match(text.stdout, /claude auth login/);
   assert.match(text.stdout, /CLAUDE_CONFIG_DIR/);
   const kiro = run('--tool', 'kiro');
-  assert.equal(kiro.status, 1);
-  assert.match(kiro.stderr, /Kiro CLI cannot be isolated yet/);
+  assert.equal(kiro.status, 0, kiro.stderr);
+  assert.match(kiro.stdout, /KIRO_HOME/);
+  assert.match(kiro.stdout, /cairn eval check --tool kiro/);
+  const codex = run('--tool', 'codex');
+  assert.equal(codex.status, 1);
+  assert.match(codex.stderr, /has no Cairn render/);
   assert.equal(run().status, 1);
   const off = spawnSync(process.execPath, [CLI, 'eval', 'profile', '--tool', 'copilot', '--home', b.home], { encoding: 'utf8', env: { ...env, CAIRN_FEATURES: '' }, timeout: 30_000 });
   assert.equal(off.status, 1);
@@ -435,8 +439,8 @@ test('cli: `cairn eval profile` prints the sign-in step inside the isolated prof
 
 test('cli: `cairn eval run --dry-run` on an isolatable tool says nothing about profiles and builds none', (t) => {
   const b = box(t);
-  const result = spawnSync(process.execPath, [CLI, 'eval', 'run', '--home', b.home, '--suite', SUITE, '--tool', 'kiro', '--arms', 'baseline,cairn', '--dry-run'], { encoding: 'utf8', env: { ...process.env, CAIRN_FEATURES: 'experiments', CAIRN_HOME: '' }, timeout: 60_000 });
+  const result = spawnSync(process.execPath, [CLI, 'eval', 'run', '--home', b.home, '--suite', SUITE, '--tool', 'codex', '--arms', 'baseline,cairn', '--dry-run'], { encoding: 'utf8', env: { ...process.env, CAIRN_FEATURES: 'experiments', CAIRN_HOME: '' }, timeout: 60_000 });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /warning: a real run would refuse this tool: Kiro CLI cannot be isolated yet/);
+  assert.match(result.stdout, /warning: a real run would refuse this tool: Codex \(through its ACP adapter\) has no Cairn render/);
   assert.equal(readdirSync(b.home).includes('evals'), false);
 });
