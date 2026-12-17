@@ -1,0 +1,31 @@
+name: Accessibility barrier
+description: Something in Cairn is hard or impossible to use with your keyboard, screen reader, zoom, contrast or motion settings.
+labels: [accessibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Accessibility barriers are treated as bugs. See [ACCESSIBILITY.md](https://github.com/Nathan2BLK/C.A.I.R.N/blob/main/ACCESSIBILITY.md) for what Cairn commits to and what is known not to work yet.
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What you could not do
+      description: The screen or command, what you tried and what stopped you.
+    validations:
+      required: true
+  - type: input
+    id: tech
+    attributes:
+      label: Assistive technology and settings
+      description: For example NVDA 2025, Windows Narrator, keyboard only, 200 % zoom, high contrast, reduced motion.
+  - type: input
+    id: version
+    attributes:
+      label: Cairn version and operating system
+      description: The output of `cairn --version`, and your operating system.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What would make it work for you

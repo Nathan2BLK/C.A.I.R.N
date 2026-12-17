@@ -6,6 +6,7 @@ import { HubError, keepBrokenCopy } from './util.mjs';
 import { UNSAFE_KEYS } from '../security/safe-keys.mjs';
 import { parseJson } from '../fs/json.mjs';
 import { normalizeWorkspacePrefs } from '../../hub/ui/lib/workspace-prefs.mjs';
+import { GUIDE_IDS, GUIDE_STATES } from '../../hub/ui/lib/guide-steps.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 export const MAX_LAYOUT_CARDS = 50;
@@ -37,6 +38,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   displayName: null,
   // The first-run tour: null (never offered), 'offered' (Home offered it once), 'done' (taken or dismissed).
   tour: null,
+  // The guided setup (#/welcome): null (never opened) or { state: started | later | done, step: the step to come back to }.
+  guide: null,
   usage: DEFAULT_USAGE,
   // How the person set up their Workspace screen (hub/ui/lib/workspace-prefs.mjs); null until they change it.
   workspace: null,
@@ -167,6 +170,15 @@ function validateWorkspace(value) {
   return normalizeWorkspacePrefs(value);
 }
 
+/** The guided setup's state: null, or { state, step } with known values only. */
+function validateGuide(value) {
+  if (value === undefined || value === null) return null;
+  onlyKeys(value, 'guide', ['state', 'step']);
+  if (!GUIDE_STATES.includes(value.state)) invalid(`guide.state must be one of ${GUIDE_STATES.join(', ')}`);
+  if (!GUIDE_IDS.includes(value.step)) invalid(`guide.step must be one of ${GUIDE_IDS.join(', ')}`);
+  return { state: value.state, step: value.step };
+}
+
 /** Full validation of a settings object; returns a normalized copy. Unknown keys are refused. */
 export function validateSettings(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('settings must be a JSON object');
@@ -183,6 +195,7 @@ export function validateSettings(value) {
   if (value.showCommands !== undefined && typeof value.showCommands !== 'boolean') invalid('showCommands must be true or false');
   const displayName = validateDisplayName(value.displayName);
   if (value.tour !== undefined && value.tour !== null && !TOUR_STATES.includes(value.tour)) invalid(`tour must be null or one of ${TOUR_STATES.join(', ')}`);
+  const guide = validateGuide(value.guide);
   if (!Array.isArray(value.layout) || value.layout.length > MAX_LAYOUT_CARDS) invalid(`layout must be an array of at most ${MAX_LAYOUT_CARDS} cards`);
   const seen = new Set();
   const layout = value.layout.map((card, index) => {
@@ -206,6 +219,7 @@ export function validateSettings(value) {
     showCommands: value.showCommands === true,
     displayName,
     tour: value.tour ?? null,
+    guide,
     usage: validateUsage(value.usage),
     workspace: validateWorkspace(value.workspace),
   };
