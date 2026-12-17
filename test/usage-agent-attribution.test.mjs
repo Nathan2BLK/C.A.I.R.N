@@ -127,6 +127,7 @@ test('copilot: the end of a delegated agent logged after its task completed does
   ]);
   assert.equal(left.agent, null);
   assert.equal(left.agentEvidence.deselected, 1);
+  assert.equal(left.agentEvidence.removedMidSession, 1, 'counted, so the report can say Copilot removed the agent mid-session');
 });
 
 test('copilot: a resumed session forgets hand-offs left open before it stopped', () => {
@@ -373,4 +374,36 @@ test('quality: each tool of the cost goal says why it is not measured', () => {
     { unit: 'nano_aiu', verdict: 'met', beforeSessions: 8, afterSessions: 8, pct: -0.4 },
     { unit: 'token', verdict: 'insufficient data', beforeSessions: 0, afterSessions: 8, pct: null } ] } } } });
   assert.equal(g.g1.units.find((u) => u.unit === 'token').why.startsWith('No session of this tool before Cairn'), true);
+});
+
+/* ---------- Kiro CLI sessions ---------- */
+
+// Nate (2026-12-17): "some Kiro sessions still show nothing as agent". Kiro CLI sessions have usage rows
+// in the ledger but no transcript Cairn replays, so the hub had no agent for them.
+test('kiro: a CLI session file gives its agent to the report and to the hub summary, never its text', async () => {
+  const { readKiroCliSessions } = await import('../core/transcripts/kiro.mjs');
+  const kiro = mkdtempSync(join(tmpdir(), 'cairn-agents-kirocli-'));
+  try {
+    mkdirSync(join(kiro, 'cli'));
+    const file = (id, state) => writeFileSync(join(kiro, 'cli', `${id}.json`), JSON.stringify({ session_id: id, created_at: '2026-12-10T10:00:00Z', session_state: { id, conversation_metadata: { user_turn_metadatas: [{}, {}] }, ...state } }));
+    file('c1', { agent_name: 'cairn-coordinator', history: [{ agent: 'secret-in-history', text: 'secret plan' }] });
+    file('c2', { rts_model_state: { agent: { name: 'cairn-developer', prompt: 'secret prompt' } } });
+    file('c3', { agent_name: 'a secret sentence, not a name' });
+    writeFileSync(join(kiro, 'cli', 'broken.json'), '{');
+    const { sessions, read, withAgent } = readKiroCliSessions({ root: kiro });
+    assert.equal(read, 3);
+    assert.equal(withAgent, 2);
+    assert.deepEqual(sessions.map((s) => [s.id, s.agent, s.cliTurns]).sort(), [['c1', 'coordinator', 2], ['c2', 'developer', 2], ['c3', null, 2]]);
+    const summary = summarizeSessions(sessions, new Date('2026-12-11T00:00:00Z'));
+    assert.equal(summary.sessions['kiro:c1'].agent, 'coordinator');
+    assert.equal(summary.sessions['kiro:c1'].turns, 2);
+    assert.equal(summary.sessions['kiro:c1'].cli, true);
+    const report = agentsReport({ roots: { copilot: null, claudeCode: null, kiro }, since: new Date('2026-01-01'), explain: true });
+    assert.deepEqual(report.harnesses.kiro.byAgent, { '(default chat)': 1, coordinator: 1, developer: 1 });
+    assert.deepEqual(report.harnesses.kiro.cli.read, 3);
+    assert.equal(report.harnesses.kiro.cli.fields['session_state.agent_name'], 2);
+    const text = formatAgentsReport(report) + JSON.stringify(report) + JSON.stringify(summary);
+    assert.match(text, /Kiro CLI sessions: 3, agent named in 2/);
+    assert.ok(!/secret/.test(text), 'no value but a short agent name leaves the file');
+  } finally { rmSync(kiro, { recursive: true, force: true }); }
 });

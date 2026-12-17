@@ -396,6 +396,9 @@ export function normalizeCopilotEvents(id, events, { malformed = 0 } = {}) {
       // race, or a folder that is not trusted: github/copilot-cli#5124): the session then runs as the
       // default chat. The picked name is kept apart so the hub can say why, never as the session's agent.
       if (agent && session.turns.length === 0) session.droppedAgent = agent;
+      // The same after messages were typed (seen after a resumed session): later messages run as the
+      // default chat although the person never left their agent. Counted for `cairn usage agents`.
+      if (agent && session.turns.length > 0) session.agentEvidence.removedMidSession = (session.agentEvidence.removedMidSession ?? 0) + 1;
       agent = null;
     } else if (event.type === 'subagent.started') {
       if (data.toolCallId) subagentByCall.set(data.toolCallId, { agentId: event.agentId ?? null, model: data.model ?? null, startTs: event.timestamp ?? null });

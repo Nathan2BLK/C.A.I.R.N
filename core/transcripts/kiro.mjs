@@ -299,3 +299,67 @@ export function readKiroSessions({ root, since } = {}) {
   report.unmappedTools = Object.fromEntries(Object.entries(report.unmappedTools).sort(([a], [b]) => a.localeCompare(b)));
   return { sessions, report };
 }
+
+const CLI_AGENT_KEY = /^(agent|agent_?name|agent_?mode|current_?agent|selected_?agent|active_?agent)$/i;
+const CLI_AGENT_NAME = /^[\w.:-]{1,64}$/;
+// The agent a Kiro CLI session file names: the first agent-like field, at most three levels deep, whose
+// value is a short name (or an object with such a `name`). The format is not documented, so nothing
+// else is assumed; `shape` keeps the field names met on the way (never a value), for --explain.
+function cliAgent(value, shape, prefix = '', depth = 0) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || depth > 3) return null;
+  let found = null;
+  for (const [key, inner] of Object.entries(value)) {
+    if (!/^[A-Za-z][\w-]{0,40}$/.test(key)) continue;
+    if (shape.size < 80) shape.add(`${prefix}${key}`);
+    if (CLI_AGENT_KEY.test(key) && !found) {
+      const name = typeof inner === 'string' ? inner : typeof inner?.name === 'string' ? inner.name : null;
+      if (name && CLI_AGENT_NAME.test(name.trim())) found = name.trim();
+    }
+  }
+  if (found) return found;
+  for (const [key, inner] of Object.entries(value)) {
+    if (!/^[A-Za-z][\w-]{0,40}$/.test(key) || /^(history|transcript|messages|tools|env|environment)$/i.test(key)) continue;
+    found ??= cliAgent(inner, shape, `${prefix}${key}.`, depth + 1);
+  }
+  return found;
+}
+
+/**
+ * Kiro CLI sessions (<root>/cli/*.json): which agent each ran as and how many turns it had, nothing of
+ * the conversation. They carry usage rows in the ledger (core/usage/kiro.mjs) but no transcript Cairn
+ * replays, so without this the hub listed them with no agent. Same session shape as the IDE reader,
+ * with empty turns; `cli: true`.
+ */
+export function readKiroCliSessions({ root, since } = {}) {
+  const sessions = [];
+  if (!root || !existsSync(root)) return { sessions, read: 0, withAgent: 0 };
+  for (const file of sessionFiles(root).filter((path) => basename(path) !== 'messages.jsonl')) {
+    try {
+      if (since && statSync(file).mtime < since) continue;
+      const raw = parseJson(readFileSync(file, 'utf8'));
+      const state = raw?.session_state ?? raw ?? {};
+      const shape = new Set();
+      const agent = kiroAgent(cliAgent(raw, shape));
+      const session = {
+        // The same id the usage rows of this file carry (core/usage/kiro.mjs cliRows).
+        id: String(state.id ?? raw?.id ?? basename(file, '.json')),
+        harness: 'kiro',
+        cli: true,
+        started: raw?.created_at ?? state.created_at ?? null,
+        agent,
+        selectedAgents: agent ? [agent] : [],
+        malformed: 0,
+        turns: [],
+        dispatches: [],
+        skills: [],
+        unattributedTools: 0,
+        toolsWithoutResult: 0,
+        cliTurns: Array.isArray(state.conversation_metadata?.user_turn_metadatas) ? state.conversation_metadata.user_turn_metadatas.length : 0,
+      };
+      Object.defineProperty(session, 'cliShape', { value: shape, enumerable: false });
+      sessions.push(session);
+    } catch { /* unreadable: left out, the ledger still has its usage */ }
+  }
+  return { sessions, read: sessions.length, withAgent: sessions.filter((session) => session.agent).length };
+}
+

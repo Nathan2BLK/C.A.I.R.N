@@ -3,7 +3,7 @@
 // prompts, tool arguments, file paths or session titles. Made to be pasted in a bug report.
 import { readClaudeSessions } from '../transcripts/claude-code.mjs';
 import { readCopilotSessions, isZeroUsage } from '../transcripts/copilot.mjs';
-import { readKiroSessions } from '../transcripts/kiro.mjs';
+import { readKiroCliSessions, readKiroSessions } from '../transcripts/kiro.mjs';
 import { shortName } from '../transcripts/copilot.mjs';
 
 export const AGENTS_REPORT_SCHEMA = 'cairn.usage-agents/1';
@@ -83,7 +83,7 @@ function harnessView(sessions, report) {
     if (isZeroUsage(session)) view.zeroUsage += 1;
     for (const [kind, count] of Object.entries(session.agentEvidence ?? {})) if (count > 0) bump(view.evidence, kind);
     if (session.harness === 'claude-code' && session.agent) bump(view.evidence, 'agent-setting');
-    if (session.harness === 'kiro' && session.agent) bump(view.evidence, 'agentMode');
+    if (session.harness === 'kiro' && session.agent) bump(view.evidence, session.cli ? 'cli session file' : 'agentMode');
     for (const dispatch of session.dispatches) bump(view.dispatchesTo, dispatch.agent ? shortName(dispatch.agent) : '(unknown)');
   }
   view.byAgent = sorted(view.byAgent);
@@ -102,11 +102,24 @@ export function agentsReport({ roots, since, now = new Date(), explain = false }
   if (copilot) harnesses.copilot = harnessView(copilot.sessions, copilot.report);
   if (copilot && explain) harnesses.copilot.explain = explainView(copilot.sessions);
   if (claude) harnesses['claude-code'] = harnessView(claude.sessions, claude.report);
-  if (kiro) harnesses.kiro = harnessView(kiro.sessions, kiro.report);
+  // Kiro CLI sessions have usage rows but no transcript: only the agent their file names is read.
+  const kiroCli = roots.kiro ? readKiroCliSessions({ root: roots.kiro, since }) : null;
+  if (kiro) harnesses.kiro = harnessView([...kiro.sessions, ...(kiroCli?.sessions ?? [])], kiro.report);
+  if (kiro && kiroCli) {
+    harnesses.kiro.cli = { read: kiroCli.read, withAgent: kiroCli.withAgent };
+    if (explain) {
+      const fields = {};
+      for (const session of kiroCli.sessions) for (const field of session.cliShape ?? []) bump(fields, field);
+      harnesses.kiro.cli.fields = Object.fromEntries(Object.entries(sorted(fields)).slice(0, 80));
+    }
+  }
   const hints = [];
   const cp = harnesses.copilot;
   if (cp && Object.keys(cp.dropped).length > 0) {
     hints.push(`Copilot dropped the agent picked at start in ${Object.values(cp.dropped).reduce((a, b) => a + b, 0)} session(s): they ran as the default chat. Trust the project folder in Copilot, or pick the agent again with /agent after the session starts (github/copilot-cli#5124).`);
+  }
+  if (cp && (cp.evidence.removedMidSession ?? 0) > 0) {
+    hints.push(`Copilot removed the agent in the middle of ${cp.evidence.removedMidSession} session(s), often right after a resumed session: the messages typed after that ran as the default chat. After reopening a session, check the agent shown by Copilot and pick it again if it is gone.`);
   }
   if (cp && (cp.evidence.delegated ?? 0) > 0 && (cp.evidence.selected ?? 0) === 0) {
     hints.push('Copilot logged agents only while delegating: an agent picked in the VS Code Chat panel is not applied there (microsoft/vscode#343405). The Agent view applies it.');
@@ -128,6 +141,8 @@ export function formatAgentsReport(report) {
     if (view.zeroUsage) lines.push(`  sessions with no model call: ${view.zeroUsage}`);
     if (view.duplicateFiles) lines.push(`  session files found twice (counted once): ${view.duplicateFiles}`);
     if (Object.keys(view.dispatchesTo).length) lines.push(`  hand-offs to: ${Object.entries(view.dispatchesTo).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+    if (view.cli?.read) lines.push(`  Kiro CLI sessions: ${view.cli.read}, agent named in ${view.cli.withAgent}`);
+    if (view.cli?.fields && Object.keys(view.cli.fields).length) lines.push(`  Kiro CLI session file fields: ${Object.entries(view.cli.fields).map(([k, v]) => `${k} ${v}`).join(', ')}`);
     for (const [group, explained] of Object.entries(view.explain ?? {})) {
       lines.push('', `  ${group}: ${explained.sessions} session(s) with model calls`);
       lines.push('    agent events (sessions, then the messages you typed in them, how many ran under an agent, AIU at shutdown):');
