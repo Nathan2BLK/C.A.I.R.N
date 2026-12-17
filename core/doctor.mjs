@@ -134,12 +134,27 @@ export function redactRemoteUrl(url) {
  * whether it has a remote, and — cheaply, from already-fetched refs — ahead/behind plus dirty
  * working tree. Used so the "Brain backup" check tells the truth about a vault that is already
  * versioned, instead of only looking at Cairn's separate `backup.remote` config.
+ *
+ * A repository whose own `.git/config` Cairn's git safety refuses (core/security/git.mjs) is a repository,
+ * not "no repo": it reports `{ isRepo: true, refused: { code, keys, why, commands } }` so the person is told
+ * what to change, instead of "no history".
  */
 function vaultGitStatus(vault) {
   if (!vault) return { isRepo: false };
   try {
     git(vault, ['rev-parse', '--is-inside-work-tree']);
-  } catch {
+  } catch (error) {
+    if (error?.code === 'unsafe-git-config') {
+      return {
+        isRepo: true,
+        refused: {
+          code: error.code,
+          keys: error.keys,
+          why: error.why,
+          commands: error.keys.map((key) => `git -C "${vault}" config --local --unset ${key}`),
+        },
+      };
+    }
     return { isRepo: false };
   }
   let remotes = [];
@@ -177,6 +192,22 @@ function vaultGitStatus(vault) {
     }
   }
   return { isRepo: true, hasRemote: Boolean(remoteName), remoteName, remote, dirty, ahead, behind };
+}
+
+// The finding for a vault whose own git settings Cairn refuses: what is wrong, and the exact commands.
+function vaultGitFindings(vault, vaultGit) {
+  const refused = vaultGit.refused;
+  if (!refused) return [];
+  return [{
+    check: 'backup',
+    rule: 'vault-git-refused',
+    severity: 'warn',
+    path: vault,
+    keys: refused.keys,
+    message: `Your brain folder is a git repository, but Cairn does not run git in it: its own git settings ${refused.keys.join(', ')} name a program or another file for git to use (${refused.why.join('; ')}). Its remote, backup and sync state cannot be read until then.`,
+    fix: `If you did not set ${refused.keys.length === 1 ? 'it' : 'them'} on purpose, run: ${refused.commands.join(' ; ')} . If you did and trust ${refused.keys.length === 1 ? 'it' : 'them'}, move ${refused.keys.length === 1 ? 'it' : 'them'} to your global git config instead.`,
+    commands: refused.commands,
+  }];
 }
 
 // Packs, layers and the lock as doctor reports them: what loads, what was skipped and why, whether the
@@ -425,8 +456,10 @@ function doctorReportIn({ timings = null, home, vault: explicitVault, env = proc
   } catch (error) {
     policy = { policies: [], violations: [], findings: [{ rule: 'org-policy-check-failed', severity: 'warn', message: `Organisation policy not checked: ${error.message}` }] };
   }
+  const vaultGit = vaultGitStatus(vault);
   const findings = [
     ...stateFindings,
+    ...vaultGitFindings(vault, vaultGit),
     // The packs' own unreadable-config finding says the same as doctor's: keep one.
     ...packInfo.items.filter(({ rule }) => !(rule === 'config-invalid' && stateFindings.some((item) => item.rule === 'config-invalid'))),
     ...policyFindings(policy),
@@ -438,7 +471,6 @@ function doctorReportIn({ timings = null, home, vault: explicitVault, env = proc
   ];
   const sqlite = sqliteCheck();
   const git = gitCheck();
-  const vaultGit = vaultGitStatus(vault);
   mark('git');
   return {
     node,
