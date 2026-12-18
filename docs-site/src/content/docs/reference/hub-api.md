@@ -10,6 +10,7 @@ editUrl: false
 - [GET /api/overview](#get-apioverview)
 - [GET /api/brief](#get-apibrief)
 - [GET /api/usage?days=7..90](#get-apiusagedays790)
+- [GET /api/usage/session-titles?days=7..90 (token)](#get-apiusagesession-titlesdays790-token)
 - [GET /api/usage/savings?days=1..365](#get-apiusagesavingsdays1365)
 - [GET /api/quality](#get-apiquality)
 - [GET /api/audit](#get-apiaudit)
@@ -77,7 +78,7 @@ A private repository is read with your git credential manager: the hub never ask
 | Bind | `127.0.0.1` only |
 | Host check (DNS rebinding) | `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; otherwise 403 `bad_host` |
 | Every request (pages, files, `/docs`, the API) | One guard (`guardRequest` in `core/hub/server.mjs`). `Sec-Fetch-Site`, if present, must be `same-origin` or `none`, reads included (403 `bad_origin`); only a top-level navigation (`Sec-Fetch-Mode: navigate`) from elsewhere may open a page, never the API. On the API, `Origin`, if present, must be the hub origin (403 `bad_origin`). Each API route has a row in the server's route table saying whether it needs the token; a request matching no row is 404, or 405 when only the method differs |
-| Reads (`GET`) | No token, except reads that return what people wrote: `/api/brain/note`, `/api/brain/search`, `/api/brain/search/all`, `/api/agents/work/session`, `/api/agents/work/messages` and `/api/workspace/**` (403 `bad_token` without it). The UI sends the token on every call |
+| Reads (`GET`) | No token, except reads that return what people wrote: `/api/brain/note`, `/api/brain/search`, `/api/brain/search/all`, `/api/agents/work/session`, `/api/agents/work/messages`, `/api/usage/session-titles` and `/api/workspace/**` (403 `bad_token` without it). The UI sends the token on every call |
 | Writes (`POST`, `PUT`) | `X-Cairn-Token` must equal the run token (403 `bad_token`); `Origin`, if present, must be the hub origin, and `Sec-Fetch-Site`, if present, must be `same-origin` or `none` (403 `bad_origin`); body must be a JSON object (400 `invalid_json`; a non-JSON `Content-Type` gets 415) of at most 64 KB (413 `body_too_large`) |
 | Headers on every response | `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `X-Frame-Options: DENY` |
 | Documentation (`/docs`) | Same headers and path rules (no dot segment, backslash or NUL; nothing outside `docs-site/dist`). The app's CSP above is unchanged; `/docs` responses get their own policy: `default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-hashes' <hashes>; script-src 'self' 'wasm-unsafe-eval' <hashes>; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. The hashes are the `sha256` of each inline script and inline style attribute of that page, computed when it is served (the site generator inlines a few). Never `'unsafe-inline'`. `'wasm-unsafe-eval'` lets the search compile its WebAssembly; it does not allow JavaScript `eval`. Other files under `/docs` get the same policy without hashes (the search runs in a worker, which takes its policy from its own response). Pages never receive the run token |
@@ -285,6 +286,26 @@ No local file holds a fresh Copilot quota, so the quota comes from one of two pl
    - Only numbers and dates are cached, in `~/.cairn/usage/github-quota.json`: entitlement, remaining, used, reset, plan, unlimited and overage. The login is not cached.
    - On any failure (gh missing or signed out, HTTP 401/403/404, network, proxy, timeout, unexpected answer), the last good GitHub quota is kept, or else the hand-entered values are used. The reason is in `github.lastAttempt.error` and `notes`.
    - Revoking (`grant: false`) turns it off, waits for a fetch in flight, and deletes the cache. That fetch's answer is never written.
+
+### `GET /api/usage/session-titles?days=7..90` (token)
+
+The name each tool shows for the sessions `GET /api/usage` lists for the same `days` (at most 50), so the Usage screen can show it beside the session id. A name is text the person wrote or the tool derived from it, so this read needs the token, like the other reads of what people wrote, and `GET /api/usage` never carries it.
+
+- Read from the tools' own files when asked (in a worker), never stored: not in the usage ledger, `hub/sessions.json`, reports (`cairn usage agents`, `--explain`), exports, audit or eval files, or the journal. Only title fields are read, never a message.
+- `titles` maps `"<tool>:<session id>"` to the name, at most 80 characters (cut with `…`), secrets masked. A session without a usable name is absent from `titles`: a placeholder ("New Session"), context a hook injected, an empty value, or a name the tool derived that is longer than 80 characters (that is the start of a prompt, not a name).
+- `counts` accounts for every session asked about: `requested = named + noName + skipped + unsupported + invalid`. `notes` says in words how many have no name, how many names were left out and why. A tool Cairn reads no names for is `unsupported`; an id that is not a plain session id is `invalid` and never used in a path.
+- Sources per tool: [Usage sources](/docs/reference/usage-sources/#session-names-hub-only).
+
+```json
+{
+  "data": {
+    "schema": "cairn.usage-session-titles/1", "days": 7,
+    "titles": { "copilot:3f2a...": "Plan the release checklist" },
+    "counts": { "requested": 12, "named": 1, "noName": 10, "skipped": 1, "unsupported": 0, "invalid": 0 }
+  },
+  "notes": ["10 sessions have no name recorded by their tool", "1 name left out: a placeholder, injected context or text too long to be a name"]
+}
+```
 
 ### `GET /api/usage/savings?days=1..365`
 

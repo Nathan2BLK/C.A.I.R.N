@@ -15,6 +15,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Added
+- **Usage › Sessions shows the name each tool gives a session.** Kiro (IDE, CLI and Kiro Crew chats), the Copilot app, VS Code agent and CLI, and Claude Code sessions now lead with their own name, with the time and short id beneath it; a session without a usable name keeps its id, and a line under the table says how many were left out. Names are read from the tools' own files when the list opens (new token-gated `GET /api/usage/session-titles`), cut to 80 characters, with placeholders, injected context and prompt-like text dropped and secrets masked. They are shown only in the local Hub and never written to the usage ledger, reports (`cairn usage agents`, `--explain`), exports, audit or eval files or logs; a test fails when any other module reads them. See [Usage sources](docs/usage/SOURCES.md#session-names-hub-only).
+
 ## [Upcoming 1.1.0]
 
 In Cairn today, switched off until 1.1.0 (Settings › Early features turns each on now). These lines join the notes of 1.1.0 when it is released.

@@ -186,6 +186,10 @@ async function run({ kind, args, context }) {
     const { sessionMessages } = await import('../transcripts/messages.mjs');
     return sessionMessages({ harness: args.tool, id: args.id, roots: args.roots ?? {} });
   }
+  if (kind === 'session-titles') {
+    const { readSessionTitles } = await import('../usage/session-titles.mjs');
+    return readSessionTitles({ sessions: args.sessions ?? [], roots: args.roots ?? {} });
+  }
   if (kind === 'checks') {
     const result = await runChecks({ home, packs: installPackNames({ home }), adapters: [...INSTALL_ADAPTERS] });
     return { warnings: blocking(result.findings).length, findings: result.findings.length };
