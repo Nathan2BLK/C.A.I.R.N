@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { TOOL_PATHS, normalizeCopilotEvents, readCopilotSession, readCopilotSessions, userText } from '../core/transcripts/copilot.mjs';
+import { normalizeKiroEvents } from '../core/transcripts/kiro.mjs';
 import { ASSERTIONS, MIN_UNITS, compareResults, summarize, wilsonInterval, evaluateScenario, loadScenarios, matchesToken, runReplay, SCHEMA, validateScenario } from '../core/transcripts/replay.mjs';
 
 const fixtures = fileURLToPath(new URL('./fixtures/transcripts', import.meta.url));
@@ -120,7 +121,7 @@ test('manual, no-evidence and invalid scenarios are reported with their reason',
   assert.match(byId['fixture-invalid'].errors[0], /unknown type no_such_assertion/);
   assert.deepEqual(
     [result.summary.manual, result.summary.noEvidence, result.summary.invalid, result.summary.units, result.summary.unitsPassed],
-    [1, 1, 1, 24, 12],
+    [1, 1, 1, 26, 13],
   );
   assert.equal(result.sessions.malformedLines, 2);
   assert.deepEqual(result.harnesses.map((item) => [item.harness, item.status]), [['copilot', 'supported'], ['kiro', 'supported'], ['claude-code', 'supported'], ['vscode', 'unsupported']]);
@@ -437,10 +438,10 @@ test('contract: shipped scenarios match French and English phrasings and stay AS
   assert.ok(!hits('09', "on en est o\u00f9 de l'impl\u00e9mentation ?"));
 });
 
-test('contract: the shipped scenarios are the 12 design scenarios plus 13 tool-failure recall, all valid, manual ones with a reason', () => {
+test('contract: the shipped scenarios are the 12 design scenarios plus 13 tool-failure recall and 14 dispatch gate, all valid, manual ones with a reason', () => {
   const scenarios = loadScenarios(repoScenarios);
-  assert.equal(readdirSync(repoScenarios).filter((name) => name.endsWith('.json')).length, 13);
-  assert.deepEqual(scenarios.map((item) => item.id.slice(0, 2)), ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13']);
+  assert.equal(readdirSync(repoScenarios).filter((name) => name.endsWith('.json')).length, 14);
+  assert.deepEqual(scenarios.map((item) => item.id.slice(0, 2)), ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14']);
   for (const scenario of scenarios) assert.equal(scenario.errors, undefined, `${scenario.id}: ${scenario.errors}`);
   assert.deepEqual(scenarios.filter((item) => item.manual).map((item) => item.id), ['05-context-digest-no-rediscovery', '10-close-ritual']);
   // Scenario 13 selects exactly the failures it asserts on, so no unit passes without a checked failure.
@@ -448,6 +449,35 @@ test('contract: the shipped scenarios are the 12 design scenarios plus 13 tool-f
   const { failed, failed_args: failedArgs, scope, max_retries: maxRetries } = recall.assert[0];
   assert.deepEqual(recall.match.has_tool_failure, { failed, failed_args: failedArgs, scope });
   assert.equal(maxRetries, 1);
+  // Scenario 14 measures the coordinator contract's dispatch gate: the same 5-call budget as the rule.
+  const gate = scenarios.find((item) => item.id === '14-dispatch-gate');
+  assert.deepEqual(gate.assert.map(({ type, max, scope }) => [type, max, scope]), [['max_calls_before_dispatch', 5, 'main']]);
+  const coordinator = JSON.parse(readFileSync(fileURLToPath(new URL('../packs/core/agents.json', import.meta.url)), 'utf8')).agents.find(({ name }) => name === 'coordinator');
+  assert.match(coordinator.contract, /Dispatch gate: [^\n]*at most 5 read, search or run calls/);
+});
+
+test('max_calls_before_dispatch counts a Kiro coordinator\'s own calls before its first spawn_run, or all of them when it hands nothing off', () => {
+  const kiro = (id, calls) => normalizeKiroEvents(id, [
+    { id: `${id}-u`, timestamp: '2026-12-01T10:00:00.000Z', payload: { type: 'user', content: 'PRIVATE-USER-TEXT', _meta: { kiro: { userMessageTag: 'p' } } } },
+    { id: `${id}-t`, timestamp: '2026-12-01T10:00:00.000Z', payload: { type: 'turn_start', turnId: 't', userMessageTag: 'p' } },
+    ...calls.map(([toolName, args], index) => ({ id: `${id}-${index}`, timestamp: '2026-12-01T10:00:01.000Z', payload: { type: 'tool_call', toolCallId: `${id}-c${index}`, toolName, args, turnId: 't' } })),
+  ], { meta: { agentMode: 'cairn-coordinator' } });
+  const spawn = ['mcp_kirocrew_core_spawn_run', { agent: 'cairn-planner', task: 'PRIVATE-ARG' }];
+  const reads = (count) => Array.from({ length: count }, (_, index) => ['read_file', { path: `PRIVATE-${index}.md` }]);
+  const sessions = [
+    kiro('gate-pass', [['load_resource', { id: 'skill::session-start' }], ...reads(5), spawn, ...reads(9)]),
+    kiro('gate-late', [...reads(4), ['execute_pwsh', { command: 'PRIVATE-ARG' }], ['grep_search', { query: 'PRIVATE-ARG' }], spawn]),
+    kiro('gate-alone', reads(7)),
+  ];
+  const scenario = loadScenarios(repoScenarios).find((item) => item.id === '14-dispatch-gate');
+  const result = evaluateScenario(scenario, sessions);
+  assert.deepEqual([result.matched, result.pass, result.fail], [3, 1, 2]);
+  assert.deepEqual(result.failures.map(({ session, detail }) => [session, detail]), [
+    ['gate-late', '6 call(s) before the first dispatch, max 5'],
+    ['gate-alone', '7 call(s) and no dispatch, max 5'],
+  ]);
+  assert.deepEqual(result.failures[0].tools, ['view', 'powershell', 'grep']);
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE-/);
 });
 
 test('cli replay prints the table and summary, writes results and never outputs message text or arguments', (t) => {
@@ -456,7 +486,7 @@ test('cli replay prints the table and summary, writes results and never outputs 
   const text = run(['eval', 'replay', '--sessions', sessionsDir, '--scenarios', scenariosDir, '--out', out]);
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /dsl-no-tool\s+1\s+2\s+1\s+1\s+50\.0%\s+fail/);
-  assert.match(text.stdout, /Summary: 15 scenario\(s\): 0 pass, 12 fail, 1 no-evidence, 1 manual, 1 invalid; pass rate 50\.0% \(12\/24\)/);
+  assert.match(text.stdout, /Summary: 16 scenario\(s\): 0 pass, 13 fail, 1 no-evidence, 1 manual, 1 invalid; pass rate 50\.0% \(13\/26\)/);
   assert.match(text.stdout, /2 malformed line\(s\)/);
   assert.match(text.stdout, /\d+ tool call\(s\) without a recorded result \(outcome unknown\)/);
   assert.match(text.stdout, /kiro supported (?:\(not found\) )?\(not read: --sessions points at one Copilot directory/);
@@ -469,7 +499,7 @@ test('cli replay prints the table and summary, writes results and never outputs 
   assert.ok(noTool.interval[0] < 0.5 && noTool.interval[1] > 0.5);
   assert.match(text.stdout, /flaky \(passes in some recordings, fails in others\): .*dsl-no-tool/);
   const file = readFileSync(out, 'utf8');
-  assert.equal(JSON.parse(file).summary.fail, 12);
+  assert.equal(JSON.parse(file).summary.fail, 13);
   for (const output of [text.stdout, text.stderr, json.stdout, file]) assert.doesNotMatch(output, PRIVATE);
   assert.equal(run(['eval', 'replay', '--sessions', sessionsDir, '--scenarios', scenariosDir, '--no-write', '--strict']).status, 1);
 });
@@ -485,7 +515,7 @@ test('cli replay defaults results to <cairn home>/evals/results and validates op
 
   const future = run(['eval', 'replay', '--sessions', sessionsDir, '--scenarios', scenariosDir, '--since', '2999-01-01', '--no-write', '--json']);
   const empty = JSON.parse(future.stdout);
-  assert.equal(empty.sessions.skippedBeforeSince, 14);
+  assert.equal(empty.sessions.skippedBeforeSince, 15);
   assert.ok(empty.scenarios.filter((item) => item.id.startsWith('dsl-')).every((item) => item.status === 'no-evidence'));
 
   assert.equal(run(['eval', 'replay', '--since', 'yesterday', '--no-write']).status, 1);

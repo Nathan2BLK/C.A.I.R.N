@@ -1,0 +1,17 @@
+{
+  "id": "dsl-max-calls-before-dispatch",
+  "title": "Fixture dsl-max-calls-before-dispatch",
+  "proves": "The dsl-max-calls-before-dispatch fixture passes one turn and fails one.",
+  "match": {
+    "user_message": "^dsl-max-calls-before-dispatch ",
+    "agent": "coordinator$"
+  },
+  "assert": [
+    {
+      "type": "max_calls_before_dispatch",
+      "scope": "main",
+      "max": 2,
+      "allow": ["skill"]
+    }
+  ]
+}
