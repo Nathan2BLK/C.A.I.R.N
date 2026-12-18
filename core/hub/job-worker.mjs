@@ -17,6 +17,7 @@ import { readKiroCliSessions } from '../transcripts/kiro.mjs';
 import { readTranscripts } from '../transcripts/replay.mjs';
 import { baselineWithCollect, replayAndSave, resultsDir, writeResult } from '../transcripts/run.mjs';
 import { collectUsage } from '../usage/collect.mjs';
+import { crewSessions, kiroCrewHome, readKiroCrew } from '../usage/kiro-crew.mjs';
 import { summarizeSessions, writeSessionsSummary } from './usage.mjs';
 import { scanBrain } from './brain.mjs';
 import { digestBrainWeekly, indexBrains, pullBrains, watchBackup } from './maintenance-work.mjs';
@@ -52,7 +53,13 @@ async function run({ kind, args, context }) {
     // so the hub does not list them with no agent. A session the IDE reader already has wins.
     const kiroCli = roots.kiro ? readKiroCliSessions({ root: roots.kiro, since: new Date(now.getTime() - SUMMARY_DAYS * DAY) }).sessions : [];
     const known = new Set(transcripts.sessions.filter((session) => session.harness === 'kiro').map((session) => session.id));
-    const summary = summarizeSessions([...transcripts.sessions, ...kiroCli.filter((session) => !known.has(session.id))], now, SUMMARY_DAYS);
+    // Specialist runs whose session folder Kiro Crew deleted have ledger rows but no transcript: Kiro Crew's log
+    // names their agent and the session that handed them the work (ids, agent names and credits only).
+    const crewHome = roots.kiro ? kiroCrewHome(roots.kiro) : null;
+    const crew = crewHome ? readKiroCrew({ home: crewHome }) : { runs: [] };
+    const kiroSessions = [...transcripts.sessions.filter((session) => session.harness === 'kiro'), ...kiroCli.filter((session) => !known.has(session.id))];
+    const dismissed = crewSessions(kiroSessions, crew.runs).filter((session) => session.started >= new Date(now.getTime() - SUMMARY_DAYS * DAY).toISOString());
+    const summary = summarizeSessions([...transcripts.sessions, ...kiroCli.filter((session) => !known.has(session.id)), ...dismissed], now, SUMMARY_DAYS);
     const file = writeSessionsSummary(home, summary);
     const skipped = {
       copilot: { unreadable: transcripts.copilot.unreadable.length, missingEvents: transcripts.copilot.missingEvents, malformedLines: transcripts.copilot.malformedLines },

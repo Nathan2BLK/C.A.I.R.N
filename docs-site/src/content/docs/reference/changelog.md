@@ -12,6 +12,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Fixed
+- **Kiro credits no longer miss the specialists Kiro Crew deletes, and they show under their coordinator by name.** Kiro Crew deletes a specialist's Kiro session folder when its run ends, so a run that began and ended between two collects never reached the ledger: in the case measured, about 45 % of the specialist credits were missing, and the rows that did arrive showed an unknown agent next to the coordinator's hand-offs. cairn usage collect now also reads Kiro Crew's own log (CAIRN_KIRO_CREW, else the crew folder beside the Kiro sessions folder) for the credits of each specialist run that ended (completed or failed) and of Kiro Crew's background work, and adds only what the ledger lacks for that session, so nothing is counted twice and collecting again adds nothing; a log in another shape is reported in the collect notes and sources.kiroCrew, never an error. Recovered rows carry the agent and the coordinator session, and the hub's collect names older rows from the same log, so Usage shows Developer, Planner and the others instead of unknown, and each hand-off carries its cost. Task text and messages are never read. See [Usage sources](/docs/reference/usage-sources/).
+
 ## [Upcoming 1.1.0]
 
 In Cairn today, switched off until 1.1.0 (Settings › Early features turns each on now). These lines join the notes of 1.1.0 when it is released.
