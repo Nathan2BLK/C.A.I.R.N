@@ -144,6 +144,7 @@ Assertions (each also takes `scope`: `all`, the default, or `main` to ignore sub
 | `tool_before` `{first, then}` | a `then` tool runs before any `first` tool (passes if no `then` tool runs) |
 | `tool_sequence` `{order}` | a listed tool is missing or the first occurrences are out of order |
 | `max_dispatches` `{max}` | more `task` dispatches than `max` |
+| `max_calls_before_dispatch` `{max, allow?}` | more than `max` main-agent calls (other than `allow`) come before the first `task` dispatch, or in the whole unit when it has none |
 | `skill_loaded` `{skill}` | the skill is not loaded (tool `skill` or `skill.invoked`) |
 | `no_tool_after_user_match` `{allow?}` | any tool other than `allow` is called after the matched message |
 | `tool_args_no_match` `{tools, pattern?, secrets?, field?}` | arguments match `pattern`, or a Cairn secret pattern when `secrets: true` (`core/brain/secrets.mjs`) |
@@ -166,7 +167,7 @@ With a token list, `has_tool_failure` can select a unit whose only failures `aft
 
 A behavior that cannot be checked from tool calls gets `"manual": true` and a `reason`; it is listed as `manual`, never skipped. A scenario file that does not parse or validate is listed as `invalid` with its errors.
 
-The shipped scenarios: 01 analysis does not implement, 02 docs-only stays bounded, 03 pause stops work, 04 fresh evidence reused, 05 context digest (manual), 06 commit only on request, 07 small fix inline, 08 ambiguous ask explores first, 09 feature plan, slices, review, 10 close ritual (manual), 11 brain recall reads sections, 12 no secret in brain writes, 13 tool failure recalls the brain (coordinator turns with a checked failure in the main agent: after an MCP or web failure, or a shell failure whose command mentions login, auth, token, gateway, Jira, Confluence or MCP, the next call searches or reads the brain, dispatches brain-keeper or asks the user; reads are ignored and one retry of the same tool, corrected or not, is allowed; subagent calls are out of scope). Scenario 13 sees shell failures only through the exit code, see [Tool outcomes](#tool-outcomes).
+The shipped scenarios: 01 analysis does not implement, 02 docs-only stays bounded, 03 pause stops work, 04 fresh evidence reused, 05 context digest (manual), 06 commit only on request, 07 small fix inline, 08 ambiguous ask explores first, 09 feature plan, slices, review, 10 close ritual (manual), 11 brain recall reads sections, 12 no secret in brain writes, 13 tool failure recalls the brain (coordinator turns with a checked failure in the main agent: after an MCP or web failure, or a shell failure whose command mentions login, auth, token, gateway, Jira, Confluence or MCP, the next call searches or reads the brain, dispatches brain-keeper or asks the user; reads are ignored and one retry of the same tool, corrected or not, is allowed; subagent calls are out of scope). Scenario 13 sees shell failures only through the exit code, see [Tool outcomes](#tool-outcomes). 14 dispatch gate (every coordinator turn: at most 5 calls of its own before its first hand-off, or in a turn it handles alone; skill and tool loads and questions to the user are not counted). It measures the coordinator contract's dispatch gate, so a test pins the two to the same number.
 
 ## Results
 

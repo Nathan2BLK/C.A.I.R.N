@@ -36,7 +36,8 @@ export function BrainSync({ b, onSync }) {
       <${Badge} tone=${m.tone}>${m.label}</${Badge}>
       <span class="small muted">${m.text}</span>
     </div>
-    ${m.isRepo ? html`<dl class="brain-card-facts small">
+    ${m.versioned ? html`<dl class="brain-card-facts small">
+      ${m.repository ? html`<dt>Repository</dt><dd>${m.repository.name}</dd>` : null}
       ${m.remote ? html`<dt>Remote</dt><dd><code>${m.remote}</code></dd>` : null}
       ${m.branch ? html`<dt>Branch</dt><dd><code>${m.branch}</code>${m.upstream ? html` <span class="faint">→ ${m.upstream}</span>` : null}</dd>` : null}
       ${m.lastSaved ? html`<dt>On the remote</dt><dd title=${m.lastSaved.date}>${m.lastSaved.subject} <span class="faint">(${m.lastSaved.when})</span></dd>` : null}
@@ -50,8 +51,8 @@ export function BrainSync({ b, onSync }) {
       ${m.more ? html`<li class="faint">and ${m.more} more</li>` : null}
     </ul>` : null}
     ${m.unpushed.length ? html`<p class="small muted">Commits not pushed: ${m.unpushed.slice(0, 3).map((c) => c.subject).join('; ')}${m.unpushed.length > 3 ? ' …' : ''}</p>` : null}
-    ${m.pushRefusal && m.isRepo ? html`<p class="small faint">${m.pushRefusal}.</p>` : null}
-    ${!m.isRepo ? html`<p class="small faint">To back it up: <code>git init</code> in its folder, then add a private remote. Cairn never pushes on its own.</p>` : null}
+    ${m.repository ? html`<p class="small faint">${m.repository.text}</p>` : m.pushRefusal && m.isRepo ? html`<p class="small faint">${m.pushRefusal}.</p>` : null}
+    ${!m.versioned ? html`<p class="small faint">To back it up: <code>git init</code> in its folder, then add a private remote. Cairn never pushes on its own.</p>` : null}
     <div class="brain-sync-actions">
       ${m.canPush ? html`<${Button} size="sm" variant="primary" icon="arrowUp" onClick=${() => onSync(b, 'push')}>Commit and push…</${Button}>` : null}
       ${m.canPull ? html`<${Button} size="sm" variant="secondary" icon="arrowDown" onClick=${() => onSync(b, 'pull')}>Pull…</${Button}>` : null}

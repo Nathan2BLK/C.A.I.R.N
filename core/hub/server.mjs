@@ -258,6 +258,7 @@ export function createHub({
     { method: 'GET', path: '/api/overview', auth: 'open', handle: read('overview', () => data.overview()) },
     { method: 'GET', path: '/api/brief', auth: 'open', handle: read('brief', () => data.brief()) },
     { method: 'GET', path: '/api/usage', auth: 'open', handle: read('usage', (params) => data.usage(days(params, 7, 90, 7))) },
+    { method: 'GET', path: '/api/usage/session-titles', auth: 'token', handle: read('usage/session-titles', (params) => data.usageSessionTitles(days(params, 7, 90, 7))) },
     { method: 'GET', path: '/api/usage/savings', auth: 'open', handle: read('usage/savings', (params) => data.usageSavings(days(params, 30, 365))) },
     { method: 'GET', path: '/api/quality', auth: 'open', handle: read('quality', () => data.quality()) },
     { method: 'GET', path: '/api/audit', auth: 'open', handle: read('audit', () => data.audit()) },
