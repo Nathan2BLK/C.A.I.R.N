@@ -444,6 +444,98 @@
             "subject": "Import pages"
           }
         }
+      },
+      {
+        "id": "pack-release-kit",
+        "own": false,
+        "name": null,
+        "kind": "pack",
+        "pack": "release-kit",
+        "access": "read",
+        "location": "local",
+        "encryption": "none",
+        "privacyCeiling": "orange",
+        "policy": "auto",
+        "repo": null,
+        "path": "C:/Users/alex/Repos/release-kit/brain",
+        "url": null,
+        "urlBacked": false,
+        "state": "ok",
+        "reachable": true,
+        "reason": null,
+        "fix": null,
+        "files": 18,
+        "filesCapped": false,
+        "format": "cairn",
+        "foreign": false,
+        "managed": true,
+        "ref": null,
+        "commit": null,
+        "cardSource": "brain",
+        "cardProblems": [],
+        "card": {
+          "scope": "Release checklists and runbooks that come with the release-kit pack.",
+          "topics": [
+            "release",
+            "runbooks"
+          ],
+          "languages": [
+            "en"
+          ],
+          "vocabulary": 12,
+          "privacyCeiling": "orange",
+          "encryption": "none",
+          "template": null,
+          "zones": []
+        },
+        "active": false,
+        "git": {
+          "isRepo": false,
+          "reason": "inside another git repository",
+          "top": "C:/Users/alex/Repos/release-kit",
+          "enclosing": {
+            "name": "release-kit",
+            "top": "C:/Users/alex/Repos/release-kit",
+            "branch": "main",
+            "detached": false,
+            "remoteName": "origin",
+            "remote": "https://github.com/example/release-kit.git",
+            "hasRemote": true,
+            "upstream": "origin/main",
+            "ahead": 1,
+            "behind": 0,
+            "repoAhead": 1,
+            "repoBehind": 0,
+            "changes": [
+              {
+                "path": "Runbooks/Rollback.md",
+                "op": "modify"
+              }
+            ],
+            "changeCount": 1,
+            "truncated": false,
+            "conflicts": 0,
+            "unpushed": [
+              {
+                "id": "4c1e9a0",
+                "subject": "Add the rollback runbook"
+              }
+            ],
+            "fetchedAt": "@now(-95m)",
+            "lastCommit": {
+              "date": "@now(-1d)",
+              "subject": "Add the rollback runbook"
+            },
+            "upstreamCommit": {
+              "date": "@now(-9d)",
+              "subject": "Release 2.1"
+            }
+          },
+          "canPush": false,
+          "pushRefusal": "this brain comes with the pack release-kit: it is saved with that pack's own repository, never pushed from here",
+          "canPull": false,
+          "summary": "changes"
+        }
       }
     ]
   }
