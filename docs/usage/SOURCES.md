@@ -79,6 +79,24 @@ Kiro is fine for Cairn: per-turn credits are exact and immediate, and the quota 
   - **Assumptions** (Claude Code 2.x on-disk format as described by public write-ups of its transcripts, December 2026; not an Anthropic-documented contract, and not yet confirmed by the test protocol): a sub-agent file lives in `<session-id>/subagents/`, so its parent session is that folder's name even when its lines carry their own `sessionId`; its `agent-<id>.meta.json` holds `agentType` (for Cairn: `cairn:<role>`); assistant lines may carry `isSidechain`, `agentId` and `attributionAgent` (the sub-agent type); a session started with `--agent` or the `agent` setting writes a line `{ "type": "agent-setting", "agentSetting": "cairn:coordinator", "sessionId": … }` (confirmed on a real Claude Code 2.1 install, December 2026; it can sit anywhere in the file, so it names the whole session). The same file can sit in two project folders when a project folder was renamed or copied: Cairn reads it once, and counts replies once by message id across files. When none of these names an agent, the reply has no `agent`: Cairn never infers one from text. Older transcripts that inline sub-agent lines (`isSidechain: true`) in the session file count under that session.
   - Ledger rows collected before sub-agent ids were recorded have no `agent_id`: the report counts them as `subagents_unattributed` replies, never as a guessed number of sub-agents.
 
+## Session names (Hub only)
+
+Hub > Usage > Sessions shows the name the tool itself gives a session, with the short id beneath it. A name is user-derived text, so it is handled apart from the numbers above:
+
+- It is read from the tool's own files when the Sessions list opens (`GET /api/usage/session-titles`, token-gated), and shown only in the local Hub. It is never written to the usage ledger, `hub/sessions.json`, `cairn usage report` or `cairn usage agents` (also with `--explain`), exports, bug reports, audit or eval files, or logs. `test/usage-session-titles.test.mjs` proves this and fails when any module other than the Hub server imports the reader.
+- Only title fields are read. No message, prompt or answer is opened for a name.
+- A name is cut to 80 characters and secrets in it are masked. Placeholders ("New Session", "Untitled"), context a hook injected (a value that starts with `[` and has no text after the closing bracket), empty values, multi-line values and, for names the tool derives itself, anything over 80 characters are dropped. A session without a usable name keeps showing its id; the screen says how many were left out.
+
+| Tool | Where the name is | Used when |
+| --- | --- | --- |
+| Kiro Crew chat | `<kiro>/crew/sessions/<chat>.jsonl`, first line (`title`); `crew/session_map.json` says which chat runs which Kiro session | Not marked `title_low_signal`. Wins over the IDE title |
+| Kiro (IDE) | `<kiro>/sessions/<workspace>/<session>/session.json`, `title` | Next, when the chat has no name |
+| Kiro CLI | `<kiro>/sessions/cli/<session>.json`, `title` | Often empty: such a session has no name |
+| Copilot app, VS Code agent, Copilot CLI | `session-state/<session>/workspace.yaml`, `name` (`user_named: true` when the person renamed it); then `session-store.db`, table `sessions`, column `summary` | A chosen name always. A derived name or summary only when it is 80 characters or less |
+| Claude Code | `<session>.jsonl` records `custom-title` (renamed), then `ai-title` (generated), then `summary` (older sessions); the last of each kind counts | Transcripts over 32 MB are not read for a name |
+
+Kiro specialists that Kiro Crew starts and later deletes leave no session folder, so they cannot be named. The Claude Code record names are read from the transcript format as described in public write-ups (as for the assumptions above); a Claude Code version that stores names elsewhere shows ids until the reader learns the new place.
+
 ## Open points
 
 1. The 0.028 Kiro credit gap seen before the tests (session credits 0.8623 against 0.89) is still unexplained. The UI shows Kiro's own figure.
