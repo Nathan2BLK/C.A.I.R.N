@@ -12,6 +12,12 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Added
+- **`cairn eval replay` measures how long the coordinator explores before it hands off.** A new assertion, `max_calls_before_dispatch` `{max, allow?}`, counts the main agent's own calls before its first dispatch (all of them in a turn it handles alone), and the new scenario 14 checks the coordinator's dispatch gate with it: at most 5 calls of its own, skill and tool loads and questions to the user not counted. It reads tool names only, on Copilot, Kiro (Kiro Crew `spawn_run` included) and Claude Code sessions.
+
+### Fixed
+- **The coordinator hands work off instead of doing it itself, on Kiro too.** Its "do tiny work yourself" rule is now a measurable dispatch gate: work it keeps must be one file, about 20 lines or fewer, and take at most 5 read, search or run calls, scoping included; git beyond status, brain curation, reading several files, behavior and tests always go to a specialist. The ANALYSIS mode route caps its own reads the same way, and the run note sends git commands other than status to specialists. On Kiro, the coordinator's note names the hand-off tools (`subagent`, `invoke_sub_agent`, Kiro Crew's `spawn_run`), says results arrive as messages and are not polled, and allows doing a role's work only when no sub-agent tool exists: before, a session without the `subagent` tool read "a role is not available" and the coordinator did the work itself. Run `cairn install` to get the new contract.
+
 ## [Upcoming 1.1.0]
 
 In Cairn today, switched off until 1.1.0 (Settings › Early features turns each on now). These lines join the notes of 1.1.0 when it is released.
