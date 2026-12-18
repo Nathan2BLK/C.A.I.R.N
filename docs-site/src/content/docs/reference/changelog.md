@@ -12,13 +12,15 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
-## [Upcoming 1.1.0]
-
-In Cairn today, switched off until 1.1.0 (Settings › Early features turns each on now). These lines join the notes of 1.1.0 when it is released.
-
 ### Why update
 - **Make your own agents, skills, modes, rules, brain templates and packs, guided.** Tell the coach what you need (`/create`, Team › Create › **Create it with the coach**, or the Workspace) and it builds it with you; or fill the step-by-step form in Team › Create or `cairn new` in a terminal. Every way runs Cairn's checks as you go (names, roster line, tools, word budgets, look-alike skills) and saves only on your yes. See Added.
 - **Team › Create talks back.** Say what you need in one sentence and the coach builds it with you in a chat on the page itself, with what you made beside it; the form starts from your sentence when you prefer it. See Added.
+- **Find out whether a change to your setup really helps.** `cairn eval run` runs the same small tasks with and without your change, paired, in fresh folders on isolated tool profiles and under a spend cap, and says what it found and how sure it is. `cairn eval check` tells you first whether your tool is ready. See Added.
+
+### Compatibility
+- Nothing to do: brains, packs and settings are kept. `cairn new` and `cairn eval` are new commands, and Team gets a **Create** tab.
+- Create and the controlled experiments were available as early features in 1.0.0 (Settings › Early features). They are part of Cairn now and have no switch: a `create` or `experiments` entry left in `preferences.earlyFeatures` is ignored.
+- Controlled experiments call your agent tool's own model and use your credits, capped by the `--cap` you set, and nothing runs unless you start it (`--dry-run` shows the plan first).
 
 ### Added
 - **Create your own agents, skills, modes, rules and packs: `cairn new`, Team › Create and the coach.** One creation core (`core/author/`) serves the three ways in. `cairn new` interviews you in a terminal field by field with help and an example for each, checks after every answer and shows the file and its every-turn cost before saving; with flags or `--from <draft.json>` it runs without questions (`--check --json` for agents and scripts). Team › Create in the hub has the same guided form beside live checks, a file preview and word meters, plus **Create it with the coach**: describe what you need and start it in the Workspace or copy it to your AI tool. The coach now owns creation (new `create` skill, `run` for `cairn` commands only): it picks the smallest kind, drafts with you, runs `cairn new --check` until clean and saves on your yes. Skills and rules go to your personal pack; agents and modes go to your own pack in `<Cairn home>/workshop/<id>`, which is validated, added, pinned and turned on when you save, so an update never overwrites it. `cairn new list`, `--edit <name>` and `cairn new remove` change what you made. Errors block a save; Cairn practices (warnings) block it unless you choose to save anyway (`--force`, or the hub's checkbox). See [Create your own](/docs/reference/user-guide/#create-your-own-agents-skills-modes-rules-and-brain-templates).
