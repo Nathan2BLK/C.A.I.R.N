@@ -612,13 +612,9 @@ test('manifest: the hash follows content and names, not time or order', (t) => {
   assert.equal(one.files, 2);
 });
 
-test('cli: `cairn eval run` is an early feature; once on, --dry-run works and a bad call is refused', (t) => {
+test('cli: `cairn eval run`: --dry-run works and a bad call is refused', (t) => {
   const b = box(t);
-  const run = (...args) => spawnSync(process.execPath, [CLI, 'eval', 'run', '--home', b.home, '--suite', SUITE, '--tool', 'copilot', '--arms', 'baseline,cairn', ...args], { encoding: 'utf8', env: { ...process.env, CAIRN_HOME: '', CAIRN_BRAIN: '', CAIRN_FEATURES: 'experiments' }, timeout: 60_000 });
-  const off = spawnSync(process.execPath, [CLI, 'eval', 'run', '--home', b.home, '--dry-run'], { encoding: 'utf8', env: { ...process.env, CAIRN_FEATURES: '' }, timeout: 30_000 });
-  assert.equal(off.status, 1);
-  assert.match(off.stderr, /Controlled experiments arrives in Cairn 1\.1\.0.*preferences\.earlyFeatures experiments/);
-  assert.equal(off.stdout, '');
+  const run = (...args) => spawnSync(process.execPath, [CLI, 'eval', 'run', '--home', b.home, '--suite', SUITE, '--tool', 'copilot', '--arms', 'baseline,cairn', ...args], { encoding: 'utf8', env: { ...process.env, CAIRN_HOME: '', CAIRN_BRAIN: '' }, timeout: 60_000 });
   const dry = run('--dry-run', '--seed', '3', '--reps', '1');
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /Experiment plan \(dry run/);
@@ -627,7 +623,7 @@ test('cli: `cairn eval run` is an early feature; once on, --dry-run works and a 
   const bad = run('--arms', 'baseline');
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /exactly two arms/);
-  const unknown = spawnSync(process.execPath, [CLI, 'eval', 'run', '--nope'], { encoding: 'utf8', env: { ...process.env, CAIRN_FEATURES: 'experiments' }, timeout: 30_000 });
+  const unknown = spawnSync(process.execPath, [CLI, 'eval', 'run', '--nope'], { encoding: 'utf8', env: { ...process.env }, timeout: 30_000 });
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /Unknown eval option: --nope/);
 });

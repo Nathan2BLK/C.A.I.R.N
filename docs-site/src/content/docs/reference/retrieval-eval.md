@@ -52,8 +52,6 @@ An entry may also carry `also`, the other phrasings an agent would pass (`brain 
 
 ## Controlled experiments (`cairn eval run`)
 
-> **Early feature.** This arrives in Cairn 1.1. In earlier versions it is switched off: turn it on in Settings > Early features, or with `cairn config set preferences.earlyFeatures experiments` (see [Early features](/docs/reference/user-guide/#early-features)).
-
 `cairn eval replay` and `cairn eval baseline` read what already happened. They compare *before* with *after*, and a before/after comparison is confounded: the model, the tasks, the day, the quota and the person's habits all changed too. `cairn eval run` makes the comparison **paired and controlled** instead: the same tasks, run for each of two named setups (arms), in a fresh folder each time, judged by an oracle that never asks a model.
 
 ```sh
