@@ -1,5 +1,5 @@
 import { assertPolicyAllows } from '../../core/policy/org.mjs';
-import { listPackDefinitions, packFindings, readPackRecords, packStatus, packToggle, renamedPackMessage, setPackEnabled } from '../../core/packs.mjs';
+import { listPackDefinitions, packAgentToggle, packFindings, packStatus, packToggle, readPackRecords, renamedPackMessage, setPackAgentEnabled, setPackEnabled } from '../../core/packs.mjs';
 import { PackSourceError, addPack, removePack, updatePack } from '../../core/pack-source/add.mjs';
 import { SCAFFOLD_KINDS, scaffoldPack } from '../../core/pack-source/scaffold.mjs';
 import { applyPackUpdates, checkPackUpdates, syncPacks } from '../../core/pack-source/updates.mjs';
@@ -33,6 +33,7 @@ function followPackBrains(home, dryRun) {
 
 const USAGE = `pack requires one of:
   list | info <name> | enable <name> [--force] | disable <name>      [--dry-run] [--home <dir>]
+  agent <pack> <agent> on|off                                        [--dry-run] [--home <dir>]
   new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds ${SCAFFOLD_KINDS.join(',')}]
   validate [<folder>] [--strict] [--json] [--org]
   card <name | folder> [--check] [--json] [--org] [--home <dir>]
@@ -47,7 +48,7 @@ const USAGE = `pack requires one of:
 const VALUE_OPTIONS = new Set(['--home', '--dir', '--title', '--description', '--kinds', '--ref', '--sha256', '--index']);
 const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all', '--force', '--yes', '--check']);
 const ALLOWED = {
-  list: ['--home'], info: ['--home'], enable: ['--home', '--dry-run', '--force'], disable: ['--home', '--dry-run'],
+  list: ['--home'], info: ['--home'], agent: ['--home', '--dry-run'], enable: ['--home', '--dry-run', '--force'], disable: ['--home', '--dry-run'],
   new: ['--dir', '--title', '--description', '--kinds'],
   validate: ['--strict', '--json', '--org'],
   card: ['--home', '--check', '--json', '--org'],
@@ -262,6 +263,18 @@ export async function runPack(args) {
       print(updated);
       printCapabilityChange(name, updated.capabilities);
       followPackBrains(home, dryRun);
+      return 0;
+    }
+    if (command === 'agent') {
+      // One agent of a pack on or off (config packChoices): the rest of the pack stays as it is.
+      const [agent, state] = extra;
+      if (!name || !agent || !['on', 'off'].includes(state) || extra.length > 2) throw new Error('pack agent requires <pack> <agent> on|off');
+      const enabled = state === 'on';
+      const plan = dryRun ? packAgentToggle({ home, pack: name, agent, enabled }) : setPackAgentEnabled({ home, pack: name, agent, enabled });
+      const { config: _config, ...result } = plan;
+      print({ ...result, ...(dryRun ? { dryRun: true } : {}) });
+      if (result.unchanged) console.error(`${agent} of ${name} is already ${state}: nothing to do.`);
+      else if (!dryRun && result.enabledPack) console.error(`Run \`cairn install --apply\` to ${enabled ? 'add' : 'remove'} ${agent} in your tools.`);
       return 0;
     }
     if (command === 'remove') {

@@ -9,7 +9,7 @@ export const G1_TARGET = -30; // product goal: credits per session down 30% or m
 
 export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
-  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
+  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'pack-agent': 'Switch an agent', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
   'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings',
   'repair-file': 'Repair a file',
@@ -588,6 +588,23 @@ export function previewModel(name, data = {}, context = {}) {
       undo: UNDO.backup, followUp: null, blocked: null, job: false,
     };
   }
+  if (data.plan && name === 'pack-agent') {
+    // One agent of a pack on or off (config packChoices): the rest of the pack stays as it is.
+    const p = data.plan;
+    const changed = (p.install && p.install.changed) || [];
+    const what = `${p.enabled ? 'Turns on' : 'Turns off'} ${p.agent} in the ${p.pack} pack`;
+    return {
+      summary: p.unchanged ? `${p.agent} is already ${p.enabled ? 'on' : 'off'}. Nothing changes.`
+        : p.enabledPack ? `${what}, then applies the install: ${plural(changed.length, 'file')} change. A backup is kept.`
+          : `${what}. The pack is off, so your tools change only when you turn it on.`,
+      changes: [
+        { path: '~/.cairn/config.json', op: 'modify', lines: [{ type: p.enabled ? 'del' : 'add', text: `"packChoices": { "${p.pack}": { "agentsOff": [ "${p.agent}" ] } }` }] },
+        ...changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
+      ],
+      more: Math.max(0, changed.length - 40), command: data.command || `cairn pack agent ${p.pack} ${p.agent} ${p.enabled ? 'on' : 'off'}`, reversible: true,
+      undo: `Turn ${p.agent} ${p.enabled ? 'off' : 'on'} again the same way. ${UNDO.backup}`, followUp: null, blocked: null, job: false,
+    };
+  }
   if (data.plan && data.plan.pack) {
     const p = data.plan;
     const changed = (p.install && p.install.changed) || [];
@@ -626,6 +643,7 @@ export function resultToast(name, data = {}) {
     const manual = (r.after && r.after.manual) || 0;
     return { tone: failed ? 'error' : manual ? 'warn' : 'ok', title: failed ? `${plural(failed, 'fix', 'fixes')} failed` : `${plural(r.results.length, 'fix', 'fixes')} done`, body: manual ? `${plural(manual, 'finding')} left for you: see Health.` : 'Health is checked again.' };
   }
+  if (name === 'pack-agent' && r && r.agent) return { tone: 'ok', title: `${r.agent} is ${r.enabled ? 'on' : 'off'} in the ${r.pack} pack`, body: r.install ? 'Your tools were updated. A backup was kept.' : r.unchanged ? 'Nothing changed.' : 'Your tools follow when the pack is on.' };
   if (name === 'repair-file' && r && r.file) return repairToast(r);
   if (name === 'doctor' && r && r.node) { const s = doctorSummary(r); return { tone: s.tone, title: s.title, body: s.body }; }
   if (name === 'update-check' && r && (r.current || r.message)) {

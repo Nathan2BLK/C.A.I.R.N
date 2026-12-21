@@ -1,7 +1,8 @@
 // Feature switches as the hub sees them (GET /api/features, core/features.mjs): which finished features
 // this version shows, and which wait for a later one unless the person turned them on early.
 import { createStore, useStore } from './hooks.mjs';
-import { action, get } from './api.mjs';
+import { action, apiMode, get } from './api.mjs';
+import { routeShown } from './router.mjs';
 
 export const features = createStore({ loaded: false, list: [] });
 
@@ -15,7 +16,14 @@ export function useFeature(name) {
 export async function loadFeatures() {
   try {
     const res = await get('/api/features');
-    features.set({ loaded: true, list: (res.data && res.data.features) || [] });
+    let list = (res.data && res.data.features) || [];
+    // Sample data only: `?mock&features=packs,create` (or `all`) shows switched-off features, for screenshots and checks.
+    const asked = apiMode().mode === 'mock' ? new URLSearchParams(location.search).get('features') : null;
+    if (asked) {
+      const names = asked.split(',').map((x) => x.trim());
+      list = list.map((f) => (names.includes('all') || names.includes(f.name) ? { ...f, early: true, on: true } : f));
+    }
+    features.set({ loaded: true, list });
   } catch {
     features.set({ loaded: true, list: [] });
   }
@@ -28,4 +36,12 @@ export async function setFeature(name, on) {
   if (list) features.set({ loaded: true, list });
   else features.set((state) => ({ ...state, list: state.list.map((f) => (f.name === name ? { ...f, early: on, on } : f)) }));
   return res;
+}
+
+/** True when a route shows now (lib/router.mjs `feature`): a route without one always does. */
+export const routeShownNow = (route) => routeShown(route, features.get());
+
+/** The routes the rail shows now, following the feature list as it loads or changes. */
+export function useShownRoutes(routes) {
+  return useStore(features, (state) => routes.filter((r) => routeShown(r, state)).map((r) => r.name).join(' '));
 }

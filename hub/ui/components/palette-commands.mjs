@@ -5,6 +5,7 @@
 // `effect`: read (read-only, starts at once), preview (writes, preview first), look (your display only), nav (opens a place).
 import { html } from '../vendor/preact-htm.mjs';
 import { ROUTES, navigate } from '../lib/router.mjs';
+import { routeShownNow } from '../lib/features.mjs';
 import { ACCENTS, THEMES, updateSettings } from '../lib/settings.mjs';
 import { ui, runAction, openDrawer } from '../lib/ui.mjs';
 import { proposalTitle } from '../lib/model.mjs';
@@ -90,7 +91,7 @@ export function buildCommands({ s, proposals, agentsEnv, brainsEnv }) {
   const routeLabel = Object.fromEntries(ROUTES.map((r) => [r.name, r.label]));
   const iconOf = Object.fromEntries(ROUTES.map((r) => [r.name, r.icon]));
 
-  const screens = ROUTES.map((r) => ({
+  const screens = ROUTES.filter((r) => routeShownNow(r)).map((r) => ({
     id: `go:${r.name}`, group: 'Screens', mode: 'jump', label: r.label, hint: SCREEN_HINT[r.name], icon: r.icon,
     shortcut: `g ${r.key}`, keywords: r.short || '', run: () => navigate(r.name),
   }));

@@ -1,0 +1,82 @@
+/* Packs screen (screens/packs.mjs): a grid of pack cards, each with its own cairn, and one page per pack. */
+
+/* A pack's cairn: one stone per agent, tinted by layer; an agent turned off is a dashed outline. */
+.pack-art { display: block; flex: none; overflow: visible; }
+.pack-art { --tint: var(--p-lichen-400); }
+.pack-art.tint-org { --tint: var(--p-tarn-400); }
+.pack-art.tint-community { --tint: var(--p-heather-400); }
+.pack-art.tint-skill { --tint: var(--p-ochre-400); }
+.pack-art.tint-personal { --tint: var(--p-sky-400); }
+.pack-art-shadow { fill: var(--text); opacity: 0.08; }
+.pack-art-stone .stone-body { fill: var(--tint); stroke: color-mix(in oklab, var(--tint) 65%, #000); stroke-width: 0.8; stroke-linejoin: round; }
+.pack-art-stone .stone-face { fill: color-mix(in oklab, var(--tint) 68%, #fff); opacity: 0.55; }
+.pack-art-stone .stone-edge { fill: color-mix(in oklab, var(--tint) 55%, #000); opacity: 0.45; }
+.pack-art-stone.is-off .stone-body { fill: none; stroke: var(--text-3); stroke-dasharray: 3 2.5; stroke-width: 1; }
+.pk-card:not(.is-on) .pack-art { filter: saturate(0.35); opacity: 0.8; }
+
+.pk-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--p-space-3); margin: var(--p-space-6) 0 var(--p-space-4); }
+
+.pk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--grid-gap); }
+.pk-card {
+  position: relative; display: flex; flex-direction: column; gap: var(--p-space-2); min-width: 0;
+  padding: var(--p-space-5); border: 1px solid var(--line); border-radius: var(--card-radius);
+  background: var(--surface-1); box-shadow: var(--shadow-1);
+}
+.pk-card.is-on { border-color: color-mix(in oklab, var(--accent) 30%, var(--line)); }
+.pk-card.is-skel { min-height: 260px; }
+.pk-card-top { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--p-space-3); margin-bottom: var(--p-space-2); }
+.pk-card-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; align-self: flex-start; }
+.pk-layer { font-size: var(--p-text-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
+.pk-card-title { margin: 0; font-family: var(--font-display); font-size: var(--p-text-lg); font-weight: 600; letter-spacing: -0.01em; }
+.pk-card-link { color: inherit; text-decoration: none; }
+/* The whole card opens the pack; the switch and Open stay their own targets above it. */
+.pk-card-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.pk-card-link:focus-visible { outline: none; }
+.pk-card-link:focus-visible::after { box-shadow: var(--focus-ring); }
+.pk-card-meta { margin: 0; }
+.pk-card-blurb { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--p-text-sm); }
+.pk-counts { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: var(--p-space-1) 0 0; padding: 0; list-style: none; font-size: var(--p-text-xs); color: var(--text-2); }
+.pk-counts li { display: inline-flex; align-items: center; gap: 5px; }
+.pk-card-foot { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--p-space-3); margin-top: auto; padding-top: var(--p-space-4); border-top: 1px solid var(--line); }
+.pk-fixed { display: inline-flex; align-items: center; gap: 8px; }
+.pk-open { margin-left: auto; }
+
+/* One pack */
+.pk-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: var(--p-space-4); text-decoration: none; }
+.pk-hero {
+  display: grid; grid-template-columns: auto 1fr auto; gap: var(--p-space-6); align-items: center;
+  padding: var(--p-space-6); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); box-shadow: var(--shadow-1);
+}
+.pk-hero-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 var(--p-space-1); font-size: var(--p-text-sm); }
+.pk-hero-title { margin: 0 0 var(--p-space-2); font-family: var(--font-display); font-size: var(--p-text-3xl); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+.pk-hero .lede { margin: 0; max-width: 70ch; }
+.pk-hero-facts { display: flex; flex-wrap: wrap; gap: var(--p-space-2) var(--p-space-8); margin: var(--p-space-4) 0 0; }
+.pk-hero-facts dt { font-size: var(--p-text-xs); color: var(--text-3); }
+.pk-hero-facts dd { margin: 2px 0 0; font-weight: 600; }
+.pk-hero-ctl { display: flex; flex-direction: column; align-items: flex-end; gap: var(--p-space-3); align-self: start; }
+.pk-hero-source { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.pk-warn { display: flex; align-items: flex-start; gap: 8px; margin: var(--p-space-4) 0 0; }
+
+.pk-detail-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--grid-gap); margin-top: var(--grid-gap); align-items: start; }
+.pk-agent-list { margin: var(--p-space-4) 0 0; padding: 0; list-style: none; }
+.pk-agent { display: flex; align-items: flex-start; gap: var(--p-space-4); padding: var(--p-space-3) 0; border-top: 1px solid var(--line); }
+.pk-agent-text { flex: 1; min-width: 0; }
+.pk-agent-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
+.pk-agent-line, .pk-agent-lock { margin: 4px 0 0; }
+.pk-agent-lock { display: flex; align-items: flex-start; gap: 6px; }
+.pk-agent-lock svg { flex: none; margin-top: 2px; }
+.pk-agent.is-off .pk-agent-name code, .pk-agent.is-off .pk-agent-line { color: var(--text-3); }
+.pk-agent-ctl { flex: none; padding-top: 2px; }
+.pk-agent-kept { white-space: nowrap; }
+
+.pk-side { display: flex; flex-direction: column; gap: var(--p-space-5); }
+.pk-group .sub-head { display: flex; align-items: baseline; gap: 8px; }
+.pk-items { margin: var(--p-space-2) 0 0; padding: 0; list-style: none; }
+.pk-items li { display: flex; flex-direction: column; gap: 2px; padding: var(--p-space-2) 0; border-top: 1px solid var(--line); }
+.pk-cli { margin-top: var(--p-space-6); }
+
+@media (max-width: 1100px) {
+  .pk-detail-grid { grid-template-columns: 1fr; }
+  .pk-hero { grid-template-columns: auto 1fr; }
+  .pk-hero-ctl { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; }
+}

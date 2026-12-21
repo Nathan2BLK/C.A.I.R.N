@@ -1,0 +1,7 @@
+/* Create screen (screens/create.mjs). The coach, the forms and what you made are styled in team.css (cr-*),
+   shared with the guided setup; here only what the screen of its own changes. */
+/* Six ways to start (five kinds and a brain): three per row on a wide window, so none is left alone on a line. */
+.page-create .cr-kind-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.page-create .cr-kind { transition: border-color var(--dur-shift) var(--ease-shift); }
+.page-create .cr-kind:hover { border-color: var(--line-route); }
+@media (max-width: 1100px) { .page-create .cr-kind-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

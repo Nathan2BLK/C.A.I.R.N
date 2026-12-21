@@ -601,6 +601,7 @@ cairn pack list
 cairn pack info <name>
 cairn pack enable <name>
 cairn pack disable <name>
+cairn pack agent <pack> <agent> off
 cairn install --apply
 cairn usage collect --since 30d
 cairn usage report --by day
@@ -609,6 +610,12 @@ cairn usage report --by day
 Usage is local. Reports group by `day`, `model`, or `tool` and do not convert native cost units. For Claude Code, which records cache reads and writes apart, each group also gets `cache_hit_rate`: the share of input tokens read from the prompt cache. Caching saves 41 to 80 % of an agent loop's cost in published measurements, so a rate that drops means something keeps changing the start of the prompt (a date, a reordered tool list, a model switch mid-session).
 
 Claude Code usage is in tokens, exact from its transcripts, and is never added to Copilot AIU or Kiro credits. `cairn usage report` also lists each Claude Code session: models, tokens by kind (input, output, cache writes, cache reads apart), sub-agents and the Cairn agents (`cairn:<role>`) that ran; `--json` has them under `claudeCode`. See [usage sources](usage/SOURCES.md).
+
+### Choose the agents inside a pack
+
+A pack is the smallest thing you turn on, but you do not have to take every agent in it. On the **Packs** screen (left rail), open a pack: each agent has its own switch, with a preview of what changes first. From a terminal, `cairn pack agent <pack> <agent> off` does the same (`on` brings it back, `--dry-run` only shows the plan). The choice is kept in `~/.cairn/config.json` under `packChoices`, survives pack updates, and the rest of the pack stays as it is.
+
+Some agents stay with their pack, and the screen says why: the agents of Cairn core (the coordinator and the coach rely on them), the agents of a pack your organisation's policy requires, and an agent a coordinator mode still sends work to (the development pack's planner, developer and qa, for example). Turn the whole pack off instead in those cases.
 
 ### Leave weekends and holidays out of the forecast
 

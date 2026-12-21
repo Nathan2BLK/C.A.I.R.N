@@ -239,7 +239,22 @@ export function packContentsView(c) {
     presets.length ? plural(presets.length, 'preset') : null,
     models && list(models.tierSets).length ? plural(list(models.tierSets).length, 'tier set') : null,
   ].filter(Boolean);
-  return { groups, summary: parts.length ? parts.join(', ') : 'nothing to install', problems: list(c.problems), empty: groups.every((g) => g.id === 'needs') };
+  // The agents one by one for the Packs screen: off (the person turned it off) and lock (why it cannot be).
+  const agentRows = agents.map((a) => ({ name: a.name, tier: a.tier ? cap(a.tier) : null, text: a.description || '', off: a.off === true, lock: lockView(a.lock) }));
+  return { groups, agents: agentRows, counts: { agents: agents.length, agentsOn: agentRows.filter((a) => !a.off).length, skills: skills.length, modes: modes.length, mcp: mcp.length },
+    summary: parts.length ? parts.join(', ') : 'nothing to install', problems: list(c.problems), empty: groups.every((g) => g.id === 'needs') };
+}
+
+/** Why an agent of a pack cannot be turned off, in words, or null when it can. */
+export function lockView(lock) {
+  if (!lock || typeof lock !== 'object') return null;
+  if (lock.kind === 'core') return { kind: 'core', text: 'Part of Cairn core: the coordinator and the coach rely on it.' };
+  if (lock.kind === 'policy') return { kind: 'policy', text: 'Your organisation’s policy requires this pack whole.' };
+  if (lock.kind === 'mode') {
+    const names = (Array.isArray(lock.names) ? lock.names : []).map((n) => String(n));
+    return { kind: 'mode', names, text: names.length ? `The coordinator sends it work in ${names.length > 1 ? 'the modes' : 'the mode'} ${names.join(', ')}.` : 'A coordinator mode sends it work.' };
+  }
+  return null;
 }
 
 function packsModel(packs = {}, budget) {

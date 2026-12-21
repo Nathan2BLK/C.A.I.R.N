@@ -1,1032 +1,1105 @@
 {
-  "schema": "cairn.hub/1",
-  "resource": "install",
-  "generatedAt": "@now(-1m)",
-  "notes": [
-    "Sample data: invented values in the shape of docs/hub/API.md.",
-    "vscode renders no files of its own for this selection (it reads what another harness installs)"
-  ],
-  "data": {
-    "packs": {
-      "enabled": [
-        "brain-skill",
-        "core",
-        "dev"
+ "schema": "cairn.hub/1",
+ "resource": "install",
+ "generatedAt": "@now(-1m)",
+ "notes": [
+  "Sample data: invented values in the shape of docs/hub/API.md.",
+  "vscode renders no files of its own for this selection (it reads what another harness installs)"
+ ],
+ "data": {
+  "packs": {
+   "enabled": [
+    "brain-skill",
+    "core",
+    "dev"
+   ],
+   "personal": true,
+   "available": [
+    {
+     "name": "example-org",
+     "title": "Example org team",
+     "version": "0.1.0",
+     "layer": "organization",
+     "enabled": false,
+     "defaultEnabled": false,
+     "contributes": [
+      "agents",
+      "skills"
+     ],
+     "description": "Optional organisation agents and skills, such as issue-tracker, wiki and cloud helpers.",
+     "descriptionSource": "pack.json",
+     "contents": {
+      "agents": [
+       {
+        "name": "issue-tracker",
+        "tier": "light",
+        "description": "Read and update tickets in the team issue tracker.",
+        "off": false
+       },
+       {
+        "name": "wiki-reader",
+        "tier": "light",
+        "description": "Find and quote pages of the team wiki.",
+        "off": true
+       }
       ],
-      "personal": true,
-      "available": [
+      "skills": [
+       {
+        "name": "cloud-cost",
+        "description": "Explain a cloud bill line and where it comes from."
+       }
+      ],
+      "modes": [],
+      "mcp": [],
+      "instructions": false,
+      "presets": [],
+      "branding": null,
+      "templates": 0,
+      "requires": {
+       "packs": [
         {
-          "name": "example-org",
-          "title": "Example org team",
-          "version": "0.1.0",
-          "layer": "organization",
-          "enabled": false,
-          "defaultEnabled": false,
-          "contributes": [
-            "agents",
-            "skills"
-          ],
-          "description": "Optional organisation agents and skills, such as issue-tracker, wiki and cloud helpers.",
-          "descriptionSource": "pack.json",
-          "contents": {
-            "agents": [
-              {
-                "name": "issue-tracker",
-                "tier": "light",
-                "description": "Read and update tickets in the team issue tracker."
-              },
-              {
-                "name": "wiki-reader",
-                "tier": "light",
-                "description": "Find and quote pages of the team wiki."
-              }
-            ],
-            "skills": [
-              {
-                "name": "cloud-cost",
-                "description": "Explain a cloud bill line and where it comes from."
-              }
-            ],
-            "modes": [],
-            "mcp": [],
-            "instructions": false,
-            "presets": [],
-            "branding": null,
-            "templates": 0,
-            "requires": {
-              "packs": [
-                {
-                  "name": "core",
-                  "range": ">=0.1 <1"
-                }
-              ],
-              "engines": []
-            },
-            "problems": []
-          }
-        },
-        {
-          "origin": "external",
-          "source": "git+https://github.com/example/river-tools.git",
-          "ref": "v0.1.0",
-          "commit": "3f5c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
-          "update": {
-            "available": true,
-            "checkedAt": "@now(-2h)",
-            "latestRef": "v0.2.0",
-            "latestCommit": "8a1d0c3b5e7f9a2c4e6b8d0f1a3c5e7b9d1f3a5c",
-            "track": "version-tag"
-          },
-          "name": "river-tools",
-          "title": "River tools",
-          "version": "0.1.0",
-          "layer": "contribution",
-          "enabled": false,
-          "defaultEnabled": false,
-          "contributes": [
-            "agents",
-            "skills"
-          ],
-          "description": "An example pack kept in its own repository: one agent and one skill.",
-          "descriptionSource": "pack.json",
-          "contents": {
-            "agents": [
-              {
-                "name": "river-guide",
-                "tier": "standard",
-                "description": "Plan a river trip from gauges, weather and the club rules."
-              }
-            ],
-            "skills": [
-              {
-                "name": "gauge-read",
-                "description": "Read a river gauge and say if the level is safe."
-              }
-            ],
-            "modes": [],
-            "mcp": [],
-            "instructions": false,
-            "presets": [],
-            "branding": null,
-            "templates": 0,
-            "requires": {
-              "packs": [
-                {
-                  "name": "core",
-                  "range": ">=0.1 <1"
-                }
-              ],
-              "engines": []
-            },
-            "problems": []
-          }
-        },
-        {
-          "name": "brain-skill",
-          "version": "0.1.0",
-          "layer": "skill",
-          "enabled": true,
-          "defaultEnabled": true,
-          "contributes": [
-            "skills"
-          ],
-          "description": "skill layer: skills",
-          "descriptionSource": "derived",
-          "contents": {
-            "agents": [],
-            "skills": [
-              {
-                "name": "cairn",
-                "description": "Read and update the user's personal knowledge brain with compact, guarded tools."
-              }
-            ],
-            "modes": [],
-            "mcp": [
-              {
-                "name": "cairn",
-                "purpose": "The brain tools (brain_context, brain_search, brain_get and the guarded writes) served by this Cairn install."
-              }
-            ],
-            "instructions": false,
-            "presets": [],
-            "branding": null,
-            "templates": 0,
-            "requires": {
-              "packs": [],
-              "engines": []
-            },
-            "problems": []
-          }
-        },
-        {
-          "name": "core",
-          "version": "0.1.0",
-          "layer": "core",
-          "enabled": true,
-          "defaultEnabled": true,
-          "contributes": [
-            "agents",
-            "instructions",
-            "skills",
-            "builtins",
-            "modes"
-          ],
-          "description": "The coordinator, the brain keeper, the researcher and the coach, with the base rules and session skills. Always on.",
-          "descriptionSource": "pack.json",
-          "contents": {
-            "agents": [
-              {
-                "name": "coordinator",
-                "tier": "standard",
-                "description": "Own the conversation, triage work, dispatch specialists, enforce gates and report outcomes. Use as the default entry point for any request."
-              },
-              {
-                "name": "brain-keeper",
-                "tier": "standard",
-                "description": "Recall and curate durable knowledge through the Cairn brain interface. Use when a task needs prior knowledge or a durable note."
-              },
-              {
-                "name": "researcher",
-                "tier": "standard",
-                "description": "Researches external and current information in primary sources and returns cited findings without editing. Use when a question depends on documentation, releases or the web."
-              },
-              {
-                "name": "coach",
-                "tier": "deep",
-                "description": "Propose improvements to agent, skill and instruction definitions from observed evidence. Use when an agent misbehaves, repeats friction or a definition needs review."
-              }
-            ],
-            "skills": [
-              {
-                "name": "audit",
-                "description": "Evidence-gated focused or full agent-team audit. Focused mode investigates one workflow incident; full mode rates the complete team after major milestones or explicit request."
-              },
-              {
-                "name": "session-close",
-                "description": "Close substantial work with one exact resume point, updating only the documentation dimensions that changed. Use at the end of a session that produced state worth preserving."
-              },
-              {
-                "name": "session-start",
-                "description": "Resume work from the shortest current context. Use at the start of a session; expand context and validation only when the requested task needs them."
-              }
-            ],
-            "modes": [
-              {
-                "name": "ANSWER",
-                "route": "answer directly, no dispatch, no mutation."
-              },
-              {
-                "name": "ANALYSIS",
-                "route": "targeted read-only investigation; dispatch only for needed expertise."
-              }
-            ],
-            "mcp": [],
-            "instructions": true,
-            "presets": [
-              {
-                "name": "developer",
-                "title": "Developer"
-              },
-              {
-                "name": "life",
-                "title": "Personal life"
-              },
-              {
-                "name": "manager",
-                "title": "People manager"
-              },
-              {
-                "name": "ops",
-                "title": "Operations"
-              },
-              {
-                "name": "product",
-                "title": "Product"
-              },
-              {
-                "name": "tech-lead",
-                "title": "Tech lead"
-              }
-            ],
-            "branding": null,
-            "templates": 0,
-            "requires": {
-              "packs": [],
-              "engines": []
-            },
-            "problems": []
-          }
-        },
-        {
-          "name": "creative",
-          "version": "0.1.0",
-          "layer": "core",
-          "enabled": false,
-          "defaultEnabled": false,
-          "contributes": [
-            "agents",
-            "skills",
-            "modes"
-          ],
-          "description": "The presenter agent for slides and decks, and the skill that builds a branding pack.",
-          "descriptionSource": "pack.json",
-          "contents": {
-            "agents": [
-              {
-                "name": "presenter",
-                "tier": "standard",
-                "description": "Writes and delivers presentations for human audiences: story, slides, timed speech, review and exports, in Slidev or PowerPoint, with a pack's brand or a neutral theme. Use for decks, talks, speaker notes and exports."
-              },
-              {
-                "name": "designer",
-                "tier": "standard",
-                "description": "Designs slide layouts, motion, themes and branding packs, extracts a brand from existing material, and edits received PowerPoint files safely. Use for how slides look and move, a new layout or theme, a brand pack, or a change in a PPTX som…"
-              }
-            ],
-            "skills": [
-              {
-                "name": "brand-extract",
-                "description": "Extract a brand from its sources (a website, a brand kit or style guide, an existing deck or template) into a draft cairn.branding/2 folder with design tokens, musts and a source for every fact. Use when a branding pack must be built from…"
-              },
-              {
-                "name": "brand-pack-builder",
-                "description": "Build or finish a branding pack (cairn.branding/2 brand.json, design tokens, sources.md, a theme per engine) from brand facts or an extracted draft, so presenter and designer can load it. Use when a deck needs a non-default brand or a pack…"
-              },
-              {
-                "name": "deck-craft",
-                "description": "Presentation craft for human audiences - story arc, one message per slide, readable headlines, purposeful motion, no private codes - as rules to write a deck and as a review checklist. Use when writing, restructuring or reviewing any slide…"
-              },
-              {
-                "name": "deck-review",
-                "description": "Review a finished or draft deck before it is shown - story and craft, the brand's musts, the image test of every click, and the timing - and return ranked findings without editing. Use before a rehearsal, an export or a handover of any dec…"
-              },
-              {
-                "name": "layout-design",
-                "description": "Create or change a slide layout in a deck theme - sheet first (purpose, capacity, motion, API), then the layout, then a gallery slide filled to capacity and the image test. Use when no existing layout fits a slide's job or a theme needs a…"
-              },
-              {
-                "name": "pptx-edit",
-                "description": "Edit a PowerPoint file someone sent (change text, a slide, a chart's data, add a slide from its own layouts) without breaking its template, then prove what changed with a before and after diff. Use when asked to modify an existing .pptx ra…"
-              },
-              {
-                "name": "speech",
-                "description": "Write the speaker's speech for a deck at three levels - full script, cue notes, keywords - fitted to the time slot, synchronized with the slides' clicks, with likely questions. Use when a deck needs speaker notes, a rehearsal script or a t…"
-              }
-            ],
-            "modes": [
-              {
-                "name": "PRESENT",
-                "route": "one presenter brief for a deck or talk, with the audience, slot, the idea to keep and the output format."
-              },
-              {
-                "name": "DESIGN",
-                "route": "one designer brief for a layout, theme, brand pack or received PPTX edit, with the brand and the files."
-              }
-            ],
-            "mcp": [],
-            "instructions": false,
-            "presets": [],
-            "branding": null,
-            "templates": 0,
-            "requires": {
-              "packs": [
-                {
-                  "name": "core",
-                  "range": ">=0.1 <1"
-                }
-              ],
-              "engines": [
-                {
-                  "name": "node",
-                  "optional": false,
-                  "range": ">=22.22.0"
-                },
-                {
-                  "name": "slidev",
-                  "optional": true,
-                  "range": null
-                },
-                {
-                  "name": "python-pptx",
-                  "optional": true,
-                  "range": null
-                },
-                {
-                  "name": "libreoffice",
-                  "optional": true,
-                  "range": null
-                },
-                {
-                  "name": "playwright",
-                  "optional": true,
-                  "range": null
-                }
-              ]
-            },
-            "problems": []
-          }
-        },
-        {
-          "name": "dev",
-          "version": "0.1.0",
-          "layer": "core",
-          "enabled": true,
-          "defaultEnabled": true,
-          "contributes": [
-            "agents",
-            "skills",
-            "modes"
-          ],
-          "description": "Planner, developer, qa, committer and docs keeper, with the coordinator modes and skills for building and shipping code.",
-          "descriptionSource": "pack.json",
-          "contents": {
-            "agents": [
-              {
-                "name": "planner",
-                "tier": "deep",
-                "description": "Turn a bounded brief into a small, testable plan, or map an unfamiliar repository in discovery mode, without editing files. Use when scope is unclear, multi-file or risky, or project context is missing."
-              },
-              {
-                "name": "developer",
-                "tier": "standard",
-                "description": "Implement an approved slice and its tests in the assigned writable target, including isolated worktree slices, report-first cleanup and evidence-based diagrams. Use once the plan is approved."
-              },
-              {
-                "name": "qa",
-                "tier": "standard",
-                "description": "Review and test a slice independently with severity-ordered findings, or run evaluation commands and report actual metrics. Use after a substantial change or when runtime evidence is stale."
-              },
-              {
-                "name": "committer",
-                "tier": "light",
-                "description": "Stage only an approved change set, commit it conventionally and verify the resulting revision. Use once changes are validated."
-              },
-              {
-                "name": "docs-keeper",
-                "tier": "light",
-                "description": "Update only documentation affected by an approved implementation. Use after a change that alters documented behavior."
-              }
-            ],
-            "skills": [
-              {
-                "name": "feature",
-                "description": "Deliver a code or configuration feature end to end through the coordinator's IMPLEMENT mode. Use when implementation, validation and affected docs are requested; not for analysis, docs-only, validation-only or review work."
-              },
-              {
-                "name": "hygiene",
-                "description": "Safe repository hygiene workflow - detect deprecated or out-of-scope code, propose cleanup with evidence, execute approved slices, then sync docs."
-              },
-              {
-                "name": "infer-check",
-                "description": "Low-cost inference/eval check — dispatch qa in Evaluation mode to run val/test metrics and artifact validation with concise output."
-              },
-              {
-                "name": "review",
-                "description": "Review a module, feature or commit range for regressions, missing tests and quality gaps, with severity-ordered findings and a commit verdict. Use before committing or when confidence in a change is low."
-              }
-            ],
-            "modes": [
-              {
-                "name": "DOCS_ONLY",
-                "route": "direct edit for a trivial single-file note, otherwise one docs-keeper brief."
-              },
-              {
-                "name": "IMPLEMENT",
-                "route": "planner if needed, then developer; add qa according to risk."
-              },
-              {
-                "name": "VALIDATE",
-                "route": "qa, without reopening implementation unless a defect is found."
-              },
-              {
-                "name": "RELEASE",
-                "route": "committer and only the release operations the user asked for."
-              }
-            ],
-            "mcp": [],
-            "instructions": false,
-            "presets": [],
-            "branding": null,
-            "templates": 0,
-            "requires": {
-              "packs": [
-                {
-                  "name": "core",
-                  "range": ">=0.1 <1"
-                }
-              ],
-              "engines": []
-            },
-            "problems": []
-          }
-        },
-        {
-          "name": "life",
-          "title": "Personal life",
-          "version": "0.1.0",
-          "layer": "core",
-          "enabled": false,
-          "defaultEnabled": false,
-          "contributes": [
-            "skills"
-          ],
-          "description": "Skills for organising a personal life in a brain made from the life template: file documents and facts in the right zone, review each month, list what is due. No agents.",
-          "descriptionSource": "pack.json",
-          "contents": {
-            "agents": [],
-            "skills": [
-              {
-                "name": "life-capture",
-                "description": "File a personal document or fact (a contract, a bill, an appointment, a renewal date, a car service) as a note in the right zone of a life brain, with its due date and without secrets. Use when the user hands over something from their priv…"
-              },
-              {
-                "name": "life-deadlines",
-                "description": "List the upcoming due dates of a life brain (renewals, expiries, inspections, appointments, payments, notice periods) in date order, overdue first. Use when the user asks what is due, before a holiday or a busy period, or as the first step…"
-              },
-              {
-                "name": "life-review",
-                "description": "Run a monthly review of a life brain, zone by zone: deadlines and renewals coming up, budget against plan, open admin tasks, stale notes. Use once a month, or when the user asks what needs attention in their personal life."
-              }
-            ],
-            "modes": [],
-            "mcp": [],
-            "instructions": false,
-            "presets": [],
-            "branding": null,
-            "templates": 0,
-            "requires": {
-              "packs": [
-                {
-                  "name": "core",
-                  "range": ">=0.1 <1"
-                },
-                {
-                  "name": "brain-skill",
-                  "range": ">=0.1 <1"
-                }
-              ],
-              "engines": []
-            },
-            "problems": []
-          }
-        },
-        {
-          "name": "manager",
-          "title": "People manager",
-          "version": "0.1.0",
-          "layer": "core",
-          "enabled": false,
-          "defaultEnabled": false,
-          "contributes": [
-            "skills",
-            "modes"
-          ],
-          "description": "Skills for managing people and a team's work: status reports, one-to-ones, decision memos and meeting notes, kept in the brain. No agents.",
-          "descriptionSource": "pack.json",
-          "contents": {
-            "agents": [],
-            "skills": [
-              {
-                "name": "decision-memo",
-                "description": "Write a one-page decision memo with the context, the options, a recommendation and its consequences. Use when a manager must decide or ask someone else to decide, and the choice needs to be clear, reversible or not, and on record."
-              },
-              {
-                "name": "meeting-notes",
-                "description": "Turn a meeting transcript, recording summary or rough notes into decisions, actions with an owner and a date, and open questions, filed in the brain. Use right after a meeting, or when a pile of notes must become a clear record."
-              },
-              {
-                "name": "one-on-one",
-                "description": "Prepare a one-to-one meeting and turn its notes into follow-ups in the brain. Use before a one-to-one with a report, a peer or your own manager, and right after it to record agreements and actions."
-              },
-              {
-                "name": "status-report",
-                "description": "Write a weekly or monthly status report from brain notes and the sources the user points at, with wins first, then risks and asks. Use when a manager needs a team or project update for their own manager, stakeholders or the team."
-              }
-            ],
-            "modes": [
-              {
-                "name": "MANAGE",
-                "route": "direct answer with the matching manager skill (status report, one-to-one, decision memo, meeting notes); brain-keeper files what lasts."
-              }
-            ],
-            "mcp": [],
-            "instructions": false,
-            "presets": [],
-            "branding": null,
-            "templates": 0,
-            "requires": {
-              "packs": [
-                {
-                  "name": "core",
-                  "range": ">=0.1 <1"
-                }
-              ],
-              "engines": []
-            },
-            "problems": []
-          }
+         "name": "core",
+         "range": ">=0.1 <1"
         }
-      ]
+       ],
+       "engines": []
+      },
+      "problems": []
+     }
     },
-    "harnesses": [
-      {
-        "harness": "copilot",
-        "artifacts": {
-          "agents": [
-            {
-              "path": "~/.copilot/agents/coordinator.agent.md",
-              "operation": "file",
-              "name": "file:agents/coordinator.agent.md"
-            },
-            {
-              "path": "~/.copilot/agents/planner.agent.md",
-              "operation": "file",
-              "name": "file:agents/planner.agent.md"
-            },
-            {
-              "path": "~/.copilot/agents/developer.agent.md",
-              "operation": "file",
-              "name": "file:agents/developer.agent.md"
-            },
-            {
-              "path": "~/.copilot/agents/qa.agent.md",
-              "operation": "file",
-              "name": "file:agents/qa.agent.md"
-            },
-            {
-              "path": "~/.copilot/agents/committer.agent.md",
-              "operation": "file",
-              "name": "file:agents/committer.agent.md"
-            },
-            {
-              "path": "~/.copilot/agents/docs-keeper.agent.md",
-              "operation": "file",
-              "name": "file:agents/docs-keeper.agent.md"
-            },
-            {
-              "path": "~/.copilot/agents/brain-keeper.agent.md",
-              "operation": "file",
-              "name": "file:agents/brain-keeper.agent.md"
-            },
-            {
-              "path": "~/.copilot/agents/coach.agent.md",
-              "operation": "file",
-              "name": "file:agents/coach.agent.md"
-            }
-          ],
-          "skills": [
-            {
-              "path": "~/.copilot/skills/cairn/SKILL.md",
-              "operation": "file",
-              "name": "file:skills/cairn/SKILL.md"
-            },
-            {
-              "path": "~/.copilot/skills/session-start/SKILL.md",
-              "operation": "file",
-              "name": "file:skills/session-start/SKILL.md"
-            },
-            {
-              "path": "~/.copilot/skills/session-close/SKILL.md",
-              "operation": "file",
-              "name": "file:skills/session-close/SKILL.md"
-            },
-            {
-              "path": "~/.copilot/skills/feature/SKILL.md",
-              "operation": "file",
-              "name": "file:skills/feature/SKILL.md"
-            },
-            {
-              "path": "~/.copilot/skills/review/SKILL.md",
-              "operation": "file",
-              "name": "file:skills/review/SKILL.md"
-            }
-          ],
-          "instructions": [
-            {
-              "path": "~/.copilot/copilot-instructions.md",
-              "operation": "block",
-              "name": "cairn-instructions"
-            }
-          ],
-          "mcp": [
-            {
-              "path": "~/.copilot/mcp-config.json",
-              "operation": "mcp",
-              "name": "cairn"
-            }
-          ],
-          "hooks": []
-        },
-        "counts": {
-          "agents": 8,
-          "skills": 5,
-          "instructions": 1,
-          "mcp": 1,
-          "hooks": 0
+    {
+     "origin": "external",
+     "source": "git+https://github.com/example/river-tools.git",
+     "ref": "v0.1.0",
+     "commit": "3f5c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
+     "update": {
+      "available": true,
+      "checkedAt": "@now(-2h)",
+      "latestRef": "v0.2.0",
+      "latestCommit": "8a1d0c3b5e7f9a2c4e6b8d0f1a3c5e7b9d1f3a5c",
+      "track": "version-tag"
+     },
+     "name": "river-tools",
+     "title": "River tools",
+     "version": "0.1.0",
+     "layer": "contribution",
+     "enabled": false,
+     "defaultEnabled": false,
+     "contributes": [
+      "agents",
+      "skills"
+     ],
+     "description": "An example pack kept in its own repository: one agent and one skill.",
+     "descriptionSource": "pack.json",
+     "contents": {
+      "agents": [
+       {
+        "name": "river-guide",
+        "tier": "standard",
+        "description": "Plan a river trip from gauges, weather and the club rules.",
+        "off": false
+       }
+      ],
+      "skills": [
+       {
+        "name": "gauge-read",
+        "description": "Read a river gauge and say if the level is safe."
+       }
+      ],
+      "modes": [],
+      "mcp": [],
+      "instructions": false,
+      "presets": [],
+      "branding": null,
+      "templates": 0,
+      "requires": {
+       "packs": [
+        {
+         "name": "core",
+         "range": ">=0.1 <1"
         }
+       ],
+       "engines": []
+      },
+      "problems": []
+     }
+    },
+    {
+     "name": "brain-skill",
+     "version": "0.1.0",
+     "layer": "skill",
+     "enabled": true,
+     "defaultEnabled": true,
+     "contributes": [
+      "skills"
+     ],
+     "description": "skill layer: skills",
+     "descriptionSource": "derived",
+     "contents": {
+      "agents": [],
+      "skills": [
+       {
+        "name": "cairn",
+        "description": "Read and update the user's personal knowledge brain with compact, guarded tools."
+       }
+      ],
+      "modes": [],
+      "mcp": [
+       {
+        "name": "cairn",
+        "purpose": "The brain tools (brain_context, brain_search, brain_get and the guarded writes) served by this Cairn install."
+       }
+      ],
+      "instructions": false,
+      "presets": [],
+      "branding": null,
+      "templates": 0,
+      "requires": {
+       "packs": [],
+       "engines": []
+      },
+      "problems": []
+     }
+    },
+    {
+     "name": "core",
+     "version": "0.1.0",
+     "layer": "core",
+     "enabled": true,
+     "defaultEnabled": true,
+     "contributes": [
+      "agents",
+      "instructions",
+      "skills",
+      "builtins",
+      "modes"
+     ],
+     "description": "The coordinator, the brain keeper, the researcher and the coach, with the base rules and session skills. Always on.",
+     "descriptionSource": "pack.json",
+     "contents": {
+      "agents": [
+       {
+        "name": "coordinator",
+        "tier": "standard",
+        "description": "Own the conversation, triage work, dispatch specialists, enforce gates and report outcomes. Use as the default entry point for any request.",
+        "off": false,
+        "lock": {
+         "kind": "core",
+         "names": []
+        }
+       },
+       {
+        "name": "brain-keeper",
+        "tier": "standard",
+        "description": "Recall and curate durable knowledge through the Cairn brain interface. Use when a task needs prior knowledge or a durable note.",
+        "off": false,
+        "lock": {
+         "kind": "core",
+         "names": []
+        }
+       },
+       {
+        "name": "researcher",
+        "tier": "standard",
+        "description": "Researches external and current information in primary sources and returns cited findings without editing. Use when a question depends on documentation, releases or the web.",
+        "off": false,
+        "lock": {
+         "kind": "core",
+         "names": []
+        }
+       },
+       {
+        "name": "coach",
+        "tier": "deep",
+        "description": "Propose improvements to agent, skill and instruction definitions from observed evidence. Use when an agent misbehaves, repeats friction or a definition needs review.",
+        "off": false,
+        "lock": {
+         "kind": "core",
+         "names": []
+        }
+       }
+      ],
+      "skills": [
+       {
+        "name": "audit",
+        "description": "Evidence-gated focused or full agent-team audit. Focused mode investigates one workflow incident; full mode rates the complete team after major milestones or explicit request."
+       },
+       {
+        "name": "session-close",
+        "description": "Close substantial work with one exact resume point, updating only the documentation dimensions that changed. Use at the end of a session that produced state worth preserving."
+       },
+       {
+        "name": "session-start",
+        "description": "Resume work from the shortest current context. Use at the start of a session; expand context and validation only when the requested task needs them."
+       }
+      ],
+      "modes": [
+       {
+        "name": "ANSWER",
+        "route": "answer directly, no dispatch, no mutation."
+       },
+       {
+        "name": "ANALYSIS",
+        "route": "targeted read-only investigation; dispatch only for needed expertise."
+       }
+      ],
+      "mcp": [],
+      "instructions": true,
+      "presets": [
+       {
+        "name": "developer",
+        "title": "Developer"
+       },
+       {
+        "name": "life",
+        "title": "Personal life"
+       },
+       {
+        "name": "manager",
+        "title": "People manager"
+       },
+       {
+        "name": "ops",
+        "title": "Operations"
+       },
+       {
+        "name": "product",
+        "title": "Product"
+       },
+       {
+        "name": "tech-lead",
+        "title": "Tech lead"
+       }
+      ],
+      "branding": null,
+      "templates": 0,
+      "requires": {
+       "packs": [],
+       "engines": []
+      },
+      "problems": []
+     }
+    },
+    {
+     "name": "creative",
+     "version": "0.1.0",
+     "layer": "core",
+     "enabled": false,
+     "defaultEnabled": false,
+     "contributes": [
+      "agents",
+      "skills",
+      "modes"
+     ],
+     "description": "The presenter agent for slides and decks, and the skill that builds a branding pack.",
+     "descriptionSource": "pack.json",
+     "contents": {
+      "agents": [
+       {
+        "name": "presenter",
+        "tier": "standard",
+        "description": "Writes and delivers presentations for human audiences: story, slides, timed speech, review and exports, in Slidev or PowerPoint, with a pack's brand or a neutral theme. Use for decks, talks, speaker notes and exports.",
+        "off": false,
+        "lock": {
+         "kind": "mode",
+         "names": [
+          "PRESENT"
+         ]
+        }
+       },
+       {
+        "name": "designer",
+        "tier": "standard",
+        "description": "Designs slide layouts, motion, themes and branding packs, extracts a brand from existing material, and edits received PowerPoint files safely. Use for how slides look and move, a new layout or theme, a brand pack, or a change in a PPTX som\u2026",
+        "off": false,
+        "lock": {
+         "kind": "mode",
+         "names": [
+          "PRESENT"
+         ]
+        }
+       }
+      ],
+      "skills": [
+       {
+        "name": "brand-extract",
+        "description": "Extract a brand from its sources (a website, a brand kit or style guide, an existing deck or template) into a draft cairn.branding/2 folder with design tokens, musts and a source for every fact. Use when a branding pack must be built from\u2026"
+       },
+       {
+        "name": "brand-pack-builder",
+        "description": "Build or finish a branding pack (cairn.branding/2 brand.json, design tokens, sources.md, a theme per engine) from brand facts or an extracted draft, so presenter and designer can load it. Use when a deck needs a non-default brand or a pack\u2026"
+       },
+       {
+        "name": "deck-craft",
+        "description": "Presentation craft for human audiences - story arc, one message per slide, readable headlines, purposeful motion, no private codes - as rules to write a deck and as a review checklist. Use when writing, restructuring or reviewing any slide\u2026"
+       },
+       {
+        "name": "deck-review",
+        "description": "Review a finished or draft deck before it is shown - story and craft, the brand's musts, the image test of every click, and the timing - and return ranked findings without editing. Use before a rehearsal, an export or a handover of any dec\u2026"
+       },
+       {
+        "name": "layout-design",
+        "description": "Create or change a slide layout in a deck theme - sheet first (purpose, capacity, motion, API), then the layout, then a gallery slide filled to capacity and the image test. Use when no existing layout fits a slide's job or a theme needs a\u2026"
+       },
+       {
+        "name": "pptx-edit",
+        "description": "Edit a PowerPoint file someone sent (change text, a slide, a chart's data, add a slide from its own layouts) without breaking its template, then prove what changed with a before and after diff. Use when asked to modify an existing .pptx ra\u2026"
+       },
+       {
+        "name": "speech",
+        "description": "Write the speaker's speech for a deck at three levels - full script, cue notes, keywords - fitted to the time slot, synchronized with the slides' clicks, with likely questions. Use when a deck needs speaker notes, a rehearsal script or a t\u2026"
+       }
+      ],
+      "modes": [
+       {
+        "name": "PRESENT",
+        "route": "one presenter brief for a deck or talk, with the audience, slot, the idea to keep and the output format."
+       },
+       {
+        "name": "DESIGN",
+        "route": "one designer brief for a layout, theme, brand pack or received PPTX edit, with the brand and the files."
+       }
+      ],
+      "mcp": [],
+      "instructions": false,
+      "presets": [],
+      "branding": null,
+      "templates": 0,
+      "requires": {
+       "packs": [
+        {
+         "name": "core",
+         "range": ">=0.1 <1"
+        }
+       ],
+       "engines": [
+        {
+         "name": "node",
+         "optional": false,
+         "range": ">=22.22.0"
+        },
+        {
+         "name": "slidev",
+         "optional": true,
+         "range": null
+        },
+        {
+         "name": "python-pptx",
+         "optional": true,
+         "range": null
+        },
+        {
+         "name": "libreoffice",
+         "optional": true,
+         "range": null
+        },
+        {
+         "name": "playwright",
+         "optional": true,
+         "range": null
+        }
+       ]
+      },
+      "problems": []
+     }
+    },
+    {
+     "name": "dev",
+     "version": "0.1.0",
+     "layer": "core",
+     "enabled": true,
+     "defaultEnabled": true,
+     "contributes": [
+      "agents",
+      "skills",
+      "modes"
+     ],
+     "description": "Planner, developer, qa, committer and docs keeper, with the coordinator modes and skills for building and shipping code.",
+     "descriptionSource": "pack.json",
+     "contents": {
+      "agents": [
+       {
+        "name": "planner",
+        "tier": "deep",
+        "description": "Turn a bounded brief into a small, testable plan, or map an unfamiliar repository in discovery mode, without editing files. Use when scope is unclear, multi-file or risky, or project context is missing.",
+        "off": false,
+        "lock": {
+         "kind": "mode",
+         "names": [
+          "IMPLEMENT"
+         ]
+        }
+       },
+       {
+        "name": "developer",
+        "tier": "standard",
+        "description": "Implement an approved slice and its tests in the assigned writable target, including isolated worktree slices, report-first cleanup and evidence-based diagrams. Use once the plan is approved.",
+        "off": false,
+        "lock": {
+         "kind": "mode",
+         "names": [
+          "IMPLEMENT"
+         ]
+        }
+       },
+       {
+        "name": "qa",
+        "tier": "standard",
+        "description": "Review and test a slice independently with severity-ordered findings, or run evaluation commands and report actual metrics. Use after a substantial change or when runtime evidence is stale.",
+        "off": false,
+        "lock": {
+         "kind": "mode",
+         "names": [
+          "IMPLEMENT",
+          "VALIDATE"
+         ]
+        }
+       },
+       {
+        "name": "committer",
+        "tier": "light",
+        "description": "Stage only an approved change set, commit it conventionally and verify the resulting revision. Use once changes are validated.",
+        "off": false,
+        "lock": {
+         "kind": "mode",
+         "names": [
+          "RELEASE"
+         ]
+        }
+       },
+       {
+        "name": "docs-keeper",
+        "tier": "light",
+        "description": "Update only documentation affected by an approved implementation. Use after a change that alters documented behavior.",
+        "off": false,
+        "lock": {
+         "kind": "mode",
+         "names": [
+          "DOCS_ONLY"
+         ]
+        }
+       }
+      ],
+      "skills": [
+       {
+        "name": "feature",
+        "description": "Deliver a code or configuration feature end to end through the coordinator's IMPLEMENT mode. Use when implementation, validation and affected docs are requested; not for analysis, docs-only, validation-only or review work."
+       },
+       {
+        "name": "hygiene",
+        "description": "Safe repository hygiene workflow - detect deprecated or out-of-scope code, propose cleanup with evidence, execute approved slices, then sync docs."
+       },
+       {
+        "name": "infer-check",
+        "description": "Low-cost inference/eval check \u2014 dispatch qa in Evaluation mode to run val/test metrics and artifact validation with concise output."
+       },
+       {
+        "name": "review",
+        "description": "Review a module, feature or commit range for regressions, missing tests and quality gaps, with severity-ordered findings and a commit verdict. Use before committing or when confidence in a change is low."
+       }
+      ],
+      "modes": [
+       {
+        "name": "DOCS_ONLY",
+        "route": "direct edit for a trivial single-file note, otherwise one docs-keeper brief."
+       },
+       {
+        "name": "IMPLEMENT",
+        "route": "planner if needed, then developer; add qa according to risk."
+       },
+       {
+        "name": "VALIDATE",
+        "route": "qa, without reopening implementation unless a defect is found."
+       },
+       {
+        "name": "RELEASE",
+        "route": "committer and only the release operations the user asked for."
+       }
+      ],
+      "mcp": [],
+      "instructions": false,
+      "presets": [],
+      "branding": null,
+      "templates": 0,
+      "requires": {
+       "packs": [
+        {
+         "name": "core",
+         "range": ">=0.1 <1"
+        }
+       ],
+       "engines": []
+      },
+      "problems": []
+     }
+    },
+    {
+     "name": "life",
+     "title": "Personal life",
+     "version": "0.1.0",
+     "layer": "core",
+     "enabled": false,
+     "defaultEnabled": false,
+     "contributes": [
+      "skills"
+     ],
+     "description": "Skills for organising a personal life in a brain made from the life template: file documents and facts in the right zone, review each month, list what is due. No agents.",
+     "descriptionSource": "pack.json",
+     "contents": {
+      "agents": [],
+      "skills": [
+       {
+        "name": "life-capture",
+        "description": "File a personal document or fact (a contract, a bill, an appointment, a renewal date, a car service) as a note in the right zone of a life brain, with its due date and without secrets. Use when the user hands over something from their priv\u2026"
+       },
+       {
+        "name": "life-deadlines",
+        "description": "List the upcoming due dates of a life brain (renewals, expiries, inspections, appointments, payments, notice periods) in date order, overdue first. Use when the user asks what is due, before a holiday or a busy period, or as the first step\u2026"
+       },
+       {
+        "name": "life-review",
+        "description": "Run a monthly review of a life brain, zone by zone: deadlines and renewals coming up, budget against plan, open admin tasks, stale notes. Use once a month, or when the user asks what needs attention in their personal life."
+       }
+      ],
+      "modes": [],
+      "mcp": [],
+      "instructions": false,
+      "presets": [],
+      "branding": null,
+      "templates": 0,
+      "requires": {
+       "packs": [
+        {
+         "name": "core",
+         "range": ">=0.1 <1"
+        },
+        {
+         "name": "brain-skill",
+         "range": ">=0.1 <1"
+        }
+       ],
+       "engines": []
+      },
+      "problems": []
+     }
+    },
+    {
+     "name": "manager",
+     "title": "People manager",
+     "version": "0.1.0",
+     "layer": "core",
+     "enabled": false,
+     "defaultEnabled": false,
+     "contributes": [
+      "skills",
+      "modes"
+     ],
+     "description": "Skills for managing people and a team's work: status reports, one-to-ones, decision memos and meeting notes, kept in the brain. No agents.",
+     "descriptionSource": "pack.json",
+     "contents": {
+      "agents": [],
+      "skills": [
+       {
+        "name": "decision-memo",
+        "description": "Write a one-page decision memo with the context, the options, a recommendation and its consequences. Use when a manager must decide or ask someone else to decide, and the choice needs to be clear, reversible or not, and on record."
+       },
+       {
+        "name": "meeting-notes",
+        "description": "Turn a meeting transcript, recording summary or rough notes into decisions, actions with an owner and a date, and open questions, filed in the brain. Use right after a meeting, or when a pile of notes must become a clear record."
+       },
+       {
+        "name": "one-on-one",
+        "description": "Prepare a one-to-one meeting and turn its notes into follow-ups in the brain. Use before a one-to-one with a report, a peer or your own manager, and right after it to record agreements and actions."
+       },
+       {
+        "name": "status-report",
+        "description": "Write a weekly or monthly status report from brain notes and the sources the user points at, with wins first, then risks and asks. Use when a manager needs a team or project update for their own manager, stakeholders or the team."
+       }
+      ],
+      "modes": [
+       {
+        "name": "MANAGE",
+        "route": "direct answer with the matching manager skill (status report, one-to-one, decision memo, meeting notes); brain-keeper files what lasts."
+       }
+      ],
+      "mcp": [],
+      "instructions": false,
+      "presets": [],
+      "branding": null,
+      "templates": 0,
+      "requires": {
+       "packs": [
+        {
+         "name": "core",
+         "range": ">=0.1 <1"
+        }
+       ],
+       "engines": []
+      },
+      "problems": []
+     }
+    }
+   ]
+  },
+  "harnesses": [
+   {
+    "harness": "copilot",
+    "artifacts": {
+     "agents": [
+      {
+       "path": "~/.copilot/agents/coordinator.agent.md",
+       "operation": "file",
+       "name": "file:agents/coordinator.agent.md"
       },
       {
-        "harness": "vscode",
-        "artifacts": {
-          "agents": [],
-          "skills": [],
-          "instructions": [],
-          "mcp": [],
-          "hooks": []
-        },
-        "counts": {
-          "agents": 0,
-          "skills": 0,
-          "instructions": 0,
-          "mcp": 0,
-          "hooks": 0
-        }
+       "path": "~/.copilot/agents/planner.agent.md",
+       "operation": "file",
+       "name": "file:agents/planner.agent.md"
       },
       {
-        "harness": "kiro",
-        "artifacts": {
-          "agents": [
-            {
-              "path": "~/.kiro/agents/cairn-coordinator.json",
-              "operation": "file",
-              "name": "file:agents/cairn-coordinator.json"
-            }
-          ],
-          "skills": [
-            {
-              "path": "~/.kiro/skills/cairn/SKILL.md",
-              "operation": "file",
-              "name": "file:skills/cairn/SKILL.md"
-            },
-            {
-              "path": "~/.kiro/skills/session-start/SKILL.md",
-              "operation": "file",
-              "name": "file:skills/session-start/SKILL.md"
-            },
-            {
-              "path": "~/.kiro/skills/session-close/SKILL.md",
-              "operation": "file",
-              "name": "file:skills/session-close/SKILL.md"
-            },
-            {
-              "path": "~/.kiro/skills/feature/SKILL.md",
-              "operation": "file",
-              "name": "file:skills/feature/SKILL.md"
-            },
-            {
-              "path": "~/.kiro/skills/review/SKILL.md",
-              "operation": "file",
-              "name": "file:skills/review/SKILL.md"
-            }
-          ],
-          "instructions": [
-            {
-              "path": "~/.kiro/steering/cairn.md",
-              "operation": "file",
-              "name": "file:steering/cairn.md"
-            },
-            {
-              "path": "~/.kiro/steering/cairn-coordinator.md",
-              "operation": "file",
-              "name": "file:steering/cairn-coordinator.md"
-            },
-            {
-              "path": "~/.kiro/steering/cairn-planner.md",
-              "operation": "file",
-              "name": "file:steering/cairn-planner.md"
-            },
-            {
-              "path": "~/.kiro/steering/cairn-developer.md",
-              "operation": "file",
-              "name": "file:steering/cairn-developer.md"
-            },
-            {
-              "path": "~/.kiro/steering/cairn-qa.md",
-              "operation": "file",
-              "name": "file:steering/cairn-qa.md"
-            },
-            {
-              "path": "~/.kiro/steering/cairn-committer.md",
-              "operation": "file",
-              "name": "file:steering/cairn-committer.md"
-            },
-            {
-              "path": "~/.kiro/steering/cairn-docs-keeper.md",
-              "operation": "file",
-              "name": "file:steering/cairn-docs-keeper.md"
-            },
-            {
-              "path": "~/.kiro/steering/cairn-brain-keeper.md",
-              "operation": "file",
-              "name": "file:steering/cairn-brain-keeper.md"
-            },
-            {
-              "path": "~/.kiro/steering/cairn-coach.md",
-              "operation": "file",
-              "name": "file:steering/cairn-coach.md"
-            }
-          ],
-          "mcp": [
-            {
-              "path": "~/.kiro/settings/mcp.json",
-              "operation": "mcp",
-              "name": "cairn"
-            }
-          ],
-          "hooks": [
-            {
-              "path": "~/.kiro/hooks/cairn-session-start.kiro.hook",
-              "operation": "file",
-              "name": "file:hooks/cairn-session-start.kiro.hook"
-            }
-          ]
-        },
-        "counts": {
-          "agents": 1,
-          "skills": 5,
-          "instructions": 9,
-          "mcp": 1,
-          "hooks": 1
-        }
+       "path": "~/.copilot/agents/developer.agent.md",
+       "operation": "file",
+       "name": "file:agents/developer.agent.md"
+      },
+      {
+       "path": "~/.copilot/agents/qa.agent.md",
+       "operation": "file",
+       "name": "file:agents/qa.agent.md"
+      },
+      {
+       "path": "~/.copilot/agents/committer.agent.md",
+       "operation": "file",
+       "name": "file:agents/committer.agent.md"
+      },
+      {
+       "path": "~/.copilot/agents/docs-keeper.agent.md",
+       "operation": "file",
+       "name": "file:agents/docs-keeper.agent.md"
+      },
+      {
+       "path": "~/.copilot/agents/brain-keeper.agent.md",
+       "operation": "file",
+       "name": "file:agents/brain-keeper.agent.md"
+      },
+      {
+       "path": "~/.copilot/agents/coach.agent.md",
+       "operation": "file",
+       "name": "file:agents/coach.agent.md"
       }
-    ],
-    "budget": {
-      "packs": [
-        "brain-skill",
-        "core",
-        "dev",
-        "personal"
-      ],
-      "budgets": {
-        "alwaysLoaded": 1850,
-        "instructions": 600,
-        "coordinator": 1000,
-        "agent": 700,
-        "skill": 1500,
-        "packAddition": 200
+     ],
+     "skills": [
+      {
+       "path": "~/.copilot/skills/cairn/SKILL.md",
+       "operation": "file",
+       "name": "file:skills/cairn/SKILL.md"
       },
-      "findings": [],
-      "harnesses": [
-        {
-          "harness": "copilot",
-          "alwaysLoaded": {
-            "words": 838,
-            "limit": 1850,
-            "status": "ok"
-          },
-          "instructions": {
-            "words": 161,
-            "limit": 600,
-            "status": "ok",
-            "files": [
-              "copilot-instructions.md"
-            ]
-          },
-          "coordinator": {
-            "words": 677,
-            "limit": 1000,
-            "status": "ok",
-            "files": [
-              "agents/coordinator.agent.md"
-            ]
-          },
-          "packAdditions": [
-            {
-              "pack": "brain-skill",
-              "words": 0,
-              "limit": 200,
-              "status": "ok"
-            },
-            {
-              "pack": "personal",
-              "words": 48,
-              "limit": 200,
-              "status": "ok"
-            }
-          ],
-          "unbudgetedAlwaysLoaded": []
-        },
-        {
-          "harness": "kiro",
-          "alwaysLoaded": {
-            "words": 873,
-            "limit": 1850,
-            "status": "ok"
-          },
-          "instructions": {
-            "words": 168,
-            "limit": 600,
-            "status": "ok",
-            "files": [
-              "steering/cairn.md"
-            ]
-          },
-          "coordinator": {
-            "words": 705,
-            "limit": 1000,
-            "status": "ok",
-            "files": [
-              "agents/cairn-coordinator.json"
-            ]
-          },
-          "packAdditions": [
-            {
-              "pack": "brain-skill",
-              "words": 0,
-              "limit": 200,
-              "status": "ok"
-            },
-            {
-              "pack": "personal",
-              "words": 48,
-              "limit": 200,
-              "status": "ok"
-            }
-          ],
-          "unbudgetedAlwaysLoaded": []
-        }
+      {
+       "path": "~/.copilot/skills/session-start/SKILL.md",
+       "operation": "file",
+       "name": "file:skills/session-start/SKILL.md"
+      },
+      {
+       "path": "~/.copilot/skills/session-close/SKILL.md",
+       "operation": "file",
+       "name": "file:skills/session-close/SKILL.md"
+      },
+      {
+       "path": "~/.copilot/skills/feature/SKILL.md",
+       "operation": "file",
+       "name": "file:skills/feature/SKILL.md"
+      },
+      {
+       "path": "~/.copilot/skills/review/SKILL.md",
+       "operation": "file",
+       "name": "file:skills/review/SKILL.md"
+      }
+     ],
+     "instructions": [
+      {
+       "path": "~/.copilot/copilot-instructions.md",
+       "operation": "block",
+       "name": "cairn-instructions"
+      }
+     ],
+     "mcp": [
+      {
+       "path": "~/.copilot/mcp-config.json",
+       "operation": "mcp",
+       "name": "cairn"
+      }
+     ],
+     "hooks": []
+    },
+    "counts": {
+     "agents": 8,
+     "skills": 5,
+     "instructions": 1,
+     "mcp": 1,
+     "hooks": 0
+    }
+   },
+   {
+    "harness": "vscode",
+    "artifacts": {
+     "agents": [],
+     "skills": [],
+     "instructions": [],
+     "mcp": [],
+     "hooks": []
+    },
+    "counts": {
+     "agents": 0,
+     "skills": 0,
+     "instructions": 0,
+     "mcp": 0,
+     "hooks": 0
+    }
+   },
+   {
+    "harness": "kiro",
+    "artifacts": {
+     "agents": [
+      {
+       "path": "~/.kiro/agents/cairn-coordinator.json",
+       "operation": "file",
+       "name": "file:agents/cairn-coordinator.json"
+      }
+     ],
+     "skills": [
+      {
+       "path": "~/.kiro/skills/cairn/SKILL.md",
+       "operation": "file",
+       "name": "file:skills/cairn/SKILL.md"
+      },
+      {
+       "path": "~/.kiro/skills/session-start/SKILL.md",
+       "operation": "file",
+       "name": "file:skills/session-start/SKILL.md"
+      },
+      {
+       "path": "~/.kiro/skills/session-close/SKILL.md",
+       "operation": "file",
+       "name": "file:skills/session-close/SKILL.md"
+      },
+      {
+       "path": "~/.kiro/skills/feature/SKILL.md",
+       "operation": "file",
+       "name": "file:skills/feature/SKILL.md"
+      },
+      {
+       "path": "~/.kiro/skills/review/SKILL.md",
+       "operation": "file",
+       "name": "file:skills/review/SKILL.md"
+      }
+     ],
+     "instructions": [
+      {
+       "path": "~/.kiro/steering/cairn.md",
+       "operation": "file",
+       "name": "file:steering/cairn.md"
+      },
+      {
+       "path": "~/.kiro/steering/cairn-coordinator.md",
+       "operation": "file",
+       "name": "file:steering/cairn-coordinator.md"
+      },
+      {
+       "path": "~/.kiro/steering/cairn-planner.md",
+       "operation": "file",
+       "name": "file:steering/cairn-planner.md"
+      },
+      {
+       "path": "~/.kiro/steering/cairn-developer.md",
+       "operation": "file",
+       "name": "file:steering/cairn-developer.md"
+      },
+      {
+       "path": "~/.kiro/steering/cairn-qa.md",
+       "operation": "file",
+       "name": "file:steering/cairn-qa.md"
+      },
+      {
+       "path": "~/.kiro/steering/cairn-committer.md",
+       "operation": "file",
+       "name": "file:steering/cairn-committer.md"
+      },
+      {
+       "path": "~/.kiro/steering/cairn-docs-keeper.md",
+       "operation": "file",
+       "name": "file:steering/cairn-docs-keeper.md"
+      },
+      {
+       "path": "~/.kiro/steering/cairn-brain-keeper.md",
+       "operation": "file",
+       "name": "file:steering/cairn-brain-keeper.md"
+      },
+      {
+       "path": "~/.kiro/steering/cairn-coach.md",
+       "operation": "file",
+       "name": "file:steering/cairn-coach.md"
+      }
+     ],
+     "mcp": [
+      {
+       "path": "~/.kiro/settings/mcp.json",
+       "operation": "mcp",
+       "name": "cairn"
+      }
+     ],
+     "hooks": [
+      {
+       "path": "~/.kiro/hooks/cairn-session-start.kiro.hook",
+       "operation": "file",
+       "name": "file:hooks/cairn-session-start.kiro.hook"
+      }
+     ]
+    },
+    "counts": {
+     "agents": 1,
+     "skills": 5,
+     "instructions": 9,
+     "mcp": 1,
+     "hooks": 1
+    }
+   }
+  ],
+  "budget": {
+   "packs": [
+    "brain-skill",
+    "core",
+    "dev",
+    "personal"
+   ],
+   "budgets": {
+    "alwaysLoaded": 1850,
+    "instructions": 600,
+    "coordinator": 1000,
+    "agent": 700,
+    "skill": 1500,
+    "packAddition": 200
+   },
+   "findings": [],
+   "harnesses": [
+    {
+     "harness": "copilot",
+     "alwaysLoaded": {
+      "words": 838,
+      "limit": 1850,
+      "status": "ok"
+     },
+     "instructions": {
+      "words": 161,
+      "limit": 600,
+      "status": "ok",
+      "files": [
+       "copilot-instructions.md"
       ]
-    },
-    "drift": {
-      "checked": 24,
-      "drifted": []
-    },
-    "pending": {
-      "changed": [
-        {
-          "path": "~/.kiro/agents/cairn-coordinator.json",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/skills/cairn/SKILL.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/skills/session-start/SKILL.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/skills/session-close/SKILL.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/skills/feature/SKILL.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/skills/review/SKILL.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/steering/cairn.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/steering/cairn-coordinator.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/steering/cairn-planner.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/steering/cairn-developer.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/steering/cairn-qa.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/steering/cairn-committer.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/steering/cairn-docs-keeper.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/steering/cairn-brain-keeper.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/steering/cairn-coach.md",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/settings/mcp.json",
-          "action": "create"
-        },
-        {
-          "path": "~/.kiro/hooks/cairn-session-start.kiro.hook",
-          "action": "create"
-        }
-      ],
-      "skipped": []
-    },
-    "doctor": {
-      "node": {
-        "version": "24.22.1",
-        "major": 24,
-        "minimum": "24.22.1",
-        "supported": true,
-        "status": "ok",
-        "message": null
-      },
-      "drift": {
-        "count": 0,
-        "files": [],
-        "checked": 24
-      },
-      "sqlite": {
-        "available": true,
-        "fts5": true
-      },
-      "git": {
-        "available": true,
-        "version": "git version 2.56.1.windows.1"
-      },
-      "vault": {
-        "path": "~/OneDrive/Brain",
-        "found": true,
-        "schemaVersion": 2,
-        "v2": true
-      },
-      "backup": {
-        "configured": false
-      },
-      "installedBlocks": {
-        "manifest": true,
-        "intact": true,
-        "files": []
-      },
-      "tools": [
-        {
-          "id": "copilot",
-          "name": "Copilot CLI",
-          "path": "~/.copilot",
-          "detected": true,
-          "configured": true,
-          "status": "installed"
-        },
-        {
-          "id": "vscode",
-          "name": "VS Code",
-          "path": "~/AppData/Roaming/Code",
-          "detected": true,
-          "configured": true,
-          "status": "installed"
-        },
-        {
-          "id": "kiro",
-          "name": "Kiro",
-          "path": "~/.kiro",
-          "detected": true,
-          "configured": false,
-          "status": "not installed"
-        }
+     },
+     "coordinator": {
+      "words": 677,
+      "limit": 1000,
+      "status": "ok",
+      "files": [
+       "agents/coordinator.agent.md"
       ]
+     },
+     "packAdditions": [
+      {
+       "pack": "brain-skill",
+       "words": 0,
+       "limit": 200,
+       "status": "ok"
+      },
+      {
+       "pack": "personal",
+       "words": 48,
+       "limit": 200,
+       "status": "ok"
+      }
+     ],
+     "unbudgetedAlwaysLoaded": []
     },
-    "doctorStatus": "warn"
-  }
+    {
+     "harness": "kiro",
+     "alwaysLoaded": {
+      "words": 873,
+      "limit": 1850,
+      "status": "ok"
+     },
+     "instructions": {
+      "words": 168,
+      "limit": 600,
+      "status": "ok",
+      "files": [
+       "steering/cairn.md"
+      ]
+     },
+     "coordinator": {
+      "words": 705,
+      "limit": 1000,
+      "status": "ok",
+      "files": [
+       "agents/cairn-coordinator.json"
+      ]
+     },
+     "packAdditions": [
+      {
+       "pack": "brain-skill",
+       "words": 0,
+       "limit": 200,
+       "status": "ok"
+      },
+      {
+       "pack": "personal",
+       "words": 48,
+       "limit": 200,
+       "status": "ok"
+      }
+     ],
+     "unbudgetedAlwaysLoaded": []
+    }
+   ]
+  },
+  "drift": {
+   "checked": 24,
+   "drifted": []
+  },
+  "pending": {
+   "changed": [
+    {
+     "path": "~/.kiro/agents/cairn-coordinator.json",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/skills/cairn/SKILL.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/skills/session-start/SKILL.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/skills/session-close/SKILL.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/skills/feature/SKILL.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/skills/review/SKILL.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/steering/cairn.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/steering/cairn-coordinator.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/steering/cairn-planner.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/steering/cairn-developer.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/steering/cairn-qa.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/steering/cairn-committer.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/steering/cairn-docs-keeper.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/steering/cairn-brain-keeper.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/steering/cairn-coach.md",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/settings/mcp.json",
+     "action": "create"
+    },
+    {
+     "path": "~/.kiro/hooks/cairn-session-start.kiro.hook",
+     "action": "create"
+    }
+   ],
+   "skipped": []
+  },
+  "doctor": {
+   "node": {
+    "version": "24.22.1",
+    "major": 24,
+    "minimum": "24.22.1",
+    "supported": true,
+    "status": "ok",
+    "message": null
+   },
+   "drift": {
+    "count": 0,
+    "files": [],
+    "checked": 24
+   },
+   "sqlite": {
+    "available": true,
+    "fts5": true
+   },
+   "git": {
+    "available": true,
+    "version": "git version 2.56.1.windows.1"
+   },
+   "vault": {
+    "path": "~/OneDrive/Brain",
+    "found": true,
+    "schemaVersion": 2,
+    "v2": true
+   },
+   "backup": {
+    "configured": false
+   },
+   "installedBlocks": {
+    "manifest": true,
+    "intact": true,
+    "files": []
+   },
+   "tools": [
+    {
+     "id": "copilot",
+     "name": "Copilot CLI",
+     "path": "~/.copilot",
+     "detected": true,
+     "configured": true,
+     "status": "installed"
+    },
+    {
+     "id": "vscode",
+     "name": "VS Code",
+     "path": "~/AppData/Roaming/Code",
+     "detected": true,
+     "configured": true,
+     "status": "installed"
+    },
+    {
+     "id": "kiro",
+     "name": "Kiro",
+     "path": "~/.kiro",
+     "detected": true,
+     "configured": false,
+     "status": "not installed"
+    }
+   ]
+  },
+  "doctorStatus": "warn"
+ }
 }
