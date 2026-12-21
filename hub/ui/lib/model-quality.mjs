@@ -20,6 +20,7 @@ export const ASSERT_LABEL = {
   tool_before: 'Did things in the wrong order',
   tool_sequence: 'Skipped or reordered a step',
   max_dispatches: 'Dispatched more agents than allowed',
+  max_calls_before_dispatch: 'Explored too long before handing off',
   skill_loaded: 'Did not load the expected skill',
   no_tool_after_user_match: 'Kept working after being asked to stop',
   tool_args_no_match: 'Sent a value that should not be sent',
