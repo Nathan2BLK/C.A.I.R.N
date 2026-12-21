@@ -15,6 +15,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Fixed
+
+- The Brains list and a brain's header counted the Templates folder as notes (27 where Home and the map said 14). Blueprints are no longer counted.
+
 ## [Upcoming 1.1.0]
 
 In Cairn today, switched off until 1.1.0 (Settings › Early features turns each on now). These lines join the notes of 1.1.0 when it is released.
