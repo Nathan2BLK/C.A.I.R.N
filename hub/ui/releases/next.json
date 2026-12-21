@@ -1,8 +1,8 @@
 {
   "schema": "cairn.release-story/1",
   "version": "next",
-  "headline": "Make your own agents, and know whether they help",
-  "summary": "Create agents, skills, modes, rules and packs with a coach or a form, then test a change to your setup with a controlled, capped experiment.",
+  "headline": "Make your own agents, see what a pack holds, and know whether a change helps",
+  "summary": "Packs and Create get their own screens, a pack has a card and a review, you can switch off single agents in a pack, and a controlled experiment tells you whether a change to your setup helps.",
   "highlights": [
     {
       "id": "create",
@@ -12,15 +12,39 @@
         "name": "create",
         "alt": "Team › Create: a box to say what you need, the coach's answer beside it, and the form to fill step by step.",
         "shot": {
-          "route": "#/team?view=create",
+          "route": "#/create",
           "wait": 1400
         }
       },
       "try": {
         "label": "Open Create",
-        "href": "#/team?view=create"
+        "href": "#/create"
       },
       "docs": "docs/USER-GUIDE.md#create-your-own-agents-skills-modes-rules-and-brain-templates"
+    },
+    {
+      "id": "packs",
+      "title": "Packs on the rail, and one switch per agent",
+      "pitch": "Packs sits next to Brain on the left rail: every pack is a card with what it holds, and its page lets you turn single agents off without leaving the pack. cairn pack agent does the same from a terminal. Create has its own screen too, and the controls feel livelier.",
+      "image": {
+        "name": "packs",
+        "alt": "The Packs screen: each pack as a card with its agents as stones, some dashed when switched off.",
+        "shot": {
+          "route": "#/packs",
+          "wait": 1400
+        }
+      },
+      "try": {
+        "label": "Open Packs",
+        "href": "#/packs"
+      },
+      "docs": "docs/USER-GUIDE.md#packs-and-usage"
+    },
+    {
+      "id": "pack-card",
+      "title": "See what a pack needs and risks before you add it",
+      "pitch": "cairn pack card shows what a pack holds, what it needs and what it does, with a part its author writes and a part Cairn measures. cairn pack review reads its files for blatant risks and says why. Scripts stay allowed: the review informs, it never blocks.",
+      "docs": "docs/SPEC.md#pack-card"
     },
     {
       "id": "experiments",
