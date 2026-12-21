@@ -38,6 +38,9 @@ const bad = (code, message) => { throw new HubError(400, code, message); };
 // to ~/.cairn is the vault or ~/.cairn (core/security/real-path.mjs).
 const registeredAt = (vault, path) => loadBrains(vault).brains.find((brain) => brain.path && samePlace(brain.path, path));
 
+// The Templates folder holds blueprints, not notes: the brain screen and the map leave it out, so the count does too.
+const TEMPLATES_FOLDER = 'Templates';
+
 /**
  * Markdown files of a brain, in total and per top-level folder, without reading one: a cheap count
  * for the list (the brain screen scans the active brain in full). Stops counting past a cap.
@@ -56,7 +59,7 @@ export function countFiles(root) {
     for (const entry of entries) {
       if (total >= MAX_FILES_COUNTED) { capped = true; return; }
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIRECTORIES.has(entry.name)) walk(join(directory, entry.name), top ?? entry.name);
+        if (!SKIPPED_DIRECTORIES.has(entry.name) && !(top === null && entry.name === TEMPLATES_FOLDER)) walk(join(directory, entry.name), top ?? entry.name);
       } else if (entry.isFile() && entry.name.endsWith('.md')) {
         total += 1;
         const key = top ?? '';
@@ -83,7 +86,7 @@ export async function countFilesAsync(root) {
     for (const entry of entries) {
       if (total >= MAX_FILES_COUNTED) { capped = true; return; }
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIRECTORIES.has(entry.name)) await walk(join(directory, entry.name), top ?? entry.name);
+        if (!SKIPPED_DIRECTORIES.has(entry.name) && !(top === null && entry.name === TEMPLATES_FOLDER)) await walk(join(directory, entry.name), top ?? entry.name);
       } else if (entry.isFile() && entry.name.endsWith('.md')) {
         total += 1;
         const key = top ?? '';
