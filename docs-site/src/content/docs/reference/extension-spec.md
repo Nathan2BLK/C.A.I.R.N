@@ -611,8 +611,6 @@ A declaration the measure contradicts is a finding, so the card cannot flatter t
 
 **Needs are offered, never run.** `cairn pack add` lists them with the reason each is needed. `--check` looks for the engines among them (version probes only); for one that is missing the card shows the engine's install proposal, one confirmed step at a time (see Engines). Programs, services, apps and accounts are listed as not checked rather than guessed.
 
-The command is an early feature (`pack-card`, planned for 1.2.0): until then `cairn pack card` says so, and `cairn pack validate` leaves the card and these findings out.
-
 ## Pack review
 
 `cairn pack review <name | folder> [--json]` reads every text file of a pack with fixed rules and answers with a level and the reasons, each with its file and line. It runs nothing from the pack and does not decide for you: packs and the scripts in them are allowed for everyone, and the review is how you choose with open eyes. `cairn pack add` prints a short version.
