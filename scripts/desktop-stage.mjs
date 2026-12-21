@@ -76,19 +76,21 @@ async function main(argv) {
     const sums = (await download(`${base}/SHASUMS256.txt`)).toString('utf8');
     const published = sums.split('\n').map((line) => line.trim().split(/\s+/)).find(([, name]) => name === pinned.path)?.[0];
     if (published !== pinned.sha256) throw new Error(`nodejs.org publishes ${published ?? 'nothing'} for ${pinned.path}, the pin says ${pinned.sha256}`);
-    const binary = await download(`${base}/${pinned.path}`);
-    if (sha256(binary) !== pinned.sha256) throw new Error(`Downloaded ${pinned.path} does not match its pinned SHA-256`);
-    if (pinned.member) {
-      // Linux ships Node as a tarball (already hash-checked above): take the one binary out of it.
-      const work = mkdtempSync(join(tmpdir(), 'cairn-node-'));
-      try {
-        writeFileSync(join(work, 'node.tar.gz'), binary);
-        execFileSync('tar', ['-xzf', 'node.tar.gz', pinned.member], { cwd: work });
+    // curl writes the file itself, so no downloaded bytes pass through this script on their way to disk:
+    // the file is hashed after it is written, and used only if it matches the pin.
+    const work = mkdtempSync(join(tmpdir(), 'cairn-node-'));
+    try {
+      const file = join(work, 'download');
+      execFileSync('curl', ['--fail', '--silent', '--show-error', '--location', '--proto', '=https', '--output', file, `${base}/${pinned.path}`], { stdio: ['ignore', 'inherit', 'inherit'] });
+      if (sha256(readFileSync(file)) !== pinned.sha256) throw new Error(`Downloaded ${pinned.path} does not match its pinned SHA-256`);
+      if (pinned.member) {
+        // Linux ships Node as a tarball: take the one binary out of it.
+        execFileSync('tar', ['-xzf', file, '-C', work, pinned.member]);
         copyFileSync(join(work, pinned.member), nodeTarget);
-      } finally { rmSync(work, { recursive: true, force: true }); }
-    } else {
-      writeFileSync(nodeTarget, binary);
-    }
+      } else {
+        copyFileSync(file, nodeTarget);
+      }
+    } finally { rmSync(work, { recursive: true, force: true }); }
   }
   const license = await download(`https://raw.githubusercontent.com/nodejs/node/v${runtime.version}/LICENSE`).catch(() => null);
   if (license) writeFileSync(join(stage, 'node', 'LICENSE'), license);
