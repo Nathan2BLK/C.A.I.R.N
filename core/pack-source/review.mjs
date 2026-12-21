@@ -7,10 +7,10 @@
 // detectors for prompt injection measured near-perfect precision and very low recall (PIDS-Bench, arXiv
 // 2609.15017), so `low` means "nothing found", never "safe". The pack is the owner's to choose; this is
 // the help to choose with open eyes.
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { instructionSignals } from '../brain/injection.mjs';
-import { parseJson } from '../fs/json.mjs';
+import { parseJson, readFileWithStat } from '../fs/json.mjs';
 import { scanDirectory } from '../security/scan.mjs';
 
 export const REVIEW_SCHEMA = 'cairn.pack-review/1';
@@ -88,9 +88,12 @@ export function reviewPack(dir) {
     const ext = extensionOf(file.display);
     if (SCRIPT_EXTENSIONS.has(ext)) add('ships-script', 'info', file.display, 'a script the pack ships: read it before anything runs it');
     if (!TEXT_EXTENSIONS.has(ext) && ext !== '') { skipped.push(`${file.display} is not a text file and was not read`); continue; }
-    if (file.size > MAX_FILE_BYTES) { skipped.push(`${file.display} is over ${MAX_FILE_BYTES / 1024} KB and was not read`); continue; }
     let text;
-    try { text = readFileSync(file.path, 'utf8'); } catch { skipped.push(`${file.display} cannot be read`); continue; }
+    try {
+      // One open handle: the size and kind checked are those of the file read.
+      ({ text } = readFileWithStat(file.path, { maxBytes: MAX_FILE_BYTES }));
+    } catch { skipped.push(`${file.display} cannot be read`); continue; }
+    if (text === null) { skipped.push(`${file.display} is over ${MAX_FILE_BYTES / 1024} KB or not a regular file and was not read`); continue; }
     scanned += 1;
     const lines = text.split(/\r?\n/);
     lines.forEach((content, index) => {

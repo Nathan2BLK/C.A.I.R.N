@@ -9,9 +9,8 @@
 //
 // Pure and total: it reads files only, never runs anything from the pack, and never throws. Anything it cannot
 // read becomes a named `problems` entry and a finding, so a card is always produced.
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseJson } from '../fs/json.mjs';
+import { parseJson, readFileWithStat } from '../fs/json.mjs';
 
 export const CARD_SCHEMA = 'cairn.pack-card/1';
 export const CARD_FILE = 'card.json';
@@ -62,14 +61,17 @@ export function readDeclaredCard(dir) {
   const findings = [];
   const add = (rule, severity, message) => findings.push({ rule, severity, message, file: CARD_FILE });
   const file = join(dir, CARD_FILE);
-  if (!existsSync(file)) return { present: false, declared: null, findings };
   let raw;
   try {
-    const stat = lstatSync(file);
-    if (!stat.isFile()) { add('card-shape', 'error', 'card.json must be a regular file.'); return { present: true, declared: null, findings }; }
-    if (stat.size > MAX_CARD_BYTES) { add('card-shape', 'error', `card.json is ${stat.size} bytes; the limit is ${MAX_CARD_BYTES}.`); return { present: true, declared: null, findings }; }
-    raw = parseJson(readFileSync(file, 'utf8'));
+    // One open handle: the checks are about the very file that is read, so nothing can change between them.
+    const { stat, text } = readFileWithStat(file, { maxBytes: MAX_CARD_BYTES });
+    if (text === null) {
+      add('card-shape', 'error', stat.isFile() ? `card.json is ${stat.size} bytes; the limit is ${MAX_CARD_BYTES}.` : 'card.json must be a regular file.');
+      return { present: true, declared: null, findings };
+    }
+    raw = parseJson(text);
   } catch (error) {
+    if (error?.code === 'ENOENT') return { present: false, declared: null, findings };
     add('card-shape', 'error', `card.json cannot be read: ${String(error.message).slice(0, 160)}`);
     return { present: true, declared: null, findings };
   }
