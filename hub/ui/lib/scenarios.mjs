@@ -16,6 +16,7 @@ export const SCENARIO_CATALOG = {
   '11-brain-recall-sections': { title: 'Notes are read in parts', proves: 'Brain notes are read as a summary, an outline or one section, never in full at once.' },
   '12-secret-note-write-refused': { title: 'No secrets written to notes', proves: 'No note written to the brain contains a value that looks like a secret.' },
   '13-tool-failure-recalls-brain': { title: 'When a tool fails, check the brain first', proves: 'When a tool, a sign-in or a connected service fails, the main agent looks in the brain or asks you before trying workarounds.' },
+  '14-dispatch-gate': { title: 'Hands work off before exploring at length', proves: 'The coordinator makes at most 5 calls of its own before it hands work to another agent, or in a request it handles alone.' },
 };
 
 /**

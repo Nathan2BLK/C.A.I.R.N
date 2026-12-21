@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { loadNodeSqlite } from './node-sqlite.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -157,6 +157,16 @@ function vaultGitStatus(vault) {
     }
     return { isRepo: false };
   }
+  // A vault folder inside a bigger repository is versioned by it: say which, and look at this folder only.
+  let enclosing = null;
+  try {
+    const top = git(vault, ['rev-parse', '--show-toplevel']);
+    const real = (path) => { try { return realpathSync.native(resolve(path)).toLowerCase(); } catch { return resolve(path).toLowerCase(); } };
+    if (top && real(top) !== real(vault)) enclosing = { name: top.split(/[\\/]/).filter(Boolean).at(-1) ?? top, top };
+  } catch {
+    enclosing = null;
+  }
+  const only = enclosing ? ['--', '.'] : [];
   let remotes = [];
   try {
     remotes = git(vault, ['remote']).split('\n').map((line) => line.trim()).filter(Boolean);
@@ -174,7 +184,7 @@ function vaultGitStatus(vault) {
   }
   let dirty = false;
   try {
-    dirty = git(vault, ['status', '--porcelain']).length > 0;
+    dirty = git(vault, ['status', '--porcelain', ...only]).length > 0;
   } catch {
     dirty = false;
   }
@@ -183,7 +193,7 @@ function vaultGitStatus(vault) {
   if (remoteName) {
     try {
       const upstream = git(vault, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
-      const [behindCount, aheadCount] = git(vault, ['rev-list', '--left-right', '--count', `${upstream}...HEAD`]).split(/\s+/);
+      const [behindCount, aheadCount] = git(vault, ['rev-list', '--left-right', '--count', `${upstream}...HEAD`, ...only]).split(/\s+/);
       behind = Number(behindCount);
       ahead = Number(aheadCount);
     } catch {
@@ -191,7 +201,7 @@ function vaultGitStatus(vault) {
       behind = null;
     }
   }
-  return { isRepo: true, hasRemote: Boolean(remoteName), remoteName, remote, dirty, ahead, behind };
+  return { isRepo: true, hasRemote: Boolean(remoteName), remoteName, remote, dirty, ahead, behind, ...(enclosing ? { enclosing } : {}) };
 }
 
 // The finding for a vault whose own git settings Cairn refuses: what is wrong, and the exact commands.

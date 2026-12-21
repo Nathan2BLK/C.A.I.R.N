@@ -297,6 +297,13 @@ function backupCheck(backup) {
     if (git.dirty) bits.push('You have uncommitted changes.');
     if (typeof git.ahead === 'number' && git.ahead > 0) bits.push(`${plural(git.ahead, 'commit')} not pushed to ${git.remoteName || 'the remote'}.`);
     if (typeof git.behind === 'number' && git.behind > 0) bits.push(`${plural(git.behind, 'commit')} behind ${git.remoteName || 'the remote'}.`);
+    if (git.enclosing) {
+      // Part of a bigger repository: versioned by it, saved with its own commit and push (Cairn never commits part of a repository).
+      const detail = `Your brain folder is versioned by the repository ${git.enclosing.name}, which has a remote (${git.remote || git.remoteName}).${bits.length ? ` In this folder: ${bits.join(' ')}` : ''}`;
+      return bits.length
+        ? { id: 'backup', title: 'Brain backup', status: 'info', detail, fix: 'Commit and push that repository to save these notes. Cairn shows the state of this folder but does not commit part of a repository.', command: `git -C "${git.enclosing.top}" push`, link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } }
+        : { id: 'backup', title: 'Brain backup', status: 'ok', detail };
+    }
     const detail = `Your brain folder is already a git repo with a remote (${git.remote || git.remoteName}).${bits.length ? ` ${bits.join(' ')}` : ''}`;
     return bits.length
       ? { id: 'backup', title: 'Brain backup', status: 'info', detail, fix: 'Open your main vault’s Backup tab to see which notes are not saved yet, then Commit and push from there (checked for secrets first).', command: 'cairn brain sync --push', link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } }
@@ -306,6 +313,9 @@ function backupCheck(backup) {
     // A repo, but Cairn's git safety refuses its own settings: say so, never "no history" or "no remote".
     const keys = git.refused.keys.join(', ');
     return { id: 'backup', title: 'Brain backup', status: 'warn', detail: `Your brain folder is a git repo, but Cairn does not run git in it: its own git settings ${keys} name a program or another file for git to use.`, fix: 'If you did not set it on purpose, remove it; otherwise move it to your global git config. Cairn can then read the repo’s remote and backup state.', command: git.refused.commands[0] };
+  }
+  if (git.isRepo && git.enclosing) {
+    return { id: 'backup', title: 'Brain backup', status: 'info', detail: `Your brain folder is versioned by the repository ${git.enclosing.name}, which has no remote. Optional.`, fix: 'Add a private remote to that repository to back up your notes.', command: `git -C "${git.enclosing.top}" remote add origin <url>`, link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } };
   }
   if (git.isRepo) {
     return { id: 'backup', title: 'Brain backup', status: 'info', detail: 'Your brain folder is a git repo but has no remote. Optional.', fix: 'Add a private remote to that repo to back up your notes; its Backup tab then shows what is saved and pushes it.', command: 'git -C <brain> remote add origin <url>', link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } };

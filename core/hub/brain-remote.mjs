@@ -47,6 +47,8 @@ export async function brainRemotePlan(brain, repo, { git, visibility = remoteVis
     throw repoError(error);
   }
   const state = stateOf(brain.path);
+  // Never git init inside a repository: the brain is already versioned by it, and its remote is that repository's.
+  if (state.enclosing) refuse(409, 'refused', `Refused: ${brain.id} sits inside the repository ${state.enclosing.name}, which already versions it. ${state.enclosing.remote ? `Its backup is that repository's remote, ${redactUrl(state.enclosing.remote)}.` : `It has no remote yet: add one to that repository (git -C "${state.enclosing.top}" remote add origin <address>).`}`);
   const label = parsed.host === 'github.com' ? parsed.path : parsed.url;
   const base = { id: brain.id, path: brain.path, repo: { url: parsed.url, path: parsed.path, host: parsed.host }, remoteName: 'origin', init: !state.isRepo };
   if (state.hasRemote) {
