@@ -6,16 +6,18 @@ import { Dialog } from './overlay.mjs';
 import { ROUTES, href } from '../lib/router.mjs';
 import { useNow, useResource } from '../lib/hooks.mjs';
 import { whatsNewButton } from '../lib/model-whats-new.mjs';
+import { useShownRoutes } from '../lib/features.mjs';
 import { clock, weekdayDate } from '../lib/format.mjs';
 import { SHORTCUTS, keyCaps } from '../lib/shortcuts.mjs';
 
 /** <Rail current="home" badges={{improvements: 3}} /> short labels stay visible at every width (12 px). */
 export function Rail({ current, badges = {} }) {
   const groups = [null, 'observe', 'system'];
+  const shown = useShownRoutes(ROUTES).split(' ');
   return html`<nav class="rail" aria-label="Main">
     <a class="rail-mark" href="#/" aria-label="Cairn, home"><${CairnMark} size=${32} /></a>
     ${groups.map((g) => html`<ul class=${`rail-group ${g === 'system' ? 'is-bottom' : ''}`} aria-label=${g ? g[0].toUpperCase() + g.slice(1) : 'Work'}>
-      ${ROUTES.filter((r) => r.group === g).map((r) => {
+      ${ROUTES.filter((r) => r.group === g && shown.includes(r.name)).map((r) => {
         const on = current === r.name;
         const n = badges[r.name];
         // The accessible name carries the full label and the waiting count ("Improvements, 3 waiting").

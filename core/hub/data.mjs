@@ -14,7 +14,7 @@ import { checkDrift } from '../install/drift.mjs';
 import { runInstall } from '../install/install.mjs';
 import { MODEL_TOOLS, TIERS, allPresets, effectiveTier, readModelsConfig, resolveModel } from '../config/models.mjs';
 import { packPresetTiers, withPackModels } from '../config/pack-models.mjs';
-import { installPackNames, packAgents, packContents, packFindings, packStatus, readPackRecords, selectedPackModels, withPacksHome } from '../packs.mjs';
+import { installPackNames, packAgentStates, packAgents, packContents, packFindings, packStatus, readPackRecords, selectedPackModels, withPacksHome } from '../packs.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from '../personal/pack.mjs';
 import { listProposals, readProposal } from '../proposals/store.mjs';
 import { previewProposal, viewProposal } from '../proposals/preview.mjs';
@@ -247,6 +247,9 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters, timings })
   const pins = packPins(home);
   const updates = packUpdateRows(home);
   // What each pack holds, so the Packs list can show it before the pack is turned on.
+  // Which agents the person turned off inside a pack (config packChoices) and which cannot be (core, policy, modes).
+  let agentStates = new Map();
+  try { agentStates = packAgentStates({ home }); } catch (error) { notes.push(`agent switches unavailable: ${error.message}`); }
   const records = new Map(readPackRecords({ home: home }).filter((record) => !record.skipRules?.includes('pack-id-taken')).map((record) => [record.id, record]));
   return {
     notes,
@@ -263,7 +266,7 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters, timings })
             contributes: Object.keys(pack.contributes ?? {}),
             description: pack.description ?? `${pack.layer} layer: ${[agents ? `${plural(agents, 'agent')}` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,
             descriptionSource: pack.description ? 'pack.json' : 'derived',
-            contents: packContents(records.get(pack.name)),
+            contents: withAgentStates(packContents(records.get(pack.name)), agentStates.get(pack.name)),
           };
         }),
       },
@@ -273,6 +276,15 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters, timings })
       pending: pendingChanges,
     },
   };
+}
+
+// A pack's contents with, on each agent, `off` (the person turned it off) and `lock` (why it cannot be).
+function withAgentStates(contents, states) {
+  if (!states || !contents?.agents?.length) return contents;
+  return { ...contents, agents: contents.agents.map((agent) => {
+    const state = states.get(agent.name);
+    return state ? { ...agent, off: state.off, ...(state.lock ? { lock: state.lock } : {}) } : agent;
+  }) };
 }
 
 /**

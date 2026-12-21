@@ -11,7 +11,7 @@ import { previewProposal } from '../proposals/preview.mjs';
 import { readProposal } from '../proposals/store.mjs';
 import { runInstall } from '../install/install.mjs';
 import { assertPolicyAllows } from '../policy/org.mjs';
-import { installPackNames, listPackDefinitions, packSelection, packToggle, selectedPackModels, setPackEnabled, withPacksHome } from '../packs.mjs';
+import { PackError, installPackNames, listPackDefinitions, packAgentToggle, packSelection, packToggle, selectedPackModels, setPackAgentEnabled, setPackEnabled, withPacksHome, withPlannedChoices } from '../packs.mjs';
 import { packPresetTiers } from '../config/pack-models.mjs';
 import { packCheckArgs, packSourceArgs, packSourceError } from './packs-source.mjs';
 import { readUserConfig, updateUserConfig } from '../config/user-config.mjs';
@@ -164,7 +164,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -184,6 +184,14 @@ function updateError(error, code) {
 }
 
 // An organisation policy (core/policy/org.mjs) refusing a change, as a 409 with the policy's reason.
+// A refusal of packAgentToggle as a HubError: unknown pack or agent is 404, a refusal 409 with its reason and,
+// for `agent-needed`, the modes that still send work to the agent.
+function packAgentError(error) {
+  if (!(error instanceof PackError)) return error;
+  if (error.code === 'pack-unknown' || error.code === 'agent-unknown') return new HubError(404, 'not_found', error.message);
+  return new HubError(409, 'refused', error.message, { reason: error.code, ...(error.code === 'agent-needed' ? { needs: error.problems } : {}) });
+}
+
 function guardPolicy({ home, after, action }) {
   try {
     assertPolicyAllows({ home, after, action });
@@ -505,6 +513,28 @@ export async function runAction(name, body, hub) {
     data.invalidate('installSnapshot', 'doctor', 'checks');
     return { status: 200, notes: install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`),
       data: { action: name, preview: false, result: { pack, enabled, added: toggle.added, packs: toggle.config.packs, install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } } };
+  }
+  if (name === 'pack-agent') {
+    // One agent of a pack on or off (config packChoices). Refusals (core pack, policy, a mode that needs it)
+    // come back as 409 with the reason; an enabled pack is installed again so the tools follow at once.
+    requireFeature('packs', { home });
+    checkKeys(name, body, ['pack', 'agent', 'enabled']);
+    const pack = requireString(body, 'pack');
+    const agent = requireString(body, 'agent');
+    if (typeof body.enabled !== 'boolean') bad('enabled must be true or false');
+    let plan;
+    try { plan = packAgentToggle({ home, pack, agent, enabled: body.enabled }); } catch (error) { throw packAgentError(error); }
+    if (preview) {
+      const install = plan.enabledPack && !plan.unchanged ? await withPlannedChoices(plan.config, () => runInstall({ home, adapters: hub.adapters })) : null;
+      return { status: 200, notes: install ? install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`) : [],
+        data: { action: name, preview: true, command: `cairn pack agent ${pack} ${agent} ${body.enabled ? 'on' : 'off'}`,
+          plan: { pack, agent, enabled: body.enabled, unchanged: plan.unchanged, enabledPack: plan.enabledPack, ...(install ? { install: { changed: install.changed, skipped: install.skipped } } : {}) } } };
+    }
+    try { setPackAgentEnabled({ home, pack, agent, enabled: body.enabled }); } catch (error) { throw packAgentError(error); }
+    const install = plan.enabledPack && !plan.unchanged ? await runInstall({ home, adapters: hub.adapters, apply: true }) : null;
+    data.invalidate('installSnapshot', 'doctor', 'checks');
+    return { status: 200, notes: install ? install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`) : [],
+      data: { action: name, preview: false, result: { pack, agent, enabled: body.enabled, unchanged: plan.unchanged, ...(install ? { install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } : {}) } } };
   }
   if (name === 'pack-add' || name === 'pack-update' || name === 'pack-remove') {
     const args = packSourceArgs(name, body);

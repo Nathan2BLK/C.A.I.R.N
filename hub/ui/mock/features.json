@@ -5,10 +5,54 @@
   "notes": [],
   "data": {
     "features": [
-      { "name": "create", "title": "Create", "summary": "Make your own agents, skills, modes, rules, brain templates and packs: `cairn new`, Team › Create and the coach.", "target": "1.1.0", "early": false, "on": false },
-      { "name": "brain-map", "title": "Brain map", "summary": "The Map tab of each brain: notes as stones, the links between them, zones, paths and a time-lapse.", "target": "1.2.0", "early": false, "on": false },
-      { "name": "experiments", "title": "Controlled experiments", "summary": "Compare two setups of an agent tool on the same tasks, paired and capped: `cairn eval run`.", "target": "1.1.0", "early": false, "on": false },
-      { "name": "forecast-calendar", "title": "Forecast without days off", "summary": "Leave weekends and holidays out of the usage forecast (Settings › Usage forecast).", "target": "1.2.0", "early": false, "on": false }
+      {
+        "name": "create",
+        "title": "Create",
+        "summary": "Make your own agents, skills, modes, rules, brain templates and packs: `cairn new`, Team \u203a Create and the coach.",
+        "target": "1.1.0",
+        "early": false,
+        "on": false
+      },
+      {
+        "name": "packs",
+        "title": "Packs screen",
+        "summary": "Packs get their own screen: what each pack holds, at a glance, and one switch per agent inside a pack you use.",
+        "target": "1.1.0",
+        "early": false,
+        "on": false
+      },
+      {
+        "name": "lively",
+        "title": "Livelier controls",
+        "summary": "Buttons that lean towards the pointer, springy sliders and switches, cards that catch the light. Off when your system asks for less motion.",
+        "target": "1.1.0",
+        "early": false,
+        "on": false
+      },
+      {
+        "name": "brain-map",
+        "title": "Brain map",
+        "summary": "The Map tab of each brain: notes as stones, the links between them, zones, paths and a time-lapse.",
+        "target": "1.2.0",
+        "early": false,
+        "on": false
+      },
+      {
+        "name": "experiments",
+        "title": "Controlled experiments",
+        "summary": "Compare two setups of an agent tool on the same tasks, paired and capped: `cairn eval run`.",
+        "target": "1.1.0",
+        "early": false,
+        "on": false
+      },
+      {
+        "name": "forecast-calendar",
+        "title": "Forecast without days off",
+        "summary": "Leave weekends and holidays out of the usage forecast (Settings \u203a Usage forecast).",
+        "target": "1.2.0",
+        "early": false,
+        "on": false
+      }
     ]
   }
 }

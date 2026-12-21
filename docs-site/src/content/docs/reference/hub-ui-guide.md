@@ -27,7 +27,7 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/scenarios.mjs` | The behaviour checks in plain words (`SCENARIO_CATALOG`, `checkTitle`); pure data, also imported by the hub server |
 | `lib/glossary.mjs` | One-line definitions shown by `Term` |
 | `lib/hooks.mjs` | `useResource`, `invalidate`, `createStore`/`useStore`, `useNow`, `useMediaQuery` |
-| `lib/router.mjs` | `ROUTES`, `href`, `navigate`, `useRoute` |
+| `lib/router.mjs` | `ROUTES` (a `feature` keeps a screen off the rail, palette and `g` keys until it is on: `routeShown`), `href`, `navigate`, `useRoute` |
 | `lib/shortcuts.mjs` | `SHORTCUTS`: the one shortcut registry (shortcuts sheet and the palette's help mode); add a key here |
 | `lib/model-palette.mjs` | Palette logic: `parseQuery`, `fuzzyMatch`, `rankItems`, recent items (`recentRows` for the shortcuts sheet), `searchTermFromPath` (the not-found search), `searchAllModel` |
 | `lib/tour.mjs`, `components/tour.mjs` | The 60-second tour: `TOUR_STEPS` (five coach marks on the shell), `startTour`/`endTour`, `shouldOfferTour`; `CoachMarks` (mounted once in `app.mjs`) and `TourOffer` (Home only). Offered and done are the `tour` key of the hub settings |
@@ -38,6 +38,9 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/activity.mjs`, `lib/model-activity.mjs` | Live activity: follows `GET /api/jobs` for the jobs dock, the notifications read state (this browser), the drawers; view models `dockRows`, `notifications`, `activityFeed` |
 | `lib/model-work.mjs` | Team › Work: `workModel`, `traceLayout` (lanes, runs, folds of quiet time), `messagesModel`, `workHref(tool, id)` (the address of one session's trace); live mode: `doingText`, `liveUsageModel`, `workLogModel`; `workSteps` (the steps of a busy session), `shownMessages` |
 | `lib/model-whats-new.mjs` | What's new: `whatsNewModel` (entries, recent and earlier versions, the side trail, Coming next), `whatsNewButton` (the top-bar dot), `whatsNewOffer` (Home's line after an update), `versionId` |
+| `lib/model-packs.mjs`, `screens/packs.mjs`, `components/pack-art.mjs` | Packs screen (feature `packs`): `packsView` (cards: counts, stones, layer tint, stats, filters), `packFilter`; one pack at `#/packs/<name>` with a switch per agent (`pack-agent`, `lockView` in `lib/model-setup.mjs` says why one cannot be turned off); `PackArt` draws a pack's own cairn |
+| `screens/create.mjs` | Create screen (feature `create`): the coach and forms of `components/team-create.mjs` plus a Brain card |
+| `lib/lively.mjs`, `styles/lively.css` | Livelier controls (feature `lively`): delegated pointer listeners set `--mag-x/--mag-y`, `--spot-x/--spot-y` and a slider's `--fill`; every rule hangs on `html.lively` |
 | `lib/platform.mjs` | `PLATFORM` (`windows`, `mac`, `linux`), `osName`, `examplePath`, `copyPathHint`, `gitInstallHint`: OS-aware wording and example paths (never a `C:\` path on macOS or Linux) |
 | `lib/diagnostics.mjs` | `diagnosticsText({ error, kind })` for "Copy diagnostics": version, OS, screen, failing request; paths folded to `~`, quoted text left out |
 | `lib/format.mjs` | Numbers, units, dates (`fmtDate`, `fmtDateTime`, `fmtTime`, one `LOCALE`), plain-language helpers (`plural`, `plainNote`, `explainFinding`, `plainFinding`, `scenarioTitle`, `SCENARIO_CATALOG`, `unitMeta`) |

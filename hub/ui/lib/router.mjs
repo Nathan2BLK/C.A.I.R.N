@@ -2,10 +2,14 @@
 import { useState, useEffect } from '../vendor/preact-htm.mjs';
 
 // Order is the rail order. group: null = main, 'observe', 'system'; 'none' = a screen the rail does not show. `short` is the rail label (12 px, fits 64 px).
+// `feature`: the screen waits for that feature switch (core/features.mjs); off, the rail, the palette and `g` keys leave it out.
 export const ROUTES = [
   { name: 'home', path: '/', label: 'Home', icon: 'home', group: null, key: 'h' },
   { name: 'improvements', path: '/improvements', label: 'Improvements', short: 'Improve', icon: 'improve', group: null, key: 'i' },
   { name: 'brain', path: '/brain', label: 'Brain', icon: 'brain', group: null, key: 'b' },
+  // Packs and Create are flagship screens: on the rail once their feature is on (`feature`, lib/features.mjs).
+  { name: 'packs', path: '/packs', label: 'Packs', icon: 'pack', group: null, key: 'p', feature: 'packs' },
+  { name: 'create', path: '/create', label: 'Create', icon: 'plus', group: null, key: 'c', feature: 'create' },
   { name: 'team', path: '/team', label: 'Team', icon: 'team', group: null, key: 't' },
   { name: 'workspace', path: '/workspace', label: 'Workspace', short: 'Sessions', icon: 'terminal', group: null, key: 'w' },
   { name: 'usage', path: '/usage', label: 'Usage', icon: 'usage', group: 'observe', key: 'u' },
@@ -17,6 +21,9 @@ export const ROUTES = [
   { name: 'welcome', path: '/welcome', label: 'Guided setup', icon: 'route', group: 'none', key: 'o' },
   { name: 'whats-new', path: '/whats-new', label: "What's new", icon: 'spark', group: 'none', key: 'n' },
 ];
+
+/** True when a route shows with this feature list (`{ list: [{ name, on }] }`): a route without `feature` always does. */
+export const routeShown = (route, state = { list: [] }) => !route || !route.feature || (state.list || []).some((f) => f.name === route.feature && f.on);
 
 // One path segment, decoded; a malformed "%" sequence (a hand-edited bookmark, "100% uptime" pasted raw)
 // stays as typed instead of throwing, so the address ends on "This page does not exist", never a blank app.

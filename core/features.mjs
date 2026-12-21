@@ -21,6 +21,16 @@ export const FEATURES = Object.freeze({
     title: 'Create',
     summary: 'Make your own agents, skills, modes, rules, brain templates and packs: `cairn new`, Team › Create and the coach.',
   }),
+  packs: Object.freeze({
+    target: '1.1.0',
+    title: 'Packs screen',
+    summary: 'Packs get their own screen: what each pack holds, at a glance, and one switch per agent inside a pack you use.',
+  }),
+  lively: Object.freeze({
+    target: '1.1.0',
+    title: 'Livelier controls',
+    summary: 'Buttons that lean towards the pointer, springy sliders and switches, cards that catch the light. Off when your system asks for less motion.',
+  }),
   'brain-map': Object.freeze({
     target: '1.2.0',
     title: 'Brain map',

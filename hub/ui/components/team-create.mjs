@@ -232,12 +232,14 @@ function Editor({ data, kind, start, onClose, onSwitch, onCoach }) {
   </div>`;
 }
 
-function KindCards({ kinds, onPick }) {
+// `extra`: more cards after the kinds, each { id, icon, label, what, pick, onPick } (the Create screen adds "Brain").
+function KindCards({ kinds, onPick, extra = [] }) {
+  const cards = [...kinds.map((k) => ({ ...k, icon: KIND_ICON[k.id], onPick: () => onPick(k.id) })), ...extra];
   return html`<section class="cr-kinds" id="cr-kinds" aria-label="Or fill in a form yourself">
     <h2 class="cr-section-head">Or fill in a form yourself</h2>
     <div class="cr-kind-grid">
-      ${kinds.map((k) => html`<button type="button" key=${k.id} class="cr-kind card" onClick=${() => onPick(k.id)}>
-        <span class="cr-kind-top"><${Icon} name=${KIND_ICON[k.id]} size=${18} /><strong>${k.label}</strong></span>
+      ${cards.map((k, i) => html`<button type="button" key=${k.id} class="cr-kind card lively-card settle-in" data-k=${String(Math.min(i, 7))} onClick=${k.onPick}>
+        <span class="cr-kind-top"><${Icon} name=${k.icon} size=${18} /><strong>${k.label}</strong></span>
         <span class="cr-kind-what">${k.what}</span>
         <span class="cr-kind-pick"><span class="faint">Pick it when</span> ${k.pick.charAt(0).toLowerCase()}${k.pick.slice(1)}</span>
       </button>`)}
@@ -285,8 +287,8 @@ function Creations({ creations, onEdit, onCoach }) {
   </${Card}>`;
 }
 
-/** <CreateView query /> the Team › Create tab. `query.kind` opens the form for that kind at once. */
-export function CreateView({ query = {} }) {
+/** <CreateView query extraKinds? /> the Create screen's body (was the Team › Create tab). `query.kind` opens the form for that kind at once. */
+export function CreateView({ query = {}, extraKinds = [] }) {
   const res = useResource('/api/author');
   const ws = useWorkspace();
   const prefs = useStore(settings, workspacePrefs);
@@ -350,7 +352,7 @@ export function CreateView({ query = {} }) {
   return html`<div class="tm-stack cr-page">
     <${AskBox} key=${about ? `about:${about.kind}:${about.name}` : 'new'} kinds=${kinds} tools=${tools} prefs=${prefs} about=${about}
       onStarted=${(session) => { if (session?.id) setCoach(session.id); }} onForm=${form} onAbout=${setAbout} />
-    <${KindCards} kinds=${kinds} onPick=${(kind) => form(kind)} />
+    <${KindCards} kinds=${kinds} onPick=${(kind) => form(kind)} extra=${extraKinds} />
     ${mine}
     ${!(data.creations?.personal || []).length && !(data.creations?.packs || []).length ? html`<${EmptyState} compact icon="spark" title="Nothing of yours yet"
       body="What you make here lands in your personal pack or in your own pack in the workshop, never in Cairn's shipped packs, so an update never overwrites it." />` : null}

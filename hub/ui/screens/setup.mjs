@@ -5,7 +5,7 @@
 // (components/setup-preview.mjs), then applies, toasts and refreshes. Read-only checks (doctor, update) run at once.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useStore, createStore, invalidate } from '../lib/hooks.mjs';
-import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
+import { action as postAction, apiMode, recordInstallMock } from '../lib/api.mjs';
 import { confirmAction, trackJob, repairFile } from '../lib/ui.mjs';
 import { setupModel, verifyModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack, packSourceResult, setupSections, setupSection } from '../lib/model-setup.mjs';
 import { href } from '../lib/router.mjs';
@@ -19,16 +19,13 @@ import { ToolsCard, PacksCard, HealthCard, BudgetCard, UpdatesCard, BrainCard, v
 import { Journey, useJourney } from '../components/setup-journey.mjs';
 import { Waymark } from '../components/icons.mjs';
 import { PageHeader } from '../components/page.mjs';
+import { useFeature } from '../lib/features.mjs';
 
 // The last update check survives navigation within the session (the API keeps no result).
 const updates = createStore({ status: 'idle', result: null, error: null });
 
 // Sample-data mode: applied actions are replayed onto the mock /api/install so the screen reacts like the real one.
-const mockSteps = [];
-function recordMock(step) {
-  mockSteps.push(step);
-  setMockOverride('install', (env) => mockSteps.reduce((e, f) => f(e), env));
-}
+const recordMock = recordInstallMock;
 
 const HEADLINE_MARK = { ok: 'ok', warn: 'needs', error: 'problem', info: 'info' }; // X12: status is always a waymark
 
@@ -56,7 +53,15 @@ export function SetupScreen({ route }) {
   const m = res.data ? setupModel(res.data, { notes: (res.env && res.env.notes) || [], version: overview.data ? overview.data.version : null }) : null;
   const { model: jm, show: showJourney } = useJourney(m, overview.data || null);
 
-  const sections = m ? setupSections(m, { journey: jm, showJourney }) : [];
+  // With the Packs screen on, packs live there: the section leaves Setup and its old address follows.
+  const packsScreen = useFeature('packs');
+  const sections = m ? setupSections(m, { journey: jm, showJourney }).filter((sec) => !(packsScreen && sec.id === 'packs')) : [];
+  const askedPacks = route && route.params && route.params.id === 'packs';
+  useEffect(() => {
+    if (!packsScreen || !askedPacks) return;
+    history.replaceState(history.state, '', href('packs'));
+    dispatchEvent(new HashChangeEvent('hashchange'));
+  }, [packsScreen, askedPacks]);
   const active = m ? setupSection(route && route.params && route.params.id, sections) : null;
   // #/setup/brain (palette, Home, Brain): open the Brain section and focus its first field.
   const focusBrain = route && route.params && route.params.id === 'brain';
