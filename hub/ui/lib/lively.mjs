@@ -1,4 +1,4 @@
-// Livelier controls (feature `lively`): small, physical responses to the pointer, added on top of the hub's own
+// Livelier controls: small, physical responses to the pointer, added on top of the hub's own
 // motion rules (DESIGN.md, Motion). Nothing moves on its own: every effect follows the pointer or a press, and
 // settles back when it leaves. One set of delegated listeners on the document, no per-element setup.
 //

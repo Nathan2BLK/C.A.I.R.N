@@ -31,7 +31,7 @@ import { WhatsNewScreen } from './screens/whats-new.mjs';
 import { WelcomeScreen } from './screens/welcome.mjs';
 import { shouldOpenGuide, guideResume } from './lib/model-guide.mjs';
 import { startHubWatch } from './lib/hub-watch.mjs';
-import { loadFeatures, routeShownNow, useFeature } from './lib/features.mjs';
+import { loadFeatures, routeShownNow } from './lib/features.mjs';
 import { startLively, stopLively } from './lib/lively.mjs';
 import { startLiveActivity, openPanel } from './lib/activity.mjs';
 import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
@@ -132,10 +132,9 @@ function useGlobalKeys({ onPalette, onHelp, route }) {
   }, [route.name]);
 }
 
-// Livelier controls (feature `lively`): pointer effects on top of the motion rules, off with reduced motion.
+// Livelier controls: pointer effects on top of the motion rules, off with reduced motion or without hover.
 function useLively() {
-  const on = useFeature('lively');
-  useEffect(() => { if (on) startLively(); else stopLively(); return stopLively; }, [on]);
+  useEffect(() => { startLively(); return stopLively; }, []);
 }
 
 function App() {

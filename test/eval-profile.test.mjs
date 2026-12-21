@@ -408,7 +408,7 @@ test('run: the candidate arm renders the candidate on top of the cairn arm, and 
 
 test('cli: `cairn eval profile` prints the sign-in step inside the isolated profile, and refuses a tool that cannot be isolated', (t) => {
   const b = box(t);
-  const env = { ...process.env, CAIRN_FEATURES: 'experiments', CAIRN_HOME: '' };
+  const env = { ...process.env, CAIRN_HOME: '' };
   const run = (...args) => spawnSync(process.execPath, [CLI, 'eval', 'profile', '--home', b.home, ...args], { encoding: 'utf8', env, timeout: 60_000 });
   const copilot = run('--tool', 'copilot', '--json');
   assert.equal(copilot.status, 0, copilot.stderr);
@@ -431,15 +431,12 @@ test('cli: `cairn eval profile` prints the sign-in step inside the isolated prof
   assert.equal(codex.status, 1);
   assert.match(codex.stderr, /has no Cairn render/);
   assert.equal(run().status, 1);
-  const off = spawnSync(process.execPath, [CLI, 'eval', 'profile', '--tool', 'copilot', '--home', b.home], { encoding: 'utf8', env: { ...env, CAIRN_FEATURES: '' }, timeout: 30_000 });
-  assert.equal(off.status, 1);
-  assert.match(off.stderr, /arrives in Cairn 1\.1\.0/);
   assert.equal(existsSync(join(b.home, 'evals', 'profiles')), false, 'printing the step creates nothing');
 });
 
 test('cli: `cairn eval run --dry-run` on an isolatable tool says nothing about profiles and builds none', (t) => {
   const b = box(t);
-  const result = spawnSync(process.execPath, [CLI, 'eval', 'run', '--home', b.home, '--suite', SUITE, '--tool', 'codex', '--arms', 'baseline,cairn', '--dry-run'], { encoding: 'utf8', env: { ...process.env, CAIRN_FEATURES: 'experiments', CAIRN_HOME: '' }, timeout: 60_000 });
+  const result = spawnSync(process.execPath, [CLI, 'eval', 'run', '--home', b.home, '--suite', SUITE, '--tool', 'codex', '--arms', 'baseline,cairn', '--dry-run'], { encoding: 'utf8', env: { ...process.env, CAIRN_HOME: '' }, timeout: 60_000 });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /warning: a real run would refuse this tool: Codex \(through its ACP adapter\) has no Cairn render/);
   assert.equal(readdirSync(b.home).includes('evals'), false);

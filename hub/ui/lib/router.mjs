@@ -8,8 +8,8 @@ export const ROUTES = [
   { name: 'improvements', path: '/improvements', label: 'Improvements', short: 'Improve', icon: 'improve', group: null, key: 'i' },
   { name: 'brain', path: '/brain', label: 'Brain', icon: 'brain', group: null, key: 'b' },
   // Packs and Create are flagship screens: on the rail once their feature is on (`feature`, lib/features.mjs).
-  { name: 'packs', path: '/packs', label: 'Packs', icon: 'pack', group: null, key: 'p', feature: 'packs' },
-  { name: 'create', path: '/create', label: 'Create', icon: 'plus', group: null, key: 'c', feature: 'create' },
+  { name: 'packs', path: '/packs', label: 'Packs', icon: 'pack', group: null, key: 'p' },
+  { name: 'create', path: '/create', label: 'Create', icon: 'plus', group: null, key: 'c' },
   { name: 'team', path: '/team', label: 'Team', icon: 'team', group: null, key: 't' },
   { name: 'workspace', path: '/workspace', label: 'Workspace', short: 'Sessions', icon: 'terminal', group: null, key: 'w' },
   { name: 'usage', path: '/usage', label: 'Usage', icon: 'usage', group: 'observe', key: 'u' },

@@ -1,5 +1,5 @@
-// The Packs and Create screens (features `packs`, `create`) and the livelier controls (`lively`): view models,
-// the agent switch preview, the routes that wait for their feature, and the hub action behind the switch.
+// The Packs and Create screens and the livelier controls: view models, the agent switch preview, the routes
+// and the hub action behind the switch.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -12,16 +12,14 @@ import { previewModel, resultToast } from '../hub/ui/lib/model.mjs';
 const install = JSON.parse(readFileSync(new URL('../hub/ui/mock/install.json', import.meta.url), 'utf8')).data;
 const ui = (path) => readFileSync(new URL(`../hub/ui/${path}`, import.meta.url), 'utf8');
 
-test('packs screen: Packs and Create wait for their feature on the rail, the palette and g keys', () => {
+test('packs screen: Packs and Create are on the rail, next to Brain', () => {
   const packs = ROUTES.find((r) => r.name === 'packs');
   const create = ROUTES.find((r) => r.name === 'create');
-  assert.equal(packs.feature, 'packs');
-  assert.equal(create.feature, 'create');
-  const off = { list: [{ name: 'packs', on: false }, { name: 'create', on: false }] };
-  const on = { list: [{ name: 'packs', on: true }, { name: 'create', on: true }] };
-  assert.equal(routeShown(packs, off), false);
-  assert.equal(routeShown(packs, on), true);
-  assert.equal(routeShown(ROUTES.find((r) => r.name === 'team'), off), true, 'a route without a feature always shows');
+  // Shipped in 1.1.0: no switch keeps them off the rail, the palette or the g keys.
+  assert.equal(packs.feature, undefined);
+  assert.equal(create.feature, undefined);
+  assert.equal(routeShown(packs, { list: [] }), true);
+  assert.equal(routeShown({ name: 'x', feature: 'brain-map' }, { list: [{ name: 'brain-map', on: false }] }), false, 'a route behind a switch still waits for it');
   // Packs sits next to Brain in the main group; keys stay unique.
   const main = ROUTES.filter((r) => r.group === null).map((r) => r.name);
   assert.ok(main.indexOf('packs') === main.indexOf('brain') + 1);

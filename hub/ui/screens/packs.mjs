@@ -1,4 +1,4 @@
-// Packs: the flagship of Cairn's personalisation, on its own screen (feature `packs`). The overview shows every
+// Packs: the flagship of Cairn's personalisation, on its own screen. The overview shows every
 // pack as a card (its own cairn of stones, what it holds, a switch); #/packs/<name> opens one pack: each agent
 // with its own switch, then skills, modes, MCP servers and what it needs. Reads /api/install through
 // lib/model-setup.mjs (the same pack model as Setup); every change previews first.
@@ -6,7 +6,6 @@ import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, invalidate } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, recordInstallMock } from '../lib/api.mjs';
 import { confirmAction } from '../lib/ui.mjs';
-import { useFeature } from '../lib/features.mjs';
 import { href } from '../lib/router.mjs';
 import { setupModel, mockAfterPack, resultSetup, packSourceResult } from '../lib/model-setup.mjs';
 import { packsView, packFilter, PACK_FILTERS } from '../lib/model-packs.mjs';
@@ -29,15 +28,6 @@ function mockAfterAgent(env, pack, agent, enabled) {
     p.contents.agents = p.contents.agents.map((a) => (a.name === agent ? { ...a, off: !enabled } : a));
   }
   return env.data ? { ...env, data: d } : d;
-}
-
-function FeatureOff() {
-  return html`<div class="page page-packs">
-    <${PageHeader} title="Packs" lede="What each pack holds, and one switch per agent." />
-    <${EmptyState} icon="pack" stones=${2} title="This screen comes with Cairn 1.1"
-      body="Until then, packs are in Setup. To try it now, turn on “Packs screen” in Settings › Early features."
-      action=${{ label: 'Open Setup › Packs', href: href('setup', 'packs') }} />
-  </div>`;
 }
 
 function Loading() {
@@ -169,7 +159,6 @@ function PackDetail({ p, onToggle, onAgent, onSource }) {
 }
 
 export function PacksScreen({ route }) {
-  const on = useFeature('packs');
   const res = useResource('/api/install');
   const [request, setRequest] = useState(null);
   const [sourceRequest, setSourceRequest] = useState(null);
@@ -179,7 +168,6 @@ export function PacksScreen({ route }) {
   const mock = apiMode().mode === 'mock';
   const name = route && route.params && route.params.id;
   useEffect(() => { document.title = 'Packs · Cairn'; }, []);
-  if (!on) return html`<${FeatureOff} />`;
   if (res.status === 'loading' || res.status === 'idle') return html`<${Loading} />`;
   if (res.status === 'error') return html`<div class="page page-packs"><${PageHeader} title="Packs" /><${ErrorState} error=${res.error} onRetry=${res.reload} what="your packs" /></div>`;
 

@@ -19,7 +19,6 @@ import { ToolsCard, PacksCard, HealthCard, BudgetCard, UpdatesCard, BrainCard, v
 import { Journey, useJourney } from '../components/setup-journey.mjs';
 import { Waymark } from '../components/icons.mjs';
 import { PageHeader } from '../components/page.mjs';
-import { useFeature } from '../lib/features.mjs';
 
 // The last update check survives navigation within the session (the API keeps no result).
 const updates = createStore({ status: 'idle', result: null, error: null });
@@ -53,15 +52,14 @@ export function SetupScreen({ route }) {
   const m = res.data ? setupModel(res.data, { notes: (res.env && res.env.notes) || [], version: overview.data ? overview.data.version : null }) : null;
   const { model: jm, show: showJourney } = useJourney(m, overview.data || null);
 
-  // With the Packs screen on, packs live there: the section leaves Setup and its old address follows.
-  const packsScreen = useFeature('packs');
-  const sections = m ? setupSections(m, { journey: jm, showJourney }).filter((sec) => !(packsScreen && sec.id === 'packs')) : [];
+  // Packs have their own screen: the section leaves Setup and its old address follows.
+  const sections = m ? setupSections(m, { journey: jm, showJourney }).filter((sec) => sec.id !== 'packs') : [];
   const askedPacks = route && route.params && route.params.id === 'packs';
   useEffect(() => {
-    if (!packsScreen || !askedPacks) return;
+    if (!askedPacks) return;
     history.replaceState(history.state, '', href('packs'));
     dispatchEvent(new HashChangeEvent('hashchange'));
-  }, [packsScreen, askedPacks]);
+  }, [askedPacks]);
   const active = m ? setupSection(route && route.params && route.params.id, sections) : null;
   // #/setup/brain (palette, Home, Brain): open the Brain section and focus its first field.
   const focusBrain = route && route.params && route.params.id === 'brain';
