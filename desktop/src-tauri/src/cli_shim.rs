@@ -3,14 +3,125 @@
 //! On Windows the app writes two small launchers (`cairn.cmd`, `brain.cmd`) into its data folder's
 //! `bin` and adds that folder to the user's PATH (HKCU\Environment, no admin rights). The tool
 //! configurations Cairn writes (`cairn mcp serve` for Copilot, VS Code, Kiro) need them. Uninstalling
-//! the app removes both. Other platforms keep using a clone and `npm link`.
+//! the app removes both. On Linux it writes two small shell scripts (`cairn`, `brain`) into
+//! `~/.local/bin` (on most distributions' PATH already; the app never edits shell startup files). A
+//! deb or rpm install lives in a fixed folder, so the scripts point there; an AppImage is mounted at a
+//! different path on every run, so its Node and Cairn are first copied to the data folder's `runtime`.
+//! macOS keeps using a clone and `npm link`.
 
 use crate::cairn::{self, Cairn};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub fn shim_dir() -> PathBuf {
+    if cfg!(target_os = "linux") {
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(".local").join("bin");
+        }
+    }
     cairn::data_dir().join("bin")
+}
+
+/// Marks the scripts the app wrote, so removing them never touches a `cairn` the user made.
+const SH_MARKER: &str = "# Written by the Cairn app; it is rewritten on each start.";
+
+/// A POSIX shell launcher: the bundled Node runs the bundled script, with the app's distribution
+/// marker. Paths go in single quotes (a `'` inside becomes `'\''`), so nothing in them is expanded.
+pub fn shim_text_sh(node: &Path, script: &Path) -> String {
+    let quote = |p: &Path| format!("'{}'", p.display().to_string().replace('\'', "'\\''"));
+    format!(
+        "#!/bin/sh\n{SH_MARKER}\nCAIRN_DISTRIBUTION={} exec {} {} \"$@\"\n",
+        cairn::DISTRIBUTION,
+        quote(node),
+        quote(script)
+    )
+}
+
+/// Where the Cairn the scripts run lives. A path that changes on every start (an AppImage mount,
+/// `/tmp/.mount_*`) is not usable from a script: the Node and Cairn are copied to `runtime` once per
+/// version, and the scripts point there.
+fn stable_cairn(cairn: &Cairn) -> Result<Cairn, String> {
+    let resources = cairn
+        .repo
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    if std::env::var_os("APPIMAGE").is_none() {
+        return Ok(Cairn {
+            node: cairn.node.clone(),
+            repo: cairn.repo.clone(),
+            bundled: true,
+        });
+    }
+    let version_dir = cairn::data_dir()
+        .join("runtime")
+        .join(env!("CARGO_PKG_VERSION"));
+    if !version_dir.join("cairn").is_dir() {
+        let part = version_dir.with_extension("part");
+        let _ = fs::remove_dir_all(&part);
+        copy_tree(&resources.join("cairn"), &part.join("cairn"))?;
+        copy_tree(&resources.join("node"), &part.join("node"))?;
+        let _ = fs::remove_dir_all(&version_dir);
+        fs::rename(&part, &version_dir)
+            .map_err(|e| format!("Cannot place {}: {e}", version_dir.display()))?;
+    }
+    // Older versions are not needed once the new one is in place.
+    if let Ok(entries) = fs::read_dir(version_dir.parent().unwrap_or(&version_dir)) {
+        for entry in entries.flatten() {
+            if entry.path() != version_dir {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+    Ok(Cairn {
+        node: version_dir.join("node").join("node"),
+        repo: version_dir.join("cairn"),
+        bundled: true,
+    })
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(|e| format!("Cannot create {}: {e}", to.display()))?;
+    for entry in fs::read_dir(from).map_err(|e| format!("Cannot read {}: {e}", from.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let target = to.join(entry.file_name());
+        if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), &target)
+                .map_err(|e| format!("Cannot copy {}: {e}", entry.path().display()))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755))
+        .map_err(|e| format!("Cannot make {} executable: {e}", path.display()))
+}
+
+#[cfg(not(unix))]
+fn make_executable(_path: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+fn install_linux(cairn: &Cairn) -> Result<(), String> {
+    let stable = stable_cairn(cairn)?;
+    let dir = shim_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+    let bin = stable.repo.join("cli").join("bin");
+    for (name, script) in [("cairn", "cairn.mjs"), ("brain", "brain.mjs")] {
+        let path = dir.join(name);
+        // A `cairn` the user wrote themselves is theirs: only scripts carrying the marker are rewritten.
+        if path.exists() && !fs::read_to_string(&path).is_ok_and(|text| text.contains(SH_MARKER)) {
+            continue;
+        }
+        write_if_changed(&path, &shim_text_sh(&stable.node, &bin.join(script)))?;
+        make_executable(&path)?;
+    }
+    Ok(())
 }
 
 /// A batch launcher: the bundled Node runs the bundled script, with the app's distribution marker.
@@ -64,6 +175,9 @@ fn write_if_changed(path: &Path, text: &str) -> Result<(), String> {
 
 /// Writes the launchers and puts their folder on the user's PATH. Only for the bundled Cairn.
 pub fn install(cairn: &Cairn) -> Result<(), String> {
+    if cfg!(target_os = "linux") && cairn.bundled {
+        return install_linux(cairn);
+    }
     if !cfg!(windows) || !cairn.bundled {
         return Ok(());
     }
@@ -84,6 +198,16 @@ pub fn install(cairn: &Cairn) -> Result<(), String> {
 /// Removes the launchers and their PATH entry (uninstall).
 pub fn remove() -> Result<(), String> {
     let dir = shim_dir();
+    if cfg!(target_os = "linux") {
+        for name in ["cairn", "brain"] {
+            let path = dir.join(name);
+            if fs::read_to_string(&path).is_ok_and(|text| text.contains(SH_MARKER)) {
+                let _ = fs::remove_file(path);
+            }
+        }
+        let _ = fs::remove_dir_all(cairn::data_dir().join("runtime"));
+        return Ok(());
+    }
     for name in ["cairn.cmd", "brain.cmd"] {
         let _ = fs::remove_file(dir.join(name));
     }
@@ -214,6 +338,19 @@ mod tests {
             Some(r"C:\x;C:\z")
         );
         assert_eq!(path_without(r"C:\x;C:\z", dir), None);
+    }
+
+    #[test]
+    fn shell_launcher_quotes_paths_and_never_expands_them() {
+        let text = shim_text_sh(
+            Path::new("/opt/Cairn app/node/node"),
+            Path::new("/home/o'neil/$HOME/cairn.mjs"),
+        );
+        assert!(text.starts_with("#!/bin/sh\n"));
+        assert!(text.contains(SH_MARKER));
+        assert!(text.contains(
+            "CAIRN_DISTRIBUTION=desktop-app exec '/opt/Cairn app/node/node' '/home/o'\\''neil/$HOME/cairn.mjs' \"$@\""
+        ));
     }
 
     #[test]

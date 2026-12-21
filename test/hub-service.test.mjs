@@ -115,7 +115,23 @@ test('autostart from the desktop app: sign-in starts the app in the tray (CAIRN_
   assert.equal(win.shortcut, null);
   assert.throws(() => autostartPlan({ home: 'C:\\h', platform: 'win32', node: 'n', cli: 'c', env: { CAIRN_APP_EXE: 'C:\\a"b.exe' } }), /double quote/);
   const linux = autostartPlan({ home: '/h', platform: 'linux', node: '/n', cli: '/c', env: { CAIRN_APP_EXE: '/opt/cairn/cairn-desktop' }, userHome: '/home/n' });
-  assert.match(linux.content, /ExecStart="\/opt\/cairn\/cairn-desktop" "--background"/);
+  assert.equal(linux.kind, 'xdg-autostart', 'the desktop app starts at sign-in through an XDG autostart entry, not a systemd unit');
+  assert.equal(linux.file, '/home/n/.config/autostart/dev.cairn.hub.desktop');
+  assert.match(linux.content, /^Exec="\/opt\/cairn\/cairn-desktop" --background$/m);
+  assert.match(linux.content, /^X-GNOME-Autostart-enabled=true$/m);
+  const odd = autostartPlan({ home: '/h', platform: 'linux', node: '/n', cli: '/c', env: { CAIRN_APP_EXE: '/opt/My "App"/$x/100%/Cairn.AppImage' }, userHome: '/home/n' });
+  assert.match(odd.content, /^Exec="\/opt\/My \\"App\\"\/\\\$x\/100%%\/Cairn.AppImage" --background$/m);
+  const root = mkdtempSync(join(tmpdir(), 'cairn-xdg-'));
+  try {
+    const plan = autostartPlan({ home: join(root, '.cairn'), platform: 'linux', node: '/n', cli: '/c', env: { CAIRN_APP_EXE: '/opt/cairn/Cairn', XDG_CONFIG_HOME: join(root, 'cfg') }, userHome: root });
+    const calls = [];
+    enableAutostart(plan, { exec: (...call) => { calls.push(call); return ''; } });
+    assert.ok(existsSync(plan.file));
+    assert.deepEqual(calls, [], 'no systemctl for an XDG entry');
+    assert.equal(autostartEnabled(plan), true);
+    disableAutostart(plan, { exec: () => '' });
+    assert.equal(existsSync(plan.file), false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('autostart enable/disable: Windows writes and deletes one registry value; Linux writes the unit and enables it', (t) => {
