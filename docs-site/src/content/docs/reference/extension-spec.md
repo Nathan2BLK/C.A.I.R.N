@@ -613,6 +613,18 @@ A declaration the measure contradicts is a finding, so the card cannot flatter t
 
 The command is an early feature (`pack-card`, planned for 1.2.0): until then `cairn pack card` says so, and `cairn pack validate` leaves the card and these findings out.
 
+## Pack review
+
+`cairn pack review <name | folder> [--json]` reads every text file of a pack with fixed rules and answers with a level and the reasons, each with its file and line. It runs nothing from the pack and does not decide for you: packs and the scripts in them are allowed for everyone, and the review is how you choose with open eyes. `cairn pack add` prints a short version.
+
+| Level | Meaning |
+|---|---|
+| `high` | A blatant case: a download piped into a shell (`remote-exec`), text decoded and run (`decode-exec`), hidden characters, a request to send data to a web address (`injection-exfiltrate`), or a secret. Read it before you add or enable the pack |
+| `review` | Worth reading: a skill that runs a shell command when it loads or declares hooks, a tool granted without asking, a place where credentials are kept, a command that deletes broadly, elevated rights, an address without encryption, an encoded block that cannot be read, text asking to ignore instructions or carrying chat role tags, an MCP command that downloads its program without a pinned version |
+| `low` | Nothing found. It does not mean safe |
+
+Notes (`info`) list what a pack ships that you may want to read: scripts, and MCP servers that connect to an address. Rules catch the blatant cases and miss careful ones (rule detectors for prompt injection measured near-perfect precision and very low recall), so the review says so every time it answers. Files over 512 KB, binary files and links are listed as not read. It is part of the early feature `pack-card`.
+
 ## Contributing a pack
 
 Write an external pack (above) when the pack is yours to maintain: nothing has to be merged into Cairn for people to use it. A pack that should ship with Cairn itself arrives by pull request to the Cairn repository:

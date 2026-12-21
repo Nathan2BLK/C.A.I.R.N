@@ -33,8 +33,8 @@ export const FEATURES = Object.freeze({
   }),
   'pack-card': Object.freeze({
     target: '1.2.0',
-    title: 'Pack cards',
-    summary: 'What a pack needs and can do, in one card with a part the author writes and a part Cairn measures: `cairn pack card`.',
+    title: 'Pack cards and review',
+    summary: 'What a pack needs and can do, in one card with a part the author writes and a part Cairn measures (`cairn pack card`), and a check of its files for risks before you add it (`cairn pack review`).',
   }),
   'forecast-calendar': Object.freeze({
     target: '1.2.0',

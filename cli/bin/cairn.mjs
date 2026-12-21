@@ -101,6 +101,7 @@ Usage:
   cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
   cairn pack validate [<folder>] [--strict] [--json] [--org]
   cairn pack card <name | folder> [--check] [--json] [--org] [--home <dir>]
+  cairn pack review <name | folder> [--json] [--home <dir>]
   cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
   cairn pack update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
   cairn pack update --all [--strict] [--dry-run] [--home <dir>]

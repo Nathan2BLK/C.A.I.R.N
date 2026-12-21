@@ -123,7 +123,7 @@ test('cairn pack card answers for a folder, as JSON and as text, and says no whe
   off();
   const closed = await run([dir]);
   assert.equal(closed.code, 1);
-  assert.match(closed.err, /Pack cards arrives in Cairn 1\.2\.0/);
+  assert.match(closed.err, /Pack cards and review arrives in Cairn 1\.2\.0/);
   on(); t.after(off);
   const json = await run([dir, '--json']);
   assert.equal(json.code, 0);

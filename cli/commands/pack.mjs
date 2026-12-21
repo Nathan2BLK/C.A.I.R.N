@@ -4,6 +4,7 @@ import { PackSourceError, addPack, removePack, updatePack } from '../../core/pac
 import { SCAFFOLD_KINDS, scaffoldPack } from '../../core/pack-source/scaffold.mjs';
 import { applyPackUpdates, checkPackUpdates, syncPacks } from '../../core/pack-source/updates.mjs';
 import { validatePack } from '../../core/pack-source/validate.mjs';
+import { formatReview, reviewPack } from '../../core/pack-source/review.mjs';
 import { formatNeeds, needsReport } from '../../core/pack-source/needs.mjs';
 import { featureOffMessage, featureOn } from '../../core/features.mjs';
 import { existsSync } from 'node:fs';
@@ -35,6 +36,7 @@ const USAGE = `pack requires one of:
   new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds ${SCAFFOLD_KINDS.join(',')}]
   validate [<folder>] [--strict] [--json] [--org]
   card <name | folder> [--check] [--json] [--org] [--home <dir>]
+  review <name | folder> [--json] [--home <dir>]
   add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
   update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--yes] [--home <dir>]
   update --all [--strict] [--dry-run] [--yes] [--home <dir>]
@@ -49,6 +51,7 @@ const ALLOWED = {
   new: ['--dir', '--title', '--description', '--kinds'],
   validate: ['--strict', '--json', '--org'],
   card: ['--home', '--check', '--json', '--org'],
+  review: ['--home', '--json'],
   add: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--org'],
   update: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--all', '--yes'],
   remove: ['--home', '--dry-run'],
@@ -197,6 +200,19 @@ export async function runPack(args) {
       for (const finding of findings) console.log(`${finding.severity === 'info' ? 'info ' : 'warn '} ${finding.rule}: ${finding.message}`);
       return 0;
     }
+    if (command === 'review') {
+      if (!name || extra.length > 0) throw new Error('pack review requires one pack name or folder');
+      if (!featureOn('pack-card', { home })) { console.error(featureOffMessage('pack-card')); return 1; }
+      let dir = existsSync(join(name, 'pack.json')) ? name : null;
+      if (!dir) {
+        const record = readPackRecords({ home }).find((entry) => entry.id === name && entry.dir);
+        if (!record) throw new Error(`Unknown pack or folder: ${name}`);
+        dir = record.dir;
+      }
+      const review = reviewPack(dir);
+      if (values['--json']) print({ pack: name, ...review }); else for (const line of formatReview(review, { id: name })) console.log(line);
+      return 0;
+    }
     if (command === 'new') {
       if (!name || extra.length > 0) throw new Error('pack new requires one pack id');
       print(scaffoldPack({
@@ -210,7 +226,12 @@ export async function runPack(args) {
       const added = addPack({ home, source: name, ref: values['--ref'], sha256: values['--sha256'], strict, dryRun, org: Boolean(values['--org']) });
       print(added);
       printCapabilities(added.added.id, added.added.capabilities?.facts ?? []);
-      if (added.added.card) for (const line of formatNeeds(needsReport(added.added.card), { id: added.added.id })) console.error(line);
+      if (added.added.card) {
+        for (const line of formatNeeds(needsReport(added.added.card), { id: added.added.id })) console.error(line);
+        // The review reads the staged or installed folder; a dry run leaves `path` where it would go, so only read what exists.
+        if (added.path && existsSync(join(added.path, 'pack.json'))) for (const line of formatReview(reviewPack(added.path), { id: added.added.id, limit: 8 })) console.error(line);
+        console.error(`Read it all: cairn pack review ${added.added.id}`);
+      }
       followPackBrains(home, dryRun);
       return 0;
     }
