@@ -1,0 +1,17 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "usage/session-titles",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "32 sessions have no name recorded by their tool"
+  ],
+  "data": {
+    "schema": "cairn.usage-session-titles/1",
+    "days": 30,
+    "titles": {
+      "claude-code:d687743b-269d": "Fix flaky date parsing test",
+      "claude-code:039b06e8-19f5": "Summarise the migration notes"
+    },
+    "counts": { "requested": 34, "named": 2, "noName": 32, "skipped": 0, "unsupported": 0, "invalid": 0 }
+  }
+}
