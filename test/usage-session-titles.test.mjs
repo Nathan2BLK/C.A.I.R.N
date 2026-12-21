@@ -3,7 +3,8 @@
 // names and ids. The names carry a marker (NAME_MARK) and the messages another (MESSAGE_MARK): the privacy tests
 // prove the first never reaches a ledger, report or summary and the second is never read.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileWithStat } from '../core/fs/json.mjs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
@@ -49,7 +50,8 @@ function writeKiroCli(root, id, title) {
 function writeCrewChat(crewRoot, key, sid, header) {
   mkdirSync(join(crewRoot, 'sessions'), { recursive: true });
   const mapFile = join(crewRoot, 'session_map.json');
-  const map = existsSync(mapFile) ? JSON.parse(readFileSync(mapFile, 'utf8')) : {};
+  let map = {};
+  try { map = JSON.parse(readFileSync(mapFile, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   map[key] = { sid, provider: 'kiro' };
   writeFileSync(mapFile, JSON.stringify(map));
   writeFileSync(join(crewRoot, 'sessions', `${key.replace(':', '_')}.jsonl`), `${[
@@ -272,8 +274,8 @@ test('privacy: only the Hub server code imports the session-name reader', () => 
   const allowed = new Set(['core/hub/data.mjs', 'core/hub/job-worker.mjs', 'core/usage/session-titles.mjs']);
   const importers = [];
   for (const file of sourceFiles(REPO)) {
-    if (statSync(file).size > 2_000_000) continue;
-    if (/session-titles\.mjs|readSessionTitles/.test(readFileSync(file, 'utf8'))) importers.push(relative(REPO, file).split(sep).join('/'));
+    const { text } = readFileWithStat(file, { maxBytes: 2_000_000 });
+    if (text !== null && /session-titles\.mjs|readSessionTitles/.test(text)) importers.push(relative(REPO, file).split(sep).join('/'));
   }
   const stray = importers.filter((file) => !allowed.has(file));
   assert.deepEqual(stray, [], 'a ledger, report, export, audit or eval module must not read session names');

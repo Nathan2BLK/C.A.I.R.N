@@ -12,9 +12,9 @@
 //   `ai-title` and `summary` records of a Claude Code transcript. No message, prompt or answer is read.
 // - a name is cut to MAX_TITLE characters, secrets are masked, and placeholders, injected context and prompt-like
 //   text are dropped (`cleanTitle`), so a session without a usable name keeps the display it had before.
-import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { parseJson } from '../fs/json.mjs';
+import { parseJson, readFileWithStat } from '../fs/json.mjs';
 import { plural } from '../plural.mjs';
 import { redactSecrets } from '../security/secrets.mjs';
 import { validSessionId } from '../transcripts/messages.mjs';
@@ -50,8 +50,8 @@ export function cleanTitle(raw, { auto = false } = {}) {
 
 function readSmall(file) {
   try {
-    if (statSync(file).size > MAX_SMALL_FILE) return null;
-    return readFileSync(file, 'utf8');
+    // One open handle: the size limit is checked on the file that is read.
+    return readFileWithStat(file, { maxBytes: MAX_SMALL_FILE }).text;
   } catch {
     return null;
   }
@@ -184,8 +184,8 @@ function claudeReader(roots, notes) {
     if (!file) return;
     let source;
     try {
-      if (statSync(file).size > MAX_TRANSCRIPT) { tooLarge += 1; return; }
-      source = readFileSync(file, 'utf8');
+      ({ text: source } = readFileWithStat(file, { maxBytes: MAX_TRANSCRIPT }));
+      if (source === null) { tooLarge += 1; return; }
     } catch {
       return;
     }
