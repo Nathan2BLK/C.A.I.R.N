@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defaultLedgerPath } from '../../core/audit/audit.mjs';
 import { cairnHome } from '../../core/install/state.mjs';
-import { featureOffMessage, featureOn } from '../../core/features.mjs';
 import { formatCollect } from '../../core/usage/collect.mjs';
 import { MIN_SESSIONS, formatBaseline, parseRange, splitWindows } from '../../core/transcripts/baseline.mjs';
 import { compareResults, defaultRoots } from '../../core/transcripts/replay.mjs';
@@ -201,8 +200,6 @@ function folderProfiles(options) {
 async function experiment(args, seams = {}) {
   const options = parse(args, ['--suite', '--tool', '--arms', '--candidate', '--reps', '--model', '--cap', '--max-sessions', '--seed', '--split', '--task', '--home', '--profile', '--profile-env', '--brain-fixture', '--pass-env'], ['--dry-run', '--yes', '--json'], ['--profile', '--pass-env']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
-  // Early feature (arrives in 1.1): see core/features.mjs.
-  if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
   const signal = { aborted: false };
   const stop = () => { signal.aborted = true; };
   process.once('SIGINT', stop);
@@ -227,7 +224,6 @@ function formatProfile(info) {
 function profile(args) {
   const options = parse(args, ['--tool', '--home'], ['--json']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
-  if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
   if (!options.tool) throw new Error('Usage: cairn eval profile --tool <copilot|claude-code|kiro> [--json] [--home <dir>]');
   const info = profileInfo({ home: cairnHome(options.home), toolId: options.tool });
   console.log(options.json ? JSON.stringify({ schema: 'cairn.eval-profile/1', ...info }, null, 2) : formatProfile(info));
@@ -238,7 +234,6 @@ function profile(args) {
 async function check(args, seams = {}) {
   const options = parse(args, ['--tool', '--cap', '--max-sessions', '--home', '--brain-fixture', '--pass-env'], ['--live', '--yes', '--json'], ['--pass-env']);
   if (options.positional.length > 0) throw new Error(`Unexpected argument: ${options.positional[0]}`);
-  if (!featureOn('experiments', { home: options.home })) { console.error(featureOffMessage('experiments')); return 1; }
   if (options['brain-fixture']) options['brain-fixture'] = resolve(options['brain-fixture']);
   const { code } = await runCheck(options, seams.check);
   return code;

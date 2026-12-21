@@ -370,8 +370,6 @@ finance/
 
 ### Offer a template in a pack
 
-> **Early feature.** This arrives in Cairn 1.1. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures create` (see [Early features](#early-features)).
-
 A pack can bring brain templates, so everyone who adds it can start a brain of that shape. The guided way writes it for you and checks it:
 
 ```powershell
@@ -704,8 +702,6 @@ How a pack follows its repository depends on what it was added at: a version tag
 
 ## Create your own agents, skills, modes, rules and brain templates
 
-> **Early feature.** This arrives in Cairn 1.1. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures create` (see [Early features](#early-features)).
-
 Cairn helps you make what your team is missing, and checks it against its own practices before anything is saved. There are three ways in; they share the same checks.
 
 **With the coach (easiest).** Say what you need in your own words: type `/create` in Claude Code, Copilot or Kiro chat with the Cairn coordinator, or open the hub's Team › Create, write it in the box and press **Build it with the coach**: the coach answers in a chat on that page, with no folder to choose, and what it saves shows beside the chat (the same chat is in Workspace; without an AI tool that has Cairn's agents, copy the request to your tool instead). The coach asks what it needs, picks the smallest kind that fits, writes it with you, runs `cairn new ... --check` until it is clean, shows you the file and what it costs, and saves only when you say yes.
@@ -923,7 +919,7 @@ Some features are finished and tested but presented in a later version, so that 
 To use one now, open **Settings › Early features** in the app and turn it on, or from a terminal:
 
 ```bash
-cairn config set preferences.earlyFeatures create,brain-map   # a list; `null` turns them all off again
+cairn config set preferences.earlyFeatures brain-map,forecast-calendar   # a list; `null` turns them all off again
 cairn config get preferences.earlyFeatures
 ```
 

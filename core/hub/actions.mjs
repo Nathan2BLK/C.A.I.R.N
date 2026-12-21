@@ -20,7 +20,7 @@ import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, skipRemovedBrain
 import {
   applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan, applyBrainRelink, brainRelinkPlan, applyBrainAdopt, brainAdoptPlan,
 } from './brains.mjs';
-import { HubError, requireFeature } from './util.mjs';
+import { HubError } from './util.mjs';
 import { FEATURE_NAMES, featureStates, setEarlyFeature } from '../features.mjs';
 import { AUTHOR_ACTIONS, authorAction } from './author.mjs';
 import { knownBrains } from '../brain/route.mjs';
@@ -415,7 +415,6 @@ export async function runAction(name, body, hub) {
   if (name === 'diagnostics-set') return diagnosticsAction(name, body, hub, preview);
   if (name === 'support-open') return supportOpenAction(name, body, hub, preview);
   if (AUTHOR_ACTIONS.includes(name)) {
-    requireFeature('create', { home });
     return authorAction(name, body, hub);
   }
   if (name === 'feature-set') {
