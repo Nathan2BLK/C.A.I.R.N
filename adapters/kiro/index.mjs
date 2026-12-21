@@ -27,9 +27,13 @@ function userHome(cairnRoot) {
 export const KIRO_AGENT_PREFIX = 'cairn-';
 export const kiroAgentName = (name) => `${KIRO_AGENT_PREFIX}${name}`;
 
-const kiroCoordinatorNote = `## Kiro note
+// The Kiro CLI offers `subagent` (and older builds `invoke_sub_agent`); Kiro Crew offers `spawn_run`, which
+// starts in the background and delivers results as messages, and refuses an `agent` field inside a task
+// (core/transcripts/kiro-handoffs.mjs). Without the tool names the coordinator took a missing `subagent`
+// tool for "role not available" and did the role's work itself.
+export const kiroCoordinatorNote = `## Kiro note
 
-Each role of your team is a Kiro agent named \`cairn-<role>\` (the role name with a \`cairn-\` prefix). Start it as a sub-agent by that name and put everything it needs in the brief: it does not see this conversation. When a role is not available, apply its contract yourself for that step.`;
+Each role is a Kiro agent named \`cairn-<role>\`. Hand off with this session's sub-agent tool (\`subagent\`, \`invoke_sub_agent\` or Kiro Crew's \`spawn_run\`, agents named in \`agent\` or \`agents\`) and a complete brief: the role does not see this conversation. Start independent slices together, in the background when offered; results arrive as messages, do not poll. Only with no sub-agent tool, say so and apply the role's contract yourself.`;
 
 // Kiro custom agents load neither steering nor skills on their own (kiro.dev/docs/steering,
 // kiro.dev/docs/skills: "Custom agents don't load skills by default"), so every Cairn agent lists them

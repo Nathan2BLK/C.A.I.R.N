@@ -1,0 +1,21 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "usage/session-titles",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "3 sessions have no name recorded by their tool",
+    "30 names left out: a placeholder, injected context or text too long to be a name"
+  ],
+  "data": {
+    "schema": "cairn.usage-session-titles/1",
+    "days": 30,
+    "titles": {
+      "copilot:d687743b-269d": "Plan the release checklist",
+      "copilot:039b06e8-19f5": "Tidy the changelog wording",
+      "kiro:sess_5da848": "Sketch the onboarding flow",
+      "kiro:sess_f8fe5e": "Review the pricing page copy",
+      "claude-code:cc-7743b-269d": "Fix flaky date parsing test"
+    },
+    "counts": { "requested": 38, "named": 5, "noName": 3, "skipped": 30, "unsupported": 0, "invalid": 0 }
+  }
+}

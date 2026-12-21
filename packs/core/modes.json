@@ -2,6 +2,6 @@
   "schema": "cairn.modes/1",
   "modes": [
     { "name": "ANSWER", "route": "answer directly, no dispatch, no mutation." },
-    { "name": "ANALYSIS", "route": "targeted read-only investigation; dispatch only for needed expertise." }
+    { "name": "ANALYSIS", "route": "read-only; at most 5 read or search calls yourself, wider investigation goes to a specialist." }
   ]
 }

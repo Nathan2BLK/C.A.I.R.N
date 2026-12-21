@@ -1,0 +1,13 @@
+{"type":"session.start","data":{"sessionId":"dsl-max-calls-before-dispatch","startTime":"2026-12-01T09:01:12.000Z","context":{}},"id":"e1796115680000","timestamp":"2026-12-01T09:01:13.000Z","parentId":null}
+{"type":"subagent.selected","data":{"agentName":"agent-dev-team:coordinator","agentDisplayName":"coordinator","tools":[]},"id":"e1796115680001","timestamp":"2026-12-01T09:00:20.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-max-calls-before-dispatch pass case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115680002","timestamp":"2026-12-01T09:00:21.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"skill","arguments":{"skill":"session-start"},"toolCallId":"call-30"},"id":"e1796115680003","timestamp":"2026-12-01T09:00:22.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"view","arguments":{"path":"a.md"},"toolCallId":"call-31"},"id":"e1796115680004","timestamp":"2026-12-01T09:00:23.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"task","arguments":{"agent_type":"planner","prompt":"PRIVATE-ARG"},"toolCallId":"parent-30","id":"parent-30"},"id":"e1796115680005","timestamp":"2026-12-01T09:00:24.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"view","arguments":{"path":"b.md"},"toolCallId":"call-32","parentToolCallId":"parent-30"},"id":"e1796115680006","timestamp":"2026-12-01T09:00:25.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"grep","arguments":{"pattern":"PRIVATE-ARG"},"toolCallId":"call-33"},"id":"e1796115680007","timestamp":"2026-12-01T09:00:26.000Z","parentId":null}
+{"type":"user.message","data":{"content":"dsl-max-calls-before-dispatch fail case PRIVATE-SENTINEL-MESSAGE"},"id":"e1796115680008","timestamp":"2026-12-01T09:00:27.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"view","arguments":{"path":"c.md"},"toolCallId":"call-34"},"id":"e1796115680009","timestamp":"2026-12-01T09:00:28.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"grep","arguments":{"pattern":"PRIVATE-ARG"},"toolCallId":"call-35"},"id":"e1796115680010","timestamp":"2026-12-01T09:00:29.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"powershell","arguments":{"command":"PRIVATE-ARG"},"toolCallId":"call-36"},"id":"e1796115680011","timestamp":"2026-12-01T09:00:30.000Z","parentId":null}
+{"type":"tool.execution_start","data":{"toolName":"task","arguments":{"agent_type":"planner","prompt":"PRIVATE-ARG"},"toolCallId":"parent-31","id":"parent-31"},"id":"e1796115680012","timestamp":"2026-12-01T09:00:31.000Z","parentId":null}

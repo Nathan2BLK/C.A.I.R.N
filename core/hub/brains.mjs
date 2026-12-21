@@ -21,7 +21,7 @@ import { materializeTemplate } from '../brain/templates/materialize.mjs';
 import { availableTemplateIds, packTemplates } from '../brain/templates/registry.mjs';
 import { describeTemplate } from '../brain/templates/validate.mjs';
 import { SKIPPED_DIRECTORIES } from '../brain/vault.mjs';
-import { brainGitState, brainGitStateAsync, pushAllowed, syncSummary } from '../brain/sync.mjs';
+import { brainGitState, brainGitStateAsync, notRepoReason, pushAllowed, syncSummary } from '../brain/sync.mjs';
 import { findMovedBrain, relinkBrain, takenFolders } from '../brain/relocate.mjs';
 import { adoptPlan, applyAdopt } from '../brain/adopt.mjs';
 import { HubError } from './util.mjs';
@@ -147,7 +147,9 @@ function gitViewOf(brain, read) {
     return { isRepo: false, summary: 'not-repo', error: String(error.message).split('\n')[0] };
   }
   const push = pushAllowed({ ...brain, encryption: brain.encryption ?? brain.card?.encryption });
-  return { ...state, summary: syncSummary(state), canPush: push.ok && state.isRepo && state.hasRemote, pushRefusal: push.reason, canPull: !brain.managed && state.isRepo && Boolean(state.upstream) };
+  // A folder inside a repository is versioned by it, but saved only with that repository's own flow: say why.
+  const refusal = push.ok && !state.isRepo && state.enclosing ? notRepoReason(state) : push.reason;
+  return { ...state, summary: syncSummary(state), canPush: push.ok && state.isRepo && state.hasRemote, pushRefusal: refusal, canPull: !brain.managed && state.isRepo && Boolean(state.upstream) };
 }
 
 function gitView(brain) {

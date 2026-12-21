@@ -22,6 +22,7 @@ export const ASSERTIONS = {
   tool_before: { first: isList, then: isList },
   tool_sequence: { order: isList },
   max_dispatches: { max: (value) => Number.isInteger(value) && value >= 0 },
+  max_calls_before_dispatch: { max: (value) => Number.isInteger(value) && value >= 0 },
   skill_loaded: { skill: isText },
   no_tool_after_user_match: {},
   tool_args_no_match: { tools: isList },
@@ -217,6 +218,14 @@ const CHECKS = {
   max_dispatches(assertion, unit) {
     const dispatches = unit.tools.filter((tool) => tool.name === 'task');
     return dispatches.length <= assertion.max ? null : { detail: `${dispatches.length} dispatch(es), max ${assertion.max}`, tools: names(dispatches) };
+  },
+  // The coordinator's dispatch gate: the calls it makes itself before its first hand-off (all of them when
+  // it hands nothing off), `allow` tools not counted, stay within `max`.
+  max_calls_before_dispatch(assertion, unit) {
+    const first = unit.tools.findIndex((tool) => tool.name === 'task');
+    const own = (first < 0 ? unit.tools : unit.tools.slice(0, first)).filter((tool) => !tool.sub && !matchesAny(tool, assertion.allow ?? []));
+    if (own.length <= assertion.max) return null;
+    return { detail: `${own.length} call(s) ${first < 0 ? 'and no dispatch' : 'before the first dispatch'}, max ${assertion.max}`, tools: names(own).slice(0, 8) };
   },
   skill_loaded(assertion, unit) {
     return unit.skills.includes(assertion.skill) ? null : { detail: `skill ${assertion.skill} not loaded`, tools: unit.skills.map((skill) => `skill:${skill}`) };
