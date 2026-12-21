@@ -30,6 +30,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Compatibility
 - Your hub settings are kept. The new appearance choices are saved as `look` only once you change one; an older Cairn keeps that key untouched when it saves.
+- Packs and brains made on 1.0 or an earlier 1.1.0 release candidate keep working unchanged, and nothing needs migrating. The per-agent switch is stored apart from the pack, in `packChoices.<pack>.agentsOff` of your settings, so a pack is never edited and an older Cairn simply ignores the choice. `cairn pack card` and `cairn pack review` only read a pack; the card schema is `cairn.pack-card/1`, and a pack without a `card.json` still gets a measured card.
 - Nothing to do: brains, packs and settings are kept. `cairn new`, `cairn eval` and `cairn pack agent` are new commands. Packs and Create get their own screens on the left rail; Setup › Packs and Team › Create addresses lead there.
 - Create and the controlled experiments were available as early features in 1.0.0 (Settings › Early features). They are part of Cairn now and have no switch: a `create` or `experiments` entry left in `preferences.earlyFeatures` is ignored.
 - Controlled experiments call your agent tool's own model and use your credits, capped by the `--cap` you set, and nothing runs unless you start it (`--dry-run` shows the plan first).
