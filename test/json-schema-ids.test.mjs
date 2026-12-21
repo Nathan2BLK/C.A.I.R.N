@@ -63,6 +63,7 @@ const NOT_RUN = {
   'eval baseline': 'needs recorded sessions',
   'eval profile': 'an early feature; prints cairn.eval-profile/1, checked in test/eval-profile.test.mjs',
   'eval run': 'an early feature that spends model credits; its --json plan and result carry schema ids, checked in test/eval-run.test.mjs',
+  'pack card': 'an early feature; its --json carries cairn.pack-card/1, checked in test/pack-card.test.mjs',
   'verify --live': 'starts a real agent CLI',
   'backup init': 'needs a git remote',
   'backup run': 'needs a git remote',

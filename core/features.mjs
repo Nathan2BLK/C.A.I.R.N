@@ -31,6 +31,11 @@ export const FEATURES = Object.freeze({
     title: 'Controlled experiments',
     summary: 'Compare two setups of an agent tool on the same tasks, paired and capped: `cairn eval run`.',
   }),
+  'pack-card': Object.freeze({
+    target: '1.2.0',
+    title: 'Pack cards',
+    summary: 'What a pack needs and can do, in one card with a part the author writes and a part Cairn measures: `cairn pack card`.',
+  }),
   'forecast-calendar': Object.freeze({
     target: '1.2.0',
     title: 'Forecast without days off',
