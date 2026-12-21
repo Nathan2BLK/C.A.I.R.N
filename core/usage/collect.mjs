@@ -1,6 +1,7 @@
 import { collectCopilot } from './copilot.mjs';
 import { readSessionStore, sessionInfo, sessionStorePathFor, SESSION_STORE_SOURCE } from './copilot-store.mjs';
 import { collectKiro } from './kiro.mjs';
+import { crewUsageRows, kiroCrewHome } from './kiro-crew.mjs';
 import { collectClaudeCode } from './claude-code.mjs';
 import { appendLedger, readLedger, removeLedgerRows } from './ledger.mjs';
 
@@ -50,8 +51,11 @@ function owners(rows, created) {
  * Ledger rows an earlier collect took from events.jsonl are removed (backup kept) when the store covers
  * their call, when they copy a store call, or when they copy another events.jsonl row: a call is never
  * counted twice. A null root is not read. One writer at a time: run collects one after the other.
+ * Kiro: messages.jsonl of the sessions Kiro still holds, plus Kiro Crew's own log (kiroCrewRoot, default
+ * CAIRN_KIRO_CREW or the crew folder beside the Kiro sessions folder) for the specialist runs whose
+ * session folder Kiro Crew already deleted, adding only the credits the ledger lacks (core/usage/kiro-crew.mjs).
  */
-export function collectUsage({ copilotRoot, kiroRoot, claudeRoot = null, ledgerPath, since = new Date(0), copilotStore, now = new Date() }) {
+export function collectUsage({ copilotRoot, kiroRoot, kiroCrewRoot, claudeRoot = null, ledgerPath, since = new Date(0), copilotStore, now = new Date() }) {
   const notes = [];
   const storePath = copilotStore ?? (copilotRoot ? sessionStorePathFor(copilotRoot) : null);
   let store = { exists: false, path: storePath, rows: [], sessions: new Map(), skipped: 0 };
@@ -129,7 +133,10 @@ export function collectUsage({ copilotRoot, kiroRoot, claudeRoot = null, ledgerP
   const fresh = (row) => new Date(row.ts).getTime() >= sinceTime;
   const kiro = kiroRoot ? collectKiro({ root: kiroRoot, since }) : [];
   const claude = claudeRoot ? collectClaudeCode({ root: claudeRoot, since }) : [];
-  const incoming = [...store.rows.filter(fresh), ...fallback.filter(fresh), ...kiro, ...claude];
+  const crewHome = kiroRoot ? (kiroCrewRoot !== undefined ? kiroCrewRoot : kiroCrewHome(kiroRoot)) : null;
+  const crew = crewHome ? crewUsageRows({ home: crewHome, kiroRoot, ledgerRows, incoming: kiro, since }) : null;
+  if (crew) notes.push(...crew.notes);
+  const incoming = [...store.rows.filter(fresh), ...fallback.filter(fresh), ...kiro, ...(crew?.rows ?? []), ...claude];
   const result = appendLedger(ledgerPath, incoming);
   return {
     scanned: incoming.length,
@@ -139,6 +146,7 @@ export function collectUsage({ copilotRoot, kiroRoot, claudeRoot = null, ledgerP
       sessionStore: { path: store.path ?? null, exists: store.exists, rows: store.rows.length, sessions: store.sessions.size, coveredFromLedger: fromLedgerOnly, skippedRows: store.skipped ?? 0, error: store.error ?? null },
       eventsFallback: { rows: fallback.length, sessions: fallbackSessions.size, copiesSkipped: dropped },
       kiro: { rows: kiro.length },
+      kiroCrew: crew ? { path: crew.report.path, exists: crew.report.exists, sessions: crew.report.sessions, runs: crew.report.runs, rows: crew.report.rows, credits: crew.report.credits, backgroundRows: crew.report.backgroundRows, backgroundCredits: crew.report.backgroundCredits, stillOnDisk: crew.report.stillOnDisk, alreadyCounted: crew.report.alreadyCounted, skippedEvents: crew.report.skippedEvents, unreadable: crew.report.unreadable } : { path: null, exists: false, rows: 0 },
       claudeCode: { path: claudeRoot ?? null, rows: claude.length },
     },
     migration,

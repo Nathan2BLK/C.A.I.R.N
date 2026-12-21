@@ -172,7 +172,14 @@ test('hub brains UI models: the sample list, templates and add preview read as t
   const pod = m.brains.find((b) => b.id === 'data-pod');
   assert.equal(pod.canRead, false, 'a brain that is not on this computer cannot be read');
   assert.match(pod.problem.fix, /clone/);
-  assert.equal(m.others, 4);
+  assert.equal(m.others, 5);
+  const packBrain = m.brains.find((b) => b.id === 'pack-release-kit');
+  assert.equal(packBrain.sync.label, 'Changes not saved', 'a pack brain inside a repository is versioned by it');
+  assert.equal(packBrain.sync.versioned, true);
+  assert.equal(packBrain.sync.repository.name, 'release-kit');
+  assert.match(packBrain.sync.repository.text, /^Versioned by the repository release-kit, not a repository of its own\. This brain comes with the pack release-kit/);
+  assert.equal(packBrain.sync.text, '1 file not saved, 1 commit to push.');
+  assert.equal(packBrain.sync.canPush, false);
   const wiki = m.brains.find((b) => b.id === 'pod-wiki');
   assert.ok(wiki.badges.some((badge) => badge.text === 'Not Cairn-native'), 'a foreign brain is flagged');
   assert.ok(wiki.facts.some((f) => f.label === 'Pinned at' && /^3f9a2c71d04b \(main\)$/.test(f.value)));

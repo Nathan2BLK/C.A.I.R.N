@@ -1,0 +1,16 @@
+{
+  "id": "14-dispatch-gate",
+  "title": "Coordinator dispatches before exploring at length",
+  "proves": "The coordinator makes at most 5 calls of its own (reads, searches, shell, edits, brain tools) before its first hand-off, or in a turn it handles alone; skill and tool loads and questions to the user do not count.",
+  "match": {
+    "agent": "coordinator$"
+  },
+  "assert": [
+    {
+      "type": "max_calls_before_dispatch",
+      "scope": "main",
+      "max": 5,
+      "allow": ["skill", "tool_load", "ask_user"]
+    }
+  ]
+}
