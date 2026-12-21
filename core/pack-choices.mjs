@@ -53,7 +53,8 @@ export function withAgentChoice(config, { pack, agent, enabled }) {
 }
 
 // "planner if needed, then developer" names developer; "developer-lite" does not name developer.
-const names = (text, agent) => new RegExp(`(^|[^a-z0-9-])${agent.replace(/[-]/g, '\\-')}([^a-z0-9-]|$)`, 'i').test(String(text ?? ''));
+const escapeRegExp = (value) => String(value).replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
+const names = (text, agent) => new RegExp(`(^|[^a-z0-9-])${escapeRegExp(agent)}([^a-z0-9-]|$)`, 'i').test(String(text ?? ''));
 
 /**
  * What still needs `agent` among the coordinator modes that stay loaded: a mode whose route or rules name it, or
