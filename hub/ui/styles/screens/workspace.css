@@ -432,3 +432,17 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-bar-back:hover { background: var(--surface-2); color: var(--text); }
 .ws-bar-list { display: contents; }
 .ws-option-row button:disabled:not(.is-on) { opacity: 0.45; cursor: default; }
+
+/* ---------- The Workspace in its own window (no rail, no top bar) and its launcher in the control board ---------- */
+.app.is-window { display: block; min-height: 100vh; height: 100vh; }
+.app.is-window::before { content: none; }
+.app.is-window > main { height: 100vh; overflow: hidden; }
+.app.is-window .page.ws-page.is-window { max-width: none; width: 100%; height: 100vh; margin: 0; padding: 0; gap: 0; display: flex; flex-direction: column; }
+.ws-winbar { display: flex; align-items: center; justify-content: space-between; gap: var(--p-space-4); flex: 0 0 auto; min-height: 52px; padding: 0 var(--p-space-4); border-bottom: 1px solid var(--line); background: var(--surface-1); }
+.ws-winbar .page-head-text { flex-wrap: nowrap; gap: var(--p-space-3); }
+.ws-winbar h1 { font-size: var(--p-text-lg); margin: 0; }
+.app.is-window .ws-shell { flex: 1 1 auto; height: auto; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
+.app.is-window .ws-empty, .app.is-window .ws-page > .notice { margin: var(--p-space-4); }
+.ws-launch-card { display: grid; justify-items: center; gap: var(--p-space-4); max-width: 520px; margin: var(--p-space-6) auto; padding: var(--p-space-6) var(--p-space-5); text-align: center; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--shadow-1); }
+.ws-launch-text { margin: 0; color: var(--text-2); }
+.ws-launch-open { text-decoration: none; }

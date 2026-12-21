@@ -15,6 +15,15 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Why update
+- **The Workspace opens in a window of its own.** In the Cairn app, the Workspace is no longer an interface inside the control board: one button opens a window with only the Workspace in it, on the whole screen, like a separate app. See Added.
+
+### Compatibility
+- Nothing to migrate. Your sessions, history and Workspace layout (Customize) are the same in the window as before. Without the app (a browser), the Workspace screen is unchanged.
+
+### Added
+- **Workspace window.** In the desktop app, the Workspace screen of the control board offers **Open the Workspace**: it opens a window with only the Workspace (your sessions, the conversation, the side panel), with a **Control board** button to go back. It opens on a session or a waiting message when you came from one (Team, hand-offs). **Use it here instead** keeps the old in-board screen for the visit. Closing the window closes only the window: sessions run in Cairn, not in the window. The window shows Cairn's own page only and gets no app API, like the documentation window.
+
 ## [Upcoming 1.1.0]
 
 In Cairn today, switched off until 1.1.0 (Settings › Early features turns each on now). These lines join the notes of 1.1.0 when it is released.

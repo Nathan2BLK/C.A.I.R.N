@@ -18,7 +18,9 @@ what needs you first, and a readable trail of what every agent does, hands off a
 
 ## Start a chat
 
-1. Open **Sessions** in the sidebar (or press `g` then `w`). The message box is ready: write and press Enter.
+1. Open **Sessions** in the sidebar (or press `g` then `w`). In the Cairn app this page offers **Open the Workspace**:
+   it opens a window with only the Workspace in it (**Control board** in its top bar goes back; **Use it here instead**
+   keeps the old in-board screen). The message box is ready: write and press Enter.
    Nothing else is required. One sentence above the box says what will happen.
 2. **No folder is needed.** Without one the chat runs in an empty folder Cairn makes for it
    (`~/.cairn/workspace/chats/<id>`), never in your home folder: good for a question, an idea, a text, or making
