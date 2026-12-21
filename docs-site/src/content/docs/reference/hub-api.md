@@ -426,8 +426,6 @@ Returns the team roster from the enabled packs: name, description, tier, tools, 
 
 ### `GET /api/author`
 
-Part of the `create` feature: while it is switched off (see `GET /api/features`), this answers 404 `feature_off`, and so do the `author-*` actions.
-
 What you can create in Team › Create and what you already made (the same core as `cairn new`, `core/author/`): `kinds` (skill, agent, mode, rule, brain-template, pack, each with `label`, `what`, `pick`, `cost`, `targets` and `fields`: `id`, `type` text|long|list|choice|choices|boolean, `required`, `advanced`, `label`, `help`, `example`, `options`, `explain`), `targets`, `limits` (the word and line limits the checks use), `creations` (`personal`: your personal skills and rules; `packs`: each pack in the workshop `~/.cairn/workshop/<id>` with its `items` and whether it is `added`), `words` (what the coordinator, the instructions and the skill list load on every turn now) and `packs` (your workshop pack ids). Open like `/api/agents`: names and descriptions only.
 
 ### `GET /api/agents/work?days=1..90&tool=all|claude-code|copilot|kiro`

@@ -24,7 +24,6 @@ import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { VaultConnect } from '../components/vault-connect.mjs';
 import { BackgroundCard } from '../components/background.mjs';
 import { startSync } from '../components/brain-switcher.mjs';
-import { useFeature } from '../lib/features.mjs';
 
 const FIRST_MESSAGE = 'Hello! Tell me in a few lines who is on the team and what each of you is good at.';
 const MARK = { done: 'ok', skipped: 'pending', todo: 'pending' };
@@ -136,8 +135,7 @@ function OwnTemplate({ chosen }) {
 /** "I have no brain yet": a personal brain made on this computer from a shipped template, previewed first. */
 function BrainCreate({ owner }) {
   const res = useResource('/api/brain/templates');
-  const canCreate = useFeature('create');
-  const starts = brainStarts(res.env || (res.data ? { data: res.data } : null), { own: canCreate });
+  const starts = brainStarts(res.env || (res.data ? { data: res.data } : null), { own: true });
   const [template, setTemplate] = useState('life');
   const [name, setName] = useState(NEW_BRAIN_NAME);
   const [error, setError] = useState(null);
@@ -173,7 +171,7 @@ function BrainCreate({ owner }) {
           </label>`)}
         </fieldset>
         ${chosen && chosen.folders.length ? html`<p class="faint small">Its folders: ${chosen.folders.slice(0, 10).join(', ')}${chosen.folders.length > 10 ? ` and ${chosen.folders.length - 10} more` : ''}. You can rename or remove any of them later.</p>` : null}`}
-    ${canCreate && starts.length ? html`<${OwnTemplate} chosen=${chosen} />` : null}
+    ${starts.length ? html`<${OwnTemplate} chosen=${chosen} />` : null}
     <label class="field-label" for="wl-brain-name">Its name</label>
     <div class="vault-row">
       <input id="wl-brain-name" class="input wl-brain-name" type="text" value=${name} spellcheck="false" autocomplete="off" maxlength="40"
