@@ -110,7 +110,21 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
   const applyWidth = (name, px) => grid.current?.style.setProperty(name, `${px}px`);
   useEffect(() => { applyWidth('--ws-list-w', prefs.listWidth); applyWidth('--ws-side-w', prefs.sideWidth); }, [prefs.listWidth, prefs.sideWidth, ws.status, current]);
 
-  // Ctrl O: more or less detail. Ctrl B: your sessions. Ctrl . : the side panel.
+  // Alt ↑ / Alt ↓: the previous / next session of the list, in the window and the board alike.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      const ids = filterSessions(sessions, '').map((x) => x.id);
+      if (!ids.length) return;
+      const at = ids.indexOf(current);
+      const next = e.key === 'ArrowDown' ? ids[Math.min(ids.length - 1, at + 1)] : ids[at <= 0 ? 0 : at - 1];
+      if (next && next !== current) { e.preventDefault(); goSession(next); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sessions, current]);
+
+  // Ctrl O: more or less detail. Ctrl B: your sessions. Ctrl . : the side panel. Ctrl N (window): new chat.
   useEffect(() => {
     const onKey = (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
@@ -118,6 +132,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
       if (key === 'o') { e.preventDefault(); setPrefs((p) => ({ ...p, detail: nextDetail(p.detail) })); }
       else if (key === 'b') { e.preventDefault(); setPrefs((p) => withPanel(p, 'list', !p.list)); }
       else if (key === '.') { e.preventDefault(); setPrefs((p) => withPanel(p, 'side', !p.side)); }
+      else if (key === 'n' && standalone) { e.preventDefault(); openNew(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

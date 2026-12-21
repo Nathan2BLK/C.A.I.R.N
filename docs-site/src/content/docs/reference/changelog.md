@@ -19,7 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Nothing to migrate. Your sessions, history and Workspace layout (Customize) are the same in the window as before. Without the app (a browser), the Workspace screen is unchanged.
 
 ### Added
-- **Workspace window.** In the desktop app, the Workspace screen of the control board offers **Open the Workspace**: it opens a window with only the Workspace (your sessions, the conversation, the side panel), with a **Control board** button to go back. It opens on a session or a waiting message when you came from one (Team, hand-offs). **Use it here instead** keeps the old in-board screen for the visit. Closing the window closes only the window: sessions run in Cairn, not in the window. The window shows Cairn's own page only and gets no app API, like the documentation window.
+- **Workspace window.** In the desktop app, the Workspace screen of the control board offers **Open the Workspace**: it opens a window with only the Workspace (your sessions, the conversation, the side panel), with a **Control board** button to go back. It opens on a session or a waiting message when you came from one (Team, hand-offs). **Use it here instead** keeps the old in-board screen for the visit. In the window, `Ctrl N` starts a new chat; `Alt ↑` / `Alt ↓` (window or board) move to the previous or next session. Closing the window closes only the window: sessions run in Cairn, not in the window. The window shows Cairn's own page only and gets no app API, like the documentation window.
 
 ## [Upcoming 1.1.0]
 
