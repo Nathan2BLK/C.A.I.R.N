@@ -5,7 +5,7 @@
 // (bundle-stage/tauri.bundle.json) for `tauri build --config`. It also writes the notices of the Rust
 // crates linked into the app (scripts/rust-notices.mjs), shipped as THIRD-PARTY-NOTICES.txt.
 //
-//   node scripts/desktop-stage.mjs [--platform win-x64] [--node <local node binary, for tests>]
+//   node scripts/desktop-stage.mjs [--platform win-x64|linux-x64] [--node <local node binary, for tests>]
 //                                  [--updater-pubkey <minisign public key> --updater-endpoint <https url>]
 //                                  [--version <x.y.z-preview.<run>.pr<n>>]
 //
@@ -16,6 +16,8 @@
 // pull requests carry a preview version (scripts/preview-channel.mjs) for the app's Preview channel.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,14 +78,24 @@ async function main(argv) {
     if (published !== pinned.sha256) throw new Error(`nodejs.org publishes ${published ?? 'nothing'} for ${pinned.path}, the pin says ${pinned.sha256}`);
     const binary = await download(`${base}/${pinned.path}`);
     if (sha256(binary) !== pinned.sha256) throw new Error(`Downloaded ${pinned.path} does not match its pinned SHA-256`);
-    writeFileSync(nodeTarget, binary);
+    if (pinned.member) {
+      // Linux ships Node as a tarball (already hash-checked above): take the one binary out of it.
+      const work = mkdtempSync(join(tmpdir(), 'cairn-node-'));
+      try {
+        writeFileSync(join(work, 'node.tar.gz'), binary);
+        execFileSync('tar', ['-xzf', 'node.tar.gz', pinned.member], { cwd: work });
+        copyFileSync(join(work, pinned.member), nodeTarget);
+      } finally { rmSync(work, { recursive: true, force: true }); }
+    } else {
+      writeFileSync(nodeTarget, binary);
+    }
   }
   const license = await download(`https://raw.githubusercontent.com/nodejs/node/v${runtime.version}/LICENSE`).catch(() => null);
   if (license) writeFileSync(join(stage, 'node', 'LICENSE'), license);
   else if (!localNode) throw new Error('Could not fetch the Node.js LICENSE, which must ship with the binary');
 
   // The Rust crates' licences must ship with Cairn.exe. Only a local test stage (--node) may go without.
-  const target = platform === 'win-x64' ? 'x86_64-pc-windows-msvc' : null;
+  const target = { 'win-x64': 'x86_64-pc-windows-msvc', 'linux-x64': 'x86_64-unknown-linux-gnu' }[platform] ?? null;
   let notices = false;
   try {
     const result = writeRustNotices(join(stage, 'THIRD-PARTY-NOTICES.txt'), target ? { target } : {});
