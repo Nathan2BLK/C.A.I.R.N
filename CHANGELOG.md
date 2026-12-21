@@ -15,6 +15,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## [Unreleased]
 
+### Added
+- **Two more early features to try: the Packs screen and livelier controls.** Settings › Early features lists **Packs screen** (packs on the left rail, one switch per agent inside a pack, `cairn pack agent`) and **Livelier controls** (buttons, cards, switches and sliders that respond to the pointer). Both are off until 1.1.0 unless you turn them on; with Create on, Create also moves to the left rail. What they do is under Upcoming 1.1.0.
+
 ## [Upcoming 1.1.0]
 
 In Cairn today, switched off until 1.1.0 (Settings › Early features turns each on now). These lines join the notes of 1.1.0 when it is released.
