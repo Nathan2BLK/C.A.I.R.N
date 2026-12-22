@@ -219,7 +219,7 @@ function ToolChip({ state, tool, tools, next, onNext }) {
     ${(close) => html`<${Choices} value=${next ? `${next.id}` : ''} onPick=${(id) => { onNext(targets.find((t) => t.id === id) || null); close(); }}
         options=${[{ value: '', label: name, hint: 'Where this conversation is now' },
           ...targets.map((t) => ({ value: t.id, label: t.label, hint: t.same ? 'A new session of the same tool, led by the Cairn coordinator' : t.team ? 'With the Cairn team' : 'With its own agent' }))]} />
-      <p class="ws-chip-note">The new tool works in the same folder. It gets the messages of this conversation, the files changed and the plan, so they go to that tool's provider.</p>`}
+      <p class="ws-chip-note">Nothing starts yet: you see what the new tool will be told before you send it. It goes to that tool's provider.</p>`}
   </${Chip}>`;
 }
 

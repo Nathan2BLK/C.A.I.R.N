@@ -234,6 +234,10 @@ export function teamState(state, tool = null) {
   return { used: true, label: 'Cairn team', text: `${leads} ${did}` };
 }
 
+/** A session that was to carry a conversation on, and ended or failed before its tool did anything. */
+export const handoverFailed = (state) => Boolean(state.from) && (Boolean(state.endReason) || state.errors > 0)
+  && !state.items.some((item) => (item.kind === 'assistant' && item.text) || item.kind === 'tool');
+
 /** The tools a conversation can go on in: every other tool found, and this one with Cairn's team when it runs without. */
 export function switchTargets(state, tools = []) {
   const used = teamState(state).used;

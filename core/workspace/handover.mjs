@@ -15,9 +15,10 @@ const quoted = (text) => String(text ?? '').replace(new RegExp(`</?${TAG}`, 'gi'
  * @param {object} state a session's folded state (hub/ui/lib/workspace-events.mjs)
  * @param {{ from: string, before?: { state: object, from: string }[], max?: number }} options `from`: the name of
  *   the tool the conversation was in; `before`: its earlier parts in other tools, oldest first
- * @returns {string|null} null when nothing was said yet
+ * @returns {{ text: string, messages: number, left: number, cut: number, files: number, plan: number }|null} the text, and
+ *   what it holds (`left`: messages left out for length, `cut`: long ones shortened); null when nothing was said yet
  */
-export function handoverBrief(state, { from, before = [], max = MAX_BRIEF } = {}) {
+export function handover(state, { from, before = [], max = MAX_BRIEF } = {}) {
   const parts = [...before, { state, from }];
   const lines = parts.flatMap((part) => (part.state?.items ?? [])
     .filter((item) => (item.kind === 'user' || (item.kind === 'assistant' && !item.agent)) && String(item.text ?? '').trim())
@@ -41,5 +42,8 @@ export function handoverBrief(state, { from, before = [], max = MAX_BRIEF } = {}
   const plan = (state.plan ?? []).slice(0, 40);
   if (plan.length) brief.push(`The plan so far:\n${plan.map((entry) => `- [${entry.status === 'completed' ? 'done' : entry.status === 'in_progress' ? 'in progress' : 'to do'}] ${quoted(entry.text)}`).join('\n')}`);
   brief.push("Use this as background: do not redo what is done, and check the files before you rely on it. The person's next message:");
-  return brief.join('\n\n');
+  const said = [lines[0], ...kept];
+  return { text: brief.join('\n\n'), messages: said.length, left, cut: said.filter((line) => line.endsWith('[cut here]')).length, files: files.length, plan: plan.length };
 }
+
+export const handoverBrief = (state, options) => handover(state, options)?.text ?? null;

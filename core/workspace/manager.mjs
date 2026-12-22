@@ -12,7 +12,7 @@ import { createAcpDriver } from './drivers/acp.mjs';
 import { createClaudeDriver } from './drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch } from './launch.mjs';
 import { defaultAgent, PERMISSION_LEVELS, toolById } from './tools.mjs';
-import { handoverBrief } from './handover.mjs';
+import { handover } from './handover.mjs';
 import { toolTitle } from './titles.mjs';
 import { validAgent, validModel, validOptionValue, validToolSessionId } from './argv-values.mjs';
 import { rememberToolOptions } from './options.mjs';
@@ -460,22 +460,27 @@ export class WorkspaceManager {
    * Carry a conversation on in another tool: a new session in the same folder, told what was said so far
    * (handover.mjs), with the person's next message. Same approvals.
    */
-  switchTool(id, { tool: toolId, text, agent } = {}) {
+  switchTool(id, { tool: toolId, text, agent, preview = false } = {}) {
     const rec = this.#record(id);
     const { state } = rec;
     const tool = toolById(toolId);
     if (!tool) throw new WorkspaceError(400, 'unknown_tool', `Unknown tool ${String(toolId).slice(0, 40)}.`);
-    if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_IN) throw new WorkspaceError(400, 'invalid_text', `Write a message of at most ${MAX_TEXT_IN} characters.`);
+    if (!preview && (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_IN)) throw new WorkspaceError(400, 'invalid_text', `Write a message of at most ${MAX_TEXT_IN} characters.`);
     const as = agent === undefined ? defaultAgent(tool, { home: this.home }) : agent;
     if (tool.id === state.tool && as === state.agentName && state.agentActive !== false) throw new WorkspaceError(400, 'same_tool', `This conversation is already in ${tool.name}, with the same agent.`);
     if (state.turnOpen) throw new WorkspaceError(409, 'working', `${toolById(state.tool)?.name ?? 'The agent'} is still working: let it finish or stop it, then switch.`);
     const from = toolById(state.tool)?.name ?? state.tool;
     const isChat = Boolean(state.scratch || rec.meta.scratch);
     const owner = rec.meta.scratchOf ?? state.id;
+    const brief = handover(state, { from, before: this.#earlierParts(state) });
+    if (preview) {
+      this.plan({ tool: tool.id, cwd: isChat ? null : state.cwd, agent: as }); // is the tool there, is the folder still fine
+      return { preview: true, tool: tool.id, name: tool.name, agent: as, brief: brief?.text ?? null, passed: brief ? { messages: brief.messages, left: brief.left, cut: brief.cut, files: brief.files, plan: brief.plan } : null };
+    }
     return this.start({
       tool: tool.id, cwd: isChat ? null : state.cwd, text, level: state.mode ?? 'ask',
       agent: as,
-    }, { from: state.id, tool: state.tool, title: state.toolTitle ?? state.title, brief: handoverBrief(state, { from, before: this.#earlierParts(state) }), ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
+    }, { from: state.id, tool: state.tool, title: state.toolTitle ?? state.title, brief: brief?.text ?? null, ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
   }
 
   /**

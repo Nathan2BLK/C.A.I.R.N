@@ -550,3 +550,15 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-linked p { display: flex; gap: 8px; align-items: center; margin: 0; }
 .ws-linked summary { cursor: pointer; color: var(--text-3); padding-left: 22px; }
 .ws-linked .ws-output { max-height: 240px; overflow: auto; margin-top: 8px; }
+.ws-linked.is-failed { color: var(--text); }
+.ws-linked.is-failed p { flex-wrap: wrap; }
+.ws-handover { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-2); font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-handover p { margin: 0; }
+.ws-handover-head { display: flex; gap: 8px; align-items: center; color: var(--text); }
+.ws-handover-head .btn { margin-left: auto; }
+.ws-handover dl { display: grid; gap: 4px; margin: 0; }
+.ws-handover dl > div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+.ws-handover dt { color: var(--text-3); }
+.ws-handover dd { margin: 0; }
+.ws-handover summary { cursor: pointer; color: var(--text-3); }
+.ws-handover .ws-output { max-height: 220px; overflow: auto; margin-top: 8px; }

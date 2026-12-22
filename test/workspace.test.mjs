@@ -17,7 +17,7 @@ import { readToolOptions } from '../core/workspace/options.mjs';
 import { DEFAULT_SETTINGS, validateSettings } from '../core/hub/settings.mjs';
 import { defaultAgent, listWorkspaceTools, toolById } from '../core/workspace/tools.mjs';
 import { claudeTitle, claudeTitleFromText, copilotTitle, copilotTitleFromYaml } from '../core/workspace/titles.mjs';
-import { compareModel, conversationBlocks, draftSentence, filterSessions, folderLabel, groupSessions, groupSessionsBy, optionLabel, searchChoices, sessionName, switchTargets, teamState, usageModel, relPath, workLog, workSummary, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
+import { compareModel, conversationBlocks, draftSentence, filterSessions, folderLabel, groupSessions, groupSessionsBy, handoverFailed, optionLabel, searchChoices, sessionName, switchTargets, teamState, usageModel, relPath, workLog, workSummary, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
 import { nextDetail, normalizeWorkspacePrefs, rememberStart, withLayout, withPanel, WORKSPACE_PREFS_DEFAULT } from '../hub/ui/lib/workspace-prefs.mjs';
 import { aiPrompt, coachAsk, improvePrompt, starterDraft, suggestKind, suggestName } from '../hub/ui/lib/model-author.mjs';
 import { applyEvent, emptySession, normalizeOptions, reduceEvents, sessionFlow, sessionSummary } from '../hub/ui/lib/workspace-events.mjs';
@@ -478,11 +478,18 @@ test('workspace switch: a running conversation goes on in another tool, and the 
   assert.throws(() => m.switchTool(first.id, { tool: 'kiro', text: ' ' }), (e) => e.code === 'invalid_text');
   assert.throws(() => m.switchTool(first.id, { tool: 'nope', text: 'x' }), (e) => e.code === 'unknown_tool');
 
+  const before = m.list().length;
+  const preview = m.switchTool(first.id, { tool: 'kiro', preview: true });
+  assert.deepEqual(preview.passed, { messages: 2, left: 0, cut: 0, files: 0, plan: 0 });
+  assert.equal(m.list().length, before, 'a preview starts nothing');
+
   const next = m.switchTool(first.id, { tool: 'kiro', text: 'echo please' });
   const done = await until(() => m.get(next.id), (g) => g.summary.status === 'ready', { label: 'the second tool answers' });
   assert.equal(done.state.cwd, m.get(first.id).state.cwd, 'same folder');
   assert.equal(done.state.mode, 'edits', 'same approvals');
   assert.equal(done.state.from.id, first.id);
+  assert.equal(done.state.brief, preview.brief, 'the tool is told exactly what was shown');
+  assert.equal(handoverFailed(done.state), false);
   assert.match(done.state.brief, /walnut/);
   assert.equal(done.state.items.find((item) => item.kind === 'user').text, 'echo please', 'the conversation shows only what the person wrote');
   assert.match(done.state.items.find((item) => item.kind === 'assistant').text, /walnut[\s\S]*echo please/, 'the tool received the brief, then the message');
@@ -508,6 +515,7 @@ test('workspace switch: refused while the agent works; a tool that fails to star
   const old = m.get(first.id);
   assert.equal(old.summary.status, 'ready');
   assert.equal(old.summary.to ?? null, null);
+  assert.equal(handoverFailed(m.get(next.id).state), true, 'the screen says so and leads back');
 });
 
 test('workspace switch: a chat without folder keeps its own folder, also after the hub restarts', async (t) => {
