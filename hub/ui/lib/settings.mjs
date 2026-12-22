@@ -1,10 +1,11 @@
-// Personal settings: theme, density, accent, Home layout. Applied to <html> as data attributes;
+// Personal settings: theme, density, accent, look (motion, text size, corners, rail), Home layout. Applied to <html> as data attributes;
 // stored by the server as hub-settings/1 (GET/PUT /api/settings, docs/hub/API.md).
 import { createStore } from './hooks.mjs';
 import { normalizeCalendar } from './forecast-days.mjs';
 import { get, putSettings } from './api.mjs';
 import { normalizeWorkspacePrefs } from './workspace-prefs.mjs';
 import { normalizeGuide } from './guide-steps.mjs';
+import { DEFAULT_LOOK, lookAttributes, lookToSave, normalizeLook } from './look.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 
@@ -58,10 +59,11 @@ export const PRESETS = {
 
 export const presetLayout = (name) => (PRESETS[name] || PRESETS.overview).cards.map(([id, size]) => ({ id, size }));
 
-const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false, displayName: null, tour: null, guide: null };
+const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', look: { ...DEFAULT_LOOK }, preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false, displayName: null, tour: null, guide: null };
 export const settings = createStore({ ...DEFAULTS, loaded: false });
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const systemCalm = matchMedia('(prefers-reduced-motion: reduce)');
 export function resolvedTheme(s = settings.get()) {
   if (s.theme === 'system') return systemDark.matches ? 'dark' : 'light';
   return s.theme === 'light' ? 'light' : 'dark';
@@ -72,6 +74,12 @@ function apply(s) {
   root.dataset.theme = resolvedTheme(s);
   root.dataset.density = s.density === 'compact' ? 'compact' : 'comfortable';
   root.dataset.accent = ACCENTS.some((a) => a.value === s.accent) ? s.accent : 'sky';
+  // Motion, text size, corners and rail labels (lib/look.mjs): tokens.css reads them; motion follows the system too.
+  const look = lookAttributes(s.look, systemCalm.matches);
+  root.dataset.motion = look.motion;
+  root.dataset.text = look.text;
+  root.dataset.corners = look.corners;
+  root.dataset.rail = look.rail;
   // Terminal commands behind cards (card footers) show only when asked for (components.css).
   root.dataset.commands = s.showCommands ? 'on' : 'off';
   if (s.loaded) shareLookWithDocs(s);
@@ -87,6 +95,7 @@ function shareLookWithDocs(s) {
 }
 settings.subscribe(apply);
 systemDark.addEventListener('change', () => apply(settings.get()));
+systemCalm.addEventListener('change', () => apply(settings.get()));
 
 // A hex chosen outside the hub snaps to the nearest approved accent by hue.
 function accentFromHex(hex) {
@@ -109,6 +118,7 @@ export function fromApi(raw = {}) {
     theme: ['dark', 'light', 'system'].includes(raw.theme) ? raw.theme : DEFAULTS.theme,
     density: raw.density === 'compact' ? 'compact' : 'comfortable',
     accent: accentFromHex(raw.accent),
+    look: normalizeLook(raw.look),
     preset,
     home: layout.length ? layout : presetLayout(preset === 'custom' ? 'overview' : preset),
     showRestricted: !!raw.showRestricted,
@@ -131,6 +141,7 @@ export function toApi(s) {
     theme: s.theme,
     density: s.density,
     accent: (ACCENTS.find((a) => a.value === s.accent) || ACCENTS[0]).hex,
+    look: lookToSave(s.look),
     layoutPreset: s.preset,
     layout: s.home.map((c) => ({ card: c.id, size: c.size.toUpperCase(), ...(c.hidden ? { hidden: true } : {}) })),
     showRestricted: !!s.showRestricted,
