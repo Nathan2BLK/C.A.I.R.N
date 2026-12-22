@@ -486,8 +486,27 @@ function mockFolders(path) {
     roots: ['C:\\', 'E:\\'] };
 }
 
+// Sample sign-ins: Kiro is signed out; signing in "finishes" after a few seconds. No tool is started.
+const mockSignIns = [
+  { id: 'claude-code', name: 'Claude Code', state: 'in', at: null, asks: true, canSignIn: true, canUseCode: false, command: 'claude auth login', job: null },
+  { id: 'copilot', name: 'GitHub Copilot CLI', state: 'unknown', at: null, asks: false, canSignIn: true, canUseCode: true, command: 'copilot login', job: null },
+  { id: 'kiro', name: 'Kiro CLI', state: 'out', at: null, asks: true, canSignIn: true, canUseCode: true, command: 'kiro-cli login', job: null },
+];
+function mockSignIn(path, body) {
+  const [id, verb] = path.split('/').slice(4);
+  if (!id) return envelope('workspace/signin', { tools: structuredClone(mockSignIns) });
+  const row = mockSignIns.find((r) => r.id === id);
+  if (!row) throw new ApiError('Sample data: no such tool.', { status: 404, resource: path });
+  if (verb === 'start') row.job = { state: 'waiting', useCode: Boolean(body.useCode), url: 'https://example.com/', code: body.useCode ? 'ABCD-1234' : null, message: null, stillIn: false, startedAt: new Date().toISOString() };
+  else if (verb === 'cancel') row.job = null;
+  else if (verb === 'check') { if (row.state === 'unknown') row.state = 'in'; }
+  else if (row.job?.state === 'waiting' && Date.now() - Date.parse(row.job.startedAt) > 6000) { row.job.state = 'done'; row.state = 'in'; }
+  return envelope('workspace/signin', { tool: structuredClone(row) }, ['Sample data: no tool is started.']);
+}
+
 async function mockWorkspace(path, body) {
   const clean = path.split('?')[0];
+  if (clean.startsWith('/api/workspace/signin')) return mockSignIn(clean, body);
   if (body === undefined) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));

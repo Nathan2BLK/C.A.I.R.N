@@ -22,6 +22,8 @@ import { journey } from '../components/setup-journey.mjs';
 import { ToolsCard, toolDrawer } from '../components/setup-sections.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { VaultConnect } from '../components/vault-connect.mjs';
+import { SignInCard, SignInNotice, useSignIns } from '../components/ws-signin.mjs';
+import { signInSummary } from '../lib/model-signin.mjs';
 import { BackgroundCard } from '../components/background.mjs';
 import { startSync } from '../components/brain-switcher.mjs';
 
@@ -88,6 +90,7 @@ function Tools({ sm, env, ctx }) {
   return html`<div class="wl-body">
     <p class="wl-lede muted">Cairn works inside the AI tools on this laptop. It looked for them; nothing was changed. Switch off one you do not want Cairn to touch.</p>
     <${ToolsCard} quiet m=${sm} env=${env} onInstall=${ctx.openInstall} onIgnore=${ctx.openIgnore} onDoctor=${ctx.runDoctor} doctorBusy=${ctx.doctorBusy} />
+    <${SignInCard} />
   </div>`;
 }
 
@@ -303,6 +306,7 @@ function Session({ m, sm }) {
   return html`<div class="wl-body">
     <p class="wl-lede muted">The coordinator is the one agent you talk to: it hands each part of the work to the right specialist. Say hello once, to see the team answer.</p>
     ${installed ? null : html`<${Notice} tone="warn" action=${{ label: 'Go to the install', onClick: () => goTo('install') }}>The team is not installed in your tools yet, so no coordinator will answer.</${Notice}>`}
+    <${SignInNotice} ids=${['claude-code', 'copilot', 'kiro', 'codex']} />
     <div class="wl-choices">
       <div class="wl-card">
         <h3>Here, in Cairn</h3>
@@ -346,6 +350,8 @@ function Done({ m }) {
   const brain = m.steps.find((x) => x.id === 'brain');
   const brains = useResource('/api/brain/brains', { skip: !(brain && brain.status === 'done') });
   const rows = guideSummary(m, brains.status === 'ready' ? guideBackup(brains.env || { data: brains.data }) : null);
+  const out = signInSummary(useSignIns().rows);
+  if (out) rows.splice(1, 0, out);
   const left = rows.filter((r) => r.kind === 'needs').length;
   return html`<div class="wl-body">
     <p class="wl-lede muted">${left ? `Cairn is ready to use. ${left === 1 ? 'One step is' : `${left} steps are`} left for later: each line says where to find it.` : 'Everything is in place. Here is what you set up, and where each part lives.'}</p>
