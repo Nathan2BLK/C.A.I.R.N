@@ -127,10 +127,26 @@ test('pack choices: base helpers and agents a mode only names can be turned off;
       const resolved = resolvePackSet(packs);
       assert.ok(resolved.modes.some((m) => m.name === 'RELEASE'));
       const { contract } = renderableAgent(resolved.agents.find((a) => a.name === 'coordinator'), { packs, harness: 'copilot' });
-      assert.match(contract, /Turned off by the user: researcher, committer\./);
+      assert.match(contract, /^Off, even where a mode names them: researcher, committer\./m);
       assert.doesNotMatch(contract, /^- (committer|researcher):/m);
       assert.match(contract, /^- brain-keeper:/m);
     });
+  } finally { f.restore(); }
+});
+
+test('pack choices: turning an agent off barely changes the size of the coordinator', () => {
+  const f = fixture();
+  try {
+    const packs = ['core', 'dev', 'creative'];
+    const words = (packChoices) => withPlannedChoices({ packs, packChoices }, () => {
+      const coordinator = resolvePackSet(packs).agents.find((a) => a.name === 'coordinator');
+      return renderableAgent(coordinator, { packs, harness: 'kiro' }).contract.split(/\s+/).length;
+    });
+    const all = words({});
+    for (const [pack, agent] of [['core', 'brain-keeper'], ['core', 'researcher'], ['dev', 'committer'], ['dev', 'docs-keeper']]) {
+      const added = words({ [pack]: { agentsOff: [agent] } }) - all;
+      assert.ok(added <= 10, `${agent} off adds ${added} words to a contract with a word limit`);
+    }
   } finally { f.restore(); }
 });
 
@@ -141,7 +157,7 @@ test('pack choices: with every agent on, the coordinator contract has no line ab
     const packs = ['core', 'dev'];
     withPlannedChoices({ packs }, () => {
       const coordinator = resolvePackSet(packs).agents.find((a) => a.name === 'coordinator');
-      assert.doesNotMatch(renderableAgent(coordinator, { packs, harness: 'kiro' }).contract, /Turned off by the user/);
+      assert.doesNotMatch(renderableAgent(coordinator, { packs, harness: 'kiro' }).contract, /even where a mode names them/);
     });
   } finally { f.restore(); }
 });

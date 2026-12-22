@@ -80,9 +80,10 @@ export function splitNeeds(needs) {
 
 /**
  * What the coordinator reads when agents are off, so a mode or a skill that names one still works: one line at
- * the top of its team list, or '' when nothing is off (the contract is then unchanged).
+ * the top of its team list, or '' when nothing is off (the contract is then unchanged). Kept short: the agent's
+ * own roster line goes away, so turning one off costs the coordinator next to no words.
  */
 export function agentsOffLine(agentNames) {
   if (!agentNames.length) return '';
-  return `Turned off by the user: ${agentNames.join(', ')}. Where a mode or skill names one, do that step yourself if it is small; otherwise say it is off.`;
+  return `Off, even where a mode names them: ${agentNames.join(', ')}. Do small steps yourself or say so.`;
 }
