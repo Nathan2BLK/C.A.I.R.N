@@ -4,6 +4,7 @@
 // Drawn in SVG with classes only (the page allows no style attribute); motion is transform and opacity,
 // and stops under prefers-reduced-motion (styles/screens/workspace.css).
 import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
+import { useGlide } from './controls.mjs';
 import { agentFace, FACE_SHAPES, faceMood, MOOD_WORD, planCairn } from '../lib/agent-face.mjs';
 
 /**
@@ -72,6 +73,8 @@ export function PlanCairn({ plan = [] }) {
  */
 export function DetailDial({ label, value, stops, onChange }) {
   const at = Math.max(0, stops.findIndex((s) => s.value === value));
+  const ref = useRef(null);
+  useGlide(ref, 'button.is-on', `${value}|${stops.map((s) => s.label).join('|')}`);
   const onKey = (e) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!step) return;
@@ -81,7 +84,7 @@ export function DetailDial({ label, value, stops, onChange }) {
     e.currentTarget.querySelector(`[data-stop="${next.value}"]`)?.focus();
   };
   return html`<div class="ws-dial-wrap">
-    <div class="ws-dial" role="radiogroup" aria-label=${label} data-n=${String(stops.length)} data-at=${String(at)} onKeyDown=${onKey}>
+    <div ref=${ref} class="ws-dial" role="radiogroup" aria-label=${label} onKeyDown=${onKey}>
       <span class="ws-dial-knob" aria-hidden="true"></span>
       ${stops.map((s, i) => html`<button key=${s.value} type="button" role="radio" data-stop=${s.value} aria-checked=${String(i === at)} tabIndex=${i === at ? 0 : -1}
         class=${i === at ? 'is-on' : ''} title=${s.hint} onClick=${() => onChange(s.value)}>${s.label}</button>`)}

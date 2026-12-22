@@ -3,7 +3,9 @@
 // the person makes the (private, empty) repository themselves, git signs in with their credential manager,
 // and the first push stays the Backup tab's own checked push (brain-sync). Preview first, as every change.
 import { existsSync } from 'node:fs';
-import { checkRepoAccess, parseRepoInput } from '../brain/github-brain.mjs';
+import { basename } from 'node:path';
+import { createPrivateRepo, GithubError, ghRepoInfo, ghStatus } from '../github/gh.mjs';
+import { checkRepoAccess, idFromRepo, parseRepoInput } from '../brain/github-brain.mjs';
 import { brainGitState, redactUrl, remoteVisibility } from '../brain/sync.mjs';
 import { assertNotOption, git as safeGit } from '../security/git.mjs';
 import { initBrainRepo } from './vault.mjs';
@@ -100,4 +102,68 @@ export function applyBrainRemote(plan, { git = safeGit, state: stateOf = brainGi
     }
   }
   return { id: plan.id, remote: plan.repo.url, changed: !plan.unchanged, initialised: Boolean(plan.init && !plan.unchanged), state: stateOf(plan.path) };
+}
+
+const REPO_DESCRIPTION = 'Private backup of a Cairn brain';
+
+const githubError = (error) => {
+  if (!(error instanceof GithubError)) return error;
+  const status = ['gh-network', 'gh-timeout', 'gh-failed', 'gh-rate'].includes(error.code) ? 502 : 409;
+  return new HubError(status, error.code.replace(/-/g, '_'), error.message, error.fullName ? { fullName: error.fullName } : {});
+};
+
+/**
+ * What making a private repository for `brain` in the signed-in GitHub account (through the GitHub CLI) and
+ * tying the brain to it changes, without creating anything. The brain-side refusals are those of
+ * brainRemotePlan; on top: gh must be installed and signed in, and the name must be free.
+ * `name` defaults to the brain's folder name. Seams: `gh` ({ status, repoInfo }) and everything brainRemotePlan takes.
+ */
+export async function brainRepoCreatePlan(brain, { name } = {}, { gh = {}, ...seams } = {}) {
+  const wanted = idFromRepo(name || basename(String(brain.path ?? '')) || brain.id);
+  let status;
+  try {
+    status = await (gh.status ?? ghStatus)();
+  } catch (error) {
+    throw githubError(error);
+  }
+  if (!status.signedIn) refuse(409, status.installed ? (status.unreachable ? 'gh_network' : 'gh_signed_out') : 'gh_missing', status.hint ?? 'The GitHub CLI is not ready.');
+  // Same brain-side checks as a repository the person made themselves; the address is ours, so nothing to read yet.
+  const plan = await brainRemotePlan(brain, `${status.login}/${wanted}`, { ...seams, checkAccess: false });
+  if (plan.unchanged) return plan;
+  let existing;
+  try {
+    existing = await (gh.repoInfo ?? ghRepoInfo)(status.login, wanted);
+  } catch (error) {
+    throw githubError(error);
+  }
+  if (existing) refuse(409, 'repo_exists', `${status.login}/${wanted} already exists on GitHub. If you made it for this brain, tell Cairn where it is (the form below) so it can check it is empty and private; otherwise choose another name.`);
+  const notes = [
+    `Cairn asks the GitHub CLI (signed in as ${status.login}) to make ${status.login}/${wanted}: private, empty, no README and no licence. Only you can read it.`,
+    ...plan.notes.filter((note) => /not a git repository yet|does not know who you are/.test(note)),
+    'Nothing of your notes is sent now: the first backup is a separate step, where you see every file before it leaves.',
+    'Cairn never sees or keeps your GitHub token: the GitHub CLI holds the sign-in and Cairn only receives its answer.',
+  ];
+  return {
+    ...plan, create: { owner: status.login, name: wanted, private: true, description: REPO_DESCRIPTION }, notes,
+    command: `gh api --hostname github.com -X POST user/repos -f name=${wanted} -F private=true && ${plan.command}`,
+    writes: [`https://github.com/${status.login}/${wanted} (a new private repository)`, ...plan.writes],
+  };
+}
+
+/** Do what brainRepoCreatePlan said: make the repository, then record it as the brain's remote. */
+export async function applyBrainRepoCreate(plan, { gh = {}, git = safeGit, state: stateOf = brainGitState } = {}) {
+  if (!plan.create) return applyBrainRemote(plan, { git, state: stateOf });
+  let made;
+  try {
+    made = await (gh.createRepo ?? createPrivateRepo)({ name: plan.create.name, description: plan.create.description });
+  } catch (error) {
+    throw githubError(error);
+  }
+  try {
+    const result = applyBrainRemote({ ...plan, repo: { ...plan.repo, url: made.url } }, { git, state: stateOf });
+    return { ...result, created: true, repository: made.path, htmlUrl: made.htmlUrl };
+  } catch (error) {
+    // The repository exists but the remote was not set: say where it is so nothing is lost or made twice.
+    throw new HubError(409, 'git_failed', `${made.path} was made on GitHub (private, empty), but the brain could not be tied to it: ${error.message} Tell Cairn where it is with the form below.`);
+  }
 }

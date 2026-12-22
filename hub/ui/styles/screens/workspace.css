@@ -502,17 +502,13 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 }
 .ws-dial button:hover { color: var(--text); }
 .ws-dial button.is-on { color: var(--text); }
+/* Placed by useGlide (components/controls.mjs), like the segmented controls; the motion tokens decide how it moves. */
 .ws-dial-knob {
-  position: absolute; top: 2px; bottom: 2px; left: 2px; border-radius: var(--p-radius-sm);
+  position: absolute; left: 0; top: 0; pointer-events: none; border-radius: var(--p-radius-sm);
+  width: var(--glide-w, 0px); height: var(--glide-h, 0px); transform: translate(var(--glide-x, 0px), var(--glide-y, 0px));
   background: var(--surface-raised); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
-  transition: transform var(--p-dur-flap) var(--p-ease-settle);
 }
-.ws-dial[data-n="2"] .ws-dial-knob { width: calc((100% - 4px) / 2); }
-.ws-dial[data-n="3"] .ws-dial-knob { width: calc((100% - 4px) / 3); }
-.ws-dial[data-n="4"] .ws-dial-knob { width: calc((100% - 4px) / 4); }
-.ws-dial[data-at="1"] .ws-dial-knob { transform: translateX(100%); }
-.ws-dial[data-at="2"] .ws-dial-knob { transform: translateX(200%); }
-.ws-dial[data-at="3"] .ws-dial-knob { transform: translateX(300%); }
+.ws-dial.is-gliding .ws-dial-knob { transition: transform var(--dur-settle) var(--ease-settle), width var(--dur-settle) var(--ease-settle); }
 
 /* Customize: the three ways to picture agents */
 .ws-faces { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--p-space-2); }
@@ -521,9 +517,8 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 
 @media (prefers-reduced-motion: reduce) {
   .agent-face, .agent-face *, .plan-stone.is-dropping { animation: none !important; }
-  .ws-dial-knob { transition: none; }
+  .ws-dial.is-gliding .ws-dial-knob { transition: none; }
 }
 /* The person's motion choice (data-motion on <html>): "calm" and "still" keep the faces quiet, like reduced motion. */
 [data-motion="calm"] .agent-face, [data-motion="calm"] .agent-face *, [data-motion="still"] .agent-face, [data-motion="still"] .agent-face *,
 [data-motion="still"] .plan-stone.is-dropping { animation: none !important; }
-[data-motion="still"] .ws-dial-knob { transition: none; }

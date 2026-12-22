@@ -809,6 +809,7 @@ cairn brain add --git you/finance-brain --access write   # another brain you edi
 - **Brains › Add › From a git repository** asks how you use it: **My brain: I edit it** (the clone above, read and write, `own`) or **Read only** (Cairn's pinned copy, below). The short name defaults to the repository name.
 - **Kept pulled**: "Pull connected brains" is turned on (every 6 hours, `--no-pull` to skip). It only fast-forwards, and never when you have changes or commits not pushed yet.
 - **Pushed only when you ask**: the brain's **Backup** tab, or `cairn brain sync --push`.
+- **Making the repository for you**: when the GitHub CLI is installed and signed in, the guided setup's backup step (`brain-remote` with `create`) can make the private, empty repository in your account, then tie the brain to it. Only the CLI holds the sign-in: Cairn runs `gh api` with fixed arguments and never sees the token; without `gh` the step opens GitHub's new-repository page with the name and Private filled in.
 - **Sign-in**: git uses the account already set up on this computer (Git Credential Manager on Windows signs you in to GitHub once, in the browser). Cairn never asks for, reads or stores a password or token, and refuses an address that holds one. When git cannot sign in, the preview says so and how to fix it (run `git ls-remote <address>` once in a terminal and complete the sign-in).
 - An existing clone of the same repository in the target folder is reused (and fast-forwarded); anything else there is refused. A repository without notes (no Markdown page, no `_brain` or `.obsidian`) is refused and its clone removed.
 
@@ -918,6 +919,18 @@ cairn changelog --last 3
 ```
 
 `cairn changelog` prints the release notes of the Cairn that is running, from its own `CHANGELOG.md` (no network): each version after the one you last marked as seen, up to this one, newest first, with **Why update** and **Compatibility** first, then Added, Changed and Fixed. Nothing is marked by reading: `--mark-seen` records the running version in `~/.cairn/state/changelog.json`. Before the first `--mark-seen` it shows this version only. `--since <version>` and `--last N` choose another window. What it leaves out is listed under *Not shown*, with the reason: the `Unreleased` section, versions newer than this Cairn, versions before the window. A version without a Why update or Compatibility section says so. `--json` gives the same as data.
+
+### Make the hub look your way
+
+**Settings › Appearance** keeps your choices in `~/.cairn/hub/settings.json` (the documentation follows the theme and accent):
+
+- **Theme**, **Accent** and **Density**: Slate (dark), Paper (light) or the system's; one of four mineral accents; comfortable or compact rows.
+- **Motion**: *Full* makes buttons lean towards the pointer, cards catch the light and tilt a little, presses leave a ripple, numbers count to their value and the marker of a choice or a tab glides to it. *Calm* keeps only the gliding and fading. *Still* stops everything. When your system asks for less motion, nothing moves, whatever you choose.
+- **Text size**: Small, Default or Large scales the whole hub, text and spacing together.
+- **Corners**: Sharp, Stone (Cairn's own) or Round.
+- **Side bar**: icons with their names, or icons only for more room (each icon still says its name when you point at it).
+
+**Reset to defaults…** asks you to press and hold the button for about a second (the mouse, Enter or Space), so it cannot happen by a slip.
 
 ### Early features
 

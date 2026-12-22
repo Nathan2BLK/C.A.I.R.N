@@ -35,6 +35,9 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/model-packs.mjs`, `screens/packs.mjs`, `components/pack-art.mjs` | Packs screen: `packsView` (cards: counts, stones, layer tint, stats, filters), `packFilter`; one pack at `#/packs/<name>` with a switch per agent (`pack-agent`, `lockView` in `lib/model-setup.mjs` says why one cannot be turned off); `PackArt` draws a pack's own cairn |
 | `screens/create.mjs` | Create screen: the coach and forms of `components/team-create.mjs` plus a Brain card |
 | `lib/lively.mjs`, `styles/lively.css` | Livelier controls: delegated pointer listeners set `--mag-x/--mag-y`, `--spot-x/--spot-y` and a slider's `--fill`; every rule hangs on `html.lively` |
+| `lib/look.mjs` | The look of Settings › Appearance (motion, text, corners, rail): `normalizeLook`, `lookProblems` (the server's check), `lookAttributes` for `<html>` data attributes |
+| `components/ticker.mjs`, `lib/ticker.mjs` | `<Ticker value>`: numbers count to their value (Stat, Home readouts); `tickerParts`/`tickerText` keep the shown shape |
+| `components/controls.mjs` `useGlide`, `HoldButton` | A marker that glides to the chosen item (Segmented, SubNav); hold to confirm for what cannot be undone |
 | `lib/platform.mjs` | `PLATFORM` (`windows`, `mac`, `linux`), `osName`, `examplePath`, `copyPathHint`, `gitInstallHint`: OS-aware wording and example paths (never a `C:\` path on macOS or Linux) |
 | `lib/diagnostics.mjs` | `diagnosticsText({ error, kind })` for "Copy diagnostics": version, OS, screen, failing request; paths folded to `~`, quoted text left out |
 | `lib/format.mjs` | Numbers, units, dates (`fmtDate`, `fmtDateTime`, `fmtTime`, one `LOCALE`), plain-language helpers (`plural`, `plainNote`, `explainFinding`, `plainFinding`, `scenarioTitle`, `SCENARIO_CATALOG`, `unitMeta`) |

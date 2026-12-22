@@ -190,6 +190,7 @@ jobs:
           REF: ${{ github.ref }}
           RUN: ${{ github.run_number }}
           PR: ${{ github.event.pull_request.number || 'main' }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           $stageArgs = @('scripts/desktop-stage.mjs', '--platform', 'win-x64')
           # The build only embeds the public key; the installer is signed for the updater by the `sign` job.
