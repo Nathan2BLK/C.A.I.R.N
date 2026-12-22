@@ -67,8 +67,9 @@ work in a project, make an agent or a skill, compare my tools) fill it in for yo
   **Story** (answers and what needs you; the work between them is one plain line), **Steps** (each step as one
   line, open one to see what it returned) or **Everything** (inputs and outputs open). When several agents worked,
   the same dial has a fourth stop, **Trace**: one lane per agent, live. Thinking can be hidden in Customize.
-- **Agents have faces.** Each agent is a small stone character, always the same for the same agent. Its eyes move
-  while it works, look up at you with an orange flag when it asks, and close when it is done. The plan shows as a
+- **Agents have faces.** Each agent is a small stone character, always the same for the same agent. It rocks
+  gently and blinks while it works, looks up at you with an orange flag when it asks, and closes its eyes when it is
+  done. In a long list of steps the faces stay still. The plan shows as a
   cairn beside the dial: a stone is set down each time a part finishes. In Customize you can switch to initials
   or plain names, hide the cairn, and choose which tabs the side panel shows.
 - When the agent asks, its own options are shown: allow once, allow for the session, deny. Nothing is approved
