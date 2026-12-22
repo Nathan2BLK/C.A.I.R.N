@@ -7,7 +7,7 @@ import { readModes } from './agents/modes.mjs';
 import { mergePackModels, readModelsContribution } from './config/pack-models.mjs';
 import { rosterTextProblems } from './agents/roster-text.mjs';
 import { readUserConfig, withUserConfigLock, writeUserConfig } from './config/user-config.mjs';
-import { agentIsOff, agentNeeds, readAgentsOff, withAgentChoice } from './pack-choices.mjs';
+import { agentIsOff, agentNeeds, readAgentsOff, splitNeeds, withAgentChoice } from './pack-choices.mjs';
 import { cairnHome } from './install/state.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations } from './mcp/declarations.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from './personal/pack.mjs';
@@ -809,13 +809,20 @@ export function setPackEnabled({ home, name, enabled, force = false }) {
   };
 }
 
+// The two agents of the base pack that Cairn itself relies on: every request enters through the coordinator, and
+// Create and Improve work through the coach. The other base agents (brain-keeper, researcher) are helpers.
+export const CORE_AGENTS = ['coordinator', 'coach'];
+const isCoreAgent = (pack, agent) => pack === BASE_PACK && CORE_AGENTS.includes(agent);
+
 /**
  * The config change that turns one agent of a pack on or off (config `packChoices.<pack>.agentsOff`), without
  * writing it. Refused with a PackError that names the reason when: the pack is unknown or does not define the
- * agent; the agent belongs to the base pack (the coordinator and the coach are always there); an organisation
+ * agent; the agent is the coordinator or the coach (CORE_AGENTS: Cairn itself relies on them); an organisation
  * policy requires the pack (its agents come as a whole); or, when turning off, a coordinator mode that stays
- * loaded still sends work to it (`needs` lists each one). Turning an agent on is always allowed.
- * @returns {{ config: object, pack: string, agent: string, enabled: boolean, unchanged: boolean, enabledPack: boolean }}
+ * loaded has a flow step for it (`needs` lists each one). A mode that only names the agent does not refuse: it
+ * comes back in `named`, and the coordinator is told the agent is off (agentsOffLine). Turning an agent on is
+ * always allowed.
+ * @returns {{ config: object, pack: string, agent: string, enabled: boolean, unchanged: boolean, enabledPack: boolean, named?: string[] }}
  */
 export function packAgentToggle({ home, pack, agent, enabled, config: given, policies }) {
   const config = given ?? readUserConfig({ home });
@@ -829,23 +836,24 @@ export function packAgentToggle({ home, pack, agent, enabled, config: given, pol
   const selection = packSelection({ home, config: next }).names;
   const result = { config: next, pack, agent, enabled, unchanged, enabledPack: selection.includes(pack) };
   if (enabled || unchanged) return result;
-  if (pack === BASE_PACK) throw new PackError('agent-core', `Refused: ${agent} belongs to the ${BASE_PACK} pack, which is always complete: the coordinator and the coach rely on it.`);
+  if (isCoreAgent(pack, agent)) throw new PackError('agent-core', `Refused: ${agent} stays on: ${agent === 'coach' ? 'Create and Improve work through it' : 'every request goes through it'}.`);
   const required = (policies ?? readPolicies({ home }).policies).filter(({ policy }) => (policy?.packs?.required ?? []).includes(pack)).map(({ pack: owner }) => owner);
   if (required.length > 0) throw new PackError('agent-policy', `Refused: the policy of ${listed(required)} requires the ${pack} pack, so its agents stay on.`, required);
   const resolved = resolvePackSet(selection, { home, agentsOff: readAgentsOff(next).off });
-  const needs = agentNeeds(agent, { modes: resolved.modes });
-  if (needs.length > 0) {
-    const what = needs.map((need) => `mode ${need.name} of the ${need.pack} pack (its ${need.where})`);
-    throw new PackError('agent-needed', `Refused: cannot turn off ${agent}: ${listed(what)} still ${needs.length > 1 ? 'send' : 'sends'} work to it. Turn off the pack instead, or keep the agent.`, needs);
+  const { blocking, named } = splitNeeds(agentNeeds(agent, { modes: resolved.modes }));
+  if (blocking.length > 0) {
+    const what = blocking.map((need) => `mode ${need.name} of the ${need.pack} pack`);
+    throw new PackError('agent-needed', `Refused: cannot turn off ${agent}: it is a step of ${listed(what)}. Turn off the pack instead, or keep the agent.`, blocking);
   }
-  return result;
+  return named.length > 0 ? { ...result, named: named.map((need) => need.name) } : result;
 }
 
 /**
  * For the Packs screen: each agent of each pack, whether the person turned it off and, when it cannot be turned
- * off, why (`lock`: `core`, `policy`, or the modes that send work to it). One resolve for every pack, so the
- * screen shows the locks before anyone clicks; packAgentToggle stays the check that decides.
- * @returns {Map<string, Map<string, { off: boolean, lock: null | { kind: 'core'|'policy'|'mode', names: string[] } }>>}
+ * off, why (`lock`: `core`, `policy`, or the modes it is a step of). `named` lists the modes that only mention
+ * it. One resolve for every pack, so the screen shows the locks before anyone clicks; packAgentToggle stays the
+ * check that decides.
+ * @returns {Map<string, Map<string, { off: boolean, named: string[], lock: null | { kind: 'core'|'policy'|'mode', names: string[] } }>>}
  */
 export function packAgentStates({ home, policies } = {}) {
   let config = {};
@@ -860,11 +868,11 @@ export function packAgentStates({ home, policies } = {}) {
     if (record.skip || record.skipRules?.includes('pack-id-taken')) continue;
     const agents = new Map();
     for (const { name } of (record.artifacts ??= readArtifacts(record)).agents) {
-      const needs = agentNeeds(name, { modes });
-      const lock = record.id === BASE_PACK ? { kind: 'core', names: [] }
+      const { blocking, named } = splitNeeds(agentNeeds(name, { modes }));
+      const lock = isCoreAgent(record.id, name) ? { kind: 'core', names: [] }
         : required.includes(record.id) ? { kind: 'policy', names: [] }
-          : needs.length > 0 ? { kind: 'mode', names: [...new Set(needs.map((need) => need.name))] } : null;
-      agents.set(name, { off: agentIsOff(off, record.id, name), lock });
+          : blocking.length > 0 ? { kind: 'mode', names: [...new Set(blocking.map((need) => need.name))] } : null;
+      agents.set(name, { off: agentIsOff(off, record.id, name), named: [...new Set(named.map((need) => need.name))], lock });
     }
     states.set(record.id, agents);
   }
