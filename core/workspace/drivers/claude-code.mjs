@@ -9,8 +9,23 @@ import { randomUUID } from 'node:crypto';
 import { displayCommand, readLines, spawnLaunch, stopTree } from '../launch.mjs';
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
+import { hasStrictRule } from '../../../hub/ui/lib/autonomy-rules.mjs';
 
-const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan' };
+// auto and full keep Claude Code asking: Cairn answers, so its rules see every request (autonomy.mjs).
+const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan', auto: 'default', full: 'default' };
+
+/** The person's "ask me" and "never" as Claude Code's own rules, which win over what its settings allow. */
+export function claudeRules(rules) {
+  const tools = { edit: ['Edit', 'Write', 'NotebookEdit'], run: ['Bash', 'PowerShell'], online: ['WebFetch', 'WebSearch'] };
+  const out = { ask: [], deny: [] };
+  for (const [action, names] of Object.entries(tools)) {
+    if (rules?.all?.[action] === 'never') out.deny.push(...names);
+    else if (rules && hasStrictRule(rules, [action])) out.ask.push(...names);
+  }
+  // What a command deletes, installs, fetches or sends is read by Cairn: every command must come to it.
+  if (rules && !out.deny.includes('Bash') && !out.ask.includes('Bash') && hasStrictRule(rules, ['delete', 'install', 'online', 'send'])) out.ask.push(...tools.run);
+  return out.ask.length || out.deny.length ? out : null;
+}
 
 /** Model aliases and effort levels of Claude Code (code.claude.com/docs/en/model-config, read 2026-12-16). */
 export const CLAUDE_MODELS = Object.freeze([
@@ -78,7 +93,7 @@ function resultText(content) {
 const STOP_FOR = { success: 'end_turn', error_max_turns: 'max_turns', error_max_budget_usd: 'max_budget', error_during_execution: 'error' };
 
 /** The argv of a Claude Code session (without the program). */
-export function claudeArgs({ level = 'ask', agent = null, model = null, effort = null, resume = null, sessionId = null, maxBudgetUsd = null } = {}) {
+export function claudeArgs({ level = 'ask', agent = null, model = null, effort = null, resume = null, sessionId = null, maxBudgetUsd = null, rules = null } = {}) {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     '--permission-prompt-tool', 'stdio', '--permission-mode', MODE_FOR_LEVEL[level] ?? 'default'];
   assertArgv({ agent, model, resume, sessionId });
@@ -86,6 +101,8 @@ export function claudeArgs({ level = 'ask', agent = null, model = null, effort =
   if (agent) args.push('--agent', agent);
   if (model && model !== 'default') args.push('--model', model);
   if (effort && EFFORT_VALUES.includes(effort)) args.push('--effort', effort);
+  const held = claudeRules(rules);
+  if (held) args.push('--settings', JSON.stringify({ permissions: held }));
   if (Number.isFinite(maxBudgetUsd) && maxBudgetUsd > 0) args.push('--max-budget-usd', String(maxBudgetUsd));
   return args;
 }
@@ -219,13 +236,21 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         const request = msg.request || {};
         if (request.subtype === 'can_use_tool') {
           const described = describeClaudeTool(request.tool_name, request.input);
-          pendingPermissions.set(msg.request_id, { input: request.input ?? {}, suggestions: request.permission_suggestions ?? [] });
-          const options = [{ id: 'allow', label: 'Allow', kind: 'allow_once' }];
-          if (Array.isArray(request.permission_suggestions) && request.permission_suggestions.length) options.push({ id: 'allow-session', label: 'Allow for this session', kind: 'allow_always' });
-          options.push({ id: 'deny', label: 'Deny', kind: 'reject_once' });
+          const { answer, risk, why } = options.judge
+            ? options.judge({ agent: parent, kind: described.kind, name: request.tool_name ?? null, paths: described.locations ?? [], command: described.command ?? null, input: JSON.stringify(request.input ?? {}) })
+            : { answer: 'ask', risk: null, why: null };
+          if (answer === 'ask') pendingPermissions.set(msg.request_id, { input: request.input ?? {}, suggestions: request.permission_suggestions ?? [] });
+          const choices = [{ id: 'allow', label: 'Allow', kind: 'allow_once' }];
+          if (Array.isArray(request.permission_suggestions) && request.permission_suggestions.length && !why && !['auto', 'full'].includes(options.level)) choices.push({ id: 'allow-session', label: 'Allow for this session', kind: 'allow_always' });
+          choices.push({ id: 'deny', label: 'Deny', kind: 'reject_once' });
           emit({ type: 'permission.request', id: msg.request_id, callId: request.tool_use_id ?? null, agent: parent, kind: described.kind,
             title: described.title, detail: request.decision_reason || request.blocked_path || described.detail || null,
-            command: described.command ?? null, agentNote: described.agentNote ?? null, options });
+            command: described.command ?? null, agentNote: described.agentNote ?? null, options: choices, risk, why });
+          if (answer !== 'ask') {
+            const allow = answer === 'allow';
+            write({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: allow ? { behavior: 'allow', updatedInput: request.input ?? {} } : { behavior: 'deny', message: 'The rules the person set in Cairn never allow this. Do not look for another way to do it: say what you could not do.' } } });
+            emit({ type: 'permission.resolved', id: msg.request_id, optionId: allow ? 'allow' : 'deny', outcome: allow ? 'allowed' : 'denied', by: 'cairn', why });
+          }
         } else {
           // A control request this driver does not know: answer with an error so Claude Code does not wait.
           write({ type: 'control_response', response: { subtype: 'error', request_id: msg.request_id, error: `Unsupported by Cairn: ${request.subtype}` } });
@@ -249,7 +274,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
     get queued() { return queue.length; },
     start() {
       child = spawnLaunch(launch, args, { cwd, env: { ...env, CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' }, spawnImpl });
-      emit({ type: 'session.started', tool: 'claude-code', cwd, command: displayCommand('claude', args), toolSessionId: sessionId, agentName: options.agent ?? null, mode: options.level ?? 'ask', model: options.model ?? null, resumed: Boolean(options.resume) });
+      emit({ type: 'session.started', tool: 'claude-code', cwd, command: displayCommand('claude', args), toolSessionId: sessionId, agentName: options.agent ?? null, mode: options.level ?? 'ask', until: options.until ?? null, model: options.model ?? null, resumed: Boolean(options.resume) });
       emit({ type: 'session.options', options: claudeOptions({ model: options.model, effort: options.effort }) });
       readLines(child.stdout, onLine);
       // The handshake the official SDKs send first; it turns on the stdio permission and control channel.
@@ -286,7 +311,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
       emit({ type: 'permission.resolved', id: requestId, optionId, outcome: allow ? 'allowed' : 'denied', by: 'you' });
     },
     /** Change approvals or model while the session runs (the SDK's set_permission_mode and set_model). */
-    configure({ level, model, option } = {}) {
+    configure({ level, model, option, until = null, by = 'you' } = {}) {
       if (option) {
         if (option.id !== 'model') throw new Error('Claude Code sets the effort when the session starts. Start a new session to change it.');
         model = option.value;
@@ -301,7 +326,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         controlSeq += 1;
         write({ type: 'control_request', request_id: `cairn-model-${controlSeq}`, request: { subtype: 'set_model', ...(model === 'default' ? {} : { model }) } });
       }
-      if (level) emit({ type: 'session.settings', mode: level });
+      if (level) emit({ type: 'session.settings', mode: level, until, by });
       if (model) emit({ type: 'session.options', options: claudeOptions({ model: options.model, effort: options.effort }), by: 'you' });
     },
     interrupt() {

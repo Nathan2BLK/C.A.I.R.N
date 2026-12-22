@@ -13,6 +13,8 @@ import { createClaudeDriver } from './drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch } from './launch.mjs';
 import { defaultAgent, PERMISSION_LEVELS, toolById } from './tools.mjs';
 import { handoverBrief } from './handover.mjs';
+import { assess, decide, FULL_TRUST_MINUTES, seenAfter } from './autonomy.mjs';
+import { normalizeRules, rulesProblem, strictestRules } from '../../hub/ui/lib/autonomy-rules.mjs';
 import { toolTitle } from './titles.mjs';
 import { validAgent, validModel, validOptionValue, validToolSessionId } from './argv-values.mjs';
 import { rememberToolOptions } from './options.mjs';
@@ -104,7 +106,8 @@ export function checkChoices(choices) {
 
 export class WorkspaceManager {
   /** cairnHome: Cairn's state folder (~/.cairn); userHome: the person's home folder. */
-  constructor({ cairnHome, userHome = homedir(), env = process.env, platform = process.platform, spawnImpl, now = () => new Date(), resolve: resolveSeam, maxLive = MAX_LIVE, titleOf = null, titleDelays = [1500, 8000] } = {}) {
+  constructor({ cairnHome, userHome = homedir(), env = process.env, platform = process.platform, spawnImpl, now = () => new Date(), resolve: resolveSeam, maxLive = MAX_LIVE, titleOf = null, titleDelays = [1500, 8000], trustMs = FULL_TRUST_MINUTES * 60_000 } = {}) {
+    this.trustMs = trustMs;
     this.cairnHome = cairnHome ?? env.CAIRN_HOME ?? join(userHome, '.cairn');
     this.home = userHome;
     this.env = env;
@@ -168,6 +171,71 @@ export class WorkspaceManager {
     const state = reduceEvents(events, { id: row.id, tool: row.tool, cwd: row.cwd, startedAt: row.startedAt, group: row.group ?? row.meta?.group ?? null, scratch: row.scratch ?? row.meta?.scratch ?? false });
     if (!events.length) Object.assign(state, { title: row.title, status: row.status ?? 'ended', endReason: 'lost' });
     return { state, events: events.slice(-MAX_MEMORY) };
+  }
+
+  // ---- approvals ----
+  /** The person's rules for agents, read again each time. A file that cannot be read is an error, not "no rules". */
+  rules() {
+    const path = join(this.cairnHome, 'hub', 'settings.json');
+    if (!existsSync(path)) return normalizeRules(null);
+    let value;
+    try { value = parseJson(readFileSync(path, 'utf8'))?.autonomy ?? null; } catch { throw new WorkspaceError(409, 'rules_unreadable', 'Cairn cannot read its settings file, where your rules for agents are. Repair it in Settings, then try again.'); }
+    const problem = rulesProblem(value);
+    if (problem) throw new WorkspaceError(409, 'rules_unreadable', `Your rules for agents cannot be read (${problem}). Save them again from the Workspace.`);
+    return normalizeRules(value);
+  }
+
+  /** Rules changed on the way: stricter ones apply at once; looser ones wait until a level is chosen again. */
+  #rulesFor(rec) {
+    try { return strictestRules(rec.rules, this.rules()); } catch { return rec.rules; }
+  }
+
+  #levelRules(level) {
+    try { return this.rules(); } catch (error) { if (level === 'auto' || level === 'full') throw error; return normalizeRules(null); }
+  }
+
+  /** Who may be asking: the agent the tool names, or every agent at work when it does not say. */
+  #askers(rec, agent) {
+    const { agents } = rec.state;
+    const one = agent ? agents.find((a) => a.id === agent) : null;
+    return (one ? [one] : agents.filter((a) => a.id === 'main' || a.status === 'working')).map((a) => a.name);
+  }
+
+  #judge(rec, request) {
+    const context = { cwd: rec.state.cwd, cairnHome: this.cairnHome, seen: rec.meta.seen ?? {}, seams: { platform: this.platform } };
+    const risk = assess(request, context);
+    const level = rec.state.mode === 'full' && !(Date.now() < (rec.trustUntil ?? 0)) ? 'ask' : rec.state.mode ?? 'ask';
+    const { answer, why } = decide({ level, risk, rules: this.#rulesFor(rec), agents: this.#askers(rec, request.agent) });
+    return { answer, why, risk: { level: risk.level, reason: risk.reason, actions: risk.actions } };
+  }
+
+  /** What the agent has been shown from outside its folder, kept with the session (autonomy.mjs, assess). */
+  #notice(rec, event) {
+    let seen = rec.meta.seen ?? {};
+    if (event.type === 'tool.update' && event.status === 'completed') {
+      const item = rec.state.items.find((i) => i.id === event.id);
+      if (item) seen = seenAfter(seen, { kind: item.toolKind, name: item.name });
+    } else if (event.type === 'permission.resolved' && event.outcome === 'allowed') {
+      const item = rec.state.items.find((i) => i.id === `perm-${event.id}`);
+      if (item?.risk) seen = seenAfter(seen, { kind: null, risk: item.risk });
+    }
+    rec.meta.seen = seen;
+  }
+
+  #armTrust(rec, until, back) {
+    clearTimeout(rec.trustTimer);
+    rec.trustUntil = until;
+    if (!until) return;
+    rec.trustBack = back;
+    rec.trustTimer = setTimeout(() => this.#endTrust(rec, 'time'), Math.max(0, until - Date.now()));
+    rec.trustTimer.unref?.();
+  }
+
+  #endTrust(rec, by) {
+    if (rec.state.mode !== 'full' || !rec.driver?.alive) return;
+    const level = rec.trustBack ?? 'ask';
+    this.#armTrust(rec, null);
+    rec.driver.configure({ level, by });
   }
 
   // ---- reading ----
@@ -244,6 +312,8 @@ export class WorkspaceManager {
     return (event) => {
       const full = mask({ ...event, seq: rec.state.lastSeq + 1, at: this.now().toISOString() });
       applyEvent(rec.state, full);
+      this.#notice(rec, full);
+      if (full.type === 'session.ended') clearTimeout(rec.trustTimer);
       this.#journal(rec, full);
       rec.events.push(full);
       if (rec.events.length > MAX_MEMORY) { rec.events.splice(0, rec.events.length - MAX_MEMORY); rec.firstSeq = rec.events[0].seq; }
@@ -299,7 +369,7 @@ export class WorkspaceManager {
    * Change approvals (every tool) or one of the tool's own options (model, effort, speed, mode) while a session
    * runs. `model` is the short form of `option: { id: <the model option>, value }`.
    */
-  configure(id, { level = null, model = null, option = null } = {}) {
+  configure(id, { level = null, model = null, option = null, confirm = false } = {}) {
     const rec = this.#liveDriver(id);
     if (level !== null && !PERMISSION_LEVELS.includes(level)) throw new WorkspaceError(400, 'invalid_level', `Permission level must be one of ${PERMISSION_LEVELS.join(', ')}.`);
     const tool = toolById(rec.state.tool);
@@ -316,8 +386,12 @@ export class WorkspaceManager {
       if (!known.choices.some((choice) => choice.value === option.value)) throw new WorkspaceError(400, 'invalid_option', `"${option.value}" is not one of the choices for ${known.name.toLowerCase()}.`);
     }
     if (level === null && option === null) throw new WorkspaceError(400, 'nothing_to_change', 'Send level, model or option.');
-    try { rec.driver.configure({ ...(level ? { level } : {}), ...(option ? { option: { id: option.id, value: option.value } } : {}) }); } catch (error) { throw new WorkspaceError(409, 'not_changed', error.message); }
-    if (level) rec.meta.level = level;
+    if (level === 'full') this.#confirmed(confirm);
+    const rules = level ? this.#levelRules(level) : null;
+    const until = level === 'full' ? Date.now() + this.trustMs : null;
+    const back = rec.state.mode === 'full' ? rec.trustBack : rec.state.mode;
+    try { rec.driver.configure({ ...(level ? { level, until: until && new Date(until).toISOString() } : {}), ...(option ? { option: { id: option.id, value: option.value } } : {}) }); } catch (error) { throw new WorkspaceError(409, 'not_changed', error.message); }
+    if (level) { rec.rules = rules; this.#armTrust(rec, until, back); if (level !== 'full') rec.meta.level = level; }
     if (option) rec.meta.choices = { ...(rec.meta.choices ?? {}), [option.id]: option.value };
     return this.#summary(rec);
   }
@@ -341,12 +415,14 @@ export class WorkspaceManager {
     const options = { level, agent, model, maxBudgetUsd, choices };
     const args = tool.protocol === 'claude-stream' ? null : tool.args;
     const preview = tool.protocol === 'claude-stream'
-      ? createClaudeDriver({ launch, cwd: folder, options: { ...options }, emit: () => {} }).command
+      ? createClaudeDriver({ launch, cwd: folder, options: { ...options, rules: this.#levelRules(level) }, emit: () => {} }).command
       : displayCommand(tool.commands[0], args);
     const warnings = [];
     if (tool.protocol === 'claude-stream' && !isChat) warnings.push("Claude Code runs this folder's own hooks and MCP servers (.claude/settings.json, .mcp.json) without asking, as in any `claude -p` run. Start sessions only in folders you trust.");
     if (tool.note) warnings.push(tool.note);
     if (level === 'edits') warnings.push('File edits inside this folder are accepted without asking; commands and everything else still ask you.');
+    if (level === 'auto') warnings.push("Edits in this folder and everyday commands (tests, builds, checks, local git) go ahead without asking; the rest asks you. Tests and builds run the project's own code with your rights on this computer.");
+    if (level === 'full') warnings.push(`For ${FULL_TRUST_MINUTES} minutes the agents do everything without asking, except what your rules hold back: they can delete, install and send. Use it on work you can afford to lose.`);
     if (level === 'plan') warnings.push('The agent can read and plan; edits and commands are refused.');
     return { tool, launch, folder, chat: isChat, options, command: preview, warnings };
   }
@@ -369,7 +445,10 @@ export class WorkspaceManager {
     mkdirSync(this.dir, { recursive: true });
     const folder = chat && !carry?.scratch ? this.#chatFolder(id) : asked;
     const state = emptySession({ id, tool: tool.id, cwd: folder, startedAt, agentName: options.agent, mode: options.level, model: options.model, group, scratch: chat });
-    const rec = { state, events: [], meta: { tool: tool.id, cwd: folder, agent: options.agent, level: options.level, model: options.model, maxBudgetUsd: options.maxBudgetUsd, group, scratch: chat, ...(carry?.scratchOf ? { scratchOf: carry.scratchOf } : {}), choices: options.choices }, driver: null, waiters: new Set(), firstSeq: 1, logBytes: 0 };
+    const rec = { state, events: [], meta: { tool: tool.id, cwd: folder, agent: options.agent, level: options.level === 'full' ? 'ask' : options.level, seen: carry?.seen ?? {}, model: options.model, maxBudgetUsd: options.maxBudgetUsd, group, scratch: chat, ...(carry?.scratchOf ? { scratchOf: carry.scratchOf } : {}), choices: options.choices }, driver: null, waiters: new Set(), firstSeq: 1, logBytes: 0 };
+    if (options.level === 'full') this.#confirmed(body.confirm);
+    rec.rules = this.#levelRules(options.level);
+    if (options.level === 'full') { this.#armTrust(rec, Date.now() + this.trustMs, 'ask'); options.until = new Date(rec.trustUntil).toISOString(); }
     this.sessions.set(id, rec);
     rec.driver = this.#driver(tool, launch, folder, options, rec);
     if (carry) { rec.takesOver = carry.from; this.#emitFor(rec)({ type: 'session.linked', from: carry.from, tool: carry.tool, title: carry.title, brief: carry.brief }); }
@@ -404,9 +483,9 @@ export class WorkspaceManager {
     const isChat = Boolean(state.scratch || rec.meta.scratch);
     const owner = rec.meta.scratchOf ?? state.id;
     return this.start({
-      tool: tool.id, cwd: isChat ? null : state.cwd, text, level: state.mode ?? 'ask',
+      tool: tool.id, cwd: isChat ? null : state.cwd, text, level: state.mode === 'full' ? 'ask' : state.mode ?? 'ask',
       agent: as,
-    }, { from: state.id, tool: state.tool, title: state.toolTitle ?? state.title, brief: handoverBrief(state, { from, before: this.#earlierParts(state) }), ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
+    }, { from: state.id, tool: state.tool, title: state.toolTitle ?? state.title, seen: rec.meta.seen ?? {}, brief: handoverBrief(state, { from, before: this.#earlierParts(state) }), ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
   }
 
   /**
@@ -431,7 +510,7 @@ export class WorkspaceManager {
 
   #driver(tool, launch, cwd, options, rec) {
     const emit = this.#emitFor(rec);
-    const common = { launch, cwd, options: { ...options, turn: rec.state.turn }, emit, env: this.env, ...(this.spawnImpl ? { spawnImpl: this.spawnImpl } : {}) };
+    const common = { launch, cwd, options: { ...options, turn: rec.state.turn, rules: rec.rules, judge: (request) => this.#judge(rec, request) }, emit, env: this.env, ...(this.spawnImpl ? { spawnImpl: this.spawnImpl } : {}) };
     return tool.protocol === 'claude-stream'
       ? createClaudeDriver(common)
       : createAcpDriver({ ...common, tool: { ...tool, commandName: tool.commands[0] } });
@@ -449,8 +528,9 @@ export class WorkspaceManager {
     if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; stop one first.`);
     const isChat = Boolean(rec.state.scratch || rec.meta.scratch);
     const { launch, folder, options } = this.plan({ tool: tool.id, cwd: isChat ? null : rec.state.cwd, scratch: isChat ? this.#chatFolder(rec.meta.scratchOf ?? rec.state.id) : null,
-      agent: rec.meta.agent ?? null, level: rec.meta.level ?? rec.state.mode ?? 'ask', model: rec.meta.model ?? null, maxBudgetUsd: rec.meta.maxBudgetUsd ?? null, options: rec.meta.choices ?? null });
+      agent: rec.meta.agent ?? null, level: [rec.meta.level, rec.state.mode].find((level) => level && level !== 'full') ?? 'ask', model: rec.meta.model ?? null, maxBudgetUsd: rec.meta.maxBudgetUsd ?? null, options: rec.meta.choices ?? null });
     rec.logBytes = rec.logBytes ?? 0;
+    rec.rules = this.#levelRules(options.level);
     rec.driver = this.#driver(tool, launch, folder, { ...options, resume: toolSessionId }, rec);
     rec.driver.start();
     if (typeof text === 'string' && text.trim()) rec.driver.prompt(text);
@@ -470,6 +550,11 @@ export class WorkspaceManager {
     return { ...this.#summary(rec), queued };
   }
 
+  /** Full trust is never turned on by a stray click or an old request: the person confirms it each time. */
+  #confirmed(confirm) {
+    if (confirm !== true) throw new WorkspaceError(400, 'confirm_full_trust', `Full trust lets the agents do everything without asking for ${FULL_TRUST_MINUTES} minutes. Send confirm: true once the person has agreed.`);
+  }
+
   answer(id, requestId, optionId) {
     const rec = this.#liveDriver(id);
     try { rec.driver.answer(String(requestId), String(optionId)); } catch (error) { throw new WorkspaceError(409, 'not_open', error.message); }
@@ -479,6 +564,7 @@ export class WorkspaceManager {
   interrupt(id) {
     const rec = this.#liveDriver(id);
     rec.driver.interrupt();
+    this.#endTrust(rec, 'you');
     return this.#summary(rec);
   }
 

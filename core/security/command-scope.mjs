@@ -1,0 +1,214 @@
+// Which shell commands are ordinary work inside a folder, for the Assisted level (core/workspace/autonomy.mjs).
+// An allow list, not a deny list: a command goes ahead only when every part of it is understood and known
+// (read, search, test, build, lint, format, record work in local git) and every path it names stays inside the
+// session folder. Anything else is asked: publishing, deleting, installing, going online, other folders,
+// scripts Cairn does not know, and any shell syntax that could hide a second command.
+//
+// This is a limit on what is approved, not a sandbox: a project's tests and builds run the project's own code,
+// with the person's rights on the computer. The screen and the documentation say so.
+import { existsSync } from 'node:fs';
+import { editRefusal } from './edit-scope.mjs';
+import { isInside, pathApi, realPathOf } from './real-path.mjs';
+
+const MAX_COMMAND = 4000;
+const NULL_SINK = /(^|\s)(?:[12]?>>?\s?(?:\/dev\/null|\$null)|2>&1)(?=\s|$|[;|&])/gi;
+
+/**
+ * Cut a command line into its simple commands, or say why it is not read. Quotes are honoured; whatever a shell
+ * (bash, PowerShell or cmd) could expand, or read as another command inside quotes, is refused.
+ * @returns {{ ok: true, commands: string[][] } | { ok: false, why: string }}
+ */
+export function splitCommand(text, { platform = process.platform } = {}) {
+  const refuse = (why) => ({ ok: false, why });
+  if (typeof text !== 'string' || !text.trim()) return refuse('no command to read');
+  if (text.length > MAX_COMMAND) return refuse('a very long command');
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u0008\u000b-\u001f\u007f\u0085\u2028\u2029]/.test(text.replace(/\r\n/g, '\n'))) return refuse('hidden characters');
+  // PowerShell reads typographic quotes as quotes; no other reader does.
+  if (platform === 'win32' && /[\u2018-\u201f]/.test(text)) return refuse('typographic quotes');
+  const source = text.replace(/\r\n/g, '\n').replace(NULL_SINK, '$1 ').trim();
+  const commands = [[]];
+  let word = '';
+  let started = false;
+  let quote = null;
+  const flush = () => { if (started) commands.at(-1).push(word); word = ''; started = false; };
+  const next = () => { flush(); if (commands.at(-1).length) commands.push([]); };
+  for (let at = 0; at < source.length; at += 1) {
+    const char = source[at];
+    if (quote) {
+      if (char === quote) { quote = null; continue; }
+      if ('&|;<>%^\n`$!'.includes(char) || (char === '\\' && platform !== 'win32')) return refuse('special characters inside quotes');
+      word += char;
+      continue;
+    }
+    if (char === '"' || char === "'") { quote = char; started = true; continue; }
+    if (char === '\n' || char === ';') { next(); continue; }
+    if (char === '&') { if (source[at + 1] !== '&') return refuse('a command left running in the background'); at += 1; next(); continue; }
+    if (char === '|') { if (source[at + 1] === '|') at += 1; next(); continue; }
+    if (/\s/.test(char)) { flush(); continue; }
+    if (char === '<' || char === '>') return refuse('output written to a file, or input read from one');
+    if ('`$(){}%^!#'.includes(char)) return refuse('a command built from another one or from a variable');
+    if (char === '\\' && platform !== 'win32') return refuse('escaped characters');
+    word += char;
+    started = true;
+  }
+  if (quote) return refuse('an unclosed quote');
+  flush();
+  if (!commands.at(-1).length) commands.pop();
+  return commands.length ? { ok: true, commands } : refuse('no command to read');
+}
+
+const only = (words, pattern) => words.every((word) => pattern.test(word));
+const flagsOf = (words) => words.filter((word) => word.startsWith('-'));
+const SAFE_SCRIPT = /^(?:test|tests|build|lint|check|typecheck|type-check|format|fmt|coverage|unit)(?:[:_-](?!.*(?:deploy|publish|release|push|prod|clean|reset))[\w:-]+)?$/i;
+const RUNNERS = new Set(['tsc', 'eslint', 'prettier', 'biome', 'vitest', 'jest', 'mocha', 'ava', 'stylelint', 'svelte-check', 'vue-tsc']);
+const ANY = () => true;
+
+// npm and friends: a known script, then only what goes to that script.
+const packageScript = (bare) => (args) => {
+  const words = args.filter((word) => !/^(?:-s|--silent)$/.test(word));
+  const script = words[0] === 'run' || words[0] === 'run-script' ? words[1] : words[0];
+  const rest = words.slice(words[0] === script ? 1 : 2);
+  if (!script || !SAFE_SCRIPT.test(script)) return false;
+  // Without `run`: `npm build` is not the project's script, `yarn build` is.
+  if (words[0] === script && !bare && script !== 'test') return false;
+  const cut = rest.indexOf('--');
+  return flagsOf(cut === -1 ? rest : rest.slice(0, cut)).length === 0;
+};
+
+function gitCommand([verb, ...args]) {
+  const flags = flagsOf(args);
+  // Git accepts shortened long options: --out is --output.
+  if (flags.some((flag) => /^--(?:ou|ex|te)/i.test(flag))) return false;
+  switch (verb) {
+    case 'status': case 'diff': case 'log': case 'show': case 'rev-parse': case 'ls-files': case 'blame': case 'shortlog': case 'describe': return true;
+    case 'branch': return only(args, /^(?:-a|-v|-vv|-r|--list|--all|--show-current)$/);
+    case 'add': return only(flags, /^(?:-A|--all|-u|--update|-v|--)$/);
+    case 'commit': {
+      for (let at = 0; at < args.length; at += 1) {
+        if (/^-a?m$/.test(args[at])) { at += 1; if (at >= args.length) return false; continue; }
+        if (!/^(?:-a|-q|--all|--quiet|--message=.*)$/.test(args[at])) return false;
+      }
+      return true;
+    }
+    case 'switch': return args.length === 2 && args[0] === '-c' && /^[\w][\w./-]*$/.test(args[1]);
+    case 'checkout': return args.length === 2 && args[0] === '-b' && /^[\w][\w./-]*$/.test(args[1]);
+    default: return false;
+  }
+}
+
+const sub = (...verbs) => ([verb, ...args]) => verbs.includes(verb) && !flagsOf(args).some((flag) => /^--?(?:config|toolexec|exec|vettool)/i.test(flag));
+
+// Program name -> may it run with these arguments? Paths are checked apart, for every program.
+const PROGRAMS = {
+  ls: ANY, dir: ANY, pwd: ANY, cat: ANY, type: ANY, head: ANY, tail: (a) => !flagsOf(a).some((f) => /^(?:-\w*f|--f|--retry|--pid)/i.test(f)),
+  wc: ANY, grep: ANY, findstr: ANY, echo: ANY, which: ANY, where: ANY, stat: ANY, basename: ANY, dirname: ANY, true: (a) => !a.length,
+  cut: ANY, diff: ANY, nl: ANY,
+  sort: (a) => only(a, /^-[nrufVh]+$|^-k[\d.,nr]+$|^-t[,:]$/), uniq: (a) => only(a, /^-[cdui]+$/),
+  rg: (a) => !flagsOf(a).some((flag) => /^--(?:pre|host)/i.test(flag)),
+  find: (a) => !a.some((word) => /^-(?:exec|ok|delete|fprint|fls)/i.test(word)),
+  'get-childitem': ANY, gci: ANY, 'get-content': ANY, gc: ANY, 'select-string': ANY, 'select-object': ANY, 'measure-object': ANY, 'test-path': ANY, 'get-location': ANY,
+  git: gitCommand,
+  npm: packageScript(false), pnpm: packageScript(true), yarn: packageScript(true), bun: packageScript(false),
+  node: (a) => (a[0] === '--test' && !flagsOf(a.slice(1)).some((flag) => !/^--test-(?:name-pattern|only|reporter|concurrency|timeout)(?:=[\w.-]+)?$/.test(flag))) || (/^(?:--check|-c)$/.test(a[0]) && a.length === 2) || (a.length === 1 && /^(?:-v|--version)$/.test(a[0])),
+  pytest: ANY, mypy: (a) => !flagsOf(a).some((flag) => /^--(?:install|non-interactive)/.test(flag)), ruff: sub('check', 'format'), black: ANY,
+  cargo: sub('test', 'build', 'check', 'clippy', 'fmt'), go: sub('test', 'build', 'vet', 'fmt'), dotnet: sub('build', 'test', 'format'),
+  mvn: (a) => a.length > 0 && only(a, /^(?:test|compile|verify|package|-q|-B|-o)$/), mvnw: (a) => a.length > 0 && only(a, /^(?:test|compile|verify|package|-q|-B|-o)$/),
+  gradle: (a) => a.length > 0 && only(a, /^(?:test|build|check|--quiet|-q|--offline)$/), gradlew: (a) => a.length > 0 && only(a, /^(?:test|build|check|--quiet|-q|--offline)$/),
+  make: (a) => a.length > 0 && only(a, /^(?:test|build|lint|check|format|fmt)$/),
+};
+for (const name of ['python', 'python3', 'py']) PROGRAMS[name] = (a) => (a[0] === '-m' && ['pytest', 'unittest', 'mypy'].includes(a[1])) || (a.length === 1 && a[0] === '--version');
+
+const ENV_WORD = /^(?:CI=(?:1|true)|NODE_ENV=test|(?:FORCE_COLOR|NO_COLOR)=[01])$/;
+
+/**
+ * Every part of a word that a program could read as a path: the word, what follows `=` (or `:` in an option, as
+ * PowerShell writes `-Path:C:\x`), what is stuck to a short option (`-f/etc/x`), each item of a comma list, and on
+ * Windows each piece between spaces, since cmd does not honour single quotes.
+ */
+function pathParts(word, platform) {
+  const parts = [];
+  if (word.startsWith('-')) {
+    for (const mark of ['=', ':']) { const at = word.indexOf(mark); if (at !== -1) parts.push(word.slice(at + 1)); }
+    if (!word.startsWith('--') && /[\\/~]|\.\./.test(word)) parts.push(word.slice(2));
+  } else {
+    parts.push(word);
+    const eq = word.indexOf('=');
+    if (eq !== -1) parts.push(word.slice(eq + 1));
+  }
+  const split = platform === 'win32' ? /[,\s]+/ : /,/;
+  return [...new Set(parts.flatMap((part) => [part, ...part.split(split)]))].filter(Boolean);
+}
+
+function pathRefusal(word, dirs, root, { platform, seams }) {
+  const api = pathApi(platform);
+  for (const part of pathParts(word, platform)) {
+    if (part.startsWith('~')) return 'a path in your home folder';
+    // On Windows, Git Bash writes C:\ as /c/: not comparable, so asked.
+    const drive = platform === 'win32' && /^[A-Za-z]:[\\/]/.test(part);
+    if (!drive && /^[A-Za-z][\w+.-]*:(?:[\\/]|$)/.test(part)) return 'an address or another drive';
+    if (/^(?:env|hklm|hkcu|cert|alias|function|variable):/i.test(part)) return 'an address or another drive';
+    if (platform === 'win32' && (/^[\\/]/.test(part) || part.startsWith('\\\\'))) {
+      if (/^\/[a-z]{1,2}$/i.test(part)) continue; // a cmd switch: dir /b
+      return 'a path outside the session folder';
+    }
+    for (const dir of dirs) {
+      const full = api.resolve(dir, part);
+      if (!isInside(root, full, { platform, allowEqual: true })) return 'a path outside the session folder';
+      const real = realPathOf(full, seams);
+      const realRoot = realPathOf(root, seams);
+      if (real && realRoot && !isInside(realRoot, real, { platform, allowEqual: true })) return 'a link that leads outside the session folder';
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a command is not known as ordinary work, or null when it is.
+ * `start`: the folder the tool runs it in, when it says so. Seams: platform, realpath, exists.
+ */
+export function commandRefusal(cwd, text, { platform = process.platform, realpath, exists = existsSync, start = null } = {}) {
+  const parsed = splitCommand(text, { platform });
+  if (!parsed.ok) return parsed.why;
+  const api = pathApi(platform);
+  const seams = { platform, ...(realpath ? { realpath } : {}), ...(exists === existsSync ? {} : { exists }) };
+  const context = { platform, seams };
+  let dirs = [cwd];
+  if (start) {
+    const why = pathRefusal(start, [cwd], cwd, context);
+    if (why) return why;
+    dirs = [api.resolve(cwd, start)];
+  }
+  for (const words of parsed.commands) {
+    let rest = words;
+    while (rest.length && ENV_WORD.test(rest[0])) rest = rest.slice(1);
+    if (!rest.length) return 'a command Cairn does not know';
+    const [program, ...args] = rest;
+    // A program is named, never pointed at: `./tool` could be anything. The build wrappers are the exception.
+    const wrapper = /^\.[\\/](gradlew|mvnw)(?:\.bat|\.cmd)?$/.exec(program);
+    if (!wrapper && !/^[A-Za-z][\w-]*(?:\.exe|\.cmd)?$/.test(program)) return 'a program or script Cairn does not know';
+    const name = wrapper ? wrapper[1] : program.replace(/\.(?:exe|cmd)$/i, '').toLowerCase();
+    for (const word of args) { const why = pathRefusal(word, dirs, cwd, context); if (why) return why; }
+    if (name === 'cd' || name === 'set-location') {
+      if (args.length !== 1 || args[0].startsWith('-')) return 'a change of folder Cairn cannot follow';
+      // The change may fail and the next command still run: every later path must be fine from both folders.
+      dirs = [...new Set([...dirs, ...dirs.map((dir) => api.resolve(dir, args[0]))])];
+      if (dirs.length > 8) return 'too many changes of folder';
+      continue;
+    }
+    if (name === 'mkdir' || name === 'touch') {
+      const targets = args.filter((word) => word !== '-p');
+      if (!targets.length || targets.some((word) => word.startsWith('-') || /[*?[\]]/.test(word))) return 'a command Cairn does not know';
+      for (const dir of dirs) for (const target of targets) { const why = editRefusal(cwd, api.resolve(dir, target), { platform, ...(realpath ? { realpath } : {}), ...(exists === existsSync ? {} : { exists }) }); if (why) return why; }
+      continue;
+    }
+    if (name === 'npx') {
+      const tool = args[0] === '--no-install' ? args[1] : args[0];
+      if (!RUNNERS.has(tool) || !dirs.every((dir) => exists(api.join(dir, 'node_modules', '.bin', tool)))) return 'a tool that is not installed in this project';
+      continue;
+    }
+    if (!Object.hasOwn(PROGRAMS, name)) return `\`${name}\` is not one of the commands Cairn lets through`;
+    if (!PROGRAMS[name](args)) return `this use of \`${name}\` is asked`;
+  }
+  return null;
+}

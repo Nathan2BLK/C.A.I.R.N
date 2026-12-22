@@ -21,8 +21,8 @@
 //   agent.started    { id, parent, name, description }  a sub-agent (id = the tool call that started it)
 //   agent.ended      { id, ok }
 //   plan             { entries: [{ text, status }] }
-//   permission.request  { id, callId, title, detail, kind, options: [{ id, label, kind }] }
-//   permission.resolved { id, optionId, outcome, by }   outcome: allowed | denied | cancelled
+//   permission.request  { id, callId, title, detail, kind, options: [{ id, label, kind }], risk: { level, reason, actions }, why }
+//   permission.resolved { id, optionId, outcome, by, why }   outcome: allowed | denied | cancelled
 //   usage            { costUsd, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, contextUsed, contextSize }
 //                    session totals as the tool reports them (Claude Code: at the end of each turn; ACP: usage_update).
 //   usage + step     { step, agent, model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens }
@@ -60,6 +60,7 @@ export function emptySession(meta = {}) {
     to: null,
     brief: null,
     mode: meta.mode ?? null,
+    trustUntil: null, // when Full trust ends
     model: meta.model ?? null,
     toolSessionId: meta.toolSessionId ?? null,
     toolTitle: meta.toolTitle ?? null,
@@ -90,7 +91,7 @@ export function emptySession(meta = {}) {
   };
 }
 
-const MODE_WORDS = { ask: 'Ask me', edits: 'Accept edits', plan: 'Plan only' };
+const MODE_WORDS = { ask: 'Ask me', edits: 'Accept edits', plan: 'Plan only', auto: 'Assisted', full: 'Full trust' };
 
 const agentOf = (state, id) => state.agents.find((agent) => agent.id === (id || 'main')) || state.agents[0];
 
@@ -158,6 +159,7 @@ export function applyEvent(state, event) {
     case 'session.started':
       for (const key of ['tool', 'cwd', 'command', 'agentName', 'mode', 'model', 'toolSessionId']) if (event[key] != null) state[key] = event[key];
       if (event.scratch) state.scratch = true;
+      state.trustUntil = event.until ?? null;
       state.agentActive = null;
       if (!state.startedAt) state.startedAt = event.at ?? null;
       state.agents[0].start = state.agents[0].start ?? event.at ?? null;
@@ -176,9 +178,10 @@ export function applyEvent(state, event) {
       break;
     case 'session.settings': {
       const changes = [];
+      if (event.mode) state.trustUntil = event.until ?? null;
       if (event.mode && event.mode !== state.mode) { state.mode = event.mode; changes.push(`approvals: ${MODE_WORDS[event.mode] ?? event.mode}`); }
       if (event.model !== undefined && event.model !== state.model) { state.model = event.model; changes.push(`model: ${event.model ?? 'the tool’s default'}`); }
-      if (changes.length) push(state, { id: `set-${event.seq}`, kind: 'notice', level: 'info', at: event.at ?? null, turn: state.turn, text: `You changed ${changes.join(', ')}.` });
+      if (changes.length) push(state, { id: `set-${event.seq}`, kind: 'notice', level: 'info', at: event.at ?? null, turn: state.turn, text: event.by === 'time' ? `The time of Full trust is over. Now ${changes.join(', ')}.` : `You changed ${changes.join(', ')}.` });
       break;
     }
     case 'session.options': {
@@ -279,12 +282,12 @@ export function applyEvent(state, event) {
       break;
     case 'permission.request':
       if (!state.pending.includes(event.id)) state.pending.push(event.id);
-      push(state, { id: `perm-${event.id}`, kind: 'permission', requestId: event.id, callId: event.callId ?? null, title: event.title || 'Permission asked', detail: event.detail ?? null, command: typeof event.command === 'string' ? event.command : null, agentNote: typeof event.agentNote === 'string' ? event.agentNote : null, toolKind: event.kind || 'other', options: Array.isArray(event.options) ? event.options : [], outcome: null, at: event.at, turn: state.turn, agent: event.agent || null });
+      push(state, { id: `perm-${event.id}`, kind: 'permission', requestId: event.id, callId: event.callId ?? null, title: event.title || 'Permission asked', detail: event.detail ?? null, command: typeof event.command === 'string' ? event.command : null, agentNote: typeof event.agentNote === 'string' ? event.agentNote : null, toolKind: event.kind || 'other', options: Array.isArray(event.options) ? event.options : [], risk: event.risk && typeof event.risk === 'object' ? { level: event.risk.level, reason: event.risk.reason, actions: event.risk.actions ?? [] } : null, why: event.why ?? null, outcome: null, at: event.at, turn: state.turn, agent: event.agent || null });
       break;
     case 'permission.resolved': {
       state.pending = state.pending.filter((id) => id !== event.id);
       const item = itemById(state, `perm-${event.id}`);
-      if (item) { item.outcome = event.outcome || 'cancelled'; item.optionId = event.optionId ?? null; item.by = event.by || null; item.resolvedAt = event.at; }
+      if (item) { item.outcome = event.outcome || 'cancelled'; item.optionId = event.optionId ?? null; item.by = event.by || null; if (event.why) item.why = event.why; item.resolvedAt = event.at; }
       break;
     }
     case 'usage':

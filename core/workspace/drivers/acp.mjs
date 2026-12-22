@@ -112,6 +112,13 @@ export function autoAnswer(level, toolCall, options, cwd, seams) {
   return null;
 }
 
+/** The offered answers without "always", when each request must still come to Cairn. */
+export const once = (offered, level, why) => (why || level === 'auto' || level === 'full' ? offered.filter((option) => option.kind !== 'allow_always') : offered);
+
+// Where a command starts, and the name of the tool a connected service was asked for, when the agent sends them.
+const startOf = (raw) => ['cwd', 'workdir', 'working_directory', 'workingDirectory'].map((key) => raw?.[key]).find((value) => typeof value === 'string' && value) ?? null;
+const inputName = (raw) => ['tool', 'toolName', 'tool_name', 'name'].map((key) => raw?.[key]).find((value) => typeof value === 'string') ?? null;
+
 /** The option of an agent's list that chooses its custom agent (Copilot CLI: id "agent", category "_agent"). */
 const agentOption = (configOptions) => (Array.isArray(configOptions) ? configOptions : []).find((option) => option?.id === 'agent' || /^_?agent$/.test(String(option?.category ?? ''))) ?? null;
 
@@ -147,6 +154,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   // and messages with an id of its own (`_meta["github.com/copilot"].agentId`).
   const openAgents = new Map(); // tool call id -> { name, key: its own id once seen }
   const agentKeys = new Map(); // its own id -> tool call id
+  const callAgents = new Map(); // tool call id -> the sub-agent that made it
   const agentFor = (update) => {
     const key = update?._meta?.['github.com/copilot']?.agentId;
     if (typeof key !== 'string') return null;
@@ -207,6 +215,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       seenCalls.add(id);
       closeStream();
       const agent = agentFor(update);
+      if (agent) callAgents.set(id, agent);
       const helper = typeof update.rawInput?.agent_type === 'string' && update.rawInput.agent_type ? update.rawInput : null;
       emit({ type: 'tool.call', id, agent, name: update.title ?? null, kind: helper ? 'agent' : kind ?? 'other', title: update.title || 'Tool call', detail: inputSummary(update.rawInput),
         locations: pathsOf(update.locations), status: STATUS[update.status] ?? 'pending' });
@@ -263,13 +272,25 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       // The title is Cairn's words; the agent's own title is `agentNote`, and `command` is its whole input.
       const title = PERMISSION_TITLE[kind] ?? 'Use a tool';
       const where = pathsOf(call.locations);
-      const auto = autoAnswer(options.level ?? 'ask', call, offered, cwd);
-      emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, kind, title, detail: where.length ? where.join('\n') : null,
-        command: fullInput(call.rawInput), agentNote: call.title ?? null, options: offered });
+      const from = agentFor(call) ?? callAgents.get(call.toolCallId) ?? null;
+      const { answer, risk, why } = options.judge
+        ? options.judge({ agent: from, kind: kind === 'other' && typeof call.rawInput?.agent_type === 'string' ? 'agent' : kind, title: [call.title, inputName(call.rawInput)].filter(Boolean).join(' '), paths: where, command: kind === 'execute' ? fullInput(call.rawInput) : null, start: startOf(call.rawInput), input: fullInput(call.rawInput) })
+        : { answer: 'ask', risk: null, why: null };
+      const pick = (...kinds) => offered.find((option) => kinds.includes(option.kind)) ?? null;
+      let auto = null;
+      if (options.level === 'plan') auto = autoAnswer('plan', call, offered, cwd);
+      if (auto) { /* Plan only refuses it, whatever the rules say */ } else if (answer === 'deny') auto = { option: pick('reject_once', 'reject_always'), outcome: 'denied', why };
+      else if (answer === 'allow') auto = { option: pick('allow_once'), outcome: 'allowed', why };
+      else if (!why) auto = autoAnswer(options.level ?? 'ask', call, offered, cwd);
+      if (auto && !auto.option) auto = null;
+      emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, agent: from, kind, title, detail: where.length ? where.join('\n') : null,
+        command: fullInput(call.rawInput), agentNote: call.title ?? null,
+        // "Always" would keep later requests from reaching Cairn: not offered where a rule or a level must see each one.
+        options: once(offered, options.level, why), risk, why });
       if (auto) {
         write({ id: msg.id, result: { outcome: { outcome: 'selected', optionId: auto.option.id } } });
-        emit({ type: 'permission.resolved', id, optionId: auto.option.id, outcome: auto.outcome, by: 'cairn' });
-        emit({ type: 'notice', level: 'info', text: `${auto.why} (${title})` });
+        emit({ type: 'permission.resolved', id, optionId: auto.option.id, outcome: auto.outcome, by: 'cairn', why: auto.why });
+        if (answer === 'ask') emit({ type: 'notice', level: 'info', text: `${auto.why} (${title})` });
         return;
       }
       permissions.set(id, { rpcId: msg.id, options: offered });
@@ -421,7 +442,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     get queued() { return queue.length; },
     start() {
       child = spawnLaunch(launch, args, { cwd, env, spawnImpl });
-      emit({ type: 'session.started', tool: tool.id, cwd, command, agentName: options.agent ?? null, mode: options.level ?? 'ask', model: options.model ?? null, resumed: Boolean(options.resume) });
+      emit({ type: 'session.started', tool: tool.id, cwd, command, agentName: options.agent ?? null, mode: options.level ?? 'ask', until: options.until ?? null, model: options.model ?? null, resumed: Boolean(options.resume) });
       readLines(child.stdout, onLine);
       readLines(child.stderr, (line) => { stderr.push(line); if (stderr.length > 30) stderr.shift(); });
       child.stdin.on('error', () => {});
@@ -464,10 +485,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
      * Approvals change at once: Cairn answers by the new level from the next request on. An option (model, effort,
      * speed, mode) is asked of the agent; the screen changes when the agent confirms.
      */
-    configure({ level, option } = {}) {
+    configure({ level, option, until = null, by = 'you' } = {}) {
       if (level) {
         options.level = level;
-        emit({ type: 'session.settings', mode: level });
+        emit({ type: 'session.settings', mode: level, until, by });
       }
       if (option) {
         if (!sessionId || ended) throw new Error('This session is not ready yet.');

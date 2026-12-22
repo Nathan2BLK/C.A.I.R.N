@@ -20,8 +20,10 @@ const VSCODE_SHIM = /(copilot-shim|github\.copilot-chat|[\\/]microsoft vs code( 
  *   ask    every action that needs approval comes to the person
  *   edits  file edits inside the session folder are accepted; commands and the rest still ask
  *   plan   the agent reads and plans; edits and commands are refused
+ *   auto   Assisted: what Cairn finds low risk goes ahead, the rest asks (autonomy.mjs)
+ *   full   Full trust: everything goes ahead for a limited time, except what the person's rules hold back
  */
-export const PERMISSION_LEVELS = Object.freeze(['ask', 'edits', 'plan']);
+export const PERMISSION_LEVELS = Object.freeze(['ask', 'edits', 'plan', 'auto', 'full']);
 
 export const WORKSPACE_TOOLS = Object.freeze([
   {
