@@ -334,7 +334,7 @@ test('finding 7: an invalid maintenance.json is named in the notes, shown as a w
       assert.ok(readdirSync(join(w.home, 'hub')).some((name) => name.startsWith('maintenance.json.broken-')));
     });
   } finally { w.cleanup(); }
-  assert.match(ui('components/background.mjs'), /maintenanceNotices\(res\.env && res\.env\.notes\)/);
+  assert.match(ui('components/cairn-jobs.mjs'), /maintenanceNotices\(env\.notes\)/);
 });
 
 /* ---------- Finding 8: an unreadable audit is not "no audit yet" ---------- */

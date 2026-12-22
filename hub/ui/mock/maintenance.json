@@ -2,9 +2,7 @@
   "schema": "cairn.hub/1",
   "resource": "maintenance",
   "generatedAt": "@now(0m)",
-  "notes": [
-    "Sample data."
-  ],
+  "notes": [],
   "data": {
     "jobs": [
       {
@@ -17,7 +15,9 @@
         "lastStatus": "done",
         "summary": "1 updated, 2 up to date, 0 skipped",
         "error": null,
-        "nextRun": "@now(4h)"
+        "nextRun": "@now(4h)",
+        "cron": null,
+        "words": null
       },
       {
         "id": "brains-index",
@@ -29,7 +29,9 @@
         "lastStatus": "done",
         "summary": "1 brain, 4 notes changed",
         "error": null,
-        "nextRun": "@now(4h)"
+        "nextRun": "@now(4h)",
+        "cron": null,
+        "words": null
       },
       {
         "id": "usage-collect",
@@ -41,7 +43,9 @@
         "lastStatus": null,
         "summary": null,
         "error": null,
-        "nextRun": null
+        "nextRun": null,
+        "cron": null,
+        "words": null
       },
       {
         "id": "architecture-check",
@@ -53,7 +57,9 @@
         "lastStatus": "done",
         "summary": "doctor: ok; checks: 0 warnings",
         "error": null,
-        "nextRun": "@now(4h)"
+        "nextRun": "@now(4h)",
+        "cron": "30 7 * * *",
+        "words": "Every day at 07:30"
       },
       {
         "id": "update-check",
@@ -65,7 +71,9 @@
         "lastStatus": "done",
         "summary": "up to date",
         "error": null,
-        "nextRun": "@now(4h)"
+        "nextRun": "@now(4h)",
+        "cron": null,
+        "words": null
       },
       {
         "id": "update-apply",
@@ -77,7 +85,65 @@
         "lastStatus": null,
         "summary": null,
         "error": null,
-        "nextRun": null
+        "nextRun": null,
+        "cron": null,
+        "words": null
+      },
+      {
+        "id": "brain-digest-weekly",
+        "title": "Weekly brain digest",
+        "detail": "Writes one note per week into your own brain's Journal: notes created and updated last week by type (from their dates), and the titles of the new decisions and gotchas. Once per week; never into another brain.",
+        "enabled": false,
+        "everyHours": 168,
+        "lastRun": null,
+        "lastStatus": null,
+        "summary": null,
+        "error": null,
+        "nextRun": null,
+        "cron": null,
+        "words": null
+      },
+      {
+        "id": "backup-watch",
+        "title": "Watch the brain backup",
+        "detail": "Reads the backup remote of your private brain backup and flags it when the last backup is older than the days you set, or when the remote cannot be read. Skipped while backup is not set up. Changes nothing.",
+        "enabled": false,
+        "everyHours": 24,
+        "lastRun": null,
+        "lastStatus": null,
+        "summary": null,
+        "error": null,
+        "nextRun": null,
+        "cron": null,
+        "words": null
+      },
+      {
+        "id": "backup-run",
+        "title": "Back up the brain",
+        "detail": "Pushes a copy of your brain to its private backup repository, with every check of a backup you start yourself: a note that looks like it holds a secret stops it. Skipped while backup is not set up.",
+        "enabled": true,
+        "everyHours": 168,
+        "lastRun": "@now(-3d)",
+        "lastStatus": "done",
+        "summary": "Backed up: 6 notes changed",
+        "error": null,
+        "nextRun": "@now(4d)",
+        "cron": "0 12 * * 5",
+        "words": "Every Friday at 12:00"
+      },
+      {
+        "id": "audit",
+        "title": "Run the audit",
+        "detail": "Collects usage, then measures how your agents, skills and instructions are used and what they cost, so Improve has fresh findings. Changes none of your files.",
+        "enabled": false,
+        "everyHours": 168,
+        "lastRun": null,
+        "lastStatus": null,
+        "summary": null,
+        "error": null,
+        "nextRun": null,
+        "cron": null,
+        "words": null
       }
     ],
     "intervals": [

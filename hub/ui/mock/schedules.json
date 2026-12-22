@@ -1,0 +1,215 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "schedules",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "paused": false,
+    "aiRunsPerDay": 12,
+    "aiRunsToday": 3,
+    "notes": [],
+    "limits": {
+      "tasks": 50,
+      "nameLength": 80,
+      "textLength": 20000,
+      "args": 20,
+      "argLength": 500,
+      "runsKept": 20,
+      "failuresBeforeOff": 3,
+      "minGapMinutes": {
+        "ai": 60,
+        "script": 5
+      },
+      "maxMinutes": {
+        "min": 1,
+        "max": 60,
+        "default": 15
+      },
+      "maxBudgetUsd": {
+        "min": 0.1,
+        "max": 50,
+        "default": 1
+      },
+      "aiRunsPerDay": {
+        "min": 1,
+        "max": 48,
+        "default": 12
+      }
+    },
+    "running": null,
+    "tasks": [
+      {
+        "id": "task-sample-repo",
+        "name": "Morning repo summary",
+        "kind": "ai",
+        "enabled": true,
+        "cron": "30 8 * * 1-5",
+        "catchUp": true,
+        "createdAt": "@now(-20d)",
+        "armedAt": "@now(-20d)",
+        "ai": {
+          "tool": "claude-code",
+          "text": "Read this repository. Summarise what changed since yesterday, name what looks unfinished or risky, and suggest the first thing to do today. Ten lines at most.",
+          "level": "read",
+          "folder": "C:\\Users\\you\\code\\trail-notes",
+          "agent": null,
+          "options": {
+            "model": "sonnet"
+          },
+          "web": false,
+          "skipDirty": true,
+          "maxMinutes": 15,
+          "maxBudgetUsd": 1
+        },
+        "pausedWhy": null,
+        "failures": 0,
+        "runs": [
+          {
+            "id": "run-1",
+            "at": "@now(-3h)",
+            "endedAt": "@now(-3h)",
+            "trigger": "schedule",
+            "status": "done",
+            "summary": "4 commits since yesterday. The search rework is almost done; two tests are still skipped. Start with the date filter.",
+            "error": null,
+            "refused": 0,
+            "costUsd": 0.18,
+            "sessionId": "ws-mock-claude",
+            "ms": 94000
+          },
+          {
+            "id": "run-2",
+            "at": "@now(-27h)",
+            "endedAt": "@now(-27h)",
+            "trigger": "schedule",
+            "status": "done",
+            "summary": "One commit since yesterday, documentation only. Nothing risky.",
+            "error": null,
+            "refused": 0,
+            "costUsd": 0.11,
+            "sessionId": null,
+            "ms": 61000
+          },
+          {
+            "id": "run-3",
+            "at": "@now(-51h)",
+            "endedAt": "@now(-51h)",
+            "trigger": "catch-up",
+            "status": "done",
+            "summary": "9 commits. The new import has no test for empty files.",
+            "error": null,
+            "refused": 1,
+            "costUsd": 0.24,
+            "sessionId": null,
+            "ms": 133000
+          },
+          {
+            "id": "run-4",
+            "at": "@now(-75h)",
+            "endedAt": "@now(-75h)",
+            "trigger": "schedule",
+            "status": "timeout",
+            "summary": null,
+            "error": "Stopped after 15 min, the limit of this task.",
+            "refused": 0,
+            "costUsd": 0.92,
+            "sessionId": null,
+            "ms": 900000
+          }
+        ],
+        "next": []
+      },
+      {
+        "id": "task-sample-docs",
+        "name": "Keep the changelog tidy",
+        "kind": "ai",
+        "enabled": true,
+        "cron": "0 */6 * * *",
+        "catchUp": true,
+        "createdAt": "@now(-20d)",
+        "armedAt": "@now(-20d)",
+        "ai": {
+          "tool": "kiro",
+          "text": "Read CHANGELOG.md. Group entries that say the same thing, fix broken links, and keep the style of the file. Change nothing else.",
+          "level": "edits",
+          "folder": "C:\\Users\\you\\code\\field-guide",
+          "agent": null,
+          "options": {},
+          "web": false,
+          "skipDirty": true,
+          "maxMinutes": 15,
+          "maxBudgetUsd": null
+        },
+        "pausedWhy": null,
+        "failures": 0,
+        "runs": [
+          {
+            "id": "run-5",
+            "at": "@now(-5h)",
+            "endedAt": "@now(-5h)",
+            "trigger": "schedule",
+            "status": "skipped",
+            "summary": "The folder has changes that are not committed.",
+            "error": null,
+            "refused": 0,
+            "costUsd": null,
+            "sessionId": null,
+            "ms": null
+          },
+          {
+            "id": "run-6",
+            "at": "@now(-11h)",
+            "endedAt": "@now(-11h)",
+            "trigger": "schedule",
+            "status": "done",
+            "summary": "Edited CHANGELOG.md: grouped the last three entries and fixed two links.",
+            "error": null,
+            "refused": 0,
+            "costUsd": null,
+            "sessionId": null,
+            "ms": 48000
+          }
+        ],
+        "next": []
+      },
+      {
+        "id": "task-sample-export",
+        "name": "Export the hours sheet",
+        "kind": "script",
+        "enabled": false,
+        "cron": "0 18 * * 5",
+        "catchUp": true,
+        "createdAt": "@now(-20d)",
+        "armedAt": "@now(-20d)",
+        "script": {
+          "path": "C:\\Users\\you\\code\\tools\\export-hours.mjs",
+          "args": [
+            "--format",
+            "csv"
+          ],
+          "folder": null,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "maxMinutes": 5
+        },
+        "pausedWhy": "script-changed",
+        "failures": 0,
+        "runs": [
+          {
+            "id": "run-7",
+            "at": "@now(-4d)",
+            "endedAt": "@now(-4d)",
+            "trigger": "schedule",
+            "status": "done",
+            "summary": "hours-w50.csv written, 38 rows.",
+            "error": null,
+            "refused": 0,
+            "costUsd": null,
+            "sessionId": null,
+            "ms": 2100
+          }
+        ],
+        "next": []
+      }
+    ]
+  }
+}

@@ -105,7 +105,7 @@ function Preview({ s }) {
   </div>`;
 }
 
-const ALL_SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['forecast', 'Usage forecast'], ['privacy', 'Privacy and data'], ['early', 'Early features'], ['support', 'Help and support'], ['background', 'Background jobs']];
+const ALL_SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['forecast', 'Usage forecast'], ['privacy', 'Privacy and data'], ['early', 'Early features'], ['support', 'Help and support'], ['background', 'Running in the background']];
 
 // Finished features that wait for a later version (core/features.mjs): each can be turned on now.
 function EarlyFeatures({ list, mock }) {

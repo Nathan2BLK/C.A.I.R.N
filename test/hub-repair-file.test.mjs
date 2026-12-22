@@ -205,7 +205,7 @@ test('repair-file core: what counts as unreadable, a fixed-meanwhile file is lef
   } finally { w.cleanup(); }
 });
 
-test('repair-file in the hub: preview words, the toast, Setup › Health row, Settings and Background jobs notices', () => {
+test('repair-file in the hub: preview words, the toast, Setup › Health row, Settings and Scheduled notices', () => {
   const data = { plan: { file: 'config', path: '/h/.cairn/config.json', moveTo: '/h/.cairn/config.json.broken-2026-12-15T10-00-00Z', reason: 'it is not valid JSON (x)', after: 'Cairn starts from its defaults.' } };
   const p = previewModel('repair-file', data);
   assert.match(p.summary, /Cairn config \(config\.json\) cannot be read: it is not valid JSON \(x\)\. Cairn moves it to config\.json\.broken-2026-12-15T10-00-00Z and starts from the defaults for this file; nothing else changes\./);
@@ -239,6 +239,6 @@ test('repair-file in the hub: preview words, the toast, Setup › Health row, Se
   const [mn] = maintenanceNotices(['~/.cairn/hub/maintenance.json is not valid JSON; every background job is off until it is saved again']);
   assert.equal(mn.repair, 'maintenance');
   assert.match(ui('screens/settings.mjs'), /repairFile\(n\.repair, \{ after: \(\) => loadSettings\(\) \}\)/);
-  assert.match(ui('components/background.mjs'), /repairFile\(n\.repair/);
+  assert.match(ui('components/cairn-jobs.mjs'), /repairFile\(n\.repair/);
   assert.ok(existsSync(new URL('../hub/ui/mock/actions/repair-file.json', import.meta.url)), 'sample mode has a preview too');
 });
