@@ -1,6 +1,6 @@
 // Workspace: all sessions on one page, projects (a folder and what your sessions did in it) and creations.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -80,8 +80,8 @@ test('projects: listed from sessions and by hand; same names are told apart; wha
     { id: 'c', cwd: '/home/app', live: false, status: 'stopped', updatedAt: '2026-12-21T09:00:00Z' },
     { id: 'd', cwd: '/chats/d', scratch: true, live: true, status: 'ready' },
   ];
-  assert.equal(existsSync(store.path), false, 'listing writes nothing');
   const [first, second] = store.list(sessions);
+  assert.deepEqual(readdirSync(box.cairnHome), [], 'listing writes nothing');
   assert.deepEqual([first.name, first.sessions, first.live, first.needs], ['app (work)', 2, 1, 1]);
   assert.equal(second.name, 'app (home)');
   assert.ok(PROJECT_COLORS.includes(first.color));
