@@ -573,6 +573,7 @@ Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/se
 | `theme` | `dark`, `light`, `system` | `system` |
 | `density` | `comfortable`, `compact` | `comfortable` |
 | `accent` | `null` (brand default) or `#rrggbb` (stored lowercase) | `null` |
+| `look` | `null` (every choice at its default) or `{ "motion"?: "full"\|"calm"\|"still", "text"?: "small"\|"default"\|"large", "corners"?: "sharp"\|"stone"\|"round", "rail"?: "labels"\|"icons" }` (Settings › Appearance; an unknown key or value is 400). `motion`: `full` = transitions and pointer effects, `calm` = transitions only, `still` = nothing moves; the system's reduce-motion setting always counts as `still`. Optional: a file without it reads as `null` | `null` |
 | `layoutPreset` | `focus`, `overview`, `ops`, `custom` | `overview` |
 | `layout` | at most 50 `{ "card": "<kebab-id>", "size": "S"\|"M"\|"L", "hidden"?: bool }`, order = display order, no duplicate card | `[]` |
 | `showRestricted` | boolean | `false` |
