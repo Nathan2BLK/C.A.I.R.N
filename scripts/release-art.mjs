@@ -9,7 +9,7 @@
 //
 // Writes hub/ui/releases/img/<version>/<name>-dark.jpg and -light.jpg (1280x800, JPEG). Each highlight's
 // image.shot says what to open: `route` (a hub address), `wait` (ms, default 1200), `tour` (true: open the
-// 60-second tour first). Needs Playwright (require('playwright')). No network: the hub UI is served from disk.
+// 60-second tour first), `scroll` (a CSS selector to bring to the middle). Needs Playwright (require('playwright')). No network: the hub UI is served from disk.
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -62,6 +62,10 @@ try {
           await page.getByRole('dialog').getByRole('button', { name: /60-second tour/ }).click();
         }
         await page.waitForTimeout(h.image.shot.wait ?? 1200);
+        if (h.image.shot.scroll) {
+          await page.locator(h.image.shot.scroll).first().evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+          await page.waitForTimeout(600);
+        }
         const dir = join(STORIES_DIR, 'img', version);
         mkdirSync(dir, { recursive: true });
         const out = join(dir, `${h.image.name}-${theme}.jpg`);
