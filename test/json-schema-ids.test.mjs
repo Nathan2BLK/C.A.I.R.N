@@ -50,6 +50,8 @@ const RUNS = {
   'new': ['new', 'skill', '--name', 'probe', '--description', 'Use when probing the json output of cairn new.', '--steps', 'one', '--done', 'two', '--check', '--json'],
   'new list': ['new', 'list', '--json'],
   'new guide': ['new', 'guide', '--json'],
+  'compat': ['compat', '--json'],
+  'pack migrate': ['pack', 'migrate', 'test/fixtures/packs/example-org', '--json'],
   'logs': ['logs', '--json'],
   'logs summary': ['logs', 'summary', '--json'],
   'logs status': ['logs', 'status', '--json'],

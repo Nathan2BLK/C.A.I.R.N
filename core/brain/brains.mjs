@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES } from './cards.mjs';
-import { findVault } from './config.mjs';
+import { assertBrainWritable, findVault } from './config.mjs';
 import { BRAIN_FORMATS, CLASSIFICATIONS, normalizeAdaptation } from './foreign.mjs';
 import { samePlace } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
@@ -32,7 +32,10 @@ export function loadBrains(vault = findVault()) {
     throw new Error(`Cannot read brains registry ${file}: ${error.message}`);
   }
   if (value?.schemaVersion !== SCHEMA_VERSION || !Array.isArray(value.brains)) {
-    throw new Error(`Unsupported brains registry: ${file}`);
+    if (Number.isInteger(value?.schemaVersion) && value.schemaVersion > SCHEMA_VERSION) {
+      throw Object.assign(new Error(`The list of brains ${file} was written by a newer Cairn (schemaVersion ${value.schemaVersion}; this one reads ${SCHEMA_VERSION}). Update Cairn to use it. Nothing was changed.`), { code: 'registry-newer' });
+    }
+    throw new Error(`Unsupported brains registry: ${file} (expected schemaVersion ${SCHEMA_VERSION} and a list of brains)`);
   }
   return value;
 }
@@ -296,6 +299,7 @@ export function resolveRegisteredBrain(vault, id, { write = false } = {}) {
   if (!existsSync(brain.path)) throw new Error(`Brain ${brain.id} is not reachable.`);
   if (write && brain.format === 'foreign') throw new Error(`Brain ${brain.id} is not Cairn-native: Cairn never writes to it.`);
   if (write && brain.access !== 'write') throw new Error(`Brain ${brain.id} does not grant write access.`);
+  if (write) assertBrainWritable(brain.path);
   if (brain.access !== 'read' && brain.access !== 'write') throw new Error(`Brain ${brain.id} does not grant read access.`);
   return { ...brain, path: resolve(brain.path) };
 }

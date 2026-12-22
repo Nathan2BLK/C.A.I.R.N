@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { loadNodeSqlite } from '../node-sqlite.mjs';
 import { basename, join, relative, resolve } from 'node:path';
-import { loadVaultConfig } from '../brain/config.mjs';
+import { BRAIN_SCHEMA_VERSION, loadVaultConfig } from '../brain/config.mjs';
 import { parseNote } from '../brain/frontmatter.mjs';
 import { isRed } from '../brain/labels.mjs';
 import {
@@ -46,7 +46,8 @@ export function scanBrain(vault, { audience = null, foreign = null } = {}) {
   const skipped = [];
   const findings = [];
   if (configError) findings.push({ code: 'VAULT_CONFIG_UNREADABLE', severity: 'error', field: 'config', path: '_brain/config.json' });
-  else if (config.schema_version !== 2 || !existsSync(join(vault, '_brain', 'config.json'))) {
+  else if (config.schema_version > BRAIN_SCHEMA_VERSION) findings.push({ code: 'VAULT_NEWER', severity: 'warning', field: 'schema_version' });
+  else if (config.schema_version !== BRAIN_SCHEMA_VERSION || !existsSync(join(vault, '_brain', 'config.json'))) {
     findings.push({ code: 'VAULT_NOT_V2', severity: 'warning', field: 'schema_version' });
   }
   let files = 0;
