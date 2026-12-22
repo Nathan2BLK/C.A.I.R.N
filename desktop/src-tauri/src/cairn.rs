@@ -377,7 +377,14 @@ impl Cairn {
             .arg(cli_path(&self.repo))
             .args(args)
             .current_dir(&self.repo);
-        if let Ok(exe) = env::current_exe() {
+        // An AppImage is mounted at a different path on every run: sign-in start must launch the
+        // AppImage file itself (APPIMAGE), never the binary inside the mount.
+        let appimage = env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute() && path.is_file());
+        if let Some(exe) = appimage {
+            command.env("CAIRN_APP_EXE", exe);
+        } else if let Ok(exe) = env::current_exe() {
             command.env("CAIRN_APP_EXE", plain_path(&exe));
         }
         if self.bundled {
