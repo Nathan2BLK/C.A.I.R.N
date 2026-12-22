@@ -125,6 +125,21 @@ export function brainCreateRequest({ template, name, owner } = {}) {
   return { params: { template, name: n, ...(o ? { owner: o } : {}) } };
 }
 
+/** The brain-remote request that has the GitHub CLI make a private repository for the main brain: { params } or { error }. */
+export function backupCreateRequest(name) {
+  const n = brainNameFrom(name) || NEW_BRAIN_NAME;
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(n)) return { error: 'Give the repository a name with lowercase letters, digits and dashes.' };
+  return { params: { id: 'own', create: true, name: n } };
+}
+
+/** What the GitHub step offers, from GET /api/github: 'create' (signed in), 'signin', 'install' or 'unknown'. */
+export function githubOffer(env) {
+  const gh = env && env.data && env.data.gh;
+  if (!gh) return { mode: 'unknown', login: null, hint: null };
+  if (gh.signedIn) return { mode: 'create', login: gh.login, hint: null };
+  return { mode: gh.installed ? 'signin' : 'install', login: null, hint: gh.hint || null };
+}
+
 /** The brain-remote request for the main brain: { params } or { error }. */
 export function backupRequest(repo) {
   const r = String(repo || '').trim();
