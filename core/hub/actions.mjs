@@ -296,7 +296,7 @@ const SUPPORT_NEVER = Object.freeze([
 
 // Doctor and brain doctor findings, as `cairn doctor --fix` reads them (cli/commands/doctor.mjs).
 async function doctorFixFindings(data) {
-  data.doctor.invalidate();
+  data.recheckDoctor();
   const { value: report, error } = await data.doctor.get();
   if (error) throw error;
   const brainPath = report.vault?.v2 ? report.vault.path : null;
@@ -476,7 +476,7 @@ export async function runAction(name, body, hub) {
   if (name === 'doctor') {
     checkKeys(name, body, []);
     if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn doctor --json', writes: [] } };
-    data.doctor.invalidate();
+    data.recheckDoctor();
     const { value, error } = await data.doctor.get();
     if (error) throw error;
     return { status: 200, notes: [], data: { action: name, preview: false, result: value } };

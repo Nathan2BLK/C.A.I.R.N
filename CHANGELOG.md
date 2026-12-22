@@ -71,6 +71,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Fixed
 - **Workspace: Copilot CLI's modes can be chosen.** Their names are web addresses with a `#`, which Cairn refused as unsafe values.
+- **Turning an agent or a pack on or off no longer keeps you waiting.** After each switch, Cairn started every program your packs may need (Slidev, Pandoc, Python...) again just to see that it was still there, and the screen waited for it. It now remembers them for ten minutes (**Check again** in Setup looks at once), and a change made while a screen was loading is no longer hidden by the older answer for up to 30 seconds.
+- **Buttons and switches show that they are working.** From the moment you confirm until the new state is on screen, the control you pressed shows a spinner (a switch reads *Saving…*) and ignores further clicks; it lets go when the action fails too, with a message that says why. It is part of the shared controls, so it works the same on every screen.
+- **An agent you turned off leaves the Team screen.** Team says which agents are off, with a link to the pack where you can turn them back on.
 
 - **The Workspace trace and the step list of Team › Work were squeezed and misaligned.** Since the guided setup shipped, its styles reached the step list under a trace (times cut off, text pushed to the right), and in the Workspace the trace drawing was squeezed to a strip above it. Both are back to full size.
 - Changing a brain template in Create or with `cairn new brain-template --edit` reset what was edited by hand in its `template.json` (version, omitted paths, zone titles, colours, note types and roles). They are kept now.

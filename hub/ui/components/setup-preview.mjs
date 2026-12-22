@@ -69,6 +69,7 @@ export function SetupPreviewDialog({ request, onClose, onApplied }) {
 
   const apply = async () => {
     setApplying(true); setApplyError(null);
+    if (request.wait) request.wait.begin();
     try {
       const env = await postAction(request.action, { ...(request.params || {}) });
       setApplying(false);

@@ -103,6 +103,7 @@ export function PackSourceDialog({ request, onClose, onApplied }) {
 
   const apply = async () => {
     setApplying(true); setApplyError(null);
+    if (request.wait) request.wait.begin();
     const p = check.preview;
     // Pin to what was previewed: if the source changed in between, the server refuses (hash mismatch).
     const body = { ...check.asked, ...(kind !== 'pack-remove' && p.pin && p.pin.sha256 ? { sha256: p.pin.sha256 } : {}),
