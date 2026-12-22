@@ -213,16 +213,36 @@ export function compareModel(rows = []) {
   });
 }
 
+/** Cairn's coordinator, under the name each tool knows it by. */
+const COORDINATOR = /^(?:cairn[:-])?coordinator$/;
+
 /**
- * The brief for handing a session's result to another tool: the task, then the last answer, in plain text.
- * The person reads and edits it in the New session dialog before anything starts.
+ * Whether a session works with Cairn's team, in words: the coordinator leads it and hands work to the others.
+ * `agentActive` is what the tool answered: false when it started as its own agent although Cairn asked.
+ * @returns {{ used: boolean, label: string, text: string }}
  */
-export function handoffText(state, { max = 6000 } = {}) {
-  if (!state) return null;
-  const last = [...state.items].reverse().find((item) => item.kind === 'assistant' && item.text && !item.agent);
-  if (!last) return null;
-  const answer = last.text.length > max ? `${last.text.slice(0, max)}\n…` : last.text;
-  return `${toolName(state.tool)} worked on: ${state.title || 'a task'}\n\nIts answer:\n${answer}\n\nContinue from here: check it and carry it out.`;
+export function teamState(state, tool = null) {
+  const name = tool?.name || toolName(state?.tool);
+  const asked = state?.agentName || null;
+  if (asked && state.agentActive === false) return { used: false, label: 'Without the Cairn team', text: `Cairn asked for its coordinator, but ${name} started as its own agent.` };
+  if (!asked) return { used: false, label: 'Without the Cairn team', text: tool?.defaultAgent ? `This session uses ${name}'s own agent, without the Cairn team.` : `This session uses ${name}'s own agent. Set Cairn up in ${name} to work with its team here.` };
+  if (!COORDINATOR.test(asked)) return { used: true, label: `Agent: ${asked.replace(/^cairn[:-]/, '')}`, text: `This session runs as ${asked}.` };
+  const helpers = Math.max(0, (state.agents?.length ?? 1) - 1);
+  const did = helpers ? `${plural(helpers, 'agent')} worked with it so far.` : 'It has not handed anything over yet.';
+  const leads = state.agentActive ? 'The Cairn coordinator leads this session and hands work to the other Cairn agents.'
+    : `Cairn asked ${name} to start as its coordinator, who hands work to the other Cairn agents. ${name} has not confirmed it.`;
+  return { used: true, label: 'Cairn team', text: `${leads} ${did}` };
+}
+
+/** A session that was to carry a conversation on, and ended or failed before its tool did anything. */
+export const handoverFailed = (state) => Boolean(state.from) && (Boolean(state.endReason) || state.errors > 0)
+  && !state.items.some((item) => (item.kind === 'assistant' && item.text) || item.kind === 'tool');
+
+/** The tools a conversation can go on in: every other tool found, and this one with Cairn's team when it runs without. */
+export function switchTargets(state, tools = []) {
+  const used = teamState(state).used;
+  return tools.filter((t) => t.found && !t.ignored && (t.id !== state.tool || (!used && t.defaultAgent)))
+    .map((t) => ({ id: t.id, agent: t.defaultAgent || null, name: t.name, same: t.id === state.tool, label: t.id === state.tool ? `${t.name}, with the Cairn team` : t.name, team: Boolean(t.defaultAgent) }));
 }
 
 /** The name a session goes by: the tool's own name for it when the tool gave one, else Cairn's (the first message). */
