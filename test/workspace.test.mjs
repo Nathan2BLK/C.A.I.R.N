@@ -764,3 +764,58 @@ test('team create: one sentence gives a first guess of the kind, a name and the 
   assert.equal(coachAsk(improve), 'shorter');
   assert.equal(coachAsk('PostgreSQL, please'), 'PostgreSQL, please');
 });
+
+test('workspace faces: the same agent always gets the same stone, known roles have their own, moods follow the status', async () => {
+  const { agentFace, agentInitials, dialStops, FACE_HUES, FACE_SHAPES, faceMood, friendlyAgentName, planCairn, shortAgentName } = await import('../hub/ui/lib/agent-face.mjs');
+  assert.equal(shortAgentName('cairn:planner'), 'planner');
+  assert.equal(friendlyAgentName('cairn:brain-keeper'), 'Brain keeper');
+  assert.equal(friendlyAgentName('Main agent'), 'Main agent');
+  assert.equal(agentInitials('cairn:brain-keeper'), 'BK');
+  assert.equal(agentInitials('planner'), 'PL');
+  assert.equal(agentInitials(''), 'AG');
+  const planner = agentFace('cairn:planner');
+  assert.deepEqual([planner.role, planner.hue, planner.crown], ['planner', 'tarn', false]);
+  assert.deepEqual(agentFace('Planner'), { ...planner, name: 'Planner' }, 'the pack prefix and the case change nothing');
+  assert.equal(agentFace('cairn:coordinator').crown, true, 'the coordinator carries a pebble');
+  assert.equal(agentFace('helper', { lead: true }).crown, true, 'so does whoever leads the session');
+  const other = agentFace('river-otter');
+  assert.deepEqual(other, agentFace('river-otter'), 'an unknown name is hashed, not random');
+  assert.equal(other.role, 'other');
+  assert.ok(other.shape >= 0 && other.shape < FACE_SHAPES.length && FACE_HUES.includes(other.hue));
+  assert.equal(agentFace(undefined).name, 'Agent');
+  assert.equal(faceMood('working'), 'working');
+  assert.equal(faceMood('working', { asking: true }), 'asking');
+  assert.equal(faceMood('done'), 'done');
+  assert.equal(faceMood('stopped'), 'resting');
+  assert.equal(faceMood('idle'), 'idle');
+  assert.equal(faceMood(undefined), 'idle');
+
+  assert.equal(planCairn([]), null);
+  const plan = (done, total) => Array.from({ length: total }, (_, i) => ({ status: i < done ? 'completed' : 'pending' }));
+  assert.deepEqual(planCairn(plan(1, 3)), { stones: 3, placed: 1, done: 1, total: 3, label: 'Plan: 1 of 3 parts done' });
+  assert.equal(planCairn(plan(3, 3)).label, 'Plan done: 3 of 3 parts');
+  assert.equal(planCairn(plan(1, 1)).placed, 2, 'a one-part plan fills its two stones when done');
+  assert.equal(planCairn(plan(0, 1)).placed, 0);
+  const long = planCairn(plan(1, 20));
+  assert.deepEqual([long.stones, long.placed], [6, 1], 'a long plan is scaled, and one finished part shows a stone');
+  assert.equal(planCairn(plan(19, 20)).placed, 5, 'never full before the last part is done');
+  assert.equal(planCairn(plan(20, 20)).placed, 6);
+
+  const details = [{ value: 'essentials', label: 'Story', hint: 'a' }, { value: 'steps', label: 'Steps', hint: 'b' }];
+  assert.deepEqual(dialStops(details).map((s) => s.value), ['essentials', 'steps']);
+  assert.deepEqual(dialStops(details, { trace: true }).map((s) => s.value), ['essentials', 'steps', 'trace']);
+});
+
+test('workspace prefs: faces, the plan cairn and the side tabs are kept, and settings from 1.0 still load', () => {
+  const old = normalizeWorkspacePrefs({ detail: 'essentials', sideTab: 'usage', layout: 'cockpit' });
+  assert.equal(old.detail, 'essentials', 'the level now called Story keeps its stored value');
+  assert.deepEqual([old.faces, old.progress, old.sideTab], ['faces', true, 'usage']);
+  assert.deepEqual(old.sideTabs, ['agents', 'plan', 'files', 'usage', 'details']);
+  const mine = normalizeWorkspacePrefs({ faces: 'initials', progress: false, sideTabs: ['usage', 'plan', 'nope'], sideTab: 'files' });
+  assert.deepEqual([mine.faces, mine.progress], ['initials', false]);
+  assert.deepEqual(mine.sideTabs, ['plan', 'usage'], 'in Cairn\'s order, unknown tabs dropped');
+  assert.equal(mine.sideTab, 'plan', 'a hidden tab cannot stay the open one');
+  assert.deepEqual(normalizeWorkspacePrefs({ sideTabs: [] }).sideTabs.length, 5, 'never zero tabs');
+  assert.equal(normalizeWorkspacePrefs({ faces: 'emoji' }).faces, 'faces');
+  assert.deepEqual(normalizeWorkspacePrefs(normalizeWorkspacePrefs(mine)), mine);
+});
