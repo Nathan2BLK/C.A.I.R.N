@@ -194,9 +194,10 @@ export function TeamScreen({ route }) {
       ${m.lead ? html`<${Lead} a=${m.lead} m=${m} days=${days} harness=${harness} tools=${tools} />` : null}
       <${Roster} m=${m} days=${days} harness=${harness} env=${res.env} tools=${tools} />
 
-      ${m.notes.length || m.unused.agents.length || m.unused.skills.length ? html`<section class="tm-notes" aria-labelledby="tm-notes-h">
+      ${m.notes.length || m.turnedOff.length || m.unused.agents.length || m.unused.skills.length ? html`<section class="tm-notes" aria-labelledby="tm-notes-h">
         <h2 id="tm-notes-h" class="tm-notes-head"><${Icon} name="info" size=${16} />Also worth knowing</h2>
         <ul>
+          ${m.turnedOff.length ? html`<li>You turned off ${m.turnedOff.map((a, i) => html`${i ? ', ' : ''}<a href=${href('packs', a.pack)}>${a.label}</a>`)}, so the coordinator does not call on ${m.turnedOff.length === 1 ? 'it' : 'them'}. Turn ${m.turnedOff.length === 1 ? 'it' : 'them'} back on in Packs.</li>` : null}
           ${m.unused.agents.length || m.unused.skills.length ? html`<li>${plural(m.unused.agents.length + m.unused.skills.length, 'part')} of the team went unused in the last ${fmtInt(days)} days (${[...m.unused.agents, ...m.unused.skills.map((x) => `/${x}`)].join(', ')}). Unused parts still take room; the coach may suggest a change in <a href=${href('improvements')}>Improvements</a>.</li>` : null}
           ${m.notes.map((n) => html`<li>${plainNote(n)}</li>`)}
         </ul>
