@@ -92,7 +92,9 @@ fn is_workspace(url: &Url, port: Option<u16>) -> bool {
         && url.port().is_some()
         && url.port() == port
         && url.path() == "/"
-        && url.query_pairs().any(|(k, v)| k == "window" && v == "workspace")
+        && url
+            .query_pairs()
+            .any(|(k, v)| k == "window" && v == "workspace")
 }
 
 /// Cairn's own address with the mark that tells its screens they run inside the app (they offer to open
@@ -536,7 +538,11 @@ fn follow_hub(app: &AppHandle, url: Url) {
         s.url = Some(url.to_string());
         s.log.push(format!("Cairn restarted at {url}."));
     });
-    if let Some(window) = app.get_webview_window("main") {
+    // Every window on a hub page follows it: the Workspace window would stay on the old port.
+    for window in ["main", "workspace"]
+        .into_iter()
+        .filter_map(|label| app.get_webview_window(label))
+    {
         let mut target = url.clone();
         if let Ok(current) = window.url() {
             if current.scheme() == "http" && current.host_str() == Some("127.0.0.1") {
@@ -1187,7 +1193,10 @@ mod tests {
             &url("http://127.0.0.1:4777/?app=1&window=workspace#/workspace/abc"),
             port
         ));
-        assert!(!is_workspace(&url("http://127.0.0.1:4777/#/workspace"), port));
+        assert!(!is_workspace(
+            &url("http://127.0.0.1:4777/#/workspace"),
+            port
+        ));
         assert!(!is_workspace(
             &url("http://127.0.0.1:4777/docs/?window=workspace"),
             port

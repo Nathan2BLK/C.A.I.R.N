@@ -10,6 +10,7 @@ import { compareModel, filterSessions, folderLabel, groupSessionsBy, handoffText
 import { DETAILS, LIST_WIDTH, nextDetail, SIDE_WIDTH, withPanel } from '../lib/workspace-prefs.mjs';
 import { settings, updateWorkspacePrefs, workspacePrefs } from '../lib/settings.mjs';
 import { relTime } from '../lib/format.mjs';
+import { IS_MAC } from '../lib/shortcuts.mjs';
 import { controlBoardHref, shellMode, workspaceWindowHref } from '../lib/shell-mode.mjs';
 import { useNow, useStore } from '../lib/hooks.mjs';
 import { PageHeader, Notice, SampleNotice } from '../components/page.mjs';
@@ -113,7 +114,9 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
   useEffect(() => {
     const onKey = (e) => {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-      const ids = filterSessions(sessions, '').map((x) => x.id);
+      // Alt ↓ opens a drop-down list; on a Mac, Option + arrow moves the caret in a text.
+      if (e.target?.closest?.(IS_MAC ? 'select, input, textarea' : 'select')) return;
+      const ids = groupSessionsBy(sessions, prefs.groupBy, prefs.pinned).flatMap((group) => group.rows.map((x) => x.id));
       if (!ids.length) return;
       const at = ids.indexOf(current);
       const next = e.key === 'ArrowDown' ? ids[Math.min(ids.length - 1, at + 1)] : ids[at <= 0 ? 0 : at - 1];
@@ -121,7 +124,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sessions, current]);
+  }, [sessions, current, prefs.groupBy, prefs.pinned]);
 
   // Ctrl O: more or less detail. Ctrl B: your sessions. Ctrl . : the side panel. Ctrl N (window): new chat.
   useEffect(() => {
@@ -158,7 +161,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
         </header>`
       : html`<${PageHeader} title="Workspace" className="ws-pagehead"
           sample="Sample data: made-up sessions. Nothing starts on this laptop."
-          actions=${html`${actions}${inApp ? html`<a class="btn btn-ghost btn-md" href=${workspaceWindowHref(route?.raw, { inApp: true })} target="_blank" rel="noopener" title="Open the Workspace in a window of its own"><${Icon} name="external" size=${16} /><span>Own window</span></a>` : null}`} />`}
+          actions=${html`${actions}<a class="btn btn-ghost btn-md" href=${workspaceWindowHref(route?.raw, { inApp })} target="_blank" rel="noopener" title="Open the Workspace in a window of its own"><${Icon} name="external" size=${16} /><span>Own window</span></a>`} />`}
     ${ws.status === 'error' ? html`<${ErrorState} error=${ws.error} onRetry=${ws.reload} what="the workspace" />` : null}
     ${ws.status === 'loading' ? html`<div class="ws-shell has-list"><div class="ws-list"><${Skeleton} lines=${5} /></div><div class="ws-main"><${Skeleton} lines=${8} block /></div></div>` : null}
     ${ws.status === 'ready' && !found.length ? html`<${NoTools} tools=${tools} />` : null}

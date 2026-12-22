@@ -133,9 +133,25 @@ function useGlobalKeys({ onPalette, onHelp, route }) {
   }, [route.name]);
 }
 
+// What every window of Cairn needs from the hub: a failed save is said, a restarted hub is followed.
+function useHubLink() {
+  useEffect(() => onSettingsSaved((err) => { if (err) toast({ tone: 'error', title: 'Could not save your layout', body: err.message }); }), []);
+  // The background hub restarts after an update: say so while it is away, reload when it is back on a new boot.
+  useEffect(() => {
+    let away = null;
+    return startHubWatch({
+      isLive: () => apiMode().mode === 'live',
+      onAway: () => { away = toast({ tone: 'info', title: 'Cairn is not answering', body: 'It may be restarting after an update. This page reconnects by itself.', timeout: 0 }); },
+      onBack: () => { if (away) dismiss(away); away = null; },
+    });
+  }, []);
+}
+
 // The Workspace window: only the Workspace, on the whole window (no rail, no top bar, no other screen).
 // The app opens it from the control board; it has its own title bar line (WorkspaceScreen standalone).
 function WorkspaceWindow() {
+  useLively();
+  useHubLink();
   const route = useRoute();
   const u = useStore(ui);
   const s = useStore(settings);
@@ -183,17 +199,8 @@ function App() {
 
   useEffect(() => onModeChange(setMode), []);
   useEffect(() => { startLiveActivity(); }, []);
-  useEffect(() => onSettingsSaved((err) => { if (err) toast({ tone: 'error', title: 'Could not save your layout', body: err.message }); }), []);
+  useHubLink();
   useEffect(() => { if (route.name !== 'home' && ui.get().editHome) ui.set({ editHome: false }); }, [route.name]);
-  // The background hub restarts after an update: say so while it is away, reload when it is back on a new boot.
-  useEffect(() => {
-    let away = null;
-    return startHubWatch({
-      isLive: () => apiMode().mode === 'live',
-      onAway: () => { away = toast({ tone: 'info', title: 'Cairn is not answering', body: 'It may be restarting after an update. This page reconnects by itself.', timeout: 0 }); },
-      onBack: () => { if (away) dismiss(away); away = null; },
-    });
-  }, []);
 
   // A real first run opens the guided setup, once: Cairn is in no tool yet and the guide was never opened.
   // Home is not drawn for the moment in between, so the first thing a new person sees is the guide, not a flash of Home.
