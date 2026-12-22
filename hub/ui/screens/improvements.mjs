@@ -17,6 +17,9 @@ import { ImCairn } from '../components/im-cairn.mjs';
 import { toast } from '../components/toast.mjs';
 import { PageHeader } from '../components/page.mjs';
 import { Term } from '../components/term.mjs';
+import { FoundPanel } from '../components/improve-found.mjs';
+import { JobProgress, startJob, useJob } from '../components/quality-job.mjs';
+import { improveModel, sinceAccepted } from '../lib/model-improve.mjs';
 
 const CHECK_LABEL = { replay: 'Behaviour check', budgets: 'Size budget', unused: 'Unused part', cost: 'Cost', duplicates: 'Duplicate text', drift: 'Changed install', steering: 'Kiro loading' };
 const TARGET = {
@@ -105,6 +108,8 @@ function Changes({ p }) {
 }
 
 function History({ p }) {
+  const audit = useResource('/api/audit', { skip: p.status !== 'accepted' || p.evidence?.check !== 'replay' });
+  const since = sinceAccepted(p, audit.data);
   const items = [
     { at: p.created, label: 'Drafted by the coach', icon: 'spark' },
     p.decided ? { at: p.decided, label: p.status === 'rejected' ? 'Rejected' : 'Accepted', icon: p.status === 'rejected' ? 'cross' : 'check' } : null,
@@ -115,6 +120,9 @@ function History({ p }) {
     <ol class="timeline">
       ${items.map((it) => html`<li><span class="timeline-node"><${Icon} name=${it.icon} size=${12} /></span><span>${it.label}</span><time class="faint num" datetime=${it.at}>${fmtDayTime(it.at)}</time></li>`)}
     </ol>
+    ${since ? html`<p class="reason">${since.now === null
+      ? html`The latest audit no longer reports this check as failing. It was followed ${fmtPct(since.then)} of the time when drafted.`
+      : html`Followed ${fmtPct(since.now)} in the latest audit, ${fmtPct(since.then)} when drafted. The figure still counts sessions from before you accepted.`}</p>` : null}
     ${p.reason ? html`<p class="reason"><span class="faint">Reason:</span> ${p.reason}</p>` : null}
   </section>`;
 }
@@ -245,24 +253,30 @@ export function ImprovementsScreen({ route }) {
     return () => removeEventListener('keydown', onKey);
   }, [list, selected]);
 
-  // No proposal yet: ask whether an audit exists but is unreadable, so the empty state tells the truth.
-  const auditRes = useResource('/api/audit', { skip: !(res.status === 'ready' && all.length === 0) });
+  const auditRes = useResource('/api/audit');
+  const found = useMemo(() => (auditRes.status === 'ready' ? improveModel(auditRes.data, all) : null), [auditRes.status, auditRes.data, all]);
+  const checking = [useJob('replay'), useJob('audit')].some(Boolean);
+  // The audit only reads the last check results, so the checks run first: otherwise a new audit repeats old ones.
+  const check = async () => { await startJob('replay'); await startJob('audit'); };
+  // The big first-run panel: nothing drafted and no audit to list findings from (none yet, or unreadable).
   const empty = improvementsEmpty(auditRes.status === 'error' ? auditRes.error : null);
-  const runAudit = () => runAction('audit', { label: 'Audit', invalidates: ['/api/proposals', '/api/overview'] });
+  const first = res.status === 'ready' && all.length === 0 && (auditRes.status === 'error' || (auditRes.status === 'ready' && !auditRes.data));
   return html`<div class="page page-improvements">
     <${PageHeader} title="Improvements"
-      lede=${html`The coach reads your <${Term} id="audit">audit</${Term}> and drafts small changes to your personal pack. Nothing changes until you accept, and every accepted change can be reverted.`}
-      actions=${all.length ? html`<${Button} icon="refresh" onClick=${runAudit}>Run audit</${Button}>` : null} />
+      lede=${html`Cairn's <${Term} id="audit">audit</${Term}> says what could work better. Ask the coach to draft a fix, then accept or reject it. Every accepted change can be reverted.`}
+      actions=${first ? null : html`<${Button} icon="refresh" busy=${checking} onClick=${check} title="Runs the behaviour checks, then the audit. No credits.">Check again</${Button}>`} />
+    <${JobProgress} kinds=${['replay', 'audit']} />
+    ${found ? html`<${FoundPanel} model=${found} onCheck=${check} />` : null}
 
     ${res.status === 'error' ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} what="proposals" />` : null}
     ${res.status === 'loading' ? html`<div class="inbox" aria-busy="true"><div class="inbox-list"><${Skeleton} lines=${6} /></div><div class="detail"><${Skeleton} block /></div></div>` : null}
-    ${res.status === 'ready' && all.length === 0 ? html`<div class="im-ghost">
+    ${first ? html`<div class="im-ghost">
       <div class="im-ghost-shape" aria-hidden="true">
         <div class="im-ghost-list">${[0, 1, 2, 3].map((i) => html`<div class="im-ghost-item" key=${i}><span class="im-ghost-line is-short"></span><span class="im-ghost-line"></span></div>`)}</div>
         <div class="im-ghost-detail"><span class="im-ghost-line is-title"></span><span class="im-ghost-line"></span><span class="im-ghost-line"></span><span class="im-ghost-block"></span></div>
       </div>
       <div class="im-ghost-over"><${EmptyState} icon="improve" title=${empty.title} body=${empty.body}
-        action=${{ label: empty.action, icon: 'play', onClick: runAudit }} /></div>
+        action=${{ label: empty.action, icon: 'play', onClick: check }} /></div>
     </div>` : null}
 
     ${res.status === 'ready' && all.length > 0 ? html`<div class="inbox">
