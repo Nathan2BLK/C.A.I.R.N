@@ -294,6 +294,8 @@ What the brain saved, the same estimate as `cairn usage savings --json` (schema 
 
 Returns the latest saved replay result, the history of the last 30 replay files, and the latest baseline report (`~/.cairn/evals/results/baseline-<date>.json`, which the `baseline` action writes). Nothing is recomputed.
 
+- `baseline.likeForLike` (absent from a report saved by an older Cairn): the change per unit for sessions of the same size, with its range (`pct`, `low`, `high`), the sizes, the weeks and the coordinator-led sessions of each window; see [Like for like](../REPLAY.md#like-for-like). A gate with `unclear: true` is shown as "No clear change".
+- `starts`: from the session summary, `{ firstCoordinator, days: [{ day, tools }] }`: the first day the coordinator led a session, and the sessions started per day and tool (specialists and ignored tools left out). The form uses it to suggest a start day and count both sides. `null` without a summary.
 - Each scenario carries its `title` and `proves` sentence from the scenario file.
 - `failures` lists at most 50 failed cases per scenario with `session`, `harness`, `userIndex` (0-based request number), `assert` (the rule type) and `tools` (tool names) only. The assertion `detail`, message text and argument values never leave the server. `failuresOmitted` counts the rest, and `notes` says when a list was cut.
 

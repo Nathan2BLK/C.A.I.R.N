@@ -9,12 +9,14 @@ import { StatusBadge, Precision } from './badge.mjs';
 import { Button } from './controls.mjs';
 import { Icon } from './icons.mjs';
 import { Term } from './term.mjs';
+import { RangeBar } from './quality-compare.mjs';
+import { rangeWords, sideCounts, startHint } from '../lib/model-compare.mjs';
 
 const pct1 = (r) => (r === null || r === undefined ? '–' : `${(r * 100).toFixed(1)}%`);
 const shortYmd = (s) => (s ? fmtDate(`${s}T12:00:00Z`, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '?');
 
-export const G1_SENTENCE = 'Credits per session should drop by at least 30% versus before Cairn.';
-export const G2_SENTENCE = 'The behaviour checks replayed on your real sessions must not get worse.';
+export const G1_SENTENCE = 'Does a session cost at least 30% less than before Cairn?';
+export const G2_SENTENCE = 'Does the team follow its rules at least as often as before Cairn?';
 
 function Reason({ verdict, text }) {
   if (!text) return null;
@@ -23,31 +25,34 @@ function Reason({ verdict, text }) {
 }
 
 function CostGoal({ g, onCompare, onUsage, configured }) {
-  const has = g.pct !== null;
+  // An unclear change has no figure worth a big number: the range below says what is known.
+  const unclear = g.verdict === 'unclear';
+  const has = g.pct !== null && !unclear;
   const reduced = has ? -g.pct : null;
   const meta = g.unit ? unitMeta(g.unit) : null;
   const label = g.unit ? toolUnitLabel(g.unit, configured) : null;
   const tone = (VERDICT_META[g.verdict] || {}).tone || 'neutral';
   const headline = has
-    ? (g.pct <= 0 ? `Sessions use ${Math.abs(g.pct).toFixed(1)}% fewer credits than before.` : `Sessions use ${g.pct.toFixed(1)}% more credits than before.`)
+    ? (g.pct <= 0 ? `Sessions of the same size cost ${Math.abs(g.pct).toFixed(0)}% less than before.` : `Sessions of the same size cost ${g.pct.toFixed(0)}% more than before.`)
     : null;
   return html`<section class="goal" aria-labelledby="goal-g1">
     <${ArcGauge} size=${208} value=${has ? Math.max(0, reduced) : null} max=${100} target=${has ? -g.targetPct : undefined} tone=${tone}
-      display=${has ? fmtSignedPct(g.pct, 1) : undefined} caption=${has ? `credits per session${label ? `, ${label}` : ''}` : 'Not measured yet'}
+      display=${has ? fmtSignedPct(g.pct, 0) : undefined} caption=${has ? `cost of a session${label ? `, ${label}` : ''}` : unclear ? 'No clear change yet' : 'Not measured yet'}
       label=${`Cost goal: ${(VERDICT_META[g.verdict] || { word: g.verdict }).word}.${has ? ` Credits per session changed ${fmtSignedPct(g.pct, 1)}${label ? ` in ${label}, ${meta.exact ? 'exact' : 'estimated'}` : ''}.` : ''} Goal: 30 percent fewer.`} />
     <div class="goal-text">
       <h3 id="goal-g1" class="goal-title"><${Term} id="g1">Cost goal</${Term}> <${StatusBadge} status=${g.verdict} /></h3>
       <p class="goal-sentence">${G1_SENTENCE}</p>
       ${headline ? html`<p class="goal-headline">${headline} ${meta ? html`<${Precision} exact=${meta.exact} compact />` : null}</p>` : null}
       <${Reason} verdict=${g.verdict} text=${g.reason} />
+      ${g.range ? html`<${RangeBar} low=${g.range.low} high=${g.range.high} pct=${g.pct / 100} target=${g.targetPct / 100} tone=${tone} label=${`The real change is probably ${rangeWords(g.range.low, g.range.high)}; the goal is 30 percent lower.`} />` : null}
       ${g.units.length > 1 || (g.units.length === 1 && g.units[0].pctPercent === null) ? html`<ul class="goal-units">
         ${g.units.map((u) => html`<li><span>${toolUnitLabel(u.unit, configured)}</span> <${Precision} exact=${u.meta.exact} compact />
-          <span class="num">${u.pctPercent === null ? 'not measured' : fmtSignedPct(u.pctPercent, 1)}</span>
+          ${u.pctPercent === null || u.unclear ? null : html`<span class="num">${fmtSignedPct(u.pctPercent, 0)}</span>`}
           <span class="faint num">${u.beforeSessions} → ${u.afterSessions} sessions</span>
-          <${StatusBadge} status=${u.verdict} />${u.why ? html`<span class="faint small goal-unit-why">${u.why}</span>` : null}</li>`)}
+          <${StatusBadge} status=${u.unclear ? 'unclear' : u.verdict} />${u.why && !(u.unclear && u.unit === g.unit) ? html`<span class="faint small goal-unit-why">${u.why}</span>` : null}</li>`)}
       </ul>` : null}
-      ${g.coverage ? html`<p class="faint small">${g.coverage}</p>` : null}
-      <p class="goal-scale faint small">The arc fills with the drop in credits; the tick marks the 30% goal.</p>
+      <div class="row"><${Button} size="sm" variant="ghost" iconRight="arrowRight" onClick=${onCompare}>${g.pct !== null || g.units.length ? 'See the comparison' : 'Compare before and after'}</${Button}></div>
+      ${has ? html`<p class="goal-scale faint small">The arc fills with the drop in cost; the tick marks the 30% goal.</p>` : null}
       ${g.verdict === 'insufficient data' && /usage/i.test(g.reason || '') ? html`<div class="row">
         <${Button} size="sm" variant="ghost" iconRight="arrowRight" onClick=${onUsage}>Open Usage</${Button}>
       </div>` : null}
@@ -71,7 +76,7 @@ function QualityGoal({ g, onCompare, onJump }) {
       <${Reason} verdict=${g.verdict} text=${g.reason} />
       ${g.regressions.length ? html`<ul class="goal-units">
         ${g.regressions.map((r) => html`<li><button type="button" class="link-btn goal-link" onClick=${() => onJump && onJump(r.id)}>${r.title}</button>
-          <span class="num faint">${pct1(r.before)} → ${pct1(r.after)}</span></li>`)}
+          <span class="num faint">${pct1(r.before)} → ${pct1(r.after)}</span>${r.chance ? html` <span class="faint">can be chance</span>` : null}</li>`)}
       </ul>` : null}
       ${g.lostEvidence.length ? html`<p class="faint small">${g.lostEvidence.map((x) => `“${x.title}”`).join(', ')} had no matching case after Cairn: nothing to judge, not a failure.</p>` : null}
       ${after !== null ? html`<p class="goal-scale faint small">${g.before !== null ? `The arc runs from ${min}% to 100%; the tick marks the pass rate before Cairn.` : `The arc runs from ${min}% to 100%.`}</p>` : null}
@@ -125,9 +130,11 @@ export function BeforeAfter({ model, configured }) {
 }
 
 /** <SplitForm initial="YYYY-MM-DD" onSubmit={(split) => …} busy /> the date picker for a new comparison. */
-export function SplitForm({ initial, onSubmit, busy, onCancel }) {
+export function SplitForm({ initial, onSubmit, busy, onCancel, starts }) {
   const [split, setSplit] = useState(initial);
   const w = splitWindows(split);
+  const counts = sideCounts(starts, w);
+  const hint = startHint(starts);
   return html`<form class="split-form" onSubmit=${(e) => { e.preventDefault(); if (w.valid) onSubmit(split); }}>
     <label class="field split-field">
       <span class="field-label">The day you started using Cairn</span>
@@ -136,9 +143,11 @@ export function SplitForm({ initial, onSubmit, busy, onCancel }) {
         aria-describedby="split-words split-help" onInput=${(e) => setSplit(e.currentTarget.value)} />
       <span class="field-hint date-words" id="split-words">${dateWords(split) || 'Pick a day.'}</span>
     </label>
+    ${hint ? html`<p class="split-hint small"><${Icon} name="info" size=${13} /><span>${hint.text} ${hint.before && hint.day !== split ? html`<button type="button" class="link-btn" onClick=${() => setSplit(hint.day)}>Use ${shortYmd(hint.day)}</button>` : null}</span></p>` : null}
     <div id="split-help" class="split-help" aria-live="polite">
       ${w.valid ? html`<p><span class="window-name">Before</span> the 30 days up to <span class="num">${shortYmd(w.before.to)}</span> (from <span class="num">${shortYmd(w.before.from)}</span>). <span class="window-name">After</span> <span class="num">${shortYmd(w.after.from)}</span> to today, <span class="num">${plural(w.afterDays, 'day')}</span>.</p>
-        ${w.hint ? html`<p class="faint small">${w.hint}</p>` : null}`
+        ${counts && counts.length ? html`<ul class="split-counts">${counts.map((c) => html`<li key=${c.tool}><strong>${c.label}</strong> <span class="num">${c.before}</span> before, <span class="num">${c.after}</span> after <span class=${c.enough ? 'tone-ok' : 'faint'}>${c.enough ? 'enough to compare' : 'too few on one side (needs 5 each)'}</span></li>`)}</ul>`
+          : counts ? html`<p class="faint small">No recorded session in these two periods.</p>` : w.hint ? html`<p class="faint small">${w.hint}</p>` : null}`
         : html`<p class="tone-warn">${w.error}</p>`}
       <p class="faint small">Reads your usage ledger and recorded sessions on this laptop, collects new usage first, and writes one report file. No model is called.</p>
     </div>

@@ -40,7 +40,7 @@ export function Freshness({ at, staleAfter = 1440, prefix = 'Updated' }) {
 const STATUS = {
   ok: ['ok', 'OK'], installed: ['ok', 'Installed'], met: ['ok', 'Met'], pass: ['ok', 'Pass'], done: ['ok', 'Done'],
   warn: ['warn', 'Check'], 'not met': ['warn', 'Not met'], fail: ['error', 'Fail'], error: ['error', 'Error'], failed: ['error', 'Failed'],
-  'insufficient data': ['neutral', 'Not enough data'], 'no-evidence': ['neutral', 'No evidence'], manual: ['neutral', 'Manual'],
+  'insufficient data': ['neutral', 'Not enough data'], unclear: ['neutral', 'No clear change'], 'no-evidence': ['neutral', 'No evidence'], manual: ['neutral', 'Manual'],
   proposed: ['attention', 'Waiting for you'], accepted: ['ok', 'Accepted'], rejected: ['neutral', 'Rejected'], reverted: ['neutral', 'Reverted'],
   info: ['info', 'Info'], todo: ['neutral', 'To do'], blocked: ['warn', 'Blocked'],
 };

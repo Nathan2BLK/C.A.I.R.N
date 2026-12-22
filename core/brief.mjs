@@ -191,13 +191,15 @@ function baselineSection(home, now) {
   } catch (error) {
     return section('baseline', 'Last baseline', 'attention', `${basename(file)} could not be read (${error.message}).`, command);
   }
+  // A gate the sessions cannot settle is said as such, and does not ask for attention.
   const g1 = result.gates?.g1?.verdict ?? null;
   const g2 = result.gates?.g2?.verdict ?? null;
-  const regressions = (result.gates?.g2?.regressions ?? []).length;
+  const words = (gate) => (gate?.unclear ? 'no clear change' : gate?.verdict ?? 'no verdict');
+  const regressions = (result.gates?.g2?.regressions ?? []).filter((item) => item.significant !== false).length;
   const at = result.generated ?? statSync(file).mtime.toISOString();
   const stale = ageOver(at, now, STALE.baseline);
-  const text = `Cost per session: ${g1 ?? 'no verdict'}; behaviour: ${g2 ?? 'no verdict'}${regressions ? ` (${plural(regressions, 'check')} got worse)` : ''}; ${age(at, now) ?? 'date unknown'}.${stale ? ' Older than a month.' : ''}`;
-  const attention = g1 === 'not met' || g2 === 'not met' || regressions > 0 || stale;
+  const text = `Cost per session: ${words(result.gates?.g1)}; behaviour: ${words(result.gates?.g2)}${regressions ? ` (${plural(regressions, 'check')} got worse)` : ''}; ${age(at, now) ?? 'date unknown'}.${stale ? ' Older than a month.' : ''}`;
+  const attention = g1 === 'not met' || (g2 === 'not met' && !result.gates.g2.unclear) || regressions > 0 || stale;
   return section('baseline', 'Last baseline', attention ? 'attention' : 'ok', text, command, { at, data: { g1, g2, regressions } });
 }
 

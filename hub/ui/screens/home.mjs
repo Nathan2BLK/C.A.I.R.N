@@ -148,7 +148,7 @@ function Readouts({ m, meters, summary, loadingUsage, saved }) {
     <${Readout} label="Sessions" to=${href('usage')} figure=${fmtInt(sessions)}
       foot=${sessions ? `in ${summary ? '14' : '7'} days, in ${m.usageTools}` : `None recorded yet. Sessions in ${m.usageTools} appear after Collect usage.`} />
     <${Readout} label="Cost goal" to=${href('quality')} figure=${m.g1.pct !== null ? `${m.g1.pct <= 0 ? '\u2212' : '+'}${fmtPct(Math.abs(m.g1.pct) / 100, 1)}` : '–'}
-      verdict=${m.g1.pct !== null ? { tone: g1Tone, word: m.g1.status === 'met' ? 'Met' : m.g1.status === 'not met' ? 'Not met' : 'Not enough data' } : null}
+      verdict=${m.g1.pct !== null ? { tone: g1Tone, word: (VERDICT[m.g1.status] || VERDICT['insufficient data']).word } : null}
       foot=${m.g1.pct !== null ? `${costWord(m)} per session vs before Cairn \u00b7 goal \u2212${fmtPct(Math.abs(m.g1.target) / 100, 0)}` : 'Compare before and after on Quality to measure it.'} />
     <${Readout} label="Quality goal" to=${href('quality')} figure=${m.replay ? fmtPct(m.replay.passRate, 1) : '–'}
       verdict=${m.replay ? { tone: g2Tone, word: m.g2.reason } : null}

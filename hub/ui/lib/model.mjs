@@ -226,13 +226,13 @@ export function overviewModel(d, { install = null, now = new Date(), ticks = {},
   const others = Object.entries(week.units || {}).filter(([u]) => u !== unit).map(([u, v]) => ({ unit: u, label: unitLabel(u), total: v.total, exact: !!v.exact }));
   const gates = (d.quality && d.quality.gates) || {};
   // The API sends the cost goal change as a ratio (-0.628 = 62.8% fewer credits per session); the hub shows percent.
-  const g1 = { status: (gates.g1 && (gates.g1.status || gates.g1.verdict)) || 'insufficient data', pct: gates.g1 && typeof gates.g1.pct === 'number' && Number.isFinite(gates.g1.pct) ? gates.g1.pct * 100 : null, target: G1_TARGET, coverage: gates.g1 && gates.g1.coverage };
-  const g2 = { status: (gates.g2 && (gates.g2.status || gates.g2.verdict)) || 'insufficient data', before: gates.g2 && gates.g2.before, regressions: ((gates.g2 && gates.g2.regressions) || []).map((r) => (typeof r === 'string' ? { id: r, title: scenarioTitle(r) } : { id: r.id, title: scenarioTitle(r.id, r.title) })) };
+  const g1 = { status: (gates.g1 && (gates.g1.unclear ? 'unclear' : gates.g1.status || gates.g1.verdict)) || 'insufficient data', pct: gates.g1 && typeof gates.g1.pct === 'number' && Number.isFinite(gates.g1.pct) ? gates.g1.pct * 100 : null, target: G1_TARGET, coverage: gates.g1 && gates.g1.coverage };
+  const g2 = { status: (gates.g2 && (gates.g2.unclear ? 'unclear' : gates.g2.status || gates.g2.verdict)) || 'insufficient data', before: gates.g2 && gates.g2.before, regressions: ((gates.g2 && gates.g2.regressions) || []).map((r) => (typeof r === 'string' ? { id: r, title: scenarioTitle(r) } : { id: r.id, title: scenarioTitle(r.id, r.title) })) };
   const replay = (d.quality && d.quality.replay) || null;
   // The quality tile says why, not only "Not met": "97.5% · 2 checks got worse".
   g2.reason = g2.status === 'not met'
     ? (g2.regressions.length ? `${plural(g2.regressions.length, 'check')} got worse` : replay && replay.fail ? `${plural(replay.fail, 'check')} failing` : 'Worse than before Cairn')
-    : g2.status === 'met' ? 'As good as before, or better' : replay ? 'Compare before and after to judge' : 'Not run yet';
+    : g2.status === 'unclear' ? 'No clear change' : g2.status === 'met' ? 'As good as before, or better' : replay ? 'Compare before and after to judge' : 'Not run yet';
   const pending = (d.proposals && d.proposals.pending) || 0;
 
   let alerts = (d.alerts || []).map(alertModel);
