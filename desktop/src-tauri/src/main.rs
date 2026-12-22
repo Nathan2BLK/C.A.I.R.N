@@ -10,8 +10,9 @@
 //! start page may call `get_state` and `retry` (capabilities/default.json), and the bundled update
 //! page its six update commands (capabilities/update.json). Every program runs
 //! without a shell. The window only ever shows the start page or Cairn on loopback, and the
-//! documentation (/docs) opens in a Cairn window of its own: any other address opens in the
-//! default browser, and pages cannot open any other window.
+//! documentation (/docs) and the Workspace (/?window=workspace) each open in a Cairn window of their
+//! own, without any Tauri API: any other address opens in the default browser, and pages cannot open
+//! any other window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 // Without the updater (no signing keys configured) its settings and the update phase go unused.
 #![cfg_attr(not(feature = "updater"), allow(dead_code))]
@@ -82,6 +83,27 @@ fn is_docs(url: &Url, port: Option<u16>) -> bool {
         && url.port().is_some()
         && url.port() == port
         && (url.path() == "/docs" || url.path().starts_with("/docs/"))
+}
+
+/// The Workspace window's address: Cairn's own page on its loopback port, asked for with `window=workspace`.
+fn is_workspace(url: &Url, port: Option<u16>) -> bool {
+    url.scheme() == "http"
+        && url.host_str() == Some("127.0.0.1")
+        && url.port().is_some()
+        && url.port() == port
+        && url.path() == "/"
+        && url
+            .query_pairs()
+            .any(|(k, v)| k == "window" && v == "workspace")
+}
+
+/// Cairn's own address with the mark that tells its screens they run inside the app (they offer to open
+/// the Workspace in its window instead of drawing it inside the control board).
+fn with_app_mark(mut url: Url) -> Url {
+    if !url.query_pairs().any(|(k, _)| k == "app") {
+        url.query_pairs_mut().append_pair("app", "1");
+    }
+    url
 }
 
 /// Web pages and mail links open in the default browser; nothing else leaves the window.
@@ -172,6 +194,85 @@ fn open_docs(app: &AppHandle, url: Url) {
             }
         }
     });
+}
+
+/// The Workspace opens in a window of its own, with only the Workspace in it (no rail, no top bar): a
+/// near-standalone app launched from the control board. It shows Cairn's own page and gets no Tauri API
+/// (no capability names it); its links back to the control board open in the main window, and the
+/// documentation in the docs window. Closing it closes it: the sessions live in Cairn, not in the window.
+fn open_workspace(app: &AppHandle, url: Url) {
+    let app = app.clone();
+    // Not inside the new-window callback: WebView2 must not create a webview while it waits on it.
+    thread::spawn(move || {
+        if let Some(window) = app.get_webview_window("workspace") {
+            let _ = window.navigate(url);
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+            return;
+        }
+        let port = shared(&app).port.clone();
+        let nav_port = port.clone();
+        let nav_app = app.clone();
+        let new_app = app.clone();
+        let builder = with_browser_args(WebviewWindowBuilder::new(
+            &app,
+            "workspace",
+            WebviewUrl::External(url.clone()),
+        ))
+        .title("Cairn Workspace")
+        .inner_size(1240.0, 860.0)
+        .min_inner_size(720.0, 480.0)
+        .on_navigation(move |target| {
+            let port = *nav_port.lock().unwrap();
+            if is_workspace(target, port) {
+                return true;
+            }
+            route_out_of_window(&nav_app, target, port);
+            false
+        })
+        .on_new_window(move |target, _features| {
+            let port = *port.lock().unwrap();
+            if is_workspace(&target, port) {
+                open_workspace(&new_app, target);
+            } else {
+                route_out_of_window(&new_app, &target, port);
+            }
+            NewWindowResponse::Deny
+        });
+        match builder.build() {
+            Ok(_) => journal::event(
+                "app.open",
+                "info",
+                serde_json::json!({ "what": "workspace", "ok": true }),
+            ),
+            Err(error) => {
+                journal::event(
+                    "app.open",
+                    "warn",
+                    serde_json::json!({ "what": "workspace", "ok": false, "error": "window-failed" }),
+                );
+                note(&app, format!("The Workspace window did not open: {error}"));
+            }
+        }
+    });
+}
+
+/// Where a link clicked in the Workspace window goes: the documentation to its window, Cairn's other
+/// screens to the main window, anything else to the default browser (web and mail only).
+fn route_out_of_window(app: &AppHandle, target: &Url, port: Option<u16>) {
+    if is_docs(target, port) {
+        open_docs(app, target.clone());
+    } else if allowed_in_window(target, port) {
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.navigate(with_app_mark(target.clone()));
+            let _ = main.unminimize();
+            let _ = main.show();
+            let _ = main.set_focus();
+        }
+    } else {
+        open_outside(app, target);
+    }
 }
 
 /// When the app process started: `app.start` records how long Cairn took to be ready.
@@ -358,7 +459,7 @@ fn start_cairn(app: &AppHandle) {
                 serde_json::json!({ "ms": STARTED.elapsed().as_millis() as u64 }),
             );
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.navigate(url);
+                let _ = window.navigate(with_app_mark(url));
             }
         }
         Ok(_) => fail_as(
@@ -437,7 +538,11 @@ fn follow_hub(app: &AppHandle, url: Url) {
         s.url = Some(url.to_string());
         s.log.push(format!("Cairn restarted at {url}."));
     });
-    if let Some(window) = app.get_webview_window("main") {
+    // Every window on a hub page follows it: the Workspace window would stay on the old port.
+    for window in ["main", "workspace"]
+        .into_iter()
+        .filter_map(|label| app.get_webview_window(label))
+    {
         let mut target = url.clone();
         if let Ok(current) = window.url() {
             if current.scheme() == "http" && current.host_str() == Some("127.0.0.1") {
@@ -820,8 +925,11 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
             ok
         })
         .on_new_window(move |url, _features| {
-            if is_docs(&url, *new_port.lock().unwrap()) {
+            let port = *new_port.lock().unwrap();
+            if is_docs(&url, port) {
                 open_docs(&new_app, url);
+            } else if is_workspace(&url, port) {
+                open_workspace(&new_app, url);
             } else {
                 open_outside(&new_app, &url);
             }
@@ -994,9 +1102,12 @@ fn main() {
         })
         .on_window_event(|window, event| {
             // Closing the window keeps Cairn in the tray; Quit in the tray menu stops it.
+            // The Workspace window really closes: its sessions live in Cairn, not in the window.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+                if window.label() != "workspace" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
         })
         .run(tauri::generate_context!())
@@ -1068,6 +1179,48 @@ mod tests {
             hub_health(Some(4777), &silent, MISSES_BEFORE_DOWN - 1),
             HubHealth::Down(m) if m.contains("timed out")
         ));
+    }
+
+    #[test]
+    fn workspace_window_is_cairns_own_page_asked_for_by_name() {
+        let url = |s: &str| Url::parse(s).unwrap();
+        let port = Some(4777);
+        assert!(is_workspace(
+            &url("http://127.0.0.1:4777/?window=workspace#/workspace"),
+            port
+        ));
+        assert!(is_workspace(
+            &url("http://127.0.0.1:4777/?app=1&window=workspace#/workspace/abc"),
+            port
+        ));
+        assert!(!is_workspace(
+            &url("http://127.0.0.1:4777/#/workspace"),
+            port
+        ));
+        assert!(!is_workspace(
+            &url("http://127.0.0.1:4777/docs/?window=workspace"),
+            port
+        ));
+        assert!(!is_workspace(
+            &url("http://127.0.0.1:5000/?window=workspace"),
+            port
+        ));
+        assert!(!is_workspace(
+            &url("http://127.0.0.1:4777/?window=workspace"),
+            None
+        ));
+        assert!(!is_workspace(
+            &url("https://example.com/?window=workspace"),
+            port
+        ));
+    }
+
+    #[test]
+    fn app_mark_is_added_once() {
+        let url = Url::parse("http://127.0.0.1:4777/?x=1").unwrap();
+        let marked = with_app_mark(url);
+        assert_eq!(marked.query(), Some("x=1&app=1"));
+        assert_eq!(with_app_mark(marked.clone()), marked);
     }
 
     #[test]

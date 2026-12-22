@@ -1,7 +1,10 @@
 // "Customize": how the Workspace looks and behaves for this person. Every choice applies at once and is kept
 // in the hub settings (lib/workspace-prefs.mjs). Layout presets are small drawings of the screen.
 import { html } from '../vendor/preact-htm.mjs';
-import { CHIPS, DETAILS, LAYOUTS, WORKSPACE_PREFS_DEFAULT, withLayout } from '../lib/workspace-prefs.mjs';
+import { CHIPS, DETAILS, LAYOUTS, SIDE_TABS, WORKSPACE_PREFS_DEFAULT, withLayout } from '../lib/workspace-prefs.mjs';
+import { FACE_STYLES } from '../lib/agent-face.mjs';
+import { AgentFace } from './agent-face.mjs';
+import { SIDE_TAB_LABELS } from './ws-side.mjs';
 import { Button, Checkbox, Segmented, Switch } from './controls.mjs';
 import { Chip } from './ws-controls.mjs';
 
@@ -25,7 +28,7 @@ function Row({ label, hint, children }) {
 /** <Customize prefs onChange />: a chip-like button that opens the panel. `onChange(patch | fn)`. */
 export function Customize({ prefs, onChange }) {
   const detail = DETAILS.find((d) => d.value === prefs.detail) || DETAILS[1];
-  return html`<${Chip} label="Customize" value="Customize" icon="settings" quiet end wide hint="Layout, level of detail, look and message box">
+  return html`<${Chip} label="Customize" value="Customize" icon="settings" quiet end wide hint="Layout, agents, level of detail, look and message box">
     ${() => html`<div class="ws-custom">
       <section>
         <h3>Layout</h3>
@@ -44,6 +47,28 @@ export function Customize({ prefs, onChange }) {
         <${Row} label="Thinking" hint="The agents' reasoning, when the tool sends it.">
           <${Switch} checked=${prefs.thinking} onChange=${(v) => onChange({ thinking: v })} label="Show the agents' thinking" word=${['Shown', 'Hidden']} size="sm" />
         </${Row}>
+      </section>
+      <section>
+        <h3>The agents</h3>
+        <div class="ws-faces" role="radiogroup" aria-label="How agents are pictured">
+          ${FACE_STYLES.map((f) => html`<button key=${f.value} type="button" role="radio" aria-checked=${String(prefs.faces === f.value)} class=${`ws-layout ${prefs.faces === f.value ? 'is-on' : ''}`}
+            title=${f.hint} onClick=${() => onChange({ faces: f.value })}>
+            <span class="ws-faces-art">${f.value === 'none' ? html`<span class="ws-faces-name">Aa</span>` : html`<${AgentFace} name="coordinator" status="working" look=${f.value} size=${26} /><${AgentFace} name="planner" status="done" look=${f.value} size=${26} />`}</span>
+            <span>${f.label}</span>
+          </button>`)}
+        </div>
+        <p class="ws-custom-hint">${(FACE_STYLES.find((f) => f.value === prefs.faces) || FACE_STYLES[0]).hint} The same agent always gets the same stone.</p>
+        <${Row} label="Plan as a cairn" hint="In a session's title bar: a stone set down per finished part.">
+          <${Switch} checked=${prefs.progress} onChange=${(v) => onChange({ progress: v })} label="Show the plan as a cairn" word=${['Shown', 'Hidden']} size="sm" />
+        </${Row}>
+      </section>
+      <section>
+        <h3>Side panel</h3>
+        <fieldset class="ws-custom-chips">
+          <legend>Tabs shown beside a session</legend>
+          ${SIDE_TABS.map((tab) => html`<${Checkbox} key=${tab} checked=${prefs.sideTabs.includes(tab)} label=${SIDE_TAB_LABELS[tab]} disabled=${prefs.sideTabs.length === 1 && prefs.sideTabs.includes(tab)}
+            onChange=${(on) => onChange((p) => { const next = SIDE_TABS.filter((t) => (t === tab ? on : p.sideTabs.includes(t))); return next.length ? { ...p, sideTabs: next, sideTab: next.includes(p.sideTab) ? p.sideTab : next[0] } : p; })} />`)}
+        </fieldset>
       </section>
       <section>
         <h3>Look</h3>

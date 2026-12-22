@@ -16,9 +16,11 @@ import { EmptyState, CrashState } from './components/states.mjs';
 import { Boundary } from './components/boundary.mjs';
 import { setDiagnosticsVersion } from './lib/diagnostics.mjs';
 import { IS_MAC } from './lib/shortcuts.mjs';
+import { shellMode } from './lib/shell-mode.mjs';
 import { HomeScreen } from './screens/home.mjs';
 import { ImprovementsScreen } from './screens/improvements.mjs';
 import { SettingsScreen } from './screens/settings.mjs';
+import { FeedbackScreen } from './screens/feedback.mjs';
 import { BrainScreen } from './screens/brain.mjs';
 import { TeamScreen } from './screens/team.mjs';
 import { PacksScreen } from './screens/packs.mjs';
@@ -51,6 +53,7 @@ const SCREENS = {
   usage: (route) => html`<${UsageScreen} route=${route} />`,
   quality: (route) => html`<${QualityScreen} route=${route} />`,
   setup: (route) => html`<${SetupScreen} route=${route} />`,
+  feedback: (route) => html`<${FeedbackScreen} route=${route} />`,
   settings: (route) => html`<${SettingsScreen} route=${route} />`,
   'whats-new': (route) => html`<${WhatsNewScreen} route=${route} />`,
   welcome: (route) => html`<${WelcomeScreen} route=${route} />`,
@@ -132,6 +135,55 @@ function useGlobalKeys({ onPalette, onHelp, route }) {
   }, [route.name]);
 }
 
+// What every window of Cairn needs from the hub: a failed save is said, a restarted hub is followed.
+function useHubLink() {
+  useEffect(() => onSettingsSaved((err) => { if (err) toast({ tone: 'error', title: 'Could not save your layout', body: err.message }); }), []);
+  // The background hub restarts after an update: say so while it is away, reload when it is back on a new boot.
+  useEffect(() => {
+    let away = null;
+    return startHubWatch({
+      isLive: () => apiMode().mode === 'live',
+      onAway: () => { away = toast({ tone: 'info', title: 'Cairn is not answering', body: 'It may be restarting after an update. This page reconnects by itself.', timeout: 0 }); },
+      onBack: () => { if (away) dismiss(away); away = null; },
+    });
+  }, []);
+}
+
+// The Workspace window: only the Workspace, on the whole window (no rail, no top bar, no other screen).
+// The app opens it from the control board; it has its own title bar line (WorkspaceScreen standalone).
+function WorkspaceWindow() {
+  useLively();
+  useHubLink();
+  const route = useRoute();
+  const u = useStore(ui);
+  const s = useStore(settings);
+  // Every address of this window is a Workspace address; anything else goes back to the Workspace.
+  useEffect(() => { if (route.name !== 'workspace') location.hash = '#/workspace'; }, [route.name]);
+  useMediaQuery('(prefers-color-scheme: dark)');
+  const theme = resolvedTheme(s);
+  const confirm = u.confirm;
+  const drawer = u.drawer;
+  return html`<div class="app is-window">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <main id="main" tabindex="-1">
+      <${Boundary} resetKey=${route.raw} fallback=${(error, retry) => html`<div class="page"><${CrashState} error=${error} onRetry=${retry} what="the Workspace" /></div>`}>
+        <${WorkspaceScreen} route=${route} standalone theme=${theme} onTheme=${() => updateSettings({ theme: theme === 'light' ? 'dark' : 'light' })} />
+      </${Boundary}>
+    </main>
+    <${Drawer} open=${!!drawer} title=${drawer && drawer.title} subtitle=${drawer && drawer.subtitle} onClose=${closeDrawer}
+      actions=${drawer && drawer.actions ? drawer.actions() : null}>${drawer ? html`<${Boundary} what="these details" compact resetKey=${drawer}><${DrawerBody} drawer=${drawer} /></${Boundary}>` : null}</${Drawer}>
+    <${ConfirmDialog} key=${confirm ? confirm.key : 'none'} open=${!!confirm} action=${confirm && confirm.action} params=${confirm ? confirm.params || {} : {}}
+      context=${confirm ? confirm.context || {} : {}} title=${confirm && confirm.title} verb=${confirm && confirm.verb} tone=${confirm && confirm.tone} reason=${confirm && confirm.reason}
+      onClose=${closeConfirm}
+      onDone=${(data, meta = {}) => {
+        const c = ui.get().confirm;
+        closeConfirm();
+        handleApplied(c.action, data, { invalidates: c.invalidates || ['/api/'], done: c.done, meta });
+      }} />
+    <div class="live-corner"><${Toaster} /></div>
+  </div>`;
+}
+
 // Livelier controls: pointer effects on top of the motion rules, off with reduced motion or without hover.
 function useLively() {
   useEffect(() => { startLively(); return stopLively; }, []);
@@ -149,17 +201,8 @@ function App() {
 
   useEffect(() => onModeChange(setMode), []);
   useEffect(() => { startLiveActivity(); }, []);
-  useEffect(() => onSettingsSaved((err) => { if (err) toast({ tone: 'error', title: 'Could not save your layout', body: err.message }); }), []);
+  useHubLink();
   useEffect(() => { if (route.name !== 'home' && ui.get().editHome) ui.set({ editHome: false }); }, [route.name]);
-  // The background hub restarts after an update: say so while it is away, reload when it is back on a new boot.
-  useEffect(() => {
-    let away = null;
-    return startHubWatch({
-      isLive: () => apiMode().mode === 'live',
-      onAway: () => { away = toast({ tone: 'info', title: 'Cairn is not answering', body: 'It may be restarting after an update. This page reconnects by itself.', timeout: 0 }); },
-      onBack: () => { if (away) dismiss(away); away = null; },
-    });
-  }, []);
 
   // A real first run opens the guided setup, once: Cairn is in no tool yet and the guide was never opened.
   // Home is not drawn for the moment in between, so the first thing a new person sees is the guide, not a flash of Home.
@@ -232,5 +275,5 @@ Promise.allSettled([loadSettings(), loadFeatures()]).finally(() => {
   initVisibilityRefresh(); // Set up window focus/visibility refresh handlers
   const root = document.getElementById('app');
   root.textContent = '';
-  render(html`<${App} />`, root);
+  render(shellMode().window === 'workspace' ? html`<${WorkspaceWindow} />` : html`<${App} />`, root);
 });

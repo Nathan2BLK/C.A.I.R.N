@@ -526,7 +526,7 @@ export async function runAction(name, body, hub) {
       const install = plan.enabledPack && !plan.unchanged ? await withPlannedChoices(plan.config, () => runInstall({ home, adapters: hub.adapters })) : null;
       return { status: 200, notes: install ? install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`) : [],
         data: { action: name, preview: true, command: `cairn pack agent ${pack} ${agent} ${body.enabled ? 'on' : 'off'}`,
-          plan: { pack, agent, enabled: body.enabled, unchanged: plan.unchanged, enabledPack: plan.enabledPack, ...(install ? { install: { changed: install.changed, skipped: install.skipped } } : {}) } } };
+          plan: { pack, agent, enabled: body.enabled, unchanged: plan.unchanged, enabledPack: plan.enabledPack, ...(plan.named ? { named: plan.named } : {}), ...(install ? { install: { changed: install.changed, skipped: install.skipped } } : {}) } } };
     }
     try { setPackAgentEnabled({ home, pack, agent, enabled: body.enabled }); } catch (error) { throw packAgentError(error); }
     const install = plan.enabledPack && !plan.unchanged ? await runInstall({ home, adapters: hub.adapters, apply: true }) : null;

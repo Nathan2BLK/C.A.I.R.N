@@ -42,7 +42,7 @@ test('packs screen: each pack gets counts, one stone per agent (dashed when off)
 
 test('packs screen: an agent that cannot be turned off says why, in words', () => {
   assert.match(lockView({ kind: 'mode', names: ['IMPLEMENT', 'VALIDATE'] }).text, /modes IMPLEMENT, VALIDATE/);
-  assert.match(lockView({ kind: 'core', names: [] }).text, /Cairn core/);
+  assert.match(lockView({ kind: 'core', names: [] }).text, /stays on/);
   assert.match(lockView({ kind: 'policy', names: [] }).text, /policy/);
   assert.equal(lockView(null), null);
   const c = packContentsView({ agents: [{ name: 'qa', tier: 'standard', lock: { kind: 'mode', names: ['VALIDATE'] } }, { name: 'x', off: true }] });
