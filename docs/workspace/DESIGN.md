@@ -127,6 +127,14 @@ Live trace in Team › Work: `workTraceDetail(state)` and `workLog(state)` in `h
 turn a live session into the shape the Team › Work trace draws (runs growing while they work, the tool each agent
 runs now, a plain step log), so the same picture serves recorded and live sessions.
 
+### All sessions, projects, creations
+
+- **Addresses**: `#/workspace/all`, `#/workspace/creations`, `#/workspace/pr-<id>` (`?tab=creations`). A session keeps `#/workspace/ws-<id>`.
+- **Answering from the page** uses the same question block as the conversation, with the tool's own options. Three rules keep it safe: a request the list cannot carry whole comes without options; an answered card keeps its place and height until the pointer leaves; after an answer the focus goes to the heading, never to the next *Allow*. There is no "allow all".
+- **A project is a folder** (`core/workspace/projects.mjs`): its id is a hash of the path, so it is derived, not created. A session on a separate copy carries `source` and belongs to the folder it was copied from. Only names, colours and folders added by hand are stored.
+- **Creations** (`core/workspace/creations.mjs`) come from facts: edits the tool reported as completed, and files in a chat's own folder. What each log holds is cached by session and last event (`workspace/creations.json`). Containment is decided on real paths at the listing and again at each read or open; a request names an id, never a path. Pages are shown as text, never run in the hub.
+- **Weight**: only open sessions are cards; cards off screen are skipped by the browser (`content-visibility`); an unchanged answer of the poll renders nothing.
+
 ## 6. Several tools
 
 Asked by the owner on 2026-12-15: choose the CLI when several are connected, and maybe cross several CLIs,

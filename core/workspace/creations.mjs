@@ -71,7 +71,7 @@ async function editsOfLog(path, cwd) {
     const lines = createInterface({ input: createReadStream(path, 'utf8'), crlfDelay: Infinity });
     for await (const line of lines) {
       if (!line.includes('"tool.call"') && !line.includes('"tool.update"')) continue;
-      try { edits.add(JSON.parse(line)); } catch { /* a line cut by a crash */ }
+      try { edits.add(parseJson(line)); } catch { /* a line cut by a crash */ }
     }
   } catch { /* no log: nothing to list */ }
   return edits.list();

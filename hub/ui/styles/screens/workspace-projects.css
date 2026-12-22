@@ -37,7 +37,7 @@
 .wo-questions h3 { margin: 0 0 var(--p-space-3); font-size: var(--p-text-md); font-weight: 600; }
 .wo-questions h3:focus { outline: none; }
 .wo-questions-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: var(--p-space-4); align-items: start; }
-.wo-question { min-width: 0; display: grid; gap: 6px; }
+.wo-question { min-width: 0; display: grid; gap: 6px; align-content: start; box-sizing: border-box; }
 .wo-question-where { display: flex; align-items: center; justify-content: space-between; gap: var(--p-space-3); margin: 0; font-size: var(--p-text-xs); color: var(--text-3); }
 .wo-question-where a { color: var(--text); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wo-question-card { list-style: none; margin: 0; padding: 0; }

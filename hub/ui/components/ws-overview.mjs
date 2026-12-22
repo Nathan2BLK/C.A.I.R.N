@@ -1,7 +1,7 @@
 // The Workspace's page of all sessions: the questions waiting for you, each answered from here with the tool's own
 // answers, then every session by project or by state. Only open sessions are cards; earlier ones are short rows, a few
 // at a time, so the page stays light with hundreds of them.
-import { html, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.mjs';
+import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../vendor/preact-htm.mjs';
 import { askerState, keepQuestions, linkLine, nowLine, openQuestions, overviewModel, PROJECT_MEANING, projectLine, projectOf, sessionName, trustedUntil } from '../lib/model-ws-projects.mjs';
 import { stateMeta, toolName } from '../lib/model-workspace.mjs';
 import { fmtTime, plural, relTime } from '../lib/format.mjs';
@@ -23,7 +23,14 @@ function Question({ entry, faces, project, onAnswered, onChanged }) {
   const { session, ask, state, answer } = entry;
   const { act, busy } = useSessionActions(session.id, { onChanged });
   const reply = async (request, option, label) => { if (await act('answer', { request, option }, label)) onAnswered(entry.key, label); };
-  return html`<li class=${`wo-question is-${state}`}>
+  // Answered, the card keeps the height it had: nothing below moves up under the pointer.
+  const box = useRef(null);
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    if (state === 'open') height.current = box.current.offsetHeight;
+    else box.current.style.minHeight = `${height.current}px`;
+  });
+  return html`<li ref=${box} class=${`wo-question is-${state}`}>
     <p class="wo-question-where"><a href=${sessionHref(session.id)}>${sessionName(session)}</a>${project ? html`<span class="wo-in"><${ProjectMark} project=${project} />${project.name}</span>` : null}</p>
     ${state !== 'open'
       ? html`<p class="wo-question-done"><${Waymark} kind=${state === 'answered' ? 'ok' : 'pending'} size=${14} />
@@ -45,16 +52,19 @@ export function Questions({ sessions, projects, faces = 'faces', project = undef
   const over = useRef(false);
   const head = useRef(null);
   kept.current = keepQuestions(kept.current, open, { answers });
+  // Read by the timer: the list refreshes more often than the timer fires, so it must not start again each time.
+  const latest = useRef(null);
+  latest.current = { open, answers };
   const done = kept.current.some((q) => q.state !== 'open');
   useEffect(() => {
     if (!done) return undefined;
     const timer = setInterval(() => {
       if (over.current) return;
-      kept.current = keepQuestions(kept.current, open, { answers, sweep: true });
+      kept.current = keepQuestions(kept.current, latest.current.open, { answers: latest.current.answers, sweep: true });
       setSwept((n) => n + 1);
     }, SWEEP_MS);
     return () => clearInterval(timer);
-  });
+  }, [done]);
   if (!kept.current.length) return null;
   const answered = (key, label) => {
     setAnswers((map) => new Map(map).set(key, label));
