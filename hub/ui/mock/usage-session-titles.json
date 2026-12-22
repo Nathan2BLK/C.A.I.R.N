@@ -1,0 +1,19 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "usage/session-titles",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "2 sessions have no name recorded by their tool",
+    "29 names left out: a placeholder, injected context or text too long to be a name"
+  ],
+  "data": {
+    "schema": "cairn.usage-session-titles/1",
+    "days": 30,
+    "titles": {
+      "copilot:d687743b-269d": "Plan the release checklist",
+      "copilot:039b06e8-19f5": "Tidy the changelog wording",
+      "copilot:8300d158-6716": "Why does the export fail on empty files?"
+    },
+    "counts": { "requested": 34, "named": 3, "noName": 2, "skipped": 29, "unsupported": 0, "invalid": 0 }
+  }
+}

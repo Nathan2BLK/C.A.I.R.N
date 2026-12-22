@@ -594,6 +594,29 @@ The policy applies while its org pack is installed and loads (pinned, valid), **
 
 The contract is versioned on its own: a rule added within a major starts as a warning, and a new major is announced in the changelog before packs must change. `--json` gives `{contract, ok, pack: {id, version, sha256, contributes, agents, skills, modes, mcp}, findings}`.
 
+## Pack card
+
+`cairn pack card <name | folder> [--check] [--json]` shows what a pack holds and needs before you plug it in. The card (`cairn.pack-card/1`) has two halves that cannot drift apart:
+
+- **Measured** by Cairn from the pack folder, never runs anything from it: counts of agents, skills, modes and MCP servers, the words the coordinator loads every turn (roster lines and mode routes), the hosts its MCP declarations name, its capabilities (see External packs), its pinned content hash, and its **needs**: the packs and engines it requires, the program a managed MCP server starts (`npx`, `uvx`, `python`, `docker`...) and the service a declared URL points to. Each need names where it comes from.
+- **Declared** by the author in an optional `card.json` (`cairn.pack-card-declared/1`, at most 16 KB): `summary`, `audience`, `data` (`public`, `internal`, `restricted`), `network` (`"none"` or the host names it contacts) and `technologies` (`{ id, name, kind: program|service|app|account, why, optional?, url? }`), the things Cairn cannot see, such as an app or an account, and why the pack needs them.
+
+A declaration the measure contradicts is a finding, so the card cannot flatter the pack: `card-network-mismatch` (warn: the pack says it contacts nothing or other hosts, an MCP server connects elsewhere), `card-technology-missing` (info), `card-undeclared` (info: it needs programs or services and has no `card.json`), `card-shape` (a `card.json` that is unreadable, too big or malformed; fields that are valid are still used). The card is always produced: a part that cannot be read becomes a named entry in `problems`.
+
+**Needs are offered, never run.** `cairn pack add` lists them with the reason each is needed. `--check` looks for the engines among them (version probes only); for one that is missing the card shows the engine's install proposal, one confirmed step at a time (see Engines). Programs, services, apps and accounts are listed as not checked rather than guessed.
+
+## Pack review
+
+`cairn pack review <name | folder> [--json]` reads every text file of a pack with fixed rules and answers with a level and the reasons, each with its file and line. It runs nothing from the pack and does not decide for you: packs and the scripts in them are allowed for everyone, and the review is how you choose with open eyes. `cairn pack add` prints a short version.
+
+| Level | Meaning |
+|---|---|
+| `high` | A blatant case: a download piped into a shell (`remote-exec`), text decoded and run (`decode-exec`), hidden characters, a request to send data to a web address (`injection-exfiltrate`), or a secret. Read it before you add or enable the pack |
+| `review` | Worth reading: a skill that runs a shell command when it loads or declares hooks, a tool granted without asking, a place where credentials are kept, a command that deletes broadly, elevated rights, an address without encryption, an encoded block that cannot be read, text asking to ignore instructions or carrying chat role tags, an MCP command that downloads its program without a pinned version |
+| `low` | Nothing found. It does not mean safe |
+
+Notes (`info`) list what a pack ships that you may want to read: scripts, and MCP servers that connect to an address. Rules catch the blatant cases and miss careful ones (rule detectors for prompt injection measured near-perfect precision and very low recall), so the review says so every time it answers. Files over 512 KB, binary files and links are listed as not read. It is part of the early feature `pack-card`.
+
 ## Contributing a pack
 
 Write an external pack (above) when the pack is yours to maintain: nothing has to be merged into Cairn for people to use it. A pack that should ship with Cairn itself arrives by pull request to the Cairn repository:

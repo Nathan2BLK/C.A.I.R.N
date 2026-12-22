@@ -203,8 +203,7 @@ test('step 4 with Create on: pack templates are listed and "None of these fits?"
   assert.deepEqual(fromLife.coach.query, { view: 'create' });
   assert.equal(ownTemplateLinks(starts[1]).form.query.from, 'base', 'a template of one\'s own is not a starting point: base is');
   const screen = ui('screens/welcome.mjs');
-  assert.match(screen, /const canCreate = useFeature\('create'\)/);
-  assert.match(screen, /canCreate && starts\.length \? html`<\$\{OwnTemplate\}/, 'shown only when Create shows (1.1.0, or turned on early)');
+  assert.match(screen, /starts\.length \? html`<\$\{OwnTemplate\}/);
   const create = ui('components/team-create.mjs');
   assert.match(create, /query\.kind === 'brain-template' && starts\.includes\(query\.from\)/, 'only a shipped template is taken from the address');
   assert.match(create, /Back to the guided setup: make my brain from it/);

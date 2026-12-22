@@ -11,25 +11,15 @@
 // - No permanent switches: this is not a settings system.
 //
 // A person can turn a feature on early: `preferences.earlyFeatures` in config.json (`cairn config set
-// preferences.earlyFeatures create,brain-map`, or Settings > Early features in the app).
+// preferences.earlyFeatures brain-map,forecast-calendar`, or Settings > Early features in the app).
 // `CAIRN_FEATURES` (a list, `all` or `none`) wins over the config: tests and CI use it.
 import { loadConfig, updateConfig } from './config.mjs';
 
 export const FEATURES = Object.freeze({
-  create: Object.freeze({
-    target: '1.1.0',
-    title: 'Create',
-    summary: 'Make your own agents, skills, modes, rules, brain templates and packs: `cairn new`, Team › Create and the coach.',
-  }),
   'brain-map': Object.freeze({
     target: '1.2.0',
     title: 'Brain map',
     summary: 'The Map tab of each brain: notes as stones, the links between them, zones, paths and a time-lapse.',
-  }),
-  experiments: Object.freeze({
-    target: '1.1.0',
-    title: 'Controlled experiments',
-    summary: 'Compare two setups of an agent tool on the same tasks, paired and capped: `cairn eval run`.',
   }),
   'forecast-calendar': Object.freeze({
     target: '1.2.0',

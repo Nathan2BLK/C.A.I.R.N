@@ -7,7 +7,7 @@ import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
 import { onboardingFacts } from '../lib/model.mjs';
-import { guideModel, guideSummary, nextLabel, GUIDE_IDS, NEW_BRAIN_NAME, backupRequest, brainCreateRequest, brainNameFrom, brainStarts, guideBackup, ownTemplateLinks } from '../lib/model-guide.mjs';
+import { guideModel, guideSummary, nextLabel, GUIDE_IDS, NEW_BRAIN_NAME, backupRequest, backupCreateRequest, githubOffer, brainCreateRequest, brainNameFrom, brainStarts, guideBackup, ownTemplateLinks } from '../lib/model-guide.mjs';
 import { setupModel, doctorSummary, resultSetup, mockAfterInstall } from '../lib/model-setup.mjs';
 import { settings, updateSettings, themeOptions } from '../lib/settings.mjs';
 import { href, navigate } from '../lib/router.mjs';
@@ -24,7 +24,6 @@ import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { VaultConnect } from '../components/vault-connect.mjs';
 import { BackgroundCard } from '../components/background.mjs';
 import { startSync } from '../components/brain-switcher.mjs';
-import { useFeature } from '../lib/features.mjs';
 
 const FIRST_MESSAGE = 'Hello! Tell me in a few lines who is on the team and what each of you is good at.';
 const MARK = { done: 'ok', skipped: 'pending', todo: 'pending' };
@@ -113,6 +112,7 @@ function Install({ m, sm, ctx }) {
 
 // Where a person makes a repository themselves, opened in their browser (nothing is loaded from it here).
 const NEW_REPOSITORY = 'https://github.com/new';
+const GITHUB_CLI = 'https://cli.github.com';
 const HAVE = [
   { value: 'new', label: 'No, make me one', icon: 'plus', title: 'Cairn makes a personal brain on this computer' },
   { value: 'have', label: 'Yes, I have one', icon: 'brain', title: 'A GitHub repository, an Obsidian vault or a folder' },
@@ -136,8 +136,7 @@ function OwnTemplate({ chosen }) {
 /** "I have no brain yet": a personal brain made on this computer from a shipped template, previewed first. */
 function BrainCreate({ owner }) {
   const res = useResource('/api/brain/templates');
-  const canCreate = useFeature('create');
-  const starts = brainStarts(res.env || (res.data ? { data: res.data } : null), { own: canCreate });
+  const starts = brainStarts(res.env || (res.data ? { data: res.data } : null), { own: true });
   const [template, setTemplate] = useState('life');
   const [name, setName] = useState(NEW_BRAIN_NAME);
   const [error, setError] = useState(null);
@@ -173,7 +172,7 @@ function BrainCreate({ owner }) {
           </label>`)}
         </fieldset>
         ${chosen && chosen.folders.length ? html`<p class="faint small">Its folders: ${chosen.folders.slice(0, 10).join(', ')}${chosen.folders.length > 10 ? ` and ${chosen.folders.length - 10} more` : ''}. You can rename or remove any of them later.</p>` : null}`}
-    ${canCreate && starts.length ? html`<${OwnTemplate} chosen=${chosen} />` : null}
+    ${starts.length ? html`<${OwnTemplate} chosen=${chosen} />` : null}
     <label class="field-label" for="wl-brain-name">Its name</label>
     <div class="vault-row">
       <input id="wl-brain-name" class="input wl-brain-name" type="text" value=${name} spellcheck="false" autocomplete="off" maxlength="40"
@@ -186,12 +185,15 @@ function BrainCreate({ owner }) {
   </form>`;
 }
 
-/** The backup of the main brain, in three steps. Cairn makes nothing on GitHub and holds no account or token. */
+/** The backup of the main brain, in three steps. Cairn holds no GitHub account or token: the GitHub CLI already signed in on this computer may make the repository, or the person does. */
 function BrainBackup({ res }) {
   const b = guideBackup(res.env || (res.data ? { data: res.data } : null));
   const [repo, setRepo] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [making, setMaking] = useState(false);
+  const gh = useResource('/api/github', { skip: b.stage !== 'remote' });
+  const offer = githubOffer(gh.env || (gh.data ? { data: gh.data } : null));
   if (res.status === 'error') return html`<${Notice} tone="warn" action=${{ label: 'Try again', onClick: res.reload }}>The backup state of your brain could not be read.</${Notice}>`;
   if (b.stage === 'unknown') return res.status === 'ready' ? null : html`<${Skeleton} lines=${3} label="Looking at your brain" />`;
 
@@ -209,6 +211,19 @@ function BrainBackup({ res }) {
       setError(err.message || 'The repository could not be checked.');
     } finally { setBusy(false); }
   };
+  const make = async () => {
+    setError(null);
+    const request = backupCreateRequest(b.name);
+    if (request.error) { setError(request.error); return; }
+    setMaking(true);
+    try {
+      // Checked first: the GitHub CLI's sign-in, a name already taken, a folder that is not a plain brain.
+      await postAction('brain-remote', { ...request.params, preview: true });
+      confirmAction({ action: 'brain-remote', params: request.params, title: 'Make your private repository', verb: 'Make it and tie the brain', tone: 'primary', invalidates: ['/api/brain/', '/api/install', '/api/github'] });
+    } catch (err) {
+      setError(err.message || 'The repository could not be prepared.');
+    } finally { setMaking(false); }
+  };
   const mark = (st) => html`<span class=${`wl-backup-node is-${st}`} aria-hidden="true">${st === 'done' ? html`<${Icon} name="check" size=${12} />` : null}</span>`;
   const [one, two, three] = b.steps;
   const suggested = brainNameFrom(b.name) || NEW_BRAIN_NAME;
@@ -221,8 +236,17 @@ function BrainBackup({ res }) {
     <ol class="wl-backup">
       <li class=${`is-${one.state}`}>${mark(one.state)}<div>
         <h4>${one.title}</h4>
-        ${one.state === 'done' ? null : html`<p class="small muted">On GitHub, name it <code>${suggested}</code>, choose <strong>Private</strong>, and leave everything else unticked (no README, no licence): it must be empty. Cairn cannot make it for you, because it holds no GitHub account.</p>
-          <div class="wl-acts"><a class="btn btn-secondary btn-sm" href=${NEW_REPOSITORY} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${14} /> Open GitHub: new repository</a></div>`}
+        ${one.state === 'done' ? null : html`
+          ${offer.mode === 'create' ? html`<p class="small muted">You are signed in to GitHub as <strong>${offer.login}</strong>, through the GitHub CLI on this computer. Cairn can make the private, empty repository <code>${offer.login}/${suggested}</code> for you and tie your brain to it. You see what it will do first. Cairn never sees your token: the GitHub CLI keeps the sign-in.</p>
+            <div class="wl-acts"><${Button} variant="primary" icon="plus" busy=${making} onClick=${make}>Make it for me…</${Button}></div>
+            ${error ? html`<p class="field-error small" role="alert">${error}</p>` : null}` : null}
+          <details class="wl-more" open=${offer.mode !== 'create'}>
+            <summary><${Icon} name="chevronRight" size=${14} /><strong>${offer.mode === 'create' ? 'Or make it yourself on GitHub' : 'Make it on GitHub'}</strong></summary>
+            <p class="small muted">Name it <code>${suggested}</code>, keep <strong>Private</strong>, and leave everything else unticked (no README, no licence): it must be empty. The page opens with the name and Private already filled in.</p>
+            <div class="wl-acts"><a class="btn btn-secondary btn-sm" href=${`${NEW_REPOSITORY}?name=${encodeURIComponent(suggested)}&visibility=private`} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${14} /> Open GitHub: new repository</a></div>
+          </details>
+          ${offer.mode === 'signin' || offer.mode === 'install' ? html`<p class="faint small">${offer.mode === 'signin' ? 'The GitHub CLI is installed but not signed in. Run gh auth login in a terminal, then check again, and Cairn can make the repository for you.' : html`Optional: install the <a href=${GITHUB_CLI} target="_blank" rel="noopener noreferrer">GitHub CLI</a> and sign in once (gh auth login), and Cairn can make the repository for you.`}
+            <${Button} variant="ghost" size="sm" icon="refresh" onClick=${() => gh.reload()}>Check again</${Button}></p>` : null}`}
       </div></li>
       <li class=${`is-${two.state}`}>${mark(two.state)}<div>
         <h4>${two.title}</h4>

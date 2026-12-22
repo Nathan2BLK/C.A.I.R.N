@@ -1,0 +1,26 @@
+/* Feedback screen (screens/feedback.mjs): a form on the left, what will be sent on the right. */
+.page-feedback .notice { margin-bottom: var(--p-space-5); }
+.fb-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: calc(var(--grid-gap) * 2); align-items: start; }
+.fb-main { display: flex; flex-direction: column; gap: var(--p-space-6); min-width: 0; }
+.fb-step { display: flex; flex-direction: column; gap: var(--p-space-3); }
+.fb-h { font-size: var(--p-text-lg, 1.125rem); }
+.fb-note { max-width: 70ch; color: var(--text-2); }
+.fb-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--p-space-3); }
+.fb-kind { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: var(--p-space-4); text-align: left; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--p-radius-md, 8px); cursor: pointer; transition: border-color var(--dur-shift) var(--ease-shift), background var(--dur-shift) var(--ease-shift); }
+.fb-kind:hover { border-color: var(--line-route); }
+.fb-kind.is-on { border-color: var(--accent); background: var(--surface-2, var(--surface-1)); }
+.fb-kind-icon { color: var(--text-3); }
+.fb-kind.is-on .fb-kind-icon { color: var(--accent); }
+.fb-kind-name { font-weight: 600; }
+.fb-kind-pitch { font-size: var(--p-text-xs); color: var(--text-2); }
+.fb-text { min-height: 110px; }
+.fb-side { position: sticky; top: var(--p-space-4); }
+.fb-preview { margin: 0 0 var(--p-space-3); padding: var(--p-space-3); max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-code); font-size: var(--p-text-xs); line-height: 1.5; background: var(--bg); border: 1px solid var(--line); border-radius: var(--p-radius-sm, 6px); }
+.fb-removed { display: flex; gap: 6px; align-items: flex-start; margin-bottom: var(--p-space-3); color: var(--text-2); }
+.fb-send { display: flex; flex-wrap: wrap; gap: var(--p-space-2); margin: var(--p-space-4) 0 var(--p-space-2); }
+.fb-terms { display: flex; flex-wrap: wrap; gap: var(--p-space-2); margin: var(--p-space-3) 0; padding: 0; list-style: none; }
+.fb-term { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-1); font-size: var(--p-text-sm); }
+.fb-empty { margin: var(--p-space-3) 0; color: var(--text-3); }
+.fb-add { display: flex; align-items: flex-end; gap: var(--p-space-3); }
+.fb-add .field { flex: 1; min-width: 0; }
+@media (max-width: 1100px) { .fb-grid { grid-template-columns: minmax(0, 1fr); } .fb-side { position: static; } .fb-kinds { grid-template-columns: minmax(0, 1fr); } }
