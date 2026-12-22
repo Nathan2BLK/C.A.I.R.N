@@ -102,6 +102,8 @@
 .sf-right input:focus-visible { outline: none; }
 .sf-right > span { display: grid; gap: 2px; align-content: start; }
 
+/* As tall as the form, or the panel leaves the window with its own short column. */
+.sf-side { align-self: stretch; }
 .sf-sticky { position: sticky; top: var(--p-space-4); display: grid; gap: var(--p-space-4); padding: var(--p-space-5); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); box-shadow: var(--shadow-1); }
 .sf-wait { display: flex; align-items: flex-start; gap: 8px; min-height: 120px; color: var(--text-2); }
 .sf-wait svg { flex: none; margin-top: 3px; }
