@@ -9,6 +9,7 @@ import { parseNote, serializeNote } from './frontmatter.mjs';
 import { uuidv7 } from './id.mjs';
 import { assertNoSecrets } from './secrets.mjs';
 import { listNotes } from './vault.mjs';
+import { assertBrainWritable } from './config.mjs';
 import { assertWritableInside, isReservedName, portableStem } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
 
@@ -21,6 +22,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 // Every ingest write stays in the vault (resolveInside: no '..', link, junction or device name on the way).
 function atomicWrite(vault, path, value) {
+  assertBrainWritable(vault);
   assertWritableInside(vault, path);
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;

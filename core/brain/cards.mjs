@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
 import { writeFileAtomic } from '../fs/atomic.mjs';
 import { join, resolve } from 'node:path';
-import { loadVaultConfig } from './config.mjs';
+import { assertBrainWritable, loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { privacyOf } from './labels.mjs';
 import { contentTerms, fold, stem } from './text.mjs';
@@ -164,6 +164,7 @@ export function readCard(vault) {
 }
 
 export function writeCard(vault, card) {
+  assertBrainWritable(vault);
   const { card: normalized, problems } = normalizeCard(card);
   if (problems.length) throw new Error(`Invalid brain card: ${problems.join('; ')}`);
   writeFileAtomic(cardPath(vault), `${JSON.stringify(normalized, null, 2)}\n`);

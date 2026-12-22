@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { PRIVACY_LEVELS, readCard } from './cards.mjs';
-import { loadVaultConfig } from './config.mjs';
+import { assertBrainWritable, loadVaultConfig } from './config.mjs';
 import { parseNote, serializeNote } from './frontmatter.mjs';
 import { displayId, uuidv7 } from './id.mjs';
 import { indexWrittenNotes } from './retrieval.mjs';
@@ -238,6 +238,7 @@ function defaultBody(type, title) {
 // journal note or the note itself, then rewrites it, and checks for duplicates before creating a note.
 // The lock file lives in _brain/cache/, which a brain's .gitignore already leaves out of git.
 export function withBrainWriteLock(vault, fn) {
+  assertBrainWritable(vault);
   return withFileLock(join(resolve(vault), '_brain', 'cache', 'writes'), fn);
 }
 
