@@ -62,6 +62,7 @@ export const ACTION_META = {
   'brain-remove': { title: 'Remove a brain from the list', verb: 'Remove', tone: 'danger' },
   'brain-sync': { title: 'Save a brain to its remote', verb: 'Commit and push' },
   'brain-remote': { title: 'Tie a brain to its backup', verb: 'Set the backup' },
+  'brain-adaptation': { title: 'Choose the fields Cairn reads', verb: 'Use them' },
   'brain-settings': { title: 'Change a brain’s settings', verb: 'Save' },
   'repair-file': { title: 'Repair a file Cairn cannot read', verb: 'Move it aside' },
 };

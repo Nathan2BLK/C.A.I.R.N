@@ -18,9 +18,10 @@ import { readUserConfig, updateUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
 import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, skipRemovedBrain } from './brains-folder.mjs';
 import {
-  applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan, applyBrainRelink, brainRelinkPlan, applyBrainAdopt, brainAdoptPlan,
+  applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan, applyBrainRelink, brainRelinkPlan, applyBrainAdopt, brainAdoptPlan, applyBrainAdaptation, brainAdaptationPlan,
 } from './brains.mjs';
-import { HubError } from './util.mjs';
+import { HubError, requireFeature } from './util.mjs';
+import { checkAdaptationMap } from '../brain/adapt.mjs';
 import { FEATURE_NAMES, featureStates, setEarlyFeature } from '../features.mjs';
 import { AUTHOR_ACTIONS, authorAction } from './author.mjs';
 import { knownBrains } from '../brain/route.mjs';
@@ -164,7 +165,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'brain-adaptation', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -919,6 +920,21 @@ export async function runAction(name, body, hub) {
     const result = applyBrainAdopt(plan, { vault: data.vault });
     data.invalidate('brain');
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, result } };
+  }
+  if (name === 'brain-adaptation') {
+    requireFeature('brain-adaptation', { home });
+    checkKeys(name, body, ['id', 'map']);
+    data.requireVault();
+    const id = typeof body.id === 'string' ? body.id.trim() : '';
+    let map;
+    try { map = checkAdaptationMap(body.map ?? {}); } catch (error) { bad(error.message); }
+    const before = await data.measureBrain(id);
+    const after = Object.keys(map).length ? await data.measureBrain(id, map) : before;
+    const plan = brainAdaptationPlan(id, map, { before: before.entry, now: before.card, after, vault: data.vault });
+    if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
+    const kept = after.changed ? applyBrainAdaptation(id, after.card, { vault: data.vault }) : { cardKept: false };
+    data.invalidate('brain');
+    return { status: 200, notes: plan.notes, data: { action: name, preview: false, result: { id, written: after.changed, ...kept } } };
   }
   if (name === 'brain-relink') {
     checkKeys(name, body, ['id', 'path']);

@@ -8,10 +8,11 @@ import {
   BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, removeBrain, upsertBrain,
 } from '../brain/brains.mjs';
 import { cardFix, ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
+import { keepAdaptation } from '../brain/adapt.mjs';
 import { adaptationSentence, describeForeignBrain } from '../brain/adaptation.mjs';
 import { featureOn } from '../features.mjs';
 import {
-  CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile, normalizeAdaptation,
+  ADAPTED_ROLES, CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile, normalizeAdaptation,
 } from '../brain/foreign.mjs';
 import { cloneBrain, managedBrainPath, parseBrainRepo } from '../brain/git-import.mjs';
 import { cloneWorkingCopy, defaultCloneParent, parseRepoInput } from '../brain/github-brain.mjs';
@@ -845,4 +846,33 @@ export function applyBrainAdopt(plan, { vault }) {
     upsertBrain({ ...rest, privacyCeiling: plan.legacy.privacy, classification: plan.legacy.classification, card: result.card }, vault);
   }
   return { id: plan.id, vaultId: result.vaultId, written: result.written };
+}
+
+/**
+ * brain-adaptation: which fields of a foreign brain Cairn reads. One line of the brains registry, nothing in the
+ * brain. `now` is how Cairn would read it with what is kept, `after` with the asked fields on top.
+ */
+export function brainAdaptationPlan(id, map, { before, now, after, vault }) {
+  const kept = normalizeAdaptation(before.adaptation)?.fields ?? {};
+  const wanted = after.card.stored.fields;
+  const percent = (card, role) => (card.pages.measured ? Math.round((card.read[role] / card.pages.measured) * 100) : 0);
+  const diff = ADAPTED_ROLES.filter((role) => (kept[role] ?? null) !== (wanted[role] ?? null))
+    .map((role) => ({ role, before: kept[role] ?? null, after: wanted[role] ?? null }));
+  const flags = Object.entries(map).map(([role, field]) => ` --map ${role}=${field ?? ''}`).join('');
+  return {
+    id, diff, unchanged: !after.changed,
+    read: ADAPTED_ROLES.map((role) => ({ role, before: percent(now, role), after: percent(after.card, role) })),
+    limits: after.card.limits.filter(({ id: limit }) => limit.startsWith('empty-')).map(({ text }) => text),
+    writes: after.changed ? [`${brainsRegistryPath(vault)} (the line for ${id})`] : [],
+    notes: ['Nothing is written into the brain itself.', ...(after.changed ? ['Its card (what it holds, its words) is suggested again from these fields, unless somebody edited it.'] : [])],
+    command: `cairn brain adaptation ${id}${flags} --write`,
+  };
+}
+
+export function applyBrainAdaptation(id, card, { vault }) {
+  try {
+    return keepAdaptation(vault, id, card);
+  } catch (error) {
+    throw new HubError(409, 'refused', `Refused: ${error.message}`);
+  }
 }

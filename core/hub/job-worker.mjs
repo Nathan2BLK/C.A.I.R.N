@@ -175,6 +175,10 @@ async function run({ kind, args, context }) {
     const { brainGraph } = await import('../brain/graph.mjs');
     return brainGraph(args.vault, { audience: args.audience ?? null, foreign: args.foreign ?? null, showRestricted: Boolean(args.showRestricted), id: args.id ?? null });
   }
+  if (kind === 'brain-adaptation') {
+    const { readAdaptation } = await import('../brain/adapt.mjs');
+    return readAdaptation(args.vault, args.id, { map: args.map ?? {} });
+  }
   if (kind === 'brain-scan') return scanBrain(args.vault, { audience: args.audience ?? null, foreign: args.foreign ?? null });
   if (kind === 'brain-sync') {
     const { applyPull, applyPush, fetchBrain } = await import('../brain/sync.mjs');
