@@ -5,6 +5,7 @@ import { shortName } from '../transcripts/copilot.mjs';
 import { EXACT_UNITS } from '../transcripts/baseline.mjs';
 import { sessionFlow } from '../transcripts/flow.mjs';
 import { aggregateUsage, rowTime } from '../usage/ledger.mjs';
+import { fillModels } from '../usage/model-gaps.mjs';
 import { plural } from '../plural.mjs';
 import { agentCostRows } from '../../hub/ui/lib/agent-cost.mjs';
 
@@ -162,11 +163,33 @@ function sessionRows(rows, summary) {
 
 const dayKey = (date) => date.toISOString().slice(0, 10);
 
+/**
+ * How many sessions started each day, by tool, and the first one the coordinator led: what the before/after
+ * form needs to say whether a start date leaves enough sessions on both sides. Counts only, from the session
+ * summary the collect job writes; null without one. A specialist's own session is not a session here.
+ */
+export function sessionStarts(summary, ignored = []) {
+  if (!summary?.sessions) return null;
+  const days = new Map();
+  let firstCoordinator = null;
+  for (const session of Object.values(summary.sessions)) {
+    const time = new Date(session.started ?? '');
+    if (session.parent || session.subagent || ignored.includes(session.harness) || !Number.isFinite(time.getTime())) continue;
+    const day = dayKey(time);
+    const entry = days.get(day) ?? { day, tools: {} };
+    entry.tools[session.harness] = (entry.tools[session.harness] ?? 0) + 1;
+    days.set(day, entry);
+    if (session.agent === 'coordinator' && (firstCoordinator === null || day < firstCoordinator)) firstCoordinator = day;
+  }
+  return { firstCoordinator, days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)) };
+}
+
 /** GET /api/usage: ledger rows of the last `days` days by day, model and tool, plus recent sessions. */
-export function usageView({ ledger, days, now = new Date(), summary }) {
+export function usageView({ ledger, days, now = new Date(), summary, modelOf }) {
   const since = new Date(now.getTime() - days * DAY);
   const from = since.getTime();
-  const rows = ledger.rows.filter((row) => rowTime(row) >= from);
+  // Kiro rows that name no model take the one their agent ran on (core/usage/model-gaps.mjs).
+  const { rows, gaps } = fillModels(ledger.rows.filter((row) => rowTime(row) >= from), { summary, modelOf });
   const notes = [];
   if (!ledger.exists) notes.push('no usage ledger yet; run the collect action (or `cairn usage collect`)');
   if (ledger.invalid > 0) notes.push(`${plural(ledger.invalid, 'malformed or invalid ledger row')} skipped`);
@@ -185,6 +208,7 @@ export function usageView({ ledger, days, now = new Date(), summary }) {
       units: Object.fromEntries(Object.entries(unitTotals(rows)).map(([unit, { total, exact }]) => [unit, { total, exact }])),
       byDay: aggregateUsage(rows, 'day'),
       byModel: aggregateUsage(rows, 'model'),
+      modelGaps: gaps,
       byTool: aggregateUsage(rows, 'tool'),
       sessions: sessions.slice(0, MAX_SESSIONS).map(({ transcript, ...session }) => session),
       sessionCount: sessions.length,

@@ -5,6 +5,8 @@
 import { html } from '../vendor/preact-htm.mjs';
 import { fmtPct, plural, fmtDate } from '../lib/format.mjs';
 
+// A dip of a point or less from one run to the next is the usual wobble, not a wrong turn.
+const FELL = 0.01;
 const W = 900; const H = 120; const PADX = 40; const TOPY = 26; const BOTY = 84;
 
 /** trailPoints(history) -> [{ at, passRate, fail, x, y, ok, last }] oldest first; y scale fits the range seen. Pure. */
@@ -15,9 +17,9 @@ export function trailPoints(history = []) {
   const min = Math.max(0, Math.min(lo, hi - 0.02)); const span = Math.max(0.02, hi - min);
   return runs.map((r, i) => ({
     ...r, ok: !(r.fail > 0), last: i === runs.length - 1,
-    // ok: every check held. fell: some check failed AND the pass rate dropped versus the run before (the only red cross).
-    // turn: some check failed but the rate held or rose: a plain amber dot, so a rising trail never reads as six failures.
-    kind: !(r.fail > 0) ? 'ok' : i > 0 && r.passRate < runs[i - 1].passRate ? 'fell' : 'turn',
+    // ok: every check held. fell: some check failed AND the pass rate dropped by more than a point versus the run before (the only red cross).
+    // turn: some check failed but the rate held, wobbled or rose: a plain amber dot, so a rising trail never reads as six failures.
+    kind: !(r.fail > 0) ? 'ok' : i > 0 && runs[i - 1].passRate - r.passRate > FELL ? 'fell' : 'turn',
     x: runs.length === 1 ? W / 2 : PADX + ((W - PADX * 2) * i) / (runs.length - 1),
     y: BOTY - ((r.passRate - min) / span) * (BOTY - TOPY),
   }));
@@ -42,7 +44,7 @@ export function QualityTrail({ history = [] }) {
           ? html`<path class="qt-glyph" d=${`M${p.x - 6} ${p.y - 3}h12M${p.x - 6} ${p.y + 3}h12`} />`
           : p.kind === 'fell' ? html`<path class="qt-glyph" d=${`M${p.x - 5} ${p.y - 5}l10 10M${p.x + 5} ${p.y - 5}l-10 10`} />` : null}
         <text class="qt-pct" x=${p.x} y=${p.y - 17}>${fmtPct(p.passRate, 1)}</text>
-        <text class="qt-when" x=${p.x} y=${H - 4}>${p.last ? 'Latest' : when(p.at)}${p.ok ? '' : ` · ${p.fail} failing`}</text>
+        <text class="qt-when" x=${p.x} y=${H - 4}>${p.last ? 'Latest' : when(p.at)}${p.ok ? '' : ` · ${p.fail} with slips`}</text>
         <title>${when(p.at)}: ${fmtPct(p.passRate, 1)} passed${p.ok ? ', every check held' : `, ${plural(p.fail, 'check')} failing${p.kind === 'fell' ? ', lower than the run before' : ''}`}</title>
       </g>`)}
     </svg>

@@ -13,14 +13,14 @@ const STATUS_ICON = { pass: 'check', fail: 'cross', invalid: 'alert', 'no-eviden
 const FILTERS = [
   { value: 'all', label: 'All', test: () => true },
   { value: 'look', label: 'Needs a look', test: (s) => s.status === 'fail' || s.status === 'invalid' },
-  { value: 'pass', label: 'Passing', test: (s) => s.status === 'pass' },
+  { value: 'pass', label: 'Followed', test: (s) => s.status === 'pass' },
   { value: 'none', label: 'Not measured', test: (s) => s.status === 'no-evidence' || s.status === 'manual' },
 ];
 
 function RateBar({ s }) {
   if (!s.matched) {
     return html`<span class="rate is-empty"><span class="rate-track" aria-hidden="true"></span>
-      <span class="rate-text faint small">${s.status === 'manual' ? 'Checked by hand' : 'No matching case yet'}</span></span>`;
+      <span class="rate-text faint small">${s.status === 'manual' ? 'Checked by hand' : 'No such request yet'}</span></span>`;
   }
   const pass = (s.pass / s.matched) * 100;
   return html`<span class="rate">
@@ -29,7 +29,7 @@ function RateBar({ s }) {
       ${s.fail ? html`<rect class="rate-fail" x="0" y="0" width="100" height="8" rx="4" />` : null}
       <rect class="rate-pass" x="0" y="0" width=${Math.max(pass, 1.5)} height="8" rx="4" />
     </svg>
-    <span class="rate-text small"><span class="num">${fmtInt(s.pass)}</span> of <span class="num">${fmtInt(s.matched)}</span> cases passed · <span class="num">${Math.round(pass)}%</span></span>
+    <span class="rate-text small"><span class="num">${fmtInt(s.pass)}</span> of <span class="num">${fmtInt(s.matched)}</span> times · <span class="num">${Math.round(pass)}%</span></span>
   </span>`;
 }
 
@@ -65,9 +65,9 @@ function Detail({ s }) {
       <p class="faint small">Matching is a heuristic: read a failing case as a lead to review, not a verdict.</p>
     </div>`;
   }
-  if (s.status === 'pass') return html`<div class="scenario-detail"><p class="muted">Passed all <span class="num">${fmtInt(s.matched)}</span> cases in ${plural(s.sessions, 'session')}. Nothing to do.</p><${CommandHint} cmd=${`cairn eval replay --scenario ${s.id}`} /></div>`;
+  if (s.status === 'pass') return html`<div class="scenario-detail"><p class="muted">Followed all <span class="num">${fmtInt(s.matched)}</span> times in ${plural(s.sessions, 'session')}. Nothing to do.</p><${CommandHint} cmd=${`cairn eval replay --scenario ${s.id}`} /></div>`;
   if (s.status === 'no-evidence') {
-    return html`<div class="scenario-detail"><p class="muted"><strong>No evidence is not a failure.</strong> None of the recorded sessions in this window made the kind of request this check looks for, so there was nothing to judge. It runs again on new sessions.</p></div>`;
+    return html`<div class="scenario-detail"><p class="muted"><strong>Not seen yet is not a failure.</strong> None of the recorded sessions in this window made the kind of request this check looks for, so there was nothing to judge. It runs again on new sessions.</p></div>`;
   }
   if (s.status === 'manual') {
     return html`<div class="scenario-detail"><p class="muted"><strong>Checked by hand.</strong> ${s.reason || 'This behaviour cannot be seen in tool calls alone, so the replay lists it instead of guessing.'} Look at it yourself from time to time.</p></div>`;
@@ -92,13 +92,13 @@ export function ScenarioList({ model, filter: given, onFilter }) {
     <div class="scenarios-tools">
       <${Segmented} size="sm" label="Show checks" value=${filter} onChange=${setFilter} options=${FILTERS.map((x) => ({ value: x.value, label: `${x.label} · ${count(x.value)}` }))} />
     </div>
-    ${shown.length === 0 ? html`<p class="faint small scenarios-empty">${filter === 'look' ? 'Nothing needs a look: no check is failing.' : 'No check in this group.'}</p>` : null}
+    ${shown.length === 0 ? html`<p class="faint small scenarios-empty">${filter === 'look' ? 'Nothing needs a look: every rule seen was followed.' : 'No check in this group.'}</p>` : null}
     <ol class="scenario-list">
       ${shown.map((s) => {
         const isOpen = open.has(s.id);
         return html`<li class=${`scenario status-${s.status} ${isOpen ? 'is-open' : ''}`} id=${`scenario-${s.id}`} key=${s.id}>
           <button type="button" class="scenario-row" aria-expanded=${String(isOpen)} aria-controls=${`scenario-${s.id}-detail`} onClick=${() => toggle(s.id)}>
-            <span class=${`scenario-status tone-${s.tone}`}><${Icon} name=${STATUS_ICON[s.status] || 'dot'} size=${14} /><span>${s.word}</span></span>
+            <span class=${`scenario-status tone-${s.tone}`}><${Icon} name=${s.status === 'fail' && s.tone === 'warn' ? 'alert' : STATUS_ICON[s.status] || 'dot'} size=${14} /><span>${s.word}</span></span>
             <span class="scenario-main">
               <span class="scenario-title">${s.title}</span>
               ${s.proves ? html`<span class="scenario-proves">${s.proves}</span>` : null}

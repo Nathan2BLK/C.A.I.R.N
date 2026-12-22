@@ -5,6 +5,7 @@
 // Data: lib/model-usage.mjs toolGauges(). The goal per session is a local preference (localStorage).
 import { html, useState } from '../vendor/preact-htm.mjs';
 import { fmtUnit, fmtInt, fmtPct, plural } from '../lib/format.mjs';
+import { Slider } from './controls.mjs';
 import { Waymark } from './icons.mjs';
 import { viewHref } from './subnav.mjs';
 
@@ -79,20 +80,29 @@ function Goal({ g }) {
   const shown = fmtUnit(g.unit, per);
   const target = goal !== null ? goal * scale : null;
   const ratio = target ? per / target : null;
+  // The slider runs around what a session costs today; its stops are today's cost, Cairn's own cost goal and half.
+  const now = per / scale;
+  const digits = now >= 10 ? 1 : 2;
+  const step = 10 ** -digits;
+  const round = (v) => Number(v.toFixed(digits));
+  const [draft, setDraft] = useState(null);
+  const value = draft ?? goal ?? round(now * 0.7);
+  const stops = now > 0 ? [{ value: round(now * 0.5), label: 'half of today' }, { value: round(now * 0.7), label: '30% less than today' }, { value: round(now), label: 'same as today' }] : null;
   const save = (e) => {
     e.preventDefault();
-    const v = Number(String(new FormData(e.currentTarget).get('goal') || '').replace(',', '.'));
-    const next = Number.isFinite(v) && v > 0 ? v : null;
-    writeGoal(g.source, next); setGoal(next); setEditing(false);
+    const next = value > 0 ? value : null;
+    writeGoal(g.source, next); setGoal(next); setDraft(null); setEditing(false);
   };
+  const typed = (e) => { const v = Number(String(e.currentTarget.value).replace(',', '.')); if (Number.isFinite(v)) setDraft(v); };
   return html`<div class="fuel-goal">
     <p class="fuel-per"><span class="num">${shown}</span> <span class="faint">${g.meta ? g.meta.label : ''} per session</span></p>
     ${editing ? html`<form class="fuel-goal-form" onSubmit=${save}>
         <label class="sr-only" for=${`goal-${g.source}`}>Goal per session for ${g.label}, in ${goalUnitWord(g)}</label>
-        <input id=${`goal-${g.source}`} name="goal" class="input input-sm num" inputmode="decimal" autocomplete="off" placeholder=${(per / scale).toFixed(per / scale >= 10 ? 0 : 1)} value=${goal ?? ''} />
+        ${stops ? html`<${Slider} className="fuel-goal-slider" label=${`Goal per session for ${g.label}`} min=${round(now * 0.2)} max=${round(Math.max(now * 1.4, goal || 0))} step=${step} value=${value} stops=${stops} onChange=${(v) => setDraft(round(v))} />` : null}
+        <input id=${`goal-${g.source}`} name="goal" class="input input-sm num" inputmode="decimal" autocomplete="off" value=${value} onChange=${typed} />
         <span class="faint small">${goalUnitWord(g)}</span>
         <button type="submit" class="btn btn-sm btn-secondary">Set</button>
-        <button type="button" class="btn btn-sm btn-ghost" onClick=${() => setEditing(false)}>Cancel</button>
+        <button type="button" class="btn btn-sm btn-ghost" onClick=${() => { setDraft(null); setEditing(false); }}>Cancel</button>
       </form>`
       : html`<button type="button" class=${`fuel-goal-btn ${ratio === null ? '' : ratio <= 1 ? 'is-under' : 'is-over'}`} onClick=${() => setEditing(true)}
           title="A goal per session is kept on this computer only">

@@ -294,6 +294,8 @@ What the brain saved, the same estimate as `cairn usage savings --json` (schema 
 
 Returns the latest saved replay result, the history of the last 30 replay files, and the latest baseline report (`~/.cairn/evals/results/baseline-<date>.json`, which the `baseline` action writes). Nothing is recomputed.
 
+- `baseline.likeForLike` (absent from a report saved by an older Cairn): the change per unit for sessions of the same size, with its range (`pct`, `low`, `high`), the sizes, the weeks and the coordinator-led sessions of each window; see [Like for like](../REPLAY.md#like-for-like). A gate with `unclear: true` is shown as "No clear change".
+- `starts`: from the session summary, `{ firstCoordinator, days: [{ day, tools }] }`: the first day the coordinator led a session, and the sessions started per day and tool (specialists and ignored tools left out). The form uses it to suggest a start day and count both sides. `null` without a summary.
 - Each scenario carries its `title` and `proves` sentence from the scenario file.
 - `failures` lists at most 50 failed cases per scenario with `session`, `harness`, `userIndex` (0-based request number), `assert` (the rule type) and `tools` (tool names) only. The assertion `detail`, message text and argument values never leave the server. `failuresOmitted` counts the rest, and `notes` says when a list was cut.
 
@@ -542,7 +544,7 @@ Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/se
 | `theme` | `dark`, `light`, `system` | `system` |
 | `density` | `comfortable`, `compact` | `comfortable` |
 | `accent` | `null` (brand default) or `#rrggbb` (stored lowercase) | `null` |
-| `look` | `null` (every choice at its default) or `{ "motion"?: "full"\|"calm"\|"still", "text"?: "small"\|"default"\|"large", "corners"?: "sharp"\|"stone"\|"round", "rail"?: "labels"\|"icons" }` (Settings › Appearance; an unknown key or value is 400). `motion`: `full` = transitions and pointer effects, `calm` = transitions only, `still` = nothing moves; the system's reduce-motion setting always counts as `still`. Optional: a file without it reads as `null` | `null` |
+| `look` | `null` (every choice at its default) or `{ "motion"?: "full"\|"calm"\|"still", "text"?: "small"\|"default"\|"large", "corners"?: "sharp"\|"stone"\|"round", "rail"?: "labels"\|"icons", "previews"?: "hover"\|"key" }` (Settings › Appearance; an unknown key or value is 400). `motion`: `full` = transitions and pointer effects, `calm` = transitions only, `still` = nothing moves; the system's reduce-motion setting always counts as `still`. `previews`: `hover` = resting the pointer on a thing shows its card, `key` = only Space does. Optional: a file without it reads as `null` | `null` |
 | `layoutPreset` | `focus`, `overview`, `ops`, `custom` | `overview` |
 | `layout` | at most 50 `{ "card": "<kebab-id>", "size": "S"\|"M"\|"L", "hidden"?: bool }`, order = display order, no duplicate card | `[]` |
 | `showRestricted` | boolean | `false` |

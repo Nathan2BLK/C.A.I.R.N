@@ -11,6 +11,7 @@ How the two Observe screens of the Cairn Hub work: what they show, where each nu
 | `hub/ui/components/usage-trend.mjs` | Credits per day chart with a day cursor and a table |
 | `hub/ui/components/usage-sessions.mjs` | Sortable sessions table and session drawer |
 | `hub/ui/components/quality-goals.mjs` | Goal gauges, before/after table, split-date form |
+| `hub/ui/components/quality-compare.mjs`, `hub/ui/lib/model-compare.mjs` | Before and after, per tool: range bar, sizes, weeks |
 | `hub/ui/components/quality-scenarios.mjs` | The 12 behaviour checks |
 | `hub/ui/components/quality-audit.mjs` | Audit findings by check |
 | `hub/ui/components/quality-job.mjs` | Job start, progress on the page, result toast (shared by both screens) |
@@ -22,7 +23,7 @@ How the two Observe screens of the Cairn Hub work: what they show, where each nu
 - Copilot credits come from `nano_aiu` and are shown as **AIU** (divided by 10^9), always marked `exact`. Kiro `credit` is shown as **Kiro credits**, also `exact` (Kiro's own per-turn records, matched to the Kiro UI by test; `docs/usage/SOURCES.md`). Another unit would show `estimated` (dashed badge). Units are never added, converted or compared: totals, bars and sorts stay within one unit, and the exact unit comes first.
 - **Cost goal (G1)**: credits per session should drop by at least 30% versus before Cairn.
 - **Quality goal (G2)**: the 12 behaviour checks replayed on your real sessions must not get worse.
-- Verdicts: Met, Not met, Not enough data. Not enough data is neutral (grey, info glyph) and always says why in words, for example "Needs at least 5 sessions with Copilot credits in each window; there are 2 before and 9 after. This is normal in the first weeks."
+- Verdicts: Met, Not met, No clear change (the data holds both answers), Not enough data. Not enough data is neutral (grey, info glyph) and always says why in words, for example "Needs at least 5 sessions with Copilot credits in each window; there are 2 before and 9 after. This is normal in the first weeks."
 - "No evidence" means no session made the kind of request a check looks for; the row says it is not a failure. "Manual" checks cannot be judged from tool calls; the row shows the scenario's reason.
 
 ## Usage
@@ -49,11 +50,11 @@ Reads `GET /api/quality`, `GET /api/audit` and `GET /api/proposals` (to link che
 | Block | Content |
 |---|---|
 | Head | **Run the checks** (replay job, the primary action) and **Compare before and after…** (opens the split form). The audit runs from Improvements; its findings are read-only here, with a link |
-| Goals | Two arc gauges. G1: the drop in credits per session of the main unit, tick at 30%, per-unit lines, ledger coverage. G2: pass rate after Cairn (or of the latest run when there is no comparison), tick at the rate before, regressions as buttons that open the check, lost evidence explained. The scale is printed under each gauge |
-| Behaviour checks | Overall pass rate, counts, the history line of recent runs, filter (All, Needs a look, Passing, Not measured; kept in the address: `#/quality?show=look`), then the 12 checks: status word and glyph, plain title, what it proves, pass bar with "13 of 19 cases passed · 68%", sessions. A row expands to the failing sessions (session id, tool, request numbers, the broken rule in words, tool names; never message text), **Draft an improvement** or **Review the drafted improvement**, and the CLI command |
-| Before and after Cairn | Windows, then per session: credits per unit, sessions, input and output tokens, dispatches, repair loops, checks passed; the change with arrow, sign and word (lower, higher, about the same), coloured only where better or worse is defined |
-| Split form | Date input ("The day you started using Cairn"), the windows it implies (the 30 days before, then the split to today, whole UTC days), a hint under 7 days, **Preview and compare…** opens the shared preview dialog, then the baseline job |
-| Audit findings | Groups by check (Behaviour checks, Cost, Size budgets, Unused parts, Kiro loading, Duplicate text, Changed install), groups with warnings open, severity as words, four findings then "Show all", checks not run with their reason, a link to the drafted improvement or the hint that the coach can draft one |
+| Goals | Two arc gauges, each with a question in words. G1: the like-for-like change of the main unit, its range on a bar with the goal marked, per-unit lines, ledger coverage. G2: pass rate after Cairn (or of the latest run when there is no comparison), tick at the rate before, slips as buttons that open the check, marked "can be chance" when too few cases decide |
+| Behaviour checks | The run-by-run line (a cross only for a drop of more than a point), "7 of 9 rules always followed", filter (All, Needs a look, Followed, Not measured; kept in the address: `#/quality?show=look`), then the 12 checks: Followed, Mostly followed (75% or more), Often missed, Not seen yet or By hand, plain title, what it proves, pass bar, sessions. A row expands to the failing sessions (session id, tool, request numbers, the broken rule in words, tool names; never message text), **Draft an improvement** or **Review the drafted improvement**, and the CLI command |
+| Before and after Cairn | Per tool: the answer in words (Lower, Higher, No clear change, Too few sessions to compare), its range on a bar, why the plain average says something else, sessions of the same size side by side, the cost of a typical request week by week, other measures folded. A warning when the before window already holds coordinator-led sessions. A report of an older Cairn asks to compare again |
+| Split form | Date input ("The day you started using Cairn"), starting on the first day the coordinator led a session, the windows it implies, sessions per tool on each side and whether they are enough, **Preview and compare…** opens the shared preview dialog, then the baseline job |
+| Audit findings | Groups by check (Cost, Size budgets, Unused parts, Kiro loading, Duplicate text, Changed install), one line per agent or skill whatever the number of tools, only the tools Cairn is set up in, groups with warnings open, severity as words, four findings then "Show all", checks not run with their reason, a link to the drafted improvement or the hint that the coach can draft one |
 
 States: loading skeleton; error with Retry (page) or inside the audit card; no replay ("No behaviour checks yet", pointing to the header action); no baseline (goals show Not enough data, the card shows an empty state); no audit (a link to Improvements); stale replay (over 2 days), baseline (30 days) and audit (7 days) show a notice with the action.
 
