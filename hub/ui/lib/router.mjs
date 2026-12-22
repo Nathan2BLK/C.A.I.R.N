@@ -15,6 +15,8 @@ export const ROUTES = [
   { name: 'scheduled', path: '/scheduled', label: 'Scheduled', short: 'Schedule', icon: 'clock', group: null, key: 'd' },
   { name: 'usage', path: '/usage', label: 'Usage', icon: 'usage', group: 'observe', key: 'u' },
   { name: 'quality', path: '/quality', label: 'Quality', icon: 'quality', group: 'observe', key: 'q' },
+  // Feedback sits with Setup and Settings: it is about Cairn itself, not about your work.
+  { name: 'feedback', path: '/feedback', label: 'Feedback', short: 'Feedback', icon: 'note', group: 'system', key: 'f' },
   { name: 'setup', path: '/setup', label: 'Setup', icon: 'setup', group: 'system', key: 's' },
   { name: 'settings', path: '/settings', label: 'Settings', icon: 'settings', group: 'system', key: ',' },
   // Not on the rail: the top bar's "What's new" button, the palette and `g n` open it.

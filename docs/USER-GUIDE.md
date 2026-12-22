@@ -952,6 +952,19 @@ cairn config get preferences.earlyFeatures
 
 Nothing else changes when you turn one on or off: what you made with it stays (an agent created with `cairn new` keeps working with the switch off), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
 
+## Send feedback without leaking anything
+
+Open **Feedback** on the hub's left rail (`g f`). Pick what it is about (something is broken, an idea, or a limit that is in your way), write a title and the boxes, and read the text on the right: it is exactly what will be sent.
+
+- **Cairn sends nothing itself.** It cleans the text on your computer, then opens GitHub's own issue form in your browser with that text filled in. Nothing reaches the project until you press GitHub's **Submit** button, and you can still edit every word there. You need a free GitHub account, and the report is public.
+- **What it takes out:** keys, tokens and passwords, email addresses, links (only those to Cairn's own repository stay), internal addresses and IP numbers, and file paths. Taken out text shows as `[path removed]` and so on, and a line says how many of each.
+- **Your own words.** Under *Your own words to keep out*, list the names that must never leave: your employer, your clients, your projects. Cairn removes them in any case, with or without spaces or accents (`Acme Cloud` also finds `acme-cloud`), even inside an email address. The list lives in your hub settings on this computer (`feedbackTerms`) and is never sent.
+- **You confirm.** The **Open on GitHub** button waits until you tick *I read it*. Any change to the text, the kind or your word list clears the tick, so what you confirmed is what is sent.
+- **Version and system** (for example `Cairn 1.1.0, Windows`) are added when you leave the box ticked, and nothing else about your computer. Notes, files, usage and diagnostics are never attached; add an exported diagnostics file yourself on GitHub, after reading it.
+- A security problem does not belong in a public issue: use the private report form linked at the top of the screen.
+
+Cleaning is a net, not a guarantee: it cannot know every name. Read the preview before you tick.
+
 ## Uninstall
 
 ```powershell
