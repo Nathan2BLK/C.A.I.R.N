@@ -26,6 +26,11 @@ export const FEATURES = Object.freeze({
     title: 'Pack cards and review',
     summary: 'What a pack needs and can do, in one card with a part the author writes and a part Cairn measures (`cairn pack card`), and a check of its files for risks before you add it (`cairn pack review`).',
   }),
+  'brain-adaptation': Object.freeze({
+    target: '1.2.0',
+    title: 'Adaptation card for outside brains',
+    summary: 'How Cairn reads a brain that does not follow its format: the tool it comes from, which of its fields hold the title, summary, type, tags and date, and what is not read (`cairn brain adaptation`).',
+  }),
   'forecast-calendar': Object.freeze({
     target: '1.2.0',
     title: 'Forecast without days off',

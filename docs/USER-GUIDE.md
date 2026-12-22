@@ -862,6 +862,25 @@ A brain that does not follow Cairn's format (no `_brain` folder, unknown or miss
 
 Cairn suggests its card from its pages and keeps it in the registry only, so questions are routed to it like any other brain (`brain ask --route`, MCP `brain_ask` with `route`). For full support, convert it into Cairn notes instead (an OKF bundle: `cairn brain import --format okf --from <folder>`), or adopt it in place.
 
+#### How Cairn reads it: the adaptation card
+
+An early feature: turn on *Adaptation card for outside brains* in Settings › Early features, or set `CAIRN_FEATURES=brain-adaptation`.
+
+```bash
+cairn brain adaptation ~/notes/wiki                    # look at a folder before adding it
+cairn brain adaptation pod                             # a registered foreign brain
+cairn brain adaptation pod --map title=titre --write   # your own choice of field, kept
+cairn brain adaptation pod --map title= --write        # back to what Cairn measures
+```
+
+The card is measured from the folder, without a model. It says which tool the notes come from (by the files that tool leaves behind), which of their fields hold the title, summary, type, tags and date, on how many pages Cairn finds each, and **what is not read**: files in other formats, front matter read in part, properties written in the text, words that may say who can read a page.
+
+- `brain add` does it for a foreign brain and keeps the field map in your list of brains, so search, routing and the MCP tools use it. Nothing is written into the brain. `brain update` measures a clone again.
+- A field is used only when at least a fifth of the pages with front matter have it and its values look right (a type is short and repeats, a date is a date). Without enough evidence nothing is mapped, and the pages are read as described above. An unknown layout is read as plain Markdown.
+- Your own `--map` wins over the measure and survives a new one.
+- `privacy` and `classification` are never mapped. When a page has a field such as `confidentiality`, the card says so: declare the privacy of the whole brain for its most private page.
+- Above 2,000 pages, the card is measured on an even sample.
+
 #### Adopt a brain in place
 
 A colleague's brain, a wiki export or an older vault can become a Cairn brain where it is, without rewriting a note: its page › Settings › **Adopt it…**, or `cairn brain brains adopt <id> --privacy-ceiling orange --classification internal --apply`. Cairn writes `_brain/config.json` (with `"conformance": "tolerant"`) and `_brain/card.json`, nothing else. Then:
