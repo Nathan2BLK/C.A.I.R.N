@@ -119,7 +119,7 @@ test('feedback: a name does not survive in a folder with spaces, another reposit
     "C:\\Users\\O'Contoso\\x failed", '"/Users/jane contoso/Work Stuff/a.md" failed', '\\\\srv01\\Contoso Share\\plan v2 final.docx failed',
     'file:///C:/Users/Jane Contoso/x.md failed', 'https://github.com/contoso/secret-app/pull/4 failed', 'github.com/contoso/secret-app failed',
     ['git', 'github.com:contoso/secret-app.git failed'].join('@'), 'wiki.contoso.com failed', 'wiki.contoso.com/page failed',
-    `https://jane:${'pw'}@github.com/contoso/x failed`, 'https://github.com/Nathan2BLK/C.A.I.R.N-contoso failed',
+    ['https://jane:pw', 'github.com/contoso/x failed'].join('@'), 'https://github.com/Nathan2BLK/C.A.I.R.N-contoso failed',
   ]) {
     const out = scrubText(text).text;
     assert.ok(!/contoso|jane|doe|srv01|secret-app|plan v2/i.test(out), `${text} => ${out}`);
