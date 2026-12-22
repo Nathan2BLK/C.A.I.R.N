@@ -31,6 +31,7 @@ import { CROSS_BRAIN_AUDIENCE } from '../brain/retrieval.mjs';
 import { RETRIEVAL_LEDGER, retrievalSavings } from '../brain/retrieval-usage.mjs';
 import { loadBrains, resolveActiveBrain, resolveRegisteredBrain } from '../brain/brains.mjs';
 import { foreignProfile } from '../brain/foreign.mjs';
+import { tasksNeedingAttention } from '../schedule/scheduler.mjs';
 import { MAINTENANCE_JOBS, readMaintenanceConfig, readMaintenanceState } from './maintenance.mjs';
 import {
   brainContextView, brainHealthView, brainNoteView, brainSearchView, hiddenNote, obsidianUri, recentNotes, scanBrain, visibleNotes,
@@ -777,6 +778,13 @@ export class HubData {
       }
     } catch (error) {
       notes.push(`background job results could not be read: ${error.message}`);
+    }
+    // Scheduled tasks whose last run failed, or that Cairn turned off: how many, never their names (this read is open).
+    try {
+      const count = tasksNeedingAttention(this.home);
+      if (count) alerts.push({ level: 'warn', message: `${plural(count, 'scheduled task')} ${count === 1 ? 'needs' : 'need'} a look: the last run failed`, action: null, route: 'scheduled' });
+    } catch (error) {
+      notes.push(`scheduled tasks could not be read: ${error.message}`);
     }
     notes.push('automations are not recorded yet (no `cairn runs`); automations is empty');
 

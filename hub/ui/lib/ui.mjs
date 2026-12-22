@@ -43,6 +43,8 @@ export const ACTION_META = {
   'brain-sync': { title: 'Save a brain to its remote', verb: 'Commit and push' },
   'brain-remote': { title: 'Tie a brain to its backup', verb: 'Set the backup' },
   'brain-settings': { title: 'Change a brain’s settings', verb: 'Save' },
+  'schedule-set': { title: 'Turn on a scheduled task', verb: 'Turn on' },
+  'schedule-delete': { title: 'Delete a scheduled task', verb: 'Delete', tone: 'danger' },
   'repair-file': { title: 'Repair a file Cairn cannot read', verb: 'Move it aside' },
 };
 

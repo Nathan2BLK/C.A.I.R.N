@@ -17,7 +17,7 @@ test('briefModel: nine rows in the server order, glyph per status, a screen for 
     assert.ok(r.command.startsWith('cairn '));
   }
   assert.equal(b.rows.find((r) => r.id === 'proposals').route, 'improvements');
-  assert.equal(b.rows.find((r) => r.id === 'maintenance').routeId, 'background');
+  assert.equal(b.rows.find((r) => r.id === 'maintenance').route, 'scheduled');
   assert.match(b.headline, /^Setup, Proposals and Checks need a look\.$/);
 });
 

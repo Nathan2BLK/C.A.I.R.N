@@ -39,6 +39,7 @@ export const AUTO_REFRESH_INTERVALS = [
   ['/api/usage', 60 * 1000],
   ['/api/quality', 60 * 1000],
   ['/api/proposals', 60 * 1000],
+  ['/api/schedules', 60 * 1000],
 ];
 
 export const basePath = (path) => String(path || '').split('?')[0];

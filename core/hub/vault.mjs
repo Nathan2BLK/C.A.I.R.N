@@ -143,7 +143,7 @@ export async function vaultRepoPlan(body, { home, env = process.env, git, userHo
   if (access?.empty) notes.push('The repository is empty: the team writes the first notes, and you push them when you choose.');
   if (repo.fromSsh) notes.push('The SSH address was turned into its https form: git signs in with your credential manager, not an SSH key.');
   notes.push('Git signs in with the account already set up on this computer (your git credential manager). Cairn never asks for, reads or stores a password or token.');
-  if (keepPulled) notes.push('"Pull connected brains" is turned on (every 6 hours): it fast-forwards the brain, never when it has changes you have not pushed. Turn it off in Settings › Background jobs.');
+  if (keepPulled) notes.push('"Pull connected brains" is turned on (every 6 hours): it fast-forwards the brain, never when it has changes you have not pushed. Turn it off in Scheduled.');
   if (env.CAIRN_BRAIN) notes.push(`CAIRN_BRAIN is set (${env.CAIRN_BRAIN}); it wins over the config when the hub or the CLI starts. Remove it to use this brain everywhere.`);
   const writes = [
     ...(target.reuse ? [] : [`${target.path} (a git clone of ${repo.url})`]),

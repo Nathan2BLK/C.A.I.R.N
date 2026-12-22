@@ -27,6 +27,7 @@ import { UsageScreen } from './screens/usage.mjs';
 import { QualityScreen } from './screens/quality.mjs';
 import { SetupScreen } from './screens/setup.mjs';
 import { WorkspaceScreen } from './screens/workspace.mjs';
+import { ScheduledScreen } from './screens/scheduled.mjs';
 import { WhatsNewScreen } from './screens/whats-new.mjs';
 import { WelcomeScreen } from './screens/welcome.mjs';
 import { shouldOpenGuide, guideResume } from './lib/model-guide.mjs';
@@ -48,6 +49,7 @@ const SCREENS = {
   packs: (route) => html`<${PacksScreen} route=${route} />`,
   create: (route) => html`<${CreateScreen} route=${route} />`,
   workspace: (route) => html`<${WorkspaceScreen} route=${route} />`,
+  scheduled: (route) => html`<${ScheduledScreen} route=${route} />`,
   usage: (route) => html`<${UsageScreen} route=${route} />`,
   quality: (route) => html`<${QualityScreen} route=${route} />`,
   setup: (route) => html`<${SetupScreen} route=${route} />`,

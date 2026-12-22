@@ -3,7 +3,9 @@
 // Mock mode: when the page URL has ?mock (optionally ?mock=<scenario>), or when /api is unreachable,
 // responses come from hub/ui/mock/<resource>.json (scenario files in mock/<scenario>/ win when present).
 
+import { describeCron, nextRun } from './cron.mjs';
 import { watchSoon } from './hub-watch.mjs';
+import { mockScheduleAction, mockSchedulesView } from './mock-schedules.mjs';
 
 export const SCHEMA = 'cairn.hub/1';
 
@@ -98,8 +100,11 @@ async function mockGet(path) {
   }
   if (/^jobs\//.test(name)) return mockJob(name.slice(5));
   if (name === 'jobs') return mockJobList();
+  if (name === 'schedules') { const env = await loadMockFile(name); return { ...env, data: mockSchedulesView(env.data) }; }
   let env = await loadMockFile(name);
   if (mockOverrides.has(name)) env = mockOverrides.get(name)(env);
+  // A cron schedule has real times ahead, whatever the day the sample is looked at.
+  if (name === 'maintenance') for (const job of env.data.jobs) if (job.enabled && job.cron) job.nextRun = nextRun(job.cron).toISOString();
   env = withMockVault(name, env);
   if (name === 'usage') env = mockUsageRange(env, Number(query.get('days')) || 7);
   if (name === 'usage-savings') env = mockSavingsRange(env, Number(query.get('days')) || 30);
@@ -251,10 +256,30 @@ function mockUsageRange(env, days) {
   };
 }
 
+/** A job switched or timed on sample data shows it until the page is loaded again. */
+function mockMaintenanceSet({ job: id, enabled, cron }) {
+  const before = mockOverrides.get('maintenance') || ((env) => env);
+  mockOverrides.set('maintenance', (loaded) => {
+    const env = before(loaded);
+    for (const job of env.data.jobs) {
+      if (job.id !== id) continue;
+      if (enabled !== undefined) job.enabled = enabled;
+      if (cron) Object.assign(job, { cron, words: describeCron(cron) });
+      job.nextRun = !job.enabled ? null : job.nextRun || new Date(Date.now() + 300000).toISOString();
+    }
+    return env;
+  });
+}
+
 async function mockAction(name, body) {
   await new Promise((r) => setTimeout(r, body.preview ? 300 : 500));
   if (name.startsWith('proposal-')) return mockProposalAction(name, body);
   if (name.startsWith('author-')) return mockAuthorAction(name, body);
+  if (name.startsWith('schedule-')) {
+    const { data } = await loadMockFile('schedules');
+    try { return envelope(`actions/${name}`, mockScheduleAction(name, body, data), ['Sample data.']); } catch (error) { throw new ApiError(error.message, { status: 400, resource: name }); }
+  }
+  if (name === 'maintenance-set' && !body.preview) mockMaintenanceSet(body);
   if (name === 'config-vault') return mockVaultAction(body);
   if (name === 'brain-remote') return mockBrainRemote(body);
   // The first backup of the brain made in this sample: a clean preview, then "pushed" (the guide's last backup step).
@@ -373,7 +398,7 @@ async function liveFetch(path, init) {
   const type = res.headers.get('content-type') || '';
   if (!type.includes('json')) throw new ApiError(`Unexpected response (${res.status}).`, { status: res.status || 0, resource: path });
   const json = await res.json();
-  if (!res.ok) { const e = new ApiError(json?.error?.message || json?.message || `Request failed (${res.status}).`, { status: res.status, resource: path, detail: json }); e.code = json?.error?.code; e.jobId = json?.error?.jobId ?? json?.jobId; throw e; }
+  if (!res.ok) { const e = new ApiError(json?.error?.message || json?.message || `Request failed (${res.status}).`, { status: res.status, resource: path, detail: json }); e.code = json?.error?.code; e.field = json?.error?.field ?? null; e.jobId = json?.error?.jobId ?? json?.jobId; throw e; }
   if (json.schema !== SCHEMA) throw new ApiError(`Unknown schema ${json.schema}.`, { status: res.status, resource: path });
   return json;
 }

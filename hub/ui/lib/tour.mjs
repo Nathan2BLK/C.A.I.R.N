@@ -23,7 +23,7 @@ export const TOUR_STEPS = [
   { id: 'setup', target: [`.rail a[href="${href('setup')}"]`], place: 'right', title: 'Setup: tools, brain and health',
     body: 'Install the agent team in your AI tools, connect a brain, check that everything is healthy. You see every file before anything is written.' },
   { id: 'settings', target: [`.rail a[href="${href('settings')}"]`], place: 'right', title: 'Settings: make it yours',
-    body: 'Theme, density, accent, the Home layout and background jobs. This tour waits there too, under Help and support.' },
+    body: 'Theme, density, accent, the Home layout and how Cairn starts. This tour waits there too, under Help and support.' },
 ];
 
 /** Home offers the tour only while it was never offered, and never over a settings file that could not be read. */

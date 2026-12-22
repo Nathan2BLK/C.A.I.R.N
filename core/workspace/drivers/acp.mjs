@@ -395,14 +395,14 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       send(text);
       return { queued: 0 };
     },
-    answer(requestId, optionId) {
+    answer(requestId, optionId, { by = 'you' } = {}) {
       const pending = permissions.get(requestId);
       if (!pending) throw new Error('That question is no longer open.');
       const option = pending.options.find((o) => o.id === optionId);
       if (!option) throw new Error('That answer is not one the tool offered.');
       permissions.delete(requestId);
       write({ id: pending.rpcId, result: { outcome: { outcome: 'selected', optionId } } });
-      emit({ type: 'permission.resolved', id: requestId, optionId, outcome: option.kind.startsWith('allow') ? 'allowed' : 'denied', by: 'you' });
+      emit({ type: 'permission.resolved', id: requestId, optionId, outcome: option.kind.startsWith('allow') ? 'allowed' : 'denied', by });
     },
     /**
      * Approvals change at once: Cairn answers by the new level from the next request on. An option (model, effort,
