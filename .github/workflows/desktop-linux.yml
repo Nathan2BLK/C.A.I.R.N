@@ -262,7 +262,7 @@ jobs:
       - name: System libraries and test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 webkit2gtk-driver libfuse2
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 webkit2gtk-driver libfuse2 imagemagick
       - name: Install the Tauri CLI and tauri-driver (exact versions)
         run: |
           npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/tauri-cli" "@tauri-apps/cli@$TAURI_CLI_VERSION"

@@ -52,17 +52,21 @@ const app = join(home, 'Cairn.AppImage');
 copyFileSync(from, app);
 chmodSync(app, 0o755);
 
-const served = [];
+const served = { manifest: 0, package: 0, other: 0 };
 const server = createServer((request, response) => {
-  served.push(request.url);
   if (request.url === '/latest.json') {
+    served.manifest += 1;
     response.setHeader('content-type', 'application/json');
     return response.end(JSON.stringify({
       version, pub_date: new Date().toISOString(), notes: '### Why update\n- The update test.',
       platforms: { 'linux-x86_64-appimage': { url: 'http://127.0.0.1:8099/new.AppImage', signature: readFileSync(`${to}.sig`, 'utf8').trim() } },
     }));
   }
-  if (request.url === '/new.AppImage') return response.end(readFileSync(to));
+  if (request.url === '/new.AppImage') {
+    served.package += 1;
+    return response.end(readFileSync(to));
+  }
+  served.other += 1;
   response.statusCode = 404;
   return response.end();
 });
@@ -86,7 +90,8 @@ try {
     }
     return false;
   });
-  if (opt('shot')) writeFileSync(opt('shot'), Buffer.from(await call('GET', `${at}/screenshot`), 'base64'));
+  // The virtual screen itself (ImageMagick): what a person sees, window frame included.
+  if (opt('shot')) execFileSync('import', ['-window', 'root', opt('shot')]);
   if (sha(app) !== sha(from)) throw new Error('The AppImage changed before anyone clicked Install now');
   const old = appProcesses();
   await call('POST', `${at}/execute/sync`, { script: 'document.querySelector("[data-action=install]").click()', args: [] });
@@ -109,7 +114,7 @@ try {
   console.log(`ok: the hub (${hub.length} processes) and the cairn command work with the app closed`);
   execFileSync(cairn, ['service', 'stop']);
 } catch (error) {
-  console.error(`FAILED: ${error.message}\nrequests: ${served.join(' ') || 'none'}`);
+  console.error(`FAILED: ${error.message}\nrequests: ${served.manifest} for latest.json, ${served.package} for the AppImage, ${served.other} other`);
   process.exitCode = 1;
 } finally {
   for (const pid of appProcesses()) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
