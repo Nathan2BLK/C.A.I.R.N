@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { accessSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, chmodSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
+import { parseJson } from '../core/fs/json.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const at = args.indexOf(`--${name}`); return at >= 0 ? args[at + 1] : fallback; };
@@ -97,7 +98,7 @@ try {
   await waitFor('the old copy is gone', 30, () => !existsSync(join(runtimes, before)));
 
   const cairn = join(home, '.local', 'bin', 'cairn');
-  const status = () => JSON.parse(execFileSync(cairn, ['service', 'status', '--json'], { encoding: 'utf8' }));
+  const status = () => parseJson(execFileSync(cairn, ['service', 'status', '--json'], { encoding: 'utf8' }));
   await waitFor('the hub answers', 60, () => status().running);
   for (const pid of appProcesses()) process.kill(pid, 'SIGTERM');
   await waitFor('the app is closed', 20, () => appProcesses().length === 0);
