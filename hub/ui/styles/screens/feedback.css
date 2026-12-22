@@ -17,7 +17,7 @@
 .fb-side { position: sticky; top: var(--p-space-4); }
 .fb-preview { margin: 0 0 var(--p-space-3); padding: var(--p-space-3); max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-code); font-size: var(--p-text-xs); line-height: 1.5; background: var(--bg); border: 1px solid var(--line); border-radius: var(--p-radius-sm, 6px); }
 .fb-removed { display: flex; gap: 6px; align-items: flex-start; margin-bottom: var(--p-space-3); color: var(--text-2); }
-.fb-send { margin: var(--p-space-4) 0 var(--p-space-2); }
+.fb-send { display: flex; flex-wrap: wrap; gap: var(--p-space-2); margin: var(--p-space-4) 0 var(--p-space-2); }
 .fb-terms { display: flex; flex-wrap: wrap; gap: var(--p-space-2); margin: var(--p-space-3) 0; padding: 0; list-style: none; }
 .fb-term { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-1); font-size: var(--p-text-sm); }
 .fb-empty { margin: var(--p-space-3) 0; color: var(--text-3); }

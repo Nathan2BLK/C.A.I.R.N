@@ -7,7 +7,7 @@ import { useStore } from '../lib/hooks.mjs';
 import { settings, updateSettings } from '../lib/settings.mjs';
 import { PageHeader, Notice } from '../components/page.mjs';
 import { Card } from '../components/card.mjs';
-import { Button, Checkbox, Field, IconButton, copyText } from '../components/controls.mjs';
+import { Button, Checkbox, CopyButton, Field, IconButton, copyText } from '../components/controls.mjs';
 import { Icon } from '../components/icons.mjs';
 import { diagnosticsVersion } from '../lib/diagnostics.mjs';
 import { platformOf, osName } from '../lib/platform.mjs';
@@ -115,9 +115,10 @@ export function FeedbackScreen() {
               : ready.ready
                 ? html`<${Button} variant="primary" icon="external" onClick=${async () => { if (await copyText(text)) window.open(link.url, '_blank', 'noopener'); }}>Copy the text, then open GitHub</${Button}>`
                 : html`<${Button} variant="primary" icon="external" disabled>Open on GitHub</${Button}>`}
+            ${ready.ready ? html`<${CopyButton} text=${link.url} label="Copy the link" size="md" variant="ghost" />` : null}
           </div>
           <p class="small fb-note" role="status">${ready.ready
-            ? (link.tooLong ? 'The text is too long for a link: it is copied, and GitHub opens a blank form to paste it into.' : 'GitHub opens in your browser with this text filled in. Nothing is sent until you press its Submit button, and you can still change every word there.')
+            ? (link.tooLong ? 'The text is too long for a link: it is copied, and GitHub opens a blank form to paste it into.' : 'GitHub opens in your browser with this text filled in. Nothing is sent until you press its Submit button, and you can still change every word there. If no browser opens (some work computers block it), copy the link and paste it in your browser.')
             : ready.why}</p>
         </${Card}>
       </aside>
