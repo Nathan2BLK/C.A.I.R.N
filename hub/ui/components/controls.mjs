@@ -1,5 +1,5 @@
 // Buttons and small controls. Use these instead of raw <button> so every action has the same vocabulary.
-import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
+import { html, useEffect, useLayoutEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { Icon } from './icons.mjs';
 import { toast } from './toast.mjs';
 
@@ -56,14 +56,70 @@ export function IconButton({ icon, label, size = 'md', className = '', pressed, 
   return html`<button type="button" class=${`icon-btn icon-btn-${size} ${className}`} aria-label=${label} title=${label} aria-pressed=${pressed === undefined ? undefined : String(pressed)} ...${rest}><${Icon} name=${icon} size=${size === 'sm' ? 16 : 18} /></button>`;
 }
 
-/** <Segmented label="Theme" value="dark" options={[{value,label,icon?}]} onChange /> */
+/**
+ * useGlide(ref, selector, key): a marker that glides to the chosen item of a group (segmented controls, tabs)
+ * instead of jumping. Sets --glide-x/-y/-w/-h on the group and the `has-glide` class; the CSS draws the marker
+ * (components.css, usage.css) with the motion tokens, so Motion › Still makes it jump again. Follows resizes.
+ */
+export function useGlide(ref, selector, key) {
+  useLayoutEffect(() => {
+    const group = ref.current;
+    if (!group) return undefined;
+    const place = () => {
+      const on = group.querySelector(selector);
+      if (!on) { group.classList.remove('has-glide'); return; }
+      group.style.setProperty('--glide-x', `${on.offsetLeft}px`);
+      group.style.setProperty('--glide-y', `${on.offsetTop}px`);
+      group.style.setProperty('--glide-w', `${on.offsetWidth}px`);
+      group.style.setProperty('--glide-h', `${on.offsetHeight}px`);
+      // The first placement does not slide in from the corner.
+      if (!group.classList.contains('has-glide')) requestAnimationFrame(() => group.classList.add('is-gliding'));
+      group.classList.add('has-glide');
+    };
+    place();
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+    if (watch) watch.observe(group);
+    return () => { if (watch) watch.disconnect(); };
+  }, [key]);
+}
+
+/** <Segmented label="Theme" value="dark" options={[{value,label,icon?}]} onChange /> the chosen stone glides to its place. */
 export function Segmented({ label, value, options, onChange, size = 'md' }) {
-  return html`<div class=${`segmented segmented-${size}`} role="radiogroup" aria-label=${label}>
+  const ref = useRef(null);
+  useGlide(ref, 'button.is-on', `${value}|${options.map((o) => o.label).join('|')}`);
+  return html`<div ref=${ref} class=${`segmented segmented-${size}`} role="radiogroup" aria-label=${label}>
     ${options.map((o) => html`<button type="button" role="radio" aria-checked=${String(o.value === value)} class=${o.value === value ? 'is-on' : ''}
       onClick=${() => onChange(o.value)} title=${o.title}>
       ${o.icon ? html`<${Icon} name=${o.icon} size=${14} />` : null}${o.swatch ? html`<span class=${`swatch swatch-${o.value}`} aria-hidden="true"></span>` : null}<span>${o.label}</span>
     </button>`)}
   </div>`;
+}
+
+/**
+ * <HoldButton label="Reset" onConfirm hint? icon? variant? /> for an action that cannot be undone: press and
+ * hold (pointer, Enter or Space) until the fill reaches the end (900 ms), let go earlier and nothing happens.
+ * Screen readers hear the hint; the fill uses the motion tokens' curve but always takes the hold time.
+ */
+export const HOLD_MS = 900;
+export function HoldButton({ label, onConfirm, hint = 'Press and hold to confirm', icon, variant = 'danger', size = 'sm', className = '', disabled = false }) {
+  const [holding, setHolding] = useState(false);
+  const timer = useRef(0);
+  const hintId = useRef(`hold-${Math.random().toString(36).slice(2, 8)}`).current;
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const start = () => {
+    if (disabled || timer.current) return;
+    setHolding(true);
+    timer.current = setTimeout(() => { timer.current = 0; setHolding(false); onConfirm && onConfirm(); }, HOLD_MS);
+  };
+  const cancel = () => { clearTimeout(timer.current); timer.current = 0; setHolding(false); };
+  const key = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (e.type === 'keydown') start(); else cancel(); } };
+  return html`<button type="button" class=${`btn btn-${variant} btn-${size} hold-btn ${holding ? 'is-holding' : ''} ${className}`} disabled=${disabled}
+    aria-describedby=${hintId} onPointerDown=${start} onPointerUp=${cancel} onPointerLeave=${cancel} onPointerCancel=${cancel}
+    onKeyDown=${key} onKeyUp=${key} onBlur=${cancel} onClick=${(e) => e.preventDefault()}>
+    <span class="hold-fill" aria-hidden="true"></span>
+    ${icon ? html`<${Icon} name=${icon} size=${16} />` : null}<span>${holding ? 'Keep holding…' : label}</span>
+    <span id=${hintId} class="sr-only">${hint}</span>
+  </button>`;
 }
 
 /**

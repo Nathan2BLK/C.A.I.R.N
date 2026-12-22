@@ -26,7 +26,7 @@ import { AUTHOR_ACTIONS, authorAction } from './author.mjs';
 import { knownBrains } from '../brain/route.mjs';
 import { pullPlan, pushPlan } from '../brain/sync.mjs';
 import { applyVaultCreate, applyVaultRepo, vaultCreatePlan, vaultPlan, vaultRepoPlan, writeVaultConfig } from './vault.mjs';
-import { applyBrainRemote, brainRemotePlan } from './brain-remote.mjs';
+import { applyBrainRemote, applyBrainRepoCreate, brainRemotePlan, brainRepoCreatePlan } from './brain-remote.mjs';
 import { looksLikeRepo } from '../brain/github-brain.mjs';
 import { writeSettings } from './settings.mjs';
 import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
@@ -846,18 +846,24 @@ export async function runAction(name, body, hub) {
   if (name === 'brain-remote') {
     // Where a brain is backed up: sets its git remote `origin` (a private, empty repository the person made).
     // Nothing is pushed here; the first backup is brain-sync, with its own checks.
-    checkKeys(name, body, ['id', 'repo']);
+    checkKeys(name, body, ['id', 'repo', 'create', 'name']);
     const id = requireString(body, 'id', BRAIN_ID_PATTERN);
-    if (typeof body.repo !== 'string' || !body.repo.trim()) bad('repo is required: owner/name (GitHub), or the https address of the repository');
+    const create = body.create === true;
+    if (body.create !== undefined && typeof body.create !== 'boolean') bad('create must be true or false');
+    if (create && body.repo !== undefined) bad('give either repo (one you made) or create: true (Cairn makes a private one), not both');
+    if (body.name !== undefined && (!create || typeof body.name !== 'string' || body.name.length > 100)) bad('name is the new repository\'s name, with create: true');
+    if (!create && (typeof body.repo !== 'string' || !body.repo.trim())) bad('repo is required: owner/name (GitHub), or the https address of the repository');
     data.requireVault();
     const found = knownBrains(data.vault).find((brain) => brain.id === id);
     if (!found) throw new HubError(404, 'not_found', `No brain named ${id}.`);
     if (!found.state?.reachable || !found.path) throw new HubError(409, 'refused', `Refused: ${id} is not on this computer.`);
     const seams = hub.brainRepos ?? {};
-    const plan = await brainRemotePlan(found, body.repo, { ...(seams.git ? { git: seams.git } : {}), ...(seams.visibility ? { visibility: seams.visibility } : {}) });
+    const planSeams = { ...(seams.git ? { git: seams.git } : {}), ...(seams.visibility ? { visibility: seams.visibility } : {}) };
+    // `create`: the GitHub CLI already signed in on this computer makes the private repository (never a token in Cairn).
+    const plan = create ? await brainRepoCreatePlan(found, { name: body.name }, { ...planSeams, ...(seams.gh ? { gh: seams.gh } : {}) }) : await brainRemotePlan(found, body.repo, planSeams);
     // Checked again on apply: the repository may have changed (made public, filled) since the preview.
     if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
-    const result = applyBrainRemote(plan);
+    const result = create ? await applyBrainRepoCreate(plan, { ...(seams.gh ? { gh: seams.gh } : {}) }) : applyBrainRemote(plan);
     data.invalidate('brain');
     return { status: 200, notes: [], data: { action: name, preview: false, result } };
   }

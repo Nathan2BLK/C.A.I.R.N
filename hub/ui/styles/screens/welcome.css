@@ -69,10 +69,10 @@
 .wl-tick input { margin-top: 3px; accent-color: var(--accent); }
 
 .wl-rows { border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); }
-.wl-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--p-space-3); align-items: center; padding: var(--p-space-3) var(--card-pad); }
-.wl-row + .wl-row { border-top: 1px solid var(--line); }
-.wl-row h3 { margin: 0; font-size: var(--p-text-sm); font-weight: 600; }
-.wl-row p { margin: 2px 0 0; }
+.wl-rows > .wl-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--p-space-3); align-items: center; padding: var(--p-space-3) var(--card-pad); }
+.wl-rows > .wl-row + .wl-row { border-top: 1px solid var(--line); }
+.wl-rows > .wl-row h3 { margin: 0; font-size: var(--p-text-sm); font-weight: 600; }
+.wl-rows > .wl-row p { margin: 2px 0 0; }
 
 .wl-summary { border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); }
 .wl-summary li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--p-space-3); align-items: center; padding: var(--p-space-3) var(--card-pad); }
@@ -128,8 +128,8 @@
   .wl-step a { grid-template-rows: auto; padding: 4px 10px 4px 4px; }
   .wl-step-node { grid-row: 1; }
   .wl-points, .wl-choices, .wl-fields, .wl-starts { grid-template-columns: minmax(0, 1fr); }
-  .wl-row, .wl-summary li { grid-template-columns: 20px minmax(0, 1fr); }
-  .wl-row .btn, .wl-summary-where { grid-column: 2; justify-self: start; }
+  .wl-rows > .wl-row, .wl-summary li { grid-template-columns: 20px minmax(0, 1fr); }
+  .wl-rows > .wl-row .btn, .wl-summary-where { grid-column: 2; justify-self: start; }
 }
 
 /* The Workspace fills the window: with the line above it, it gives that height back, so its message box stays in view. */

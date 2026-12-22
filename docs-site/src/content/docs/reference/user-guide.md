@@ -815,6 +815,7 @@ cairn brain add --git you/finance-brain --access write   # another brain you edi
 - **Brains › Add › From a git repository** asks how you use it: **My brain: I edit it** (the clone above, read and write, `own`) or **Read only** (Cairn's pinned copy, below). The short name defaults to the repository name.
 - **Kept pulled**: "Pull connected brains" is turned on (every 6 hours, `--no-pull` to skip). It only fast-forwards, and never when you have changes or commits not pushed yet.
 - **Pushed only when you ask**: the brain's **Backup** tab, or `cairn brain sync --push`.
+- **Making the repository for you**: when the GitHub CLI is installed and signed in, the guided setup's backup step (`brain-remote` with `create`) can make the private, empty repository in your account, then tie the brain to it. Only the CLI holds the sign-in: Cairn runs `gh api` with fixed arguments and never sees the token; without `gh` the step opens GitHub's new-repository page with the name and Private filled in.
 - **Sign-in**: git uses the account already set up on this computer (Git Credential Manager on Windows signs you in to GitHub once, in the browser). Cairn never asks for, reads or stores a password or token, and refuses an address that holds one. When git cannot sign in, the preview says so and how to fix it (run `git ls-remote <address>` once in a terminal and complete the sign-in).
 - An existing clone of the same repository in the target folder is reused (and fast-forwarded); anything else there is refused. A repository without notes (no Markdown page, no `_brain` or `.obsidian`) is refused and its clone removed.
 
@@ -925,6 +926,18 @@ cairn changelog --last 3
 
 `cairn changelog` prints the release notes of the Cairn that is running, from its own `CHANGELOG.md` (no network): each version after the one you last marked as seen, up to this one, newest first, with **Why update** and **Compatibility** first, then Added, Changed and Fixed. Nothing is marked by reading: `--mark-seen` records the running version in `~/.cairn/state/changelog.json`. Before the first `--mark-seen` it shows this version only. `--since <version>` and `--last N` choose another window. What it leaves out is listed under *Not shown*, with the reason: the `Unreleased` section, versions newer than this Cairn, versions before the window. A version without a Why update or Compatibility section says so. `--json` gives the same as data.
 
+### Make the hub look your way
+
+**Settings › Appearance** keeps your choices in `~/.cairn/hub/settings.json` (the documentation follows the theme and accent):
+
+- **Theme**, **Accent** and **Density**: Slate (dark), Paper (light) or the system's; one of four mineral accents; comfortable or compact rows.
+- **Motion**: *Full* makes buttons lean towards the pointer, cards catch the light and tilt a little, presses leave a ripple, numbers count to their value and the marker of a choice or a tab glides to it. *Calm* keeps only the gliding and fading. *Still* stops everything. When your system asks for less motion, nothing moves, whatever you choose.
+- **Text size**: Small, Default or Large scales the whole hub, text and spacing together.
+- **Corners**: Sharp, Stone (Cairn's own) or Round.
+- **Side bar**: icons with their names, or icons only for more room (each icon still says its name when you point at it).
+
+**Reset to defaults…** asks you to press and hold the button for about a second (the mouse, Enter or Space), so it cannot happen by a slip.
+
 ### Early features
 
 Some features are finished and tested but presented in a later version, so that each release brings one thing you can try at leisure. They ship switched off: their screens and tabs do not show, and their commands say which version brings them.
@@ -944,6 +957,19 @@ cairn config get preferences.earlyFeatures
 | `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
 
 Nothing else changes when you turn one on or off: what you made with it stays (an agent created with `cairn new` keeps working with the switch off), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
+
+## Send feedback without leaking anything
+
+Open **Feedback** on the hub's left rail (`g f`). Pick what it is about (something is broken, an idea, or a limit that is in your way), write a title and the boxes, and read the text on the right: it is exactly what will be sent.
+
+- **Cairn sends nothing itself.** It cleans the text on your computer, then opens GitHub's own issue form in your browser with that text filled in. Nothing reaches the project until you press GitHub's **Submit** button, and you can still edit every word there. You need a free GitHub account, and the report is public.
+- **What it takes out:** keys, tokens and passwords, email addresses, links (only those to Cairn's own repository stay), internal addresses and IP numbers, and file paths. Taken out text shows as `[path removed]` and so on, and a line says how many of each.
+- **Your own words.** Under *Your own words to keep out*, list the names that must never leave: your employer, your clients, your projects. Cairn removes them in any case, with or without spaces or accents (`Acme Cloud` also finds `acme-cloud`), even inside an email address. The list lives in your hub settings on this computer (`feedbackTerms`) and is never sent.
+- **You confirm.** The **Open on GitHub** button waits until you tick *I read it*. Any change to the text, the kind or your word list clears the tick, so what you confirmed is what is sent.
+- **Version and system** (for example `Cairn 1.1.0, Windows`) are added when you leave the box ticked, and nothing else about your computer. Notes, files, usage and diagnostics are never attached; add an exported diagnostics file yourself on GitHub, after reading it.
+- A security problem does not belong in a public issue: use the private report form linked at the top of the screen.
+
+Cleaning is a net, not a guarantee: it cannot know every name. Read the preview before you tick.
 
 ## Uninstall
 

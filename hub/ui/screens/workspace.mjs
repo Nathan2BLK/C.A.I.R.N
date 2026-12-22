@@ -14,7 +14,7 @@ import { IS_MAC } from '../lib/shortcuts.mjs';
 import { controlBoardHref, shellMode, workspaceWindowHref } from '../lib/shell-mode.mjs';
 import { useNow, useStore } from '../lib/hooks.mjs';
 import { PageHeader, Notice, SampleNotice } from '../components/page.mjs';
-import { Button, IconButton, Segmented } from '../components/controls.mjs';
+import { Button, IconButton } from '../components/controls.mjs';
 import { Badge } from '../components/badge.mjs';
 import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
 import { Icon, Stones, Waymark } from '../components/icons.mjs';
@@ -25,6 +25,8 @@ import { Conversation, MessageBox, PlanLine } from '../components/ws-conversatio
 import { SidePanel } from '../components/ws-side.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
+import { AgentFace, DetailDial, PlanCairn } from '../components/agent-face.mjs';
+import { dialStops } from '../lib/agent-face.mjs';
 
 function goSession(id) {
   const next = `#/workspace${id ? `/${encodeURIComponent(id)}` : ''}`;
@@ -343,6 +345,8 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
   const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => goSession(null) });
   const [view, setView] = useState('steps');
   const [text, setText] = useState('');
+  const detailSeen = useRef(prefs.detail);
+  useEffect(() => { if (detailSeen.current !== prefs.detail) { detailSeen.current = prefs.detail; setView('steps'); } }, [prefs.detail]);
   if (status === 'loading') return html`<section class="ws-main"><div class="ws-pad"><${Skeleton} lines=${8} block /></div></section>`;
   if (status === 'error' || !state) return html`<section class="ws-main"><div class="ws-pad"><${ErrorState} error=${error} onRetry=${reload} what="this session" /></div></section>`;
 
@@ -362,6 +366,9 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
     : live ? (state.status === 'working' ? 'Write the next message; it is sent when the agent finishes this turn.' : 'Reply…')
       : 'Write a message to continue this session…';
   const many = state.agents.length > 1;
+  // One dial: the three levels of detail, then the trace when several agents worked. Ctrl O walks the levels.
+  const stops = dialStops(DETAILS, { trace: many });
+  const shownAs = view === 'trace' && many ? 'trace' : prefs.detail;
 
   return html`<section class="ws-main" aria-labelledby="ws-session-title">
     <header class="ws-bar">
@@ -369,13 +376,12 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       <span class="ws-bar-list"><${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} /></span>
       <div class="ws-bar-text">
         <h2 id="ws-session-title" class="ws-title" title=${state.toolTitle && state.title && state.toolTitle !== state.title ? `Named by ${toolName(state.tool)}. Started with: ${state.title}` : null}>${sessionName(state)}</h2>
-        <p class="ws-bar-meta"><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span>${toolName(state.tool)}</span><span title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
+        <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span>${toolName(state.tool)}</span><span title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
       </div>
       <div class="ws-bar-actions">
-        ${many ? html`<${Segmented} size="sm" label="Show the session as" value=${view} onChange=${setView}
-          options=${[{ value: 'steps', label: 'Conversation', title: 'Messages and steps in order' }, { value: 'trace', label: 'Trace', title: 'Who worked when: one lane per agent, live' }]} />` : null}
-        <${Segmented} size="sm" label="Level of detail" value=${prefs.detail} onChange=${(v) => onPrefs({ detail: v })}
-          options=${DETAILS.map((d) => ({ value: d.value, label: d.label, title: `${d.hint} Ctrl O switches.` }))} />
+        ${prefs.progress ? html`<${PlanCairn} plan=${state.plan} />` : null}
+        <${DetailDial} label="How much of the work you see" value=${shownAs} stops=${stops}
+          onChange=${(v) => { if (v === 'trace') setView('trace'); else { setView('steps'); onPrefs({ detail: v }); } }} />
         <${Chip} label="More" value="More" quiet end hint="New chat here, hand to another tool, delete">
           ${(close) => html`<ul class="ws-menu">
             ${!live && summary?.canContinue ? html`<li><button type="button" onClick=${() => { close(); act('continue', {}, 'Continue'); }}><${Icon} name="play" size=${14} />Reopen this session</button></li>` : null}
@@ -405,7 +411,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       </div>
       ${showSide ? html`<${Resizer} panel="side" value=${prefs.sideWidth} limits=${SIDE_WIDTH} label="Width of the side panel"
           onLive=${(px) => applyWidth('--ws-side-w', px)} onDone=${(px) => onPrefs({ sideWidth: px })} />
-        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} />` : null}
+        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} shown=${prefs.sideTabs} faces=${prefs.faces} />` : null}
     </div>
   </section>`;
 }
