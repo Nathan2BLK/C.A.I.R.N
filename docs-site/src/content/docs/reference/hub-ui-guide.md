@@ -95,6 +95,7 @@ export function UsageScreen() {
 - **Filters in the address** (`#/usage?days=30`): read `route.query`, write with `history.replaceState` and a `hashchange` event.
 - **Dates and numbers** only through `lib/format.mjs` (one `en-GB` locale).
 - **Onboarding** is one list, `ONBOARDING_STEPS` in `lib/model.mjs`: Home shows `short`, Setup shows `body`. The guided setup (`screens/welcome.mjs`) reads the same statuses through `guideModel()`: a step is done from what Cairn sees on the laptop, never from having been looked at. A new first-run step goes in `ONBOARDING_STEPS` first, then in `GUIDE_STEPS`.
+- A side panel pinned (`position: sticky`) next to a long page: add the screen to `PANE_SCREENS` in `app.mjs`, so `<main>` scrolls instead of the document, and set `top` without `--topbar-h`. Otherwise the Linux app redraws the whole window at each frame. A screen without a pinned panel stays out of the list: it scrolls faster on the document. In a grid with `align-items: start`, give the panel's column `align-self: stretch`, or the panel has no room to stay in view.
 
 
 ## Component APIs

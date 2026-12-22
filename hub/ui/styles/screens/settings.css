@@ -25,6 +25,8 @@
 .set-name { width: min(320px, 100%); }
 .set-name .input { width: 100%; }
 
+/* The column is as tall as the form: a column only as tall as its panel leaves the panel no room to stay in view. */
+.settings-side { align-self: stretch; }
 .set-sticky { position: sticky; top: var(--p-space-4); display: flex; flex-direction: column; gap: var(--p-space-4); }
 .set-nav { display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--line); } /* ST3: a section nav like Setup's, not pills */
 .set-nav a { padding: 5px 12px; margin-left: -1px; border-left: 2px solid transparent; border-radius: 0 var(--p-radius-xs) var(--p-radius-xs) 0; font-size: var(--p-text-sm); color: var(--text-2); text-decoration: none; }
