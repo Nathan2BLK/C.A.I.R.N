@@ -9,11 +9,13 @@ import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { action, get } from '../lib/api.mjs';
 import { invalidate, useResource } from '../lib/hooks.mjs';
 import { confirmAction } from '../lib/ui.mjs';
+import { thing } from '../lib/things.mjs';
+import { brainThing } from './thing-kinds.mjs';
 import { fmtInt } from '../lib/format.mjs';
 import {
   brainsModel, cairnPaths, characterModel, routeExamples, routeModel, strataSummary, vaultConnectRequest, looksLikeRepoText,
 } from '../lib/model-brain.mjs';
-import { Button, CommandHint, Kbd } from './controls.mjs';
+import { Button, CommandHint } from './controls.mjs';
 import { BrainAddDialog, BrainProblem } from './brain-add-dialog.mjs';
 import { BrainsFolder } from './brains-folder.mjs';
 import { Icon, Stones, Waymark } from './icons.mjs';
@@ -21,6 +23,7 @@ import { PageHeader } from './page.mjs';
 import { ErrorState, Skeleton } from './states.mjs';
 import { Term } from './term.mjs';
 import { toast } from './toast.mjs';
+import { copyPathHint, examplePath } from '../lib/platform.mjs';
 
 const enc = encodeURIComponent;
 
@@ -111,9 +114,9 @@ function BrainRow({ b, k }) {
   const sum = strataSummary(c.strata);
   const strataText = sum ? sum.text : 'No zones described';
   const strataNote = sum ? sum.note : null;
-  return html`<li class=${`brains-row settle-in ${b.active ? 'is-active' : ''} ${b.reachable ? '' : 'is-unreachable'}`} data-k=${String(Math.min(7, k))}>
-    <a class="brains-row-link" href=${`#/brain/${enc(b.id)}`} aria-label=${`${b.displayName} (${b.tag}): open its page`}>
-      <span class="brains-row-cairn"><${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} settle=${false} /></span>
+  return html`<li class=${`brains-row settle-in ${b.active ? 'is-active' : ''} ${b.reachable ? '' : 'is-unreachable'}`} data-k=${String(Math.min(7, k))} data-morph-group>
+    <a class="brains-row-link" ...${thing('brain', b.id, () => brainThing(b, c, { art: html`<${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} settle=${false} />` }))} href=${`#/brain/${enc(b.id)}`} aria-label=${`${b.displayName} (${b.tag}): open its page`}>
+      <span class="brains-row-cairn" data-morph=${`brain:${b.id}`}><${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} settle=${false} /></span>
       <span class="brains-row-main">
         <span class="brains-row-head">
           <strong class="brains-row-name">${b.displayName}</strong>
@@ -335,11 +338,11 @@ function FirstBrain() {
         <p class="small muted">An Obsidian vault on this computer, or an empty folder to start a new brain.</p>
         <label class="field-label" for="first-brain-path">Full path</label>
         <div class="first-brain-row">
-          <input id="first-brain-path" class="input code" type="text" spellcheck="false" autocomplete="off" maxlength="1024" placeholder="C:\\Users\\you\\Documents\\brain"
+          <input id="first-brain-path" class="input code" type="text" spellcheck="false" autocomplete="off" maxlength="1024" placeholder=${examplePath()}
             value=${path} onInput=${(e) => { onPath(e.currentTarget.value); setError({}); }} aria-invalid=${error.folder ? 'true' : undefined} />
           <${Button} type="submit" variant="secondary" icon="brain" busy=${busy === 'folder'}>Connect…</${Button}>
         </div>
-        ${error.folder ? html`<p class="field-error small" role="alert">${error.folder}</p>` : html`<p class="faint small">In Explorer: <${Kbd}>Shift</${Kbd}> + right-click the folder, then “Copy as path”.</p>`}
+        ${error.folder ? html`<p class="field-error small" role="alert">${error.folder}</p>` : html`<p class="faint small">${copyPathHint()}</p>`}
       </form>
     </div>
     <h3 class="sub-head">Several brains in one folder?</h3>

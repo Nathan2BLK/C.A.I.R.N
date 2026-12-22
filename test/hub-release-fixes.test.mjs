@@ -22,6 +22,7 @@ const { overviewModel, healthChips, improvementsEmpty, proposalGone } = await im
 const { healthChecks, groupChanges } = await import('../hub/ui/lib/model-setup.mjs');
 const { parseHash } = await import('../hub/ui/lib/router.mjs');
 const { platformOf, examplePath } = await import('../hub/ui/lib/platform.mjs');
+const { exampleFolder } = await import('../core/hub/example-path.mjs');
 const { diagnosticsText, setDiagnosticsVersion, scrub } = await import('../hub/ui/lib/diagnostics.mjs');
 const { maintenanceNotices } = await import('../hub/ui/lib/model-maintenance.mjs');
 const { settings, loadSettings, settingsNotices, savedNotes } = await import('../hub/ui/lib/settings.mjs');
@@ -384,6 +385,17 @@ test('finding 9: copyText reports a refused clipboard with a warn toast and neve
 });
 
 /* ---------- Finding 10: wording and paths follow the OS ---------- */
+
+test('example folders follow the OS, in the brain forms and in the hub\'s answers', () => {
+  assert.equal(examplePath('linux', 'Brains'), '/home/you/Brains');
+  assert.equal(examplePath('windows', 'Documents/life-brain'), 'C:\\Users\\you\\Documents\\life-brain');
+  assert.equal(exampleFolder('Brains', 'linux'), '/home/you/Brains');
+  assert.equal(exampleFolder('Brains', 'darwin'), '/Users/you/Brains');
+  assert.equal(exampleFolder('Documents/life-brain', 'win32'), 'C:\\Users\\you\\Documents\\life-brain');
+  for (const file of ['brains-home', 'brains-folder', 'brain-add-dialog']) {
+    assert.doesNotMatch(ui(`components/${file}.mjs`), /C:\\|In Explorer/, file);
+  }
+});
 
 test('finding 10: on Linux and macOS no Windows path or wording appears in Setup or Settings', () => {
   assert.equal(platformOf({ platform: 'Linux x86_64' }), 'linux');

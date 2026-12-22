@@ -43,7 +43,7 @@ export function findingsByField(findings = []) {
   return map;
 }
 
-const COACH_ASK = /^Ask the coach to (?:create|review)[\s\S]*?Cairn's checks(?::\s*|\.\s*)/;
+const COACH_ASK = /^Ask the coach to (?:create|review|draft)[\s\S]*?Cairn's checks(?::\s*|\.\s*)/;
 
 /** What the person wrote, without the words Cairn adds for the coach: how the page shows their message. */
 export function coachAsk(text) {
