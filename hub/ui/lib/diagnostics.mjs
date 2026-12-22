@@ -7,6 +7,9 @@ let version = null;
 /** The hub version from GET /api/overview (app.mjs sets it once known). */
 export function setDiagnosticsVersion(value) { if (typeof value === 'string' && value) version = value; }
 
+/** The hub version known so far, or null. */
+export const diagnosticsVersion = () => version;
+
 /** Fold home folders and quoted text so nothing personal leaves the computer. */
 export function scrub(text) {
   return String(text ?? '')

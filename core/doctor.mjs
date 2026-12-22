@@ -9,6 +9,7 @@ import { brainOnPath, brainOnPathFindings, vaultContractFindings, vaultContractL
 import { cairnOnPath, cairnOnPathFindings } from './install/cairn-on-path.mjs';
 import { stateFileFindings } from './check/state-files.mjs';
 import { checkEngines, packEngineRequirements } from './engines/check.mjs';
+import { detectEngine as findEngine } from './engines/detect.mjs';
 import { checkDrift } from './install/drift.mjs';
 import { markedBlocksIntact } from './install/blocks.mjs';
 import { foreignManifest } from './install/install.mjs';
@@ -357,6 +358,17 @@ function readConfigForDoctor(root) {
     });
   }
   return { config: value, findings };
+}
+
+/**
+ * doctorReport for a caller that asks again and again (the hub): `engines` holds the programs found earlier
+ * ({ id: detection }) and only the others are started. Returns the report and every detection to pass next time.
+ */
+export function doctorKeepingEngines({ engines = {}, detectEngine = findEngine, ...options } = {}) {
+  const found = { ...engines };
+  const platform = options.platform ?? process.platform;
+  const report = doctorReport({ ...options, detectEngine: (id) => (found[id] ??= detectEngine(id, { platform })) });
+  return { report, found };
 }
 
 export function doctorReport(options = {}) {

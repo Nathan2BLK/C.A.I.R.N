@@ -5,7 +5,7 @@ import { basename, join, relative, resolve } from 'node:path';
 import { withFileLock, writeFileAtomic } from '../fs/atomic.mjs';
 import { ENCRYPTIONS, LOCATIONS, normalizeCard, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES } from './cards.mjs';
 import { findVault } from './config.mjs';
-import { BRAIN_FORMATS, CLASSIFICATIONS } from './foreign.mjs';
+import { BRAIN_FORMATS, CLASSIFICATIONS, normalizeAdaptation } from './foreign.mjs';
 import { samePlace } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
 
@@ -103,7 +103,9 @@ function validEntry(entry, { anyKind = false } = {}) {
     throw new Error('Brain vaultId must be a short text.');
   }
   const card = entry.card === undefined ? {} : { card: normalizeCard(entry.card).card };
-  return { ...entry, ...card, ...(entry.path ? { path: resolve(entry.path) } : {}) };
+  // How Cairn reads a foreign brain (adaptation.mjs). One this Cairn does not know is kept as it is, unused.
+  const adaptation = entry.adaptation === undefined ? {} : { adaptation: normalizeAdaptation(entry.adaptation) ?? entry.adaptation };
+  return { ...entry, ...card, ...adaptation, ...(entry.path ? { path: resolve(entry.path) } : {}) };
 }
 
 export function saveBrains(registry, vault = findVault(), { env = process.env } = {}) {

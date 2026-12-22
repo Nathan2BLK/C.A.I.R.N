@@ -296,7 +296,7 @@ const SUPPORT_NEVER = Object.freeze([
 
 // Doctor and brain doctor findings, as `cairn doctor --fix` reads them (cli/commands/doctor.mjs).
 async function doctorFixFindings(data) {
-  data.doctor.invalidate();
+  data.recheckDoctor();
   const { value: report, error } = await data.doctor.get();
   if (error) throw error;
   const brainPath = report.vault?.v2 ? report.vault.path : null;
@@ -476,7 +476,7 @@ export async function runAction(name, body, hub) {
   if (name === 'doctor') {
     checkKeys(name, body, []);
     if (preview) return { status: 200, notes: [], data: { action: name, preview: true, command: 'cairn doctor --json', writes: [] } };
-    data.doctor.invalidate();
+    data.recheckDoctor();
     const { value, error } = await data.doctor.get();
     if (error) throw error;
     return { status: 200, notes: [], data: { action: name, preview: false, result: value } };
@@ -526,7 +526,7 @@ export async function runAction(name, body, hub) {
       const install = plan.enabledPack && !plan.unchanged ? await withPlannedChoices(plan.config, () => runInstall({ home, adapters: hub.adapters })) : null;
       return { status: 200, notes: install ? install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`) : [],
         data: { action: name, preview: true, command: `cairn pack agent ${pack} ${agent} ${body.enabled ? 'on' : 'off'}`,
-          plan: { pack, agent, enabled: body.enabled, unchanged: plan.unchanged, enabledPack: plan.enabledPack, ...(install ? { install: { changed: install.changed, skipped: install.skipped } } : {}) } } };
+          plan: { pack, agent, enabled: body.enabled, unchanged: plan.unchanged, enabledPack: plan.enabledPack, ...(plan.named ? { named: plan.named } : {}), ...(install ? { install: { changed: install.changed, skipped: install.skipped } } : {}) } } };
     }
     try { setPackAgentEnabled({ home, pack, agent, enabled: body.enabled }); } catch (error) { throw packAgentError(error); }
     const install = plan.enabledPack && !plan.unchanged ? await runInstall({ home, adapters: hub.adapters, apply: true }) : null;

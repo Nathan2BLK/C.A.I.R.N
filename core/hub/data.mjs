@@ -9,7 +9,7 @@ import { defaultLedgerPath, latestAuditPath } from '../audit/audit.mjs';
 import { inventory } from '../audit/inventory.mjs';
 import { measureBudget } from '../check/budget.mjs';
 import { blocking, runChecks } from '../check/check.mjs';
-import { doctorReport } from '../doctor.mjs';
+import { doctorKeepingEngines } from '../doctor.mjs';
 import { checkDrift } from '../install/drift.mjs';
 import { runInstall } from '../install/install.mjs';
 import { MODEL_TOOLS, TIERS, allPresets, effectiveTier, readModelsConfig, resolveModel } from '../config/models.mjs';
@@ -27,6 +27,7 @@ import { latestResultFile, resultsDir } from '../transcripts/run.mjs';
 import { currentVersion } from '../version.mjs';
 import { buildBrief } from '../brief.mjs';
 import { readUserConfig } from '../config/user-config.mjs';
+import { agentIsOff, readAgentsOff } from '../pack-choices.mjs';
 import { CROSS_BRAIN_AUDIENCE } from '../brain/retrieval.mjs';
 import { RETRIEVAL_LEDGER, retrievalSavings } from '../brain/retrieval-usage.mjs';
 import { loadBrains, resolveActiveBrain, resolveRegisteredBrain } from '../brain/brains.mjs';
@@ -52,6 +53,7 @@ import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 import { plural } from '../plural.mjs';
 import { buildTimeline } from '../brain/timeline.mjs';
 import { brainGraph } from '../brain/graph.mjs';
+import { PACK_ITEM_KINDS, packItem } from '../pack-item.mjs';
 import { featureOn } from '../features.mjs';
 import { applyPull, applyPush, fetchBrain } from '../brain/sync.mjs';
 
@@ -60,6 +62,9 @@ const DAY = 86400000;
 const INVALIDATES_TOO = { brain: ['brainsList'] };
 // A cached result older than this is called out in `notes` with its age.
 const STALE = { audit: 7 * DAY, replay: 7 * DAY, baseline: 30 * DAY, ledger: DAY };
+// Finding the programs a pack needs (Slidev, Pandoc...) starts each of them, which takes seconds; a Cairn
+// setting never changes the answer, so it is kept this long. "Check again" looks at once.
+const ENGINES_TTL = 10 * 60000;
 const MAX_PREVIEW = 8000;
 const HISTORY = 30;
 const MAX_FAILURES = 50; // per scenario in GET /api/quality; the rest is counted in failuresOmitted
@@ -279,12 +284,13 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters, timings })
   };
 }
 
-// A pack's contents with, on each agent, `off` (the person turned it off) and `lock` (why it cannot be).
+// A pack's contents with, on each agent, `off` (the person turned it off), `named` (the modes that mention it)
+// and `lock` (why it cannot be turned off).
 function withAgentStates(contents, states) {
   if (!states || !contents?.agents?.length) return contents;
   return { ...contents, agents: contents.agents.map((agent) => {
     const state = states.get(agent.name);
-    return state ? { ...agent, off: state.off, ...(state.lock ? { lock: state.lock } : {}) } : agent;
+    return state ? { ...agent, off: state.off, ...(state.named.length ? { named: state.named } : {}), ...(state.lock ? { lock: state.lock } : {}) } : agent;
   }) };
 }
 
@@ -315,7 +321,8 @@ export class HubData {
     }, { ttl: 60000 });
     // Doctor and cairn check are seconds of synchronous work: they run in a worker thread so the server keeps
     // answering (the first page used to wait ~1.2 s behind them). If the worker cannot start, they run inline.
-    this.doctor = new Snapshot(() => this.offThread('doctor', { vault: this.vault ?? null }, () => doctorReport({ home: this.home, vault: this.vault ?? undefined })), { ttl: 60000 });
+    this.engines = { at: 0, found: {} };
+    this.doctor = new Snapshot(() => this.computeDoctor(), { ttl: 60000 });
     this.checks = new Snapshot(() => this.offThread('checks', {}, async () => {
       const result = await runChecks({ home: this.home, packs: installPackNames({ home: this.home }), adapters: this.adapters });
       return { warnings: blocking(result.findings).length, findings: result.findings.length };
@@ -370,6 +377,28 @@ export class HubData {
     } catch {
       return inline();
     }
+  }
+
+  // The doctor report. After a change made in the app (the snapshot was invalidated) the programs found earlier
+  // are reused whatever their age, so a switch never waits for them; a routine refresh looks again when they
+  // are older than ENGINES_TTL. Only programs not looked up yet are started.
+  async computeDoctor() {
+    const changed = this.doctor.at === null;
+    if (!changed && Date.now() - this.engines.at > ENGINES_TTL) this.engines = { at: 0, found: {} };
+    const engines = this.engines;
+    const { report, found } = await this.offThread('doctor', { vault: this.vault ?? null, engines: engines.found },
+      () => doctorKeepingEngines({ home: this.home, vault: this.vault ?? undefined, engines: engines.found }));
+    if (Object.keys(found).length > Object.keys(engines.found).length) {
+      engines.found = found;
+      engines.at ||= Date.now();
+    }
+    return report;
+  }
+
+  /** "Check again": the next doctor report starts every program again. */
+  recheckDoctor() {
+    this.engines = { at: 0, found: {} };
+    this.doctor.invalidate();
   }
 
   // Warm the caches the first page reads, in parallel, so the first GETs answer from memory instead of
@@ -974,9 +1003,8 @@ export class HubData {
 
   // GET /api/install
   async install() {
-    const snapshot = await this.installSnapshot.get();
+    const [snapshot, doctor] = await Promise.all([this.installSnapshot.get(), this.doctor.get()]);
     if (!snapshot.value) throw new HubError(500, 'install_failed', `Install state could not be computed: ${snapshot.error?.message ?? 'unknown error'}`);
-    const doctor = await this.doctor.get();
     return { notes: [...snapshot.value.notes], data: { ...snapshot.value.data, doctor: doctor.value, doctorStatus: doctorStatus(doctor.value) } };
   }
 
@@ -999,7 +1027,15 @@ export class HubData {
       }
       return usage;
     };
-    const agents = packs.filter((pack) => pack !== PERSONAL_PACK).flatMap((pack) => packAgents(pack).map((agent) => ({
+    // An agent the person turned off is not on the team: it is listed apart, so the screen can say where it went.
+    let choices = new Map();
+    try { choices = readAgentsOff(readUserConfig({ home: this.home })).off; } catch { choices = new Map(); }
+    const turnedOff = [];
+    const agents = packs.filter((pack) => pack !== PERSONAL_PACK).flatMap((pack) => packAgents(pack).filter((agent) => {
+      if (!agentIsOff(choices, pack, agent.name)) return true;
+      turnedOff.push({ name: agent.name, pack });
+      return false;
+    }).map((agent) => ({
       name: agent.name,
       pack,
       description: agent.description ?? '',
@@ -1060,7 +1096,7 @@ export class HubData {
     return {
       notes,
       data: {
-        packs, agents, skills, auditGenerated: audit?.data?.generated ?? null,
+        packs, agents, turnedOff, skills, auditGenerated: audit?.data?.generated ?? null,
         models: {
           ...models, presets: allPresets(models, packPresetTiers(packModels)), tools: [...MODEL_TOOLS], tiers: [...TIERS], quotaSuggestion,
           packTierSets: Object.entries(packModels.tierSets).map(([id, { title, pack, mappings }]) => ({ id, title, pack, mappings })),
@@ -1214,6 +1250,16 @@ export class HubData {
     const target = brain ? this.brainTargetFor(brain) : this.activeBrainTarget();
     const note = brainNoteView(target.root, { path, mode, section }, this.settings().settings.showRestricted, target.audience, target.foreign);
     return { notes: [], data: { ...note, obsidianUri: obsidianUri(target.root, note.path), brain: target.id } };
+  }
+
+  // GET /api/packs/item?pack=&kind=&name=: one part of a pack, opened (core/pack-item.mjs), on or off alike.
+  packItem({ pack = '', kind = '', name = '' } = {}) {
+    if (!PACK_ITEM_KINDS.includes(kind)) throw new HubError(400, 'bad_request', `kind must be one of ${PACK_ITEM_KINDS.join(', ')}`);
+    const record = readPackRecords({ home: this.home }).find((item) => item.id === pack && !item.skipRules?.includes('pack-id-taken'));
+    if (!record) throw new HubError(404, 'not_found', `Unknown pack: ${pack}`);
+    const item = packItem(record, kind, name);
+    if (!item) throw new HubError(404, 'not_found', `Pack ${pack} has no ${kind}${name ? ` ${name}` : ''} to show`);
+    return { notes: item.cut ? ['Long text: only the start is shown.'] : [], data: item };
   }
 
   // GET /api/brain/graph?brain=: the brain explorer's map (core/brain/graph.mjs): every note the screen may show,

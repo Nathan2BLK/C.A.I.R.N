@@ -12,6 +12,7 @@ import { canonicalName } from '../spec/protected.mjs';
 import { PERSONAL_PACK } from '../personal/pack.mjs';
 import { FIELDS, KIND_INFO, LIMITS, CREATE_KINDS } from './model.mjs';
 import { agentEntry, listOf, modeEntry, ruleLine, skillText } from './build.mjs';
+import { CARD_FILE, declaredCard, packCardFindings } from './pack-card.mjs';
 import { templateFindings, templateManifest, TEMPLATES_DIR } from './brain-template.mjs';
 
 const SEVERITY_ORDER = { error: 0, warn: 1, info: 2 };
@@ -20,10 +21,12 @@ const filled = (value) => (Array.isArray(value) ? listOf(value).length > 0 : typ
 /**
  * Checks a draft. `context` is authorContext(); `target` where it would go ({ kind: 'personal' } or
  * { kind: 'pack', pack: '<id>' }); `editing` the name of the definition being edited (its own name is
- * not "taken"). Returns { ok, findings, preview, impact }: ok is false while an error remains;
+ * not "taken"); `existing` what is saved under that name now (existingOf in save.mjs), for the kinds whose
+ * check compares with it. Returns { ok, findings, preview, impact, card }: `card` is what people will read on
+ * the pack's or the brain's card ({ title, rows: [{ label, value }] }), null for the other kinds; ok is false while an error remains;
  * warnings are shown and must be fixed before a pack passes `cairn pack validate --strict`.
  */
-export function checkDraft({ kind, draft = {}, context, target = null, editing = null } = {}) {
+export function checkDraft({ kind, draft = {}, context, target = null, editing = null, existing = null } = {}) {
   if (!CREATE_KINDS.includes(kind)) throw new Error(`Unknown kind ${JSON.stringify(kind)}: one of ${CREATE_KINDS.join(', ')}`);
   const findings = [];
   const add = (severity, rule, field, message) => findings.push({ severity, rule, field, message });
@@ -44,6 +47,7 @@ export function checkDraft({ kind, draft = {}, context, target = null, editing =
     return context?.taken?.[what]?.get(canonicalName(name)) ?? null;
   };
   let preview = null;
+  let card = null;
   const impact = {};
   // A skill or agent name becomes a folder or file name: anything but kebab-case is an error here
   // (lint only warns about shipped text; a creation is never written under a name like "../x").
@@ -148,12 +152,14 @@ export function checkDraft({ kind, draft = {}, context, target = null, editing =
 
   if (kind === 'brain-template') {
     const id = String(draft.id ?? '').trim();
-    for (const item of templateFindings(draft, { taken: context?.taken?.['brain-template'] ?? new Map(), editing })) add(item.severity, item.rule, item.field, item.message);
+    const checked = templateFindings(draft, { taken: context?.taken?.['brain-template'] ?? new Map(), editing, before: existing?.manifest ?? null });
+    for (const item of checked.findings) add(item.severity, item.rule, item.field, item.message);
+    if (checked.rows.length) card = { title: 'The card of a brain made from it', rows: checked.rows };
     for (const field of ['title', 'description', 'scope']) {
       const left = placeholderIn(String(draft[field] ?? ''));
       if (left) add('warn', 'placeholder-left', field, `Still has template text ("${left}"); write your own.`);
     }
-    preview = { file: `${TEMPLATES_DIR}${id || '<id>'}/template.json`, content: `${JSON.stringify(templateManifest(draft), null, 2)}\n` };
+    preview = { file: `${TEMPLATES_DIR}${id || '<id>'}/template.json`, content: `${JSON.stringify(templateManifest(draft, existing?.manifest ?? null), null, 2)}\n` };
     impact.everyTurn = { value: 0, added: 0, note: 'nothing: used only when someone creates a brain from it' };
   }
 
@@ -163,13 +169,20 @@ export function checkDraft({ kind, draft = {}, context, target = null, editing =
       const problem = packIdProblem(id);
       if (problem) add('error', 'pack-id', 'id', problem.message);
       else if (!KEBAB.test(id)) add('error', 'pack-id', 'id', 'Pack id must be kebab-case.');
+      if (editing && id !== editing) add('error', 'pack-id', 'id', `A pack keeps its id (${editing}): people and other packs name it. Make a new pack to use another one.`);
       const owner = taken('pack', id);
       if (owner && !(context?.workshop ?? []).some((pack) => pack.id === id)) add('error', 'name-taken', 'id', `A pack named ${id} already exists (${owner}): choose another id.`);
     }
     if (String(draft.title ?? '').length > 60) add('error', 'pack-title', 'title', 'Title is at most 60 characters.');
     if (String(draft.description ?? '').length > 200) add('error', 'pack-description', 'description', 'Description is at most 200 characters.');
     if (!filled(draft.description)) add('warn', 'pack-description', 'description', 'Say what the pack is for: it is what people read before they add it.');
+    const checked = packCardFindings(draft, { existing });
+    for (const item of checked.findings) add(item.severity, item.rule, item.field, item.message);
+    card = { title: 'The card people read before they turn it on', rows: checked.rows };
     preview = { file: 'pack.json', entry: { name: id, title: draft.title ?? null, description: draft.description ?? null } };
+    const declared = declaredCard(draft, existing?.card);
+    if (declared) preview = { file: `pack.json and ${CARD_FILE}`, content: `${JSON.stringify(preview.entry, null, 2)}\n\n${JSON.stringify(declared, null, 2)}\n` };
+    impact.everyTurn = { value: 0, added: 0, note: 'nothing by itself: only what it holds' };
   }
 
   // Duplicates (the same rule on the same field) are said once; errors first.
@@ -180,5 +193,5 @@ export function checkDraft({ kind, draft = {}, context, target = null, editing =
     seen.add(key);
     return true;
   }).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
-  return { ok: !unique.some(({ severity }) => severity === 'error'), clean: !unique.some(({ severity }) => severity !== 'info'), findings: unique, preview, impact };
+  return { ok: !unique.some(({ severity }) => severity === 'error'), clean: !unique.some(({ severity }) => severity !== 'info'), findings: unique, preview, impact, card };
 }

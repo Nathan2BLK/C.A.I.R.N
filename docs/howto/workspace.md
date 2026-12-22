@@ -11,14 +11,17 @@ what needs you first, and a readable trail of what every agent does, hands off a
 ## Before you start
 
 - The tool's CLI is installed and signed in: `claude` (Claude Code), `copilot` (Copilot CLI, `npm install -g
-  @github/copilot`), `kiro-cli` (Kiro CLI), `codex-acp` (Codex ACP adapter). Check with `cairn workspace tools`.
+  @github/copilot`), `kiro-cli` (Kiro CLI), `codex-acp` (Codex ACP adapter). Check with `cairn workspace tools`
+  and `cairn workspace signin`. A tool that is signed out can [sign in from Cairn](#sign-in-to-a-tool-again).
 - Tools switched off in Setup › *Used by Cairn* are not offered.
 - A folder is optional. When you pick one, pick a project folder you trust: Claude Code runs the folder's own
   hooks and MCP servers (`.claude/settings.json`, `.mcp.json`) without asking, as in any `claude -p` run.
 
 ## Start a chat
 
-1. Open **Sessions** in the sidebar (or press `g` then `w`). The message box is ready: write and press Enter.
+1. Open **Sessions** in the sidebar (or press `g` then `w`). In the Cairn app this page offers **Open the Workspace**:
+   it opens a window with only the Workspace in it (**Control board** in its top bar goes back; **Use it here instead**
+   keeps the old in-board screen). The message box is ready: write and press Enter.
    Nothing else is required. One sentence above the box says what will happen.
 2. **No folder is needed.** Without one the chat runs in an empty folder Cairn makes for it
    (`~/.cairn/workspace/chats/<id>`), never in your home folder: good for a question, an idea, a text, or making
@@ -43,6 +46,26 @@ what needs you first, and a readable trail of what every agent does, hands off a
 Defaults come from your last chat: tool, approvals, model and effort. The starters under the box (ask something,
 work in a project, make an agent or a skill, compare my tools) fill it in for you.
 
+## Sign in to a tool again
+
+When a tool is signed out, its sessions fail. Cairn shows it before you start (under the message box), in a session
+the tool refused, in the guided setup (*Your tools*) and in Setup › Your tools.
+
+1. Choose **Sign in**. Cairn runs the tool's own command (`claude auth login`, `copilot login`, `kiro-cli login` or
+   `codex login`) and the tool opens its page in your browser.
+2. Finish in the browser. The line in Cairn turns to *Signed in* by itself; in a refused session, **Send my message
+   again** picks up where you were.
+
+If the browser does not open, use the link Cairn shows, or **Use a code instead** (Copilot, Kiro, Codex): you confirm
+a code on any device. With Kiro, a company account usually needs the browser way. In a terminal:
+`cairn workspace signin` lists the tools, `cairn workspace signin kiro` signs one in (`--code` for the code way).
+
+- The tool keeps the sign-in. Cairn never asks for a password or token, does not read the tool's credential files and
+  does not show the account name.
+- Copilot CLI has no command that tells whether it is signed in. Cairn goes by its last session; **Check** opens an
+  empty session to find out (no model runs).
+- Kiro may refuse because it believes it is still signed in. **Sign out and in again** then signs it out first.
+
 ## Several tools
 
 - **Compare tools** (in New session, when two or more tools are found): the same task on 2 to 4 tools at once, in
@@ -58,8 +81,14 @@ work in a project, make an agent or a skill, compare my tools) fill it in for yo
 - The conversation reads like a chat: your messages, the agent's answers, and between them **what the agents did**
   as one line (*Read 3 files, ran 2 commands, 1 min*). Open the line to see each step.
 - **How much you see** is yours to choose, beside the title or with `Ctrl O`:
-  **Essentials** (answers and what needs you; the work stays folded), **Steps** (each step as one line, open one
-  to see what it returned) or **Everything** (inputs and outputs open). Thinking can be hidden in Customize.
+  **Story** (answers and what needs you; the work between them is one plain line), **Steps** (each step as one
+  line, open one to see what it returned) or **Everything** (inputs and outputs open). When several agents worked,
+  the same dial has a fourth stop, **Trace**: one lane per agent, live. Thinking can be hidden in Customize.
+- **Agents have faces.** Each agent is a small stone character, always the same for the same agent. It rocks
+  gently and blinks while it works, looks up at you with an orange flag when it asks, and closes its eyes when it is
+  done. In a long list of steps the faces stay still. The plan shows as a
+  cairn beside the dial: a stone is set down each time a part finishes. In Customize you can switch to initials
+  or plain names, hide the cairn, and choose which tabs the side panel shows.
 - When the agent asks, its own options are shown: allow once, allow for the session, deny. Nothing is approved
   without a click; an unanswered question is withdrawn when the turn ends. This card is never folded.
 - The list on the left has a search, pins, and groups: by state (**Needs you**, **Working**, **Your turn**,
@@ -94,6 +123,8 @@ cairn workspace tools                  # what is available, versions, Cairn agen
 cairn workspace run --tool claude-code --cwd E:\Code\my-app "Explain the build script"
 cairn workspace run --tool kiro --cwd E:\Code\my-app --level plan "Plan the export feature"
 cairn workspace run --tool claude-code "Explain git worktrees in five lines"   # no folder: a chat
+cairn workspace signin                 # which tools are signed in
+cairn workspace signin kiro            # sign one in, with its own command
 cairn workspace list                   # past sessions
 ```
 

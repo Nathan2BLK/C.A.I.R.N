@@ -32,7 +32,7 @@ export function useCoachSession(key = KEY) {
 const ANY_KIND = { value: '', label: 'The coach decides', hint: 'It asks what it needs and picks with you.' };
 
 /**
- * <AskBox kinds tools prefs about onStarted onForm onAbout />
+ * <AskBox kinds tools prefs about onStarted onForm onAbout />  `kinds`: what can be made, a new brain included.
  * The first thing on Team › Create. `about`: something the person made, to improve instead of creating.
  * `onForm(kind | null, text)`: the person prefers the form.
  */
@@ -56,7 +56,7 @@ export function AskBox({ kinds, tools, prefs, about = null, onStarted, onForm, o
     <h2 id="cr-ask-h" class="cr-ask-title">${about ? html`Improve <code>${about.name}</code> with the coach` : 'What do you need?'}</h2>
     <p class="cr-ask-lede">${about
       ? 'Say what should be better. The coach reads it, proposes the change and runs the same checks as the form. Nothing is saved before you say yes.'
-      : 'Say it in your own words. The coach asks what it needs, picks what fits (a skill, an agent, a rule…), writes it with you and runs Cairn\'s checks. Nothing is saved before you say yes.'}</p>
+      : 'Say it in your own words. The coach asks what it needs, picks what fits (a skill, an agent, a rule, a brain template, a pack…), writes it with you and runs Cairn\'s checks. Nothing is saved before you say yes.'}</p>
     <${MessageBox} large id="cr-ask-text" inputRef=${input} label=${about ? 'What should be better?' : 'What do you need?'} value=${draft.text} onInput=${draft.setText} onSend=${draft.start}
       sendKey=${prefs.sendKey} placeholder=${about ? 'For example: shorter, and it should also check the indexes' : 'For example: someone who reviews my SQL before I run it'}
       disabled=${!tools.length} primary=${{ label: about ? 'Improve it with the coach' : 'Build it with the coach', icon: 'spark', busy: draft.starting, disabled: !draft.can }} chips=${chips} />
@@ -69,7 +69,7 @@ export function AskBox({ kinds, tools, prefs, about = null, onStarted, onForm, o
         ? html`<${Button} variant="ghost" size="sm" icon="undo" onClick=${() => onAbout(null)}>Create something new instead</${Button}>`
         : html`${guess ? html`<p class="cr-ask-guess" aria-live="polite"><${Icon} name="info" size=${13} /><span>This reads like ${/^[aeiou]/i.test(label(guess.kind)) ? 'an' : 'a'} <strong>${label(guess.kind).toLowerCase()}</strong>: ${guess.why}. The coach will confirm with you.</span></p>` : null}
           ${!said ? html`<p class="cr-ask-examples">Try: ${CREATE_EXAMPLES.map((example) => html`<button key=${example} type="button" class="link-btn" onClick=${() => { draft.setText(example); input.current?.focus(); }}>${example}</button>`)}</p>` : null}
-          <${Button} variant="ghost" size="sm" icon="edit" onClick=${() => onForm(formKind, said)}>${formKind ? `Fill in the ${label(formKind).toLowerCase()} form myself` : 'Fill in a form myself'}</${Button}>`}
+          <${Button} variant="ghost" size="sm" icon="edit" onClick=${() => onForm(formKind, said)}>${formKind === 'brain' ? 'Add a brain myself' : formKind ? `Fill in the ${label(formKind).toLowerCase()} form myself` : 'Fill in a form myself'}</${Button}>`}
     </div>
   </section>`;
 }

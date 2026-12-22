@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -175,6 +175,26 @@ test('budget: with example-org enabled the generated roster stays within the coo
       assert.ok(orgAddition.words <= BUDGETS.packAddition, `${harness.harness} example-org adds ${orgAddition.words}`);
     }
     assert.deepEqual(result.findings.filter(({ rule }) => ['budget-coordinator', 'budget-always-loaded', 'budget-instructions', 'budget-pack-addition'].includes(rule)), []);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// Kiro shipped at exactly 1000 of 1000 words with every shipped pack on, so the first roster line of an
+// outside pack put it over. An outside pack must fit next to all of ours, on every harness.
+const PACK_HEADROOM = 60;
+test(`budget: with every shipped pack on, the coordinator keeps ${PACK_HEADROOM} words free for an outside pack`, async () => {
+  const shipped = readdirSync(new URL('../packs/', import.meta.url), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => name);
+  for (const pack of ['core', 'dev', 'creative', 'manager']) assert.ok(shipped.includes(pack), pack);
+  const home = tempHome(shipped);
+  try {
+    const { output } = await capture(() => runBudget(['--json', '--home', home]));
+    const { harnesses } = JSON.parse(output);
+    assert.deepEqual(harnesses.map(({ harness }) => harness).sort(), ['claude-code', 'copilot', 'kiro']);
+    for (const { harness, coordinator, packAdditions } of harnesses) {
+      assert.ok(packAdditions.some(({ pack, words }) => pack === 'manager' && words > 0), `${harness}: the optional packs are on`);
+      assert.ok(coordinator.words <= BUDGETS.coordinator - PACK_HEADROOM, `${harness} coordinator ${coordinator.words}`);
+    }
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

@@ -124,8 +124,8 @@ export function TeamModelCard({ m }) {
   });
 
   const applyPreset = (name) => {
-    if (!name || name === OWN) return;
-    confirmAction({
+    if (!name || name === OWN) return undefined;
+    return confirmAction({
       action: 'team-model', params: { preset: name },
       title: `Use the ${name} preset for every agent`, verb: 'Apply', tone: 'primary',
       invalidates: ['/api/agents', '/api/install'],
@@ -143,8 +143,8 @@ export function TeamModelCard({ m }) {
 
   const savePreset = () => {
     const name = presetName.trim();
-    if (!name) return;
-    confirmAction({
+    if (!name) return undefined;
+    return confirmAction({
       action: 'team-model', params: { savePreset: { name, overrides: savedOverrides() } },
       title: `Save the "${name}" preset`, verb: 'Save', tone: 'primary',
       invalidates: ['/api/agents'],

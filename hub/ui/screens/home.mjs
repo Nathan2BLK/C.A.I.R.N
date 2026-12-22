@@ -3,6 +3,7 @@
 // Reads /api/overview through lib/model.mjs, plus /api/usage?days=14 (trail, meters), /api/maintenance (waylog
 // when no routine is recorded) and /api/install (first run: what Cairn found) through lib/model-home.mjs.
 // On a first run it shows the onboarding steps (the same list as Setup) as a cairn that grows.
+import { Ticker } from '../components/ticker.mjs';
 import { html, useState, useEffect } from '../vendor/preact-htm.mjs';
 import { cairn } from '../lib/stones.mjs';
 import { useResource, useStore, useNow, invalidate, useMediaQuery } from '../lib/hooks.mjs';
@@ -41,9 +42,9 @@ const LEVEL = {
 };
 
 export function doAction(a) {
-  if (!a) return;
-  if (a.route) { navigate(a.route, a.id); return; }
-  if (a.action) runAction(a.action, { label: a.label, invalidates: ['/api/'] });
+  if (!a) return undefined;
+  if (a.route) { navigate(a.route, a.id); return undefined; }
+  return a.action ? runAction(a.action, { label: a.label, invalidates: ['/api/'] }) : undefined;
 }
 
 /* ---------- "Since your last visit": kept in this browser only ---------- */
@@ -125,7 +126,7 @@ function CreditsCell({ m, meters, loading }) {
 function Readout({ label, to, figure, unit, verdict, foot }) {
   return html`<a class="hm-readout" href=${to}>
     <span class="hm-readout-label">${label}</span>
-    <span class="figure num">${figure}${unit ? html`<span class="figure-unit">${unit}</span>` : null}</span>
+    <span class="figure num"><${Ticker} value=${figure} />${unit ? html`<span class="figure-unit">${unit}</span>` : null}</span>
     ${verdict ? html`<span class=${`hm-verdict tone-${verdict.tone}`}><${Waymark} tone=${verdict.tone} />${verdict.word}</span>` : null}
     <span class="hm-readout-foot">${foot}</span>
   </a>`;

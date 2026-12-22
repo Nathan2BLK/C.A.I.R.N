@@ -1,6 +1,6 @@
 /* =========================================================
-   Livelier controls (feature `lively`, lib/lively.mjs). Every rule hangs on html.lively, which the script sets
-   only when the feature is on, the pointer can hover and the system does not ask for less motion. Durations
+   Livelier controls (lib/lively.mjs). Every rule hangs on html.lively, which the script sets only when
+   Settings › Appearance › Motion is Full, the pointer can hover and the system does not ask for less motion. Durations
    and curves are the tokens of DESIGN.md (shift, tap, settle): a stone that leans and settles back, no bounce loop.
    ========================================================= */
 
@@ -28,6 +28,19 @@
 .lively .lively-card { transition: border-color var(--dur-shift) var(--ease-shift), box-shadow var(--dur-shift) var(--ease-shift), transform var(--dur-settle) var(--ease-settle); }
 .lively .lively-card.is-lit { border-color: var(--line-route); box-shadow: var(--shadow-2); }
 .lively :is(button, a).lively-card:hover { transform: translateY(-2px); }
+/* Tilt: a lifted card leans towards the pointer (--tilt-x/--tilt-y, at most 3 degrees) and settles flat. */
+.lively .lively-card.is-lit { transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); transition-duration: var(--dur-shift), var(--dur-shift), 140ms; }
+.lively :is(button, a).lively-card.is-lit:hover { transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(-2px); }
+
+/* Ripple: a press leaves a ring of the button's own ink that spreads from where it was pressed and fades. */
+.lively .btn { position: relative; overflow: hidden; isolation: isolate; }
+.lively .btn.is-rippling::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  left: var(--ripple-x, 50%); top: var(--ripple-y, 50%); width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  border-radius: 50%; background: currentColor; opacity: 0;
+  animation: lively-ripple 520ms var(--ease-shift);
+}
+@keyframes lively-ripple { from { transform: scale(0); opacity: 0.22; } to { transform: scale(18); opacity: 0; } }
 
 /* Switch: the stone knob squashes under the press and springs into place (settle curve, small overshoot). */
 .lively .switch-thumb { transition: transform var(--dur-settle) var(--ease-settle), background-color var(--dur-tap) var(--ease-shift), width var(--dur-shift) var(--ease-shift); }
@@ -43,10 +56,8 @@
 .lively .range::-moz-range-thumb { transition: transform var(--dur-settle) var(--ease-settle); }
 .lively .range:active::-moz-range-thumb { transform: scale(1.3, 1.1); }
 
-/* Segmented: the chosen segment settles into place instead of switching. */
-.lively .segmented button { transition: background-color var(--dur-shift) var(--ease-shift), color var(--dur-tap) var(--ease-shift), transform var(--dur-settle) var(--ease-settle); }
-.lively .segmented button.is-on { animation: seg-settle var(--dur-settle) var(--ease-settle); }
-@keyframes seg-settle { from { transform: scale(0.94); } to { transform: none; } }
+/* Segmented: the gliding stone (components.css) gives a little under a press. */
+.lively .segmented button:active { transform: scale(0.96); transition: transform var(--dur-tap) var(--ease-shift); }
 
 @media (prefers-reduced-motion: reduce) {
   .lively *, .lively *::before, .lively *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }

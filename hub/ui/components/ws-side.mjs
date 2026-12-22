@@ -6,8 +6,10 @@ import { agentLine, agentTokens, agentTree, folderLabel, KIND_WORD, relPath, sto
 import { fmtDateTime, fmtDurationMs } from '../lib/format.mjs';
 import { CopyButton } from './controls.mjs';
 import { PlanList } from './ws-conversation.mjs';
+import { AgentFace } from './agent-face.mjs';
+import { friendlyAgentName } from '../lib/agent-face.mjs';
 
-function Agents({ state }) {
+function Agents({ state, faces = 'faces' }) {
   const tree = agentTree(state.agents);
   const flow = sessionFlow(state);
   const liveTotal = state.live ? (state.live.inputTokens || 0) + (state.live.cacheWriteTokens || 0) + (state.live.outputTokens || 0) : 0;
@@ -19,7 +21,9 @@ function Agents({ state }) {
       const spent = agentTokens(agent, liveTotal);
       return html`<li key=${agent.id} class=${`ws-lane depth-${Math.min(agent.depth, 3)} is-${agent.status}`}>
         <div class="ws-lane-head">
-          <span class="ws-lane-name">${agent.name}</span>
+          <span class="ws-lane-who"><${AgentFace} name=${agent.name} status=${agent.status} lead=${agent.id === 'main'} look=${faces} size=${26}
+            asking=${state.status === 'needs-you' && agent.status === 'working'} />
+            <span class="ws-lane-name" title=${agent.name}>${faces === 'none' ? agent.name : friendlyAgentName(agent.name)}</span></span>
           <span class="ws-lane-state">${agent.status === 'working' ? 'working' : agent.status === 'failed' ? 'failed' : agent.status === 'done' ? `done${span ? `, ${span}` : ''}` : agent.status === 'stopped' ? 'stopped' : 'waiting'}</span>
         </div>
         ${agent.description && agent.depth ? html`<p class="ws-lane-brief">${agent.description}</p>` : null}
@@ -75,16 +79,18 @@ function Details({ state, tool }) {
 export const SIDE_TAB_LABELS = { agents: 'Agents', plan: 'Plan', files: 'Files', usage: 'Usage', details: 'Details' };
 
 /** <SidePanel state tool tab onTab />: one tab at a time; counts on the tabs say where there is something. */
-export function SidePanel({ state, tool, tab, onTab }) {
+export function SidePanel({ state, tool, tab, onTab, shown = null, faces = 'faces' }) {
   const counts = { agents: state.agents.length, plan: state.plan.length || null, files: state.files.length || null };
-  const tabs = ['agents', 'plan', 'files', 'usage', 'details'];
+  const all = ['agents', 'plan', 'files', 'usage', 'details'];
+  const tabs = shown && shown.length ? all.filter((t) => shown.includes(t)) : all;
+  if (!tabs.includes(tab)) tab = tabs[0];
   return html`<aside class="ws-side" aria-label=${`Session ${SIDE_TAB_LABELS[tab].toLowerCase()}`}>
     <div class="ws-side-tabs" role="tablist" aria-label="About this session">
       ${tabs.map((t) => html`<button key=${t} type="button" role="tab" id=${`ws-tab-${t}`} aria-selected=${String(t === tab)} aria-controls="ws-side-body" class=${t === tab ? 'is-on' : ''} onClick=${() => onTab(t)}>
         ${SIDE_TAB_LABELS[t]}${counts[t] ? html`<span class="ws-count">${counts[t]}</span>` : null}</button>`)}
     </div>
     <div class="ws-side-body" id="ws-side-body" role="tabpanel" aria-labelledby=${`ws-tab-${tab}`}>
-      ${tab === 'agents' ? html`<${Agents} state=${state} />` : null}
+      ${tab === 'agents' ? html`<${Agents} state=${state} faces=${faces} />` : null}
       ${tab === 'plan' ? (state.plan.length ? html`<${PlanList} plan=${state.plan} />` : html`<p class="small ws-muted ws-side-pad">No plan yet. It appears when the agent writes one.</p>`) : null}
       ${tab === 'files' ? (state.files.length
         ? html`<ul class="ws-files">${state.files.slice(0, 80).map((p) => html`<li key=${p} class="code" title=${p}>${relPath(state.cwd, p)}</li>`)}</ul>`

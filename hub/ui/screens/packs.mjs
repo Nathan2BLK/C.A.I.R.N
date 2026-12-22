@@ -1,10 +1,11 @@
 // Packs: the flagship of Cairn's personalisation, on its own screen. The overview shows every
 // pack as a card (its own cairn of stones, what it holds, a switch); #/packs/<name> opens one pack: each agent
-// with its own switch, then skills, modes, MCP servers and what it needs. Reads /api/install through
+// with its own switch, then skills, modes, MCP servers, brand, models, rules and what it needs. Every part opens
+// in the side panel (components/pack-part.mjs) to show what is inside. Reads /api/install through
 // lib/model-setup.mjs (the same pack model as Setup); every change previews first.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
-import { useResource, invalidate } from '../lib/hooks.mjs';
-import { action as postAction, apiMode, recordInstallMock } from '../lib/api.mjs';
+import { useAsk, useResource, invalidate } from '../lib/hooks.mjs';
+import { action as postAction, apiMode, recordInstallMock, setMockOverride } from '../lib/api.mjs';
 import { confirmAction } from '../lib/ui.mjs';
 import { href } from '../lib/router.mjs';
 import { setupModel, mockAfterPack, resultSetup, packSourceResult } from '../lib/model-setup.mjs';
@@ -19,6 +20,7 @@ import { toast } from '../components/toast.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { PackSourceDialog } from '../components/pack-source-dialog.mjs';
 import { PackArt } from '../components/pack-art.mjs';
+import { openPackPart } from '../components/pack-part.mjs';
 
 // Sample data: an agent switched in a preview is replayed onto the mock install, so the screen follows.
 function mockAfterAgent(env, pack, agent, enabled) {
@@ -28,6 +30,17 @@ function mockAfterAgent(env, pack, agent, enabled) {
     p.contents.agents = p.contents.agents.map((a) => (a.name === agent ? { ...a, off: !enabled } : a));
   }
   return env.data ? { ...env, data: d } : d;
+}
+
+// The same choice on the sample team, so Team follows the switch as it does on real data.
+const mockOff = new Map();
+function mockTeamAfterAgent(pack, agent, enabled) {
+  mockOff.set(`${pack}/${agent}`, { pack, name: agent, off: !enabled });
+  setMockOverride('agents', (env) => {
+    const off = [...mockOff.values()].filter((x) => x.off);
+    return { ...env, data: { ...env.data, turnedOff: off.map(({ pack: p, name }) => ({ name, pack: p })),
+      agents: env.data.agents.filter((a) => !off.some((x) => x.pack === a.pack && x.name === a.name)) } };
+  });
 }
 
 function Loading() {
@@ -82,34 +95,37 @@ function PackCard({ p, i, onToggle }) {
 function AgentRow({ a, p, canSwitch, onAgent }) {
   const off = a.off;
   return html`<li class=${`pk-agent ${off ? 'is-off' : ''}`}>
-    <div class="pk-agent-text">
-      <p class="pk-agent-name"><code>${a.name}</code>${a.tier ? html`<${Badge} tone="neutral">${a.tier}</${Badge}>` : null}${off ? html`<span class="tag is-dashed">Off</span>` : null}</p>
-      ${a.text ? html`<p class="pk-agent-line muted small">${a.text}</p>` : null}
-      ${a.lock ? html`<p class="pk-agent-lock faint small"><${Icon} name="shield" size=${12} /><span>${a.lock.text}</span></p>` : null}
-    </div>
+    <button type="button" class="pk-open-row pk-agent-text" aria-haspopup="dialog" onClick=${() => openPackPart(p, { name: a.name, open: { kind: 'agent', name: a.name } })}>
+      <span class="pk-agent-name"><code>${a.name}</code>${a.tier ? html`<${Badge} tone="neutral">${a.tier}</${Badge}>` : null}${off ? html`<span class="tag is-dashed">Off</span>` : null}<${Icon} name="chevronRight" size=${14} /></span>
+      ${a.text ? html`<span class="pk-agent-line muted small">${a.text}</span>` : null}
+      ${a.lock ? html`<span class="pk-agent-lock faint small"><${Icon} name="shield" size=${12} /><span>${a.lock.text}</span></span>` : null}
+    </button>
     <div class="pk-agent-ctl">
-      ${a.lock && !off ? html`<span class="pk-agent-kept small faint" title=${a.lock.text}>Always with the pack</span>`
+      ${a.lock && !off ? html`<span class="pk-agent-kept small faint" title=${a.lock.text}>Always on</span>`
         : canSwitch ? html`<${Switch} checked=${!off} onChange=${() => onAgent(p, a)} label=${`${a.name}: ${off ? 'off' : 'on'}. ${off ? 'Turn on' : 'Turn off'} with a preview first`} />`
           : null}
     </div>
   </li>`;
 }
 
-function Group({ title, items, code = true }) {
-  if (!items || !items.length) return null;
-  return html`<section class="pk-group" aria-label=${title}>
-    <h3 class="sub-head">${title} <span class="faint num">${items.length}</span></h3>
-    <ul class="pk-items">${items.map((it) => html`<li key=${it.name}>
-      <span class="pk-item-name">${code ? html`<code>${it.name}</code>` : it.name}${it.badge ? html` <${Badge} tone="neutral">${it.badge}</${Badge}>` : null}</span>
-      ${it.text ? html`<span class="pk-item-text muted small">${it.text}</span>` : null}
-    </li>`)}</ul>
+// One kind of thing a pack holds, as a card of rows. A row with something inside is a button that opens it.
+function Group({ g, p }) {
+  return html`<section class="card pk-group" aria-labelledby=${`pk-g-${g.id}`}>
+    <header class="card-head"><h2 class="card-title" id=${`pk-g-${g.id}`}>${g.title} <span class="card-count">${g.items.length}</span></h2></header>
+    <ul class="pk-items">${g.items.map((it) => {
+      const body = html`<span class="pk-item-name">${g.plain ? it.name : html`<code>${it.name}</code>`}${it.badge ? html` <${Badge} tone="neutral">${it.badge}</${Badge}>` : null}${it.open ? html`<${Icon} name="chevronRight" size=${14} />` : null}</span>
+        ${it.text ? html`<span class="pk-item-text muted small">${it.text}</span>` : null}`;
+      return html`<li key=${`${it.name} ${it.open ? it.open.name : ''}`}>${it.open
+        ? html`<button type="button" class="pk-open-row" aria-haspopup="dialog" onClick=${() => openPackPart(p, it)}>${body}</button>`
+        : html`<div class="pk-item">${body}</div>`}</li>`;
+    })}</ul>
   </section>`;
 }
 
 function PackDetail({ p, onToggle, onAgent, onSource }) {
   const c = p.contents;
-  const groups = c ? Object.fromEntries(c.groups.map((g) => [g.id, g.items])) : {};
-  const canSwitch = p.kind !== 'personal' && !p.base;
+  const groups = c ? c.groups.filter((g) => g.id !== 'agents') : [];
+  const canSwitch = p.kind !== 'personal';
   const switchable = c ? c.agents.filter((a) => !a.lock).length : 0;
   return html`<div class="pk-detail fade-in">
     <a class="pk-back link-btn small" href=${href('packs')}><${Icon} name="arrowLeft" size=${14} /><span>All packs</span></a>
@@ -121,7 +137,7 @@ function PackDetail({ p, onToggle, onAgent, onSource }) {
         <p class="lede">${p.blurb}</p>
         <dl class="pk-hero-facts">
           <div><dt>Always-loaded words</dt><dd class="num">${p.base ? 'counted in the base' : p.words !== null && p.words !== undefined ? `+${fmtInt(p.words)}` : 'measured after install'}</dd></div>
-          ${c ? html`<div><dt>Agents on</dt><dd class="num">${c.counts.agentsOn} of ${c.counts.agents}</dd></div>` : null}
+          ${c && c.agents.length ? html`<div><dt>Agents on</dt><dd class="num">${c.counts.agentsOn} of ${c.counts.agents}</dd></div>` : null}
           ${p.kind === 'external' ? html`<div><dt>From</dt><dd><code>${p.source || 'a local folder'}</code>${p.ref ? html` at <code>${p.ref}</code>` : null}</dd></div>` : null}
         </dl>
       </div>
@@ -135,24 +151,16 @@ function PackDetail({ p, onToggle, onAgent, onSource }) {
     ${p.offWarning && p.enabled ? html`<p class="pk-warn small muted"><${Icon} name="info" size=${14} /><span>${p.offWarning}</span></p>` : null}
     ${c && c.problems.length ? html`<p class="pk-warn small"><${Badge} tone="warn">Check</${Badge}><span>${c.problems.join('; ')}</span></p>` : null}
     ${!c ? html`<${EmptyState} compact icon="spark" title="Your accepted improvements" body="This pack fills with the rules and skills you accept from the coach. Revert one in Improvements." action=${{ label: 'Open Improvements', href: href('improvements') }} />` : html`
-    <div class="pk-detail-grid">
-      <section class="card pk-agents" aria-labelledby="pk-agents-h">
+    <div class=${`pk-detail-grid ${c.agents.length ? '' : 'is-parts'}`}>
+      ${c.agents.length ? html`<section class="card pk-agents" aria-labelledby="pk-agents-h">
+        <header class="card-head"><h2 id="pk-agents-h" class="card-title">Agents <span class="card-count">${c.agents.length}</span></h2></header>
         <div class="card-pad">
-          <h2 id="pk-agents-h" class="card-title">Agents</h2>
-          <p class="small muted">${!c.agents.length ? 'This pack adds no agent.'
-            : !canSwitch ? 'The base of the team: these agents are always there.'
-              : switchable ? `Turn off an agent you do not need: the rest of the pack stays. ${p.enabled ? 'Your tools follow at once.' : 'It applies when the pack is on.'}`
-                : 'Each agent here is part of how the coordinator works, so they come with the pack together.'}</p>
-          ${c.agents.length ? html`<ul class="pk-agent-list">${c.agents.map((a) => html`<${AgentRow} key=${a.name} a=${a} p=${p} canSwitch=${canSwitch} onAgent=${onAgent} />`)}</ul>` : null}
+          <p class="small muted">${switchable ? `Turn off an agent you do not need: the rest of the pack stays. ${p.enabled ? 'Your tools follow at once.' : 'It applies when the pack is on.'}`
+            : 'Each agent here is part of how the coordinator works, so they come with the pack together.'}</p>
+          <ul class="pk-agent-list">${c.agents.map((a) => html`<${AgentRow} key=${a.name} a=${a} p=${p} canSwitch=${canSwitch} onAgent=${onAgent} />`)}</ul>
         </div>
-      </section>
-      <div class="pk-side">
-        <${Group} title="Skills" items=${groups.skills} />
-        <${Group} title="Coordinator modes" items=${groups.modes} />
-        <${Group} title="MCP servers" items=${groups.mcp} />
-        <${Group} title="Also" items=${groups.other} code=${false} />
-        <${Group} title="Needs" items=${groups.needs} code=${false} />
-      </div>
+      </section>` : null}
+      <div class="pk-side">${groups.map((g) => html`<${Group} key=${g.id} g=${g} p=${p} />`)}</div>
     </div>`}
     <p class="faint small pk-cli">Same from a terminal: <${CommandHint} cmd=${`cairn pack info ${p.name}`} /></p>
   </div>`;
@@ -160,9 +168,8 @@ function PackDetail({ p, onToggle, onAgent, onSource }) {
 
 export function PacksScreen({ route }) {
   const res = useResource('/api/install');
-  const [request, setRequest] = useState(null);
-  const [sourceRequest, setSourceRequest] = useState(null);
-  const [checking, setChecking] = useState(false);
+  const setup = useAsk();
+  const source = useAsk();
   const query = (route && route.query) || {};
   const [filter, setFilter] = useState(PACK_FILTERS.includes(query.show) ? query.show : 'all');
   const mock = apiMode().mode === 'mock';
@@ -177,42 +184,43 @@ export function PacksScreen({ route }) {
   const onToggle = (p) => {
     const turnOn = !p.enabled;
     const packsAfter = m.packs.filter((x) => x.kind === 'shipped' && (x.name === p.name ? turnOn : x.enabled)).map((x) => x.name);
-    setRequest({ key: Date.now(), action: turnOn ? 'pack-enable' : 'pack-disable', params: { name: p.name }, pack: p, packsAfter,
+    return setup.ask({ action: turnOn ? 'pack-enable' : 'pack-disable', params: { name: p.name }, pack: p, packsAfter,
       title: `${turnOn ? 'Turn on' : 'Turn off'} ${p.title}`, verb: turnOn ? 'Turn on and install' : 'Turn off and install', tone: turnOn ? 'primary' : 'danger' });
   };
   const onApplied = (req, data) => {
-    setRequest(null);
     if (mock) recordInstallMock((e) => mockAfterPack(e, req.params.name, req.action === 'pack-enable'));
-    invalidate('/api/');
+    setup.finish(invalidate('/api/'));
     const t = resultSetup(req.action, data, {});
     toast({ tone: t.tone, title: t.title, body: t.body, timeout: 9000 });
   };
   const onAgent = (p, a) => {
     const enabled = a.off;
-    confirmAction({ action: 'pack-agent', params: { pack: p.name, agent: a.name, enabled }, title: `${enabled ? 'Turn on' : 'Turn off'} ${a.name}`,
+    return confirmAction({ action: 'pack-agent', params: { pack: p.name, agent: a.name, enabled }, title: `${enabled ? 'Turn on' : 'Turn off'} ${a.name}`,
       verb: enabled ? 'Turn on' : 'Turn off', tone: enabled ? 'primary' : 'danger', invalidates: ['/api/'],
-      done: () => { if (mock) recordInstallMock((e) => mockAfterAgent(e, p.name, a.name, enabled)); } });
+      done: () => {
+        if (!mock) return;
+        recordInstallMock((e) => mockAfterAgent(e, p.name, a.name, enabled));
+        mockTeamAfterAgent(p.name, a.name, enabled);
+      } });
   };
-  const onSource = (kind, p) => setSourceRequest({ key: Date.now(), action: kind, pack: p });
+  const onSource = (kind, p) => source.ask({ action: kind, pack: p });
   const onSourceApplied = (req, data) => {
-    setSourceRequest(null);
-    invalidate('/api/');
+    source.finish(invalidate('/api/'));
     const t = packSourceResult(req.action, data);
     toast({ tone: mock ? 'info' : t.tone, title: t.title, body: mock ? 'Sample data: nothing was fetched or written.' : t.body, timeout: 9000 });
   };
   const runCheck = async () => {
-    setChecking(true);
     try {
       const env = await postAction('pack-check', {});
-      invalidate('/api/install');
+      await invalidate('/api/install');
       const r = (env.data && env.data.result) || {};
       toast({ tone: r.failed ? 'warn' : 'ok', title: r.available ? plural(r.available, 'pack update') + ' available' : 'Your packs are up to date', timeout: 8000 });
     } catch (err) {
       toast({ tone: 'error', title: 'The update check did not run', body: err.message, timeout: 9000 });
-    } finally { setChecking(false); }
+    }
   };
-  const dialogs = html`<${SetupPreviewDialog} request=${request} onClose=${() => setRequest(null)} onApplied=${onApplied} />
-    <${PackSourceDialog} request=${sourceRequest} onClose=${() => setSourceRequest(null)} onApplied=${onSourceApplied} />`;
+  const dialogs = html`<${SetupPreviewDialog} request=${setup.request} onClose=${setup.close} onApplied=${onApplied} />
+    <${PackSourceDialog} request=${source.request} onClose=${source.close} onApplied=${onSourceApplied} />`;
 
   if (name) {
     const p = v.packs.find((x) => x.name === name);
@@ -227,7 +235,7 @@ export function PacksScreen({ route }) {
   return html`<div class="page page-packs">
     <${PageHeader} title="Packs"
       lede="A pack is a set of agents, skills and rules for your AI tools. Turn on the packs you use, and inside a pack, only the agents you want."
-      actions=${html`${v.fromGit ? html`<${Button} variant="ghost" icon="refresh" busy=${checking} onClick=${runCheck}>Check for updates</${Button}>` : null}
+      actions=${html`${v.fromGit ? html`<${Button} variant="ghost" icon="refresh" onClick=${runCheck}>Check for updates</${Button}>` : null}
         <${Button} variant="primary" icon="plus" className="magnetic" onClick=${() => onSource('pack-add', null)}>Add a pack…</${Button}>`} />
     <${StatStrip} label="Packs at a glance" items=${v.stats} />
     <div class="pk-toolbar">
