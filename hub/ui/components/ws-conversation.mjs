@@ -20,10 +20,10 @@ function agentName(state, id) {
 }
 
 /** One step inside a work block: a line; open, it shows what the step ran and what came back. */
-function Step({ item, state, open, onToggle, faces = 'faces' }) {
+function Step({ item, state, open, onToggle, faces = 'faces', again = false }) {
   const by = agentName(state, item.agent);
   const agent = by ? state.agents.find((a) => a.id === item.agent) : null;
-  const who = by ? html`<span class="wsc-by" title=${by}><${AgentFace} name=${by} status=${agent?.status} look=${faces} size=${16} />${faces === 'none' ? by : friendlyAgentName(by)}</span>` : null;
+  const who = by ? html`<span class=${again && faces !== 'none' ? 'wsc-by is-again' : 'wsc-by'} title=${by}>${again ? null : html`<${AgentFace} name=${by} status=${agent?.status} look=${faces} size=${16} quiet />`}${faces === 'none' ? by : friendlyAgentName(by)}</span>` : null;
   if (item.kind === 'tool') {
     const running = item.status === 'pending' || item.status === 'in_progress';
     return html`<li class=${`wsc-step is-tool is-${item.status} ${by ? 'is-sub' : ''}`}>
@@ -88,7 +88,7 @@ function WorkBlock({ block, state, detail, open, onToggle, now, faces = 'faces' 
       ${time ? html`<span class="wsc-work-time">${time}</span>` : null}
     </button>
     ${open ? html`<ol class="wsc-steps">
-      ${block.items.map((item) => html`<${Step} faces=${faces} key=${item.id} item=${item} state=${state} open=${allOpen ? !openSteps.has(item.id) : openSteps.has(item.id)} onToggle=${() => toggleStep(item.id)} />`)}
+      ${block.items.map((item, i) => html`<${Step} faces=${faces} again=${i > 0 && !!item.agent && block.items[i - 1].agent === item.agent} key=${item.id} item=${item} state=${state} open=${allOpen ? !openSteps.has(item.id) : openSteps.has(item.id)} onToggle=${() => toggleStep(item.id)} />`)}
     </ol>` : null}
   </li>`;
 }

@@ -819,3 +819,13 @@ test('workspace prefs: faces, the plan cairn and the side tabs are kept, and set
   assert.equal(normalizeWorkspacePrefs({ faces: 'emoji' }).faces, 'faces');
   assert.deepEqual(normalizeWorkspacePrefs(normalizeWorkspacePrefs(mine)), mine);
 });
+
+test('workspace faces: parts inside a face only fade, the whole face is what moves', () => {
+  // Moving a part inside the SVG (eyes, crown, flag) made the browser lay the page out on every frame:
+  // measured at 80 % of a slowed processor with a 600-step session open. Only face-rock, on the <svg> box, may transform.
+  const css = readFileSync(new URL('../hub/ui/styles/screens/workspace.css', import.meta.url), 'utf8');
+  const frames = [...css.matchAll(/@keyframes (face-[a-z]+) \{(.*)\}\n/g)].map((m) => ({ name: m[1], body: m[2] }));
+  assert.ok(frames.length >= 3);
+  for (const f of frames) if (f.name !== 'face-rock') assert.ok(!/transform/.test(f.body), `${f.name} must not transform`);
+  assert.match(css, /\.agent-face\.is-quiet, \.agent-face\.is-quiet \* \{ animation: none/);
+});

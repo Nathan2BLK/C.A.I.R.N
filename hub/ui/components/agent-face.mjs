@@ -8,14 +8,15 @@ import { agentFace, FACE_SHAPES, faceMood, MOOD_WORD, planCairn } from '../lib/a
 
 /**
  * <AgentFace name status? asking? lead? look? size? /> `look`: faces, initials or none (the person's choice).
+ * `quiet`: the mood shows but nothing moves (rows of a long list; only a few faces on screen may move).
  * Decorative when a name sits beside it (`label={false}`); otherwise it carries "Planner, working".
  */
-export function AgentFace({ name, status = 'idle', asking = false, lead = false, look = 'faces', size = 22, label = false, className = '' }) {
+export function AgentFace({ name, status = 'idle', asking = false, lead = false, look = 'faces', size = 22, label = false, quiet = false, className = '' }) {
   if (look === 'none') return null;
   const face = agentFace(name, { lead });
   const mood = faceMood(status, { asking });
   const text = `${face.name}, ${MOOD_WORD[mood]}`;
-  return html`<svg class=${`agent-face face-${face.hue} mood-${mood} ${className}`} width=${size} height=${size} viewBox="0 0 24 24"
+  return html`<svg class=${`agent-face face-${face.hue} mood-${mood} ${quiet ? 'is-quiet' : ''} ${className}`} width=${size} height=${size} viewBox="0 0 24 24"
     role=${label ? 'img' : null} aria-label=${label ? text : null} aria-hidden=${label ? null : 'true'}>
     ${face.crown ? html`<rect class="face-crown" x="9" y="1.200" width="6" height="3.400" rx="1.700" />` : null}
     <path class="face-stone" d=${FACE_SHAPES[face.shape]} />

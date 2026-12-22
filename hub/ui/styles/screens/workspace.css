@@ -457,20 +457,23 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .agent-face.mood-resting .face-stone, .agent-face.mood-resting .face-crown { opacity: 0.55; }
 .agent-face.mood-failed .face-stone { stroke: var(--error); stroke-width: 1.2; }
 .agent-face .face-eyes, .agent-face .face-eye, .agent-face .face-crown { transform-box: fill-box; transform-origin: center; }
-/* Working: the eyes look left, right, and blink now and then. Asking: they look up at you. */
-.agent-face.mood-working .face-eyes { animation: face-look 5.2s var(--ease-trail, ease-in-out) infinite; }
+/* Working: the stone rocks gently and blinks now and then. Asking: the eyes look up at you and the flag pulses.
+   Only the whole face moves (transform on the <svg> box) and parts fade (opacity): moving a part inside the
+   SVG makes the browser lay the page out again on every frame, which costs with long sessions. */
+.agent-face.mood-working { animation: face-rock 3.2s var(--p-ease-in-out) infinite alternate; }
 .agent-face.mood-working .face-eye { animation: face-blink 5.2s linear infinite; }
-.agent-face.mood-working .face-crown { animation: face-bob 2.6s var(--ease-trail, ease-in-out) infinite alternate; }
 .agent-face.mood-asking .face-eyes { transform: translateY(-1.3px); }
-.agent-face.mood-asking .face-flag { transform-box: fill-box; transform-origin: center; animation: face-flag 1.6s var(--ease-trail, ease-in-out) infinite alternate; }
-@keyframes face-look { 0%, 18% { transform: translateX(0); } 26%, 48% { transform: translateX(-1.3px); } 58%, 82% { transform: translateX(1.3px); } 92%, 100% { transform: translateX(0); } }
-@keyframes face-blink { 0%, 20%, 24%, 70%, 74%, 100% { transform: scaleY(1); } 22%, 72% { transform: scaleY(0.12); } }
-@keyframes face-bob { from { transform: translateY(0); } to { transform: translateY(-0.9px); } }
-@keyframes face-flag { from { transform: scale(0.8); opacity: 0.75; } to { transform: scale(1.1); opacity: 1; } }
+.agent-face.mood-asking .face-flag { animation: face-flag 1.6s var(--p-ease-in-out) infinite alternate; }
+@keyframes face-rock { from { transform: rotate(-5deg) translateY(0); } to { transform: rotate(5deg) translateY(-1px); } }
+@keyframes face-blink { 0%, 20%, 24%, 70%, 74%, 100% { opacity: 1; } 22%, 72% { opacity: 0; } }
+@keyframes face-flag { from { opacity: 0.45; } to { opacity: 1; } }
 
 .ws-lane-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ws-lane-head { align-items: center; }
 .wsc-by { display: inline-flex; align-items: center; gap: 5px; }
+/* Steps in a row by the same agent: the face shows on the first one, the others keep its place. */
+.wsc-by.is-again { padding-left: 21px; }
+.agent-face.is-quiet, .agent-face.is-quiet * { animation: none !important; }
 .wsc-waiting .agent-face { margin-right: 8px; }
 .wsc-ask-head .agent-face { margin-top: -2px; }
 .ws-bar-meta .agent-face { margin-right: -4px; }
@@ -517,10 +520,10 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-faces-name { font-family: var(--font-display); font-weight: 600; color: var(--text-2); }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-face *, .plan-stone.is-dropping { animation: none !important; }
+  .agent-face, .agent-face *, .plan-stone.is-dropping { animation: none !important; }
   .ws-dial-knob { transition: none; }
 }
 /* The person's motion choice (data-motion on <html>): "calm" and "still" keep the faces quiet, like reduced motion. */
-[data-motion="calm"] .agent-face *, [data-motion="still"] .agent-face *,
+[data-motion="calm"] .agent-face, [data-motion="calm"] .agent-face *, [data-motion="still"] .agent-face, [data-motion="still"] .agent-face *,
 [data-motion="still"] .plan-stone.is-dropping { animation: none !important; }
 [data-motion="still"] .ws-dial-knob { transition: none; }
