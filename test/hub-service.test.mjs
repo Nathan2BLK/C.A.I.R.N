@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { posix, dirname, join } from 'node:path';
 import test from 'node:test';
 import { runHub } from '../cli/commands/hub.mjs';
 import { runService } from '../cli/commands/service.mjs';
@@ -123,7 +123,8 @@ test('autostart from the desktop app: sign-in starts the app in the tray (CAIRN_
   assert.match(odd.content, /^Exec="\/opt\/My \\"App\\"\/\\\$x\/100%%\/Cairn.AppImage" --background$/m);
   const root = mkdtempSync(join(tmpdir(), 'cairn-xdg-'));
   try {
-    const plan = autostartPlan({ home: join(root, '.cairn'), platform: 'linux', node: '/n', cli: '/c', env: { CAIRN_APP_EXE: '/opt/cairn/Cairn', XDG_CONFIG_HOME: join(root, 'cfg') }, userHome: root });
+    // The default home as a Linux plan writes it, also when this runs on Windows.
+    const plan = autostartPlan({ home: posix.join(root, '.cairn'), platform: 'linux', node: '/n', cli: '/c', env: { CAIRN_APP_EXE: '/opt/cairn/Cairn', XDG_CONFIG_HOME: join(root, 'cfg') }, userHome: root });
     const calls = [];
     enableAutostart(plan, { exec: (...call) => { calls.push(call); return ''; } });
     assert.ok(existsSync(plan.file));
