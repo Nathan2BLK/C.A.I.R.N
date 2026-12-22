@@ -33,7 +33,7 @@ export const kiroAgentName = (name) => `${KIRO_AGENT_PREFIX}${name}`;
 // tool for "role not available" and did the role's work itself.
 export const kiroCoordinatorNote = `## Kiro note
 
-Each role is a Kiro agent named \`cairn-<role>\`. Hand off with this session's sub-agent tool (\`subagent\`, \`invoke_sub_agent\` or Kiro Crew's \`spawn_run\`, agents named in \`agent\` or \`agents\`) and a complete brief: the role does not see this conversation. Start independent slices together, in the background when offered; results arrive as messages, do not poll. Only with no sub-agent tool, say so and apply the role's contract yourself.`;
+Each role is a Kiro agent named \`cairn-<role>\`. Hand off with this session's sub-agent tool (\`subagent\`, \`invoke_sub_agent\` or Kiro Crew's \`spawn_run\`, agents named in \`agent\` or \`agents\`) and a complete brief: the role does not see this conversation. Run in the background when offered; results arrive as messages, do not poll. Only with no sub-agent tool, say so and apply the role's contract yourself.`;
 
 // Kiro custom agents load neither steering nor skills on their own (kiro.dev/docs/steering,
 // kiro.dev/docs/skills: "Custom agents don't load skills by default"), so every Cairn agent lists them

@@ -603,7 +603,9 @@ export function previewModel(name, data = {}, context = {}) {
         ...changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
       ],
       more: Math.max(0, changed.length - 40), command: data.command || `cairn pack agent ${p.pack} ${p.agent} ${p.enabled ? 'on' : 'off'}`, reversible: true,
-      undo: `Turn ${p.agent} ${p.enabled ? 'off' : 'on'} again the same way. ${UNDO.backup}`, followUp: null, blocked: null, job: false,
+      undo: `Turn ${p.agent} ${p.enabled ? 'off' : 'on'} again the same way. ${UNDO.backup}`, followUp: null,
+      // A mode that only names the agent keeps working: say what happens in its place before the person confirms.
+      notes: p.named && p.named.length ? [`${p.named.length > 1 ? 'Modes' : 'Mode'} ${p.named.join(', ')} ${p.named.length > 1 ? 'mention' : 'mentions'} ${p.agent}. Without it, the coordinator does a small step itself, or tells you the agent is off.`] : [], blocked: null, job: false,
     };
   }
   if (data.plan && data.plan.pack) {

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { createHub } from '../core/hub/server.mjs';
-import { aiPrompt, draftToSend, findingsByField, shownValue } from '../hub/ui/lib/model-author.mjs';
+import { aiPrompt, coachAsk, draftToSend, findingsByField, improvePrompt, shownValue, suggestKind } from '../hub/ui/lib/model-author.mjs';
 
 // These tests exercise features that ship switched off (core/features.mjs): run them switched on.
 process.env.CAIRN_FEATURES = 'all';
@@ -116,6 +116,19 @@ test('hub author: warnings save only on purpose, and only the personal pack and 
   assert.equal(noToken.status, 403);
 });
 
+test('hub author: a pack is made with its card, opened again and changed', async () => {
+  const draft = { id: 'shared-kit', title: 'Shared kit', description: 'What we share.', audience: 'My team.', data: 'internal', network: ['none'], technologies: ['Node.js [program]: runs the checks'] };
+  const check = await post('author-check', { kind: 'pack', draft });
+  assert.ok(check.json.data.card.rows.some(({ label, value }) => label === 'For' && value === 'My team.'), JSON.stringify(check.json));
+  assert.equal((await post('author-save', { kind: 'pack', draft })).status, 200);
+  const target = { kind: 'pack', pack: 'shared-kit' };
+  const loaded = await post('author-load', { kind: 'pack', name: 'shared-kit', target });
+  assert.deepEqual(loaded.json.data.draft, draft);
+  const changed = await post('author-save', { kind: 'pack', editing: 'shared-kit', target, draft: { ...draft, audience: 'Everyone.' } });
+  assert.equal(changed.json.data.check.card.rows[0].value, 'Everyone.', JSON.stringify(changed.json));
+  assert.equal((await post('author-load', { kind: 'pack', name: 'core', target })).status, 404);
+});
+
 test('hub author model: drafts sent from the form, findings by field, and the words handed to the coach', () => {
   const fields = [{ id: 'name', type: 'text' }, { id: 'steps', type: 'list' }, { id: 'tools', type: 'choices' }, { id: 'userOnly', type: 'boolean' }, { id: 'body', type: 'long' }];
   assert.deepEqual(draftToSend('skill', { name: ' x ', steps: 'a\n\n b ', tools: [], userOnly: false, body: '  ' }, fields), { name: 'x', steps: ['a', 'b'] });
@@ -125,5 +138,18 @@ test('hub author model: drafts sent from the form, findings by field, and the wo
   assert.equal(map.get('name').message, 'first');
   assert.equal(map.size, 1);
   assert.match(aiPrompt('a SQL reviewer', 'agent'), /coach to create an agent .* create skill.*: a SQL reviewer$/);
-  assert.match(aiPrompt(''), /agent, skill, mode, rule or pack .*checks\.$/);
+  assert.match(aiPrompt(''), /agent, skill, mode, rule, brain template or pack, or a new brain, .*checks\.$/);
+  assert.match(aiPrompt('household money', 'brain-template'), /create a brain template for/);
+  assert.match(aiPrompt('', 'brain'), /create a new brain from a brain template for/);
+  assert.equal(coachAsk(aiPrompt('notes on my project', 'brain')), 'notes on my project', 'the page shows the person\'s words only');
+  assert.match(improvePrompt({ kind: 'agent', name: 'sql', target: { kind: 'pack', pack: 'kit' } }, 'shorter'), /my agent "sql" of my pack "kit" with .*: shorter$/);
+  assert.match(improvePrompt({ kind: 'pack', name: 'kit', target: { kind: 'pack', pack: 'kit' } }), /my pack "kit" with/);
+});
+
+test('hub author model: the first guess reads English and French', () => {
+  const guess = (said) => suggestKind(said)?.kind ?? null;
+  assert.deepEqual(['Someone who reviews my SQL', 'Quelqu’un qui relit mon SQL', 'Réponds toujours en français', 'Une checklist avant chaque release', 'Un modèle de brain pour mes clients',
+    'Un nouveau brain pour mon projet', 'A brain for my side project', 'Partager mes agents avec mon équipe', 'oui'].map(guess),
+  ['agent', 'agent', 'rule', 'skill', 'brain-template', 'brain', 'brain', 'pack', null]);
+  assert.equal(suggestKind('A brain for my side project', [{ id: 'agent' }]), null, 'only what can be made here');
 });

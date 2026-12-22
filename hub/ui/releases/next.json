@@ -1,26 +1,78 @@
 {
   "schema": "cairn.release-story/1",
   "version": "next",
-  "headline": "Make your own agents, and know whether they help",
-  "summary": "Create agents, skills, modes, rules and packs with a coach or a form, then test a change to your setup with a controlled, capped experiment.",
+  "headline": "Make your own agents, see who is working, and know whether a change helps",
+  "summary": "The Workspace gets its own window and agents get a face. Packs, Create and Feedback get their own screens, your brain can be backed up to your GitHub in one click, and a controlled experiment tells you whether a change to your setup helps.",
   "highlights": [
     {
       "id": "create",
       "title": "Make your own agents, skills and packs",
-      "pitch": "Say what you need in one sentence and the coach builds it with you, on the Team › Create page itself. Prefer a form? Fill it step by step, or run cairn new in a terminal. Every way checks as you go and saves only when you say yes.",
+      "pitch": "Say what you need in one sentence and the coach builds it with you, on the Create screen itself. Prefer a form? Fill it step by step, or run cairn new in a terminal. Packs can bring brain templates too. Every way checks as you go and saves only when you say yes.",
       "image": {
         "name": "create",
         "alt": "Team › Create: a box to say what you need, the coach's answer beside it, and the form to fill step by step.",
         "shot": {
-          "route": "#/team?view=create",
+          "route": "#/create",
           "wait": 1400
         }
       },
       "try": {
         "label": "Open Create",
-        "href": "#/team?view=create"
+        "href": "#/create"
       },
       "docs": "docs/USER-GUIDE.md#create-your-own-agents-skills-modes-rules-and-brain-templates"
+    },
+    {
+      "id": "packs",
+      "title": "Packs on the rail, and one switch per agent",
+      "pitch": "Packs sits next to Brain on the left rail: every pack is a card with what it holds, and its page lets you turn single agents off without leaving the pack. cairn pack agent does the same from a terminal. Create has its own screen too, and the controls feel livelier.",
+      "image": {
+        "name": "packs",
+        "alt": "The Packs screen: each pack as a card with its agents as stones, some dashed when switched off.",
+        "shot": {
+          "route": "#/packs",
+          "wait": 1400
+        }
+      },
+      "try": {
+        "label": "Open Packs",
+        "href": "#/packs"
+      },
+      "docs": "docs/USER-GUIDE.md#packs-and-usage"
+    },
+    {
+      "id": "pack-card",
+      "title": "See what a pack needs and risks before you add it",
+      "pitch": "cairn pack card shows what a pack holds, what it needs and what it does, with a part its author writes and a part Cairn measures. cairn pack review reads its files for blatant risks and says why. Scripts stay allowed: the review informs, it never blocks.",
+      "docs": "docs/SPEC.md#pack-card"
+    },
+    {
+      "id": "workspace",
+      "title": "A Workspace of its own, where you see who is working",
+      "pitch": "In the Cairn app, the Workspace opens in its own window, apart from the control board. Each agent has a face that shows whether it is working, waiting for you, or done. One dial chooses how much you see, and the plan builds up as a cairn, one stone per finished part.",
+      "image": {
+        "name": "workspace",
+        "alt": "The Workspace: a session with the agents' stone faces, the detail dial and the plan as a cairn in the title bar.",
+        "shot": {
+          "route": "#/workspace/ws-mock-claude",
+          "wait": 1600
+        }
+      },
+      "try": {
+        "label": "Open the Workspace",
+        "href": "#/workspace"
+      },
+      "docs": "docs/howto/workspace.md#make-it-yours"
+    },
+    {
+      "id": "github",
+      "title": "Your brain on your GitHub, your feedback in ours",
+      "pitch": "In the guided setup, Make it for me creates a private repository in your own GitHub account and ties your brain to it; Cairn never sees your token. The Feedback screen cleans what you write on your computer, shows it, then opens the filled-in form on GitHub. Cairn sends nothing itself.",
+      "try": {
+        "label": "Open Feedback",
+        "href": "#/feedback"
+      },
+      "docs": "docs/USER-GUIDE.md"
     },
     {
       "id": "experiments",
@@ -37,12 +89,6 @@
         }
       ],
       "docs": "docs/EVAL.md#controlled-experiments-cairn-eval-run"
-    },
-    {
-      "id": "templates",
-      "title": "Packs that bring their own brain template",
-      "pitch": "A pack can offer brain templates made with cairn new brain-template. They appear in the guided setup, in cairn init --template and in the Brains list, next to the ones Cairn ships.",
-      "docs": "docs/USER-GUIDE.md#create-your-own-agents-skills-modes-rules-and-brain-templates"
     }
   ]
 }

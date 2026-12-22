@@ -53,6 +53,7 @@ import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 import { plural } from '../plural.mjs';
 import { buildTimeline } from '../brain/timeline.mjs';
 import { brainGraph } from '../brain/graph.mjs';
+import { PACK_ITEM_KINDS, packItem } from '../pack-item.mjs';
 import { featureOn } from '../features.mjs';
 import { applyPull, applyPush, fetchBrain } from '../brain/sync.mjs';
 
@@ -280,12 +281,13 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters, timings })
   };
 }
 
-// A pack's contents with, on each agent, `off` (the person turned it off) and `lock` (why it cannot be).
+// A pack's contents with, on each agent, `off` (the person turned it off), `named` (the modes that mention it)
+// and `lock` (why it cannot be turned off).
 function withAgentStates(contents, states) {
   if (!states || !contents?.agents?.length) return contents;
   return { ...contents, agents: contents.agents.map((agent) => {
     const state = states.get(agent.name);
-    return state ? { ...agent, off: state.off, ...(state.lock ? { lock: state.lock } : {}) } : agent;
+    return state ? { ...agent, off: state.off, ...(state.named.length ? { named: state.named } : {}), ...(state.lock ? { lock: state.lock } : {}) } : agent;
   }) };
 }
 
@@ -1216,6 +1218,16 @@ export class HubData {
     const target = brain ? this.brainTargetFor(brain) : this.activeBrainTarget();
     const note = brainNoteView(target.root, { path, mode, section }, this.settings().settings.showRestricted, target.audience, target.foreign);
     return { notes: [], data: { ...note, obsidianUri: obsidianUri(target.root, note.path), brain: target.id } };
+  }
+
+  // GET /api/packs/item?pack=&kind=&name=: one part of a pack, opened (core/pack-item.mjs), on or off alike.
+  packItem({ pack = '', kind = '', name = '' } = {}) {
+    if (!PACK_ITEM_KINDS.includes(kind)) throw new HubError(400, 'bad_request', `kind must be one of ${PACK_ITEM_KINDS.join(', ')}`);
+    const record = readPackRecords({ home: this.home }).find((item) => item.id === pack && !item.skipRules?.includes('pack-id-taken'));
+    if (!record) throw new HubError(404, 'not_found', `Unknown pack: ${pack}`);
+    const item = packItem(record, kind, name);
+    if (!item) throw new HubError(404, 'not_found', `Pack ${pack} has no ${kind}${name ? ` ${name}` : ''} to show`);
+    return { notes: item.cut ? ['Long text: only the start is shown.'] : [], data: item };
   }
 
   // GET /api/brain/graph?brain=: the brain explorer's map (core/brain/graph.mjs): every note the screen may show,

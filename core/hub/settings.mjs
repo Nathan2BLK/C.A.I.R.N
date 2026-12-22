@@ -6,7 +6,9 @@ import { HubError, keepBrokenCopy } from './util.mjs';
 import { UNSAFE_KEYS } from '../security/safe-keys.mjs';
 import { parseJson } from '../fs/json.mjs';
 import { normalizeWorkspacePrefs } from '../../hub/ui/lib/workspace-prefs.mjs';
+import { lookProblems } from '../../hub/ui/lib/look.mjs';
 import { GUIDE_IDS, GUIDE_STATES } from '../../hub/ui/lib/guide-steps.mjs';
+import { MAX_TERMS, termProblem } from '../../hub/ui/lib/feedback.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 export const MAX_LAYOUT_CARDS = 50;
@@ -31,6 +33,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   theme: 'system',
   density: 'comfortable',
   accent: null,
+  // Motion, text size, corners and rail labels (hub/ui/lib/look.mjs); null until the person changes one.
+  look: null,
   layoutPreset: 'overview',
   layout: [],
   showRestricted: false,
@@ -43,6 +47,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   usage: DEFAULT_USAGE,
   // How the person set up their Workspace screen (hub/ui/lib/workspace-prefs.mjs); null until they change it.
   workspace: null,
+  // Words the Feedback screen always takes out of a report (an employer, a client, a project). They stay in this file.
+  feedbackTerms: Object.freeze([]),
 });
 
 const ENUMS = {
@@ -170,6 +176,21 @@ function validateWorkspace(value) {
   return normalizeWorkspacePrefs(value);
 }
 
+/** The Feedback screen's own words: a list of up to MAX_TERMS short words, no repeats; missing means none. */
+function validateFeedbackTerms(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) invalid('feedbackTerms must be a list of words');
+  if (value.length > MAX_TERMS) invalid(`feedbackTerms holds at most ${MAX_TERMS} words`);
+  const kept = [];
+  value.forEach((item, index) => {
+    if (typeof item !== 'string') invalid(`feedbackTerms[${index}] must be text`);
+    const problem = termProblem(item, kept);
+    if (problem) invalid(`feedbackTerms[${index}]: ${problem}`);
+    kept.push(item.replace(/\s+/g, ' ').trim());
+  });
+  return kept;
+}
+
 /** The guided setup's state: null, or { state, step } with known values only. */
 function validateGuide(value) {
   if (value === undefined || value === null) return null;
@@ -191,6 +212,8 @@ export function validateSettings(value) {
   if (value.accent !== null && !(typeof value.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(value.accent))) {
     invalid('accent must be null or a #rrggbb colour');
   }
+  const lookIssues = lookProblems(value.look);
+  if (lookIssues.length) invalid(lookIssues[0]);
   if (typeof value.showRestricted !== 'boolean') invalid('showRestricted must be true or false');
   if (value.showCommands !== undefined && typeof value.showCommands !== 'boolean') invalid('showCommands must be true or false');
   const displayName = validateDisplayName(value.displayName);
@@ -213,6 +236,7 @@ export function validateSettings(value) {
     theme: value.theme,
     density: value.density,
     accent: value.accent === null ? null : value.accent.toLowerCase(),
+    look: value.look ? { ...value.look } : null,
     layoutPreset: value.layoutPreset,
     layout,
     showRestricted: value.showRestricted,
@@ -222,6 +246,7 @@ export function validateSettings(value) {
     guide,
     usage: validateUsage(value.usage),
     workspace: validateWorkspace(value.workspace),
+    feedbackTerms: validateFeedbackTerms(value.feedbackTerms),
   };
 }
 

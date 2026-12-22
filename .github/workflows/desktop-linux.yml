@@ -1,0 +1,144 @@
+# The Cairn desktop app on Linux (spike, not released): builds the .deb and the AppImage, installs the
+# .deb on a clean Ubuntu, starts the app like a person does (real WebKitGTK window under a virtual
+# screen), and keeps a screenshot of the Home screen. Nothing here publishes or signs anything.
+# Read-only token, no secret: pull requests reach this workflow. Runs on drafts too.
+name: Desktop app (Linux)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop-linux.yml'
+      - 'scripts/desktop-stage.mjs'
+      - 'scripts/desktop-ui-smoke-webdriver.mjs'
+      - 'scripts/rust-notices.mjs'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: desktop-linux-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  TAURI_CLI_VERSION: 2.13.1
+  TAURI_DRIVER_VERSION: 2.2.0
+
+jobs:
+  linux:
+    name: desktop / linux packages and window
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning] spike: no artifact of this job is signed or published
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/tauri-driver
+            desktop/src-tauri/target
+          key: desktop-linux-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}-${{ env.TAURI_DRIVER_VERSION }}
+      - name: System libraries and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 webkit2gtk-driver
+      - name: Stage Cairn and Node.js (pinned, hash-checked)
+        id: stage
+        env:
+          RUN: ${{ github.run_number }}
+          PR: ${{ github.event.pull_request.number || 'main' }}
+        run: |
+          base=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
+          version=$(node scripts/preview-channel.mjs version --base "$base" --run "$RUN" --pr "$PR")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          node scripts/desktop-stage.mjs --platform linux-x64 --version "$version"
+      - name: Install the Tauri CLI (exact version, no install scripts)
+        run: npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/tauri-cli" "@tauri-apps/cli@$TAURI_CLI_VERSION"
+      - name: Build the .deb and the AppImage
+        working-directory: desktop
+        run: node "$RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --bundles deb,appimage --config src-tauri/bundle-stage/tauri.bundle.json
+      - name: Find the packages
+        id: built
+        env:
+          VERSION: ${{ steps.stage.outputs.version }}
+        run: |
+          bundle=desktop/src-tauri/target/release/bundle
+          deb=$(ls "$bundle"/deb/Cairn_"${VERSION}"_amd64.deb)
+          appimage=$(ls "$bundle"/appimage/Cairn_"${VERSION}"_amd64.AppImage)
+          mkdir -p packages
+          cp "$deb" "$appimage" packages/
+          echo "deb=$PWD/packages/$(basename "$deb")" >> "$GITHUB_OUTPUT"
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb" | head -40
+      - name: Install the .deb on the runner
+        env:
+          DEB: ${{ steps.built.outputs.deb }}
+        run: |
+          sudo apt-get install -y "$DEB"
+          ls -la /usr/bin/Cairn /usr/lib/Cairn /usr/lib/Cairn/node
+          /usr/lib/Cairn/node/node --version
+      - name: Smoke test the installed app (start the hub, stop it)
+        timeout-minutes: 6
+        run: |
+          profile="$RUNNER_TEMP/profile"
+          mkdir -p "$profile"
+          set +e
+          HOME="$profile" xvfb-run -a dbus-run-session -- /usr/bin/Cairn --smoke-test "$RUNNER_TEMP/report.txt"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/report.txt" || true
+          log="$profile/.cairn/hub/service.log"
+          if [ -f "$log" ]; then echo '--- service.log'; tail -60 "$log"; fi
+          exit $code
+      - name: Install tauri-driver
+        run: command -v tauri-driver || cargo install tauri-driver --locked --version "$TAURI_DRIVER_VERSION"
+      - name: Smoke test the app window (WebKitGTK, virtual screen)
+        timeout-minutes: 8
+        run: |
+          profile="$RUNNER_TEMP/profile-window"
+          mkdir -p "$profile" smoke
+          export HOME="$profile" WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
+          cat > "$RUNNER_TEMP/window.sh" <<'INNER'
+          tauri-driver > "$RUNNER_TEMP/tauri-driver.log" 2>&1 &
+          driver=$!
+          sleep 2
+          node scripts/desktop-ui-smoke-webdriver.mjs --app /usr/bin/Cairn --shot smoke/home.png --timeout 120
+          code=$?
+          kill $driver 2>/dev/null
+          exit $code
+          INNER
+          set +e
+          xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- bash "$RUNNER_TEMP/window.sh"
+          code=$?
+          set -e
+          echo '--- tauri-driver.log'; tail -30 "$RUNNER_TEMP/tauri-driver.log" || true
+          log="$profile/.cairn/hub/service.log"
+          if [ -f "$log" ]; then echo '--- service.log'; tail -40 "$log"; fi
+          exit $code
+      - name: The cairn command in a terminal (written by the app at start)
+        run: |
+          shim="$RUNNER_TEMP/profile-window/.local/bin/cairn"
+          test -x "$shim" || { echo "No cairn command at $shim"; ls -la "$RUNNER_TEMP/profile-window/.local/bin" || true; exit 1; }
+          head -3 "$shim"
+          HOME="$RUNNER_TEMP/profile-window" "$shim" --version
+          HOME="$RUNNER_TEMP/profile-window" "$RUNNER_TEMP/profile-window/.local/bin/brain" --help
+      - name: Keep the screenshot and the packages
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cairn-desktop-linux-spike
+          path: |
+            smoke/*
+            packages/*
+          if-no-files-found: ignore
+          retention-days: 14
