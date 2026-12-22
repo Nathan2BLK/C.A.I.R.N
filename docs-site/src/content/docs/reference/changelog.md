@@ -22,7 +22,6 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Find out whether a change to your setup really helps.** `cairn eval run` runs the same small tasks with and without your change, paired, in fresh folders on isolated tool profiles and under a spend cap, and says what it found and how sure it is. `cairn eval check` tells you first whether your tool is ready. See Added.
 - **Kiro numbers add up, and the coordinator hands work off.** Kiro credits now include the specialists Kiro Crew deletes (Usage was about a third too low), Usage shows the name each tool gives a session, a brain inside a bigger git repository is no longer "Not versioned", and the coordinator's dispatch rule is measured instead of hoped for. See Fixed.
 - **The Workspace shows who is working.** Each agent has a face: a small stone character whose eyes tell you whether it is working, waiting for you, or done. One dial chooses how much you see (Story, Steps, Everything, Trace), and the plan builds up as a cairn in the title bar, one stone per finished part. Initials or plain names instead of faces are one click away in Customize. See Added.
-
 - **Back up your brain to GitHub in one click.** In the guided setup, if the GitHub CLI is signed in on your computer, **Make it for me…** makes the private, empty repository in your own GitHub account and ties your brain to it. You read the preview first; Cairn never sees your token. Without the CLI, the step opens GitHub's new-repository page with the name and Private already filled in.
 
 ### Compatibility
