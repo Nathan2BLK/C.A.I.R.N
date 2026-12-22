@@ -1,7 +1,9 @@
 // `cairn workspace`: the hub's Workspace from a terminal (scripts, checks, and trying a tool without the app).
 //   cairn workspace tools [--json] [--home <dir>]
 //   cairn workspace list [--json] [--home <dir>]
-//   cairn workspace run --tool <id> [--cwd <dir>] [--level ask|edits|plan] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
+//   cairn workspace run --tool <id> [--cwd <dir>] [--copy] [--level ask|edits|plan] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
+//   cairn workspace copies [--tidy] [--json] [--home <dir>]
+//   cairn workspace bring <session id> [--home <dir>]
 // `run` starts one session, prints each step, asks you on this terminal when the agent needs approval
 // (refused when there is no terminal to ask), stops after the first turn and keeps the history for the hub.
 import { createInterface } from 'node:readline';
@@ -12,7 +14,14 @@ import { PERMISSION_LEVELS, workspaceTools } from '../../core/workspace/tools.mj
 const USAGE = `Usage:
   cairn workspace tools [--json] [--home <dir>]
   cairn workspace list [--json] [--home <dir>]
-  cairn workspace run --tool <claude-code|copilot|kiro|codex> [--cwd <dir>] [--level ${PERMISSION_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"`;
+  cairn workspace run --tool <claude-code|copilot|kiro|codex> [--cwd <dir>] [--copy] [--level ${PERMISSION_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
+  cairn workspace copies [--tidy] [--json] [--home <dir>]
+  cairn workspace bring <session id> [--home <dir>]
+
+--copy runs the session on a separate copy of --cwd (a git worktree kept by Cairn); your folder stays as it
+is until \`cairn workspace bring <session id>\` applies the work to it. A copy is not a sandbox.
+copies lists the separate copies and what each holds; --tidy removes those that hold nothing to lose and
+have no session left. A copy with work that was not brought back is never removed by --tidy.`;
 
 const VALUE_OPTIONS = new Set(['--home', '--tool', '--cwd', '--level', '--agent', '--model']);
 
@@ -21,6 +30,8 @@ function parse(args) {
   for (let i = 0; i < args.length; i += 1) {
     const argument = args[i];
     if (argument === '--json') options.json = true;
+    else if (argument === '--copy') options.copy = true;
+    else if (argument === '--tidy') options.tidy = true;
     else if (VALUE_OPTIONS.has(argument)) {
       const value = args[i + 1];
       if (value === undefined || value.startsWith('--')) throw new Error(`${argument} needs a value.`);
@@ -88,13 +99,37 @@ export async function runWorkspace(args = [], {
     return 0;
   }
 
+  if (verb === 'copies') {
+    const manager = makeManager({ cairnHome: home, env });
+    const tidied = options.tidy ? manager.tidyCopies() : null;
+    const rows = manager.copies();
+    if (options.json) { write(`${JSON.stringify({ schema: 'cairn.workspace.copies/1', ...(tidied ? { removed: tidied.removed } : {}), copies: rows }, null, 2)}\n`); return 0; }
+    if (tidied) write(`${tidied.removed.length ? `Removed ${tidied.removed.length} empty or brought-back ${tidied.removed.length === 1 ? 'copy' : 'copies'}.` : 'Nothing to remove.'}\n`);
+    if (!rows.length) { write('No separate copy on this computer.\n'); return 0; }
+    for (const row of rows) {
+      const holds = !row.exists ? 'folder missing' : !row.known ? 'could not be read' : row.unrecovered ? `${row.unrecovered} changed ${row.unrecovered === 1 ? 'file' : 'files'} not brought back` : row.changed ? 'work brought back' : 'no change';
+      write(`${row.id}  ${holds}\n  copy of ${row.source}\n  at ${row.path}\n`);
+    }
+    return 0;
+  }
+
+  if (verb === 'bring') {
+    const id = options.words[0];
+    if (!id) { writeErr(`bring needs a session id (see \`cairn workspace copies\`).\n${USAGE}\n`); return 1; }
+    try {
+      const result = makeManager({ cairnHome: home, env }).bringBack(id);
+      write(result.brought ? `Brought ${result.brought} changed ${result.brought === 1 ? 'file' : 'files'} back to ${result.copy.source}. They are ordinary uncommitted changes there.\n` : 'Nothing new to bring back.\n');
+      return 0;
+    } catch (error) { writeErr(`${error.message}\n`); return 1; }
+  }
+
   if (verb !== 'run') { writeErr(`Unknown workspace command: ${verb}\n${USAGE}\n`); return 1; }
   const text = options.words.join(' ').trim();
   if (!options.tool || !text) { writeErr(`run needs --tool and a message.\n${USAGE}\n`); return 1; }
   const manager = makeManager({ cairnHome: home, env });
   let session;
   try {
-    session = manager.start({ tool: options.tool, cwd: options.cwd ?? null, text, level: options.level ?? 'ask', agent: options.agent ?? null, model: options.model ?? null });
+    session = manager.start({ tool: options.tool, cwd: options.cwd ?? null, text, level: options.level ?? 'ask', agent: options.agent ?? null, model: options.model ?? null, place: options.copy ? 'copy' : 'folder' });
   } catch (error) { writeErr(`${error.message}\n`); return 1; }
   const stop = () => manager.stopAll();
   signal?.once?.('SIGINT', stop);
@@ -131,6 +166,7 @@ export async function runWorkspace(args = [], {
         if (event.reason === 'failed') code = 1;
         signal?.off?.('SIGINT', stop);
         if (!options.json) write(`History kept: ${session.id} (Workspace in the hub, or \`cairn workspace list\`).\n`);
+        if (!options.json && options.copy) write(`The work is on a separate copy. Bring it to your folder with: cairn workspace bring ${session.id}\n`);
         return code;
       }
     }

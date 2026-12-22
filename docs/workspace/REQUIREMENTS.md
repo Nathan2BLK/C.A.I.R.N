@@ -43,7 +43,7 @@ Must (this release) is **M**, Should (next) is **S**, Could is **C**.
 - **R11b (M)** Several tools (owner, 2026-12-15): compare the same task on 2 to 4 tools (Plan only) and hand a result to another tool; no automatic balancing (see Design, Several tools).
 - **R12 (M)** Session list grouped by state: Needs you, Working, Ready (turn finished), Ended (with failed or stopped), newest first inside each group.
 - **R13 (M)** After the hub restarts, past sessions are listed with their history (read-only) and can be continued when the tool supports resume.
-- **R14 (S)** Isolation: run a session in a new git worktree of the folder, on a new branch, and remove it when asked (preview first).
+- **R14 (S)** Where a session works: in the folder, or on a separate copy (a new git worktree of the folder, on a new branch). The work comes back to the folder on the person's click, all or nothing. A copy that holds work that was not brought back is never deleted without the person's explicit confirmation. No text may present a copy as a protection: it is not a sandbox. A closed room (a copy the operating system locks) is listed as not available until Cairn can enforce it on that system.
 - **R15 (S)** "Continue in the tool": show the command to open the same session in the tool's own UI.
 
 ### Seeing the work

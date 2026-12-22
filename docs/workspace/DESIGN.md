@@ -166,5 +166,49 @@ the quickest check.
 
 ## 10. Next
 
-Isolation in a new git worktree (R14), custom ACP agents from config (R3b), Codex `app-server` (R4), sessions in
+Custom ACP agents from config (R3b), Codex `app-server` (R4), sessions in
 the usage ledger and quality checks once their transcripts are collected.
+
+## Where a session works (R14)
+
+`core/workspace/copies.mjs`; words shared with the screens in `hub/ui/lib/workspace-places.mjs`.
+
+| Place | State | What it really does |
+|---|---|---|
+| In my folder | Available | The tool's working folder is the person's folder. |
+| On a separate copy | Available, needs git and one commit | `git worktree add -b cairn/<session id>` into `<Cairn home>/workspace/copies/<session id>`, described by `<id>.json` beside it. The tool's working folder is the copy (the same subfolder when the person picked one inside a repository). |
+| In a closed room | Listed, never available | Nothing. The server refuses it (409 `place_unavailable`) whatever a screen sends. |
+
+**A copy is not a protection.** It keeps the person's files as they are and lets sessions work side by side. The tool
+can still read other folders and go online, within the approvals. Every text says so (`workPlaces`, `copyNotes`, the
+copy bar); a test fails if the copy's description stops saying "not a locked room".
+
+**Why no closed room yet** (checked 2026-12-22):
+
+- Windows has no lock an unprivileged program can put on another program. The one working design for a coding
+  agent (OpenAI's Codex sandbox) needs an administrator setup step, dedicated Windows accounts, firewall rules and
+  ACL changes on the person's folders; AppContainer and Windows Sandbox were judged unsuitable there.
+- Linux has bubblewrap, but it is not installed everywhere, and Ubuntu 24.04 and later block unprivileged user
+  namespaces unless an AppArmor profile allows the program.
+- On every system the AI tool must reach its own service, so "nothing gets out" needs a filtering proxy, not only
+  a network switch. And a tool's own sandbox (Claude Code's covers shell commands only, and its documentation says
+  it is not a security boundary; not on native Windows) is narrower than "a closed room".
+
+A room will be offered per system only when Cairn starts the tool inside a lock it applies and tests itself.
+
+**Bringing work back.** The copy's current files are written as a git tree through a throwaway index (commits,
+staged, unstaged and new files; never ignored files), so looking never changes the copy. The difference with the
+last tree brought back (or the starting commit) is applied to the person's folder with `git apply`, checked first:
+all of it or nothing. No commit is made in the person's repository. The tree brought back is held by
+`refs/cairn/brought/<id>` so the next bring-back carries only what is new.
+
+**Never losing work.** `removeCopy` refuses (`copy_has_work`) while the copy's tree differs from what was brought
+back, and when git cannot tell (`known: false`). Only `discard: true`, sent after a second explicit click or typed
+by the person, passes. Forgetting a session follows the same rule and deletes nothing when refused. Old sessions
+dropped from the index leave their copy in place; `cairn workspace copies --tidy` removes only copies with nothing
+to lose and no session left.
+
+**Linked sessions.** `start({ place: 'copy', copy: <id> })` puts another session (the same work handed to another
+tool) on the same copy; the copy goes when its last session is forgotten.
+
+All git commands go through `core/security/git.mjs` (no hooks, repository config checked).

@@ -101,6 +101,26 @@ work in a project, make an agent or a skill, compare my tools) fill it in for yo
 History is kept in `~/.cairn/workspace/sessions/` with secret-like values masked. Deleting a chat without folder
 also removes its empty folder; when the agent left files there, they stay and Cairn tells you where.
 
+## Where the session works
+
+When a chat has a project folder, the **Works** chip next to it asks where the agent should work:
+
+- **In my folder**: directly in your files. Quickest, good for small things you watch as they happen.
+- **On a separate copy**: like a photocopy of your project on a second desk. The agent works on the copy and your
+  own files stay as they are. When you are happy, **Bring back to my folder** adds the copy's changes to your
+  folder, all of them or none: if you changed the same places in the meantime, nothing is touched and the work
+  waits on the copy. The changes arrive as ordinary unsaved changes, for you to review and commit.
+- **In a closed room**: not available yet. Cairn cannot yet lock a tool in on Windows or on every Linux, and it does
+  not show a room that would only look closed.
+
+A copy is **not** a protection: the agent can still reach other folders and the internet, within the approvals you
+chose. It needs a folder that uses git with at least one commit; it starts from your last commit, so changes you
+have not committed and files git ignores (installed dependencies, `.env`) are not in it. Copies live in
+`~/.cairn/workspace/copies/`, each on a branch named `cairn/<session id>` of your repository.
+
+Cairn never deletes work on a copy without asking: removing a copy, or deleting the history of its session, stops
+and asks again while changes were not brought back.
+
 ## From a terminal
 
 ```powershell
@@ -109,6 +129,9 @@ cairn workspace run --tool claude-code --cwd E:\Code\my-app "Explain the build s
 cairn workspace run --tool kiro --cwd E:\Code\my-app --level plan "Plan the export feature"
 cairn workspace run --tool claude-code "Explain git worktrees in five lines"   # no folder: a chat
 cairn workspace list                   # past sessions
+cairn workspace run --tool kiro --cwd E:\Code\my-app --copy "Add the export"   # on a separate copy
+cairn workspace copies                 # the copies and what each holds; --tidy removes the empty ones
+cairn workspace bring <session id>     # add a copy's changes to your folder
 ```
 
 `run` prints each step, asks on the terminal when the agent needs approval (refuses when there is no terminal), stops
