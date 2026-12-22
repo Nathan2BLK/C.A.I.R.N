@@ -233,6 +233,15 @@ fn developer_clone() -> Result<Option<Cairn>, String> {
     Ok(None)
 }
 
+/// A path list without its entries under an AppImage's `mount`; None when nothing is left.
+fn without_mount(value: &str, mount: &str) -> Option<String> {
+    let kept: Vec<&str> = value
+        .split(':')
+        .filter(|entry| !entry.is_empty() && !entry.contains(mount))
+        .collect();
+    (!kept.is_empty()).then(|| kept.join(":"))
+}
+
 /// The Cairn the app runs: the copy shipped in its resources, or a developer's clone.
 pub fn locate(resources: Option<&Path>) -> Result<Cairn, String> {
     if let Some(cairn) = developer_clone()? {
@@ -261,6 +270,26 @@ pub fn quiet(command: &mut Command) -> &mut Command {
         command.creation_flags(CREATE_NO_WINDOW);
     }
     command.stdin(Stdio::null())
+}
+
+/// Puts a program in a session of its own. On Linux, a program the app starts stays tied to the terminal
+/// the app was opened from: when that closes, the system hangs up on the whole session, and the
+/// background hub would stop with the window.
+fn own_session(command: &mut Command) -> &mut Command {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: setsid is async-signal-safe and touches no memory of the parent.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    command
 }
 
 /// Runs a program and waits at most `limit`. A CLI call that hangs (a locked file, an antivirus scan,
@@ -377,6 +406,19 @@ impl Cairn {
             .arg(cli_path(&self.repo))
             .args(args)
             .current_dir(&self.repo);
+        // The hub and the tools it starts outlive the AppImage's mount: none of its paths go to them.
+        if let Some(mount) = env::var("APPDIR").ok().filter(|dir| !dir.is_empty()) {
+            for (name, value) in env::vars_os() {
+                let Some(value) = value.to_str().filter(|value| value.contains(&mount)) else {
+                    continue;
+                };
+                match without_mount(value, &mount) {
+                    Some(kept) => command.env(&name, kept),
+                    None => command.env_remove(&name),
+                };
+            }
+            command.env_remove("APPIMAGE");
+        }
         // An AppImage is mounted at a different path on every run: sign-in start must launch the
         // AppImage file itself (APPIMAGE), never the binary inside the mount.
         let appimage = env::var_os("APPIMAGE")
@@ -443,7 +485,7 @@ impl Cairn {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        quiet(&mut command)
+        own_session(quiet(&mut command))
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("Cannot start {}: {e}", self.node.display()))
@@ -472,6 +514,29 @@ pub fn safe_hub_url(url: &str) -> Option<tauri::Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paths_of_an_appimage_mount_are_left_out() {
+        let mount = "/tmp/.mount_CairnX";
+        assert_eq!(
+            without_mount("/tmp/.mount_CairnX/usr/share:/usr/share::/opt/share", mount).as_deref(),
+            Some("/usr/share:/opt/share")
+        );
+        assert_eq!(without_mount("/tmp/.mount_CairnX//usr", mount), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_supervisor_gets_its_own_session() {
+        // Field 6 of /proc/<pid>/stat is the session id: a leader's is its own process id.
+        let mut command = Command::new("sh");
+        command.args(["-c", "cut -d' ' -f1,6 /proc/$$/stat"]);
+        let output = own_session(&mut command).output().unwrap();
+        let line = text(&output.stdout);
+        let ids: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(ids.len(), 2, "{line}");
+        assert_eq!(ids[0], ids[1]);
+    }
 
     #[test]
     fn plain_paths() {
