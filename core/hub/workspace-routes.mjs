@@ -38,7 +38,9 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
     try {
       if (path === '/api/workspace') {
         if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
-        const [toolRows, sessions] = await Promise.all([tools(), Promise.resolve(ensure().list())]);
+        // The sessions are read last: finding the tools can take seconds, and an older list would show a wrong state.
+        const toolRows = await tools();
+        const sessions = ensure().list();
         envelope(res, 'workspace', { data: { tools: toolRows, sessions, levels: PERMISSION_LEVELS, limits: { live: ensure().maxLive } }, notes: [] });
         return true;
       }

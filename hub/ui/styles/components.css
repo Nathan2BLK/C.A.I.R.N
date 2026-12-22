@@ -47,18 +47,6 @@
 .rail-item:focus-visible { box-shadow: 0 0 0 2px var(--rail-accent); }
 .rail-icon { position: relative; display: grid; place-items: center; width: 34px; height: 24px; transition: transform var(--dur-shift) var(--ease-shift); }
 .rail-label { font-size: var(--p-text-2xs); line-height: 1.2; font-weight: 500; letter-spacing: 0.01em; text-align: center; }
-<<<<<<< HEAD
-/* A low window: the entries tighten, then lose their names (kept in the tooltip), so the last one stays in view. */
-@media (max-height: 940px) {
-  .rail { gap: var(--p-space-1); padding-block: var(--p-space-2); }
-  .rail-mark { height: 40px; margin-bottom: 0; }
-  .rail-group + .rail-group { padding-top: var(--p-space-1); }
-  .rail-group { gap: 1px; }
-  .rail-item { gap: 1px; padding: 4px 2px; }
-  .rail-item::before { top: 8px; bottom: 8px; }
-}
-@media (max-height: 740px) { .rail-label { display: none; } }
-=======
 /* A short window (a laptop screen): closer items, so Setup and Settings stay in sight without scrolling. */
 @media (max-height: 860px) {
   .rail { gap: 6px; padding-block: 6px; }
@@ -68,7 +56,8 @@
   .rail-item { gap: 0; padding-block: 3px; }
   .rail-icon { height: 22px; }
 }
->>>>>>> origin/main
+/* Lower still: icons only; the name stays in the tooltip. */
+@media (max-height: 740px) { .rail-label { display: none; } }
 .rail-badge {
   position: absolute; top: -5px; right: -3px; min-width: 17px; height: 16px; padding: 0 4px;
   display: grid; place-items: center; border-radius: 3px;
