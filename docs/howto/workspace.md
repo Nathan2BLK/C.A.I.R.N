@@ -18,7 +18,9 @@ what needs you first, and a readable trail of what every agent does, hands off a
 
 ## Start a chat
 
-1. Open **Sessions** in the sidebar (or press `g` then `w`). The message box is ready: write and press Enter.
+1. Open **Sessions** in the sidebar (or press `g` then `w`). In the Cairn app this page offers **Open the Workspace**:
+   it opens a window with only the Workspace in it (**Control board** in its top bar goes back; **Use it here instead**
+   keeps the old in-board screen). The message box is ready: write and press Enter.
    Nothing else is required. One sentence above the box says what will happen.
 2. **No folder is needed.** Without one the chat runs in an empty folder Cairn makes for it
    (`~/.cairn/workspace/chats/<id>`), never in your home folder: good for a question, an idea, a text, or making
@@ -58,8 +60,14 @@ work in a project, make an agent or a skill, compare my tools) fill it in for yo
 - The conversation reads like a chat: your messages, the agent's answers, and between them **what the agents did**
   as one line (*Read 3 files, ran 2 commands, 1 min*). Open the line to see each step.
 - **How much you see** is yours to choose, beside the title or with `Ctrl O`:
-  **Essentials** (answers and what needs you; the work stays folded), **Steps** (each step as one line, open one
-  to see what it returned) or **Everything** (inputs and outputs open). Thinking can be hidden in Customize.
+  **Story** (answers and what needs you; the work between them is one plain line), **Steps** (each step as one
+  line, open one to see what it returned) or **Everything** (inputs and outputs open). When several agents worked,
+  the same dial has a fourth stop, **Trace**: one lane per agent, live. Thinking can be hidden in Customize.
+- **Agents have faces.** Each agent is a small stone character, always the same for the same agent. It rocks
+  gently and blinks while it works, looks up at you with an orange flag when it asks, and closes its eyes when it is
+  done. In a long list of steps the faces stay still. The plan shows as a
+  cairn beside the dial: a stone is set down each time a part finishes. In Customize you can switch to initials
+  or plain names, hide the cairn, and choose which tabs the side panel shows.
 - When the agent asks, its own options are shown: allow once, allow for the session, deny. Nothing is approved
   without a click; an unanswered question is withdrawn when the turn ends. This card is never folded.
 - The list on the left has a search, pins, and groups: by state (**Needs you**, **Working**, **Your turn**,

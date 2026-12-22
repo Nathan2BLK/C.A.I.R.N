@@ -266,6 +266,8 @@ export function createHub({
     { method: 'GET', path: '/api/proposals', auth: 'open', handle: read('proposals', () => data.proposals()) },
     { method: 'GET', path: /^\/api\/proposals\/(.+)$/, auth: 'open', handle: read('proposal', (params, match) => data.proposal(decodePathPart(match[1]))) },
     { method: 'GET', path: '/api/install', auth: 'open', handle: read('install', () => data.install()) },
+    // A pack's part as written (an agent's contract, a skill's text): content, so it needs the token.
+    { method: 'GET', path: '/api/packs/item', auth: 'token', handle: read('packs/item', (params) => data.packItem({ pack: params.get('pack') ?? '', kind: params.get('kind') ?? '', name: params.get('name') ?? '' })) },
     { method: 'GET', path: '/api/agents', auth: 'open', handle: read('agents', () => data.agents()) },
     { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => authorView(home)) },
     // The feature switches (core/features.mjs): what this version shows, what waits for a later one.

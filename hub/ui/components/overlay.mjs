@@ -90,7 +90,7 @@ export function Drawer({ open, title, subtitle, onClose, children, actions }) {
  *    previews again with those params added, and the confirm button then applies that version.
  *    onDone receives the action data; a job reply carries jobId and the caller tracks it.
  */
-export function ConfirmDialog({ open, action, params = {}, context = {}, title, verb = 'Confirm', tone = 'primary', reason, onClose, onDone }) {
+export function ConfirmDialog({ open, action, params = {}, context = {}, title, verb = 'Confirm', tone = 'primary', reason, onClose, onStart, onDone }) {
   const [preview, setPreview] = useState({ status: 'idle' });
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);
@@ -125,6 +125,7 @@ export function ConfirmDialog({ open, action, params = {}, context = {}, title, 
   // then: 'install' when the person chose "Accept and install in my tools…": the caller opens the install preview after.
   const apply = async (then = null) => {
     setApplying(true); setApplyError(null);
+    if (onStart) onStart();
     try {
       const env = await runAction(action, { ...sent, ...(reason ? { reason: reasonText.trim() || undefined } : {}) });
       setApplying(false);

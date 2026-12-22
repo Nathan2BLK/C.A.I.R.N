@@ -4,7 +4,7 @@
 // Reads /api/install (+ /api/overview for the version) through lib/model-setup.mjs. Every change previews first
 // (components/setup-preview.mjs), then applies, toasts and refreshes. Read-only checks (doctor, update) run at once.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
-import { useResource, useStore, createStore, invalidate } from '../lib/hooks.mjs';
+import { useAsk, useResource, useStore, createStore, invalidate } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, recordInstallMock } from '../lib/api.mjs';
 import { confirmAction, trackJob, repairFile } from '../lib/ui.mjs';
 import { setupModel, verifyModel, doctorSummary, resultSetup, updateModel, mockAfterInstall, mockAfterPack, packSourceResult, setupSections, setupSection } from '../lib/model-setup.mjs';
@@ -42,8 +42,8 @@ export function SetupScreen({ route }) {
   const res = useResource('/api/install');
   const overview = useResource('/api/overview');
   const u = useStore(updates);
-  const [request, setRequest] = useState(null);
-  const [sourceRequest, setSourceRequest] = useState(null);
+  const setup = useAsk();
+  const source = useAsk();
   const [doctorBusy, setDoctorBusy] = useState(false);
   const mock = apiMode().mode === 'mock';
 
@@ -73,7 +73,7 @@ export function SetupScreen({ route }) {
     setDoctorBusy(true);
     try {
       const env = await postAction('doctor', {});
-      invalidate('/api/install'); invalidate('/api/overview');
+      await Promise.all([invalidate('/api/install'), invalidate('/api/overview')]);
       // Sample data replays applied actions onto the mock install, so summarize that rather than the static sample report.
       const s = doctorSummary(mock && res.data ? res.data.doctor : env.data.result);
       toast({ tone: s.tone, title: s.title, body: s.body, timeout: 7000 });
@@ -93,13 +93,13 @@ export function SetupScreen({ route }) {
   // Update now: the preview lists the commits; confirming fast-forwards to exactly the commit that was checked.
   const openUpdate = () => {
     const target = u.result && u.result.upstreamCommit;
-    confirmAction({ action: 'update-apply', params: target ? { target } : {}, title: 'Update Cairn', verb: 'Update and reinstall', tone: 'primary', invalidates: ['/api/'],
+    return confirmAction({ action: 'update-apply', params: target ? { target } : {}, title: 'Update Cairn', verb: 'Update and reinstall', tone: 'primary', invalidates: ['/api/'],
       done: (data) => {
         updates.set({ status: 'done', error: null, result: { ...(data.result || {}), applied: true } });
         toast({ tone: 'ok', title: mock ? 'Sample data: nothing was updated' : 'Cairn updated: restart it', body: mock ? '' : 'Restart Cairn to use the new version (if you started it with cairn hub in a terminal: Ctrl+C, then cairn hub again).', timeout: 12000 });
       } });
   };
-  const openInstall = (title = 'Apply Cairn to your tools', verb = 'Install') => setRequest({ key: Date.now(), action: 'install', params: {}, title, verb, tone: 'primary' });
+  const openInstall = (title = 'Apply Cairn to your tools', verb = 'Install') => setup.ask({ action: 'install', params: {}, title, verb, tone: 'primary' });
   // A busy Button is disabled, which drops keyboard focus to the page; put it back when the check ends.
   const keepFocus = (fn) => async (e) => {
     const el = e && e.currentTarget;
@@ -111,13 +111,12 @@ export function SetupScreen({ route }) {
   const openPack = (p) => {
     const on = !p.enabled;
     const packsAfter = m.packs.filter((x) => x.kind === 'shipped' && (x.name === p.name ? on : x.enabled)).map((x) => x.name);
-    setRequest({ key: Date.now(), action: on ? 'pack-enable' : 'pack-disable', params: { name: p.name }, pack: p, packsAfter,
+    return setup.ask({ action: on ? 'pack-enable' : 'pack-disable', params: { name: p.name }, pack: p, packsAfter,
       title: `${on ? 'Turn on' : 'Turn off'} ${p.title}`, verb: on ? 'Turn on and install' : 'Turn off and install', tone: on ? 'primary' : 'danger' });
   };
-  const openSource = (kind, p) => setSourceRequest({ key: Date.now(), action: kind, pack: p });
+  const openSource = (kind, p) => source.ask({ action: kind, pack: p });
   const onSourceApplied = (req, data) => {
-    setSourceRequest(null);
-    invalidate('/api/');
+    source.finish(invalidate('/api/'));
     const t = packSourceResult(req.action, data);
     toast({ tone: mock ? 'info' : t.tone, title: t.title, body: mock ? 'Sample data: nothing was fetched or written.' : t.body, timeout: 9000 });
   };
@@ -127,7 +126,7 @@ export function SetupScreen({ route }) {
     setPackChecking(true);
     try {
       const env = await postAction('pack-check', {});
-      invalidate('/api/install');
+      await invalidate('/api/install');
       const r = (env.data && env.data.result) || {};
       const updatesWord = r.available === 1 ? '1 pack update available' : `${r.available} pack updates available`;
       toast({ tone: r.failed ? 'warn' : 'ok', title: r.available ? updatesWord : 'Your packs are up to date',
@@ -137,12 +136,12 @@ export function SetupScreen({ route }) {
     } finally { setPackChecking(false); }
   };
   // Remove Cairn from one tool (cairn uninstall --tool): the preview lists the exact files, then a backup is taken.
-  const openRemove = (t) => setRequest({ key: Date.now(), action: 'uninstall', params: { tool: t.id }, tool: t.id, toolName: t.name, title: `Take Cairn out of ${t.name}`, verb: `Remove from ${t.name}`, tone: 'danger' });
+  const openRemove = (t) => setup.ask({ action: 'uninstall', params: { tool: t.id }, tool: t.id, toolName: t.name, title: `Take Cairn out of ${t.name}`, verb: `Remove from ${t.name}`, tone: 'danger' });
   // Leave a tool alone (config ignoredTools), or use it again: a tool found here that the person does not use.
-  const openIgnore = (t, ignore) => setRequest({ key: Date.now(), action: 'tool-ignore', params: { tool: t.id, ignore }, tool: t.id, toolName: t.name,
+  const openIgnore = (t, ignore) => setup.ask({ action: 'tool-ignore', params: { tool: t.id, ignore }, tool: t.id, toolName: t.name,
     title: ignore ? `Don’t use ${t.name} with Cairn` : `Use ${t.name} with Cairn again`, verb: ignore ? `Leave ${t.name} alone` : `Use ${t.name} again`, tone: 'primary' });
   // doctor --fix: the safe steps, then what is left for you.
-  const openFix = () => setRequest({ key: Date.now(), action: 'doctor-fix', params: {}, title: 'Fix what can be fixed', verb: 'Run the safe fixes', tone: 'primary' });
+  const openFix = () => setup.ask({ action: 'doctor-fix', params: {}, title: 'Fix what can be fixed', verb: 'Run the safe fixes', tone: 'primary' });
   // Verify reads only: it runs at once and opens its result.
   const [verifying, setVerifying] = useState(null);
   const runVerify = async (t) => {
@@ -158,12 +157,11 @@ export function SetupScreen({ route }) {
     : c.actionLabel === 'Repair…' ? openInstall('Repair the installed files', 'Repair') : openInstall());
 
   const onApplied = (req, data) => {
-    setRequest(null);
     // A job (doctor-fix): the jobs dock follows its steps and toasts the result when it ends.
-    if (data && data.jobId) { trackJob(data.jobId, req.action); return; }
+    if (data && data.jobId) { setup.finish(trackJob(data.jobId, req.action)); return; }
     if (mock && req.action === 'install') recordMock(mockAfterInstall);
     else if (mock && req.action.startsWith('pack-')) recordMock((e) => mockAfterPack(e, req.params.name, req.action === 'pack-enable'));
-    invalidate('/api/');
+    setup.finish(invalidate('/api/'));
     const t = resultSetup(req.action, data, { tool: req.tool, toolName: req.toolName });
     toast({ tone: t.tone, title: t.title, body: t.body, timeout: 9000 });
   };
@@ -223,7 +221,7 @@ export function SetupScreen({ route }) {
       </nav>
       <div class="setup-pane fade-in" key=${active} role="region" aria-label=${(sections.find((x) => x.id === active) || {}).label}>${pane[active]()}</div>
     </div>
-    <${SetupPreviewDialog} request=${request} onClose=${() => setRequest(null)} onApplied=${onApplied} />
-    <${PackSourceDialog} request=${sourceRequest} onClose=${() => setSourceRequest(null)} onApplied=${onSourceApplied} />
+    <${SetupPreviewDialog} request=${setup.request} onClose=${setup.close} onApplied=${onApplied} />
+    <${PackSourceDialog} request=${source.request} onClose=${source.close} onApplied=${onSourceApplied} />
   </div>`;
 }

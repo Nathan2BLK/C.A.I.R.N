@@ -2,6 +2,7 @@
 import { toolsFacts } from './model-tools.mjs';
 import { useState, useEffect, useCallback, useRef, useMemo } from '../vendor/preact-htm.mjs';
 import { get } from './api.mjs';
+import { createWait } from './wait.mjs';
 
 // A minimal observable store: store.get(), store.set(patch|fn), store.subscribe(fn).
 export function createStore(initial) {
@@ -107,9 +108,12 @@ export function registerAutoRefresh(path, onTick) {
   return () => { fns.delete(onTick); if (!fns.size) stopAutoRefresh(path); };
 }
 
+/** Reads everything under `prefix` again. The promise ends when what is on screen shows the new data (or failed to load). */
 export function invalidate(prefix) {
   for (const key of [...cache.keys()]) if (key.startsWith(prefix)) cache.delete(key);
-  for (const [key, fns] of resourceSubs) if (key.startsWith(prefix)) fns.forEach((fn) => fn());
+  const reads = [];
+  for (const [key, fns] of resourceSubs) if (key.startsWith(prefix)) fns.forEach((fn) => reads.push(fn()));
+  return Promise.allSettled(reads);
 }
 
 export function getResourceTimestamp(path) {
@@ -165,6 +169,27 @@ export function useConfiguredTools() {
 export function useToolFacts() {
   const { data } = useResource('/api/install');
   return useMemo(() => toolsFacts(data && data.doctor), [data]);
+}
+
+/**
+ * useAsk() -> { request, ask(request), close(), finish(shown) } for a screen that owns a preview dialog
+ * (SetupPreviewDialog, PackSourceDialog). Return ask()'s promise from the click handler: the control stays busy
+ * from the confirmation until `shown` ends (what invalidate() returns), or lets go at once on close().
+ */
+export function useAsk() {
+  const [request, setRequest] = useState(null);
+  const current = useRef(null);
+  const take = () => { const r = current.current; current.current = null; setRequest(null); return r; };
+  const close = () => { const r = take(); if (r) r.wait.end(); };
+  const ask = (next) => {
+    close();
+    const wait = createWait();
+    current.current = { key: Date.now(), ...next, wait };
+    setRequest(current.current);
+    return wait.promise;
+  };
+  const finish = (shown) => { const r = take(); if (r) Promise.resolve(shown).then(r.wait.end, r.wait.end); };
+  return { request, ask, close, finish };
 }
 
 // Ticking clock; one interval shared by every subscriber.

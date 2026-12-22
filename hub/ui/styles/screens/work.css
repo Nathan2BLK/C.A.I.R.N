@@ -219,8 +219,8 @@
 @keyframes wt-breathe { from { opacity: .45; } to { opacity: 1; } }
 
 .wl-list { display: flex; flex-direction: column; max-height: 420px; overflow-y: auto; font-size: var(--p-text-sm); }
-.wl-row { display: grid; grid-template-columns: 44px 78px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--line); }
-.wl-row:first-child { border-top: 0; }
+.wl-list > .wl-row { display: grid; grid-template-columns: 44px 78px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--line); }
+.wl-list > .wl-row:first-child { border-top: 0; }
 .wl-time { font-size: var(--p-text-xs); }
 .wl-kind { justify-self: start; padding: 0 6px; border-radius: var(--p-radius-tag, 3px); background: var(--surface-2); font-size: var(--p-text-2xs); color: var(--text-2); white-space: nowrap; }
 .wl-kind.is-down, .wl-kind.is-up { background: var(--accent-soft); color: var(--accent-ink); }

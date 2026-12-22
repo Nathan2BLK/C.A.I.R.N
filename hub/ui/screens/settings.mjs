@@ -1,4 +1,4 @@
-// Settings: theme, density, accent, Home preset and private notes, saved as hub-settings/1 (PUT /api/settings).
+// Settings: theme, density, accent, look (motion, text size, corners, rail), Home preset and private notes, saved as hub-settings/1 (PUT /api/settings).
 // The screen saves on its own (not through updateSettings) so it can show the save result in place and refresh
 // brain data once the private-notes choice is stored on the server.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
@@ -13,7 +13,8 @@ import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { navigate, href } from '../lib/router.mjs';
 import { relTime } from '../lib/format.mjs';
 import { PageHeader, Notice } from '../components/page.mjs';
-import { Segmented, Button, Switch, Field, CopyButton } from '../components/controls.mjs';
+import { Segmented, Button, Switch, Field, CopyButton, HoldButton } from '../components/controls.mjs';
+import { DEFAULT_LOOK, normalizeLook } from '../lib/look.mjs';
 import { PLATFORM, osName } from '../lib/platform.mjs';
 import { Icon } from '../components/icons.mjs';
 import { BackgroundCard } from '../components/background.mjs';
@@ -21,7 +22,7 @@ import { DiagnosticsRow } from '../components/diagnostics.mjs';
 import { ForecastDays } from '../components/forecast-days.mjs';
 import { features, featureIsOn, setFeature } from '../lib/features.mjs';
 
-const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false };
+const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', look: { ...DEFAULT_LOOK }, preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false };
 
 // One debounced save for the whole screen; resources to refresh accumulate until the save lands.
 let timer = null;
@@ -108,23 +109,21 @@ const ALL_SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['forecast
 
 // Finished features that wait for a later version (core/features.mjs): each can be turned on now.
 function EarlyFeatures({ list, mock }) {
-  const [busy, setBusy] = useState(null);
   const toggle = async (f, on) => {
-    setBusy(f.name);
     try {
       await setFeature(f.name, on);
-      invalidate('/api/usage');
+      await invalidate('/api/usage');
       toast({ tone: 'ok', title: on ? `${f.title} is on` : `${f.title} is off`, body: on ? `It is part of Cairn ${f.target}; you are using it early.` : `It comes back with Cairn ${f.target}.` });
     } catch (error) {
       toast({ tone: 'error', title: `${f.title} was not changed`, body: error && error.message ? error.message : 'The hub did not answer.' });
-    } finally { setBusy(null); }
+    }
   };
   return html`<section class="set-section" id="set-early" aria-labelledby="set-early-h">
     <h2 class="set-h" id="set-early-h">Early features</h2>
     <p class="muted small">Finished and tested, but presented in a later version. Turn one on to use it now; nothing else changes.${mock ? ' In sample data mode the choice stays in this browser.' : ''}</p>
     <div class="settings-rows">
       ${list.map((f) => html`<${Setting} key=${f.name} title=${`${f.title} · Cairn ${f.target}`} body=${f.summary.replaceAll('`', '')}>
-        <${Switch} label=${`Use ${f.title} now`} checked=${f.on} disabled=${busy === f.name} word=${['On', 'Off']} onChange=${(v) => toggle(f, v)} />
+        <${Switch} label=${`Use ${f.title} now`} checked=${f.on} word=${['On', 'Off']} onChange=${(v) => toggle(f, v)} />
       </${Setting}>`)}
     </div>
   </section>`;
@@ -175,6 +174,9 @@ export function SettingsScreen({ route } = {}) {
   const notices = settingsNotices(s.notes);
   // "System" names what it resolves to now and follows the OS live.
   const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
+  const systemCalm = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const look = normalizeLook(s.look);
+  const saveLook = (patch) => save({ look: { ...look, ...patch } });
   useEffect(() => { document.title = 'Settings · Cairn'; }, []);
   const jump = (id) => (e) => {
     e.preventDefault();
@@ -210,6 +212,24 @@ export function SettingsScreen({ route } = {}) {
             <${Setting} title="Density" body="Compact fits more rows on a laptop screen. The hierarchy stays the same.">
               <${Segmented} label="Density" value=${s.density} onChange=${(v) => save({ density: v })}
                 options=${[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} />
+            </${Setting}>
+            <${Setting} title="Motion" body=${systemCalm
+              ? 'Your system asks for less motion, so nothing moves whatever you choose here.'
+              : 'Full: buttons lean towards the pointer, cards catch the light, numbers count and markers glide. Calm: only the gliding and fading. Still: nothing moves.'}>
+              <${Segmented} label="Motion" value=${look.motion} onChange=${(v) => saveLook({ motion: v })}
+                options=${[{ value: 'full', label: 'Full' }, { value: 'calm', label: 'Calm' }, { value: 'still', label: 'Still' }]} />
+            </${Setting}>
+            <${Setting} title="Text size" body="Scales the whole hub, text and spacing together, without the browser zoom.">
+              <${Segmented} label="Text size" value=${look.text} onChange=${(v) => saveLook({ text: v })}
+                options=${[{ value: 'small', label: 'Small' }, { value: 'default', label: 'Default' }, { value: 'large', label: 'Large' }]} />
+            </${Setting}>
+            <${Setting} title="Corners" body="Stone is Cairn’s own: small, firm corners. Sharp is crisper, Round is softer.">
+              <${Segmented} label="Corners" value=${look.corners} onChange=${(v) => saveLook({ corners: v })}
+                options=${[{ value: 'sharp', label: 'Sharp' }, { value: 'stone', label: 'Stone' }, { value: 'round', label: 'Round' }]} />
+            </${Setting}>
+            <${Setting} title="Side bar" body="Icons only gives the screens more room; each icon still says its name when you point at it.">
+              <${Segmented} label="Side bar" value=${look.rail} onChange=${(v) => saveLook({ rail: v })}
+                options=${[{ value: 'labels', label: 'Icons and names' }, { value: 'icons', label: 'Icons only' }]} />
             </${Setting}>
             <${Setting} title="Show commands" body="Each card can show the terminal command that gives the same answer, to copy. Off keeps the hub quiet.">
               <${Switch} label="Show commands" checked=${!!s.showCommands} onChange=${(v) => save({ showCommands: v })} word=${['Shown', 'Hidden']} />
@@ -248,9 +268,10 @@ export function SettingsScreen({ route } = {}) {
             <${Setting} title="Where these settings live" body=${mock ? 'In sample data mode they stay in this browser; nothing is sent to a server.'
               : 'In ~/.cairn/hub/settings.json, apart from the Cairn configuration: they never change how your agents behave.'}>
               <div class="settings-reset">
-                ${confirmReset ? html`<p class="small">Reset theme, accent, density, commands, name, Home layout and private notes?</p>
+                ${confirmReset ? html`<p class="small">Reset theme, accent, density, motion, text size, corners, side bar, commands, name, Home layout and private notes?</p>
                   <div class="row">
-                    <${Button} size="sm" variant="danger" icon="undo" onClick=${() => { save({ ...DEFAULTS, displayName: null }, ['/api/brain', '/api/overview']); setConfirmReset(false); }}>Reset</${Button}>
+                    <${HoldButton} label="Hold to reset" icon="undo" hint="Press and hold for about a second to reset every setting above"
+                      onConfirm=${() => { save({ ...DEFAULTS, displayName: null }, ['/api/brain', '/api/overview']); setConfirmReset(false); }} />
                     <${Button} size="sm" variant="ghost" onClick=${() => setConfirmReset(false)}>Cancel</${Button}>
                   </div>`
                   : html`<${Button} size="sm" variant="ghost" icon="undo" onClick=${() => setConfirmReset(true)}>Reset to defaults…</${Button}>`}
