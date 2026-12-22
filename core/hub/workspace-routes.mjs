@@ -5,6 +5,9 @@
 //   GET  /api/workspace/folders?path=                    the folders inside a folder (names only), for the folder picker
 //   GET  /api/workspace/sessions/<id>                    one session, folded (summary + state)
 //   GET  /api/workspace/sessions/<id>/events?after=&wait= events after a sequence number (long poll, wait <= 25000 ms)
+//   GET  /api/workspace/signin                           is each tool signed in (asked only when a screen needs it)
+//   GET  /api/workspace/signin/<tool>                    one tool, and how its sign-in goes
+//   POST /api/workspace/signin/<tool>/<verb>             check | start { useCode, again } | cancel: the tool's own sign-in
 //   POST /api/workspace/sessions                         { preview, tool, cwd, text, agent, level, model, options, maxBudgetUsd }
 //                                                        no cwd: a chat, in an empty folder Cairn makes for it
 //   POST /api/workspace/sessions/<id>/<verb>             prompt { text } | answer { request, option } | interrupt | stop | continue { text } | forget
@@ -12,18 +15,22 @@
 //                                                          tool's own options (model, effort, speed, mode) mid-session
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
+import { SignInError, SignInService } from '../workspace/signin.mjs';
 import { HubError } from './util.mjs';
 
 const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget', 'settings']);
 const ID = /^ws-[a-z0-9-]{4,40}$/;
 
-const asHub = (error) => (error instanceof WorkspaceError ? new HubError(error.status, error.code, error.message) : error);
+const asHub = (error) => (error instanceof WorkspaceError || error instanceof SignInError ? new HubError(error.status, error.code, error.message) : error);
 
 /** home: the Cairn home (~/.cairn); userHome: the person's home folder (where ~/.claude and ~/.kiro live). */
-export function createWorkspaceRoutes({ home, userHome, env = process.env, manager: given, toolsSeam } = {}) {
+export function createWorkspaceRoutes({ home, userHome, env = process.env, manager: given, toolsSeam, signin: givenSignin } = {}) {
   let manager = given ?? null;
   const ensure = () => (manager ??= new WorkspaceManager({ cairnHome: home, ...(userHome ? { userHome } : {}), env }));
   const tools = toolsSeam ?? (() => workspaceTools({ cairnHome: home, ...(userHome ? { home: userHome } : {}), env }));
+
+  let signin = givenSignin ?? null;
+  const signins = () => (signin ??= new SignInService({ cairnHome: home, ...(userHome ? { userHome } : {}), env, sessions: () => ensure().list() }));
 
   async function handle({ path, method, params, req, readBody, envelope, res }) {
     if (!(path === '/api/workspace' || path.startsWith('/api/workspace/'))) return false;
@@ -32,6 +39,17 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
         const [toolRows, sessions] = await Promise.all([tools(), Promise.resolve(ensure().list())]);
         envelope(res, 'workspace', { data: { tools: toolRows, sessions, levels: PERMISSION_LEVELS, limits: { live: ensure().maxLive } }, notes: [] });
+        return true;
+      }
+      const sign = /^\/api\/workspace\/signin(?:\/([a-z-]{1,40})(?:\/(check|start|cancel))?)?$/.exec(path);
+      if (sign) {
+        const [, tool, step] = sign;
+        if (method !== (step ? 'POST' : 'GET')) throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        const body = step ? await readBody(req) : null;
+        const data = !tool ? { tools: await signins().list() }
+          : { tool: !step ? await signins().status(tool) : step === 'check' ? await signins().check(tool, { press: true })
+            : step === 'start' ? await signins().start(tool, { useCode: body.useCode === true, again: body.again === true }) : signins().cancel(tool) };
+        envelope(res, 'workspace/signin', { data, notes: [] });
         return true;
       }
       if (path === '/api/workspace/folders') {
@@ -95,5 +113,5 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
     }
   }
 
-  return { handle, stopAll: () => manager?.stopAll(), get manager() { return ensure(); } };
+  return { handle, stopAll: () => { signin?.stopAll(); return manager?.stopAll(); }, get manager() { return ensure(); } };
 }
