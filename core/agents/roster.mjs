@@ -11,6 +11,8 @@ import { assertRosterText } from './roster-text.mjs';
 export const COORDINATOR = 'coordinator';
 export const TEAM_ANCHOR = /^## Team[ \t]*$/gm;
 export const HARNESS_HEADING = '### Harness agents (this tool only)';
+// Said only where a harness agent is listed: without one, the `## Team` rule already keeps dispatch to the roles.
+export const HARNESS_RULE = 'Use a harness agent only if no role fits, and name it in the report.';
 
 /**
  * Harness built-in agents the selected packs allow for this harness. Entries were validated when the
@@ -45,7 +47,7 @@ export function rosterEntries({ packs, harness, builtins = allowedBuiltins({ pac
     if (members.length > 0) groups.push({ pack, heading: pack === BASE_PACK ? null : `### ${pack}`, members });
   }
   const harnessAgents = builtins.map(({ name, purpose }) => ({ name, line: `- ${name}: ${assertRosterText(purpose, `Purpose of harness agent ${name}`)}` }));
-  if (harnessAgents.length > 0) groups.push({ pack: null, heading: HARNESS_HEADING, members: harnessAgents, builtin: true });
+  if (harnessAgents.length > 0) groups.push({ pack: null, heading: HARNESS_HEADING, rule: HARNESS_RULE, members: harnessAgents, builtin: true });
   return groups;
 }
 
@@ -73,7 +75,7 @@ export function dispatchableRoles({ packs, harness, agents: definitions = select
 
 export function rosterSection(options) {
   return rosterEntries(options)
-    .map(({ heading, members }) => [heading, members.map(({ line }) => line).join('\n')].filter(Boolean).join('\n\n'))
+    .map(({ heading, rule, members }) => [heading, rule, members.map(({ line }) => line).join('\n')].filter(Boolean).join('\n\n'))
     .join('\n\n');
 }
 
