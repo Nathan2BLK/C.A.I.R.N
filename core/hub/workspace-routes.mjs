@@ -13,12 +13,13 @@
 //   POST /api/workspace/sessions/<id>/<verb>             prompt { text } | answer { request, option } | interrupt | stop | continue { text } | forget
 //                                                        | settings { level, option: { id, value } }: change approvals or one of the
 //                                                          tool's own options (model, effort, speed, mode) mid-session
+//                                                        | switch { tool, text, agent }: carry the conversation on in another tool
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
 import { SignInError, SignInService } from '../workspace/signin.mjs';
 import { HubError } from './util.mjs';
 
-const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget', 'settings']);
+const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget', 'settings', 'switch']);
 const ID = /^ws-[a-z0-9-]{4,40}$/;
 
 const asHub = (error) => (error instanceof WorkspaceError || error instanceof SignInError ? new HubError(error.status, error.code, error.message) : error);
@@ -105,7 +106,9 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
             : verb === 'stop' ? m.stop(id)
               : verb === 'continue' ? m.continue(id, { text: body.text })
                 : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null, option: body.option ?? null })
-                  : m.forget(id);
+                  : verb === 'switch' && body.preview === true ? m.switchTool(id, { tool: body.tool, preview: true, ...(body.agent === undefined ? {} : { agent: body.agent || null }) })
+                  : verb === 'switch' ? { session: m.switchTool(id, { tool: body.tool, text: body.text, ...(body.agent === undefined ? {} : { agent: body.agent || null }) }) }
+                    : m.forget(id);
       envelope(res, `workspace/${verb}`, { data });
       return true;
     } catch (error) {

@@ -11,9 +11,10 @@ import { applyEvent, emptySession, reduceEvents, sessionSummary } from '../../hu
 import { createAcpDriver } from './drivers/acp.mjs';
 import { createClaudeDriver } from './drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch } from './launch.mjs';
-import { PERMISSION_LEVELS, toolById } from './tools.mjs';
+import { defaultAgent, PERMISSION_LEVELS, toolById } from './tools.mjs';
+import { handover } from './handover.mjs';
 import { toolTitle } from './titles.mjs';
-import { validAgent, validModel, validToolSessionId } from './argv-values.mjs';
+import { validAgent, validModel, validOptionValue, validToolSessionId } from './argv-values.mjs';
 import { rememberToolOptions } from './options.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
@@ -29,7 +30,7 @@ export class WorkspaceError extends Error {
 }
 
 const PERSISTED_SKIP = new Set(['message.delta', 'thought.delta']);
-const MASKED_FIELDS = ['text', 'output', 'detail', 'title'];
+const MASKED_FIELDS = ['text', 'output', 'detail', 'title', 'brief'];
 
 function mask(event) {
   let changed = null;
@@ -96,7 +97,7 @@ export function checkChoices(choices) {
   const entries = Object.entries(choices).filter(([, value]) => value !== null && value !== undefined && value !== '');
   if (entries.length > 8) throw new WorkspaceError(400, 'invalid_options', 'At most 8 options can be set when a session starts.');
   for (const [id, value] of entries) {
-    if (!OPTION_ID.test(id) || !validModel(value)) throw new WorkspaceError(400, 'invalid_options', `Option "${String(id).slice(0, 40)}" has a name or value Cairn does not pass on (letters, digits and ". : / @ - _ [ ]").`);
+    if (!OPTION_ID.test(id) || !validOptionValue(value)) throw new WorkspaceError(400, 'invalid_options', `Option "${String(id).slice(0, 40)}" has a name or value Cairn does not pass on (letters, digits and ". : / @ - _ [ ]").`);
   }
   return Object.fromEntries(entries);
 }
@@ -256,8 +257,26 @@ export class WorkspaceManager {
       if (['session.started', 'session.info', 'session.settings', 'session.options', 'turn.started', 'turn.ended', 'session.ended', 'permission.request'].includes(full.type)) {
         try { this.#upsertIndex(sessionSummary(rec.state), { ...rec.meta, toolSessionId: rec.state.toolSessionId ?? rec.meta.toolSessionId ?? null }); } catch { /* best effort */ }
       }
+      this.#settleHandover(rec, full);
       for (const wake of [...rec.waiters]) wake();
     };
+  }
+
+  /**
+   * A conversation carried on in another tool: once that tool really answers, the earlier session is linked to it
+   * and its process stopped. When the new tool fails first (not signed in), the earlier one is still there.
+   */
+  #settleHandover(rec, event) {
+    if (!rec.takesOver || !['message', 'message.delta', 'tool.call'].includes(event.type)) return;
+    const from = rec.takesOver;
+    rec.takesOver = null;
+    try {
+      const old = this.#record(from);
+      old.logBytes ??= 0;
+      this.#emitFor(old)({ type: 'session.linked', to: rec.state.id, tool: rec.state.tool });
+      this.#upsertIndex(sessionSummary(old.state), old.meta);
+      old.driver?.stop();
+    } catch { /* the earlier session was deleted meanwhile */ }
   }
 
   /**
@@ -290,7 +309,7 @@ export class WorkspaceManager {
       option = { id: modelOption.id, value: model };
     }
     if (option !== null) {
-      if (!option || typeof option !== 'object' || !OPTION_ID.test(String(option.id ?? '')) || !validModel(option.value)) throw new WorkspaceError(400, 'invalid_option', 'Send option as { id, value }, with a value the tool offers.');
+      if (!option || typeof option !== 'object' || !OPTION_ID.test(String(option.id ?? '')) || !validOptionValue(option.value)) throw new WorkspaceError(400, 'invalid_option', 'Send option as { id, value }, with a value the tool offers.');
       const known = rec.state.options.find((o) => o.id === option.id);
       if (!known) throw new WorkspaceError(409, 'unknown_option', `${tool?.name ?? 'This tool'} does not offer "${option.id}" in this session.`);
       if (!known.live) throw new WorkspaceError(409, 'option_fixed', `${known.name} is set when the session starts. Start a new session to change it.`);
@@ -339,22 +358,60 @@ export class WorkspaceManager {
     return realPathOf(dir) ?? dir;
   }
 
-  start(body = {}) {
-    const live = [...this.sessions.values()].filter((rec) => rec.driver?.alive).length;
+  /** `carry` comes from switchTool only, never from a request: { from, tool, title, brief, scratch, scratchOf }. */
+  start(body = {}, carry = null) {
+    const live = [...this.sessions.values()].filter((rec) => rec.driver?.alive && rec.state.id !== carry?.from).length;
     if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; stop one before starting another (at most ${this.maxLive}).`);
-    const { tool, launch, folder: asked, chat, options } = this.plan({ ...body, scratch: null });
+    const { tool, launch, folder: asked, chat, options } = this.plan({ ...body, scratch: carry?.scratch ?? null });
     const id = `ws-${this.now().getTime().toString(36)}-${randomBytes(3).toString('hex')}`;
     const startedAt = this.now().toISOString();
     const group = typeof body.group === 'string' && /^cmp-[a-z0-9-]{4,40}$/.test(body.group) ? body.group : null;
     mkdirSync(this.dir, { recursive: true });
-    const folder = chat ? this.#chatFolder(id) : asked;
+    const folder = chat && !carry?.scratch ? this.#chatFolder(id) : asked;
     const state = emptySession({ id, tool: tool.id, cwd: folder, startedAt, agentName: options.agent, mode: options.level, model: options.model, group, scratch: chat });
-    const rec = { state, events: [], meta: { tool: tool.id, cwd: folder, agent: options.agent, level: options.level, model: options.model, maxBudgetUsd: options.maxBudgetUsd, group, scratch: chat, choices: options.choices }, driver: null, waiters: new Set(), firstSeq: 1, logBytes: 0 };
+    const rec = { state, events: [], meta: { tool: tool.id, cwd: folder, agent: options.agent, level: options.level, model: options.model, maxBudgetUsd: options.maxBudgetUsd, group, scratch: chat, ...(carry?.scratchOf ? { scratchOf: carry.scratchOf } : {}), choices: options.choices }, driver: null, waiters: new Set(), firstSeq: 1, logBytes: 0 };
     this.sessions.set(id, rec);
     rec.driver = this.#driver(tool, launch, folder, options, rec);
+    if (carry) { rec.takesOver = carry.from; this.#emitFor(rec)({ type: 'session.linked', from: carry.from, tool: carry.tool, title: carry.title, brief: carry.brief }); }
     rec.driver.start();
-    if (typeof body.text === 'string' && body.text.trim()) rec.driver.prompt(body.text);
+    if (typeof body.text === 'string' && body.text.trim()) rec.driver.prompt(body.text, { brief: carry?.brief ?? null });
     return this.#summary(rec);
+  }
+
+  /** The parts of this conversation held in other tools before this session, oldest first. */
+  #earlierParts(state) {
+    const parts = [];
+    for (let link = state.from; link?.id && parts.length < 10 && !parts.some((part) => part.state.id === link.id); link = parts[0].state.from) {
+      try { const earlier = this.#record(link.id).state; parts.unshift({ state: earlier, from: toolById(earlier.tool)?.name ?? earlier.tool }); } catch { break; /* deleted since */ }
+    }
+    return parts;
+  }
+
+  /**
+   * Carry a conversation on in another tool: a new session in the same folder, told what was said so far
+   * (handover.mjs), with the person's next message. Same approvals.
+   */
+  switchTool(id, { tool: toolId, text, agent, preview = false } = {}) {
+    const rec = this.#record(id);
+    const { state } = rec;
+    const tool = toolById(toolId);
+    if (!tool) throw new WorkspaceError(400, 'unknown_tool', `Unknown tool ${String(toolId).slice(0, 40)}.`);
+    if (!preview && (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_IN)) throw new WorkspaceError(400, 'invalid_text', `Write a message of at most ${MAX_TEXT_IN} characters.`);
+    const as = agent === undefined ? defaultAgent(tool, { home: this.home }) : agent;
+    if (tool.id === state.tool && as === state.agentName && state.agentActive !== false) throw new WorkspaceError(400, 'same_tool', `This conversation is already in ${tool.name}, with the same agent.`);
+    if (state.turnOpen) throw new WorkspaceError(409, 'working', `${toolById(state.tool)?.name ?? 'The agent'} is still working: let it finish or stop it, then switch.`);
+    const from = toolById(state.tool)?.name ?? state.tool;
+    const isChat = Boolean(state.scratch || rec.meta.scratch);
+    const owner = rec.meta.scratchOf ?? state.id;
+    const brief = handover(state, { from, before: this.#earlierParts(state) });
+    if (preview) {
+      this.plan({ tool: tool.id, cwd: isChat ? null : state.cwd, agent: as }); // is the tool there, is the folder still fine
+      return { preview: true, tool: tool.id, name: tool.name, agent: as, brief: brief?.text ?? null, passed: brief ? { messages: brief.messages, left: brief.left, cut: brief.cut, files: brief.files, plan: brief.plan } : null };
+    }
+    return this.start({
+      tool: tool.id, cwd: isChat ? null : state.cwd, text, level: state.mode ?? 'ask',
+      agent: as,
+    }, { from: state.id, tool: state.tool, title: state.toolTitle ?? state.title, brief: brief?.text ?? null, ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
   }
 
   /**
@@ -396,7 +453,7 @@ export class WorkspaceManager {
     const live = [...this.sessions.values()].filter((r) => r.driver?.alive).length;
     if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; stop one first.`);
     const isChat = Boolean(rec.state.scratch || rec.meta.scratch);
-    const { launch, folder, options } = this.plan({ tool: tool.id, cwd: isChat ? null : rec.state.cwd, scratch: isChat ? this.#chatFolder(rec.state.id) : null,
+    const { launch, folder, options } = this.plan({ tool: tool.id, cwd: isChat ? null : rec.state.cwd, scratch: isChat ? this.#chatFolder(rec.meta.scratchOf ?? rec.state.id) : null,
       agent: rec.meta.agent ?? null, level: rec.meta.level ?? rec.state.mode ?? 'ask', model: rec.meta.model ?? null, maxBudgetUsd: rec.meta.maxBudgetUsd ?? null, options: rec.meta.choices ?? null });
     rec.logBytes = rec.logBytes ?? 0;
     rec.driver = this.#driver(tool, launch, folder, { ...options, resume: toolSessionId }, rec);

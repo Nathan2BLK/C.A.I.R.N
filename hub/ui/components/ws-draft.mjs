@@ -4,7 +4,7 @@
 // (the first screen) and by Team › Create (the coach's chat).
 import { html, useEffect, useMemo, useState } from '../vendor/preact-htm.mjs';
 import { workspaceRequest } from '../lib/api.mjs';
-import { draftSentence, folderLabel, folderName, LEVELS, toolName } from '../lib/model-workspace.mjs';
+import { draftSentence, folderLabel, folderName, LEVELS, switchTargets, teamState, toolName } from '../lib/model-workspace.mjs';
 import { rememberStart } from '../lib/workspace-prefs.mjs';
 import { updateWorkspacePrefs } from '../lib/settings.mjs';
 import { copyPathHint } from '../lib/platform.mjs';
@@ -211,15 +211,32 @@ export function DraftChips({ draft, prefs, up = false }) {
 
 const LOCKED_START = 'Set when the session started. Start a new chat to change it.';
 
+/** Change tool from the conversation: the choice waits for the next message, so nothing starts by a click. */
+function ToolChip({ state, tool, tools, next, onNext }) {
+  const name = tool?.name || toolName(state.tool);
+  const targets = switchTargets(state, tools);
+  if (!targets.length) return html`<${Chip} label="Tool" icon="terminal" quiet value=${name} locked="No other AI tool was found on this computer." />`;
+  if (state.status === 'working' || state.status === 'needs-you') return html`<${Chip} label="Tool" icon="terminal" quiet value=${name} locked=${`Wait for ${name} to finish, or stop it, to change tool.`} />`;
+  return html`<${Chip} label="Tool" name="tool" icon="terminal" quiet attention=${Boolean(next)} value=${next ? `${next.label}, from your next message` : name} hint="Continue this conversation in another tool" wide up>
+    ${(close) => html`<${Choices} value=${next ? `${next.id}` : ''} onPick=${(id) => { onNext(targets.find((t) => t.id === id) || null); close(); }}
+        options=${[{ value: '', label: name, hint: 'Where this conversation is now' },
+          ...targets.map((t) => ({ value: t.id, label: t.label, hint: t.same ? 'A new session of the same tool, led by the Cairn coordinator' : t.team ? 'With the Cairn team' : 'With its own agent' }))]} />
+      <p class="ws-chip-note">Nothing starts yet: you see what the new tool will be told before you send it. It goes to that tool's provider.</p>`}
+  </${Chip}>`;
+}
+
 /** The settings of a running or ended session, as chips: approvals and the tool's own options change live. */
-export function SessionChips({ state, tool, live, prefs, onChange }) {
+export function SessionChips({ state, tool, tools = [], live, prefs, onChange, next = null, onNext = () => {} }) {
   const levelChoice = LEVELS.find((l) => l.value === state.mode) || LEVELS[0];
   const show = (chip) => prefs.chips.includes(chip);
   const lockedWhy = (option) => (!live ? 'This session is not running.' : option.live ? null : option.description || LOCKED_START);
   const values = Object.fromEntries((state.options || []).map((o) => [o.id, o.value]));
   const setOption = (id, value) => { if (values[id] !== value) onChange({ option: { id, value } }, 'Changing the setting'); };
-  return html`
-    ${show('tool') ? html`<${Chip} label="Tool" icon="terminal" quiet value=${toolName(state.tool)} locked=${LOCKED_START} />` : null}
+  const team = teamState(state, tool);
+  const toolChip = show('tool') || next ? html`<${ToolChip} key="tool" state=${state} tool=${tool} tools=${tools} next=${next} onNext=${onNext} />` : null;
+  // The model and approvals shown belong to the tool the conversation leaves: they wait for the new session.
+  if (next) return toolChip;
+  return html`${toolChip}
     ${show('folder') ? html`<${Chip} label="Folder" icon="editor" quiet value=${folderLabel(state)} locked=${`${state.scratch ? 'No project folder: this chat has an empty folder of its own.' : state.cwd} ${LOCKED_START}`} />` : null}
     ${show('model') ? html`<${ModelChip} options=${state.options || []} values=${values} onChange=${setOption} lockedWhy=${lockedWhy} up toolName=${tool?.name || toolName(state.tool)}
       empty=${state.model ? `Model: ${state.model}. ${toolName(state.tool)} offers no choice of model in this session.` : `${toolName(state.tool)} offers no choice of model in this session.`} />` : null}
@@ -228,6 +245,6 @@ export function SessionChips({ state, tool, live, prefs, onChange }) {
         onPick=${(v) => { close(); if (v !== state.mode) onChange({ level: v }, 'Changing approvals'); }} />
         <p class="ws-chip-note">Applies from the next action.</p>`}
     </${Chip}>` : null}
-    ${show('agent') && state.agentName ? html`<${Chip} label="Agent" icon="team" quiet value=${state.agentName} locked=${LOCKED_START} />` : null}
+    ${show('agent') ? html`<${Chip} label="Agent" icon="team" quiet value=${team.label} locked=${`${team.text} ${LOCKED_START}`} />` : null}
     ${show('model') ? html`<${OtherOptionChips} options=${(state.options || []).filter((o) => o.category !== 'mode' || !state.agentName)} values=${values} onChange=${setOption} lockedWhy=${lockedWhy} up />` : null}`;
 }
