@@ -57,17 +57,33 @@ const escapeRegExp = (value) => String(value).replace(/[\\^$.*+?()[\]{}|/-]/g, '
 const names = (text, agent) => new RegExp(`(^|[^a-z0-9-])${escapeRegExp(agent)}([^a-z0-9-]|$)`, 'i').test(String(text ?? ''));
 
 /**
- * What still needs `agent` among the coordinator modes that stay loaded: a mode whose route or rules name it, or
- * whose flow has a step for that role. Each need says where it is, so a refusal can name it.
- * @returns {Array<{ kind: 'mode', pack: string, name: string, where: 'route'|'rules'|'flow' }>}
+ * The coordinator modes, among those that stay loaded, that use `agent`: a mode whose flow has a step for that
+ * role, or whose route or rules only name it. `where` tells them apart, the flow first: a flow is a sequence the
+ * tool runs, so it cannot do without the role; a name in a sentence is guidance the coordinator can adapt.
+ * @returns {Array<{ kind: 'mode', pack: string, name: string, where: 'flow'|'route'|'rules' }>}
  */
 export function agentNeeds(agent, { modes = [] } = {}) {
   const needs = [];
   for (const mode of modes) {
-    const where = names(mode.route, agent) ? 'route'
-      : (mode.rules ?? []).some((rule) => names(rule, agent)) ? 'rules'
-        : (mode.flow?.steps ?? []).some((step) => step?.role === agent) ? 'flow' : null;
+    const where = (mode.flow?.steps ?? []).some((step) => step?.role === agent) ? 'flow'
+      : names(mode.route, agent) ? 'route'
+        : (mode.rules ?? []).some((rule) => names(rule, agent)) ? 'rules' : null;
     if (where) needs.push({ kind: 'mode', pack: mode.pack, name: mode.name, where });
   }
   return needs;
+}
+
+/** agentNeeds split in two: `blocking` (a flow step: the agent stays) and `named` (a mention: it may go). */
+export function splitNeeds(needs) {
+  return { blocking: needs.filter(({ where }) => where === 'flow'), named: needs.filter(({ where }) => where !== 'flow') };
+}
+
+/**
+ * What the coordinator reads when agents are off, so a mode or a skill that names one still works: one line at
+ * the top of its team list, or '' when nothing is off (the contract is then unchanged). Kept short: the agent's
+ * own roster line goes away, so turning one off costs the coordinator next to no words.
+ */
+export function agentsOffLine(agentNames) {
+  if (!agentNames.length) return '';
+  return `Off, even where a mode names them: ${agentNames.join(', ')}. Do small steps yourself or say so.`;
 }

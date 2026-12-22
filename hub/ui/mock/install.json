@@ -192,21 +192,13 @@
         "name": "brain-keeper",
         "tier": "standard",
         "description": "Recall and curate durable knowledge through the Cairn brain interface. Use when a task needs prior knowledge or a durable note.",
-        "off": false,
-        "lock": {
-         "kind": "core",
-         "names": []
-        }
+        "off": false
        },
        {
         "name": "researcher",
         "tier": "standard",
         "description": "Researches external and current information in primary sources and returns cited findings without editing. Use when a question depends on documentation, releases or the web.",
-        "off": false,
-        "lock": {
-         "kind": "core",
-         "names": []
-        }
+        "off": false
        },
        {
         "name": "coach",
@@ -300,54 +292,48 @@
         "tier": "standard",
         "description": "Writes and delivers presentations for human audiences: story, slides, timed speech, review and exports, in Slidev or PowerPoint, with a pack's brand or a neutral theme. Use for decks, talks, speaker notes and exports.",
         "off": false,
-        "lock": {
-         "kind": "mode",
-         "names": [
-          "PRESENT"
-         ]
-        }
+        "named": [
+         "PRESENT"
+        ]
        },
        {
         "name": "designer",
         "tier": "standard",
-        "description": "Designs slide layouts, motion, themes and branding packs, extracts a brand from existing material, and edits received PowerPoint files safely. Use for how slides look and move, a new layout or theme, a brand pack, or a change in a PPTX som\u2026",
+        "description": "Designs slide layouts, motion, themes and branding packs, extracts a brand from existing material, and edits received PowerPoint files safely. Use for how slides look and move, a new layout or theme, a brand pack, or a change in a PPTX som…",
         "off": false,
-        "lock": {
-         "kind": "mode",
-         "names": [
-          "PRESENT"
-         ]
-        }
+        "named": [
+         "DESIGN"
+        ]
        }
       ],
       "skills": [
        {
         "name": "brand-extract",
-        "description": "Extract a brand from its sources (a website, a brand kit or style guide, an existing deck or template) into a draft cairn.branding/2 folder with design tokens, musts and a source for every fact. Use when a branding pack must be built from\u2026"
+        "description": "Extract a brand from its sources (a website, a brand kit or style guide, an existing deck or template) into a draft cairn.branding/2 folder with design tokens, musts and a source for every fact. Use when a branding pack must be built from…"
        },
        {
         "name": "brand-pack-builder",
-        "description": "Build or finish a branding pack (cairn.branding/2 brand.json, design tokens, sources.md, a theme per engine) from brand facts or an extracted draft, so presenter and designer can load it. Use when a deck needs a non-default brand or a pack\u2026"
+        "description": "Build or finish a branding pack (cairn.branding/2 brand.json, design tokens, sources.md, a theme per engine) from brand facts or an extracted draft, so presenter and designer can load it. Use when a deck needs a non-default brand or a pack…"
        },
        {
         "name": "deck-craft",
-        "description": "Presentation craft for human audiences - story arc, one message per slide, readable headlines, purposeful motion, no private codes - as rules to write a deck and as a review checklist. Use when writing, restructuring or reviewing any slide\u2026"
+        "description": "Presentation craft for human audiences - story arc, one message per slide, readable headlines, purposeful motion, no private codes - as rules to write a deck and as a review checklist. Use when writing, restructuring or reviewing any slide…"
        },
        {
         "name": "deck-review",
-        "description": "Review a finished or draft deck before it is shown - story and craft, the brand's musts, the image test of every click, and the timing - and return ranked findings without editing. Use before a rehearsal, an export or a handover of any dec\u2026"
+        "description": "Review a finished or draft deck before it is shown - story and craft, the brand's musts, the image test of every click, and the timing - and return ranked findings without editing. Use before a rehearsal, an export or a handover of any dec…"
        },
        {
         "name": "layout-design",
-        "description": "Create or change a slide layout in a deck theme - sheet first (purpose, capacity, motion, API), then the layout, then a gallery slide filled to capacity and the image test. Use when no existing layout fits a slide's job or a theme needs a\u2026"
+        "description": "Create or change a slide layout in a deck theme - sheet first (purpose, capacity, motion, API), then the layout, then a gallery slide filled to capacity and the image test. Use when no existing layout fits a slide's job or a theme needs a…"
        },
        {
         "name": "pptx-edit",
-        "description": "Edit a PowerPoint file someone sent (change text, a slide, a chart's data, add a slide from its own layouts) without breaking its template, then prove what changed with a before and after diff. Use when asked to modify an existing .pptx ra\u2026"
+        "description": "Edit a PowerPoint file someone sent (change text, a slide, a chart's data, add a slide from its own layouts) without breaking its template, then prove what changed with a before and after diff. Use when asked to modify an existing .pptx ra…"
        },
        {
         "name": "speech",
-        "description": "Write the speaker's speech for a deck at three levels - full script, cue notes, keywords - fitted to the time slot, synchronized with the slides' clicks, with likely questions. Use when a deck needs speaker notes, a rehearsal script or a t\u2026"
+        "description": "Write the speaker's speech for a deck at three levels - full script, cue notes, keywords - fitted to the time slot, synchronized with the slides' clicks, with likely questions. Use when a deck needs speaker notes, a rehearsal script or a t…"
        }
       ],
       "modes": [
@@ -460,24 +446,18 @@
         "tier": "light",
         "description": "Stage only an approved change set, commit it conventionally and verify the resulting revision. Use once changes are validated.",
         "off": false,
-        "lock": {
-         "kind": "mode",
-         "names": [
-          "RELEASE"
-         ]
-        }
+        "named": [
+         "RELEASE"
+        ]
        },
        {
         "name": "docs-keeper",
         "tier": "light",
         "description": "Update only documentation affected by an approved implementation. Use after a change that alters documented behavior.",
         "off": false,
-        "lock": {
-         "kind": "mode",
-         "names": [
-          "DOCS_ONLY"
-         ]
-        }
+        "named": [
+         "DOCS_ONLY"
+        ]
        }
       ],
       "skills": [
@@ -491,7 +471,7 @@
        },
        {
         "name": "infer-check",
-        "description": "Low-cost inference/eval check \u2014 dispatch qa in Evaluation mode to run val/test metrics and artifact validation with concise output."
+        "description": "Low-cost inference/eval check — dispatch qa in Evaluation mode to run val/test metrics and artifact validation with concise output."
        },
        {
         "name": "review",
@@ -550,11 +530,11 @@
       "skills": [
        {
         "name": "life-capture",
-        "description": "File a personal document or fact (a contract, a bill, an appointment, a renewal date, a car service) as a note in the right zone of a life brain, with its due date and without secrets. Use when the user hands over something from their priv\u2026"
+        "description": "File a personal document or fact (a contract, a bill, an appointment, a renewal date, a car service) as a note in the right zone of a life brain, with its due date and without secrets. Use when the user hands over something from their priv…"
        },
        {
         "name": "life-deadlines",
-        "description": "List the upcoming due dates of a life brain (renewals, expiries, inspections, appointments, payments, notice periods) in date order, overdue first. Use when the user asks what is due, before a holiday or a busy period, or as the first step\u2026"
+        "description": "List the upcoming due dates of a life brain (renewals, expiries, inspections, appointments, payments, notice periods) in date order, overdue first. Use when the user asks what is due, before a holiday or a busy period, or as the first step…"
        },
        {
         "name": "life-review",

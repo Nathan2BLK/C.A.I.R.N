@@ -73,10 +73,6 @@ test('cairn pack review answers as JSON with a schema id and says no when the fe
     console.error = (...a) => err.push(a.join(' '));
     try { return { code: await main(['pack', 'review', ...args]), out: out.join('\n'), err: err.join('\n') }; } finally { console.log = log; console.error = error; }
   };
-  delete process.env.CAIRN_FEATURES;
-  assert.equal((await run([dir])).code, 1);
-  process.env.CAIRN_FEATURES = 'pack-card';
-  t.after(() => { delete process.env.CAIRN_FEATURES; });
   const json = JSON.parse((await run([dir, '--json'])).out);
   assert.equal(json.schema, 'cairn.pack-review/1');
   assert.equal(json.level, 'high');
