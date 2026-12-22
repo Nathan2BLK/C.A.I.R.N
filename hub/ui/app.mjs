@@ -7,7 +7,7 @@ import { useResource, useStore, invalidate, initVisibilityRefresh, useMediaQuery
 import { apiMode, onModeChange } from './lib/api.mjs';
 import { overviewModel, healthChips } from './lib/model.mjs';
 import { settings, loadSettings, updateSettings, resolvedTheme, onSettingsSaved, settingsNotices } from './lib/settings.mjs';
-import { ui, closeConfirm, closeDrawer, handleApplied } from './lib/ui.mjs';
+import { ui, closeConfirm, closeDrawer, confirmDone } from './lib/ui.mjs';
 import { Rail, TopBar, StatusChip, ShortcutsSheet, WhatsNewButton } from './components/shell.mjs';
 import { CommandPalette } from './components/palette.mjs';
 import { Toaster, toast, dismiss } from './components/toast.mjs';
@@ -175,11 +175,7 @@ function WorkspaceWindow() {
     <${ConfirmDialog} key=${confirm ? confirm.key : 'none'} open=${!!confirm} action=${confirm && confirm.action} params=${confirm ? confirm.params || {} : {}}
       context=${confirm ? confirm.context || {} : {}} title=${confirm && confirm.title} verb=${confirm && confirm.verb} tone=${confirm && confirm.tone} reason=${confirm && confirm.reason}
       onClose=${closeConfirm}
-      onDone=${(data, meta = {}) => {
-        const c = ui.get().confirm;
-        closeConfirm();
-        handleApplied(c.action, data, { invalidates: c.invalidates || ['/api/'], done: c.done, meta });
-      }} />
+      onStart=${confirm ? confirm.wait.begin : undefined} onDone=${confirmDone} />
     <div class="live-corner"><${Toaster} /></div>
   </div>`;
 }
@@ -261,11 +257,7 @@ function App() {
     <${ConfirmDialog} key=${confirm ? confirm.key : 'none'} open=${!!confirm} action=${confirm && confirm.action} params=${confirm ? confirm.params || {} : {}}
       context=${confirm ? confirm.context || {} : {}} title=${confirm && confirm.title} verb=${confirm && confirm.verb} tone=${confirm && confirm.tone} reason=${confirm && confirm.reason}
       onClose=${closeConfirm}
-      onDone=${(data, meta = {}) => {
-        const c = ui.get().confirm;
-        closeConfirm();
-        handleApplied(c.action, data, { invalidates: c.invalidates || ['/api/'], done: c.done, meta });
-      }} />
+      onStart=${confirm ? confirm.wait.begin : undefined} onDone=${confirmDone} />
     <${Boundary} what="the activity panels" compact fallback=${null}><${LivePanels} /></${Boundary}>
     <div class="live-corner"><${Toaster} /><${JobsDock} /></div>
   </div>`;

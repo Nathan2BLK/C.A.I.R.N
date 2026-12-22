@@ -1,7 +1,7 @@
 // Settings > Help and support > "Diagnostic journal": on or off, detailed mode for 24 hours, and the
 // problems the journal recorded (GET /api/diagnostics; action diagnostics-set). The journal holds event
 // codes, timings and versions only: never notes, paths, names or messages, and it is never sent anywhere.
-import { html, useState } from '../vendor/preact-htm.mjs';
+import { html } from '../vendor/preact-htm.mjs';
 import { useResource, invalidate } from '../lib/hooks.mjs';
 import { action } from '../lib/api.mjs';
 import { relTime } from '../lib/format.mjs';
@@ -32,17 +32,15 @@ export function journalFindings(summary, limit = 5) {
 
 export function DiagnosticsRow() {
   const res = useResource('/api/diagnostics');
-  const [busy, setBusy] = useState(null);
   const data = res.data;
-  const set = async (key, body, ok) => {
-    setBusy(key);
+  const set = async (body, ok) => {
     try {
       await action('diagnostics-set', body);
       toast({ tone: 'ok', title: ok });
-      invalidate('/api/diagnostics');
+      await invalidate('/api/diagnostics');
     } catch (error) {
       toast({ tone: 'error', title: 'Not changed', body: error.message, timeout: 9000 });
-    } finally { setBusy(null); }
+    }
   };
   const findings = journalFindings(data?.summary);
   return html`<div class="setting" id="set-diagnostics">
@@ -55,11 +53,11 @@ export function DiagnosticsRow() {
         <code>${f.id}</code> ${f.text} · ${f.count}× · ${relTime(f.last)}</li>`)}</ul>` : null}
     </div>
     <div class="setting-control setting-stack">
-      ${data ? html`<${Switch} label="Diagnostic journal" checked=${!!data.enabled} disabled=${busy === 'on' || data.disabledBy === 'CAIRN_LOG'}
-        onChange=${(on) => set('on', { enabled: on }, on ? 'Diagnostic journal on' : 'Diagnostic journal off')} />` : null}
+      ${data ? html`<${Switch} label="Diagnostic journal" checked=${!!data.enabled} disabled=${data.disabledBy === 'CAIRN_LOG'}
+        onChange=${(on) => set({ enabled: on }, on ? 'Diagnostic journal on' : 'Diagnostic journal off')} />` : null}
       ${data && data.enabled ? (data.detailed
-        ? html`<${Button} size="sm" variant="ghost" busy=${busy === 'detail'} onClick=${() => set('detail', { detailedHours: 0 }, 'Detailed mode off')}>Stop detailed mode</${Button}>`
-        : html`<${Button} size="sm" variant="ghost" busy=${busy === 'detail'} onClick=${() => set('detail', { detailedHours: 24 }, 'Detailed for 24 hours')}>Detailed for 24 h</${Button}>`) : null}
+        ? html`<${Button} size="sm" variant="ghost" onClick=${() => set({ detailedHours: 0 }, 'Detailed mode off')}>Stop detailed mode</${Button}>`
+        : html`<${Button} size="sm" variant="ghost" onClick=${() => set({ detailedHours: 24 }, 'Detailed for 24 hours')}>Detailed for 24 h</${Button}>`) : null}
     </div>
   </div>`;
 }
