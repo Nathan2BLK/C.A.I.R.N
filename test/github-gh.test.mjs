@@ -98,7 +98,7 @@ test('githubView answers for the screen without a token and says what to do when
   assert.deepEqual(signedIn.notes, []);
   const out = await githubView({ seams: { status: async () => ({ installed: false, signedIn: false, login: null, host: 'github.com', hint: 'not installed' }) } });
   assert.deepEqual(out.notes, ['not installed']);
-  assert.match(JSON.stringify(out), /cli\.github\.com/);
+  assert.equal(out.data.links.install, 'https://cli.github.com');
   assert.doesNotMatch(JSON.stringify(out), /token/i);
 });
 
