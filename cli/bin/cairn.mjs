@@ -19,6 +19,7 @@ import { runPack } from '../commands/pack.mjs';
 import { runNew } from '../commands/new.mjs';
 import { runPreset } from '../commands/preset.mjs';
 import { runPolicy } from '../commands/policy.mjs';
+import { runCompat } from '../commands/compat.mjs';
 import { runTeam } from '../commands/team.mjs';
 import { runSecurity } from '../commands/security.mjs';
 import { runLint } from '../commands/lint.mjs';
@@ -47,7 +48,7 @@ import { errorInfo, logEvent } from '../../core/log/events.mjs';
 export const COMMANDS = Object.freeze([
   'setup', 'init', 'config', 'doctor', 'brief', 'changelog', 'security', 'lint', 'budget', 'check', 'eval', 'audit',
   'propose', 'hub', 'service', 'statusline', 'demo', 'showcase', 'install', 'verify', 'update', 'backup', 'rollback',
-  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'preset', 'policy', 'team', 'hook', 'logs',
+  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'preset', 'policy', 'compat', 'team', 'hook', 'logs',
 ]);
 
 function helpText() {
@@ -101,6 +102,7 @@ Usage:
   cairn pack validate [<folder>] [--strict] [--json] [--org]
   cairn pack card <name | folder> [--check] [--json] [--org] [--home <dir>]
   cairn pack review <name | folder> [--json] [--home <dir>]
+  cairn pack migrate <folder> [--write] [--json]
   cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
   cairn pack update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
   cairn pack update --all [--strict] [--dry-run] [--home <dir>]
@@ -111,6 +113,7 @@ Usage:
   cairn preset <list|show <id>> [--json] [--home <dir>]
   cairn preset apply <id> [--apply] [--json] [--home <dir>]
   cairn preset revert [--dry-run] [--json] [--home <dir>]
+  cairn compat [--for <version>] [--json] [--home <dir>]
   cairn policy [--json] [--home <dir>]
   cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn team graph [--format mermaid|dot|json] [--home <dir>]
@@ -170,6 +173,7 @@ Commands:
   new      Create an agent, skill, mode, rule, brain template or pack with Cairn's checks as you go (asks in a terminal); list, change or remove what you made
   pack     List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
+  compat   Say what becomes of your packs and brains with this Cairn, or with another version before you take it (read-only)
   policy   Show the organisation policy of the installed org packs and every violation of the current config
   team     Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram
   hook     Process agent session lifecycle hooks (run by the agent tools; never fails)
@@ -397,6 +401,7 @@ async function run(args) {
   if (command === 'pack') return await runPack(rest);
   if (command === 'preset') return await runPreset(rest);
   if (command === 'policy') return runPolicy(rest);
+  if (command === 'compat') return runCompat(rest);
   if (command === 'team') return await runTeam(rest);
   if (command === 'hook') return await runHook(rest);
   if (command === 'lint') return runLint(rest);

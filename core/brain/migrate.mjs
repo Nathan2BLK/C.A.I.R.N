@@ -4,7 +4,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
-import { DEFAULT_ROLES } from './config.mjs';
+import { BRAIN_SCHEMA_VERSION, DEFAULT_ROLES } from './config.mjs';
 import { uuidv7 } from './id.mjs';
 import { parseNote, yamlScalar } from './frontmatter.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
@@ -15,7 +15,7 @@ import { parseJson } from '../fs/json.mjs';
 const MANIFEST = join('_brain', 'migration-2.json');
 // The newest brain layout this Cairn knows (note-v2). A brain whose `_brain/config.json` says more was
 // written by a newer Cairn: migrating it would rewrite it down to 2, so it is refused, dry run included.
-export const BRAIN_SCHEMA_VERSION = 2;
+export { BRAIN_SCHEMA_VERSION };
 const V2_TYPE_MAP = new Map([['ticket', 'work-item']]);
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
