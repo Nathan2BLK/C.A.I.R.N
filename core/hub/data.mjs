@@ -41,7 +41,8 @@ import { readSettings, writeSettings } from './settings.mjs';
 import { brainsFolderStatus, savedBrainsFolder, syncBrainsFolder } from './brains-folder.mjs';
 import { relinkMovedBrains } from '../brain/relocate.mjs';
 import { syncPackBrains } from '../brain/pack-brains.mjs';
-import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
+import { kiroAgentModel } from '../usage/model-gaps.mjs';
+import { sessionStarts, sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { workSession, workView } from './work.mjs';
 import { MESSAGE_HARNESSES, sessionMessages, validSessionId } from '../transcripts/messages.mjs';
 import { readSessionTitles } from '../usage/session-titles.mjs';
@@ -706,7 +707,7 @@ export class HubData {
     if (baseline && !baseline.error) {
       const { g1, g2 } = baseline.data.gates ?? {};
       const pct = g1?.units?.find((unit) => unit.unit === 'nano_aiu' && unit.pct !== null)?.pct ?? g1?.units?.find((unit) => unit.pct !== null)?.pct ?? null;
-      gates = { g1: { status: g1?.verdict ?? null, pct }, g2: { status: g2?.verdict ?? null, regressions: (g2?.regressions ?? []).map((item) => ({ id: item.id, title: this.scenarioTitle(item.id) })) } };
+      gates = { g1: { status: g1?.verdict ?? null, pct, ...(g1?.unclear ? { unclear: true } : {}) }, g2: { status: g2?.verdict ?? null, ...(g2?.unclear ? { unclear: true } : {}), regressions: (g2?.regressions ?? []).map((item) => ({ id: item.id, title: this.scenarioTitle(item.id) })) } };
       sources.baseline = baseline.data.generated ?? baseline.mtime;
       this.stale(notes, 'the baseline report', sources.baseline, STALE.baseline);
     } else if (baseline?.error) notes.push(`baseline report ${basename(baseline.file)} is unreadable: ${baseline.error}`);
@@ -844,7 +845,7 @@ export class HubData {
   usage(days) {
     const ledger = this.ledger();
     const now = this.now();
-    const view = usageView({ ledger, days, now, summary: this.sessionsSummary() });
+    const view = usageView({ ledger, days, now, summary: this.sessionsSummary(), modelOf: (agent) => kiroAgentModel(this.roots?.kiro, agent) });
     const { settings } = this.settings();
     let kiro = null;
     try {
@@ -934,11 +935,12 @@ export class HubData {
     else {
       const result = baseline.data;
       baselineData = { file: basename(baseline.file), generatedAt: result.generated ?? baseline.mtime, windows: result.windows ?? null, gates: result.gates ?? null, deltas: result.deltas ?? null,
+        likeForLike: result.likeForLike ?? null,
         // Which tools' session files this comparison read (a tool missing here was not counted at all).
         harnesses: result.skipped?.harnesses ?? null };
       this.stale(notes, 'the baseline report', baselineData.generatedAt, STALE.baseline);
     }
-    return { notes, data: { replay: replayData, replayHistory: history, baseline: baselineData } };
+    return { notes, data: { replay: replayData, replayHistory: history, baseline: baselineData, starts: sessionStarts(this.sessionsSummary(), readIgnoredTools({ home: this.home })) } };
   }
 
   // GET /api/audit

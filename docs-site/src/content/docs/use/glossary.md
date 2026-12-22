@@ -97,7 +97,7 @@ One line per model call (tool, model, tokens, credits), collected from your sess
 
 ### Cost goal (G1)
 
-Credits per session should drop by at least 30% compared with the weeks before Cairn. Alert only: missing it never blocks anything.
+A session of the same size should cost at least 30% less than before Cairn. "No clear change" means the sessions recorded so far cannot tell yet. Alert only: missing it never blocks anything.
 
 ### Quality goal (G2)
 

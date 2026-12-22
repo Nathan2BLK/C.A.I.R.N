@@ -131,6 +131,35 @@ test('audit unused: dispatches, coordinator selection and skill loads count; old
   }
 });
 
+test('audit budgets: only the tools Cairn is set up in are measured; all of them before the first install', async () => {
+  const w = world();
+  const fake = (id) => ({
+    id,
+    async render({ home }) {
+      const name = id === 'copilot' ? 'agents/coordinator.agent.md' : 'steering/cairn.md';
+      return [{ path: join(home, 'rendered', id, name), name, content: words(BUDGETS.alwaysLoaded * 3), operation: 'file' }];
+    },
+  });
+  const over = async () => {
+    const result = await runAudit({ home: w.home, packs: ['core', 'dev'], adapters: [fake('copilot'), fake('kiro')], now: NOW, roots: w.roots, ledgerPath: w.ledger });
+    return [...new Set(result.findings.filter(({ rule }) => rule === 'over-budget').map(({ evidence }) => evidence.harness))].sort();
+  };
+  const install = (...ids) => {
+    mkdirSync(join(w.home, 'rendered', 'install'), { recursive: true });
+    writeFileSync(join(w.home, 'rendered', 'install', 'manifest.json'), JSON.stringify({ files: ids.map((adapter) => ({ adapter })) }));
+  };
+  try {
+    rmSync(join(w.home, 'rendered', 'install'), { recursive: true, force: true });
+    assert.deepEqual(await over(), ['copilot', 'kiro']);
+    install('kiro');
+    assert.deepEqual(await over(), ['kiro']);
+    install('vscode');
+    assert.deepEqual(await over(), ['copilot'], 'VS Code loads the Copilot files');
+  } finally {
+    w.cleanup();
+  }
+});
+
 test('audit budgets: over and within 10% of a limit are findings with word evidence', async () => {
   const w = world();
   const fake = (id, files) => ({
