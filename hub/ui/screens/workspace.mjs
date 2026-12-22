@@ -10,8 +10,10 @@ import { compareModel, filterSessions, folderLabel, groupSessionsBy, handoffText
 import { DETAILS, LIST_WIDTH, nextDetail, SIDE_WIDTH, withPanel } from '../lib/workspace-prefs.mjs';
 import { settings, updateWorkspacePrefs, workspacePrefs } from '../lib/settings.mjs';
 import { relTime } from '../lib/format.mjs';
+import { IS_MAC } from '../lib/shortcuts.mjs';
+import { controlBoardHref, shellMode, workspaceWindowHref } from '../lib/shell-mode.mjs';
 import { useNow, useStore } from '../lib/hooks.mjs';
-import { PageHeader, Notice } from '../components/page.mjs';
+import { PageHeader, Notice, SampleNotice } from '../components/page.mjs';
 import { Button, IconButton } from '../components/controls.mjs';
 import { Badge } from '../components/badge.mjs';
 import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
@@ -60,7 +62,35 @@ function Resizer({ panel, value, limits, onLive, onDone, label }) {
     onDblClick=${() => { onLive(limits.default); onDone(limits.default); }}></div>`;
 }
 
-export function WorkspaceScreen({ route }) {
+// In the desktop app the control board does not draw the Workspace inside itself (an interface in an
+// interface): it offers to open it in a window of its own. "Use it here" keeps the old way for the visit.
+const INLINE_KEY = 'cairn.workspace.inline';
+function readInline() { try { return sessionStorage.getItem(INLINE_KEY) === '1'; } catch { return false; } }
+function keepInline() { try { sessionStorage.setItem(INLINE_KEY, '1'); } catch { /* the choice lasts for this page only */ } }
+
+/** What the control board shows for the Workspace inside the app: one button that opens the window. */
+function WindowLauncher({ route, onInline }) {
+  const id = route?.params?.id || null;
+  const target = workspaceWindowHref(route?.raw, { inApp: true });
+  const what = id === 'new' ? 'Open your message in the Workspace' : id ? 'Open this session in the Workspace' : 'Open the Workspace';
+  return html`<div class="page ws-launch">
+    <${PageHeader} title="Workspace" lede="Talk to the agents of your AI tools in a window of its own, with the whole screen. Your sessions stay where they are." />
+    <section class="ws-launch-card" aria-label="Open the Workspace">
+      <${Stones} placed=${3} size=${56} settle=${false} />
+      <p class="ws-launch-text">${id === 'new' ? 'Your message waits there, ready to send.' : id ? 'The session opens in its own window.' : 'It opens on a message box: write and send, no folder to pick first.'}</p>
+      <a class="btn btn-primary btn-md ws-launch-open" href=${target} target="_blank" rel="noopener"><${Icon} name="terminal" size=${16} /><span>${what}</span></a>
+      <button type="button" class="link-btn" onClick=${onInline}>Use it here instead</button>
+    </section>
+  </div>`;
+}
+
+export function WorkspaceScreen({ route, standalone = false, theme, onTheme }) {
+  const [inline, setInline] = useState(readInline);
+  if (!standalone && shellMode().inApp && !inline) return html`<${WindowLauncher} route=${route} onInline=${() => { keepInline(); setInline(true); }} />`;
+  return html`<${WorkspaceSurface} route=${route} standalone=${standalone} theme=${theme} onTheme=${onTheme} />`;
+}
+
+function WorkspaceSurface({ route, standalone, theme, onTheme }) {
   const ws = useWorkspace();
   const prefs = useStore(settings, workspacePrefs);
   // "#/workspace/new?text=..." (Team › Create, a hand-off) opens the first screen with that message.
@@ -69,7 +99,7 @@ export function WorkspaceScreen({ route }) {
   useEffect(() => { if (askedText && askedText !== seed.text) setSeed({ text: askedText, key: Date.now() }); }, [askedText]);
   const param = route?.params?.id || null;
   const current = param && param !== 'new' ? param : null;
-  useEffect(() => { document.title = 'Workspace · Cairn Hub'; }, []);
+  useEffect(() => { document.title = standalone ? 'Cairn Workspace' : 'Workspace · Cairn Hub'; }, [standalone]);
   const tools = ws.data?.tools ?? [];
   const found = tools.filter((t) => t.found);
   const sessions = ws.data?.sessions ?? [];
@@ -82,7 +112,23 @@ export function WorkspaceScreen({ route }) {
   const applyWidth = (name, px) => grid.current?.style.setProperty(name, `${px}px`);
   useEffect(() => { applyWidth('--ws-list-w', prefs.listWidth); applyWidth('--ws-side-w', prefs.sideWidth); }, [prefs.listWidth, prefs.sideWidth, ws.status, current]);
 
-  // Ctrl O: more or less detail. Ctrl B: your sessions. Ctrl . : the side panel.
+  // Alt ↑ / Alt ↓: the previous / next session of the list, in the window and the board alike.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      // Alt ↓ opens a drop-down list; on a Mac, Option + arrow moves the caret in a text.
+      if (e.target?.closest?.(IS_MAC ? 'select, input, textarea' : 'select')) return;
+      const ids = groupSessionsBy(sessions, prefs.groupBy, prefs.pinned).flatMap((group) => group.rows.map((x) => x.id));
+      if (!ids.length) return;
+      const at = ids.indexOf(current);
+      const next = e.key === 'ArrowDown' ? ids[Math.min(ids.length - 1, at + 1)] : ids[at <= 0 ? 0 : at - 1];
+      if (next && next !== current) { e.preventDefault(); goSession(next); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sessions, current, prefs.groupBy, prefs.pinned]);
+
+  // Ctrl O: more or less detail. Ctrl B: your sessions. Ctrl . : the side panel. Ctrl N (window): new chat.
   useEffect(() => {
     const onKey = (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
@@ -90,6 +136,7 @@ export function WorkspaceScreen({ route }) {
       if (key === 'o') { e.preventDefault(); setPrefs((p) => ({ ...p, detail: nextDetail(p.detail) })); }
       else if (key === 'b') { e.preventDefault(); setPrefs((p) => withPanel(p, 'list', !p.list)); }
       else if (key === '.') { e.preventDefault(); setPrefs((p) => withPanel(p, 'side', !p.side)); }
+      else if (key === 'n' && standalone) { e.preventDefault(); openNew(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -97,11 +144,26 @@ export function WorkspaceScreen({ route }) {
 
   const showList = prefs.list;
   const showSide = prefs.side && Boolean(current);
-  return html`<div class="page ws-page" data-density=${prefs.density}>
-    <${PageHeader} title="Workspace" className="ws-pagehead"
-      sample="Sample data: made-up sessions. Nothing starts on this laptop."
-      actions=${html`<${Customize} prefs=${prefs} onChange=${setPrefs} />
-        <${Button} variant="secondary" icon="plus" onClick=${() => openNew()} disabled=${ws.status === 'ready' && !found.length}>New chat</${Button}>`} />
+  const actions = html`<${Customize} prefs=${prefs} onChange=${setPrefs} />
+    <${Button} variant="secondary" icon="plus" onClick=${() => openNew()} disabled=${ws.status === 'ready' && !found.length}>New chat</${Button}>`;
+  const inApp = shellMode().inApp;
+  return html`<div class=${`page ws-page ${standalone ? 'is-window' : ''}`} data-density=${prefs.density}>
+    ${standalone
+      ? html`<header class="page-head ws-pagehead ws-winbar">
+          <div class="page-head-text">
+            <${Stones} placed=${3} size=${22} settle=${false} />
+            <h1 id="page-title">Workspace</h1>
+            <${SampleNotice} text="Sample data: made-up sessions. Nothing starts on this laptop." />
+          </div>
+          <div class="page-head-actions">
+            ${actions}
+            <a class="btn btn-ghost btn-md" href=${controlBoardHref({ inApp })} target="_blank" rel="noopener" title="Open Cairn's control board"><${Icon} name="home" size=${16} /><span>Control board</span></a>
+            <${IconButton} icon=${theme === 'light' ? 'moon' : 'sun'} label=${theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} onClick=${onTheme} />
+          </div>
+        </header>`
+      : html`<${PageHeader} title="Workspace" className="ws-pagehead"
+          sample="Sample data: made-up sessions. Nothing starts on this laptop."
+          actions=${html`${actions}<a class="btn btn-ghost btn-md" href=${workspaceWindowHref(route?.raw, { inApp })} target="_blank" rel="noopener" title="Open the Workspace in a window of its own"><${Icon} name="external" size=${16} /><span>Own window</span></a>`} />`}
     ${ws.status === 'error' ? html`<${ErrorState} error=${ws.error} onRetry=${ws.reload} what="the workspace" />` : null}
     ${ws.status === 'loading' ? html`<div class="ws-shell has-list"><div class="ws-list"><${Skeleton} lines=${5} /></div><div class="ws-main"><${Skeleton} lines=${8} block /></div></div>` : null}
     ${ws.status === 'ready' && !found.length ? html`<${NoTools} tools=${tools} />` : null}
