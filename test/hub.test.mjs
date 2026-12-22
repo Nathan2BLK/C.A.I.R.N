@@ -209,8 +209,12 @@ test('index.html gets the run token only after a launch; static paths cannot lea
   // The launch address sets an HttpOnly cookie and drops the key from the address.
   const launch = new URL(s.hub.launchUrl());
   const opened = await s.get(`${launch.pathname}${launch.search}`);
-  assert.equal(opened.status, 303);
-  assert.equal(opened.headers.location, '/');
+  // A page that moves on, not a redirect: WebKitGTK 2.52 drops a Strict cookie sent with a redirect.
+  assert.equal(opened.status, 200);
+  assert.equal(opened.headers.location, undefined);
+  assert.match(opened.text, /<meta http-equiv="refresh" content="0; url=\/">/);
+  assert.equal(opened.text.includes(launch.searchParams.get('launch')), false, 'the page moves to the address without the key');
+  assert.equal(opened.text.includes(s.hub.token), false);
   const cookie = String(opened.headers['set-cookie']).split(';')[0];
   assert.match(String(opened.headers['set-cookie']), /HttpOnly; SameSite=Strict/);
   assert.equal(String(opened.headers['set-cookie']).includes(s.hub.token), false, 'the cookie holds the launch key, not the token');

@@ -12,6 +12,9 @@ on:
       - '.github/workflows/desktop-linux.yml'
       - 'scripts/desktop-stage.mjs'
       - 'scripts/desktop-ui-smoke-webdriver.mjs'
+      - 'scripts/desktop-update-smoke.mjs'
+      - 'core/hub/launch.mjs'
+      - 'core/service/autostart.mjs'
       - 'scripts/rust-notices.mjs'
   workflow_dispatch:
 
@@ -140,5 +143,120 @@ jobs:
           path: |
             smoke/*
             packages/*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The packages are built on Ubuntu 22.04 (an old glibc runs everywhere), but the .deb uses the WebKitGTK
+  # of the computer it is on: a newer one behaves differently (2.52 refused the hub's launch cookie).
+  newer:
+    name: desktop / linux window on Ubuntu 24.04
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cairn-desktop-linux-spike
+          path: spike
+      - name: Install the .deb and the test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 webkit2gtk-driver ./spike/packages/*.deb
+          dpkg-query -W libwebkit2gtk-4.1-0
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --locked --version "$TAURI_DRIVER_VERSION"
+      - name: Smoke test the app window
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$RUNNER_TEMP/profile" smoke
+          export PATH="$HOME/.cargo/bin:$PATH" HOME="$RUNNER_TEMP/profile" WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- bash -c '
+            tauri-driver & driver=$!
+            node scripts/desktop-ui-smoke-webdriver.mjs --app /usr/bin/Cairn --shot smoke/home-24.04.png --timeout 120; code=$?
+            kill $driver; exit $code'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cairn-desktop-linux-24.04
+          path: smoke/*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # An AppImage updates itself: two versions of this pull request, signed with a key made here and thrown
+  # away, the older one opened, updated by its own window, then checked (scripts/desktop-update-smoke.mjs).
+  update:
+    name: desktop / linux AppImage update
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      # Two builds that are never shipped: quick ones.
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning] no artifact of this job is signed for release or published
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/tauri-driver
+            desktop/src-tauri/target
+          key: desktop-linux-update-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}-${{ env.TAURI_DRIVER_VERSION }}
+      - name: System libraries and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 webkit2gtk-driver libfuse2
+      - name: Install the Tauri CLI and tauri-driver (exact versions)
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/tauri-cli" "@tauri-apps/cli@$TAURI_CLI_VERSION"
+          command -v tauri-driver || cargo install tauri-driver --locked --version "$TAURI_DRIVER_VERSION"
+      - name: Build two versions with a throwaway key
+        working-directory: desktop
+        run: |
+          tauri="$RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js"
+          node "$tauri" signer generate --ci -p "" -w "$RUNNER_TEMP/test.key" > /dev/null
+          (cd .. && node scripts/desktop-stage.mjs --platform linux-x64)
+          mkdir -p "$RUNNER_TEMP/update"
+          for version in 90.0.0 90.0.1; do
+            node -e '
+              const [version, pubkey] = process.argv.slice(1);
+              console.log(JSON.stringify({ version, plugins: { updater: { pubkey, endpoints: ["http://127.0.0.1:8099/latest.json"], dangerousInsecureTransportProtocol: true, requireSignedVersion: true } } }));
+            ' "$version" "$(cat "$RUNNER_TEMP/test.key.pub")" > "$RUNNER_TEMP/update.json"
+            node "$tauri" build --bundles appimage --features updater --config src-tauri/bundle-stage/tauri.bundle.json --config "$RUNNER_TEMP/update.json"
+            cp "src-tauri/target/release/bundle/appimage/Cairn_${version}_amd64.AppImage" "$RUNNER_TEMP/update/"
+          done
+          node "$tauri" signer sign -f "$RUNNER_TEMP/test.key" -p "" --app-version 90.0.1 "$RUNNER_TEMP/update/Cairn_90.0.1_amd64.AppImage" > /dev/null
+      - name: Update the running AppImage from its own window
+        timeout-minutes: 8
+        run: |
+          mkdir -p "$RUNNER_TEMP/home" smoke
+          export HOME="$RUNNER_TEMP/home" WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- bash -c '
+            tauri-driver & driver=$!
+            node scripts/desktop-update-smoke.mjs --from "$RUNNER_TEMP/update/Cairn_90.0.0_amd64.AppImage" --to "$RUNNER_TEMP/update/Cairn_90.0.1_amd64.AppImage" --version 90.0.1 --shot smoke/update.png; code=$?
+            kill $driver; exit $code' || { tail -40 "$HOME/.cairn/hub/service.log"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cairn-desktop-linux-update
+          path: smoke/*
           if-no-files-found: ignore
           retention-days: 14

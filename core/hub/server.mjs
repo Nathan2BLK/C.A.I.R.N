@@ -23,7 +23,7 @@ import { HUB_SCHEMA, HubError, redactHome, requireFeature, toHubError } from './
 import { featureStates } from '../features.mjs';
 import { isInside } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
-import { LAUNCH_COOKIE, LAUNCH_PARAM, LOCKED_PAGE, cookieValue, launchKey, launchUrl, sameLaunchKey } from './launch.mjs';
+import { LAUNCH_COOKIE, LAUNCH_PARAM, LOCKED_PAGE, cookieValue, launchKey, launchPage, launchUrl, sameLaunchKey } from './launch.mjs';
 
 // One encoded part of an API path; a malformed "%" sequence is the caller's mistake (400), never a 500.
 function decodePathPart(part) {
@@ -366,8 +366,11 @@ export function createHub({
       if (!sameLaunchKey(given, token)) throw new HubError(403, 'bad_launch', 'This launch address is not valid any more: open Cairn again from its app, or run cairn hub.');
       const clean = new URL(url);
       clean.searchParams.delete(LAUNCH_PARAM);
-      return send(res, 303, undefined, {
-        Location: `${clean.pathname}${clean.search}`,
+      // A page that moves on by itself, not a redirect: WebKitGTK 2.52 (Ubuntu 24.04) drops a Strict
+      // cookie that comes with a redirect when the window was on the app's own start page, and the app
+      // then showed LOCKED_PAGE. The next step starts from this page, so the cookie is stored and sent.
+      return send(res, 200, req.method === 'HEAD' ? undefined : launchPage(`${clean.pathname}${clean.search}`), {
+        'Content-Type': MIME['.html'],
         'Set-Cookie': `${LAUNCH_COOKIE}=${launchKey(token)}; Path=/; HttpOnly; SameSite=Strict`,
         'Cache-Control': 'no-store',
       });

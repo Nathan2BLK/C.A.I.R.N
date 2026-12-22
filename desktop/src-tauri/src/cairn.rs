@@ -233,6 +233,15 @@ fn developer_clone() -> Result<Option<Cairn>, String> {
     Ok(None)
 }
 
+/// A path list without its entries under an AppImage's `mount`; None when nothing is left.
+fn without_mount(value: &str, mount: &str) -> Option<String> {
+    let kept: Vec<&str> = value
+        .split(':')
+        .filter(|entry| !entry.is_empty() && !entry.contains(mount))
+        .collect();
+    (!kept.is_empty()).then(|| kept.join(":"))
+}
+
 /// The Cairn the app runs: the copy shipped in its resources, or a developer's clone.
 pub fn locate(resources: Option<&Path>) -> Result<Cairn, String> {
     if let Some(cairn) = developer_clone()? {
@@ -377,6 +386,19 @@ impl Cairn {
             .arg(cli_path(&self.repo))
             .args(args)
             .current_dir(&self.repo);
+        // The hub and the tools it starts outlive the AppImage's mount: none of its paths go to them.
+        if let Some(mount) = env::var("APPDIR").ok().filter(|dir| !dir.is_empty()) {
+            for (name, value) in env::vars_os() {
+                let Some(value) = value.to_str().filter(|value| value.contains(&mount)) else {
+                    continue;
+                };
+                match without_mount(value, &mount) {
+                    Some(kept) => command.env(&name, kept),
+                    None => command.env_remove(&name),
+                };
+            }
+            command.env_remove("APPIMAGE");
+        }
         // An AppImage is mounted at a different path on every run: sign-in start must launch the
         // AppImage file itself (APPIMAGE), never the binary inside the mount.
         let appimage = env::var_os("APPIMAGE")
@@ -472,6 +494,16 @@ pub fn safe_hub_url(url: &str) -> Option<tauri::Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paths_of_an_appimage_mount_are_left_out() {
+        let mount = "/tmp/.mount_CairnX";
+        assert_eq!(
+            without_mount("/tmp/.mount_CairnX/usr/share:/usr/share::/opt/share", mount).as_deref(),
+            Some("/usr/share:/opt/share")
+        );
+        assert_eq!(without_mount("/tmp/.mount_CairnX//usr", mount), None);
+    }
 
     #[test]
     fn plain_paths() {
