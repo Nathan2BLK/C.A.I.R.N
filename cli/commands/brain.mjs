@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig } from '../../core/config.mjs';
-import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
+import { BRAIN_SCHEMA_VERSION, findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import { failingFindings, lintVaultNotes } from '../../core/brain/lint.mjs';
 import { migrateBrain, rollbackMigration } from '../../core/brain/migrate.mjs';
 import { BrainUnavailableError, buildContextPack, buildRoutedPack } from '../../core/brain/pack.mjs';
@@ -164,7 +164,9 @@ export async function runBrain(args = []) {
   }
 
   const warnings = [];
-  if (!state.configured || state.config.schema_version !== 2) {
+  if (state.config.schema_version > BRAIN_SCHEMA_VERSION) {
+    warnings.push({ code: 'VAULT_NEWER', severity: 'warning', field: 'schema_version' });
+  } else if (!state.configured || state.config.schema_version !== BRAIN_SCHEMA_VERSION) {
     warnings.push({ code: 'VAULT_NOT_V2', severity: 'warning', field: 'schema_version' });
   }
 

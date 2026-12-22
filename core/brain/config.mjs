@@ -19,6 +19,32 @@ export const DEFAULT_ROLES = Object.freeze({
   attachments: 'Attachments',
 });
 
+/** The brain layout this Cairn reads and writes (`schema_version` in _brain/config.json). */
+export const BRAIN_SCHEMA_VERSION = 2;
+
+/**
+ * The layout a brain declares: its number, 1 when it declares none (a brain from before layouts were numbered),
+ * null when its config cannot be read. Read from the raw file, so a newer brain is recognised even when the rest
+ * of its config means nothing to this Cairn.
+ */
+export function brainLayout(vault) {
+  const file = join(resolve(vault), '_brain', 'config.json');
+  if (!existsSync(file)) return 1;
+  try {
+    const declared = parseJson(readFileSync(file, 'utf8'))?.schema_version ?? 1;
+    return Number.isInteger(declared) ? declared : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Refuse to write into a brain a newer Cairn made: an older one would drop what it does not know. */
+export function assertBrainWritable(vault) {
+  const layout = brainLayout(vault);
+  if (layout === null || layout <= BRAIN_SCHEMA_VERSION) return;
+  throw Object.assign(new Error(`Refused: this brain uses layout ${layout}, written by a newer Cairn; this one writes layout ${BRAIN_SCHEMA_VERSION}. Reading still works. Update Cairn to write in it. Nothing was changed.`), { code: 'brain-newer' });
+}
+
 /** Why `folder` cannot name a folder in a vault (a role or a zone), or null. */
 export function folderProblem(folder) {
   if (typeof folder !== 'string') return 'is not text';
