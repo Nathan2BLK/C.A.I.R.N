@@ -11,7 +11,7 @@ import { CREATE_KINDS, FIELDS, KIND_INFO, LIMITS, TARGET_INFO, authorCatalog } f
 import { authorContext } from '../../core/author/context.mjs';
 import { checkDraft } from '../../core/author/check.mjs';
 import { listOf } from '../../core/author/build.mjs';
-import { AuthorError, listCreations, loadDraft, planSave, removeCreation, resolveTarget, saveDraft } from '../../core/author/save.mjs';
+import { AuthorError, existingOf, listCreations, loadDraft, planSave, removeCreation, resolveTarget, saveDraft } from '../../core/author/save.mjs';
 import { parseJson } from '../../core/fs/json.mjs';
 
 export const NEW_USAGE = `new requires one of:
@@ -92,7 +92,7 @@ function printList(result, write) {
     if (!pack.items.length) write('  (empty)');
     for (const item of pack.items) write(`  ${item.kind.padEnd(6)} ${item.name}`);
   }
-  write('Change one: cairn new <kind> --edit <name> [--pack <id>]. Remove one: cairn new remove <kind> <name> [--pack <id>].');
+  write('Change one: cairn new <kind> --edit <name> [--pack <id>]. Change a pack and its card: cairn new pack --edit <id>. Remove one: cairn new remove <kind> <name> [--pack <id>].');
 }
 
 // The target the flags name, or the default of the kind.
@@ -104,7 +104,7 @@ function targetOf(kind, values) {
 }
 
 // One question per field, with its help, example and the checks of that field after the answer.
-async function interview({ kind, draft, ask, write, context, target, editing }) {
+async function interview({ kind, draft, ask, write, context, target, editing, existing }) {
   for (const field of FIELDS[kind]) {
     if (field.advanced) continue;
     if (kind === 'skill' && field.id === 'steps' && draft.body) continue;
@@ -141,7 +141,7 @@ async function interview({ kind, draft, ask, write, context, target, editing }) 
         answer = (await ask(' ', typeof current === 'string' ? current : '')).trim();
       }
       draft[field.id] = answer;
-      const { findings } = checkDraft({ kind, draft, context, target, editing });
+      const { findings } = checkDraft({ kind, draft, context, target, editing, existing });
       const mine = findings.filter((item) => item.field === field.id && item.rule !== 'required');
       const missing = findings.some((item) => item.field === field.id && item.rule === 'required');
       for (const item of mine) write(finding(item));
@@ -159,6 +159,11 @@ function printPlan(result, check, write) {
   if (preview?.content) show(preview.file, preview.content.trimEnd());
   if (preview?.entry) show(`${preview.file}, the entry`, JSON.stringify(preview.entry, null, 2));
   if (preview?.line) show(`${preview.file}, the line added`, preview.line);
+  if (check.card) {
+    write(`${check.card.title}:`);
+    for (const { label, value } of check.card.rows) write(`    ${label}: ${value}`);
+    write('');
+  }
   for (const [name, item] of Object.entries(check.impact ?? {})) {
     write(`${name === 'everyTurn' ? 'Every turn' : name === 'contractWords' ? 'Agent size' : 'Skill size'}: ${item.value}${item.limit ? ` / ${item.limit}` : ''} words${item.added ? ` (+${item.added})` : ''}, ${item.note}.`);
   }
@@ -252,7 +257,8 @@ export async function runNew(args, seams = {}) {
         say(`It goes into one of your packs (${packs.length ? `yours: ${packs.join(', ')}` : 'a new one is made'}).`);
         target = { kind: 'pack', pack: (await ask('Pack id', packs[0] ?? 'my-team')).trim() || 'my-team' };
       }
-      draft = await interview({ kind, draft, ask, write: say, context, target: checkTarget(), editing });
+      const existing = editing ? existingOf({ kind, place: resolveTarget({ home, target: kind === 'pack' && !target ? { kind: 'pack', pack: editing } : target, kind }), editing }) : null;
+      draft = await interview({ kind, draft, ask, write: say, context, target: checkTarget(), editing, existing });
     }
 
     const planned = planSave({ home, kind, draft, target, editing, context });
@@ -290,7 +296,7 @@ export async function runNew(args, seams = {}) {
       say(`The pack ${result.published.pack} was ${result.published.action}, checked and pinned${result.published.newlyEnabled ? ', and turned on' : ''}.`);
       for (const fact of result.published.capabilities?.facts ?? []) say(`  can: ${fact}`);
     }
-    if (kind === 'pack') { say(`Next: ${result.next.join('  then  ')}`); return 0; }
+    if (kind === 'pack') { if (result.next.length) say(`Next: ${result.next.join('  then  ')}`); return 0; }
     if (kind === 'brain-template') { if (!result.dryRun) say(`Next: cairn init --template ${draft.id} --vault <new folder> (or the hub: Brain › Add a brain). Share it by pushing the pack folder.`); return 0; }
     if (result.dryRun) return 0;
     const install = seams.install ?? ((options) => runInstall({ home, adapters: [...INSTALL_ADAPTERS], ...options }));
