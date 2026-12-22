@@ -95,7 +95,7 @@ export async function runBrain(args = []) {
     const done = await runBrainAddGit(rest, { bridge: (args) => runBrainBridge('brains', ['add', ...args]) });
     if (done !== null) return done;
   }
-  if (subcommand === 'add' || subcommand === 'list' || subcommand === 'update') {
+  if (subcommand === 'add' || subcommand === 'list' || subcommand === 'update' || subcommand === 'adaptation') {
     return runBrainBridge('brains', [subcommand, ...options]);
   }
   if (subcommand === 'share' || subcommand === 'brains' || subcommand === 'use') {
