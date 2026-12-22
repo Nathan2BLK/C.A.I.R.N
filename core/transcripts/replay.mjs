@@ -427,7 +427,7 @@ export function wilsonInterval(pass, total, z = 1.96) {
 }
 
 // A drop is significant when the two 95 % intervals do not overlap.
-function significantDrop(old, current) {
+export function significantDrop(old, current) {
   const before = wilsonInterval(old.pass ?? 0, old.matched ?? 0);
   const after = wilsonInterval(current.pass ?? 0, current.matched ?? 0);
   return Boolean(before && after && after[1] < before[0]);
