@@ -24,6 +24,7 @@ const SCREENS = {
   usage: { line: 'What your AI work costs, each tool in its own unit.', links: [['Overview', '#/usage'], ['Sessions', '#/usage?view=sessions'], ['Budgets and records', '#/usage?view=budgets']] },
   quality: { line: 'Cost and quality goals, behaviour checks and the audit.', links: [['Behaviour checks', '#/quality'], ['Before and after', '#/quality?view=compare'], ['Audit', '#/quality?view=audit']] },
   setup: { line: 'Your tools, brain, packs and updates.', links: [['Your tools', '#/setup/tools'], ['Brain', '#/setup/brain'], ['Health', '#/setup/health'], ['Updates', '#/setup/updates']] },
+  feedback: { line: 'Report a bug, an idea or a limit. You see the cleaned text before anything leaves.' },
   settings: { line: 'Appearance, Home, privacy and background jobs.' },
 };
 const SCREEN_ACTIONS = {

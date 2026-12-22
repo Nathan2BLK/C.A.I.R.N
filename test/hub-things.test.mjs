@@ -116,3 +116,10 @@ test('sessions of picked days: started then, in UTC, both ends in; a broken addr
   assert.equal(filterSessions(s, sessionFilters({ from: '2026-12-19', to: '2026-12-18' }, s)).length, 4);
   assert.equal(filterSessions(s, sessionFilters({ from: 'x', to: 'y' }, s)).length, 4);
 });
+
+test('rail: every screen says what it is for on its card', () => {
+  const names = [...ui('lib/router.mjs').matchAll(/^\s*\{ name: '([a-z-]+)'(?:(?!group: 'none').)*key: '/gm)].map((m) => m[1]);
+  assert.ok(names.length >= 10, names.join(' '));
+  const kinds = ui('components/thing-kinds.mjs');
+  for (const n of names) assert.match(kinds, new RegExp(`^  ${n}: \\{ line: `, 'm'), `${n} has no line in SCREENS`);
+});
