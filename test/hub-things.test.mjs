@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { thing, thingInfo, thingKind, TIMING, restDelay, headingTo, placeCard, placeMenu, menuMove, snapToStop } from '../hub/ui/lib/things.mjs';
+import { compareRows, comparable, keptInfo } from '../hub/ui/lib/shelf-model.mjs';
+import { daySpan, spanStats } from '../hub/ui/lib/chart-range.mjs';
+import { filterSessions, sessionFilters } from '../hub/ui/lib/model-usage.mjs';
 
 const ui = (path) => readFileSync(new URL(`../hub/ui/${path}`, import.meta.url), 'utf8');
 
@@ -77,4 +80,39 @@ test('hover never acts: the layer shows a card on a resting pointer and performs
   const src = ui('components/thing-layer.mjs');
   assert.equal((src.match(/perform\(/g) || []).length, 3, 'the definition, Enter and a click in the menu');
   assert.match(ui('styles/things.css'), /prefers-reduced-motion/);
+});
+
+test('shelf: a kept card can be read again, but takes no action of the screen it left', () => {
+  const k = keptInfo({ key: 'pack:dev', title: 'Dev', kin: { keys: ['pack:core'] }, actions: [{ id: 'open', group: 'open' }, { id: 'toggle', group: 'do' }, { id: 'agent', group: 'here' }, { id: 'copy', group: 'copy' }] });
+  assert.deepEqual(k.actions.map((a) => a.id), ['open', 'copy']);
+  assert.equal(k.kin, null);
+});
+
+test('shelf: only things of one kind compare', () => {
+  assert.deepEqual(comparable([{ key: 'pack:a' }, { key: 'agent:x' }]), []);
+  assert.deepEqual(comparable([{ key: 'pack:a' }, { key: 'agent:x' }, { key: 'pack:b' }]).map((g) => [g.kind, g.items.length]), [['pack', 2]]);
+});
+
+test('shelf: lists compare on every entry, even when the shortened text of the cards is the same', () => {
+  const card = (list) => ({ facts: [{ label: 'Agents', value: 'a and 1 more', list }, { label: 'Tier', value: 'Deep' }] });
+  const [agents, tier] = compareRows([card(['a', 'b']), card(['a', 'c'])]);
+  assert.equal(agents.same, false);
+  assert.deepEqual(agents.cells[1].list, [{ name: 'a', shared: true }, { name: 'c', shared: false }]);
+  assert.equal(tier.same, true);
+  const [row] = compareRows([{ facts: [{ label: 'Turns', value: 3 }] }, { facts: [] }]);
+  assert.deepEqual(row, { label: 'Turns', same: false, cells: [{ text: '3', list: null }, { text: null, list: null }] });
+});
+
+test('chart span: any direction, kept inside; compared with as many days before, or not at all', () => {
+  assert.deepEqual(daySpan(5, -2, 7), { from: 0, to: 5 });
+  assert.deepEqual(spanStats([1, 1, 2, 2], { from: 2, to: 3 }), { days: 2, total: 4, perDay: 2, before: 2, change: 1 });
+  assert.equal(spanStats([1, 1, 2, 2], { from: 1, to: 3 }).before, null, 'the chart does not reach that far back');
+  assert.equal(spanStats([0, 5], { from: 1, to: 1 }).change, null, 'nothing before: no percentage');
+});
+
+test('sessions of picked days: started then, in UTC, both ends in; a broken address shows them all', () => {
+  const s = [{ harness: 'kiro', start: '2026-12-17T23:59:00Z' }, { harness: 'kiro', start: '2026-12-18T00:00:00Z' }, { harness: 'kiro', start: '2026-12-19T23:59:00Z' }, { harness: 'kiro', start: null }];
+  assert.equal(filterSessions(s, sessionFilters({ from: '2026-12-18', to: '2026-12-19' }, s)).length, 2);
+  assert.equal(filterSessions(s, sessionFilters({ from: '2026-12-19', to: '2026-12-18' }, s)).length, 4);
+  assert.equal(filterSessions(s, sessionFilters({ from: 'x', to: 'y' }, s)).length, 4);
 });

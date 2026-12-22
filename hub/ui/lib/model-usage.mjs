@@ -388,6 +388,8 @@ export function toolGauges(m, { tiles = [], quota = null, now = new Date() } = {
   }).sort((a, b) => b.sessions - a.sessions || a.label.localeCompare(b.label));
 }
 
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
 /** Session filters read from the address (#/usage?view=sessions&tool=kiro&agent=qa): unknown values dropped. */
 export function sessionFilters(query = {}, sessions = []) {
   const tools = new Set(sessions.map((s) => sourceOf(s.harness)));
@@ -396,6 +398,7 @@ export function sessionFilters(query = {}, sessions = []) {
     tool: tools.has(query.tool) ? query.tool : 'all',
     agent: agents.has(query.agent) ? query.agent : 'all',
     zero: query.zero === 'hide' ? 'hide' : 'show',
+    ...(YMD.test(query.from) && YMD.test(query.to) && query.from <= query.to ? { from: query.from, to: query.to } : {}),
   };
 }
 
@@ -403,5 +406,7 @@ export function sessionFilters(query = {}, sessions = []) {
 export function filterSessions(sessions = [], f = {}) {
   return sessions.filter((s) => (f.tool && f.tool !== 'all' ? sourceOf(s.harness) === f.tool : true)
     && (f.agent && f.agent !== 'all' ? (s.agent || '(unknown)') === f.agent : true)
-    && (f.zero === 'hide' ? !s.zero : true));
+    && (f.zero === 'hide' ? !s.zero : true)
+    // The day a session started, in UTC like the per-day charts.
+    && (f.from ? !!s.start && new Date(s.start).toISOString().slice(0, 10) >= f.from && new Date(s.start).toISOString().slice(0, 10) <= f.to : true));
 }

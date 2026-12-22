@@ -113,9 +113,9 @@ function BrainRow({ b, k }) {
   const sum = strataSummary(c.strata);
   const strataText = sum ? sum.text : 'No zones described';
   const strataNote = sum ? sum.note : null;
-  return html`<li class=${`brains-row settle-in ${b.active ? 'is-active' : ''} ${b.reachable ? '' : 'is-unreachable'}`} data-k=${String(Math.min(7, k))}>
+  return html`<li class=${`brains-row settle-in ${b.active ? 'is-active' : ''} ${b.reachable ? '' : 'is-unreachable'}`} data-k=${String(Math.min(7, k))} data-morph-group>
     <a class="brains-row-link" ...${thing('brain', b.id, () => brainThing(b, c, { art: html`<${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} settle=${false} />` }))} href=${`#/brain/${enc(b.id)}`} aria-label=${`${b.displayName} (${b.tag}): open its page`}>
-      <span class="brains-row-cairn"><${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} settle=${false} /></span>
+      <span class="brains-row-cairn" data-morph=${`brain:${b.id}`}><${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} settle=${false} /></span>
       <span class="brains-row-main">
         <span class="brains-row-head">
           <strong class="brains-row-name">${b.displayName}</strong>

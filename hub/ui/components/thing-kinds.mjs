@@ -50,18 +50,26 @@ export function screenThing(r, waiting = 0) {
 }
 
 const names = (list, max = 5) => `${list.slice(0, max).join(', ')}${list.length > max ? ` and ${list.length - max} more` : ''}`;
+// The card shows the first ones; `list` keeps them all, so that two kept cards compare on everything.
+const listFact = (label, list, max) => (list.length ? { label, value: names(list, max), list } : null);
+/** kin: the other things on this screen to light up while this one is previewed. */
+const kin = (kind, ids, word) => (ids.length ? { keys: ids.map((id) => `${kind}:${id}`), word } : null);
 
-export function packThing(p, { onToggle, art = null }) {
+export function packThing(p, { onToggle, art = null, packs = [] }) {
   const c = p.contents;
-  const group = (id) => { const g = c && c.groups.find((x) => x.id === id); return g && g.items.length ? names(g.items.map((x) => x.name)) : null; };
+  const group = (id) => { const g = c && c.groups.find((x) => x.id === id); return g ? g.items.map((x) => x.name) : []; };
+  const neededBy = packs.filter((x) => x.contents && (x.contents.needsPacks || []).includes(p.name)).map((x) => x.name);
+  const needs = (c && c.needsPacks) || [];
+  const allNeeds = c ? c.groups.filter((g) => g.id === 'needs').flatMap((g) => g.items.map((i) => i.text)) : [];
   const off = c ? c.agents.filter((a) => a.off) : [];
   return {
     icon: 'pack', art, kindLabel: `${p.layer ? `${p.layer} pack` : 'Pack'}, ${p.enabled ? 'on' : 'off'}`, title: p.title, line: p.blurb,
     facts: [
-      fact('Agents', c && c.agents.length ? names(c.agents.map((a) => a.name), 8) : null),
-      fact('Turned off', off.length ? names(off.map((a) => a.name)) : null),
-      fact('Skills', group('skills')), fact('MCP servers', group('mcp')), fact('Needs', group('needs')),
+      listFact('Agents', c ? c.agents.map((a) => a.name) : [], 8),
+      listFact('Turned off', off.map((a) => a.name)),
+      listFact('Skills', group('skills')), listFact('MCP servers', group('mcp')), listFact('Needs', allNeeds),
     ].filter(Boolean),
+    kin: kin('pack', [...new Set([...needs, ...neededBy])], 'it needs, or that need it'),
     actions: [
       { id: 'open', label: 'Open the pack', icon: 'pack', href: href('packs', p.name), group: 'open' },
       p.toggleable ? { id: 'toggle', label: p.enabled ? 'Turn off…' : 'Turn on…', icon: p.enabled ? 'minus' : 'check', group: 'do', run: () => onToggle(p) } : null,
@@ -71,7 +79,7 @@ export function packThing(p, { onToggle, art = null }) {
   };
 }
 
-export function agentThing(a, { days = 30, open }) {
+export function agentThing(a, { days = 30, open, team = [] }) {
   const used = a.usage && a.usage.measured;
   return {
     icon: 'team', kindLabel: `Agent of the ${a.pack || 'unknown'} pack`, title: a.label, line: a.line,
@@ -79,8 +87,9 @@ export function agentThing(a, { days = 30, open }) {
       fact('Model tier', a.tierInfo ? a.tierInfo.label || a.tier : a.tier),
       fact('Started by', a.userInvocable ? 'You' : 'The coordinator'),
       fact(`Last ${days} days`, used ? `${plural(a.usage.sessions, 'session')}, ${plural(a.usage.dispatches, 'hand-off')}` : 'Not measured yet'),
-      fact('May use', a.tools.length ? names(a.tools.map((t) => t.label)) : 'The default tools'),
+      a.tools.length ? listFact('May use', a.tools.map((t) => t.label)) : fact('May use', 'The default tools'),
     ].filter(Boolean),
+    kin: a.pack ? kin('agent', team.filter((x) => x.pack === a.pack && x.name !== a.name).map((x) => x.name), 'from the same pack') : null,
     actions: [
       { id: 'open', label: 'Read its contract', icon: 'note', run: open, group: 'open' },
       a.pack ? { id: 'pack', label: 'Open its pack', icon: 'pack', href: href('packs', a.pack), group: 'open' } : null,
@@ -97,7 +106,7 @@ export function brainThing(b, c, { art = null } = {}) {
     icon: 'brain', art, kindLabel: b.kindLabel, title: b.displayName, line: b.scope || (b.own ? 'Your main vault: Cairn reads it first, for every question.' : null),
     facts: [
       fact('Notes', c.notes === null ? 'Not on this computer' : fmtInt(c.notes)), fact('Last change', c.lastChange),
-      fact('Backup', c.sync.word), fact('Zones', b.zones.length ? names(b.zones.map((z) => z.title), 4) : null),
+      fact('Backup', c.sync.word), listFact('Zones', b.zones.map((z) => z.title), 4),
     ].filter(Boolean),
     actions: [
       { id: 'open', label: 'Open the brain', icon: 'brain', href: base, group: 'open' },
@@ -123,16 +132,17 @@ export function proposalThing(p, { href: to, decide, source }) {
   };
 }
 
-export function sessionThing(s, { when, cost, open, onlyAgent }) {
+export function sessionThing(s, { when, cost, open, onlyAgent, sessions = [] }) {
   return {
     icon: 'terminal', kindLabel: `Session in ${s.harnessLabel}`, title: s.title || `Started ${relTime(s.start)}`,
     facts: [
       fact('Started', when(s.start)), fact('Cost', s.zero ? 'Nothing recorded' : cost), fact('Agent', s.agentLabel),
-      fact('Hand-offs', s.dispatches), fact('Turns', s.turns), fact('Models', s.models.length ? names(s.models, 3) : null),
+      fact('Hand-offs', s.dispatches), fact('Turns', s.turns), listFact('Models', s.models, 3),
     ].filter(Boolean),
+    kin: s.agentLabel ? kin('session', sessions.filter((x) => x.agent === s.agent && x.id !== s.id).map((x) => x.id), 'of the same agent') : null,
     actions: [
       { id: 'open', label: 'See its details', icon: 'usage', run: open, group: 'open' },
-      s.agentLabel ? { id: 'agent', label: `Only sessions of ${s.agentLabel}`, icon: 'search', run: onlyAgent, group: 'open' } : null,
+      s.agentLabel ? { id: 'agent', label: `Only sessions of ${s.agentLabel}`, icon: 'search', run: onlyAgent, group: 'here' } : null,
       copy('Copy its id', s.id),
     ],
   };

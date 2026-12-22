@@ -60,8 +60,8 @@ function PackSwitch({ p, onToggle }) {
   return html`<${Switch} checked=${p.enabled} onChange=${() => onToggle(p)} label=${`${p.title}: ${p.enabled ? 'on' : 'off'}. ${p.enabled ? 'Turn off' : 'Turn on'} with a preview first`} />`;
 }
 
-function PackCard({ p, i, onToggle }) {
-  return html`<article class=${`pk-card lively-card ${p.enabled ? 'is-on' : ''} settle-in`} data-k=${String(Math.min(i, 7))} aria-labelledby=${`pk-${p.name}`} data-morph-group ...${thing('pack', p.name, () => packThing(p, { onToggle, art: html`<${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} size=${52} />` }))}>
+function PackCard({ p, i, onToggle, packs }) {
+  return html`<article class=${`pk-card lively-card ${p.enabled ? 'is-on' : ''} settle-in`} data-k=${String(Math.min(i, 7))} aria-labelledby=${`pk-${p.name}`} data-morph-group ...${thing('pack', p.name, () => packThing(p, { onToggle, packs, art: html`<${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} size=${52} />` }))}>
     <div class="pk-card-top">
       <span class="pk-card-art" data-morph=${`pack:${p.name}`}><${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} /></span>
       <div class="pk-card-tags">
@@ -237,7 +237,7 @@ export function PacksScreen({ route }) {
       <${Segmented} size="sm" label="Show" value=${filter} onChange=${setFilter} options=${v.filters} />
       <span class="faint small">Every switch shows what changes first. A backup is kept.</span>
     </div>
-    ${shown.length ? html`<div class="pk-grid">${shown.map((p, i) => html`<${PackCard} key=${p.name} p=${p} i=${i} onToggle=${onToggle} />`)}</div>`
+    ${shown.length ? html`<div class="pk-grid">${shown.map((p, i) => html`<${PackCard} key=${p.name} p=${p} i=${i} onToggle=${onToggle} packs=${shown} />`)}</div>`
       : html`<${EmptyState} compact icon="pack" title="No pack here" body="Nothing matches this filter." action=${{ label: 'Show all packs', onClick: () => setFilter('all') }} />`}
     ${dialogs}
   </div>`;

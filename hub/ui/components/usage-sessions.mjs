@@ -1,5 +1,6 @@
 // Sessions table for the Usage screen: sortable columns (buttons in the headers, aria-sort), a tool filter,
 // native units with exact/estimated, and zero-usage sessions labelled instead of hidden.
+import { dayName } from './usage-trend.mjs';
 import { html, useState, useMemo } from '../vendor/preact-htm.mjs';
 import { sortSessions, unitMeta, toolUnitLabel, sourceOf, filterSessions, toolSeries } from '../lib/model-usage.mjs';
 import { fmtUnit, fmtInt, relTime, fmtDate, fmtDurationMs, fmtTime, plural } from '../lib/format.mjs';
@@ -112,6 +113,7 @@ export function SessionsTable({ sessions, unitOrder, total, truncated, filters =
           <option value="all">Every agent</option>
           ${agents.map((a) => html`<option value=${a}>${agentLabel(a)} · ${sessions.filter((s) => (s.agent || '(unknown)') === a).length}</option>`)}
         </select></label>` : null}
+      ${filters.from ? html`<button type="button" class="btn btn-sm btn-secondary sessions-span" aria-label="Show every day again" onClick=${() => onFilter({ from: undefined, to: undefined })}>Started ${dayName(filters.from)}${filters.to === filters.from ? '' : ` to ${dayName(filters.to)}`} <${Icon} name="close" size=${12} /></button>` : null}
       ${zero ? html`<span class="sessions-zero"><${Switch} size="sm" checked=${filters.zero === 'hide'} onChange=${(v) => onFilter({ zero: v ? 'hide' : undefined })} label=${`Hide ${plural(zero, 'session')} with zero usage`} word=${false} /><span class="small" aria-hidden="true">Hide zero usage (${zero})</span></span>` : null}
       <p class="faint small sessions-hint">${sort.key === 'credits' && !soleUnit ? 'Cost sorts within each tool’s unit: units are never compared.' : ''}</p>
     </div>
@@ -127,7 +129,7 @@ export function SessionsTable({ sessions, unitOrder, total, truncated, filters =
           <th scope="col"><span class="sr-only">Details</span></th>
         </tr></thead>
         <tbody>
-          ${shown.map((s) => html`<tr key=${`${s.harness}:${s.id}`} class=${s.zero ? 'is-zero' : ''} ...${thing('session', s.id, () => sessionThing(s, { when, cost: s.unit ? `${s.exact ? '' : '~'}${fmtUnit(s.unit, s.value)} ${toolUnitLabel(s.unit, configured)}` : null, open: () => sessionDrawer(s, configured), onlyAgent: () => onFilter({ agent: s.agent || '(unknown)' }) }))}>
+          ${shown.map((s) => html`<tr key=${`${s.harness}:${s.id}`} class=${s.zero ? 'is-zero' : ''} ...${thing('session', s.id, () => sessionThing(s, { when, cost: s.unit ? `${s.exact ? '' : '~'}${fmtUnit(s.unit, s.value)} ${toolUnitLabel(s.unit, configured)}` : null, open: () => sessionDrawer(s, configured), onlyAgent: () => onFilter({ agent: s.agent || '(unknown)' }), sessions: shown }))}>
             ${s.title
               // The tool's own name for the session leads; the time and the short id (full id on hover, selectable to copy) stay beneath it.
               ? html`<td><span class="cell-main sessions-title truncate" title=${s.title}>${s.title}</span><span class="sessions-sub faint"><span class="num" title=${when(s.start)}>${relTime(s.start)}</span><code class="truncate" title=${s.id}>${s.id}</code></span></td>`

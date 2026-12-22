@@ -939,6 +939,10 @@ Packs, agents, brains, improvements, sessions and the side bar's screens answer 
 - **Space** keeps the card open; the up and down arrows walk to the next one, Escape closes it.
 - **Right-click** (or Shift F10) lists what you can do with it. Whatever writes a file opens its preview first, and each action also has its place on the screen. Shift and right-click opens the system's own menu.
 
+**Keep and compare.** Pull a card away with the pointer, press P while it is open, or click its pin: it stays on a shelf at the foot of the window while you go from screen to screen (four at most, until you clear it or close Cairn). With two of a kind, **Compare** shows them side by side; a filled mark is something only that one has. While a card is open, the things that go with it on the screen are outlined.
+
+In Usage, drag across the per-day charts to add days up, for every tool at once, and open the sessions started on those days. From the keyboard, focus a chart and hold Shift with the arrows; Escape shows every day again.
+
 In Usage, **Set a goal per session** has a slider that catches on three marks: half of today, 30% less, and same as today.
 
 **Reset to defaults…** asks you to press and hold the button for about a second (the mouse, Enter or Space), so it cannot happen by a slip.

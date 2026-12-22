@@ -347,7 +347,7 @@ export function BrainDetail({ id, tab, notes }) {
   return html`<div class="page page-brain-detail">
     <p class="brain-back"><a href="#/brain" class="small"><${Icon} name="arrowLeft" size=${12} /> All brains</a></p>
     <header class="brain-head">
-      <span class="brain-head-cairn"><${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} width=${88} height=${88} /></span>
+      <span class="brain-head-cairn" data-morph=${`brain:${b.id}`}><${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} width=${88} height=${88} /></span>
       <div class="brain-head-text">
         <div class="brain-head-title">
           <h1 id="page-title">${b.displayName}</h1>

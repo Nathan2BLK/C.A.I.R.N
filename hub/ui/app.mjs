@@ -35,6 +35,7 @@ import { loadFeatures, routeShownNow } from './lib/features.mjs';
 import { startLively, stopLively } from './lib/lively.mjs';
 import { startMorph } from './lib/morph.mjs';
 import { ThingLayer } from './components/thing-layer.mjs';
+import { Shelf } from './components/shelf.mjs';
 import { startLiveActivity, openPanel } from './lib/activity.mjs';
 import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
 import { CoachMarks } from './components/tour.mjs';
@@ -227,6 +228,7 @@ function App() {
         handleApplied(c.action, data, { invalidates: c.invalidates || ['/api/'], done: c.done, meta });
       }} />
     <${Boundary} what="the preview and the menu" compact fallback=${null}><${ThingLayer} /></${Boundary}>
+    <${Boundary} what="the cards kept aside" compact fallback=${null}><${Shelf} /></${Boundary}>
     <${Boundary} what="the activity panels" compact fallback=${null}><${LivePanels} /></${Boundary}>
     <div class="live-corner"><${Toaster} /><${JobsDock} /></div>
   </div>`;

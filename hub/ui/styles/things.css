@@ -61,3 +61,45 @@
 @media (prefers-reduced-motion: reduce) {
   .thing-card, .thing-menu { animation: none; }
 }
+
+/* ---------- What goes with the previewed thing lights up ---------- */
+[data-thing].is-kin { outline: 1.5px solid var(--accent-line); outline-offset: -1px; }
+.thing-card-kin { display: flex; align-items: center; gap: 8px; margin: var(--p-space-3) 0 0; font-size: var(--p-text-xs); color: var(--accent-ink); }
+.thing-card-kin span { flex: none; width: 12px; height: 8px; border: 1.5px solid var(--accent); border-radius: 3px; }
+
+/* ---------- Pull a card away, keep it on the shelf ---------- */
+.thing-card.can-pull { cursor: grab; touch-action: none; }
+.thing-card.is-pulled { cursor: grabbing; user-select: none; box-shadow: var(--shadow-3); border-color: var(--accent); }
+.lively .thing-card.can-pull:not(.is-pulled) { transition: transform 260ms var(--ease-settle); }
+.thing-card-keep { align-self: flex-start; flex: none; }
+.shelf {
+  position: fixed; z-index: 45; bottom: var(--p-space-4); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--p-space-3); max-width: min(860px, calc(100vw - 120px)); padding: 7px 10px;
+  background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--p-radius-lg); box-shadow: var(--shadow-3);
+}
+.lively .shelf { animation: shelf-in 280ms var(--ease-lift); }
+@keyframes shelf-in { from { opacity: 0; transform: translate(-50%, 24px); } }
+.shelf.is-catching { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-3); }
+.shelf-items { display: flex; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.shelf-item { display: flex; align-items: center; min-width: 0; border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-1); }
+.shelf-name { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 170px; min-height: 32px; padding: 0 2px 0 10px; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--p-text-sm); font-weight: 550; text-decoration: none; cursor: pointer; }
+.shelf-name .icon { flex: none; color: var(--accent-ink); }
+.shelf-hint { margin: 0; color: var(--text-3); white-space: nowrap; }
+.has-shelf #main { padding-bottom: 88px; }
+
+/* ---------- Side by side ---------- */
+.cmp-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--p-space-4); margin-bottom: var(--p-space-3); }
+.cmp-only { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.cmp-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--p-text-sm); }
+.cmp-table th, .cmp-table td { padding: 10px 12px 10px 0; vertical-align: top; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.cmp-table tr > :first-child { width: 116px; color: var(--text-3); font-weight: 400; }
+.cmp-head { display: flex; align-items: center; gap: 10px; }
+.cmp-head strong { display: block; font-size: var(--p-text-md); }
+.cmp-table .is-same td, .cmp-table .is-shared { color: var(--text-3); }
+.cmp-list { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.cmp-list li { position: relative; padding-left: 16px; }
+.cmp-list li::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 9px; height: 6px; border: 1px solid var(--line-strong); border-radius: 3px; }
+.cmp-list li.is-only { color: var(--text); font-weight: 550; }
+.cmp-list li.is-only::before { background: var(--accent); border-color: var(--accent); }
+@media (max-width: 760px) { .shelf { left: 12px; right: 12px; transform: none; flex-wrap: wrap; max-width: none; } .lively .shelf { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .shelf { animation: none; } }

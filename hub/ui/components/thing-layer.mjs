@@ -6,6 +6,8 @@ import { settings } from '../lib/settings.mjs';
 import { normalizeLook } from '../lib/look.mjs';
 import { thingInfo, thingKind, TIMING, restDelay, headingTo, placeCard, placeMenu, menuMove } from '../lib/things.mjs';
 import { keyCaps } from '../lib/shortcuts.mjs';
+import { shelf, keep, canKeep, SHELF_MAX } from '../lib/shelf.mjs';
+import { toast } from './toast.mjs';
 import { Icon } from './icons.mjs';
 import { Kbd } from './controls.mjs';
 
@@ -39,6 +41,23 @@ function perform(a) {
   else if (a.run) a.run();
 }
 
+// Keep a card aside: it flies to the shelf (components/shelf.mjs), which stays from screen to screen.
+export function keepCard(info, from = null) {
+  const done = keep(info);
+  if (done === 'full') { toast({ tone: 'info', title: `The shelf holds ${SHELF_MAX} cards`, body: 'Let one go first.', timeout: 4000 }); return false; }
+  closeCard();
+  if (from && document.documentElement.classList.contains('lively')) {
+    requestAnimationFrame(() => {
+      const chip = document.querySelector('.shelf-item:last-of-type');
+      if (!chip) return;
+      const to = chip.getBoundingClientRect();
+      chip.animate([{ transform: `translate(${from.left + from.width / 2 - to.left - to.width / 2}px, ${from.top + 40 - to.top}px) scale(1.4)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' });
+    });
+  }
+  return true;
+}
+const menuActions = (info) => (canKeep(info.key) ? [...info.actions, { id: 'keep', label: 'Keep aside to compare', icon: 'pin', keys: 'p', group: 'keep', run: () => keepCard(info) }] : info.actions);
+
 // Up and Down walk through the neighbours of the same kind while a card is held open.
 function walk(step) {
   const { card } = layer.get();
@@ -53,6 +72,7 @@ function walk(step) {
 
 function useGestures() {
   useEffect(() => {
+    let lastG = 0;
     let rest = 0; let leave = 0; let over = null; let at = null; let from = null; let stillAt = null;
     const stopRest = () => { clearTimeout(rest); rest = 0; };
     const stopLeave = () => { clearTimeout(leave); leave = 0; };
@@ -113,6 +133,9 @@ function useGestures() {
     const onKey = (e) => {
       const { card, menu } = layer.get();
       if (menu) return; // the menu handles its own keys
+      if (e.key === 'g') lastG = performance.now();
+      // P keeps the card aside; right after G it means Go to Packs, as everywhere.
+      if (card && e.key === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey && performance.now() - lastG > 1500 && canKeep(card.info.key) && !e.target.closest(TYPING)) { e.preventDefault(); e.stopPropagation(); stopRest(); keepCard(card.info, boxOf()); return; }
       if (e.key === 'Escape' && card) { e.preventDefault(); e.stopPropagation(); stopRest(); closeCard(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest(TYPING))) return;
       if (card && card.held && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); walk(e.key === 'ArrowDown' ? 1 : -1); return; }
@@ -133,6 +156,7 @@ function useGestures() {
       if (!el || e.shiftKey && e.button === 2 || e.target.closest('input, textarea, [contenteditable="true"]') || String(getSelection())) return;
       const info = thingInfo(el.dataset.thing);
       if (!info || !info.actions.length) return;
+      info.actions = menuActions(info);
       e.preventDefault();
       stopRest(); stopLeave();
       const byKey = e.button !== 2; // Menu key or Shift F10: no pointer, so it opens on the thing itself
@@ -171,23 +195,72 @@ function put(el, { x, y, side }) {
   if (side) el.dataset.side = side;
 }
 
+// The others this one goes with, on this screen, light up while its card is open.
+function useKin(info) {
+  const [lit, setLit] = useState(0);
+  useLayoutEffect(() => {
+    if (!info.kin) { setLit(0); return undefined; }
+    const keys = new Set(info.kin.keys);
+    const els = [...document.querySelectorAll('[data-thing]')].filter((e) => keys.has(e.dataset.thing));
+    els.forEach((e) => e.classList.add('is-kin'));
+    setLit(els.length);
+    return () => els.forEach((e) => e.classList.remove('is-kin'));
+  }, [info.key]);
+  return lit;
+}
+
+// Pull the card away and let go: it is kept. A short pull springs back.
+const PULL = 90;
+function usePull(ref, info) {
+  return (e) => {
+    if (e.button !== 0 || !canKeep(info.key) || e.target.closest('a, button')) return;
+    const box = ref.current; const start = { x: e.clientX, y: e.clientY }; let far = 0; let pulling = false;
+    const move = (ev) => {
+      const dx = ev.clientX - start.x; const dy = ev.clientY - start.y; far = Math.hypot(dx, dy);
+      if (!pulling && far < 6) return;
+      if (!pulling) {
+        pulling = true;
+        box.setPointerCapture(ev.pointerId); box.classList.add('is-pulled'); getSelection().removeAllRanges();
+        layer.set((l) => (l.card ? { ...l, card: { ...l.card, held: true } } : l));
+      }
+      box.style.setProperty('transform', `translate(${dx}px, ${dy}px) rotate(${Math.max(-3, Math.min(3, dx / 60))}deg)`);
+      if (shelf.get().catching !== far > PULL) shelf.set({ catching: far > PULL });
+    };
+    const end = (ev) => {
+      box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', end); box.removeEventListener('pointercancel', end);
+      shelf.set({ catching: false });
+      if (!pulling) return;
+      const rect = box.getBoundingClientRect();
+      box.classList.remove('is-pulled');
+      if (ev.type === 'pointerup' && far > PULL && keepCard(info, rect)) return;
+      box.style.removeProperty('transform');
+    };
+    box.addEventListener('pointermove', move); box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  };
+}
+
 function Card({ card }) {
   const ref = useRef(null);
   const { info, el, pointer, held } = card;
+  const lit = useKin(info);
+  const pull = usePull(ref, info);
+  const keeps = canKeep(info.key);
   useLayoutEffect(() => {
     const box = ref.current;
     put(box, placeCard({ rect: el.getBoundingClientRect(), size: { width: box.offsetWidth, height: box.offsetHeight }, view: view(), pointer }));
     el.classList.add('is-previewed');
     return () => el.classList.remove('is-previewed');
   }, [el, info.key]);
-  return html`<aside ref=${ref} key=${info.key} class=${`thing-card ${held ? 'is-held' : ''}`} aria-label=${`Preview: ${info.title}`}>
+  return html`<aside ref=${ref} key=${info.key} class=${`thing-card ${held ? 'is-held' : ''} ${keeps ? 'can-pull' : ''}`} aria-label=${`Preview: ${info.title}`} onPointerDown=${pull}>
     <header class="thing-card-head">
       ${info.art || html`<span class="thing-card-icon" aria-hidden="true"><${Icon} name=${info.icon} size=${18} /></span>`}
       <div class="grow"><p class="thing-card-kind">${info.kindLabel}</p><h2 class="thing-card-title">${info.title}</h2></div>
+      ${keeps ? html`<button type="button" class="icon-btn thing-card-keep" aria-label="Keep aside to compare" title="Keep aside to compare (P), or pull the card away" onClick=${() => keepCard(info, ref.current.getBoundingClientRect())}><${Icon} name="pin" size=${15} /></button>` : null}
     </header>
     ${info.line ? html`<p class="thing-card-line">${info.line}</p>` : null}
     ${info.facts && info.facts.length ? html`<dl class="thing-card-facts">${info.facts.map((f) => html`<div key=${f.label}><dt>${f.label}</dt><dd>${f.value}</dd></div>`)}</dl>` : null}
     ${info.links && info.links.length ? html`<ul class="thing-card-links">${info.links.map((l) => html`<li key=${l.label}><a href=${l.href} onClick=${() => closeCard()}>${l.label}</a></li>`)}</ul>` : null}
+    ${lit ? html`<p class="thing-card-kin"><span aria-hidden="true"></span>${lit} more on this screen ${info.kin.word}</p>` : null}
     <footer class="thing-card-foot">${held
       ? html`<span><${Kbd}>↑</${Kbd}> <${Kbd}>↓</${Kbd}> next one</span><span><${Kbd}>Esc</${Kbd}> close</span>`
       : html`<span><${Kbd}>Space</${Kbd}> keep open</span>${info.actions.length ? html`<span>Right-click for actions</span>` : null}`}</footer>

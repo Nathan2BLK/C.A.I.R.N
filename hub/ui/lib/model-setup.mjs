@@ -242,7 +242,8 @@ export function packContentsView(c) {
   // The agents one by one for the Packs screen: off (the person turned it off) and lock (why it cannot be).
   const agentRows = agents.map((a) => ({ name: a.name, tier: a.tier ? cap(a.tier) : null, text: a.description || '', off: a.off === true, lock: lockView(a.lock) }));
   return { groups, agents: agentRows, counts: { agents: agents.length, agentsOn: agentRows.filter((a) => !a.off).length, skills: skills.length, modes: modes.length, mcp: mcp.length },
-    summary: parts.length ? parts.join(', ') : 'nothing to install', problems: list(c.problems), empty: groups.every((g) => g.id === 'needs') };
+    summary: parts.length ? parts.join(', ') : 'nothing to install', problems: list(c.problems), empty: groups.every((g) => g.id === 'needs'),
+    needsPacks: packs.map((p) => p.name) };
 }
 
 /** Why an agent of a pack cannot be turned off, in words, or null when it can. */
