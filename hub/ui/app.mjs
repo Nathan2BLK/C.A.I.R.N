@@ -19,6 +19,7 @@ import { IS_MAC } from './lib/shortcuts.mjs';
 import { HomeScreen } from './screens/home.mjs';
 import { ImprovementsScreen } from './screens/improvements.mjs';
 import { SettingsScreen } from './screens/settings.mjs';
+import { FeedbackScreen } from './screens/feedback.mjs';
 import { BrainScreen } from './screens/brain.mjs';
 import { TeamScreen } from './screens/team.mjs';
 import { PacksScreen } from './screens/packs.mjs';
@@ -51,6 +52,7 @@ const SCREENS = {
   usage: (route) => html`<${UsageScreen} route=${route} />`,
   quality: (route) => html`<${QualityScreen} route=${route} />`,
   setup: (route) => html`<${SetupScreen} route=${route} />`,
+  feedback: (route) => html`<${FeedbackScreen} route=${route} />`,
   settings: (route) => html`<${SettingsScreen} route=${route} />`,
   'whats-new': (route) => html`<${WhatsNewScreen} route=${route} />`,
   welcome: (route) => html`<${WelcomeScreen} route=${route} />`,

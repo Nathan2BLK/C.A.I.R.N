@@ -579,6 +579,7 @@ Hub preferences use schema `hub-settings/1`. They are stored in `~/.cairn/hub/se
 | `showRestricted` | boolean | `false` |
 | `showCommands` | boolean; shows the terminal command behind each hub card (card footers). Optional: a file without it reads as `false` | `false` |
 | `displayName` | `null`, or a string trimmed and capped at 80 characters (an empty or whitespace-only string stores as `null`); overrides the greeting's first name (see `GET /api/overview` `displayName`) | `null` |
+| `feedbackTerms` | at most 50 words of 2 to 60 characters, no repeats (case aside): names the Feedback screen takes out of every report. They stay in this file and are never sent. Optional: a file without it reads as `[]` | `[]` |
 | `tour` | `null` (never offered), `offered` (Home offered the 60-second tour once), `done` (taken or dismissed: never offered again; it can still be started from Settings › Help and support, the palette and the shortcuts sheet). Optional: a file without it reads as `null` | `null` |
 | `guide` | `null` (the guided setup was never opened: a first run opens it by itself) or `{ "state": "started" \| "later" \| "done", "step": "welcome" \| "tools" \| "install" \| "brain" \| "session" \| "measure" \| "done" }`: where the person is in it. `started` shows a line on the other screens that brings them back; `later` and `done` do not. Optional: a file without it reads as `null` | `null` |
 | `usage.copilot.entitlement` | `null` or the monthly Copilot quota in credits (above 0, at most 10,000,000) | `null` |
