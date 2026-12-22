@@ -1001,6 +1001,14 @@ fn smoke_test(report: &str) -> i32 {
             .to_path_buf();
         let prefixed = if cfg!(windows) {
             std::path::PathBuf::from(format!(r"\\?\{}", dir.display()))
+        } else if cfg!(target_os = "linux") {
+            // deb, rpm and AppImage put the resources in <prefix>/lib/<product>, next to <prefix>/bin.
+            let lib = dir.join("..").join("lib").join("Cairn");
+            if lib.is_dir() {
+                lib
+            } else {
+                dir.clone()
+            }
         } else {
             dir.clone()
         };
