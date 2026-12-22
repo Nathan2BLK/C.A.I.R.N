@@ -7,7 +7,7 @@
 .wn-main { display: flex; flex-direction: column; gap: var(--p-space-6); min-width: 0; max-width: 1080px; }
 
 /* The trail: one waymark per version on a dashed route, the installed one lit. */
-.wn-side { position: sticky; top: calc(var(--topbar-h) + var(--p-space-4)); max-height: calc(100vh - var(--topbar-h) - var(--p-space-8)); overflow: auto; }
+.wn-side { position: sticky; top: var(--p-space-4); max-height: calc(100vh - var(--topbar-h) - var(--p-space-8)); overflow: auto; }
 .wn-trail-list { list-style: none; margin: 0; padding: 0; position: relative; }
 .wn-trail-list::before { content: ""; position: absolute; left: 9px; top: 10px; bottom: 10px; border-left: 1.5px dashed var(--line-route); }
 .wn-trail-btn {
@@ -31,7 +31,7 @@
 .wn-trail-item.is-active .wn-trail-btn { background: var(--accent-soft); color: var(--text); }
 
 /* One version. */
-.wn-entry { position: relative; padding: var(--card-pad) var(--card-pad) var(--p-space-5); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--shadow-1); scroll-margin-top: calc(var(--topbar-h) + var(--p-space-4)); }
+.wn-entry { position: relative; padding: var(--card-pad) var(--card-pad) var(--p-space-5); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--shadow-1); scroll-margin-top: var(--p-space-4); }
 .wn-entry:focus { outline: none; }
 .wn-entry:focus-visible { box-shadow: var(--focus-ring); }
 .wn-entry.is-upcoming { background: transparent; border-style: dashed; border-color: var(--line-route); box-shadow: none; }
@@ -83,7 +83,7 @@
 .wn-compat-list li + li { margin-top: var(--p-space-1); }
 
 /* Coming next: a dashed band, folded. */
-.wn-upcoming { border: 1px dashed var(--line-route); border-radius: var(--card-radius); padding: var(--p-space-3) var(--p-space-5); scroll-margin-top: calc(var(--topbar-h) + var(--p-space-4)); }
+.wn-upcoming { border: 1px dashed var(--line-route); border-radius: var(--card-radius); padding: var(--p-space-3) var(--p-space-5); scroll-margin-top: var(--p-space-4); }
 .wn-upcoming > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--p-space-2) var(--p-space-3); list-style: none; cursor: pointer; padding: var(--p-space-1) 0; }
 .wn-upcoming > summary::-webkit-details-marker { display: none; }
 .wn-upcoming[open] > summary .wn-all-chev { transform: rotate(90deg); }

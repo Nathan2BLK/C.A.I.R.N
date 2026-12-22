@@ -69,6 +69,12 @@ function statusChips(data) {
   ];
 }
 
+// Screens with a side panel pinned next to a long page. There <main> scrolls, not the document (.app.is-pane in
+// base.css): an engine that draws in software repaints the whole window at each frame when a pinned panel sits in
+// a scrolling document. Measured in WebKitGTK: Settings 20 to 40 frames per second, What's new 8 to 40. The other
+// screens stay on the document, which is faster without a pinned panel (57 against 43).
+const PANE_SCREENS = new Set(['home', 'settings', 'whats-new', 'feedback']);
+
 // An unknown or old address: say so, list every screen so the next click is one away, and offer to search
 // for what the address named ("Search for 'retry policy'" opens the palette with it).
 function NotFound({ route }) {
@@ -210,8 +216,13 @@ function App() {
   // Move focus to the page on navigation so screen readers announce the new screen.
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    if (main.current) main.current.focus({ preventScroll: true });
+    if (first.current) {
+      first.current = false;
+      // A pane scrolls from the keyboard only once it has the focus; the document needs no help.
+      if (PANE_SCREENS.has(route.name) && main.current && document.activeElement === document.body) main.current.focus({ preventScroll: true });
+      return;
+    }
+    if (main.current) { main.current.focus({ preventScroll: true }); main.current.scrollTo(0, 0); }
     scrollTo(0, 0);
   }, [route.name]);
 
@@ -231,7 +242,7 @@ function App() {
   // Each region draws inside its own Boundary: one that fails shows why, the rail and the rest keep working.
   const chips = html`<${Boundary} what="the status chips" compact resetKey=${overview.data} fallback=${null}><${Chips} data=${overview.data} /></${Boundary}>`;
 
-  return html`<div class=${`app ${guided ? 'is-guided' : ''}`}>
+  return html`<div class=${`app ${guided ? 'is-guided' : ''} ${PANE_SCREENS.has(route.name) ? 'is-pane' : ''}`}>
     <a class="skip-link" href="#main">Skip to content</a>
     <${Rail} current=${route.name} badges=${{ improvements: pending }} />
     <${TopBar} chips=${chips} theme=${theme} dataMode=${mode} live=${html`<${WhatsNewButton} current=${route.name === 'whats-new'} /><${LiveButtons} />`}
