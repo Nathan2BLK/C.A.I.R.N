@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // A scripted agent CLI for sign-in tests: `whoami`, `auth status`, `login`, `logout`, and ACP's session/new.
 // State is a file ($FAKE_SIGNIN): "in" or "out". $FAKE_LOGIN picks what a login does: ok | fail | stay | wait.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 if (!process.argv.includes('--cairn-fake')) process.exit(0);
 const args = process.argv.slice(process.argv.indexOf('--cairn-fake') + 1).join(' ');
 const file = process.env.FAKE_SIGNIN;
-const state = existsSync(file) ? readFileSync(file, 'utf8') : 'out';
+let state = 'out';
+try { state = readFileSync(file, 'utf8'); } catch { /* no file yet: signed out */ }
 const how = process.env.FAKE_LOGIN ?? 'ok';
 
 if (args.startsWith('whoami')) {
