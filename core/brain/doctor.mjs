@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { loadBrains } from './brains.mjs';
 import { cardFix, cardTerms, PRIVACY_LEVELS, problemSentence } from './cards.mjs';
-import { loadVaultConfig } from './config.mjs';
+import { BRAIN_SCHEMA_VERSION, brainLayout, loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { privacyOf } from './labels.mjs';
 import { FOREIGN_NOTICE, foreignIsClosed, foreignProfile, listForeignNotes } from './foreign.mjs';
@@ -146,6 +146,9 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
     const where = { brain: brain.id };
     if (!brain.state.reachable) {
       findings.push(finding('warn', 'brain-unreachable', `Brain ${brain.id} cannot be read: ${brain.state.reason}.`, { ...where, fix: brain.state.fix }));
+    }
+    if (brain.state.reachable && brain.format !== 'foreign' && brainLayout(brain.path) > BRAIN_SCHEMA_VERSION) {
+      findings.push(finding('warn', 'brain-newer', `Brain ${brain.id} was written by a newer Cairn: it can be read, not written.`, { ...where, fix: 'update Cairn' }));
     }
     for (const problem of brain.cardProblems) findings.push(finding('warn', 'card-invalid', `Brain ${brain.id}: ${problemSentence(problem)}`, { ...where, fix: cardFix(brain) }));
     if (!brain.card) {
