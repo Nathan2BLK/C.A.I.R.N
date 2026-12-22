@@ -42,9 +42,9 @@ const LEVEL = {
 };
 
 export function doAction(a) {
-  if (!a) return;
-  if (a.route) { navigate(a.route, a.id); return; }
-  if (a.action) runAction(a.action, { label: a.label, invalidates: ['/api/'] });
+  if (!a) return undefined;
+  if (a.route) { navigate(a.route, a.id); return undefined; }
+  return a.action ? runAction(a.action, { label: a.label, invalidates: ['/api/'] }) : undefined;
 }
 
 /* ---------- "Since your last visit": kept in this browser only ---------- */

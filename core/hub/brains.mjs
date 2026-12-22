@@ -8,8 +8,10 @@ import {
   BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, removeBrain, upsertBrain,
 } from '../brain/brains.mjs';
 import { cardFix, ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
+import { adaptationSentence, describeForeignBrain } from '../brain/adaptation.mjs';
+import { featureOn } from '../features.mjs';
 import {
-  CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile,
+  CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile, normalizeAdaptation,
 } from '../brain/foreign.mjs';
 import { cloneBrain, managedBrainPath, parseBrainRepo } from '../brain/git-import.mjs';
 import { cloneWorkingCopy, defaultCloneParent, parseRepoInput } from '../brain/github-brain.mjs';
@@ -200,7 +202,7 @@ function brainRow(brain, activeId, counts, git) {
     folders: counts ? topFolders(counts.byFolder) : null,
     format: brain.format ?? 'cairn',
     foreign: brain.format === 'foreign',
-    ...(brain.format === 'foreign' ? { foreignNotice: FOREIGN_NOTICE, classification: foreignProfile(brain).classification } : {}),
+    ...(brain.format === 'foreign' ? { foreignNotice: FOREIGN_NOTICE, classification: foreignProfile(brain).classification, adaptation: normalizeAdaptation(brain.adaptation) } : {}),
     managed: Boolean(brain.managed),
     vaultId: brain.vaultId ?? null,
     ref: brain.ref ?? null,
@@ -483,7 +485,12 @@ export function brainAddPlan(body, { vault, home, userHome } = {}) {
   };
   if (foreign) {
     notes.push(...foreignNotes(id, foreignProfile(entry)));
-    if (!clone) card = suggestCard(path, { foreign: foreignProfile(entry), name: id }).card;
+    if (!clone) {
+      const described = { ...entry };
+      const adaptation = describeForeignBrain(described, { adapt: featureOn('brain-adaptation', { home }) });
+      card = described.card;
+      if (adaptation) notes.push(adaptationSentence(adaptation));
+    }
   }
   if (privacyCeiling === 'red' && policy === 'auto' && !foreign) notes.push('This brain may hold privacy-red notes: a model opens it only when it is named, whatever its policy.');
   if (location === 'git' && privacyCeiling === 'red' && encryption === 'none' && !foreign && (!clone || editable)) notes.push('Privacy-red notes in a git repository without encryption leave this machine in clear when you push.');
@@ -596,7 +603,10 @@ export async function applyBrainAdd(plan, { vault, home, git: gitSeam } = {}) {
       }
     }
   }
-  if (entry.format === 'foreign') entry.card = suggestCard(entry.path, { foreign: foreignProfile(entry), name: entry.id }).card;
+  if (entry.format === 'foreign') {
+    const adaptation = describeForeignBrain(entry, { adapt: featureOn('brain-adaptation', { home }) });
+    if (adaptation && plan.mode !== 'register') notes.push(adaptationSentence(adaptation));
+  }
   else {
     const { card } = readCard(entry.path);
     if (card) entry.card = card;
@@ -816,7 +826,7 @@ export function brainAdoptPlan(body, { vault }) {
   try { owner = loadVaultConfig(vault).owner; } catch { owner = 'unknown'; }
   let plan;
   try {
-    plan = adoptPlan(entry.path, { id, owner, privacy, classification });
+    plan = adoptPlan(entry.path, { id, owner, privacy, classification, adaptation: entry.adaptation ?? null });
   } catch (error) {
     bad('refused', error.message);
   }
@@ -832,7 +842,7 @@ export function applyBrainAdopt(plan, { vault }) {
   }
   const entry = loadBrains(vault).brains.find((brain) => brain.id === plan.id);
   if (entry) {
-    const { format: _format, ...rest } = entry;
+    const { format: _format, adaptation: _adaptation, ...rest } = entry;
     upsertBrain({ ...rest, privacyCeiling: plan.legacy.privacy, classification: plan.legacy.classification, card: result.card }, vault);
   }
   return { id: plan.id, vaultId: result.vaultId, written: result.written };

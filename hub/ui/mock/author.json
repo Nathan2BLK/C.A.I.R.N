@@ -285,7 +285,7 @@
           {
             "id": "extends",
             "type": "choice",
-            "required": true,
+            "required": false,
             "label": "Start from",
             "options": [
               "base",
@@ -293,7 +293,7 @@
               "product",
               "work"
             ],
-            "help": "Its zones come first; yours are added. base has only what every brain needs.",
+            "help": "Its zones come first; yours are added. Left empty: base, which has only what every brain needs.",
             "explain": {
               "base": "Only what every brain needs: Inbox, Journal, Maps, Sources. Best to start a new shape.",
               "work": "The work brain: projects, systems, decisions, procedures.",
@@ -306,7 +306,7 @@
             "type": "list",
             "required": true,
             "label": "Zones",
-            "help": "One top folder per line: \"Folder: what belongs here (words people use for it)\". The words send questions to this brain. After the folder, [sensitive] keeps its notes to you (red), [team] lets them be shared (internal, green); without a word, notes stay private (restricted, orange).",
+            "help": "One top folder per line: \"Folder: what belongs here (words people use for it)\". The words send questions to this brain: give them in every language people ask in. After the folder, [sensitive] keeps its notes to you (red), [team] lets them be shared (internal, green); without a word, notes stay private (restricted, orange). {decision, gotcha} after that says which note types it usually holds.",
             "example": "Accounts [sensitive]: bank accounts, cards and statements (bank, account, statement)\nTaxes: returns, notices and deadlines (tax, return, deadline)\nInvestments: savings, funds and their performance (savings, fund, portfolio)"
           }
         ]
@@ -343,6 +343,43 @@
             "label": "Description",
             "help": "What the pack is for, in one sentence. At most 200 characters.",
             "example": "A security reviewer and the checks it runs."
+          },
+          {
+            "id": "audience",
+            "type": "text",
+            "label": "Who it is for",
+            "help": "Shown on the pack's card. At most 200 characters.",
+            "example": "Teams that review their own pull requests before merging."
+          },
+          {
+            "id": "data",
+            "type": "choice",
+            "label": "How private is its data",
+            "options": [
+              "public",
+              "internal",
+              "restricted"
+            ],
+            "help": "The most private thing it works with, shown on its card.",
+            "explain": {
+              "public": "Nothing private goes through it.",
+              "internal": "It works on your team's own files and notes.",
+              "restricted": "It handles private or confidential data."
+            }
+          },
+          {
+            "id": "network",
+            "type": "list",
+            "label": "Hosts it contacts",
+            "help": "Host names, or \"none\". Cairn compares it with the MCP servers of the pack.",
+            "example": "api.github.com"
+          },
+          {
+            "id": "technologies",
+            "type": "list",
+            "label": "What it needs",
+            "help": "\"Name [app]: why the pack needs it (https address)\". In brackets: program, service, app, account; add \", optional\" when the pack works without it. Cairn lists these before anyone turns the pack on; it never installs them.",
+            "example": "Node.js [program]: runs the checks (https://nodejs.org)\nGitHub [account]: reads the pull requests to review"
           }
         ]
       }
@@ -411,15 +448,16 @@
                 "pack": "my-team"
               }
             }
-          ]
+          ],
+          "card": true
         }
       ],
       "workshop": "~/.cairn/workshop"
     },
     "words": {
-      "coordinator": 799,
+      "coordinator": 823,
       "instructions": 154,
-      "skillList": 188
+      "skillList": 193
     },
     "packs": [
       "my-team"

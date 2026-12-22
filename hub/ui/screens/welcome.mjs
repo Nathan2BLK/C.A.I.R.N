@@ -4,7 +4,7 @@
 // Steps and their state: lib/model-guide.mjs, from the same facts as Home's and Setup's checklist, so the three
 // never disagree. Where the person is: the `guide` key of the hub settings.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
-import { useResource, useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
+import { useAsk, useResource, useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
 import { onboardingFacts } from '../lib/model.mjs';
 import { guideModel, guideSummary, nextLabel, GUIDE_IDS, NEW_BRAIN_NAME, backupRequest, backupCreateRequest, githubOffer, brainCreateRequest, brainNameFrom, brainStarts, guideBackup, ownTemplateLinks } from '../lib/model-guide.mjs';
@@ -22,6 +22,8 @@ import { journey } from '../components/setup-journey.mjs';
 import { ToolsCard, toolDrawer } from '../components/setup-sections.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { VaultConnect } from '../components/vault-connect.mjs';
+import { SignInCard, SignInNotice, useSignIns } from '../components/ws-signin.mjs';
+import { signInSummary } from '../lib/model-signin.mjs';
 import { BackgroundCard } from '../components/background.mjs';
 import { startSync } from '../components/brain-switcher.mjs';
 
@@ -88,6 +90,7 @@ function Tools({ sm, env, ctx }) {
   return html`<div class="wl-body">
     <p class="wl-lede muted">Cairn works inside the AI tools on this laptop. It looked for them; nothing was changed. Switch off one you do not want Cairn to touch.</p>
     <${ToolsCard} quiet m=${sm} env=${env} onInstall=${ctx.openInstall} onIgnore=${ctx.openIgnore} onDoctor=${ctx.runDoctor} doctorBusy=${ctx.doctorBusy} />
+    <${SignInCard} />
   </div>`;
 }
 
@@ -303,6 +306,7 @@ function Session({ m, sm }) {
   return html`<div class="wl-body">
     <p class="wl-lede muted">The coordinator is the one agent you talk to: it hands each part of the work to the right specialist. Say hello once, to see the team answer.</p>
     ${installed ? null : html`<${Notice} tone="warn" action=${{ label: 'Go to the install', onClick: () => goTo('install') }}>The team is not installed in your tools yet, so no coordinator will answer.</${Notice}>`}
+    <${SignInNotice} ids=${['claude-code', 'copilot', 'kiro', 'codex']} />
     <div class="wl-choices">
       <div class="wl-card">
         <h3>Here, in Cairn</h3>
@@ -346,6 +350,8 @@ function Done({ m }) {
   const brain = m.steps.find((x) => x.id === 'brain');
   const brains = useResource('/api/brain/brains', { skip: !(brain && brain.status === 'done') });
   const rows = guideSummary(m, brains.status === 'ready' ? guideBackup(brains.env || { data: brains.data }) : null);
+  const out = signInSummary(useSignIns().rows);
+  if (out) rows.splice(1, 0, out);
   const left = rows.filter((r) => r.kind === 'needs').length;
   return html`<div class="wl-body">
     <p class="wl-lede muted">${left ? `Cairn is ready to use. ${left === 1 ? 'One step is' : `${left} steps are`} left for later: each line says where to find it.` : 'Everything is in place. Here is what you set up, and where each part lives.'}</p>
@@ -375,7 +381,7 @@ export function WelcomeScreen({ route }) {
   const overview = useResource('/api/overview');
   const s = useStore(settings);
   const ticks = useStore(journey);
-  const [request, setRequest] = useState(null);
+  const setup = useAsk();
   const [doctorBusy, setDoctorBusy] = useState(false);
   const mock = apiMode().mode === 'mock';
   const asked = route && route.params && GUIDE_IDS.includes(route.params.id) ? route.params.id : null;
@@ -406,20 +412,19 @@ export function WelcomeScreen({ route }) {
     setDoctorBusy(true);
     try {
       const env = await postAction('doctor', {});
-      invalidate('/api/install'); invalidate('/api/overview');
+      await Promise.all([invalidate('/api/install'), invalidate('/api/overview')]);
       const d = doctorSummary(mock && res.data ? res.data.doctor : env.data.result);
       toast({ tone: d.tone, title: d.title, body: d.body, timeout: 7000 });
     } catch (err) {
       toast({ tone: 'error', title: 'The check did not run', body: err.message, timeout: 9000 });
     } finally { setDoctorBusy(false); }
   };
-  const openInstall = (title = 'Install the team in your tools', verb = 'Install') => setRequest({ key: Date.now(), action: 'install', params: {}, title, verb, tone: 'primary' });
-  const openIgnore = (t, ignore) => setRequest({ key: Date.now(), action: 'tool-ignore', params: { tool: t.id, ignore }, tool: t.id, toolName: t.name,
+  const openInstall = (title = 'Install the team in your tools', verb = 'Install') => setup.ask({ action: 'install', params: {}, title, verb, tone: 'primary' });
+  const openIgnore = (t, ignore) => setup.ask({ action: 'tool-ignore', params: { tool: t.id, ignore }, tool: t.id, toolName: t.name,
     title: ignore ? `Don’t use ${t.name} with Cairn` : `Use ${t.name} with Cairn again`, verb: ignore ? `Leave ${t.name} alone` : `Use ${t.name} again`, tone: 'primary' });
   const onApplied = (req, data) => {
-    setRequest(null);
     if (mock && req.action === 'install') setMockOverride('install', mockAfterInstall);
-    invalidate('/api/');
+    setup.finish(invalidate('/api/'));
     const t = resultSetup(req.action, data, { tool: req.tool, toolName: req.toolName });
     toast({ tone: t.tone, title: t.title, body: t.body, timeout: 9000 });
     // The install is the one step with a single outcome: once it is written, the next step opens.
@@ -463,6 +468,6 @@ export function WelcomeScreen({ route }) {
         </footer>
       </section>
     </div>
-    <${SetupPreviewDialog} request=${request} onClose=${() => setRequest(null)} onApplied=${onApplied} />
+    <${SetupPreviewDialog} request=${setup.request} onClose=${setup.close} onApplied=${onApplied} />
   </div>`;
 }

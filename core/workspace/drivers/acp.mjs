@@ -10,6 +10,7 @@ import { currentVersion } from '../../version.mjs';
 import { editsAllowed } from '../../security/edit-scope.mjs';
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
+import { isSignedOutError } from '../signed-out.mjs';
 
 const OUTPUT_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -277,9 +278,11 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
 
   function explain(error) {
     const message = String(error?.message ?? error);
-    if (error?.code === -32000 || /auth/i.test(message)) return `${tool.name} is not signed in: ${message}. Sign in with the tool itself, then start again.`;
+    if (signedOut(error)) return `${tool.name} is not signed in. It said: ${message}`;
     return message;
   }
+  // ACP's own "sign in first" is error -32000; tools use that number for other failures too, so the words decide.
+  function signedOut(error) { return isSignedOutError(error?.message ?? error); }
 
   async function handshake() {
     const init = await request('initialize', {
@@ -349,7 +352,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     } catch (error) {
       closeStream();
       cancelPermissions();
-      if (!ended) emit({ type: 'turn.ended', turn, stop: 'error', error: explain(error) });
+      if (!ended) emit({ type: 'turn.ended', turn, stop: 'error', error: explain(error), ...(signedOut(error) ? { signedOut: true } : {}) });
     } finally {
       busy = false;
       if (queue.length && !ended) send(queue.shift());
@@ -369,7 +372,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       readLines(child.stdout, onLine);
       readLines(child.stderr, (line) => { stderr.push(line); if (stderr.length > 30) stderr.shift(); });
       child.stdin.on('error', () => {});
-      const finish = (code, signal, detail) => {
+      const finish = (code, signal, detail, out = false) => {
         if (ended) return;
         ended = true;
         for (const pending of waiting.values()) { clearTimeout(pending.timer); pending.reject(new Error(`${tool.name} stopped.`)); }
@@ -377,7 +380,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         closeStream();
         cancelPermissions();
         const reason = stopping ? 'stopped' : code === 0 ? 'done' : 'failed';
-        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? detail || stderr.slice(-8).join('\n') || `${tool.name} exited with code ${code}.` : null });
+        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? detail || stderr.slice(-8).join('\n') || `${tool.name} exited with code ${code}.` : null, ...(out ? { signedOut: true } : {}) });
       };
       child.on('error', (error) => finish(null, null, `${tool.name} could not start: ${error.code ?? error.message}`));
       child.on('close', (code, signal) => finish(code, signal));
@@ -385,7 +388,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       ready.catch((error) => {
         emit({ type: 'notice', level: 'error', text: explain(error) });
         stopping = false;
-        finish(1, null, explain(error));
+        finish(1, null, explain(error), signedOut(error));
         stopTree(child);
       });
     },
