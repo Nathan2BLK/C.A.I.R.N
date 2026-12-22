@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 import { formatCollect } from '../usage/collect.mjs';
 import { readLedgerReport } from '../usage/ledger.mjs';
 import { isZeroUsage } from './copilot.mjs';
-import { SCHEMA, compareResults, evaluateScenario, loadScenarios, matchesToken, readTranscripts, summarize } from './replay.mjs';
+import { judge, likeForLike } from './like-for-like.mjs';
+import { SCHEMA, compareResults, evaluateScenario, loadScenarios, matchesToken, readTranscripts, significantDrop, summarize } from './replay.mjs';
 
 export const BASELINE_SCHEMA = 'cairn.eval-baseline/1';
 export const G1_TARGET = -0.3;
@@ -172,10 +173,13 @@ function deltas(before, after) {
   };
 }
 
-// G1: credits per session drop by at least 30%, judged per unit (units are never mixed).
+// G1: credits per session drop by at least 30%, judged per unit (units are never mixed) on sessions of a
+// similar size (like-for-like.mjs). `pct` is that like-for-like change, `averagePct` the change of the plain
+// average, kept for reference. A change the sessions are too few or too different to settle is
+// `insufficient data` with `unclear: true`: more sessions may settle it, a verdict now would be a guess.
 // A ledger that covers less than LEDGER_COVERAGE of the transcript sessions in either
 // window makes G1 insufficient data: the ledger is stale or the sessions carry no usage.
-function gateG1(before, after, minSessions, coverage) {
+function gateG1(before, after, minSessions, coverage, comparison) {
   const units = [...new Set([...Object.keys(before.credits), ...Object.keys(after.credits)])].sort();
   const perUnit = units.map((unit) => {
     const old = before.credits[unit];
@@ -185,8 +189,16 @@ function gateG1(before, after, minSessions, coverage) {
       return { unit, verdict: 'insufficient data', ...counts, pct: null, reason: `needs ${minSessions} session(s) with ${unit} rows in each window` };
     }
     if (!(old.perSession > 0)) return { unit, verdict: 'insufficient data', ...counts, pct: null, reason: 'before credits per session is 0' };
-    const pct = (current.perSession - old.perSession) / old.perSession;
-    return { unit, verdict: pct <= G1_TARGET + EPSILON ? 'met' : 'not met', ...counts, pct };
+    const averagePct = (current.perSession - old.perSession) / old.perSession;
+    const like = comparison.units[unit];
+    if (!like || like.status !== 'compared') {
+      return { unit, verdict: 'insufficient data', ...counts, pct: null, averagePct, reason: `too few sessions of a similar size: ${like?.compared.before ?? 0} before and ${like?.compared.after ?? 0} after can be compared, needs ${minSessions} each` };
+    }
+    const verdict = judge(like, G1_TARGET);
+    const measured = { ...counts, pct: like.pct, low: like.low, high: like.high, averagePct };
+    return verdict === 'unclear'
+      ? { unit, verdict: 'insufficient data', unclear: true, ...measured, reason: 'the sessions differ too much to tell: the interval holds both a reached and a missed goal' }
+      : { unit, verdict, ...measured };
   });
   const verdicts = perUnit.map((item) => item.verdict);
   const verdict = verdicts.includes('not met') ? 'not met' : verdicts.includes('met') ? 'met' : 'insufficient data';
@@ -196,7 +208,8 @@ function gateG1(before, after, minSessions, coverage) {
   if (low.length > 0) {
     return { target: G1_TARGET, minSessions, verdict: 'insufficient data', reason: `${note}: below ${LEDGER_COVERAGE * 100}% in ${low.join(' and ')}`, note, coverage, units: perUnit };
   }
-  return { target: G1_TARGET, minSessions, verdict, note, coverage, units: perUnit };
+  const unclear = verdict === 'insufficient data' && perUnit.some((item) => item.unclear);
+  return { target: G1_TARGET, minSessions, verdict, ...(unclear ? { unclear } : {}), note, coverage, units: perUnit };
 }
 
 // Share of the transcript sessions in a window that have ledger rows (null without transcripts).
@@ -211,7 +224,15 @@ function ledgerCoverage(window) {
 // G2: no scenario regresses (compareResults) and the overall replay pass rate is not lower.
 function gateG2(before, after, minSessions) {
   const comparison = compareResults(before.replay, after.replay);
-  const regressions = comparison.changes.filter((item) => item.change === 'regression');
+  // Every drop says whether it is more than chance, a pass-to-fail one included: one slip in 400 cases also
+  // turns a check from pass to fail. A check that vanished or broke has no rate to weigh: always significant.
+  const byId = (replay) => new Map(replay.scenarios.map((item) => [item.id, item]));
+  const [oldById, newById] = [byId(before.replay), byId(after.replay)];
+  const regressions = comparison.changes.filter((item) => item.change === 'regression').map((item) => {
+    const [was, now] = [oldById.get(item.id), newById.get(item.id)];
+    const measured = item.old.passRate !== null && item.new?.passRate !== null && was && now;
+    return { ...item, significant: measured ? significantDrop(was, now) : true, ...(measured ? { cases: { before: was.matched, after: now.matched } } : {}) };
+  });
   const lostEvidence = comparison.changes.filter((item) => item.change === 'lost-evidence').map((item) => item.id);
   const old = before.replay.summary;
   const current = after.replay.summary;
@@ -221,13 +242,15 @@ function gateG2(before, after, minSessions) {
   }
   const overallDropped = current.passRate < old.passRate - EPSILON;
   const verdict = regressions.length > 0 || overallDropped ? 'not met' : 'met';
-  const noisy = verdict === 'not met' && !overallDropped && regressions.length > 0 && regressions.every((item) => item.significant === false);
+  const overallSignificant = overallDropped && significantDrop({ pass: old.unitsPassed, matched: old.units }, { pass: current.unitsPassed, matched: current.units });
+  const noisy = verdict === 'not met' && !overallSignificant && regressions.every((item) => item.significant === false);
   return {
     ...base,
     overallDropped,
     verdict,
-    // Not met stays not met; the note says the evidence is weak, so the next step is more sessions, not a fix.
-    ...(noisy ? { reason: 'every scenario drop is within noise (the 95 % intervals overlap): record more sessions before changing anything' } : {}),
+    // Not met stays not met (--strict does not loosen); `unclear` says the evidence is weak, so the next step is
+    // more sessions, not a fix, and the hub shows it as such.
+    ...(noisy ? { unclear: true, reason: 'every drop is within noise (the 95 % intervals overlap): record more sessions before changing anything' } : {}),
   };
 }
 
@@ -291,6 +314,7 @@ export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, claud
     before: { window: describe(before), ...metrics(windows.before, scenarios), gaps: gaps(windows.before) },
     after: { window: describe(after), ...metrics(windows.after, scenarios), gaps: gaps(windows.after) },
   };
+  const comparison = likeForLike(windows.before, windows.after, { minSessions });
   return {
     schema: BASELINE_SCHEMA,
     generated: now.toISOString(),
@@ -299,8 +323,9 @@ export function runBaseline({ before, after, sessionsDir, kiroSessionsDir, claud
     before: result.before,
     after: result.after,
     deltas: deltas(result.before, result.after),
+    likeForLike: comparison,
     gates: {
-      g1: gateG1(result.before, result.after, minSessions, { before: ledgerCoverage(result.before), after: ledgerCoverage(result.after) }),
+      g1: gateG1(result.before, result.after, minSessions, { before: ledgerCoverage(result.before), after: ledgerCoverage(result.after) }, comparison),
       g2: gateG2(result.before, result.after, minSessions),
       costAlertOnly: true,
     },
@@ -363,6 +388,10 @@ export function formatBaseline(result, file) {
     row(`credits/session ${unit} (${exactness})`, amount(unit, item.perSession.before), amount(unit, item.perSession.after), percent(item.perSession.pct));
     row(`  total, sessions with ${unit}`, `${amount(unit, item.total.before)}, ${before.credits[unit]?.sessions ?? 0}`, `${amount(unit, item.total.after)}, ${after.credits[unit]?.sessions ?? 0}`, percent(item.total.pct));
   }
+  const spread = (item) => (item.status === 'compared' ? `${percent(item.pct)} (90 % interval ${percent(item.low)} to ${percent(item.high)})` : 'not comparable');
+  for (const [unit, item] of Object.entries(result.likeForLike.units)) {
+    lines.push(`  like for like ${unit}: ${spread(item)}, ${item.compared.before} -> ${item.compared.after} sessions of a similar size; a typical session ${amount(unit, item.before.typical)} -> ${amount(unit, item.after.typical)}, per request ${amount(unit, item.before.perRequest)} -> ${amount(unit, item.after.perRequest)}`);
+  }
   if (Object.keys(change.credits).length === 0) lines.push('  credits: no ledger rows in either window');
   row('input tokens/session', number(change.inputTokensPerSession.before, 0), number(change.inputTokensPerSession.after, 0), percent(change.inputTokensPerSession.pct));
   row('output tokens/session', number(change.outputTokensPerSession.before, 0), number(change.outputTokensPerSession.after, 0), percent(change.outputTokensPerSession.pct));
@@ -382,12 +411,14 @@ export function formatBaseline(result, file) {
     row(`  ${item.id}`.slice(0, 35), cell(item), cell(other));
   }
 
-  lines.push('', `G1 credits/session ${percent(gates.g1.target)} (min ${gates.g1.minSessions} sessions per window): ${gates.g1.verdict}${gates.g1.reason ? `; ${gates.g1.reason}` : ''}`);
+  lines.push('', `G1 credits/session ${percent(gates.g1.target)} (min ${gates.g1.minSessions} sessions per window): ${gates.g1.verdict}${gates.g1.unclear ? ' (unclear)' : ''}${gates.g1.reason ? `; ${gates.g1.reason}` : ''}`);
   if (gates.g1.note) lines.push(`  coverage: ${gates.g1.note}`);
   for (const unit of gates.g1.units) lines.push(`  ${unit.unit}: ${unit.verdict}${unit.pct !== null ? ` (${percent(unit.pct)})` : ''}, sessions ${unit.beforeSessions} -> ${unit.afterSessions}${unit.reason ? `; ${unit.reason}` : ''}`);
   lines.push(`G2 replay pass rate not lower: ${gates.g2.verdict} (${rate(gates.g2.beforePassRate)} -> ${rate(gates.g2.afterPassRate)})${gates.g2.reason ? `; ${gates.g2.reason}` : ''}`);
-  for (const item of gates.g2.regressions) lines.push(`  regression ${item.id}: ${item.reason}`);
+  for (const item of gates.g2.regressions) lines.push(`  regression ${item.id}: ${item.reason}${item.significant === false && !/noise/.test(item.reason) ? ' (within noise)' : ''}`);
   if (gates.g2.lostEvidence.length > 0) lines.push(`  lost evidence: ${gates.g2.lostEvidence.join(', ')}`);
+  const led = result.likeForLike.coordinatorLed.before;
+  if (led.coordinator > 0) lines.push(`Before window: ${led.coordinator} of ${led.sessions} session(s) were already led by the coordinator; if that was Cairn's, pick an earlier split.`);
   lines.push('Cost is alert-only (D53): exit 0, unless --strict and G2 is not met.');
 
   const words = result.currentWords;

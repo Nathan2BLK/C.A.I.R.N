@@ -16,11 +16,13 @@ function targets(harness) {
   ];
 }
 
-export async function auditBudgets({ home, packs, adapters }) {
+// `installed`: the tools Cairn is set up in (null: all). VS Code loads the Copilot files.
+export async function auditBudgets({ home, packs, adapters, installed = null }) {
   const result = await measureBudget({ home, packs, adapters });
   const findings = [];
   let measured = 0;
-  for (const harness of result.harnesses) {
+  const used = (id) => !installed || installed.includes(id) || (id === 'copilot' && installed.includes('vscode'));
+  for (const harness of result.harnesses.filter(({ harness: id }) => used(id))) {
     if (harness.error) {
       findings.push(finding('budgets', 'render-failed', 'warn', harness.harness, `Budget not measured: ${harness.error}`, { harness: harness.harness }));
       continue;

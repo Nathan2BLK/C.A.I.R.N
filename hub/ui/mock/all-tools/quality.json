@@ -348,7 +348,10 @@
               "verdict": "met",
               "beforeSessions": 39,
               "afterSessions": 19,
-              "pct": -0.628
+              "pct": -0.628,
+              "low": -0.739,
+              "high": -0.459,
+              "averagePct": -0.627
             },
             {
               "unit": "credit",
@@ -378,7 +381,8 @@
                 "passRate": 0.684
               },
               "change": "regression",
-              "reason": "pass to fail"
+              "reason": "pass to fail",
+              "significant": true
             },
             {
               "id": "08-ambiguous-ask-explores-first",
@@ -391,7 +395,8 @@
                 "passRate": 0.786
               },
               "change": "regression",
-              "reason": "pass rate dropped"
+              "reason": "pass rate dropped",
+              "significant": false
             }
           ],
           "lostEvidence": [
@@ -467,7 +472,419 @@
           "change": 0.014,
           "pct": 0.0146
         }
+      },
+      "likeForLike": {
+        "minSessions": 5,
+        "minPerSize": 3,
+        "units": {
+          "nano_aiu": {
+            "tools": [
+              "copilot"
+            ],
+            "before": {
+              "sessions": 39,
+              "typical": 37279036249,
+              "average": 63201889541,
+              "perRequest": 9283092313,
+              "requests": 4,
+              "topShare": 0.151,
+              "inputTokens": 365166,
+              "outputTokens": 18258,
+              "dispatches": 2.179
+            },
+            "after": {
+              "sessions": 19,
+              "typical": 34074344186,
+              "average": 44536307165,
+              "perRequest": 3189445333,
+              "requests": 9,
+              "topShare": 0.297,
+              "inputTokens": 695462,
+              "outputTokens": 34773,
+              "dispatches": 3.579
+            },
+            "bands": [
+              {
+                "id": "short",
+                "before": {
+                  "sessions": 18,
+                  "typical": 18549318444
+                },
+                "after": {
+                  "sessions": 4,
+                  "typical": 5485568303
+                },
+                "used": true
+              },
+              {
+                "id": "medium",
+                "before": {
+                  "sessions": 14,
+                  "typical": 44555611086
+                },
+                "after": {
+                  "sessions": 6,
+                  "typical": 25157259911
+                },
+                "used": true
+              },
+              {
+                "id": "long",
+                "before": {
+                  "sessions": 7,
+                  "typical": 180713114909
+                },
+                "after": {
+                  "sessions": 9,
+                  "typical": 46785531090
+                },
+                "used": true
+              }
+            ],
+            "compared": {
+              "before": 39,
+              "after": 19
+            },
+            "status": "compared",
+            "pct": -0.628,
+            "low": -0.739,
+            "high": -0.459,
+            "direction": "lower",
+            "weeks": [
+              {
+                "week": "@day(-49)",
+                "sessions": 6,
+                "perRequest": 7043489218
+              },
+              {
+                "week": "@day(-42)",
+                "sessions": 9,
+                "perRequest": 9964698629
+              },
+              {
+                "week": "@day(-35)",
+                "sessions": 9,
+                "perRequest": 7664640526
+              },
+              {
+                "week": "@day(-28)",
+                "sessions": 9,
+                "perRequest": 9283092313
+              },
+              {
+                "week": "@day(-21)",
+                "sessions": 9,
+                "perRequest": 7071384593
+              },
+              {
+                "week": "@day(-14)",
+                "sessions": 9,
+                "perRequest": 3341823649
+              },
+              {
+                "week": "@day(-7)",
+                "sessions": 7,
+                "perRequest": 2140906141
+              }
+            ]
+          },
+          "credit": {
+            "tools": [
+              "kiro"
+            ],
+            "before": {
+              "sessions": 0,
+              "typical": null,
+              "average": null,
+              "perRequest": null,
+              "requests": null,
+              "topShare": null,
+              "inputTokens": null,
+              "outputTokens": null,
+              "dispatches": null
+            },
+            "after": {
+              "sessions": 3,
+              "typical": 2.37,
+              "average": 4.647,
+              "perRequest": 0.358,
+              "requests": 7,
+              "topShare": 0.702,
+              "inputTokens": 604073,
+              "outputTokens": 30204,
+              "dispatches": 3
+            },
+            "bands": [
+              {
+                "id": "medium",
+                "before": {
+                  "sessions": 0,
+                  "typical": null
+                },
+                "after": {
+                  "sessions": 2,
+                  "typical": 2.081
+                },
+                "used": false
+              },
+              {
+                "id": "long",
+                "before": {
+                  "sessions": 0,
+                  "typical": null
+                },
+                "after": {
+                  "sessions": 1,
+                  "typical": 9.779
+                },
+                "used": false
+              }
+            ],
+            "compared": {
+              "before": 0,
+              "after": 0
+            },
+            "status": "few",
+            "pct": null,
+            "low": null,
+            "high": null,
+            "direction": null,
+            "weeks": [
+              {
+                "week": "@day(-14)",
+                "sessions": 2,
+                "perRequest": 0.528
+              },
+              {
+                "week": "@day(-7)",
+                "sessions": 1,
+                "perRequest": 0.339
+              }
+            ]
+          }
+        },
+        "coordinatorLed": {
+          "before": {
+            "sessions": 41,
+            "coordinator": 0
+          },
+          "after": {
+            "sessions": 22,
+            "coordinator": 18
+          }
+        }
       }
+    },
+    "starts": {
+      "firstCoordinator": "@day(-16)",
+      "days": [
+        {
+          "day": "@day(-46)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-45)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-44)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-43)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-42)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-39)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-38)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-37)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-36)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-35)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-32)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-31)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-30)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-29)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-28)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-25)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-24)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-23)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-22)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-21)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-18)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-17)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-16)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-15)",
+          "tools": {
+            "copilot": 2
+          }
+        },
+        {
+          "day": "@day(-14)",
+          "tools": {
+            "copilot": 1
+          }
+        },
+        {
+          "day": "@day(-11)",
+          "tools": {
+            "copilot": 2,
+            "kiro": 1
+          }
+        },
+        {
+          "day": "@day(-10)",
+          "tools": {
+            "copilot": 1,
+            "kiro": 1
+          }
+        },
+        {
+          "day": "@day(-9)",
+          "tools": {
+            "copilot": 2,
+            "kiro": 1
+          }
+        },
+        {
+          "day": "@day(-8)",
+          "tools": {
+            "copilot": 1,
+            "kiro": 1
+          }
+        },
+        {
+          "day": "@day(-7)",
+          "tools": {
+            "copilot": 2,
+            "kiro": 1
+          }
+        },
+        {
+          "day": "@day(-4)",
+          "tools": {
+            "copilot": 1,
+            "kiro": 1
+          }
+        },
+        {
+          "day": "@day(-3)",
+          "tools": {
+            "copilot": 2,
+            "kiro": 1
+          }
+        },
+        {
+          "day": "@day(-2)",
+          "tools": {
+            "copilot": 1,
+            "kiro": 1
+          }
+        }
+      ]
     }
   }
 }
