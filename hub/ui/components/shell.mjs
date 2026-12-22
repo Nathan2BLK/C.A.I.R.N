@@ -4,16 +4,22 @@ import { Icon, CairnMark, Wordmark, Waymark } from './icons.mjs';
 import { Kbd, Button } from './controls.mjs';
 import { Dialog } from './overlay.mjs';
 import { ROUTES, href } from '../lib/router.mjs';
-import { useNow, useResource } from '../lib/hooks.mjs';
+import { useNow, useResource, useStore } from '../lib/hooks.mjs';
+import { settings } from '../lib/settings.mjs';
+import { normalizeLook } from '../lib/look.mjs';
 import { whatsNewButton } from '../lib/model-whats-new.mjs';
 import { useShownRoutes } from '../lib/features.mjs';
 import { clock, weekdayDate } from '../lib/format.mjs';
 import { SHORTCUTS, keyCaps } from '../lib/shortcuts.mjs';
+import { thing } from '../lib/things.mjs';
+import { screenThing } from './thing-kinds.mjs';
 
 /** <Rail current="home" badges={{improvements: 3}} /> short labels stay visible at every width (12 px). */
 export function Rail({ current, badges = {} }) {
   const groups = [null, 'observe', 'system'];
   const shown = useShownRoutes(ROUTES).split(' ');
+  // The preview card names the screen; with previews on Space only, the plain tooltip does.
+  const tips = useStore(settings, (s) => normalizeLook(s.look).previews === 'key');
   return html`<nav class="rail" aria-label="Main">
     <a class="rail-mark" href="#/" aria-label="Cairn, home"><${CairnMark} size=${32} /></a>
     ${groups.map((g) => html`<ul class=${`rail-group ${g === 'system' ? 'is-bottom' : ''}`} aria-label=${g ? g[0].toUpperCase() + g.slice(1) : 'Work'}>
@@ -22,7 +28,7 @@ export function Rail({ current, badges = {} }) {
         const n = badges[r.name];
         // The accessible name carries the full label and the waiting count ("Improvements, 3 waiting").
         return html`<li><a class=${`rail-item ${on ? 'is-current' : ''}`} href=${href(r.name)} aria-current=${on ? 'page' : undefined}
-          aria-label=${`${r.label}${n ? `, ${n} waiting` : ''}`} title=${`${r.label}  (g then ${r.key})`}>
+          aria-label=${`${r.label}${n ? `, ${n} waiting` : ''}`} title=${tips ? `${r.label}  (g then ${r.key})` : undefined} ...${thing('screen', r.name, () => screenThing(r, n))}>
           <span class="rail-icon" aria-hidden="true"><${Icon} name=${r.icon} size=${20} />${n ? html`<span class="rail-badge num">${n}</span>` : null}</span>
           <span class="rail-label" aria-hidden="true">${r.short || r.label}</span>
         </a></li>`;

@@ -22,6 +22,8 @@ import { SkillsDeck } from '../components/team-skills.mjs';
 import { TeamGraph } from '../components/team-graph.mjs';
 import { SubNav } from '../components/subnav.mjs';
 import { WorkView } from '../components/team-work.mjs';
+import { thing } from '../lib/things.mjs';
+import { agentThing } from '../components/thing-kinds.mjs';
 
 const VIEWS = ['team', 'work', 'models', 'skills'];
 
@@ -44,8 +46,9 @@ function UseCell({ a, measured, kind }) {
 }
 
 function RosterRow({ a, m, days, harness, tools }) {
+  const team = [...m.specialists, ...m.packAgents];
   const open = () => openAgent(a, days, harness, tools);
-  return html`<tr class=${`tm-row ${a.unused ? 'is-unused' : ''}`} onClick=${(e) => { if (!e.target.closest('button, a')) open(); }}>
+  return html`<tr class=${`tm-row ${a.unused ? 'is-unused' : ''}`} ...${thing('agent', a.name, () => agentThing(a, { days, open, team }))} onClick=${(e) => { if (!e.target.closest('button, a')) open(); }}>
     <th scope="row" class="tm-col-role">
       <button type="button" class="tm-role" onClick=${open} aria-label=${`${a.label}: open its details and contract`}>
         <span class="tm-role-name">${a.label}${a.unused ? html` <${Badge} tone="neutral" icon="info" title=${`No session used it in the last ${days} days`}>Not used in ${fmtInt(days)} days</${Badge}>` : null}</span>
