@@ -23,7 +23,7 @@ const STATE = {
   reverted: ['neutral', 'Draft reverted'],
 };
 
-function Check({ c, onDraft }) {
+function Check({ c, onDraft, onReview }) {
   const [tone, word] = STATE[c.state] || [];
   return html`<li class=${`im-check state-${c.state}`}>
     <span class="im-check-rate num">${c.rate === null ? '–' : fmtPct(c.rate)}</span>
@@ -33,7 +33,7 @@ function Check({ c, onDraft }) {
     </div>
     <div class="im-check-act">
       ${word ? html`<${Badge} tone=${tone}>${word}</${Badge}>` : null}
-      ${c.state === 'waiting' ? html`<a class="btn btn-ghost btn-sm" href=${href('improvements', c.proposalId)}><span>Review</span><${Icon} name="arrowRight" size=${14} /></a>`
+      ${c.state === 'waiting' ? html`<a class="btn btn-ghost btn-sm" href=${href('improvements', c.proposalId)} onClick=${onReview}><span>Review</span><${Icon} name="arrowRight" size=${14} /></a>`
         : html`<${Button} size="sm" variant=${c.state === 'new' ? 'secondary' : 'ghost'} icon="spark" onClick=${() => onDraft([c])}>${c.state === 'new' ? 'Draft a fix' : 'Draft again'}</${Button}>`}
     </div>
   </li>`;
@@ -56,8 +56,8 @@ function Composer({ checks, tools, prefs, onStarted, onCancel }) {
   </div>`;
 }
 
-/** <FoundPanel model={improveModel(audit, proposals)} onCheck={run the checks and the audit again} /> */
-export function FoundPanel({ model, onCheck }) {
+/** <FoundPanel model={improveModel(audit, proposals)} onCheck={run the checks and the audit again} onReview={bring the open draft into view} /> */
+export function FoundPanel({ model, onCheck, onReview }) {
   const ws = useWorkspace();
   const prefs = useStore(settings, workspacePrefs);
   const [coach, setCoach] = useCoachSession('cairn.improve.coach');
@@ -75,7 +75,7 @@ export function FoundPanel({ model, onCheck }) {
       ? html`<${Button} variant="primary" size="sm" icon="spark" onClick=${() => ask(draftable)}>Draft ${draftable.length > DRAFT_LIMIT ? `the ${DRAFT_LIMIT} weakest` : `all ${draftable.length}`}</${Button}>` : null}>
       <p class="faint small">Audit ${relTime(model.generated)}, over the last ${model.days} days. A fix is drafted only when you ask.</p>
       ${model.checksNotRun ? html`<${Notice} tone="info">The behaviour checks have no result yet. <button type="button" class="link-btn" onClick=${onCheck}>Run them now</button>: they read your recorded sessions and cost no credits.</${Notice}>` : null}
-      ${checks.length ? html`<ul class="im-checks">${checks.map((c) => html`<${Check} c=${c} key=${c.findingId} onDraft=${ask} />`)}</ul>`
+      ${checks.length ? html`<ul class="im-checks">${checks.map((c) => html`<${Check} c=${c} key=${c.findingId} onDraft=${ask} onReview=${onReview} />`)}</ul>`
         : model.checksNotRun ? null : html`<p class="im-clean"><${Icon} name="check" size=${14} /><span>No behaviour check is failing, so there is nothing for the coach to draft.</span></p>`}
       ${model.elsewhere.length ? html`<ul class="im-else" aria-label="Fixed elsewhere">
         ${model.elsewhere.map((x) => html`<li key=${x.id}><${Icon} name=${x.icon} size=${14} /><span>${x.text}</span><a class="card-link" href=${href(...x.to)}>${x.label}<${Icon} name="arrowRight" size=${12} /></a></li>`)}
