@@ -104,7 +104,7 @@ const at = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t)
 
 /** Runs of one agent at the same time are stacked in rows (up to MAX_ROWS) so parallel work stays visible. */
 export const MAX_ROWS = 4;
-/** Above this many runs, hand-off trails stay faint until a run or step is picked. */
+/** Above this many runs, hand-off trails stay faint until a run or a request is picked. */
 export const BUSY_RUNS = 12;
 
 /**
@@ -152,13 +152,15 @@ export function traceLayout(detail, { width = 960, labelW = 156, laneH = 46, row
     const prev = segments.at(-1);
     if (s - prev.e > foldOver) { folds.push({ from: prev.e, to: s, ms: s - prev.e }); segments.push({ s, e }); } else prev.e = Math.max(prev.e, e);
   }
+  // Many folds never take more than about a third of the width.
+  const gap = folds.length ? Math.min(gapPx, Math.max(14, (0.35 * (width - labelW)) / folds.length)) : gapPx;
   const linear = segments.reduce((sum, seg) => sum + (seg.e - seg.s), 0) || 1;
-  const plot = width - labelW - 16 - folds.length * gapPx;
+  const plot = width - labelW - 16 - folds.length * gap;
   const pxPerMs = Math.max(0, plot) / linear;
   let cursor = labelW;
   const placed = segments.map((seg, i) => {
     const x0 = cursor; const x1 = x0 + (seg.e - seg.s) * pxPerMs;
-    cursor = x1 + (i < folds.length ? gapPx : 0);
+    cursor = x1 + (i < folds.length ? gap : 0);
     return { ...seg, x0, x1 };
   });
   const x = (iso) => {
@@ -167,6 +169,11 @@ export function traceLayout(detail, { width = 960, labelW = 156, laneH = 46, row
     // The segment that holds t, else the last one that started before it (t inside a fold sits at its start).
     const seg = placed.findLast((p) => p.s <= t) || placed[0];
     return Math.round((seg.x0 + (Math.min(Math.max(t, seg.s), seg.e) - seg.s) * pxPerMs) * 10) / 10;
+  };
+  // The time under a point of the drawing (inside a fold: where the quiet stretch starts).
+  const timeAt = (px) => {
+    const seg = placed.findLast((p) => p.x0 <= px) || placed[0];
+    return pxPerMs ? Math.round(seg.s + Math.min(Math.max(px - seg.x0, 0) / pxPerMs, seg.e - seg.s)) : seg.s;
   };
   // Lanes, in the order agents first got work.
   const order = ['you', lead];
@@ -232,10 +239,90 @@ export function traceLayout(detail, { width = 960, labelW = 156, laneH = 46, row
     const e = i === turns.length - 1 && ended !== null ? Math.max(ended, turnEnd.get(i) || s) : (turnEnd.get(i) || s);
     return { i, x0: x(s), x1: Math.max(x(e), x(s) + minBar), y: leadLane.y };
   });
-  const foldMarks = folds.map((f, i) => ({ x: placed[i].x1 + gapPx / 2, ms: f.ms, text: spanText(f.ms) }));
-  const ticks = placed.map((p) => ({ x: p.x0, ts: new Date(p.s).toISOString() }));
+  const askGroups = groupAsks(asks);
+  // Labels never sit on each other: a fold's length drops to a second line, then goes (its tooltip keeps it).
+  const ends = [-Infinity, -Infinity];
+  const foldMarks = folds.map((f, i) => {
+    const fx = placed[i].x1 + gap / 2; const text = spanText(f.ms); const left = fx - 9 - text.length * 6.2;
+    const row = ends.findIndex((e) => left >= e + 16);
+    if (row >= 0) ends[row] = fx - 9;
+    return { x: fx, ms: f.ms, text, row };
+  });
+  const ticks = timeTicks(placed, pxPerMs, width);
   const nowMark = live ? { x: x(nowT), ts: detail.now, leadCurrent: detail.leadCurrent || null, leadY: leadLane.y } : null;
-  return { lanes, runs, links, asks, leadBars, folds: foldMarks, ticks, width, height: laneTop + 8, busy: runs.length > BUSY_RUNS, empty: false, live, now: nowMark, t0: new Date(t0).toISOString(), t1: new Date(t1).toISOString() };
+  return { lanes, runs, links, asks, askGroups, timeAt, xAt: x, leadBars, folds: foldMarks, ticks, width, height: laneTop + 8, busy: runs.length > BUSY_RUNS, empty: false, live, now: nowMark, t0: new Date(t0).toISOString(), t1: new Date(t1).toISOString() };
+}
+
+/** Requests drawn closer than this are one marker with a count: a click zooms on them. */
+export const ASK_GAP = 12;
+function groupAsks(asks) {
+  const groups = [];
+  for (const a of asks) {
+    const last = groups.at(-1);
+    if (last && a.x - last.x1 < ASK_GAP) { last.asks.push(a); last.x1 = a.x; } else groups.push({ x0: a.x, x1: a.x, asks: [a] });
+  }
+  return groups.map((g) => ({ ...g, x: Math.round(((g.x0 + g.x1) / 2) * 10) / 10 }));
+}
+
+// Where each stretch starts, then round times inside it when there is room; a label that would cover another is left out.
+const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 240].map((min) => min * 60000);
+const TICK_ROOM = 44;
+function timeTicks(placed, pxPerMs, width) {
+  const step = TICK_STEPS.find((s) => s * pxPerMs >= 110) || TICK_STEPS.at(-1);
+  const all = [];
+  for (const p of placed) {
+    all.push({ x: p.x0, t: p.s });
+    for (let t = Math.ceil(p.s / step) * step; t < p.e; t += step) if ((t - p.s) * pxPerMs >= TICK_ROOM) all.push({ x: Math.round((p.x0 + (t - p.s) * pxPerMs) * 10) / 10, t });
+  }
+  let end = -Infinity;
+  return all.map(({ x, t }) => {
+    const atEnd = x + TICK_ROOM > width;
+    const left = atEnd ? x - TICK_ROOM : x;
+    const label = left >= end;
+    if (label) end = left + TICK_ROOM;
+    return { x, ts: new Date(t).toISOString(), label, atEnd };
+  });
+}
+
+/** The most a trace is widened, in times its fitted width. */
+export const MAX_ZOOM = 60;
+/**
+ * The zoom that makes the passage from `from` to `to` (ms) fill `view` pixels: found by laying the trace
+ * out, since folded quiet time does not stretch.
+ */
+export function zoomFor(detail, { from, to, width, view, labelW = 156 }) {
+  const span = (k) => { const L = traceLayout(detail, { width: width * k }); return L.xAt(to) - L.xAt(from); };
+  const room = Math.max(100, view - labelW) * 0.85;
+  let low = 1; let high = MAX_ZOOM;
+  for (let i = 0; i < 16; i += 1) { const mid = (low + high) / 2; if (span(mid) > room) high = mid; else low = mid; }
+  return Math.round(low * 100) / 100;
+}
+
+/** The passage around one run or one request, with a little air on each side: {from, to} in ms. */
+export function passageOf(detail, { run = null, turn = null }) {
+  const calls = ((detail && detail.calls) || []).filter((c) => at(c.ts) !== null && (run !== null ? c.order === run : c.turn === turn));
+  const asked = turn !== null ? at(((detail && detail.turnsAt) || [])[turn]?.ts) : null;
+  const times = [asked, ...calls.flatMap((c) => [at(c.ts), at(c.doneTs) ?? (c.ms ? at(c.ts) + c.ms : at(c.ts))])].filter((t) => t !== null);
+  if (!times.length) return null;
+  const from = Math.min(...times); const to = Math.max(...times);
+  const air = Math.max((to - from) * 0.08, 15000);
+  return { from: from - air, to: to + air };
+}
+
+/** One of your requests in figures, for the panel beside the trace. */
+export function requestModel(detail, turn) {
+  const t = ((detail && detail.turnsAt) || [])[turn];
+  if (!t) return null;
+  const calls = ((detail && detail.calls) || []).filter((c) => c.turn === turn);
+  const counts = new Map();
+  for (const c of calls) counts.set(c.agent || 'unknown', (counts.get(c.agent || 'unknown') || 0) + 1);
+  const start = at(t.ts);
+  const end = Math.max(start, ...calls.map((c) => at(c.doneTs) ?? (c.ms ? at(c.ts) + c.ms : at(c.ts) ?? start)));
+  return {
+    n: turn + 1, ts: t.ts, origin: t.origin, ms: calls.length ? end - start : null,
+    runs: calls.map((c) => c.order), failed: calls.filter((c) => c.ok === false).length,
+    agents: [...counts].map(([agent, n]) => ({ agent, label: agentLabel(agent), n })),
+  };
 }
 
 // A vertical hand-off line that leans a little, so a hand-off and its answer at the same time do not overlap.
@@ -314,46 +401,4 @@ export function workLogModel(entries = []) {
     omitted: Math.max(0, entries.length - list.length),
     entries: list.map((e, i) => ({ ...e, id: `${entries.length - list.length + i}`, kindLabel: LOG_KIND[e.kind] || 'Step', agentLabel: e.agent === 'you' ? 'You' : agentLabel(e.agent) })),
   };
-}
-
-/**
- * The steps of a session, in words, for a busy trace: the main agent's hand-offs grouped into steps of
- * work that ran at the same time ("3 × Developer at once, asked Explore 6 times"), per request. Each
- * step lists the run numbers it covers (nested runs included) so the trace can light them.
- */
-export function workSteps(detail) {
-  const calls = ((detail && detail.calls) || []).filter((c) => at(c.ts) !== null);
-  const byOrder = new Map(calls.map((c) => [c.order, c]));
-  const rootOf = (c) => { let r = c; const seen = new Set(); while (r.parent !== null && r.parent !== undefined && byOrder.has(r.parent) && !seen.has(r.order)) { seen.add(r.order); r = byOrder.get(r.parent); } return r; };
-  const endOf = (c) => at(c.doneTs) ?? (c.ms ? at(c.ts) + c.ms : at(c.ts));
-  const tops = calls.filter((c) => rootOf(c) === c).sort((a, b) => at(a.ts) - at(b.ts));
-  const children = new Map();
-  for (const c of calls) { const r = rootOf(c); if (r !== c) { if (!children.has(r.order)) children.set(r.order, []); children.get(r.order).push(c); } }
-  const steps = [];
-  for (const c of tops) {
-    const s = at(c.ts); const e = endOf(c);
-    const last = steps.at(-1);
-    if (last && last.turn === (c.turn ?? null) && s < last.endT - 1000) { last.tops.push(c); last.endT = Math.max(last.endT, e); }
-    else steps.push({ turn: c.turn ?? null, startT: s, endT: e, tops: [c] });
-  }
-  const seenInTurn = new Map();
-  return steps.map((st, i) => {
-    const count = (list) => { const m = new Map(); for (const c of list) { const a = c.agent || 'unknown'; m.set(a, (m.get(a) || 0) + 1); } return [...m].map(([agent, n]) => ({ agent, label: agentLabel(agent), n })); };
-    const nested = st.tops.flatMap((c) => children.get(c.order) || []);
-    const agents = count(st.tops);
-    const seen = seenInTurn.get(st.turn) || new Set();
-    const again = agents.every((a) => seen.has(a.agent));
-    agents.forEach((a) => seen.add(a.agent)); seenInTurn.set(st.turn, seen);
-    const failed = [...st.tops, ...nested].filter((c) => c.ok === false);
-    const open = st.tops.filter((c) => !c.doneTs && c.ok === null).length;
-    const who = agents.map((a) => (a.n > 1 ? `${a.n} × ${a.label}` : a.label));
-    const title = `${who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who.at(-1)}` : who[0]}${st.tops.length > 1 ? ' at once' : ''}${again ? ', again' : ''}`;
-    const sub = count(nested).map((a) => `asked ${a.label} ${a.n === 1 ? 'once' : `${a.n} times`}`).join(', ');
-    return {
-      i: i + 1, turn: st.turn, newRequest: i === 0 || steps[i - 1].turn !== st.turn,
-      ts: new Date(st.startT).toISOString(), ms: Math.max(0, st.endT - st.startT),
-      title, sub: sub || null, agents, failed: failed.map((c) => agentLabel(c.agent)), open,
-      runs: [...st.tops, ...nested].map((c) => c.order).sort((a, b) => a - b),
-    };
-  });
 }

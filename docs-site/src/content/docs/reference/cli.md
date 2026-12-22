@@ -44,6 +44,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`new`](#cairn-new) | Create an agent, skill, mode, rule, brain template or pack with Cairn's checks as you go (asks in a terminal); list, change or remove what you made |
 | [`pack`](#cairn-pack) | List, enable or disable packs; search the pack index; create, validate, add, update or remove an external pack |
 | [`preset`](#cairn-preset) | List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset |
+| [`compat`](#cairn-compat) | Say what becomes of your packs and brains with this Cairn, or with another version before you take it (read-only) |
 | [`policy`](#cairn-policy) | Show the organisation policy of the installed org packs and every violation of the current config |
 | [`team`](#cairn-team) | Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram |
 | [`hook`](#cairn-hook) | Process agent session lifecycle hooks (run by the agent tools; never fails) |
@@ -376,6 +377,7 @@ cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--
 cairn pack validate [<folder>] [--strict] [--json] [--org]
 cairn pack card <name | folder> [--check] [--json] [--org] [--home <dir>]
 cairn pack review <name | folder> [--json] [--home <dir>]
+cairn pack migrate <folder> [--write] [--json]
 cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
 cairn pack update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
 cairn pack update --all [--strict] [--dry-run] [--home <dir>]
@@ -395,6 +397,14 @@ List, show, apply (a dry run unless --apply) or revert a starting profile: packs
 cairn preset <list|show <id>> [--json] [--home <dir>]
 cairn preset apply <id> [--apply] [--json] [--home <dir>]
 cairn preset revert [--dry-run] [--json] [--home <dir>]
+```
+
+## cairn compat
+
+Say what becomes of your packs and brains with this Cairn, or with another version before you take it (read-only).
+
+```text
+cairn compat [--for <version>] [--json] [--home <dir>]
 ```
 
 ## cairn policy

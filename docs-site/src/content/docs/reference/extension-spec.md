@@ -113,7 +113,7 @@ A later layer may add artifacts; it never replaces one shipped by an earlier lay
 What stays stable across 1.x, for these formats and for the CLI, the hub API and the MCP tools, is in [What Cairn 1.0 keeps stable](/docs/reference/stability/).
 
 - Every file format has a schema id `cairn.<name>/<major>`. A major changes only for a breaking change.
-- Cairn reads the current major and the previous one, upgrading old files in memory (`core/spec/migrate/`). `cairn update` and `cairn pack migrate --write` rewrite files after a byte-exact backup (`<file>.backup-<UTC stamp>`); the writer refuses when the file changed since it was planned or the backup already exists.
+- Cairn reads the current major and the previous one, upgrading old files in memory (`core/spec/migrate/`). `cairn update` and `cairn pack migrate <folder> --write` rewrite files after a byte-exact backup (`<file>.backup-<UTC stamp>`); the writer refuses when the file changed since it was planned or the backup already exists.
 - A pack with a newer schema than this Cairn reads, or whose `cairn` range is not satisfied, is skipped with a finding (fail closed).
 - **Cairn compatibility** is the top-level `cairn` range (`"cairn": ">=0.11 <0.13"`). Absent means any Cairn for a shipped pack; an external pack must declare it (`pack-cairn-range`), and `cairn pack new` writes this minor up to the next major (a pack made on 0.x accepts 1.x: below 2). Outside the range:
   - `cairn pack validate`, `cairn pack add` and `cairn pack update` refuse the pack (`cairn-version-unsatisfied`, error) and install nothing; an update keeps the version already installed.
