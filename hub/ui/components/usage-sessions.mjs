@@ -21,8 +21,8 @@ const when = (iso) => (iso ? fmtDate(iso, { weekday: 'short', day: 'numeric', mo
 
 function sessionDrawer(s, configured) {
   openDrawer({
-    title: `${s.agentLabel || 'Session'} · ${s.harnessLabel}`,
-    subtitle: `Session ${s.id}`,
+    title: s.title || `${s.agentLabel || 'Session'} · ${s.harnessLabel}`,
+    subtitle: s.title ? `${s.harnessLabel}, session ${s.id}` : `Session ${s.id}`,
     render: () => html`<div class="stack">
       <dl class="facts">
         <div><dt>Started</dt><dd class="num">${when(s.start)}</dd></div>
@@ -72,7 +72,7 @@ function sessionDrawer(s, configured) {
         ${s.callsOmitted ? html`<p class="faint small">${plural(s.callsOmitted, 'earlier hand-off')} not shown; the session total above still counts them.</p>` : null}
         <p class="faint small">AIU and tokens are exact: the tool's own per-call accounting, summed only over the calls it recorded them for; "not recorded" means the tool never wrote that data for this call, not zero cost. A duration marked * is read from this transcript's own start and completion timestamps, and can include time the call spent queued. Tools and older sessions without these events show outcome and timing only.</p>
       </div>` : s.dispatches ? html`<p class="faint small">This session has ${plural(s.dispatches, 'hand-off')}, but no per-call detail: collect usage again to refresh the session summary.</p>` : null}
-      <p class="faint small">Cairn keeps session ids, agent names and counts only. Message text is never read into the usage records.</p>
+      <p class="faint small">Cairn keeps session ids, agent names and counts only. Message text is never read into the usage records.${s.title ? ' The name above is read from the tool\'s own files each time this list opens and shown only here: it is never stored, exported or logged.' : ''}</p>
       <${CommandHint} cmd="cairn usage report --by tool --json" />
     </div>`,
   });
@@ -82,7 +82,7 @@ function sessionDrawer(s, configured) {
  * <SessionsTable sessions unitOrder total truncated filters onFilter toolNames />
  * `filters` ({tool, agent, zero}) live in the address (lib/model-usage.mjs sessionFilters); onFilter(patch) writes them.
  */
-export function SessionsTable({ sessions, unitOrder, total, truncated, filters = { tool: 'all', agent: 'all', zero: 'show' }, onFilter = () => {}, toolNames = {} }) {
+export function SessionsTable({ sessions, unitOrder, total, truncated, filters = { tool: 'all', agent: 'all', zero: 'show' }, onFilter = () => {}, toolNames = {}, titleNotes = [] }) {
   const [sort, setSort] = useState({ key: 'start', dir: 'desc' });
   const [all, setAll] = useState(false);
   const configured = useConfiguredTools();
@@ -126,7 +126,10 @@ export function SessionsTable({ sessions, unitOrder, total, truncated, filters =
         </tr></thead>
         <tbody>
           ${shown.map((s) => html`<tr key=${`${s.harness}:${s.id}`} class=${s.zero ? 'is-zero' : ''}>
-            <td><span class="cell-main num" title=${when(s.start)}>${relTime(s.start)}</span><code class="cell-sub faint truncate" title=${s.id}>${s.id}</code></td>
+            ${s.title
+              // The tool's own name for the session leads; the time and the short id (full id on hover, selectable to copy) stay beneath it.
+              ? html`<td><span class="cell-main sessions-title truncate" title=${s.title}>${s.title}</span><span class="sessions-sub faint"><span class="num" title=${when(s.start)}>${relTime(s.start)}</span><code class="truncate" title=${s.id}>${s.id}</code></span></td>`
+              : html`<td><span class="cell-main num" title=${when(s.start)}>${relTime(s.start)}</span><code class="cell-sub faint truncate" title=${s.id}>${s.id}</code></td>`}
             <td><span class="sessions-tool"><span class=${`swatch series-${toolSeries(s.harness)}`} aria-hidden="true"></span>${s.harnessLabel}</span></td>
             <td>${s.agentLabel || html`<span class="faint" title="No session summary yet: collect usage to add it">unknown</span>`}${s.subagent ? html`<span class="cell-sub faint" title="A sub-agent's own session; the session that started it was not found">sub-agent</span>` : null}</td>
             <td class="is-num num">${s.dispatches ?? html`<span class="faint">–</span>`}</td>
@@ -136,7 +139,7 @@ export function SessionsTable({ sessions, unitOrder, total, truncated, filters =
                 : html`<span class="credit" title=${s.exact ? 'Exact: reported by the tool' : 'Estimated'}><span class="num">${s.exact ? '' : '~'}${fmtUnit(s.unit, s.value)}</span>${soleUnit ? '' : html` <span class="credit-unit">${unitMeta(s.unit).label}</span>`}</span>
                   ${s.others.length ? html`<span class="cell-sub num faint">+ ${s.others.map((o) => `${fmtUnit(o.unit, o.value)} ${toolUnitLabel(o.unit, configured)}`).join(', ')}</span>` : null}`}
             </td>
-            <td class="is-action"><button type="button" class="row-more" onClick=${() => sessionDrawer(s, configured)} aria-label=${`Details of session ${s.id}`} title="Details"><${Icon} name="chevronRight" size=${16} /></button></td>
+            <td class="is-action"><button type="button" class="row-more" onClick=${() => sessionDrawer(s, configured)} aria-label=${`Details of session ${s.title || s.id}`} title="Details"><${Icon} name="chevronRight" size=${16} /></button></td>
           </tr>`)}
         </tbody>
       </table>
@@ -145,5 +148,6 @@ export function SessionsTable({ sessions, unitOrder, total, truncated, filters =
       <span class="faint small num">Exact unless marked ~. Showing ${fmtInt(shown.length)} of ${fmtInt(filtered.length)}${truncated ? ` (the ${fmtInt(sessions.length)} most recent of ${fmtInt(total)} sessions)` : ''}</span>
       ${sorted.length > PAGE ? html`<${Button} size="sm" variant="ghost" icon=${all ? 'minus' : 'plus'} onClick=${() => setAll(!all)}>${all ? 'Show fewer' : `Show all ${sorted.length}`}</${Button}>` : null}
     </div>
+    ${titleNotes.length ? html`<p class="faint small sessions-names">Session names come from each tool's own files. ${titleNotes.map((note) => note.replace(/\.$/, '')).join('. ')}. A session without a name shows its id.</p>` : null}
   </div>`;
 }

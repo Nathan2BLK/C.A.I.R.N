@@ -533,3 +533,26 @@
     --stagger: 0ms;
   }
 }
+
+/* =========================================================
+   Look (Settings › Appearance, lib/look.mjs): data attributes on <html>.
+   ========================================================= */
+/* Motion "still": nothing moves, the same as the system's reduce-motion setting (which also sets data-motion). */
+[data-motion="still"] {
+  --p-dur-1: 0ms;
+  --p-dur-2: 0ms;
+  --p-dur-3: 0ms;
+  --p-dur-flap: 0ms;
+  --p-dur-trail: 0ms;
+  --stagger: 0ms;
+}
+/* Text size: every size is in rem, so the root size scales the whole hub (spacing included). */
+:root[data-text="small"] { font-size: 93.75%; }
+:root[data-text="large"] { font-size: 112.5%; }
+/* Corners: the split-stone radii, sharper or rounder. Toggles and counts stay pill-shaped. */
+[data-corners="sharp"] { --p-radius-xs: 1px; --p-radius-sm: 2px; --p-radius-md: 3px; --p-radius-lg: 4px; }
+[data-corners="round"] { --p-radius-xs: 4px; --p-radius-sm: 7px; --p-radius-md: 10px; --p-radius-lg: 16px; }
+/* Rail with icons only: narrower, the full name stays in the tooltip and the accessible name. */
+[data-rail="icons"] { --rail-w: 60px; }
+[data-rail="icons"] .rail-label { display: none; }
+[data-rail="icons"] .rail-item { padding: 9px 2px; }

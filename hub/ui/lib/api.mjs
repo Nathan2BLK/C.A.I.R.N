@@ -109,6 +109,12 @@ async function mockGet(path) {
     env = { ...env, data: { ...env.data, proposals: { ...env.data.proposals, pending: Math.max(0, env.data.proposals.pending - decided) } } };
   }
   if (/^proposals\//.test(name)) env = applyProposalDetailOverride(env);
+  if (name === 'packs-item') {
+    const key = `${query.get('pack')}/${query.get('kind')}/${query.get('name') || query.get('kind')}`;
+    const item = env.data.items[key];
+    if (!item) throw new ApiError('The sample data has no text for this one.', { status: 404, resource: name });
+    return envelope('packs/item', item, item.cut ? ['Long text: only the start is shown.'] : []);
+  }
   if (name === 'brain-search') {
     const q = (query.get('q') || '').trim().toLowerCase();
     const results = (env.data.results || []).filter((r) => !q || `${r.title} ${r.summary} ${r.type}`.toLowerCase().includes(q));
@@ -133,6 +139,7 @@ let mockVault = null;
 // A brain made or tied in the sample: null, then { name, remote, pushed } as the guide's backup steps go.
 let mockBackup = null;
 function mockBrainRemote(body) {
+  if (body.create) return mockBrainRepoCreate(body);
   const asked = String(body.repo || '').trim();
   const m = /^(?:https:\/\/github\.com\/|github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(asked);
   if (!m) throw new ApiError(`Refused: ${asked || 'this'} is not a repository: give owner/name (GitHub) or its https address.`, { status: 400, resource: 'actions/brain-remote' });
@@ -143,6 +150,20 @@ function mockBrainRemote(body) {
   if (body.preview) return envelope('actions/brain-remote', { action: 'brain-remote', preview: true, plan, command: `git -C "${path}" remote add origin ${url}`, writes: [`${path}/.git/config`] }, plan.notes);
   mockBackup = { ...(mockBackup || { name: 'my-brain' }), remote: url, pushed: false };
   return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: 'own', remote: url, changed: true, initialised: false } });
+}
+// Sample data: the GitHub CLI is "signed in as you", so the guide shows the one-click path.
+function mockBrainRepoCreate(body) {
+  const repoName = String(body.name || 'my-brain');
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(repoName)) throw new ApiError(`“${repoName}” cannot be a repository name: use letters, digits, dashes, dots and underscores.`, { status: 400, resource: 'actions/brain-remote' });
+  const url = `https://github.com/you/${repoName}.git`;
+  const path = mockVault || 'C:\\Users\\you\\Cairn\\brains\\my-brain';
+  const plan = { id: 'own', path, repo: { url, path: `you/${repoName}`, host: 'github.com' }, remoteName: 'origin', init: false, unchanged: false, identity: true, visibility: null,
+    create: { owner: 'you', name: repoName, private: true, description: 'Private backup of a Cairn brain' },
+    notes: ['Sample data: nothing is made on GitHub; on your own data the GitHub CLI makes a private, empty repository.', 'Cairn never sees or keeps your GitHub token: the GitHub CLI holds the sign-in and Cairn only receives its answer.'] };
+  const command = `gh api --hostname github.com -X POST user/repos -f name=${repoName} -F private=true && git -C "${path}" remote add origin ${url}`;
+  if (body.preview) return envelope('actions/brain-remote', { action: 'brain-remote', preview: true, plan, command, writes: [`https://github.com/you/${repoName} (a new private repository)`, `${path}/.git/config`] }, plan.notes);
+  mockBackup = { ...(mockBackup || { name: 'my-brain' }), remote: url, pushed: false };
+  return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: 'own', remote: url, changed: true, initialised: false, created: true, repository: `you/${repoName}`, htmlUrl: `https://github.com/you/${repoName}` } });
 }
 function mockVaultAction(body) {
   if (body.template) {
@@ -259,6 +280,15 @@ async function mockAction(name, body) {
     const remove = body.ignore ? [`~/.${body.tool === 'claude-code' ? 'claude/skills/cairn' : body.tool}/agents/coordinator.md`, `~/.${body.tool === 'claude-code' ? 'claude/skills/cairn' : body.tool}/mcp.json`] : [];
     return envelope('actions/tool-ignore', body.preview ? { action: name, preview: true, command, writes: ['~/.cairn/config.json', ...remove], ignored, remove }
       : { action: name, preview: false, command, ignored }, ['Sample data.']);
+  }
+  if (name === 'pack-agent') {
+    // The sample answers for the agent asked about; a refusal is the real one's shape (lock from mock/install.json).
+    const command = `cairn pack agent ${body.pack} ${body.agent} ${body.enabled ? 'on' : 'off'}`;
+    const install = await loadMockFile('install');
+    const row = (((install.data.packs.available.find((p) => p.name === body.pack) || {}).contents || {}).agents || []).find((a) => a.name === body.agent);
+    const plan = { pack: body.pack, agent: body.agent, enabled: !!body.enabled, unchanged: false, enabledPack: false, ...(!body.enabled && row && row.named ? { named: row.named } : {}) };
+    return envelope('actions/pack-agent', body.preview ? { action: name, preview: true, command, plan }
+      : { action: name, preview: false, result: { pack: body.pack, agent: body.agent, enabled: !!body.enabled, unchanged: false } }, ['Sample data.']);
   }
   const env = await loadMockFile(`actions/${name}`);
   if (body.preview) return envelope(`actions/${name}`, { action: name, preview: true, ...env.data.preview }, env.notes || []);
@@ -411,6 +441,14 @@ export async function markChangelogSeen() {
 }
 
 export function setMockOverride(name, fn) { mockOverrides.set(name, fn); }
+
+// Sample-data mode: applied changes to the install (packs, agents) are replayed onto the mock /api/install, in
+// order, so Setup and Packs react like the real screens and agree with each other.
+const installSteps = [];
+export function recordInstallMock(step) {
+  installSteps.push(step);
+  setMockOverride('install', (env) => installSteps.reduce((e, f) => f(e), env));
+}
 
 /**
  * Workspace requests (agent sessions). Every one carries the hub token, reads included: sessions hold code

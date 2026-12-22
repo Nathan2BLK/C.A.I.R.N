@@ -242,6 +242,12 @@ Split stone: small, firm radii (2, 4, 6, and 10 for panels). Counts, badges and 
 - A screen arrives with a short settle (`.route-enter`, keyed by route). The rail's current-page bar settles in.
 - One authored arrival per session; nothing loops, nothing animates on a timer (spinners and skeletons excepted).
 - `prefers-reduced-motion`: every duration is 0 and charts render in their final state.
+- **Lively** (`lib/lively.mjs`, `styles/lively.css`): pointer responses on top of the table above, all under `html.lively`. Primary buttons and `.magnetic` lean up to 4 px towards the pointer (settle back); cards (`.lively-card`, `.card`, `.kpi`) catch a soft accent light at the pointer; switches squash under a press; sliders fill exactly and the thumb grows while dragging. Only on a hovering, fine pointer and without reduced motion; nothing moves without the pointer.
+- **Glide** (`useGlide` in `components/controls.mjs`): the marker of a segmented control or a tab bar slides to the chosen item (`--glide-x/-y/-w/-h`, settle curve) instead of jumping; the first placement does not slide.
+- **Ticker** (`components/ticker.mjs`, `lib/ticker.mjs`): key numbers count to a new value in 650 ms (ease-out), keeping their shape (decimals, commas, sign, unit); screen readers get the final value at once; still when motion is Still.
+- **Tilt and ripple** (lively only): `.lively-card` leans up to 3 degrees towards the pointer; a pressed `.btn` leaves a ring of its own ink from the press point.
+- **Hold to confirm** (`HoldButton`): for what cannot be undone, a 900 ms hold (pointer, Enter or Space) fills the button; letting go earlier does nothing.
+- **Look** (`lib/look.mjs`, Settings › Appearance): `data-motion` (full, calm = no pointer effects, still = zero durations; the system's reduce-motion is still), `data-text` (root size 93.75 / 100 / 112.5 %), `data-corners` (radius primitives), `data-rail` (icons only: 60 px rail, labels hidden). Components read tokens, never the settings.
 
 ## Accessibility
 

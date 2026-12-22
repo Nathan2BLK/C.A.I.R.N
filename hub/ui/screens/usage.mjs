@@ -6,7 +6,7 @@ import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useToolFacts } from '../lib/hooks.mjs';
 import { usageToolTiles, usageToolsPhrase } from '../lib/model-tools.mjs';
 import { apiMode } from '../lib/api.mjs';
-import { usageModel, RANGES, LEDGER_STALE_MIN, toolGauges, sessionFilters } from '../lib/model-usage.mjs';
+import { usageModel, RANGES, LEDGER_STALE_MIN, toolGauges, sessionFilters, withSessionTitles } from '../lib/model-usage.mjs';
 import { fmtUnit, fmtInt, fmtPct, relTime, plural, plainNote } from '../lib/format.mjs';
 import { Card } from '../components/card.mjs';
 import { PageHeader } from '../components/page.mjs';
@@ -149,6 +149,9 @@ export function UsageScreen({ route }) {
   const res = useResource(`/api/usage?days=${days}`);
   const audit = useResource('/api/audit');
   const savings = useResource(`/api/usage/savings?days=${days}`);
+  // The tools' own session names, read from their files only when the Sessions list is open. Without them
+  // (not loaded yet, or a tool that names nothing) every row keeps its id as before.
+  const titles = useResource(`/api/usage/session-titles?days=${days}`, { skip: view !== 'sessions' });
   const [dayCursor, setDayCursor] = useState(null);
   const job = useJob('collect');
   const toolFacts = useToolFacts();
@@ -198,8 +201,8 @@ export function UsageScreen({ route }) {
   } else if (view === 'sessions') {
     body = html`<${Card} id="sessions" title="Sessions" count=${fmtInt(m.sessionCount)} generatedAt=${m.ledger.updated || undefined} staleAfter=${LEDGER_STALE_MIN} source="cairn usage report --json">
       ${m.sessions.length
-        ? html`<${SessionsTable} sessions=${m.sessions} unitOrder=${m.unitOrder} total=${m.sessionCount} truncated=${m.truncated}
-            filters=${filters} onFilter=${(patch) => setQ(patch)} toolNames=${names} />`
+        ? html`<${SessionsTable} sessions=${withSessionTitles(m.sessions, titles.data && titles.data.titles)} unitOrder=${m.unitOrder} total=${m.sessionCount} truncated=${m.truncated}
+            filters=${filters} onFilter=${(patch) => setQ(patch)} toolNames=${names} titleNotes=${(titles.env && titles.env.notes) || []} />`
         : html`<${EmptyState} compact icon="usage" title="No sessions listed" body="The usage records have rows but no session ids in this range." />`}
     </${Card}>`;
   } else if (view === 'budgets') {

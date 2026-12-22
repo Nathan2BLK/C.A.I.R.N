@@ -383,7 +383,7 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-pagehead .ws-chip > summary { height: var(--control-h); padding: 0 12px; font-size: var(--p-text-sm); background: transparent; border-color: var(--line-strong); }
 
 /* ---------- Trace view, compare strip, empty ---------- */
-.ws-trace { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: var(--p-space-4) var(--p-space-5); display: grid; gap: var(--p-space-4); align-content: start; }
+.ws-trace { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: var(--p-space-4) var(--p-space-5); display: grid; grid-auto-rows: max-content; gap: var(--p-space-4); align-content: start; }
 .ws-trace-fit { min-width: 0; overflow-x: auto; }
 .ws-compare { display: flex; align-items: center; gap: var(--p-space-3); padding: var(--p-space-2) var(--p-space-4); border-bottom: 1px solid var(--line); }
 .ws-compare ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -432,3 +432,107 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-bar-back:hover { background: var(--surface-2); color: var(--text); }
 .ws-bar-list { display: contents; }
 .ws-option-row button:disabled:not(.is-on) { opacity: 0.45; cursor: default; }
+
+/* ---------- The Workspace in its own window (no rail, no top bar) and its launcher in the control board ---------- */
+.app.is-window { display: block; min-height: 100vh; height: 100vh; }
+.app.is-window::before { content: none; }
+.app.is-window > main { height: 100vh; overflow: hidden; }
+.app.is-window .page.ws-page.is-window { max-width: none; width: 100%; height: 100vh; margin: 0; padding: 0; gap: 0; display: flex; flex-direction: column; }
+.ws-winbar { display: flex; align-items: center; justify-content: space-between; gap: var(--p-space-4); flex: 0 0 auto; min-height: 52px; padding: 0 var(--p-space-4); border-bottom: 1px solid var(--line); background: var(--surface-1); }
+.ws-winbar .page-head-text { flex-wrap: nowrap; gap: var(--p-space-3); }
+.ws-winbar h1 { font-size: var(--p-text-lg); margin: 0; }
+.app.is-window .ws-shell { flex: 1 1 auto; height: auto; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
+.app.is-window .ws-empty, .app.is-window .ws-page > .notice { margin: var(--p-space-4); }
+.ws-launch-card { display: grid; justify-items: center; gap: var(--p-space-4); max-width: 520px; margin: var(--p-space-6) auto; padding: var(--p-space-6) var(--p-space-5); text-align: center; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--shadow-1); }
+.ws-launch-text { margin: 0; color: var(--text-2); }
+.ws-launch-open { text-decoration: none; }
+
+/* ---------- Agent faces (components/agent-face.mjs): a stone character per agent ---------- */
+.agent-face { flex: none; overflow: visible; vertical-align: middle; }
+.agent-face .face-stone { fill: var(--face); stroke: var(--face-edge); stroke-width: 0.8; }
+.agent-face .face-crown { fill: var(--face); stroke: var(--face-edge); stroke-width: 0.8; }
+.agent-face .face-eye { fill: var(--face-ink); }
+.agent-face .face-lid { fill: none; stroke: var(--face-ink); stroke-width: 1.2; stroke-linecap: round; }
+.agent-face .face-initials { fill: var(--face-ink); font-family: var(--font-display); font-size: 8.5px; font-weight: 700; letter-spacing: 0.02em; }
+.agent-face .face-flag { fill: var(--attention); }
+.agent-face { --face-ink: #172024; --face: var(--p-slate-400); --face-edge: var(--p-slate-300); }
+.agent-face.face-lichen { --face: var(--p-lichen-500); --face-edge: var(--p-lichen-300); }
+.agent-face.face-tarn { --face: var(--p-tarn-500); --face-edge: var(--p-tarn-300); }
+.agent-face.face-heather { --face: var(--p-heather-500); --face-edge: var(--p-heather-300); }
+.agent-face.face-ochre { --face: var(--p-ochre-500); --face-edge: var(--p-ochre-300); }
+.agent-face.face-jade { --face: var(--p-jade-400); --face-edge: var(--p-jade-300); }
+.agent-face.face-quartz { --face: var(--p-slate-300); --face-edge: var(--p-quartz); }
+[data-theme="light"] .agent-face.face-lichen { --face-edge: var(--p-lichen-600); }
+[data-theme="light"] .agent-face.face-tarn { --face-edge: var(--p-tarn-600); }
+[data-theme="light"] .agent-face.face-heather { --face-edge: var(--p-heather-600); }
+[data-theme="light"] .agent-face.face-ochre { --face-edge: var(--p-ochre-600); }
+[data-theme="light"] .agent-face.face-jade { --face-edge: var(--p-jade-600); }
+[data-theme="light"] .agent-face.face-quartz { --face-edge: var(--p-slate-500); }
+.agent-face.mood-resting .face-stone, .agent-face.mood-resting .face-crown { opacity: 0.55; }
+.agent-face.mood-failed .face-stone { stroke: var(--error); stroke-width: 1.2; }
+.agent-face .face-eyes, .agent-face .face-eye, .agent-face .face-crown { transform-box: fill-box; transform-origin: center; }
+/* Working: the stone rocks gently and blinks now and then. Asking: the eyes look up at you and the flag pulses.
+   Only the whole face moves (transform on the <svg> box) and parts fade (opacity): moving a part inside the
+   SVG makes the browser lay the page out again on every frame, which costs with long sessions. */
+.agent-face.mood-working { animation: face-rock 3.2s var(--p-ease-in-out) infinite alternate; }
+.agent-face.mood-working .face-eye { animation: face-blink 5.2s linear infinite; }
+.agent-face.mood-asking .face-eyes { transform: translateY(-1.3px); }
+.agent-face.mood-asking .face-flag { animation: face-flag 1.6s var(--p-ease-in-out) infinite alternate; }
+@keyframes face-rock { from { transform: rotate(-5deg) translateY(0); } to { transform: rotate(5deg) translateY(-1px); } }
+@keyframes face-blink { 0%, 20%, 24%, 70%, 74%, 100% { opacity: 1; } 22%, 72% { opacity: 0; } }
+@keyframes face-flag { from { opacity: 0.45; } to { opacity: 1; } }
+
+.ws-lane-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ws-lane-head { align-items: center; }
+.wsc-by { display: inline-flex; align-items: center; gap: 5px; }
+/* Steps in a row by the same agent: the face shows on the first one, the others keep its place. */
+.wsc-by.is-again { padding-left: 21px; }
+.agent-face.is-quiet, .agent-face.is-quiet * { animation: none !important; }
+.wsc-waiting .agent-face { margin-right: 8px; }
+.wsc-ask-head .agent-face { margin-top: -2px; }
+.ws-bar-meta .agent-face { margin-right: -4px; }
+
+/* ---------- The plan as a cairn, in the session's title bar ---------- */
+.plan-cairn { display: inline-flex; align-items: center; gap: 6px; flex: none; padding-right: var(--p-space-2); border-right: 1px solid var(--line); }
+.plan-cairn-count { font-size: var(--p-text-2xs); font-weight: 600; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plan-stone { transform-box: fill-box; transform-origin: center bottom; }
+.plan-stone.is-placed { fill: var(--stone); }
+.plan-stone.is-top { fill: var(--accent); }
+.plan-stone.is-ghost { fill: none; stroke: var(--stone-past); stroke-width: 1; stroke-dasharray: 2 2.5; }
+.plan-stone.is-dropping { animation: plan-drop var(--p-dur-flap) var(--p-ease-settle) both; }
+.plan-cairn.is-done .plan-stone.is-placed { fill: var(--accent); }
+@keyframes plan-drop { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- The detail dial: one knob that slides to the chosen stop ---------- */
+.ws-dial-wrap { flex: none; }
+.ws-dial {
+  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 2px;
+  background: var(--surface-sunk); border: 1px solid var(--line); border-radius: var(--p-radius-md);
+}
+.ws-dial button {
+  position: relative; z-index: 1; height: 24px; padding: 0 10px; border: 0; border-radius: var(--p-radius-sm); background: transparent;
+  color: var(--text-3); font: inherit; font-size: var(--p-text-2xs); font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: color var(--p-dur-2) var(--p-ease-out);
+}
+.ws-dial button:hover { color: var(--text); }
+.ws-dial button.is-on { color: var(--text); }
+/* Placed by useGlide (components/controls.mjs), like the segmented controls; the motion tokens decide how it moves. */
+.ws-dial-knob {
+  position: absolute; left: 0; top: 0; pointer-events: none; border-radius: var(--p-radius-sm);
+  width: var(--glide-w, 0px); height: var(--glide-h, 0px); transform: translate(var(--glide-x, 0px), var(--glide-y, 0px));
+  background: var(--surface-raised); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+}
+.ws-dial.is-gliding .ws-dial-knob { transition: transform var(--dur-settle) var(--ease-settle), width var(--dur-settle) var(--ease-settle); }
+
+/* Customize: the three ways to picture agents */
+.ws-faces { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--p-space-2); }
+.ws-faces-art { display: flex; align-items: center; justify-content: center; gap: 4px; height: 30px; }
+.ws-faces-name { font-family: var(--font-display); font-weight: 600; color: var(--text-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-face, .agent-face *, .plan-stone.is-dropping { animation: none !important; }
+  .ws-dial.is-gliding .ws-dial-knob { transition: none; }
+}
+/* The person's motion choice (data-motion on <html>): "calm" and "still" keep the faces quiet, like reduced motion. */
+[data-motion="calm"] .agent-face, [data-motion="calm"] .agent-face *, [data-motion="still"] .agent-face, [data-motion="still"] .agent-face *,
+[data-motion="still"] .plan-stone.is-dropping { animation: none !important; }

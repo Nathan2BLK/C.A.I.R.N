@@ -43,6 +43,13 @@ test('kiro: only the coordinator starts sub-agents, and only the roster roles; s
   assert.ok(!agents.coordinator.tools.includes('*') && !agents.coordinator.tools.includes('@builtin'), 'no wildcard that would let it start any agent');
   assert.deepEqual(agents.coordinator.permissions, { rules: [{ capability: 'subagent', effect: 'allow' }] });
   assert.match(agents.coordinator.prompt, /Kiro agent named `cairn-<role>`/);
+  // The hand-off tools of the Kiro CLI and of Kiro Crew are named, results are not polled, and doing the
+  // role's work yourself is allowed only when no sub-agent tool exists (not when one tool name is missing).
+  for (const tool of ['`subagent`', '`invoke_sub_agent`', '`spawn_run`']) assert.ok(agents.coordinator.prompt.includes(tool), tool);
+  assert.match(agents.coordinator.prompt, /do not poll/);
+  assert.match(agents.coordinator.prompt, /Only with no sub-agent tool, say so and apply the role's contract yourself\./);
+  assert.doesNotMatch(agents.coordinator.prompt, /When a role is not available/);
+  assert.match(agents.coordinator.prompt, /Dispatch gate: [^\n]*at most 5 read, search or run calls/);
   for (const [role, agent] of Object.entries(agents).filter(([role]) => role !== 'coordinator')) {
     assert.ok(!agent.tools.some((tool) => tool.startsWith('subagent')), `${role} cannot start agents`);
     assert.deepEqual(agent.permissions, { rules: [{ capability: 'subagent', effect: 'deny' }] }, role);

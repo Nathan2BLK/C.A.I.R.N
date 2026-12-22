@@ -33,12 +33,13 @@ test('next version: every shipped cairn range accepts the running version and 1.
   }
   for (const entry of readJson(join(ROOT, 'docs', 'pack-index.json')).packs) ranges.push([`docs/pack-index.json ${entry.id}`, entry.cairn]);
   ranges.push(['personal pack default', defaultPersonalManifest(temporary({ after() {} }, 'np')).cairn]);
-  ranges.push(['cairn pack new', cairnRangeFor()]);
-  assert.ok(ranges.length >= 8, 'the shipped packs were found');
+  assert.ok(ranges.length >= 7, 'the shipped packs were found');
   for (const [where, range] of ranges) {
     assert.ok(satisfies(currentVersion(), range), `${where}: "${range}" refuses the running Cairn ${currentVersion()}`);
     assert.ok(satisfies(NEXT, range), `${where}: "${range}" refuses Cairn ${NEXT}`);
   }
+  // A pack made now asks for the version it was made on (so a 1.1 pack refuses 1.0): it must accept the running one.
+  assert.ok(satisfies(currentVersion(), cairnRangeFor()), `cairn pack new: "${cairnRangeFor()}" refuses the running Cairn ${currentVersion()}`);
   assert.ok(satisfies(NEXT, cairnRangeFor(NEXT)) && satisfies('1.9.0', cairnRangeFor(NEXT)) && !satisfies('2.0.0', cairnRangeFor(NEXT)), 'a pack made on 1.x accepts 1.x only');
 });
 

@@ -7,10 +7,11 @@ import { readModes } from './agents/modes.mjs';
 import { mergePackModels, readModelsContribution } from './config/pack-models.mjs';
 import { rosterTextProblems } from './agents/roster-text.mjs';
 import { readUserConfig, withUserConfigLock, writeUserConfig } from './config/user-config.mjs';
+import { agentIsOff, agentNeeds, readAgentsOff, splitNeeds, withAgentChoice } from './pack-choices.mjs';
 import { cairnHome } from './install/state.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations } from './mcp/declarations.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from './personal/pack.mjs';
-import { assertPolicyAllows } from './policy/org.mjs';
+import { assertPolicyAllows, readPolicies } from './policy/org.mjs';
 import { hashDirectory } from './spec/hash.mjs';
 import { compareLayers, deriveLayer, resolveCollision } from './spec/layers.mjs';
 import { isExternalSource, lockPath, readLock } from './spec/lock.mjs';
@@ -294,6 +295,21 @@ function readCompatOverrides(home) {
   try { return compatOverrides(readUserConfig({ home: packsHome(home) })); } catch { return {}; }
 }
 
+// The agents this person turned off inside their packs (config `packChoices`, core/pack-choices.mjs). A preview
+// plans on a config not written yet: `withPlannedChoices` makes every resolve inside it read that config instead.
+const plannedChoices = new AsyncLocalStorage();
+
+/** Runs `action` (sync or async) with the agents turned off as `config` says, without writing it. */
+export function withPlannedChoices(config, action) {
+  return plannedChoices.run({ off: readAgentsOff(config).off }, action);
+}
+
+function readConfigAgentsOff(home) {
+  const planned = plannedChoices.getStore();
+  if (planned) return planned.off;
+  try { return readAgentsOff(readUserConfig({ home: packsHome(home) })).off; } catch { return new Map(); }
+}
+
 /** True when the only reason `record` cannot load is its `cairn` range (what `--force` may override). */
 export const onlyCairnRange = (record) => Boolean(record?.skip) && record.skipRules.length === 1 && record.skipRules[0] === UNSATISFIED;
 
@@ -431,7 +447,7 @@ export function orderRecords(records, { baseFirst = true } = {}) {
  *   agents: object[], servers: object[], skills: Array<{pack, name, file, installed}>,
  *   builtins: Array<{pack, entries}>, modes: Array<{pack, name, route, rules}>, records: Map<string, object>}}
  */
-export function resolvePackSet(names, { root = packsRoot, home, compat } = {}) {
+export function resolvePackSet(names, { root = packsRoot, home, compat, agentsOff = readConfigAgentsOff(home) } = {}) {
   const every = readPackRecords({ root, home, compat });
   // An external folder with the id of a shipped pack never replaces it; it is only reported.
   const shadows = every.filter((record) => record.skipRules?.includes('pack-id-taken'));
@@ -568,7 +584,10 @@ export function resolvePackSet(names, { root = packsRoot, home, compat } = {}) {
       .map(([pack, rules]) => ({ pack, layer: byId.get(pack)?.layer ?? null, rules: [...rules].sort() }))
       .sort((a, b) => a.pack.localeCompare(b.pack)),
     findings,
-    agents: loaded.flatMap((record) => record.artifacts.agents.filter(({ name }) => kept(record.id, 'agent', name)).map((agent) => ({ ...agent, pack: record.id }))),
+    // An agent the person turned off (config packChoices) is left out of every render, like a dropped one;
+    // `agentsOff` lists those that existed, so screens and checks can show them as off.
+    agents: loaded.flatMap((record) => record.artifacts.agents.filter(({ name }) => kept(record.id, 'agent', name) && !agentIsOff(agentsOff, record.id, name)).map((agent) => ({ ...agent, pack: record.id }))),
+    agentsOff: loaded.flatMap((record) => record.artifacts.agents.filter(({ name }) => agentIsOff(agentsOff, record.id, name)).map(({ name }) => ({ pack: record.id, name }))),
     servers: loaded.flatMap((record) => record.artifacts.servers.filter(({ name }) => kept(record.id, 'mcp', name)).map((server) => ({ ...server, pack: record.id, origin: record.origin }))),
     skills: skillOrder.flatMap((record) => record.artifacts.skills.map(({ name, file }) => ({ pack: record.id, name, file, installed: kept(record.id, 'skill', name) }))),
     builtins: loaded.map((record) => ({ pack: record.id, entries: record.artifacts.builtins })),
@@ -788,6 +807,86 @@ export function setPackEnabled({ home, name, enabled, force = false }) {
     ...(added.length > 0 ? { added } : {}),
     ...(warnings.length > 0 ? { warnings: warnings.map(({ rule, message }) => ({ rule, message })) } : {}),
   };
+}
+
+// The two agents of the base pack that Cairn itself relies on: every request enters through the coordinator, and
+// Create and Improve work through the coach. The other base agents (brain-keeper, researcher) are helpers.
+export const CORE_AGENTS = ['coordinator', 'coach'];
+const isCoreAgent = (pack, agent) => pack === BASE_PACK && CORE_AGENTS.includes(agent);
+
+/**
+ * The config change that turns one agent of a pack on or off (config `packChoices.<pack>.agentsOff`), without
+ * writing it. Refused with a PackError that names the reason when: the pack is unknown or does not define the
+ * agent; the agent is the coordinator or the coach (CORE_AGENTS: Cairn itself relies on them); an organisation
+ * policy requires the pack (its agents come as a whole); or, when turning off, a coordinator mode that stays
+ * loaded has a flow step for it (`needs` lists each one). A mode that only names the agent does not refuse: it
+ * comes back in `named`, and the coordinator is told the agent is off (agentsOffLine). Turning an agent on is
+ * always allowed.
+ * @returns {{ config: object, pack: string, agent: string, enabled: boolean, unchanged: boolean, enabledPack: boolean, named?: string[] }}
+ */
+export function packAgentToggle({ home, pack, agent, enabled, config: given, policies }) {
+  const config = given ?? readUserConfig({ home });
+  const record = readPackRecords({ home }).find((item) => item.id === pack && !item.skipRules?.includes('pack-id-taken'));
+  if (!record) throw new PackError('pack-unknown', `Unknown pack: ${pack}`);
+  const defined = record.skip ? [] : (record.artifacts ??= readArtifacts(record)).agents.map(({ name }) => name);
+  if (!defined.includes(agent)) throw new PackError('agent-unknown', `Pack ${pack} has no agent ${agent}${defined.length ? ` (it has ${listed(defined)})` : ''}.`);
+  const off = readAgentsOff(config).off;
+  const unchanged = agentIsOff(off, pack, agent) === !enabled;
+  const next = withAgentChoice(config, { pack, agent, enabled });
+  const selection = packSelection({ home, config: next }).names;
+  const result = { config: next, pack, agent, enabled, unchanged, enabledPack: selection.includes(pack) };
+  if (enabled || unchanged) return result;
+  if (isCoreAgent(pack, agent)) throw new PackError('agent-core', `Refused: ${agent} stays on: ${agent === 'coach' ? 'Create and Improve work through it' : 'every request goes through it'}.`);
+  const required = (policies ?? readPolicies({ home }).policies).filter(({ policy }) => (policy?.packs?.required ?? []).includes(pack)).map(({ pack: owner }) => owner);
+  if (required.length > 0) throw new PackError('agent-policy', `Refused: the policy of ${listed(required)} requires the ${pack} pack, so its agents stay on.`, required);
+  const resolved = resolvePackSet(selection, { home, agentsOff: readAgentsOff(next).off });
+  const { blocking, named } = splitNeeds(agentNeeds(agent, { modes: resolved.modes }));
+  if (blocking.length > 0) {
+    const what = blocking.map((need) => `mode ${need.name} of the ${need.pack} pack`);
+    throw new PackError('agent-needed', `Refused: cannot turn off ${agent}: it is a step of ${listed(what)}. Turn off the pack instead, or keep the agent.`, blocking);
+  }
+  return named.length > 0 ? { ...result, named: named.map((need) => need.name) } : result;
+}
+
+/**
+ * For the Packs screen: each agent of each pack, whether the person turned it off and, when it cannot be turned
+ * off, why (`lock`: `core`, `policy`, or the modes it is a step of). `named` lists the modes that only mention
+ * it. One resolve for every pack, so the screen shows the locks before anyone clicks; packAgentToggle stays the
+ * check that decides.
+ * @returns {Map<string, Map<string, { off: boolean, named: string[], lock: null | { kind: 'core'|'policy'|'mode', names: string[] } }>>}
+ */
+export function packAgentStates({ home, policies } = {}) {
+  let config = {};
+  try { config = readUserConfig({ home }); } catch { config = {}; }
+  const off = readAgentsOff(config).off;
+  const selection = packSelection({ home, config }).names;
+  const modes = resolvePackSet(selection, { home, agentsOff: off }).modes;
+  let required = [];
+  try { required = (policies ?? readPolicies({ home }).policies).flatMap(({ policy }) => policy?.packs?.required ?? []); } catch { required = []; }
+  const states = new Map();
+  for (const record of readPackRecords({ home })) {
+    if (record.skip || record.skipRules?.includes('pack-id-taken')) continue;
+    const agents = new Map();
+    for (const { name } of (record.artifacts ??= readArtifacts(record)).agents) {
+      const { blocking, named } = splitNeeds(agentNeeds(name, { modes }));
+      const lock = isCoreAgent(record.id, name) ? { kind: 'core', names: [] }
+        : required.includes(record.id) ? { kind: 'policy', names: [] }
+          : blocking.length > 0 ? { kind: 'mode', names: [...new Set(blocking.map((need) => need.name))] } : null;
+      agents.set(name, { off: agentIsOff(off, record.id, name), named: [...new Set(named.map((need) => need.name))], lock });
+    }
+    states.set(record.id, agents);
+  }
+  return states;
+}
+
+/** Writes the change packAgentToggle plans, under the config lock. Returns what changed. */
+export function setPackAgentEnabled({ home, pack, agent, enabled, policies }) {
+  return withUserConfigLock({ home }, () => {
+    const plan = packAgentToggle({ home, pack, agent, enabled, policies });
+    if (!plan.unchanged) writeUserConfig(plan.config, { home });
+    const { config: _config, ...rest } = plan;
+    return rest;
+  });
 }
 
 /** What a pack record contributes that adapters render (agents, skills, builtins, modes, servers, problems), read once. */
