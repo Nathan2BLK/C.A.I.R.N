@@ -276,6 +276,11 @@ fn boot(app: AppHandle) {
             format!("Developer run: Cairn from {}", cairn.repo.display()),
         );
     }
+    let version = app.package_info().version.to_string();
+    let cairn = match cli_shim::settle(cairn, &version) {
+        Ok(settled) => settled,
+        Err(error) => return fail(&app, error),
+    };
     if let Err(error) = cli_shim::install(&cairn) {
         note(
             &app,
