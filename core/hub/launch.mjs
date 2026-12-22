@@ -9,7 +9,7 @@ import { appShimDir } from '../install/cairn-on-path.mjs';
 // The page carries the hub token (every write needs it), so it is handed only to a client that proves it
 // was sent by Cairn itself: it opens `/?launch=<key>` once, where the key is derived from the token, which
 // only processes of this user can read (~/.cairn/hub/service.json, or the hub's own process). The hub then
-// sets an HttpOnly, SameSite=Strict cookie holding the key and drops it from the address. Without the key or
+// sets an HttpOnly, SameSite=Strict cookie holding the key and moves to the address without it. Without the key or
 // the cookie, the screens answer with a short page that says how to open Cairn, and no token. Typing
 // 127.0.0.1:<port> in a browser, or any other program on the computer fetching the page, gets no token.
 
@@ -52,6 +52,22 @@ export function cookieValue(header, name) {
 export function desktopAppInstalled({ env = process.env, platform = process.platform, exists = existsSync } = {}) {
   const dir = appShimDir({ env, platform });
   return Boolean(dir) && exists(win32.join(dir, 'cairn.cmd'));
+}
+
+/** The page that sets the cookie and moves on to `path` (this hub's own address, without the key). */
+export function launchPage(path) {
+  const target = String(path).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="0; url=${target}">
+<meta name="color-scheme" content="light dark">
+<title>Cairn</title>
+</head>
+<body></body>
+</html>
+`;
 }
 
 export const LOCKED_PAGE = `<!doctype html>
