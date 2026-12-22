@@ -2,7 +2,8 @@
 //   Windows: a value under HKCU\...\CurrentVersion\Run that runs the supervisor under `conhost --headless`
 //            (no console window), plus a Start menu shortcut that opens the hub as an app window;
 //   macOS:   a LaunchAgent in ~/Library/LaunchAgents;
-//   Linux:   a systemd user unit in ~/.config/systemd/user.
+//   Linux:   a systemd user unit in ~/.config/systemd/user; for the desktop app, an XDG autostart entry
+//            in ~/.config/autostart (GNOME, KDE, XFCE... all read it, no user systemd needed).
 // Plans are pure (tests check them on every platform); apply/remove run the few system commands.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,10 +19,13 @@ export const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
 export const RUN_VALUE = 'CairnHub';
 export const LAUNCH_AGENT = 'dev.cairn.hub';
 export const SYSTEMD_UNIT = 'cairn-hub.service';
+export const XDG_ENTRY = 'dev.cairn.hub.desktop';
 export const SHORTCUT_NAME = 'Cairn.lnk';
 
 const quoteWin = (value) => `"${value}"`;
 const xml = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Exec= of a desktop entry: double quotes, with \ " ` $ escaped, and % doubled (field codes).
+const quoteDesktop = (value) => `"${String(value).replace(/[\\"`$]/g, '\\$&').replace(/%/g, '%%')}"`;
 const quoteSystemd = (value) => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 export function autostartPlan({ home, port, vault, platform = process.platform, node = process.execPath, cli = CLI_PATH, env = process.env, userHome = homedir() } = {}) {
@@ -72,6 +76,19 @@ ${(app ? [app, '--background'] : [node, ...args]).map((value) => `    <string>${
 </plist>
 `;
     return { platform, kind: 'launch-agent', file, content, ...owner };
+  }
+  if (app && platform === 'linux') {
+    const entry = join(env.XDG_CONFIG_HOME ?? join(userHome, '.config'), 'autostart', XDG_ENTRY);
+    const content = `[Desktop Entry]
+Type=Application
+Name=Cairn
+Comment=Cairn in the system tray
+Exec=${quoteDesktop(app)} --background
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+`;
+    return { platform, kind: 'xdg-autostart', file: entry, content, app, ...owner };
   }
   const file = join(env.XDG_CONFIG_HOME ?? join(userHome, '.config'), 'systemd', 'user', SYSTEMD_UNIT);
   const content = `[Unit]

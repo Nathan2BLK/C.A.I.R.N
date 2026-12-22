@@ -7,7 +7,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { auditAndSave, formatAudit } from '../audit/audit.mjs';
 import { buildBrainIndex } from '../brain/retrieval.mjs';
 import { blocking, runChecks } from '../check/check.mjs';
-import { doctorReport } from '../doctor.mjs';
+import { doctorKeepingEngines, doctorReport } from '../doctor.mjs';
 import { installPackNames, packSelection } from '../packs.mjs';
 import { applyPackUpdates, checkPackUpdates } from '../pack-source/updates.mjs';
 import { packSourceOperation } from './packs-source.mjs';
@@ -168,9 +168,9 @@ async function run({ kind, args, context }) {
   if (kind === 'doctor') {
     const timings = {};
     const started = Date.now();
-    const report = doctorReport({ home, vault: args.vault ?? undefined, timings });
+    const result = doctorKeepingEngines({ home, vault: args.vault ?? undefined, engines: args.engines ?? {}, timings });
     logParts('hub.doctor', started, timings, home);
-    return report;
+    return result;
   }
   if (kind === 'brain-graph') {
     const { brainGraph } = await import('../brain/graph.mjs');

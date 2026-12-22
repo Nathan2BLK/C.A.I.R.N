@@ -10,9 +10,11 @@ import { compareModel, filterSessions, folderLabel, groupSessionsBy, handoffText
 import { DETAILS, LIST_WIDTH, nextDetail, SIDE_WIDTH, withPanel } from '../lib/workspace-prefs.mjs';
 import { settings, updateWorkspacePrefs, workspacePrefs } from '../lib/settings.mjs';
 import { relTime } from '../lib/format.mjs';
+import { IS_MAC } from '../lib/shortcuts.mjs';
+import { controlBoardHref, shellMode, workspaceWindowHref } from '../lib/shell-mode.mjs';
 import { useNow, useStore } from '../lib/hooks.mjs';
-import { PageHeader, Notice } from '../components/page.mjs';
-import { Button, IconButton, Segmented } from '../components/controls.mjs';
+import { PageHeader, Notice, SampleNotice } from '../components/page.mjs';
+import { Button, IconButton } from '../components/controls.mjs';
 import { Badge } from '../components/badge.mjs';
 import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
 import { Icon, Stones, Waymark } from '../components/icons.mjs';
@@ -20,9 +22,12 @@ import { WorkLog, WorkTrace } from '../components/work-trace.mjs';
 import { useSession, useSessionActions, useWorkspace } from '../components/ws-live.mjs';
 import { Chip, Choices, ModelChip, OtherOptionChips } from '../components/ws-controls.mjs';
 import { Conversation, MessageBox, PlanLine } from '../components/ws-conversation.mjs';
+import { SignInNotice } from '../components/ws-signin.mjs';
 import { SidePanel } from '../components/ws-side.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
+import { AgentFace, DetailDial, PlanCairn } from '../components/agent-face.mjs';
+import { dialStops } from '../lib/agent-face.mjs';
 
 function goSession(id) {
   const next = `#/workspace${id ? `/${encodeURIComponent(id)}` : ''}`;
@@ -58,7 +63,35 @@ function Resizer({ panel, value, limits, onLive, onDone, label }) {
     onDblClick=${() => { onLive(limits.default); onDone(limits.default); }}></div>`;
 }
 
-export function WorkspaceScreen({ route }) {
+// In the desktop app the control board does not draw the Workspace inside itself (an interface in an
+// interface): it offers to open it in a window of its own. "Use it here" keeps the old way for the visit.
+const INLINE_KEY = 'cairn.workspace.inline';
+function readInline() { try { return sessionStorage.getItem(INLINE_KEY) === '1'; } catch { return false; } }
+function keepInline() { try { sessionStorage.setItem(INLINE_KEY, '1'); } catch { /* the choice lasts for this page only */ } }
+
+/** What the control board shows for the Workspace inside the app: one button that opens the window. */
+function WindowLauncher({ route, onInline }) {
+  const id = route?.params?.id || null;
+  const target = workspaceWindowHref(route?.raw, { inApp: true });
+  const what = id === 'new' ? 'Open your message in the Workspace' : id ? 'Open this session in the Workspace' : 'Open the Workspace';
+  return html`<div class="page ws-launch">
+    <${PageHeader} title="Workspace" lede="Talk to the agents of your AI tools in a window of its own, with the whole screen. Your sessions stay where they are." />
+    <section class="ws-launch-card" aria-label="Open the Workspace">
+      <${Stones} placed=${3} size=${56} settle=${false} />
+      <p class="ws-launch-text">${id === 'new' ? 'Your message waits there, ready to send.' : id ? 'The session opens in its own window.' : 'It opens on a message box: write and send, no folder to pick first.'}</p>
+      <a class="btn btn-primary btn-md ws-launch-open" href=${target} target="_blank" rel="noopener"><${Icon} name="terminal" size=${16} /><span>${what}</span></a>
+      <button type="button" class="link-btn" onClick=${onInline}>Use it here instead</button>
+    </section>
+  </div>`;
+}
+
+export function WorkspaceScreen({ route, standalone = false, theme, onTheme }) {
+  const [inline, setInline] = useState(readInline);
+  if (!standalone && shellMode().inApp && !inline) return html`<${WindowLauncher} route=${route} onInline=${() => { keepInline(); setInline(true); }} />`;
+  return html`<${WorkspaceSurface} route=${route} standalone=${standalone} theme=${theme} onTheme=${onTheme} />`;
+}
+
+function WorkspaceSurface({ route, standalone, theme, onTheme }) {
   const ws = useWorkspace();
   const prefs = useStore(settings, workspacePrefs);
   // "#/workspace/new?text=..." (Team › Create, a hand-off) opens the first screen with that message.
@@ -67,7 +100,7 @@ export function WorkspaceScreen({ route }) {
   useEffect(() => { if (askedText && askedText !== seed.text) setSeed({ text: askedText, key: Date.now() }); }, [askedText]);
   const param = route?.params?.id || null;
   const current = param && param !== 'new' ? param : null;
-  useEffect(() => { document.title = 'Workspace · Cairn Hub'; }, []);
+  useEffect(() => { document.title = standalone ? 'Cairn Workspace' : 'Workspace · Cairn Hub'; }, [standalone]);
   const tools = ws.data?.tools ?? [];
   const found = tools.filter((t) => t.found);
   const sessions = ws.data?.sessions ?? [];
@@ -80,7 +113,23 @@ export function WorkspaceScreen({ route }) {
   const applyWidth = (name, px) => grid.current?.style.setProperty(name, `${px}px`);
   useEffect(() => { applyWidth('--ws-list-w', prefs.listWidth); applyWidth('--ws-side-w', prefs.sideWidth); }, [prefs.listWidth, prefs.sideWidth, ws.status, current]);
 
-  // Ctrl O: more or less detail. Ctrl B: your sessions. Ctrl . : the side panel.
+  // Alt ↑ / Alt ↓: the previous / next session of the list, in the window and the board alike.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      // Alt ↓ opens a drop-down list; on a Mac, Option + arrow moves the caret in a text.
+      if (e.target?.closest?.(IS_MAC ? 'select, input, textarea' : 'select')) return;
+      const ids = groupSessionsBy(sessions, prefs.groupBy, prefs.pinned).flatMap((group) => group.rows.map((x) => x.id));
+      if (!ids.length) return;
+      const at = ids.indexOf(current);
+      const next = e.key === 'ArrowDown' ? ids[Math.min(ids.length - 1, at + 1)] : ids[at <= 0 ? 0 : at - 1];
+      if (next && next !== current) { e.preventDefault(); goSession(next); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sessions, current, prefs.groupBy, prefs.pinned]);
+
+  // Ctrl O: more or less detail. Ctrl B: your sessions. Ctrl . : the side panel. Ctrl N (window): new chat.
   useEffect(() => {
     const onKey = (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
@@ -88,6 +137,7 @@ export function WorkspaceScreen({ route }) {
       if (key === 'o') { e.preventDefault(); setPrefs((p) => ({ ...p, detail: nextDetail(p.detail) })); }
       else if (key === 'b') { e.preventDefault(); setPrefs((p) => withPanel(p, 'list', !p.list)); }
       else if (key === '.') { e.preventDefault(); setPrefs((p) => withPanel(p, 'side', !p.side)); }
+      else if (key === 'n' && standalone) { e.preventDefault(); openNew(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -95,11 +145,26 @@ export function WorkspaceScreen({ route }) {
 
   const showList = prefs.list;
   const showSide = prefs.side && Boolean(current);
-  return html`<div class="page ws-page" data-density=${prefs.density}>
-    <${PageHeader} title="Workspace" className="ws-pagehead"
-      sample="Sample data: made-up sessions. Nothing starts on this laptop."
-      actions=${html`<${Customize} prefs=${prefs} onChange=${setPrefs} />
-        <${Button} variant="secondary" icon="plus" onClick=${() => openNew()} disabled=${ws.status === 'ready' && !found.length}>New chat</${Button}>`} />
+  const actions = html`<${Customize} prefs=${prefs} onChange=${setPrefs} />
+    <${Button} variant="secondary" icon="plus" onClick=${() => openNew()} disabled=${ws.status === 'ready' && !found.length}>New chat</${Button}>`;
+  const inApp = shellMode().inApp;
+  return html`<div class=${`page ws-page ${standalone ? 'is-window' : ''}`} data-density=${prefs.density}>
+    ${standalone
+      ? html`<header class="page-head ws-pagehead ws-winbar">
+          <div class="page-head-text">
+            <${Stones} placed=${3} size=${22} settle=${false} />
+            <h1 id="page-title">Workspace</h1>
+            <${SampleNotice} text="Sample data: made-up sessions. Nothing starts on this laptop." />
+          </div>
+          <div class="page-head-actions">
+            ${actions}
+            <a class="btn btn-ghost btn-md" href=${controlBoardHref({ inApp })} target="_blank" rel="noopener" title="Open Cairn's control board"><${Icon} name="home" size=${16} /><span>Control board</span></a>
+            <${IconButton} icon=${theme === 'light' ? 'moon' : 'sun'} label=${theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} onClick=${onTheme} />
+          </div>
+        </header>`
+      : html`<${PageHeader} title="Workspace" className="ws-pagehead"
+          sample="Sample data: made-up sessions. Nothing starts on this laptop."
+          actions=${html`${actions}<a class="btn btn-ghost btn-md" href=${workspaceWindowHref(route?.raw, { inApp })} target="_blank" rel="noopener" title="Open the Workspace in a window of its own"><${Icon} name="external" size=${16} /><span>Own window</span></a>`} />`}
     ${ws.status === 'error' ? html`<${ErrorState} error=${ws.error} onRetry=${ws.reload} what="the workspace" />` : null}
     ${ws.status === 'loading' ? html`<div class="ws-shell has-list"><div class="ws-list"><${Skeleton} lines=${5} /></div><div class="ws-main"><${Skeleton} lines=${8} block /></div></div>` : null}
     ${ws.status === 'ready' && !found.length ? html`<${NoTools} tools=${tools} />` : null}
@@ -202,13 +267,14 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
     <div class="ws-home-body">
       <div class="ws-home-inner">
         <${Stones} placed=${3} size=${44} settle=${false} className="ws-home-mark" />
-        <h2 id="ws-home-title" class="ws-home-title">${seed.text && seed.tool ? 'Carry on in another tool' : 'What do you want to do?'}</h2>
+        <h2 id="ws-home-title" class="ws-home-title">${seed.retry ? 'Try it again' : seed.text && seed.tool ? 'Carry on in another tool' : 'What do you want to do?'}</h2>
         <p class="ws-home-sentence" aria-live="polite">${draft.sentence}</p>
         <${MessageBox} large inputRef=${input} value=${draft.text} onInput=${draft.setText} onSend=${draft.start} sendKey=${prefs.sendKey}
           label="First message" placeholder=${compare ? 'Describe the task to compare, as you would in each tool.' : `Ask ${tool?.name || 'the agent'} anything, or say what to do`}
           primary=${{ busy: draft.starting, disabled: !draft.can, label: compare ? `Start ${chosen.length} sessions` : 'Send' }}
           chips=${html`<${DraftChips} draft=${draft} prefs=${prefs} />`} />
-        ${seed.text && seed.tool ? html`<p class="ws-home-hint">The message holds the last answer of the session you came from, as a brief. Edit it before sending.</p>` : null}
+        <${SignInNotice} key=${chosen.map((t) => t.id).join(' ')} ids=${chosen.map((t) => t.id)} />
+        ${seed.text && seed.tool && !seed.retry ? html`<p class="ws-home-hint">The message holds the last answer of the session you came from, as a brief. Edit it before sending.</p>` : null}
         ${draft.missing ? html`<${Notice} tone=${check.status === 'error' ? 'error' : 'info'}>${draft.missing}</${Notice}>` : null}
         ${draft.startErr ? html`<${Notice} tone="error">${draft.startErr}</${Notice}>` : null}
         ${warnings.filter((w) => !/^Sample data/.test(w)).map((w, i) => html`<p key=${i} class="ws-home-hint is-warn"><${Icon} name="info" size=${13} /> ${w}</p>`)}
@@ -281,6 +347,8 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
   const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => goSession(null) });
   const [view, setView] = useState('steps');
   const [text, setText] = useState('');
+  const detailSeen = useRef(prefs.detail);
+  useEffect(() => { if (detailSeen.current !== prefs.detail) { detailSeen.current = prefs.detail; setView('steps'); } }, [prefs.detail]);
   if (status === 'loading') return html`<section class="ws-main"><div class="ws-pad"><${Skeleton} lines=${8} block /></div></section>`;
   if (status === 'error' || !state) return html`<section class="ws-main"><div class="ws-pad"><${ErrorState} error=${error} onRetry=${reload} what="this session" /></div></section>`;
 
@@ -294,12 +362,21 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
     setText('');
     if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText(value);
   };
+  // The tool refused for want of a sign-in: once it is back, the same message goes again, here or in a new chat.
+  const sendAgain = () => {
+    const last = [...state.items].reverse().find((item) => item.kind === 'user')?.text ?? '';
+    if (live && last) act('prompt', { text: last }, 'Send');
+    else onNew({ tool: state.tool, cwd: state.scratch ? '' : state.cwd, agent: state.agentName, level: state.mode, model: state.model, text: last, retry: true });
+  };
   const handoff = !working ? handoffText(state) : null;
   const other = tools.find((t) => t.found && t.id !== state.tool && !t.ignored);
   const placeholder = !can ? 'This session has ended and its tool cannot reopen it. Start a new chat.'
     : live ? (state.status === 'working' ? 'Write the next message; it is sent when the agent finishes this turn.' : 'Reply…')
       : 'Write a message to continue this session…';
   const many = state.agents.length > 1;
+  // One dial: the three levels of detail, then the trace when several agents worked. Ctrl O walks the levels.
+  const stops = dialStops(DETAILS, { trace: many });
+  const shownAs = view === 'trace' && many ? 'trace' : prefs.detail;
 
   return html`<section class="ws-main" aria-labelledby="ws-session-title">
     <header class="ws-bar">
@@ -307,13 +384,12 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       <span class="ws-bar-list"><${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} /></span>
       <div class="ws-bar-text">
         <h2 id="ws-session-title" class="ws-title" title=${state.toolTitle && state.title && state.toolTitle !== state.title ? `Named by ${toolName(state.tool)}. Started with: ${state.title}` : null}>${sessionName(state)}</h2>
-        <p class="ws-bar-meta"><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span>${toolName(state.tool)}</span><span title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
+        <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span>${toolName(state.tool)}</span><span title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
       </div>
       <div class="ws-bar-actions">
-        ${many ? html`<${Segmented} size="sm" label="Show the session as" value=${view} onChange=${setView}
-          options=${[{ value: 'steps', label: 'Conversation', title: 'Messages and steps in order' }, { value: 'trace', label: 'Trace', title: 'Who worked when: one lane per agent, live' }]} />` : null}
-        <${Segmented} size="sm" label="Level of detail" value=${prefs.detail} onChange=${(v) => onPrefs({ detail: v })}
-          options=${DETAILS.map((d) => ({ value: d.value, label: d.label, title: `${d.hint} Ctrl O switches.` }))} />
+        ${prefs.progress ? html`<${PlanCairn} plan=${state.plan} />` : null}
+        <${DetailDial} label="How much of the work you see" value=${shownAs} stops=${stops}
+          onChange=${(v) => { if (v === 'trace') setView('trace'); else { setView('steps'); onPrefs({ detail: v }); } }} />
         <${Chip} label="More" value="More" quiet end hint="New chat here, hand to another tool, delete">
           ${(close) => html`<ul class="ws-menu">
             ${!live && summary?.canContinue ? html`<li><button type="button" onClick=${() => { close(); act('continue', {}, 'Continue'); }}><${Icon} name="play" size=${14} />Reopen this session</button></li>` : null}
@@ -334,6 +410,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
           ? html`<${LiveTrace} state=${state} live=${live} />`
           : html`<${Conversation} state=${state} live=${live} prefs=${prefs} busy=${busy} onAnswer=${(request, option, label) => act('answer', { request, option }, label)} />`}
         <div class="ws-foot" data-width=${prefs.width}>
+          ${state.signedOut && !working ? html`<${SignInNotice} key=${`${id}-${state.turn}`} refused ids=${[state.tool]} readyLabel="Send my message again" onReady=${sendAgain} />` : null}
           <${PlanLine} plan=${state.plan} />
           <${MessageBox} value=${text} onInput=${setText} onSend=${send} onStop=${() => act('interrupt', {}, 'Stop')} sendKey=${prefs.sendKey}
             placeholder=${placeholder} disabled=${!can} working=${working} queued=${summary?.queued ?? 0}
@@ -343,7 +420,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       </div>
       ${showSide ? html`<${Resizer} panel="side" value=${prefs.sideWidth} limits=${SIDE_WIDTH} label="Width of the side panel"
           onLive=${(px) => applyWidth('--ws-side-w', px)} onDone=${(px) => onPrefs({ sideWidth: px })} />
-        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} />` : null}
+        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} shown=${prefs.sideTabs} faces=${prefs.faces} />` : null}
     </div>
   </section>`;
 }

@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { displayCommand, readLines, spawnLaunch, stopTree } from '../launch.mjs';
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
+import { isSignedOutError } from '../signed-out.mjs';
 
 const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan' };
 
@@ -207,7 +208,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         const error = msg.is_error && !interrupted ? (typeof msg.result === 'string' && msg.result ? msg.result : (msg.errors || []).join('\n') || 'The run failed.') : null;
         for (const id of pendingPermissions.keys()) emit({ type: 'permission.resolved', id, outcome: 'cancelled', by: 'tool' });
         pendingPermissions.clear();
-        emit({ type: 'turn.ended', turn, stop, durationMs: msg.duration_ms, error });
+        emit({ type: 'turn.ended', turn, stop, durationMs: msg.duration_ms, error, ...(error && isSignedOutError(error) ? { signedOut: true } : {}) });
         busy = false;
         interrupted = false;
         if (queue.length) send(queue.shift());

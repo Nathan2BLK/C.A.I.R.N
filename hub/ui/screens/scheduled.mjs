@@ -49,12 +49,15 @@ function useTaskActions() {
       if (title) toast({ tone: 'ok', title });
     } catch (error) {
       toast({ tone: 'error', title: 'Not changed', body: error.message, timeout: 9000 });
-    } finally { setBusy(null); invalidate('/api/schedules'); }
+    } finally {
+      await invalidate('/api/schedules');
+      setBusy(null);
+    }
   };
   const toggle = (t, enabled) => {
     // A script that changed is approved again, never turned on in passing.
-    if (enabled && t.kind === 'script') { confirmAction({ action: 'schedule-set', params: { id: t.id, enabled }, title: `Turn on ${t.name}`, verb: 'Turn on', invalidates: ['/api/schedules'] }); return; }
-    run(`${t.id}-on`, 'schedule-set', { id: t.id, enabled });
+    if (enabled && t.kind === 'script') return confirmAction({ action: 'schedule-set', params: { id: t.id, enabled }, title: `Turn on ${t.name}`, verb: 'Turn on', invalidates: ['/api/schedules'] });
+    return run(`${t.id}-on`, 'schedule-set', { id: t.id, enabled });
   };
   const start = (t) => run(`${t.id}-run`, 'schedule-run', { id: t.id }, `${t.name} started`);
   const stop = (t) => run(`${t.id}-run`, 'schedule-stop', { id: t.id });
@@ -80,7 +83,7 @@ function TaskItem({ t, acts }) {
     </div>
     <span class="sd-next">${t.enabled ? html`<span class="faint small">Next</span><span class="num">${t.next}</span>` : null}</span>
     <${RunButton} t=${t} acts=${acts} />
-    <${Switch} label=${t.name} checked=${t.enabled} disabled=${acts.busy === `${t.id}-on`} onChange=${(on) => acts.toggle(t, on)} />
+    <${Switch} label=${t.name} checked=${t.enabled} onChange=${(on) => acts.toggle(t, on)} />
   </li>`;
 }
 
@@ -149,7 +152,7 @@ function TaskPage({ t, acts }) {
     <${PageHeader} title=${t.name} lede=${`${t.when}. ${t.isRunning ? 'Running now.' : t.enabled ? `Next: ${t.next.toLowerCase()}.` : 'Off.'}`}
       actions=${html`<${RunButton} t=${t} acts=${acts} />
         <a class="btn btn-sm btn-secondary" href=${`${href('scheduled', t.id)}/edit`}><${Icon} name="edit" size=${16} /><span>Edit</span></a>
-        <${Switch} label=${t.name} checked=${t.enabled} disabled=${acts.busy === `${t.id}-on`} onChange=${(on) => acts.toggle(t, on)} />`} />
+        <${Switch} label=${t.name} checked=${t.enabled} onChange=${(on) => acts.toggle(t, on)} />`} />
     ${t.needsYou ? html`<${Notice} tone="warn" className="sd-notice">${t.needsYou}</${Notice}>` : null}
     <div class="sd-detail">
       <section class="sd-section" aria-labelledby="sd-runs">

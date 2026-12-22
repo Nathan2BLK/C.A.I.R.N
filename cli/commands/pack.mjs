@@ -6,7 +6,6 @@ import { applyPackUpdates, checkPackUpdates, syncPacks } from '../../core/pack-s
 import { validatePack } from '../../core/pack-source/validate.mjs';
 import { formatReview, reviewPack } from '../../core/pack-source/review.mjs';
 import { formatNeeds, needsReport } from '../../core/pack-source/needs.mjs';
-import { featureOffMessage, featureOn } from '../../core/features.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { PackIndexError, loadPackIndex, searchPackIndex, shippedPackIds } from '../../core/pack-source/pack-index.mjs';
@@ -174,7 +173,6 @@ export async function runPack(args) {
     }
     if (command === 'card') {
       if (!name || extra.length > 0) throw new Error('pack card requires one pack name or folder');
-      if (!featureOn('pack-card', { home })) { console.error(featureOffMessage('pack-card')); return 1; }
       // A folder wins when it is a pack; else an installed pack by name (an external pack lives in the Cairn home).
       let dir = existsSync(join(name, 'pack.json')) ? name : null;
       let layer = values['--org'] ? 'org' : 'contribution';
@@ -203,7 +201,6 @@ export async function runPack(args) {
     }
     if (command === 'review') {
       if (!name || extra.length > 0) throw new Error('pack review requires one pack name or folder');
-      if (!featureOn('pack-card', { home })) { console.error(featureOffMessage('pack-card')); return 1; }
       let dir = existsSync(join(name, 'pack.json')) ? name : null;
       if (!dir) {
         const record = readPackRecords({ home }).find((entry) => entry.id === name && entry.dir);

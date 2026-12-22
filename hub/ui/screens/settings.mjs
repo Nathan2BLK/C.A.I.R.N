@@ -109,23 +109,21 @@ const ALL_SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['forecast
 
 // Finished features that wait for a later version (core/features.mjs): each can be turned on now.
 function EarlyFeatures({ list, mock }) {
-  const [busy, setBusy] = useState(null);
   const toggle = async (f, on) => {
-    setBusy(f.name);
     try {
       await setFeature(f.name, on);
-      invalidate('/api/usage');
+      await invalidate('/api/usage');
       toast({ tone: 'ok', title: on ? `${f.title} is on` : `${f.title} is off`, body: on ? `It is part of Cairn ${f.target}; you are using it early.` : `It comes back with Cairn ${f.target}.` });
     } catch (error) {
       toast({ tone: 'error', title: `${f.title} was not changed`, body: error && error.message ? error.message : 'The hub did not answer.' });
-    } finally { setBusy(null); }
+    }
   };
   return html`<section class="set-section" id="set-early" aria-labelledby="set-early-h">
     <h2 class="set-h" id="set-early-h">Early features</h2>
     <p class="muted small">Finished and tested, but presented in a later version. Turn one on to use it now; nothing else changes.${mock ? ' In sample data mode the choice stays in this browser.' : ''}</p>
     <div class="settings-rows">
       ${list.map((f) => html`<${Setting} key=${f.name} title=${`${f.title} · Cairn ${f.target}`} body=${f.summary.replaceAll('`', '')}>
-        <${Switch} label=${`Use ${f.title} now`} checked=${f.on} disabled=${busy === f.name} word=${['On', 'Off']} onChange=${(v) => toggle(f, v)} />
+        <${Switch} label=${`Use ${f.title} now`} checked=${f.on} word=${['On', 'Off']} onChange=${(v) => toggle(f, v)} />
       </${Setting}>`)}
     </div>
   </section>`;

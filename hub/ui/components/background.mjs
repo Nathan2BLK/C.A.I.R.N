@@ -26,7 +26,7 @@ export function BackgroundCard({ jobs = false }) {
     try {
       const env = await action(name, body);
       toast({ tone: 'ok', title: ok, body: (env.notes || [])[0] });
-      invalidate('/api/maintenance');
+      await invalidate('/api/maintenance');
     } catch (error) {
       toast({ tone: 'error', title: 'Not changed', body: error.message, timeout: 9000 });
     } finally { setBusy(null); }
@@ -45,7 +45,7 @@ export function BackgroundCard({ jobs = false }) {
       </${Row}>
       <${Row} title="Start when I sign in"
         body=${autostart?.available ? service.app ? 'Opens the Cairn app in the tray when you sign in, without a window and without admin rights. Turn it off at any time.' : 'Runs Cairn in the background from sign-in, without a window and without admin rights. Turn it off at any time.' : `Not available here: ${autostart?.reason || 'unknown platform'}.`}>
-        ${autostart?.available ? html`<${Switch} label="Start when I sign in" checked=${!!autostart.enabled} disabled=${busy === 'autostart'}
+        ${autostart?.available ? html`<${Switch} label="Start when I sign in" checked=${!!autostart.enabled}
           onChange=${(on) => run('autostart', 'service-autostart', { enabled: on }, on ? 'Cairn starts when you sign in' : 'Sign-in start is off')} />` : null}
       </${Row}>
       ${jobs ? null : html`<${Row} title="What runs by itself" body="Your scheduled tasks and Cairn’s own jobs (pull your brains, rebuild the search index, collect usage) have their own screen.">

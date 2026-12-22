@@ -12,7 +12,7 @@ import { addPack, currentLock, updatePack } from '../pack-source/add.mjs';
 import { scaffoldPack } from '../pack-source/scaffold.mjs';
 import { validatePack } from '../pack-source/validate.mjs';
 import { MODES_SCHEMA } from '../agents/modes.mjs';
-import { packSelection, setPackEnabled, withPacksHome } from '../packs.mjs';
+import { packArtifacts, packSelection, readPackFolder, setPackEnabled, withPacksHome } from '../packs.mjs';
 import { PERSONAL_PACK, personalRoot } from '../personal/pack.mjs';
 import { canonicalName } from '../spec/protected.mjs';
 import { packIdProblem } from '../spec/ids.mjs';
@@ -22,6 +22,7 @@ import { authorContext, workshopPacks, workshopRoot } from './context.mjs';
 import { checkDraft } from './check.mjs';
 import { agentDraft, agentEntry, modeEntry, ruleLine, skillDraft, skillText } from './build.mjs';
 import { parseJson } from '../fs/json.mjs';
+import { CARD_FILE, cardDraft, declaredCard } from './pack-card.mjs';
 import { templateDraft, templateFiles, TEMPLATES_DIR } from './brain-template.mjs';
 import { TEMPLATE_ID_PATTERN } from '../brain/templates/manifest.mjs';
 
@@ -83,6 +84,43 @@ function upsert(list, entry, editing, kind) {
   const kept = Object.fromEntries(Object.entries(list[at] ?? {}).filter(([key]) => !MANAGED[kind].includes(key)));
   list[at] = { ...entry, ...kept };
   return 'update';
+}
+
+const readCard = (dir) => { try { return readJson(join(dir, CARD_FILE)); } catch { return null; } };
+
+/**
+ * What is saved under `editing` now, for the checks that compare with it (checkDraft `existing`): a pack's
+ * manifest, card.json and what it holds; a brain template's template.json. Null for a creation and other kinds.
+ */
+export function existingOf({ kind, place, editing }) {
+  if (!editing || !place?.exists) return null;
+  if (kind === 'pack') {
+    // A pack that cannot be read whole is still changed here; what is wrong with it is said when it is published.
+    let held = {};
+    try { const record = readPackFolder(place.dir); held = { requires: record.requires ?? {}, artifacts: packArtifacts(record) }; } catch { held = {}; }
+    return { manifest: readJson(join(place.dir, 'pack.json')), ...held, card: readCard(place.dir) };
+  }
+  if (kind === 'brain-template') {
+    try {
+      const path = readJson(join(place.dir, 'pack.json')).contributes?.brainTemplates;
+      const file = join(place.dir, String(path), editing, 'template.json');
+      return inside(place.dir, file) ? { manifest: readJson(file) } : null;
+    } catch { return null; }
+  }
+  return null;
+}
+
+// The pack a pack draft is about: a new one, or with `editing` one of the user's packs (workshop or folder).
+function packPlace({ root, draft, target, editing }) {
+  const kind = target?.kind === 'folder' ? 'folder' : 'workshop';
+  const id = String(editing ?? draft.id ?? '').trim();
+  if (!editing) {
+    const dir = kind === 'folder' ? resolve(String(target.path ?? id)) : join(workshopRoot(root), id);
+    return { kind, pack: id, dir, exists: existsSync(dir) };
+  }
+  const place = resolveTarget({ home: root, target: kind === 'folder' ? target : { kind: 'pack', pack: id }, kind: 'pack' });
+  if (!place.exists || place.pack !== id) throw new AuthorError('not_found', `No pack ${id} of yours. \`cairn new list\` names them; a pack you added from elsewhere is changed in its own repository.`);
+  return { ...place, kind };
 }
 
 /** The writes (and removals) that put `draft` into the target folder. Pure but for reading the folder. */
@@ -160,7 +198,8 @@ function plannedWrites({ kind, draft, place, editing, packMeta }) {
     const id = String(draft.id).trim();
     const dir = join(place.dir, where.path, id);
     const old = editing ? join(place.dir, where.path, editing) : dir;
-    const files = templateFiles(draft);
+    const before = editing && existsSync(join(old, 'template.json')) ? readJson(join(old, 'template.json')) : null;
+    const files = templateFiles(draft, before);
     const zoneDirs = new Set(files.filter(({ always }) => !always).map(({ rel }) => rel.split('/')[1]));
     for (const file of files) {
       const path = join(dir, file.rel);
@@ -189,22 +228,43 @@ function plannedWrites({ kind, draft, place, editing, packMeta }) {
   return { writes, removes };
 }
 
+// A pack itself: its name and description in pack.json (an existing one keeps everything else), and card.json.
+function packWrites({ draft, place, editing }) {
+  const writes = [];
+  const removes = [];
+  if (editing) {
+    const manifest = readJson(join(place.dir, 'pack.json'));
+    const next = { ...manifest };
+    for (const key of ['title', 'description']) {
+      const value = String(draft[key] ?? '').trim();
+      if (value) next[key] = value; else delete next[key];
+    }
+    if (JSON.stringify(next) !== JSON.stringify(manifest)) writes.push({ path: join(place.dir, 'pack.json'), content: json(next), action: 'update' });
+  }
+  const file = join(place.dir, CARD_FILE);
+  const before = editing ? readCard(place.dir) : null;
+  const card = declaredCard(draft, before);
+  if (card && JSON.stringify(card) !== JSON.stringify(before)) writes.push({ path: file, content: json(card), action: existsSync(file) ? 'update' : 'create' });
+  if (!card && existsSync(file)) removes.push(file);
+  return { writes, removes };
+}
+
 /**
  * The plan for a draft: the check, the folder it goes to and the files written. `ok` false: nothing
  * would be written (an error is left in `check.findings`).
  */
 export function planSave({ home, kind, draft = {}, target, editing = null, context } = {}) {
   const root = cairnHome(home);
-  if (editing !== null && editing !== undefined && ((kind === 'skill' || kind === 'agent') ? !KEBAB.test(String(editing)) : kind === 'brain-template' && !TEMPLATE_ID_PATTERN.test(String(editing)))) {
+  if (editing !== null && editing !== undefined && ((kind === 'skill' || kind === 'agent') ? !KEBAB.test(String(editing)) : (kind === 'brain-template' && !TEMPLATE_ID_PATTERN.test(String(editing))) || (kind === 'pack' && packIdProblem(String(editing)) !== null))) {
     throw new AuthorError('not_found', `No ${kind} named ${JSON.stringify(editing)}.`);
   }
   const ctx = context ?? authorContext({ home: root });
-  const place = kind === 'pack' ? null : resolveTarget({ home: root, target, kind });
-  const check = checkDraft({ kind, draft, context: ctx, target: place ? { kind: place.kind === 'folder' ? 'pack' : place.kind, pack: place.pack } : null, editing });
+  const place = kind === 'pack' ? packPlace({ root, draft, target, editing }) : resolveTarget({ home: root, target, kind });
+  const check = checkDraft({ kind, draft, context: ctx, target: kind === 'pack' ? null : { kind: place.kind === 'folder' ? 'pack' : place.kind, pack: place.pack }, editing, existing: existingOf({ kind, place, editing }) });
   if (kind === 'pack') {
-    const id = String(draft.id ?? '').trim();
-    const dir = target?.kind === 'folder' ? resolve(String(target.path ?? id)) : join(workshopRoot(root), id);
-    return { ok: check.ok && !(existsSync(dir) && readdirSync(dir).length > 0), check, target: { kind: target?.kind === 'folder' ? 'folder' : 'workshop', pack: id, dir, exists: existsSync(dir) }, writes: [], removes: [], ...(existsSync(dir) && readdirSync(dir).length > 0 ? { refused: `${dir} already exists and is not empty.` } : {}) };
+    const refused = !editing && existsSync(place.dir) && readdirSync(place.dir).length > 0 ? `${place.dir} already exists and is not empty.` : null;
+    const { writes, removes } = check.ok && !refused ? packWrites({ draft, place, editing }) : { writes: [], removes: [] };
+    return { ok: check.ok && !refused, check, target: place, writes, removes, ...(refused ? { refused } : {}) };
   }
   if (!check.ok) return { ok: false, check, target: place, writes: [], removes: [] };
   const { writes, removes } = plannedWrites({ kind, draft, place, editing });
@@ -244,14 +304,17 @@ export function saveDraft({ home, kind, draft = {}, target, editing = null, dryR
     throw new AuthorError('invalid', `Not saved: ${plan.check.findings.filter(({ severity }) => severity === 'error').map(({ message }) => message).join(' ')}`, { check: plan.check });
   }
   const shown = (path) => path;
-  if (kind === 'pack') {
+  if (kind === 'pack' && !editing) {
     const id = String(draft.id).trim();
     if (dryRun) return { dryRun, kind, check: plan.check, target: plan.target, writes: [], next: [`cairn new agent --pack ${id}`] };
     const made = scaffoldPack({ id, dir: plan.target.dir, title: draft.title || undefined, description: draft.description || undefined, kinds: [], empty: true });
-    return { dryRun, kind, check: plan.check, target: plan.target, writes: made.files.map((file) => ({ path: join(made.path, file), action: 'create' })), published: null,
+    for (const write of plan.writes) writeFileAtomic(write.path, write.content);
+    return { dryRun, kind, check: plan.check, target: plan.target, writes: [...made.files.map((file) => ({ path: join(made.path, file), action: 'create' })), ...plan.writes.map(({ path, action }) => ({ path, action }))], published: null,
       next: [`cairn new agent --pack ${id}`, `cairn new skill --pack ${id}`, `git -C ${made.path} init`] };
   }
   const place = plan.target;
+  // An empty pack has nothing to turn on: its card is saved, and it is published with its first creation.
+  const empty = kind === 'pack' && !Object.keys(readJson(join(place.dir, 'pack.json')).contributes ?? {}).length;
   if (!dryRun) {
     if (place.kind === 'pack' && !place.exists) {
       scaffoldPack({ id: place.pack, dir: place.dir, title: packMeta?.title, description: packMeta?.description ?? 'My own agents, skills, modes and rules for Cairn.', kinds: [], empty: true });
@@ -269,13 +332,13 @@ export function saveDraft({ home, kind, draft = {}, target, editing = null, dryR
     }
   }
   let published = null;
-  if (!dryRun && publish && place.kind !== 'personal') published = publishPack({ home: root, dir: place.dir, id: place.pack });
+  if (!dryRun && publish && place.kind !== 'personal' && !empty) published = publishPack({ home: root, dir: place.dir, id: place.pack });
   return {
     dryRun, kind, check: plan.check, target: { kind: place.kind, pack: place.pack, dir: shown(place.dir) },
     writes: plan.writes.map(({ path, action, content }) => ({ path: shown(path), action, ...(dryRun ? { content } : {}) })),
     removes: plan.removes.map(shown),
     published,
-    next: dryRun ? [] : kind === 'brain-template' ? [`cairn init --template ${String(draft.id).trim()} --vault <new folder>`] : ['cairn install --apply'],
+    next: dryRun || kind === 'pack' ? [] : kind === 'brain-template' ? [`cairn init --template ${String(draft.id).trim()} --vault <new folder>`] : ['cairn install --apply'],
   };
 }
 
@@ -393,7 +456,7 @@ export function listCreations({ home } = {}) {
       }
     }
     const locked = lock.packs.find((entry) => entry.id === id);
-    return { id, title: manifest.title ?? id, description: manifest.description ?? '', dir, added: Boolean(locked), items };
+    return { id, title: manifest.title ?? id, description: manifest.description ?? '', dir, added: Boolean(locked), card: existsSync(join(dir, CARD_FILE)), items };
   });
   return { personal: [...skills, ...rules], packs, workshop: workshopRoot(root) };
 }
@@ -402,6 +465,12 @@ export function listCreations({ home } = {}) {
 export function loadDraft({ home, kind, name, target } = {}) {
   const root = cairnHome(home);
   if ((kind === 'skill' || kind === 'agent') && !KEBAB.test(String(name ?? ''))) throw new AuthorError('not_found', `No ${kind} named ${JSON.stringify(name)}.`);
+  if (kind === 'pack') {
+    if (packIdProblem(String(name ?? '')) !== null) throw new AuthorError('not_found', `No pack named ${JSON.stringify(name)}.`);
+    const own = packPlace({ root, draft: {}, target, editing: String(name) });
+    const saved = readJson(join(own.dir, 'pack.json'));
+    return { kind, draft: { id: saved.name, title: saved.title ?? '', description: saved.description ?? '', ...cardDraft(readCard(own.dir)) }, editing: saved.name, target: { kind: own.kind, pack: own.pack } };
+  }
   const place = resolveTarget({ home: root, target, kind });
   if (kind === 'rule') return { kind, draft: { text: name }, editing: name, target: { kind: place.kind, pack: place.pack } };
   const manifest = place.kind === 'personal' ? null : readJson(join(place.dir, 'pack.json'));

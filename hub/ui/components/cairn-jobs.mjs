@@ -27,7 +27,7 @@ function JobRow({ job, busy, run }) {
       <${Icon} name="clock" size=${14} /><span>${jobWhen(job)}</span><${Icon} name="chevronDown" size=${12} /></button>
     <${Button} size="sm" variant="ghost" icon="play" busy=${busy === `${job.id}-run`} disabled=${job.lastStatus === 'running'} aria-label=${`Run now: ${job.title}`}
       onClick=${() => run(`${job.id}-run`, 'maintenance-run', { job: job.id }, job.title)}>Run now</${Button}>
-    <${Switch} label=${job.title} checked=${Boolean(job.enabled)} disabled=${busy === `${job.id}-on`} onChange=${(on) => run(`${job.id}-on`, 'maintenance-set', { job: job.id, enabled: on })} />
+    <${Switch} label=${job.title} checked=${Boolean(job.enabled)} onChange=${(on) => run(`${job.id}-on`, 'maintenance-set', { job: job.id, enabled: on })} />
     ${choice ? html`<div class="sj-edit">
       <${SchedulePicker} id=${`when-${job.id}`} choice=${choice} minGap=${JOB_GAP} onChange=${setChoice} />
       <div class="row">
@@ -46,7 +46,7 @@ export function CairnJobs({ env }) {
     try {
       const answer = await action(name, body);
       if (job && answer.data.jobId) trackJob(answer.data.jobId, job, { invalidates: ['/api/maintenance', '/api/'] });
-      invalidate('/api/maintenance');
+      await invalidate('/api/maintenance');
       return true;
     } catch (error) {
       toast({ tone: 'error', title: 'Not changed', body: error.message, timeout: 9000 });

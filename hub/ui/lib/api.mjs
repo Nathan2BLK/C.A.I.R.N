@@ -114,6 +114,12 @@ async function mockGet(path) {
     env = { ...env, data: { ...env.data, proposals: { ...env.data.proposals, pending: Math.max(0, env.data.proposals.pending - decided) } } };
   }
   if (/^proposals\//.test(name)) env = applyProposalDetailOverride(env);
+  if (name === 'packs-item') {
+    const key = `${query.get('pack')}/${query.get('kind')}/${query.get('name') || query.get('kind')}`;
+    const item = env.data.items[key];
+    if (!item) throw new ApiError('The sample data has no text for this one.', { status: 404, resource: name });
+    return envelope('packs/item', item, item.cut ? ['Long text: only the start is shown.'] : []);
+  }
   if (name === 'brain-search') {
     const q = (query.get('q') || '').trim().toLowerCase();
     const results = (env.data.results || []).filter((r) => !q || `${r.title} ${r.summary} ${r.type}`.toLowerCase().includes(q));
@@ -303,7 +309,9 @@ async function mockAction(name, body) {
   if (name === 'pack-agent') {
     // The sample answers for the agent asked about; a refusal is the real one's shape (lock from mock/install.json).
     const command = `cairn pack agent ${body.pack} ${body.agent} ${body.enabled ? 'on' : 'off'}`;
-    const plan = { pack: body.pack, agent: body.agent, enabled: !!body.enabled, unchanged: false, enabledPack: false };
+    const install = await loadMockFile('install');
+    const row = (((install.data.packs.available.find((p) => p.name === body.pack) || {}).contents || {}).agents || []).find((a) => a.name === body.agent);
+    const plan = { pack: body.pack, agent: body.agent, enabled: !!body.enabled, unchanged: false, enabledPack: false, ...(!body.enabled && row && row.named ? { named: row.named } : {}) };
     return envelope('actions/pack-agent', body.preview ? { action: name, preview: true, command, plan }
       : { action: name, preview: false, result: { pack: body.pack, agent: body.agent, enabled: !!body.enabled, unchanged: false } }, ['Sample data.']);
   }
@@ -350,6 +358,13 @@ async function mockAuthorAction(name, body) {
   if (name === 'author-load') {
     const items = [...(catalog.creations.personal || []), ...(catalog.creations.packs || []).flatMap((p) => p.items)];
     const item = items.find((i) => i.kind === body.kind && i.name === body.name) || {};
+    if (body.kind === 'pack' || body.kind === 'brain-template') {
+      const pack = (catalog.creations.packs || []).find((p) => p.id === body.name) || item;
+      const draft = { id: body.name, title: pack.title || body.name, description: pack.description || '',
+        ...(body.kind === 'pack' ? { audience: 'My own work, and whoever I share it with.', data: 'internal', network: ['none'], technologies: ['Node.js [program]: runs the checks (https://nodejs.org)'] }
+          : { scope: 'Questions about bank accounts, taxes and bills.', extends: 'base', zones: ['Accounts [sensitive]: bank accounts and statements (bank, account)', 'Taxes: returns and deadlines (tax, return)'] }) };
+      return envelope('actions/author-load', { action: name, preview: true, kind: body.kind, draft, editing: body.name, target: body.target }, notes);
+    }
     const draft = body.kind === 'rule' ? { text: body.name } : { name: body.name, ...(item.description ? { description: item.description } : {}) };
     return envelope('actions/author-load', { action: name, preview: true, kind: body.kind, draft, editing: body.name, target: body.target }, notes);
   }
@@ -496,8 +511,27 @@ function mockFolders(path) {
     roots: ['C:\\', 'E:\\'] };
 }
 
+// Sample sign-ins: Kiro is signed out; signing in "finishes" after a few seconds. No tool is started.
+const mockSignIns = [
+  { id: 'claude-code', name: 'Claude Code', state: 'in', at: null, asks: true, canSignIn: true, canUseCode: false, command: 'claude auth login', job: null },
+  { id: 'copilot', name: 'GitHub Copilot CLI', state: 'unknown', at: null, asks: false, canSignIn: true, canUseCode: true, command: 'copilot login', job: null },
+  { id: 'kiro', name: 'Kiro CLI', state: 'out', at: null, asks: true, canSignIn: true, canUseCode: true, command: 'kiro-cli login', job: null },
+];
+function mockSignIn(path, body) {
+  const [id, verb] = path.split('/').slice(4);
+  if (!id) return envelope('workspace/signin', { tools: structuredClone(mockSignIns) });
+  const row = mockSignIns.find((r) => r.id === id);
+  if (!row) throw new ApiError('Sample data: no such tool.', { status: 404, resource: path });
+  if (verb === 'start') row.job = { state: 'waiting', useCode: Boolean(body.useCode), url: 'https://example.com/', code: body.useCode ? 'ABCD-1234' : null, message: null, stillIn: false, startedAt: new Date().toISOString() };
+  else if (verb === 'cancel') row.job = null;
+  else if (verb === 'check') { if (row.state === 'unknown') row.state = 'in'; }
+  else if (row.job?.state === 'waiting' && Date.now() - Date.parse(row.job.startedAt) > 6000) { row.job.state = 'done'; row.state = 'in'; }
+  return envelope('workspace/signin', { tool: structuredClone(row) }, ['Sample data: no tool is started.']);
+}
+
 async function mockWorkspace(path, body) {
   const clean = path.split('?')[0];
+  if (clean.startsWith('/api/workspace/signin')) return mockSignIn(clean, body);
   if (body === undefined) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));

@@ -1,6 +1,7 @@
 // One agent of a pack on or off (config packChoices): the pure helpers, the resolve, the refusals, the CLI and
 // the hub action. A fixture packs folder holds core and a copy of creative without its modes, so its agents are
-// free to turn off; the shipped dev pack shows the refusal (its modes send work to every agent).
+// free to turn off; the shipped dev pack shows the refusal (planner, developer and qa are steps of its flows) and
+// the mention (committer and docs-keeper are only named by a mode).
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { agentNeeds, readAgentsOff, withAgentChoice } from '../core/pack-choices.mjs';
+import { agentNeeds, agentsOffLine, readAgentsOff, withAgentChoice } from '../core/pack-choices.mjs';
+import { renderableAgent } from '../core/agents/roster.mjs';
 import { PackError, packAgentStates, packAgentToggle, resolvePackSet, setPackAgentEnabled, usePacksRoot, withPlannedChoices } from '../core/packs.mjs';
 
 const REAL_PACKS = fileURLToPath(new URL('../packs/', import.meta.url));
@@ -103,6 +105,60 @@ test('pack choices: refusals name the reason (core, policy, the modes that need 
       (e) => e.code === 'agent-policy' && /org/.test(e.message));
     // Turning on is never refused.
     assert.equal(packAgentToggle({ home: f.home, pack: 'dev', agent: 'qa', enabled: true, policies: [] }).unchanged, true);
+  } finally { f.restore(); }
+});
+
+test('pack choices: base helpers and agents a mode only names can be turned off; the coordinator and the coach stay', () => {
+  const f = fixture();
+  try {
+    const states = packAgentStates({ home: f.home, policies: [] });
+    const free = (pack) => [...states.get(pack)].filter(([, s]) => !s.lock).map(([name]) => name).sort();
+    assert.deepEqual(free('core'), ['brain-keeper', 'researcher']);
+    assert.deepEqual(free('dev'), ['committer', 'docs-keeper']);
+    assert.deepEqual(states.get('dev').get('committer').named, ['RELEASE']);
+    const plan = setPackAgentEnabled({ home: f.home, pack: 'dev', agent: 'committer', enabled: false, policies: [] });
+    assert.deepEqual(plan.named, ['RELEASE'], 'the preview can say which mode mentions it');
+    setPackAgentEnabled({ home: f.home, pack: 'core', agent: 'researcher', enabled: false, policies: [] });
+    assert.throws(() => packAgentToggle({ home: f.home, pack: 'core', agent: 'coach', enabled: false, policies: [] }), (e) => e.code === 'agent-core');
+
+    // No mode is lost, the agents leave the roster, and the coordinator is told what to do where one is named.
+    withPlannedChoices(f.config(), () => {
+      const packs = ['core', 'dev'];
+      const resolved = resolvePackSet(packs);
+      assert.ok(resolved.modes.some((m) => m.name === 'RELEASE'));
+      const { contract } = renderableAgent(resolved.agents.find((a) => a.name === 'coordinator'), { packs, harness: 'copilot' });
+      assert.match(contract, /^Off, even where a mode names them: researcher, committer\./m);
+      assert.doesNotMatch(contract, /^- (committer|researcher):/m);
+      assert.match(contract, /^- brain-keeper:/m);
+    });
+  } finally { f.restore(); }
+});
+
+test('pack choices: turning an agent off barely changes the size of the coordinator', () => {
+  const f = fixture();
+  try {
+    const packs = ['core', 'dev', 'creative'];
+    const words = (packChoices) => withPlannedChoices({ packs, packChoices }, () => {
+      const coordinator = resolvePackSet(packs).agents.find((a) => a.name === 'coordinator');
+      return renderableAgent(coordinator, { packs, harness: 'kiro' }).contract.split(/\s+/).length;
+    });
+    const all = words({});
+    for (const [pack, agent] of [['core', 'brain-keeper'], ['core', 'researcher'], ['dev', 'committer'], ['dev', 'docs-keeper']]) {
+      const added = words({ [pack]: { agentsOff: [agent] } }) - all;
+      assert.ok(added <= 10, `${agent} off adds ${added} words to a contract with a word limit`);
+    }
+  } finally { f.restore(); }
+});
+
+test('pack choices: with every agent on, the coordinator contract has no line about it', () => {
+  assert.equal(agentsOffLine([]), '');
+  const f = fixture();
+  try {
+    const packs = ['core', 'dev'];
+    withPlannedChoices({ packs }, () => {
+      const coordinator = resolvePackSet(packs).agents.find((a) => a.name === 'coordinator');
+      assert.doesNotMatch(renderableAgent(coordinator, { packs, harness: 'kiro' }).contract, /even where a mode names them/);
+    });
   } finally { f.restore(); }
 });
 

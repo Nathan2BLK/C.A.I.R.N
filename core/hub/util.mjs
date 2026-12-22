@@ -100,20 +100,25 @@ export class Snapshot {
     this.error = null;
     this.at = null;
     this.running = null;
+    this.run = null;
   }
 
   refresh() {
     if (this.running) return this.running;
+    // invalidate() lets go of a computation under way: it read the state from before the change, so it
+    // may finish but must not be kept (it used to be served as fresh for a whole ttl).
+    const run = {};
+    this.run = run;
     this.running = (async () => {
-      try {
-        this.value = await this.compute();
-        this.error = null;
-      } catch (error) {
-        this.error = error;
-      } finally {
-        this.at = new Date();
-        this.running = null;
-      }
+      let value;
+      let failure = null;
+      try { value = await this.compute(); } catch (error) { failure = error; }
+      if (this.run !== run) return;
+      if (failure === null) this.value = value;
+      this.error = failure;
+      this.at = new Date();
+      this.run = null;
+      this.running = null;
     })();
     return this.running;
   }
@@ -125,12 +130,15 @@ export class Snapshot {
   // The next get() recomputes (a background snapshot keeps its old value meanwhile).
   invalidate() {
     this.at = null;
+    this.run = null;
+    this.running = null;
   }
 
   async get() {
     if (this.at === null) {
       if (this.background) this.schedule();
-      else await this.refresh();
+      // Invalidated again while computing: compute again, a few times at most, so the answer is the new state.
+      else for (let tries = 0; this.at === null && tries < 3; tries += 1) await this.refresh();
     } else if (Date.now() - this.at.getTime() > this.ttl) this.schedule();
     return { value: this.value, error: this.error, at: this.at?.toISOString() ?? null, pending: this.at === null };
   }

@@ -91,6 +91,8 @@ test('the installer ships Cairn without its tests and tooling, and a pinned, sup
   const runtime = JSON.parse(read(root, 'desktop', 'node-runtime.json'));
   assert.equal(assessNodeVersion(runtime.version).supported, true);
   assert.match(runtime.files['win-x64'].sha256, /^[0-9a-f]{64}$/);
+  assert.match(runtime.files['linux-x64'].sha256, /^[0-9a-f]{64}$/);
+  assert.match(runtime.files['linux-x64'].member, /\/bin\/node$/);
 });
 
 test('uninstalling cleans up after the app, but an update does not', () => {

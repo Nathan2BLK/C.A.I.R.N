@@ -3,7 +3,8 @@
 /** The words to give the AI: the coach takes over with the `create` skill and the same checks. */
 export function aiPrompt(text, kind) {
   const what = String(text || '').trim();
-  const kindWords = kind ? `${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}` : 'an agent, skill, mode, rule or pack';
+  const word = String(kind || '').replace('-', ' ');
+  const kindWords = kind === 'brain' ? 'a new brain from a brain template' : kind ? `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}` : 'an agent, skill, mode, rule, brain template or pack, or a new brain,';
   return `Ask the coach to create ${kindWords} for my Cairn team with the create skill and Cairn's checks${what ? `: ${what}` : '.'}`;
 }
 
@@ -54,16 +55,19 @@ export function coachAsk(text) {
 export function improvePrompt(item, wish = '') {
   const kind = String(item?.kind || 'creation').replace('-', ' ');
   const what = String(wish || '').trim();
-  return `Ask the coach to review and improve my ${kind} "${item?.name}" with the create skill and Cairn's checks${what ? `: ${what}` : '.'}`;
+  const where = item?.kind !== 'pack' && item?.target?.kind === 'pack' ? ` of my pack "${item.target.pack}"` : '';
+  return `Ask the coach to review and improve my ${kind} "${item?.name}"${where} with the create skill and Cairn's checks${what ? `: ${what}` : '.'}`;
 }
 
+// The person's own words, in English and in French. Matched on the sentence without its accents.
 const KIND_SIGNS = [
-  ['brain-template', /\b(brain template|template (for|of) (a |my )?brain|shape of (a|my) brain|new brains?)\b/i, 'it describes the shape of a brain'],
-  ['pack', /\b(pack|bundle|share (it|them) with|publish|for my team to install)\b/i, 'it is about keeping or sharing several creations together'],
-  ['rule', /\b(always|never|must|every time|in every|at all times|do not ever|forbid)\b/i, 'it must hold in every session'],
-  ['mode', /\b(mode|route|first .+ then .+ then|who works|in which order|triage)\b/i, 'it is about the route a kind of request takes'],
-  ['agent', /\b(someone who|somebody who|an? (expert|specialist|reviewer|analyst|agent|assistant)|who reviews|who checks|with its own)\b/i, 'it sounds like a specialist with its own focus'],
-  ['skill', /\b(checklist|steps?|procedure|routine|how to|before each|after each|when i|every (week|month|release)|format|template)\b/i, 'it sounds like steps you repeat'],
+  ['brain-template', /\b(brain template|template (for|of) (a |my )?brain|shape of (a|my) brain|(modele|template)s? de brains?)\b/i, 'it describes the shape of a brain'],
+  ['brain', /\b((a|my|new|another|un|mon|nouveau) (\w+ ){0,2}brain|brain (for|about|pour|sur))\b/i, 'it is a new place for notes'],
+  ['pack', /\b(pack|bundle|share (it|them) with|publish|for my team to install|partager|publier)\b/i, 'it is about keeping or sharing several creations together'],
+  ['rule', /\b(always|never|must|every time|in every|at all times|do not ever|forbid|toujours|jamais|a chaque fois|interdi\w*)\b/i, 'it must hold in every session'],
+  ['mode', /\b(mode|route|first .+ then .+ then|who works|in which order|triage|d'abord .+ (puis|ensuite)|dans quel ordre)\b/i, 'it is about the route a kind of request takes'],
+  ['agent', /\b(someone who|somebody who|an? (expert|specialist|reviewer|analyst|agent|assistant)|who reviews|who checks|with its own|quelqu'un qui|une? (expert|specialiste|relecteur|analyste|agent|assistant)e?|qui (relit|verifie|controle))\b/i, 'it sounds like a specialist with its own focus'],
+  ['skill', /\b(checklist|steps?|procedure|routine|how to|before each|after each|when i|every (week|month|release)|format|template|etapes?|avant chaque|apres chaque|chaque (semaine|mois|release)|quand je|modele)\b/i, 'it sounds like steps you repeat'],
 ];
 
 /**
@@ -74,9 +78,10 @@ const KIND_SIGNS = [
 export function suggestKind(text, kinds = []) {
   const said = String(text || '').trim();
   if (said.split(/\s+/).length < 3) return null;
+  const plain = said.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/’/g, "'");
   const known = new Set(kinds.map((k) => k.id));
   for (const [kind, sign, why] of KIND_SIGNS) {
-    if (sign.test(said) && (!known.size || known.has(kind))) return { kind, why };
+    if (sign.test(plain) && (!known.size || known.has(kind))) return { kind, why };
   }
   return null;
 }
@@ -109,4 +114,5 @@ export const CREATE_EXAMPLES = [
   'A checklist I follow before each release',
   'Always answer in French in this repository',
   'A weekly report of what changed in my notes',
+  'A brain for my side project, with its decisions and contacts',
 ];

@@ -10,8 +10,8 @@ export const MIN_TERM = 2;
 export const MAX_TERM = 60;
 export const MAX_FIELD = 4000;
 export const MAX_TITLE = 120;
-/** GitHub refuses very long addresses; past this the text is copied instead and the blank form opens. */
-export const URL_LIMIT = 6000;
+/** Windows opens addresses of up to 2,083 characters; past this the text is copied instead and the blank form opens. */
+export const URL_LIMIT = 2000;
 
 // The three ways in. All use the issue forms of .github/ISSUE_TEMPLATE; `fields` are the ids of the form's boxes.
 export const FEEDBACK_KINDS = Object.freeze([
@@ -237,7 +237,9 @@ export function issueUrl(issue, { repo = FEEDBACK_REPO } = {}) {
   if (issue.version) params.push(`version=${enc(issue.version)}`);
   const url = `${base}&${params.join('&')}`;
   if (url.length <= URL_LIMIT) return { url, tooLong: false };
-  return { url: `${base}&title=${enc(issue.title)}`, tooLong: true };
+  // A title in accents or another alphabet triples in an address: leave it out when it alone is too long.
+  const blank = `${base}&title=${enc(issue.title)}`;
+  return { url: blank.length <= URL_LIMIT ? blank : base, tooLong: true };
 }
 
 /** Can the person open GitHub yet? -> { ready, why } */
