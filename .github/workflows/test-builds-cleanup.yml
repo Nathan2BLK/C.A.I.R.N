@@ -45,7 +45,10 @@ jobs:
             state=$(gh api "repos/$REPO/pulls/$pr" --jq .state 2>/dev/null || echo missing)
             if [ "$state" = "open" ]; then echo "keep $tag (pull request #$pr is open)"; continue; fi
             echo "remove $tag (pull request #$pr is $state)"
-            gh release delete "$tag" --repo "$REPO" --cleanup-tag --yes
+            gh release delete "$tag" --repo "$REPO" --cleanup-tag --yes && continue
+            # The tag can already be gone (a build being replaced when its pull request was merged): that
+            # is the wanted result, so only a pre-release that is still there is a failure.
+            if gh release view "$tag" --repo "$REPO" --json tagName >/dev/null 2>&1; then echo "::error::$tag is still there"; exit 1; fi
           done
       - name: Keep the Preview channel on a build that still exists
         env:
