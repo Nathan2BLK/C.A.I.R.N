@@ -241,6 +241,7 @@ export function UsageScreen({ route }) {
         <div class="span-6">
           <${Card} id="by-model" title="By model" count=${m.byModel.reduce((s, g) => s + g.items.length, 0) || null} source="cairn usage report --by model --json">
             <${UnitBars} groups=${m.byModel} byUnit=${byUnit} partWord="a model name" label="Cost by model" empty="No model recorded usage in this window." />
+            ${m.modelGaps ? html`<p class="faint small uq-foot-note">${m.modelGaps}</p>` : null}
           </${Card}>
         </div>
       </div>`;

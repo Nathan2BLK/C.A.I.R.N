@@ -121,6 +121,7 @@ export const VERDICT = {
   met: { word: 'Met', tone: 'ok', icon: 'check' },
   'not met': { word: 'Not met', tone: 'warn', icon: 'alert' },
   'insufficient data': { word: 'Not enough data', tone: 'neutral', icon: 'info' },
+  unclear: { word: 'No clear change', tone: 'neutral', icon: 'info' },
 };
 
 export const KIND_LABEL = {
@@ -231,6 +232,24 @@ export function plainFinding(f) {
   return null;
 }
 
+// What a size budget measures, in words, and when its text is paid for. Only the first group loads on every
+// turn; an agent's or a skill's own text loads when it runs.
+export function budgetPart(target) {
+  const t = String(target || '');
+  const every = 'Your tool reads it on every turn.';
+  if (t === 'always-loaded') return { key: t, name: 'Everything loaded on every turn', when: every };
+  if (t === 'instructions') return { key: t, name: 'The team instructions', when: every };
+  if (t === 'coordinator' || /^agents\/(cairn-)?coordinator\./.test(t)) return { key: 'coordinator', name: 'The coordinator', when: every };
+  if (/^agents\/\*/.test(t)) return { key: 'agent-list', name: 'The list of agents (names and descriptions)', when: every };
+  if (/^skills\/\*/.test(t)) return { key: 'skill-list', name: 'The list of skills (names and descriptions)', when: every };
+  if (t.startsWith('pack:')) return { key: t, name: `What the ${t.slice(5)} pack adds to every turn`, when: every };
+  const agent = /^(?:agents|steering)\/(?:cairn-)?(.+?)(?:\.agent)?\.(?:md|json)$/.exec(t);
+  if (agent) return { key: `agent:${agent[1]}`, name: `Agent “${agent[1]}”`, when: 'Paid for each time this agent works.' };
+  const skill = /^skills\/(.+)\/SKILL\.md$/.exec(t);
+  if (skill) return { key: `skill:${skill[1].replace(/^cairn-/, '')}`, name: `Skill “${skill[1].replace(/^cairn-/, '')}”`, when: 'Paid for each time this skill loads.' };
+  return { key: t, name: t.split('/').pop() || 'A part', when: '' };
+}
+
 // Turn an audit finding (check, rule, subject, evidence) into one plain sentence and a short title.
 // Real rule names go through plainFinding; the older sample names below stay readable.
 export function explainFinding(f) {
@@ -240,11 +259,13 @@ export function explainFinding(f) {
   const e = f.evidence || {};
   switch (`${f.check}:${f.rule}`) {
     case 'budgets:near-budget':
-    case 'budgets:over-budget':
+    case 'budgets:over-budget': {
+      const part = budgetPart(e.target || String(f.subject || '').replace(/^[^:]*:/, ''));
       return {
-        title: `${f.subject.split('/').pop()} is ${f.rule === 'over-budget' ? 'over' : 'close to'} its size limit`,
-        text: `It uses ${fmtInt(e.words)} of ${fmtInt(e.limit)} words (${e.percent}%). Text that is always loaded is paid for on every turn.`,
+        title: `${part.name} is ${f.rule === 'over-budget' ? 'over' : 'close to'} its size limit`,
+        text: `${fmtInt(e.words)} words for a limit of ${fmtInt(e.limit)} (${e.percent}%).${part.when ? ` ${part.when}` : ''}`,
       };
+    }
     case 'unused:agent-never-dispatched':
     case 'unused:skill-never-loaded':
       return {
