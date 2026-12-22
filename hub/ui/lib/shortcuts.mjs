@@ -11,6 +11,10 @@ export const SHORTCUTS = [
     ...ROUTES.map((r) => ({ keys: `g ${r.key}`, what: `Go to ${r.label}` })),
     { keys: 'Esc', what: 'Close a panel or dialog' },
   ] },
+  { group: 'On an agent, a pack, a brain, an improvement', rows: [
+    { keys: 'Space', what: 'Preview it without opening it, then ↑ ↓ for the next ones' },
+    { keys: 'Shift F10', what: 'What you can do with it (the same as a right-click)' },
+  ] },
   { group: 'Command palette', rows: [
     { keys: '↓ ↑', what: 'Move through the results' },
     { keys: 'Enter', what: 'Open or run' },

@@ -10,6 +10,8 @@ import { StatusBadge, Badge } from '../components/badge.mjs';
 import { Button, Segmented, CommandHint } from '../components/controls.mjs';
 import { DiffView } from '../components/diff.mjs';
 import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
+import { thing } from '../lib/things.mjs';
+import { proposalThing } from '../components/thing-kinds.mjs';
 import { Icon } from '../components/icons.mjs';
 import { ImCairn } from '../components/im-cairn.mjs';
 import { toast } from '../components/toast.mjs';
@@ -270,7 +272,7 @@ export function ImprovementsScreen({ route }) {
           <${Segmented} size="sm" label="Show" value=${filter} onChange=${setFilter} options=${FILTERS.map((f) => ({ ...f, label: f.value === 'waiting' ? `Waiting · ${waiting}` : f.label }))} />
         </div>
         ${list.length === 0 ? html`<${EmptyState} compact icon="check" title="You are all caught up" body="Nothing waits for a decision. Decided proposals are under Decided." />` : html`<ul class="inbox-items">
-          ${list.map((p) => html`<li><a class=${`inbox-item kind-${p.kind} status-${p.status} ${p.id === selected ? 'is-selected' : ''}`} href=${itemHref(p.id)} aria-current=${p.id === selected ? 'true' : undefined}>
+          ${list.map((p) => html`<li><a class=${`inbox-item kind-${p.kind} status-${p.status} ${p.id === selected ? 'is-selected' : ''}`} href=${itemHref(p.id)} aria-current=${p.id === selected ? 'true' : undefined} ...${thing('proposal', p.id, () => proposalThing(p, { href: itemHref(p.id), decide, source: CHECK_LABEL[p.evidence?.check] || 'Audit' }))}>
             <span class="inbox-item-top">
               <span class=${`inbox-kind kind-${p.kind}`}>${KIND_LABEL[p.kind] || p.kind}</span>
               ${p.status !== 'proposed' ? html`<span class="inbox-status">${STATUS_LABEL[p.status]}</span>` : html`<span class="inbox-dot" aria-hidden="true"></span><span class="sr-only">Waiting for you</span>`}

@@ -9,6 +9,8 @@ import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { action, get } from '../lib/api.mjs';
 import { invalidate, useResource } from '../lib/hooks.mjs';
 import { confirmAction } from '../lib/ui.mjs';
+import { thing } from '../lib/things.mjs';
+import { brainThing } from './thing-kinds.mjs';
 import { fmtInt } from '../lib/format.mjs';
 import {
   brainsModel, cairnPaths, characterModel, routeExamples, routeModel, strataSummary, vaultConnectRequest, looksLikeRepoText,
@@ -112,7 +114,7 @@ function BrainRow({ b, k }) {
   const strataText = sum ? sum.text : 'No zones described';
   const strataNote = sum ? sum.note : null;
   return html`<li class=${`brains-row settle-in ${b.active ? 'is-active' : ''} ${b.reachable ? '' : 'is-unreachable'}`} data-k=${String(Math.min(7, k))}>
-    <a class="brains-row-link" href=${`#/brain/${enc(b.id)}`} aria-label=${`${b.displayName} (${b.tag}): open its page`}>
+    <a class="brains-row-link" ...${thing('brain', b.id, () => brainThing(b, c, { art: html`<${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} settle=${false} />` }))} href=${`#/brain/${enc(b.id)}`} aria-label=${`${b.displayName} (${b.tag}): open its page`}>
       <span class="brains-row-cairn"><${BrainCairn} id=${b.id} stones=${c.stones} capstone=${b.active} ghost=${!b.reachable} settle=${false} /></span>
       <span class="brains-row-main">
         <span class="brains-row-head">

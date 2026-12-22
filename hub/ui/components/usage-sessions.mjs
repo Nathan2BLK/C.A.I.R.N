@@ -7,6 +7,8 @@ import { useConfiguredTools } from '../lib/hooks.mjs';
 import { openDrawer } from '../lib/ui.mjs';
 import { Precision, Badge } from './badge.mjs';
 import { Segmented, Button, CommandHint, Switch } from './controls.mjs';
+import { thing } from '../lib/things.mjs';
+import { sessionThing } from './thing-kinds.mjs';
 import { Icon } from './icons.mjs';
 
 const COLS = [
@@ -125,7 +127,7 @@ export function SessionsTable({ sessions, unitOrder, total, truncated, filters =
           <th scope="col"><span class="sr-only">Details</span></th>
         </tr></thead>
         <tbody>
-          ${shown.map((s) => html`<tr key=${`${s.harness}:${s.id}`} class=${s.zero ? 'is-zero' : ''}>
+          ${shown.map((s) => html`<tr key=${`${s.harness}:${s.id}`} class=${s.zero ? 'is-zero' : ''} ...${thing('session', s.id, () => sessionThing(s, { when, cost: s.unit ? `${s.exact ? '' : '~'}${fmtUnit(s.unit, s.value)} ${toolUnitLabel(s.unit, configured)}` : null, open: () => sessionDrawer(s, configured), onlyAgent: () => onFilter({ agent: s.agent || '(unknown)' }) }))}>
             ${s.title
               // The tool's own name for the session leads; the time and the short id (full id on hover, selectable to copy) stay beneath it.
               ? html`<td><span class="cell-main sessions-title truncate" title=${s.title}>${s.title}</span><span class="sessions-sub faint"><span class="num" title=${when(s.start)}>${relTime(s.start)}</span><code class="truncate" title=${s.id}>${s.id}</code></span></td>`

@@ -233,6 +233,10 @@ export function SettingsScreen({ route } = {}) {
               <${Segmented} label="Side bar" value=${look.rail} onChange=${(v) => saveLook({ rail: v })}
                 options=${[{ value: 'labels', label: 'Icons and names' }, { value: 'icons', label: 'Icons only' }]} />
             </${Setting}>
+            <${Setting} title="Previews" body="Rest the pointer on an agent, a pack, a brain or a screen to see what is in it without opening it. Space does the same from the keyboard, and right-click lists what you can do.">
+              <${Segmented} label="Previews" value=${look.previews} onChange=${(v) => saveLook({ previews: v })}
+                options=${[{ value: 'hover', label: 'When I point' }, { value: 'key', label: 'Only with Space' }]} />
+            </${Setting}>
             <${Setting} title="Show commands" body="Each card can show the terminal command that gives the same answer, to copy. Off keeps the hub quiet.">
               <${Switch} label="Show commands" checked=${!!s.showCommands} onChange=${(v) => save({ showCommands: v })} word=${['Shown', 'Hidden']} />
             </${Setting}>

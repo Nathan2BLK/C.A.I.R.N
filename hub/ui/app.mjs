@@ -33,6 +33,8 @@ import { shouldOpenGuide, guideResume } from './lib/model-guide.mjs';
 import { startHubWatch } from './lib/hub-watch.mjs';
 import { loadFeatures, routeShownNow } from './lib/features.mjs';
 import { startLively, stopLively } from './lib/lively.mjs';
+import { startMorph } from './lib/morph.mjs';
+import { ThingLayer } from './components/thing-layer.mjs';
 import { startLiveActivity, openPanel } from './lib/activity.mjs';
 import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
 import { CoachMarks } from './components/tour.mjs';
@@ -135,6 +137,7 @@ function useGlobalKeys({ onPalette, onHelp, route }) {
 // Livelier controls: pointer effects on top of the motion rules, off with reduced motion or without hover.
 function useLively() {
   useEffect(() => { startLively(); return stopLively; }, []);
+  useEffect(startMorph, []);
 }
 
 function App() {
@@ -223,6 +226,7 @@ function App() {
         closeConfirm();
         handleApplied(c.action, data, { invalidates: c.invalidates || ['/api/'], done: c.done, meta });
       }} />
+    <${Boundary} what="the preview and the menu" compact fallback=${null}><${ThingLayer} /></${Boundary}>
     <${Boundary} what="the activity panels" compact fallback=${null}><${LivePanels} /></${Boundary}>
     <div class="live-corner"><${Toaster} /><${JobsDock} /></div>
   </div>`;

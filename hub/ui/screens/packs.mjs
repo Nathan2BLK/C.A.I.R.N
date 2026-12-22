@@ -19,6 +19,8 @@ import { toast } from '../components/toast.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { PackSourceDialog } from '../components/pack-source-dialog.mjs';
 import { PackArt } from '../components/pack-art.mjs';
+import { thing } from '../lib/things.mjs';
+import { packThing } from '../components/thing-kinds.mjs';
 
 // Sample data: an agent switched in a preview is replayed onto the mock install, so the screen follows.
 function mockAfterAgent(env, pack, agent, enabled) {
@@ -59,9 +61,9 @@ function PackSwitch({ p, onToggle }) {
 }
 
 function PackCard({ p, i, onToggle }) {
-  return html`<article class=${`pk-card lively-card ${p.enabled ? 'is-on' : ''} settle-in`} data-k=${String(Math.min(i, 7))} aria-labelledby=${`pk-${p.name}`}>
+  return html`<article class=${`pk-card lively-card ${p.enabled ? 'is-on' : ''} settle-in`} data-k=${String(Math.min(i, 7))} aria-labelledby=${`pk-${p.name}`} data-morph-group ...${thing('pack', p.name, () => packThing(p, { onToggle, art: html`<${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} size=${52} />` }))}>
     <div class="pk-card-top">
-      <${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} />
+      <span class="pk-card-art" data-morph=${`pack:${p.name}`}><${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} /></span>
       <div class="pk-card-tags">
         ${p.layer ? html`<span class="pk-layer">${p.layer}</span>` : null}
         ${p.update && p.update.available ? html`<${Badge} tone=${p.update.major ? 'warn' : 'info'} icon="arrowUp">Update</${Badge}>` : null}
@@ -111,10 +113,10 @@ function PackDetail({ p, onToggle, onAgent, onSource }) {
   const groups = c ? Object.fromEntries(c.groups.map((g) => [g.id, g.items])) : {};
   const canSwitch = p.kind !== 'personal' && !p.base;
   const switchable = c ? c.agents.filter((a) => !a.lock).length : 0;
-  return html`<div class="pk-detail fade-in">
+  return html`<div class="pk-detail fade-in" data-morph-group>
     <a class="pk-back link-btn small" href=${href('packs')}><${Icon} name="arrowLeft" size=${14} /><span>All packs</span></a>
     <header class="pk-hero lively-card">
-      <${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} size=${128} />
+      <span class="pk-hero-art" data-morph=${`pack:${p.name}`}><${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} size=${128} /></span>
       <div class="pk-hero-text">
         <p class="pk-hero-tags">${p.layer ? html`<span class="pk-layer">${p.layer}</span>` : null}<code>${p.name}</code>${p.version ? html`<span class="faint num">v${p.version}</span>` : null}</p>
         <h1 class="pk-hero-title">${p.title}</h1>
@@ -165,6 +167,7 @@ export function PacksScreen({ route }) {
   const [checking, setChecking] = useState(false);
   const query = (route && route.query) || {};
   const [filter, setFilter] = useState(PACK_FILTERS.includes(query.show) ? query.show : 'all');
+  useEffect(() => { if (PACK_FILTERS.includes(query.show)) setFilter(query.show); }, [query.show]);
   const mock = apiMode().mode === 'mock';
   const name = route && route.params && route.params.id;
   useEffect(() => { document.title = 'Packs · Cairn'; }, []);

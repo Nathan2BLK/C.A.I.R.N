@@ -12,7 +12,7 @@ const ui = (path) => readFileSync(new URL(`../hub/ui/${path}`, import.meta.url),
 
 test('look: anything becomes a complete look; unknown values fall back to the defaults', () => {
   assert.deepEqual(normalizeLook(null), DEFAULT_LOOK);
-  assert.deepEqual(normalizeLook({ motion: 'calm', text: 'huge', corners: 'round', extra: 1 }), { motion: 'calm', text: 'default', corners: 'round', rail: 'labels' });
+  assert.deepEqual(normalizeLook({ motion: 'calm', text: 'huge', corners: 'round', extra: 1 }), { motion: 'calm', text: 'default', corners: 'round', rail: 'labels', previews: 'hover' });
   for (const [key, values] of Object.entries(LOOK_OPTIONS)) assert.ok(values.includes(DEFAULT_LOOK[key]), `${key} default is one of its values`);
 });
 

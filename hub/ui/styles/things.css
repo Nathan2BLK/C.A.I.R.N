@@ -1,0 +1,63 @@
+/* =========================================================
+   Things (lib/things.mjs): the preview card, the right-click menu, sliders with stops, and the morph between a
+   card and its page. Colours and motion are tokens only, so Motion › Still and the four accents apply by themselves.
+   ========================================================= */
+.thing-card, .thing-menu {
+  position: fixed; z-index: 60; left: 0; top: 0;
+  background: var(--surface-raised); color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: var(--p-radius-lg); box-shadow: var(--shadow-3);
+}
+
+/* ---------- Preview card ---------- */
+.thing-card { width: 320px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: var(--p-space-4); animation: thing-in var(--dur-shift) var(--ease-lift); transform-origin: 0 24px; }
+.thing-card[data-side="left"] { transform-origin: 100% 24px; }
+.thing-card[data-side="below"] { transform-origin: 24px 0; }
+.thing-card[data-side="above"] { transform-origin: 24px 100%; }
+.thing-card.is-held { border-color: var(--accent-line); }
+@keyframes thing-in { from { opacity: 0; transform: scale(0.97); } }
+.thing-card-head { display: flex; align-items: center; gap: var(--p-space-3); }
+.thing-card-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--p-radius-md); background: var(--accent-soft); color: var(--accent-ink); }
+.thing-card-kind { margin: 0; font-size: var(--p-text-xs); color: var(--text-3); }
+.thing-card-title { margin: 0; font-size: var(--p-text-lg); line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+.thing-card-line { margin: var(--p-space-3) 0 0; font-size: var(--p-text-sm); color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.thing-card-facts { margin: var(--p-space-3) 0 0; display: grid; gap: 6px; font-size: var(--p-text-sm); }
+.thing-card-facts > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: var(--p-space-2); }
+.thing-card-facts dt { color: var(--text-3); }
+.thing-card-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: var(--font-numeric); }
+.thing-card-links { list-style: none; margin: var(--p-space-3) calc(var(--p-space-2) * -1) 0; padding: 0; }
+.thing-card-links a { display: block; padding: 6px var(--p-space-2); border-radius: var(--p-radius-sm); color: var(--text); text-decoration: none; font-size: var(--p-text-sm); font-weight: 550; }
+.thing-card-links a:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.thing-card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px var(--p-space-3); margin-top: var(--p-space-3); padding-top: var(--p-space-2); border-top: 1px solid var(--line); font-size: var(--p-text-xs); color: var(--text-3); }
+[data-thing].is-previewed { outline: 1px solid var(--accent-line); outline-offset: -1px; }
+.rail-item[data-thing].is-previewed { outline: 0; }
+
+/* ---------- Right-click menu ---------- */
+.thing-menu { min-width: 232px; max-width: 340px; padding: 5px; outline: 0; user-select: none; animation: thing-in var(--dur-tap) var(--ease-lift); transform-origin: 0 0; }
+.thing-menu-head { display: flex; align-items: center; gap: 6px; margin: 0; padding: 5px 10px 7px; font-size: var(--p-text-xs); color: var(--text-3); }
+.thing-act { position: relative; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 4px 10px; border-radius: var(--p-radius-md); font-size: var(--p-text-sm); cursor: default; }
+.thing-act .icon { color: var(--text-3); flex: none; }
+.thing-act.is-on, .thing-act.is-on .icon { color: var(--accent-ink); }
+.thing-act.is-danger, .thing-act.is-danger .icon { color: var(--error); }
+.thing-act.has-line { margin-top: 9px; }
+.thing-act.has-line::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; border-top: 1px solid var(--line); }
+.thing-act-keys { display: inline-flex; gap: 3px; }
+/* The highlight: one stone that slides to the row under the pointer or the arrow keys. */
+.thing-menu::before { content: ""; position: absolute; left: 5px; right: 5px; top: 0; height: var(--row-h, 0px); border-radius: var(--p-radius-md); background: var(--accent-soft); opacity: 0; transform: translateY(var(--row-y, 0px)); }
+.thing-menu.has-row::before { opacity: 1; }
+.lively .thing-menu.has-row::before { transition: transform 110ms var(--ease-shift); }
+
+/* ---------- Sliders with stops ---------- */
+.slider-rail { position: relative; display: flex; flex: 1; min-width: 80px; }
+.slider-stops { position: absolute; left: 6px; right: 6px; top: 0; width: calc(100% - 12px); height: 100%; pointer-events: none; overflow: visible; }
+.slider-stops line { stroke: var(--text-3); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.slider-stops line.is-on { stroke: var(--accent); }
+.slider-note { min-width: 0; font-size: var(--p-text-xs); color: var(--text-3); }
+.slider-note.is-on { color: var(--accent-ink); font-weight: 600; }
+
+/* ---------- Morph between a card and its page ---------- */
+::view-transition-group(cairn-morph) { animation-duration: 320ms; animation-timing-function: var(--ease-settle); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .thing-card, .thing-menu { animation: none; }
+}
