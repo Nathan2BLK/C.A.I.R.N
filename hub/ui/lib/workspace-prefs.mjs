@@ -52,7 +52,7 @@ export const WORKSPACE_PREFS_DEFAULT = Object.freeze({
 
 const oneOf = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
 const clamp = (value, { min, max, default: fallback }) => (Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback);
-const SAFE_VALUE = /^[A-Za-z0-9][\w.:/@[\]-]{0,79}$/;
+const SAFE_VALUE = /^[A-Za-z0-9][\w.:/@#+[\]-]{0,119}$/; // as core/workspace/argv-values.mjs validOptionValue
 const SAFE_ID = /^[A-Za-z0-9][\w.:-]{0,79}$/;
 const SESSION_ID = /^ws-[a-z0-9-]{4,40}$/;
 

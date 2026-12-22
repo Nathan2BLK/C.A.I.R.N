@@ -2,18 +2,20 @@
 // changed, usage in the tool's own unit, and the session's details (folder, command, how to open it in the tool).
 import { html } from '../vendor/preact-htm.mjs';
 import { sessionFlow } from '../lib/workspace-events.mjs';
-import { agentLine, agentTokens, agentTree, folderLabel, KIND_WORD, relPath, stonesFor, toolName, usageModel } from '../lib/model-workspace.mjs';
+import { agentLine, agentTokens, agentTree, folderLabel, KIND_WORD, relPath, stonesFor, teamState, toolName, usageModel } from '../lib/model-workspace.mjs';
 import { fmtDateTime, fmtDurationMs } from '../lib/format.mjs';
 import { CopyButton } from './controls.mjs';
 import { PlanList } from './ws-conversation.mjs';
+import { Icon } from './icons.mjs';
 import { AgentFace } from './agent-face.mjs';
 import { friendlyAgentName } from '../lib/agent-face.mjs';
 
-function Agents({ state, faces = 'faces' }) {
+function Agents({ state, tool, faces = 'faces' }) {
+  const team = teamState(state, tool);
   const tree = agentTree(state.agents);
   const flow = sessionFlow(state);
   const liveTotal = state.live ? (state.live.inputTokens || 0) + (state.live.cacheWriteTokens || 0) + (state.live.outputTokens || 0) : 0;
-  return html`<ol class="ws-lanes">
+  return html`<p class=${`ws-team ${team.used ? 'is-used' : ''}`}><${Icon} name="team" size=${14} /><span><strong>${team.label}.</strong> ${team.text}</span></p><ol class="ws-lanes">
     ${tree.map((agent) => {
       const { stones, more } = stonesFor(state, agent.id);
       const run = flow.runs.find((r) => r.id === agent.id);
@@ -69,7 +71,7 @@ function Details({ state, tool }) {
       <span class="code ws-break">${state.cwd}</span>
       ${state.cwd ? html`<${CopyButton} text=${state.cwd} label="Copy the path" variant="ghost" />` : null}
     </dd></div>
-    <div><dt>Agent</dt><dd>${state.agentName || 'The tool’s own'}</dd></div>
+    <div><dt>Agent</dt><dd>${state.agentName && state.agentActive !== false ? state.agentName : 'The tool’s own'}</dd></div>
     ${state.startedAt ? html`<div><dt>Started</dt><dd>${fmtDateTime(state.startedAt)}</dd></div>` : null}
     ${state.command ? html`<div><dt>Command Cairn ran</dt><dd><pre class="ws-output">${state.command}</pre></dd></div>` : null}
     <div><dt>In the tool itself</dt><dd class="ws-break">${continueHint(state, tool)}</dd></div>
@@ -90,7 +92,7 @@ export function SidePanel({ state, tool, tab, onTab, shown = null, faces = 'face
         ${SIDE_TAB_LABELS[t]}${counts[t] ? html`<span class="ws-count">${counts[t]}</span>` : null}</button>`)}
     </div>
     <div class="ws-side-body" id="ws-side-body" role="tabpanel" aria-labelledby=${`ws-tab-${tab}`}>
-      ${tab === 'agents' ? html`<${Agents} state=${state} faces=${faces} />` : null}
+      ${tab === 'agents' ? html`<${Agents} state=${state} tool=${tool} faces=${faces} />` : null}
       ${tab === 'plan' ? (state.plan.length ? html`<${PlanList} plan=${state.plan} />` : html`<p class="small ws-muted ws-side-pad">No plan yet. It appears when the agent writes one.</p>`) : null}
       ${tab === 'files' ? (state.files.length
         ? html`<ul class="ws-files">${state.files.slice(0, 80).map((p) => html`<li key=${p} class="code" title=${p}>${relPath(state.cwd, p)}</li>`)}</ul>`

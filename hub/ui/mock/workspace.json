@@ -139,15 +139,15 @@
     "via": "shim",
     "version": "1.4.2",
     "supports": {
-     "resume": false,
+     "resume": true,
      "interrupt": true,
      "cost": false,
-     "subAgents": false,
-     "models": false,
+     "subAgents": true,
+     "models": true,
      "approvals": true
     },
     "models": null,
-    "defaultAgent": null,
+    "defaultAgent": "coordinator",
     "unit": "premium-requests",
     "install": "Install GitHub Copilot CLI.",
     "note": "Agent Client Protocol support in Copilot CLI is a public preview.",
@@ -398,7 +398,8 @@
     "lastSeq": 29,
     "queued": 0,
     "canContinue": true,
-    "scratch": false
+    "scratch": false,
+    "agentActive": true
    },
    {
     "id": "ws-mock-kiro",
@@ -434,7 +435,8 @@
     "lastSeq": 13,
     "queued": 0,
     "canContinue": true,
-    "scratch": false
+    "scratch": false,
+    "agentActive": true
    },
    {
     "id": "ws-mock-chat",
@@ -504,7 +506,7 @@
     "last": "One risky spot: the new route reads a session id from the path; it is checked against a strict pattern before use, which is good. Nothing else stands out.",
     "lastSeq": 10,
     "queued": 0,
-    "canContinue": false,
+    "canContinue": true,
     "scratch": false
    }
   ],

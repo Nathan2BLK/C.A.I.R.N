@@ -526,6 +526,12 @@ async function mockWorkspace(path, body) {
       : body.tool === 'kiro' ? 'kiro-cli acp' : body.tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp';
     return envelope('workspace/sessions', { preview: true, tool: body.tool, cwd: body.cwd || 'C:\\Users\\you\\code\\project', command, level: body.level, agent: body.agent, warnings: ['Sample data: nothing starts on this laptop.'] });
   }
+  if (/\/switch$/.test(clean) && body.preview) {
+    const { state } = (await mockGet(clean.replace(/\/switch$/, ''))).data;
+    const said = state.items.filter((item) => (item.kind === 'user' || (item.kind === 'assistant' && !item.agent)) && item.text);
+    const brief = `You are taking over a conversation the person had with another tool. You work in the same folder.\n\n${said.map((item) => `${item.kind === 'user' ? 'Person' : 'Agent'}: ${item.text}`).join('\n\n')}\n\nThe person's next message:`;
+    return envelope('workspace/switch', { preview: true, tool: body.tool, agent: body.agent, brief, passed: { messages: said.length, left: 0, cut: 0, files: state.files.length, plan: state.plan.length } });
+  }
   // Team › Create on sample data: the request to the coach opens a made-up chat, so the page can be tried.
   if (clean === '/api/workspace/sessions' && /^Ask the coach to /.test(body.text || '')) return envelope('workspace/sessions', { session: { id: 'ws-mock-coach' } }, ['Sample data: a made-up chat with the coach. Nothing is created.']);
   throw new ApiError('Sample data: no session starts or changes. Open Cairn on your own data to use the workspace.', { status: 409, resource: clean });

@@ -113,6 +113,9 @@ export function autoAnswer(level, toolCall, options, cwd, seams) {
   return null;
 }
 
+/** The option of an agent's list that chooses its custom agent (Copilot CLI: id "agent", category "_agent"). */
+const agentOption = (configOptions) => (Array.isArray(configOptions) ? configOptions : []).find((option) => option?.id === 'agent' || /^_?agent$/.test(String(option?.category ?? ''))) ?? null;
+
 /**
  * @param {{ launch, tool: { id, name, args }, cwd, options: { level, agent, model, resume }, emit, spawnImpl?, env?, requestTimeoutMs? }} input
  */
@@ -141,6 +144,21 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   const seenCalls = new Set();
   let sessionOptions = []; // Cairn's shape
   let legacyModels = false; // the agent only knows session/set_model
+  // Sub-agents. Copilot starts one with a tool call that names an agent type, then marks that agent's own calls
+  // and messages with an id of its own (`_meta["github.com/copilot"].agentId`).
+  const openAgents = new Map(); // tool call id -> { name, key: its own id once seen }
+  const agentKeys = new Map(); // its own id -> tool call id
+  const agentFor = (update) => {
+    const key = update?._meta?.['github.com/copilot']?.agentId;
+    if (typeof key !== 'string') return null;
+    if (agentKeys.has(key)) return agentKeys.get(key);
+    const free = [...openAgents].filter(([, agent]) => !agent.key);
+    // Two different agents starting together cannot be told apart yet: the work stays under the main agent.
+    if (!free.length || new Set(free.map(([, agent]) => agent.name)).size > 1) return null;
+    free[0][1].key = key;
+    agentKeys.set(key, free[0][0]);
+    return free[0][0];
+  };
 
   const setOptions = (list, by = null) => {
     sessionOptions = list;
@@ -166,20 +184,20 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
 
   function closeStream() {
     if (!stream) return;
-    emit({ type: stream.kind, id: stream.id, text: stream.text });
+    emit({ type: stream.kind, id: stream.id, agent: stream.agent, text: stream.text });
     stream = null;
   }
 
-  function chunk(kind, content, messageId) {
+  function chunk(kind, content, messageId, agent = null) {
     const text = textOf(content);
     if (!text) return;
-    if (!stream || stream.kind !== kind || (messageId && stream.messageId !== messageId)) {
+    if (!stream || stream.kind !== kind || stream.agent !== agent || (messageId && stream.messageId !== messageId)) {
       closeStream();
       streamSeq += 1;
-      stream = { kind, id: messageId ? `${kind}-${messageId}` : `${kind}-${turn}-${streamSeq}`, messageId: messageId ?? null, text: '' };
+      stream = { kind, id: messageId ? `${kind}-${messageId}` : `${kind}-${turn}-${streamSeq}`, messageId: messageId ?? null, agent, text: '' };
     }
     stream.text += text;
-    emit({ type: kind === 'message' ? 'message.delta' : 'thought.delta', id: stream.id, text });
+    emit({ type: kind === 'message' ? 'message.delta' : 'thought.delta', id: stream.id, agent, text });
   }
 
   function toolCall(update, opening) {
@@ -189,20 +207,30 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     if (opening || !seenCalls.has(id)) {
       seenCalls.add(id);
       closeStream();
-      emit({ type: 'tool.call', id, name: update.title ?? null, kind: kind ?? 'other', title: update.title || 'Tool call', detail: inputSummary(update.rawInput),
+      const agent = agentFor(update);
+      const helper = typeof update.rawInput?.agent_type === 'string' && update.rawInput.agent_type ? update.rawInput : null;
+      emit({ type: 'tool.call', id, agent, name: update.title ?? null, kind: helper ? 'agent' : kind ?? 'other', title: update.title || 'Tool call', detail: inputSummary(update.rawInput),
         locations: pathsOf(update.locations), status: STATUS[update.status] ?? 'pending' });
+      if (helper) {
+        openAgents.set(id, { name: helper.agent_type, key: null });
+        emit({ type: 'agent.started', id, parent: agent || 'main', name: helper.agent_type.slice(0, 80), description: typeof helper.description === 'string' ? helper.description.slice(0, 200) : null });
+      }
       if (opening) return;
     }
     const output = textOf(update.content) || (update.rawOutput != null ? inputSummary(update.rawOutput) : '');
     emit({ type: 'tool.update', id, status: STATUS[update.status] ?? undefined, title: update.title ?? undefined,
       output: output ? output.slice(0, OUTPUT_CAP) : undefined, locations: pathsOf(update.locations) });
+    if (openAgents.has(id) && (update.status === 'completed' || update.status === 'failed')) {
+      openAgents.delete(id);
+      emit({ type: 'agent.ended', id, ok: update.status === 'completed' });
+    }
   }
 
   function onUpdate(update) {
     if (!update || loading) return;
     switch (update.sessionUpdate) {
-      case 'agent_message_chunk': case 'agent_message': chunk('message', update.content, update.messageId); break;
-      case 'agent_thought_chunk': case 'agent_thought': chunk('thought', update.content, update.messageId); break;
+      case 'agent_message_chunk': case 'agent_message': chunk('message', update.content, update.messageId, agentFor(update)); break;
+      case 'agent_thought_chunk': case 'agent_thought': chunk('thought', update.content, update.messageId, agentFor(update)); break;
       case 'tool_call': toolCall(update, true); break;
       case 'tool_call_update': toolCall(update, false); break;
       case 'plan': case 'plan_update':
@@ -305,9 +333,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     const modes = opened?.modes?.availableModes?.map((mode) => ({ id: mode.id, name: mode.name })) ?? null;
     emit({ type: 'session.info', toolSessionId: sessionId, version: init.agentInfo?.version ?? null, model: options.model ?? null, modes,
       capabilities: Object.keys(agentCaps).filter((key) => agentCaps[key] && key !== '_meta') });
-    if (tool.id !== 'kiro' && options.agent && modes?.some((mode) => mode.id === options.agent)) {
-      await request('session/set_mode', { sessionId, modeId: options.agent }).catch(() => emit({ type: 'notice', level: 'warn', text: `Could not switch to ${options.agent}.` }));
-    }
+    if (options.agent) opened = await startAs(options.agent, opened);
     // What the person can choose in this session, then the choices made before it started.
     const legacy = Array.isArray(opened?.configOptions) ? null : legacyModelOption(opened?.models);
     legacyModels = Boolean(legacy);
@@ -324,6 +350,35 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     }
   }
 
+  /**
+   * Start as the asked agent and say whether the tool really did: through its agent option (Copilot CLI), its
+   * modes (Kiro CLI and others), or not at all. A tool that ignores the request must not look as if it obeyed.
+   */
+  async function startAs(agent, opened) {
+    let active = null;
+    let after = opened;
+    try {
+      const option = agentOption(opened?.configOptions);
+      if (option && flatChoices(option.options).some((choice) => choice.value === agent)) {
+        if (option.currentValue !== agent) {
+          const result = await request('session/set_config_option', { sessionId, configId: option.id, value: agent }, { timeoutMs: 30_000 });
+          if (Array.isArray(result?.configOptions)) after = { ...opened, configOptions: result.configOptions };
+        }
+        active = true;
+      } else if (opened?.modes?.currentModeId === agent) {
+        active = true;
+      } else if (opened?.modes?.availableModes?.some((mode) => mode.id === agent)) {
+        await request('session/set_mode', { sessionId, modeId: agent }, { timeoutMs: 30_000 });
+        active = true;
+      } else if (option || opened?.modes) {
+        active = false; // it lists its agents, and this one is not there
+      } else if (tool.id !== 'kiro') active = false;
+    } catch { active = false; }
+    if (active === false) emit({ type: 'notice', level: 'warn', text: `${tool.name} did not start as ${agent}: this session uses the tool's own agent. Update ${tool.name}, then run Setup again in Cairn.` });
+    emit({ type: 'session.info', agentActive: active });
+    return after;
+  }
+
   async function setOption(id, value, by) {
     const option = sessionOptions.find((o) => o.id === id);
     if (!option) throw new Error(`${tool.name} does not offer "${id}" in this session.`);
@@ -338,13 +393,14 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     setOptions(Array.isArray(result?.configOptions) ? mapConfigOptions(result.configOptions) : sessionOptions.map((o) => (o.id === id ? { ...o, value } : o)), by);
   }
 
-  async function send(text) {
+  // `brief`: what an earlier conversation said, sent with the message and kept apart from the person's words.
+  async function send({ text, brief = null }) {
     busy = true;
     turn += 1;
     emit({ type: 'turn.started', turn, text });
     try {
       await ready;
-      const result = await request('session/prompt', { sessionId, prompt: [{ type: 'text', text }] }, { timeoutMs: 0 });
+      const result = await request('session/prompt', { sessionId, prompt: [{ type: 'text', text: brief ? `${brief}\n\n${text}` : text }] }, { timeoutMs: 0 });
       closeStream();
       const usage = result.usage || {};
       if (Object.keys(usage).length) emit({ type: 'usage', inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cacheReadTokens: usage.cachedReadTokens, cacheWriteTokens: usage.cachedWriteTokens });
@@ -392,10 +448,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         stopTree(child);
       });
     },
-    prompt(text) {
+    prompt(text, { brief = null } = {}) {
       if (ended) throw new Error('This session has ended.');
-      if (busy) { queue.push(text); return { queued: queue.length }; }
-      send(text);
+      if (busy) { queue.push({ text, brief }); return { queued: queue.length }; }
+      send({ text, brief });
       return { queued: 0 };
     },
     answer(requestId, optionId) {
