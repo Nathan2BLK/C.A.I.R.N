@@ -260,3 +260,48 @@ test('workspace draft: the sentence and the labels say where the session works',
   assert.equal(placeWord({ place: 'copy' }), 'On a separate copy');
   assert.equal(placeWord({ place: null }), null);
 });
+
+test('workspace copy: a session that ends, a hub that crashes or a history that ages out never takes the copy\'s work', async (t) => {
+  const box = sandbox(t);
+  const session = await startOnCopy(box);
+  const copyDir = join(box.copies, session.id);
+  writeFileSync(join(copyDir, 'idea.md'), 'only on the copy\n');
+
+  // The session ends: the copy and its work stay.
+  await stopped(box, session.id);
+  assert.equal(readFileSync(join(copyDir, 'idea.md'), 'utf8'), 'only on the copy\n');
+  assert.equal(box.m.copy(session.id).unrecovered, 1);
+
+  // The hub is cut mid-session (a crash): the index still shows it running. The next start closes the session as
+  // lost and leaves the copy alone; the work can still be seen, brought back, and the session reopened there.
+  const indexPath = join(box.cairnHome, 'workspace', 'sessions', 'index.json');
+  const index = JSON.parse(readFileSync(indexPath, 'utf8'));
+  index.sessions[0].status = 'working';
+  writeFileSync(indexPath, JSON.stringify(index));
+  const after = new WorkspaceManager({ cairnHome: box.cairnHome, userHome: box.userHome, resolve: fakeResolve });
+  t.after(() => after.close());
+  const row = after.list().find((r) => r.id === session.id);
+  assert.equal(row.status, 'ended');
+  assert.equal(row.place, 'copy');
+  assert.equal(readFileSync(join(copyDir, 'idea.md'), 'utf8'), 'only on the copy\n');
+  assert.equal(after.copy(session.id).unrecovered, 1);
+  assert.deepEqual(after.tidyCopies().removed, []);
+  assert.throws(() => after.forget(session.id), (e) => e.code === 'copy_has_work');
+
+  // Its history ages out of the list (or the index is lost): the copy is still on disk, still listed, and
+  // tidying still refuses to take it.
+  writeFileSync(indexPath, JSON.stringify({ schema: 'cairn.workspace/1', sessions: [] }));
+  const later = new WorkspaceManager({ cairnHome: box.cairnHome, userHome: box.userHome, resolve: fakeResolve });
+  t.after(() => later.close());
+  assert.equal(later.list().length, 0);
+  const copies = later.copies();
+  assert.equal(copies.length, 1);
+  assert.equal(copies[0].unrecovered, 1);
+  assert.deepEqual(later.tidyCopies().removed, []);
+  assert.equal(readFileSync(join(copyDir, 'idea.md'), 'utf8'), 'only on the copy\n');
+  // And it can still come back, by the copy's id, then be tidied away once nothing would be lost.
+  assert.equal(later.bringBack(session.id).brought, 1);
+  assert.equal(readFileSync(join(box.project, 'idea.md'), 'utf8'), 'only on the copy\n');
+  assert.deepEqual(later.tidyCopies().removed, [session.id]);
+  assert.equal(existsSync(copyDir), false);
+});

@@ -519,6 +519,11 @@ export class WorkspaceManager {
     }
   }
   #sessionCopy(id) {
+    // A copy outlives its session's history: it is then reached by its own id, so its work can still come back.
+    if (!this.sessions.has(id) && !this.index.some((row) => row.id === id)) {
+      const orphan = COPY_ID.test(String(id)) ? getCopy(this.copiesDir, id) : null;
+      if (orphan) return { rec: null, copy: orphan };
+    }
     const rec = this.#record(id);
     const copy = this.#copyOf(rec);
     if (!copy) throw new WorkspaceError(404, 'no_copy', this.#isCopySession(rec) ? 'The separate copy of this session was removed.' : 'This session works in its folder, not on a separate copy.');
