@@ -631,6 +631,41 @@ fn set_autostart(app: &AppHandle, on: bool) {
 
 /// Stops Cairn, then exits. `service stop` is bounded by its timeout (cairn::timeout_for), so Quit
 /// always ends the app, even when the engine does not answer.
+/// Is there a tray to put an icon in? GNOME shows none unless an extension provides the
+/// StatusNotifier service; without one, hiding the window would leave Cairn with no way back in.
+/// Only a clear "no owner" answer counts as no tray: if the question cannot be asked, the tray is assumed.
+fn tray_available() -> bool {
+    static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        if !cfg!(target_os = "linux") {
+            return true;
+        }
+        let mut command = std::process::Command::new("gdbus");
+        command.args([
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.DBus",
+            "--object-path",
+            "/org/freedesktop/DBus",
+            "--method",
+            "org.freedesktop.DBus.NameHasOwner",
+            "org.kde.StatusNotifierWatcher",
+        ]);
+        match command.output() {
+            Ok(out) if out.status.success() => {
+                !name_has_no_owner(&String::from_utf8_lossy(&out.stdout))
+            }
+            _ => true,
+        }
+    })
+}
+
+/// `gdbus call ... NameHasOwner` prints `(true,)` or `(false,)`.
+fn name_has_no_owner(output: &str) -> bool {
+    output.trim().starts_with("(false")
+}
+
 fn quit(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || {
@@ -988,7 +1023,15 @@ fn main() {
             #[cfg(feature = "updater")]
             updates::init(app.handle());
             build_window(app.handle())?;
-            build_tray(app.handle())?;
+            let tray = tray_available();
+            if tray {
+                build_tray(app.handle())?;
+            } else {
+                note(
+                    app.handle(),
+                    "No system tray on this desktop: closing the window closes the app, Cairn keeps running in the background.",
+                );
+            }
             if !background_start {
                 show_window(app.handle());
             }
@@ -1001,10 +1044,14 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window keeps Cairn in the tray; Quit in the tray menu stops it.
+            // Closing the window keeps Cairn in the tray; Quit in the tray menu stops it. With no tray
+            // (GNOME without the extension) there is nothing to bring it back from: the app closes, the
+            // background hub keeps running, and opening Cairn again shows the window.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+                if tray_available() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
         })
         .run(tauri::generate_context!())
@@ -1014,6 +1061,14 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_clear_no_owner_answer_means_no_tray() {
+        assert!(name_has_no_owner("(false,)\n"));
+        assert!(!name_has_no_owner("(true,)\n"));
+        assert!(!name_has_no_owner(""));
+        assert!(!name_has_no_owner("Error: no session bus"));
+    }
 
     fn status(running: bool, url: Option<&str>, supervisor: Option<bool>) -> cairn::ServiceStatus {
         cairn::ServiceStatus {
