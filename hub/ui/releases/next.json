@@ -2,7 +2,7 @@
   "schema": "cairn.release-story/1",
   "version": "next",
   "headline": "Make your own agents, see who is working, and know whether a change helps",
-  "summary": "Packs, Create and Feedback get their own screens, agents get a face in the Workspace, your brain can be backed up to your own GitHub in one click, and a controlled experiment tells you whether a change to your setup helps.",
+  "summary": "The Workspace gets its own window and agents get a face. Packs, Create and Feedback get their own screens, your brain can be backed up to your GitHub in one click, and a controlled experiment tells you whether a change to your setup helps.",
   "highlights": [
     {
       "id": "create",
@@ -48,8 +48,8 @@
     },
     {
       "id": "workspace",
-      "title": "See who is working, at a glance",
-      "pitch": "Each agent has a face: a small stone character that shows whether it is working, waiting for you, or done. One dial chooses how much you see, from the story to the full trace, and the plan builds up as a cairn, one stone per finished part. Prefer plain names? Turn faces off in Customize.",
+      "title": "A Workspace of its own, where you see who is working",
+      "pitch": "In the Cairn app, the Workspace opens in its own window, apart from the control board. Each agent has a face that shows whether it is working, waiting for you, or done. One dial chooses how much you see, and the plan builds up as a cairn, one stone per finished part.",
       "image": {
         "name": "workspace",
         "alt": "The Workspace: a session with the agents' stone faces, the detail dial and the plan as a cairn in the title bar.",
