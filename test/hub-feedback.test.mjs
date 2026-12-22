@@ -112,3 +112,25 @@ test('feedback: an own word inside an email address takes the whole address with
   const out = scrubText('write to jane.doe@acme.com please', { terms: ['Acme'] });
   assert.ok(!/jane|acme/i.test(out.text), out.text);
 });
+
+test('feedback: a name does not survive in a folder with spaces, another repository or an address without https', () => {
+  for (const text of [
+    'open C:\\Users\\Jane Doe\\OneDrive - Contoso\\brain\\a.md failed', 'in C:\\Users\\Jane\\OneDrive - Contoso failed',
+    "C:\\Users\\O'Contoso\\x failed", '"/Users/jane contoso/Work Stuff/a.md" failed', '\\\\srv01\\Contoso Share\\plan v2 final.docx failed',
+    'file:///C:/Users/Jane Contoso/x.md failed', 'https://github.com/contoso/secret-app/pull/4 failed', 'github.com/contoso/secret-app failed',
+    ['git', 'github.com:contoso/secret-app.git failed'].join('@'), 'wiki.contoso.com failed', 'wiki.contoso.com/page failed',
+    `https://jane:${'pw'}@github.com/contoso/x failed`, 'https://github.com/Nathan2BLK/C.A.I.R.N-contoso failed',
+  ]) {
+    const out = scrubText(text).text;
+    assert.ok(!/contoso|jane|doe|srv01|secret-app|plan v2/i.test(out), `${text} => ${out}`);
+    assert.match(out, /failed$/, `${text} => ${out}`);
+  }
+  const plain = 'node.js, README.md and hub/ui/app.mjs, then 3 and/or 4: Setup > Packs.';
+  assert.equal(scrubText(plain).text, plain);
+});
+
+test('feedback: cleaning stays fast on long hostile text', () => {
+  const start = performance.now();
+  for (const text of ['a.'.repeat(4000), 'C:\\' + 'a b '.repeat(2000), '\\\\s\\' + 'a - '.repeat(2000), 'a@' + 'b.'.repeat(4000), 'C:\\a '.repeat(1500), '/home/' + 'x/'.repeat(4000)]) scrubText(text, { terms: ['Acme Cloud'] });
+  assert.ok(performance.now() - start < 1500, `${performance.now() - start} ms`);
+});

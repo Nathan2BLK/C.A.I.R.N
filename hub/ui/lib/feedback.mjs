@@ -96,13 +96,30 @@ export function termPattern(term) {
   return new RegExp(`${edge}${body}${tail}`, 'giu');
 }
 
-const ALLOWED_LINK_HOSTS = ['github.com', 'githubusercontent.com', 'claude.ai', 'anthropic.com', 'localhost', '127.0.0.1'];
-const hostAllowed = (host) => ALLOWED_LINK_HOSTS.some((ok) => host === ok || host.endsWith(`.${ok}`));
+// Only links to Cairn's own repository stay: any other address, another GitHub repository included, can name an employer.
+const CAIRN_LINK = /^https:\/\/github\.com\/Nathan2BLK\/C\.A\.I\.R\.N(?:[/?#]|$)/i;
 
-// Built-in rules, in order. Each says what it took out so the screen can name it.
+// A path: folders may hold spaces ("Jane Doe", "OneDrive - Acme"), so a segment runs to the next separator. The
+// last one stops at a space, unless it goes on to a file extension or a " - Name" tail.
+const PATH_REST = String.raw`(?:[^\\/\r\n"\x60<>|*?:]{1,80}[\\/])*(?:[^\\/\r\n"\x60<>|*?:]{1,60}\.[A-Za-z0-9]{1,6}\b|[^\s"\x60<>|]*(?: - [^\s"\x60<>|]+)*)`;
+
+// Built-in rules, in order. Each says what it took out so the screen can name it. Whole paths and links go first,
+// so that no later rule cuts one in half and leaves the rest readable.
 const RULES = [
+  { id: 'path', label: 'a file path', replace: '[path removed]', pattern: [
+    new RegExp(String.raw`(?:file:\/{2,3})?\b[A-Za-z]:[\\/]${PATH_REST}`, 'gi'),
+    new RegExp(String.raw`(?<![\w\\])\\\\[A-Za-z0-9._$-]{1,63}\\${PATH_REST}`, 'g'),
+    new RegExp(String.raw`(?:file:\/\/|(?<![\w.:/-]))\/(?:home|Users|root|mnt|srv|opt|var|etc|tmp|media|Volumes|workspace|workspaces)\/${PATH_REST}`, 'g'),
+    new RegExp(String.raw`(?<![\w.:/-])~[\\/]${PATH_REST}`, 'g'),
+  ] },
+  { id: 'link', label: 'a link', replace: '[link removed]', pattern: [
+    /\b[a-z][a-z0-9+.-]{1,12}:\/\/[^\s<>"')\]]+/gi,
+    /(?<![\w@./-])(?:[a-z0-9-]{1,63}\.){1,6}[a-z]{2,24}(?::\d{1,5})?\/[^\s<>"')\]]+/gi,
+    /(?<![\w@./-])(?:[a-z0-9-]{1,63}\.){1,6}(?:com|net|org|io|dev|fr|de|eu|uk|us|ch|be|es|it|nl|cloud|app|ai|tech|group|biz|info)\b(?![\w/])/gi,
+  ], keep: (match) => CAIRN_LINK.test(match) },
   { id: 'secret', label: 'a key, token or password', replace: '[secret removed]', pattern: [
     /\b(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[A-Za-z0-9_.-]{0,30}["']?\s{0,4}[:=]\s{0,4}["']?(?!\[)[^\s"'<>]{4,}/gi,
+    /\b(?:password|passwd|passphrase|pwd|token)\s+is\s+["']?(?=[^\s"']*\d)[^\s"'<>]{4,}/gi,
     /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]{0,6000}?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g,
     /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,
     /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
@@ -112,20 +129,12 @@ const RULES = [
     /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
     /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi,
   ] },
-  { id: 'email', label: 'an email address', replace: '[email removed]', pattern: [/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,5}/g] },
-  { id: 'link', label: 'a link outside GitHub and Claude', replace: '[link removed]', pattern: [/\b[a-z][a-z0-9+.-]{1,12}:\/\/[^\s<>"')\]]+/gi], keep: (match) => {
-    try { return hostAllowed(new URL(match).hostname.toLowerCase()); } catch { return false; }
-  } },
+  // The tail takes the repository of a git address too (git@host:team/repo).
+  { id: 'email', label: 'an email address', replace: '[email removed]', pattern: [/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,5}(?::[^\s"'<>]+)?/g] },
   { id: 'host', label: 'an internal address', replace: '[internal address removed]', pattern: [
     /\b(?:[a-z0-9-]{1,63}\.){1,6}(?:internal|corp|local|lan|intranet|intra|private|home|localdomain)\b/gi,
-    /(?<![\w\\])\\\\[A-Za-z0-9._$-]{1,63}(?:\\[^\s\\"'<>|]+)*/g,
     /\b(?:\d{1,3}\.){3}\d{1,3}\b/g,
   ], keep: (match) => match === '127.0.0.1' || match === '0.0.0.0' },
-  { id: 'path', label: 'a file path', replace: '[path removed]', pattern: [
-    /\b[A-Za-z]:[\\/][^\s"'`<>|*?]+/g,
-    /(?<![\w.:/-])\/(?:home|Users|root|mnt|srv|opt|var|etc|tmp|media|Volumes|workspace|workspaces)\/[^\s"'`<>|]+/g,
-    /(?<![\w.:/-])~[\\/][^\s"'`<>|]+/g,
-  ] },
 ];
 
 function applyPattern(text, pattern, replace, keep, found) {
@@ -137,8 +146,8 @@ function applyPattern(text, pattern, replace, keep, found) {
 }
 
 /**
- * Take out of `text` everything that must not leave the computer: the person's own words first, then keys and
- * tokens, emails, links outside GitHub and Claude, internal addresses and file paths.
+ * Take out of `text` everything that must not leave the computer: file paths, links other than to Cairn's
+ * repository, keys and tokens, emails and internal addresses, then the person's own words.
  * -> { text, found: [{ id, label, count }] }
  */
 export function scrubText(text, { terms = [] } = {}) {
@@ -146,13 +155,12 @@ export function scrubText(text, { terms = [] } = {}) {
   const found = [];
   const note = (id, label, count) => { if (count > 0) found.push({ id, label, count }); };
   const list = normalizeTerms(terms);
-  const runRule = (rule) => {
+  // The person's own words go last: one of them inside an address or a path must take the whole of it.
+  for (const rule of RULES) {
     const counter = { n: 0 };
-    for (const pattern of rule.pattern) out = applyPattern(out, new RegExp(pattern.source, pattern.flags), rule.replace, rule.keep, counter);
+    for (const pattern of rule.pattern) out = applyPattern(out, pattern, rule.replace, rule.keep, counter);
     note(rule.id, rule.label, counter.n);
-  };
-  // Keys and emails go first: a word of the person's own inside an address must not leave the rest of it behind.
-  for (const rule of RULES.filter((r) => r.id === 'secret' || r.id === 'email')) runRule(rule);
+  }
   for (const term of list) {
     const pattern = termPattern(term);
     if (!pattern) continue;
@@ -160,7 +168,6 @@ export function scrubText(text, { terms = [] } = {}) {
     out = applyPattern(out, pattern, '[removed]', null, counter);
     note(`term:${term}`, 'one of your own words', counter.n);
   }
-  for (const rule of RULES.filter((r) => r.id !== 'secret' && r.id !== 'email')) runRule(rule);
   return { text: out, found };
 }
 
@@ -187,10 +194,10 @@ export function prepareIssue(kindId, { title = '', values = {}, terms = [], syst
   const found = [];
   const merge = (items) => { for (const item of items) { const known = found.find((f) => f.id === item.id); if (known) known.count += item.count; else found.push({ ...item }); } };
   const clean = (value, max) => {
-    const cut = String(value ?? '').slice(0, max);
-    const done = scrubText(cut, { terms });
+    // Clean first, cut after: a cut could split a key so that no rule recognises it.
+    const done = scrubText(value, { terms });
     merge(done.found);
-    return done.text.trim();
+    return done.text.slice(0, max).trim();
   };
   const oneLine = clean(String(title).replace(/\s+/g, ' '), MAX_TITLE);
   const fields = {};
@@ -216,7 +223,7 @@ export function issueText(issue) {
   return parts.join('\n\n');
 }
 
-const enc = (value) => encodeURIComponent(value).replace(/%20/g, '%20');
+const enc = encodeURIComponent;
 
 /**
  * The address of GitHub's issue form with the cleaned text filled in. When the text is too long for an address,
