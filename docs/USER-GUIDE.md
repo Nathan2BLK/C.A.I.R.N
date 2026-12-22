@@ -920,6 +920,18 @@ cairn changelog --last 3
 
 `cairn changelog` prints the release notes of the Cairn that is running, from its own `CHANGELOG.md` (no network): each version after the one you last marked as seen, up to this one, newest first, with **Why update** and **Compatibility** first, then Added, Changed and Fixed. Nothing is marked by reading: `--mark-seen` records the running version in `~/.cairn/state/changelog.json`. Before the first `--mark-seen` it shows this version only. `--since <version>` and `--last N` choose another window. What it leaves out is listed under *Not shown*, with the reason: the `Unreleased` section, versions newer than this Cairn, versions before the window. A version without a Why update or Compatibility section says so. `--json` gives the same as data.
 
+### Make the hub look your way
+
+**Settings › Appearance** keeps your choices in `~/.cairn/hub/settings.json` (the documentation follows the theme and accent):
+
+- **Theme**, **Accent** and **Density**: Slate (dark), Paper (light) or the system's; one of four mineral accents; comfortable or compact rows.
+- **Motion**: *Full* makes buttons lean towards the pointer, cards catch the light and tilt a little, presses leave a ripple, numbers count to their value and the marker of a choice or a tab glides to it. *Calm* keeps only the gliding and fading. *Still* stops everything. When your system asks for less motion, nothing moves, whatever you choose.
+- **Text size**: Small, Default or Large scales the whole hub, text and spacing together.
+- **Corners**: Sharp, Stone (Cairn's own) or Round.
+- **Side bar**: icons with their names, or icons only for more room (each icon still says its name when you point at it).
+
+**Reset to defaults…** asks you to press and hold the button for about a second (the mouse, Enter or Space), so it cannot happen by a slip.
+
 ### Early features
 
 Some features are finished and tested but presented in a later version, so that each release brings one thing you can try at leisure. They ship switched off: their screens and tabs do not show, and their commands say which version brings them.
