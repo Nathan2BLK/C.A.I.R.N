@@ -276,7 +276,7 @@ function AddBrain({ onAdd }) {
 
 /** Ask to make a brain the main vault (config-vault): the list of brains moves with it, the old main vault stays listed. */
 export function makeMain(b) {
-  confirmAction({
+  return confirmAction({
     action: 'config-vault', params: { path: b.path },
     title: `Make ${b.displayName || b.id} your main vault`, verb: 'Make it the main vault', tone: 'primary', invalidates: ['/api/'],
   });

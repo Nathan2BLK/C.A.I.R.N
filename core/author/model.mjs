@@ -7,6 +7,8 @@ import { BUDGETS } from '../check/budget.mjs';
 import { TIERS } from '../config/models.mjs';
 import { MAX_DESCRIPTION_CHARS, MAX_ROSTER_WORDS, MAX_SKILL_DESCRIPTION_CHARS } from '../lint/definitions.mjs';
 import { MAX_MODES_PER_PACK, MAX_RULES_PER_MODE } from '../agents/modes.mjs';
+import { DATA_INFO, NEED_WORDS } from './pack-card.mjs';
+import { DATA_LEVELS } from '../pack-source/card.mjs';
 import { shippedTemplateIds } from '../brain/templates/registry.mjs';
 
 export const AUTHOR_SCHEMA = 'cairn.author/1';
@@ -137,12 +139,16 @@ export const FIELDS = Object.freeze({
     { id: 'description', type: 'long', required: true, label: 'What the brain holds', help: 'One line, shown next to the title.', example: 'Household accounts, taxes and investments, with their documents and deadlines.' },
     { id: 'scope', type: 'long', required: true, label: 'Questions it answers', help: 'One sentence for the brain card: Cairn reads it to decide when to open this brain.', example: 'Questions about bank accounts, tax returns, investments and their deadlines.' },
     { id: 'extends', type: 'choice', required: false, label: 'Start from', options: shippedTemplateIds(), help: 'Its zones come first; yours are added. Left empty: base, which has only what every brain needs.', explain: { base: 'Only what every brain needs: Inbox, Journal, Maps, Sources. Best to start a new shape.', work: 'The work brain: projects, systems, decisions, procedures.', life: 'The life brain: admin, health, finances, housing, family and more.', product: 'The product brain: vision, roadmap, architecture, releases.' } },
-    { id: 'zones', type: 'list', required: true, label: 'Zones', help: 'One top folder per line: "Folder: what belongs here (words people use for it)". The words send questions to this brain. After the folder, [sensitive] keeps its notes to you (red), [team] lets them be shared (internal, green); without a word, notes stay private (restricted, orange).', example: 'Accounts [sensitive]: bank accounts, cards and statements (bank, account, statement)\nTaxes: returns, notices and deadlines (tax, return, deadline)\nInvestments: savings, funds and their performance (savings, fund, portfolio)' },
+    { id: 'zones', type: 'list', required: true, label: 'Zones', help: 'One top folder per line: "Folder: what belongs here (words people use for it)". The words send questions to this brain: give them in every language people ask in. After the folder, [sensitive] keeps its notes to you (red), [team] lets them be shared (internal, green); without a word, notes stay private (restricted, orange). {decision, gotcha} after that says which note types it usually holds.', example: 'Accounts [sensitive]: bank accounts, cards and statements (bank, account, statement)\nTaxes: returns, notices and deadlines (tax, return, deadline)\nInvestments: savings, funds and their performance (savings, fund, portfolio)' },
   ]),
   pack: Object.freeze([
     { id: 'id', type: 'text', required: true, label: 'Pack id', help: 'kebab-case, unique: how people add and enable it.', example: 'security-kit' },
     { id: 'title', type: 'text', label: 'Title', help: 'What people see in lists. At most 60 characters.', example: 'Security kit' },
     { id: 'description', type: 'long', label: 'Description', help: 'What the pack is for, in one sentence. At most 200 characters.', example: 'A security reviewer and the checks it runs.' },
+    { id: 'audience', type: 'text', label: 'Who it is for', help: 'Shown on the pack\'s card. At most 200 characters.', example: 'Teams that review their own pull requests before merging.' },
+    { id: 'data', type: 'choice', label: 'How private is its data', options: DATA_LEVELS, help: 'The most private thing it works with, shown on its card.', explain: DATA_INFO },
+    { id: 'network', type: 'list', label: 'Hosts it contacts', help: 'Host names, or "none". Cairn compares it with the MCP servers of the pack.', example: 'api.github.com' },
+    { id: 'technologies', type: 'list', label: 'What it needs', help: `"Name [app]: why the pack needs it (https address)". In brackets: ${NEED_WORDS.join(', ')}; add ", optional" when the pack works without it. Cairn lists these before anyone turns the pack on; it never installs them.`, example: 'Node.js [program]: runs the checks (https://nodejs.org)\nGitHub [account]: reads the pull requests to review' },
   ]),
 });
 

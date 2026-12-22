@@ -10,8 +10,9 @@
 //! start page may call `get_state` and `retry` (capabilities/default.json), and the bundled update
 //! page its six update commands (capabilities/update.json). Every program runs
 //! without a shell. The window only ever shows the start page or Cairn on loopback, and the
-//! documentation (/docs) opens in a Cairn window of its own: any other address opens in the
-//! default browser, and pages cannot open any other window.
+//! documentation (/docs) and the Workspace (/?window=workspace) each open in a Cairn window of their
+//! own, without any Tauri API: any other address opens in the default browser, and pages cannot open
+//! any other window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 // Without the updater (no signing keys configured) its settings and the update phase go unused.
 #![cfg_attr(not(feature = "updater"), allow(dead_code))]
@@ -82,6 +83,27 @@ fn is_docs(url: &Url, port: Option<u16>) -> bool {
         && url.port().is_some()
         && url.port() == port
         && (url.path() == "/docs" || url.path().starts_with("/docs/"))
+}
+
+/// The Workspace window's address: Cairn's own page on its loopback port, asked for with `window=workspace`.
+fn is_workspace(url: &Url, port: Option<u16>) -> bool {
+    url.scheme() == "http"
+        && url.host_str() == Some("127.0.0.1")
+        && url.port().is_some()
+        && url.port() == port
+        && url.path() == "/"
+        && url
+            .query_pairs()
+            .any(|(k, v)| k == "window" && v == "workspace")
+}
+
+/// Cairn's own address with the mark that tells its screens they run inside the app (they offer to open
+/// the Workspace in its window instead of drawing it inside the control board).
+fn with_app_mark(mut url: Url) -> Url {
+    if !url.query_pairs().any(|(k, _)| k == "app") {
+        url.query_pairs_mut().append_pair("app", "1");
+    }
+    url
 }
 
 /// Web pages and mail links open in the default browser; nothing else leaves the window.
@@ -172,6 +194,85 @@ fn open_docs(app: &AppHandle, url: Url) {
             }
         }
     });
+}
+
+/// The Workspace opens in a window of its own, with only the Workspace in it (no rail, no top bar): a
+/// near-standalone app launched from the control board. It shows Cairn's own page and gets no Tauri API
+/// (no capability names it); its links back to the control board open in the main window, and the
+/// documentation in the docs window. Closing it closes it: the sessions live in Cairn, not in the window.
+fn open_workspace(app: &AppHandle, url: Url) {
+    let app = app.clone();
+    // Not inside the new-window callback: WebView2 must not create a webview while it waits on it.
+    thread::spawn(move || {
+        if let Some(window) = app.get_webview_window("workspace") {
+            let _ = window.navigate(url);
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+            return;
+        }
+        let port = shared(&app).port.clone();
+        let nav_port = port.clone();
+        let nav_app = app.clone();
+        let new_app = app.clone();
+        let builder = with_browser_args(WebviewWindowBuilder::new(
+            &app,
+            "workspace",
+            WebviewUrl::External(url.clone()),
+        ))
+        .title("Cairn Workspace")
+        .inner_size(1240.0, 860.0)
+        .min_inner_size(720.0, 480.0)
+        .on_navigation(move |target| {
+            let port = *nav_port.lock().unwrap();
+            if is_workspace(target, port) {
+                return true;
+            }
+            route_out_of_window(&nav_app, target, port);
+            false
+        })
+        .on_new_window(move |target, _features| {
+            let port = *port.lock().unwrap();
+            if is_workspace(&target, port) {
+                open_workspace(&new_app, target);
+            } else {
+                route_out_of_window(&new_app, &target, port);
+            }
+            NewWindowResponse::Deny
+        });
+        match builder.build() {
+            Ok(_) => journal::event(
+                "app.open",
+                "info",
+                serde_json::json!({ "what": "workspace", "ok": true }),
+            ),
+            Err(error) => {
+                journal::event(
+                    "app.open",
+                    "warn",
+                    serde_json::json!({ "what": "workspace", "ok": false, "error": "window-failed" }),
+                );
+                note(&app, format!("The Workspace window did not open: {error}"));
+            }
+        }
+    });
+}
+
+/// Where a link clicked in the Workspace window goes: the documentation to its window, Cairn's other
+/// screens to the main window, anything else to the default browser (web and mail only).
+fn route_out_of_window(app: &AppHandle, target: &Url, port: Option<u16>) {
+    if is_docs(target, port) {
+        open_docs(app, target.clone());
+    } else if allowed_in_window(target, port) {
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.navigate(with_app_mark(target.clone()));
+            let _ = main.unminimize();
+            let _ = main.show();
+            let _ = main.set_focus();
+        }
+    } else {
+        open_outside(app, target);
+    }
 }
 
 /// When the app process started: `app.start` records how long Cairn took to be ready.
@@ -276,6 +377,11 @@ fn boot(app: AppHandle) {
             format!("Developer run: Cairn from {}", cairn.repo.display()),
         );
     }
+    let version = app.package_info().version.to_string();
+    let cairn = match cli_shim::settle(cairn, &version) {
+        Ok(settled) => settled,
+        Err(error) => return fail(&app, error),
+    };
     if let Err(error) = cli_shim::install(&cairn) {
         note(
             &app,
@@ -358,7 +464,7 @@ fn start_cairn(app: &AppHandle) {
                 serde_json::json!({ "ms": STARTED.elapsed().as_millis() as u64 }),
             );
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.navigate(url);
+                let _ = window.navigate(with_app_mark(url));
             }
         }
         Ok(_) => fail_as(
@@ -437,7 +543,11 @@ fn follow_hub(app: &AppHandle, url: Url) {
         s.url = Some(url.to_string());
         s.log.push(format!("Cairn restarted at {url}."));
     });
-    if let Some(window) = app.get_webview_window("main") {
+    // Every window on a hub page follows it: the Workspace window would stay on the old port.
+    for window in ["main", "workspace"]
+        .into_iter()
+        .filter_map(|label| app.get_webview_window(label))
+    {
         let mut target = url.clone();
         if let Ok(current) = window.url() {
             if current.scheme() == "http" && current.host_str() == Some("127.0.0.1") {
@@ -631,6 +741,54 @@ fn set_autostart(app: &AppHandle, on: bool) {
 
 /// Stops Cairn, then exits. `service stop` is bounded by its timeout (cairn::timeout_for), so Quit
 /// always ends the app, even when the engine does not answer.
+/// Is there a tray to put an icon in? GNOME shows none unless an extension provides the
+/// StatusNotifier service; without one, hiding the window would leave Cairn with no way back in.
+/// Only a clear "no owner" answer counts as no tray: if the question cannot be asked, the tray is assumed.
+fn tray_available() -> bool {
+    static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        if !cfg!(target_os = "linux") {
+            return true;
+        }
+        let mut command = std::process::Command::new("gdbus");
+        command.args([
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.DBus",
+            "--object-path",
+            "/org/freedesktop/DBus",
+            "--method",
+            "org.freedesktop.DBus.NameHasOwner",
+            "org.kde.StatusNotifierWatcher",
+        ]);
+        match command.output() {
+            Ok(out) if out.status.success() => {
+                !name_has_no_owner(&String::from_utf8_lossy(&out.stdout))
+            }
+            _ => true,
+        }
+    })
+}
+
+/// True when closing this window only hides it. Without a tray, the main window still hides while another
+/// one is open: that window's links lead back to it.
+fn hides_on_close(label: &str, tray: bool, other_visible: bool) -> bool {
+    label != "workspace" && (tray || (label == "main" && other_visible))
+}
+
+/// A window of the app other than `label` is on screen.
+fn other_window_visible(app: &AppHandle, label: &str) -> bool {
+    app.webview_windows()
+        .iter()
+        .any(|(other, window)| other != label && window.is_visible().unwrap_or(false))
+}
+
+/// `gdbus call ... NameHasOwner` prints `(true,)` or `(false,)`.
+fn name_has_no_owner(output: &str) -> bool {
+    output.trim().starts_with("(false")
+}
+
 fn quit(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || {
@@ -820,8 +978,11 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
             ok
         })
         .on_new_window(move |url, _features| {
-            if is_docs(&url, *new_port.lock().unwrap()) {
+            let port = *new_port.lock().unwrap();
+            if is_docs(&url, port) {
                 open_docs(&new_app, url);
+            } else if is_workspace(&url, port) {
+                open_workspace(&new_app, url);
             } else {
                 open_outside(&new_app, &url);
             }
@@ -893,6 +1054,14 @@ fn smoke_test(report: &str) -> i32 {
             .to_path_buf();
         let prefixed = if cfg!(windows) {
             std::path::PathBuf::from(format!(r"\\?\{}", dir.display()))
+        } else if cfg!(target_os = "linux") {
+            // deb, rpm and AppImage put the resources in <prefix>/lib/<product>, next to <prefix>/bin.
+            let lib = dir.join("..").join("lib").join("Cairn");
+            if lib.is_dir() {
+                lib
+            } else {
+                dir.clone()
+            }
         } else {
             dir.clone()
         };
@@ -980,7 +1149,15 @@ fn main() {
             #[cfg(feature = "updater")]
             updates::init(app.handle());
             build_window(app.handle())?;
-            build_tray(app.handle())?;
+            let tray = tray_available();
+            if tray {
+                build_tray(app.handle())?;
+            } else {
+                note(
+                    app.handle(),
+                    "No system tray on this desktop: closing the window closes the app, Cairn keeps running in the background.",
+                );
+            }
             if !background_start {
                 show_window(app.handle());
             }
@@ -994,9 +1171,28 @@ fn main() {
         })
         .on_window_event(|window, event| {
             // Closing the window keeps Cairn in the tray; Quit in the tray menu stops it.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            // The Workspace window really closes: its sessions live in Cairn, not in the window.
+            // With no tray (GNOME without the extension) nothing could bring a hidden window back: the
+            // app closes with its last window, the background hub keeps running, and opening Cairn
+            // again shows it.
+            match event {
+                WindowEvent::CloseRequested { api, .. }
+                    if hides_on_close(
+                        window.label(),
+                        tray_available(),
+                        other_window_visible(window.app_handle(), window.label()),
+                    ) =>
+                {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                WindowEvent::Destroyed
+                    if !tray_available()
+                        && !other_window_visible(window.app_handle(), window.label()) =>
+                {
+                    window.app_handle().exit(0);
+                }
+                _ => {}
             }
         })
         .run(tauri::generate_context!())
@@ -1006,6 +1202,24 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_hides_only_a_window_that_can_come_back() {
+        assert!(hides_on_close("main", true, false));
+        assert!(!hides_on_close("workspace", true, true));
+        assert!(!hides_on_close("main", false, false));
+        assert!(hides_on_close("main", false, true));
+        assert!(!hides_on_close("workspace", false, true));
+        assert!(!hides_on_close("docs", false, true));
+    }
+
+    #[test]
+    fn only_a_clear_no_owner_answer_means_no_tray() {
+        assert!(name_has_no_owner("(false,)\n"));
+        assert!(!name_has_no_owner("(true,)\n"));
+        assert!(!name_has_no_owner(""));
+        assert!(!name_has_no_owner("Error: no session bus"));
+    }
 
     fn status(running: bool, url: Option<&str>, supervisor: Option<bool>) -> cairn::ServiceStatus {
         cairn::ServiceStatus {
@@ -1068,6 +1282,48 @@ mod tests {
             hub_health(Some(4777), &silent, MISSES_BEFORE_DOWN - 1),
             HubHealth::Down(m) if m.contains("timed out")
         ));
+    }
+
+    #[test]
+    fn workspace_window_is_cairns_own_page_asked_for_by_name() {
+        let url = |s: &str| Url::parse(s).unwrap();
+        let port = Some(4777);
+        assert!(is_workspace(
+            &url("http://127.0.0.1:4777/?window=workspace#/workspace"),
+            port
+        ));
+        assert!(is_workspace(
+            &url("http://127.0.0.1:4777/?app=1&window=workspace#/workspace/abc"),
+            port
+        ));
+        assert!(!is_workspace(
+            &url("http://127.0.0.1:4777/#/workspace"),
+            port
+        ));
+        assert!(!is_workspace(
+            &url("http://127.0.0.1:4777/docs/?window=workspace"),
+            port
+        ));
+        assert!(!is_workspace(
+            &url("http://127.0.0.1:5000/?window=workspace"),
+            port
+        ));
+        assert!(!is_workspace(
+            &url("http://127.0.0.1:4777/?window=workspace"),
+            None
+        ));
+        assert!(!is_workspace(
+            &url("https://example.com/?window=workspace"),
+            port
+        ));
+    }
+
+    #[test]
+    fn app_mark_is_added_once() {
+        let url = Url::parse("http://127.0.0.1:4777/?x=1").unwrap();
+        let marked = with_app_mark(url);
+        assert_eq!(marked.query(), Some("x=1&app=1"));
+        assert_eq!(with_app_mark(marked.clone()), marked);
     }
 
     #[test]

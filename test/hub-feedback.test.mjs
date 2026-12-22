@@ -79,6 +79,11 @@ test('feedback: a text too long for an address falls back to the blank form', ()
   const { url, tooLong } = issueUrl(long);
   assert.equal(tooLong, true);
   assert.ok(url.length < URL_LIMIT && !url.includes('need='));
+  assert.ok(URL_LIMIT <= 2083, 'Windows does not open a longer address');
+  const accents = prepareIssue('idea', { title: '日'.repeat(120), values: { need: '本'.repeat(500) } });
+  assert.ok(issueUrl(accents).url.length <= URL_LIMIT);
+  const usual = prepareIssue('bug', { title: 'Sync fails after an update', values: { what: 'word '.repeat(120), steps: 'step '.repeat(60) } });
+  assert.equal(issueUrl(usual).tooLong, false, 'a usual report still fits');
 });
 
 test('feedback: sending needs the required boxes and a fresh "I read it" tick', () => {

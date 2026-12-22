@@ -4,7 +4,7 @@
 import { authorCatalog, CREATE_KINDS, FIELDS } from '../author/model.mjs';
 import { authorContext } from '../author/context.mjs';
 import { checkDraft } from '../author/check.mjs';
-import { AuthorError, listCreations, loadDraft, planSave, removeCreation, resolveTarget, saveDraft } from '../author/save.mjs';
+import { AuthorError, existingOf, listCreations, loadDraft, planSave, removeCreation, resolveTarget, saveDraft } from '../author/save.mjs';
 import { HubError } from './util.mjs';
 
 export const AUTHOR_ACTIONS = Object.freeze(['author-check', 'author-save', 'author-load', 'author-remove']);
@@ -91,8 +91,9 @@ export function authorAction(name, body, { home, data }) {
       const draft = draftOf(kind, body.draft);
       const target = targetOf(kind, body.target);
       const context = authorContext({ home });
-      const place = kind === 'pack' ? null : resolveTarget({ home, target, kind });
-      const check = checkDraft({ kind, draft, context, target: place ? { kind: place.kind, pack: place.pack } : null, editing: optionalName(body, 'editing') });
+      const editing = optionalName(body, 'editing');
+      const place = kind === 'pack' ? (editing ? resolveTarget({ home, target: { kind: 'pack', pack: editing }, kind }) : null) : resolveTarget({ home, target, kind });
+      const check = checkDraft({ kind, draft, context, target: place && kind !== 'pack' ? { kind: place.kind, pack: place.pack } : null, editing, existing: existingOf({ kind, place, editing }) });
       const { preview: file, ...rest } = check;
       return { status: 200, notes: [], data: { action: name, preview: true, kind, target: place ? { kind: place.kind, pack: place.pack } : null, ...rest, file } };
     }
@@ -116,7 +117,6 @@ export function authorAction(name, body, { home, data }) {
     if (name === 'author-load') {
       checkKeys(name, body, ['kind', 'name', 'target']);
       const kind = kindOf(body);
-      if (kind === 'pack') bad('a pack is not loaded here: open its items');
       const loaded = loadDraft({ home, kind, name: optionalName(body, 'name') ?? bad('name is required'), target: targetOf(kind, body.target) });
       return { status: 200, notes: [], data: { action: name, preview: true, ...loaded } };
     }

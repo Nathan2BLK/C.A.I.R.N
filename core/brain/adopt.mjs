@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path';
 import { writeFileAtomic } from '../fs/atomic.mjs';
 import { suggestCard, writeCard } from './cards.mjs';
 import { DEFAULT_ROLES } from './config.mjs';
-import { CLASSIFICATIONS, FOREIGN_DEFAULTS, listForeignNotes } from './foreign.mjs';
+import { CLASSIFICATIONS, FOREIGN_DEFAULTS, listForeignNotes, normalizeAdaptation } from './foreign.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { readFileSync } from 'node:fs';
 
@@ -23,15 +23,18 @@ const slug = (text) => String(text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '
 
 /**
  * What adopting the folder at `path` writes, without writing. Throws (a plain message) when it cannot be
- * adopted: not a folder, already a Cairn brain. `privacy` / `classification` are the floor for its older notes.
+ * adopted: not a folder, already a Cairn brain. `privacy` / `classification` are the floor for its older notes;
+ * `adaptation` (from the registry, while it was foreign) says which of their fields to read.
  */
-export function adoptPlan(path, { id, owner = 'unknown', privacy, classification } = {}) {
+export function adoptPlan(path, { id, owner = 'unknown', privacy, classification, adaptation = null } = {}) {
   const root = resolve(String(path ?? ''));
   if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`No folder at ${root}.`);
   if (existsSync(join(root, '_brain', 'config.json'))) throw new Error(`${root} is already a Cairn brain (it has _brain/config.json): nothing to adopt.`);
   if (privacy !== undefined && privacy !== null && !PRIVACY.includes(privacy)) throw new Error('privacy must be green, orange or red.');
   if (classification !== undefined && classification !== null && !CLASSIFICATIONS.includes(classification)) throw new Error(`classification must be one of ${CLASSIFICATIONS.join(', ')}.`);
   const legacy = { privacy: privacy ?? FOREIGN_DEFAULTS.privacy, classification: classification ?? FOREIGN_DEFAULTS.classification };
+  const fields = normalizeAdaptation(adaptation)?.fields;
+  if (fields && Object.keys(fields).length) legacy.fields = fields;
   let notes = 0;
   let withId = 0;
   for (const file of listForeignNotes(root)) {

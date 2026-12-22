@@ -239,11 +239,7 @@ function PackRow({ p, onToggle, onSource }) {
     </div>
     <div class="pack-control">
       ${p.toggleable
-        ? html`<button type="button" role="switch" class="switch" aria-checked=${String(p.enabled)} onClick=${() => onToggle(p)}
-            aria-label=${`${p.title}: ${p.enabled ? 'on' : 'off'}. ${p.enabled ? 'Turn off' : 'Turn on'} with a preview first`}>
-            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-            <span class="switch-word">${p.enabled ? 'On' : 'Off'}</span>
-          </button>`
+        ? html`<${Switch} checked=${p.enabled} onChange=${() => onToggle(p)} label=${`${p.title}: ${p.enabled ? 'on' : 'off'}. ${p.enabled ? 'Turn off' : 'Turn on'} with a preview first`} />`
         : html`<span class="pack-fixed small">${p.enabled ? html`<${Badge} tone="ok">On</${Badge}>` : html`<${Badge} tone="neutral">${p.kind === 'external' ? 'Off' : 'Empty'}</${Badge}>`}
             ${p.kind === 'personal' ? html`<a class="card-link" href=${href('improvements')}>Improvements</a>` : p.kind === 'external' ? html`<span class="faint">Update or remove it</span>` : html`<span class="faint">Always on</span>`}</span>`}
     </div>

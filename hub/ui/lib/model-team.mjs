@@ -247,6 +247,8 @@ export function teamModel(env, { harness = 'all', present = null } = {}) {
     };
   }).sort((a, b) => rank(a) - rank(b) || String(a.pack).localeCompare(String(b.pack)) || a.name.localeCompare(b.name));
 
+  // Turned off in Packs: not on the team, but the screen says so and where to turn them back on.
+  const turnedOff = (d.turnedOff || []).map(({ name, pack }) => ({ name, label: roleLabel(name), pack }));
   const skills = (d.skills || []).map((s) => {
     const usage = usageModel(s.usage, harness);
     return {
@@ -270,6 +272,7 @@ export function teamModel(env, { harness = 'all', present = null } = {}) {
   const lead = agents.find((a) => a.name === 'coordinator') || agents.find((a) => a.userInvocable) || null;
   const others = agents.filter((a) => a !== lead);
   return {
+    turnedOff,
     lead,
     agents,
     specialists: others.filter((a) => a.core),

@@ -17,14 +17,17 @@ what needs you first, and a readable trail of what every agent does, hands off a
 ## Before you start
 
 - The tool's CLI is installed and signed in: `claude` (Claude Code), `copilot` (Copilot CLI, `npm install -g
-  @github/copilot`), `kiro-cli` (Kiro CLI), `codex-acp` (Codex ACP adapter). Check with `cairn workspace tools`.
+  @github/copilot`), `kiro-cli` (Kiro CLI), `codex-acp` (Codex ACP adapter). Check with `cairn workspace tools`
+  and `cairn workspace signin`. A tool that is signed out can [sign in from Cairn](#sign-in-to-a-tool-again).
 - Tools switched off in Setup › *Used by Cairn* are not offered.
 - A folder is optional. When you pick one, pick a project folder you trust: Claude Code runs the folder's own
   hooks and MCP servers (`.claude/settings.json`, `.mcp.json`) without asking, as in any `claude -p` run.
 
 ## Start a chat
 
-1. Open **Sessions** in the sidebar (or press `g` then `w`). The message box is ready: write and press Enter.
+1. Open **Sessions** in the sidebar (or press `g` then `w`). In the Cairn app this page offers **Open the Workspace**:
+   it opens a window with only the Workspace in it (**Control board** in its top bar goes back; **Use it here instead**
+   keeps the old in-board screen). The message box is ready: write and press Enter.
    Nothing else is required. One sentence above the box says what will happen.
 2. **No folder is needed.** Without one the chat runs in an empty folder Cairn makes for it
    (`~/.cairn/workspace/chats/<id>`), never in your home folder: good for a question, an idea, a text, or making
@@ -48,6 +51,26 @@ what needs you first, and a readable trail of what every agent does, hands off a
 
 Defaults come from your last chat: tool, approvals, model and effort. The starters under the box (ask something,
 work in a project, make an agent or a skill, compare my tools) fill it in for you.
+
+## Sign in to a tool again
+
+When a tool is signed out, its sessions fail. Cairn shows it before you start (under the message box), in a session
+the tool refused, in the guided setup (*Your tools*) and in Setup › Your tools.
+
+1. Choose **Sign in**. Cairn runs the tool's own command (`claude auth login`, `copilot login`, `kiro-cli login` or
+   `codex login`) and the tool opens its page in your browser.
+2. Finish in the browser. The line in Cairn turns to *Signed in* by itself; in a refused session, **Send my message
+   again** picks up where you were.
+
+If the browser does not open, use the link Cairn shows, or **Use a code instead** (Copilot, Kiro, Codex): you confirm
+a code on any device. With Kiro, a company account usually needs the browser way. In a terminal:
+`cairn workspace signin` lists the tools, `cairn workspace signin kiro` signs one in (`--code` for the code way).
+
+- The tool keeps the sign-in. Cairn never asks for a password or token, does not read the tool's credential files and
+  does not show the account name.
+- Copilot CLI has no command that tells whether it is signed in. Cairn goes by its last session; **Check** opens an
+  empty session to find out (no model runs).
+- Kiro may refuse because it believes it is still signed in. **Sign out and in again** then signs it out first.
 
 ## Several tools
 
@@ -106,6 +129,8 @@ cairn workspace tools                  # what is available, versions, Cairn agen
 cairn workspace run --tool claude-code --cwd E:\Code\my-app "Explain the build script"
 cairn workspace run --tool kiro --cwd E:\Code\my-app --level plan "Plan the export feature"
 cairn workspace run --tool claude-code "Explain git worktrees in five lines"   # no folder: a chat
+cairn workspace signin                 # which tools are signed in
+cairn workspace signin kiro            # sign one in, with its own command
 cairn workspace list                   # past sessions
 ```
 

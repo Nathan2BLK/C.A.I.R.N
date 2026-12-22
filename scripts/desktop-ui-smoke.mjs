@@ -119,3 +119,41 @@ if (docsPage) {
   console.log(`The Documentation button opens ${docsUrl} in a Cairn window (no screenshot: the page was not reachable for one).`);
 }
 await again.close().catch(() => {});
+
+// The Workspace opens in a Cairn window of its own, with only the Workspace in it.
+const board = await chromium.connectOverCDP(`http://127.0.0.1:${cdp}`);
+const isWorkspace = (address) => { try { const u = new URL(address); return u.origin === new URL(docsUrl).origin && u.searchParams.get('window') === 'workspace'; } catch { return false; } };
+const main = board.contexts().flatMap((context) => context.pages()).find((p) => p.url().startsWith(new URL('/', docsUrl).href) && !p.url().startsWith(docsUrl) && !isWorkspace(p.url()));
+if (!main) {
+  console.error('The hub page was not found again: cannot open the Workspace.');
+  process.exit(1);
+}
+await main.evaluate(() => { location.hash = '#/workspace'; });
+await main.click('.ws-launch-open', { timeout: 15_000 });
+let opened = false;
+const workspaceUntil = Date.now() + 30_000;
+while (!opened && Date.now() < workspaceUntil) {
+  opened = (await targets()).some(isWorkspace);
+  if (!opened) await sleep(500);
+}
+await board.close().catch(() => {});
+if (!opened) {
+  console.error('"Open the Workspace" opened no window in the app.');
+  process.exit(1);
+}
+const last = await chromium.connectOverCDP(`http://127.0.0.1:${cdp}`);
+const workspace = last.contexts().flatMap((context) => context.pages()).find((p) => isWorkspace(p.url()));
+if (!workspace) {
+  console.error('The Workspace window opened but its page could not be read.');
+  process.exit(1);
+}
+// Its own bar shows (so the page got access to the hub), and nothing of the control board around it.
+await workspace.waitForSelector('.ws-winbar', { timeout: 20_000 });
+const around = await workspace.locator('.rail, .topbar').count();
+try { writeFileSync(shot.replace(/(\.png)?$/, '-workspace.png'), await workspace.screenshot({ fullPage: false })); } catch (error) { console.log(`Workspace screenshot failed: ${error.message}`); }
+await last.close().catch(() => {});
+if (around) {
+  console.error('The Workspace window still shows the control board around the Workspace.');
+  process.exit(1);
+}
+console.log('The Workspace opens alone in a Cairn window of its own.');

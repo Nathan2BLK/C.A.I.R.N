@@ -97,12 +97,11 @@ function BrainCard({ b, onRead, onRemove, onSync }) {
 /** Start a backup step for a brain: fetch runs at once, push and pull open their preview first. */
 export function startSync(brain, op, onDone) {
   if (op === 'fetch') {
-    action('brain-sync', { id: brain.id, op })
-      .then((env) => { handleApplied('brain-sync', env.data, { invalidates: ['/api/brain/'] }); if (onDone) onDone(); })
+    return action('brain-sync', { id: brain.id, op })
+      .then((env) => { const shown = handleApplied('brain-sync', env.data, { invalidates: ['/api/brain/'] }); if (onDone) onDone(); return shown; })
       .catch((err) => toast({ tone: 'error', title: `Could not check ${brain.id} with its remote`, body: err.message, timeout: 9000 }));
-    return;
   }
-  confirmAction({
+  return confirmAction({
     action: 'brain-sync',
     params: { id: brain.id, op },
     title: op === 'push' ? `Save ${brain.own ? 'your main vault' : brain.id} to its remote` : `Pull ${brain.own ? 'your main vault' : brain.id}`,
@@ -123,7 +122,7 @@ export function BrainSwitcher() {
 
   const m = brainsModel(res.env);
   const read = (brain) => {
-    confirmAction({
+    return confirmAction({
       action: 'brain-use',
       params: { id: brain.id },
       title: brain.own ? 'Read your main vault' : `Read the ${brain.id} brain`,

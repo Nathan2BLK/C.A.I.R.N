@@ -17,7 +17,7 @@ import { toast } from './toast.mjs';
 import { plainNote, plural, dateWords } from '../lib/format.mjs';
 import { manualPatch, quotaCards } from './usage-quota-model.mjs';
 
-const refresh = (onChanged) => { invalidate('/api/usage'); if (onChanged) onChanged(); };
+const refresh = async (onChanged) => { await invalidate('/api/usage'); if (onChanged) onChanged(); };
 const mockMode = () => apiMode().mode === 'mock';
 
 async function saveUsage(patch, onChanged, what) {
@@ -27,7 +27,7 @@ async function saveUsage(patch, onChanged, what) {
   }
   await putSettings({ usage: patch });
   toast({ tone: 'ok', title: `${what[0].toUpperCase()}${what.slice(1)} saved`, body: 'The quota card is recomputed with it.' });
-  refresh(onChanged);
+  await refresh(onChanged);
 }
 
 function Meter({ card }) {
@@ -98,7 +98,7 @@ function GithubOption({ card, onChanged }) {
       const notes = env.notes || [];
       toast({ tone: notes.length ? 'warn' : 'ok', title: consent.grant ? 'GitHub access allowed' : 'GitHub access revoked', body: notes[0] || (consent.grant ? 'The Copilot quota now comes from GitHub.' : 'The Copilot quota now comes from the values you enter.') });
       setConsent(null);
-      refresh(onChanged);
+      await refresh(onChanged);
     } catch (err) { fail('The change did not apply', err); } finally { setBusy(false); }
   };
   const refetch = async () => {
@@ -108,7 +108,7 @@ function GithubOption({ card, onChanged }) {
       const env = await action('usage-quota-refresh', {});
       const notes = env.notes || [];
       toast({ tone: notes.length ? 'warn' : 'ok', title: notes.length ? 'Copilot quota not refreshed' : 'Copilot quota refreshed', body: notes[0] || 'Read from GitHub just now.' });
-      refresh(onChanged);
+      await refresh(onChanged);
     } catch (err) { fail('Refresh failed', err); } finally { setBusy(false); }
   };
 

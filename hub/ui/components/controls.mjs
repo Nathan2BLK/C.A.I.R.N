@@ -3,6 +3,25 @@ import { html, useEffect, useLayoutEffect, useRef, useState } from '../vendor/pr
 import { Icon } from './icons.mjs';
 import { toast } from './toast.mjs';
 import { snapToStop } from '../lib/things.mjs';
+import { follow } from '../lib/wait.mjs';
+
+/**
+ * useWaiting(handler) -> [waiting, run]: the loading state of one control. When the handler returns a promise
+ * (an async function, confirmAction, runAction, useAsk), the control shows it is working until the promise ends
+ * and ignores further clicks; an error nobody caught becomes a message. It stays focusable: not `disabled`.
+ */
+export function useWaiting(handler) {
+  const [waiting, setWaiting] = useState(false);
+  const held = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const run = (...args) => {
+    if (held.current || !handler) return;
+    held.current = follow(handler(...args), (on) => { if (!on) held.current = false; if (alive.current) setWaiting(on); },
+      { failed: (error) => toast({ tone: 'error', title: 'That did not work', body: (error && error.message) || 'Cairn did not answer. Try again.', timeout: 9000 }) });
+  };
+  return [waiting, run];
+}
 
 /**
  * Copy text and say what happened. Resolves true when copied; when the browser refuses the clipboard
@@ -44,17 +63,20 @@ export function CopyButton({ text, label = 'Copy', size = 'sm', variant = 'secon
 }
 
 /** <Button variant="primary|secondary|ghost|danger" size="md|sm" icon? busy? …>Label</Button> */
-export function Button({ variant = 'secondary', size = 'md', icon, iconRight, busy = false, disabled = false, children, className = '', type = 'button', ...rest }) {
-  return html`<button type=${type} class=${`btn btn-${variant} btn-${size} ${busy ? 'is-busy' : ''} ${className}`} aria-busy=${busy ? 'true' : undefined} disabled=${disabled || busy} ...${rest}>
-    ${busy ? html`<span class="btn-spinner" aria-hidden="true"></span>` : icon ? html`<${Icon} name=${icon} size=${16} />` : null}
+export function Button({ variant = 'secondary', size = 'md', icon, iconRight, busy = false, disabled = false, children, className = '', type = 'button', onClick, ...rest }) {
+  const [waiting, run] = useWaiting(onClick);
+  const working = busy || waiting;
+  return html`<button type=${type} class=${`btn btn-${variant} btn-${size} ${working ? 'is-busy' : ''} ${className}`} aria-busy=${working ? 'true' : undefined} aria-disabled=${waiting ? 'true' : undefined} disabled=${disabled || busy} onClick=${onClick ? run : undefined} ...${rest}>
+    ${working ? html`<span class="btn-spinner" aria-hidden="true"></span>` : icon ? html`<${Icon} name=${icon} size=${16} />` : null}
     ${children ? html`<span>${children}</span>` : null}
     ${iconRight ? html`<${Icon} name=${iconRight} size=${16} />` : null}
   </button>`;
 }
 
 /** <IconButton icon="close" label="Close" /> label is required (accessible name and tooltip). */
-export function IconButton({ icon, label, size = 'md', className = '', pressed, ...rest }) {
-  return html`<button type="button" class=${`icon-btn icon-btn-${size} ${className}`} aria-label=${label} title=${label} aria-pressed=${pressed === undefined ? undefined : String(pressed)} ...${rest}><${Icon} name=${icon} size=${size === 'sm' ? 16 : 18} /></button>`;
+export function IconButton({ icon, label, size = 'md', className = '', pressed, onClick, ...rest }) {
+  const [waiting, run] = useWaiting(onClick);
+  return html`<button type="button" class=${`icon-btn icon-btn-${size} ${waiting ? 'is-busy' : ''} ${className}`} aria-busy=${waiting ? 'true' : undefined} aria-disabled=${waiting ? 'true' : undefined} onClick=${onClick ? run : undefined} aria-label=${label} title=${label} aria-pressed=${pressed === undefined ? undefined : String(pressed)} ...${rest}>${waiting ? html`<span class="btn-spinner" aria-hidden="true"></span>` : html`<${Icon} name=${icon} size=${size === 'sm' ? 16 : 18} />`}</button>`;
 }
 
 /**
@@ -128,12 +150,14 @@ export function HoldButton({ label, onConfirm, hint = 'Press and hold to confirm
  * The knob is a small stone that settles. `word` shows On/Off (or a pair you give: ['Shown', 'Hidden']) after it;
  * `label` is the accessible name (required when no visible label sits next to it).
  */
-export function Switch({ checked, onChange, label, word = true, disabled = false, size = 'md', className = '', ...rest }) {
+export function Switch({ checked, onChange, label, word = true, busy = false, disabled = false, size = 'md', className = '', ...rest }) {
+  const [waiting, run] = useWaiting(onChange);
+  const working = busy || waiting;
   const words = Array.isArray(word) ? word : ['On', 'Off'];
-  return html`<button type="button" role="switch" class=${`switch switch-${size} ${className}`} aria-checked=${String(!!checked)} aria-label=${label}
-    disabled=${disabled} onClick=${() => onChange && onChange(!checked)} ...${rest}>
-    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-    ${word ? html`<span class="switch-word" aria-hidden="true">${checked ? words[0] : words[1]}</span>` : null}
+  return html`<button type="button" role="switch" class=${`switch switch-${size} ${working ? 'is-busy' : ''} ${className}`} aria-checked=${String(!!checked)} aria-label=${label}
+    aria-busy=${working ? 'true' : undefined} aria-disabled=${working ? 'true' : undefined} disabled=${disabled} onClick=${() => { if (!working) run(!checked); }} ...${rest}>
+    <span class="switch-track" aria-hidden="true">${working ? html`<span class="btn-spinner switch-spinner"></span>` : html`<span class="switch-thumb"></span>`}</span>
+    ${word ? html`<span class="switch-word" aria-hidden="true">${working ? 'Saving…' : checked ? words[0] : words[1]}</span>` : null}
   </button>`;
 }
 

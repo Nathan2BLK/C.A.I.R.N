@@ -98,8 +98,8 @@ function Impact({ impact }) {
   return html`<div class="cr-impact">
     <h3 class="cr-side-head">What it costs</h3>
     ${rows.map(([key, v]) => html`<div class="cr-meter" key=${key}>
-      <div class="cr-meter-top"><span>${name[key] || key}</span><span class="num">${v.value} / ${v.limit} words${v.added ? html` <span class="faint">(+${v.added})</span>` : null}</span></div>
-      <meter min="0" max=${v.limit} low=${Math.round(v.limit * 0.75)} high=${Math.round(v.limit * 0.9)} optimum="0" value=${v.value}>${v.value} of ${v.limit}</meter>
+      <div class="cr-meter-top"><span>${name[key] || key}</span><span class="num">${v.value}${v.limit ? ` / ${v.limit}` : ''} words${v.added ? html` <span class="faint">(+${v.added})</span>` : null}</span></div>
+      ${!v.limit ? null : html`<meter min="0" max=${v.limit} low=${Math.round(v.limit * 0.75)} high=${Math.round(v.limit * 0.9)} optimum="0" value=${v.value}>${v.value} of ${v.limit}</meter>`}
       ${v.note ? html`<p class="faint small">${v.note}</p>` : null}
     </div>`)}
   </div>`;
@@ -119,8 +119,12 @@ function CheckPanel({ check, kind }) {
     </div>
     ${findings.length ? html`<ul class="cr-findings">${findings.map((f, i) => html`<li key=${i} class=${`is-${f.severity}`}>
       <span class="cr-sev">${severityWord[f.severity] || f.severity}</span> ${f.message}</li>`)}</ul>` : null}
+    ${d?.card ? html`<section class="cr-card" aria-labelledby="cr-card-h">
+      <h3 class="cr-side-head" id="cr-card-h">${d.card.title}</h3>
+      <dl class="cr-card-rows">${d.card.rows.map((row, i) => html`<div key=${i}><dt>${row.label}</dt><dd>${row.value}</dd></div>`)}</dl>
+    </section>` : null}
     ${d ? html`<${Impact} impact=${d.impact} />` : null}
-    ${d?.file?.content ? html`<details class="cr-preview" open=${kind !== 'agent'}>
+    ${d?.file?.content ? html`<details class="cr-preview" open=${kind !== 'agent' && !d.card}>
       <summary><${Icon} name="note" size=${14} />The file Cairn writes: <code>${d.file.file}</code></summary>
       <pre class="cr-pre">${d.file.content}</pre>
     </details>` : null}
@@ -174,7 +178,7 @@ function Editor({ data, kind, start, onClose, onSwitch, onCoach }) {
     try {
       const env = await action('author-save', { kind, draft: draftToSend(kind, values, fields), target: sendTarget, editing, force: !clean && force });
       setSaved(env.data);
-      invalidate('/api/author'); invalidate('/api/agents'); invalidate('/api/overview');
+      await Promise.all(['/api/author', '/api/agents', '/api/overview'].map((p) => invalidate(p)));
       toast({ tone: 'ok', title: `${kindInfo.label} saved`, body: (env.notes || []).join('. ') || 'Install to put it in your tools.' });
     } catch (error) {
       toast({ tone: 'error', title: 'Not saved', body: error.message, timeout: 9000 });
@@ -256,7 +260,7 @@ function CreationRow({ item, onEdit, onCoach }) {
     setBusy(true);
     try {
       await action('author-remove', { kind: item.kind, name: item.name, target: itemTarget(item) });
-      invalidate('/api/author'); invalidate('/api/agents');
+      await Promise.all(['/api/author', '/api/agents'].map((p) => invalidate(p)));
       toast({ tone: 'ok', title: `${item.name} removed`, body: 'Install again so your tools drop it too.' });
     } catch (error) {
       toast({ tone: 'error', title: 'Not removed', body: error.message, timeout: 9000 });
@@ -275,14 +279,19 @@ function CreationRow({ item, onEdit, onCoach }) {
   </li>`;
 }
 
+// A pack itself, as something to change or to hand to the coach.
+const packItem = (p) => ({ kind: 'pack', name: p.id, target: { kind: 'pack', pack: p.id } });
+
 function Creations({ creations, onEdit, onCoach }) {
   const personal = creations.personal || [];
   const packs = creations.packs || [];
-  if (!personal.length && !packs.some((p) => p.items.length)) return null;
+  if (!personal.length && !packs.length) return null;
   return html`<${Card} id="cr-mine" title="What you made" source="cairn new list">
     ${personal.length ? html`<h3 class="cr-group">Just for me <span class="faint small">(personal pack)</span></h3>
       <ul class="cr-list">${personal.map((item) => html`<${CreationRow} key=${`${item.kind}:${item.name}`} item=${item} onEdit=${onEdit} onCoach=${onCoach} />`)}</ul>` : null}
-    ${packs.map((p) => html`<h3 class="cr-group"><span class="kind-tag">${p.id}</span> ${p.title} ${p.added ? null : html`<${Badge} tone="warn">Not added yet</${Badge}>`}</h3>
+    ${packs.map((p) => html`<h3 class="cr-group"><span class="kind-tag">${p.id}</span> ${p.title} ${p.added || !p.items.length ? null : html`<${Badge} tone="warn">Not added yet</${Badge}>`}
+        <span class="cr-item-actions"><${Button} size="sm" icon="edit" onClick=${() => onEdit(packItem(p))} title="Its name, and the card people read before they turn it on">${p.card === false ? 'Fill in its card' : 'Change its card'}</${Button}>
+          ${onCoach ? html`<${Button} size="sm" variant="ghost" icon="spark" onClick=${() => onCoach(packItem(p))} title="The coach reads the pack and proposes what to improve">With the coach</${Button}>` : null}</span></h3>
       ${p.items.length ? html`<ul class="cr-list">${p.items.map((item) => html`<${CreationRow} key=${`${item.kind}:${item.name}`} item=${item} onEdit=${onEdit} onCoach=${onCoach} />`)}</ul>` : html`<p class="faint small cr-group-empty">Empty for now.</p>`}`)}
   </${Card}>`;
 }
@@ -316,6 +325,8 @@ export function CreateView({ query = {}, extraKinds = [] }) {
     }
   };
   const form = (kind, text = '', draft = null) => {
+    const extra = extraKinds.find((k) => k.id === kind);
+    if (extra) { extra.onPick(); return; }
     if (!kind) { document.getElementById('cr-kinds')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); document.querySelector('#cr-kinds .cr-kind')?.focus(); return; }
     const kindInfo = kinds.find((k) => k.id === kind);
     setOpen({ kind, start: { draft: draft || starterDraft(text, kindInfo) }, key: Date.now() });
@@ -350,7 +361,7 @@ export function CreateView({ query = {}, extraKinds = [] }) {
     </div>`;
   }
   return html`<div class="tm-stack cr-page">
-    <${AskBox} key=${about ? `about:${about.kind}:${about.name}` : 'new'} kinds=${kinds} tools=${tools} prefs=${prefs} about=${about}
+    <${AskBox} key=${about ? `about:${about.kind}:${about.name}` : 'new'} kinds=${[...kinds, ...extraKinds]} tools=${tools} prefs=${prefs} about=${about}
       onStarted=${(session) => { if (session?.id) setCoach(session.id); }} onForm=${form} onAbout=${setAbout} />
     <${KindCards} kinds=${kinds} onPick=${(kind) => form(kind)} extra=${extraKinds} />
     ${mine}

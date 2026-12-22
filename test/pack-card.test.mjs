@@ -28,19 +28,7 @@ function pack(t, { servers = [], card, engines } = {}) {
   if (card !== undefined) writeFileSync(join(path, 'card.json'), typeof card === 'string' ? card : JSON.stringify(card));
   return path;
 }
-const on = () => { process.env.CAIRN_FEATURES = 'pack-card'; };
-const off = () => { delete process.env.CAIRN_FEATURES; };
-
-test('the card is a feature that is off until its release', (t) => {
-  off();
-  assert.equal(FEATURES['pack-card'].target, '1.2.0');
-  assert.equal(featureOn('pack-card'), false);
-  const report = validatePack(pack(t));
-  assert.equal(report.pack.card, undefined);
-});
-
 test('the measured half reads the pack without running it', (t) => {
-  on(); t.after(off);
   const dir = pack(t, { servers: [server('files', { command: 'npx', args: ['-y', 'some-server'] }), server('remote', { managed: false, transport: 'http', url: 'https://tools.example.com/mcp' })], engines: { pandoc: '>=3' } });
   const { card } = validatePack(dir).pack;
   assert.equal(card.schema, 'cairn.pack-card/1');
@@ -54,7 +42,6 @@ test('the measured half reads the pack without running it', (t) => {
 });
 
 test('a declaration the measure contradicts is a warning, a good one is not', (t) => {
-  on(); t.after(off);
   const servers = [server('remote', { managed: false, transport: 'http', url: 'https://tools.example.com/mcp' })];
   const lie = validatePack(pack(t, { servers, card: { schema: 'cairn.pack-card-declared/1', network: 'none' } }));
   assert.ok(lie.findings.some(({ rule, severity }) => rule === 'card-network-mismatch' && severity === 'warn'));
@@ -64,14 +51,12 @@ test('a declaration the measure contradicts is a warning, a good one is not', (t
 });
 
 test('declared technologies Cairn cannot see join the needs, with why and where from', (t) => {
-  on(); t.after(off);
   const { card } = validatePack(pack(t, { card: { technologies: [{ id: 'team-chat', name: 'Team chat', kind: 'app', why: 'Posts the summary.', url: 'https://chat.example.com/download', optional: true }] } })).pack;
   const need = card.measured.needs.find(({ id }) => id === 'team-chat');
   assert.deepEqual([need.kind, need.optional, need.why, need.from], ['app', true, 'Posts the summary.', ['card.json']]);
 });
 
 test('a broken card.json never breaks the card', (t) => {
-  on(); t.after(off);
   for (const bad of ['{ not json', '[]', JSON.stringify({ technologies: 'x', network: 3, data: 'secret', extra: 1 }), JSON.stringify({ technologies: [{ id: 'Bad Id', name: 'x' }, { id: 'ok', name: 'Ok', kind: 'weird', url: 'http://insecure.example' }] })]) {
     const report = validatePack(pack(t, { card: bad }));
     assert.ok(report.pack.card, bad);
@@ -96,7 +81,6 @@ test('helpers read hosts and launchers', () => {
 });
 
 test('needs are checked only on request and a missing engine gets a proposal that runs nothing', (t) => {
-  on(); t.after(off);
   const { card } = validatePack(pack(t, { engines: { pandoc: '>=3' } })).pack;
   const unchecked = needsReport(card);
   assert.equal(unchecked.needs[0].status, 'unchecked');
@@ -108,7 +92,7 @@ test('needs are checked only on request and a missing engine gets a proposal tha
   assert.doesNotThrow(() => needsReport(card, { check: true, detect: () => { throw new Error('probe failed'); } }));
 });
 
-test('cairn pack card answers for a folder, as JSON and as text, and says no when the feature is off', async (t) => {
+test('cairn pack card answers for a folder, as JSON and as text', async (t) => {
   const { main } = await import('../cli/bin/cairn.mjs');
   const dir = pack(t, { servers: [server('files', { command: 'npx', args: ['-y', 'some-server'] })], card: { summary: 'Tools for rivers.', technologies: [{ id: 'team-chat', name: 'Team chat', kind: 'app', why: 'Posts the summary.' }] } });
   const run = async (args) => {
@@ -120,11 +104,6 @@ test('cairn pack card answers for a folder, as JSON and as text, and says no whe
     console.error = (...a) => err.push(a.join(' '));
     try { return { code: await main(['pack', 'card', ...args]), out: out.join('\n'), err: err.join('\n') }; } finally { console.log = log; console.error = error; }
   };
-  off();
-  const closed = await run([dir]);
-  assert.equal(closed.code, 1);
-  assert.match(closed.err, /Pack cards and review arrives in Cairn 1\.2\.0/);
-  on(); t.after(off);
   const json = await run([dir, '--json']);
   assert.equal(json.code, 0);
   const parsed = JSON.parse(json.out);
