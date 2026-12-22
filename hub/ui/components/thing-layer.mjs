@@ -250,7 +250,7 @@ function Card({ card }) {
     put(box, placeCard({ rect: el.getBoundingClientRect(), size: { width: box.offsetWidth, height: box.offsetHeight }, view: view(), pointer }));
     el.classList.add('is-previewed');
     return () => el.classList.remove('is-previewed');
-  }, [el, info.key]);
+  }, [el, info.key, lit]); // the "more on this screen" line comes after the first measure and makes the card taller
   return html`<aside ref=${ref} key=${info.key} class=${`thing-card ${held ? 'is-held' : ''} ${keeps ? 'can-pull' : ''}`} aria-label=${`Preview: ${info.title}`} onPointerDown=${pull}>
     <header class="thing-card-head">
       ${info.art || html`<span class="thing-card-icon" aria-hidden="true"><${Icon} name=${info.icon} size=${18} /></span>`}

@@ -24,6 +24,7 @@
 //                                                        | switch { tool, text, agent }: carry the conversation on in another tool
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
+import { workPlaces } from '../workspace/copies.mjs';
 import { SignInError, SignInService } from '../workspace/signin.mjs';
 import { HubError } from './util.mjs';
 
@@ -46,8 +47,10 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
     try {
       if (path === '/api/workspace') {
         if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
-        const [toolRows, sessions] = await Promise.all([tools(), Promise.resolve(ensure().list())]);
-        envelope(res, 'workspace', { data: { tools: toolRows, sessions, levels: PERMISSION_LEVELS, places: ensure().places(), limits: { live: ensure().maxLive } }, notes: [] });
+        // The sessions are read last: finding the tools can take seconds, and an older list would show a wrong state.
+        const toolRows = await tools();
+        const sessions = ensure().list();
+        envelope(res, 'workspace', { data: { tools: toolRows, sessions, levels: PERMISSION_LEVELS, places: workPlaces({ platform: process.platform }), limits: { live: ensure().maxLive } }, notes: [] });
         return true;
       }
       const sign = /^\/api\/workspace\/signin(?:\/([a-z-]{1,40})(?:\/(check|start|cancel))?)?$/.exec(path);

@@ -151,8 +151,18 @@ function decide(p, verb, after) {
   });
 }
 
-function Detail({ id, onNext }) {
+// The inbox sits under "What Cairn found": a draft opened from there, or from another screen, would open out of view.
+const LOW = 0.6; // of the window: a draft that starts lower than this is brought up
+function showDetail() {
+  requestAnimationFrame(() => {
+    const el = document.querySelector('.inbox .detail');
+    if (el && el.getBoundingClientRect().top > innerHeight * LOW) el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+}
+
+function Detail({ id, asked, onNext }) {
   const res = useResource(id ? `/api/proposals/${encodeURIComponent(id)}` : null, { skip: !id });
+  useEffect(() => { if (asked && res.status === 'ready') showDetail(); }, [asked && id, res.status]);
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.closest('input, textarea, dialog[open]') || e.ctrlKey || e.metaKey || e.altKey || !res.data) return;
@@ -266,7 +276,7 @@ export function ImprovementsScreen({ route }) {
       lede=${html`Cairn's <${Term} id="audit">audit</${Term}> says what could work better. Ask the coach to draft a fix, then accept or reject it. Every accepted change can be reverted.`}
       actions=${first ? null : html`<${Button} icon="refresh" busy=${checking} onClick=${check} title="Runs the behaviour checks, then the audit. No credits.">Check again</${Button}>`} />
     <${JobProgress} kinds=${['replay', 'audit']} />
-    ${found ? html`<${FoundPanel} model=${found} onCheck=${check} />` : null}
+    ${found ? html`<${FoundPanel} model=${found} onCheck=${check} onReview=${showDetail} />` : null}
 
     ${res.status === 'error' ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} what="proposals" />` : null}
     ${res.status === 'loading' ? html`<div class="inbox" aria-busy="true"><div class="inbox-list"><${Skeleton} lines=${6} /></div><div class="detail"><${Skeleton} block /></div></div>` : null}
@@ -297,7 +307,7 @@ export function ImprovementsScreen({ route }) {
         </ul>`}
         <p class="inbox-hint faint small"><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> to move</p>
       </nav>
-      <${Detail} id=${selected} onNext=${nextWaiting} />
+      <${Detail} id=${selected} asked=${!!route.params.id} onNext=${nextWaiting} />
     </div>` : null}
   </div>`;
 }

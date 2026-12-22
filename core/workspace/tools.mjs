@@ -109,20 +109,24 @@ function parseVersion(tool, text) {
   return match ? match.slice(1, 4).join('.') : null;
 }
 
-const versionCache = new Map(); // path -> { mtimeMs, version }
+const versionCache = new Map(); // path -> { mtimeMs, version, until? } (until: a CLI that gave no answer is asked again after this)
+const VERSION_RETRY_MS = 10 * 60_000;
 
-/** Ask one CLI for its version without blocking (6 s cap); cached while the program file is unchanged. */
-export function probeVersion(row, { exec = execFile, stat = statSync, env = process.env } = {}) {
+/**
+ * Ask one CLI for its version without blocking (6 s cap); cached while the program file is unchanged. A CLI that
+ * does not answer is left alone for ten minutes: the Workspace asks every few seconds and would wait each time.
+ */
+export function probeVersion(row, { exec = execFile, stat = statSync, env = process.env, clock = Date.now } = {}) {
   const tool = toolById(row.id);
   if (!row.launch || !tool?.versionArgs) return Promise.resolve(null);
   let mtimeMs = 0;
   try { mtimeMs = stat(row.launch.path).mtimeMs; } catch { /* keep 0 */ }
   const cached = versionCache.get(row.launch.path);
-  if (cached && cached.mtimeMs === mtimeMs) return Promise.resolve(cached.version);
+  if (cached && cached.mtimeMs === mtimeMs && !(cached.until <= clock())) return Promise.resolve(cached.version);
   return new Promise((resolvePromise) => {
     exec(row.launch.file, [...row.launch.prefix, ...tool.versionArgs], { timeout: 6000, windowsHide: true, encoding: 'utf8', env: childEnv(env) }, (error, stdout, stderr) => {
       const version = parseVersion(tool, `${stdout ?? ''} ${stderr ?? ''}`);
-      if (version || !error) versionCache.set(row.launch.path, { mtimeMs, version });
+      versionCache.set(row.launch.path, { mtimeMs, version, ...(version || !error ? {} : { until: clock() + VERSION_RETRY_MS }) });
       resolvePromise(version);
     });
   });
