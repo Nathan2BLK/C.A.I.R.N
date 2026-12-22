@@ -129,11 +129,12 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
     return true;
   };
 
-  function send(text) {
+  // `brief`: what an earlier conversation said, sent with the message and kept apart from the person's words.
+  function send({ text, brief = null }) {
     busy = true;
     turn += 1;
     emit({ type: 'turn.started', turn, text });
-    write({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, parent_tool_use_id: null, session_id: sessionId });
+    write({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: brief ? `${brief}\n\n${text}` : text }] }, parent_tool_use_id: null, session_id: sessionId });
   }
 
   function onLine(line) {
@@ -144,6 +145,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
       case 'system':
         if (msg.subtype === 'init') {
           emit({ type: 'session.info', model: msg.model ?? null, version: msg.claude_code_version ?? null, toolSessionId: msg.session_id ?? sessionId,
+            ...(options.agent && Array.isArray(msg.agents) && msg.agents.some((agent) => (agent?.name ?? agent) === options.agent) ? { agentActive: true } : {}),
             mcpServers: Array.isArray(msg.mcp_servers) ? msg.mcp_servers.map((s) => ({ name: s.name, status: s.status })) : [], capabilities: msg.capabilities ?? [] });
           for (const failed of (msg.mcp_servers || []).filter((s) => s.status === 'failed')) emit({ type: 'notice', level: 'warn', text: `MCP server ${failed.name} did not connect.` });
           for (const error of msg.plugin_errors || []) emit({ type: 'notice', level: 'warn', text: `Plugin ${error.plugin}: ${error.message}` });
@@ -266,10 +268,10 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? stderr.slice(-8).join('\n') || `Claude Code exited with code ${code}.` : null });
       });
     },
-    prompt(text) {
+    prompt(text, { brief = null } = {}) {
       if (ended) throw new Error('This session has ended.');
-      if (busy) { queue.push(text); return { queued: queue.length }; }
-      send(text);
+      if (busy) { queue.push({ text, brief }); return { queued: queue.length }; }
+      send({ text, brief });
       return { queued: 0 };
     },
     answer(requestId, optionId) {

@@ -81,10 +81,10 @@ export function useSession(id) {
 }
 
 /**
- * The actions of one session (prompt, answer, interrupt, stop, continue, settings, forget).
+ * The actions of one session (prompt, answer, interrupt, stop, continue, settings, switch, forget).
  * `act(verb, body, label)` resolves true when it worked; a failure is a toast that says what did not work.
  */
-export function useSessionActions(id, { onChanged, reload, onForgotten } = {}) {
+export function useSessionActions(id, { onChanged, reload, onForgotten, onSwitched } = {}) {
   const [busy, setBusy] = useState(null);
   const act = async (verb, body = {}, label = verb) => {
     setBusy(verb);
@@ -92,6 +92,7 @@ export function useSessionActions(id, { onChanged, reload, onForgotten } = {}) {
       const env = await workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}/${verb}`, body);
       onChanged && onChanged();
       if (verb === 'continue') reload && reload();
+      if (verb === 'switch') onSwitched && onSwitched(env.data.session);
       if (verb === 'forget') {
         if (env.data?.kept) toast({ tone: 'info', title: 'History deleted, files kept', body: `The agent left files in this chat's folder: ${env.data.kept}`, timeout: 12000 });
         onForgotten && onForgotten();

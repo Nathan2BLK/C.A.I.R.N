@@ -1,12 +1,13 @@
 // Workspace: talk to the agents of the AI tools on this computer, each driven through the tool's own CLI
 // (docs/workspace/DESIGN.md). Optional: nothing runs until you send a message.
 // It opens on a message box: write and send, with no folder to choose first. The tool, the folder, the model,
-// approvals and the agent are chips under the text, each with a default. A session is a conversation: your
+// approvals and the agent are chips under the text, each with a default. The tool chip of a session carries the
+// conversation on in another tool, from the next message. A session is a conversation: your
 // messages, the answers, and the agents' work in between at the level of detail you choose (Essentials, Steps,
 // Everything). Panels (your sessions on the left; agents, plan, files, usage on the right) show, hide and
 // resize; "Customize" keeps how you like it (lib/workspace-prefs.mjs, stored in the hub settings).
 import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
-import { compareModel, filterSessions, folderLabel, groupSessionsBy, handoffText, LEVELS, sessionName, STARTERS, stateMeta, toolName, workLog, workTraceDetail } from '../lib/model-workspace.mjs';
+import { compareModel, filterSessions, folderLabel, groupSessionsBy, sessionName, STARTERS, stateMeta, switchTargets, teamState, toolName, workLog, workTraceDetail } from '../lib/model-workspace.mjs';
 import { DETAILS, LIST_WIDTH, nextDetail, SIDE_WIDTH, withPanel } from '../lib/workspace-prefs.mjs';
 import { settings, updateWorkspacePrefs, workspacePrefs } from '../lib/settings.mjs';
 import { relTime } from '../lib/format.mjs';
@@ -103,7 +104,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
   const tools = ws.data?.tools ?? [];
   const found = tools.filter((t) => t.found);
   const sessions = ws.data?.sessions ?? [];
-  // Every "new chat" (button, list, "New chat here", "Hand to another tool", a starter) opens the first screen, seeded.
+  // Every "new chat" (button, list, "New chat here", a starter) opens the first screen, seeded.
   const openNew = (values = {}) => { setSeed({ ...values, key: Date.now() }); goSession('new'); };
   const setPrefs = (change) => updateWorkspacePrefs(change);
 
@@ -225,7 +226,7 @@ function SessionList({ sessions, current, prefs, onNew, onPrefs }) {
                 <${Waymark} kind=${meta.waymark} size=${14} label=${meta.word} />
                 <span class="ws-row-text">
                   <span class="ws-row-title" title=${s.toolTitle && s.title && s.toolTitle !== s.title ? `Started with: ${s.title}` : null}>${sessionName(s)}</span>
-                  <span class="ws-row-meta">${toolName(s.tool)}, ${folderLabel(s)}, ${relTime(s.updatedAt || s.startedAt, now)}${s.group ? html` <span class="ws-tag" title="The same task runs on several tools">compared</span>` : null}</span>
+                  <span class="ws-row-meta">${toolName(s.tool)}, ${folderLabel(s)}, ${relTime(s.updatedAt || s.startedAt, now)}${s.group ? html` <span class="ws-tag" title="The same task runs on several tools">compared</span>` : null}${s.to ? html` <span class="ws-tag" title="You carried this conversation on in another tool">went on in ${toolName(s.to.tool)}</span>` : null}</span>
                   ${s.status === 'needs-you' && s.question ? html`<span class="ws-row-ask">${s.question}</span>` : null}
                 </span>
               </a>
@@ -266,13 +267,12 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
     <div class="ws-home-body">
       <div class="ws-home-inner">
         <${Stones} placed=${3} size=${44} settle=${false} className="ws-home-mark" />
-        <h2 id="ws-home-title" class="ws-home-title">${seed.text && seed.tool ? 'Carry on in another tool' : 'What do you want to do?'}</h2>
+        <h2 id="ws-home-title" class="ws-home-title">What do you want to do?</h2>
         <p class="ws-home-sentence" aria-live="polite">${draft.sentence}</p>
         <${MessageBox} large inputRef=${input} value=${draft.text} onInput=${draft.setText} onSend=${draft.start} sendKey=${prefs.sendKey}
           label="First message" placeholder=${compare ? 'Describe the task to compare, as you would in each tool.' : `Ask ${tool?.name || 'the agent'} anything, or say what to do`}
           primary=${{ busy: draft.starting, disabled: !draft.can, label: compare ? `Start ${chosen.length} sessions` : 'Send' }}
           chips=${html`<${DraftChips} draft=${draft} prefs=${prefs} />`} />
-        ${seed.text && seed.tool ? html`<p class="ws-home-hint">The message holds the last answer of the session you came from, as a brief. Edit it before sending.</p>` : null}
         ${draft.missing ? html`<${Notice} tone=${check.status === 'error' ? 'error' : 'info'}>${draft.missing}</${Notice}>` : null}
         ${draft.startErr ? html`<${Notice} tone="error">${draft.startErr}</${Notice}>` : null}
         ${warnings.filter((w) => !/^Sample data/.test(w)).map((w, i) => html`<p key=${i} class="ws-home-hint is-warn"><${Icon} name="info" size=${13} /> ${w}</p>`)}
@@ -339,12 +339,27 @@ function LiveTrace({ state, live }) {
   </div>`;
 }
 
+/** Where this conversation came from, and where it went on, when it changed tool. */
+function Linked({ state }) {
+  const link = (to) => html`<a href=${`#/workspace/${encodeURIComponent(to.id)}`}>Open that part</a>`;
+  if (!state.from && !state.to) return null;
+  return html`<div class="ws-linked">
+    ${state.from ? html`<p><${Icon} name="route" size=${14} /><span>Carried on from ${toolName(state.from.tool)}. ${link(state.from)}</span></p>` : null}
+    ${state.from && state.brief ? html`<details><summary>What ${toolName(state.tool)} was told</summary><pre class="ws-output">${state.brief}</pre></details>` : null}
+    ${state.to ? html`<p><${Icon} name="route" size=${14} /><span>This conversation went on in ${toolName(state.to.tool)}. ${link(state.to)}</span></p>` : null}
+  </div>`;
+}
+
 function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, applyWidth, onChanged, onNew }) {
   const session = useSession(id);
   const { state, summary, status, error, live, reload } = session;
-  const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => goSession(null) });
+  const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => goSession(null), onSwitched: (next) => next && goSession(next.id) });
   const [view, setView] = useState('steps');
   const [text, setText] = useState('');
+  // The tool the person picked for the next message; null: stay in this one.
+  const [next, setNext] = useState(null);
+  const input = useRef(null);
+  const pickNext = (target) => { setNext(target); setTimeout(() => input.current?.focus(), 0); };
   const detailSeen = useRef(prefs.detail);
   useEffect(() => { if (detailSeen.current !== prefs.detail) { detailSeen.current = prefs.detail; setView('steps'); } }, [prefs.detail]);
   if (status === 'loading') return html`<section class="ws-main"><div class="ws-pad"><${Skeleton} lines=${8} block /></div></section>`;
@@ -353,16 +368,18 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
   const meta = stateMeta(state.status);
   const tool = tools.find((t) => t.id === state.tool);
   const working = state.status === 'working' || state.status === 'needs-you';
-  const can = live || summary?.canContinue;
+  const can = live || summary?.canContinue || Boolean(next);
+  const targets = switchTargets(state, tools);
+  const team = teamState(state, tool);
   const send = async () => {
     const value = text.trim();
     if (!value || !can) return;
     setText('');
+    if (next) { if (!(await act('switch', { tool: next.id, agent: next.agent, text: value }, `Continuing in ${next.name}`))) setText(value); return; }
     if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText(value);
   };
-  const handoff = !working ? handoffText(state) : null;
-  const other = tools.find((t) => t.found && t.id !== state.tool && !t.ignored);
-  const placeholder = !can ? 'This session has ended and its tool cannot reopen it. Start a new chat.'
+  const placeholder = next ? `Write the next message; ${next.label} takes over with this conversation.`
+    : !can ? (targets.length ? 'This session has ended and its tool cannot reopen it. Pick another tool below to go on.' : 'This session has ended and its tool cannot reopen it. Start a new chat.')
     : live ? (state.status === 'working' ? 'Write the next message; it is sent when the agent finishes this turn.' : 'Reply…')
       : 'Write a message to continue this session…';
   const many = state.agents.length > 1;
@@ -376,18 +393,17 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       <span class="ws-bar-list"><${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} /></span>
       <div class="ws-bar-text">
         <h2 id="ws-session-title" class="ws-title" title=${state.toolTitle && state.title && state.toolTitle !== state.title ? `Named by ${toolName(state.tool)}. Started with: ${state.title}` : null}>${sessionName(state)}</h2>
-        <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span>${toolName(state.tool)}</span><span title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
+        <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span>${toolName(state.tool)}</span><span class=${`ws-team-tag ${team.used ? 'is-used' : ''}`} title=${team.text}><${Icon} name="team" size=${12} />${team.label}</span><span title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
       </div>
       <div class="ws-bar-actions">
         ${prefs.progress ? html`<${PlanCairn} plan=${state.plan} />` : null}
         <${DetailDial} label="How much of the work you see" value=${shownAs} stops=${stops}
           onChange=${(v) => { if (v === 'trace') setView('trace'); else { setView('steps'); onPrefs({ detail: v }); } }} />
-        <${Chip} label="More" value="More" quiet end hint="New chat here, hand to another tool, delete">
+        <${Chip} label="More" value="More" quiet end hint="New chat here, continue in another tool, delete">
           ${(close) => html`<ul class="ws-menu">
             ${!live && summary?.canContinue ? html`<li><button type="button" onClick=${() => { close(); act('continue', {}, 'Continue'); }}><${Icon} name="play" size=${14} />Reopen this session</button></li>` : null}
             <li><button type="button" onClick=${() => { close(); onNew({ tool: state.tool, cwd: state.scratch ? '' : state.cwd, agent: state.agentName, level: state.mode, model: state.model }); }}><${Icon} name="plus" size=${14} />New chat with the same settings</button></li>
-            ${handoff && other ? html`<li><button type="button" title="Start a chat in another tool with this session's last answer as its brief"
-              onClick=${() => { close(); onNew({ tool: other.id, cwd: state.scratch ? '' : state.cwd, text: handoff, level: 'ask' }); }}><${Icon} name="route" size=${14} />Hand to another tool</button></li>` : null}
+            ${!working ? targets.map((t) => html`<li key=${`${t.id}-${t.same}`}><button type="button" onClick=${() => { close(); pickNext(t); }}><${Icon} name="route" size=${14} />Continue in ${t.label}</button></li>`) : null}
             ${live ? html`<li><button type="button" onClick=${() => { close(); act('stop', {}, 'Stop'); }}><${Icon} name="close" size=${14} />End this session</button></li>` : null}
             ${!live ? html`<li><button type="button" class="is-danger" onClick=${() => { close(); act('forget', {}, 'Delete'); }}><${Icon} name="minus" size=${14} />Delete its history from this computer</button></li>` : null}
           </ul>`}
@@ -398,15 +414,16 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
     ${state.group ? html`<${CompareStrip} current=${id} rows=${sessions.filter((s) => s.group === state.group)} />` : null}
     <div class="ws-body">
       <div class="ws-center">
+        <${Linked} state=${state} />
         ${view === 'trace' && many
           ? html`<${LiveTrace} state=${state} live=${live} />`
           : html`<${Conversation} state=${state} live=${live} prefs=${prefs} busy=${busy} onAnswer=${(request, option, label) => act('answer', { request, option }, label)} />`}
         <div class="ws-foot" data-width=${prefs.width}>
           <${PlanLine} plan=${state.plan} />
-          <${MessageBox} value=${text} onInput=${setText} onSend=${send} onStop=${() => act('interrupt', {}, 'Stop')} sendKey=${prefs.sendKey}
+          <${MessageBox} inputRef=${input} value=${text} onInput=${setText} onSend=${send} onStop=${() => act('interrupt', {}, 'Stop')} sendKey=${prefs.sendKey}
             placeholder=${placeholder} disabled=${!can} working=${working} queued=${summary?.queued ?? 0}
-            primary=${{ busy: busy === 'prompt' || busy === 'continue', stopping: busy === 'interrupt', label: live ? null : 'Continue' }}
-            chips=${html`<${SessionChips} state=${state} tool=${tool} live=${live} prefs=${prefs} onChange=${(change, label) => act('settings', change, label)} />`} />
+            primary=${{ busy: busy === 'prompt' || busy === 'continue' || busy === 'switch', stopping: busy === 'interrupt', label: next ? `Send to ${next.name}` : live ? null : 'Continue' }}
+            chips=${html`<${SessionChips} state=${state} tool=${tool} tools=${tools} next=${next} onNext=${pickNext} live=${live} prefs=${prefs} onChange=${(change, label) => act('settings', change, label)} />`} />
         </div>
       </div>
       ${showSide ? html`<${Resizer} panel="side" value=${prefs.sideWidth} limits=${SIDE_WIDTH} label="Width of the side panel"

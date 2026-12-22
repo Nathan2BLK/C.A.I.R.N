@@ -5,7 +5,10 @@
 //   session.started  { tool, cwd, command, agentName, mode, model, toolSessionId, resumed }
 //   session.info     { model, version, toolSessionId, toolTitle, tools, mcpServers, capabilities, modes, models }
 //                    toolTitle: the name the tool gave the session (Claude Code's title, ACP session_info_update)
+//                    agentActive: whether the tool really runs as the asked agent (true, false; null: it does not say)
 //   session.settings { mode, model }                    approvals or model changed while the session runs
+//   session.linked   { from | to, tool, title, brief }  the conversation came from, or went on in, another tool's session;
+//                    brief: what the new tool was told of it
 //   session.options  { options: [{ id, name, category, type, value, live, description, choices: [{ value, name, description, group }] }] }
 //                    what the tool lets the person choose in this session (model, effort, speed, mode...), whole list
 //                    each time. category: model | effort | speed | mode | other. live: changeable while it runs.
@@ -31,7 +34,7 @@
 // Unknown types are counted and otherwise ignored, so a newer driver never breaks an older screen.
 
 export const EVENT_TYPES = Object.freeze([
-  'session.started', 'session.info', 'session.settings', 'session.options', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
+  'session.started', 'session.info', 'session.settings', 'session.options', 'session.linked', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
   'tool.call', 'tool.update', 'agent.started', 'agent.ended', 'plan', 'permission.request', 'permission.resolved',
   'usage', 'turn.ended', 'notice', 'session.ended',
 ]);
@@ -52,6 +55,10 @@ export function emptySession(meta = {}) {
     title: meta.title ?? null,
     command: meta.command ?? null,
     agentName: meta.agentName ?? null,
+    agentActive: null,
+    from: null,
+    to: null,
+    brief: null,
     mode: meta.mode ?? null,
     model: meta.model ?? null,
     toolSessionId: meta.toolSessionId ?? null,
@@ -151,6 +158,7 @@ export function applyEvent(state, event) {
     case 'session.started':
       for (const key of ['tool', 'cwd', 'command', 'agentName', 'mode', 'model', 'toolSessionId']) if (event[key] != null) state[key] = event[key];
       if (event.scratch) state.scratch = true;
+      state.agentActive = null;
       if (!state.startedAt) state.startedAt = event.at ?? null;
       state.agents[0].start = state.agents[0].start ?? event.at ?? null;
       if (event.agentName) state.agents[0].name = event.agentName;
@@ -159,6 +167,10 @@ export function applyEvent(state, event) {
       break;
     case 'session.info':
       for (const key of ['model', 'version', 'toolSessionId', 'toolTitle']) if (event[key] != null) state[key] = event[key];
+      if (typeof event.agentActive === 'boolean') {
+        state.agentActive = event.agentActive;
+        if (!event.agentActive) state.agents[0].name = 'Main agent';
+      }
       if (Array.isArray(event.mcpServers)) state.mcpServers = event.mcpServers;
       if (Array.isArray(event.modes)) state.modes = event.modes;
       break;
@@ -181,6 +193,14 @@ export function applyEvent(state, event) {
       }
       break;
     }
+    case 'session.linked':
+      if (event.to) state.to = { id: event.to, tool: event.tool ?? null };
+      if (event.from) {
+        state.from = { id: event.from, tool: event.tool ?? null };
+        state.brief = typeof event.brief === 'string' ? clip(event.brief) : null;
+        if (event.title && !state.title) state.title = String(event.title).split(/\r?\n/)[0].slice(0, 90);
+      }
+      break;
     case 'turn.started': {
       state.turn = event.turn ?? state.turn + 1;
       state.turnOpen = true;
@@ -377,7 +397,7 @@ export function sessionSummary(state) {
   const lastText = [...state.items].reverse().find((item) => item.kind === 'assistant' && item.text)?.text ?? null;
   const pendingItem = state.pending.length ? state.items[state.index[`perm-${state.pending[0]}`]] : null;
   return {
-    id: state.id, tool: state.tool, cwd: state.cwd, title: state.title, status: state.status, agentName: state.agentName, mode: state.mode,
+    id: state.id, tool: state.tool, cwd: state.cwd, title: state.title, status: state.status, agentName: state.agentName, agentActive: state.agentActive ?? null, mode: state.mode, from: state.from ?? null, to: state.to ?? null,
     model: state.model, toolSessionId: state.toolSessionId, toolTitle: state.toolTitle ?? null, group: state.group ?? null, scratch: Boolean(state.scratch), startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
     turns: state.turn, agents: state.agents.length, calls: state.agents.reduce((sum, agent) => sum + agent.calls, 0),
     files: state.files.length, usage: { ...state.usage }, live: { ...state.live }, pending: state.pending.length,
