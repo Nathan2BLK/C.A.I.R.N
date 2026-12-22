@@ -133,3 +133,16 @@ test('screens where <main> scrolls: their pinned panels sit under the top bar wi
   // A grid column only as tall as its panel leaves a pinned panel nowhere to stay: it scrolled away with the page.
   assert.match(readFileSync(join(ui, 'styles/screens/settings.css'), 'utf8'), /\.settings-side \{ align-self: stretch; \}/);
 });
+
+test('a low or narrow window keeps the last rail entry, the Workspace header and a requested draft in view', () => {
+  const css = (p) => readFileSync(join(ui, p), 'utf8');
+  const shell = css('styles/components.css');
+  assert.match(shell, /@media \(max-height: 940px\) \{\s*\.rail \{/, 'the rail tightens before its last entries leave the window');
+  assert.match(shell, /@media \(max-height: 740px\) \{ \.rail-label \{ display: none; \} \}/);
+  assert.match(css('styles/screens/workspace.css'), /\.ws-pagehead \{[^}]*flex-direction: row;/, 'one header line: the height of the shell counts on it');
+  // Improve: "Review" opens a draft under the findings, so it is brought up, also when it was already the open one.
+  assert.match(css('components/improve-found.mjs'), /onClick=\$\{onReview\}><span>Review/);
+  assert.match(css('screens/improvements.mjs'), /onReview=\$\{showDetail\}/);
+  // The preview card is placed again once its last line is known: it ran off the bottom of the window on Team.
+  assert.match(css('components/thing-layer.mjs'), /\[el, info\.key, lit\]/);
+});
