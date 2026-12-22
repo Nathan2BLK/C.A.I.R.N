@@ -524,9 +524,9 @@ export class WorkspaceManager {
     return { ...this.#summary(rec), queued };
   }
 
-  answer(id, requestId, optionId) {
+  answer(id, requestId, optionId, as = {}) {
     const rec = this.#liveDriver(id);
-    try { rec.driver.answer(String(requestId), String(optionId)); } catch (error) { throw new WorkspaceError(409, 'not_open', error.message); }
+    try { rec.driver.answer(String(requestId), String(optionId), as); } catch (error) { throw new WorkspaceError(409, 'not_open', error.message); }
     return this.#summary(rec);
   }
 

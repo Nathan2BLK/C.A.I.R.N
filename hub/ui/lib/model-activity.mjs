@@ -116,6 +116,9 @@ export function dockSummary(rows) {
 
 /* ---------------- Notifications centre ---------------- */
 
+// Runs of a scheduled task worth telling; a skipped, missed or stopped one is not news.
+const TASK_OUTCOME = { done: ['ok', 'done'], failed: ['problem', 'failed'], timeout: ['problem', 'stopped at its time limit'], interrupted: ['problem', 'interrupted'] };
+
 const TONE = { ok: 'ok', problem: 'problem', needs: 'needs', info: 'info', check: 'check', pending: 'pending' };
 
 /**
@@ -124,7 +127,7 @@ const TONE = { ok: 'ok', problem: 'problem', needs: 'needs', info: 'info', check
  * Each: {id, glyph, title, body, at, action: {label, href} | {label, run, params}, unread}.
  * Ids are stable per event (a new replay run or a new update makes a new id), so read state survives reloads.
  */
-export function notifications({ jobs = [], overview = null, proposals = null, maintenance = null, brains = null, install = null } = {}, { read = new Set(), readBefore = null, now = new Date() } = {}) {
+export function notifications({ jobs = [], overview = null, proposals = null, maintenance = null, schedules = null, brains = null, install = null } = {}, { read = new Set(), readBefore = null, now = new Date() } = {}) {
   const list = [];
   const before = ms(readBefore);
   // Unread: not marked read, and not older than the first visit's baseline (no wall of old news on day one).
@@ -150,6 +153,20 @@ export function notifications({ jobs = [], overview = null, proposals = null, ma
     push({ id: `maint:${m.id}:${m.lastRun}`, glyph: 'problem', title: `${m.title || jobMeta(m.id).label}: ${m.lastStatus === 'interrupted' ? 'interrupted' : 'failed'}`,
       body: m.lastStatus === 'interrupted' ? 'The hub stopped while it ran. It runs again at its next turn, or now.' : errorText(m.error), at: m.lastRun,
       action: { label: 'Run now', run: 'maintenance-run', params: { job: m.id } } });
+  }
+
+  // The person's scheduled tasks: the last run of each (what it said, or why it failed), and one Cairn turned off.
+  for (const task of (schedules && schedules.tasks) || []) {
+    const href = `#/scheduled/${encodeURIComponent(task.id)}`;
+    const run = (task.runs || []).find((r) => TASK_OUTCOME[r.status]);
+    if (!run && !task.pausedWhy) continue;
+    if (task.pausedWhy) {
+      push({ id: `task-off:${task.id}:${run ? run.at : ''}`, glyph: 'needs', title: `${task.name} was turned off`, at: (run && run.at) || task.armedAt || null,
+        body: task.pausedWhy === 'script-changed' ? 'Its script changed since you approved it.' : 'It failed several times in a row.', action: { label: 'See the task', href } });
+      continue;
+    }
+    const [glyph, word] = TASK_OUTCOME[run.status];
+    push({ id: `task:${run.id}`, glyph, title: `${task.name}: ${word}`, body: run.error || run.summary || '', at: run.endedAt || run.at, action: { label: 'See the run', href } });
   }
 
   // Improvements waiting: one notification per proposal, the newest first (at most 4, then a summary).
@@ -209,10 +226,10 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 /**
  * What happened on this laptop, newest first, grouped by local day: sessions recorded (one line per day,
  * per tool counts ordered by count, never summed across units), notes changed, improvements decided,
- * jobs run (hub memory and the maintenance record), and when Cairn was last applied to the tools.
+ * jobs run (hub memory and the maintenance record), scheduled tasks run, and when Cairn was last applied to the tools.
  * Returns {days: [{day, label, items: [{id, at, time, glyph, kind, title, detail, href}]}], empty}.
  */
-export function activityFeed({ sessions = [], toolNames = {}, notes = [], proposals = [], jobs = [], maintenance = null, sources = null } = {}, { now = new Date(), days = 7 } = {}) {
+export function activityFeed({ sessions = [], toolNames = {}, notes = [], proposals = [], jobs = [], maintenance = null, schedules = null, sources = null } = {}, { now = new Date(), days = 7 } = {}) {
   const from = new Date(now); from.setHours(0, 0, 0, 0); const cutoff = from.getTime() - (days - 1) * DAY;
   const items = [];
   const add = (it) => { const t = ms(it.at); if (t === null || t < cutoff || t > now.getTime() + 60000) return; items.push({ ...it, t }); };
@@ -269,6 +286,14 @@ export function activityFeed({ sessions = [], toolNames = {}, notes = [], propos
     const meta = jobMeta(kind);
     add({ id: `maint:${m.id}:${m.lastRun}`, at: m.lastRun, glyph: m.lastStatus === 'done' ? 'ok' : 'problem', kind: 'job',
       title: m.lastStatus === 'done' ? meta.done : `${m.title || meta.label}: ${m.lastStatus}`, detail: m.lastStatus === 'done' ? (m.summary ? `Background · ${plainNote(m.summary)}` : 'Background') : errorText(m.error), href: meta.href });
+  }
+
+  for (const task of (schedules && schedules.tasks) || []) {
+    for (const run of task.runs || []) {
+      if (!TASK_OUTCOME[run.status]) continue;
+      const [glyph, word] = TASK_OUTCOME[run.status];
+      add({ id: `task:${run.id}`, at: run.endedAt || run.at, glyph, kind: 'job', title: `${task.name}: ${word}`, detail: run.error || run.summary || 'Scheduled task', href: `#/scheduled/${encodeURIComponent(task.id)}` });
+    }
   }
 
   // When Cairn last checked or applied to the tools (overview sources): doctor is a check, install an apply.

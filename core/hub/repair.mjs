@@ -1,12 +1,14 @@
-// Repair an unreadable Cairn file from the hub: ~/.cairn/config.json, the hub settings or the background jobs
-// config. The file is moved aside as <file>.broken-<UTC time> (never deleted, never overwritten) and Cairn starts
-// from its defaults for that file; nothing else changes. Previewed first, like every change (action `repair-file`).
+// Repair an unreadable Cairn file from the hub: ~/.cairn/config.json, the hub settings, the background jobs
+// config or the scheduled tasks. The file is moved aside as <file>.broken-<UTC time> (never deleted, never
+// overwritten) and Cairn starts from its defaults for that file; nothing else changes. Previewed first, like
+// every change (action `repair-file`).
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { retrySync, withFileLock } from '../fs/atomic.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 import { readUserConfig, userConfigPath } from '../config/user-config.mjs';
 import { readSettings, settingsPath } from './settings.mjs';
 import { maintenanceConfigPath } from './maintenance.mjs';
+import { schedulesPath } from '../schedule/tasks.mjs';
 import { HubError } from './util.mjs';
 import { parseJson } from '../fs/json.mjs';
 
@@ -25,7 +27,12 @@ export const REPAIRABLE = Object.freeze({
   maintenance: {
     label: 'background jobs config',
     path: (home) => maintenanceConfigPath(home),
-    after: 'Every background job stays off until you turn it on again in Settings › Background jobs. What they did last is kept.',
+    after: 'Every background job stays off until you turn it on again in Scheduled. What they did last is kept.',
+  },
+  schedules: {
+    label: 'scheduled tasks',
+    path: (home) => schedulesPath(home),
+    after: 'The list of your scheduled tasks is empty until you make them again; the copy keeps what the old file held. What the runs did is kept.',
   },
 });
 export const REPAIR_FILES = Object.keys(REPAIRABLE);

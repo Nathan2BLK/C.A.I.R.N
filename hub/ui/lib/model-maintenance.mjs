@@ -1,4 +1,4 @@
-// Settings > Background and maintenance: pure text helpers (tested in node).
+// Cairn's own jobs (Scheduled): pure text helpers (tested in node).
 import { plainNote, relTime } from './format.mjs';
 
 export const every = (hours) => (hours < 24 ? `Every ${hours} h` : hours === 24 ? 'Daily' : hours === 168 ? 'Weekly' : `Every ${hours / 24} days`);
@@ -16,7 +16,7 @@ export function jobStatusLine(job, now = new Date()) {
 }
 
 /**
- * GET /api/maintenance notes -> notices for Settings › Background jobs. An unreadable maintenance.json is a
+ * GET /api/maintenance notes -> notices for Cairn's own jobs. An unreadable maintenance.json is a
  * warning that names the file (every job reads as off because of it, not because you turned them off);
  * a job setting out of range is a note.
  */

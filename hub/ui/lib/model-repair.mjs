@@ -5,6 +5,7 @@
 export const REPAIR_META = {
   config: { name: 'Cairn config', title: 'Repair the Cairn config' },
   settings: { name: 'hub settings', title: 'Repair the hub settings' },
+  schedules: { name: 'scheduled tasks file', title: 'Repair the scheduled tasks file' },
   maintenance: { name: 'background jobs file', title: 'Repair the background jobs file' },
 };
 

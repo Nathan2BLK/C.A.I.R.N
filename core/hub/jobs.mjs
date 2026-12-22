@@ -5,7 +5,7 @@ import { errorInfo, logEvent } from '../log/events.mjs';
 
 export const JOB_KINDS = ['audit', 'replay', 'baseline', 'collect', 'brain-index', 'doctor-fix'];
 // Background maintenance kinds (maintenance.mjs); started by the scheduler or its run-now action only.
-export const MAINTENANCE_KINDS = ['brains-pull', 'brains-index', 'architecture-check', 'packs-update', 'packs-apply', 'update-check', 'update-apply', 'brain-digest-weekly', 'backup-watch'];
+export const MAINTENANCE_KINDS = ['brains-pull', 'brains-index', 'architecture-check', 'packs-update', 'packs-apply', 'update-check', 'update-apply', 'brain-digest-weekly', 'backup-watch', 'backup-run'];
 const LOG_TAIL = 50;
 const KEEP = 20;
 const WORKER = new URL('./job-worker.mjs', import.meta.url);

@@ -222,7 +222,7 @@ cairn brief --json        # schema cairn.brief/1; the hub serves the same as GET
 | Last baseline | the latest `baseline-*.json` | a gate `not met`, a check that got worse, or older than 30 days |
 | Usage this week | the usage ledger, last 7 days, per tool in its own unit (never added, never money) | the ledger was not collected for a day, or has unreadable rows |
 | Updates | the last cached update check of the hub's background job (and the pack update check); never fetched by the brief | a Cairn or pack update is available |
-| Background jobs | the hub's maintenance state | a job failed on its last run |
+| Background jobs | the hub's maintenance state (Cairn's own jobs in Scheduled) | a job failed on its last run |
 
 Each section has a `status`: `ok`, `attention` or `none`. `none` means there is nothing to read yet, and its text starts with *No data* and says why; no section is ever left out. Under the desktop app, Cairn updates come with the app, and the Updates section says so.
 

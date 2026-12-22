@@ -201,8 +201,8 @@ export function SetupScreen({ route }) {
       <div class="span-main setup-col"><${UpdatesCard} u=${updateModel(u, m.version)} version=${m.version} onCheck=${updateClick} busy=${u.status === 'running'} onUpdate=${openUpdate} /></div>
       <aside class="span-side setup-aside">
         <h2 class="sub-head">Keeping Cairn tidy</h2>
-        <p class="small muted">Background jobs (pull your brains, rebuild the search index, collect usage) are switched on and timed in Settings.</p>
-        <a class="card-link" href=${href('settings')}>Open Settings</a>
+        <p class="small muted">Background jobs (pull your brains, rebuild the search index, collect usage) are switched on and timed in Scheduled.</p>
+        <a class="card-link" href=${href('scheduled')}>Open Scheduled</a>
       </aside>
     </div>`,
   };

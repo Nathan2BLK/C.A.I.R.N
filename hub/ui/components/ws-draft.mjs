@@ -111,8 +111,11 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
   };
 }
 
-/** Browse the computer's folders (names only, from the hub) and pick one; or type or paste a path. */
-function FolderPicker({ draft, close }) {
+/**
+ * Browse the computer's folders (names only, from the hub) and pick one; or type or paste a path. With `startAt`
+ * (a path, or '' for the home folder) it opens browsing, without the list of choices.
+ */
+export function FolderPicker({ draft, close, startAt = null }) {
   const [at, setAt] = useState(null); // null: the list of choices; a path: browsing
   const [list, setList] = useState({ status: 'idle', data: null, error: null });
   const [typed, setTyped] = useState(draft.cwd);
@@ -128,6 +131,7 @@ function FolderPicker({ draft, close }) {
     }
   };
   const use = (path) => { draft.setCwd(path); close(); };
+  useEffect(() => { if (startAt !== null) browse(startAt || null); }, []);
   if (at === null) {
     return html`<div class="ws-folder">
       <${Choices} value=${draft.cwd || ''} onPick=${use}
@@ -160,7 +164,7 @@ function FolderPicker({ draft, close }) {
       ${d.more ? html`<li class="ws-chip-note">And ${d.more} more: type the path above.</li>` : null}
     </ul>` : html`<p class="ws-chip-note">Reading…</p>`}
     <div class="ws-folder-actions">
-      <${Button} type="button" size="sm" variant="ghost" onClick=${() => setAt(null)}>Back</${Button}>
+      <${Button} type="button" size="sm" variant="ghost" onClick=${() => (startAt === null ? setAt(null) : close())}>${startAt === null ? 'Back' : 'Close'}</${Button}>
       <${Button} type="button" size="sm" variant="primary" disabled=${!d || !d.usable} onClick=${() => use(d.path)}>${d && d.usable ? `Work in ${d.name}` : 'Work here'}</${Button}>
     </div>
     ${d && !d.usable ? html`<p class="ws-chip-note">${d.why}</p>` : html`<p class="ws-chip-note">${copyPathHint()}</p>`}
