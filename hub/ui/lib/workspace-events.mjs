@@ -25,9 +25,9 @@
 //   usage + step     { step, agent, model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens }
 //                    one model call while it streams (Claude Code). The same step id may come again with larger
 //                    numbers: it replaces, never adds, so live counters per agent stay exact.
-//   turn.ended       { turn, stop, durationMs, error }
+//   turn.ended       { turn, stop, durationMs, error, signedOut? } (signedOut: the tool refused for want of a sign-in)
 //   notice           { level: info | warn | error, text }
-//   session.ended    { code, signal, reason: done | stopped | failed | lost }
+//   session.ended    { code, signal, reason: done | stopped | failed | lost, signedOut? }
 // Unknown types are counted and otherwise ignored, so a newer driver never breaks an older screen.
 
 export const EVENT_TYPES = Object.freeze([
@@ -80,6 +80,7 @@ export function emptySession(meta = {}) {
     lastSeq: 0,
     unknown: 0,
     errors: 0,
+    signedOut: false,
   };
 }
 
@@ -272,6 +273,7 @@ export function applyEvent(state, event) {
       for (const key of Object.keys(state.usage)) if (Number.isFinite(event[key])) state.usage[key] = event[key];
       break;
     case 'turn.ended': {
+      state.signedOut = Boolean(event.signedOut);
       state.turnOpen = false;
       for (const item of state.items) if (item.streaming) item.streaming = false;
       // A turn that ends leaves no question open: the tool dropped it.
@@ -293,6 +295,7 @@ export function applyEvent(state, event) {
       push(state, { id: `notice-${event.seq ?? state.items.length}`, kind: 'notice', level: ['info', 'warn', 'error'].includes(event.level) ? event.level : 'info', text: clip(event.text), at: event.at, turn: state.turn });
       break;
     case 'session.ended':
+      if (event.signedOut) state.signedOut = true;
       state.endReason = ['done', 'stopped', 'failed', 'lost'].includes(event.reason) ? event.reason : (event.code === 0 ? 'done' : 'failed');
       state.endedAt = event.at ?? null;
       state.turnOpen = false;
@@ -378,7 +381,7 @@ export function sessionSummary(state) {
   const pendingItem = state.pending.length ? state.items[state.index[`perm-${state.pending[0]}`]] : null;
   return {
     id: state.id, tool: state.tool, cwd: state.cwd, title: state.title, status: state.status, agentName: state.agentName, mode: state.mode,
-    model: state.model, toolSessionId: state.toolSessionId, toolTitle: state.toolTitle ?? null, group: state.group ?? null, scratch: Boolean(state.scratch), startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
+    model: state.model, toolSessionId: state.toolSessionId, toolTitle: state.toolTitle ?? null, group: state.group ?? null, scratch: Boolean(state.scratch), signedOut: Boolean(state.signedOut), startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
     turns: state.turn, agents: state.agents.length, calls: state.agents.reduce((sum, agent) => sum + agent.calls, 0),
     files: state.files.length, usage: { ...state.usage }, live: { ...state.live }, pending: state.pending.length,
     question: pendingItem ? pendingItem.title : null,
