@@ -4,7 +4,7 @@
 // Steps and their state: lib/model-guide.mjs, from the same facts as Home's and Setup's checklist, so the three
 // never disagree. Where the person is: the `guide` key of the hub settings.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
-import { useResource, useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
+import { useAsk, useResource, useStore, invalidate, useMediaQuery } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, setMockOverride } from '../lib/api.mjs';
 import { onboardingFacts } from '../lib/model.mjs';
 import { guideModel, guideSummary, nextLabel, GUIDE_IDS, NEW_BRAIN_NAME, backupRequest, backupCreateRequest, githubOffer, brainCreateRequest, brainNameFrom, brainStarts, guideBackup, ownTemplateLinks } from '../lib/model-guide.mjs';
@@ -375,7 +375,7 @@ export function WelcomeScreen({ route }) {
   const overview = useResource('/api/overview');
   const s = useStore(settings);
   const ticks = useStore(journey);
-  const [request, setRequest] = useState(null);
+  const setup = useAsk();
   const [doctorBusy, setDoctorBusy] = useState(false);
   const mock = apiMode().mode === 'mock';
   const asked = route && route.params && GUIDE_IDS.includes(route.params.id) ? route.params.id : null;
@@ -406,20 +406,19 @@ export function WelcomeScreen({ route }) {
     setDoctorBusy(true);
     try {
       const env = await postAction('doctor', {});
-      invalidate('/api/install'); invalidate('/api/overview');
+      await Promise.all([invalidate('/api/install'), invalidate('/api/overview')]);
       const d = doctorSummary(mock && res.data ? res.data.doctor : env.data.result);
       toast({ tone: d.tone, title: d.title, body: d.body, timeout: 7000 });
     } catch (err) {
       toast({ tone: 'error', title: 'The check did not run', body: err.message, timeout: 9000 });
     } finally { setDoctorBusy(false); }
   };
-  const openInstall = (title = 'Install the team in your tools', verb = 'Install') => setRequest({ key: Date.now(), action: 'install', params: {}, title, verb, tone: 'primary' });
-  const openIgnore = (t, ignore) => setRequest({ key: Date.now(), action: 'tool-ignore', params: { tool: t.id, ignore }, tool: t.id, toolName: t.name,
+  const openInstall = (title = 'Install the team in your tools', verb = 'Install') => setup.ask({ action: 'install', params: {}, title, verb, tone: 'primary' });
+  const openIgnore = (t, ignore) => setup.ask({ action: 'tool-ignore', params: { tool: t.id, ignore }, tool: t.id, toolName: t.name,
     title: ignore ? `Don’t use ${t.name} with Cairn` : `Use ${t.name} with Cairn again`, verb: ignore ? `Leave ${t.name} alone` : `Use ${t.name} again`, tone: 'primary' });
   const onApplied = (req, data) => {
-    setRequest(null);
     if (mock && req.action === 'install') setMockOverride('install', mockAfterInstall);
-    invalidate('/api/');
+    setup.finish(invalidate('/api/'));
     const t = resultSetup(req.action, data, { tool: req.tool, toolName: req.toolName });
     toast({ tone: t.tone, title: t.title, body: t.body, timeout: 9000 });
     // The install is the one step with a single outcome: once it is written, the next step opens.
@@ -463,6 +462,6 @@ export function WelcomeScreen({ route }) {
         </footer>
       </section>
     </div>
-    <${SetupPreviewDialog} request=${request} onClose=${() => setRequest(null)} onApplied=${onApplied} />
+    <${SetupPreviewDialog} request=${setup.request} onClose=${setup.close} onApplied=${onApplied} />
   </div>`;
 }

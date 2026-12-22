@@ -119,7 +119,7 @@ function History({ p }) {
 
 function decide(p, verb, after) {
   const name = `proposal-${verb}`;
-  confirmAction({
+  return confirmAction({
     action: name,
     params: { id: p.id },
     context: { content: p.content },
