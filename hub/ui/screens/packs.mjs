@@ -4,8 +4,8 @@
 // in the side panel (components/pack-part.mjs) to show what is inside. Reads /api/install through
 // lib/model-setup.mjs (the same pack model as Setup); every change previews first.
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
-import { useResource, invalidate } from '../lib/hooks.mjs';
-import { action as postAction, apiMode, recordInstallMock } from '../lib/api.mjs';
+import { useAsk, useResource, invalidate } from '../lib/hooks.mjs';
+import { action as postAction, apiMode, recordInstallMock, setMockOverride } from '../lib/api.mjs';
 import { confirmAction } from '../lib/ui.mjs';
 import { href } from '../lib/router.mjs';
 import { setupModel, mockAfterPack, resultSetup, packSourceResult } from '../lib/model-setup.mjs';
@@ -30,6 +30,17 @@ function mockAfterAgent(env, pack, agent, enabled) {
     p.contents.agents = p.contents.agents.map((a) => (a.name === agent ? { ...a, off: !enabled } : a));
   }
   return env.data ? { ...env, data: d } : d;
+}
+
+// The same choice on the sample team, so Team follows the switch as it does on real data.
+const mockOff = new Map();
+function mockTeamAfterAgent(pack, agent, enabled) {
+  mockOff.set(`${pack}/${agent}`, { pack, name: agent, off: !enabled });
+  setMockOverride('agents', (env) => {
+    const off = [...mockOff.values()].filter((x) => x.off);
+    return { ...env, data: { ...env.data, turnedOff: off.map(({ pack: p, name }) => ({ name, pack: p })),
+      agents: env.data.agents.filter((a) => !off.some((x) => x.pack === a.pack && x.name === a.name)) } };
+  });
 }
 
 function Loading() {
@@ -157,9 +168,8 @@ function PackDetail({ p, onToggle, onAgent, onSource }) {
 
 export function PacksScreen({ route }) {
   const res = useResource('/api/install');
-  const [request, setRequest] = useState(null);
-  const [sourceRequest, setSourceRequest] = useState(null);
-  const [checking, setChecking] = useState(false);
+  const setup = useAsk();
+  const source = useAsk();
   const query = (route && route.query) || {};
   const [filter, setFilter] = useState(PACK_FILTERS.includes(query.show) ? query.show : 'all');
   const mock = apiMode().mode === 'mock';
@@ -174,42 +184,43 @@ export function PacksScreen({ route }) {
   const onToggle = (p) => {
     const turnOn = !p.enabled;
     const packsAfter = m.packs.filter((x) => x.kind === 'shipped' && (x.name === p.name ? turnOn : x.enabled)).map((x) => x.name);
-    setRequest({ key: Date.now(), action: turnOn ? 'pack-enable' : 'pack-disable', params: { name: p.name }, pack: p, packsAfter,
+    return setup.ask({ action: turnOn ? 'pack-enable' : 'pack-disable', params: { name: p.name }, pack: p, packsAfter,
       title: `${turnOn ? 'Turn on' : 'Turn off'} ${p.title}`, verb: turnOn ? 'Turn on and install' : 'Turn off and install', tone: turnOn ? 'primary' : 'danger' });
   };
   const onApplied = (req, data) => {
-    setRequest(null);
     if (mock) recordInstallMock((e) => mockAfterPack(e, req.params.name, req.action === 'pack-enable'));
-    invalidate('/api/');
+    setup.finish(invalidate('/api/'));
     const t = resultSetup(req.action, data, {});
     toast({ tone: t.tone, title: t.title, body: t.body, timeout: 9000 });
   };
   const onAgent = (p, a) => {
     const enabled = a.off;
-    confirmAction({ action: 'pack-agent', params: { pack: p.name, agent: a.name, enabled }, title: `${enabled ? 'Turn on' : 'Turn off'} ${a.name}`,
+    return confirmAction({ action: 'pack-agent', params: { pack: p.name, agent: a.name, enabled }, title: `${enabled ? 'Turn on' : 'Turn off'} ${a.name}`,
       verb: enabled ? 'Turn on' : 'Turn off', tone: enabled ? 'primary' : 'danger', invalidates: ['/api/'],
-      done: () => { if (mock) recordInstallMock((e) => mockAfterAgent(e, p.name, a.name, enabled)); } });
+      done: () => {
+        if (!mock) return;
+        recordInstallMock((e) => mockAfterAgent(e, p.name, a.name, enabled));
+        mockTeamAfterAgent(p.name, a.name, enabled);
+      } });
   };
-  const onSource = (kind, p) => setSourceRequest({ key: Date.now(), action: kind, pack: p });
+  const onSource = (kind, p) => source.ask({ action: kind, pack: p });
   const onSourceApplied = (req, data) => {
-    setSourceRequest(null);
-    invalidate('/api/');
+    source.finish(invalidate('/api/'));
     const t = packSourceResult(req.action, data);
     toast({ tone: mock ? 'info' : t.tone, title: t.title, body: mock ? 'Sample data: nothing was fetched or written.' : t.body, timeout: 9000 });
   };
   const runCheck = async () => {
-    setChecking(true);
     try {
       const env = await postAction('pack-check', {});
-      invalidate('/api/install');
+      await invalidate('/api/install');
       const r = (env.data && env.data.result) || {};
       toast({ tone: r.failed ? 'warn' : 'ok', title: r.available ? plural(r.available, 'pack update') + ' available' : 'Your packs are up to date', timeout: 8000 });
     } catch (err) {
       toast({ tone: 'error', title: 'The update check did not run', body: err.message, timeout: 9000 });
-    } finally { setChecking(false); }
+    }
   };
-  const dialogs = html`<${SetupPreviewDialog} request=${request} onClose=${() => setRequest(null)} onApplied=${onApplied} />
-    <${PackSourceDialog} request=${sourceRequest} onClose=${() => setSourceRequest(null)} onApplied=${onSourceApplied} />`;
+  const dialogs = html`<${SetupPreviewDialog} request=${setup.request} onClose=${setup.close} onApplied=${onApplied} />
+    <${PackSourceDialog} request=${source.request} onClose=${source.close} onApplied=${onSourceApplied} />`;
 
   if (name) {
     const p = v.packs.find((x) => x.name === name);
@@ -224,7 +235,7 @@ export function PacksScreen({ route }) {
   return html`<div class="page page-packs">
     <${PageHeader} title="Packs"
       lede="A pack is a set of agents, skills and rules for your AI tools. Turn on the packs you use, and inside a pack, only the agents you want."
-      actions=${html`${v.fromGit ? html`<${Button} variant="ghost" icon="refresh" busy=${checking} onClick=${runCheck}>Check for updates</${Button}>` : null}
+      actions=${html`${v.fromGit ? html`<${Button} variant="ghost" icon="refresh" onClick=${runCheck}>Check for updates</${Button}>` : null}
         <${Button} variant="primary" icon="plus" className="magnetic" onClick=${() => onSource('pack-add', null)}>Add a pack…</${Button}>`} />
     <${StatStrip} label="Packs at a glance" items=${v.stats} />
     <div class="pk-toolbar">

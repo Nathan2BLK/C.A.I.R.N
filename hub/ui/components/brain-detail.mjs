@@ -26,7 +26,7 @@ const enc = encodeURIComponent;
 const tabHref = (id, tab, extra = '') => `#/brain/${enc(id)}${tab && tab !== 'overview' ? `?tab=${tab}${extra}` : ''}`;
 
 function readHere(b) {
-  confirmAction({
+  return confirmAction({
     action: 'brain-use', params: { id: b.id },
     title: b.own ? 'Show your main vault’s notes' : `Show the notes of ${b.displayName}`,
     verb: 'Show its notes', tone: 'primary', invalidates: ['/api/brain/'],

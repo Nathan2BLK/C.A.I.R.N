@@ -178,7 +178,7 @@ function Editor({ data, kind, start, onClose, onSwitch, onCoach }) {
     try {
       const env = await action('author-save', { kind, draft: draftToSend(kind, values, fields), target: sendTarget, editing, force: !clean && force });
       setSaved(env.data);
-      invalidate('/api/author'); invalidate('/api/agents'); invalidate('/api/overview');
+      await Promise.all(['/api/author', '/api/agents', '/api/overview'].map((p) => invalidate(p)));
       toast({ tone: 'ok', title: `${kindInfo.label} saved`, body: (env.notes || []).join('. ') || 'Install to put it in your tools.' });
     } catch (error) {
       toast({ tone: 'error', title: 'Not saved', body: error.message, timeout: 9000 });
@@ -260,7 +260,7 @@ function CreationRow({ item, onEdit, onCoach }) {
     setBusy(true);
     try {
       await action('author-remove', { kind: item.kind, name: item.name, target: itemTarget(item) });
-      invalidate('/api/author'); invalidate('/api/agents');
+      await Promise.all(['/api/author', '/api/agents'].map((p) => invalidate(p)));
       toast({ tone: 'ok', title: `${item.name} removed`, body: 'Install again so your tools drop it too.' });
     } catch (error) {
       toast({ tone: 'error', title: 'Not removed', body: error.message, timeout: 9000 });
