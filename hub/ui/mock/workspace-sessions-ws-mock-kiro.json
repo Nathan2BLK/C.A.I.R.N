@@ -38,7 +38,8 @@
    "lastSeq": 13,
    "queued": 0,
    "canContinue": true,
-   "scratch": false
+   "scratch": false,
+   "agentActive": true
   },
   "state": {
    "id": "ws-mock-kiro",
@@ -280,7 +281,8 @@
      ]
     }
    ],
-   "scratch": false
+   "scratch": false,
+   "agentActive": true
   }
  },
  "notes": []

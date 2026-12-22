@@ -37,7 +37,8 @@ what needs you first, and a readable trail of what every agent does, hands off a
    - **Approvals**: **Ask me** (every action that needs approval comes to you), **Accept edits** (file edits inside
      the folder go ahead; commands and the rest still ask) or **Plan only** (the agent reads and plans; edits and
      commands are refused). Cairn never offers modes that skip approvals, including the ones a tool lists itself.
-   - **Agent**: the Cairn coordinator when Cairn is installed in that tool, or the tool's default agent.
+   - **Agent**: the Cairn coordinator when Cairn is installed in that tool (Claude Code, Copilot CLI and Kiro CLI),
+     or the tool's default agent.
 4. *See the exact command Cairn will run* shows the command line; Cairn checks it as you change settings.
 5. While a session runs you can still change **Approvals** (every tool) and the options its tool lets change
    live (the model in Claude Code; model, effort and modes in tools that speak ACP). What is fixed once started
@@ -71,10 +72,23 @@ a code on any device. With Kiro, a company account usually needs the browser way
 - **Compare tools** (in New session, when two or more tools are found): the same task on 2 to 4 tools at once, in
   *Plan only* (in one folder, agents that edit would overwrite each other). Each session shows a strip with the
   others: how far each got and what it used, in each tool's own unit.
-- **Hand to another tool**: when a turn ends, this button opens New session in another tool with the task and the
-  last answer as its brief, for example a plan from Kiro carried out by Claude Code. You read and edit the brief
-  before it starts.
+- **Change tool in the middle of a conversation**: open the **Tool** chip under the text (or **More** › *Continue
+  in…*), pick another tool and write your next message. The new tool works in the same folder with the same
+  approvals. It gets the messages so far, the files changed and the plan, with secrets masked. **Before you
+  send**, a panel says what it gets, what it does not get, and shows the exact text; you find the text again under
+  *Carried on from…*. Those messages go to that tool's provider. Its private reasoning, its tool
+  outputs and the model you chose do not follow. The earlier session stays in the list, with a link both ways, and
+  stops once the new tool answers; when the new tool fails first (not signed in, for example), the earlier session
+  is unchanged and one button takes you back to it with your message. While an agent works, let it finish or stop it first.
 - Cairn never picks a tool for you on its own: tools are listed by name and none comes first.
+
+## See whether the Cairn team is used
+
+Beside the tool's name, each session says **Cairn team** or **Without the Cairn team**; the **Agents** tab says it in
+full, with the agents that worked. It is what the tool answered, not only what Cairn asked: when a tool starts as its
+own agent instead of the coordinator, the session says so. A tool that does not confirm it is described that way. To
+bring the team into a session that runs without it, open the **Tool** chip and pick the same tool *with the Cairn
+team*.
 
 ## Follow and steer it
 
@@ -98,7 +112,7 @@ a code on any device. With Kiro, a company account usually needs the browser way
   unit, and **Details** (the command, how to open the same session in the tool).
 - **Trace** (when several agents worked) draws who handed what to whom, live.
 - Write a follow-up at any time: it is sent when the agent finishes the turn. **Stop** ends the current turn.
-  **More** has: new chat here, hand to another tool, stop the session, delete its history.
+  **More** has: new chat here, continue in another tool, stop the session, delete its history.
 
 ## Make it yours
 

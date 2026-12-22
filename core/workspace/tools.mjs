@@ -1,7 +1,7 @@
 // The agent CLIs the workspace can drive, how to find them and what each supports.
 // Listed by name, none first (owner's decision 2026-12-15: users have no known hierarchy of tools).
 import { execFile } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { runProcess } from '../engines/detect.mjs';
@@ -35,8 +35,8 @@ export const WORKSPACE_TOOLS = Object.freeze([
   {
     id: 'copilot', name: 'GitHub Copilot CLI', protocol: 'acp', commands: ['copilot'], presenceId: 'copilot', skip: VSCODE_SHIM,
     args: ['--acp', '--stdio'], versionArgs: ['--version'], versionPattern: /(\d+)\.(\d+)\.(\d+)/,
-    supports: { resume: false, interrupt: true, cost: false, subAgents: false, models: false, approvals: true },
-    install: 'Install GitHub Copilot CLI (`npm install -g @github/copilot`, or winget), then run `copilot` once to sign in.',
+    supports: { resume: true, interrupt: true, cost: false, subAgents: true, models: true, approvals: true },
+    install: 'Install GitHub Copilot CLI (`npm install -g @github/copilot`), then run `copilot` once to sign in.',
     unit: 'premium-requests',
     note: 'Agent Client Protocol support in Copilot CLI is a public preview.',
   },
@@ -60,9 +60,15 @@ export const WORKSPACE_TOOLS = Object.freeze([
 export const toolById = (id) => WORKSPACE_TOOLS.find((tool) => tool.id === id) ?? null;
 
 /** The Cairn agent to start as by default, when Cairn's adapter is installed in that tool. */
-export function defaultAgent(tool, { home = homedir(), exists = existsSync } = {}) {
+export function defaultAgent(tool, { home = homedir(), exists = existsSync, readText = (path) => readFileSync(path, 'utf8') } = {}) {
   if (tool.id === 'claude-code') return exists(join(home, '.claude', 'skills', 'cairn', '.claude-plugin', 'plugin.json')) || exists(join(home, '.claude', 'skills', 'cairn')) ? 'cairn:coordinator' : null;
   if (tool.id === 'kiro') return exists(join(home, '.kiro', 'agents', 'cairn-coordinator.json')) ? 'cairn-coordinator' : null;
+  if (tool.id === 'copilot') {
+    // "coordinator" is a common name: only the file Cairn's adapter wrote counts, not one of the person's own.
+    const file = join(home, '.copilot', 'agents', 'coordinator.agent.md');
+    if (!exists(file)) return null;
+    try { return readText(file).includes('cairn:managed-file') ? 'coordinator' : null; } catch { return null; }
+  }
   return null;
 }
 

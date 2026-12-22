@@ -40,7 +40,7 @@ Must (this release) is **M**, Should (next) is **S**, Could is **C**.
 - **R9 (M)** Approvals: when the tool asks for permission, the session shows the request (tool, command or file, the options the tool offers) and the session list marks it "Needs you". Nothing is approved without a click. Unanswered requests never time out into an approval.
 - **R10 (M)** Interrupt the current turn; stop the session (process ended, state kept).
 - **R11 (M)** Several sessions at once, on several tools; each one its own process.
-- **R11b (M)** Several tools (owner, 2026-12-15): compare the same task on 2 to 4 tools (Plan only) and hand a result to another tool; no automatic balancing (see Design, Several tools).
+- **R11b (M)** Several tools (owner, 2026-12-15): compare the same task on 2 to 4 tools (Plan only) and carry a conversation on in another tool (owner, 2026-12-22: from inside the session); no automatic balancing (see Design, Several tools).
 - **R12 (M)** Session list grouped by state: Needs you, Working, Ready (turn finished), Ended (with failed or stopped), newest first inside each group.
 - **R13 (M)** After the hub restarts, past sessions are listed with their history (read-only) and can be continued when the tool supports resume.
 - **R14 (S)** Where a session works: in the folder, or on a separate copy (a new git worktree of the folder, on a new branch). The work comes back to the folder on the person's click, all or nothing. A copy that holds work that was not brought back is never deleted without the person's explicit confirmation. No text may present a copy as a protection: it is not a sandbox. A closed room (a copy the operating system locks) is listed as not available until Cairn can enforce it on that system.

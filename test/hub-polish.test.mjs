@@ -114,3 +114,22 @@ test('shared page anatomy: every screen uses PageHeader, no figure carries role=
   assert.equal(mock('brain-context.json').data.notes, mock('overview.json').data.brain.notes, 'one note count everywhere');
   assert.equal(mock('brain-health.json').data.notes.visible, mock('overview.json').data.brain.notes, 'brain health shows the same count');
 });
+
+test('screens where <main> scrolls: their pinned panels sit under the top bar without adding its height', () => {
+  const app = readFileSync(join(ui, 'app.mjs'), 'utf8');
+  const listed = app.match(/const PANE_SCREENS = new Set\(\[([^\]]*)\]\)/);
+  assert.ok(listed, 'app.mjs lists the screens where <main> scrolls');
+  const panes = [...listed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.ok(panes.includes('settings') && panes.includes('whats-new'));
+  const base = readFileSync(join(ui, 'styles/base.css'), 'utf8');
+  assert.match(base, /\.app\.is-pane \{[^}]*overflow: hidden/);
+  assert.match(base, /\.app\.is-pane > main \{[^}]*overflow-y: auto/);
+  for (const screen of panes) {
+    const css = readFileSync(join(ui, 'styles/screens', `${screen}.css`), 'utf8');
+    for (const [rule] of css.matchAll(/[^{}]+\{[^}]*(?:position: sticky|scroll-margin-top)[^}]*\}/g)) {
+      assert.doesNotMatch(rule, /(?:\btop|scroll-margin-top): calc\(var\(--topbar-h\)/, `${screen}.css: the top bar is outside the scrolling area`);
+    }
+  }
+  // A grid column only as tall as its panel leaves a pinned panel nowhere to stay: it scrolled away with the page.
+  assert.match(readFileSync(join(ui, 'styles/screens/settings.css'), 'utf8'), /\.settings-side \{ align-self: stretch; \}/);
+});

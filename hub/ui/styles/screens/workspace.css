@@ -537,6 +537,32 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 [data-motion="calm"] .agent-face, [data-motion="calm"] .agent-face *, [data-motion="still"] .agent-face, [data-motion="still"] .agent-face *,
 [data-motion="still"] .plan-stone.is-dropping { animation: none !important; }
 
+/* Cairn's team in a session: used, or not. */
+.ws-bar-meta > .ws-team-tag { display: inline-flex; align-items: center; gap: 4px; }
+.ws-team-tag.is-used { color: var(--text-2); font-weight: 600; }
+.ws-team { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 12px; border-bottom: 1px solid var(--line); font-size: var(--p-text-xs); color: var(--text-3); }
+.ws-team strong { color: var(--text-2); }
+.ws-team.is-used strong { color: var(--text); }
+.ws-team svg { flex: none; margin-top: 2px; }
+
+/* A conversation carried on in another tool: where it came from, where it went. */
+.ws-linked { display: grid; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-linked p { display: flex; gap: 8px; align-items: center; margin: 0; }
+.ws-linked summary { cursor: pointer; color: var(--text-3); padding-left: 22px; }
+.ws-linked .ws-output { max-height: 240px; overflow: auto; margin-top: 8px; }
+.ws-linked.is-failed { color: var(--text); }
+.ws-linked.is-failed p { flex-wrap: wrap; }
+.ws-handover { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-2); font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-handover p { margin: 0; }
+.ws-handover-head { display: flex; gap: 8px; align-items: center; color: var(--text); }
+.ws-handover-head .btn { margin-left: auto; }
+.ws-handover dl { display: grid; gap: 4px; margin: 0; }
+.ws-handover dl > div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+.ws-handover dt { color: var(--text-3); }
+.ws-handover dd { margin: 0; }
+.ws-handover summary { cursor: pointer; color: var(--text-3); }
+.ws-handover .ws-output { max-height: 220px; overflow: auto; margin-top: 8px; }
+
 /* A session on a separate copy: what the copy holds, bring back, remove (components/ws-copy.mjs). */
 .ws-copybar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: var(--p-text-xs); color: var(--text-2); }
 .ws-copybar.has-work { box-shadow: inset 3px 0 0 var(--accent); }

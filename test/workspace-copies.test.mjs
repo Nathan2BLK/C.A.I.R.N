@@ -305,3 +305,20 @@ test('workspace copy: a session that ends, a hub that crashes or a history that 
   assert.deepEqual(later.tidyCopies().removed, [session.id]);
   assert.equal(existsSync(copyDir), false);
 });
+
+test('workspace copy: a conversation carried on in another tool stays on the same copy', async (t) => {
+  const box = sandbox(t);
+  const first = await startOnCopy(box);
+  const copyDir = join(box.copies, first.id);
+  writeFileSync(join(copyDir, 'idea.md'), 'from the first tool\n');
+  assert.equal(box.m.switchTool(first.id, { tool: 'claude-code', preview: true }).preview, true);
+  const next = box.m.switchTool(first.id, { tool: 'claude-code', text: 'go on' });
+  const got = await until(() => box.m.get(next.id), (g) => g.summary.status === 'ready' || g.summary.status === 'needs-you', { label: 'the other tool answers' });
+  assert.equal(real(got.state.cwd), real(copyDir), 'the other tool works on the copy, not in the folder');
+  assert.equal(got.summary.place, 'copy');
+  assert.equal(real(got.summary.source), real(box.project));
+  assert.equal(existsSync(join(box.project, 'idea.md')), false);
+  assert.deepEqual(getCopy(box.copies, first.id).sessions.sort(), [first.id, next.id].sort());
+  assert.throws(() => box.m.removeCopy(first.id, { discard: true }), (e) => e.code === 'running', 'not while a linked session runs');
+  assert.equal(box.m.copy(next.id).unrecovered, 1, 'the work of the first tool is still there');
+});
