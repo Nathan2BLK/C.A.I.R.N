@@ -1,4 +1,5 @@
 import { BASE_PACK, resolvePackSet, selectedModes, selectedPackAgents, shippedPackOrder } from '../packs.mjs';
+import { agentsOffLine } from '../pack-choices.mjs';
 import { ROSTER_HARNESSES } from './builtins.mjs';
 import { withModes } from './modes.mjs';
 import { assertRosterText } from './roster-text.mjs';
@@ -91,10 +92,12 @@ export function withRoster(contract, roster) {
 
 /**
  * The agent as the harness renders it: the coordinator gets its generated roster and the modes the
- * enabled packs contribute (its mode list and `## Mode routing` section).
+ * enabled packs contribute (its mode list and `## Mode routing` section). Agents the person turned off are
+ * named in one line above the roster, so a mode or a skill that mentions one still has an answer.
  */
 export function renderableAgent(agent, { packs, harness }) {
   if (agent.name !== COORDINATOR) return agent;
   const contract = withModes(agent.contract, selectedModes(packs));
-  return { ...agent, contract: withRoster(contract, rosterSection({ packs, harness })) };
+  const off = agentsOffLine(resolvePackSet([...packs]).agentsOff.map(({ name }) => name));
+  return { ...agent, contract: withRoster(contract, [off, rosterSection({ packs, harness })].filter(Boolean).join('\n\n')) };
 }

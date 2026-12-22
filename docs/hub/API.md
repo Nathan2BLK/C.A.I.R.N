@@ -343,7 +343,7 @@ New proposals are `cairn.proposal/2` (`history`, `author`, `protected`, `checks`
 Returns the enabled packs and the available packs, the artifacts rendered per harness (the install targets: agents, skills, instructions, MCP, hooks), the always-loaded budget, drift, the pending install changes and the doctor report.
 
 - `description` comes from `pack.json` when it has one. Otherwise it is derived from the pack contents (`descriptionSource: "derived"`).
-- `contents` says what the pack holds, read from its folder whether it is on or off, so Setup can show it before the pack is turned on: `agents` (`name`, `tier`, `description`), `skills` (`name`, `description` from the SKILL.md frontmatter), `modes` (`name`, `route`), `mcp` (`name`, `purpose`), `instructions` (true when it adds base rules), `presets` (`name`, `title`), `branding` (its name or null), `templates` (a count), `models` (null, or `tools` with `tool` and `count`, `tierSets` and `presets` with `name` and `title`), `requires` (`packs` with `name` and `range`, `engines` with `name`, `range`, `optional`) and `problems` (parts that could not be read, or why a pack does not load). Texts are one line of at most 240 characters. Each agent also has `off` (the person turned it off: config `packChoices.<pack>.agentsOff`) and, when it cannot be turned off, `lock`: `{ kind: 'core' | 'policy' | 'mode', names }` (`names`: the coordinator modes that send it work).
+- `contents` says what the pack holds, read from its folder whether it is on or off, so Setup can show it before the pack is turned on: `agents` (`name`, `tier`, `description`), `skills` (`name`, `description` from the SKILL.md frontmatter), `modes` (`name`, `route`), `mcp` (`name`, `purpose`), `instructions` (true when it adds base rules), `presets` (`name`, `title`), `branding` (its name or null), `templates` (a count), `models` (null, or `tools` with `tool` and `count`, `tierSets` and `presets` with `name` and `title`), `requires` (`packs` with `name` and `range`, `engines` with `name`, `range`, `optional`) and `problems` (parts that could not be read, or why a pack does not load). Texts are one line of at most 240 characters. Each agent also has `off` (the person turned it off: config `packChoices.<pack>.agentsOff`), `named` when coordinator modes only mention it (their names: it can still be turned off) and, when it cannot be turned off, `lock`: `{ kind: 'core' | 'policy' | 'mode', names }` (`names`: the coordinator modes it is a flow step of).
 
 ```json
 {
@@ -365,6 +365,16 @@ Returns the enabled packs and the available packs, the artifacts rendered per ha
   "notes": ["vscode renders no files of its own for this selection (it reads what another harness installs)"]
 }
 ```
+
+### `GET /api/packs/item?pack=&kind=&name=`
+
+One part of a pack, opened, whether the pack is on or off (`core/pack-item.mjs`). Needs the token: it returns text people wrote. `kind` is `agent`, `skill`, `mode`, `mcp`, `rules`, `preset`, `branding`, `templates` or `models`; `name` is the part's name in `contents` (empty for the kinds a pack holds once: `rules`, `branding`, `templates`, `models`). `data` has `pack`, `kind`, `name` and:
+
+- `agent`: `description`, `tier`, `tools`, `text` (its contract); `skill`: `text` (SKILL.md without its frontmatter), `files` (the other files of its folder, at most 60); `rules`: `text`. A text is cut at 60,000 characters (`cut: true`).
+- `mode`: `route`, `rules`, `steps` (`role`, `prompt`); `mcp`: `purpose`, `transport`, `command` (with its arguments), `url`, `managed`, `configure`, `readOnlyTools`, `harnesses`; `preset`: `title`, `description`, `packs`, `highlight`.
+- `branding`: `title`, `colors`, `fonts`, `logos`, `voice` (each a list of `name`, `value`); `templates`: `items`; `models`: `catalogs` (`tool`, `models`), `tierSets` (`id`, `title`, `tools`), `presets` (`id`, `title`, `tiers`).
+
+An unknown `kind` is 400; an unknown pack or part is 404. A name is looked up among what the pack contributes, never used as a path.
 
 ### `GET /api/agents`
 
@@ -629,7 +639,7 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `proposal-reject` | `id`, `reason` (500 characters at most) | reject | plan |
 | `proposal-revert` | `id` | revert what accept wrote | plan: files to remove |
 | `pack-enable`, `pack-disable` | `name` | write the config, then `cairn install --apply` (with backup) | the next `packs` list and the install changes it implies |
-| `pack-agent` | `pack`, `agent`, `enabled` (boolean) | `cairn pack agent <pack> <agent> on|off`: writes `packChoices.<pack>.agentsOff` in the config, then, when the pack is on, `cairn install --apply` (with backup). Needs the `packs` feature (404 `feature_off`). Refused with 409 `refused` and `reason`: `agent-core` (an agent of the base pack), `agent-policy` (an organisation policy requires the pack), `agent-needed` (a coordinator mode still sends work to it; `needs` lists `{ kind, pack, name, where }`); unknown pack or agent is 404 | `pack`, `agent`, `enabled`, `unchanged`, `enabledPack` and the install changes it implies |
+| `pack-agent` | `pack`, `agent`, `enabled` (boolean) | `cairn pack agent <pack> <agent> on|off`: writes `packChoices.<pack>.agentsOff` in the config, then, when the pack is on, `cairn install --apply` (with backup). Needs the `packs` feature (404 `feature_off`). Refused with 409 `refused` and `reason`: `agent-core` (the coordinator or the coach), `agent-policy` (an organisation policy requires the pack), `agent-needed` (it is a flow step of a coordinator mode; `needs` lists `{ kind, pack, name, where }`); unknown pack or agent is 404 | `pack`, `agent`, `enabled`, `unchanged`, `enabledPack`, `named` (modes that mention the agent and keep working without it) and the install changes it implies |
 | `author-check` | `kind` (skill, agent, mode, rule, brain-template, pack), `draft` (the kind's fields; text, lists of text, booleans; 16 KB per field), `target` (`{ kind: 'personal' }` or `{ kind: 'pack', pack: '<id>' }`), `editing` (the name being changed) | nothing: the live checks of Team › Create, the rules `cairn lint` and `cairn pack validate` apply plus required fields, taken names, look-alike skills and the every-turn cost | `ok` (no error), `clean` (no warning), `findings` (`severity`, `rule`, `field`, `message`), `file` (`file`: where it goes, `content`: what goes in it), `impact` (words now, added, limit) |
 | `author-save` | as `author-check`, plus `force` (boolean: save with warnings on purpose) | `cairn new <kind>`: writes the personal pack, or a workshop pack (made on first use) which is then validated, added or updated, pinned and turned on. Errors return the plan with `ok: false`; warnings without `force` are 409 `author_not_clean` with `findings` | the plan: `check`, `target`, `writes` |
 | `author-load` | `kind`, `name`, `target` | nothing: reads a creation back as a draft for editing | `draft`, `editing`, `target` |
