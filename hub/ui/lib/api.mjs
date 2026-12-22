@@ -333,6 +333,13 @@ async function mockAuthorAction(name, body) {
   if (name === 'author-load') {
     const items = [...(catalog.creations.personal || []), ...(catalog.creations.packs || []).flatMap((p) => p.items)];
     const item = items.find((i) => i.kind === body.kind && i.name === body.name) || {};
+    if (body.kind === 'pack' || body.kind === 'brain-template') {
+      const pack = (catalog.creations.packs || []).find((p) => p.id === body.name) || item;
+      const draft = { id: body.name, title: pack.title || body.name, description: pack.description || '',
+        ...(body.kind === 'pack' ? { audience: 'My own work, and whoever I share it with.', data: 'internal', network: ['none'], technologies: ['Node.js [program]: runs the checks (https://nodejs.org)'] }
+          : { scope: 'Questions about bank accounts, taxes and bills.', extends: 'base', zones: ['Accounts [sensitive]: bank accounts and statements (bank, account)', 'Taxes: returns and deadlines (tax, return)'] }) };
+      return envelope('actions/author-load', { action: name, preview: true, kind: body.kind, draft, editing: body.name, target: body.target }, notes);
+    }
     const draft = body.kind === 'rule' ? { text: body.name } : { name: body.name, ...(item.description ? { description: item.description } : {}) };
     return envelope('actions/author-load', { action: name, preview: true, kind: body.kind, draft, editing: body.name, target: body.target }, notes);
   }

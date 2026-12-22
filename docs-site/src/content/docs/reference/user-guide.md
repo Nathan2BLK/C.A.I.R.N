@@ -384,7 +384,7 @@ cairn brain template list      # finance ... my-team pack
 cairn init --template finance --vault D:\brains\finance
 ```
 
-Each zone line is `Folder [level]: what it holds (words, that, route, questions, there)`. The level sets who may read its notes: `private` (default: restricted, orange), `sensitive` (restricted, red), `team` (internal, green). Hub: Team › Create › **Brain template**, or ask the coach. The template always extends a shipped one (`base` by default), so the new brain has everything a Cairn brain needs (`_brain/`, `AGENTS.md`, Home, Inbox, Journal, Maps, note templates, the card); a zone that repeats one of those is refused. It must pass the template gate above to be saved.
+Each zone line is `Folder [level]: what it holds (words, that, route, questions, there)`. The level sets who may read its notes: `private` (default: restricted, orange), `sensitive` (restricted, red), `team` (internal, green). Hub: Team › Create › **Brain template**, or ask the coach. Note types can follow in braces, `Choices [team] {decision, gotcha}: ...`; without them a zone holds reference and procedure notes. Before you save, Cairn shows the card a brain made from it starts with: the questions it answers, the words that open it and its most private level. One `sensitive` zone makes the whole brain red, so an AI tool opens it only when you name it. Changing a template keeps what you edited by hand in `template.json` (version, colours, titles, roles). The template always extends a shipped one (`base` by default), so the new brain has everything a Cairn brain needs (`_brain/`, `AGENTS.md`, Home, Inbox, Journal, Maps, note templates, the card); a zone that repeats one of those is refused. It must pass the template gate above to be saved.
 
 In a pack, templates live in `brain-templates/<id>/` and the manifest lists them: `"contributes": { "brainTemplates": "brain-templates/" }`. `cairn pack validate` runs the template gate on each one and refuses an id that is not its folder name. Templates of enabled packs show in `cairn brain template list`, `cairn init --template` and the hub's Add a brain. When a pack template has the id of another, use `<pack>:<id>`.
 
@@ -746,6 +746,17 @@ Which kind? A **rule** is one line every session follows. A **skill** is a proce
 Where it goes: skills and rules go to your personal pack by default (yours only). Agents and modes live in a pack: Cairn keeps yours in your workshop, `<Cairn home>/workshop/<id>` (`my-team` unless you name it), and validates, adds, pins and turns it on each time you save. Shipped packs are never changed, so an update never overwrites your work. To share a workshop pack, push its folder to a repository; others add it with `cairn pack add <url>`.
 
 What the checks enforce: kebab-case names that are not taken, a description and roster line that say "Use when ...", a roster line of at most 20 words, the fewest tools (a specialist never gets `dispatch`), a real tier, no secrets, no template text left, and the word budgets (coordinator 1000, rules 600, skill list 800, agent contract 700, skill body 1500). Errors (`x`) block a save. Warnings (`!`) are Cairn's practices: fix them, or save anyway on purpose (`--force`, or the hub's checkbox).
+
+### The card of your pack
+
+People read a pack's card before they turn it on. Cairn measures one half (what it holds, the words it loads, the hosts of its MCP servers); you write the other in the pack form, or with the coach: who it is for, how private its data is, which hosts it contacts and what it needs. It is saved as `card.json`.
+
+```powershell
+cairn new pack review-kit --title "Review kit" --description "..." --audience "Teams that review their own changes." --data internal --network api.github.com --technologies "Node.js [program]: runs the checks (https://nodejs.org) | GitHub [account, optional]: reads the pull requests"
+cairn new pack --edit review-kit --network none   # change the pack's name or card later
+```
+
+A need is `Name [program|service|app|account]: why (https address)`; write `Name <id>` when the id Cairn gives it is not the one you want. A field the card cannot use stops the save, and a host an MCP server contacts that your card denies is a warning. In the hub, **What you made** has **Fill in its card** beside each pack. A pack keeps its id.
 
 ## Brands and creative tools
 
