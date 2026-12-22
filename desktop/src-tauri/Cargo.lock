@@ -341,6 +341,7 @@ dependencies = [
 name = "cairn-desktop"
 version = "1.1.0-rc.3"
 dependencies = [
+ "libc",
  "semver",
  "serde",
  "serde_json",

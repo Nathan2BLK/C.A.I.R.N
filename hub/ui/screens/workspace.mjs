@@ -24,6 +24,7 @@ import { WorkLog, WorkTrace } from '../components/work-trace.mjs';
 import { useSession, useSessionActions, useWorkspace } from '../components/ws-live.mjs';
 import { Chip, Choices, ModelChip, OtherOptionChips } from '../components/ws-controls.mjs';
 import { Conversation, MessageBox, PlanLine } from '../components/ws-conversation.mjs';
+import { SignInNotice } from '../components/ws-signin.mjs';
 import { SidePanel } from '../components/ws-side.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
@@ -268,12 +269,13 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
     <div class="ws-home-body">
       <div class="ws-home-inner">
         <${Stones} placed=${3} size=${44} settle=${false} className="ws-home-mark" />
-        <h2 id="ws-home-title" class="ws-home-title">What do you want to do?</h2>
+        <h2 id="ws-home-title" class="ws-home-title">${seed.retry ? 'Try it again' : 'What do you want to do?'}</h2>
         <p class="ws-home-sentence" aria-live="polite">${draft.sentence}</p>
         <${MessageBox} large inputRef=${input} value=${draft.text} onInput=${draft.setText} onSend=${draft.start} sendKey=${prefs.sendKey}
           label="First message" placeholder=${compare ? 'Describe the task to compare, as you would in each tool.' : `Ask ${tool?.name || 'the agent'} anything, or say what to do`}
           primary=${{ busy: draft.starting, disabled: !draft.can, label: compare ? `Start ${chosen.length} sessions` : 'Send' }}
           chips=${html`<${DraftChips} draft=${draft} prefs=${prefs} />`} />
+        <${SignInNotice} key=${chosen.map((t) => t.id).join(' ')} ids=${chosen.map((t) => t.id)} />
         ${draft.missing ? html`<${Notice} tone=${check.status === 'error' ? 'error' : 'info'}>${draft.missing}</${Notice}>` : null}
         ${draft.startErr ? html`<${Notice} tone="error">${draft.startErr}</${Notice}>` : null}
         ${warnings.filter((w) => !/^Sample data/.test(w)).map((w, i) => html`<p key=${i} class="ws-home-hint is-warn"><${Icon} name="info" size=${13} /> ${w}</p>`)}
@@ -360,6 +362,7 @@ function HandoverPreview({ id, state, next, onCancel }) {
     <p class="ws-handover-head"><${Icon} name="route" size=${14} /><strong>${next.name} takes over from your next message.</strong>
       <${Button} size="sm" variant="ghost" onClick=${onCancel}>Stay in ${toolName(state.tool)}</${Button}></p>
     ${res?.error ? html`<p>This will not work now: ${res.error.message}</p>` : null}
+    <${SignInNotice} key=${next.id} ids=${[next.id]} />
     ${res?.data ? html`<dl>
       <div><dt>It gets</dt><dd>${gets}.${passed?.left ? ` ${plural(passed.left, 'message')} in the middle left out, for length.` : ''}${passed?.cut ? ` ${plural(passed.cut, 'long message')} shortened.` : ''}</dd></div>
       <div><dt>It does not get</dt><dd>What the commands printed, the private reasoning and the model of ${toolName(state.tool)}. Secrets Cairn recognises are hidden.</dd></div>
@@ -418,6 +421,12 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
     if (next) { if (!(await act('switch', { tool: next.id, agent: next.agent, text: value }, `Continuing in ${next.name}`))) setText(value); return; }
     if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText(value);
   };
+  // The tool refused for want of a sign-in: once it is back, the same message goes again, here or in a new chat.
+  const sendAgain = () => {
+    const last = [...state.items].reverse().find((item) => item.kind === 'user')?.text ?? '';
+    if (live && last) act('prompt', { text: last }, 'Send');
+    else onNew({ tool: state.tool, cwd: state.scratch ? '' : state.cwd, agent: state.agentName, level: state.mode, model: state.model, text: last, retry: true });
+  };
   const placeholder = next ? `Write the next message; ${next.label} takes over with this conversation.`
     : !can ? (targets.length ? 'This session has ended and its tool cannot reopen it. Pick another tool below to go on.' : 'This session has ended and its tool cannot reopen it. Start a new chat.')
     : live ? (state.status === 'working' ? 'Write the next message; it is sent when the agent finishes this turn.' : 'Reply…')
@@ -459,6 +468,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
           ? html`<${LiveTrace} state=${state} live=${live} />`
           : html`<${Conversation} state=${state} live=${live} prefs=${prefs} busy=${busy} onAnswer=${(request, option, label) => act('answer', { request, option }, label)} />`}
         <div class="ws-foot" data-width=${prefs.width}>
+          ${state.signedOut && !working ? html`<${SignInNotice} key=${`${id}-${state.turn}`} refused ids=${[state.tool]} readyLabel="Send my message again" onReady=${sendAgain} />` : null}
           <${PlanLine} plan=${state.plan} />
           ${next ? html`<${HandoverPreview} id=${id} state=${state} next=${next} onCancel=${() => pickNext(null)} />` : null}
           <${MessageBox} inputRef=${input} value=${text} onInput=${setText} onSend=${send} onStop=${() => act('interrupt', {}, 'Stop')} sendKey=${prefs.sendKey}
